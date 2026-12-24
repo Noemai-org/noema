@@ -165,6 +165,3 @@ func buildEscalatePorts(env Env, d escalateDeps) (workerPorts, error) {
 		Out: d.Out, IDs: d.IDs}
 	return workerPorts{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: d.Reader, Issuer: issuer}, nil
 }
-
-// fatalReporter is optionally implemented by a Connection: Fatal delivers the error of a worker that died on its own (the SDK's OnFatalError). The handle then turns not ready.
-type fatalReporter interface{ Fatal() <-chan error }

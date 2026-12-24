@@ -2,12 +2,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"go.temporal.io/sdk/workflow"
@@ -15,8 +12,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
-// wire_worker.go: the worker's lane of the composition (STM-04; REQ-VER-004, REQ-EXE-006, REQ-EXE-005; INV-30, INV-07, AGENT-08, AGENT-16). buildWorker plugs the real ports of the
-// workflows' activities into the worker of worker_run.go and answers readiness. It builds no port: the Controller behind the Executor, the case adapter behind the Reader and Trust behind
+// wire_worker.go: the worker's lane of the composition (STM-04; REQ-VER-004, REQ-EXE-006, REQ-EXE-005; INV-30, INV-07, AGENT-08, AGENT-16). The activity gate and the bounded ports
+// put every activity of the live worker (buildComposedWorkerWith) behind one deadline, one drain and one refusal after Stop (EXE-19). It builds no port: the Controller behind the Executor, the case adapter behind the Reader and Trust behind
 // the Issuer are made elsewhere and handed in. The workflows do no I/O (INV-30): every effect is one of these three ports, and a write activity is never retried by Temporal (D8).
 
 // workerPorts are the real ports of the activities of `workflows` (EscalateActivities). All three are required: a worker with part of them would stop a case half way.
@@ -27,7 +24,7 @@ type workerPorts struct {
 }
 
 // activityGate is the door of a worker's activities (REQ-EXE-006, INV-07, AGENT-08): every call enters and leaves it, no call enters once it is shut (ErrWorkerStopping), and shut
-// waits for the calls inside for at most the drain bound (NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS, no default, AGENT-16). The live worker (buildComposedWorkerWith) and buildWorker share it.
+// waits for the calls inside for at most the drain bound (NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS, no default, AGENT-16). The live worker (buildComposedWorkerWith) holds it.
 type activityGate struct {
 	drain time.Duration
 
@@ -62,93 +59,6 @@ func (g *activityGate) shut() error {
 	case <-ctx.Done():
 		return ErrWorkerDrainTimeout
 	}
-}
-
-// workerHandle is a started worker. Readiness is true only while it runs: it turns false the moment Stop begins and when the worker dies on its own.
-type workerHandle struct {
-	rw   *RunningWorker
-	gate *activityGate
-
-	stopped  atomic.Bool
-	died     atomic.Bool
-	quit     chan struct{}
-	stopOnce sync.Once
-	stopErr  error
-}
-
-// Stop makes the worker not ready, waits for in-flight activities for at most the drain bound, then stops the worker and closes its connection, once. It returns
-// ErrWorkerDrainTimeout when the bound passed with an activity still running (the worker is stopped all the same). Safe on nil and to call more than once.
-func (h *workerHandle) Stop() error {
-	if h == nil {
-		return nil
-	}
-	h.stopOnce.Do(func() {
-		h.stopped.Store(true)
-		close(h.quit)
-		h.stopErr = h.gate.shut()
-		h.rw.Stop()
-	})
-	return h.stopErr
-}
-
-// watch marks the worker dead when its connection reports a fatal error, until Stop begins.
-func (h *workerHandle) watch(c <-chan error) {
-	select {
-	case <-c:
-		if !h.stopped.Load() {
-			h.died.Store(true)
-		}
-	case <-h.quit:
-	}
-}
-
-// Readiness is the /readyz check of the worker: not ready when there is no worker (none configured, or it did not start), when it has stopped or when it died on its own. The reason
-// names the worker and never carries a cause.
-func (h *workerHandle) Readiness() readiness {
-	return func() (bool, string) {
-		switch {
-		case h == nil:
-			return false, "worker is not running"
-		case h.stopped.Load():
-			return false, "worker has stopped"
-		case h.died.Load():
-			return false, "worker has died"
-		}
-		return true, ""
-	}
-}
-
-// buildWorker reads the Temporal settings, binds a deadline of NOEMA_TEMPORAL_ACTIVITY_TIMEOUT_MS to each port call and starts the worker. With none of the settings it returns no worker
-// and no error. With some, a missing port, or any wrong (the drain bound NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS included), it returns an error that names it and dials nothing; a worker
-// that does not start leaves no handle and no connection. The context must carry a deadline (startWorker refuses it otherwise).
-func buildWorker(ctx context.Context, env Env, ports workerPorts, dial func(context.Context, *WorkerConfig) (Connection, error)) (*workerHandle, error) {
-	cfg, err := LoadWorkerConfig(env)
-	if err != nil || cfg == nil {
-		return nil, err
-	}
-	drainMS, err := strconv.ParseInt(env.Getenv(envWorkerShutdownDrain), 10, 64)
-	if err != nil || drainMS <= 0 || drainMS > int64(1<<31) {
-		return nil, fmt.Errorf("cmd/core: %s: a positive whole number of milliseconds is required", envWorkerShutdownDrain)
-	}
-	switch {
-	case ports.Executor == nil:
-		return nil, errors.New("cmd/core: the worker needs the executor port for its activities")
-	case ports.Reader == nil:
-		return nil, errors.New("cmd/core: the worker needs the reader port for its activities")
-	case ports.Issuer == nil:
-		return nil, errors.New("cmd/core: the worker needs the issuer port for its activities")
-	}
-	h := &workerHandle{gate: &activityGate{drain: time.Duration(drainMS) * time.Millisecond}, quit: make(chan struct{})}
-	acts := activityBound{h.gate, cfg.ActivityTimeout}.escalate(&workflows.EscalateActivities{Executor: ports.Executor, Reader: ports.Reader, Issuer: ports.Issuer})
-	rw, err := startWorker(ctx, cfg, dial, acts)
-	if err != nil {
-		return nil, fmt.Errorf("cmd/core: %w", err)
-	}
-	h.rw = rw
-	if fr, ok := rw.c.(fatalReporter); ok {
-		go h.watch(fr.Fatal())
-	}
-	return h, nil
 }
 
 // activityBound puts one activity port call behind the gate and under one deadline: the configured activity timeout (a context deadline on every call, AGENT-16; no default). It adds

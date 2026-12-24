@@ -679,7 +679,7 @@ func checkWorkerSettings(env Env) error {
 	return nil
 }
 
-// buildWorker starts the Temporal worker through startWorker. A worker setting that is missing (A486) or whose activities are not built (noema#812) is a gap, not an error: there is no
+// buildComposedWorker starts the Temporal worker through startWorker. A worker setting that is missing (A486) or whose activities are not built (noema#812) is a gap, not an error: there is no
 // worker, /readyz names it, and the process starts. A present value that is invalid, or an activity timeout not above the run timeout, is an error that names the settings and never a
 // value (A469, A477); one that was asked to start and cannot is an error and the process does not run without it (A442). Every activity the worker registers, what the composition adds
 // included, is behind one activityGate (EXE-19): a deadline of the activity timeout on each port call (REQ-EXE-005, AGENT-16), refused once Stop began (AGENT-08) and drained by Stop
