@@ -94,6 +94,13 @@ func fullEnv(t *testing.T) envMap {
 		e[k] = v
 	}
 	e[edge.EnvTenants] = fullTenant
+	// A2030: the two required settings of the Execution sweeper's caller. The bench Compose file (deploy/) does not carry them yet (a change for the Integration Owner, in status/EXE-02-recover-caller.md);
+	// until it does, SYNTHETIC values stand in here, and only when the file has none, so the file's own value wins once it is added.
+	for k, v := range map[string]string{EnvExecutionRecoverIntervalMS: "60000", EnvExecutionRecoverTimeoutMS: "5000"} {
+		if e[k] == "" {
+			e[k] = v
+		}
+	}
 	for k, v := range e {
 		switch {
 		case strings.HasSuffix(k, "_DSN_DIR") && k != EnvRecordReadDSNDir:

@@ -508,7 +508,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			c.eventQuestions = newEventQuestions(eventQuestionsIn{Clock: clk, Logins: logins, Sets: wired.PackSets, Texts: d.Explainer.TemplatesOfSets, Clar: clar, Logger: c.AccessLog}) // EDG-02
-			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger)) // OBS-06: the Trust decision stage; the Bindings face is kept
+			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger))                                                                                                   // OBS-06: the Trust decision stage; the Bindings face is kept
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, err
@@ -780,6 +780,8 @@ type Process struct {
 	stopping    stopState // set when shutdown begins; /readyz reads it (stopping.go)
 	// Obs is the process's metrics (OBS-06): main serves its registry on the metrics listener.
 	Obs *obsMetrics
+	// ExecutionRecovery is the loop that calls the Execution sweeper (A2030); nil until the Execution side is built and both its settings are given.
+	ExecutionRecovery *executionRecovery
 }
 
 // newProcessLogger makes the one logger of the process: JSON to w through the redactor (SEC-03; REQ-SEC-003, AGENT-13). No message or attribute reaches w with a secret-looking
@@ -935,6 +937,14 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if wpath != nil {
 		side = wpath.side
 	}
+	execRec, recGaps, closeExecRec, err := buildExecutionRecovery(ctx, env, clk, side, logger) // A2030: the Execution sweeper's caller, from its two required settings
+	if err != nil {
+		closeSurfaces()
+		closeComponents()
+		return p, err
+	}
+	surf.Gaps = append(surf.Gaps, recGaps...)
+	closeSurfaces = closeBoth(closeSurfaces, closeExecRec)
 	workerActs, steps, err := composeWorkerActivities(env, d, c, parts, side)
 	if err != nil {
 		closeSurfaces()
@@ -968,6 +978,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
+	p.ExecutionRecovery = execRec
 	p.Handler = newMux(p.stopping.readiness(ctx, withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf)), api)
 	p.Close = closeBoth(p.stopping.begin, closeBoth(timers.Stop, processCloser(rw, surf.Recovery, closeBoth(stopObserver, closeSurfaces), closeComponents)))
 	if err := startLapses(ctx, env, timers, rw); err != nil {

@@ -22,6 +22,7 @@ The controller is Execution's engine. Given a grant ID it verifies the grant, co
 ## What is done
 
 - `Controller.Execute(ctx, tenantID, grantID)` and `Controller.Recover` (the sweeper for spent attempts with no receipt) in `controller.go` and `recover.go`.
+- `Controller.RecoverAged` (`recover_aged.go`) and `RecoveryLoop` (`recover_loop.go`): the caller of the sweeper (A2030). The loop runs every required interval, per tenant, under a required deadline, for the attempts spent at least a required minimum age ago (a live Execute may still hold a younger one); it dispatches nothing. No default for any of the three (AGENT-16); `cmd/core` composes it.
 - `Classify` (`classify.go`): transport result to execution state; timeout, 5xx and silence give `OUTCOME_UNKNOWN`.
 - `precedence.go`: compensation precedence at E7 (REQ-RES-004). `Precedence` asks a `CompensationReader` before the inner `Revalidator`, for every capability. A compensation voids the grant as `STATE_CHANGED`, a listed capability's too (A1965). A state that cannot be established voids it as `REVALIDATION_UNAVAILABLE`, except for a capability the pack lists (`AllowedInDoubt`, the pack's `allowed_under_freeze`), which goes on to the inner `Revalidator`. `cmd/core/compose_compensation.go` composes it (RES-04).
 - `stepparams.go`: step-parameter handling; the params that leave the controller are a copy hashed against the grant's `params_hash` before the spend (EXE-11 commits in `git log`, N4).

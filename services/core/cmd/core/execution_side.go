@@ -85,6 +85,9 @@ type executionSide struct {
 	Executor orchestrator.Executor
 	Verifier orchestrator.Verifier
 	Bindings orchestrator.Bindings
+	// ExecuteTimeout is the required bound of one Execute (EnvExecutionExecuteTimeout), set once the side is built. A live Execute cannot hold an attempt longer, so it is the minimum age of
+	// the sweeper (A2030).
+	ExecuteTimeout time.Duration
 	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
 	Slots map[string]slotReader
 	// Tripwires is the tripwire of each tenant that has rules, or refused ones (EXE-13); startTripwires starts them.
@@ -210,7 +213,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		}
 		byTenant[t] = executorport.Port{Controller: observed, Timeout: execute}
 	}
-	side.Controllers, side.Executor, side.Slots = ctls, &tenantExecutor{byTenant: byTenant}, slots
+	side.Controllers, side.Executor, side.Slots, side.ExecuteTimeout = ctls, &tenantExecutor{byTenant: byTenant}, slots, execute
 	return side, nil
 }
 
