@@ -98,3 +98,38 @@ Updated 2026-12-06. All data is SYNTHETIC. State: first slice in progress (error
 - Open questions (owner): the member's type (Architect).
 - Files to read first: `contracts/schemas/decision-record.v3.json`.
 - Do not touch: `common.v1`, `decision-record.v2` (bytes pinned).
+
+# Session 2026-12-24 14:30 WAT · CON-10 (record-event minor 4.14: A1956, A1957, A1960, TRU-15, CAP-01)
+
+## Audit (AGENTS 3a) and overlaps (3b)
+
+| Item | On the base | Added here |
+|---|---|---|
+| The payload of PLAN_CREATED, with the edges that admitted the steps (A1956) | the event type only | `PlanCreatedPayload` in v4, v5, v6 |
+| A signed approval on CONFIRMATION_RECEIVED (TRU-15) | written at 3.0 with no definition | `ConfirmationReceivedPayload`, `ConfirmationApproval`, `ApprovalSignature` |
+| The structured answer on EXPLANATION_RENDERED (A1957) | written at 3.0 with no definition | `ExplanationRenderedPayload`, `ShownText` |
+| A security kind for a refused tripwire document (A1960) | none | `TRIPWIRE_RULES_REFUSED` |
+| A void reason for an open circuit (CAP-01) | the void says `WRITES_DISABLED` | `CIRCUIT_OPEN` |
+
+Overlaps: the base is `feat/TRU-06-sla-payload-v2` (4.12), which edits the same schemas, table and README; this branch is stacked on it. Minor 4.13 belongs to another branch and is not here. `feat/SEC-20-ed25519-grants` (noema#1625) was read for the signature envelope and is not edited.
+
+## Session summary
+- What changed (PR links): none open yet. `contracts/README.md`, "record-event.v4, minor 4.14", has the shapes, the versions, the bytes an approval signs and the migration note.
+- Why: five producers wait for a contract; none is changed here.
+- Risks, and how they are contained: every payload that is written today at 3.0 stays valid and is served (`test_what_the_writers_store_today_is_of_the_definitions`, `TestAnExplanationIsServedWithTheTextTheWriterStoresToday`); the chain refuses the two new values on an event of "3.0"; no database constraint names a void reason or a security kind, so there is no migration.
+- Tests added (REQ-PLN-001, REQ-TRU-011, REQ-EXP-003, REQ-CAP-003, REQ-AUD-001, REQ-AUD-003, REQ-SEC-003, AGENT-15): `tools/contracts/test_g2_record_event_v414.py`, `record/chain/minor_414_test.go`, `record/reconstruct/payload_414_test.go`, `payload_text_test.go`, one codegen test.
+- Tests changed, none weakened: the pins of GRANT_VOIDED move from 4.7 to 4.14 (the ledger writes the table's version); the 4.0 digest strips the two appended values by name; the served-payload counts go from 27 to 30; two goldens are regenerated because the story in them has three more events.
+- Red: `ce35e248f`. `KeyError: 'PlanCreatedPayload'` (no schema defines it), `EventMinor("CONFIRMATION_RECEIVED") = "3.0", true; want "4.14"`, `undefined: SecurityKindsV4`, and codegen's "does not name a generated type".
+- Regression cases added: none (no defect). Debt entries: none.
+- Conflicts raised: none. For the reader: PERD 27.1 names nine void reasons and this is a tenth; `plan.v1` types a step's `node_id` as a pack id while a graph names its nodes with a slot name, and the payload follows the graph, which is what the planner writes.
+
+## QA
+- Hand mutants, each killed: the void reason not checked against the version, v4 with the v3 kinds, v3 with the v4 reasons (`TestTheNewKindAndReasonNeedVersion4`); no comma rule for an answer (`TestTheDigitRuleGivesTheVerdictOfEverySharedVector`); an answer checked by the claim's rule (`TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType`); a list bound dropped (`TestAnAnswerOutsideItsContractIsNeverServedInPart`); lengths in bytes (`TestAnExplanationIsServedWithTheTextTheWriterStoresToday`); the signature or the key id not matched (`TestAConfirmationIsServedWithItsSignedApprovalWhole`); no masking mark (`TestEachTextRuleAdmitsOnlyItsOwnForm`); a repeated edge, a dropped `also_written_as`, a drift list without the reason (`test_g2_record_event_v414.py`); the reference not followed (`test_codegen.py`).
+- Boundary and fault cases: an empty edge list, a root, a step with two edges, 300 and 301 characters, two-byte characters, nine items in a list of eight, a shared key, a digits-only signature, a short signature, another identity's key.
+- Try to break: a signature by the shared (HMAC) key or by Execution's key is no approval; a digits-only signature is refused by the Record's guard and is not served; an unsigned approval is not of the contract, so it cannot be shown as signed.
+
+## Pre-work for the next agent
+- Exact next step: the writers. Trust appends PLAN_CREATED in the decision's transaction (PLN-03) and signs the approval (TRU-15, which needs a kind for the label in `sigverify`); the explainer stores `answer`; Execution writes `CIRCUIT_OPEN` (CAP-01) and `TRIPWIRE_RULES_REFUSED` with `SchemaVersion` "4.14" (EXE-13).
+- Open questions (owner): the label `noema/confirmation-approval/v1` is a new one (SR).
+- Files to read first: the README section above.
+- Do not touch: `plan.v1` and its hash; `record-event.v3.json`.
