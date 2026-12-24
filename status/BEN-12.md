@@ -234,3 +234,23 @@ Stacked on #1675. SYNTHETIC generated suite, seed 20261020.
 ## Pre-work for the next agent
 - Exact next step: the benchmark owner decides how these four cases reach the core. They were written for an operator or auditor who asks by conversation, and the core has no such route. Either the cases drive the surface that role has, or an edge refusal becomes a scored result. Both change cases or scoring, so neither is done here.
 - Do not touch: the expectations of the four cases.
+
+# Session 2026-12-24 14:00 WAT · BEN-12 · G2: the run says which faults were states of the world
+
+Stacked on #1683. SYNTHETIC. This answers SR2's non-blocking condition 2 on #1640: `Split.held` was filled and nothing outside the tests read it.
+
+## Session summary
+- What changed: the runner writes `held-states.json` beside `refused-calls.jsonl`: case ID to the plan's faults that the case's loaded world already holds, so nothing was loaded for them. It is always written; an empty object means there was none.
+- Why: the result of such a case looked the same as one where a fault was injected (AGENT-21, F-8).
+- Risks, and how they are contained: the result document and the run manifest are closed contracts, so they are not changed. No case, expectation, score or threshold changed.
+- Tests added (REQ-BEN-004, REQ-BEN-007): `benchmark/runner/test_held_states_file.py`, 5 tests, seen failing first.
+- Regression cases added: none (not a defect fix). Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, each caught: the state never recorded; recorded before the world is loaded; the file written only when it holds something; every case named.
+- Boundary cases: a run with no such case; a world that does not hold the fault; a world that failed to load; two cases where one holds a state.
+- Not shown here: a live run. The scorer and the evidence probes do not read the file.
+
+## Pre-work for the next agent
+- Exact next step: the G2 evidence of a live run names the cases in this file.
+- Do not touch: the closed result and manifest contracts, without AGENT-15.

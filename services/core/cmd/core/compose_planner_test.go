@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/execution/planner"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -34,7 +35,7 @@ const (
 
 func cplPlans() map[string]trustpack.NodePlan {
 	return map[string]trustpack.NodePlan{cplNode: {
-		GraphID: "synthetic.graph", GraphVersion: "1.2.3",
+		GraphID: "synthetic.graph", GraphVersion: "1.2.3", Roots: []string{"step_a"}, Edges: []trustpack.PlanEdge{{NodeID: "step_b", DependsOn: "step_a", Condition: "cond_b"}},
 		Slots: []trustpack.PlanSlot{{Name: "target", Type: "Resource", ResourceKind: "synthetic.kind"}, {Name: "reason", Type: "Reference"}},
 		Steps: []trustpack.PlanStep{{NodeID: "step_a", CapabilityID: "synthetic.cap.a", Preconditions: []string{"pre_a"}, Postconditions: []string{"post_a"}, Params: []trustpack.PlanParam{
 			{Name: "p_slot", Slot: "target"},
@@ -51,7 +52,7 @@ func TestThePackGraphIsTheNodePlanWithSlotKindsFromTheNodesSlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := plangraphs.PackGraph{IntentNode: cplNode, GraphVersion: "1.2.3",
+	want := plangraphs.PackGraph{IntentNode: cplNode, GraphVersion: "1.2.3", Roots: []string{"step_a"}, Edges: []planner.Edge{{NodeID: "step_b", DependsOn: "step_a", Condition: "cond_b"}},
 		Slots: map[string]plangraphs.SlotDecl{"target": {Kind: plangraphs.SlotKindResource, ResourceKind: "synthetic.kind"}, "reason": {Kind: plangraphs.SlotKindReference}},
 		Steps: []plangraphs.PackStep{{NodeID: "step_a", CapabilityID: "synthetic.cap.a", Preconditions: []string{"pre_a"}, Postconditions: []string{"post_a"}, Params: []plangraphs.ParamSpec{
 			{Name: "p_slot", Kind: plangraphs.KindSlot, Slot: "target", SlotKind: plangraphs.SlotKindResource, ResourceKind: "synthetic.kind"},
