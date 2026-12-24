@@ -22,7 +22,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/effectread"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -388,7 +387,10 @@ func newPackOutcomes(raw []byte) (*packOutcomes, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, errors.New("cmd/core: the pack's outcome bindings cannot be read")
 	}
-	kinds := map[string]packdoc.Archetype{bridge.CapRouteToInternalOwner: packdoc.RouteWorkItem} // not read from the pack yet
+	kinds, err := packdoc.Archetypes(raw)
+	if err != nil {
+		return nil, errors.New("cmd/core: the pack's archetype bindings cannot be read")
+	}
 	o := &packOutcomes{kinds: kinds, scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}, entities: map[string][]string{}}
 	for _, b := range doc.Bindings {
 		if _, dup := o.bindings[b.CapabilityID]; dup {

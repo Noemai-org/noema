@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/outcome/handoff"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"github.com/Noemai-org/noema/services/core/workflows"
@@ -82,6 +84,30 @@ func deliverersOfServed(env Env, src PackSource, sets map[string]packset.Set) de
 }
 
 // deliverersOf reads them from the packs, in a stable order.
-func deliverersOf([][]byte) ([]string, error) { // not read from the packs yet
-	return []string{bridge.CapCreateEscalationCase}, nil
+func deliverersOf(packs [][]byte) ([]string, error) {
+	kindOf := map[string]packdoc.Archetype{}
+	for _, raw := range packs {
+		kinds, err := packdoc.Archetypes(raw)
+		if err != nil {
+			return nil, fmt.Errorf("cmd/core: a served pack's archetype bindings: %w", err)
+		}
+		declared, err := capabilitiesOf(raw)
+		if err != nil {
+			return nil, err
+		}
+		for id := range declared {
+			if have, twice := kindOf[id]; twice && have != kinds[id] {
+				return nil, errArchetypeConflict
+			}
+			kindOf[id] = kinds[id]
+		}
+	}
+	var out []string
+	for id, kind := range kindOf {
+		if kind == packdoc.CreateWorkItem {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }

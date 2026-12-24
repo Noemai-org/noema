@@ -49,6 +49,10 @@ func TestAGivenDispatcherAndRevalidatorAreKept(t *testing.T) {
 	if err != nil || s.Dispatcher != st || s.Revalidator != st {
 		t.Fatalf("dispatcher %v, revalidator %v, err %v; want the given ones", s.Dispatcher, s.Revalidator, err)
 	}
+	bad := caseEnv(t, map[string]string{casesource.EnvURL: "ftp://host.invalid", casesource.EnvExecutionTokenFile: caseToken(t)})
+	if s, gaps, err := completeCaseSeams(bad, nil, nil, nil, writePathSeams{Dispatcher: st, Revalidator: st}); err != nil || len(gaps) != 0 || s.Dispatcher != st { // nothing is read for seams that are both given
+		t.Errorf("%+v, %v, %v; want the given seams and no setting read", s, gaps, err)
+	}
 }
 
 // With no setting nothing is built and nothing new is named: the Execution side's own gap text stays.

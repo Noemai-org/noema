@@ -14,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -21,8 +22,29 @@ import (
 type stepCapabilities struct{ Create, Route, Evidence string }
 
 // stepCapabilitiesOf reads the three from the pack. They come together or not at all: with one that has no archetype or no connector binding, the steps would stop half way, after a write.
-func stepCapabilitiesOf([]byte) (stepCapabilities, error) { // not read from the pack yet
-	return stepCapabilities{Create: bridge.CapCreateEscalationCase, Route: bridge.CapRouteToInternalOwner, Evidence: bridge.CapRecordInvestigationEvidence}, nil
+func stepCapabilitiesOf(pack []byte) (stepCapabilities, error) {
+	declared, err := capabilitiesOf(pack)
+	if err != nil {
+		return stepCapabilities{}, err
+	}
+	var out stepCapabilities
+	for _, s := range []struct {
+		kind packdoc.Archetype
+		to   *string
+	}{{packdoc.CreateWorkItem, &out.Create}, {packdoc.RouteWorkItem, &out.Route}, {packdoc.AppendEvidence, &out.Evidence}} {
+		id, err := packdoc.CapabilityOf(pack, s.kind)
+		if errors.Is(err, packdoc.ErrArchetypeUnbound) {
+			return stepCapabilities{}, nil
+		}
+		if err != nil {
+			return stepCapabilities{}, fmt.Errorf("cmd/core: the pack's archetype bindings: %w", err)
+		}
+		if !declared[id] {
+			return stepCapabilities{}, nil
+		}
+		*s.to = id
+	}
+	return out, nil
 }
 
 // capabilitiesOf is the capabilities the pack declares, each with whether the pack binds it to a connector.

@@ -97,3 +97,47 @@ Overlap: noema#1464 edits the same bridge files and has a case connector over ot
 - Tests added (REQ-EXE-003, REQ-EXE-011; INV-03, INV-19): `TestEveryStatusIsJudgedByThePacksWordsOnBothPaths` (11 statuses, 3 declarations, 4 capabilities), `TestAnUnknownStatusBesideAFinishedOneStillStopsTheCreate`. Red `873c016e3`, first failing assertion `status_words_test.go:44`.
 - Hand mutants: 5 of 5 caught (`TestEveryStatus...`, `TestAnUnknownStatus...`, `TestParityOfTheRevalidation...`).
 - Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-24 18:00 WAT · EXE-16 (HO's builder, part C for release C: the wiring and the retirement, noema#1785)
+
+## Audit
+| Part of REQ-EXE-011 | Before | Now |
+|---|---|---|
+| The case step runs on the pack's binding | The switch of `bridge/dispatch.go` and `revalidate.go`, by capability id | `completeCaseSeams` and `servedWork` (`cmd/core/compose_execution_site.go`) give `casesource.Over` the bindings and finished statuses of every served pack |
+| No capability id in execution code | Four, pinned | None: `TestNoCapabilityLiteralAppearsInExecutionCode` asserts zero; none in any non-test file of the core either |
+| The steps' capabilities | Constants of the bridge | `stepCapabilitiesOf` (`compose_steps.go`): the pack's `archetype_bindings`; `deliverersOf` (`compose_handoff_arrivals.go`) and the follow-up of a verification (`compose_verifier.go`) too |
+| One composition of the step activities | `buildEscalatePorts` (reached by tests only) and a second, live one | `stepActivities`, the live one; a missing part is named and nothing half-built comes back |
+| Golden and G1 results identical | - | No golden, recording or assertion about them changed; see "Checks" |
+
+Overlap: noema#1738 (the base, merged in again), noema#1704 (merged in), noema#1752 (the workflow-word guard; read, not changed).
+
+## Session summary
+- What changed (PR links): noema#1785. Release C; it waits for releases A and B and for noema#1704.
+- Two served packs that disagree stop the build: about a binding (`unionDescriptors`), a finished status (`errFinishedConflict`), the connector of the case system (`errCaseConnectors`) or the archetype of a capability (`errArchetypeConflict`).
+- A pack that lacks something: a capability with no `adapter_binding` has no path, its revalidation is an error (E7 voids the grant) and nothing is sent. With one of the three step archetypes, or one of their bindings, missing, no step starts at all: Trust is not asked, the log says `steps_not_bound` once, and the matter stays with the person who opens it in the console. It is never a half-done handoff.
+- The complaint capability gets no `adapter_binding` (HO's ruling). `TestTheComplaintIsRefusedByTheComposedCoreAndNothingIsSent` passes at the red commit (the old path) and at the green one: no adapter at E5, `NO_ADAPTER_FOR_CAPABILITY` at E9, no request. The bridge's mapping for it is gone; the connector's command is reached by tests only.
+- Differences on the live path, all stricter: the seven listed for noema#1704, which now apply, and (8) two versions given for one target are refused (the old path refused any count but one); (9) a grant for a capability no pack binds is void at the revalidation, before it is spent, and not only refused at the dispatch; (10) the case settings also need `NOEMA_EVIDENCE_SOURCE_CASE`: without it the seams stay empty and the setting is a named gap (deploy sets the three together, in `bench-stack.yml`); (11) a pack that binds the create as a handoff delivery (`DELIVER_HANDOFF`) starts no such step, because the console is the only destination (A2043).
+- Changed test input, not assertions of behaviour: the bridge's fixtures now carry one reference as the grant's target and the case's transaction, and rows with an owner; `real_grant_test.go` had two different references for one matter. Two raw expectations moved because of a listed difference: the label of the expected version, and `PARAMETER_NOT_ENCODABLE` for a payload that is not text.
+- `loadWorkerGrantKeys` was reached by tests only and is gone. Its rule "one or two keys" is the key ring's own; the test now gives three keys to the live loader and sees the refusal. The live setting takes 1 to 999 as before.
+- `packs/tests/test_fin_adapter_binding.py` read the names from `dispatch.go`. It now reads two sources, the capability's input schema and the connector's own list for the command, and both must equal the `param_map`.
+- `tools/ci/neutrality_guard.json` has one new entry (`execution/casesource` may import `adapters/caseconnector`), by the rule that already lets that package import the client (A949, A1225). The baseline only shrinks. SR reads this path.
+- Risks, and how they are contained: the live path of a write changes. The parity proof (noema#1704) compares it with a frozen copy of the old one; the end-to-end suites run on it.
+- Tests added (REQ-EXE-003, REQ-EXE-011, REQ-CAP-002, REQ-TRU-010; INV-03, INV-05, INV-11, INV-12, INV-14, INV-19): `compose_steps_test.go`, `archetypes_test.go`, `site_test.go`, `casesource_test.go`, "two versions" in `scoped_connector_test.go`. Red `3a65303b0`, first failing assertion `archetypes_test.go:28`.
+- Faults: wrong tenant, principal and subject (`TestTheComposedRevalidationRefusesAnotherOwnersCase`); a replayed key and a spent grant (`TestG2ASpentCreateGrantExecutedAgainMakesNoSecondCase`); concurrent writes (`TestConcurrentComplaintsOfOneCaseCreateExactlyOne`, `TestG2ACreateRacedByAnotherWriterAfterRevalidationMakesNoSecondCase`); a version that moved (`TestG2ARouteRacedByAnotherWriterAfterRevalidationIsRefusedAndTheGrantIsVoided`); a crash at each point (`TestCrashMatrix`); a lost reply (`TestUS06TheTargetCommitsAndTheResponseIsLostThenOutcomeFindsTheCaseByKey`). The end-to-end harnesses now run on the generic path.
+- Hand mutants: 31 distinct, on every changed branch; each built and was caught by a named test. Two survived the first run: a seam given twice was read again (test added), and a check of the major that the strict reader already makes (removed).
+- Checks: @@CHECKS@@
+- Regression cases added: the tests above. Debt entries: none. Conflicts raised: none.
+
+## Workflow words that stay (noema#1752's guard, run locally)
+The core, the contracts and the model service held 1643 findings at the base and hold 1509 now; `execution/bridge` went from 173 to 24. No capability id is left. What remains, by reason:
+- Contracts (183) and the model service (129): published or generated from them; a rename is a new version (AGENT-15).
+- Stored names: Temporal's `EscalateCase`, `EscalateWorkflowName`, `EndEscalation`, `ReadBackCase` and the `escalate_` prefix, and the states ESCALATE, ESCALATING and ESCALATED (A1859): `workflows` (52), `orchestrator/escalation.go` (38), `worker_start.go` (34). Running and recorded histories need them.
+- The case system's port and its readers: `adapters/case.go` (47), `evidence/portread` (86), `evidence/caseread` (38), `evidence/standinsource` (35), `execution/bridge/orchestration.go` (24), `execution/casesource` (25). They name the one system they read. They can move behind the connector.
+- Names in the composition (`cmd/core`, 435, of which `compose_escalation.go` 80): Go names, setting names and log words. They can be renamed without a stored effect, except the settings, which deploy uses.
+- Trust, explanation and the edge's test tools (about 290): Record payload keys, reason words of the pack and names. To be read one by one before a rename.
+
+## Pre-work for the next agent
+- Exact next step: when releases A and B and noema#1704 are on `main`, retarget noema#1785, merge `main` in and run the full CI.
+- Open questions (owner): the in-flight horizon and the deduplication window of the case system have no value, so `Describe` is not called and nothing depends on it (Architect); the case client of this base reads any status but OPEN and ROUTED as malformed, so a finished case in the list is an error and stops a new case until `fix/EXE-18-case-client-own-words` lands (HO); `benchmark/runner/faultplan.py:29` and `test_policy_trigger.py:2` name the retired `revalidate.go` in a comment (benchmark owner).
+- Files to read first: `services/core/cmd/core/compose_execution_site.go`, `services/core/cmd/core/compose_steps.go`, `services/core/execution/casesource/site.go`.
+- Do not touch: the frozen `oldpath_*_test.go` of `adapters/caseconnector`; the golden files.
