@@ -107,7 +107,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer p.Close()
-	srv := &http.Server{Addr: addr, Handler: p.Handler, ReadHeaderTimeout: headerTimeout}
+	srv := p.server(addr)
 	internal, err := newInternalServer(env, p.Components.EvidenceRead)
 	if err != nil {
 		logger.Error("configuration", "error", err.Error())

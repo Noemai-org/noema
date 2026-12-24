@@ -359,3 +359,38 @@ func (f spFailing) NextLapse(context.Context, string, string) (workflows.LapseDu
 func (f spFailing) ApplyLapse(context.Context, string, string, string) (workflows.LapseApplied, error) {
 	return workflows.LapseApplied{}, f.err
 }
+
+// INV-16: a check that was already running when the stop began does not report ready, whether the stop is the process's or the signal's. A process that is not stopping gives the inner
+// answer unchanged, and one that is does not ask the inner check at all (its pools may be closed).
+func TestACheckInFlightWhenTheStopBeginsDoesNotReportReady(t *testing.T) {
+	for _, by := range []string{"close", "signal"} {
+		ctx, signal := context.WithCancel(t.Context())
+		defer signal()
+		var s stopState
+		begin := map[string]func(){"close": s.begin, "signal": signal}[by]
+		asked := 0
+		check := s.readiness(ctx, func() (bool, string) { asked++; begin(); return true, "" })
+		for range 2 {
+			if ok, reason := check(); ok || reason != reasonStopping {
+				t.Errorf("%s: ready %v, reason %q; want not ready, stopping", by, ok, reason)
+			}
+		}
+		if asked != 1 {
+			t.Errorf("%s: the inner check was asked %d times; want once, before the stop", by, asked)
+		}
+	}
+	var s stopState
+	if ok, reason := s.readiness(t.Context(), func() (bool, string) { return false, "synthetic" })(); ok || reason != "synthetic" {
+		t.Errorf("not stopping: ready %v, reason %q; want the inner answer", ok, reason)
+	}
+}
+
+// REQ-OPS-003: the server main runs is the one that begins the stop: shut down with no signal and no close, /readyz refuses.
+func TestTheProcessesOwnServerBeginsTheStop(t *testing.T) {
+	proc, _, _, _ := spProcess(t, t.Context(), &ptProbe{}, "60000", spDial)
+	spWantReady(t, proc)
+	if err := proc.server("127.0.0.1:0").Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	spWantStopping(t, proc, "after the server was told to stop")
+}

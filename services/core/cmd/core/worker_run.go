@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 
@@ -44,6 +45,7 @@ type RunningWorker struct {
 	w       temporalWorker
 	c       Connection
 	gate    *activityGate
+	log     *slog.Logger // optional: where a drain that ended by its limit is reported (A1984)
 	stopErr error
 }
 
@@ -57,11 +59,27 @@ func (r *RunningWorker) Stop() error {
 		r.stopped.Store(true)
 		if r.gate != nil {
 			r.stopErr = r.gate.shut()
+			r.reportDrain()
 		}
 		r.w.Stop()
 		r.c.Close()
 	})
 	return r.stopErr
+}
+
+// logTo gives the worker the process's redacting logger, before anything can stop it. It is safe on no worker.
+func (r *RunningWorker) logTo(l *slog.Logger) {
+	if r != nil {
+		r.log = l
+	}
+}
+
+// reportDrain logs a drain that ended by its time limit and not because the work finished (A1984). It names the setting and holds no value (AGENT-13); the work's own outcome is what its
+// Record says (INV-07). It runs before the worker is stopped, so a stop that hangs does not lose the line.
+func (r *RunningWorker) reportDrain() {
+	if r.log != nil && errors.Is(r.stopErr, ErrWorkerDrainTimeout) {
+		r.log.Warn("the worker's shutdown drain ended by its time limit with an activity still running", "setting", envWorkerShutdownDrain)
+	}
 }
 
 // startWorker dials, makes the worker for the configured task queue, registers exactly what `workflows` declares and starts it. Anything it cannot run (no configuration, no activities,
