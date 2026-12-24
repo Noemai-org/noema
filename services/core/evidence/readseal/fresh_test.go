@@ -152,7 +152,7 @@ func TestAFreshReadThatCannotBeRecordedOrClassifiedIsAnError(t *testing.T) {
 	if got, err := r.a.Fresh(deadline(t), session, corr, freshTarget); err == nil || got.Items != nil {
 		t.Errorf("not classified: %+v, %v; want an error", got, err)
 	}
-	for name, tr := range map[string]readseal.Transactions{"another reader": &reads{items: known()}, "a nil port reader": (*portread.Reader)(nil), "an empty entity reader": readseal.EntityReads{}} {
+	for name, tr := range map[string]readseal.Transactions{"another reader": &reads{items: known()}, "a nil port reader": portread.PortScoped{}, "an empty entity reader": readseal.EntityReads{}} {
 		r = newRig()
 		r.a.Transactions = tr
 		if _, err := r.a.Fresh(deadline(t), session, corr, freshTarget); !errors.Is(err, readseal.ErrNotFreshReader) {
@@ -165,7 +165,7 @@ func TestAFreshReadThatCannotBeRecordedOrClassifiedIsAnError(t *testing.T) {
 func TestAFreshReadDoesNotChangeTheAdaptersPortReader(t *testing.T) {
 	r, rec := newRig(), &freshRec{}
 	reader := &portread.Reader{Rec: rec, ReadBy: "TRUST"}
-	r.a.Transactions = reader
+	r.a.Transactions = portread.PortScoped{Reader: reader}
 	if got, err := r.a.Fresh(deadline(t), session, corr, freshTarget); err == nil || got.Items != nil {
 		t.Errorf("no port: %+v, %v; want an error", got, err)
 	}
