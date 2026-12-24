@@ -28,20 +28,23 @@ else
 fi
 printf '{"reversal_posted": {"event": "reversal_posted", "synthetic": true}}\n' > "$out/$id-hooks.json"
 
-[ "${G2_STACK:-}" = up ] || make bench-up BENCH_OUT="$out" BENCH_OVERLAY="-f $overlay" NOEMA_BENCH_POLICY_PUBLISHER=1
+# the operator's listener, a mode for each capability (without one a capability is inactive and no write is planned) and the policy publisher; the same for the start and the stop
+parts="NOEMA_BENCH_OPS=1 NOEMA_BENCH_MODES=1 NOEMA_BENCH_POLICY_PUBLISHER=1"
+# shellcheck disable=SC2086 # one argument per word
+[ "${G2_STACK:-}" = up ] || make bench-up BENCH_OUT="$out" BENCH_OVERLAY="-f $overlay" $parts
 service() { docker ps -q --filter "label=com.docker.compose.service=$1" ${COMPOSE_PROJECT_NAME:+--filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"}; }
 runner="$(service bench-runner)"; cases="$(service mock-case)"
 [ "$(echo "$runner" | wc -w)" = 1 ] && [ "$(echo "$cases" | wc -w)" = 1 ] || { echo "the bench stack is not up, or more than one is" >&2; exit 2; }
 docker logs -f --since 0s "$cases" > "$out/mock-case.log" 2>&1 &
 log=$!
-trap 'kill $log 2>/dev/null || true; [ "${G2_KEEP:-}${G2_STACK:-}" != "" ] || make bench-down BENCH_OUT="$out" BENCH_OVERLAY="-f $overlay"' EXIT
+trap 'kill $log 2>/dev/null || true; [ "${G2_KEEP:-}${G2_STACK:-}" != "" ] || make bench-down BENCH_OUT="$out" BENCH_OVERLAY="-f $overlay" $parts' EXIT
 
 code=0
 # shellcheck disable=SC2046 # one argument per word: the file holds the runner's own flags
 docker exec "$runner" python -m benchmark.runner --suite /bench-out/g2-suite --out "/bench-out/$id" --run-id "$id" --commit-sha "$(git rev-parse HEAD)" --only-file "/bench-out/$id.txt" \
   --api-url http://core:8080 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
   --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
-  --webhook-payloads "/bench-out/$id-hooks.json" --policy-publisher-url http://policy-publisher:8446 $(sed "s#$out#/bench-out#g" "$out/idp/runner-args") || code=$?
+  --webhook-payloads "/bench-out/$id-hooks.json" --policy-publisher-url http://policy-publisher:8444 $(sed "s#$out#/bench-out#g" "$out/idp/runner-args") || code=$?
 docker exec "$runner" python -c "import sys; from pathlib import Path; from benchmark.suites.subset import subset_suite; o = Path('/bench-out'); subset_suite(o / 'g2-suite', (o / f'{sys.argv[1]}.txt').read_text().split(), o / f'{sys.argv[1]}-cases', 'g2')" "$id"
 docker exec "$runner" python -m benchmark.scoring --cases "/bench-out/$id-cases/cases" --oracles "/bench-out/$id-cases/oracles" --results "/bench-out/$id/results" --pack packs/fintech_v1.json \
   --manifest "/bench-out/$id-cases/manifest.json" --run-id "$id" --out "/bench-out/$id-score" --story-table $mark || code=$?

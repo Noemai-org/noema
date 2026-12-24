@@ -74,7 +74,10 @@ class PublicApi:
         for key, value in (("text", text), ("option_id", option_id), ("clarification_id", clarification_id)):
             if value is not None:
                 body[key] = value
-        return str(self._call(token, "POST", "/v1/conversations/{conversation_ref}/messages", f"/v1/conversations/{conversation_ref}/messages", body)[0]["state"])
+        data = self._call(token, "POST", "/v1/conversations/{conversation_ref}/messages", f"/v1/conversations/{conversation_ref}/messages", body)[0]
+        named = [data.get(k) for k in ("investigation_id", "conversation_ref", "state", "correlation_id")]
+        self.continued = Conversation(*map(str, named)) if all(named) else None  # the investigation this message runs in, when the answer names one (conversation-response.v1); else it goes on in the first
+        return str(data["state"])
 
     def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
         """confirmation-answer.v1 names the confirmation request it answers (the path's own id; the core refuses any other as a wrong request), so `request_id`, a client request ID, is not sent (A1573)."""
