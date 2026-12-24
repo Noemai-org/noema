@@ -1,0 +1,1 @@
+"""The free rehearsal of the G2 run (BEN-12). SYNTHETIC REHEARSAL: the model side answers from a sheet a person wrote, so nothing here says anything about understanding. Never evidence, never a gate."""

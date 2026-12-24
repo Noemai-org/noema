@@ -21,6 +21,7 @@ from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates, split_
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog, Unavailable
 from benchmark.oracle_client.transport import JsonClient, read_secret
 from benchmark.oracle_client.truth import MockCaseTruth
+from benchmark.rehearsal.label import BANNER, LABEL, is_rehearsal
 
 from .api import PublicApi
 from .policy import HttpPolicyPublisher
@@ -141,6 +142,11 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if named:
         print(f"refused: {FORBIDDEN} is referenced by {named}")
         return 2
+    if is_rehearsal(args.run_id):
+        if args.cost_dir is None:
+            print(f"refused: a {LABEL} needs --cost-dir, where the runner reads that no real model answered")
+            return 2
+        print(BANNER)
     try:
         suite = load_suite(args.suite)
         manifest_bytes = (args.suite / "manifest.json").read_bytes()
