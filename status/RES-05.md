@@ -84,7 +84,7 @@ Plan: `pending_markers[].wait_seconds` (optional); the value an UNKNOWN item sho
 ## QA (the author's evidence, not acceptance)
 - US-13: the first answer waits and nothing is said; the change lands and its notice comes twice; one fresh evaluation ends in a confirmed answer that names it; one INBOUND_EVENT_RECEIVED, no grant, no dispatch, a Record that verifies. A notice ahead of its source leaves the wait to the same time. With nothing landed the time ends the wait in an escalation, after a restart too. With no seconds the first answer escalates.
 - In that test the policy, the plan and the interpreter are doubles; the sources, the evidence, the Reconciler, the recorder, the runner, the inbox and the explainer are the real ones.
-- Hand mutants: 23. 21 are killed by a named test. Two survived and showed code that was not needed or was the less safe reading: both conditions were removed.
+- Hand mutants: 23. 20 were killed by a named test. Three survived: one got a test, and two showed a condition that was redundant or the less safe reading, which was removed.
 
 ## Limits
 - US-17, US-03 and US-14 are not re-run here: nothing of theirs changes. RES-05 is not Done by this change.
