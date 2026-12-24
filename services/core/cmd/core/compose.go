@@ -727,7 +727,7 @@ func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built 
 	if err != nil {
 		return nil, err
 	}
-	gate := &activityGate{drain: drain}
+	gate := &activityGate{drain: drain, clk: clock.System{}} // newProcess gives it the process's clock (RunningWorker.plug)
 	bound := activityBound{gate, cfg.ActivityTimeout}
 	gated, err := gatedRegistrations(bound, more)
 	if err != nil {
@@ -755,6 +755,7 @@ type Process struct {
 	Worker      *RunningWorker
 	Surfaces    *Surfaces
 	Close       func()
+	stopping    stopState // set when shutdown begins; /readyz reads it (stopping.go)
 }
 
 // newProcessLogger makes the one logger of the process: JSON to w through the redactor (SEC-03; REQ-SEC-003, AGENT-13). No message or attribute reaches w with a secret-looking
@@ -911,6 +912,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	rw.plug(clk, logger)
 	if wc := rw.workflowClient(); wc != nil && steps != nil {
 		w, werr := LoadWorkerConfig(env)
 		plugEscalationStarter(lateEsc, steps, wc, w, werr, logger)
@@ -923,8 +925,8 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
-	p.Handler = newMux(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), api)
-	p.Close = closeBoth(timers.Stop, processCloser(rw, surf.Recovery, closeSurfaces, closeComponents))
+	p.Handler = newMux(p.stopping.readiness(ctx, withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf)), api)
+	p.Close = closeBoth(p.stopping.begin, closeBoth(timers.Stop, processCloser(rw, surf.Recovery, closeSurfaces, closeComponents)))
 	if err := startLapses(ctx, env, timers, rw); err != nil {
 		p.Close()
 		return p, err
