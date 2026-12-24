@@ -59,7 +59,7 @@ type rig struct {
 	o   *obs
 }
 
-func newRig(t *testing.T, mutate func(*Config)) *rig {
+func newRig(t *testing.T, mutate func(*Config, *keyservicetest.Service)) *rig {
 	t.Helper()
 	svc := keyservicetest.New(t, "managed", testRef)
 	o := &obs{}
@@ -67,7 +67,7 @@ func newRig(t *testing.T, mutate func(*Config)) *rig {
 		Creds: staticCreds{Credentials{AccessKeyID: svc.AccessKeyID(), SecretAccessKey: svc.SecretAccessKey()}}, Clock: clock.NewManual(epoch), HTTP: svc.Client(), Observer: o,
 		Sleep: func(context.Context, time.Duration) error { return nil }}
 	if mutate != nil {
-		mutate(&cfg)
+		mutate(&cfg, svc)
 	}
 	s, err := newAt(cfg, svc.URL())
 	if err != nil {
@@ -226,7 +226,7 @@ func TestACancelledContextSendsNothing(t *testing.T) {
 }
 
 func TestASlowServiceEndsAtTheCallDeadlineNotLater(t *testing.T) {
-	r := newRig(t, func(c *Config) { c.Settings.Attempts = 1 })
+	r := newRig(t, func(c *Config, _ *keyservicetest.Service) { c.Settings.Attempts = 1 })
 	r.svc.SetFault(keyservicetest.FaultSlow)
 	start := time.Now()
 	_, err := r.s.Sign(ctx5(t), []byte("m"))
@@ -300,8 +300,10 @@ func TestARealTenantUsesShortLivedCredentialsOnly(t *testing.T) {
 		"real expired":         {expired, true, false},
 		"synthetic expired":    {expired, false, false},
 	} {
-		r := newRig(t, func(c *Config) {
-			c.Creds = staticCreds{tc.c}
+		r := newRig(t, func(c *Config, svc *keyservicetest.Service) {
+			cr := tc.c
+			cr.AccessKeyID, cr.SecretAccessKey = svc.AccessKeyID(), svc.SecretAccessKey()
+			c.Creds = staticCreds{cr}
 			c.RealTenant = tc.real
 			if tc.real {
 				c.Settings.Label = "FOUNDER"
@@ -343,7 +345,7 @@ func TestARedirectIsNeverFollowed(t *testing.T) {
 
 // Concurrency: many signatures at once, each verifies, the service sees each message once (-race in CI).
 func TestConcurrentSigningIsSafe(t *testing.T) {
-	r := newRig(t, nil)
+	r := newRig(t, func(c *Config, _ *keyservicetest.Service) { c.Settings.CallTimeout = 3 * time.Second })
 	var wg sync.WaitGroup
 	errs := make(chan error, 16)
 	for i := 0; i < 16; i++ {

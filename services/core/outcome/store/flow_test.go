@@ -52,7 +52,7 @@ func (w waiter) Wait(_ context.Context, d time.Duration) error { w.clk.Advance(d
 
 type hmacSigner struct{ keys *crypto.KeyRing }
 
-func (h hmacSigner) Sign(b []byte) (verifier.Sig, error) {
+func (h hmacSigner) Sign(ctx context.Context, b []byte) (verifier.Sig, error) {
 	v, err := h.keys.SignWith("k_out", b)
 	return verifier.Sig{KeyID: "k_out", Value: v}, err
 }

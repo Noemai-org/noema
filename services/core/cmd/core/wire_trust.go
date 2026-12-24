@@ -100,7 +100,7 @@ type TrustAdapters struct {
 
 // loadGrantSigner is the production KeyLoader: custody.Open (SEC-20, INV-29). The final main.go passes it.
 func loadGrantSigner(signingDir, publicDir string, maxActive int) (grants.Signer, error) {
-	c, err := custody.Open(custody.Options{SigningDir: signingDir, PublicDir: publicDir, MaxActive: maxActive})
+	c, err := custody.Open(context.Background(), custody.Options{SigningDir: signingDir, PublicDir: publicDir, MaxActive: maxActive})
 	if err != nil {
 		return nil, err
 	}

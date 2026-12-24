@@ -119,7 +119,7 @@ func (brokenEntropy) Read([]byte) (int, error) { return 0, errLeaky }
 
 type leakySigner struct{}
 
-func (leakySigner) SignRecordEvent(map[string]any) (string, string, []byte, error) {
+func (leakySigner) SignRecordEvent(context.Context, map[string]any) (string, string, []byte, error) {
 	return "", "", nil, errLeaky
 }
 

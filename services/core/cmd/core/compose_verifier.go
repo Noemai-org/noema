@@ -282,8 +282,8 @@ type verdictSigner struct{ ring *signing.Ring }
 
 var _ outcomeverifier.Signer = verdictSigner{}
 
-func (v verdictSigner) Sign(canonical []byte) (outcomeverifier.Sig, error) {
-	s, err := v.ring.SignJCS(signing.OutcomeVerdictTag, canonical)
+func (v verdictSigner) Sign(ctx context.Context, canonical []byte) (outcomeverifier.Sig, error) {
+	s, err := v.ring.SignJCS(ctx, signing.OutcomeVerdictTag, canonical)
 	if err != nil {
 		return outcomeverifier.Sig{}, err
 	}

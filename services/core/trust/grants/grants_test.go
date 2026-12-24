@@ -6,6 +6,7 @@ package grants_test
 // key ID trust.ed25519.<N>; these tests were HMAC tests (keys k1 and k2) and keep their assertions.
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"os"
@@ -135,7 +136,7 @@ func (k *testKeys) VerifyBytes(sig contracts.CommonV1Sig, msg []byte) bool {
 
 func TestAnAllowDecisionGivesAGrantThatBindsEveryField(t *testing.T) {
 	k := keys(t)
-	g, err := issuer(t, k).Issue(decision(t, decide.Allow), step())
+	g, err := issuer(t, k).Issue(context.Background(), decision(t, decide.Allow), step())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,11 +172,11 @@ func TestAnAllowDecisionGivesAGrantThatBindsEveryField(t *testing.T) {
 func TestOnlyAnAllowDecisionIssuesAGrant(t *testing.T) {
 	i := issuer(t, keys(t))
 	for _, o := range []decide.Outcome{decide.Confirm, decide.Reject, decide.Wait, decide.Clarify, decide.Escalate} {
-		if g, err := i.Issue(decision(t, o), step()); !errors.Is(err, grants.ErrNotAllow) || g.GrantId != "" {
+		if g, err := i.Issue(context.Background(), decision(t, o), step()); !errors.Is(err, grants.ErrNotAllow) || g.GrantId != "" {
 			t.Errorf("%s: %v %+v", o, err, g)
 		}
 	}
-	if _, err := i.Issue(decide.Decision{}, step()); !errors.Is(err, grants.ErrNotAllow) {
+	if _, err := i.Issue(context.Background(), decide.Decision{}, step()); !errors.Is(err, grants.ErrNotAllow) {
 		t.Errorf("a zero decision: %v", err)
 	}
 	// an ALLOW that was never given its basis rests on nothing and issues nothing
@@ -184,12 +185,12 @@ func TestOnlyAnAllowDecisionIssuesAGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i.Issue(bare, step()); !errors.Is(err, grants.ErrNotAllow) {
+	if _, err := i.Issue(context.Background(), bare, step()); !errors.Is(err, grants.ErrNotAllow) {
 		t.Errorf("an ALLOW without a basis: %v", err)
 	}
 	minimal, err := bare.WithBasis(decide.Basis{PackVersion: "sim.pack@1.0.0", EvaluatedAt: epoch.Unix()})
 	if err == nil {
-		if _, err := i.Issue(minimal, step()); !errors.Is(err, grants.ErrNotAllow) {
+		if _, err := i.Issue(context.Background(), minimal, step()); !errors.Is(err, grants.ErrNotAllow) {
 			t.Errorf("an ALLOW with a minimal basis: %v", err)
 		}
 	}
@@ -210,7 +211,7 @@ func TestAStepThatDoesNotMatchTheDecisionIsRefused(t *testing.T) {
 	} {
 		s := step()
 		mod(&s)
-		if g, err := i.Issue(d, s); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
+		if g, err := i.Issue(context.Background(), d, s); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -245,7 +246,7 @@ func TestAGrantBindsTheExactPolicyItWasDecidedUnder(t *testing.T) {
 	} {
 		s := step()
 		s.PolicyID = c.policy
-		g, err := i.Issue(decisionWithRules(t, c.rules...), s)
+		g, err := i.Issue(context.Background(), decisionWithRules(t, c.rules...), s)
 		if err != nil || g.PolicyVersion != c.want {
 			t.Errorf("%s: got %q, %v, want %q", name, g.PolicyVersion, err, c.want)
 		}
@@ -262,12 +263,12 @@ func TestAGrantBindsTheExactPolicyItWasDecidedUnder(t *testing.T) {
 	} {
 		s := step()
 		s.PolicyID = c.policy
-		if g, err := i.Issue(decisionWithRules(t, c.rules...), s); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
+		if g, err := i.Issue(context.Background(), decisionWithRules(t, c.rules...), s); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	for _, bad := range []string{"three", "3..1", "3.", "-1.0", "3.1-rc1", "+3.1", "3.1 ", "\u0663.\u0661"} {
-		if g, err := i.Issue(decisionWithRules(t, rule("a", "sim.pol", bad)), step()); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
+		if g, err := i.Issue(context.Background(), decisionWithRules(t, rule("a", "sim.pol", bad)), step()); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
 			t.Errorf("a malformed version %q: %v", bad, err)
 		}
 	}
@@ -278,7 +279,7 @@ func TestEveryGrantHasItsOwnIDAndNonceAndAnEntropyFailureIsAnError(t *testing.T)
 	d := decision(t, decide.Allow)
 	seenID, seenNonce := map[contracts.CommonV1GrantId]bool{}, map[string]bool{}
 	for n := 0; n < 500; n++ {
-		g, err := i.Issue(d, step())
+		g, err := i.Issue(context.Background(), d, step())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -292,7 +293,7 @@ func TestEveryGrantHasItsOwnIDAndNonceAndAnEntropyFailureIsAnError(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g, err := broken.Issue(d, step()); err == nil || g.GrantId != "" {
+	if g, err := broken.Issue(context.Background(), d, step()); err == nil || g.GrantId != "" {
 		t.Fatalf("an entropy failure must be an error, not a grant: %v", err)
 	}
 }
@@ -300,7 +301,7 @@ func TestEveryGrantHasItsOwnIDAndNonceAndAnEntropyFailureIsAnError(t *testing.T)
 // The signature binds every field: changing any one makes verification fail, 100% of the time (EC-X09).
 func TestAnyChangeToAGrantBreaksItsSignature(t *testing.T) {
 	k := keys(t)
-	g, err := issuer(t, k).Issue(decision(t, decide.Allow), step())
+	g, err := issuer(t, k).Issue(context.Background(), decision(t, decide.Allow), step())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,12 +350,12 @@ func TestAnyChangeToAGrantBreaksItsSignature(t *testing.T) {
 // REQ-SEC-005: two keys are active during a rotation: the newest signs, either verifies; after retirement the old key is rejected.
 func TestRotationAcceptsBothKeysThenRejectsTheRetiredOne(t *testing.T) {
 	old := sigtest.NewRing(t, "grants", "trust.ed25519.1")
-	gOld, err := issuer(t, old).Issue(decision(t, decide.Allow), step())
+	gOld, err := issuer(t, old).Issue(context.Background(), decision(t, decide.Allow), step())
 	if err != nil || gOld.Sig.KeyId != "trust.ed25519.1" {
 		t.Fatalf("%v %s", err, gOld.Sig.KeyId)
 	}
 	overlap := keys(t) // trust.ed25519.2 newest, trust.ed25519.1 still active
-	gNew, err := issuer(t, overlap).Issue(decision(t, decide.Allow), step())
+	gNew, err := issuer(t, overlap).Issue(context.Background(), decision(t, decide.Allow), step())
 	if err != nil || gNew.Sig.KeyId != "trust.ed25519.2" {
 		t.Fatalf("%v %s", err, gNew.Sig.KeyId)
 	}
@@ -403,7 +404,7 @@ func TestTheIssuerRefusesWhatCannotBeUsedSafely(t *testing.T) {
 // The canonical form is what is signed: field order and whitespace in the JSON the grant travels in do not matter (REQ-TRU-008: JCS).
 func TestTheSignatureIsOverTheCanonicalJSON(t *testing.T) {
 	k := keys(t)
-	g, _ := issuer(t, k).Issue(decision(t, decide.Allow), step())
+	g, _ := issuer(t, k).Issue(context.Background(), decision(t, decide.Allow), step())
 	want, err := crypto.CanonicalJSON(withoutSig(t, g))
 	if err != nil {
 		t.Fatal(err)
@@ -438,7 +439,7 @@ func withoutSig(t *testing.T, g contracts.DecisionGrantV1) map[string]any {
 // grant, or the signature does not verify, or the grant is unchanged. Seeded.
 func TestTamperFuzzingIsRejected(t *testing.T) {
 	k := keys(t)
-	g, err := issuer(t, k).Issue(decision(t, decide.Allow), step())
+	g, err := issuer(t, k).Issue(context.Background(), decision(t, decide.Allow), step())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,13 +489,13 @@ func TestAGrantNeedsAFreezePermissionForItsOwnCapability(t *testing.T) {
 	for name, p := range map[string]reconcile.Permission{"no permission (the zero value)": {}, "a permission for another capability": other} {
 		st := step()
 		st.Permission = p
-		if g, err := i.Issue(d, st); !errors.Is(err, grants.ErrNoPermission) {
+		if g, err := i.Issue(context.Background(), d, st); !errors.Is(err, grants.ErrNoPermission) {
 			t.Errorf("%s: err %v, grant %+v; want ErrNoPermission and no grant", name, err, g)
 		}
 	}
 	st := step()
 	st.Permission = own
-	if _, err := i.Issue(d, st); err != nil {
+	if _, err := i.Issue(context.Background(), d, st); err != nil {
 		t.Fatalf("a permission for the step's own capability: %v", err)
 	}
 	// and on a frozen target the gate itself refuses the capability that is not allowed, so there is no permission to present
@@ -520,7 +521,7 @@ func TestAGrantIsNotSignedForAMalformedPackVersion(t *testing.T) {
 		}
 		st := step()
 		st.Permission = permit(t, st.CapabilityID)
-		if g, err := i.Issue(d, st); !errors.Is(err, grants.ErrStep) {
+		if g, err := i.Issue(context.Background(), d, st); !errors.Is(err, grants.ErrStep) {
 			t.Errorf("pack version %q: err %v, grant %+v; want ErrStep and no grant", bad, err, g)
 		}
 	}
@@ -552,7 +553,7 @@ func TestAFreezePermissionIsBoundToTheTargetOfTheGrant(t *testing.T) {
 	for name, p := range map[string]reconcile.Permission{"a permission for another target": other, "a permission that names no target": legacy} {
 		st := step()
 		st.Permission = p
-		if g, err := i.Issue(d, st); !errors.Is(err, grants.ErrNoPermission) {
+		if g, err := i.Issue(context.Background(), d, st); !errors.Is(err, grants.ErrNoPermission) {
 			t.Errorf("%s: err %v, grant %+v; want ErrNoPermission and no grant", name, err, g)
 		}
 	}
@@ -562,7 +563,7 @@ func TestAFreezePermissionIsBoundToTheTargetOfTheGrant(t *testing.T) {
 	}
 	st := step()
 	st.Permission = own
-	if _, err := i.Issue(d, st); err != nil {
+	if _, err := i.Issue(context.Background(), d, st); err != nil {
 		t.Fatalf("a permission for the step's own capability and target: %v", err)
 	}
 	// the gate refuses a frozen target for a capability that is not allowed under a freeze, and a permission with no target
@@ -862,7 +863,7 @@ func TestAV1RecordIsRefusedByNameAndNeverAccepted(t *testing.T) {
 // bare JCS, or under the confirmation-request label, is not a grant signature, so a signer for another object type under the same key cannot mint a grant.
 func TestAGrantSignedOverBareJCSOrUnderAnotherLabelIsRefused(t *testing.T) {
 	ks := keys(t)
-	g, err := issuer(t, ks).Issue(decision(t, decide.Allow), step())
+	g, err := issuer(t, ks).Issue(context.Background(), decision(t, decide.Allow), step())
 	if err != nil {
 		t.Fatal(err)
 	}

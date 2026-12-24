@@ -1,6 +1,7 @@
 package grants
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -59,7 +60,7 @@ func recordCanon(r contracts.DecisionRecordV2, keyID string) ([]byte, error) {
 // SignRecordV2 returns the signature of a Decision Record v2 under the signer's key: Ed25519 over the label noema/decision-record/v2, one 0x00 byte and the JCS form of the record with
 // sig.value removed and sig.key_id kept, so the key is bound by the signature (ruling A13). The signer must be Trust's (Ed25519, a trust.ed25519.<N> key ID). It does not read or change
 // r.Sig.Value, so signing a signed record gives the same value.
-func SignRecordV2(s Signer, r contracts.DecisionRecordV2) (contracts.CommonV1Sig, error) {
+func SignRecordV2(ctx context.Context, s Signer, r contracts.DecisionRecordV2) (contracts.CommonV1Sig, error) {
 	if s == nil || !IsTrustKeyID(s.KeyID()) || s.Algorithm() != AlgorithmEd25519 {
 		return contracts.CommonV1Sig{}, errors.New("grants: a Decision Record is signed by Trust's Ed25519 signer")
 	}
@@ -67,7 +68,7 @@ func SignRecordV2(s Signer, r contracts.DecisionRecordV2) (contracts.CommonV1Sig
 	if err != nil {
 		return contracts.CommonV1Sig{}, err
 	}
-	sig, err := s.Sign(crypto.SigningMessage(crypto.DecisionRecordLabelV2, body))
+	sig, err := s.Sign(ctx, crypto.SigningMessage(crypto.DecisionRecordLabelV2, body))
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("grants: sign decision record: %w", err)
 	}

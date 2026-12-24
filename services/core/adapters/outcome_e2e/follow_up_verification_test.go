@@ -52,7 +52,7 @@ func (m *memStore) RecordVerdict(_ context.Context, w verifier.Write) error {
 
 type fixedSigner struct{}
 
-func (fixedSigner) Sign([]byte) (verifier.Sig, error) {
+func (fixedSigner) Sign(context.Context, []byte) (verifier.Sig, error) {
 	return verifier.Sig{KeyID: "k_test", Value: "sig"}, nil
 }
 

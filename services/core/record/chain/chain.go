@@ -78,7 +78,7 @@ type Appender struct {
 // Signer signs a Record event body under the newest key of one identity. The body is the event without hash and without sig; signedJCS are the exact
 // RFC 8785 bytes that were signed (without the domain tag), which the database re-reads and checks against the row.
 type Signer interface {
-	SignRecordEvent(body map[string]any) (keyID, sigHex string, signedJCS []byte, err error)
+	SignRecordEvent(ctx context.Context, body map[string]any) (keyID, sigHex string, signedJCS []byte, err error)
 }
 
 // ValidTenantID reports whether id has the shape of a tenant ID. The verification job uses it to refuse an ID before it
@@ -141,7 +141,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	if err != nil {
 		return Stored{}, fmt.Errorf("%scanonical body: %w", errPrefix, err)
 	}
-	keyID, sig, signed, err := signer.SignRecordEvent(body)
+	keyID, sig, signed, err := signer.SignRecordEvent(ctx, body)
 	if err != nil {
 		return Stored{}, fmt.Errorf("%ssign %s: %w", errPrefix, ev.EventType, err)
 	}

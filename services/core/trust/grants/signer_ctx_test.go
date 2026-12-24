@@ -10,7 +10,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
 type grantCtxKey struct{}

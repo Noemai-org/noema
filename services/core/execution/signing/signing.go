@@ -2,7 +2,9 @@ package signing
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -35,10 +37,15 @@ const (
 	RecordEventTag    Tag = "noema/record-event/v1\n"
 	RecordEventV6Tag  Tag = "noema/record-event/v6\n"
 	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
+
+	// ReceiptDigestTag and OutcomeVerdictDigestTag are the digest forms (SEC-24, A2016): the tag with crypto.DigestLabelSuffix before its line feed, then the SHA-256 of the canonical bytes, so a key
+	// service is handed a message of fixed size however large the document is. A receipt and a verdict are the two kinds this package signs whose contract leaves a member unbounded.
+	ReceiptDigestTag        Tag = "noema/receipt/v1+sha256\n"
+	OutcomeVerdictDigestTag Tag = "noema/outcome-verdict/v1+sha256\n"
 )
 
 func (t Tag) known() bool {
-	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag
+	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
 }
 
 // RecordEventTagFor is the label a Record event is signed and verified under, chosen by the schema_version inside its signed body (A1089, A1680): major 6
@@ -87,7 +94,10 @@ func (k Key) ID() string { return k.identity + ".ed25519." + strconv.Itoa(k.vers
 // same SignWith.
 func (k Key) KeyID() string     { return k.ID() }
 func (k Key) Algorithm() string { return "ed25519" }
-func (k Key) Sign(msg []byte) (string, error) {
+func (k Key) Sign(ctx context.Context, msg []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	return hex.EncodeToString(ed25519.Sign(k.priv, msg)), nil
 }
 
@@ -248,7 +258,7 @@ type Signed struct {
 
 // Sign signs a document under the newest key. The document must not carry sig. The message is the tag followed by the RFC 8785
 // bytes of the document (D6).
-func (r *Ring) Sign(tag Tag, doc map[string]any) (Signed, error) {
+func (r *Ring) Sign(ctx context.Context, tag Tag, doc map[string]any) (Signed, error) {
 	if _, has := doc["sig"]; has {
 		return Signed{}, errors.New(errPrefix + "the document already carries sig")
 	}
@@ -256,14 +266,14 @@ func (r *Ring) Sign(tag Tag, doc map[string]any) (Signed, error) {
 	if err != nil {
 		return Signed{}, fmt.Errorf("%scanonical document: %w", errPrefix, err)
 	}
-	return r.sign(tag, canon)
+	return r.sign(ctx, tag, canon)
 }
 
 // SignRecordEvent signs a Record event body (the event without hash and without sig) for the Record appender (D6, REC-08), under the label of the body's
 // schema_version (RecordEventTagFor, A1680).
-func (r *Ring) SignRecordEvent(doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error) {
+func (r *Ring) SignRecordEvent(ctx context.Context, doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error) {
 	version, _ := doc["schema_version"].(string)
-	s, err := r.Sign(RecordEventTagFor(version), doc)
+	s, err := r.Sign(ctx, RecordEventTagFor(version), doc)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -272,8 +282,8 @@ func (r *Ring) SignRecordEvent(doc map[string]any) (keyID, sigHex string, signed
 
 // SignReceipt is the Controller's port (controller.ReceiptSigner): it signs an Execution Receipt document under the receipt tag and returns
 // the key ID, the signature and the exact bytes signed, which the ledger stores (D8).
-func (r *Ring) SignReceipt(doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error) {
-	s, err := r.Sign(ReceiptTag, doc)
+func (r *Ring) SignReceipt(ctx context.Context, doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error) {
+	s, err := r.Sign(ctx, ReceiptTag, doc)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -283,20 +293,22 @@ func (r *Ring) SignReceipt(doc map[string]any) (keyID, sigHex string, signedJCS 
 // SignJCS signs bytes that are already a document, and only if they are exactly canonical: an RFC 8785 object with no repeated
 // member name at any depth, no float, no sig and nothing after it. The database stores these bytes and compares them with the row,
 // so what is signed is what is stored (D8).
-func (r *Ring) SignJCS(tag Tag, jcs []byte) (Signed, error) {
+func (r *Ring) SignJCS(ctx context.Context, tag Tag, jcs []byte) (Signed, error) {
 	if err := checkCanonical(jcs); err != nil {
 		return Signed{}, err
 	}
-	return r.sign(tag, jcs)
+	return r.sign(ctx, tag, jcs)
 }
 
-func (r *Ring) sign(tag Tag, canon []byte) (Signed, error) { return signCanon(r.Newest(), tag, canon) }
+func (r *Ring) sign(ctx context.Context, tag Tag, canon []byte) (Signed, error) {
+	return signCanon(ctx, r.Newest(), tag, canon)
+}
 
 // SignWith signs a document under the key of any Signer: a ring's newest key (Key) and a key service sign through this one path (SEC-21-2). The message is the tag followed by the RFC 8785
 // bytes of the document (D6). The Signer's key ID must be <identity>.ed25519.<N> and its algorithm Ed25519, the identity must own the tag (a receipt is core-execution's, a verdict is core-outcome's; a
 // Record event may be signed by any emitter's own key), and what the Signer returns must be 128 lower-case hex characters. Anything else is an error and no signature: a key service that is down gives
 // no receipt, no verdict and no Record event (fail closed, INV-03). The document must not carry sig.
-func SignWith(s signer.Signer, tag Tag, doc map[string]any) (Signed, error) {
+func SignWith(ctx context.Context, s signer.Signer, tag Tag, doc map[string]any) (Signed, error) {
 	if _, has := doc["sig"]; has {
 		return Signed{}, errors.New(errPrefix + "the document already carries sig")
 	}
@@ -304,21 +316,24 @@ func SignWith(s signer.Signer, tag Tag, doc map[string]any) (Signed, error) {
 	if err != nil {
 		return Signed{}, fmt.Errorf("%scanonical document: %w", errPrefix, err)
 	}
-	return signCanon(s, tag, canon)
+	return signCanon(ctx, s, tag, canon)
 }
 
 // SignJCSWith is SignWith for bytes that are already a document, and only if they are exactly canonical (SignJCS).
-func SignJCSWith(s signer.Signer, tag Tag, jcs []byte) (Signed, error) {
+func SignJCSWith(ctx context.Context, s signer.Signer, tag Tag, jcs []byte) (Signed, error) {
 	if err := checkCanonical(jcs); err != nil {
 		return Signed{}, err
 	}
-	return signCanon(s, tag, jcs)
+	return signCanon(ctx, s, tag, jcs)
 }
 
 // tagOwners names the one identity that signs a kind. A tag with no entry (a Record event) is signed by any emitter's own key.
-var tagOwners = map[Tag]string{ReceiptTag: "core-execution", OutcomeVerdictTag: "core-outcome"}
+var tagOwners = map[Tag]string{ReceiptTag: "core-execution", OutcomeVerdictTag: "core-outcome", ReceiptDigestTag: "core-execution", OutcomeVerdictDigestTag: "core-outcome"}
 
-func signCanon(s signer.Signer, tag Tag, canon []byte) (Signed, error) {
+func signCanon(ctx context.Context, s signer.Signer, tag Tag, canon []byte) (Signed, error) {
+	if err := ctx.Err(); err != nil {
+		return Signed{}, fmt.Errorf("%sno signature: %w", errPrefix, err)
+	}
 	if !tag.known() {
 		return Signed{}, errors.New(errPrefix + "unknown domain tag")
 	}
@@ -333,7 +348,7 @@ func signCanon(s signer.Signer, tag Tag, canon []byte) (Signed, error) {
 	if owner, owned := tagOwners[tag]; owned && m[groupIdentity] != owner {
 		return Signed{}, errors.New(errPrefix + "the signer's identity does not own this kind of document")
 	}
-	sig, err := s.Sign(message(tag, canon))
+	sig, err := s.Sign(ctx, message(tag, canon))
 	if err != nil {
 		return Signed{}, fmt.Errorf("%sthe signer gave no signature: %w", errPrefix, err)
 	}
@@ -356,6 +371,10 @@ func Verify(pub ed25519.PublicKey, tag Tag, jcs []byte, sigHex string) bool {
 }
 
 func message(tag Tag, canon []byte) []byte {
+	if tag == ReceiptDigestTag || tag == OutcomeVerdictDigestTag {
+		sum := sha256.Sum256(canon)
+		return append([]byte(tag), sum[:]...)
+	}
 	out := make([]byte, 0, len(tag)+len(canon))
 	return append(append(out, tag...), canon...)
 }

@@ -3,6 +3,7 @@
 package trustkey_test
 
 import (
+	"context"
 	"crypto"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -59,7 +60,7 @@ func TestOneKeySignsAndItsPublicKeyVerifies(t *testing.T) {
 	if r.KeyID() != "trust.ed25519.1" || r.Algorithm() != "ed25519" {
 		t.Fatalf("key %q algorithm %q", r.KeyID(), r.Algorithm())
 	}
-	sig, err := r.Sign([]byte("msg"))
+	sig, err := r.Sign(context.Background(), []byte("msg"))
 	if err != nil || len(sig) != 128 {
 		t.Fatalf("sig %q err %v", sig, err)
 	}
@@ -81,7 +82,7 @@ func TestTheNewestKeySignsAndBothVerify(t *testing.T) {
 	if r.KeyID() != "trust.ed25519.2" {
 		t.Fatalf("signing key %q, want the newest", r.KeyID())
 	}
-	sig, _ := r.Sign([]byte("m"))
+	sig, _ := r.Sign(context.Background(), []byte("m"))
 	raw, _ := hex.DecodeString(sig)
 	if !ed25519.Verify(pubOf(2), []byte("m"), raw) || ed25519.Verify(pubOf(1), []byte("m"), raw) {
 		t.Fatal("the newest key did not sign")

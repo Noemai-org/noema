@@ -39,7 +39,10 @@ const (
 )
 
 // SignRecordEvent signs the RFC 8785 bytes of the body under the record-event domain tag of its schema_version (D6; A1680).
-func (s signer) SignRecordEvent(body map[string]any) (string, string, []byte, error) {
+func (s signer) SignRecordEvent(ctx context.Context, body map[string]any) (string, string, []byte, error) {
+	if err := ctx.Err(); err != nil {
+		return "", "", nil, err
+	}
 	jcs, err := crypto.CanonicalJSON(body)
 	if err != nil {
 		return "", "", nil, err
