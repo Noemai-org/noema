@@ -151,3 +151,21 @@ func TestTheDispositionReaderSourceWritesNothing(t *testing.T) {
 		t.Fatal("dispositions.go has no SQL that reads decision_record: the reader must read the Record")
 	}
 }
+
+// EXE-18 (REQ-TRU-010, REQ-SEC-004): the decision a handoff step follows is read with its intent, conversation, reasons and evidence, and another tenant's is not found.
+func TestARecordedDispositionIsReadWithItsReasonsAndItsEvidence(t *testing.T) {
+	w := newWorld(t)
+	id := w.escalate(t, tenantA, w.trustA, corr, intentID, 31)
+	r := dispositions(t, w)
+	d, found, err := r.Recorded(ctx(t), tenantA, id)
+	if err != nil || !found || d.Outcome != "ESCALATE" || d.IntentID != intentID || d.CorrelationID != corr || len(d.ReasonCodes) != 1 || d.ReasonCodes[0] != "NOT_AUTHORIZED" {
+		t.Fatalf("got %+v %v %v, want the recorded decision", d, found, err)
+	}
+	b, err := basis(t).Basis()
+	if err != nil || b.EvidenceSnapshotID == "" || d.SnapshotID != b.EvidenceSnapshotID {
+		t.Errorf("evidence %q, want the decision's own %q (%v)", d.SnapshotID, b.EvidenceSnapshotID, err)
+	}
+	if d, found, err := r.Recorded(ctx(t), tenantB, id); err != nil || found || d.SnapshotID != "" {
+		t.Errorf("another tenant read %+v %v %v, want not found", d, found, err)
+	}
+}

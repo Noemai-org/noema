@@ -306,6 +306,7 @@ func (e *evaluation) planRequest() PlanRequest {
 		r.Capabilities = append([]string(nil), e.first...)
 	}
 	r.Facts = WithSealedFacts(WithOriginalMagnitude(WithIntentFacts(r.Facts, *a), e.original), e.sealedFacts)
+	r.Facts = e.withHandoffFacts(r.Facts)
 	return r
 }
 
@@ -428,6 +429,10 @@ func (e *evaluation) planAgrees(ctx context.Context, p Plan) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	handoff, err := e.handoffStep(ctx)
+	if err != nil {
+		return false, err
+	}
 	if e.step != nil && (len(p.Steps) != 1 || p.Steps[0].CapabilityID != e.step.capabilityID) {
 		return false, e.planWhy("plan_continuation_shape") // a continuation is one step with one grant (A335)
 	}
@@ -445,7 +450,10 @@ func (e *evaluation) planAgrees(ctx context.Context, p Plan) (bool, error) {
 		if e.intent.TargetRef == "" || s.TargetRef != e.intent.TargetRef {
 			return false, e.planWhy("plan_target_differs")
 		}
-		if e.frozen && !slices.Contains(e.allowedUnderFreeze, s.CapabilityID) {
+		if handoff == nil && e.svc.HandoffSteps != nil && e.svc.HandoffSteps.Contains(s.CapabilityID) { // a handoff is planned only as the step that follows its own ESCALATE (EXE-18)
+			return false, e.planWhy("plan_handoff_without_disposition")
+		}
+		if e.frozen && handoff == nil && !slices.Contains(e.allowedUnderFreeze, s.CapabilityID) {
 			return false, e.planWhy("plan_frozen")
 		}
 	}
@@ -524,11 +532,11 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 // A read, a step outside the set, or a service with no escalation set names none (fail closed).
 func (e *evaluation) recordedDisposition(steps []RecordStep) string {
 	d := e.disposition()
-	if d == "" || e.svc.Escalation == nil {
+	if d == "" {
 		return ""
 	}
 	for _, s := range steps {
-		if e.svc.Escalation.Contains(s.CapabilityID) {
+		if e.svc.planned(s.CapabilityID) {
 			return d
 		}
 	}
@@ -592,7 +600,7 @@ func (e *evaluation) handoffFacts() (capabilityID, stepOf string) {
 	if e.step == nil {
 		return e.intent.RequestedCapability, ""
 	}
-	if e.svc.Escalation != nil && e.svc.Escalation.Contains(e.step.capabilityID) {
+	if e.svc.planned(e.step.capabilityID) {
 		stepOf = e.step.disposition
 	}
 	return e.step.capabilityID, stepOf

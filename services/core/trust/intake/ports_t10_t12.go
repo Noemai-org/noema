@@ -123,6 +123,7 @@ type RecordedDisposition struct {
 	IntentID      string
 	CorrelationID string
 	ReasonCodes   []string
+	SnapshotID    string // the evidence the decision was made on; empty for one that read none
 }
 
 // Dispositions reads a recorded decision by its id, as the tenant (A1256). Found is false for a decision that is absent or another tenant's (the same answer). An error is never "not found".

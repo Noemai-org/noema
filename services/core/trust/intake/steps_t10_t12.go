@@ -72,6 +72,10 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	}
 	rec.Frozen = freezesTarget(rec)                                                               // a confirmed reversal freezes the target as a contradiction does (A789)
 	e.frozen, e.allowedUnderFreeze = rec.Frozen, append([]string(nil), rec.AllowedUnderFreeze...) // T14 checks the plan's capabilities against the freeze
+	handoff, err := e.handoffStep(ctx)
+	if err != nil {
+		return decide.FailStep(err)
+	}
 	if rec.WaitUntil != 0 {
 		// REQ-RES-005 (interim, relayed): every disagreement is still inside its convergence window, so the answer waits: no write and no verdict until the end of the window. A waiting answer is
 		// neither a verdict nor a freeze (INV-20), so one that names a settled classification, a freeze or an end that is not in the future is a defect and fails closed (INV-16). PERD 23.3 lets
@@ -79,7 +83,12 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 		if rec.WaitUntil <= e.now || rec.Frozen || rec.Classification != reconcile.InsufficientEvidence {
 			return decide.FailStep(errAnswer)
 		}
-		e.waitUntil = rec.WaitUntil
+		if handoff == nil {
+			e.waitUntil = rec.WaitUntil
+		}
+		return decide.Continue()
+	}
+	if handoff != nil { // what T10 found is recorded with the decision; it is why the enterprise is told, and it stops nothing (EXE-18, A1865)
 		return decide.Continue()
 	}
 	if rec.EscalateReason == "" {
@@ -367,6 +376,11 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 		return decide.FailStep(err)
 	}
 	e.slaPhase = mostSevere(statuses)
+	if handoff, err := e.handoffStep(ctx); err != nil {
+		return decide.FailStep(err)
+	} else if handoff != nil { // a breached clock is a reason to tell the enterprise, never a reason not to (EXE-18); the dispatch budget still holds
+		return e.dispatchBudget(ctx, r)
+	}
 	if len(statuses) == 0 {
 		return e.afterClocks(ctx, r)
 	}
@@ -535,16 +549,15 @@ func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, i
 	return decide.Decision{}, false, nil
 }
 
-// verifiedDisposition is the Record's ESCALATE decision a continuation of the escalation plan names, when it is one (A1256, A1257): the step is in the pack's escalation plan (A562), the
-// decision is read from the Record as the session's tenant, never taken on the caller's word, and it is an ESCALATE of this very intent and correlation. It returns nil for anything else,
+// verifiedDisposition is the Record's ESCALATE decision a continuation of the escalation plan names, when it is one (A1256, A1257): the step is in the pack's escalation plan (A562)
+// or a declared handoff step (EXE-18), the decision is read from the Record as the session's tenant, never taken on the caller's word, and it is an ESCALATE of this very intent and correlation. It returns nil for anything else,
 // and an error when the Record cannot be read. The answer is read once per evaluation. Only a verified disposition makes a continuation an escalation step.
 func (e *evaluation) verifiedDisposition(ctx context.Context) (*RecordedDisposition, error) {
 	if e.dispositionRead {
 		return e.verified, e.dispositionErr
 	}
 	e.dispositionRead = true
-	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.intent.CorrelationID == "" || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
-		!e.svc.Escalation.Contains(e.step.capabilityID) {
+	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.intent.CorrelationID == "" || e.svc.Dispositions == nil || !e.svc.planned(e.step.capabilityID) {
 		return nil, nil
 	}
 	d, found, err := e.svc.Dispositions.Recorded(ctx, e.req.Session.TenantID, e.step.disposition)

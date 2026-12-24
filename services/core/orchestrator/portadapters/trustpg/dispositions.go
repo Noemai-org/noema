@@ -79,7 +79,7 @@ func (d *Dispositions) DispositionFor(ctx context.Context, tenantID, correlation
 }
 
 // recordedSQL reads one decision of the tenant by its id: its outcome and, from the record's own document, the intent, the correlation and the reason codes.
-const recordedSQL = `SELECT outcome, json ->> 'intent_id', json ->> 'correlation_id', COALESCE(json -> 'reason_codes', '[]'::jsonb)::text FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`
+const recordedSQL = `SELECT outcome, json ->> 'intent_id', json ->> 'correlation_id', COALESCE(json -> 'reason_codes', '[]'::jsonb)::text, COALESCE(json ->> 'evidence_snapshot_id', '') FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`
 
 // Recorded implements intake.Dispositions (A1256): the decision a continuation names as its disposition, read as the tenant's own trust_rw login. A decision that is absent or another
 // tenant's is not found (the same answer). A read that fails is an error that carries no driver text.
@@ -99,7 +99,7 @@ func (d *Dispositions) Recorded(ctx context.Context, tenantID, decisionID string
 	var out intake.RecordedDisposition
 	var intentID, corr *string
 	var reasons string
-	switch err := pool.QueryRow(ctx, recordedSQL, tenantID, decisionID).Scan(&out.Outcome, &intentID, &corr, &reasons); {
+	switch err := pool.QueryRow(ctx, recordedSQL, tenantID, decisionID).Scan(&out.Outcome, &intentID, &corr, &reasons, &out.SnapshotID); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return intake.RecordedDisposition{}, false, nil
 	case err != nil:
