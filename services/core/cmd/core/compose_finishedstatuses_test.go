@@ -4,20 +4,41 @@ package main
 // case list only.
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
+	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
-const finCaseSource = "fin.src.case_system"
+// packCaseSource is the source of the shipped pack's case system: the one its create of a case is read back from, as the pack says it.
+func packCaseSource(t *testing.T) string {
+	t.Helper()
+	var d struct {
+		Capabilities []struct {
+			ID           string `json:"capability_id"`
+			Verification struct {
+				Source string `json:"source"`
+			} `json:"verification"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(tiVerified(t).Pack, &d); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range d.Capabilities {
+		if c.ID == bridge.CapCreateEscalationCase {
+			return c.Verification.Source
+		}
+	}
+	t.Fatal("the shipped pack has no case create")
+	return ""
+}
 
 func TestOnlyTheListsOfTheCaseSourceWithAStatusTakeTheWords(t *testing.T) {
 	v := tiVerified(t)
@@ -26,7 +47,7 @@ func TestOnlyTheListsOfTheCaseSourceWithAStatusTakeTheWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := withStatusWords(plain, v.Pack, m, finCaseSource)
+	got, err := withStatusWords(plain, v.Pack, m, packCaseSource(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +57,7 @@ func TestOnlyTheListsOfTheCaseSourceWithAStatusTakeTheWords(t *testing.T) {
 			continue
 		}
 		with++
-		if spec.Source != finCaseSource || spec.Status.Finished.Declared() != nil || !slices.Equal(spec.Status.Open, []string{"OPEN", "ROUTED"}) {
+		if spec.Source != packCaseSource(t) || spec.Status.Finished.Declared() != nil || !slices.Equal(spec.Status.Open, []string{"OPEN", "ROUTED"}) {
 			t.Errorf("%s: %+v %+v", name, spec, spec.Status)
 		}
 	}
@@ -57,7 +78,7 @@ func TestTheOpenWordsLeaveOutWhatAFinishedWordIsMappedTo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := withStatusWords(plain, declaring(t, v.Pack, "ROUTED"), m, finCaseSource)
+	got, err := withStatusWords(plain, declaring(t, v.Pack, "ROUTED"), m, packCaseSource(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,37 +88,25 @@ func TestTheOpenWordsLeaveOutWhatAFinishedWordIsMappedTo(t *testing.T) {
 	}
 }
 
-// caseListStub answers every read with one case in a status.
-type caseListStub struct {
-	adapters.Case
-	status string
-}
-
-func (c caseListStub) FindCases(context.Context, adapters.CaseQuery) (adapters.CasePage, error) {
-	return adapters.CasePage{Complete: true, Items: []adapters.CaseRecord{{Status: c.status, Epoch: 1}}}, nil
-}
-
-func TestTheRevalidatorTakesTheWordsOfTheServedPackThatDeclaresTheCapability(t *testing.T) {
+func TestTheRevalidatorTakesTheWordsOfTheServedPackThatDeclaresTheCapability(t *testing.T) { // what E7 does with them: execution/bridge, status_words_test.go
 	raw := tiVerified(t).Pack
-	create := controller.PlanStep{CapabilityID: bridge.CapCreateEscalationCase, Params: map[string]any{"transaction_ref": "TX1", "epoch": int64(1)}}
 	for name, tc := range map[string]struct {
-		pack   []byte
-		status string
-		passed bool
+		pack     []byte
+		status   string
+		finished bool
 	}{
 		"undeclared, closed":       {raw, "CLOSED", true},
 		"undeclared, a new word":   {raw, "Done", false},
 		"declared, the word":       {declaring(t, raw, "Done"), "Done", true},
 		"declared, not CLOSED now": {declaring(t, raw, "Done"), "CLOSED", false},
 	} {
-		words, err := finishedByCapability([][]byte{raw, tc.pack}[1:], finCaseSource)
+		words, err := finishedByCapability([][]byte{tc.pack}, packCaseSource(t))
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := withFinishedWords(bridge.CaseRevalidator{Case: caseListStub{status: tc.status}}, words)
-		got, err := r.Revalidate(context.Background(), controller.Grant{TenantID: "ten_aa", PrincipalID: "usr_aa"}, create)
-		if err != nil || got.Passed != tc.passed {
-			t.Errorf("%s: %+v %v, want passed %v", name, got, err, tc.passed)
+		r, ok := withFinishedWords(bridge.CaseRevalidator{}, words).(bridge.CaseRevalidator)
+		if !ok || r.Finished == nil || r.Finished(bridge.CapCreateEscalationCase).Has(tc.status) != tc.finished {
+			t.Errorf("%s: want finished %v", name, tc.finished)
 		}
 	}
 	st := sideStub{}
@@ -108,16 +117,16 @@ func TestTheRevalidatorTakesTheWordsOfTheServedPackThatDeclaresTheCapability(t *
 
 func TestTwoServedPacksThatDisagreeAboutOneCapabilityStopTheBuild(t *testing.T) { // INV-19
 	raw := tiVerified(t).Pack
-	if _, err := finishedByCapability([][]byte{raw, declaring(t, raw, "Done")}, finCaseSource); !errors.Is(err, errFinishedConflict) {
+	if _, err := finishedByCapability([][]byte{raw, declaring(t, raw, "Done")}, packCaseSource(t)); !errors.Is(err, errFinishedConflict) {
 		t.Errorf("err %v, want errFinishedConflict", err)
 	}
-	if _, err := finishedByCapability([][]byte{raw, raw}, finCaseSource); err != nil {
+	if _, err := finishedByCapability([][]byte{raw, raw}, packCaseSource(t)); err != nil {
 		t.Errorf("two packs that agree: %v", err)
 	}
 	if _, err := finishedByCapability([][]byte{declaring(t, raw, "Done")}, ""); !errors.Is(err, packdoc.ErrStatusSystem) {
 		t.Errorf("no case source: %v, want ErrStatusSystem", err)
 	}
-	words, err := finishedByCapability([][]byte{declaring(t, raw, "Done")}, finCaseSource)
+	words, err := finishedByCapability([][]byte{declaring(t, raw, "Done")}, packCaseSource(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,12 +135,36 @@ func TestTwoServedPacksThatDisagreeAboutOneCapabilityStopTheBuild(t *testing.T) 
 	}
 }
 
-// The composition as the process runs it: the governed route stands in front of the case revalidator, and the words reach it all the same.
+func TestEveryPackOfASetGetsItsListsWithTheStatusWords(t *testing.T) {
+	_, reg, _ := packInputsFixture(t)
+	parts, ok := reg.PartsOfSetRef("ten_aa", realPacks[0].ref)
+	if !ok {
+		t.Fatal("no parts")
+	}
+	lists, err := listEntitiesFor(parts.Pack, parts.Mapping, packCaseSource(t))
+	if err != nil || lists["case"].Status == nil {
+		t.Errorf("%+v %v, want the case list with its words", lists, err)
+	}
+}
+
+func TestTheInputsOfAPackOfASetCarryTheCaseSource(t *testing.T) {
+	router, reg, _ := packInputsFixture(t)
+	parts, _ := reg.PartsOfSetRef("ten_aa", realPacks[0].ref)
+	in, err := packInputsIn(trustInputsIn{Tenants: []string{"ten_aa"}, CaseSource: packCaseSource(t)}, router.tenants["ten_aa"].packs[realPacks[0].ref], parts)
+	if err != nil || in.ListEntities["case"].Status == nil {
+		t.Errorf("%+v %v, want the case list with its words", in.ListEntities, err)
+	}
+}
+
+// The case seam as the process builds it, over the pack a tenant's set serves.
 func TestTheCaseSeamOfTheProcessCarriesTheWords(t *testing.T) {
-	r := withFinishedWords(bridge.CaseRevalidator{}, func(string) packdoc.FinishedStatuses { return packdoc.FinishedWords("Done") })
-	c, ok := r.(bridge.CaseRevalidator)
-	if !ok || c.Finished == nil || !c.Finished("any").Has("Done") {
-		t.Fatalf("%T %+v", r, r)
+	e := caseEnv(t, map[string]string{casesource.EnvURL: "http://case.invalid:8080", casesource.EnvExecutionTokenFile: caseToken(t), EnvEvidenceSourceCase: packCaseSource(t)})
+	s, gaps, err := completeCaseSeamsFor(e, nil, map[string]packset.Set{"ten_aa": realSet(t)}, writePathSeams{})
+	if err != nil || len(gaps) != 0 {
+		t.Fatalf("gaps %v, err %v", gaps, err)
+	}
+	if c, ok := s.Revalidator.(bridge.CaseRevalidator); !ok || c.Finished == nil || !c.Finished(bridge.CapCreateEscalationCase).Has("CLOSED") {
+		t.Fatalf("%T %+v", s.Revalidator, s.Revalidator)
 	}
 	var d map[string]any
 	if err := json.Unmarshal(tiVerified(t).Pack, &d); err != nil || d["handoff"] != nil {

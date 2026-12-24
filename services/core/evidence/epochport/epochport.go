@@ -24,6 +24,8 @@ type Setup struct {
 	Cases   Cases
 	Kind    string
 	Timeout time.Duration
+	// Source is the evidence source the case list is read from, by its pack id: ForPack applies a pack's finished statuses to that system alone (A2035). A pack that declares some is refused without it.
+	Source string
 }
 
 // Epochs implements interpreter.Epochs over the case list.

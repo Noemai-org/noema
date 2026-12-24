@@ -160,13 +160,14 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	}
 	lists := in.ListEntities
 	if lists == nil && in.Pack != nil && in.Understanding.Mapping != nil {
-		if lists, err = listEntitiesFromDescriptors(in.Pack.PackBytes(), in.Understanding.Mapping); err != nil { // A545: from the mapping and the pack's descriptors
+		if lists, err = listEntitiesFor(in.Pack.PackBytes(), in.Understanding.Mapping, in.Env.Getenv(EnvEvidenceSourceCase)); err != nil { // A545: from the mapping and the pack's descriptors
 			return trustWired{}, err
 		}
 	}
 	ti := trustInputsIn{
 		Pack: in.Pack, Tenants: in.Tenants, Pools: in.Pools, Timeout: timeout, Clock: in.Clock, RuleSet: in.Understanding.RuleSet, Mapping: in.Understanding.Mapping,
 		Screen: in.Screen, ListEntities: lists, OwnershipReader: in.OwnershipReader, ReconcileTimeout: reconcileTimeout,
+		CaseSource: in.Env.Getenv(EnvEvidenceSourceCase),
 	}
 	switch {
 	case len(in.Verified.Pack) > 0:

@@ -27,6 +27,12 @@ func TestTheWordsDescribeTheSystemTheDeliveryIsReadBackFrom(t *testing.T) { // A
 	if !slices.Equal(mine.Declared(), []string{"Done", "Declined"}) || !mine.Has("Done") || !mine.Has("Declined") || mine.Has("CLOSED") {
 		t.Errorf("the destination: %+v", mine)
 	}
+	apart := handoffPack(t, func(d doc) { // the evidence step writes somewhere else: the words are not that system's
+		capOf(d, "syn.act.add_evidence")["verification"].(doc)["source"] = "syn.src.evidence"
+	})
+	if f := finished(t, apart, "syn.src.evidence"); f.Declared() != nil {
+		t.Errorf("the system of another step: %+v, want none declared", f)
+	}
 	other := finished(t, raw, "syn.src.other")
 	if other.Declared() != nil || other.Has("Done") || !other.Has("CLOSED") {
 		t.Errorf("another system: %+v, want today's word alone", other)

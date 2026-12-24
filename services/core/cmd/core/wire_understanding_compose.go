@@ -137,5 +137,5 @@ func epochSetupFrom(env Env) (*epochport.Setup, []string, error) {
 	if len(gap) > 0 {
 		return nil, gap, nil
 	}
-	return &epochport.Setup{Cases: &portread.Reader{Cases: client, ReadTimeout: timeout, SubjectKind: kind}, Kind: kind, Timeout: timeout}, nil, nil
+	return &epochport.Setup{Cases: &portread.Reader{Cases: client, ReadTimeout: timeout, SubjectKind: kind}, Kind: kind, Timeout: timeout, Source: env.Getenv(EnvEvidenceSourceCase)}, nil, nil
 }

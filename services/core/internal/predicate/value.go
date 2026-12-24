@@ -81,6 +81,8 @@ type Value struct {
 	B    bool
 	S    string
 	I    int64
+	// oneOf is set only by OneOf: the exact value is not known. It is a pointer, so two Values still compare with ==.
+	oneOf *alternatives
 }
 
 // Constructors for values.

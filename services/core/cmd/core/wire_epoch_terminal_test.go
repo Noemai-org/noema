@@ -30,7 +30,7 @@ func servedEpoch(t *testing.T, status string) *epochport.Setup {
 	t.Cleanup(srv.Close)
 	e := epochSettings(t)
 	e[EnvEvidenceResourceKind], e[caseread.EnvURL] = "syn.thing", srv.URL
-	e[EnvEvidenceSourceCase] = "fin.src.case_system"
+	e[EnvEvidenceSourceCase] = packCaseSource(t)
 	setup, gap, err := epochSetupFrom(Env{Getenv: e.get})
 	if err != nil || len(gap) != 0 {
 		t.Fatalf("gap %v, err %v", gap, err)

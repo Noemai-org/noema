@@ -57,6 +57,10 @@ contracts-validate:
 	.venv-contracts/bin/python -m unittest discover -s packs/tests -p 'test_*.py'
 	.venv-contracts/bin/python -m unittest discover -s tools/packcheck -p 'test_*.py'
 	.venv-contracts/bin/python tools/packcheck validate packs/fintech_v1.json
+	# EXE-18, A2036: each pack against its version on main where this branch started; a finished status may not be dropped.
+	base=$$(git merge-base origin/main HEAD) || exit 1; for p in packs/fintech_v1.json packs/acct_v1.json; do \
+	  git show $$base:$$p > .venv-contracts/previous.json || exit 1; \
+	  .venv-contracts/bin/python tools/packcheck validate --previous .venv-contracts/previous.json $$p || exit 1; done
 	.venv-contracts/bin/python tools/packcheck manifest packs/fintech/manifest.v3.json
 	.venv-contracts/bin/python tools/packcheck manifest packs/acct/manifest.v3.json
 	for p in packs/conformance/*.json; do .venv-contracts/bin/python tools/packcheck validate --conformance $$p || exit 1; done

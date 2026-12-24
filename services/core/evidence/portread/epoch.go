@@ -17,13 +17,11 @@ import (
 	"slices"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
-// undeclaredTerminal is what a reader treats as terminal for a pack that declares no handoff: the one word used before packs could declare theirs, so the stored epochs, and the keys made from
-// them, stay as they are. Remaining step of EXE-18: it goes when every pack in use declares its terminal_statuses.
-const undeclaredTerminal = "CLOSED"
-
-// WithTerminalStatuses returns a copy of the reader that treats exactly these statuses as terminal. An empty list means that none is: the destination has no status (A1883).
+// WithTerminalStatuses returns a copy of the reader that treats exactly these statuses as terminal. An empty list means that none is; a pack that declares none for this system never gets here
+// (epochport.ForPack, A2035).
 func (r *Reader) WithTerminalStatuses(statuses []string) *Reader {
 	c := *r
 	c.terminal, c.terminalDeclared = slices.Clone(statuses), true
@@ -32,7 +30,7 @@ func (r *Reader) WithTerminalStatuses(statuses []string) *Reader {
 
 func (r *Reader) isTerminal(status string) bool {
 	if !r.terminalDeclared {
-		return status == undeclaredTerminal
+		return packdoc.FinishedStatuses{}.Has(status) // the one word in use before packs could declare theirs: the stored epochs stay as they are
 	}
 	return slices.Contains(r.terminal, status)
 }
