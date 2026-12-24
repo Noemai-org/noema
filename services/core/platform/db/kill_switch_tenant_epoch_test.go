@@ -89,13 +89,21 @@ func TestEveryPathThatEngagesTheTenantSwitchStampsItsEpoch(t *testing.T) { // RE
 		if again := e.of("ten_a"); !again.Equal(at) {
 			t.Fatalf("%s, again: the epoch moved from %v to %v", p.name, at, again)
 		}
+		clearing := e.now()
 		if err := set(false)(); err != nil {
 			t.Fatalf("the operator's clear: %v", err)
 		}
-		if after := e.of("ten_a"); !after.Equal(at) {
-			t.Fatalf("the clear moved the epoch from %v to %v", at, after)
+		after := e.of("ten_a")
+		if after.Before(clearing) || after.After(e.now()) {
+			t.Fatalf("the clear left the epoch at %v; want the database's clock at the clear (after %v): the stop lasted until then", after, clearing)
 		}
-		last = at
+		if err := set(false)(); err != nil {
+			t.Fatalf("the operator's clear, again: %v", err)
+		}
+		if again := e.of("ten_a"); !again.Equal(after) {
+			t.Fatalf("a repeat of the clear moved the epoch from %v to %v", after, again)
+		}
+		last = after
 	}
 	if at := e.of("ten_b"); !at.Equal(never) {
 		t.Fatalf("another tenant's epoch moved to %v", at)
@@ -108,7 +116,14 @@ func TestNoStatementMovesTheTenantEpochByHand(t *testing.T) { // INV-11: not a r
 	if _, err := admin.Exec(ctx(t), `UPDATE tenant SET kill_switch = true WHERE tenant_id = 'ten_a'`); err != nil {
 		t.Fatal(err)
 	}
-	at := e.of("ten_a")
+	engaged := e.of("ten_a")
+	if _, err := admin.Exec(ctx(t), `UPDATE tenant SET kill_switch = false, kill_switch_engaged_at = 'epoch' WHERE tenant_id = 'ten_a'`); err != nil {
+		t.Fatal(err)
+	}
+	at := e.of("ten_a") // the clear moved the mark forward, to the database's clock, whatever the statement gave
+	if !at.After(engaged) || at.After(e.now()) {
+		t.Fatalf("a clear that gives the mark a value left it at %v; want the clock at the clear, after %v", at, engaged)
+	}
 	for _, stmt := range []string{
 		`UPDATE tenant SET kill_switch_engaged_at = 'epoch' WHERE tenant_id = 'ten_a'`,
 		`UPDATE tenant SET kill_switch = false, kill_switch_engaged_at = 'epoch' WHERE tenant_id = 'ten_a'`,

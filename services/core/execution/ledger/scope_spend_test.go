@@ -579,3 +579,34 @@ func TestAGrantIssuedBeforeATripwireFiredStaysDeadAfterAnOperatorClearsAndANewOn
 		})
 	}
 }
+
+// EXE-12 (INV-03, REQ-EXE-008): a decision that read "not stopped" just before a stop is committed can still issue its grant while the tenant, or the scope, is stopped, with an issue time after the
+// engage. The clear must not bring it to life. A grant issued after the clear is spent.
+func TestAGrantIssuedWhileAStopIsInForceStaysDeadAfterTheClear(t *testing.T) {
+	for name, set := range map[string]string{
+		"the whole tenant": `SELECT kill_switch_apply_t($1)`,
+		"a capability":     `SELECT kill_switch_scope_apply_t('CAPABILITY', '` + capab + `', $1)`,
+		"a principal":      `SELECT kill_switch_scope_apply_t('PRINCIPAL', '` + principal + `', $1)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, dsn := newWorldDSN(t)
+			operator := testpg.EmitterLogin(t, w.admin, dsn, tenant, "admin")
+			if _, err := operator.Exec(ctx(t), set, true); err != nil {
+				t.Fatal(err)
+			}
+			raced := w.issue(t, 1)
+			if _, err := operator.Exec(ctx(t), set, false); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := w.led.Spend(ctx(t), cmdFor(raced)); err != nil || !res.WritesDisabled || res.Spent {
+				t.Fatalf("the raced grant after the clear: %+v, err %v; want WritesDisabled", res, err)
+			}
+			if _, err := operator.Exec(ctx(t), set, false); err != nil { // a repeat of the clear changes nothing
+				t.Fatal(err)
+			}
+			if res, err := w.led.Spend(ctx(t), cmdFor(w.issue(t, 2))); err != nil || !res.Spent {
+				t.Fatalf("a grant issued after the clear: %+v, err %v; want Spent", res, err)
+			}
+		})
+	}
+}

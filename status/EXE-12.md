@@ -313,3 +313,18 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): none.
 - Files to read first: `services/core/execution/controlplane/switch.go`.
 - Do not touch: nothing further.
+# Session 2026-12-25 00:20 WAT · EXE-12 · G2 (a clear moves the mark)
+
+## Session summary
+- What changed: in migration 0076 (not merged yet) a clear also moves the mark of the last stop, for the whole tenant (`tenant_kill_switch_epoch`) and for a scope (`kill_switch_scope_apply_t`, 0073's body with that one change). No Go behaviour changes; two comments.
+- Why: found by G2's adversarial review. A decision can read "not stopped" just before a stop is committed and commit its grant just after, with an issue time later than the engage. The spend refused it while the stop was in force, and the clear then made it spendable. With the mark at the clear, every grant issued before the clear stays dead (INV-03, REQ-EXE-008, A1959).
+- Risks, and how they are contained: it stops more, never less. A decision that began before a clear and ends after it issues a grant that is refused, and is made again.
+- Tests added: `TestAGrantIssuedWhileAStopIsInForceStaysDeadAfterTheClear` (tenant, capability, principal; the real functions and the operator's login). Three existing assertions said that a clear leaves the mark where the engage put it. They now say that it moves to the clock at the clear, never back, and that a repeat of the clear changes nothing.
+- Hand mutants, each caught: the tenant's mark only at an engage; the scope's mark only at an engage; the mark moved by a repeat.
+- Regression cases added: `services/core/execution/ledger/scope_spend_test.go`. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR and the one independent read of 0076, which had not been read by C1 yet.
+- Open questions (owner): none.
+- Files to read first: `migrations/0076_tenant_kill_switch_epoch.sql`.
+- Do not touch: migrations 0006, 0017, 0042, 0073.
