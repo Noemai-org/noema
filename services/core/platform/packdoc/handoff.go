@@ -42,7 +42,7 @@ func HandoffOf(raw []byte) (*Handoff, error) {
 	switch {
 	case err != nil:
 		return nil, err
-	case major == "1":
+	case major == "1" || major == "2": // neither version can declare one
 		return nil, nil
 	case major != "3":
 		return nil, errVersion

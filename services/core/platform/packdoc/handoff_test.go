@@ -92,7 +92,7 @@ func TestAPackWithASoundHandoffLoads(t *testing.T) {
 }
 
 func TestAPackWithNoHandoffHasNone(t *testing.T) {
-	for name, raw := range map[string][]byte{"the shipped pack": realPack(t), "a version 1 pack": []byte(`{"schema_version":"1.0"}`)} {
+	for name, raw := range map[string][]byte{"the shipped pack": realPack(t), "a version 1 pack": []byte(`{"schema_version":"1.0"}`), "a version 2 pack": []byte(`{"schema_version":"2.0"}`)} {
 		if h, err := packdoc.HandoffOf(raw); h != nil || err != nil {
 			t.Errorf("%s: %v, %v; want none", name, h, err)
 		}

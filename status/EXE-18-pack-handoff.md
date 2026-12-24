@@ -51,7 +51,7 @@ Tests run on each variant: the two stack replay tests (15), every model-service 
 ## QA
 - Red: commit `865baef9b`. First failing assertions: `a sound handoff was refused: packdoc: the pack does not decode: contracts: PackV3: member "handoff" is not allowed` (Go); `'DELIVER_HANDOFF' is not one of [...]` (Python).
 - Hand mutants: 27 (7 in packcheck, 20 in the core), each built, each killed by a named test.
-- Boundaries: no binding at all, an empty step list, an empty or repeated status, a repeated destination, a capability declared twice with a harmless second copy, a missing side effect or consequence (a refusal, never a NONE), a 3.0 pack with 3.1 members, a version 1 pack, an unknown version.
+- Boundaries: no binding at all, an empty step list, an empty or repeated status, a repeated destination, a capability declared twice with a harmless second copy, a missing side effect or consequence (a refusal, never a NONE), a 3.0 pack with 3.1 members, a version 1 or 2 pack, an unknown version.
 - Try to break: a refund as a step, as the delivery, as an evidence step, and with its governed write removed; a hold; a second binding for one capability. All refused.
 - Not applicable: concurrency, replay, a crash, wrong tenant (a pure read of one document).
 
