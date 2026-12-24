@@ -23,12 +23,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -143,12 +145,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -218,12 +222,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -293,12 +299,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",

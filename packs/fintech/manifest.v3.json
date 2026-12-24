@@ -12,7 +12,7 @@
     {
       "kind": "pack",
       "path": "fintech_v1.json",
-      "sha256": "208c0067f9091aee57665555651d236f6f8dc4c9fcd1e2695653237cd496bb90"
+      "sha256": "a4eb6f5950438f018f8e747ee8d6329da8e72364f065692498674a8bdaf83517"
     },
     {
       "kind": "evidence_mapping",
@@ -57,7 +57,7 @@
     {
       "kind": "packet_labels",
       "path": "fintech/labels/packet_labels.json",
-      "sha256": "b6dd6697662fa1d25793762d51df0731753154d0e5f6d0c14670afe58ee9c568"
+      "sha256": "30ff12a5235dade99037df9c2752de982d7f3497ad82700347b2be4558d77ec3"
     },
     {
       "kind": "explanation_templates",
@@ -67,7 +67,7 @@
     {
       "kind": "explanation_templates",
       "path": "fintech/templates/en-NG.json",
-      "sha256": "ae0398fa415e1c3ada937a017ee096386eda0ebaeae72195bc206aec884c4e50"
+      "sha256": "7568816f7509488ffa786cd1ce35f4e067c4d87a9eac11a62d3c6a6f16be794d"
     },
     {
       "kind": "limits",

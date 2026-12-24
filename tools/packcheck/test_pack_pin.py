@@ -3,7 +3,10 @@ same label `fin@1.0.0` would make a recording no longer serve, and a paid re-rec
 with a Founder-approved `.github` edit; that pull request changes the label and, with it, the pins below. This test changes no request byte. SYNTHETIC.
 
 The manifest pin moves in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and only if a Founder merges it. The pack file itself, which is what the compile request carries,
-does not change: PACK_SHA256 stays, so every recording is still served."""
+does not change: PACK_SHA256 stays, so every recording is still served.
+
+Both pins move in the pull request of the DRAFT wording, and only if a Founder merges it: two slots gain the key of the question that asks for them. No model request carries a question key, and the tests of the
+recorded G1 and GW1 requests find every request served as before."""
 import hashlib
 import json
 import unittest
@@ -11,8 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "bb0ff45fdde328e4b0b74954972efd37161de9b85bf7c1afd530f71b9e6d31b0"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
-PACK_SHA256 = "208c0067f9091aee57665555651d236f6f8dc4c9fcd1e2695653237cd496bb90"  # packs/fintech_v1.json: the pack the compile request carries
+MANIFEST_SHA256 = "a249feb18002817386f4efd67c8cfbb973d0a51f9c921c824abd2f5110eeb21f"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+PACK_SHA256 = "a4eb6f5950438f018f8e747ee8d6329da8e72364f065692498674a8bdaf83517"  # packs/fintech_v1.json: the pack the compile request carries
 
 
 def sha256(path: str) -> str:
