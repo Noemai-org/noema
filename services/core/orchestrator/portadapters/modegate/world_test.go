@@ -64,7 +64,7 @@ func (s *caps) Caps(_ context.Context, _, capabilityID string) (modes.Caps, erro
 	return s.c, nil
 }
 func (s *caps) Governed(context.Context, string, string) (modes.GovernedBasis, error) {
-	return modes.GovernedBasis{}, nil
+	return modes.GovernedBasis{HandoffDeclared: true, HandoffDestination: true}, nil
 }
 func (s *caps) SyntheticTenant(context.Context, string) (bool, error) { return true, nil }
 

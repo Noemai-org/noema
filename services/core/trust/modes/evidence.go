@@ -18,6 +18,21 @@ type GovernedBasis struct {
 	Tier        string
 	// PacksBound is how many packs the tenant is bound to (tenant_pack_set). 0 and 1 are one pack; more than one refuses GOVERNED until a design note (A1792 (e)).
 	PacksBound int
+	// HandoffDeclared is whether the pack that declares the capability declares a handoff; HandoffDestination is whether the tenant's setting names a destination the pack hands over to. The console is the one
+	// destination, and a handoff to it needs no step (A2043, A2046).
+	HandoffDeclared, HandoffDestination bool
+}
+
+// CheckHandoff is the other rule of a GOVERNED setting (REQ-TRU-017, A1855, A2046), for every tenant, synthetic or real: what GOVERNED may not do is handed over, so there must be a handoff and somewhere for it to go. A setting stored
+// before this rule is held to its first half by the pack's cap (modegate.PackCaps, A1996).
+func CheckHandoff(b GovernedBasis) error {
+	if !b.HandoffDeclared {
+		return refuse(CodeHandoffUndeclared, "GOVERNED needs a pack that declares where what it cannot do is handed over")
+	}
+	if !b.HandoffDestination {
+		return refuse(CodeHandoffDestination, "GOVERNED needs the tenant's own setting of where its handoffs go: the operator console is one")
+	}
+	return nil
 }
 
 var (
