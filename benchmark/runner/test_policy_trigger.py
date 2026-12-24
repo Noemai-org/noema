@@ -2,16 +2,21 @@
 the Execution Controller's revalidation of a grant, `execution/bridge/revalidate.go`, reads the case adapter, not the hostility proxy), (2) sends the first input, (3) polls the case's reconstruction until the Record shows
 GRANT_ISSUED, and (4) asks the helper to publish the document: so the publication lands inside the delay of the revalidation read, between the grant and the spend. The runner holds no credential (the port, A791). If the
 grant never appears, or the helper does not publish, the case is an ERROR, never a pass. SYNTHETIC. Seen failing first: no trigger."""
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts
 from benchmark.runner.drivers import driven
 from benchmark.runner.env import RunEnv
 from benchmark.runner.faultplan import TRIGGER_DELAY_MS, split_plan
-from benchmark.runner.run import run_case
+from benchmark.runner.progress import Progress
+from benchmark.runner.run import run_case, run_suite
+from benchmark.runner.suite import Suite
 from benchmark.runner.support import reasons_for
-from benchmark.runner.test_run import Rig, plain_case, with_timeline
+from benchmark.runner.test_run import Rig, plain_case, suite, with_timeline
+from benchmark.runner.test_suite import suite_dir
 from benchmark.runner.testdata import Script, reconstruction
 from benchmark.runner.trigger import TriggerTimeout, await_event
 
@@ -28,6 +33,19 @@ class Publisher:
         if self.fail is not None:
             raise self.fail
         self.published.append((case_id, document_id))
+
+
+class Order(Progress):
+    """The order in which a run starts its cases."""
+
+    def __init__(self) -> None:
+        self.started: list[str] = []
+
+    def start(self, case_id: str) -> None:
+        self.started.append(case_id)
+
+    def end(self, case_id: str, status: str) -> None:
+        return
 
 
 def with_policy(env: RunEnv, publisher: Publisher | None) -> RunEnv:
@@ -104,6 +122,17 @@ class Run(unittest.TestCase):
             result = run_case(with_policy(rig.env, publisher), lc)
         self.assertEqual(result["status"], "COMPLETED", result["error"])
         self.assertEqual(publisher.published, [(lc.case["case_id"], "fin.pol.v3.2")])
+
+    def test_a_case_that_publishes_runs_after_every_other_case(self) -> None:
+        """A publication is for good and the tenant is the whole run's, so every case after it would be judged under another policy than the one it was written for."""
+        first, second = plain_case(), next(lc for lc in suite().cases if lc.plan is None and lc.case["case_id"] > plain_case().case["case_id"])
+        publishes = with_timeline(first, [EVENT])
+        with Rig(self.script(["GRANT_ISSUED", "GRANT_SPENT"])) as rig, tempfile.TemporaryDirectory() as d:
+            progress = Order()
+            full = suite()
+            run_suite(with_policy(rig.env, Publisher()), Suite(full.root, full.manifest, [publishes, second], []), Path(d), commit_sha=None, providers=[],
+                      suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), progress=progress)
+        self.assertEqual(progress.started, [second.case["case_id"], publishes.case["case_id"]])
 
     def test_with_no_publisher_the_case_is_an_error_and_the_core_is_not_called(self) -> None:
         with Rig() as rig:
