@@ -6,6 +6,8 @@ Date: 2026-12-06 · Status: built: pure reconciliation and freeze rows; mapping 
 
 Reconciliation answers one question: given a sealed set of evidence, what is the state of this transaction? It is a pure function of the evidence, a versioned rule set from the pack and the clock. Incompatible facts are never averaged; a contradiction is a classification of its own and freezes the target for most capabilities. The Trust intake (T10), the Evidence layer and the grant issuer use it.
 
+A required fact whose own status is CONTRADICTORY stops a settled answer, whatever the KNOWN facts beside it say (A1974, `contradicted.go`): the answer is the fallback, INSUFFICIENT_EVIDENCE, and it cites that fact. It does not freeze the target, because one fact names no pair. An answer that already says the state is open stays as it is.
+
 ## Tasks and requirements
 
 - RES-01 – Reconciliation engine (pure function) with rules R1 and R2 from pack data – tasks.csv says Done

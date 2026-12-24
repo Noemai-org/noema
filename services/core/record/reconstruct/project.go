@@ -62,7 +62,10 @@ type projection struct {
 }
 
 var (
-	observedKeys  = []string{"classification", "fact_status", "source"}
+	observedKeys = []string{"classification", "fact_status", "source"}
+	// snapshotKeys are the two members of the sealed snapshot the reconstruction shows: the snapshot's ID and the hash of its evidence set (REC-14 slice 2, A1752). The evidence IDs and the rest of
+	// the sealed document are not facts of the reconstruction. The classification the snapshot nests is shown by STATE_RECONCILED, which carries it at the top level.
+	snapshotKeys  = []string{"snapshot_id", "evidence_set_hash"}
 	authorityKeys = []string{"grant_id", "plan_id", "confirmation_id", "capability_id", "attempt", "reason", "policy_version"}
 	// packetKeys are what an approval event names: the grant and capability it is for and the hash of the packet the approver saw (A854); no packet text is in the Record.
 	packetKeys = []string{"grant_id", "capability_id", "approval_packet_hash"}
@@ -82,13 +85,13 @@ var projections = map[string]projection{
 	"CANDIDATES_RESOLVED":          {secResolution, basisRule, []string{"state", "resolved_target", "candidate_count", "top_bp", "second_bp", "margin_bp"}, nil},
 	"EVIDENCE_READ":                {secObserved, basisEvidence, observedKeys, nil},
 	"EVIDENCE_REFRESHED":           {secObserved, basisEvidence, observedKeys, nil},
-	"CONTEXT_SNAPSHOT_SEALED":      {secObserved, basisEvidence, observedKeys, nil},
+	"CONTEXT_SNAPSHOT_SEALED":      {secObserved, basisEvidence, snapshotKeys, nil},
 	"STATE_RECONCILED":             {secObserved, basisEvidence, observedKeys, nil},
 	"CONTRADICTION_FREEZE_SET":     {secObserved, basisEvidence, observedKeys, nil},
 	"CONTRADICTION_FREEZE_CLEARED": {secObserved, basisEvidence, observedKeys, nil},
 	"SLA_EVALUATED":                {secObserved, basisEvidence, observedKeys, nil},
 	"INBOUND_EVENT_RECEIVED":       {secObserved, basisEvidence, observedKeys, nil},
-	"POLICY_EVALUATED":             {secPolicy, basisRule, []string{"policy_id", "policy_version", "reason_codes"}, nil},
+	"POLICY_EVALUATED":             {secPolicy, basisRule, []string{"policy_id", "policy_version", "rule_ids", "reason_codes"}, nil},
 	"CONFIRMATION_REQUESTED":       {secAuthority, basisRule, authorityKeys, nil},
 	"CONFIRMATION_RECEIVED":        {secAuthority, basisPrincipal, []string{"confirmation_id", "accepted"}, nil},
 	"CONFIRMATION_EXPIRED":         {secAuthority, basisRule, authorityKeys, nil},
@@ -171,6 +174,7 @@ var (
 		"verdict_id":              regexp.MustCompile(`^ver_[0-9A-Za-z]{2,32}$`),
 		"watch_id":                regexp.MustCompile(`^wat_[0-9A-Za-z]{2,32}$`),
 		"recovery_request_id":     regexp.MustCompile(`^rrq_[0-9A-Za-z]{2,32}$`),
+		"snapshot_id":             regexp.MustCompile(`^evs_[0-9A-Za-z]{2,32}$`),
 	}
 )
 
@@ -240,7 +244,7 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 		return mask(ref.(string)), nil // a reference is masked like any other string (A331): its body may hold a long run of digits and a letter
 	case "classification":
 		return patternFact(key, v, upperCodeRe)
-	case "approval_packet_hash", "qualification_hash":
+	case "approval_packet_hash", "qualification_hash", "evidence_set_hash":
 		return patternFact(key, v, digestRe)
 	case "tier":
 		return enumFact(key, v, connectorTiers)
@@ -258,6 +262,8 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 			return nil, projErr("%s is not a string of 1 to %d characters", key, maxClaimText)
 		}
 		return maskText(s), nil
+	case "rule_ids":
+		return ruleIDsFact(key, v)
 	case "disclosed_refs":
 		list, err := listFact(key, v)
 		if err != nil {

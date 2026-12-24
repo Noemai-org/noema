@@ -73,7 +73,16 @@ func Reconcile(rs *RuleSet, evidence []Evidence, now int64) (Result, error) {
 		wait = waitOf(waiting)
 		matched = rs.fallback
 	}
+	stoppedBy := contradicted(items)
+	if saysTheStateIsOpen(matched.classification) {
+		stoppedBy = nil
+	} else if len(stoppedBy) > 0 {
+		matched = rs.fallback
+	}
 	contributing := rs.contributing(matched, items, byEntity, contradictions, unavailable)
+	if len(stoppedBy) > 0 {
+		contributing = stoppedBy
+	}
 	until := validUntil(items, contributing, now)
 	if wait != nil {
 		contributing = withPairs(contributing, waiting)
