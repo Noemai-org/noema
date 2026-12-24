@@ -106,8 +106,11 @@ type Recorder interface {
 }
 
 // Admission is what the Record holds for one event the input gateway wrote: its type, the identity it names and its object_ref (for INPUT_RECEIVED the req_ ID of the input, A184). The port fills it from the stored event, reading as the
-// session's tenant; the runner compares every field itself.
-type Admission struct{ EventType, TenantID, PrincipalID, CorrelationID, RequestID, ObjectRef string }
+// session's tenant; the runner compares every field itself. Spoken says the input came in as speech (REQ-AMB-007): the runner does not read it, the Interpreter port does.
+type Admission struct {
+	EventType, TenantID, PrincipalID, CorrelationID, RequestID, ObjectRef string
+	Spoken                                                                bool
+}
 
 // Admissions finds the recorded event a turn's InputReceivedRef names (A161). It reads the Record as the session's tenant (row-level security), so an event of another
 // tenant is not found. An event that does not exist is an error, not an empty Admission.
