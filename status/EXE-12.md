@@ -167,3 +167,22 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0073_kill_switch_scope_epoch.sql`.
 - Do not touch: migration 0055 and 0072 (on main).
+
+# Session 2026-12-24 21:40 WAT · EXE-12 · the switch works over the ops listener
+
+## Session summary
+- What changed: `execution/controlplane/switch.go`: the act inside the transaction uses the context with the switch's own deadline.
+- Why: the free rehearsal of the G2 adversarial cases got 500 from the ops listener for every brake. The listener passes the request's context, which has no deadline; the Record refuses an append without one, so the whole act was undone. No kill switch and no scoped brake could be set or cleared over that route. The earlier tests gave a context with a deadline, which hid it.
+- Risks, and how they are contained: none new; the act and its event are still one transaction (EC-E16).
+- Tests added (REQ-EXE-008, REQ-OPS-002, REQ-AUD-001): `TestAnActWithoutACallersDeadlineIsMadeAndRecorded`, `TestEngagingAScopeWithoutACallersDeadlineIsMadeAndRecorded`.
+- Regression cases added: the two tests. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants: `inTx` gives the caller's context to the act again: both tests fail. The act ignores a failed append: `TestAFailedAppendLeavesTheSwitchAsItWas` fails.
+- The other places of the core that append inside a transaction helper were read (`cmd/ops/freezes.go`, `trust/modes/modestore`, `outcome/handoff`): each sets the deadline before its helper.
+
+## Pre-work for the next agent
+- Exact next step: noema#1770 merges this branch: its `scope.go` uses the same helper.
+- Open questions (owner): none.
+- Files to read first: `services/core/execution/controlplane/switch.go`.
+- Do not touch: nothing further.
