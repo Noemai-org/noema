@@ -47,6 +47,8 @@ type ListMapper interface {
 type ListSpec struct {
 	Source      string
 	ScopePrefix string
+	// Status is set for a list whose status decides whether something is still open, and nil for any other (status_words.go).
+	Status *StatusWords
 }
 
 // RowMapper reads the rows of the rule set's vocabulary from one stored payload (the evidence mapping's reconciliation rows). *mapping.Mapping is the real one.
@@ -135,7 +137,10 @@ func (l EvidenceLists) rows(ctx context.Context, tenantID string, items []Snapsh
 	if err != nil {
 		return nil, wrapped(ErrList, err)
 	}
-	return rows, nil
+	if spec.Status == nil {
+		return rows, nil
+	}
+	return spec.Status.apply(rows, payload)
 }
 
 // payloadOf reads the payload of the one item of the snapshot that holds an entity: of its source, with its scope prefix, KNOWN, and exactly the payload the snapshot sealed.

@@ -30,6 +30,7 @@ func servedEpoch(t *testing.T, status string) *epochport.Setup {
 	t.Cleanup(srv.Close)
 	e := epochSettings(t)
 	e[EnvEvidenceResourceKind], e[caseread.EnvURL] = "syn.thing", srv.URL
+	e[EnvEvidenceSourceCase] = packCaseSource(t)
 	setup, gap, err := epochSetupFrom(Env{Getenv: e.get})
 	if err != nil || len(gap) != 0 {
 		t.Fatalf("gap %v, err %v", gap, err)
@@ -37,7 +38,8 @@ func servedEpoch(t *testing.T, status string) *epochport.Setup {
 	return setup
 }
 
-// declaring adds a console handoff with one terminal status to a shipped pack's bytes, in memory: the pack files are not touched.
+// declaring makes a shipped pack deliver its handoff to its case system, with one terminal status, in memory: the pack files are not touched. The words describe the system the delivery is read
+// back from (A2035), so the pack has to deliver there.
 func declaring(t *testing.T, raw []byte, status string) []byte {
 	t.Helper()
 	var d map[string]any
@@ -45,7 +47,13 @@ func declaring(t *testing.T, raw []byte, status string) []byte {
 		t.Fatal(err)
 	}
 	d["schema_version"] = "3.1"
-	d["handoff"] = map[string]any{"steps": []any{}, "destinations": []any{"CONSOLE"}, "destination_has_status": true, "terminal_statuses": []any{status}}
+	delivers := ""
+	for _, b := range d["archetype_bindings"].([]any) {
+		if b := b.(map[string]any); b["archetype"] == "CREATE_WORK_ITEM" {
+			b["archetype"], delivers = "DELIVER_HANDOFF", b["capability_id"].(string)
+		}
+	}
+	d["handoff"] = map[string]any{"steps": []any{map[string]any{"capability_id": delivers}}, "destinations": []any{"CONNECTOR"}, "destination_has_status": true, "terminal_statuses": []any{status}}
 	out, err := json.Marshal(d)
 	if err != nil {
 		t.Fatal(err)
