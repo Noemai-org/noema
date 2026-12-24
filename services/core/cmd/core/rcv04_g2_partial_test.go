@@ -46,6 +46,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -231,8 +232,8 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	_, qv := rcvQualKeys(t)
 
 	// The policy the grants are bound to is published, as the policy publisher would; the admitted intent carries the resolved subject and epoch the verifier binds (A783, A798).
-	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash) VALUES ($1, $2, '1.0', policy_version_key('1.0'), 'adm_g2p', now() - interval '1 hour', 'sha256:' || repeat('4', 64))`,
-		g2pTenant, g2pPolicy); err != nil {
+	policyHash := "sha256:" + strings.Repeat("4", 64)
+	if err := testpg.PublishPolicyAt(t, admin, g2pTenant, g2pPolicy, "1.0", &policyHash, clock.System{}.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	packRaw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
