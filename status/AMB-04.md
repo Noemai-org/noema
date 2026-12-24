@@ -110,3 +110,27 @@ Overlap: noema#1669 (`feat/AMB-04-voice-confidence`) edits `status/AMB-04.md` an
 - Open questions (owner): the pack's value (pack owner).
 - Files to read first: `contracts/README.md`, the section on this member.
 - Do not touch: `packs/*/limits/trust_limits.json` in the same pull request as core.
+
+# Session 2026-12-24 (wiring) · AMB-04 · G2
+
+Ruling built: A1970. The threshold is the pack's `speech_confidence_threshold_bp` (trust-limits.v3, noema#1746, merged into this branch). It replaces items 1 and 2 of "Still needed" above.
+
+## Session summary
+- What changed: `cmd/core/compose_speech.go` reads the threshold; `wire_understanding.go` gives it to the Interpreter at both places that build one.
+- Why: at or above the pack's threshold, speech is treated like typed text; below it, the person is asked.
+- Risks, and how they are contained: the shipped pack states no value yet, so every spoken turn is still asked about. Limits that are pinned and cannot be read stop start-up. The core holds no number.
+- Tests added (REQ-AMB-007, A1970): `TestAMB04ASpokenTurnIsHeldToItsOwnPacksThreshold` (real PostgreSQL and mutual TLS, both places, 8500 and 8499, another pack's value, no value), `TestAMB04TrustLimitsThatCannotBeReadStopStartup`.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Still needed for AMB-04 to be Done
+1. The value 8500 in the pack's trust limits (the pack owner; the values pull request).
+2. The voice path in the model service (voice is refused in G1, A228).
+3. The voice subset has not run.
+
+## Overlap
+noema#1746 (merged here; this pull request is stacked on it). No other open branch changes `compose_speech.go`. The composed test of a spoken question on the whole intake is in noema#1680, which stacks on this branch.
+
+## Pre-work for the next agent
+- Exact next step: the pack value.
+- Files to read first: `cmd/core/compose_speech.go`, `understanding/interpreter/keyslot.go`.
+- Do not touch: the bounds in the contract.
