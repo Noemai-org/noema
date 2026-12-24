@@ -229,3 +229,8 @@ What Trust answers for an open intent, observed in the composed core:
 - What changed: tests only. No code changed.
 - Of 16 hand mutants, 11 were caught before and the other five are now caught: `TestAMB02OnlyAQuestionThatCanBeShownIsAQuestion` (two), `TestAMB04TheSlotsThatMustBeHeardWellAreTheAmountThePartyAndTheTime`, `TestAMB02ANodeDeclaredTwiceGivesNoQuestions` and `TestA1971TheUnclearValueThatWasGivenIsAskedAboutFirst`.
 - The new tests came after the code, so the mutants are their only red.
+# Session 2026-12-24 (second) · AMB-02 · hand mutants
+
+- 17 hand mutants of the lifetime, label format and round code (one wrong attempt repeated): 14 were caught by the tests that stood; 3 were not and now are.
+- Tests added for those three: `TestAMB02TheLabelsFormatIsThePacksAndNeverAGuess` (a pack with two locale formats or no zone is refused, and the zone is the pack's), the turn of the year in the pack's zone in `TestTimesAndAmountsAreWrittenInThePacksLocalFormat`, and `TestTheMinorMarkIsWhatThePatternPutsBetweenTheTwoParts`. The code was right in all three; no non-test code changed.
+- The index of migration 0085 made not unique is caught twice: by its named test and by two turns at once on real PostgreSQL.

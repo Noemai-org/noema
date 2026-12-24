@@ -348,3 +348,38 @@ func TestOnlyADormantInvestigationIsResumed(t *testing.T) {
 		t.Error("a refused resume wrote an event")
 	}
 }
+
+// INV-16: facts that say the options ran out and name no question are refused for that reason: an expiry always names its question.
+func TestAnExpiryWithNoQuestionIsRefused(t *testing.T) {
+	w := newLapseWorld(t)
+	w.clk.Advance(10 * time.Minute)
+	n := len(w.events(t, tenantA))
+	w.l.Facts = noQuestion{w.facts}
+	if ok, err := w.l.Apply(ctx(t), tenantA, lpInv, lapse.ExpireOptions); ok || err == nil || !strings.Contains(err.Error(), "names no question") {
+		t.Errorf("applied %v, %v; want the refusal that names what is missing", ok, err)
+	}
+	if len(w.events(t, tenantA)) != n {
+		t.Error("the refused expiry wrote an event")
+	}
+}
+
+type noQuestion struct{ pgread.Reader }
+
+func (f noQuestion) FactsAt(c context.Context, tenant string, state orchestrator.State, corr string) (lapse.Investigation, string, error) {
+	in, _, err := f.Reader.FactsAt(c, tenant, state, corr)
+	return in, "", err
+}
+
+// A caller that read the row before it went dormant again holds an older version: its resume is refused, whatever the state says now.
+func TestAResumeOfAnOlderVersionIsRefused(t *testing.T) {
+	w := newLapseWorld(t)
+	w.set(t, "DORMANT")
+	n := len(w.events(t, tenantA))
+	old := orchestrator.Investigation{ID: lpInv, State: "DORMANT", Version: 1}
+	if _, err := w.storeA.Resume(ctx(t), sessA, w.l.Machine, old, chain.StoredKind("end_user")+":usr_01", "int_AA11", 1); !errors.Is(err, orchestrator.ErrStaleVersion) {
+		t.Errorf("%v; want ErrStaleVersion", err)
+	}
+	if state, version := w.row(t, tenantA, lpInv); state != "DORMANT" || version != 2 || len(w.events(t, tenantA)) != n {
+		t.Errorf("row %s@%d; want nothing changed", state, version)
+	}
+}
