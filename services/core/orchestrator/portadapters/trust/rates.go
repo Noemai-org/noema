@@ -58,7 +58,8 @@ type heldRate struct {
 // grantCountSQL counts the grants Trust issued to one principal for one capability in the last hour of the database clock (TRU-11; migration 0041 is its index). It is the one
 // count of T11's check before the decision and of the grant-issue transaction's count again.
 const grantCountSQL = `SELECT count(*) FROM decision_grant
-		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'`
+		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'
+		AND NOT EXISTS (SELECT 1 FROM decision_record d WHERE d.tenant_id = decision_grant.tenant_id AND d.decision_id = decision_grant.decision_id AND d.disposition_decision_id IS NOT NULL)`
 
 // notThisInputSQL leaves out of the count the grants of the decision stored for the asking evaluation's own input: the intent, its hash and the snapshot (A186). T11's check uses
 // it, so a retry of a stored ALLOW is not refused by its own grant (A662, DEBT-59). The grant issue counts without it, so another grant of the same input never passes the rate.
@@ -136,8 +137,8 @@ func NewTenantRates(pools TenantPools, limits TenantRateLimits, timeout time.Dur
 
 // Exceeded is true when the principal's grants for the capability in the last hour have reached the descriptor's limit.
 //
-// A capability that declares no limit is not limited and nothing is read for it. The count is of every
-// grant whatever its status, so a voided grant does not give the hour back; only the grants of the asking evaluation's own stored input are left out (A662, notThisInputSQL). A
+// A capability that declares no limit is not limited and nothing is read for it. The count is of every grant whatever its status, so a voided grant does not give the hour back. The
+// grants of the asking evaluation's own stored input are left out (A662, notThisInputSQL). The grant of a step of a handoff, one whose decision follows a recorded ESCALATE, is not counted (A2037). A
 // missing tenant, principal or capability is ErrSession, a tenant with no login is ErrNoPool, and a read that fails is an error: T11 ends UNKNOWN on each of them and never reads
 // "not over the rate" from an error. The statement is bound to the tenant of the query, and the tenant's own login sees only that tenant's rows (row security, migration 0012).
 func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) {

@@ -88,3 +88,15 @@ Updated 2026-11-24. Plan task TRU-11: owner C1; REQ-TRU-012; Needs TRU-02 (Done)
 - Open questions (owner): none.
 - Files to read first: `trust/intake/over_rate.go`.
 - Do not touch: `generated-v1`, any GW1 case.
+
+# Session 2026-12-24 23:10 WAT · TRU-11 · G2 (what counts as a handoff)
+
+## Session summary
+- What changed: T11 asks `ratedCapabilities` which capabilities a limit applies to, and the count leaves out the grant of a step that follows a recorded ESCALATE. The lines are the ones of EXE-18 (noema#1787), so the two merge without a difference in meaning.
+- Why: SR2 found that A1968 and REQ-TRU-012 (the sixth case creation is rejected) overlap. The exemption was by capability, so a person's direct request for a case was exempt as well. Now a handoff is a step that follows a recorded ESCALATE. A direct request is counted, and the sixth is rejected. Both texts hold, so the conflict is closed; docs#434, section 3, states the reading.
+- Tests added (REQ-TRU-012, REQ-TRU-010, INV-03): `trust/intake/rate_handoff_test.go`, `TestTheGrantOfAHandoffStepDoesNotUseUpTheRate`.
+- Regression cases added: `TestARequestForTheHandoffStepItselfIsHeldToItsRate`. Debt entries: none.
+
+## Pre-work for the next agent
+- Exact next step: the review; whichever of noema#1766 and noema#1787 merges second takes the other's lines.
+- Do not touch: the packs' numbers.
