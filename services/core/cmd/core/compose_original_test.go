@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/lattice"
@@ -49,8 +50,8 @@ func TestTheSealedOriginalsMagnitudeIsReadWherethePackSaysAndNowhereElse(t *test
 		return e
 	}
 	src, list := decl.Source, decl.List
-	item := layer.Item{EvidenceID: "evi_1", Source: src}
-	other := layer.Item{EvidenceID: "evi_2", Source: "x.src.other"}
+	item := layer.Item{EvidenceID: "evi_1", Source: src, Status: contracts.EnumsV1FactStatusKNOWN}
+	other := layer.Item{EvidenceID: "evi_2", Source: "x.src.other", Status: contracts.EnumsV1FactStatusKNOWN}
 	cases := []struct {
 		name     string
 		payloads fixedPayloads
@@ -98,7 +99,7 @@ func TestTheSealedOriginalNamesItsWriteWherethePackDeclaresItWholeOrNotAtAll(t *
 		delete(e, drop)
 		return e
 	}
-	item := layer.Item{Source: "s.src"}
+	item := layer.Item{Source: "s.src", Status: contracts.EnumsV1FactStatusKNOWN}
 	for _, c := range []struct {
 		name    string
 		decl    lattice.Original

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 const sealedDecl = `{"label":"SYNTHETIC","source":"x.src.one","facts":[{"name":"pending_text","field":"pending","form":"text"},{"name":"pending_digest","field":"pending","form":"sha256_hex"}]}`
@@ -23,17 +24,17 @@ func TestTheSealedFactsAreReadFromTheOneItemOfTheDeclaredSourceAndNowhereElse(t 
 	if err != nil || r == nil {
 		t.Fatalf("reader = %v, %v", r, err)
 	}
-	one := layer.Item{EvidenceID: "evi_1", Source: "x.src.one"}
+	one := layer.Item{EvidenceID: "evi_1", Source: "x.src.one", Status: contracts.EnumsV1FactStatusKNOWN}
 	sum := sha256.Sum256([]byte("a@example.test"))
 	for name, c := range map[string]struct {
 		items []layer.Item
 		want  bool
 	}{
-		"one item":                 {[]layer.Item{one, {EvidenceID: "evi_2", Source: "x.src.other"}}, true},
-		"no item of the source":    {[]layer.Item{{EvidenceID: "evi_2", Source: "x.src.other"}}, false},
-		"two items of the source":  {[]layer.Item{one, {EvidenceID: "evi_2", Source: "x.src.one"}}, false},
-		"no member in the payload": {[]layer.Item{{EvidenceID: "evi_3", Source: "x.src.one"}}, false},
-		"a member that is no text": {[]layer.Item{{EvidenceID: "evi_4", Source: "x.src.one"}}, false},
+		"one item":                 {[]layer.Item{one, {EvidenceID: "evi_2", Source: "x.src.other", Status: contracts.EnumsV1FactStatusKNOWN}}, true},
+		"no item of the source":    {[]layer.Item{{EvidenceID: "evi_2", Source: "x.src.other", Status: contracts.EnumsV1FactStatusKNOWN}}, false},
+		"two items of the source":  {[]layer.Item{one, {EvidenceID: "evi_2", Source: "x.src.one", Status: contracts.EnumsV1FactStatusKNOWN}}, false},
+		"no member in the payload": {[]layer.Item{{EvidenceID: "evi_3", Source: "x.src.one", Status: contracts.EnumsV1FactStatusKNOWN}}, false},
+		"a member that is no text": {[]layer.Item{{EvidenceID: "evi_4", Source: "x.src.one", Status: contracts.EnumsV1FactStatusKNOWN}}, false},
 	} {
 		got, err := r.SealedFactsOf(context.Background(), "ten_1", c.items)
 		if err != nil {
@@ -62,7 +63,7 @@ func TestAPayloadThatCannotBeReadIsAnErrorAndAPackWithNoDeclarationHasNoReader(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.SealedFactsOf(context.Background(), "ten_1", []layer.Item{{EvidenceID: "evi_1", Source: "x.src.one"}}); err == nil {
+	if _, err := r.SealedFactsOf(context.Background(), "ten_1", []layer.Item{{EvidenceID: "evi_1", Source: "x.src.one", Status: contracts.EnumsV1FactStatusKNOWN}}); err == nil {
 		t.Fatal("a payload that cannot be read gave no error")
 	}
 	if r, err := newSealedFactsReader(map[string][]byte{"a.json": []byte(`{}`)}, fixedPayloads{}); r != nil || err != nil {
