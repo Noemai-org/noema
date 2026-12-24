@@ -787,6 +787,7 @@ Four new schemas; no existing file is edited.
 
 - **What changed.** `schemas/candidates-request.v3.json` is new beside v2, which is not edited. It is v2 whose `filters` may be empty: the search of a resource kind with no time window. `pack.v3` (not yet released) gains an optional `resource_kinds` map whose one member is `time_bounded`.
 - **Migration note.** None for existing documents. A kind that is not listed, or has no `time_bounded`, is time-bounded and is still asked with v2.
+- **Addition (AMB-01, 24 Dec 2026; US-07, EC-A13; AGENT-15).** `resource_kinds.<kind>.reference_format` {`prefix`, `min_digits`, `max_digits`}, optional: how a person writes the reference of a resource of the kind ("Where is TX2077?"). It holds parts and no pattern. The core matches it over the words of a message; the model service does not read it. See the migration note in `INVENTORY.md`.
 
 
 ## 2026-12-16 · approval-packet.v2 (UND-GW1, ruling A1337; REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15)
