@@ -38,3 +38,43 @@ Updated 2026-11-26. All data is SYNTHETIC.
 
 ## Session 2026-11-26 (second part) · AMB-01, A725
 - What changed: `resolved_target`, the `core-trust` constants, `ShareBP`, the resource reference shape check (noema#1012). Tests first (red `8813b04bf`). 48 hand mutants, all killed. No threshold, margin, default, contract, pack or `record/` change.
+
+# Session 2026-12-24 23:30 WAT · AMB-01, a payment named by its reference
+
+## Session summary
+- What changed (PR links): branch `feat/AMB-01-named-reference`, stacked on noema#1789; no pull request yet. "Where is TX2077?" now finds the person's own payment, or is refused when it is not theirs. A payment of somebody else and one that does not exist get the same answer.
+- Why: the free rehearsal of the G2 stories (AUTH-0001, 0020, 1002, 1005, 1008) got a question about the time where US-07 and EC-A13 want a refusal.
+- How: the pack may say how a reference of a resource kind is written (`reference_format`, pack.v3, AGENT-15). The core finds it in the typed text (`platform/namedref`), asks Trust's own ownership read whose it is (`understanding/interpreter/named.go`), and T8 refuses (`trust/intake/named.go`). No model reads or decides any of it, and the request the model gets has the same bytes.
+- Risks, and how they are contained: a model that claims a reference the person never wrote (its bare reference is taken out, in a message and in an answer); two answers that can be told apart (the whole Record, decision, intent, reads and logs are compared); a second read that says otherwise (T8 refuses on what T7 read); a read that fails (the turn stops, nothing is saved).
+- Tests added (REQ, INV, US or EC IDs): US-07, EC-A13, REQ-AMB-001, REQ-TRU-003, REQ-INT-001; INV-02, INV-06, INV-12, INV-14, INV-16; AGENT-09, AGENT-13. See `cmd/core/named_reference_test.go`, `platform/namedref`, `understanding/interpreter/named_test.go`, `trust/intake/named_test.go`, `orchestrator/portadapters/trust/intents_test.go`, `services/model/tests/test_compile_reference_format.py`.
+- Regression cases added: the rehearsal's own message, "Where is transfer TX0003?", on synthetic rows.
+- Debt entries: none.
+- Conflicts raised: none. EC-A12 (no match in the window: ask or hand off) is about a search; a reference that names nothing is not a search, and asking about it would tell the person that it is not merely somebody else's. The safer reading (AGENT-20) is the one refusal for both.
+
+## Audit
+
+| Needed | On the base | Added here |
+|---|---|---|
+| The pack says how a reference is written | no (`resource_kinds` has `time_bounded` only) | `reference_format`, optional |
+| The core reads it from the person's own text | no; the model's `surface_form` was the only trace | `platform/namedref`, `named.go` |
+| Whose it is, scoped to the session's principal | yes, T8's `Ownership` (REQ-TRU-003) | asked earlier, the same read |
+| The refusal | yes, T8's `NOT_FOUND_OR_NOT_AUTHORIZED` | T7 no longer asks first |
+| A choice of the person stands without a ranking | yes, for a chosen option (A1969) | the same for a named one |
+
+## Adversarial QA
+- Hand mutants: 38, each caught by a named test (the format and its edges, the owner read, the model's claimed reference, T7 and T8, the stored name, the composition). One was first written so that it did not compile; it was rewritten and caught.
+- Boundary and fault cases: no reference, two, the same twice, lower case, look-alike letters, combining marks, too few and too many digits, 5,000 words; another person's, one that does not exist; a failed read; more payments than one answer holds; spoken; a follow-up; an unsound format.
+- Try to break it: a message cannot make the core look at another person's payment (the read is the session's own list); a model cannot name one for the person; a race between the two reads cannot open one.
+- Local runs only; CI has not run on these commits.
+
+## Known limits
+- A person with 20 payments or more, the named one not among those the read gives, is asked as before. This is the same for a payment of somebody else and one that does not exist.
+- "TX 2077" with a space and a spoken reference are not read. A reference typed as the answer to a question about another part is not read either.
+- The refusal has no sentence for the person yet: no pack has a text for it.
+- `min_digits` above `max_digits` cannot be refused by the schema. The core refuses such a pack at start; packcheck does not look.
+
+## Pre-work for the next agent
+- Exact next step: the pack owner sets `reference_format` for the transaction kind in a pack-only pull request. Until then nothing changes for anyone.
+- Open questions (owner): the digits allowed (pack owner); whether the refusal should have a sentence, the same one for both cases (pack owner).
+- Files to read first: `services/core/platform/namedref/README.md`, `services/core/cmd/core/compose_named.go`.
+- Do not touch: the order of T7 and T8, or T7's allowed outcomes (REQ-TRU-002).
