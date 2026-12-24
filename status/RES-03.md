@@ -117,3 +117,12 @@ Overlap: `runwrite.go` and `steps_t10_t12.go` are changed by other open branches
 - Tests added (REQ-EXP-001, REQ-EXP-002, REQ-UI-001, REQ-AUD-003, INV-04, INV-13): `structured_test.go`, `recorder/answer_test.go` (PostgreSQL and the reconstruction), `verdicts_test.go`, `compose_explainer_answer_test.go`. Red: `answer_test.go:48: versions [3.0 3.0]`; `structured_test.go:66: a read: <nil>`. Hand mutants: 11 run, 11 killed.
 - Debt entries: none. Conflicts raised: none.
 - Next step: the event stream serves this answer (EDG-02).
+# Session 2026-12-24 20:00 WAT · RES-03 · G2 (the rehearsal: a handoff on an unclear state ended unavailable)
+
+## Session summary
+- What changed (PR noema#1672): `explanation/factsource/rowreader/early_class.go`. Trust records a handoff it decides at T10 with no snapshot in the decision (A663), so the explainer found no state for it and every such run ended with an error after its handoff. The reader now takes the snapshot that the same evaluation sealed: the newest of the investigation when the decision was issued, and only for a decision whose authority says that T10 made it.
+- Why: seen in the free rehearsal of the fifteen stories on the combined copy (SYNTHETIC REHEARSAL, not gate evidence). The unit tests used a double that named a snapshot.
+- Risks, and how they are contained: a handoff made before T10 names no state, though an earlier turn sealed one; evidence sealed after the decision is never used; two states sealed at one instant are ambiguous and refused.
+- Tests added (REQ-RES-003, A1974, A663): `TestDBAHandoffDecidedOnTheReconciliationIsExplainedByTheSnapshotOfItsTurn`, on PostgreSQL.
+- Hand mutants, 3 of 3 killed: any handoff counts as T10's; later evidence counts; the oldest snapshot is taken.
+- Regression cases added: the test above. Debt entries: none. Conflicts raised: none.
