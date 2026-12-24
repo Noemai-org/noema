@@ -100,6 +100,11 @@ export async function submitClarification(input: Clarification): Promise<SubmitR
   }
 }
 
+type TextMessage = Shared & { conversationRef: string; clarificationId?: string; text: string; requestId: string };
+export type TextResult = { result: SubmitResult | "invalid"; investigationId?: string };
+
+export async function sendText(_input: TextMessage): Promise<TextResult> { return { result: "unavailable" }; }
+
 // A786: the host must use the clarification ID from the core's validated event.
 // Text remains untrusted; the server owns session binding, expiry and single-use checks.
 export async function submitTextClarification(input: TextClarification): Promise<SubmitResult> {
