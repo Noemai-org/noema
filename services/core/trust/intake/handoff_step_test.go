@@ -55,7 +55,7 @@ func notTheHandoff(intentID string) map[string]func(ev *evaluation) {
 }
 
 func staleEvidence(f *f7) {
-	f.evid.Items = []SourceItem{item("evi_synth0001", "fin.src.ledger", 90, 60, contracts.EnumsV1FactStatusSTALE), item("evi_synth0002", "fin.src.switch", 5, 60, contracts.EnumsV1FactStatusUNAVAILABLE)}
+	f.evid.Items = []SourceItem{item("evi_synth0001", "syn.src.first", 90, 60, contracts.EnumsV1FactStatusSTALE), item("evi_synth0002", "syn.src.second", 5, 60, contracts.EnumsV1FactStatusUNAVAILABLE)}
 }
 
 func TestAHandoffRecordsStaleAndMissingEvidenceAsItIsAndGoesOn(t *testing.T) {
@@ -132,7 +132,7 @@ func TestAHandoffPassesT10WhateverTheTargetsStateAndNothingElseDoes(t *testing.T
 }
 
 func TestAHandoffIsNotStoppedByAClockAndItsBudgetHolds(t *testing.T) {
-	breached := ClockSet{AtRisk: quarterOf, Clocks: []ClockInstance{clockAt("fin.clock.breached", 0)}}
+	breached := ClockSet{AtRisk: quarterOf, Clocks: []ClockInstance{clockAt("syn.clock.breached", 0)}}
 	for name, routing := range map[string]ClockRouting{"routed": {Escalate: true, ReasonCode: tPackCode}, "unrouted": {}} {
 		f := &fake{set: breached, routing: routing, authorized: []string{tHandoffCap}, dispatch: DispatchCount{Limit: 1}}
 		ev := handOff(newEv(t, f), dispositionOf(tIntentID))
@@ -168,7 +168,7 @@ func handoffEval13(t *testing.T) (*evaluation, *f13, *capPolicy) {
 	p := &capPolicy{by: map[string]PolicyEvaluation{tHandoffCap: verdict("root", policy.Permit)}}
 	ev := handOff(policyEval13(t, f, p), dispositionOf(tIntent))
 	ev.step.runnable = runnableOf{tHandoffCap}
-	ev.step.facts = map[string]string{HandoffReasonFact: "caller_reason", HandoffTargetFact: "fin.account:1234567890", "handoff_refund": "x"}
+	ev.step.facts = map[string]string{HandoffReasonFact: "caller_reason", HandoffTargetFact: "syn.account:1234567890", "handoff_refund": "x"}
 	ev.intent.TargetRef, ev.intent.RequestedCapability = tTarget, "syn.cap.asked_for"
 	ev.capability = &Capability{ID: tHandoffCap, Registered: true, RoleAllowed: true} // as T4 leaves it
 	ev.frozen = true
@@ -262,8 +262,8 @@ func TestAHandoffsRefusalsAreUnchanged(t *testing.T) {
 
 func TestTheMaskedTargetShowsAKindAndAtMostFourCharacters(t *testing.T) {
 	for in, want := range map[string]string{
-		"fin.transaction:TX88213": "fin.transaction:****8213", "acct.contact:c_1": "acct.contact:****c1", "fin.account:0123456789": "fin.account:****6789",
-		"fin.transaction:tx-88.1": "fin.transaction:****x881", "fin.transaction:": "", "fin.transaction:._-": "", "TX88213": "", "Bad Kind:TX88213": "", "fin:TX88213": "",
+		"syn.transaction:TX88213": "syn.transaction:****8213", "acct.contact:c_1": "acct.contact:****c1", "syn.account:0123456789": "syn.account:****6789",
+		"syn.transaction:tx-88.1": "syn.transaction:****x881", "syn.transaction:": "", "syn.transaction:._-": "", "TX88213": "", "Bad Kind:TX88213": "", "syn:TX88213": "",
 	} {
 		if got, ok := maskedTarget(in); ok != (want != "") || ok && got != want {
 			t.Errorf("%q: %q %v, want %q", in, got, ok, want)

@@ -75,17 +75,20 @@ func (e *evaluation) withHandoffFacts(facts map[string]string) map[string]string
 	return facts
 }
 
-// maskedTarget keeps the kind of a target and the last four letters or digits of its identifier (AGENT-13, A1853).
+// targetMask stands for the hidden part of a target's identifier, and as many letters or digits are shown after it (section 10: the last four).
+const targetMask = "****"
+
+// maskedTarget keeps the kind of a target and the last letters or digits of its identifier (AGENT-13, A1853).
 func maskedTarget(ref string) (string, bool) {
 	kind, id, ok := strings.Cut(ref, ":")
 	if !ok || !handoffKindRe.MatchString(kind) {
 		return "", false
 	}
 	last := ""
-	for i := len(id) - 1; i >= 0 && len(last) < 4; i-- {
+	for i := len(id) - 1; i >= 0 && len(last) < len(targetMask); i-- {
 		if c := id[i]; c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
 			last = string(c) + last
 		}
 	}
-	return kind + ":****" + last, last != ""
+	return kind + ":" + targetMask + last, last != ""
 }
