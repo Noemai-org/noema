@@ -19,7 +19,7 @@ Overlap: none of the edited files is in another open pull request's diff in the 
   - A receipt written too early would call a late answer unknown: it is written only after the grant expired. If the real answer is still on its way it loses, and Outcome verifies the write by its key either way.
   - Handoffs that fail each round would fill the page: the next round starts after the last one looked at.
 - A decision made in OFF or READ is not sent. It raises `NOT_CONFIGURED`, so that somebody is told.
-- Tests added (REQ-TRU-010, REQ-EXE-006, REQ-SEC-004, REQ-AUD-001; INV-03, INV-04, INV-07, INV-12; EC-E09, EC-E16): `orchestrator/handoff/delivery/*_test.go`, `execution/ledger/recover_grant_test.go`, six contract fixtures.
+- Tests added (REQ-TRU-010, REQ-EXE-006, REQ-SEC-004, REQ-AUD-001; INV-03, INV-04, INV-07, INV-12; EC-E09, EC-E16): `orchestrator/handoff/delivery/*_test.go`, `execution/ledger/ledger_test.go (`TestRecoverGrantWritesTheReceiptOfThatGrantAlone`)`, six contract fixtures.
 - Regression cases added: none. Debt entries: none. Conflicts raised: none.
 
 ## What this does not do

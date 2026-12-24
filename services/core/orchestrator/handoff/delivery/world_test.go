@@ -189,7 +189,7 @@ func (w *world) store(tenant string) *delivery.Store {
 	return &delivery.Store{Pool: w.logins["core-workflows "+tenant], Rec: w.rec, RollbackTimeout: 5 * time.Second}
 }
 
-// target stands in for Trust, Execution and Outcome: it writes on the Record what each of them writes and counts the messages that leave. A grant is spent once, as the ledger holds it.
+// target stands in for Trust, Execution and Outcome: it writes on the Record what each of them writes and counts the messages that leave. A grant is spent once.
 type target struct {
 	w       *world
 	mu      sync.Mutex
