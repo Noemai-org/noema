@@ -134,3 +134,9 @@ noema#1746 (merged here; this pull request is stacked on it). No other open bran
 - Exact next step: the pack value.
 - Files to read first: `cmd/core/compose_speech.go`, `understanding/interpreter/keyslot.go`.
 - Do not touch: the bounds in the contract.
+
+# Session 2026-12-24 (second) · AMB-04 · hand mutants
+
+- 13 hand mutants of the threshold and the key-slot rule: 11 were caught by the tests that stood.
+- One was not: a number of the core's own for a pack that pins no limits file. `TestAMB04APackWithNoLimitsGivesNoThreshold` now catches it. No non-test code changed.
+- One changes nothing that can be seen: without the upper bound in `reaches`, a confidence above 10,000 counts as heard well, but the gate refuses that intent anyway (`TestTheRuleNeverRepairsAnObjectTheGateRefuses`). The bound stays as a second guard.
