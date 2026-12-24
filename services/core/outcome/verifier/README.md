@@ -63,6 +63,10 @@ This is the heart of Outcome. `Verify` takes a verification request, waits out t
 
 From `services/core/`: `go test ./outcome/verifier/` (the command in the earlier `outcome/README.md`, which runs against a real PostgreSQL through `internal/testpg`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). The verifier tests use fakes for the ports.
 
+## A binding typed Integer (EXE-05, A740)
+
+A binding is text. A variable the pack types Integer (an `EPOCH` binding) is read as a number only in its canonical decimal form, from 0 to the predicate language's bound; any other text leaves the verdict UNKNOWN (INV-19).
+
 ## Sources and gaps
 
 - Read: `doc.go`, `verifier.go` heads, file and test lists, importer greps, earlier outcome README.
