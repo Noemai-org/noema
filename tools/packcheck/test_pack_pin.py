@@ -8,8 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "a96ce20e7fcd52b318e87d956f26dd9b79b683d9d253a0dfb05bf1247ce458fe"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
-PACK_SHA256 = "208c0067f9091aee57665555651d236f6f8dc4c9fcd1e2695653237cd496bb90"  # packs/fintech_v1.json: the pack the compile request carries
+MANIFEST_SHA256 = "27e553eb9657a2448af1df33245d25d56e6e88ca06a4bfa580f7467cd5a25daf"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+PACK_SHA256 = "0ac29726650f6780ab01146a69f94b4b76204030e12ce3ccee323a3baa0d8b49"  # packs/fintech_v1.json: the pack the compile request carries
 
 
 def sha256(path: str) -> str:
