@@ -66,26 +66,10 @@ func TestA1067TheOtherEightAreUnchangedAndTheSetStaysClosed(t *testing.T) {
 		if got, ok := reconcile.ParseClassification(string(c)); !ok || got != c {
 			t.Errorf("ParseClassification(%q) = %q, %v", c, got, ok)
 		}
-		if got := c.StoredName(); got != string(c) {
-			t.Errorf("StoredName(%q) = %q; an unchanged name is stored as itself", c, got)
-		}
 	}
 	for _, bad := range []string{"", "OUTCOME_UNKNOWN", "success_confirmed", "REVERSED", "SETTLED", " FINALITY_PENDING", string(contracts.EnumsV1TransactionClassificationDEBITPOSTEDCREDITUNCONFIRMED) + " ", "SUCCEEDED"} {
 		if got, ok := reconcile.ParseClassification(bad); ok {
 			t.Errorf("ParseClassification(%q) = %q, true; it is not one of the twelve", bad, got)
-		}
-	}
-}
-
-// A1067, AGENT-15: a classification stored under a merged contract (context-snapshot.v1 names enums.v1) keeps its old name; the new name is stored for the unchanged eight alone.
-func TestA1067TheStoredNameIsTheOneTheMergedContractLists(t *testing.T) {
-	for _, r := range a1067Renames {
-		if got := r.new.StoredName(); got != r.old {
-			t.Errorf("StoredName(%q) = %q, want the enums.v1 name %q", r.new, got, r.old)
-		}
-		back, ok := reconcile.ParseClassification(r.new.StoredName())
-		if !ok || back != r.new {
-			t.Errorf("a stored name must read back as itself: %q -> %q, %v", r.new.StoredName(), back, ok)
 		}
 	}
 }

@@ -466,3 +466,31 @@ func TestAnAllowWhoseSealedSnapshotIsNotContradictoryClearsTheFreeze(t *testing.
 		t.Fatalf("state %v, want FreezeCleared", got)
 	}
 }
+
+// NEU-10, DEBT-72 slice B (INV-21): the freeze row reads the stored classification of a snapshot sealed under either name of a renamed class. The version 1 row is planted as the core wrote it.
+func TestASnapshotOfEitherVersionIsReadByTheFreezeRow(t *testing.T) {
+	for name, storedAs := range map[string]string{"version 1": "SETTLEMENT_PENDING", "version 2": "FINALITY_PENDING"} {
+		t.Run(name, func(t *testing.T) {
+			w := newFrzWorld(t)
+			w.set(t)
+			allow := w.sealedAllow(t, "FINALITY_PENDING")
+			if name == "version 1" {
+				for _, q := range []string{`ALTER TABLE context_snapshot DISABLE TRIGGER USER`, `UPDATE context_snapshot SET reconciliation_classification = 'SETTLEMENT_PENDING'`, `ALTER TABLE context_snapshot ENABLE TRIGGER USER`} {
+					if _, err := w.admin.Exec(recCtx(t), q); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			var got string
+			if err := w.admin.QueryRow(recCtx(t), `SELECT reconciliation_classification FROM context_snapshot`).Scan(&got); err != nil || got != storedAs {
+				t.Fatalf("stored as %q, %v; want %q", got, err, storedAs)
+			}
+			if err := w.liftBy(t, reconcile.ClearedByResolution, allow.DecisionID); err != nil {
+				t.Fatalf("the ALLOW over a snapshot that is not contradictory was refused: %v", err)
+			}
+			if got := w.state(t); got != reconcile.FreezeCleared {
+				t.Fatalf("state %v, want FreezeCleared", got)
+			}
+		})
+	}
+}
