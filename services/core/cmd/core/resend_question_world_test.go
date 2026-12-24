@@ -227,7 +227,7 @@ func (s rqState) Record(_ context.Context, o layer.Observation) (layer.Item, err
 	return it, nil
 }
 func (s rqState) Classify(_ context.Context, _ string, items []layer.Item) (readseal.Classified, error) {
-	return readseal.Classified{ReconciliationID: "rec_" + strings.TrimPrefix(items[0].EvidenceID, "evi_"), Classification: s.w.classOf[items[0].EvidenceID].StoredName()}, nil
+	return readseal.Classified{ReconciliationID: "rec_" + strings.TrimPrefix(items[0].EvidenceID, "evi_"), Classification: string(s.w.classOf[items[0].EvidenceID])}, nil
 }
 func (s rqState) Seal(_ context.Context, _ pgx.Tx, in snapshot.Input) (snapshot.Sealed, error) {
 	id := fmt.Sprintf("evs_synth%02d", len(s.w.sealed)+1)

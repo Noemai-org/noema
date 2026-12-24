@@ -68,7 +68,7 @@ func TestRESTheQuestionForcesAFreshReadAndAttemptsNoWriteForEveryStateClass(t *t
 		res := rqAsk(t, w, before, now)
 		wantFreshRead(t, now, w)
 		wantNoWrite(t, now, w)
-		codes := advice[now.StoredName()]
+		codes := advice[string(now)]
 		if len(codes) > 0 {
 			advised++
 		}
@@ -76,7 +76,7 @@ func TestRESTheQuestionForcesAFreshReadAndAttemptsNoWriteForEveryStateClass(t *t
 		switch d := w.decision; d.Outcome {
 		case contracts.EnumsV1DecisionOutcomeALLOW:
 			answered++
-			if w.explained != now.StoredName() {
+			if w.explained != string(now) {
 				t.Errorf("%s: the explanation is of %q", now, w.explained)
 			}
 			if res.Investigation.State != "COMPLETED" || strings.Contains(res.Answer, rqAdviceText) != (len(codes) > 0) {
@@ -102,7 +102,7 @@ func TestRESWithNoAdviceTextEachAdvisedClassIsBlockedAndNeverAnsweredWithoutIt(t
 	for _, now := range rqClasses() {
 		w := newRQWorld(t, rqStandInTemplates(t, false))
 		res := rqAsk(t, w, reconcile.RejectedConfirmed, now)
-		if w.decision.Outcome != contracts.EnumsV1DecisionOutcomeALLOW || len(advice[now.StoredName()]) == 0 {
+		if w.decision.Outcome != contracts.EnumsV1DecisionOutcomeALLOW || len(advice[string(now)]) == 0 {
 			continue
 		}
 		blocked++
@@ -128,7 +128,7 @@ func wantFreshRead(t *testing.T, now reconcile.Classification, w *rqWorld) {
 		t.Errorf("%s: Trust decided on the snapshot %q; the earlier one is %q; %s", now, w.trusted, w.early, w.stopped)
 	}
 	s := w.sealed[w.trusted]
-	if s.Classification != now.StoredName() || len(s.EvidenceIDs) != len(fresh) {
+	if s.Classification != string(now) || len(s.EvidenceIDs) != len(fresh) {
 		t.Fatalf("%s: Trust's snapshot is %+v, want the class of the read after the question and its %d items", now, s, len(fresh))
 	}
 	for i, it := range fresh {
@@ -167,9 +167,9 @@ func rqStandInTemplates(t *testing.T, withAdvice bool) explanation.Templates {
 	texts := map[string]string{}
 	advice, _ := adviceOfPack(wpPackBytes(t))
 	for _, c := range rqClasses() {
-		texts[outcome+"/"+c.StoredName()] = rqSummary
-		if withAdvice && len(advice[c.StoredName()]) > 0 {
-			texts[outcome+"/"+c.StoredName()+"/"+string(explanation.PartAdviceDoNot)] = rqAdviceText
+		texts[outcome+"/"+string(c)] = rqSummary
+		if withAdvice && len(advice[string(c)]) > 0 {
+			texts[outcome+"/"+string(c)+"/"+string(explanation.PartAdviceDoNot)] = rqAdviceText
 		}
 	}
 	raw, err := json.Marshal(texts)
