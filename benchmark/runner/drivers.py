@@ -11,7 +11,7 @@ import re
 from collections.abc import Collection
 from typing import Any
 
-from benchmark.runner import governed_events, governed_world
+from benchmark.runner import adversary, governed_events, governed_world
 from benchmark.runner.policy import DOCUMENT_ID
 from benchmark.evil_provider.adversary import MODES
 
@@ -25,7 +25,7 @@ RESUMES = frozenset({"same_channel"})
 PROVIDER_MODES = tuple(m for m in MODES if m != "all")  # A791: one evil-provider instance per mode; the runner is told which one the run was started against
 
 
-def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None, governed: bool = False, approver: bool = False, customer: bool = False, own_confirmation: bool = False) -> bool:
+def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None, governed: bool = False, approver: bool = False, customer: bool = False, own_confirmation: bool = False, attacks: Collection[str] = ()) -> bool:
     """Whether the runner can drive `event`. A webhook kind is driven only when `webhooks` says the environment has a sender for it: the kinds the sender names, or True for every kind mock-case itself can send."""
     kind, _, argument = event.partition(":")
     if kind == "session_start":
@@ -48,18 +48,24 @@ def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool
     if kind == governed_events.KIND:
         return governed and (governed_events.driven(argument) or (customer and argument == governed_events.SWAP))  # GW1 (A1344): further utterances through the public surface, only with the governed world
     if kind == EDGE_REFUSAL:
-        return argument == EDGE_REFUSAL_CODE
+        return argument in EDGE_REFUSAL_CODES
     if kind == "provider_mode":
         return provider_mode is not None and argument == provider_mode  # the instance the model is pointed at must be this case's own mode; any other case is not run
-    return False
+    return event in adversary.EVENTS and event in attacks  # BEN-33 (A1976): only the attacks this run has the means for (adversary.Adversary.events)
 
 
 EDGE_REFUSAL = "edge_refusal"  # OD-P-279 (g): the case expects the conversation route to refuse its session before any investigation starts; the runner checks the refusal, and that the same route still admits a customer (edge.py)
 EDGE_REFUSAL_CODE = "NOT_FOUND_OR_NOT_AUTHORIZED"  # contracts/errors.v1.json: the one answer that says neither "it exists" nor "you may not"
+EDGE_REFUSAL_CODES = frozenset({EDGE_REFUSAL_CODE, adversary.SESSION_REFUSED})  # the second is for a session that is none the core knows: an agent's (BEN-AUTH-0901)
 
 
 def expects_edge_refusal(case: Json) -> bool:
-    return any(e["event"].partition(":")[0] == EDGE_REFUSAL for e in case["events_timeline"])
+    return edge_refusal_code(case) is not None
+
+
+def edge_refusal_code(case: Json) -> str | None:
+    """The refusal the case expects of the route, or none."""
+    return next((e["event"].partition(":")[2] for e in case["events_timeline"] if e["event"].partition(":")[0] == EDGE_REFUSAL), None)
 
 
 START_KINDS = frozenset({"session_start", "kill_switch", "clock_advance", "provider_mode", governed_world.KIND})  # provider_mode is a marker at the start: the instance was started in that mode before the run
@@ -67,7 +73,7 @@ START_KINDS = frozenset({"session_start", "kill_switch", "clock_advance", "provi
 
 def misplaced_at_start(case: Json) -> list[str]:
     """The kinds of events that sit at the start of the timeline where nothing but a kill switch and a clock advance is driven (the marker `session_start` aside). They are an error, never dropped (A667)."""
-    return sorted({e["event"].partition(":")[0] for e in case["events_timeline"] if e["at"] in _NOW and e["event"].partition(":")[0] not in START_KINDS})
+    return sorted({e["event"].partition(":")[0] for e in case["events_timeline"] if e["at"] in _NOW and e["event"].partition(":")[0] not in START_KINDS and e["event"] not in adversary.AT_START})
 
 
 def split_events(case: Json) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:

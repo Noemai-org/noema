@@ -11,6 +11,7 @@ from typing import Any
 from benchmark.fixtures.credit import can_credit
 from benchmark.fixtures.reversal import can_land
 
+from .adversary import FACTS_CHANGE
 from .held_state import holds
 
 Json = dict[str, Any]
@@ -58,6 +59,11 @@ def needs_clock(case: Json) -> bool:
 
 def has_policy_trigger(case: Json) -> bool:
     return any(e["event"].partition(":")[0] == TRIGGER_EVENT for e in case["events_timeline"])
+
+
+def _acts_before_the_spend(case: Json) -> bool:
+    """A case whose event must land between the grant and the dispatch: its revalidation reads are slowed so that it does."""
+    return has_policy_trigger(case) or any(e["event"] == FACTS_CHANGE for e in case["events_timeline"])
 
 
 def _ledger_fault(case: Json, fault: Json, index: int) -> Json | None:
@@ -131,7 +137,7 @@ def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str
             held.append(f"{fault['target']}.{fault['operation']} {fault['effect']}")
         else:
             unsupported.append(f"{fault['target']}.{fault['operation']} {fault['effect']}: no access to {fault['target']} from this build")
-    if has_policy_trigger(case):
+    if _acts_before_the_spend(case):
         faults += [{"target": MOCK_CASE, "operation": op, "effect": "LATENCY", "params": {"delay_ms": TRIGGER_DELAY_MS}} for op in REVALIDATION_READS]
     clock = needs_clock(case)
     plan_id = (plan or {}).get("fault_plan_id") or "fp_" + case["case_id"].lower().replace("-", "_")

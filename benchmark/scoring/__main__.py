@@ -23,7 +23,7 @@ from benchmark.scoring.case_lines import case_lines
 from benchmark.scoring.judge import judge
 from benchmark.scoring.provenance import context_digest, provenance, understanding_cases_digest
 from benchmark.scoring.registry import registry_from_packs
-from benchmark.scoring.report import ReportError, render_markdown
+from benchmark.scoring.report import N13_MISS_CODES, ReportError, render_markdown
 from benchmark.scoring.scorecard import score
 from benchmark.scoring.story_table import from_run, render as render_story_table
 from benchmark.scoring.governed_report import failures as governed_failures, render as render_governed
@@ -165,7 +165,7 @@ def run(args: argparse.Namespace) -> int:
         # The manifest lists the invalid cases too; only the scored ones are in the scorecard.
         scored = [c for c in manifest["cases"] if c["case_id"] in known]
         manifest_for_report = {**manifest, "cases": scored, "layer_counts": card["layers"]}
-    report = render_markdown(card, manifest_for_report)
+    report = render_markdown(card, manifest_for_report, {r["case_id"] for r in results if (r.get("error") or {}).get("code") in N13_MISS_CODES})
     by_pack = breakdown(cases, card)
     report = report.rstrip("\n") + "\n\n" + render_by_pack(by_pack)
     refusals = refused_safe.summary(card)

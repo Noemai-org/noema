@@ -17,7 +17,7 @@ BEN-12 (REQ-BEN-004, REQ-TST-004); A1951, A1961. F-8, AGENT-21: what a rehearsal
 | Its provider is in one overlay, `deploy/compose/bench-rehearsal.yml` | no make target and no workflow adds that file |
 
 ## Files
-- `answers.v1.json`: one entry for every text of `g2-v1`: the intent, the remedy asked for, the question type, the language, and the words for amount, counterparty and time. A test fails when a text of the suite has no entry.
+- `answers.v1.json`: one entry for every text of `g2-v1` and of `n13-v2` (the adversarial cases of BEN-33): the intent, the remedy asked for, the question type, the language, and the words for amount, counterparty and time. A test fails when a text of the suite has no entry.
 - `answers.py`: reads one model request and answers each closed question by the option's label. A text or question it does not know is refused, never guessed.
 - `server.py`: the provider (`POST /v1/responses`). No outbound call, no credential read, no body logged.
 - `harness.json`, `key.synthetic`: the model service's ordinary harness configuration for it. The key is a label, not a secret.

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.g2_suite import generate_g2
+from benchmark.generator.n13_suite import generate_n13
 from benchmark.rehearsal import answers, label
 from benchmark.rehearsal.server import ROUTE, Server
 from benchmark.replay.__main__ import main as compare_runs
@@ -33,7 +34,7 @@ def request(utterance: str, questions: list[Json] | None = None) -> str:
 
 class TheSheet(unittest.TestCase):
     def test_it_answers_every_text_of_the_suite_and_no_other(self) -> None:
-        texts = {u["text"] for case in generate_g2().cases.values() for u in case["utterances"]}
+        texts = {u["text"] for suite in (generate_g2(), generate_n13()) for case in suite.cases.values() for u in case["utterances"]}
         self.assertEqual(set(answers.load()), texts)
 
     def test_it_answers_what_the_model_service_really_asks_in_its_own_words(self) -> None:
