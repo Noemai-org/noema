@@ -16,14 +16,14 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// noIDs is the id source of an Appender that can append nothing.
-type noIDs struct{}
+// waitNoIDs is the id source of an Appender that can append nothing.
+type waitNoIDs struct{}
 
-func (noIDs) ID(string) (string, error) { return "", io.ErrClosedPipe }
+func (waitNoIDs) ID(string) (string, error) { return "", io.ErrClosedPipe }
 
 func brokenAppender(real *chain.Appender) *chain.Appender {
 	broken := *real
-	broken.IDs = noIDs{}
+	broken.IDs = waitNoIDs{}
 	return &broken
 }
 
