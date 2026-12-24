@@ -1,4 +1,4 @@
-"""PLT-02 (REQ-AGT-001; AGENTS section 11): the trace check accepts every task-ID prefix of the plan. The NEU prefix (NEU-01 to NEU-09, plan v1.46) is one of them; a prefix the
+"""PLT-02 (REQ-AGT-001; AGENTS section 11): the trace check accepts every task-ID prefix of the plan. The NEU prefix (NEU-01 to NEU-09, plan v1.46) and the ING prefix (ING-01 to ING-14, A1914) are among them; a prefix the
 plan does not have, and a NEU number outside two digits, are still refused."""
 import sys
 import unittest
