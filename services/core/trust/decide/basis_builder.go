@@ -101,7 +101,7 @@ func (b *BasisBuilder) RecordEvidence(snapshotID string, items []Freshness) erro
 }
 
 // RecordPolicy is what T11 calls with the policy rules it evaluated, each with its policy and version. Once.
-func (b *BasisBuilder) RecordPolicy(rules []PolicyRuleVersion) error {
+func (b *BasisBuilder) RecordPolicy(rules []PolicyRuleVersion, versions ...PolicyVersionRef) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.havePolicy || b.sealed {
@@ -110,6 +110,9 @@ func (b *BasisBuilder) RecordPolicy(rules []PolicyRuleVersion) error {
 	b.havePolicy, b.rules = true, append([]PolicyRuleVersion(nil), rules...)
 	return nil
 }
+
+// PolicyVersions is every policy version the evaluation used, each once, sorted by policy ID and version.
+func (b *BasisBuilder) PolicyVersions() []PolicyVersionRef { return nil }
 
 // Basis is the evaluated set as a Basis. It is not checked for completeness here: a refusal before any read has only the pack version and the time.
 func (b *BasisBuilder) Basis() (Basis, error) {

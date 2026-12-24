@@ -59,7 +59,7 @@ func contractFaults(t *testing.T, raw string) []string {
 	def, packID := schemaDef(t, "record-event.v4.json", "PolicyEvaluatedPayload"), schemaDef(t, "common.v1.json", "PackId")
 	core := schemaDef(t, "enums.v3.json", "CoreReasonCode")
 	rules, reasons := def.Properties["rule_ids"], def.Properties["reason_codes"]
-	if rules.MinItems != 1 || !rules.UniqueItems || reasons.MinItems != 1 || !reasons.UniqueItems || len(reasons.Items.OneOf) != 2 || len(core.Enum) == 0 {
+	if rules.MinItems != 0 || !rules.UniqueItems || reasons.MinItems != 1 || !reasons.UniqueItems || len(reasons.Items.OneOf) != 2 || len(core.Enum) == 0 {
 		t.Fatal("the definition is not the one this test reads")
 	}
 	var p contracts.RecordEventV4PolicyEvaluatedPayload
@@ -73,7 +73,7 @@ func contractFaults(t *testing.T, raw string) []string {
 	if !matches(t, def.Properties["policy_version"].Pattern, p.PolicyVersion) {
 		out = append(out, "policy_version")
 	}
-	if len(p.RuleIds) == 0 || repeats(p.RuleIds) || slices.ContainsFunc(p.RuleIds, func(id contracts.CommonV1PackId) bool { return !matches(t, packID.Pattern, string(id)) }) {
+	if p.RuleIds == nil || repeats(p.RuleIds) || slices.ContainsFunc(p.RuleIds, func(id contracts.CommonV1PackId) bool { return !matches(t, packID.Pattern, string(id)) }) {
 		out = append(out, "rule_ids")
 	}
 	if p.ReasonCodes != nil {
@@ -99,8 +99,8 @@ func repeats[T ~string](list []T) bool {
 }
 
 func TestEveryPolicyEvaluatedIsTheEventTheContractDefines(t *testing.T) { // A1593, A1136
-	if minor, ok := contracts.EventMinor("POLICY_EVALUATED"); !ok || minor != "4.10" {
-		t.Fatalf("the contract table gives %q, %v; want 4.10", minor, ok)
+	if minor, ok := contracts.EventMinor("POLICY_EVALUATED"); !ok || minor != "4.14" {
+		t.Fatalf("the contract table gives %q, %v; want 4.14", minor, ok)
 	}
 	for name, rules := range map[string][]decide.PolicyRuleVersion{
 		"two versions":           twoVersions,
@@ -124,8 +124,8 @@ func TestEveryPolicyEvaluatedIsTheEventTheContractDefines(t *testing.T) { // A15
 			var body struct {
 				SchemaVersion string `json:"schema_version"`
 			}
-			if err := json.Unmarshal([]byte(r.Body), &body); err != nil || body.SchemaVersion != "4.10" || r.SchemaVersion != "4.10" {
-				t.Errorf("%s: schema_version %q in the column, %q in the signed body (%v); want 4.10", name, r.SchemaVersion, body.SchemaVersion, err)
+			if err := json.Unmarshal([]byte(r.Body), &body); err != nil || body.SchemaVersion != "4.14" || r.SchemaVersion != "4.14" {
+				t.Errorf("%s: schema_version %q in the column, %q in the signed body (%v); want 4.14", name, r.SchemaVersion, body.SchemaVersion, err)
 			}
 			if faults := contractFaults(t, *r.Payload); len(faults) != 0 {
 				t.Errorf("%s: payload %s is not of the contract: %v", name, *r.Payload, faults)

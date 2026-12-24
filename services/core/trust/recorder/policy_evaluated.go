@@ -38,7 +38,7 @@ func (w *Writer) appendPolicyEvaluated(ctx context.Context, tx pgx.Tx, r Request
 		if len(p.reasons) > 0 {
 			payload["reason_codes"] = p.reasons
 		}
-		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "POLICY_EVALUATED", SchemaVersion: "4.10",
+		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "POLICY_EVALUATED", SchemaVersion: "4.14",
 			ObjectRef: decisionID, Payload: payload}); err != nil {
 			return fmt.Errorf("%sappend POLICY_EVALUATED: %w", errPrefix, err)
 		}
