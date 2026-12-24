@@ -10,6 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/slotanswer"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -21,9 +22,15 @@ type SlotAnswerer interface {
 	Answer(ctx context.Context, s understanding.Session, clarificationID, text string) (slotanswer.Result, error)
 }
 
-// messagesRouteConfig is everything the route needs; nothing has a default. Timeout bounds the handler's calls.
+// OptionAnswerer handles the answer to a question about candidates (slotanswer.OptionHandler, one per tenant, is the real one).
+type OptionAnswerer interface {
+	Answer(ctx context.Context, s understanding.Session, clarificationID, optionID string) (slotanswer.Result, error)
+}
+
+// messagesRouteConfig is everything the route needs; nothing has a default. Timeout bounds the handler's calls. A route with no Options takes no option_id.
 type messagesRouteConfig struct {
 	Answers SlotAnswerer
+	Options OptionAnswerer
 	Clock   clock.Clock
 	Timeout time.Duration
 }
@@ -31,9 +38,10 @@ type messagesRouteConfig struct {
 // maxMessageBody bounds the body: the text is at most 2,000 characters (message-request.v1) and the rest is short.
 const maxMessageBody = 16 << 10
 
-// messagesRoute is POST /v1/conversations/{conversation_ref}/messages (A786; REQ-API-001, REQ-AMB-001; INV-02, INV-12; AGENT-09). This route handles the answer to a SLOT question: a message with
-// a clarification_id and the end user's text. The tenant and the principal are the session's; the body names none (the edge refuses a body that does). Any other form of the message is
-// refused here, and nothing is called for it. The text is untrusted data that only the handler's Interpreter port turns into a value.
+// messagesRoute is POST /v1/conversations/{conversation_ref}/messages (A786; REQ-API-001, REQ-AMB-001; INV-02, INV-12; AGENT-09). This route handles the answer to a question: a message with
+// a clarification_id and either the end user's text (a SLOT question) or the option_id of a stored option or of "none of these" (AMB-03, REQ-AMB-005, A275), never both. The tenant and the
+// principal are the session's; the body names none (the edge refuses a body that does). Any other form of the message is refused here, and nothing is called for it. The text is untrusted data
+// that only the handler's Interpreter port turns into a value; an option_id only names a stored option.
 func messagesRoute(c messagesRouteConfig) edge.Route {
 	return edge.Route{Pattern: "POST /v1/conversations/{conversation_ref}/messages", Roles: rolesEndUser, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -45,18 +53,23 @@ func messagesRoute(c messagesRouteConfig) edge.Route {
 		}
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMessageBody))
 		var msg contracts.MessageRequestV1
-		if err != nil || msg.UnmarshalJSON(raw) != nil || msg.ClarificationId == nil || msg.Text == nil || msg.OptionId != nil {
+		if err != nil || msg.UnmarshalJSON(raw) != nil || msg.ClarificationId == nil || (msg.Text == nil) == (msg.OptionId == nil) || (msg.OptionId != nil && c.Options == nil) {
 			publicError(w, http.StatusBadRequest, contracts.ErrorsV3ErrorCodeINPUTINVALID, "The request is not acceptable.", corr)
 			return
 		}
-		if c.Answers == nil || c.Timeout <= 0 {
+		if (msg.Text != nil && c.Answers == nil) || c.Timeout <= 0 {
 			publicError(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The service is not available now.", corr)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), c.Timeout)
 		defer cancel()
+		ctx = orchestrator.WithTurnID(ctx, string(msg.RequestId)) // the turn the re-evaluation is recorded under (A186): a request sent again gets the decision it already has
 		sess := understanding.Session{PrincipalID: p.ID, TenantID: p.Tenant, AuthnRef: p.AuthnRef, PrincipalType: p.PrincipalType, AssertedBy: p.AssertedBy}
-		_, err = c.Answers.Answer(ctx, sess, string(*msg.ClarificationId), *msg.Text)
+		if msg.OptionId != nil {
+			_, err = c.Options.Answer(ctx, sess, string(*msg.ClarificationId), *msg.OptionId)
+		} else {
+			_, err = c.Answers.Answer(ctx, sess, string(*msg.ClarificationId), *msg.Text)
+		}
 		switch {
 		case err == nil:
 			out, cerr := crypto.CanonicalJSON(map[string]any{"schema_version": "1.0", "state": "received"})
@@ -67,8 +80,10 @@ func messagesRoute(c messagesRouteConfig) edge.Route {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusAccepted)
 			_, _ = w.Write(out)
-		case errors.Is(err, slotanswer.ErrNotFound), errors.Is(err, slotanswer.ErrNotSlotQuestion):
+		case errors.Is(err, slotanswer.ErrNotFound), errors.Is(err, slotanswer.ErrNotSlotQuestion), errors.Is(err, slotanswer.ErrNotOptionQuestion):
 			publicError(w, http.StatusNotFound, contracts.ErrorsV3ErrorCodeNOTFOUNDORNOTAUTHORIZED, "Not found.", corr)
+		case errors.Is(err, slotanswer.ErrStaleCandidateSet):
+			publicError(w, http.StatusConflict, contracts.ErrorsV3ErrorCodeSTALECANDIDATESET, "This question can no longer be answered.", corr)
 		case errors.Is(err, slotanswer.ErrExpired), errors.Is(err, slotanswer.ErrSuperseded):
 			publicError(w, http.StatusConflict, contracts.ErrorsV3ErrorCodeIDEMPOTENCYCONFLICT, "This question can no longer be answered.", corr)
 		case errors.Is(err, slotanswer.ErrAnswerRejected), errors.Is(err, slotanswer.ErrIncomplete):

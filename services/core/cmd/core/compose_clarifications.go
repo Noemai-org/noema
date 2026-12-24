@@ -38,8 +38,7 @@ func composeClarifications(in clarificationsIn, svc *intake.Service) error {
 	if in.Records == nil || in.IDs == nil || svc == nil || isNilValue(svc.Ports.Candidates) {
 		return errClarificationsConfig
 	}
-	lifetimes := questionLifetimes(in)
-	svc.Clarifications = trustport.NewClarifyHistory(trustport.ClarifyHistoryConfig{
+	history := trustport.NewClarifyHistory(trustport.ClarifyHistoryConfig{
 		Reads: func(tenantID string) chain.Queryer {
 			db, err := in.Records.For(tenantID)
 			if err != nil {
@@ -48,11 +47,20 @@ func composeClarifications(in clarificationsIn, svc *intake.Service) error {
 			q, _ := db.(chain.Queryer)
 			return q
 		},
-		Expiry: lifetimes,
+		Expiry: questionLifetimes(in),
 	})
+	svc.Clarifications, svc.Choices = history, history // the same Record says what was asked and what the person chose (A1969)
 	svc.Ports.Candidates = namedSets{base: svc.Ports.Candidates, ids: in.IDs}
 	return nil
 }
+
+// questionLifetimes is how long a question stays open.
+func questionLifetimes(in clarificationsIn) lifetimeFor {
+	return lifetimes(in, lifetimeOf)
+}
+
+// lifetimeFor is one lifetime (a question's or its options') by tenant and intent node.
+type lifetimeFor func(ctx context.Context, tenantID, intentNode string) (time.Duration, error)
 
 // tenantLifetimes is what the packs of one tenant's set state: by pack, and the shortest of them, which answers for an intent no pack is known to declare. shortest is zero when a pack states
 // none, as nothing then bounds that question.
@@ -61,17 +69,17 @@ type tenantLifetimes struct {
 	shortest time.Duration
 }
 
-// questionLifetimes reads, once at the start, how long a question stays open. Without pack sets it is the one verified pack's. With them it is what the pack that declares the question's intent
-// states and, when no pack is known for the intent, the shortest any pack of the tenant's set states (A1972). A tenant with no set is never served another's (A1161).
-func questionLifetimes(in clarificationsIn) func(context.Context, string, string) (time.Duration, error) {
+// lifetimes reads one lifetime once, at the start. Without pack sets it is the one verified pack's. With them it is what the pack that declares the question's intent states and, when no pack is
+// known for the intent, the shortest any pack of the tenant's set states (A1972). A tenant with no set is never served another's (A1161).
+func lifetimes(in clarificationsIn, of func(packload.Pack) (time.Duration, error)) lifetimeFor {
 	if in.Router == nil {
-		life, err := lifetimeOf(in.Verified)
+		life, err := of(in.Verified)
 		warnNoLifetime(in.Logger, err != nil)
 		return func(context.Context, string, string) (time.Duration, error) { return life, err }
 	}
 	byTenant := map[string]tenantLifetimes{}
 	for tenant, routes := range in.Router.tenants {
-		byTenant[tenant] = statedLifetimes(routes)
+		byTenant[tenant] = statedLifetimes(routes, of)
 		warnNoLifetime(in.Logger, byTenant[tenant].shortest == 0)
 	}
 	return func(_ context.Context, tenantID, intentNode string) (time.Duration, error) {
@@ -88,13 +96,13 @@ func questionLifetimes(in clarificationsIn) func(context.Context, string, string
 }
 
 // statedLifetimes reads each pack of a tenant's set. A pack trustpack cannot decode has no Trust port that answers for it, so it asks no question: it has no lifetime and shortens no other's.
-func statedLifetimes(routes tenantRoutes) tenantLifetimes {
+func statedLifetimes(routes tenantRoutes, of func(packload.Pack) (time.Duration, error)) tenantLifetimes {
 	out, unstated := tenantLifetimes{byRef: map[string]time.Duration{}}, false
 	for ref, rp := range routes.packs {
 		if rp.Pack == nil {
 			continue
 		}
-		life, err := lifetimeOf(packload.Pack{Pack: rp.Pack.PackBytes(), Limits: rp.Pack.LimitsFiles()})
+		life, err := of(packload.Pack{Pack: rp.Pack.PackBytes(), Limits: rp.Pack.LimitsFiles()})
 		if err != nil {
 			unstated = true
 			continue

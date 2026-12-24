@@ -82,6 +82,8 @@ type Components struct {
 	Confirmations *confirmationRouteConfig
 	// ApprovalPacket is the approver's packet route (GET /v1/confirmations/{confirmation_request_id}/packet, A900, A1336); mounted only with it, which needs the pack's packet labels.
 	ApprovalPacket *approvalPacketRouteConfig
+	// Messages is the answer route (POST /v1/conversations/{conversation_ref}/messages, AMB-03); the route is mounted only with it.
+	Messages *messagesRouteConfig
 	// EventLabels are the pack's own labels the events feed words a confirmation card with (A1573); none when no pack gives them, and then the feed emits no card.
 	EventLabels packLabels
 	// Events is the events route (GET /v1/conversations/{conversation_ref}/events, EDG-02); the route is mounted only with it.
@@ -144,6 +146,9 @@ func apiRoutes(c Components, ids session.IDs) []edge.Route {
 	if c.Events != nil {
 		routes = append(routes, edge.Route{Pattern: events.Route, Roles: rolesEndUser, Handler: c.Events})
 	}
+	if c.Messages != nil {
+		routes = append(routes, messagesRoute(*c.Messages))
+	}
 	if c.Records != nil {
 		routes = append(routes, edge.Route{
 			Pattern: reconstruct.Route,
@@ -197,6 +202,7 @@ func missing(c Components, api http.Handler) []string {
 		{"input gateway", c.Gateway != nil},
 		{"confirmation route", c.Confirmations != nil},
 		{"events route", c.Events != nil},
+		{"messages route", c.Messages != nil},
 		{"evidence read", c.EvidenceRead != nil},
 		{"outcome watch", c.OutcomeWatch != nil},
 	}
@@ -383,7 +389,8 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	}
 	c.InjectionFailures = screen.Failures
 	var parts TrustParts
-	var ev evidenceFromTrust // what the Trust wiring leaves for the Evidence adapter (A1022)
+	var clar clarificationsIn // what the composed Trust records its questions with; the answers read the same (AMB-03)
+	var ev evidenceFromTrust  // what the Trust wiring leaves for the Evidence adapter (A1022)
 	if trustRequested(env) {
 		if d.TrustAdapters == nil {
 			closeAll()
@@ -478,7 +485,8 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			if err := composeClarifications(clarificationsIn{Records: records, Verified: verified, Router: wired.packRoutes(), IDs: ids, Logger: logger}, parts.Service); err != nil { // AMB-02
+			clar = clarificationsIn{Records: records, Verified: verified, Router: wired.packRoutes(), IDs: ids, Logger: logger}
+			if err := composeClarifications(clar, parts.Service); err != nil { // AMB-02
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
@@ -506,6 +514,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		}
 	}
 	if err := composeEvidenceAdapters(env, clk, ids, evRec, ev, &c); err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	}
+	if c.Messages, err = buildMessagesRoute(env, clk, clar, parts, recorder, c); err != nil { // AMB-03: after Trust and Evidence, which an answer runs again
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
 	}

@@ -6,6 +6,7 @@ package trustpg2_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,21 @@ func TestTheClarificationTheIDNamesIsReadWithWhatTheAnswerRouteNeeds(t *testing.
 	if got.ClarificationID != "clr_8Slot1" || got.DecisionID != "dec_Clar0001" || got.CorrelationID != "corr_Synth01" || got.IntentID != "int_Synth01" || got.Slot != "when" ||
 		got.Mode != "SLOT" || got.QuestionKey != "sim.clarify.when" || got.Round != 1 || !got.ExpiresAt.Equal(want) {
 		t.Errorf("ByID = %+v; want the question of dec_Clar0001 (slot when, mode SLOT, round 1, expiry %v)", got, want)
+	}
+}
+
+// AMB-03 (REQ-AMB-005): a question about candidates is read with its set, its attribute, its options in the order they were shown and the id of "none of these".
+func TestAMB03TheOptionsOfAQuestionAreReadWithTheirSet(t *testing.T) {
+	w := newReqWorld(t)
+	w.insertDecision(t, "ten_aa", "dec_Clar0002", "int_Synth01", "CLARIFY", `{"clarification_id":"clr_8Opts2","slot":"subject","question_key":"sim.clarify.by_day","options":[{"option_id":"opt_1","label":"on Monday"},{"option_id":"opt_2","label":"on Friday"}],
+		"expires_at":"2026-10-01T09:57:04Z","round":1,"mode":"ATTRIBUTE","attribute":"day","candidate_set_id":"cns_set1","candidate_set_version":3,"none_option_id":"opt_none"}`)
+	got, ok, err := w.clar("ten_aa").ByID(reqCtx(t), "ten_aa", "clr_8Opts2")
+	if err != nil || !ok {
+		t.Fatalf("ByID: ok=%v err=%v", ok, err)
+	}
+	want := []trustpg2.AskedOption{{ID: "opt_1", Label: "on Monday"}, {ID: "opt_2", Label: "on Friday"}}
+	if got.CandidateSetID != "cns_set1" || got.CandidateSetVersion != 3 || got.Attribute != "day" || got.NoneOptionID != "opt_none" || !slices.Equal(got.Options, want) {
+		t.Errorf("ByID = %+v", got)
 	}
 }
 

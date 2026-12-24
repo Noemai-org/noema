@@ -16,9 +16,10 @@ This is the Noema core process. `main.go` serves `GET /healthz` and `GET /readyz
 
 ## What is done
 
-- Routes (each mounted only when its component is wired): `POST /v1/conversations` (Input Gateway), `POST /v1/conversations/{conversation_ref}/messages` (slot answer, A786), `GET /v1/conversations/{conversation_ref}/events` (server-sent events), `POST /v1/confirmations/{confirmation_request_id}`, `GET /v1/investigations/{id}`, and the Record reconstruction route.
+- Routes (each mounted only when its component is wired): `POST /v1/conversations` (Input Gateway), `POST /v1/conversations/{conversation_ref}/messages` (the answer to a question, A786, AMB-03), `GET /v1/conversations/{conversation_ref}/events` (server-sent events), `POST /v1/confirmations/{confirmation_request_id}`, `GET /v1/investigations/{id}`, and the Record reconstruction route.
 - Composition: pack loading and Trust limits, Trust adapters from the verified pack, injection screen, recorder, write path, surfaces, Temporal worker settings (a missing worker setting is a named gap, not fatal, A486).
 - Clarifications: `compose_clarifications.go` gives Trust the per-tenant history, the question lifetime of the pack that declares the intent (the shortest of the tenant's packs when no pack is known for it, A1972) and an id for each candidate set, so a CLARIFY of the composed core is recorded (AMB-02, A803, A814). `compose_label_format.go` reads the pack's `tenant_zone`, `locale_formats` and `units`, so a label writes a time and an amount as the pack does; a pack without them stops the start.
+- Answers: `compose_messages.go` builds the messages route from the composed Trust and Evidence, one handler per tenant. An `option_id` answer works. A `text` answer gets "not available", because nothing turns the text into a typed value yet. Without the route the composition is not complete and `/readyz` names "messages route".
 - 101 test files in this folder, including `main_compose_*` and route tests.
 
 ## What is not done

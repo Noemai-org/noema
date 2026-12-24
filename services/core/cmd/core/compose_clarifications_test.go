@@ -95,6 +95,9 @@ type clzWorld struct {
 	clk     *clock.Manual
 	pack    packload.Pack
 	log     *bytes.Buffer
+	dsn     string
+	trust   map[string]*pgxpool.Pool // each tenant's Trust login
+	source  *ccStandIn               // the SYNTHETIC enterprise rows the candidates are read from
 }
 
 func clzCtx(t *testing.T) context.Context {
@@ -105,6 +108,12 @@ func clzCtx(t *testing.T) context.Context {
 
 // newClzWorld builds the service with the real Recorder and the real candidates, before composeClarifications has run on it.
 func newClzWorld(t *testing.T) *clzWorld {
+	t.Helper()
+	return newClzWorldOver(t, nil)
+}
+
+// newClzWorldOver is newClzWorld whose candidates are read for the intents stored gives, when it is set.
+func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustport.CandidateIntents) *clzWorld {
 	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(clzCtx(t), admin, migrations.FS); err != nil {
@@ -119,12 +128,17 @@ func newClzWorld(t *testing.T) *clzWorld {
 		pools[tenant], records[tenant] = testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant), testpg.TenantLogin(t, admin, dsn, "record_read", tenant)
 	}
 	node, _ := tiOwnedNode(t)
-	in := ccIn(t, ccWorld(), nil)
+	source := ccWorld()
+	in := ccIn(t, source, nil)
+	in.Clock = clock.NewManual(clzNow)
 	g := &clzGates{}
 	in.CandidateIntents = clzIntents{gates: g, doc: intentstore.Admitted{TenantID: clzTenant, IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: []byte(
 		`{"principal":{"principal_id":"` + clzUser + `"},"slots":{"subject_resource":{"type":"Resource","surface_form":"the transfer"},` +
 			`"when":{"type":"TimeRef","surface_form":"this morning","window":["2026-11-18T06:00:00Z","2026-11-18T11:00:00Z"]},` +
 			`"amount":{"type":"Quantity","value":2000000,"unit":"` + packUnit + `","surface_form":"20k"},"counterparty":{"type":"Party","surface_form":"Synthetic Person"}}}`)}}
+	if stored != nil {
+		in.CandidateIntents = stored(pools)
+	}
 	_, a := ccWired(t, in)
 	if a.Candidates == nil {
 		t.Fatal("Candidates is not built")
@@ -141,7 +155,7 @@ func newClzWorld(t *testing.T) *clzWorld {
 	intent.IntentHash, intent.SlotOrder = "sha256:"+strings.Repeat("1", 64), []string{"subject_resource", "question_type"}
 	intent.View = decide.IntentView{Version: 1, RequiredSlots: map[string]decide.SlotStatus{"subject_resource": decide.SlotAmbiguous, "question_type": decide.SlotResolved}}
 	g.intent = intent
-	return &clzWorld{t: t, admin: admin, records: records, gates: g, clk: clk, pack: in.Verified, log: &bytes.Buffer{},
+	return &clzWorld{t: t, admin: admin, records: records, gates: g, clk: clk, pack: in.Verified, log: &bytes.Buffer{}, dsn: dsn, trust: pools, source: source,
 		svc: &intake.Service{Clock: clk, PackVersion: "synthetic.pack@1.0.0", Ports: intake.Ports{Intents: g, Writes: g, Capabilities: g, Scope: g, Authority: g, Candidates: a.Candidates, Ownership: fakeOwnership{},
 			Evidence: fakeEvidence{}, Reconciler: fakeReconciler{}, Policies: fakePolicies{}, Clocks: fakeClocks{}, Confirmations: fakeConfirmations{}, Planner: fakePlanner{}, Recorder: rec, Dispatches: clzDispatches{}}}}
 }
