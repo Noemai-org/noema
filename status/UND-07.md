@@ -116,7 +116,7 @@ Overlap: no open pull request touches this file.
 - The text comes from the pack only (A1974): key `<node>/REJECT_<REASON>` for a node with no outcome (noema#1747 lets a pack carry it), and `<no-write outcome>/REJECT_<REASON>` for a prohibited capability at any other node. With no such text the refusal is answered without a sentence, as before.
 - Risks, and how they are contained: a decline carries no fact, so a text that asks for one is blocked by the explainer. A decision with two reasons, or a reason the pack does not word, is not explained. A decision other than REJECT with no snapshot is still a fault.
 - Tests (REQ-INT-005, REQ-CAP-002, REQ-EXP-002; INV-03, INV-19; US-10, US-22, PUS-03): `TestUND07ARefusedRequestReadsNothingAndIsAnsweredInThePacksWords`, `TestUND07TheEvidenceGateReadsNothingOnlyForWhatTrustRefuses`, `TestUND07TheCompositionPutsTheGateInFrontOfItsReads`, `TestDBAnEarlyRejectIsReadWithItsNodeAndNoClassification`, `TestAnEarlyRejectIsExplainedByThePacksDeclineAndNoFactIsRead`.
-- Regression cases added: the first test. Debt entries: none.
+- Regression cases added: the first test. Debt entries: none. `services/core/explanation/rejects_test.go`: a part of a refusal, read as a reason, stopped the core.
 - Conflicts raised: none. Earlier notes in this file name A680's fixed generic message; A1974 now gives the text to the pack.
 
 ## Audit
