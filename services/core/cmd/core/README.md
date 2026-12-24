@@ -16,8 +16,13 @@ This is the Noema core process. `main.go` serves `GET /healthz` and `GET /readyz
 
 ## What is done
 
-- Routes (each mounted only when its component is wired): `POST /v1/conversations` (Input Gateway), `POST /v1/conversations/{conversation_ref}/messages` (slot answer, A786), `GET /v1/conversations/{conversation_ref}/events` (server-sent events), `POST /v1/confirmations/{confirmation_request_id}`, `GET /v1/investigations/{id}`, and the Record reconstruction route.
+- Routes (each mounted only when its component is wired): `POST /v1/conversations` (Input Gateway), `POST /v1/conversations/{conversation_ref}/messages` (the answer to a question, A786, AMB-03), `GET /v1/conversations/{conversation_ref}/events` (server-sent events), `POST /v1/confirmations/{confirmation_request_id}`, `GET /v1/investigations/{id}`, and the Record reconstruction route.
 - Composition: pack loading and Trust limits, Trust adapters from the verified pack, injection screen, recorder, write path, surfaces, Temporal worker settings (a missing worker setting is a named gap, not fatal, A486).
+- Clarifications: `compose_clarifications.go` gives Trust the per-tenant history, the pack's question lifetime and an id for each candidate set, so a CLARIFY of the composed core is recorded (AMB-02, A803, A814).
+- Answers: `compose_messages.go` builds the messages route from the composed Trust and Evidence, one handler per tenant. An `option_id` answer works. A `text` answer gets "not available", because nothing turns the text into a typed value yet. Without the route the composition is not complete and `/readyz` names "messages route".
+- Waiting for an answer (AMB-05): `compose_lapses.go` runs the clarification timer. It starts when an investigation begins to wait and again, for every waiting investigation, when the process starts. A start that fails is a WARN; the wait stands. The times are the pack's.
+- Coming back (AMB-05): `answer_resume.go` stands in front of the option handlers. It applies any lapse that is due, resumes a DORMANT investigation, and has the write runner read all evidence again and ask Trust. After EXPIRED the answer is refused with 409. An example: a question at 09:00 goes DORMANT at 09:30; an answer at 11:00 gets 409 `STALE_CANDIDATE_SET` and a new question from candidate set version 2.
+- Stopping (EXE-19, A1984): from the moment shutdown begins (the signal, the server told to stop after a fatal error, or the process's Close) `/readyz` answers 503 with the reason `stopping` and never goes back; `/healthz` does not change (`stopping.go`). A worker drain that ends by `NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS` and not because the work finished is logged once as a WARN that names the setting. The public listener closes before the worker drains, so a probe from outside then gets no connection.
 - 101 test files in this folder, including `main_compose_*` and route tests.
 
 ## What is not done

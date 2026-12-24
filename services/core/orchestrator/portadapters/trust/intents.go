@@ -76,7 +76,9 @@ var (
 // `authority.principal_must_own`).
 type nodeInfo struct {
 	required []string
-	owned    []string
+	// order is the required slots as the pack declares them (A803 item 4); required is the same names, sorted.
+	order []string
+	owned []string
 	// capabilitySlots are the node's slots whose values are capability IDs: the Reference slots the pack declares with `references: capability` (A370). Which slot that is, is the pack's.
 	capabilitySlots []string
 }
@@ -161,6 +163,7 @@ func readPack(raw []byte) (id, version string, nodes map[string]nodeInfo, err er
 				info.owned = append(info.owned, name)
 			}
 		}
+		info.order = slices.Clone(info.required)
 		sort.Strings(info.required)
 		sort.Strings(info.owned)
 		sort.Strings(info.capabilitySlots)
@@ -459,7 +462,7 @@ func (s *StoredIntents) build(a intentstore.Admitted, obj contracts.IntentObject
 		requested = s.own(a.IntentNode)
 	}
 	return intake.AdmittedIntent{TenantID: a.TenantID, IntentID: a.IntentID, Version: a.Version, IntentNode: a.IntentNode, IntentHash: a.IntentHash, CorrelationID: a.CorrelationID,
-		PrincipalID: principal, TargetRef: target, RequestedCapability: requested, Slots: resolvedSlotText(obj), LogicalResolutionEpoch: a.LogicalResolutionEpoch, View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required},
+		PrincipalID: principal, TargetRef: target, RequestedCapability: requested, Slots: resolvedSlotText(obj), SlotOrder: slices.Clone(node.order), LogicalResolutionEpoch: a.LogicalResolutionEpoch, View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required},
 		Agent: agent}, nil
 }
 

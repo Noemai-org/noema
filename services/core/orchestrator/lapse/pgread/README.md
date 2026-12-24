@@ -12,13 +12,12 @@ Reads from Postgres what the clarification timer needs: the facts of one investi
 
 ## What is done
 
-- `pgread.go`: `Reader.Facts`, `Reader.NextLapse`, `Reader.Waiting`. State comes from the investigation row (as the tenant's orchestrator login, row-level security); times come from the Record (as the tenant's `record_read` login).
+- `pgread.go`: `Reader.Facts`, `Reader.NextLapse`, `Reader.Waiting`; `FactsAt` (for a caller that holds the row) and `WaitingAt` (with each row's version). The last activity is an input, an answer, a resume, or the move an answer made. A question for a value (mode SLOT) offers no options, so none expire. State comes from the investigation row (as the tenant's orchestrator login, row-level security); times come from the Record (as the tenant's `record_read` login).
 - `pgread_test.go` covers: facts from row and Record, an answer moves last activity, an expiry marks options expired, a new request after expiry is not expired, dormant facts, another tenant is not found and a missing record is an error, next-lapse over the facts, a not-waiting case, the waiting list.
 
 ## What is not done
 
-- No non-test package outside this folder imports it (checked by search in `services/core`), so the core process does not use it yet.
-- The Temporal worker in `cmd/core/worker.go` registers only `EscalateCase`, not `ClarificationLapse` (search found no other registration).
+- It reads the whole chain of the tenant each time; there is no index by correlation in this reader.
 
 ## Blockers and constraints
 

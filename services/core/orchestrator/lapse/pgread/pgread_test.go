@@ -50,6 +50,9 @@ type world struct {
 	reader       pgread.Reader
 }
 
+// TestMain stops the shared server of testpg when the tests of this package end.
+func TestMain(m *testing.M) { testpg.Main(m) }
+
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
@@ -213,5 +216,71 @@ func TestTheWaitingListHoldsTheTenantsAwaitingAndDormantInvestigationsOnly(t *te
 	}
 	if _, err := (pgread.Reader{}).Waiting(cx(t), tenantA); err == nil || errors.Is(err, context.Canceled) {
 		t.Errorf("a reader with no pool gave %v; want a configuration error", err)
+	}
+}
+
+// events with a payload, as the writers record them.
+func (w *world) eventWith(t *testing.T, typ, object string, payload map[string]any, at time.Duration) {
+	t.Helper()
+	w.clk.Advance(epoch.Add(at).Sub(w.clk.Now()))
+	tx, err := w.orchA.BeginTx(cx(t), pgx.TxOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.app.Append(cx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: corrA, WrittenBy: "core-workflows", Actor: "core-workflows", EventType: typ, ObjectRef: object, Payload: payload}); err != nil {
+		_ = tx.Rollback(cx(t))
+		t.Fatal(err)
+	}
+	if err := tx.Commit(cx(t)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A814: the options' ten minutes belong to a question that offers options. A question for a value offers none, so its next lapse is dormancy.
+func TestAQuestionForAValueHasNoOptionsToExpire(t *testing.T) {
+	for mode, want := range map[string]lapse.Action{"SLOT": lapse.GoDormant, "OPTIONS": lapse.ExpireOptions, "ATTRIBUTE": lapse.ExpireOptions} {
+		w := newWorld(t)
+		w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
+		w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
+		w.eventWith(t, "CLARIFICATION_REQUESTED", "clr_AA11", map[string]any{"clarification_id": "clr_AA11", "mode": mode}, time.Minute)
+		due, err := w.reader.NextLapse(cx(t), tenantA, invA)
+		if err != nil || due.Action != string(want) {
+			t.Errorf("%s: %+v, %v; want %s", mode, due, err, want)
+		}
+	}
+}
+
+// REQ-AMB-006: a resume and an answer that came too late for its options are both the person's activity, so the thirty minutes start again; an answer closes the options. Another move of the
+// investigation is nobody's activity.
+func TestAResumeAndAnAnswerAreActivityAndAnAnswerClosesTheOptions(t *testing.T) {
+	move := func(from, to string) map[string]any { return map[string]any{"from": from, "to": to} }
+	for name, c := range map[string]struct {
+		typ     string
+		payload map[string]any
+		want    lapse.Investigation
+	}{
+		"a resume":       {"INVESTIGATION_RESUMED", nil, lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch.Add(5 * time.Minute), OptionsIssued: epoch.Add(time.Minute)}},
+		"a late answer":  {"INVESTIGATION_STATE_CHANGED", move("AWAITING_CLARIFICATION", "INTERPRETING"), lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch.Add(5 * time.Minute), OptionsIssued: epoch.Add(time.Minute)}},
+		"another move":   {"INVESTIGATION_STATE_CHANGED", move("EVALUATING", "AWAITING_CLARIFICATION"), lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch, OptionsIssued: epoch.Add(time.Minute)}},
+		"a saved answer": {"CLARIFICATION_ANSWERED", nil, lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch.Add(5 * time.Minute)}},
+	} {
+		w := newWorld(t)
+		w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
+		w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
+		w.eventWith(t, "CLARIFICATION_REQUESTED", "clr_AA11", map[string]any{"mode": "OPTIONS"}, time.Minute)
+		w.eventWith(t, c.typ, "obj_later", c.payload, 5*time.Minute)
+		in, question, err := w.reader.FactsAt(cx(t), tenantA, "AWAITING_CLARIFICATION", corrA)
+		if err != nil || in != c.want || question != "clr_AA11" {
+			t.Errorf("%s: %+v question %q, %v; want %+v", name, in, question, err, c.want)
+		}
+	}
+}
+
+func TestTheWaitingRowsCarryTheirVersions(t *testing.T) {
+	w := newWorld(t)
+	w.investigate(t, tenantA, invA, corrA, "DORMANT")
+	got, err := w.reader.WaitingAt(cx(t), tenantA)
+	if err != nil || len(got) != 1 || got[0] != (pgread.WaitingRow{InvestigationID: invA, Version: 1}) {
+		t.Fatalf("waiting %+v, %v", got, err)
 	}
 }

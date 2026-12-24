@@ -390,7 +390,10 @@ func (c Candidates) scoped(ctx context.Context, tenantID, principalID string, a 
 	if err != nil {
 		return none, err
 	}
-	out := intake.TargetCandidates{Disambiguation: candCloneDisambiguation(node.Disambiguation), Ranked: ranked}
+	out := intake.TargetCandidates{Disambiguation: candCloneDisambiguation(node.Disambiguation), Ranked: ranked, Refs: make(map[string]string, len(rows))}
+	for _, row := range rows {
+		out.Refs[row.CandidateId] = string(row.ResourceRef)
+	}
 	if canResolve && node.AutoResolve {
 		res, err := resolver.Resolve(ctx, tm.search, rows, ResolveThresholds{FloorBP: int64(node.Disambiguation.Floor), MarginBP: int64(node.AutoResolveMarginBP), MaxAboveFloor: node.Disambiguation.MaxCandidates, MaxRaw: node.MaxRaw})
 		if err != nil {

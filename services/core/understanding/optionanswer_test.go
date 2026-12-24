@@ -1,0 +1,65 @@
+package understanding_test
+
+// AMB-03 (REQ-AMB-005, PUS-01; INV-02, INV-06): the answer to a question about candidates replaces one Resource slot, by the core, and the gate judges the result. All data is SYNTHETIC.
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/Noemai-org/noema/services/core/understanding"
+)
+
+func ambiguousPrev(t *testing.T) (*understanding.Gate, understanding.AdmittedIntent) {
+	t.Helper()
+	g := gate(t)
+	adm, err := g.Admit(raw(t, func(m map[string]any) {
+		m["slots"].(map[string]any)["transaction"] = map[string]any{"type": "Resource", "status": "AMBIGUOUS", "surface_form": "the transfer", "confidence": 4000, "candidates_ref": "cns_old"}
+	}), session, corr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, adm.Intent
+}
+
+func TestAMB03AChosenReferenceReplacesTheSlotAndNoneNamesNoTarget(t *testing.T) {
+	g, prev := ambiguousPrev(t)
+	for _, ref := range []string{"sim.item:TX1", ""} {
+		doc, err := understanding.SupersedeWithReference(prev, "transaction", "cns_set1", ref, answeredAt)
+		if err != nil {
+			t.Fatalf("ref %q: %v", ref, err)
+		}
+		adm, err := g.Admit(doc, session, corr)
+		if err != nil {
+			t.Fatalf("ref %q: the gate refused the version: %v", ref, err)
+		}
+		o := adm.Intent.Object()
+		if o.Version != 2 || o.Supersedes == nil || string(*o.Supersedes) != string(prev.Object().IntentId)+"@1" || len(o.Slots) != len(prev.Object().Slots) {
+			t.Errorf("ref %q: version %d supersedes %v, %d slots", ref, o.Version, o.Supersedes, len(o.Slots))
+		}
+		var held struct {
+			Slots map[string]map[string]any `json:"slots"`
+		}
+		if err := json.Unmarshal(doc, &held); err != nil {
+			t.Fatal(err)
+		}
+		slot := held.Slots["transaction"]
+		status := "RESOLVED"
+		if ref == "" {
+			status = "AMBIGUOUS"
+		}
+		got, named := slot["resolved_ref"]
+		if slot["status"] != status || named != (ref != "") || (named && got != ref) || slot["surface_form"] != "the transfer" || slot["candidates_ref"] != "cns_set1" || slot["confidence"] != nil {
+			t.Errorf("ref %q: slot %v", ref, slot)
+		}
+	}
+}
+
+func TestAMB03AnAnswerNeverTurnsAnotherSlotIntoAReference(t *testing.T) {
+	_, prev := ambiguousPrev(t)
+	for name, c := range map[string][2]string{"another type": {"amount", "cns_set1"}, "no slot": {"", "cns_set1"}, "no set": {"transaction", ""}} {
+		if doc, err := understanding.SupersedeWithReference(prev, c[0], c[1], "sim.item:TX1", answeredAt); !errors.Is(err, understanding.ErrSlotAnswer) || doc != nil {
+			t.Errorf("%s: %s, %v; want ErrSlotAnswer", name, doc, err)
+		}
+	}
+}

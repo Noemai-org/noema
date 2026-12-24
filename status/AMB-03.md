@@ -10,3 +10,67 @@
 ## Pre-work for the next agent
 - Exact next step: the clarification answer route reads the open SLOT clarification (its `slot`), calls `SupersedeWithSlot` with the stored latest intent, `Gate.Admit`, `intentstore.Save` and the intake again.
 - Do not touch: `Gate.Admit`'s checks.
+
+# Session 2026-12-23 · AMB-03 · G2
+
+## Session summary
+
+- What changed: the messages route is mounted, and an option chosen by the person is applied. `slotanswer.OptionHandler` finds the stored question, checks that its options still stand, asks `decide.Bind` what the answer is, reads the chosen candidate again as the session, saves version N+1 with `supersedes`, and has Trust decide again. No pull request yet: branch `feat/AMB-03-answer-binding`, stacked on `feat/AMB-02-record-question`.
+- Why: the handler for text answers and the route were on `main`, but the route was not mounted and refused an `option_id`.
+- May it be mounted: yes, by my reading. A1604 and DEBT-102 name the missing mount as a debt for the core wiring. It was held only until the GW1 checkpoint, whose record is filed as passed (21 Dec 2026). The other half of DEBT-102, a plain-text follow-up turn, is the Founder's design decision and is not built: such a message still gets a 400.
+- Risks, and how they are contained: what an option means never comes from the request. A fact that is missing or does not fit is an error and saves nothing. The mount is one small last commit.
+- Tests added: `cmd/core/compose_messages_test.go` (through the route, on real PostgreSQL), `compose_messages_mount_test.go`, `slotanswer/options_test.go`, `trust/option_target_test.go`, and tests in `decide`, `understanding` and `trustpg2` (REQ-AMB-005, REQ-AMB-006, US-02, PUS-01, PUS-02, EC-A14, EC-A15, INV-02, INV-06, INV-12, EC-E16).
+- Regression cases added: the red commit `d593e805e`. Debt entries: none. Conflicts raised: none; the open decision below needs an answer.
+
+## Audit
+
+| done_when | What `main` already satisfies | What this adds | What is missing |
+|---|---|---|---|
+| The answer produces Intent Object vN+1 with `supersedes` | for a text answer, in the handler only | for an option answer, through the mounted route | a text answer: no part turns the text into a typed value |
+| PUS-02: a stale option is `STALE_CANDIDATE_SET` | `decide.Bind` | expired options, a newer set, a changed or missing candidate; resolution runs again | the person does not see the new question (the event-stream producer) |
+| PUS-01: "none of these" narrows or escalates | `decide.Bind` | version N+1 that names no target; Trust asks again, and escalates after the second round | the second question lists the same candidates; no rule or wording for a narrowing question exists |
+| US-02 passes | the parts | the chosen reference is saved and Trust runs | Trust asks again about the chosen reference: see the open decision |
+
+## Open decision (Architect)
+
+A1297 says Trust ranks every reference itself and lets one stand only when its own ranking picks it alone. A reference the person chose is not exempt, so when two candidates are equal Trust asks a second time after a right answer, and US-02 cannot complete. That rule is not loosened here. Proposed rule: the reference stands when the Record proves that this version was made by an answer to a recorded option question, and the reference is still among the fresh scoped candidates above the floor. It would be wrong if a choice could be recorded without the person making it.
+
+## Overlap
+
+`cmd/core/compose.go`: #1637, #1630, #1629, #1625, #1621, #1610, #1548 and the BEN-39 stack (#1588 to #1597, which also touches `wire_readiness_test.go`). No open pull request touches the other files. No overlap in meaning was found.
+
+## Checks
+
+- Red seen locally: `compose_messages_test.go:280: the messages route is not built`; for the mount, `compose_messages_mount_test.go: built true: mounted false`.
+- Hand mutants: 34 run, 34 killed (the handler, the recorded set, the fresh read, the label, the next version, the route and its composition).
+- Empty: no option, no options stored, no candidates, an empty chain. Huge: the body limit of the route is unchanged. Replayed: refused with 409 and nothing new on the Record. Concurrent: two different answers at once give one version and one answer event; run with the race detector.
+- Crash at each step: before the save nothing is written; after the save and before Trust, the same request runs only Trust, also when the options have expired since.
+- Wrong tenant, wrong principal and an unknown question give one same answer (404), and nothing runs.
+- Clock skew: the options' end is measured from the time the Record holds for the question to the core's own clock.
+- Neutrality guard: no new finding. gitleaks: clean over the branch.
+
+## Known limits
+
+- `ambiguity_flags` of the earlier version stay on the new one. No ruling says that an answer clears one, so an intent that carries one stays unresolved.
+- The options' ten minutes (pack data) are applied when the answer arrives. The question itself keeps its 72 hours (A814). A rerun after stale options counts towards the round limit.
+- An answer sent again after Trust decided gets 409, also when the first reply was lost.
+- After the answer only Trust and Evidence run. No explanation, state change or escalation of the investigation follows from it.
+- The `conversation_ref` of the path is not compared with the question, as before.
+- `/readyz` now needs the messages route. The bench stacks have not been run on this branch.
+
+## Pre-work for the next agent
+
+- Exact next step: the Architect's answer to the open decision, then its test in Trust's candidate step.
+- Open questions (owner): the decision above (Architect); a contract for the value of one slot (model service owner); wording for the option questions (pack owner).
+- Files to read first: `slotanswer/options.go`, `cmd/core/compose_messages.go`.
+- Do not touch: the A1297 check in Trust's candidate step.
+
+# Session 2026-12-23 (after SR2's review) · AMB-03 · G2
+
+## Session summary
+
+- What changed: one test, `TestAMB03TheScoreComesBeforeTheIDInTheOrderOfTheOptions`. No product code.
+- Why: SR2 removed the score rule from the order of the options and every test still passed. The test data gave the offered candidates equal scores.
+- Tests added: REQ-AMB-005, US-02. The best candidate has the last id of those offered, and the one below the floor has the first id of all.
+- No red commit: the behaviour was already right. Two hand mutants of the order (the score rule removed, and reversed) are both caught by the new test.
+- Debt entries: none. Conflicts raised: none.

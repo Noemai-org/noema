@@ -1,6 +1,6 @@
 # services/core/orchestrator/lapse
 
-Date: 2026-12-06 · Status: pure rule built and tested; timer not running in the core process
+Date: 2026-12-06 · Status: pure rule built and tested; the timer runs on the core worker
 
 ## What this is for
 
@@ -15,11 +15,11 @@ The pure rule of the clarification timers: given an investigation's facts and "n
 
 - `lapse.go`: `Config.Next(Investigation, now)`; `due.go`: `NextDue`. Tests: `lapse_test.go`, `due_test.go`, `from_limits_test.go`.
 - `pgread/` reads the facts from Postgres; `workflows/lapse.go` has the `ClarificationLapse` workflow.
+- `cmd/core/compose_lapses.go` registers and starts the timer, `orchestrator/investigations/lapse.go` applies a lapse, and `cmd/core/answer_resume.go` resumes an investigation when its person answers.
 
 ## What is not done
 
-- The Temporal timer is not registered in the core worker (`cmd/core/worker.go` registers `EscalateCase` only) and `pgread` is not imported outside its folder.
-- The resume with its re-reads (named in `status/AMB-05.md`).
+- A person who comes back after EXPIRED does not yet get a new investigation linked to the old one (REQ-AMB-006); the answer is refused.
 
 ## Blockers and constraints
 
@@ -61,6 +61,6 @@ The pure rule of the clarification timers: `Config.Next(Investigation, now)` say
 | `DORMANT` | last activity at least `ExpireAfter` ago | `EXPIRE` (to `EXPIRED`, terminal) |
 | any other | never | none |
 
-Tests: `go test ./orchestrator/lapse/`. Not here: the Temporal timer, the Postgres read of the facts, the resume with its re-reads (see `status/AMB-05.md`).
+Tests: `go test ./orchestrator/lapse/`. Not here: the Temporal timer, the Postgres read of the facts, the write of a lapse and the resume (see "What is done").
 
 `due.go`: `NextDue`, the time of the next lapse (the instant at which `Next` first answers something). `pgread/`: the Postgres read behind the timer (`Facts`, `NextLapse`, `Waiting`); the timer itself is `workflows.ClarificationLapse` (AMB-05, second slice).

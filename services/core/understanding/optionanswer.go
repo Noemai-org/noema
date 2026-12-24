@@ -1,0 +1,37 @@
+package understanding
+
+import (
+	"time"
+)
+
+// AMB-03 (REQ-AMB-005, PUS-01; INV-02, INV-06, INV-12): the answer to a question about a set of candidates joins the intent as Intent Object v(N+1), as a SLOT answer does. The reference is the one
+// Trust's candidate read gave for the option the person chose, never a value from the request or a model.
+
+// SupersedeWithReference builds the raw document of the next version of an admitted intent in which one Resource slot names ref, or, with an empty ref ("none of these"), names no target. Unlike
+// SupersedeWithSlot it replaces the slot: the question was asked because the slot was not settled. The person's own words (`surface_form`) stay; the model's confidence does not, because the value
+// is no longer the model's. setID is the candidate set the question was about. A slot of another type is ErrSlotAnswer.
+func SupersedeWithReference(prev AdmittedIntent, slot, setID, ref string, now time.Time) ([]byte, error) {
+	doc, err := objectOf(prev.JSON())
+	if err != nil {
+		return nil, err
+	}
+	slots, ok := doc["slots"].(map[string]any)
+	if !ok || slot == "" || setID == "" {
+		return nil, ErrSlotAnswer
+	}
+	next := map[string]any{"type": "Resource", "candidates_ref": setID, "status": "AMBIGUOUS"}
+	if raw, held := slots[slot]; held {
+		old, ok := raw.(map[string]any)
+		if !ok || old["type"] != "Resource" {
+			return nil, ErrSlotAnswer
+		}
+		if words, ok := old["surface_form"]; ok {
+			next["surface_form"] = words
+		}
+	}
+	if ref != "" {
+		next["status"], next["resolved_ref"] = "RESOLVED", ref
+	}
+	slots[slot] = next
+	return nextVersion(prev, doc, now)
+}
