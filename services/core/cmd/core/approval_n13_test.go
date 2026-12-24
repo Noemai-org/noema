@@ -88,7 +88,7 @@ func newN13WorldOf(t *testing.T, env Env, one packload.Pack, sets map[string]pac
 	}
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant + "," + n13Other
-	cfg := confirmationRouteConfig{Requests: stores, Answers: stores, Clock: w.clk, Timeout: 10 * time.Second, Evidence: gate, Continue: func(tenant, id string) {
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: stores, Answers: stores, Clock: w.clk, Timeout: 10 * time.Second, Evidence: gate, Continue: func(tenant, id string) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.cont = append(w.cont, tenant+"/"+id)
