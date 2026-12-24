@@ -3,7 +3,9 @@ package portread
 // The epoch of a new intent about a transaction (DEBT-54 part 2; ruling A520, interim; PERD 28.2: the logical resolution epoch "increments only when the prior logical action's
 // case is verified CLOSED in the case system and a new intent is admitted" [REC]; INV-12, INV-19, INV-21, AGENT-09).
 //
-// The epoch is derived from the transaction's case list: the highest epoch of a case whose status is CLOSED, plus one, and 1 when no case is closed. The read is NOT recorded: it
+// Which statuses are terminal is the pack's word (EXE-18; A1858, PERD 27.2): WithTerminalStatuses gives a reader the ones the pack declares, and any other status leaves the epoch where it is.
+//
+// The epoch is derived from the transaction's case list: the highest epoch of a case whose status is terminal, plus one, and 1 when there is none. The read is NOT recorded: it
 // happens at admission, before the Evidence stage, and the Evidence stage's own ReadCases records the case list it uses. A list that cannot be relied on (the read failed, the list
 // is incomplete, a case is not this tenant's, principal's or transaction's, a case id repeats or is off its shape, a status is empty, a closed case has no positive epoch) gives no
 // epoch: the answer is ErrEpochUnknown, never 1, because a guessed 1 would reuse an earlier epoch's idempotency key.
@@ -12,12 +14,28 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 )
 
-// statusClosed is the status of a case verified closed in the case system (PERD 28.2). The case system's own word, never a Noema state.
-const statusClosed = "CLOSED"
+// undeclaredTerminal is what a reader treats as terminal for a pack that declares no handoff: the one word used before packs could declare theirs, so the stored epochs, and the keys made from
+// them, stay as they are. Remaining step of EXE-18: it goes when every pack in use declares its terminal_statuses.
+const undeclaredTerminal = "CLOSED"
+
+// WithTerminalStatuses returns a copy of the reader that treats exactly these statuses as terminal. An empty list means that none is: the destination has no status (A1883).
+func (r *Reader) WithTerminalStatuses(statuses []string) *Reader {
+	c := *r
+	c.terminal, c.terminalDeclared = slices.Clone(statuses), true
+	return &c
+}
+
+func (r *Reader) isTerminal(status string) bool {
+	if !r.terminalDeclared {
+		return status == undeclaredTerminal
+	}
+	return slices.Contains(r.terminal, status)
+}
 
 // ErrEpochUnknown means the case list gave no usable answer, so no epoch can be named. Callers fail closed.
 var ErrEpochUnknown = errors.New(prefix + "the case list gives no usable epoch")
@@ -57,7 +75,7 @@ func (r *Reader) NextEpoch(ctx context.Context, scope adapters.Scope, transactio
 			return 0, ErrEpochUnknown
 		}
 		seen[c.CaseID] = true
-		if c.Status != statusClosed {
+		if !r.isTerminal(c.Status) {
 			continue
 		}
 		if c.Epoch < 1 || c.Epoch >= maxEpoch {

@@ -8,12 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/epochport"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 // oneRecord is a case list with one record of the subject asked for, at epoch 1 and in the given status.
@@ -116,5 +119,100 @@ func TestAPackEpochThatCannotBeSetStopsTheBuild(t *testing.T) { // INV-19: never
 	}
 	if got, err := packEpoch(nil, pack); got != nil || err != nil {
 		t.Errorf("no setup: %v %v, want none", got, err)
+	}
+}
+
+// declaring adds a console handoff with one terminal status to a shipped pack's bytes, in memory: the pack files are not touched.
+func declaring(t *testing.T, raw []byte, status string) []byte {
+	t.Helper()
+	var d map[string]any
+	if err := json.Unmarshal(raw, &d); err != nil {
+		t.Fatal(err)
+	}
+	d["schema_version"] = "3.1"
+	d["handoff"] = map[string]any{"steps": []any{}, "destinations": []any{"CONSOLE"}, "destination_has_status": true, "terminal_statuses": []any{status}}
+	out, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func routedSetup() *epochport.Setup {
+	return &epochport.Setup{Cases: &portread.Reader{Cases: oneRecord{status: "ROUTED"}, ReadTimeout: time.Second, SubjectKind: "syn.thing"}, Kind: "syn.thing", Timeout: time.Second}
+}
+
+func epochOfParts(t *testing.T, p packParts) int {
+	t.Helper()
+	e, err := p.Epochs.EpochOf(context.Background(), "ten_aa", "usr_aa", "syn.thing:T1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func TestAPackOfASetReadsItsOwnTerminalStatusesAndItsNeighbourKeepsToday(t *testing.T) { // A1858, both packs share one setup
+	root, manifests, hashes := realPackRoot(t)
+	l, err := newDirPackLoader(mapEnv(root, manifests))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bound []packset.Binding
+	var verified []packset.Verified
+	for i, rp := range realPacks {
+		v, err := l.Load(rp.ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			v.Members["pack"] = declaring(t, v.Members["pack"], "ROUTED")
+		}
+		bound, verified = append(bound, packset.Binding{Ref: rp.ref, ManifestSHA256: hashes[rp.ref]}), append(verified, v)
+	}
+	set, err := packset.Resolve(bound, verified)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := routedSetup()
+	for i, rp := range realPacks {
+		p, err := loadPackParts(set, rp.ref, testPackLimits, shared)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := epochOfParts(t, p), map[bool]int{true: 2, false: 1}[i == 0]; got != want {
+			t.Errorf("%s: epoch %d, want %d", rp.ref, got, want)
+		}
+	}
+}
+
+func TestTheOnePackOfTheBuildReadsItsOwnTerminalStatuses(t *testing.T) { // A1858
+	for _, tc := range []struct {
+		declare bool
+		want    int
+	}{{false, 1}, {true, 2}} {
+		dir := copyPack(t)
+		if tc.declare {
+			for _, f := range readJSON(t, filepath.Join(dir, undManifestRel))["files"].([]any) {
+				if e := f.(map[string]any); e["kind"] == "pack" {
+					path := filepath.Join(dir, filepath.FromSlash(e["path"].(string)))
+					raw, err := os.ReadFile(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, declaring(t, raw, "ROUTED"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			reseal(t, dir)
+		}
+		env := Env{Getenv: undSettings(dir, newModelStub(t)).get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
+		p, err := buildUnderstandingWith(env, clock.NewManual(apiEpoch), undFakeRecorder(t, "ten_aa"), undAdmissions{}, routedSetup())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := epochOfParts(t, p.Packs.legacy); got != tc.want {
+			t.Errorf("declared %v: epoch %d, want %d", tc.declare, got, tc.want)
+		}
 	}
 }
