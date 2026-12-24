@@ -27,7 +27,7 @@ Overlap: `trust/intake/steps_t10_t12.go` is also changed by noema#1671, in the s
 
 - Risks, and how they are contained: an opening nobody made would move an investigation. The route needs the client certificate and a token for that one handoff, used once in the opening's own transaction, and the database holds the row to its Record event.
 - One behaviour differs from `main` (A1869): a case whose create was not achieved leaves its investigation `ESCALATING` until an operator opens the handoff. `main` said `ESCALATED` with nothing verified. `cmd/core/stm04_create_5xx_test.go` states the new rule. A case that was created and verified still ends `ESCALATED` with nobody opening it.
-- Regression cases: three tests of `cmd/core` (RCV-04 A.G2, STM-04, EXE-10) failed on the release branch before this change, because their rig bound no grant to a mode after noema#1628. The rig is corrected.
+- Regression cases: three tests of `cmd/core` (RCV-04 A.G2, STM-04, EXE-10) failed on the release branch at `03665efbd` before this change: the mode gate of noema#1628 refuses a grant with no mode binding, and the EXE-10 rig made the `admin` login twice. `d46b10e90` and `5dd9f5803` correct the rigs. No assertion was dropped; the one expected value that changed is STM-04's, for the A1869 reason above.
 - Debt entries: none. Conflicts raised: none.
 
 ## Adversarial QA

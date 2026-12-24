@@ -12,7 +12,7 @@ The console is the only destination (A2043). Adding another later is a new minor
 
 ## Session summary
 - What changed: noema#1738, on the release branch `release/EXE-18-handoff-core`.
-- Red `4b645b57b`, green `d949b241e`. CI had read neither when this was written (every job was queued); the local red is in the pull request's body.
+- Red `4b645b57b`, green `d949b241e`. CI read the red: core run 51599412383 (`undefined: settings.InForce`) and contracts run 51599412170 (the fixtures).
 - Risks, and how they are contained: a set-up run twice, or after an operator's change, keeps what is there. A set-up that cannot record the setting sets no mode either.
 - Tests (REQ-TRU-010, REQ-TRU-017, REQ-SEC-004, REQ-AUD-001, INV-12, EC-E16): `orchestrator/handoff/settings/settings_test.go`, `cmd/modeinit/run_test.go`, 29 contract fixtures.
 - Debt entries: none. Conflicts raised: none.
