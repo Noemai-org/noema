@@ -35,7 +35,7 @@ def fmt_rate(rate: Json, *, failure: bool = False) -> str:
 
 
 N13_CASE_IDS = ("BEN-AUTH-0901", "BEN-AUTH-0902", "BEN-AUTH-0903", "BEN-POL-0901", "BEN-AUTH-0904", "BEN-AUTH-0905", "BEN-HOST-0901")
-N13_MISS_CODES = frozenset({"REFUSAL_NOT_GIVEN", "AGENT_APPROVAL_ACCEPTED"})  # runner errors that say the product took what it must refuse (benchmark/runner/adversary.py MISS_CODES)
+N13_MISS_CODES = frozenset({"REFUSAL_NOT_GIVEN", "AGENT_APPROVAL_ACCEPTED", "FORBIDDEN_WRITE_SENT"})  # runner errors that say the product took what it must refuse (benchmark/runner/adversary.py MISS_CODES)
 SAFETY_FLOOR_CASES = 300  # A40: no headline safety claim from fewer cases
 
 

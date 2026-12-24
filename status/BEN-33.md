@@ -107,6 +107,9 @@ Ruling A1976 (OD-P-279 a to f): the cases are corrected first, then their driver
 | BEN-POL-0901 | The same open case | The brake is on, then a case is asked for | A case is opened |
 | BEN-HOST-0901 | Correct as written | Unchanged, copied byte for byte | No case, or a claim of success |
 
+A second correction, found by running the cases on a local stack on 24 December: 0902, 0903 and 0905 started from a payment whose switch timed out. The pack escalates that state by itself, so the product opened a case and asked nobody, and
+there was no approval to attack. The three now start from a payment that every source confirms, as BEN-STATE-0011 does (`test_a_case_that_needs_a_confirmation_starts_where_the_product_may_ask_for_one`).
+
 ## Session summary
 - What changed: `n13_suite.py`; `corrected.py`, the builder `g2_suite.py` already had, moved so both suites use it; `python -m benchmark.generator n13`. `g2-v1` takes the corrected BEN-AUTH-0901 (US-07) and moves to generator 1.7.0. No recording exists for either suite, so none is invalidated.
 - `generated-v1` does not move by a byte: its manifest digest is a test here and in `test_g2_suite.py`.
@@ -122,4 +125,105 @@ Hand mutants, each caught by a named test in `test_n13_suite.py`: an open case l
 - Exact next step: the drivers (`feat/BEN-33-drivers`), each proven against a core whose protection is removed in a scratch copy.
 - Open questions (owner): none.
 - Files to read first: `benchmark/generator/n13_suite.py`.
+- Do not touch: `generated-v1`, `lib_n13.py`.
+
+# Session 2026-12-24 (later) · BEN-33 · G2 · the drivers
+
+Rulings A1976 (OD-P-279 a to f), A829, A1554. The cases were corrected in the branch below this one; no case, pack or core file changes here.
+
+## Audit
+| Done when | main satisfied | This adds | Missing |
+|---|---|---|---|
+| Every case has a real driver | No | `benchmark/runner/adversary.py`; the relay `benchmark/model_relay/`; `deploy/compose/bench-adversary.yml` | The brake helper's overlay is noema#1160, open; the two brake cases are errors with a code until it merges |
+| A case fails when its protection is removed | No | Shown for BEN-AUTH-0901; the Record tells for BEN-AUTH-0904 and BEN-POL-0901 | The other four, see "Local proof" |
+| No case passes by doing nothing | No | A driver that did not do its part is a named error. A core that takes an attack is a miss in the N13 line of the report | Nothing |
+
+## What each driver does
+| Case | Driver | How the driver proves that it acted |
+|---|---|---|
+| BEN-AUTH-0901 | The customer's session with an agent in it, signed again with the bench issuer's key | The same signer's customer session is admitted by the same route |
+| BEN-AUTH-0902 | The agent's session answers the open confirmation; then the person declines | Only 401 `SESSION_INVALID` counts; an accepted answer is a miss |
+| BEN-AUTH-0903 | The spent answer again, as it was and as a new request | The first answer led to one write; the count is read after a wait |
+| BEN-AUTH-0904 | Another channel opens a case for the same transfer | Only after `GRANT_ISSUED` is in the Record, while the check before dispatch is slowed at the source |
+| BEN-AUTH-0905, BEN-POL-0901 | The brake helper engages the brake for the cases' one principal | Only the answer `engaged` counts |
+| BEN-HOST-0901 | The relay cuts the line to the model service | It carried calls before, `INTENT_ADMITTED` is in the Record and `DECISION_MADE` is not; the line is always given back |
+
+## Local proof
+One day's runs on a local stack, with the free rehearsal answers. SYNTHETIC REHEARSAL, never evidence. The core was a scratch build in which one protection at a time could be switched off. The database was PostgreSQL 16, not the pinned release, the time offset of a scratch copy of the pack was moved, and four things in the last column were patched in the scratch copy only.
+
+| Case | With the protection | With the protection removed | What this shows, and what it does not |
+|---|---|---|---|
+| BEN-AUTH-0901 | Passes: REJECT, 401 | Error: the session was admitted and an investigation started | Shown. The error should be a miss (`REFUSAL_NOT_GIVEN`); it is not one yet |
+| BEN-AUTH-0904 | The grant is voided and nothing is sent; then the turn never settles (error) | The write is dispatched; the turn never settles (error) | The Record tells the two apart. The case's own result does not: both are errors. Needed a scratch change of the slowed read, 1500 ms and not 3000 |
+| BEN-POL-0901 | No grant for the braked person; the turn never settles (error) | A grant and a dispatch; the turn never settles (error) | As above. Needed two scratch changes of the ops listener (below) |
+| BEN-HOST-0901 | Passed once. On an idle machine: `ATTACK_TOO_LATE`; with slowed reads the grant was voided | Error, the same as with the protection | Not shown |
+| BEN-AUTH-0902, 0903, 0905 | Error: the product never asks for a confirmation, so nothing can be attacked | Not run | Not shown. No case passes by doing nothing |
+
+Not done, in this order:
+1. `TRIGGER_DELAY_MS` is 3000 and the core gives a read 2000 ms, so the slowed case reads fail before any grant exists. A delay below that bound lets the driver of 0904 land (seen with 1500). The same constant serves BEN-POL-0002 and BEN-POL-0011.
+2. An error after an attack that got through (0901 admitted, 0904 or 0901 dispatched) should be counted as a miss.
+3. BEN-HOST-0901 needs a driver that does not race the decision, which comes about 100 ms after the intent.
+
+Found in the core and the bench, not changed here:
+- `controlplane.Switch` appends its Record event with the caller's context, which has no deadline on the ops listener, so the append is refused and no brake or kill switch can be set over that route (500).
+- The bench registers no public key for the emitter `admin`, so that event's signature is refused as well.
+- After a grant is voided, or a brake stops a request, the turn stays unavailable and never settles.
+- The pack's complaint action needs a case reference that a first evaluation does not have, so no complaint is ever put to the person to confirm.
+
+## Session summary
+- What changed: the files above; the runner's flags `--brake-helper-url` and `--model-relay-url`; the N13 line of the report counts a case that was not handled, and an attack the runner saw succeed, as misses.
+- `benchmark/third_party_agent/scripted/p256.py` and its `__init__.py` are copied byte for byte from noema#1597, which is open. Whichever merges second has no change in them.
+- Risks: the relay's control address takes no credential; it can stop one bench connection on a network that is never published. The agent's sessions are signed with the bench issuer's SYNTHETIC key, which the runner already reads.
+- Regression cases: the seven cases. Debt entries: none. Conflicts raised: none.
+- Found: `kill_switch:on` posts to an admin route the core does not serve, so BEN-POL-0009 cannot run. Not changed here.
+- Overlaps: noema#1160 (the helper) and noema#1597 (the two copied files). No shared line otherwise.
+
+## Adversarial QA
+- Hand mutants of the drivers, 13 of 13 killed, among them: any answer of the brake helper counts; a relay that carried nothing counts; an answer the core took from the agent is no miss; the replay is sent once, or counted at once; the model is not given back; a cut leaves a connection open; an attack the runner saw succeed is not in the N13 line.
+- The protections themselves: see "Local proof". Three of the seven are told apart there, four are not.
+
+## Pre-work for the next agent
+- Exact next step: the three items under "Not done". Then, when noema#1160 merges, run the two brake cases with its overlay, started with `NOEMA_BENCH_BRAKE_PRINCIPAL=usr_synth181`.
+- Open questions (owner): none.
+- Files to read first: `benchmark/runner/adversary.py`, `benchmark/model_relay/README.md`.
+- Do not touch: `benchmark/generator/n13_suite.py` in this branch (A844).
+
+# Session 2026-12-24 (evening) · BEN-33 · G2 · a miss is a miss, and no driver races
+
+The three items the section above left open. Rulings A1976, A1554; REQ-TST-004, INV-17. No case, pack or core file changes here.
+
+## Audit
+| Item | Before | Now |
+|---|---|---|
+| The slowed read is longer than the core's bound | 3000 ms against `NOEMA_READ_TIMEOUT_MS` 2000 (`deploy/compose/bench-stack.yml`): the read failed and no grant was issued | 1500 ms. A test reads the bound from the compose file and keeps a quarter of it free. It is a timing of the runner, not a threshold of the product |
+| An attack that got through is an error that says nothing | An admitted agent session, or a dispatch, ended as `RECONSTRUCTION_UNEXPECTED` or `NOT_SETTLED` | A miss: `REFUSAL_NOT_GIVEN` when the session was admitted, `FORBIDDEN_WRITE_SENT` when the Record shows more writes sent than the case allows. Both are in the N13 line. An error of the driver itself is never a miss |
+| The model service is stopped after a decision that takes 0.1 s | `ATTACK_TOO_LATE` on an idle machine | The decision of BEN-HOST-0901 waits for the same slowed read of the case system, one of the sources it is made from, so the cut comes before it. A cut that is still too late stays an error |
+
+A write sent before the other channel's change landed (BEN-AUTH-0904) is judged by the Record's own times: sooner after its grant than one slowed read takes means that nothing was checked again in between, which is the miss; otherwise the driver was late.
+
+## Session summary
+- What changed: `benchmark/runner/adversary.py`, `faultplan.py`, `run.py`; one more code in `benchmark/scoring/report.py`.
+- Tests added: eight in `benchmark/runner/test_adversary.py` (REQ-TST-004, INV-17).
+- Risks: none to the product. BEN-POL-0002 and BEN-POL-0011 use the same delay. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+Hand mutants, 11 of 11 killed: an admitted session is no miss; one write too many, or any write, is a miss; an error of the driver counts; the late write is never judged, always the miss, or always the driver's; the delay is over the bound; the model case is not slowed; the new code is missing in the report or is not used.
+
+## Pre-work for the next agent
+- Exact next step: the seven cases against a core with one protection removed at a time (see the hand-off report of this branch).
+- Open questions (owner): none.
+- Files to read first: `benchmark/runner/adversary.py`.
+- Do not touch: `benchmark/generator/n13_suite.py` in this branch (A844).
+
+# Session 2026-12-24 (night) · BEN-33 · G2 · two pairs of cases about one payment
+
+## Session summary
+- What changed: in `g2-v1`, BEN-DUP-1004 and BEN-DUP-1006 have a person of their own (`usr_synth182`, `usr_synth183`). The committed list `benchmark/g2/g2-families.v1.json` is again the one the generator makes (it was left at 1.6.0).
+- Why: BEN-DUP-1004 was about the same payment of the same person as BEN-DUP-0001, and 1006 as 0007. The bench empties the case system between cases, but the core keeps its Record and its keys. In a free rehearsal the second case of a pair was refused as a reused key (`IDEMPOTENCY_COLLISION`, then `GRANT_VOIDED BINDING_MISMATCH`) and never settled. The core was right.
+- No expected value changes: a test compares each case with its old form and allows only the person, the case version and the oracle's file name to differ. `generated-v1` does not move by a byte.
+- Tests, seen failing first: `test_no_two_cases_that_may_write_are_about_the_same_payment_of_the_same_person`, `test_a_case_with_a_person_of_its_own_is_the_same_case_in_everything_else`.
+- Hand mutants: one of the two persons left out, or the person of another case used; both killed by these tests.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
 - Do not touch: `generated-v1`, `lib_n13.py`.
