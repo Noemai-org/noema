@@ -61,7 +61,7 @@ func newN13World(t *testing.T) *n13World {
 		t.Fatal(err)
 	}
 	// The database stamps the time of a request with its own clock, so the core's clock starts a little after it: a login can then be after the request.
-	w := &n13World{t: t, admin: admin, trust: map[string]*pgxpool.Pool{}, clk: clock.NewManual(time.Now().UTC().Add(time.Minute)), iss: edgetest.NewIssuer(t)}
+	w := &n13World{t: t, admin: admin, trust: map[string]*pgxpool.Pool{}, clk: clock.NewManual(clock.System{}.Now().Add(time.Minute)), iss: edgetest.NewIssuer(t)}
 	for _, tenant := range []string{confTenant, n13Other} {
 		if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant')`, tenant); err != nil {
 			t.Fatal(err)
@@ -103,7 +103,7 @@ func (w *n13World) request(tenant, n string) n13Request {
 	}
 	b := confirm.BindingInput{PrincipalID: confRequester, IntentHash: hash("intent"), CapabilityID: "cap.change", TargetRef: "tgt_" + n, ParamsHash: hash("params"), EvidenceSetHash: hash("evidence"),
 		PlanHash: hash("plan"), PolicyVersion: "pol_v1"}
-	expires := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	expires := clock.System{}.Now().Add(time.Hour).Truncate(time.Second)
 	doc := testpg.PacketDoc(tenant, r.id, "corr_N13", b.CapabilityID, b.PolicyVersion, b.IntentHash, b.ParamsHash, b.PlanHash, b.EvidenceSetHash, expires)
 	doc["decision_id"] = r.decision
 	raw, err := json.Marshal(doc)
