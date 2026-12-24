@@ -234,6 +234,31 @@ Known and unchanged: `execution/recovery`'s `Handler`, which nothing composes in
 - Files to read first: `services/core/outcome/store/store.go` (`unproved`), `services/core/cmd/core/rcv02_postcondition_test.go`.
 - Do not touch: the dispatch budget; the fault-plan contract (D-4, IL).
 
+# Session 2026-12-24 · RCV-02 · G2 · US-16 on the real case system
+
+## Session summary
+- What changed (PR links): one test file, `services/core/adapters/outcome_e2e/us16_test.go`; stacked on noema#1659; not yet a pull request of its own.
+- Why: "US-16 passes" needs an acknowledged create that created nothing where the core looks. A connector file may not change with the core (A1053), so it is separate.
+- How: two real, SYNTHETIC case systems behind one address; the create goes to one and the reads to the other. Nothing is mocked and no fault effect is added.
+- Risks, and how they are contained: tests only.
+- Tests added (REQ, INV, US or EC IDs): `TestUS16AnAcknowledgedCreateThatHoldsNothingIsNeverASuccessAndNeverResent` (US-16, REQ-VER-001, REQ-RCV-001, REQ-RCV-002, INV-04, AGENT-08, AGENT-21).
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Audit
+| done_when item | what the base satisfied | what this adds | what is missing |
+|---|---|---|---|
+| "US-16 passes" | the governed write (`cmd/core/rcv02_postcondition_test.go`) | the handoff's create: ACKNOWLEDGED, then NOT_ACHIEVED with POSTCONDITION_UNVERIFIED; one recovery request; one operator alert that names the verdict; no second create after a second verification and a second delivery of the spent grant | the benchmark's own case: its fault (D-4) is IL's. Trust is this harness's stand-in; the real Trust answers in `cmd/core` |
+
+## QA
+- No red: the behaviour is in the base. The base without its last commit has no alert and fails the event list.
+- Replay: the receipt verified twice, the spent grant delivered twice. Tenant and identity: unchanged by this file.
+- Hand mutant: the alert switched off in `outcome/store/store.go`: this test fails. gitleaks: clean over the range. Not run: the full CI.
+
+## Pre-work for the next agent
+- Exact next step: open it stacked on noema#1659.
+- Open questions (owner): D-4, the benchmark fault (IL).
+- Files to read first: `services/core/adapters/outcome_e2e/us16_test.go`.
+- Do not touch: the fault-plan contract.
 # Session 2026-12-25 00:40 WAT · RCV-02 · G2 (never resent, in any conversation)
 
 ## Session summary
