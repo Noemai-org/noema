@@ -12,7 +12,7 @@ import (
 // EXE-13 (N6; REQ-EXE-008, REQ-OPS-002; INV-03, AGENT-16; SYNTHETIC): tripwires are pack data. Signal names and thresholds below are made up.
 
 var rules = []tripwire.Rule{
-	{ID: "x.trip.a", Signal: "sig_a", Threshold: 3, Scope: brake.Scope{Kind: brake.Tenant}},
+	{ID: "x.trip.a", Signal: "sig_a", Threshold: 3, Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.beta"}},
 	{ID: "x.trip.b", Signal: "sig_b", Threshold: 1, Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}},
 }
 
@@ -24,9 +24,10 @@ func TestThereIsNoDefaultRuleSet(t *testing.T) { // AGENT-16
 
 func TestARuleThatIsNotWholeIsRefused(t *testing.T) { // REQ-EXE-008
 	bad := map[string]tripwire.Rule{
-		"no id":             {Signal: "s", Threshold: 1, Scope: brake.Scope{Kind: brake.Tenant}},
-		"no signal":         {ID: "r", Threshold: 1, Scope: brake.Scope{Kind: brake.Tenant}},
-		"a zero threshold":  {ID: "r", Signal: "s", Scope: brake.Scope{Kind: brake.Tenant}},
+		"no id":             {Signal: "s", Threshold: 1, Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.beta"}},
+		"no signal":         {ID: "r", Threshold: 1, Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.beta"}},
+		"a zero threshold":  {ID: "r", Signal: "s", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.beta"}},
+		"the whole tenant":  {ID: "r", Signal: "s", Threshold: 1, Scope: brake.Scope{Kind: brake.Tenant}}, // A1529: nothing may engage it, so a set that holds it is refused at load
 		"an unparsed scope": {ID: "r", Signal: "s", Threshold: 1, Scope: brake.Scope{Kind: brake.Capability}},
 	}
 	for name, r := range bad {
@@ -45,7 +46,7 @@ func TestARuleFiresAtItsThresholdAndNotBefore(t *testing.T) { // REQ-OPS-002
 		t.Fatalf("fired below threshold: %+v", got)
 	}
 	got := s.Evaluate([]tripwire.Observation{{Signal: "sig_a", Count: 3}, {Signal: "sig_b", Count: 1}})
-	want := []tripwire.Firing{{RuleID: "x.trip.a", Scope: brake.Scope{Kind: brake.Tenant}}, {RuleID: "x.trip.b", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}}}
+	want := []tripwire.Firing{{RuleID: "x.trip.a", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.beta"}}, {RuleID: "x.trip.b", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
 	}
