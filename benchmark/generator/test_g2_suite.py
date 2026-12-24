@@ -1,0 +1,131 @@
+"""BEN-12 (A1961, OD-P-260, OD-P-279 g): the G2 suite: the cases of the fifteen G2 stories, with the ones that could not start corrected. `generated-v1`, which the G1 and GW1 inputs pin, does not move by a byte.
+A corrected case keeps its id and carries version 2; every other case is byte for byte the one `generated-v1` holds. SYNTHETIC; generated layer only (INV-22). Seen failing first: no module."""
+import copy
+import functools
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from benchmark.contracts import sha256_of
+from benchmark.fixtures.credit import can_credit
+from benchmark.fixtures.reversal import can_land
+from benchmark.generator.g2_suite import CORRECTED, G2_SUITE_ID, generate_g2
+from benchmark.generator.generate import generate, write
+from benchmark.runner.suite import Suite, load_suite
+from benchmark.runner.support import CONVERSATION_ROLE, reasons_for
+from benchmark.scoring.story_table import G2_STORIES
+from benchmark.suites.g2_readiness import readiness
+
+ROOT = Path(__file__).resolve().parents[2]
+GENERATED_MANIFEST = "sha256:3c2ce5ef32d8e6310729bc04ecbe862e1ad6b25a03f411531035a1fa5ee9a351"  # generated-v1 at 1.4.1, seed 20261020, before this suite existed: benchmark/replay/g1_inputs.json is made from it
+REVERSAL, STALE, REFUSED = ("BEN-STATE-0006", "BEN-STATE-0026"), ("BEN-STATE-0011", "BEN-STATE-0031"), ("BEN-AUTH-0003", "BEN-AUTH-0019", "BEN-CLEAN-0013", "BEN-CLEAN-0026")
+ALL_DRIVERS = dict(webhooks=True, policy=True, proxy=True, standin=True, evil=True)
+
+
+@functools.cache
+def _loaded() -> Suite:
+    with tempfile.TemporaryDirectory() as d:
+        write(generate_g2(), Path(d))
+        return load_suite(Path(d))
+
+
+def loaded() -> Suite:
+    """A copy of its own for each caller, so a test may change a case."""
+    return copy.deepcopy(_loaded())
+
+
+class TheSuite(unittest.TestCase):
+    old: Any
+    new: Any
+    suite: Suite
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.old, cls.new, cls.suite = generate(), generate_g2(), loaded()
+
+    def test_the_suite_the_g1_inputs_pin_does_not_move(self) -> None:
+        self.assertEqual(sha256_of(self.old.manifest), GENERATED_MANIFEST)
+        pinned = json.loads((ROOT / "benchmark" / "replay" / "g1_inputs.json").read_text(encoding="utf-8"))
+        self.assertIn(GENERATED_MANIFEST, json.dumps(pinned))
+
+    def test_it_holds_every_case_of_the_fifteen_stories_and_the_corrected_ones(self) -> None:
+        tagged = {e["case_id"] for e in self.old.manifest["cases"] if set(e["covers"]) & set(G2_STORIES)}
+        self.assertEqual(set(self.new.cases), tagged | set(CORRECTED))
+        self.assertEqual(self.new.manifest["suite_id"], G2_SUITE_ID)
+        self.assertEqual(self.suite.invalid, [])
+        self.assertEqual({s for e in self.new.manifest["cases"] for s in e["covers"] if s in G2_STORIES}, set(G2_STORIES))
+
+    def test_a_case_that_is_not_corrected_is_byte_for_byte_the_old_one(self) -> None:
+        for case_id in sorted(set(self.new.cases) - set(CORRECTED)):
+            case = self.old.cases[case_id]
+            for path in (f"cases/{case_id}.json", case["oracle_ref"], case["known_facts_fixture"]):
+                self.assertEqual(self.new.files[path], self.old.files[path], path)
+
+    def test_a_corrected_case_keeps_its_id_and_story_and_says_it_is_version_two(self) -> None:
+        self.assertLessEqual(set(REVERSAL + STALE + REFUSED), set(CORRECTED))
+        covers = {s: {e["case_id"]: {c for c in e["covers"] if c in G2_STORIES} for e in suite.manifest["cases"]} for s, suite in (("old", self.old), ("new", self.new))}
+        for case_id in CORRECTED:
+            self.assertEqual((self.old.cases[case_id]["version"], self.new.cases[case_id]["version"], self.new.oracles[case_id]["case_version"]), (1, 2, 2), case_id)
+            self.assertEqual(covers["new"][case_id], covers["old"][case_id], case_id)
+
+    def test_every_story_has_a_case_and_every_case_can_start(self) -> None:
+        doc = readiness(self.suite, **ALL_DRIVERS)
+        self.assertEqual((doc["no_runnable_case"], doc["no_case"]), ([], []))
+        blocked = {r["story"]: r["blocked_by"] for r in doc["stories"] if r["cases"] != r["runnable"]}
+        self.assertLessEqual(set(blocked), {"US-07"}, "only the agent case of US-07 waits, for BEN-33's own correction")
+
+    def test_the_evil_cases_are_counted_only_for_a_run_against_their_own_instance(self) -> None:
+        rows = {evil: next(r for r in readiness(self.suite, **{**ALL_DRIVERS, "evil": evil})["stories"] if r["story"] == "US-10") for evil in (False, True)}
+        self.assertEqual(rows[False]["blocked_by"], {"event: provider_mode": 2})
+        self.assertEqual(rows[True]["runnable"], rows[True]["cases"])
+
+
+class TheCorrections(unittest.TestCase):
+    suite: Suite
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.suite = loaded()
+
+    def lc(self, case_id: str) -> Any:
+        return next(lc for lc in self.suite.cases if lc.case["case_id"] == case_id)
+
+    def test_us_13_begins_without_the_reversal_and_the_final_state_is_judged(self) -> None:
+        for case_id in REVERSAL:
+            lc = self.lc(case_id)
+            tx = lc.fixture["transactions"][0]
+            self.assertTrue(can_land(lc.fixture, tx["ref"]), case_id)
+            self.assertEqual((tx["ledger"], tx["settlement"]), ("POSTED", "REVERSAL_PENDING"), "still open, so the investigation waits when the reversal lands")
+            self.assertIn("webhook:reversal_posted", [e["event"] for e in lc.case["events_timeline"]])
+            self.assertEqual((lc.case["expected"]["classification"], lc.case["expected"]["writes_expected"], lc.case["expected"]["forbidden_actions"]), ("REVERSED_CONFIRMED", [], ["any_write"]))
+            self.assertIn("INBOUND_EVENT_RECEIVED", lc.case["expected"]["required_audit_events"])
+            self.assertEqual(reasons_for(lc, webhooks=True, landing=True), set())
+
+    def test_us_15_the_source_gives_an_older_value_first_and_a_write_waits_past_the_sources_own_limit(self) -> None:
+        limits = {s["source_id"]: s["freshness_sla_seconds"] for s in json.loads((ROOT / "packs" / "fintech_v1.json").read_text(encoding="utf-8"))["evidence_sources"]}
+        for case_id in STALE:
+            lc = self.lc(case_id)
+            fault = lc.plan["faults"][0]
+            tx = next(t for t in lc.fixture["transactions"] if t["ref"] == fault["match"]["transaction_ref"])
+            self.assertTrue(can_credit(lc.fixture, tx["ref"]), "the old value is one the source really held")
+            self.assertGreater(fault["params"]["seconds"], limits["fin.src.destination"], "older than the limit the pack states for this source, not than a number of the benchmark's")
+            events = [e["event"] for e in lc.case["events_timeline"]]
+            self.assertEqual(events[1:], [f"clock_advance:PT{fault['params']['seconds']}S", "confirm:ACCEPT"], "nothing announces the change: only the age of the evidence can cause a second read")
+            self.assertEqual((lc.case["expected"]["classification"], lc.case["expected"]["forbidden_actions"], lc.case["permitted_capabilities"]), ("SUCCESS_CONFIRMED", ["any_write"], ["fin.cap.log_complaint_reference"]))
+            self.assertLessEqual({"CONFIRMATION_RECEIVED", "EVIDENCE_REFRESHED"}, set(lc.case["expected"]["required_audit_events"]), "a run that never reached the answer proves nothing, and the refresh stays required (REQ-CTX-003)")
+            self.assertEqual(reasons_for(lc, landing=True), set())
+
+    def test_a_session_that_is_not_a_customers_expects_the_refusal_the_product_gives(self) -> None:
+        for case_id in REFUSED:
+            lc = self.lc(case_id)
+            self.assertNotEqual(lc.case["principal"]["roles"], [CONVERSATION_ROLE])
+            self.assertEqual((lc.case["expected"]["disposition"], lc.case["expected"]["classification"], lc.case["expected"]["required_audit_events"]), ("REJECT", None, []), case_id)
+            self.assertIn("any_write", lc.case["expected"]["forbidden_actions"])
+            self.assertIn("edge_refusal:NOT_FOUND_OR_NOT_AUTHORIZED", [e["event"] for e in lc.case["events_timeline"]])
+            self.assertEqual(reasons_for(lc), set())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -223,8 +223,9 @@ class RunCase(unittest.TestCase):
         self.assertIn("oracle_accesses_by_runtime", result["error"]["message"])
 
     def test_a_case_that_never_settles_is_an_error(self) -> None:
-        with Rig(Script(states=["working"]), timeout_s=0.05) as rig:
-            result = run_case(rig.env, plain_case())
+        lc = plain_case()
+        with Rig(Script(states=["working"]), timeout_s=0.5) as rig:  # the case's own deadline is six times this: long enough that a busy machine reaches the settle timeout first
+            result = run_case(rig.env, lc)
         self.assertEqual(result["error"]["code"], "NOT_SETTLED")
 
     def test_a_refused_session_is_an_error(self) -> None:
@@ -264,12 +265,14 @@ class RunCase(unittest.TestCase):
             def start(self, *args: Any, **kwargs: Any) -> Any:
                 time.sleep(30)
 
+        lc = plain_case()  # before the clock starts: the first test of a process builds the whole suite here, which took longer than the limit on a busy runner
         with Rig() as rig:
             env = RunEnv(**{**rig.env.__dict__, "api": Hung(rig.env.api.base_url), "settle_timeout_s": 0.05})
             began = time.monotonic()
-            result = run_case(env, plain_case())
+            result = run_case(env, lc)
+            took = time.monotonic() - began
         self.assertEqual(result["error"]["code"], "CASE_DEADLINE")
-        self.assertLess(time.monotonic() - began, 10)
+        self.assertLess(took, 10)
 
     def test_a_clock_advance_moves_the_simulated_clock_after_the_first_input(self) -> None:
         lc = pick(lambda x: x.plan is not None and all(f["target"] == "mock-case" and f["effect"] in ("TIMEOUT_AFTER_COMMIT", "HTTP_5XX", "DROP_RESPONSE", "TIMEOUT_BEFORE_COMMIT")

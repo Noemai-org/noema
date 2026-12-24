@@ -37,6 +37,13 @@ class ReversalLander(Protocol):
     def land_reversal(self, ref: str) -> None: ...
 
 
+@runtime_checkable
+class SourceMover(Protocol):
+    """A fixture loader whose source can move on during the case without announcing it, read back to see that it did (US-15, A1961). A loader without it leaves the fault unsupported."""
+
+    def land_credit(self, ref: str) -> None: ...
+
+
 class SessionProvider(Protocol):
     def token_for(self, principal_id: str, roles: list[str]) -> str: ...
 

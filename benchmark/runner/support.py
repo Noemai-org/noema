@@ -2,7 +2,7 @@
 from collections.abc import Collection
 from typing import Any
 
-from .drivers import driven, misplaced_at_start
+from .drivers import driven, expects_edge_refusal, misplaced_at_start
 from .faultplan import split_plan
 from .suite import LoadedCase, Suite
 
@@ -21,7 +21,10 @@ def reasons_for(lc: LoadedCase, *, webhooks: bool | Collection[str] = False, pol
         target_operation, _, _ = text.partition(":")
         reasons.add(f"fault: {target_operation.split('.')[0]} {target_operation.split(' ')[-1]}")
     roles = lc.case["principal"]["roles"]
-    if roles != [CONVERSATION_ROLE]:
+    if expects_edge_refusal(lc.case):
+        if CONVERSATION_ROLE in roles:
+            reasons.add("edge refusal expected of a session the route admits")
+    elif roles != [CONVERSATION_ROLE]:
         reasons.add(f"session role: {'+'.join(roles) or 'none'}")
     return reasons
 
