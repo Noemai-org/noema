@@ -397,3 +397,32 @@ func TestDBAnotherTenantsNoWriteRecordIsNotExplained(t *testing.T) {
 		t.Fatalf("foreign %v, absent %v: want the same answer", err, absent)
 	}
 }
+
+// UND-07 (US-10, PUS-03; REQ-INT-005): a REJECT Trust made before it read any evidence names no snapshot. It has no classification, and its rows are read all the same, with the node of its intent; any
+// other decision with no snapshot is still refused.
+func TestDBAnEarlyRejectIsReadWithItsNodeAndNoClassification(t *testing.T) {
+	early := func(id, outcome string) *dbWorld {
+		w := newDBWorld(t)
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(testpg.DecisionDocJSON(id, tenantA, testpg.FixtureIntentHash, testpg.FixturePolicyVersion, corr)), &doc); err != nil {
+			t.Fatal(err)
+		}
+		doc["evidence_snapshot_id"], doc["outcome"], doc["reason_codes"] = nil, outcome, []string{"SYN_REASON"}
+		raw, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.exec(t, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, $4, $5, '[]'::jsonb, 'k1', 'aa')`,
+			id, tenantA, string(raw), outcome, testpg.FixtureIntentHash)
+		return w
+	}
+	w := early("dec_early01", "REJECT")
+	got, err := w.reader.Read(ctx(t), tenantA, "dec_early01")
+	if err != nil || got.Classification != "" || got.IntentNode != node || !slices.Equal(got.ReasonCodes, []string{"SYN_REASON"}) || len(got.Executions) != 0 {
+		t.Errorf("rows = %+v, %v; want the node, the reason and no classification", got, err)
+	}
+	w = early("dec_early02", "ESCALATE")
+	if _, err := w.reader.Read(ctx(t), tenantA, "dec_early02"); !errors.Is(err, rowreader.ErrNoClassification) {
+		t.Errorf("an early ESCALATE: %v; want ErrNoClassification", err)
+	}
+}

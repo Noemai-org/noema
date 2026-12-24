@@ -539,7 +539,7 @@ func (t Templates) ExplainableRejects(outcome string) map[string]bool {
 	for _, keys := range t.byLocale {
 		for key := range keys {
 			o, variant, ok := strings.Cut(key, "/")
-			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" {
+			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" && !strings.Contains(reason, "/") { // a key with a further "/" is a part of that refusal's text
 				out[reason] = true
 			}
 		}

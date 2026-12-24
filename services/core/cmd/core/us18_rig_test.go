@@ -102,6 +102,7 @@ type us18World struct {
 	t               *testing.T
 	admin           *pgxpool.Pool
 	trust, evidence *pgxpool.Pool
+	orchestrator    *pgxpool.Pool
 	clk             *clock.Manual
 	run             *orchestrator.WriteRunner
 	cont            *confirmationContinuation
@@ -137,7 +138,8 @@ func newUS18World(t *testing.T, terms trustport.ConfirmationPolicy) *us18World {
 	gen := ids.New(w.clk, rand.New(rand.NewSource(18)))
 	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.All(t, admin, "us18", nil)}
 	w.stores = confirmationStores{confTenant: trustpg2.Requests{Pool: w.trust, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}}
-	st := &investigations.Store{Pool: testpg.TenantLogin(t, admin, dsn, "orchestrator_rw", confTenant), Appender: app, Inputs: us18Inputs{}}
+	w.orchestrator = testpg.TenantLogin(t, admin, dsn, "orchestrator_rw", confTenant)
+	st := &investigations.Store{Pool: w.orchestrator, Appender: app, Inputs: us18Inputs{}}
 	if _, _, err := st.Start(ctx, us18Session, investigations.StartRequest{InvestigationID: us18Inv, CorrelationID: us18Corr, InputReceivedRef: us18Input}); err != nil {
 		t.Fatal(err)
 	}

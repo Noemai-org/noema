@@ -224,6 +224,9 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	}
 	sourceCfg := rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
 		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict(), ExplainsRejects: templates.ExplainableRejects(get(EnvExplainerNoWriteOutcome))}
+	if sourceCfg.Declines, err = declinesOf(templates, in.Pack, in.PackSets); err != nil {
+		return fail(err)
+	}
 	primaryID, primaryOutcomes := packIdentity(in.Pack)
 	others, err := extraSources(in.PackSets, primaryID, locale, zone, sourceCfg, reader, in.Seams.Locales, in.Clock)
 	if err != nil {
