@@ -85,12 +85,12 @@ func (f *FreezeRow) ready() error {
 	return nil
 }
 
-// RecordedFreeze reads the tenant's chain and returns the state the latest freeze row of the target gives. Any failure is an error, which reconcile.ReadFreeze turns into FreezeUnknown.
+// RecordedFreeze reads the target's freeze rows and returns the state the latest freeze row of the target gives. Any failure is an error, which reconcile.ReadFreeze turns into FreezeUnknown.
 func (f *FreezeRow) RecordedFreeze(ctx context.Context, tenantID, target string) (reconcile.RecordedFreeze, error) {
 	if err := f.ready(); err != nil {
 		return reconcile.FreezeUnknown, err
 	}
-	v, _, err := f.view(ctx, tenantID, target)
+	v, err := f.view(ctx, tenantID, target)
 	if err != nil {
 		return reconcile.FreezeUnknown, err
 	}
@@ -171,7 +171,7 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	if err := lockFreeze(ctx, tx, c.TenantID, c.Target); err != nil {
 		return err
 	}
-	v, rows, err := f.view(ctx, c.TenantID, c.Target)
+	v, rows, err := f.chainView(ctx, c.TenantID, c.Target)
 	if err != nil {
 		return err
 	}
@@ -256,6 +256,8 @@ type freezeSet struct {
 type freezeView struct {
 	open []freezeSet
 	seen bool
+	// lifted is the SET row the latest clearing of an operator named, nil when no operator cleared one (A1966).
+	lifted *chain.Row
 }
 
 // freezeViewOf reads the target's freeze rows. A row that does not name the target it is recorded for, and a row with an unknown cause, is an error (the answer is then unknown, which is
@@ -324,7 +326,7 @@ func (v *freezeView) liftNamed(r chain.Row) {
 	cut := int64(-1)
 	for _, o := range v.open {
 		if o.row.EventID == named && o.cause == reconcile.CauseCompensation {
-			cut = o.row.Seq
+			cut, v.lifted = o.row.Seq, &o.row
 		}
 	}
 	if cut < 0 {
@@ -372,4 +374,16 @@ func (v freezeView) Open(cause reconcile.FreezeCause) (chain.Row, bool) {
 		}
 	}
 	return chain.Row{}, false
+}
+
+// operatorCleared reports that the last SET an operator cleared was found on evidence of the same content. A content that is not known, now or then, is never the same (INV-20).
+func (v freezeView) operatorCleared(content string) bool {
+	if content == "" || v.lifted == nil || v.lifted.Payload == nil {
+		return false
+	}
+	var p map[string]any
+	if json.Unmarshal([]byte(*v.lifted.Payload), &p) != nil {
+		return false
+	}
+	return p[payloadContentHash] == content
 }

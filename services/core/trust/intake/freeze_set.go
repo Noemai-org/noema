@@ -14,6 +14,7 @@ func (e *evaluation) keepFreeze(rec Reconciliation) error {
 	if err != nil {
 		return err
 	}
+	set.EvidenceContentHash = e.confirmationBindingEvidenceHash // the content of the evidence T9 read, so that the row can say what an operator cleared (A1966)
 	e.freeze = &set
 	return nil
 }
