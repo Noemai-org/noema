@@ -50,11 +50,28 @@ func slotKinds(byVerdict map[string]bool, outcome, class string) ([]string, bool
 	return kinds, ok
 }
 
-// classes are the settled and unsettled states every outcome of the pack has a text for. EVENT_ORDER_UNCERTAIN may have one (A1974); the refusals are the pack's own (A1650).
-var classes = []string{"SUCCESS_CONFIRMED", "REVERSED_CONFIRMED", "REJECTED_CONFIRMED", "SETTLEMENT_PENDING", "EXECUTION_OUTCOME_UNKNOWN", "CONTRADICTORY_STATE", "POSSIBLE_DUPLICATE", "INSUFFICIENT_EVIDENCE"}
+// classesOf are the settled and unsettled states every outcome of the pack has a text for, read from the pack: the count below fails when a state is lost for one outcome or for all.
+// EVENT_ORDER_UNCERTAIN may have a text (A1974) and is not counted; the refusals are the pack's own (A1650).
+func classesOf(tpl explanation.Templates) []string {
+	outcomes := map[string]int{}
+	for _, key := range summaryKeys(tpl) {
+		outcome, class, _ := strings.Cut(key, "/")
+		if _, known := groupKinds[outcome]; (known || tpl.ExplainedByVerdict()[outcome]) && class != "EVENT_ORDER_UNCERTAIN" {
+			outcomes[class]++
+		}
+	}
+	var out []string
+	for class, n := range outcomes {
+		if n == len(groupKinds)+len(tpl.ExplainedByVerdict()) {
+			out = append(out, class)
+		}
+	}
+	return out
+}
 
 // needed is every summary the pack must hold: each outcome by each class, and the two verdicts of an outcome explained by its verdict (A1649).
 func needed(tpl explanation.Templates) []string {
+	classes := classesOf(tpl)
 	var out []string
 	add := func(outcome string, of ...string) {
 		for _, c := range of {
