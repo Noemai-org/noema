@@ -1,4 +1,15 @@
 {
+ "_seeded": {
+  "workflow_term": 1
+ },
+ "contracts/schemas/action-graph.v1.json": {
+  "workflow_term:case": 1,
+  "workflow_term:escalat": 2
+ },
+ "contracts/schemas/action-graph.v2.json": {
+  "workflow_term:case": 1,
+  "workflow_term:escalat": 2
+ },
  "contracts/schemas/benchmark-arm-case.v1.json": {
   "term:customer": 2
  },
@@ -69,11 +80,16 @@
   "term:customer": 2
  },
  "contracts/schemas/capability-descriptor.v2.json": {
-  "term:customer": 2
+  "term:customer": 2,
+  "workflow_term:escalat": 1
  },
  "contracts/schemas/capability-descriptor.v3.json": {
   "term:customer": 3,
-  "term:refund": 1
+  "term:refund": 1,
+  "workflow_term:escalat": 1
+ },
+ "contracts/schemas/capability-evidence-record.v1.json": {
+  "workflow_term:case": 4
  },
  "contracts/schemas/clarification-view.v1.json": {
   "term:customer": 2
@@ -94,7 +110,8 @@
   "term:customer": 1
  },
  "contracts/schemas/customer-answer.v1.json": {
-  "term:customer": 4
+  "term:customer": 4,
+  "workflow_term:case": 1
  },
  "contracts/schemas/decision-record.v2.json": {
   "term:reversal": 1
@@ -123,38 +140,63 @@
   "term:customer": 2
  },
  "contracts/schemas/explanation-facts.v1.json": {
-  "term:customer": 1
+  "term:customer": 1,
+  "workflow_term:case": 1
  },
  "contracts/schemas/explanation-facts.v2.json": {
-  "term:customer": 1
+  "term:customer": 1,
+  "workflow_term:case": 1
+ },
+ "contracts/schemas/explanation-facts.v3.json": {
+  "workflow_term:case": 1
  },
  "contracts/schemas/fault-plan.v1.json": {
   "term:DEBIT": 4,
   "term:customer": 1,
-  "term:ledger": 1
+  "term:ledger": 1,
+  "workflow_term:case": 19,
+  "workflow_term:complaint": 5
  },
  "contracts/schemas/fault-plan.v2.json": {
   "term:DEBIT": 4,
   "term:customer": 1,
-  "term:ledger": 1
+  "term:ledger": 1,
+  "workflow_term:case": 19,
+  "workflow_term:complaint": 5
  },
  "contracts/schemas/fault-plan.v3.json": {
   "term:DEBIT": 2,
   "term:customer": 1,
-  "term:ledger": 1
+  "term:ledger": 1,
+  "workflow_term:case": 20,
+  "workflow_term:complaint": 5
+ },
+ "contracts/schemas/fault-plan.v4.json": {
+  "workflow_term:case": 20,
+  "workflow_term:complaint": 5
+ },
+ "contracts/schemas/integration-contract.v1.json": {
+  "workflow_term:case": 2
  },
  "contracts/schemas/integration-contract.v2.json": {
   "term:customer": 1,
-  "term:payment": 1
+  "term:payment": 1,
+  "workflow_term:case": 3
  },
  "contracts/schemas/intent-node.v1.json": {
-  "term:customer": 3
+  "term:customer": 3,
+  "workflow_term:escalat": 2
  },
  "contracts/schemas/intent-node.v2.json": {
-  "term:customer": 3
+  "term:customer": 3,
+  "workflow_term:escalat": 2
  },
  "contracts/schemas/investigation-response.v1.json": {
-  "term:customer": 4
+  "term:customer": 4,
+  "workflow_term:case": 1
+ },
+ "contracts/schemas/memory-observation.v1.json": {
+  "workflow_term:case": 2
  },
  "contracts/schemas/message-request.v1.json": {
   "term:customer": 5
@@ -163,7 +205,9 @@
   "term:NGN": 2
  },
  "contracts/schemas/noema-resolution.v1.json": {
-  "term:customer": 2
+  "term:customer": 2,
+  "workflow_term:case": 1,
+  "workflow_term:owner_queue": 1
  },
  "contracts/schemas/overlay-card.v1.json": {
   "term:customer": 3
@@ -172,68 +216,82 @@
   "term:DEBIT": 1,
   "term:REVERSAL": 1,
   "term:SETTLEMENT": 1,
-  "term:customer": 1
+  "term:customer": 1,
+  "workflow_term:case": 1,
+  "workflow_term:owner_queue": 2
  },
  "contracts/schemas/pack.v2.json": {
   "term:DEBIT": 1,
   "term:REVERSAL": 1,
   "term:SETTLEMENT": 1,
-  "term:customer": 1
+  "term:customer": 1,
+  "workflow_term:case": 1,
+  "workflow_term:owner_queue": 2
+ },
+ "contracts/schemas/pack.v3.json": {
+  "workflow_term:case": 1,
+  "workflow_term:owner_queue": 2
+ },
+ "contracts/schemas/qualification-record.v1.json": {
+  "workflow_term:case": 8
+ },
+ "contracts/schemas/qualification-run.v1.json": {
+  "workflow_term:case": 10
  },
  "contracts/schemas/record-event.v3.json": {
   "term:customer": 8,
-  "term:ledger": 4
+  "term:ledger": 4,
+  "workflow_term:case": 3
  },
  "contracts/schemas/record-event.v4.json": {
   "term:customer": 7,
-  "term:ledger": 4
+  "term:ledger": 4,
+  "workflow_term:case": 3
  },
  "contracts/schemas/scorecard-view.v1.json": {
-  "term:customer": 1
+  "term:customer": 1,
+  "workflow_term:case": 9
+ },
+ "contracts/schemas/scorecard-view.v2.json": {
+  "workflow_term:case": 9
+ },
+ "contracts/schemas/sla-evaluated-payload.v1.json": {
+  "workflow_term:owner_queue": 2
  },
  "contracts/schemas/sse-event.v1.json": {
   "term:customer": 3
  },
+ "contracts/schemas/trust-limits.v2.json": {
+  "workflow_term:escalat": 1
+ },
+ "contracts/schemas/trust-limits.v3.json": {
+  "workflow_term:escalat": 1
+ },
  "packs/schemas/fin/create_escalation_case.v1.json": {
-  "term:fin": 2
- },
- "packs/schemas/fin/evaluate_sla_status.v1.json": {
-  "term:fin": 2
- },
- "packs/schemas/fin/log_complaint_reference.v1.json": {
   "term:fin": 1
  },
- "packs/schemas/fin/lookup_account.v1.json": {
+ "packs/schemas/fin/evaluate_sla_status.v1.json": {
   "term:fin": 1
  },
  "packs/schemas/fin/lookup_beneficiary.v1.json": {
   "term:beneficiary": 2,
-  "term:fin": 2
- },
- "packs/schemas/fin/lookup_transaction.v1.json": {
-  "term:fin": 2,
-  "term:ledger": 1
- },
- "packs/schemas/fin/lookup_transaction_history.v1.json": {
   "term:fin": 1
  },
+ "packs/schemas/fin/lookup_transaction.v1.json": {
+  "term:fin": 1,
+  "term:ledger": 1
+ },
  "packs/schemas/fin/query_settlement_status.v1.json": {
-  "term:fin": 2,
+  "term:fin": 1,
   "term:settlement": 2
  },
  "packs/schemas/fin/query_switch_status.v1.json": {
-  "term:fin": 2
+  "term:fin": 1
  },
  "packs/schemas/fin/reconcile_transaction_state.v1.json": {
   "term:beneficiary": 1,
-  "term:fin": 2,
+  "term:fin": 1,
   "term:ledger": 1
- },
- "packs/schemas/fin/record_investigation_evidence.v1.json": {
-  "term:fin": 1
- },
- "packs/schemas/fin/route_to_internal_owner.v1.json": {
-  "term:fin": 1
  },
  "packs/schemas/governed_write_limits.v1.json": {
   "term:fin": 1
@@ -253,7 +311,10 @@
   "term:credit": 2
  },
  "services/core/adapters/case.go": {
-  "term:fin": 2
+  "term:fin": 2,
+  "workflow_term:case": 29,
+  "workflow_term:complaint": 15,
+  "workflow_term:owner_queue": 3
  },
  "services/core/adapters/fin.go": {
   "term:CREDIT": 2,
@@ -283,9 +344,73 @@
  "services/core/cmd/core/api_test.go": {
   "term:customer": 2
  },
+ "services/core/cmd/core/compose.go": {
+  "workflow_term:case": 3,
+  "workflow_term:escalat": 14,
+  "workflow_term:queue": 4
+ },
+ "services/core/cmd/core/compose_candidatedata.go": {
+  "workflow_term:escalat": 2
+ },
+ "services/core/cmd/core/compose_candidatenodes.go": {
+  "workflow_term:escalat": 1
+ },
  "services/core/cmd/core/compose_clocks_test.go": {
   "term:fin": 7,
   "term:payment": 1
+ },
+ "services/core/cmd/core/compose_escalation.go": {
+  "workflow_term:case": 4,
+  "workflow_term:escalat": 54,
+  "workflow_term:owner_queue": 1,
+  "workflow_term:queue": 21
+ },
+ "services/core/cmd/core/compose_escalation_end.go": {
+  "workflow_term:case": 1,
+  "workflow_term:escalat": 18
+ },
+ "services/core/cmd/core/compose_escalationqueue.go": {
+  "workflow_term:escalat": 3,
+  "workflow_term:owner_queue": 1,
+  "workflow_term:queue": 13
+ },
+ "services/core/cmd/core/compose_evidence_adapter.go": {
+  "workflow_term:case": 21,
+  "workflow_term:complaint": 5
+ },
+ "services/core/cmd/core/compose_evidence_settings.go": {
+  "workflow_term:case": 14,
+  "workflow_term:complaint": 14
+ },
+ "services/core/cmd/core/compose_execution_site.go": {
+  "workflow_term:case": 18
+ },
+ "services/core/cmd/core/compose_explainer.go": {
+  "workflow_term:case": 6,
+  "workflow_term:queue": 5
+ },
+ "services/core/cmd/core/compose_explainer_facts.go": {
+  "workflow_term:owner_queue": 1
+ },
+ "services/core/cmd/core/compose_explainer_packs.go": {
+  "workflow_term:case": 2,
+  "workflow_term:owner_queue": 1,
+  "workflow_term:queue": 2
+ },
+ "services/core/cmd/core/compose_finishedstatuses.go": {
+  "workflow_term:case": 8
+ },
+ "services/core/cmd/core/compose_governed.go": {
+  "workflow_term:escalat": 7
+ },
+ "services/core/cmd/core/compose_governed_route.go": {
+  "workflow_term:case": 1
+ },
+ "services/core/cmd/core/compose_handoff_arrivals.go": {
+  "workflow_term:escalat": 2
+ },
+ "services/core/cmd/core/compose_held.go": {
+  "workflow_term:escalat": 1
  },
  "services/core/cmd/core/compose_injection_test.go": {
   "term:fin": 4,
@@ -299,20 +424,62 @@
   "term:fin": 1,
   "term:settlement": 1
  },
+ "services/core/cmd/core/compose_packroute_decisions.go": {
+  "workflow_term:escalat": 1
+ },
+ "services/core/cmd/core/compose_packroute_inputs.go": {
+  "workflow_term:case": 1
+ },
+ "services/core/cmd/core/compose_packroute_ports.go": {
+  "workflow_term:escalat": 3
+ },
  "services/core/cmd/core/compose_plansource.go": {
-  "term:ledger": 5
+  "term:ledger": 5,
+  "workflow_term:case": 1
+ },
+ "services/core/cmd/core/compose_plansource_build.go": {
+  "workflow_term:case": 6
  },
  "services/core/cmd/core/compose_plansource_test.go": {
   "term:ledger": 2
  },
+ "services/core/cmd/core/compose_reconciler.go": {
+  "workflow_term:escalat": 3
+ },
+ "services/core/cmd/core/compose_steps.go": {
+  "workflow_term:case": 1,
+  "workflow_term:escalat": 2
+ },
+ "services/core/cmd/core/compose_surfaces_gateway.go": {
+  "workflow_term:queue": 2
+ },
+ "services/core/cmd/core/compose_surfaces_runner.go": {
+  "workflow_term:escalat": 10,
+  "workflow_term:queue": 5
+ },
  "services/core/cmd/core/compose_surfaces_test.go": {
   "term:customer": 2
+ },
+ "services/core/cmd/core/compose_trust_wiring.go": {
+  "workflow_term:case": 3,
+  "workflow_term:escalat": 1
+ },
+ "services/core/cmd/core/compose_trustinputs.go": {
+  "workflow_term:case": 1
  },
  "services/core/cmd/core/compose_trustinputs_ownership_test.go": {
   "term:fin": 2
  },
  "services/core/cmd/core/compose_trustinputs_policies_test.go": {
   "term:fin": 1
+ },
+ "services/core/cmd/core/compose_verifier.go": {
+  "workflow_term:case": 34
+ },
+ "services/core/cmd/core/compose_workeracts.go": {
+  "workflow_term:case": 5,
+  "workflow_term:escalat": 5,
+  "workflow_term:owner_queue": 2
  },
  "services/core/cmd/core/compose_writepath.go": {
   "term:ledger": 3
@@ -353,6 +520,9 @@
  "services/core/cmd/core/messages_route_test.go": {
   "term:customer": 1
  },
+ "services/core/cmd/core/payloadreader.go": {
+  "workflow_term:case": 1
+ },
  "services/core/cmd/core/payloadreader_test.go": {
   "term:debit": 1
  },
@@ -363,6 +533,9 @@
  "services/core/cmd/core/step_params_policy_test.go": {
   "term:fin": 9
  },
+ "services/core/cmd/core/wire_decisions.go": {
+  "workflow_term:escalat": 9
+ },
  "services/core/cmd/core/wire_epoch_test.go": {
   "term:fin": 3
  },
@@ -371,6 +544,9 @@
  },
  "services/core/cmd/core/wire_gateway.go": {
   "term:customer": 1
+ },
+ "services/core/cmd/core/wire_gateway_start.go": {
+  "workflow_term:queue": 17
  },
  "services/core/cmd/core/wire_gateway_start_test.go": {
   "term:customer": 8
@@ -385,8 +561,17 @@
   "term:customer": 5,
   "term:ledger": 2
  },
+ "services/core/cmd/core/wire_trust_adapters.go": {
+  "workflow_term:escalat": 5
+ },
+ "services/core/cmd/core/wire_trust_stopped.go": {
+  "workflow_term:escalat": 2
+ },
  "services/core/cmd/core/wire_trust_test.go": {
   "term:fin": 2
+ },
+ "services/core/cmd/core/wire_understanding_compose.go": {
+  "workflow_term:case": 11
  },
  "services/core/cmd/core/wire_understanding_resume_test.go": {
   "term:customer": 2
@@ -396,8 +581,31 @@
   "term:fin": 10,
   "term:payment": 1
  },
+ "services/core/cmd/core/wire_worker.go": {
+  "workflow_term:case": 6,
+  "workflow_term:escalat": 1
+ },
+ "services/core/cmd/core/wire_worker_ports.go": {
+  "workflow_term:case": 5,
+  "workflow_term:owner_queue": 2,
+  "workflow_term:queue": 3
+ },
  "services/core/cmd/core/wire_worker_ports_test.go": {
   "term:dispute": 2
+ },
+ "services/core/cmd/core/worker.go": {
+  "workflow_term:escalat": 1
+ },
+ "services/core/cmd/core/worker_dial.go": {
+  "workflow_term:queue": 2
+ },
+ "services/core/cmd/core/worker_run.go": {
+  "workflow_term:escalat": 1,
+  "workflow_term:queue": 1
+ },
+ "services/core/cmd/core/worker_start.go": {
+  "workflow_term:escalat": 28,
+  "workflow_term:queue": 6
  },
  "services/core/cmd/core/worker_start_test.go": {
   "term:customer": 1,
@@ -410,14 +618,24 @@
   "term:PAYMENT": 1,
   "term:fin": 21
  },
+ "services/core/cmd/policypublisher/main.go": {
+  "workflow_term:case": 5
+ },
  "services/core/cmd/synthetic-idp/main.go": {
-  "term:customer": 1
+  "term:customer": 1,
+  "workflow_term:case": 1
  },
  "services/core/cmd/synthetic-idp/main_test.go": {
   "term:customer": 3
  },
  "services/core/cmd/tenantinit/args_identity_test.go": {
   "term:ledger": 1
+ },
+ "services/core/edge/authtest/authtest.go": {
+  "workflow_term:case": 103
+ },
+ "services/core/edge/authtest/edge.go": {
+  "workflow_term:case": 15
  },
  "services/core/edge/authz_matrix_test.go": {
   "term:customer": 3
@@ -455,8 +673,19 @@
   "term:beneficiary": 3,
   "term:fin": 2
  },
+ "services/core/evidence/caseread/attachments.go": {
+  "workflow_term:case": 13
+ },
+ "services/core/evidence/caseread/caseread.go": {
+  "workflow_term:case": 22,
+  "workflow_term:owner_queue": 3
+ },
  "services/core/evidence/epochport/epochport.go": {
-  "forbidden_import": 1
+  "forbidden_import": 1,
+  "workflow_term:case": 5
+ },
+ "services/core/evidence/epochport/forpack.go": {
+  "workflow_term:case": 2
  },
  "services/core/evidence/freshness/freshness_test.go": {
   "term:ledger": 18
@@ -469,6 +698,9 @@
   "term:fin": 80,
   "term:payment": 3,
   "term:refund": 9
+ },
+ "services/core/evidence/injection/pack.go": {
+  "workflow_term:case": 1
  },
  "services/core/evidence/injection/patterns_a645_test.go": {
   "term:customer": 2,
@@ -496,6 +728,9 @@
   "term:credit": 1,
   "term:debit": 1
  },
+ "services/core/evidence/partymatch/matcher.go": {
+  "workflow_term:case": 3
+ },
  "services/core/evidence/payloadread/payloadread_test.go": {
   "term:DEBIT": 2
  },
@@ -503,7 +738,10 @@
   "term:beneficiary": 2
  },
  "services/core/evidence/portread/cases.go": {
-  "forbidden_import": 1
+  "forbidden_import": 1,
+  "workflow_term:case": 48,
+  "workflow_term:complaint": 19,
+  "workflow_term:owner_queue": 2
  },
  "services/core/evidence/portread/cases_test.go": {
   "term:DEBIT": 1,
@@ -512,10 +750,12 @@
   "term:payment": 2
  },
  "services/core/evidence/portread/epoch.go": {
-  "forbidden_import": 1
+  "forbidden_import": 1,
+  "workflow_term:case": 9
  },
  "services/core/evidence/portread/reader.go": {
-  "forbidden_import": 1
+  "forbidden_import": 1,
+  "workflow_term:case": 8
  },
  "services/core/evidence/portread/reader_test.go": {
   "term:NGN": 1,
@@ -535,6 +775,9 @@
   "term:debit": 1,
   "term:fin": 4,
   "term:ledger": 1
+ },
+ "services/core/evidence/readseal/readseal.go": {
+  "workflow_term:case": 10
  },
  "services/core/evidence/readseal/readseal_test.go": {
   "term:payment": 1
@@ -565,6 +808,13 @@
  "services/core/evidence/snapshot/db_test.go": {
   "term:debit": 1
  },
+ "services/core/evidence/standinsource/adapter.go": {
+  "workflow_term:case": 13
+ },
+ "services/core/evidence/standinsource/sources.go": {
+  "workflow_term:case": 14,
+  "workflow_term:complaint": 8
+ },
  "services/core/execution/breaker/probe_storm_test.go": {
   "term:settlement": 1
  },
@@ -575,7 +825,18 @@
   "term:fin": 2
  },
  "services/core/execution/bridge/orchestration.go": {
-  "forbidden_import": 1
+  "forbidden_import": 1,
+  "workflow_term:case": 22,
+  "workflow_term:owner_queue": 2
+ },
+ "services/core/execution/casesource/casesource.go": {
+  "workflow_term:case": 15
+ },
+ "services/core/execution/casesource/site.go": {
+  "workflow_term:case": 10
+ },
+ "services/core/execution/connector/qualsig/internal/ring/ring.go": {
+  "workflow_term:case": 1
  },
  "services/core/execution/controller/collision_test.go": {
   "term:ledger": 2
@@ -702,7 +963,8 @@
   "term:ledger": 1
  },
  "services/core/execution/ledger/spend.go": {
-  "term:ledger": 6
+  "term:ledger": 6,
+  "workflow_term:case": 1
  },
  "services/core/execution/ledger/spend_policy_test.go": {
   "term:ledger": 3
@@ -726,6 +988,10 @@
   "term:fin": 15,
   "term:payment": 9
  },
+ "services/core/execution/recovery/recovery.go": {
+  "workflow_term:case": 1,
+  "workflow_term:escalat": 6
+ },
  "services/core/execution/registry/packmembers_test.go": {
   "term:PAYMENT": 1,
   "term:fin": 2,
@@ -741,10 +1007,12 @@
   "term:ledger": 1
  },
  "services/core/execution/signing/signing.go": {
-  "term:ledger": 2
+  "term:ledger": 2,
+  "workflow_term:case": 1
  },
  "services/core/explanation/answer/answer.go": {
-  "term:customer": 14
+  "term:customer": 14,
+  "workflow_term:case": 13
  },
  "services/core/explanation/answer/answer_test.go": {
   "term:credit": 1,
@@ -767,6 +1035,9 @@
   "term:payment": 31,
   "term:refund": 1
  },
+ "services/core/explanation/factsource/candidate.go": {
+  "workflow_term:case": 3
+ },
  "services/core/explanation/factsource/candidate_test.go": {
   "term:fin": 1,
   "term:ledger": 5,
@@ -776,14 +1047,29 @@
   "term:payment": 1
  },
  "services/core/explanation/factsource/factsource.go": {
-  "term:customer": 2
+  "term:customer": 2,
+  "workflow_term:case": 10,
+  "workflow_term:owner_queue": 4,
+  "workflow_term:queue": 1
+ },
+ "services/core/explanation/factsource/formats.go": {
+  "workflow_term:case": 8
  },
  "services/core/explanation/factsource/rowreader/read_db_test.go": {
   "term:ledger": 1
  },
+ "services/core/explanation/factsource/rowreader/source.go": {
+  "workflow_term:case": 9,
+  "workflow_term:owner_queue": 1,
+  "workflow_term:queue": 5
+ },
  "services/core/explanation/factsource/rowreader/source_test.go": {
   "term:SETTLEMENT": 1,
   "term:ledger": 2
+ },
+ "services/core/explanation/factsource/vocabulary.go": {
+  "workflow_term:case": 6,
+  "workflow_term:owner_queue": 3
  },
  "services/core/explanation/forbidden_test.go": {
   "term:refund": 1
@@ -799,6 +1085,9 @@
  "services/core/explanation/realpack_slots_test.go": {
   "term:fin": 1,
   "term:payment": 4
+ },
+ "services/core/explanation/recorder/recorder.go": {
+  "workflow_term:case": 1
  },
  "services/core/explanation/slots_test.go": {
   "term:NGN": 13,
@@ -840,7 +1129,8 @@
  },
  "services/core/migrations/0011_provision_emitter_login.sql": {
   "term:customer": 1,
-  "term:ledger": 1
+  "term:ledger": 1,
+  "workflow_term:case": 1
  },
  "services/core/migrations/0020_context_snapshot.sql": {
   "term:ledger": 1
@@ -886,7 +1176,8 @@
  },
  "services/core/migrations/0046_core_explainer_emitter.sql": {
   "term:customer": 1,
-  "term:ledger": 1
+  "term:ledger": 1,
+  "workflow_term:case": 1
  },
  "services/core/migrations/0047_freeze_clearing_decision_read.sql": {
   "term:reversal": 2
@@ -905,11 +1196,22 @@
  "services/core/migrations/0060_effect_slot_xid_cast.sql": {
   "term:ledger": 1
  },
+ "services/core/migrations/0093_escalated_verified.sql": {
+  "workflow_term:escalat": 1
+ },
  "services/core/migrations/testdata/0002_grant_spent_void.noema94.sql": {
   "term:ledger": 2
  },
+ "services/core/orchestrator/conversation.go": {
+  "workflow_term:escalat": 3,
+  "workflow_term:queue": 2
+ },
  "services/core/orchestrator/conversation_test.go": {
   "term:payment": 2
+ },
+ "services/core/orchestrator/escalation.go": {
+  "workflow_term:escalat": 18,
+  "workflow_term:queue": 20
  },
  "services/core/orchestrator/investigations/bycorrelation_test.go": {
   "term:customer": 1
@@ -1007,7 +1309,8 @@
   "term:REVERSAL": 3
  },
  "services/core/orchestrator/portadapters/trust/freeze_row.go": {
-  "term:REVERSAL": 5
+  "term:REVERSAL": 5,
+  "workflow_term:escalat": 2
  },
  "services/core/orchestrator/portadapters/trust/freeze_row_test.go": {
   "term:credit": 1,
@@ -1044,6 +1347,12 @@
   "term:ledger": 1,
   "term:settlement": 1
  },
+ "services/core/orchestrator/portadapters/trust/intakesources/payloads.go": {
+  "workflow_term:case": 1
+ },
+ "services/core/orchestrator/portadapters/trust/intakesources/snapshotitems.go": {
+  "workflow_term:case": 1
+ },
  "services/core/orchestrator/portadapters/trust/intents_capability_test.go": {
   "term:fin": 5,
   "term:payment": 1
@@ -1079,6 +1388,9 @@
   "term:payment": 2,
   "term:settlement": 1
  },
+ "services/core/orchestrator/portadapters/trust/reconciler/reconciler.go": {
+  "workflow_term:escalat": 3
+ },
  "services/core/orchestrator/portadapters/trust/reconciler/reconciler_test.go": {
   "term:CREDIT": 5,
   "term:DEBIT": 1,
@@ -1092,6 +1404,9 @@
  },
  "services/core/orchestrator/portadapters/trust/reconciler/store_test.go": {
   "term:ledger": 2
+ },
+ "services/core/orchestrator/portadapters/trust/recorder.go": {
+  "workflow_term:escalat": 15
  },
  "services/core/orchestrator/portadapters/trust/recorder_binding_test.go": {
   "term:fin": 2
@@ -1118,6 +1433,10 @@
  "services/core/orchestrator/portadapters/trust/recorder_test.go": {
   "term:fin": 12,
   "term:ledger": 2
+ },
+ "services/core/orchestrator/portadapters/trust/routedecider.go": {
+  "workflow_term:case": 5,
+  "workflow_term:owner_queue": 1
  },
  "services/core/orchestrator/portadapters/trust/routedecider_test.go": {
   "term:customer": 2,
@@ -1148,11 +1467,23 @@
   "term:fin": 2,
   "term:payment": 2
  },
+ "services/core/orchestrator/portadapters/trustpack/capabilities.go": {
+  "workflow_term:escalat": 9
+ },
  "services/core/orchestrator/portadapters/trustpack/capabilities_test.go": {
   "term:customer": 5
  },
+ "services/core/orchestrator/portadapters/trustpack/escalation.go": {
+  "workflow_term:escalat": 5
+ },
+ "services/core/orchestrator/portadapters/trustpack/handoffs.go": {
+  "workflow_term:owner_queue": 7
+ },
  "services/core/orchestrator/portadapters/trustpack/helpers_test.go": {
   "term:customer": 2
+ },
+ "services/core/orchestrator/portadapters/trustpack/pack.go": {
+  "workflow_term:escalat": 3
  },
  "services/core/orchestrator/portadapters/trustpack/scope_authority_test.go": {
   "term:customer": 3
@@ -1175,6 +1506,9 @@
  },
  "services/core/orchestrator/recovery/world_test.go": {
   "term:customer": 2
+ },
+ "services/core/orchestrator/runwrite.go": {
+  "workflow_term:escalat": 1
  },
  "services/core/orchestrator/session_role_test.go": {
   "term:customer": 1
@@ -1255,8 +1589,20 @@
  "services/core/platform/db/tenant_isolation_test.go": {
   "term:ledger": 2
  },
+ "services/core/platform/ids/ids.go": {
+  "workflow_term:case": 1
+ },
+ "services/core/platform/outbox/dispatcher.go": {
+  "workflow_term:case": 1
+ },
+ "services/core/platform/outbox/event.go": {
+  "workflow_term:case": 1
+ },
  "services/core/platform/outbox/world_test.go": {
   "term:ledger": 1
+ },
+ "services/core/platform/priorityrouting/priorityrouting.go": {
+  "workflow_term:owner_queue": 7
  },
  "services/core/platform/redaction/redaction_test.go": {
   "term:beneficiary": 1
@@ -1270,11 +1616,17 @@
  "services/core/platform/telemetry/trace.go": {
   "term:customer": 1
  },
+ "services/core/platform/trustlimits/routing.go": {
+  "workflow_term:escalat": 3
+ },
  "services/core/record/admission/admission.go": {
   "term:customer": 1
  },
  "services/core/record/admission/admission_test.go": {
   "term:customer": 6
+ },
+ "services/core/record/bundle/verify.go": {
+  "workflow_term:case": 1
  },
  "services/core/record/chain/actors_load_test.go": {
   "term:customer": 4
@@ -1288,9 +1640,18 @@
  "services/core/record/chain/types_test.go": {
   "term:customer": 1
  },
+ "services/core/record/disclosure/verify.go": {
+  "workflow_term:case": 1
+ },
+ "services/core/record/export/export.go": {
+  "workflow_term:case": 2
+ },
  "services/core/record/export/export_test.go": {
   "term:customer": 14,
   "term:ledger": 3
+ },
+ "services/core/record/export/table.go": {
+  "workflow_term:case": 4
  },
  "services/core/record/payloadguard/guard.go": {
   "term:customer": 18,
@@ -1312,7 +1673,8 @@
   "term:customer": 1
  },
  "services/core/record/reconstruct/project.go": {
-  "term:customer": 1
+  "term:customer": 1,
+  "workflow_term:case": 1
  },
  "services/core/record/reconstruct/project_ref_body_test.go": {
   "term:customer": 1,
@@ -1345,6 +1707,11 @@
  "services/core/record/replay/stage_test.go": {
   "term:fin": 11
  },
+ "services/core/trust/clocks/routing.go": {
+  "workflow_term:case": 1,
+  "workflow_term:owner_queue": 7,
+  "workflow_term:queue": 3
+ },
  "services/core/trust/confirm/confirm_test.go": {
   "term:fin": 1
  },
@@ -1363,6 +1730,9 @@
  "services/core/trust/decide/basis_test.go": {
   "term:ledger": 1
  },
+ "services/core/trust/decide/bind.go": {
+  "workflow_term:escalat": 2
+ },
  "services/core/trust/decide/clarify.go": {
   "term:customer": 1
  },
@@ -1372,17 +1742,32 @@
  "services/core/trust/decide/decide_test.go": {
   "term:fin": 8
  },
+ "services/core/trust/decide/decision.go": {
+  "workflow_term:escalat": 7
+ },
+ "services/core/trust/decide/evaluate.go": {
+  "workflow_term:escalat": 5
+ },
  "services/core/trust/decide/input_test.go": {
   "term:fin": 13
  },
+ "services/core/trust/decide/outcome.go": {
+  "workflow_term:escalat": 1
+ },
  "services/core/trust/decide/policyset_test.go": {
   "term:fin": 2
+ },
+ "services/core/trust/finality/finality.go": {
+  "workflow_term:escalat": 5
  },
  "services/core/trust/finality/limits_test.go": {
   "term:NGN": 2
  },
  "services/core/trust/grants/grants_test.go": {
   "term:ledger": 2
+ },
+ "services/core/trust/grants/keyfiles/keyfiles.go": {
+  "workflow_term:case": 1
  },
  "services/core/trust/grants/keyfiles/keyfiles_test.go": {
   "term:ledger": 2
@@ -1391,6 +1776,9 @@
   "term:customer": 2,
   "term:fin": 6,
   "term:ledger": 4
+ },
+ "services/core/trust/intake/clarify_record.go": {
+  "workflow_term:escalat": 2
  },
  "services/core/trust/intake/clarify_record_test.go": {
   "term:fin": 2
@@ -1406,11 +1794,20 @@
  "services/core/trust/intake/first_evaluation_runnable_test.go": {
   "term:fin": 3
  },
+ "services/core/trust/intake/gates_t13_t15.go": {
+  "workflow_term:escalat": 6
+ },
+ "services/core/trust/intake/gates_t7_t9.go": {
+  "workflow_term:escalat": 7
+ },
  "services/core/trust/intake/gates_test.go": {
   "term:customer": 1,
   "term:fin": 5,
   "term:ledger": 1,
   "term:payment": 1
+ },
+ "services/core/trust/intake/intake.go": {
+  "workflow_term:escalat": 5
  },
  "services/core/trust/intake/no_runnable_capability_test.go": {
   "term:fin": 1,
@@ -1427,15 +1824,22 @@
  "services/core/trust/intake/policy_combine_export_test.go": {
   "term:fin": 5
  },
+ "services/core/trust/intake/ports_t10_t12.go": {
+  "workflow_term:escalat": 2
+ },
  "services/core/trust/intake/ports_t13_t15.go": {
   "term:ledger": 3
  },
  "services/core/trust/intake/reversal_freeze_test.go": {
   "term:REVERSAL": 1
  },
+ "services/core/trust/intake/steps_governed.go": {
+  "workflow_term:escalat": 2
+ },
  "services/core/trust/intake/steps_t10_t12.go": {
   "term:ledger": 2,
-  "term:reversal": 3
+  "term:reversal": 3,
+  "workflow_term:escalat": 24
  },
  "services/core/trust/intake/steps_t10_t12_test.go": {
   "term:customer": 1,
@@ -1465,12 +1869,18 @@
  "services/core/trust/intakeadapters/book_test.go": {
   "term:fin": 17
  },
+ "services/core/trust/intakeadapters/clocks.go": {
+  "workflow_term:escalat": 1
+ },
  "services/core/trust/intakeadapters/clocks_test.go": {
   "term:fin": 20,
   "term:payment": 1
  },
  "services/core/trust/intakeadapters/errors_test.go": {
   "term:fin": 7
+ },
+ "services/core/trust/intakeadapters/graphfacts.go": {
+  "workflow_term:case": 3
  },
  "services/core/trust/intakeadapters/helpers_test.go": {
   "term:beneficiary": 1,
@@ -1480,6 +1890,18 @@
  },
  "services/core/trust/intakeadapters/policies_test.go": {
   "term:fin": 47
+ },
+ "services/core/trust/modes/evidence.go": {
+  "workflow_term:case": 2
+ },
+ "services/core/trust/modes/mode.go": {
+  "workflow_term:case": 1
+ },
+ "services/core/trust/modes/request.go": {
+  "workflow_term:case": 1
+ },
+ "services/core/trust/policy/policy.go": {
+  "workflow_term:escalat": 2
  },
  "services/core/trust/policy/policy_test.go": {
   "term:fin": 15
@@ -1492,7 +1914,8 @@
   "term:reversal": 1
  },
  "services/core/trust/reconcile/freeze_row.go": {
-  "term:REVERSAL": 2
+  "term:REVERSAL": 2,
+  "workflow_term:escalat": 4
  },
  "services/core/trust/reconcile/freeze_row_test.go": {
   "term:CREDIT": 3,
@@ -1574,9 +1997,16 @@
   "term:debit": 1,
   "term:fin": 6
  },
+ "services/core/trust/recorder/recorder.go": {
+  "workflow_term:escalat": 16
+ },
  "services/core/trust/recorder/recorder_test.go": {
   "term:fin": 23,
   "term:ledger": 2
+ },
+ "services/core/trust/recorder/sla_event.go": {
+  "workflow_term:owner_queue": 4,
+  "workflow_term:queue": 1
  },
  "services/core/understanding/gate_test.go": {
   "term:NGN": 2,
@@ -1603,7 +2033,8 @@
   "term:payment": 4
  },
  "services/core/understanding/interpreter/record.go": {
-  "term:customer": 1
+  "term:customer": 1,
+  "workflow_term:case": 1
  },
  "services/core/understanding/neutral_test.go": {
   "term:NGN": 1
@@ -1628,6 +2059,16 @@
   "term:fin": 8,
   "term:payment": 3
  },
+ "services/core/workflows/activities.go": {
+  "workflow_term:case": 8,
+  "workflow_term:escalat": 7
+ },
+ "services/core/workflows/escalate.go": {
+  "workflow_term:case": 13,
+  "workflow_term:escalat": 16,
+  "workflow_term:owner_queue": 1,
+  "workflow_term:queue": 6
+ },
  "services/core/workflows/escalate_test.go": {
   "term:DISPUTE": 2,
   "term:PAYMENT": 1,
@@ -1636,8 +2077,32 @@
  "services/core/workflows/lapse.go": {
   "term:customer": 1
  },
+ "services/core/workflows/retry.go": {
+  "workflow_term:case": 1
+ },
+ "services/model/noema_model/evidence/attributes.py": {
+  "workflow_term:case": 3
+ },
+ "services/model/noema_model/harness/canary_asker.py": {
+  "workflow_term:case": 5
+ },
+ "services/model/noema_model/harness/config.py": {
+  "workflow_term:case": 2
+ },
  "services/model/noema_model/harness/templates.py": {
   "term:customer": 1
+ },
+ "services/model/noema_model/qualification/canary.py": {
+  "workflow_term:case": 70
+ },
+ "services/model/noema_model/qualification/gate.py": {
+  "workflow_term:case": 38
+ },
+ "services/model/noema_model/understanding/compiler/lexicon.py": {
+  "workflow_term:case": 2
+ },
+ "services/model/noema_model/understanding/compiler/packconfig.py": {
+  "workflow_term:escalat": 3
  },
  "services/model/noema_model/understanding/pipeline/binding.py": {
   "term:customer": 1
@@ -1650,6 +2115,13 @@
  },
  "services/model/noema_model/understanding/pipeline/templates.py": {
   "term:customer": 6
+ },
+ "services/model/noema_model/understanding/resolution/config.py": {
+  "workflow_term:case": 2,
+  "workflow_term:escalat": 3
+ },
+ "services/model/noema_model/understanding/resolution/ranking.py": {
+  "workflow_term:escalat": 1
  },
  "services/model/tests/support_pipeline.py": {
   "term:NGN": 2,
