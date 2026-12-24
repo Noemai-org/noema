@@ -1,7 +1,7 @@
 package main
 
-// TRU-07, US-18: two clauses that main does not meet yet. These tests are RED on purpose (AGENT-11, AGENT-23): each is the regression case of a defect whose fix is not this task's
-// (status/TRU-07.md names what each needs). They run over the rig of us18_rig_test.go. All data is SYNTHETIC.
+// TRU-07, US-18: the regression cases of two defects (AGENT-23): the refused person was told nothing, and the pack's own confirmation could not be accepted (status/TRU-07.md). Both rest on words
+// only a pack may give, so the rig adds test words to the shipped pack's files (testdata/us18_texts.json). They run over the rig of us18_rig_test.go. All data is SYNTHETIC.
 
 import (
 	"net/http"
@@ -11,8 +11,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/session"
 )
 
-// US-18's last clause (PERD J6: "the explanation shows the new state"; A1650, A1655): the user whose ACCEPT is refused is told the new state. The text comes from the composed explainer over the pack's
-// own templates and is on the Record.
+// US-18's last clause (PERD J6: "the explanation shows the new state"; A1650, A1655): the user whose ACCEPT is refused is told the new state. The text comes from the composed explainer and is on the
+// Record.
 func TestUS18TheUserWhoseAcceptIsRefusedIsToldTheNewState(t *testing.T) {
 	w := newUS18World(t, us18Terms{})
 	id := w.ask()
@@ -27,9 +27,9 @@ func TestUS18TheUserWhoseAcceptIsRefusedIsToldTheNewState(t *testing.T) {
 }
 
 // US-18 needs an ACCEPT that is recorded. The pack's only confirmable write asks for a confirmation with no approval packet, and the database refuses an ACCEPT of a request that has none
-// (migration 0071; A1597: a confirmation needs a stored packet like every other), so with the pack's own terms the route cannot record the user's answer.
+// (migration 0071; A1597: a confirmation needs a stored packet like every other), so the terms carry the packet that shows the exact action (A1967).
 func TestUS18TheAcceptOfThePacksOwnConfirmationIsRecorded(t *testing.T) {
-	terms, err := newPackConfirmationPolicy(tiPack(t).WithPacketLabels(tiVerified(t).PacketLabels), us18TTL)
+	terms, err := newPackConfirmationPolicy(tiPack(t).WithPacketLabels(us18Labels(t)), us18TTL)
 	if err != nil {
 		t.Fatal(err)
 	}
