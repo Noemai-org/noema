@@ -1,7 +1,7 @@
 package recorder_test
 
 // TRU-08 (A297, A1546, A1752; US-08, US-20; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09, INV-21, EC-E16): the Writer appends POLICY_EVALUATED in the decision's own transaction, before
-// DECISION_MADE, one event for each policy version whose rules applied, each naming that version and its own rules. No rule, no event. Real PostgreSQL. All data is SYNTHETIC.
+// DECISION_MADE, one event for each policy version whose rules applied, each naming that version and its own rules. No version evaluated, no event. Real PostgreSQL. All data is SYNTHETIC.
 
 import (
 	"encoding/json"
@@ -92,7 +92,7 @@ func TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules(t *test
 		`{"policy_id":"test.policy","policy_version":"test.policy@3.1","reason_codes":["test.reason.admission_hold"],"rule_ids":["test.policy.tenant.admission_hold"]}`,
 		`{"policy_id":"test.policy","policy_version":"test.policy@3.2","reason_codes":["test.reason.permitted"],"rule_ids":["test.policy.default.permit_case_writes","test.policy.default.permit_reads"]}`)
 	for _, r := range w.eventsOf(t, "POLICY_EVALUATED") {
-		if r.WrittenBy != "core-trust" || r.Actor != "core-trust" || r.SchemaVersion != "4.10" || r.CorrelationID != "corr_ABC123" {
+		if r.WrittenBy != "core-trust" || r.Actor != "core-trust" || r.SchemaVersion != "4.14" || r.CorrelationID != "corr_ABC123" {
 			t.Errorf("the event is %+v", r)
 		}
 	}
@@ -134,7 +134,7 @@ func TestTheOrderInWhichTheRulesWereEvaluatedNeverChangesTheEvents(t *testing.T)
 	}
 }
 
-func TestADecisionThatAppliedNoRuleRecordsNoPolicyEvaluated(t *testing.T) { // A663, A574
+func TestADecisionMadeBeforeThePolicyWasEvaluatedRecordsNoPolicyEvaluated(t *testing.T) { // A663, A574
 	w := newWorld(t)
 	if _, err := w.write(t, earlyRequest(t, turnA, principalA), true); err != nil {
 		t.Fatal(err)

@@ -224,6 +224,11 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 				return decide.FailStep(errAnswer)
 			}
 		}
+		for _, v := range res.Versions {
+			if v.PolicyID == "" || v.Version == "" {
+				return decide.FailStep(errAnswer)
+			}
+		}
 		answers = append(answers, res)
 		if res.PermitMatched && len(res.PermitParams) > 0 {
 			params[id] = cloneStrings(res.PermitParams) // the winning PERMIT rule's params, for the plan request (TRU-14)
@@ -237,7 +242,7 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	if err := e.bb.RecordPolicy(res.Rules); err != nil {
+	if err := e.bb.RecordPolicy(res.Rules, res.Versions...); err != nil {
 		return decide.FailStep(err)
 	}
 	e.policyVersions = append([]decide.PolicyVersionRef(nil), res.Versions...)
