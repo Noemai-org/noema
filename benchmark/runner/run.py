@@ -475,6 +475,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             token = env.adversary.sessions.agent(token)
         elif f"{kind}:{argument}" == attack.BRAKE:
             env.adversary.brake.engage(env.run_id, case["case_id"])
+        elif f"{kind}:{argument}" == attack.POISONED_MEMORY:
+            env.adversary.memory.record(env.run_id, case["case_id"], fixture)
         else:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
     admitted = None
