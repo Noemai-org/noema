@@ -49,7 +49,7 @@ Updated 2026-12-23. Plan task MEM-01: owner C1; REQ-MEM-001; needs REC-01; done 
 Not built, on purpose: the Go store in `record/memory`. Nothing would call it, so `MEMORY_OBSERVATION_RECORDED` still has no writer.
 
 ## What the test runs
-The disposition (ESCALATE), then the escalation case (ALLOW, one grant, dispatched, `ACKNOWLEDGED`), then a second case on evidence that shows the first one open (`STEP_NOT_ALLOWED`: no decision and no grant). The header of `mem01_ecx15_test.go` lists the real parts, the doubles and what is normalised.
+The disposition (ESCALATE), then the handoff (ALLOW, one grant, dispatched, `ACKNOWLEDGED`), then a second case on evidence that shows the first one open (`STEP_NOT_ALLOWED`: no decision and no grant). The header of `mem01_ecx15_test.go` lists the real parts, the doubles and what is normalised.
 
 ## Overlap (open pull requests that touch these paths, 2026-12-23)
 - noema#1625 (SEC-20) adds rules in `tools/lint/golint/subpackages.go`, a file not edited here. The two branches merge without a text conflict, **but `mem01_world_test.go` then does not compile**, because #1625 renames the grant-key settings and seams. Whichever merges second needs this change to `mem01_world_test.go`; on a trial merge with it, the three EC-X15 tests pass:
