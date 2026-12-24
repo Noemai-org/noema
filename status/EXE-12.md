@@ -227,6 +227,12 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Files to read first: `migrations/0073_kill_switch_scope_epoch.sql`, `migrations/0074_kill_switch_scope_repeat_keeps_attribution.sql`.
 - Do not touch: migrations 0055 and 0073.
 
+# Session 2026-12-24 17:00 WAT · EXE-12 (noema#1177: migration 0074 withdrawn)
+
+## Session summary
+- What changed (PR noema#1177): `0074_kill_switch_scope_repeat_keeps_attribution.sql` is removed; it was never on `main`. The body of its function equals 0073's (compared by script, comments and white space aside), its owner and its grants too, so it changed nothing and would only have cost a read (SR2's note; SoT §52). The two tests stay and now hold 0073 and every later replacement to both properties. The number 0074 is free and is left as a gap.
+- Why: A1826 asked for 0073's epoch clause to be carried into 0074 so that 0074 would not undo it. With no 0074 there is nothing to undo.
+- Tests added: none; none weakened. Regression cases, debt entries, conflicts: none.
 # Session 2026-12-24 · EXE-12 · G2 (the whole-tenant switch keeps its epoch; stacked on noema#1177)
 
 ## Audit (done_when against `main`, for this card)
