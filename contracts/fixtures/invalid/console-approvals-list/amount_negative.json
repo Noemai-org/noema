@@ -17,7 +17,7 @@
       },
       "summary": "Correct one posted entry.",
       "target_masked": "••••1234",
-      "amount": {
+      "money": {
         "amount_minor": -1,
         "currency": "USD"
       },

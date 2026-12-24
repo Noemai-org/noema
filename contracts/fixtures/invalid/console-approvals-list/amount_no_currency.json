@@ -17,7 +17,7 @@
       },
       "summary": "Correct one posted entry.",
       "target_masked": "••••1234",
-      "amount": {
+      "money": {
         "amount_minor": 250000
       },
       "requested_at": "2026-12-24T08:00:00Z",

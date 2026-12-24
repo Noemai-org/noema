@@ -48,15 +48,22 @@ def errors(name, document):
     return list(validator(name).iter_errors(document))
 
 
-def texts(schema):
-    """Every property name, enum value and description of a schema, lower-cased."""
+def names_and_values(schema):
+    """Every property name and enum value of a schema, lower-cased."""
     out = []
     for _, node in walk(schema):
         if isinstance(node, dict):
             out += [k.lower() for k in node.get("properties", {})]
             out += [str(v).lower() for v in node.get("enum", [])]
-            if isinstance(node.get("description"), str):
-                out.append(node["description"].lower())
+    return out
+
+
+def texts(schema):
+    """Every property name, enum value and description of a schema, lower-cased."""
+    out = names_and_values(schema)
+    for _, node in walk(schema):
+        if isinstance(node, dict) and isinstance(node.get("description"), str):
+            out.append(node["description"].lower())
     return out
 
 
@@ -160,9 +167,9 @@ class TheHandoffRow(unittest.TestCase):
         self.assertEqual(values, ["NOT_CONFIGURED", "SENDING", "DELIVERED_VERIFIED", "FAILED", "UNKNOWN", "HELD_SENDING_STOPPED", "WAITING_TO_BE_OPENED", "DELIVERED_OPENED", "NOT_SENT_SHADOW"])
 
     def test_there_is_no_seen_acknowledged_or_closed_value_and_no_member_for_one(self):
-        blob = " ".join(texts(SCHEMAS[FILES["console-handoff-list"]]))
-        for word in ("acknowledged", "assigned", "resolved", "closed", "snoozed"):
-            self.assertNotRegex(blob, rf"\b{word}\b")
+        names = set(names_and_values(SCHEMAS[FILES["console-handoff-list"]]))
+        for word in ("seen", "acknowledged", "assigned", "assigned_to", "resolved", "closed", "snoozed", "queue", "priority"):
+            self.assertNotIn(word, names)
 
     def test_every_valid_fixture_of_each_delivery_status_is_accepted(self):
         seen = set()
@@ -192,7 +199,7 @@ class MoneyIsIntegerMinorUnits(unittest.TestCase):
     """A1903, M1 to M4: money is integer minor units with a currency; the contracts never sum currencies and never hold a float."""
 
     def test_the_approval_amount_is_the_shared_money_type(self):
-        amount = SCHEMAS[FILES["console-approvals-list"]]["properties"]["items"]["items"]["properties"]["amount"]
+        amount = SCHEMAS[FILES["console-approvals-list"]]["properties"]["items"]["items"]["properties"]["money"]
         self.assertIn({"$ref": ID_BASE + "money.v2.json#/$defs/Money"}, amount["oneOf"])
 
     def test_no_number_type_holds_money(self):

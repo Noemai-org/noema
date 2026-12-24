@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-case.v1.json",
+  "title": "Console case timeline (v1)",
+  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. One case as nine stages in a fixed order: request, understanding, evidence, decision, approval, grant, action, outcome, proof. Each stage says what the backend has verified, masked; a stage not reached is shown as not reached and never as done. This is the masked view for the ops and approver roles; the full reconstruction (reconstruction.v4) stays with the audit role (A110). `Check again` is offered only for an unknown outcome and starts a governed read; it never edits the result.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "case_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "IN_PROGRESS",
+        "WAITING_FOR_A_PERSON",
+        "VERIFIED_RESOLVED",
+        "HANDED_OFF",
+        "REFUSED",
+        "NOT_ACHIEVED",
+        "OUTCOME_UNKNOWN",
+        "EXPIRED",
+        "ANSWERED_NO_ACTION"
+      ]
+    },
+    "status_text": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+    },
+    "kill_switch": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
+    },
+    "stages": {
+      "description": "Exactly nine, in this order.",
+      "type": "array",
+      "minItems": 9,
+      "maxItems": 9,
+      "prefixItems": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "REQUEST"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "UNDERSTANDING"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "EVIDENCE"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "DECISION"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "APPROVAL"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "GRANT"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "ACTION"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "OUTCOME"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "PROOF"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          ]
+        }
+      ],
+      "items": false
+    },
+    "check_again": {
+      "description": "True only when the outcome is unknown and a governed read may be started.",
+      "type": "boolean"
+    },
+    "full_record_available": {
+      "description": "True only for the audit role, which may open the reconstruction.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "case_ref",
+    "status",
+    "status_text",
+    "kill_switch",
+    "stages",
+    "check_again",
+    "full_record_available"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Stage": {
+      "description": "One stage of the case.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "REQUEST",
+            "UNDERSTANDING",
+            "EVIDENCE",
+            "DECISION",
+            "APPROVAL",
+            "GRANT",
+            "ACTION",
+            "OUTCOME",
+            "PROOF"
+          ]
+        },
+        "state": {
+          "description": "UNKNOWN is an outcome or a read the backend could not verify; it is never shown as success.",
+          "type": "string",
+          "enum": [
+            "DONE",
+            "NOT_REACHED",
+            "NOT_APPLICABLE",
+            "UNKNOWN",
+            "FAILED"
+          ]
+        },
+        "at": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Fact"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "state",
+        "at",
+        "text",
+        "facts"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-approvals-list.v1.json",
+  "title": "Console approvals list (v1)",
+  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The approvals screen: requests waiting, soonest expiry first, then the rest newest first. The detail (exact action, masked target, amount, evidence, what is unknown, policy version, expiry) is the existing approval-packet-view.v1, read through the core's route with the approver's own credential. Approve or decline is the existing confirmation answer (confirmation-answer.v1).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "list_version": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/ListVersion"
+    },
+    "kill_switch": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "description": "One approval request.",
+        "type": "object",
+        "properties": {
+          "confirmation_request_id": {
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/ConfirmationRequestId"
+          },
+          "case_ref": {
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
+          },
+          "capability": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+              },
+              "label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              }
+            },
+            "required": [
+              "code",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "summary": {
+            "description": "What the action does, in plain words (from the stored approval packet).",
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+          },
+          "target_masked": {
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/MaskedReference"
+          },
+          "money": {
+            "description": "The amount in integer minor units and its currency, as in the packet; null when the action has none. Never summed across currencies.",
+            "oneOf": [
+              {
+                "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested_at": {
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+          },
+          "expires_at": {
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+          },
+          "state": {
+            "description": "Where the request is: waiting, declined, expired, or, after approval, the real state of the action: being checked again, sent, verified, refused because something changed, or unknown (A1901 approvals).",
+            "type": "string",
+            "enum": [
+              "AWAITING_DECISION",
+              "DECLINED",
+              "EXPIRED",
+              "APPROVED_CHECKING_AGAIN",
+              "APPROVED_SENT",
+              "APPROVED_VERIFIED",
+              "APPROVED_REFUSED_CHANGED",
+              "APPROVED_OUTCOME_UNKNOWN"
+            ]
+          },
+          "state_text": {
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+          },
+          "packet_available": {
+            "description": "True when the approval packet can be read through the core's existing route (approval-packet-view.v1), which the page's existing approval panel shows; the list never repeats the packet.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmation_request_id",
+          "case_ref",
+          "capability",
+          "summary",
+          "target_masked",
+          "money",
+          "requested_at",
+          "expires_at",
+          "state",
+          "state_text",
+          "packet_available"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "page": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Page"
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "list_version",
+    "kill_switch",
+    "items",
+    "page"
+  ],
+  "additionalProperties": false
+}
