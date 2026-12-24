@@ -264,7 +264,7 @@ var payloadTable = map[string][]payloadForm{
 				"policy_id":      {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
 				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
 				"reason_codes":   reasonCodes,
-				"rule_ids":       {kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
+				"rule_ids":       {kind: "array", unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
 			},
 			required: []string{"policy_id", "policy_version", "rule_ids"},
 		},

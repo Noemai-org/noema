@@ -217,7 +217,7 @@ PAYLOAD_MINOR = {
     "ExposureRecordedPayload": "4.4", "PostRemedyWatchOpenedPayload": "4.4", "PostRemedyWatchClosedPayload": "4.4", "IncidentOpenedPayload": "4.4", "RevalidationFailedPayload": "4.5",
     "GrantVoidedPayload": "4.14", "CircuitStateChangedPayload": "4.8",  # A1530: principal_ref at 4.7, CIRCUIT_OPEN at 4.14 (CAP-01) (4.6 is A1662's, EFFECT_SLOT_DISPATCHED); A1548 at 4.8
     "TripwireFiredPayload": "4.9",  # A1768 (Interim): TRIPWIRE_FIRED, a new type of minor 4.9 (test_exe13_record_event_v49.py)
-    "PolicyEvaluatedPayload": "4.10",  # A1593 (Interim): POLICY_EVALUATED, a type of v3 whose payload 4.10 defines (test_tru08_record_event_v410.py)
+    "PolicyEvaluatedPayload": "4.14",  # A1593 (Interim): POLICY_EVALUATED, a type of v3 whose payload 4.10 defines; 4.14 admits an empty rule_ids (test_tru08_record_event_v410.py)
     "TrustRefusedPayload": "4.11",  # A205 Q4 (Interim): TRUST_REFUSED, a new type of minor 4.11 (test_tru14_record_event_v411.py)
     "SlaEvaluatedPayload": "4.12",  # A1862, A1887 (Interim): SLA_EVALUATED, a type of v3 whose payload 4.12 defines (test_tru06_record_event_v412.py)
     "HandoffOpenedPayload": "4.13",  # A1891 (Interim): HANDOFF_OPENED, a new type of minor 4.13 (test_exe18_record_event_v413.py)

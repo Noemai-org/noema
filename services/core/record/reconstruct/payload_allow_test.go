@@ -145,7 +145,7 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 		out.items = &sh
 	}
 	out.unique, _ = node["uniqueItems"].(bool)
-	if v, ok := node["minItems"].(json.Number); ok { // rule_ids and reason_codes (minor 4.10, A1593)
+	if v, ok := node["minItems"].(json.Number); ok { // reason_codes (minor 4.10, A1593)
 		n, _ := v.Int64()
 		out.minItems = int(n)
 	}
