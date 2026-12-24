@@ -111,6 +111,38 @@ func TestAnAppendThatFailsInTheDatabaseIsObservedOnce(t *testing.T) {
 	}
 }
 
+// REQ-AUD-001, REQ-OBS-002 (the review of noema#1630): a timing is diagnostic, so an observer that panics changes no append: the event is stored once, the caller gets the same answer and the
+// transaction still commits.
+func TestAnObserverThatPanicsChangesNoAppend(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	app, _, _ := observed(t, w)
+	calls := 0
+	app.Observe = func(time.Duration) { calls++; panic("SYNTHETIC: a broken observer") }
+	tx, err := w.pool("ten_aa").Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	var got chain.Stored
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				t.Errorf("the observer's panic reached the caller of Append: %v", p)
+			}
+		}()
+		got, err = app.Append(ctx(t), tx, event("ten_aa", 1))
+	}()
+	if err != nil || calls != 1 || got.EventID == "" {
+		t.Fatalf("stored %+v, %v, observer called %d times; want the event, no error and one call", got, err, calls)
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := chain.Verify(ctx(t), w.admin, "ten_aa"); err != nil || n == 0 {
+		t.Fatalf("%d events verified, %v", n, err)
+	}
+}
+
 // REQ-AUD-001: with no observer an append reads the clock exactly as before (once, for the event time) and the stored event is the same.
 func TestAnAppenderWithNoObserverReadsTheClockAsBefore(t *testing.T) {
 	w := newWorld(t, "ten_aa")

@@ -30,6 +30,9 @@ func (c *Connector) call(ctx context.Context, cred Credential, method, path stri
 	if err != nil {
 		return 0, nil, nil, errNotSent
 	}
+	// One apply is one write on the wire (AGENT-08): Go's transport resends a request that carries an Idempotency-Key header when a reused connection is lost, so the request is made not
+	// replayable. A write whose answer is lost is an unknown outcome, found afterwards by its key.
+	req.GetBody = nil
 	// The credential is attached only after the host the request would reach is the configured one (A887).
 	if req.URL.Scheme != c.base.Scheme || req.URL.Host != c.base.Host || req.URL.User != nil {
 		return 0, nil, nil, errNotSent

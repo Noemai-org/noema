@@ -16,6 +16,8 @@ These notes list the paths in the database that could let someone bypass row-lev
 - [`record-paths-audit.md`](record-paths-audit.md): which role holds what on the Record tables (ruling A20: audit reads through read functions only); checked by `platform/db/record_paths_test.go`.
 - [`record-provenance-audit.md`](record-provenance-audit.md): what the stored Record carries for who, intent, evidence, policy, decision, action, verification and outcome; a reconstruction is consistent, not authenticated (ruling A40).
 
+- [`authenticator-contract.md`](authenticator-contract.md) (SEC-22, 22 Dec 2026): what an adapter to the enterprise's IdP must provide behind `session.Authenticator`, and the conformance suite it must pass. Not an audit of the Record.
+
 ## What is not done
 - Each note is dated at its migration level (0001 to 0014 for the paths audit) and was not refreshed since; later migrations are not covered. Whether the tests still list every new path is not re-checked here.
 - Writer authentication of Record events was an open point at writing (ruling A40); its current state is not recorded in these notes.

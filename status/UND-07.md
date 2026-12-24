@@ -68,3 +68,41 @@ Overlap: `obs_metrics.go`, `obs_observe.go`, `obs06_metrics_test.go` and `platfo
 - Exact next step: SR2 confirms the safer readings; then the decline text, once it is ruled.
 - Files to read first: `platform/alerting/attempts.go`, `cmd/core/obs_attempts.go`, `cmd/core/obs_observe.go`.
 - Do not touch: `platform/alerting/gates.json` for this counter; it is not a gate.
+# Session 2026-12-23 · UND-07 · G2
+
+## Session summary
+- What changed (local branch `test/UND-07-exactly-one-record`, no pull request yet): tests only, `services/core/orchestrator/portadapters/trustpack/und07_refusals_test.go`. No production file.
+- Why: the test of 25 Nov accepted "at most one" record, because the intake did not record an early refusal then. It does since A680, but the test's request named no turn, so no record was ever asked for and the test did not prove one. The request now names a turn, and each refusal must ask for exactly one Decision Record.
+- What each refusal now proves (every prohibited capability of the pack for each role, unknown capabilities, out-of-scope and unknown nodes, a prohibited remedy on an out-of-scope node): the one port reached is the Recorder, once; the record is a REJECT with exactly the refusal's reason, no evidence and policy basis, no step, no plan hash and no confirmation request; it names this request's turn, tenant, principal, correlation and intent version; the result carries the recorded decision's ID; no grant exists.
+- What that double does not prove, and which test does: one stored row and one `DECISION_MADE` for a T4 refusal, over PostgreSQL, is `trust/recorder/early_reject_test.go:46`; the adapter between them is `orchestrator/portadapters/trust/recorder_early_test.go:138`; a failed append ends UNKNOWN, never an unrecorded REJECT, is `trust/intake/early_reject_test.go:58`.
+- Risks, and how they are contained: none to the product (tests only).
+- Tests added (REQ-INT-005, REQ-CAP-002, REQ-TRU-007; EC-E16, INV-03; US-10, US-22, PUS-03; A680): the stricter assertions above, in the four existing refusal tests.
+- Regression cases added: none (no bug found).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Audit
+
+| done_when item | what main satisfied | what this adds | what is missing |
+|---|---|---|---|
+| US-10, US-22: a prohibited or unknown capability is REJECT with nothing read first | `und07_refusals_test.go:206,226,246` | exactly one record of it | the metric `noema_prohibited_attempt_total` (REQ-INT-005 audit); a stack run of the cases (needs recordings) |
+| PUS-03: an out-of-scope request is REJECT with nothing read first | `und07_refusals_test.go:235` | exactly one record of it | the decline that names what Noema can do: a decision (A680 rules a fixed generic message; OD-P-114 is open) |
+
+Overlap: no open pull request touches this file.
+
+## Adversarial QA
+- No red: the intake already records the refusal, so the stricter test passed at once. Its teeth are the mutants of `trust/intake`, each run and restored.
+- Killed, 9 of 9: the refusal not recorded; the record step run twice; the Recorder called twice; the decision ID dropped from the result; the turn dropped from the record; the wrong principal in the record; T4 ignoring a prohibited capability; T5 refusing with T4's reason; evidence read before T5. The old test accepted the first (its own comment said so).
+- Empty: an empty node and an empty role are cases. Replayed: `trust/recorder/early_reject_test.go:64` (the same turn returns the stored record). Failed append: above. Concurrent, huge, wrong tenant: not applicable to this test, which changes no code and holds no state.
+- Try to break: a request that names no well-formed turn is refused and records nothing (`trust/intake/early_reject_test.go:49`, A680 as ruled). The orchestrator's port takes the turn from its context (`orchestrator/portadapters/trust/port.go:124`), so this is the one way a refusal could still go unrecorded.
+
+## Not done
+1. `noema_prohibited_attempt_total` is counted nowhere. It belongs on the metrics registry of noema#1630.
+2. The customer's decline that names the alternative: needs the decision above (Founder or Architect).
+3. A stack run of the US-10, US-22 and PUS-03 benchmark cases.
+
+## Pre-work for the next agent
+- Exact next step: review; then the metric, stacked on noema#1630.
+- Open questions (owner): the decline text (Founder or Architect).
+- Files to read first: `trust/intake/gates_t13_t15.go` (`recordRefusal`), this test.
+- Do not touch: the held-out set.

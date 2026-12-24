@@ -299,7 +299,7 @@ func (e *evaluation) planRequest() PlanRequest {
 	}
 	switch {
 	case e.step != nil:
-		r.Capabilities, r.Facts, r.EvidencePacket = []string{e.step.capabilityID}, cloneStrings(e.step.facts), e.step.packet
+		r.Capabilities, r.Facts, r.EvidencePacket, r.Continuation = []string{e.step.capabilityID}, cloneStrings(e.step.facts), e.step.packet, true
 	case e.firstRead:
 		// A511: a first evaluation of a write names the capabilities Trust itself says may be planned now. firstCapabilities has already refused an empty set, so a list that is
 		// empty here never means "plan everything"; Facts and EvidencePacket stay empty, a first evaluation has no verified result to carry.

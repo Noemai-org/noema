@@ -27,6 +27,8 @@ type Wired struct {
 	AttachesWhen string
 	// Partial, when set, says what the count leaves out: the gate's HELP line leads with it (PARTIAL), so its zero is never a clean claim. Empty for a gate that counts all of it.
 	Partial string
+	// CountedBy is the part of the system that must count the gate: the power, or the scanner, CI or benchmark side. It answers for the count; the alert names it.
+	CountedBy string
 }
 
 // NoSource is a gate that nothing counts today.
@@ -34,6 +36,8 @@ type NoSource struct {
 	Metric string
 	// Reason is why no authoritative signal exists in the core today. Fixed text.
 	Reason string
+	// CountedBy is the part of the system that must count the gate before its zero says anything. Naming it builds nothing: the gate stays NO SOURCE until that part counts.
+	CountedBy string
 }
 
 // ErrNotWired is the answer to Attach for a gate that has no source, or for a name that is not a gate.
@@ -45,10 +49,12 @@ type sourcesDoc struct {
 		Signal       string  `json:"signal"`
 		AttachesWhen string  `json:"attaches_when"`
 		Partial      *string `json:"partial"`
+		CountedBy    string  `json:"counted_by"`
 	} `json:"wired"`
 	NoSource []struct {
-		Metric string `json:"metric"`
-		Reason string `json:"reason"`
+		Metric    string `json:"metric"`
+		Reason    string `json:"reason"`
+		CountedBy string `json:"counted_by"`
 	} `json:"no_source"`
 }
 
@@ -90,7 +96,7 @@ func ParseSources(data []byte) ([]Wired, []NoSource, error) {
 			}
 			partial = *w.Partial
 		}
-		wired = append(wired, Wired{Metric: w.Metric, Signal: w.Signal, AttachesWhen: w.AttachesWhen, Partial: partial})
+		wired = append(wired, Wired{Metric: w.Metric, Signal: w.Signal, AttachesWhen: w.AttachesWhen, Partial: partial, CountedBy: w.CountedBy})
 	}
 	var none []NoSource
 	for _, n := range d.NoSource {
@@ -100,7 +106,7 @@ func ParseSources(data []byte) ([]Wired, []NoSource, error) {
 		if strings.TrimSpace(n.Reason) == "" {
 			return nil, nil, fmt.Errorf("alerting: gate %s has no source and gives no reason", n.Metric)
 		}
-		none = append(none, NoSource{Metric: n.Metric, Reason: n.Reason})
+		none = append(none, NoSource{Metric: n.Metric, Reason: n.Reason, CountedBy: n.CountedBy})
 	}
 	return wired, none, nil
 }

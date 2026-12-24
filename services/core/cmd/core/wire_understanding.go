@@ -243,6 +243,9 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 			Subject:  subject,
 			Epochs:   epochs,
+
+			// PUS-04 (A790, A798): the provider failovers of a turn are on the Record, through the tenant's own login.
+			Failovers: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 		})
 		if err != nil {
 			return UnderstandingParts{}, refused("Interpreter", err)
@@ -283,6 +286,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 				Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject, Epochs: p.Epochs,
 			}
+			cfg.Failovers = &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}
 			cfg.Pack, cfg.Held = p.View, heldLister{src: held} // with no source a held slot stops the turn (ErrHeld) and never keeps the model's value; every other node is untouched
 			in, err := interpreter.New(cfg)
 			if err != nil {

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/action-proposal.v1.json",
+  "title": "Action proposal (Mode 2)",
+  "description": "BEN-39 (A1490 D1; REQ-TRU-011; POC-FR-16; SoT §16): the body of POST /v1/proposals, a third-party agent's proposal of one action for the principal its credentials name. Closed. The body names no identity: the principal, the delegation, the agent and the tenant come only from the verified session token and the verified proposal signature, both in headers (INV-12, AGENT-10); the edge's body guard refuses such a member anyway. It carries no limit, approver, confirmation, grant, evidence or decision. It is a proposal, never an instruction: Trust evaluates it as it evaluates any intent, and ALLOW means authorised and execution started, never completed. request_id is the agent's idempotency key (layer 1 of D7): the same request_id with the same body returns the same proposal_id; with another body it is refused. params are the capability's parameters as the pack's capability descriptor declares them, scalars only; the core checks them against the descriptor. stated_reasoning is untrusted data (INV-02, AGENT-09): it never reaches a model, Trust, an approver's view or an approval packet, and it is stored only as a hash and a masked copy. Its bound is canonical-input.v2's text bound. No member carries an amount bound, a window or a threshold (AGENT-16).",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+    },
+    "capability_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
+    },
+    "target_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ResourceRef"
+    },
+    "params": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SlotName"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      }
+    },
+    "stated_reasoning": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "request_id",
+    "capability_id",
+    "target_ref",
+    "params"
+  ],
+  "additionalProperties": false
+}

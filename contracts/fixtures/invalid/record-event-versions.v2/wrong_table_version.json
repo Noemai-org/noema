@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "description": "SYNTHETIC: a table of three event types and one type only record-event.v6 has.",
+  "versions": {
+    "GRANT_ISSUED": {
+      "schema_version": "3.0"
+    },
+    "EXPOSURE_RESERVED": {
+      "schema_version": "4.4",
+      "payload": "ExposureReservedPayload"
+    },
+    "PROPOSAL_RECEIVED": {
+      "schema_version": "6.0"
+    }
+  }
+}

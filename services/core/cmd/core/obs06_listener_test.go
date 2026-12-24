@@ -94,6 +94,14 @@ func TestTheMetricsEndpointServesTheExpositionOverMutualTLS(t *testing.T) {
 	}
 }
 
+// The review of noema#1630: a scraper that sends or reads slowly cannot hold the listener's connections open: the whole request and the whole answer are bounded, not only the headers.
+func TestTheMetricsListenerBoundsTheWholeRequestAndAnswer(t *testing.T) { // REQ-OBS-001
+	s := newMetricsRig(t).server
+	if s.ReadHeaderTimeout <= 0 || s.ReadTimeout <= 0 || s.WriteTimeout <= 0 || s.IdleTimeout <= 0 {
+		t.Errorf("header %v, read %v, write %v, idle %v; want a bound on each", s.ReadHeaderTimeout, s.ReadTimeout, s.WriteTimeout, s.IdleTimeout)
+	}
+}
+
 // INV-29: no certificate, or a certificate of another CA, is not answered; there is no other way in.
 func TestTheMetricsEndpointRefusesACallerWithoutTheServiceCertificate(t *testing.T) {
 	r := newMetricsRig(t)

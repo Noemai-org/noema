@@ -318,3 +318,35 @@ First attempt at M1 and M5 (an `slog.Default()` logger and a no-op logger expres
 
 ### Checks (CI toolchain go1.24.13 gofmt first on PATH)
 Recorded in the PR comment at the new head.
+
+# Session 2026-12-24 16:20 WAT · OBS-06 (the review conditions of noema#1630, and the ones of noema#1615 that need this branch)
+
+## Session summary
+- What changed: `record/chain/chain.go` (a panic of the append observer is caught), `cmd/core/obs_listener.go` (read, write and idle bounds), `platform/alerting/rules_source.go` and `rules/noema-no-source.rules.yml` (a rule for each gate that has no series), `sources.json` (`counted_by` for each gate), `eval.go` (the second expression `absent(<metric>)`).
+- Why: a sum is quiet when its series is absent, so a gate nobody counts looked like a gate that holds.
+- Risks, and how they are contained: metrics and rules decide nothing (AGENT-21). The new rules have the class `source_missing`, so none reads as a failed run. A gate with no source fires for good; that is its honest state.
+- Tests added (REQ-OBS-001, REQ-OBS-002, REQ-AUD-001): `rules_source_test.go` (4), `TestAnObserverThatPanicsChangesNoAppend` (PostgreSQL), `TestTheMetricsListenerBoundsTheWholeRequestAndAnswer`.
+- Regression cases added: the panic test. Debt entries: one proposed below. Conflicts raised: none.
+
+## Conditions
+| Condition | State |
+|---|---|
+| The hook recovers, with a test | done: the event is stored, the answer is the same and the transaction commits |
+| Read and write timeouts on the metrics server | done: the bound `main` already sets on request headers (`headerTimeout`); no new number |
+| An alert for a gate with no source, and for a scrape that is down | done: one rule for each gate, and `NoemaMetricsNotScraped` |
+| An owner for each gate | done: `counted_by` names the power, scanner, CI or benchmark side that must count it. People are named on the board, not in code |
+| The registry only on the internal listener | already proved: `TestThePublicMuxDoesNotServeTheMetrics`, `TestTheMetricsListenerCannotShareAnAddress` |
+| `noema_grant_reuse_total` and a crash | confirmed: nothing legitimate counts. A write activity has one attempt (`workflows/options.go`, held by the retry scanner), and recovery is wired with `recovery.NoDispatch`, which never calls the Controller. A second `Execute` of a spent grant is therefore always a defect, which is what PERD 44.1 defines |
+| The whole chain is read at each pass, and the cursor is in memory | **not fixed: debt.** `ReadChain` has no start position; a bounded read needs a new database function, so a migration. The interval bounds each pass, and a pass that does not end in time puts the gate back to NO SOURCE. After a restart the counters start again from the whole Record: a false repeat, never a missed event |
+| The observe interval | `NOEMA_METRICS_OBSERVE_INTERVAL_MS` is an environment value with no default in code; its number is open (Founders or EL) |
+| The 13 proposed metric names (noema#1615) | open: the Architect |
+
+## QA
+- Red: `c7f616f01`; first failing assertions `rules_source_test.go:37`, `observe_test.go:130: the observer's panic reached the caller of Append`, `obs06_listener_test.go:101: header 5s, read 0s, write 0s, idle 0s`.
+- Hand mutants, 7 of 7 killed: the panic not caught; an absent series quiet; a present series absent; no write bound; no read bound; a gate that names nobody; the scrape rule watching a gate.
+- Runs: `platform/alerting`, `record/chain`, and the metrics, observer and composition tests of `cmd/core` ok. CI: not run. A real Prometheus over the two rule files: not run.
+
+## Pre-work for the next agent
+- Exact next step: the debt entry in the `docs` register for the whole-chain read.
+- Files to read first: `platform/alerting/rules_source.go`, `cmd/core/obs_observe.go`.
+- Do not touch: `rules/*.yml` by hand; they are generated.
