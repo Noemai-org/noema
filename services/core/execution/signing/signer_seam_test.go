@@ -102,16 +102,17 @@ func (f fixedSigner) Sign([]byte) (string, error) { return f.sig, f.err }
 func TestASignerThatFailsOrIsWrongSignsNothing(t *testing.T) {
 	good := hex.EncodeToString(make([]byte, 64))
 	for name, s := range map[string]signer.Signer{
-		"down":                   fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", err: errors.New("the key service is down")},
-		"empty":                  fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519"},
-		"short":                  fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: good[:126]},
-		"upper case":             fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: "AB" + good[2:]},
-		"not hex":                fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: "zz" + good[2:]},
-		"hmac":                   fixedSigner{id: "core-execution.ed25519.1", alg: "hmac-sha256", sig: good},
-		"key ID of another form": fixedSigner{id: "core-execution.hmac.1", alg: "ed25519", sig: good},
-		"leading zero":           fixedSigner{id: "core-execution.ed25519.01", alg: "ed25519", sig: good},
-		"no identity":            fixedSigner{id: "ed25519.1", alg: "ed25519", sig: good},
-		"nil":                    nil,
+		"down":                             fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", err: errors.New("the key service is down")},
+		"error with a valid-looking value": fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: good, err: errors.New("the key service timed out")},
+		"empty":                            fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519"},
+		"short":                            fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: good[:126]},
+		"upper case":                       fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: "AB" + good[2:]},
+		"not hex":                          fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: "zz" + good[2:]},
+		"hmac":                             fixedSigner{id: "core-execution.ed25519.1", alg: "hmac-sha256", sig: good},
+		"key ID of another form":           fixedSigner{id: "core-execution.hmac.1", alg: "ed25519", sig: good},
+		"leading zero":                     fixedSigner{id: "core-execution.ed25519.01", alg: "ed25519", sig: good},
+		"no identity":                      fixedSigner{id: "ed25519.1", alg: "ed25519", sig: good},
+		"nil":                              nil,
 	} {
 		got, err := signing.SignWith(s, signing.ReceiptTag, seamDoc)
 		if err == nil || got.Value != "" || got.KeyID != "" || len(got.SignedJCS) != 0 {
@@ -229,5 +230,19 @@ func TestAVersion6RecordEventVerifiesThroughTheRegistryUnderItsOwnKind(t *testin
 	msg, err := sigverify.SigningMessage(sigverify.RecordEventV6, []byte(`{"a":1}`))
 	if err != nil || string(msg) != string(signing.RecordEventV6Tag)+`{"a":1}` {
 		t.Fatalf("the v6 message is %q (%v)", msg, err)
+	}
+}
+
+// REQ-SEC-005: no HMAC key authorises a Record event of any major: the v6 kind is Ed25519 only, as the v1 kind is.
+func TestNoHMACKeyAuthorisesAVersion6RecordEvent(t *testing.T) {
+	reg, err := sigverify.NewRegistry([]sigverify.Key{{ID: "core-trust.hmac.1", Algorithm: sigverify.HMACSHA256, Secret: make([]byte, 32), Status: sigverify.StatusActive}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []sigverify.Kind{sigverify.RecordEventV1, sigverify.RecordEventV6} {
+		err := reg.Verify(sigverify.PurposeReplay, sigverify.Signed{Kind: k, Tenant: "ten_aa", KeyID: "core-trust.hmac.1", Value: "00", Canon: []byte(`{"tenant_id":"ten_aa"}`)})
+		if !errors.Is(err, sigverify.ErrAlgorithm) {
+			t.Errorf("%s: an HMAC key was not refused: %v", k, err)
+		}
 	}
 }
