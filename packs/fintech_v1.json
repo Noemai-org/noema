@@ -67,6 +67,7 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
@@ -169,6 +170,7 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
@@ -246,6 +248,7 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
@@ -323,6 +326,7 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
@@ -360,6 +364,11 @@
       "action_graph": "fin.graph.hold"
     }
   ],
+  "resource_kinds": {
+    "fin.transaction": {
+      "reference_format": { "prefix": "TX", "min_digits": 4, "max_digits": 10 }
+    }
+  },
   "trust_profiles": [
     {
       "profile_id": "fin.trust.exception.read_and_case",
