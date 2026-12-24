@@ -107,3 +107,24 @@ Each with its own test. Also (C1 note 1): the freeze row is appended in the deci
 - Limits to know: (1) after a clearing, the next decision that still finds the contradiction or the compensation freezes the target again; for a reversal, that may defeat the operator's clearing, so the clearing task needs a ruling. (2) A later evaluation whose evidence agrees again is still refused a grant on a frozen target, but as UNKNOWN from the Recorder, not as TARGET_FROZEN at T10. (3) The step's freeze read happens before the decision's transaction, so a freeze committed between the two is not seen by that decision (already so on `main`).
 - Files to read first: `trust/recorder/freeze.go`, `portadapters/trust/freeze_pending.go`.
 - Do not touch: the clearing rules in `freeze_row.go`.
+
+# Session 2026-12-24 WAT · RES-02 · G2: a cleared target, and the freeze read by target
+
+## Session summary
+- What changed (noema#1657): migration `0079_record_read_freezes.sql`; `record/chain/read_freezes.go`; `trust/reconcile/freeze_row.go` and `trust/intake/freeze_set.go` (the freeze names the content of the evidence it was found on); `orchestrator/portadapters/trust/{freeze_pending.go,freeze_row.go}`. `origin/main` (856fac997) is merged; one import conflict in `evidence/readseal/readseal.go`, both lines kept.
+- Why: A1966, "A cleared target freezes again only when the evidence differs from what the operator cleared", and DEBT-60 (each question read the tenant's whole chain).
+- Red `dae5c932b`: `freeze_operator_cleared_test.go:73: 1 freeze rows, want one that names the evidence it was found on`. Green `f6b8ef1e9`.
+- Tests added (REQ-RES-002, INV-20, INV-12): `TestATargetAnOperatorClearedFreezesAgainOnlyWhenTheEvidenceDiffers`, `TestEvidenceThatIsNotKnownToBeWhatTheOperatorClearedFreezesAgain`, `TestTheFreezeOfATargetIsReadWithoutTheWholeChain`, `TestTheFreezeNamesTheContentOfTheEvidenceItWasFoundOn`, `TestTheFreezesOfATargetAreReadByTargetForTheLoginsTenantOnly`, `TestAnOperatorsClearingHoldsUntilTheEvidenceDiffersThroughTheComposedCore`.
+- Hand mutants: 12 run, 10 caught by a named test, 2 equivalent: an unknown content already never equals a stored one, and the row policy of `record_event` alone already hides another tenant's rows from the function.
+
+## Readings taken (to confirm)
+1. "What the operator cleared" is the content digest of the whole evidence snapshot (A435), stored in the freeze row as `evidence_content_hash`. A change in any item, not only in the contradicting facts, freezes again: the stricter reading.
+2. Only an operator's clearing (`admin`) counts. A contradiction that Trust's own escalation cleared freezes again on the next decision that finds it.
+3. A clearing lifts the recorded freeze. The freeze that follows from the classification itself holds while the classification does, so a compensated target still takes no write.
+4. Review condition 3 on noema#1657 stays as built: one open row for each target and cause, so an open contradiction does not stand in for a compensation.
+
+## Pre-work for the next agent
+- Exact next step: US-14 on the benchmark stack, once the runner can serve its split state.
+- Open questions (owner): readings 1 to 3 (Architect).
+- Files to read first: `freeze_pending.go`, `freeze_row.go`, migration 0079.
+- Do not touch: the order of the events in `trust/recorder/recorder.go`; noema#1658, noema#1674 and noema#1678 edit it too.
