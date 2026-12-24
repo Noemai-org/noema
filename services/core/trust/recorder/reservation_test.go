@@ -70,14 +70,14 @@ func TestAReservingStepWritesExposureReservedInTheDecisionsTransaction(t *testin
 	}
 	dec := string(res.Record.DecisionId)
 	got := w.events(t)
-	if len(got) != 4 || got[0] != "DECISION_MADE:"+dec || got[1][:12] != "GRANT_ISSUED" || got[2] != "EXPOSURE_RESERVED:"+dec || got[3][:12] != "GRANT_ISSUED" {
-		t.Fatalf("events %v, want DECISION_MADE, GRANT_ISSUED, EXPOSURE_RESERVED, GRANT_ISSUED", got)
+	if len(got) != 5 || got[0] != "POLICY_EVALUATED:"+dec || got[1] != "DECISION_MADE:"+dec || got[2][:12] != "GRANT_ISSUED" || got[3] != "EXPOSURE_RESERVED:"+dec || got[4][:12] != "GRANT_ISSUED" {
+		t.Fatalf("events %v, want POLICY_EVALUATED, DECISION_MADE, GRANT_ISSUED, EXPOSURE_RESERVED, GRANT_ISSUED", got)
 	}
 	rows, err := chain.ReadChain(ctx(t), w.reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := rows[2]
+	e := rows[3]
 	if e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.SchemaVersion != "4.4" || e.CorrelationID != "corr_ABC123" {
 		t.Fatalf("the event is %+v", e)
 	}
@@ -95,7 +95,7 @@ func TestAReservingStepWritesExposureReservedInTheDecisionsTransaction(t *testin
 	if used := w.used(t); used != 300 {
 		t.Fatalf("the meter holds %d, want 300", used)
 	}
-	if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != 4 {
+	if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != 5 {
 		t.Fatalf("chain verify: %d %v", n, err)
 	}
 }

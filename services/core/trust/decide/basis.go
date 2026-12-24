@@ -18,6 +18,9 @@ type PolicyRuleVersion struct {
 	RuleID   string
 	PolicyID string
 	Version  string
+	// ReasonCode is the reason the rule states, a core or a pack code; empty when the evaluation holds none. It is for the Record's POLICY_EVALUATED (TRU-08, A1546) and is not part of
+	// the basis digest: the writer reads it from the evaluated set, never from the decision's copy.
+	ReasonCode string
 }
 
 // LimitSetBy says which limit set the effective freshness limit of an evidence item (SoT §43.2, enums.v1 LimitSetBy).
