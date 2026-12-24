@@ -320,9 +320,10 @@ func TestNewRefusesAnIncompleteConfiguration(t *testing.T) {
 		})
 	}
 	other := mustRead(t, packDir, "recon_rules", "rules.v1.json")
+	same := string(other)
 	other = regexp.MustCompile(`"version": \d+`).ReplaceAll(other, []byte(`"version": 9999`)) // no version the pack will reach, so a new version of the pack never makes the two the same
 	rs2, err := reconcile.ParseRuleSet(other)
-	if err != nil || rs2.Version == rs.Version {
+	if err != nil || string(other) == same {
 		t.Fatalf("the rule set was not rewritten to another version: %v", err)
 	}
 	if _, err := reconciler.New(reconciler.Config{RuleSet: rs2, Mapping: theMapping(t, rs), Payloads: payloadread.Reader{Screen: cleanScreen{}, Correlation: corrOf, Alert: noAlert{}, Payloads: &store{}}, Clock: clock.NewManual(now)}); !errors.Is(err, reconciler.ErrNotUsable) {
