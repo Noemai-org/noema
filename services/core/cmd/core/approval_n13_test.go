@@ -29,8 +29,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 const (
@@ -55,6 +57,12 @@ type n13Request struct{ tenant, id, decision, binding, packet string }
 
 func newN13World(t *testing.T) *n13World {
 	t.Helper()
+	return newN13WorldOf(t, aaEnv(t, nil), aaPack("syn"), nil)
+}
+
+// newN13WorldOf is the same channel over the packs of a deployment: the one pack, or the pack set of each tenant.
+func newN13WorldOf(t *testing.T, env Env, one packload.Pack, sets map[string]packset.Set) *n13World {
+	t.Helper()
 	ctx := deadline(t)
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
@@ -74,7 +82,7 @@ func newN13World(t *testing.T) *n13World {
 	for tenant, pool := range w.trust {
 		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
 	}
-	gate, err := buildApprovalEvidence(aaEnv(t, nil), w.clk, aaPack("syn"))
+	gate, err := buildApprovalEvidence(env, w.clk, one, sets)
 	if err != nil || gate == nil {
 		t.Fatalf("the gate: %v, %v", gate, err)
 	}
@@ -92,7 +100,10 @@ func newN13World(t *testing.T) *n13World {
 }
 
 // request stores one MAKER_CHECKER request of confRequester for its own intent (n names it), with its packet, as the tenant's Trust login does.
-func (w *n13World) request(tenant, n string) n13Request {
+func (w *n13World) request(tenant, n string) n13Request { return w.requestFor(tenant, n, "cap.change") }
+
+// requestFor is request for an action of the capability named.
+func (w *n13World) requestFor(tenant, n, capability string) n13Request {
 	t := w.t
 	t.Helper()
 	ctx := deadline(t)
@@ -101,7 +112,7 @@ func (w *n13World) request(tenant, n string) n13Request {
 		sum := sha256.Sum256([]byte("n13 synthetic " + s + n))
 		return "sha256:" + hex.EncodeToString(sum[:])
 	}
-	b := confirm.BindingInput{PrincipalID: confRequester, IntentHash: hash("intent"), CapabilityID: "cap.change", TargetRef: "tgt_" + n, ParamsHash: hash("params"), EvidenceSetHash: hash("evidence"),
+	b := confirm.BindingInput{PrincipalID: confRequester, IntentHash: hash("intent"), CapabilityID: capability, TargetRef: "tgt_" + n, ParamsHash: hash("params"), EvidenceSetHash: hash("evidence"),
 		PlanHash: hash("plan"), PolicyVersion: "pol_v1"}
 	expires := clock.System{}.Now().Add(time.Hour).Truncate(time.Second)
 	doc := testpg.PacketDoc(tenant, r.id, "corr_N13", b.CapabilityID, b.PolicyVersion, b.IntentHash, b.ParamsHash, b.PlanHash, b.EvidenceSetHash, expires)
