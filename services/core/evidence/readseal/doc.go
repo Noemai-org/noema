@@ -5,7 +5,7 @@
 // read), INV-17 (an empty set is never sealed; the snapshot and its Record event stand or fall together), INV-19 (a source that cannot answer is reported as
 // Unavailable and never as a fact; what that means is Trust's decision, not this package's).
 //
-// May import: orchestrator (its Session and EvidenceRef only), adapters (Scope), evidence/layer, evidence/portread, evidence/snapshot, understanding/intentstore.
+// May import: orchestrator (its Session and EvidenceRef only), platform/sourceread (Scope, EVD-07 slice 1), evidence/layer, evidence/portread, evidence/snapshot, understanding/intentstore.
 //
 // Must never: decide, derive a status (layer does), classify (the Reconciler does, and it has no default here), read a pack file, write to an enterprise system,
 // or name an industry in a literal. cmd/core plugs this in; the orchestrator never imports it.
