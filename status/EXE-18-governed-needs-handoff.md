@@ -24,3 +24,8 @@ Overlap: noema#1628 and noema#1637 change `trust/modes`, `modesource`, `cmd/ops`
 - Exact next step: the rulings on the `fin` pack.
 - Open questions (owner): should a stored GOVERNED setting with no handoff be capped at ASSISTED at run time (Architect)?
 - Files to read first: `trust/modes/decide.go`. Do not touch: migration 0091.
+
+## Adversarial QA (24 Dec 2026)
+- Hand mutants: 23, each caught by a named test: the rule (step, destination, synthetic exempt, asked of every raise), the facts (own choice, default, their order, console or connector always allowed, unreadable read as none, unknown capability, no steps), the pack's handoff dropped, the route's code, and eight of the command (failure ignored, override, no commit, twice, version, size, trailing text, null).
+- Boundaries: another tenant's choice, a choice of a kind the pack does not hand over to, a later choice, a cancelled read, a renamed database function, an empty and an oversized file, a second run.
+- The full core suite passed locally (`go test ./... -p 3`, PostgreSQL 16; CI runs 17). The bench overlay's own test passed; the bench stack itself was not started.
