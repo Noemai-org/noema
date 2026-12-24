@@ -44,10 +44,6 @@ var (
 
 // members are the ones that are known, for the DECISION_MADE payload.
 func (m HandoffMatter) members() (map[string]any, error) {
-	const matterStub = true // the red commit: not written yet
-	if matterStub {
-		return nil, nil
-	}
 	out := map[string]any{}
 	for name, v := range map[string]struct {
 		value string

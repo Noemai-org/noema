@@ -58,10 +58,6 @@ type Page struct {
 func List(ctx context.Context, q interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }, clk clock.Clock, unopened bool, before int64, size int) (Page, error) {
-	const listStub = true // the red commit: nothing is read yet
-	if listStub {
-		return Page{}, nil
-	}
 	if clk == nil || size < 1 || before < 0 {
 		return Page{}, ErrPage
 	}
