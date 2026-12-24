@@ -112,6 +112,9 @@ func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, erro
 			if err := CheckGoverned(ctx.SyntheticTenant, req.CapabilityID, ctx.Governed); err != nil {
 				return Outcome{}, err
 			}
+			if err := CheckHandoff(ctx.Governed); err != nil {
+				return Outcome{}, err
+			}
 		}
 	}
 	eff, by := Effective(next.Active(ctx.Now), ctx.Caps)

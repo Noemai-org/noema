@@ -82,7 +82,10 @@ func (p *PackCaps) CapsWith(ctx context.Context, capabilityID string, read TierR
 	}
 	caps := modes.Caps{Policy: p.policyCap}
 	if p.registry.Registered(capabilityID) && !p.registry.IsProhibited(capabilityID) {
-		caps.Pack = modes.Governed
+		caps.Pack = modes.Assisted
+		if p.handsOver {
+			caps.Pack = modes.Governed
+		}
 	}
 	connector, command, isGoverned := p.governed(capabilityID)
 	if !isGoverned {

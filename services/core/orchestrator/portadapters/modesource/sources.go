@@ -117,7 +117,7 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 		return modes.GovernedBasis{}, err
 	}
 	b.PacksBound = packs
-	if h := s.pack.Handoff(); false && h != nil && s.pack.Registered(capabilityID) {
+	if h := s.pack.Handoff(); h != nil && s.pack.Registered(capabilityID) {
 		b.HandoffDeclared = true
 		chosen, err := s.destination(ctx, tenantID, capabilityID)
 		if err != nil {
