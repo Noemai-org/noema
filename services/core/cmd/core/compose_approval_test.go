@@ -35,10 +35,16 @@ var aaKey = func() *ecdsa.PrivateKey {
 // aaToken signs an approval token (ES256, raw r||s, low-S) with the test key. SYNTHETIC: the key lives for one test run.
 func aaToken(t *testing.T, iat, exp time.Time, iss string) string {
 	t.Helper()
+	return aaSign(t, map[string]any{"iss": iss, "aud": approval.Audience, "sub": "prn_apr", "tenant_id": "ten_a", "jti": "jti_1", "iat": iat.Unix(), "exp": exp.Unix(),
+		"auth_time": iat.Unix(), "amr": []string{"hwk"}, "binding_hash": "sha256:b", "decision_id": "dec_1", "packet_hash": "sha256:p"})
+}
+
+// aaSign signs any claims with the test key.
+func aaSign(t *testing.T, claims map[string]any) string {
+	t.Helper()
 	enc := base64.RawURLEncoding.EncodeToString
 	h, _ := json.Marshal(map[string]string{"alg": "ES256", "kid": "kid_synth"})
-	c, _ := json.Marshal(map[string]any{"iss": iss, "aud": approval.Audience, "sub": "prn_apr", "tenant_id": "ten_a", "jti": "jti_1", "iat": iat.Unix(), "exp": exp.Unix(),
-		"auth_time": iat.Unix(), "amr": []string{"hwk"}, "binding_hash": "sha256:b", "decision_id": "dec_1", "packet_hash": "sha256:p"})
+	c, _ := json.Marshal(claims)
 	signing := enc(h) + "." + enc(c)
 	sum := sha256.Sum256([]byte(signing))
 	for {
