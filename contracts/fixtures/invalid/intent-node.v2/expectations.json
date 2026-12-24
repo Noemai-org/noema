@@ -4,6 +4,8 @@
   "answer_words_twice.json": "uniqueItems",
   "answer_words_two_words.json": "pattern",
   "answer_words_upper_case.json": "pattern",
+  "display_template_fallback_empty.json": "minLength",
+  "display_template_fallback_too_long.json": "maxLength",
   "party_matcher_empty_expected_values.json": "minProperties",
   "party_matcher_extra_member.json": "additionalProperties",
   "party_matcher_file_off_pattern.json": "pattern",
