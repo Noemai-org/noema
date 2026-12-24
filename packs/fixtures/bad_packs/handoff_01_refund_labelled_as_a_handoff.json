@@ -1,0 +1,17 @@
+{
+  "requirement": "REQ-TRU-010",
+  "base": "packs/fintech_v1.json",
+  "expect_check": "handoff",
+  "expect_message_contains": "fin.cap.refund_unmatched_charge is a governed write",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/handoff/steps",
+      "value": [
+        {
+          "capability_id": "fin.cap.refund_unmatched_charge"
+        }
+      ]
+    }
+  ]
+}
