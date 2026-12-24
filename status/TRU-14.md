@@ -108,8 +108,7 @@ State: in progress. Two changes: the contract (record-event minor 4.11), then th
 | REJECT | Why | Reached in the composition |
 |---|---|---|
 | T1: a malformed reference, an unknown intent, another tenant's, one that no longer verifies, another correlation | there is no verified intent to name; a decision record needs its hash | the port reads the intent first and gives an error, except one that no longer verifies |
-| a later step refused at T4 to T6, T8, by the rate, or by a policy with no rule at all | its basis is null, and an early decision is keyed by a person's turn, which a later step has not | yes: the caller is told (`Stopped`) and no grant exists |
-The second needs a key for an early decision of a step (a migration of the early key, for example the disposition and the capability). It is not decided, so it is not built (AGENT-02).
+The second kind named here before, a later step refused before the policy, is recorded since the session below.
 
 ### Adversarial QA
 - Red: `a policy rule refuses, with no turn: recorded 0 times, decision "", grants []; want one record, its ID and no grant`.
@@ -122,3 +121,31 @@ The second needs a key for an early decision of a step (a migration of the early
 - Open questions (owner): that key (Architect).
 - Files to read first: `trust/intake/gates_t13_t15.go` (`recordRefusal`), `trust/intake/every_reject_recorded_test.go`.
 - Do not touch: the outcome of T3.
+
+# Session 2026-12-24 18:00 WAT · TRU-14 · G2 (a later step refused before the policy)
+
+## Session summary
+- What changed: a REJECT that a later step reaches at T1, T2, T4 to T6, T8, the rate, or a policy with no rule is recorded once, with its `TRUST_REFUSED`, before it is returned (`trust/intake/early_key.go`).
+- Why: A1955 says every Trust REJECT. Such a refusal has a null basis, and a null-basis decision is keyed by a person's turn (A581), which a step has not.
+- The key: the SHA-256 of the tenant, the verified principal, the correlation, the intent and its version, the step's capability, its facts and the ESCALATE decision it follows, written in the turn's column as a UUID version 8. The evidence is left out: a retry reads fresh evidence and is the same step. No migration, no contract change, and number 0103 is not used.
+- Example: one step refused five times gives one decision. The same step after another ESCALATE decision, or for another target, gives another.
+- Risks, and how they are contained: the turn's column now also holds values that no client sent; the version (8) tells them apart. One step refused again for another reason is UNKNOWN, never the first record and never a second one (A581's rule for a turn). A REJECT that cannot be recorded is UNKNOWN. No grant exists in any of these.
+- Tests added (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; INV-12, INV-25, EC-E16): in `every_reject_recorded_test.go`, every early case again for a later step, `TestALaterStepRefusedBeforeThePolicyIsRecordedUnderAKeyOfItsOwn`, `TestATurnsIDIsTheKeyOfItsFirstEvaluationAndOfNoStep`, `TestARefusalWithNoAdmittedIntentIsNotRecorded`; on PostgreSQL, `cmd/core/tru14_later_step_test.go`.
+- Tests changed: none that existed before this branch.
+- Regression cases added: the same table. Debt entries: none. Conflicts raised: none. The key and the refusal with no intent go to the [OPEN] register (draft text with G2).
+
+### What still has no record
+- A refusal with no admitted intent (the first row of the table above).
+- A first evaluation that names no well-formed turn and is refused before the policy: A680 keeps it unrecorded. Every caller of the composition names the turn of the admitted input.
+
+### Adversarial QA
+- Red, commit `403444fef`: `a later step ...: recorded 0 times, decision ""; want one record and its ID`; `tru14_later_step_test.go:61: <nil> REJECT "" []; want a recorded REJECT with no grant`. Seen locally; nothing was pushed. One name in the red, "no turn at all", tested a first evaluation with no turn; it became the later step's case in the green, because A680 pins the other.
+- Hand mutants, twelve, each killed by a named test: a step keyed by its turn; the tenant, the principal, the correlation, the intent, the version, the capability, the facts or the prior decision left out of the key; the evidence ID or the evidence packet put into it; a step's refusal returned with no record.
+- Concurrent, replayed: several callers of one step at once and a later retry leave one `DECISION_MADE` and one `TRUST_REFUSED`. Wrong tenant: another tenant's session is given no record and leaves none, and the tenant is in the key.
+- Try to break: a client that knew every input of a step, the ESCALATE decision's ID among them, could send its key as a request ID on the same intent. The result is UNKNOWN or the record of an equal refusal of the same person, never a grant.
+
+## Pre-work for the next agent
+- Exact next step: the Architect rules on the [OPEN] entry.
+- Open questions (owner): a column of its own for the key, or this form (Architect).
+- Files to read first: `trust/intake/early_key.go`, `recordRefusal` in `trust/intake/gates_t13_t15.go`.
+- Do not touch: the members of the key: a change of them records a refused step twice.

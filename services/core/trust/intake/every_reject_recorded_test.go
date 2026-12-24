@@ -122,19 +122,26 @@ func rejectCases() []rejCase {
 	}
 }
 
-// allRejectCases is every case, and every case of a request that answers no turn of a person.
-func allRejectCases() []rejCase {
-	all := rejectCases()
+// askedRejectCase is a case, asked of Evaluate or of EvaluateStep.
+type askedRejectCase struct {
+	rejCase
+	laterStep bool
+}
+
+// allRejectCases is every case, and every case before T13 again for a later step.
+func allRejectCases() []askedRejectCase {
+	var all []askedRejectCase
 	for _, c := range rejectCases() {
-		if !c.noTurn {
-			c.name, c.noTurn = c.name+", no turn at all", true
-			all = append(all, c)
+		all = append(all, askedRejectCase{c, false})
+		if !c.noTurn && c.step != decide.T13Confirmation {
+			c.name += ", for a later step"
+			all = append(all, askedRejectCase{c, true})
 		}
 	}
 	return all
 }
 
-func evalReject(t *testing.T, set func(*spy, *rejPorts, *intake.Request), noTurn bool, recErr error) (intake.Result, *rejPorts) {
+func evalReject(t *testing.T, set func(*spy, *rejPorts, *intake.Request), noTurn, step bool, recErr error) (intake.Result, *rejPorts) {
 	t.Helper()
 	s, r := newSpy(), request()
 	s.needsWrite, s.capability.ID, s.intent.TargetRef, r.TurnID = true, rejCap, "txn_synth0001", rejTurn
@@ -146,6 +153,13 @@ func evalReject(t *testing.T, set func(*spy, *rejPorts, *intake.Request), noTurn
 	svc := s.service()
 	svc.Ports.Policies, svc.Ports.Confirmations, svc.Ports.Recorder, svc.Ports.Planner, svc.Ports.Capabilities = p, p, p, rejPlanner{}, rejCaps{s}
 	svc.Rates, svc.Governed = p, rejGoverned{p}
+	if step {
+		res, err := svc.EvaluateStep(ctx(t), stepOf(r))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res, p
+	}
 	res, err := svc.Evaluate(ctx(t), r)
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +169,7 @@ func evalReject(t *testing.T, set func(*spy, *rejPorts, *intake.Request), noTurn
 
 func TestEveryRejectOfTrustIsRecordedOnceBeforeItIsReturned(t *testing.T) {
 	for _, c := range allRejectCases() {
-		res, p := evalReject(t, c.set, c.noTurn, nil)
+		res, p := evalReject(t, c.set, c.noTurn, c.laterStep, nil)
 		want(t, c.name, res, decide.Reject, c.reason, c.step)
 		if len(p.recorded) != 1 || res.DecisionID != "dec_synth0001" || len(res.GrantIDs) != 0 {
 			t.Errorf("%s: recorded %d times, decision %q, grants %v; want one record, its ID and no grant", c.name, len(p.recorded), res.DecisionID, res.GrantIDs)
@@ -227,6 +241,9 @@ func TestALaterStepRefusedBeforeThePolicyIsRecordedUnderAKeyOfItsOwn(t *testing.
 		"another correlation": func(s *spy, r *intake.ContinuationRequest) {
 			s.intent.CorrelationID, r.Request.CorrelationID = "corr_synth0002", "corr_synth0002"
 		},
+		"another intent": func(s *spy, r *intake.ContinuationRequest) {
+			s.intent.IntentID, r.Request.IntentRef = "int_synth0002", "int_synth0002@2"
+		},
 		"another version": func(s *spy, r *intake.ContinuationRequest) {
 			s.intent.Version, s.intent.View.Version, s.latest = 3, 3, 3
 			r.Request.IntentRef = "int_synth0001@3"
@@ -245,10 +262,12 @@ func TestALaterStepRefusedBeforeThePolicyIsRecordedUnderAKeyOfItsOwn(t *testing.
 	}
 }
 
-func TestATurnsOwnIDStaysTheKeyOfItsRefusal(t *testing.T) { // A581
-	_, p := evalStep(t, func(_ *spy, r *intake.ContinuationRequest) { r.Request.TurnID = rejTurn }, nil)
-	if len(p.recorded) != 1 || p.recorded[0].TurnID != rejTurn {
-		t.Errorf("recorded %+v, want one under the turn", p.recorded)
+func TestATurnsIDIsTheKeyOfItsFirstEvaluationAndOfNoStep(t *testing.T) { // A581; two steps of one turn are two decisions
+	if _, p := evalReject(t, func(s *spy, _ *rejPorts, _ *intake.Request) { s.roleAllowed = false }, false, false, nil); len(p.recorded) != 1 || p.recorded[0].TurnID != rejTurn {
+		t.Errorf("a first evaluation recorded %+v, want one under the turn", p.recorded)
+	}
+	if _, p := evalStep(t, func(_ *spy, r *intake.ContinuationRequest) { r.Request.TurnID = rejTurn }, nil); len(p.recorded) != 1 || p.recorded[0].TurnID == rejTurn {
+		t.Errorf("a step recorded %+v, want one under a key of its own", p.recorded)
 	}
 }
 
@@ -262,14 +281,14 @@ func TestARefusalWithNoAdmittedIntentIsNotRecorded(t *testing.T) { // there is n
 
 func TestARejectThatCannotBeRecordedIsUnknownWhateverRefusedIt(t *testing.T) {
 	for _, c := range allRejectCases() {
-		if res, _ := evalReject(t, c.set, c.noTurn, errFault); res.Decision.Outcome() != decide.Unknown || res.DecisionID != "" {
+		if res, _ := evalReject(t, c.set, c.noTurn, c.laterStep, errFault); res.Decision.Outcome() != decide.Unknown || res.DecisionID != "" {
 			t.Errorf("%s: %s with decision %q, want UNKNOWN and none", c.name, res.Decision.Outcome(), res.DecisionID)
 		}
 	}
 }
 
 func TestTheKillSwitchIsUnknownAndIsNeverRecordedAsAReject(t *testing.T) {
-	res, p := evalReject(t, func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }, false, nil)
+	res, p := evalReject(t, func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }, false, false, nil)
 	want(t, "the kill switch", res, decide.Unknown, "WRITES_DISABLED", decide.T3WritesEnabled)
 	if len(p.recorded) != 0 {
 		t.Errorf("an UNKNOWN was recorded: %+v", p.recorded)
