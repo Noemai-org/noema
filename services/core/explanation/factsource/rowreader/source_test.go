@@ -824,6 +824,7 @@ func TestALateConfirmationIsExplainedByTheNewStateOnly(t *testing.T) {
 		"a state the pack has no sentence for": {rows("cfr_AA11", "SUCCESS_CONFIRMED", "NOT_AUTHORIZED"), []string{late}},
 		"only the shared reason has one":       {rows("cfr_AA11", "REVERSED_CONFIRMED", "NOT_AUTHORIZED"), []string{"NOT_AUTHORIZED"}},
 		"no confirmation request":              {rows("", "REVERSED_CONFIRMED", "NOT_AUTHORIZED"), []string{late}},
+		"an approver who is not eligible":      {rows("cfr_AA11", "REVERSED_CONFIRMED", "APPROVER_NOT_ELIGIBLE"), []string{late}},
 		"a decline of the request":             {rows("cfr_AA11", "REVERSED_CONFIRMED", "DECLINED_BY_APPROVER"), []string{late}},
 	} {
 		if f, err := askFacts(t, newWorld(t, c.rows, declared(c.codes...))); !errors.Is(err, rowreader.ErrNoVerdict) {
