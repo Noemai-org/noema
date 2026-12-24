@@ -132,8 +132,8 @@ func TestOnlyAHandoffOfALiveModeIsOpenedByAnOperator(t *testing.T) {
 	w := newOpenWorld(t)
 	for suffix, mode := range map[string]string{"01EMPTY": "", "01OFF": "OFF", "01READ": "READ", "01WORD": "LIVE"} {
 		ref := w.handoff(mTenantA, suffix, mode)
-		if _, err := w.open(mTenantA, w.openToken(mTenantA, ref, nil), ref); err == nil || errors.Is(err, opslistener.ErrHandoffShadow) || errors.Is(err, opslistener.ErrHandoffNotFound) {
-			t.Errorf("mode %q: %v; want refused for its mode", mode, err)
+		if _, err := w.open(mTenantA, w.openToken(mTenantA, ref, nil), ref); !errors.Is(err, opslistener.ErrHandoffMode) {
+			t.Errorf("mode %q: %v; want ErrHandoffMode", mode, err)
 		}
 	}
 	w.wantRows("after every refusal", 0, 0)

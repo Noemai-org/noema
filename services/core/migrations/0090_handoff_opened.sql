@@ -11,7 +11,8 @@
 --
 -- Who writes it: the tenant's admin emitter login (0042) through the two functions below, in the transaction that appends HANDOFF_OPENED. The tenant is the login's, never an argument (INV-12). Outcome reads it
 -- (it issues the verdict of a console-only handoff, A1891); no other power holds a privilege.
--- A handoff whose decision was made in SHADOW is never opened (A1891): its decision event says so (`mode`), and both functions refuse it.
+-- A handoff is opened only when its decision event names a mode in which a matter is handed off (`mode`: ASSISTED or GOVERNED; handoff_mode_live). SHADOW is refused (A1891), and so are no mode, OFF, READ and a
+-- word that is no mode.
 
 CREATE TABLE public.handoff_opened (
   tenant_id   text        NOT NULL REFERENCES public.tenant (tenant_id),
@@ -23,6 +24,12 @@ CREATE TABLE public.handoff_opened (
   CONSTRAINT handoff_opened_pkey PRIMARY KEY (tenant_id, handoff_ref),
   CONSTRAINT handoff_opened_event_key UNIQUE (tenant_id, event_id)
 );
+
+-- The modes of a decision in which its matter is handed off, for the opening, the verification (0092) and the count of what waits (0094). It names what is allowed: anything else, NULL included, is false, never NULL.
+CREATE FUNCTION public.handoff_mode_live(p_mode text) RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$ SELECT COALESCE(p_mode IN ('ASSISTED', 'GOVERNED'), false) $$;
+REVOKE ALL ON FUNCTION public.handoff_mode_live(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.handoff_mode_live(text) TO record_append, outcome_rw;
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
@@ -99,7 +106,7 @@ BEGIN
     RAISE EXCEPTION 'handoff opened: there is no such HANDOFF_OPENED Record event' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   SELECT d.o_mode INTO v_mode FROM public.handoff_disposition(e.object_ref) d;
-  IF NOT FOUND OR v_mode = 'SHADOW' THEN
+  IF NOT FOUND OR NOT public.handoff_mode_live(v_mode) THEN
     RAISE EXCEPTION 'handoff opened: the reference names no handoff that can be opened' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   INSERT INTO public.handoff_opened (tenant_id, handoff_ref, opened_by, opened_at, event_id) VALUES (v_tenant, e.object_ref, e.actor, e.at, p_event_id);

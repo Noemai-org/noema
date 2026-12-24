@@ -35,7 +35,7 @@ func TestOnlyALiveModeIsOpened(t *testing.T) {
 			return w.decision(tenantA, suffix, p)
 		}
 		_, first, err := w.open(tenantA, tenantA, opOne, decide(name))
-		if c.live != (err == nil && first) || (c.mode == "SHADOW") != errors.Is(err, openstore.ErrShadow) {
+		if c.live != (err == nil && first) || (c.mode == "SHADOW") != errors.Is(err, openstore.ErrShadow) || (!c.live && c.mode != "SHADOW") != errors.Is(err, openstore.ErrMode) {
 			t.Errorf("%s through the store: first %v, %v; want opened %v", name, first, err, c.live)
 		}
 		// The database on its own: the event is written past the store.

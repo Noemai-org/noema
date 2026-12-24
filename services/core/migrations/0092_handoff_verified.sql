@@ -6,7 +6,7 @@
 --   STEP_VERIFIED  a receipt of a step of that handoff has an ACHIEVED verdict of Outcome, whose VERDICT event the row names (A2048). It needs no setting: the step itself was verified.
 -- A trigger holds every row to that, for every writer, against the Record and Outcome's own tables. "Its own setting" is the version its decision was bound to (DECISION_MADE handoff_setting), never the current
 -- one. With no setting an opening proves
--- nothing, and a handoff whose decision was made in SHADOW is never verified. Which step hands a matter over is not the database's to know; the verifier asks for those alone (INV-14).
+-- nothing, and only a handoff whose decision names ASSISTED or GOVERNED is ever verified (handoff_mode_live, 0090). Which step hands a matter over is not the database's to know; the verifier asks for those alone (INV-14).
 --
 -- Who writes it: Outcome's own tenant login. Trust, Execution and the orchestrator read their tenant's rows. Insert-only.
 
@@ -61,7 +61,7 @@ LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE b record; v_destination text; v_true boolean;
 BEGIN
   SELECT * INTO b FROM public.handoff_binding_t(NEW.handoff_ref);
-  IF NOT FOUND OR b.o_correlation_id <> NEW.correlation_id OR b.o_mode = 'SHADOW' THEN
+  IF NOT FOUND OR b.o_correlation_id <> NEW.correlation_id OR NOT public.handoff_mode_live(b.o_mode) THEN
     RAISE EXCEPTION 'handoff verified: the reference names no handoff that can be verified' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   SELECT s.destination INTO v_destination FROM public.handoff_setting s
