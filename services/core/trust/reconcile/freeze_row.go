@@ -153,11 +153,13 @@ func NewFreezeCleared(tenantID, target string, by ClearedBy, decisionID string) 
 type RecordedFreeze int
 
 // The recorded states. FreezeNone: no freeze row ever; FreezeRecorded: a SET with no later CLEARED; FreezeCleared: the latest row is a CLEARED.
+// FreezeCompensated: a SET for a confirmed compensation is open, whatever else is; no write is made to the target until an operator clears it (A1965).
 const (
 	FreezeUnknown RecordedFreeze = iota
 	FreezeNone
 	FreezeRecorded
 	FreezeCleared
+	FreezeCompensated
 )
 
 // EffectiveFrozen is whether the target is frozen now: the derived freeze (the classification is CONTRADICTORY_STATE) or a recorded freeze never cleared. A changed classification does not lift a
