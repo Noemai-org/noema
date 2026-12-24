@@ -279,7 +279,7 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Tests added: `cmd/ops/opslistener/brakes_test.go`, `execution/controlplane/disengage_test.go`, `cmd/core/exe12_inflight_test.go`. Debt entries: none. Conflicts raised: none (A1959 is the ruling on A866).
 
 ## Adversarial QA
-- Hand mutants, 15: 12 in the clear (role check, repeat, engage for clear, tenant scope, event dropped, actor and scope dropped, body accepted, certificate not checked, and others) and 3 for the in-flight proof (the epoch ignored, the engaged state ignored, a lost reply read as acknowledged), each killed by a named test.
+- Hand mutants, 13: 10 in the clear (role check, repeat, engage for clear, tenant scope, event dropped, actor and scope dropped, body accepted, certificate not checked, any action read as a clear) and 3 for the in-flight proof (the epoch ignored, the engaged state ignored, a lost reply read as acknowledged), each killed by a named test.
 - Two clears at once record one change (`-race`). A crash between the change and its event leaves the scope engaged. Wrong tenant: the login serves one tenant.
 - A certificate names a machine-held key, so the operator is as strong as that key's custody; the signed operator identity is TRU-22's work.
 
