@@ -74,3 +74,32 @@ A1297 says Trust ranks every reference itself and lets one stand only when its o
 - Tests added: REQ-AMB-005, US-02. The best candidate has the last id of those offered, and the one below the floor has the first id of all.
 - No red commit: the behaviour was already right. Two hand mutants of the order (the score rule removed, and reversed) are both caught by the new test.
 - Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-24 · AMB-03 · G2
+
+Ruling built: A1969. It answers the open decision above and replaces the "Do not touch" line of the first session.
+
+## Session summary
+- What changed: `trust/intake/gates_t7_t9.go` (`chosen`), the port `intake.RecordedChoices`, `trustport.ClarifyHistory.Chose` over the Record, `understanding.SupersedeWithReference` (a selection drops the flags it settles) and `cmd/core/compose_settled_flags.go` (those flags come from the intent's own pack). The options' life is asked for the question's own intent (A1972).
+- Why: after a right answer Trust asked a second time, so US-02 could not complete.
+- The rule: the reference stands when the Record shows that this person's own answer to a question that offered candidates for this slot made this version (or the version before a text answer about another slot), the reference is one of the candidates read now for this person, and its score is at or above the pack's floor. The margin is not applied. Ownership (T8) and freshness (T9) are asked as before. The ranking is recorded as it is.
+- Risks, and how they are contained: a Record that cannot be read fails the step. A new message makes a version no answer made, so an earlier choice does not carry over to it.
+- Tests added: `t7_choice_test.go` (REQ-AMB-005, INV-02, INV-06, INV-12, INV-16), `TestAMB03TheRecordSaysWhetherThePersonChoseTheReference` (real PostgreSQL), `TestAMB03ASelectionClearsTheFlagsItSettlesAndNoOther`, `TestAMB03TheSettledFlagsAreTheIntentsOwnPacks`; `TestAMB03AChosenOptionBecomesTheNextVersionThatNamesItsOwnTransaction` now requires that Trust goes on to ownership over the chosen reference and asks nothing more.
+- Tests changed: two composed expectations said "asked once more" because of A1297; A1969 replaces that rule for a recorded choice.
+- Conflicts raised: none. Debt entries: none.
+
+## Audit
+| done_when | Now | Missing |
+|---|---|---|
+| US-02 | one question, one answer, Trust goes on with the chosen reference | nothing here |
+| PUS-01 | "none of these" names nothing, keeps the flags, and is handed off after the round limit | nothing here |
+| PUS-02 | expired, older, changed or missing options are refused and asked again | nothing here |
+
+Known limit: `COUNTERPARTY_MULTIPLE_MATCH` is not among the pack's `state_flags`, so a selection does not clear it. An intent that carries it stays unresolved and is handled by Trust as before (pack owner's question).
+
+Overlap: `cmd/core/compose_messages.go` and `trust/intake/gates_t7_t9.go`; no open pull request changes the same lines.
+
+## Pre-work for the next agent
+- Exact next step: the continuation after the answer is AMB-05, stacked on this branch.
+- Files to read first: `trust/intake/gates_t7_t9.go`, `orchestrator/portadapters/trust/recorded_choice.go`.
+- Do not touch: the A1297 check for a reference nobody chose.

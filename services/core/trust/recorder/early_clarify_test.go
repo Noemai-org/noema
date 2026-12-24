@@ -6,6 +6,7 @@ package recorder_test
 // CHECK). All data is SYNTHETIC.
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -94,5 +95,24 @@ func TestAnEarlyClarifyWithoutItsFactsOrItsKeyIsRefusedAndWritesNothing(t *testi
 			t.Errorf("%s: no error", name)
 		}
 		w.nothingRemains(t, name)
+	}
+}
+
+// REQ-AMB-006, INV-21 (migration 0085): a second turn that read the history before the first was written asks the same round of the slot. It is refused and nothing of it is left; the next round is taken.
+func TestTheSameRoundOfASlotIsAskedOnceInAConversation(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.write(t, earlyClarifyRequest(t, turnA, principalA, optionFacts()), true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.write(t, earlyClarifyRequest(t, turnB, principalA, optionFacts()), true); !errors.Is(err, recorder.ErrRoundAsked) {
+		t.Errorf("the same round again: %v, want ErrRoundAsked", err)
+	}
+	if n, ev := w.earlyClarifyRows(t), w.events(t); n != 1 || len(ev) != 2 {
+		t.Errorf("%d rows and events %v, want the first question's only", n, ev)
+	}
+	next := optionFacts()
+	next.Round = 2
+	if _, err := w.write(t, earlyClarifyRequest(t, turnB, principalA, next), true); err != nil {
+		t.Errorf("the next round: %v", err)
 	}
 }

@@ -29,6 +29,7 @@ type optRig struct {
 	setErr, decidedErr, targetErr, subjErr, lifeErr error
 	choice                                          slotanswer.Choice
 	savedOver                                       slotanswer.Prior
+	lifeOf, settledOf                               string
 }
 
 func newOptRig(t *testing.T) *optRig {
@@ -65,7 +66,14 @@ func (r *optRig) SaveNext(c context.Context, s understanding.Session, p slotansw
 
 func (r *optRig) handler(t *testing.T) slotanswer.OptionHandler {
 	return slotanswer.OptionHandler{Questions: r, Sets: r, Targets: r, Subjects: r, Intents: r, Gate: gate(t), Intake: r, Clock: r,
-		OptionsLife: func(context.Context, string) (time.Duration, error) { return r.life, r.lifeErr }}
+		OptionsLife: func(_ context.Context, tenantID, node string) (time.Duration, error) {
+			r.lifeOf = tenantID + "|" + node
+			return r.life, r.lifeErr
+		},
+		Settled: func(tenantID, node string) []string {
+			r.settledOf = tenantID + "|" + node
+			return nil
+		}}
 }
 
 func (r *optRig) answer(t *testing.T, option string) (slotanswer.Result, error) {
@@ -84,6 +92,9 @@ func TestAMB03AnOptionStandsForTheCandidateTheRecordOfferedInItsPlace(t *testing
 	}
 	if want := "question:ten_demo:clr_01ABC|latest:ten_demo:int_01J9X3|set:ten_demo:clr_01ABC|target|subject|save|reevaluate:int_01J9X3@2"; strings.Join(r.calls, "|") != want {
 		t.Errorf("calls %v", r.calls)
+	}
+	if want := session.TenantID + "|" + r.savedOver.IntentNode; r.savedOver.IntentNode == "" || r.lifeOf != want || r.settledOf != want {
+		t.Errorf("the options' life was asked for %q and the settled flags for %q; want %q, the intent's own pack (A1972)", r.lifeOf, r.settledOf, want)
 	}
 	if r.savedFor != "clr_01ABC" || r.savedOver.SubjectRef != "sim.item:TX2" || r.savedOver.Epoch != 7 {
 		t.Errorf("saved for %q over %+v; want the new subject and its own epoch, not the old version's", r.savedFor, r.savedOver)

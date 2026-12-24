@@ -37,7 +37,7 @@ Pack wording that does not exist yet, and is not written here: the `en-NG` templ
 - Hand mutants: 17 run, 17 killed. Four of them first survived (the set id of a resolved reference, a set id the read gave, and the pack set's router twice); `compose_clarifications_sets_test.go` was added for them.
 - Empty: no pack, no limits, no Record login, an empty pack set. All answer UNKNOWN and record nothing.
 - Replayed: the same turn sent again returns the stored decision; three events stay three.
-- Concurrent: two turns on one intent can read the same count, because the count is read before the transaction (A803). Both questions are then recorded as the same round. The next one counts both and escalates, so no question goes unrecorded and none is asked beyond the ceiling later; neither set is the current one for the answer (AMB-03 compares with the Record).
+- Concurrent (replaced on 2026-12-24 by migration 0085, last section): two turns on one intent can read the same count, because the count is read before the transaction (A803). Both questions are then recorded as the same round. The next one counts both and escalates, so no question goes unrecorded and none is asked beyond the ceiling later; neither set is the current one for the answer (AMB-03 compares with the Record).
 - Crash at each step: the ranking, the decision and the question are one transaction of the Writer (its own tests on `main`); before it nothing is written.
 - Wrong tenant: a tenant with no Record login or no pack set of its own is refused. Wrong identity: not applicable here, the candidates are read for the session's principal as before.
 - Every package that uses the intake was run once whole: all passed (16 packages).
@@ -47,7 +47,7 @@ Pack wording that does not exist yet, and is not written here: the `en-NG` templ
 
 - A turn sent again after its own second question counts that question, reaches `ROUNDS_EXHAUSTED` and conflicts with the stored CLARIFY, so the answer is UNKNOWN. Nothing wrong is recorded.
 - An intent whose required slots are all resolved and that still carries an ambiguity flag has no slot to ask about, so it is UNKNOWN. That rule was there before.
-- With pack sets, all packs of a tenant must state the same lifetime, and each must state one. If they do not, the start logs a warning and that tenant's questions are UNKNOWN. No ruling says which pack's lifetime wins, so none is chosen.
+- Replaced on 2026-12-24 (A1972, last section): with pack sets, each question lives as long as its intent's pack says.
 
 ## Pre-work for the next agent
 
@@ -55,3 +55,28 @@ Pack wording that does not exist yet, and is not written here: the `en-NG` templ
 - Open questions (owner): the missing pack wording above (pack owner).
 - Files to read first: `cmd/core/compose_clarifications.go`, `trust/intake/clarify_record.go`.
 - Do not touch: the strict `SetVersion` and its tests (A1290).
+
+# Session 2026-12-24 · AMB-02 · G2
+
+Rulings built: A1972 (lifetime and local formats). Conditions of the second reviewer on noema#1666 cleared: differing lifetimes, and two turns at once.
+
+## Session summary
+- What changed: `cmd/core/compose_clarifications.go` (a question lives as long as the pack that declares its intent says; the shortest of the tenant's packs when no pack is known for the intent), `cmd/core/compose_label_format.go` and `labeller` (times and amounts in the pack's zone, layout and grouping), migration `0085_one_question_per_round.sql` and `recorder.ErrRoundAsked`.
+- Why: a tenant with two packs of different lifetimes got no question at all; a bare UTC instant or `20,000.00` could not be shown on the card; two turns at once recorded round 1 twice.
+- Risks, and how they are contained: a pack without `tenant_zone`, a locale format or units now stops the start instead of making labels nobody may show. The migration fails on a database that already holds two questions of one round.
+- Tests added: `TestAMB02TheLifetimeOfAQuestionIsItsIntentsPacksAndTheShortestWhenTheIntentIsUnknown`, `TestAMB02TwoTurnsAtOnceRecordOneQuestionOfARound` (real PostgreSQL), `TestTheSameRoundOfASlotIsAskedOnceInAConversation`, `TestARoundOfASlotHasItsNamedUniqueIndex`, `TestTimesAndAmountsAreWrittenInThePacksLocalFormat` (REQ-AMB-004, REQ-AMB-006; INV-14, INV-16, INV-21; AGENT-13).
+- Tests changed: `TestAMB02TheLifetimeOfAQuestionIsTheOneAllPacksOfTheTenantStateOrNone` is replaced, because A1972 replaces its rule; three label expectations are now the local form.
+- Conflicts raised: none. Debt entries: none.
+
+## Audit
+| Item | Before | Now | Missing |
+|---|---|---|---|
+| US-02, EC-A01 to EC-A04 | the question was recorded | it is recorded for tenants whose packs differ, once per round | the wording of five question keys (report to the pack owner) |
+| labels: allowed fields, at most 4 digits in a row | held | held, and a time and a whole amount also pass the card's stricter rule | an amount with a minor part of three major digits or more (`20,000.50`) is still refused by `overlay-card.v1`, so that question is withheld |
+
+Overlap: `cmd/core/compose_candidates.go` is changed by four lines; `trust/recorder/recorder.go` by nine lines.
+
+## Pre-work for the next agent
+- Exact next step: the answer (AMB-03) is stacked on this branch.
+- Open questions (owner): should `overlay-card.v1` allow a grouped amount with a minor part (contract owner)?
+- Do not touch: migration 0085 after merge.

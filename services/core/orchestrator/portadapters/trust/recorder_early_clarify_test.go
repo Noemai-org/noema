@@ -84,7 +84,7 @@ func TestA803AnEarlyClarifyWithNoWellFormedTurnOrNoFactsIsRefusedBeforeATransact
 func historyWorld(t *testing.T) (*recWorld, *ClarifyHistory) {
 	t.Helper()
 	w := newRecWorld(t)
-	h := NewClarifyHistory(ClarifyHistoryConfig{Reads: func(string) chain.Queryer { return w.reader }, Expiry: func(context.Context, string) (time.Duration, error) { return 72 * time.Hour, nil }})
+	h := NewClarifyHistory(ClarifyHistoryConfig{Reads: func(string) chain.Queryer { return w.reader }, Expiry: func(context.Context, string, string) (time.Duration, error) { return 72 * time.Hour, nil }})
 	return w, h
 }
 
@@ -154,20 +154,25 @@ func TestA803AHistoryThatCannotBeReadIsAnErrorNeverZero(t *testing.T) { // INV-1
 	if _, err := h.SetVersion(recCtx(t), recTenant, "corr_ABC123", "cns_first01"); err == nil {
 		t.Error("a set version with no Record reader returned no error")
 	}
-	if _, err := h.Expiry(recCtx(t), recTenant); err == nil {
+	if _, err := h.Expiry(recCtx(t), recTenant, ""); err == nil {
 		t.Error("an expiry with no source returned no error")
 	}
-	h = NewClarifyHistory(ClarifyHistoryConfig{Reads: func(string) chain.Queryer { return nil }, Expiry: func(context.Context, string) (time.Duration, error) { return 0, nil }})
+	h = NewClarifyHistory(ClarifyHistoryConfig{Reads: func(string) chain.Queryer { return nil }, Expiry: func(context.Context, string, string) (time.Duration, error) { return 0, nil }})
 	if _, err := h.Asked(recCtx(t), recTenant, "corr_ABC123", "time_window"); err == nil {
 		t.Error("asked with a tenant that has no reader returned no error")
 	}
-	if _, err := h.Expiry(recCtx(t), recTenant); err == nil {
+	if _, err := h.Expiry(recCtx(t), recTenant, ""); err == nil {
 		t.Error("a zero expiry was returned as usable")
 	}
 }
 
 // appendEvent appends one event of Trust's own identity (core-trust) in a transaction of its own, as the caller of the ranker does for CANDIDATES_RESOLVED.
 func (w *recWorld) appendEvent(t *testing.T, eventType, correlationID, objectRef string, payload any) error {
+	t.Helper()
+	return w.appendAs(t, eventType, correlationID, objectRef, "core-trust", payload)
+}
+
+func (w *recWorld) appendAs(t *testing.T, eventType, correlationID, objectRef, actor string, payload any) error {
 	t.Helper()
 	clk := clock.NewManual(recEpoch)
 	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, w.admin, "recorder", nil, "core-trust")}
@@ -176,7 +181,7 @@ func (w *recWorld) appendEvent(t *testing.T, eventType, correlationID, objectRef
 		return err
 	}
 	defer func() { _ = tx.Rollback(recCtx(t)) }()
-	if _, err := app.Append(recCtx(t), tx, chain.Event{TenantID: recTenant, CorrelationID: correlationID, WrittenBy: "core-trust", Actor: "core-trust", EventType: eventType, ObjectRef: objectRef, Payload: payload}); err != nil {
+	if _, err := app.Append(recCtx(t), tx, chain.Event{TenantID: recTenant, CorrelationID: correlationID, WrittenBy: "core-trust", Actor: actor, EventType: eventType, ObjectRef: objectRef, Payload: payload}); err != nil {
 		return err
 	}
 	return tx.Commit(recCtx(t))

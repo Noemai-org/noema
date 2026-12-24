@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"sort"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -52,7 +53,7 @@ func (e *evaluation) t7(ctx context.Context) decide.StepResult {
 }
 
 // t7Resolved holds the reference Understanding marked RESOLVED to Trust's own ranking (A1297; a tightening). A port that cannot rank for a resolved slot, or an intent with nothing to rank, passes as
-// before. The reference stands only when Trust's ranking is AUTO_RESOLVED to the same reference; anything else is treated exactly like an unresolved slot (the clarify-or-escalate branch below), and a
+// before. The reference stands when Trust's ranking is AUTO_RESOLVED to the same reference, or when the person chose it themselves (chosen, A1969); anything else is treated exactly like an unresolved slot (the clarify-or-escalate branch below), and a
 // read that fails fails closed. The ranking is kept for CANDIDATES_RESOLVED, which the decision records whatever it is.
 func (e *evaluation) t7Resolved(ctx context.Context) decide.StepResult {
 	rr, ok := e.svc.Ports.Candidates.(ResolvedRanker)
@@ -75,6 +76,13 @@ func (e *evaluation) t7Resolved(ctx context.Context) decide.StepResult {
 	if tc.Resolution.State == candidaterank.AutoResolved && tc.Resolution.ResolvedRef != "" && tc.Resolution.ResolvedRef == e.intent.TargetRef {
 		return decide.Continue()
 	}
+	settled, err := e.chosen(ctx, tc)
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	if settled {
+		return decide.Continue()
+	}
 	view := e.intent.View
 	view.RequiredSlots = maps.Clone(view.RequiredSlots)
 	view.RequiredSlots[tc.ReferenceSlot] = decide.SlotAmbiguous
@@ -86,6 +94,23 @@ func (e *evaluation) t7Resolved(ctx context.Context) decide.StepResult {
 		return decide.FailStep(ErrIntentView)
 	}
 	return e.t7Ask(u, tc)
+}
+
+// chosen says whether the reference is the person's own recorded choice and still stands (A1969): it is one of the candidates read now for this person, at or above the pack's floor. The ranking's
+// margin tells candidates apart for the machine and does not apply to a person's choice. Whether it is theirs is asked again at T8, and its freshness at T9.
+func (e *evaluation) chosen(ctx context.Context, tc TargetCandidates) (bool, error) {
+	a := e.intent
+	if e.svc.Choices == nil || a.TargetRef == "" {
+		return false, nil
+	}
+	current := slices.ContainsFunc(tc.Ranked, func(c RankedCandidate) bool {
+		return tc.Refs[c.ID] == a.TargetRef && c.Score >= tc.Disambiguation.Floor
+	})
+	if !current {
+		return false, nil
+	}
+	s := e.req.Session
+	return e.svc.Choices.Chose(ctx, s.TenantID, s.PrincipalID, a.CorrelationID, a.IntentID, a.Version, tc.ReferenceSlot)
 }
 
 // t7Ask is the clarify-or-escalate branch of T7: escalated when none of the candidates reaches the pack's floor, more of them reach it than the pack allows in one question, or the question
