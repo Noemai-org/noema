@@ -73,6 +73,8 @@ type executionSeams struct {
 	// Circuits are the limits of the served packs' circuits (CAP-01, A1580): with them every Controller gates E6 with one circuit per tenant and capability, recorded as core-execution.
 	// Nil, when no served pack gives circuit limits, consults no circuit, as before.
 	Circuits *circuitLimits
+	// Obs, when set, times each Execute, counts noema_grant_reuse_total from the Controller's own answer and times the Record appends of the Execution side (OBS-06). Nil observes nothing.
+	Obs *obsMetrics
 }
 
 // executionSide is what was built: a Controller for each tenant, the Executor over them, the two pass-through ports, and the gap lines of what is missing.
@@ -155,7 +157,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 	if len(side.Gaps) > 0 {
 		return side, nil
 	}
-	rec := &chain.Appender{Clock: s.Clock, IDs: s.IDs, Signers: map[string]chain.Signer{executionWriter: parts.Receipts}}
+	rec := s.Obs.appender(&chain.Appender{Clock: s.Clock, IDs: s.IDs, Signers: map[string]chain.Signer{executionWriter: parts.Receipts}})
 	tenants := make([]string, 0, len(parts.ExecutionPools))
 	for t := range parts.ExecutionPools {
 		tenants = append(tenants, t)
@@ -202,7 +204,11 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams, Modes: modeGate, Circuits: gate,
 			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}, Metrics: side.Metrics}
 		ctls[t] = ctl
-		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
+		var observed executorport.Controller = reportingController{inner: ctl, log: s.Log}
+		if observed, err = s.Obs.controller(observed); err != nil { // OBS-06: the timing and the grant-reuse source; a nil Obs returns the controller as it was
+			return nil, err
+		}
+		byTenant[t] = executorport.Port{Controller: observed, Timeout: execute}
 	}
 	side.Controllers, side.Executor, side.Slots = ctls, &tenantExecutor{byTenant: byTenant}, slots
 	return side, nil

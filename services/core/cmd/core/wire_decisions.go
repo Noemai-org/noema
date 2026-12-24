@@ -81,6 +81,8 @@ type decisionInputs struct {
 	// OwnEscalationOnly is set for the instance of ONE pack of a tenant's set (GW1, A1359): a pack that has no write in the process's escalation graph has an EMPTY escalation set (it
 	// allows no step) instead of stopping the process. Unset, such a pack is an error, as before.
 	OwnEscalationOnly bool
+	// Obs, when set, times the Record appends of the Trust decision writer (OBS-06). Nil observes nothing.
+	Obs *obsMetrics
 }
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.
@@ -298,7 +300,7 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	}
 	cfg.Begin, cfg.Facts, cfg.Signer, cfg.Clock, cfg.IDs, cfg.Entropy = in.Begin, in.Facts, in.Signer, in.Clock, ids.New(in.Clock, entropy), entropy
 	cfg.ConfirmationTTLCeiling = in.ConfirmationTTLCeiling
-	cfg.Appender = &chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
+	cfg.Appender = in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}})
 	cfg.Reserver = &exposure.Meter{Rec: cfg.Appender}              // the exposure meter inside the Recorder's own transaction (A1130): ReserveIn needs the appender and the caller's deadline only
 	if cfg.Handoffs, err = handoffbind.New(in.Clock); err != nil { // EXE-18: each ESCALATE is bound to the tenant's handoff setting
 		return trustport.RecorderConfig{}, nil, err

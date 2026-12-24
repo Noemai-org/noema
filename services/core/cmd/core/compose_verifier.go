@@ -76,6 +76,8 @@ type verifierIn struct {
 	Effects map[string]effectread.Source
 	// Log, when set, reports each verdict with its fixed reason code (A1405): log only, no answer changes.
 	Log *slog.Logger
+	// Obs, when set, times the Record appends of the Outcome verifier (OBS-06). Nil observes nothing.
+	Obs *obsMetrics
 }
 
 // completeVerifierSeam fills the Verifier seam. A verifier that was given is kept and the settings are not read. With no Execution parts, or none of the six settings, it changes nothing and names
@@ -171,7 +173,7 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 		return nil, err
 	}
 	checker := receiptsig.Checker{Keys: receiptKeys(in.Parts.Receipts)}
-	rec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
+	rec := in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}})
 	requests, gaps := buildOutcomeRequests(in.Parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: in.IDs, Alarms: outcomeAlarms(in.Parts, in.Clock, in.IDs, rec, rollback)})
 	if requests == nil {
 		return nil, fmt.Errorf("cmd/core: the Outcome request source is not built (%s)", strings.Join(gaps, ", "))

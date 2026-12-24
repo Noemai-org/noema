@@ -139,7 +139,7 @@ func buildUnderstanding(env Env, clk clock.Clock, recorder *orchestratorRecorder
 
 // buildUnderstandingWith is buildUnderstanding with the epoch setup (wire_epoch.go): nil leaves the Interpreter's Subject and Epochs both unset, a setup sets both from the gate's own
 // pack view, and a setup with a part missing stops the build.
-func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorRecorder, admissions orchestrator.Admissions, epoch *epochport.Setup) (UnderstandingParts, error) {
+func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorRecorder, admissions orchestrator.Admissions, epoch *epochport.Setup, wraps ...compilerWrap) (UnderstandingParts, error) {
 	switch {
 	case recorder == nil || len(recorder.stores) == 0:
 		return UnderstandingParts{}, errors.New("cmd/core: the Interpreter stores through the orchestrator's logins and needs the orchestrator's Recorder (" + EnvOrchestratorDSNDir + ")")
@@ -241,7 +241,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			return UnderstandingParts{}, refused("Interpreter", ErrNoInterpreterForTenant)
 		}
 		in, err := interpreter.New(interpreter.Config{
-			Compiler: boundedCompiler{inner: client, timeout: compileTimeout},
+			Compiler: wrapCompiler(boundedCompiler{inner: client, timeout: compileTimeout}, wraps),
 			Gate:     gate,
 			Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 			Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
@@ -286,7 +286,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 				return tenantPack{}, refused("Interpreter", ErrNoInterpreterForTenant)
 			}
 			cfg := interpreter.Config{
-				Compiler: boundedCompiler{inner: client, timeout: compileTimeout}, Gate: p.Gate,
+				Compiler: wrapCompiler(boundedCompiler{inner: client, timeout: compileTimeout}, wraps), Gate: p.Gate,
 				Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject, Epochs: p.Epochs,
 			}
@@ -325,6 +325,16 @@ func evidenceSources(pack []byte) ([]string, error) {
 }
 
 // boundedCompiler gives every compile call a deadline of NOEMA_COMPILE_TIMEOUT_MS: the earlier of that and the caller's own (the compile client sends nothing without one).
+// wrapCompiler applies the wrappers the composition gives (the model-service hop timing, OBS-06) in order; a nil wrapper is skipped, and with none the compiler is returned as it was.
+func wrapCompiler(c interpreter.Compiler, wraps []compilerWrap) interpreter.Compiler {
+	for _, w := range wraps {
+		if w != nil {
+			c = w(c)
+		}
+	}
+	return c
+}
+
 type boundedCompiler struct {
 	inner   interpreter.Compiler
 	timeout time.Duration

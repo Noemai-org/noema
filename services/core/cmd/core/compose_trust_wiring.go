@@ -52,8 +52,10 @@ var wiredAdapters = []string{"Intents", "Writes", "Candidates", "Ownership", "Ev
 // itself. The parts production does not have yet (the enterprise read, the injection screen, the list convention, the Record write login, the sealed-facts source) are left zero, and the
 // adapters that need them are named gaps; a test passes SYNTHETIC ones through the same fields.
 type trustWiringIn struct {
-	Env     Env
-	Clock   clock.Clock
+	Env   Env
+	Clock clock.Clock
+	// Obs, when set, times the Record appends of the Trust decision writer (OBS-06). Nil observes nothing.
+	Obs     *obsMetrics
 	Pack    *trustpack.Pack
 	Tenants []string
 	Pools   map[string]*pgxpool.Pool
@@ -408,7 +410,7 @@ func (planContextsFromRequest) PlanContext(ctx context.Context, r intake.PlanReq
 
 // decisionInputsFrom is what the decisions lane consumes from the wiring: the process inputs, the shared Trust logins and the pack's confirmation TTL ceiling (A561, A724).
 func decisionInputsFrom(in trustWiringIn) (decisionInputs, error) {
-	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Signer: in.Signer, Begin: in.Begin, Facts: in.Facts}
+	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Signer: in.Signer, Begin: in.Begin, Facts: in.Facts, Obs: in.Obs}
 	if len(in.Pools) > 0 {
 		di.Pools = trustport.PoolsOf(in.Pools)
 	}
