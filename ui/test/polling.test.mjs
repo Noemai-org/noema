@@ -74,3 +74,22 @@ test("REQ-UI-001 A384: real connection drop refetches, then retries at 1/2/4 sec
   assert.equal(times.length, 5); // initial, immediate refetch, three scheduled retries
   for (const [index, delay] of [[2, 1000], [3, 2000], [4, 4000]]) assert.ok(times[index] - times[index - 1] >= delay - 100);
 });
+
+// Every timer the code asks for while run() is in progress, in milliseconds. The timers are real; only the asked delays are read.
+async function askedDelays(run) {
+  const real = globalThis.setTimeout, asked = [];
+  globalThis.setTimeout = (fn, ms, ...rest) => { asked.push(ms); return real(fn, ms, ...rest); };
+  try { await run(); } finally { globalThis.setTimeout = real; }
+  return asked;
+}
+
+for (const [name, supplied, want] of [["longer than", 900_000, 60_000], ["equal to", 60_000, 60_000], ["shorter than", 45_000, 45_000]]) {
+  test(`REQ-UI-001 A654: a host polling limit ${name} the ceiling polls for ${want} ms at most`, async () => {
+    const answered = await fixture("completed_with_answer");
+    await withServer((_req, res) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(answered)), async (baseUrl) => {
+      const asked = await askedDelays(async () => assert.equal(await pollInvestigation({ ...input(baseUrl, () => {}), maxPollingMs: supplied }), undefined));
+      assert.ok(asked.includes(want), `asked delays: ${asked}`);
+      assert.ok(!asked.some((ms) => ms > 60_000), `a delay above the ceiling was asked: ${asked}`);
+    });
+  });
+}
