@@ -115,7 +115,7 @@ func payloadGovernedStory() []memEvent {
 // grantStory adds the events the projection needs around a dispatch and a receipt (the grant issued before the spend).
 func grantStory() []memEvent {
 	return append([]memEvent{{"core-trust", "GRANT_ISSUED", "grt_synth0001", map[string]any{"grant_id": "grt_synth0001", "capability_id": capA, "expires_at": "2026-12-11T00:00:00Z"}}},
-		append(payloadGovernedStory(), memEvent{"core-trust", "DECISION_MADE", "dec_synth0001", map[string]any{"decision_outcome": "ALLOW", "decision_id": "dec_synth0001"}})...)
+		append(payloadGovernedStory(), memEvent{"core-trust", "DECISION_MADE", "dec_synth0001", validPayloads()["DECISION_MADE"]})...)
 }
 
 func served(t *testing.T, rows []chain.Row, tenantID, corr string, opts Options) Result {
@@ -190,7 +190,7 @@ func TestTheViewServesThePayloadOfEveryEventTypeThatHasOneInChainOrder(t *testin
 			t.Errorf("%s: served %v, want %v", p.EventType, p.Payload, want)
 		}
 	}
-	for _, none := range []string{"GRANT_ISSUED", "EVIDENCE_READ", "DECISION_MADE"} {
+	for _, none := range []string{"GRANT_ISSUED", "EVIDENCE_READ"} {
 		for _, p := range b.Payloads {
 			if p.EventType == none {
 				t.Errorf("%s has a payload in the answer", none)
@@ -230,7 +230,7 @@ func normaliseNumbers(m map[string]any) map[string]any {
 func TestAViewWithNoPayloadsHasNoPayloadsMember(t *testing.T) {
 	rows := memChain(t, "ten_synth01", "corr_none0001", []memEvent{
 		{"core-evidence", "EVIDENCE_READ", "evr_synth0001", map[string]any{"fact_status": "KNOWN", "source": "synth-source"}},
-		{"core-trust", "DECISION_MADE", "dec_synth0001", map[string]any{"decision_outcome": "ALLOW", "decision_id": "dec_synth0001"}},
+		{"core-trust", "CANDIDATES_RESOLVED", "dec_synth0001", map[string]any{"decision_outcome": "ALLOW", "decision_id": "dec_synth0001"}},
 	})
 	for _, opts := range []Options{{}, {Payloads: true}} {
 		res := served(t, rows, "ten_synth01", "corr_none0001", opts)

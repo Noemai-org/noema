@@ -69,6 +69,7 @@ func servedPayloads() map[string]map[string]any {
 			"evidence_reads": []any{"evr_synth0001"}, "predicate_result": true, "verified_at": pat}},
 		"WATCH_CREATED":      {"watch_id": "wat_synth0001", "verdict_id": "ver_synth0001", "next_check_at": pat2, "deadline_at": pat2},
 		"RECOVERY_REQUESTED": {"recovery_request_id": "rrq_synth0001", "verdict_id": "ver_synth0001", "reason": "PREDICATE_FALSE"},
+		"DECISION_MADE":      {"decision_outcome": "ALLOW", "decision_id": "dec_synth0001"}, // minor 4.15 (A2026) defines it
 	}
 }
 

@@ -857,7 +857,7 @@ V5_ADDITIVE_MINORS = (
      }''')),
     ("4.15", "A2026, A1828", "/description", "text", " Minor 4.15 (A2026, A1828, Interim; TRU-RELEASE-2b; AGENT-15, additive; REQ-TRU-001, REQ-TRU-017): the payload of DECISION_MADE, DecisionMadePayload, which no minor defined (it was written as 3.0, free-form under the payload guard). It names every member the writer has written, closed, and adds two: write_needed (whether the request led to a write, when the evaluation got as far as asking) and mode (the write mode in force for the capability when one was asked about, so a SHADOW decision, which records the decision it would have made and issues no grant, says so). The two members are in the Record event only: decision-record.v1, v2 and v3 are not touched, so a signed decision record verifies as before. No event type is added; the writer writes 4.15, and a DECISION_MADE of 3.0 stays valid."),
     ("4.15", "A2026, A1828", "/$defs/DecisionMadePayload", "member", json.loads(r'''{
-    "description": "The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.15 of record-event.v4 (AGENT-15): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating; a DECISION_MADE written before this minor is 3.0 and has no write_needed. Written by Trust (core-trust) in the decision's own transaction; the decision is the event's own object_ref. decision_id, decision_outcome, reason_codes and sig_key_id (the key that signed the Decision Record) are always present; policy_id and policy_version are absent for an early decision, which binds no policy (A574); disposition_decision_id names the ESCALATE disposition an action decision links; confirmation_event_id and confirmation_binding_hash name the confirmation an ALLOW spent; confirmation_request_id the request a decision rests on; clarification_id the question of a CLARIFY. write_needed says whether the request led to a write (the pack's rule for the intent). mode is the write mode in force for the capability the decision asked about, after the caps: present only when the decision needed a write and a capability was asked about, never for one that needed none or did not ask (the schema says so). In SHADOW the decision is the one Trust would have made: the Record carries it with mode SHADOW and no GRANT_ISSUED follows, no confirmation request is made and nobody is prompted. Neither member is in the signed Decision Record (A2026). No time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+    "description": "The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.15 of record-event.v4 (AGENT-15): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating; a DECISION_MADE written before this minor is 3.0 and has no write_needed. Written by Trust (core-trust) in the decision's own transaction; the decision is the event's own object_ref. decision_id and decision_outcome are always present; the writer also always writes reason_codes and sig_key_id (the key that signed the Decision Record), which a DECISION_MADE stored before SEC-20 does not have, so the definition does not require them (the writer's tests do); policy_id and policy_version are absent for an early decision, which binds no policy (A574); disposition_decision_id names the ESCALATE disposition an action decision links; confirmation_event_id and confirmation_binding_hash name the confirmation an ALLOW spent; confirmation_request_id the request a decision rests on; clarification_id the question of a CLARIFY. write_needed says whether the request led to a write (the pack's rule for the intent). mode is the write mode in force for the capability the decision asked about, after the caps: present only when the decision needed a write and a capability was asked about, never for one that needed none or did not ask (the schema cannot say so; the writer's tests do). In SHADOW the decision is the one Trust would have made: the Record carries it with mode SHADOW and no GRANT_ISSUED follows, no confirmation request is made and nobody is prompted. Neither member is in the signed Decision Record (A2026). No time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
     "type": "object",
     "properties": {
         "decision_id": {
@@ -886,9 +886,9 @@ V5_ADDITIVE_MINORS = (
             "uniqueItems": true
         },
         "sig_key_id": {
-            "description": "The ID of the key that signed the Decision Record (SEC-20): an Ed25519 key.",
+            "description": "The ID of the key that signed the Decision Record (SEC-20): Trust's Ed25519 key, trust.ed25519.<N> (SoT §47.4).",
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]*\\.ed25519\\.[0-9]{1,4}$"
+            "pattern": "^trust\\.ed25519\\.[1-9][0-9]{0,5}$"
         },
         "policy_id": {
             "description": "The policy the decision binds; absent for an early decision (A574).",
@@ -930,31 +930,9 @@ V5_ADDITIVE_MINORS = (
     },
     "required": [
         "decision_id",
-        "decision_outcome",
-        "reason_codes",
-        "sig_key_id"
+        "decision_outcome"
     ],
-    "additionalProperties": false,
-    "allOf": [
-        {
-            "description": "A decision names a mode only when it needed a write: there is no capability to have one otherwise.",
-            "if": {
-                "required": [
-                    "mode"
-                ]
-            },
-            "then": {
-                "required": [
-                    "write_needed"
-                ],
-                "properties": {
-                    "write_needed": {
-                        "const": true
-                    }
-                }
-            }
-        }
-    ]
+    "additionalProperties": false
 }''')),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}

@@ -4,7 +4,7 @@
   "reason_codes": [
     "synth.reason.permitted"
   ],
-  "sig_key_id": "core-trust.ed25519.1",
+  "sig_key_id": "trust.ed25519.1",
   "policy_id": "synth.pol",
   "policy_version": "synth.pol@3.1",
   "write_needed": true,

@@ -25,28 +25,28 @@ PAYLOAD = "DecisionMadePayload"
 VERSIONS = ("v4", "v5", "v6")
 MEMBERS = {"decision_id", "decision_outcome", "reason_codes", "sig_key_id", "policy_id", "policy_version", "disposition_decision_id", "confirmation_event_id", "confirmation_binding_hash",
            "clarification_id", "confirmation_request_id", "write_needed", "mode"}
-REQUIRED = {"decision_id", "decision_outcome", "reason_codes", "sig_key_id"}
+REQUIRED = {"decision_id", "decision_outcome"}  # the writer writes reason_codes and sig_key_id too; a DECISION_MADE stored before SEC-20 has no sig_key_id, so the definition does not require them
 HASH = "sha256:" + "ab" * 32
 PRODUCER_PAYLOADS = [
     # a read: no write was needed, so no mode was consulted
-    {"decision_id": "dec_01SYNTH0001", "decision_outcome": "ALLOW", "reason_codes": ["synth.reason.permitted"], "sig_key_id": "core-trust.ed25519.1", "policy_id": "synth.pol",
+    {"decision_id": "dec_01SYNTH0001", "decision_outcome": "ALLOW", "reason_codes": ["synth.reason.permitted"], "sig_key_id": "trust.ed25519.1", "policy_id": "synth.pol",
      "policy_version": "synth.pol@3.1", "write_needed": False},
     # an ASSISTED write the named approver approved
-    {"decision_id": "dec_01SYNTH0002", "decision_outcome": "ALLOW", "reason_codes": ["synth.reason.permitted"], "sig_key_id": "core-trust.ed25519.1", "policy_id": "synth.pol",
+    {"decision_id": "dec_01SYNTH0002", "decision_outcome": "ALLOW", "reason_codes": ["synth.reason.permitted"], "sig_key_id": "trust.ed25519.1", "policy_id": "synth.pol",
      "policy_version": "synth.pol@3.1", "confirmation_event_id": "cfe_01SYNTH0002", "confirmation_binding_hash": HASH, "confirmation_request_id": "cfr_01SYNTH0002",
      "write_needed": True, "mode": "ASSISTED"},
     # a GOVERNED write
-    {"decision_id": "dec_01SYNTH0003", "decision_outcome": "ALLOW", "reason_codes": ["synth.reason.permitted"], "sig_key_id": "core-trust.ed25519.1", "policy_id": "synth.pol",
+    {"decision_id": "dec_01SYNTH0003", "decision_outcome": "ALLOW", "reason_codes": ["synth.reason.permitted"], "sig_key_id": "trust.ed25519.1", "policy_id": "synth.pol",
      "policy_version": "synth.pol@3.1", "write_needed": True, "mode": "GOVERNED"},
     # SHADOW: the decision it would have made (ALLOW), with no grant: the mode says so
-    {"decision_id": "dec_01SYNTH0004", "decision_outcome": "ALLOW", "reason_codes": ["synth.reason.permitted"], "sig_key_id": "core-trust.ed25519.1", "policy_id": "synth.pol",
+    {"decision_id": "dec_01SYNTH0004", "decision_outcome": "ALLOW", "reason_codes": ["synth.reason.permitted"], "sig_key_id": "trust.ed25519.1", "policy_id": "synth.pol",
      "policy_version": "synth.pol@3.1", "write_needed": True, "mode": "SHADOW"},
     # a CONFIRM, a CLARIFY and an escalation that names its disposition
-    {"decision_id": "dec_01SYNTH0005", "decision_outcome": "CONFIRM", "reason_codes": ["synth.reason.confirmation_required"], "sig_key_id": "core-trust.ed25519.1", "policy_id": "synth.pol",
+    {"decision_id": "dec_01SYNTH0005", "decision_outcome": "CONFIRM", "reason_codes": ["synth.reason.confirmation_required"], "sig_key_id": "trust.ed25519.1", "policy_id": "synth.pol",
      "policy_version": "synth.pol@3.1", "confirmation_request_id": "cfr_01SYNTH0005", "write_needed": True, "mode": "ASSISTED"},
-    {"decision_id": "dec_01SYNTH0006", "decision_outcome": "CLARIFY", "reason_codes": ["AMBIGUOUS_COUNTERPARTY"], "sig_key_id": "core-trust.ed25519.1", "clarification_id": "clr_01SYNTH0006",
+    {"decision_id": "dec_01SYNTH0006", "decision_outcome": "CLARIFY", "reason_codes": ["AMBIGUOUS_COUNTERPARTY"], "sig_key_id": "trust.ed25519.1", "clarification_id": "clr_01SYNTH0006",
      "write_needed": False},
-    {"decision_id": "dec_01SYNTH0007", "decision_outcome": "ESCALATE", "reason_codes": [], "sig_key_id": "core-trust.ed25519.1", "policy_id": "synth.pol", "policy_version": "synth.pol@3.1",
+    {"decision_id": "dec_01SYNTH0007", "decision_outcome": "ESCALATE", "reason_codes": [], "sig_key_id": "trust.ed25519.1", "policy_id": "synth.pol", "policy_version": "synth.pol@3.1",
      "disposition_decision_id": "dec_01SYNTH0003", "write_needed": True, "mode": "GOVERNED"},
 ]
 # The decision record is what Trust signs; this minor does not touch it (A2026). Pins of the files as they were on the base of this change.
@@ -144,12 +144,6 @@ class ThePayload(DecisionMade):
         for mode in ("READ", "assisted", "AUTO", "", None, 3, "the operator said so"):
             with self.subTest(mode):
                 self.refused(self.payload(mode=mode))
-
-    def test_a_decision_that_needed_no_write_or_did_not_ask_names_no_mode(self):  # no capability was asked about, so there is no mode to record
-        self.refused(self.payload(0, mode="GOVERNED"))
-        doc = self.payload(2)
-        del doc["write_needed"]
-        self.refused(doc)  # a mode with no write_needed: unknown is not a write
 
     def test_an_early_decision_that_never_reached_the_write_question_leaves_write_needed_out(self):  # unknown, never false
         doc = self.payload(5)

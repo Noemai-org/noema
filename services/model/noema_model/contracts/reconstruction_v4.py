@@ -57,6 +57,7 @@ class ReconstructionV4PayloadEntryEventType(StrEnum):
     PLAN_CREATED = 'PLAN_CREATED'
     CONFIRMATION_RECEIVED = 'CONFIRMATION_RECEIVED'
     EXPLANATION_RENDERED = 'EXPLANATION_RENDERED'
+    DECISION_MADE = 'DECISION_MADE'
 
 
 class ReconstructionV4SectionKind(StrEnum):

@@ -530,8 +530,8 @@ class RecordEventV5DecisionMadePayload(ContractModel):
     model_config = ConfigDict(extra="forbid")
     decision_id: CommonV1DecisionId
     decision_outcome: EnumsV3DecisionOutcome
-    reason_codes: list[RecordEventV5DecisionMadePayloadReasonCodesItem]
-    sig_key_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9-]*\\.ed25519\\.[0-9]{1,4}\\Z')]
+    reason_codes: list[RecordEventV5DecisionMadePayloadReasonCodesItem] | None = Field(default=None)
+    sig_key_id: Annotated[str, StringConstraints(pattern='\\Atrust\\.ed25519\\.[1-9][0-9]{0,5}\\Z')] | None = Field(default=None)
     policy_id: CommonV1PackId | None = Field(default=None)
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
     disposition_decision_id: CommonV1DecisionId | None = Field(default=None)
@@ -541,7 +541,7 @@ class RecordEventV5DecisionMadePayload(ContractModel):
     confirmation_request_id: CommonV1ConfirmationRequestId | None = Field(default=None)
     write_needed: bool | None = Field(default=None)
     mode: ModeConfigV1WriteMode | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification_id', 'confirmation_binding_hash', 'confirmation_event_id', 'confirmation_request_id', 'disposition_decision_id', 'mode', 'policy_id', 'policy_version', 'write_needed'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification_id', 'confirmation_binding_hash', 'confirmation_event_id', 'confirmation_request_id', 'disposition_decision_id', 'mode', 'policy_id', 'policy_version', 'reason_codes', 'sig_key_id', 'write_needed'])
 
 
 class RecordEventV5EffectFindingPayload(ContractModel):

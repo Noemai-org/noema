@@ -302,22 +302,22 @@ func (e *RecordEventV6ConnectorQualifiedPayloadTier) UnmarshalJSON(b []byte) err
 // RecordEventV6DecisionMadePayload is generated from record-event.v6.json#$defs/DecisionMadePayload.
 // The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.15 of record-event.v4 (AGENT...
 type RecordEventV6DecisionMadePayload struct {
-	DecisionId              CommonV3DecisionId                                `json:"decision_id"`
-	DecisionOutcome         EnumsV3DecisionOutcome                            `json:"decision_outcome"`
-	ReasonCodes             []RecordEventV6DecisionMadePayloadReasonCodesItem `json:"reason_codes"`
-	SigKeyId                string                                            `json:"sig_key_id"`
-	PolicyId                *CommonV3PackId                                   `json:"policy_id,omitempty"`
-	PolicyVersion           *string                                           `json:"policy_version,omitempty"`
-	DispositionDecisionId   *CommonV3DecisionId                               `json:"disposition_decision_id,omitempty"`
-	ConfirmationEventId     *CommonV3ConfirmationEventId                      `json:"confirmation_event_id,omitempty"`
-	ConfirmationBindingHash *CommonV3Hash                                     `json:"confirmation_binding_hash,omitempty"`
-	ClarificationId         *CommonV3ClarificationId                          `json:"clarification_id,omitempty"`
-	ConfirmationRequestId   *CommonV3ConfirmationRequestId                    `json:"confirmation_request_id,omitempty"`
-	WriteNeeded             *bool                                             `json:"write_needed,omitempty"`
-	Mode                    *ModeConfigV1WriteMode                            `json:"mode,omitempty"`
+	DecisionId              CommonV3DecisionId                                 `json:"decision_id"`
+	DecisionOutcome         EnumsV3DecisionOutcome                             `json:"decision_outcome"`
+	ReasonCodes             *[]RecordEventV6DecisionMadePayloadReasonCodesItem `json:"reason_codes,omitempty"`
+	SigKeyId                *string                                            `json:"sig_key_id,omitempty"`
+	PolicyId                *CommonV3PackId                                    `json:"policy_id,omitempty"`
+	PolicyVersion           *string                                            `json:"policy_version,omitempty"`
+	DispositionDecisionId   *CommonV3DecisionId                                `json:"disposition_decision_id,omitempty"`
+	ConfirmationEventId     *CommonV3ConfirmationEventId                       `json:"confirmation_event_id,omitempty"`
+	ConfirmationBindingHash *CommonV3Hash                                      `json:"confirmation_binding_hash,omitempty"`
+	ClarificationId         *CommonV3ClarificationId                           `json:"clarification_id,omitempty"`
+	ConfirmationRequestId   *CommonV3ConfirmationRequestId                     `json:"confirmation_request_id,omitempty"`
+	WriteNeeded             *bool                                              `json:"write_needed,omitempty"`
+	Mode                    *ModeConfigV1WriteMode                             `json:"mode,omitempty"`
 }
 
-var RecordEventV6DecisionMadePayloadShape = objectShape{name: "RecordEventV6DecisionMadePayload", props: map[string]bool{"decision_id": true, "decision_outcome": true, "reason_codes": true, "sig_key_id": true, "policy_id": true, "policy_version": true, "disposition_decision_id": true, "confirmation_event_id": true, "confirmation_binding_hash": true, "clarification_id": true, "confirmation_request_id": true, "write_needed": true, "mode": true}, required: []string{"decision_id", "decision_outcome", "reason_codes", "sig_key_id"}, nonNull: map[string]bool{"decision_id": true, "decision_outcome": true, "reason_codes": true, "sig_key_id": true, "policy_id": true, "policy_version": true, "disposition_decision_id": true, "confirmation_event_id": true, "confirmation_binding_hash": true, "clarification_id": true, "confirmation_request_id": true, "write_needed": true, "mode": true}, closed: true}
+var RecordEventV6DecisionMadePayloadShape = objectShape{name: "RecordEventV6DecisionMadePayload", props: map[string]bool{"decision_id": true, "decision_outcome": true, "reason_codes": true, "sig_key_id": true, "policy_id": true, "policy_version": true, "disposition_decision_id": true, "confirmation_event_id": true, "confirmation_binding_hash": true, "clarification_id": true, "confirmation_request_id": true, "write_needed": true, "mode": true}, required: []string{"decision_id", "decision_outcome"}, nonNull: map[string]bool{"decision_id": true, "decision_outcome": true, "reason_codes": true, "sig_key_id": true, "policy_id": true, "policy_version": true, "disposition_decision_id": true, "confirmation_event_id": true, "confirmation_binding_hash": true, "clarification_id": true, "confirmation_request_id": true, "write_needed": true, "mode": true}, closed: true}
 
 func (t *RecordEventV6DecisionMadePayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV6DecisionMadePayloadShape.check(b)
@@ -332,15 +332,6 @@ func (t *RecordEventV6DecisionMadePayload) UnmarshalJSON(b []byte) error {
 	_ = raw
 	*t = RecordEventV6DecisionMadePayload(a)
 	return nil
-}
-
-func (t RecordEventV6DecisionMadePayload) MarshalJSON() ([]byte, error) {
-	type alias RecordEventV6DecisionMadePayload
-	a := alias(t)
-	if a.ReasonCodes == nil {
-		a.ReasonCodes = []RecordEventV6DecisionMadePayloadReasonCodesItem{}
-	}
-	return json.Marshal(a)
 }
 
 // RecordEventV6DecisionMadePayloadReasonCodesItem is generated from record-event.v6.json#$defs/DecisionMadePayload/properties/reason_codes/items.

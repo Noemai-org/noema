@@ -328,7 +328,7 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 
 // A1110: an event type with no contract-defined payload serves none. Every event type the projection knows and the contract gives no payload to is absent from the table.
 func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) {
-	for _, et := range []string{"EVIDENCE_READ", "DECISION_MADE", "INTENT_PROPOSED", "CANDIDATES_RESOLVED", "SESSION_VALIDATED", "INPUT_RECEIVED", "GRANT_ISSUED",
+	for _, et := range []string{"EVIDENCE_READ", "INTENT_PROPOSED", "CANDIDATES_RESOLVED", "SESSION_VALIDATED", "INPUT_RECEIVED", "GRANT_ISSUED",
 		"APPROVAL_PACKET_ISSUED", "CALLBACK_DELIVERED", "WATCH_CHECKED", "WATCH_CLOSED", "SECURITY_EVENT"} {
 		if _, ok := payloadAllow[et]; ok {
 			t.Errorf("%s has an entry in the payload allow-list and no payload definition in the contract", et)
@@ -337,8 +337,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 31 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 31", n)
+	if n := len(payloadAllow); n != 32 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14; 31 to 32: DECISION_MADE at 4.15 (A2026)
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 32", n)
 	}
 }
 
@@ -394,6 +394,8 @@ func verdictDoc() map[string]any {
 // validPayloads is, for every event type of the allow-list, a stored payload that satisfies the contract of its event type.
 func validPayloads() map[string]map[string]any {
 	return map[string]map[string]any{
+		"DECISION_MADE": {"decision_id": "dec_synth0001", "decision_outcome": "ALLOW", "reason_codes": []any{"synth.reason.permitted"}, "sig_key_id": "trust.ed25519.1", "policy_id": "synth.pol",
+			"policy_version": "synth.pol@3.1", "write_needed": true, "mode": "SHADOW"},
 		"EFFECT_SLOT_RESERVED":   slotMembers(),
 		"EFFECT_SLOT_DISPATCHED": slotMembers(),
 		"EFFECT_SLOT_APPLIED":    with(slotMembers(), "finding_id", "fnd_synth0001"),
