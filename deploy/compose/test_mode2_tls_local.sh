@@ -102,6 +102,10 @@ for f in facade.key facade.crt agent-client.key agent-client.crt facade-ca.crt a
     [ -e "$out/$c.crt" ] && [ ! -e "$out/$c.key" ] && fail "a crash at $f left $c.crt without its key"
   done
 done
+# a crashed run leaves its work area, which holds the CA's private key; the next run into that folder removes it before anything else, so the key does not outlive the next run
+ls -A "$work/crashed-facade.crt" | grep -q '^\.work' || fail "the crash case left no work area: it does not test the clean-up"
+sh "$here/mode2_tls_local.sh" "$work/crashed-facade.crt" >/dev/null || fail "a run after a crash failed"
+ls -A "$work/crashed-facade.crt" | grep -q '^\.work' && fail "a run after a crash kept the crashed run's work area (and its CA key)"
 # nothing of this is committed: the default folder is git-ignored
 git -C "$here" check-ignore -q "$here/secrets/mode2-tls/facade.key" || fail "the default output folder is not git-ignored"
 echo "test_mode2_tls_local.sh: ok"
