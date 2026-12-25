@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -72,6 +73,13 @@ type world struct {
 	// the migrating pool and the database's address, to make more logins and to move stored state
 	admin   *pgxpool.Pool
 	baseDSN string
+	// the control plane the console reaches (UI-08 slice 3): the operator CA, the listener's files and port
+	mu        *sync.Mutex
+	admins    map[string]*pgxpool.Pool
+	pki       *pki
+	opsPort   int
+	opsServer [2]string
+	opsCA     string
 }
 
 func (w *world) getenv(k string) string { return w.env[k] }
@@ -104,7 +112,9 @@ func newWorld(t *testing.T) *world {
 	crt, key, cert := selfSigned(t, dir)
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_aa"})
 	t.Cleanup(idp.Close)
-	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
+	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, Permissions: []string{"handoff.open"}})
+	idp.AddPerson("ops-other", idptest.Person{Subject: "usr_opstwo", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, Permissions: []string{"handoff.open"}})
+	idp.AddPerson("ops-no-permission", idptest.Person{Subject: "usr_opsnop", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
 	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second})
 	idp.AddPerson("approver-person", idptest.Person{Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 20 * time.Second})
 	idp.AddPerson("audit-person", idptest.Person{Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 20 * time.Second})
@@ -119,7 +129,7 @@ func newWorld(t *testing.T) *world {
 	_ = os.WriteFile(keys, idp.KeysJSON(), 0o444)
 	groups := filepath.Join(dir, "groups.json")
 	_ = os.WriteFile(groups, []byte(`{"groups":{"noema-ops":"ops","noema-approvers":"approver","noema-audit":"audit"}}`), 0o444)
-	w := &world{dir: dir, idp: idp, cert: cert, port: port, pool: login, dsn: login.Config().ConnString(), admin: admin, baseDSN: dsn}
+	w := &world{mu: &sync.Mutex{}, admins: map[string]*pgxpool.Pool{}, dir: dir, idp: idp, cert: cert, port: port, pool: login, dsn: login.Config().ConnString(), admin: admin, baseDSN: dsn}
 	w.env = map[string]string{
 		settings.EnvTenantID: "ten_aa", settings.EnvTenantClass: "SYNTHETIC", settings.EnvValuesOrigin: "SYNTHETIC",
 		settings.EnvListenAddr: "127.0.0.1:" + strconv.Itoa(port), settings.EnvTLSCertFile: crt, settings.EnvTLSKeyFile: key,
@@ -132,6 +142,7 @@ func newWorld(t *testing.T) *world {
 		settings.EnvPageSize: "25", settings.EnvPageSizeMax: "50", settings.EnvHeartbeatSeconds: "15", settings.EnvRefreshSeconds: "10",
 		settings.EnvHeaderTimeoutMS: "5000", settings.EnvReadTimeoutMS: "10000", settings.EnvWriteTimeoutMS: "10000", settings.EnvIdleTimeoutMS: "60000", settings.EnvMaxHeaderBytes: "16384",
 	}
+	w.opsFiles(t)
 	return w
 }
 

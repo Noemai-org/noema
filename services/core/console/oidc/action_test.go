@@ -6,7 +6,6 @@ package oidc_test
 
 import (
 	"context"
-	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -18,9 +17,7 @@ const details = `[{"type":"operator_action","action":"handoff.open","handoff_ref
 // silent plays the browser for a request with prompt=none: no picker, one redirect back with a code (or an error) and the state.
 func (r *rig) silent(t *testing.T, authURL string) (code, state, errName string) {
 	t.Helper()
-	c := r.p.HTTPClient()
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := c.Get(authURL)
+	resp, err := r.browser.Get(authURL)
 	if err != nil {
 		t.Fatal(err)
 	}

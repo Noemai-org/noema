@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -21,8 +20,7 @@ import (
 // browse plays the browser: it opens the authorisation URL, picks the named SYNTHETIC person and returns the code and the state of the redirect.
 func (r *rig) browse(t *testing.T, authURL, person string) (code, state string) {
 	t.Helper()
-	c := r.p.HTTPClient()
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c := r.browser
 	resp, err := c.Get(authURL)
 	if err != nil {
 		t.Fatal(err)

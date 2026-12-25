@@ -153,7 +153,7 @@ func TestAProviderSessionOfAnotherPersonIsRefusedBeforeTheControlPlaneIsAsked(t 
 	r := newRig(t)
 	b := signedIn(t, r, "ops-person")
 	authorize := b.begin("hof_w1")
-	signedIn(t, r, "ops-other") // the provider's own session is now the other person's
+	b.signInAtTheProviderOnly("ops-other") // in this browser the provider's own session is now the other person's, and the console's session is still the first person's
 	state, code, _ := b.returnFromProvider(authorize)
 	res := opened(t, b.complete(state, code))
 	if res.Result != contracts.ConsoleActionResultV1ResultREFUSED || res.Refusal == nil || res.Refusal.Code != contracts.ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS || res.Opened != nil {
@@ -370,5 +370,22 @@ func TestNoTokenIsInAnAnswerAHeaderACookieOrTheLog(t *testing.T) {
 		if strings.Contains(c.Value, token) {
 			t.Error("the token is in a cookie")
 		}
+	}
+}
+
+// signInAtTheProviderOnly signs another person in at the identity provider in this browser and stops before the console's callback: another tab, in effect.
+func (b *browser) signInAtTheProviderOnly(person string) {
+	b.t.Helper()
+	start := b.get("/console/v1/login")
+	page := b.get(start.Header.Get("Location"))
+	m := pickRe.FindStringSubmatch(page.Body)
+	if m == nil {
+		b.t.Fatal("no picker")
+	}
+	pu, _ := url.Parse(strings.ReplaceAll(m[1], "&amp;", "&"))
+	q := pu.Query()
+	q.Set("person", person)
+	if pick := b.get(b.r.idp.Server.URL + pu.Path + "?" + q.Encode()); pick.StatusCode != 302 {
+		b.t.Fatalf("the provider answered %d", pick.StatusCode)
 	}
 }

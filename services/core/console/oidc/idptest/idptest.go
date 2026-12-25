@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -70,7 +71,7 @@ type Provider struct {
 	failNext int
 	huge     bool
 
-	signedIn    string // the person who last signed in through the picker: the provider's own session, which a silent request answers for
+	sessions    map[string]string // the provider's own sessions, by the value of its cookie: who is signed in in which browser; a silent request answers for the person of the browser that asks
 	noAccess    bool
 	bigAccess   bool
 	mutateOp    func(claims map[string]any)
@@ -102,7 +103,7 @@ func New(o Options) *Provider {
 	if o.Now == nil {
 		o.Now = clock.System{}.Now
 	}
-	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
+	p := &Provider{sessions: map[string]string{}, ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
 	var err error
 	switch o.Alg {
 	case "ES256":
@@ -121,6 +122,14 @@ func New(o Options) *Provider {
 	mux.HandleFunc("/token", p.token)
 	p.Server = httptest.NewTLSServer(mux)
 	return p
+}
+
+// ECPublicKey is the public half of the provider's ES256 key, as the control plane trusts it for the tokens the provider issues for an action; nil for an RS256 provider. The private half never leaves.
+func (p *Provider) ECPublicKey() *ecdsa.PublicKey {
+	if p.ec == nil {
+		return nil
+	}
+	return &p.ec.PublicKey
 }
 
 // Close stops the provider.
@@ -200,6 +209,10 @@ func (p *Provider) SignRaw(header, claims map[string]any) string {
 		if err != nil {
 			panic(err)
 		}
+		// the control plane's operator verifier accepts only the low-S form of a signature (a signature has one spelling); the one value is the same signature to every verifier
+		if n := elliptic.P256().Params().N; s.Cmp(new(big.Int).Rsh(n, 1)) > 0 {
+			s = new(big.Int).Sub(n, s)
+		}
 		sig = append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
 	} else {
 		var err error
@@ -276,7 +289,9 @@ func (p *Provider) pick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.subject = q.Get("person")
-	p.signedIn = req.subject
+	sid := rnd() + rnd()
+	p.sessions[sid] = req.subject
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sid, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	code := rnd()
 	p.codes[code] = req
 	p.mu.Unlock()
@@ -292,10 +307,13 @@ func (p *Provider) pick(w http.ResponseWriter, r *http.Request) {
 func (p *Provider) silent(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	p.mu.Lock()
-	person, known := p.people[p.signedIn]
-	_ = person
+	who := ""
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		who = p.sessions[c.Value]
+	}
+	_, known := p.people[who]
 	var code string
-	req := authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id"), details: q.Get("authorization_details"), subject: p.signedIn}
+	req := authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id"), details: q.Get("authorization_details"), subject: who}
 	if known {
 		code = rnd()
 		p.codes[code] = req
@@ -317,11 +335,14 @@ func (p *Provider) silent(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, u.String(), http.StatusFound)
 }
 
-// SignOut ends the provider's own session: a silent request is then answered with login_required.
+// sessionCookie is the provider's own session cookie: a browser that signed in through the picker holds one, and a silent request is answered for the person it names.
+const sessionCookie = "synthetic_idp_session"
+
+// SignOut ends every session of the provider: a silent request is then answered with login_required.
 func (p *Provider) SignOut() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.signedIn = ""
+	p.sessions = map[string]string{}
 }
 
 // OmitAccessToken makes the token endpoint answer with no access token; OversizeAccessToken makes it far too large.

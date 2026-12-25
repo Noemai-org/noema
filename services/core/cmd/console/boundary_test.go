@@ -15,9 +15,14 @@ const module = "github.com/Noemai-org/noema/services/core/"
 // allowed are the module's packages the console may link, by prefix of the path under the module. Nothing else of the module may be in the closure.
 var allowed = []string{
 	"cmd/console",
-	"console/access", "console/app", "console/oidc", "console/read", "console/secretfile", "console/session", "console/settings", "console/web",
-	"internal/contracts", "platform/clock", "platform/ids",
+	"console/access", "console/actions", "console/app", "console/forward", "console/oidc", "console/read", "console/secretfile", "console/session", "console/settings", "console/web", "console/words",
+	"internal/contracts", "platform/clock", "platform/ids", "platform/packload",
+	// UI-08 slice 3: the handoff builder's read-only list (EXE-18), which reads the Record through the functions of migration 0094 and writes nothing. TestTheOneSharedHandoffPackageOnlyReads holds it to that.
+	sharedList,
 }
+
+// sharedList is the one package of the powers' side the console links, by exception: orchestrator/handoff/list. It is on the allowed list and is lifted out of the "orchestrator" prefix below.
+const sharedList = "orchestrator/handoff/list"
 
 // forbidden are named for a clear message: the Record's appender, the grant and signing code, the powers, every connector and provider, the Temporal client.
 var forbidden = []string{
@@ -47,6 +52,9 @@ func TestTheConsoleLinksNoSignerNoAppenderNoGrantNoConnector(t *testing.T) {
 			ours++
 		}
 		for _, f := range forbidden {
+			if mine && rel == sharedList {
+				continue
+			}
 			if (mine && strings.HasPrefix(rel, f)) || (!mine && strings.HasPrefix(d, f)) {
 				t.Errorf("cmd/console links %s, which the console must never reach (forbidden %q)", d, f)
 			}
@@ -76,5 +84,28 @@ func TestNoSourceOfTheConsoleSigns(t *testing.T) {
 	out, err := exec.Command("grep", "-rnE", `\.Sign(PKCS1v15|PSS)?\(|ecdsa\.Sign|rsa\.Sign|ed25519\.Sign|hmac\.New|GenerateKey`, "../../console", ".", "--include=*.go", "--exclude=*_test.go", "--exclude-dir=idptest").CombinedOutput()
 	if err == nil {
 		t.Fatalf("a source of the console signs or makes a key:\n%s", out)
+	}
+}
+
+// The one package of the powers' side the console links reads and writes nothing: its own imports in this module are the clock and nothing else, and its source holds no statement that writes, no
+// call of an appender and no call of a function that opens a handoff (only the control plane, behind the person's token, does that).
+func TestTheOneSharedHandoffPackageOnlyReads(t *testing.T) {
+	out, err := exec.Command("go", "list", "-f", "{{join .Imports \"\\n\"}}", module+sharedList).CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	for _, imp := range strings.Fields(string(out)) {
+		if rel, mine := strings.CutPrefix(imp, module); mine && rel != "platform/clock" {
+			t.Errorf("%s imports %s of this module: it may import the clock only", sharedList, rel)
+		}
+	}
+	src, err := exec.Command("grep", "-rniE", `\b(insert|update|delete|truncate)\b into|\bexec\(|\.append\(|openstore|handoff_open_|record_insert|\.begin\(`, "../../"+sharedList, "--include=*.go", "--exclude=*_test.go").CombinedOutput()
+	if err == nil {
+		for _, line := range strings.Split(strings.TrimSpace(string(src)), "\n") {
+			parts := strings.SplitN(line, ":", 3) // file:line:text
+			if len(parts) == 3 && !strings.HasPrefix(strings.TrimSpace(parts[2]), "//") {
+				t.Errorf("%s writes or opens: %s", sharedList, line)
+			}
+		}
 	}
 }

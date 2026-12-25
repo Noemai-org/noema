@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/cookiejar"
 	"strings"
 	"sync"
 	"testing"
@@ -45,9 +47,10 @@ var _ clock.Clock = (*testClock)(nil)
 const tenant = "ten_bench1"
 
 type rig struct {
-	p   *idptest.Provider
-	clk *testClock
-	cl  *oidc.Client
+	p       *idptest.Provider
+	clk     *testClock
+	cl      *oidc.Client
+	browser *http.Client // one person's browser: it keeps the provider's own session cookie, and follows no redirect
 }
 
 func newRig(t *testing.T, alg string, mod func(*oidc.Config)) *rig {
@@ -67,7 +70,11 @@ func newRig(t *testing.T, alg string, mod func(*oidc.Config)) *rig {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	return &rig{p: p, clk: clk, cl: cl}
+	jar, _ := cookiejar.New(nil)
+	b := *p.HTTPClient()
+	b.Jar = jar
+	b.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &rig{p: p, clk: clk, cl: cl, browser: &b}
 }
 
 var alice = idptest.Person{Subject: "usr_alice1", Groups: []string{"noema-ops"}, Tenant: tenant, AuthAgo: 20 * time.Second}
