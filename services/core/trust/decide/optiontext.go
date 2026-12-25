@@ -2,6 +2,7 @@ package decide
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -14,7 +15,7 @@ type Described struct {
 
 // MatchDescribed is the one candidate a person's own words name, by exact overlap with the labels and nothing else (REQ-AMB-005; INV-01, INV-02, INV-06): the question may ask by the time and the
 // person may answer with the account. Every word must be in a label or in answerWords, the pack's filler words, at least one must be a label's and no filler, and exactly one candidate must hold every
-// label word. Anything else is no match, never a best guess: a word nobody knows may be a "not". The text is only compared; nothing in it is followed (AGENT-09).
+// label word. A bare number that could be a place in the list names nothing alone: "2" may be the second or the 2 of a date. Anything else is no match, never a best guess: a word nobody knows may be a "not". The text is only compared; nothing in it is followed (AGENT-09).
 func MatchDescribed(text string, offered []Described, answerWords []string) (string, bool) {
 	held := make([]map[string]bool, len(offered))
 	for i, d := range offered {
@@ -31,7 +32,7 @@ func MatchDescribed(text string, offered []Described, answerWords []string) (str
 		inLabel, filler := slices.ContainsFunc(held, func(h map[string]bool) bool { return h[w] }), slices.Contains(answerWords, w)
 		switch {
 		case inLabel:
-			said, names = append(said, w), names || !filler
+			said, names = append(said, w), names || (!filler && !isPlace(w, len(offered)))
 		case !filler:
 			return "", false
 		}
@@ -50,6 +51,12 @@ func MatchDescribed(text string, offered []Described, answerWords []string) (str
 		found = d.ID
 	}
 	return found, found != ""
+}
+
+// isPlace says whether a word is a whole number that a list of n has a place for.
+func isPlace(w string, n int) bool {
+	i, err := strconv.Atoi(w)
+	return err == nil && i >= 1 && i <= n
 }
 
 // IsAnswerWord says whether a pack's filler word is one word as MatchDescribed reads it, with no digit: a digit is always part of what names a candidate.
