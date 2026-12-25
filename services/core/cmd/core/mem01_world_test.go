@@ -106,6 +106,12 @@ func memEnv(t *testing.T, trustKeys string, tg g2pTarget) Env {
 
 func newMemWorld(t *testing.T) *memWorld {
 	t.Helper()
+	return newMemWorldOver(t, func(*packload.Pack) {})
+}
+
+// newMemWorldOver is newMemWorld over the shipped pack as change leaves it.
+func newMemWorldOver(t *testing.T, change func(*packload.Pack)) *memWorld {
+	t.Helper()
 	ctx := g2pCtx(t)
 	w := &memWorld{target: g2pStartTarget(t), pools: map[string]*pgxpool.Pool{},
 		session: orchestrator.Session{TenantID: memTenant, PrincipalID: memPrincipal, Role: string(session.RoleEndUser), AuthnRef: memSession, PrincipalType: "end_user", AssertedBy: "enterprise_idp"}}
@@ -126,6 +132,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	signers := recordsig.All(t, admin, "mem01", map[string]chain.Signer{executionWriter: execRing, trustRecordIdentity: trustRing})
 	consoleHandoffs(t, adminLogin, &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: signers}, memTenant, memCorr)
 	in := twIn(t)
+	change(&in.Verified)
 	in.Unopenable = &unopenableHandoffs{log: redactedLog(nil)}                              // EXE-18: the Recorder counts the handoffs nobody can open
 	packs := packFromVerified(func(Env) (packload.Pack, error) { return in.Verified, nil }) // the production pack source over the one verified load, with its limits files
 	in.Pack, err = packs(Env{})
@@ -151,6 +158,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	}
 	w.trust, err = buildTrustOver(records, adapters, 10*time.Second, in.Signer, logins)
 	memNoErr(t, "build Trust", err)
+	w.trust.Service.CaseReasons = wired.CaseReasons
 	memNoErr(t, "governed gate", composeGovernedGate(in.Pack, logins, 10*time.Second, w.trust.Service, nil))
 
 	deps := composeDeps{Pack: packs, LoadKeys: (&loaded{}).load}

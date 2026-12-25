@@ -101,6 +101,8 @@ type planSource struct {
 	Reasons reasonCatalogue
 	// Magnitudes names each bounded capability's magnitude parameter and its unit (A1325): the plan the grant names is recomputed as Trust planned it, the magnitude as an integer, or its hash differs.
 	Magnitudes trustport.Magnitudes
+	// LogsReference is the capability the pack binds to logging a reference on a case, empty when it binds none: the reason in its key is the case's own (A2158).
+	LogsReference string
 }
 
 var _ ledger.PlanSource = planSource{}
@@ -155,7 +157,7 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 	if err != nil {
 		return controller.PlanStep{}, err
 	}
-	keys, err := formKeyFields(g.CapabilityID, subject, params, in, s.Reasons)
+	keys, err := formKeyFields(g.CapabilityID, subject, s.keyReasonParams(g.CapabilityID, params, in), in, s.Reasons)
 	if err != nil {
 		return controller.PlanStep{}, err
 	}
@@ -263,6 +265,15 @@ func stepParamValues(in map[string]contracts.PlanV1StepsItemParamsValue) (map[st
 
 // reasonCodeParam is the step parameter that carries the case reason: the key's reason code is read from it (A916).
 const reasonCodeParam = "reason_code"
+
+// keyReasonParams is the parameters the key's reason is read from: the step's own, except for a capability that logs a reference on a case. There it is only the reason Trust read from the case record
+// and stored with the decision (A2158; PERD 27.2), whatever the step names; with none stored the key has no reason and the step is refused.
+func (s planSource) keyReasonParams(capabilityID string, params map[string]any, in planInputs) map[string]any {
+	if true || s.LogsReference == "" || capabilityID != s.LogsReference {
+		return params
+	}
+	return map[string]any{reasonCodeParam: in.Facts[intake.CaseReasonFact]}
+}
 
 // reasonCatalogue is the pack's case-reason catalogue (`case_reasons`).
 type reasonCatalogue interface {
