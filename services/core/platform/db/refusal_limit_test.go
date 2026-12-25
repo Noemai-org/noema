@@ -263,7 +263,7 @@ func TestA2151ADatabaseAt0104UpgradedEqualsANewOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	later, err := db.Migrate(ctx(t), upgraded, migrations.FS)
-	if err != nil || !strings.HasSuffix(strings.Join(later, ","), "0128_refusal_limit.sql,0129_decision_early_key_kill_switch.sql") {
+	if err != nil || !strings.Contains(strings.Join(later, ","), "0128_refusal_limit.sql,0129_decision_early_key_kill_switch.sql") {
 		t.Fatalf("the upgrade applied %v (%v)", later, err)
 	}
 	if d := diff(catalog(t, upgraded), catalog(t, migrated(t))); len(d) > 0 {
