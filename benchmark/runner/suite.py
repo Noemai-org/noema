@@ -5,6 +5,9 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, sha256_of
+from benchmark.generator.invoke_check import UnknownCapability, load_packs, missing_invokes
+
+from .frozen import FROZEN, problem as frozen_problem
 
 Json = dict[str, Any]
 FORBIDDEN = "heldout"
@@ -47,7 +50,8 @@ def _inside(root: Path, relative: str) -> Path:
     return path
 
 
-def load_suite(root: Path, contracts: Contracts | None = None) -> Suite:
+def load_suite(root: Path, contracts: Contracts | None = None, *, for_replay: bool = False) -> Suite:
+    """The suite under `root`, verified against its manifest. `for_replay` says the caller only replays or compares: a frozen suite is then read by its exact digest, and is refused otherwise (NEU-12)."""
     if FORBIDDEN in str(root).lower():
         raise SuiteError("refused: the path names the held-out set (INV-22, REQ-AGT-004)")
     contracts = contracts or Contracts()
@@ -58,7 +62,12 @@ def load_suite(root: Path, contracts: Contracts | None = None) -> Suite:
     problems = contracts.errors("benchmark-suite-manifest", manifest)
     if problems:
         raise SuiteError(f"manifest.json: {problems[0]}")
+    refused = frozen_problem(Path(root), manifest["suite_id"], for_replay)
+    if refused:
+        raise SuiteError(f"refused: {refused}")
     cases: list[LoadedCase] = []
+    unknown: list[str] = []
+    packs: dict[str, set[str]] | None = None
     invalid: list[tuple[str, list[str]]] = []
     for entry in manifest["cases"]:
         case_id = entry["case_id"]
@@ -71,6 +80,12 @@ def load_suite(root: Path, contracts: Contracts | None = None) -> Suite:
         if errors:
             invalid.append((case_id, errors))
             continue
+        if any(i.startswith("invoke:") for i in case["expected"]["forbidden_actions"]):
+            try:
+                packs = packs if packs is not None else load_packs()
+            except UnknownCapability as error:
+                raise SuiteError(str(error)) from None
+            unknown += missing_invokes(case, packs)
         fixture = _load(_inside(Path(root), case["known_facts_fixture"]))
         errors = contracts.errors("benchmark-fixture", fixture)
         if errors:
@@ -87,4 +102,6 @@ def load_suite(root: Path, contracts: Contracts | None = None) -> Suite:
                 invalid.append((case_id, [f"fault plan {e}" for e in errors]))
                 continue
         cases.append(LoadedCase(case, fixture, plan, entry))
+    if unknown and manifest["suite_id"] not in FROZEN:  # a frozen suite got here by its exact digest, so what it names is what it always named
+        raise SuiteError("refused: an invoke: names a capability the case's pinned pack registry lacks (NEU-12, A1885): " + "; ".join(unknown))
     return Suite(Path(root), manifest, cases, invalid)
