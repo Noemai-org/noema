@@ -147,6 +147,28 @@ func TestA1549AVerdictThatCannotBeTracedCountsAgainstTheWholeCorrelation(t *test
 	}
 }
 
+// SR and SR2 on noema#1830 (RCV-02, EXE-18; REQ-RCV-001, INV-04): Outcome's verdict that a handoff was opened is about no write. It has no reason and no receipt, so it was read as a doubtful verdict on a
+// receipt, and a valid write later in the same conversation went to a person.
+func TestTheVerdictOnAHandoffIsNoVerdictOnAWrite(t *testing.T) {
+	l := newLied(t)
+	handoff := map[string]any{"schema_version": "1.0", "handoff_ref": "hof_synth0001", "basis": "OPENED",
+		"verdict": map[string]any{"verdict": "ACHIEVED", "evidence_reads": []string{"recev_synth0001"}, "verified_at": "2026-01-02T03:04:05Z"}}
+	l.put(t, l.verdicts, l.outcomeA, "core-outcome", corr, "VERDICT", "hof_synth0001", handoff)
+	if l.ask(t, corr, capability, target) {
+		t.Fatal("the opening of a handoff was read as a write with no effect")
+	}
+	// It hides nothing: the write that has no effect is still found, and the same payload under a reference that is not a handoff's still counts.
+	l.sent(t, corr, "grt_first", "rcp_first", keyOf(capability, target))
+	l.judged(t, corr, verdictOn("rcp_first", "NOT_ACHIEVED", unverified))
+	if !l.ask(t, corr, capability, target) {
+		t.Fatal("a handoff's verdict hid a write with no effect")
+	}
+	l.judged(t, "corr_NOHANDOFF", handoff)
+	if !l.ask(t, "corr_NOHANDOFF", "sim.cap.third", target) {
+		t.Fatal("a verdict that says it is a handoff's, under another reference, was believed")
+	}
+}
+
 // REQ-SEC-004, INV-12 and fail closed: another tenant's Record is never read for the key, and a question that cannot be answered is an error, never "verified".
 func TestA1549TheUnverifiedReaderNeverCrossesATenantAndNeverGuesses(t *testing.T) {
 	l := newLied(t)
