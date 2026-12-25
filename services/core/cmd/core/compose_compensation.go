@@ -28,6 +28,7 @@ const factTargetVersion = "target_version"
 var (
 	errCompensationPack   = errors.New("cmd/core: the grant's pack is not one the write path serves")
 	errCompensationSource = errors.New("cmd/core: nothing reads the grant's target for a revalidation")
+	errCompensationPort   = errors.New("cmd/core: the check before a write cannot see the readers behind this evidence port")
 	errCompensationState  = errors.New("cmd/core: the state of the grant's target is not settled by a fresh read")
 )
 
@@ -78,7 +79,11 @@ func writePathRevalidatorOf(next controller.Revalidator, evidence orchestrator.E
 		}
 		allowed[p.Ref()] = steps
 	}
-	return compensationRevalidator{inner: next, targets: freshTargetsOf(evidence), allowed: allowed}, nil
+	targets, known := freshTargetsOf(evidence)
+	if !known {
+		return nil, errCompensationPort
+	}
+	return compensationRevalidator{inner: next, targets: targets, allowed: allowed}, nil
 }
 
 // doubtStepsOf reads both lists from the pack. The case steps are the capabilities it binds to opening, routing and adding evidence to a case (A1949): internal writes that move no money and that a person needs
@@ -117,30 +122,40 @@ func allowedOnFrozen(p *trustpack.Pack) ([]string, error) {
 	return slices.Clone(*doc.AllowedUnderFreeze), nil
 }
 
-// freshTargetsOf gives each tenant's Evidence adapters by the resource kind they read. An Evidence port that is not one of the composed ones gives none.
-func freshTargetsOf(evidence orchestrator.Evidence) map[string][]kindReads {
+// freshTargetsOf gives each tenant's Evidence adapters by the resource kind they read. An absent port has none. A port that is not one of the composed ones is not known: whatever wraps the readers
+// must be named here, or the check would have no reader and no one would see it (SR2 on noema#1830).
+func freshTargetsOf(evidence orchestrator.Evidence) (map[string][]kindReads, bool) {
 	out := map[string][]kindReads{}
 	add := func(tenant string, e orchestrator.Evidence) {
 		if a, ok := e.(*readseal.Adapter); ok && a != nil {
 			out[tenant] = append(out[tenant], kindReads{kind: a.ResourceKind, reads: a})
 		}
 	}
+	if isNilValue(evidence) {
+		return out, true
+	}
 	switch e := evidence.(type) {
+	case evidenceGate:
+		return freshTargetsOf(e.base)
 	case tenantEvidence:
 		for tenant, a := range e {
 			add(tenant, a)
 		}
 	case routedEvidence:
-		if base, ok := e.base.(tenantEvidence); ok {
-			out = freshTargetsOf(base)
+		base, known := freshTargetsOf(e.base)
+		if !known {
+			return nil, false
 		}
+		out = base
 		for tenant, nodes := range e.byNode {
 			for _, node := range slices.Sorted(maps.Keys(nodes)) {
 				add(tenant, nodes[node])
 			}
 		}
+	default:
+		return nil, false
 	}
-	return out
+	return out, true
 }
 
 // kindOf is the resource kind of a reference, `<kind>:<id>`; Fresh checks the whole of it.
