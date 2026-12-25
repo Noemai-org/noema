@@ -448,3 +448,43 @@ func TestABrokenChainIsReportedAsItsOwnBreakAndNotComparedWithAnchors(t *testing
 }
 
 var _ = clock.System{}
+
+// racingStore publishes one more anchor, with the events it anchors, during its first listing: the publisher running while the verifier works (REC-07, REQ-AUD-007).
+type racingStore struct {
+	*memStore
+	once sync.Once
+	race func()
+}
+
+func (r *racingStore) List(ctx context.Context, prefix string) ([]anchor.Version, error) {
+	r.once.Do(r.race)
+	return r.memStore.List(ctx, prefix)
+}
+
+// A2220 (SR and EL, noema#1793): an anchor published while the verifier is working must not read as truncation. The verifier lists the stored anchors before it opens its snapshot, so every anchor
+// it was told about is at or before the chain it then reads; a head the publisher anchors after that is simply newer than this check. A false ANCHOR_TRUNCATED would halt a healthy tenant's writes.
+func TestAnAnchorPublishedWhileTheVerifierWorksIsNotATruncationAndDoesNotHaltTheTenant(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	inner := &memStore{}
+	w.appendN(t, "ten_aa", 4)
+	w.anchorHead(t, inner, "ten_aa")
+	racing := &racingStore{memStore: inner}
+	racing.race = func() {
+		w.appendN(t, "ten_aa", 2)
+		w.anchorHead(t, inner, "ten_aa")
+	}
+	w.v.Anchors = anchor.Checker{Reader: racing, Clock: w.clk}
+	w.v.Results = verify.PGResultStore{DB: w.ver}
+	w.clk.Advance(time.Hour)
+	rep, err := w.v.Run(ctx(t))
+	if err != nil || !rep.Clean() || rep.Results[0].Status != verify.StatusOK || rep.Results[0].Finding != nil {
+		t.Fatalf("Run = %+v, %v; a healthy tenant must not be halted by an anchor published during the check", rep, err)
+	}
+	if a := rep.Results[0].Anchor; a.Outcome == verify.AnchorFindings || a.Findings != 0 {
+		t.Fatalf("anchor report = %+v; want no finding", a)
+	}
+	var killed bool
+	if err := w.admin.QueryRow(ctx(t), `SELECT kill_switch FROM tenant WHERE tenant_id = 'ten_aa'`).Scan(&killed); err != nil || killed {
+		t.Fatalf("kill switch = %v, %v; the tenant must not be stopped", killed, err)
+	}
+}
