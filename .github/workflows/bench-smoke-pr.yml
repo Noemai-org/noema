@@ -35,6 +35,7 @@ jobs:
           cache-dependency-path: services/core/go.mod
       - name: Pull and build the images (before the synthetic clock is set)
         run: make bench-images
+      # A run that is cancelled here can end before the clock is put back. The runner is a hosted machine of its own that is thrown away, so no other job sees the wrong time.
       - name: Set the host clock to the synthetic start and make the certificates then (SYNTHETIC, A1248)
         run: |
           set -eu
