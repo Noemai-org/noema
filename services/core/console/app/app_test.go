@@ -104,7 +104,7 @@ func newWorld(t *testing.T) *world {
 	login := testpg.TenantLogin(t, admin, dsn, "console_read", "ten_aa")
 	dir := t.TempDir()
 	crt, key, cert := selfSigned(t, dir)
-	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_aa"})
+	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_aa", Lifetime: 4 * time.Minute})
 	t.Cleanup(idp.Close)
 	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
@@ -131,7 +131,7 @@ func newWorld(t *testing.T) *world {
 		settings.EnvOIDCRedirectURI: "https://127.0.0.1:" + strconv.Itoa(port) + "/console/v1/login/callback", settings.EnvOIDCAuthorizeURL: idp.AuthorizeURL(), settings.EnvOIDCTokenURL: idp.TokenURL(),
 		settings.EnvOIDCKeysFile: keys, settings.EnvOIDCAlg: "ES256", settings.EnvOIDCGroupsClaim: "groups", settings.EnvOIDCGroupMapFile: groups,
 		settings.EnvSessionAbsoluteSeconds: "3600", settings.EnvSessionIdleSeconds: "600", settings.EnvFreshLoginMaxAgeSeconds: "300", settings.EnvPendingLoginSeconds: "120",
-		settings.EnvCredentialMaxLifetime: "900", settings.EnvClockSkewSeconds: "30", settings.EnvIdPTimeoutMS: "5000", settings.EnvDBTimeoutMS: "5000", settings.EnvMaxSessions: "50", settings.EnvMaxSessionsPerPrincipal: "3",
+		settings.EnvCredentialMaxLifetime: "300", settings.EnvClockSkewSeconds: "60", settings.EnvIdPTimeoutMS: "10000", settings.EnvDBTimeoutMS: "5000", settings.EnvMaxSessions: "50", settings.EnvMaxSessionsPerPrincipal: "3",
 		settings.EnvPageSize: "25", settings.EnvPageSizeMax: "50", settings.EnvHeartbeatSeconds: "15", settings.EnvRefreshSeconds: "10",
 		settings.EnvHeaderTimeoutMS: "5000", settings.EnvReadTimeoutMS: "10000", settings.EnvWriteTimeoutMS: "10000", settings.EnvIdleTimeoutMS: "60000", settings.EnvMaxHeaderBytes: "16384",
 		settings.EnvOIDCActionRedirectURI: "https://127.0.0.1:" + strconv.Itoa(port) + "/console/v1/actions/callback", settings.EnvOpsURL: "https://127.0.0.1:" + strconv.Itoa(pki.port), settings.EnvOpsCAFile: pki.serverCA,

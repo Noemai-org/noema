@@ -27,7 +27,7 @@ func modeEnv(t *testing.T) envMap {
 	writeKey(t, keys, "k1.pem", elliptic.P256())
 	evidence := t.TempDir()
 	return envMap{
-		EnvOperatorKeyDir: keys, EnvOperatorIssuer: "x-operator-idp", EnvOperatorMaxLifetimeSeconds: "600", EnvOperatorSkewSeconds: "30",
+		EnvOperatorKeyDir: keys, EnvOperatorIssuer: "x-operator-idp", EnvOperatorMaxLifetimeSeconds: "300", EnvOperatorSkewSeconds: "60",
 		EnvModeEvidenceDir: evidence, EnvPackDir: "/run/pack", EnvPackManifest: "manifest.json", EnvPackMaxBytes: "1048576",
 	}
 }
@@ -60,7 +60,7 @@ func TestAllTheOperatorSettingsAreGivenOrNoneAndEachMissingOneIsNamed(t *testing
 	if err != nil || got == nil {
 		t.Fatalf("complete settings: %+v %v", got, err)
 	}
-	if got.maxLifetime != 10*time.Minute || got.skew != 30*time.Second || got.issuer != "x-operator-idp" || got.packMaxBytes != 1048576 {
+	if got.maxLifetime != 5*time.Minute || got.skew != 60*time.Second || got.issuer != "x-operator-idp" || got.packMaxBytes != 1048576 {
 		t.Errorf("%+v", got)
 	}
 	for name := range good {
