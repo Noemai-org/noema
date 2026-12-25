@@ -190,6 +190,7 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Risks, and how they are contained: a hold only lowers autonomy. A refused decision still leaves the event, on purpose. The number of tries is bounded: the same hold twice is an error.
 - Tests added (REQ-TRU-017, REQ-AUD-001, REQ-SEC-004, REQ-RES-002; INV-12, INV-20): `cmd/core/mode_hold_test.go`, `modegate/hold_test.go`, `trust/modes/hold_test.go`, `TestAHoldIsRecordedBeforeTheDecisionAndSurvivesItsRefusal`, `TestTheCapsHoldGovernedUntilThisTenantChoseADestination`, `packdoc/freeze_allowance_test.go`, `cmd/core/freeze_allowance_test.go`, `cmd/modeinit/bench_record_test.go`.
 - Red commit: `b56bbcd1e`.
+- Hand mutants: 20 on the new code, 17 caught at first. Three survived and have a test now: an unreadable destination, a pack set with no single declarer that still named a hold, and the production wiring without its recorder of holds. One mutant was run again because its first form did not compile. All 20 are caught.
 - Changed set-up, no assertion weakened: tests that expect a GOVERNED cap now first store the tenant's destination, because without one the cap is ASSISTED.
 - Debt entries: none.
 - Conflicts raised: none.

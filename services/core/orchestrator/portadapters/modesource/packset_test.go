@@ -175,6 +175,12 @@ func TestTheCapsAreThoseOfTheDeclaringPack(t *testing.T) {
 	if c, err := src.Caps(ctx(t), tenantA, capGov); err != nil || c.Pack != modes.Off {
 		t.Errorf("two declare it: %+v %v", c, err)
 	}
+	// with no destination either: the pack set is what holds it, and no one pack's hold is named
+	w.bind(tenantB, "vb@1", declaring.hash)
+	w.bind(tenantB, "vc@1", second.hash)
+	if c, err := src.Caps(ctx(t), tenantB, capGov); err != nil || c.Pack != modes.Off || c.Hold != "" || c.PackVersion != "" {
+		t.Errorf("not exactly one declares it, and no destination: %+v %v", c, err)
+	}
 }
 
 // The committed packs load as the core loads them, each verified through its own manifest; the process's own pack is not listed twice.

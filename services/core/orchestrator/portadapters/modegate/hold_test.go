@@ -9,10 +9,12 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
@@ -138,6 +140,21 @@ func TestOnlyALoginOfTrustAsksWhetherAHoldIsOnTheRecord(t *testing.T) {
 		if err := q.QueryRow(ctx(t), `SELECT capability_mode_hold_recorded_t($1)`, h.Ref()).Scan(&said); err == nil {
 			t.Errorf("%s was answered", who)
 		}
+	}
+}
+
+// A destination that cannot be read is an error, never a hold and never GOVERNED.
+func TestADestinationThatCannotBeReadIsAnError(t *testing.T) {
+	w := newWorld(t)
+	p, err := modegate.NewPackCaps(packRef, registry{capID: false}, govern(""), console, modes.Governed, w.clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := errors.New("synthetic: unreadable")
+	tier := func(context.Context, string, string) (string, time.Time, bool, error) { return "A", w.clk.Now().Add(time.Hour), true, nil }
+	c, err := p.CapsWith(ctx(t), capID, tier, func(context.Context, string) (settings.Destination, error) { return settings.ConsoleOnly, broken })
+	if !errors.Is(err, broken) || c != (modes.Caps{}) {
+		t.Errorf("%+v, %v; want the error and no caps", c, err)
 	}
 }
 
