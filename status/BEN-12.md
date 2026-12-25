@@ -551,3 +551,17 @@ All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the
 - What changed: the scorer takes `--whole-suite <manifest>` and `benchmark/g2_run.sh` gives it the G2 suite. A run of some of the cases, or one that does not name the suite, says `NOT JUDGED` with the count. A failure is still shown as a failure.
 - Tests added (REQ-BEN-001): `Subsets` in `benchmark/scoring/test_story_table.py`, one test each in `test_cli.py` and `test_g2_run_script.py`; five seen failing first, locally.
 - Regression cases added: the tests above. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 15:18 WAT · BEN-12 · G2 · EL's findings on the benchmark (noema#1808, #1566, #1811, #1572, #1815, #1307, #1786)
+
+## Session summary
+- What changed (noema#1832): the scorer refuses a rehearsal in every input that holds results (`d260d5e2e`); the smoke job ends with the worse of the two exit codes (`38b60c159`); a run without cost records says NOT CHECKED (`2bdc27ea2`); a part of the suite shows no PASS for a story or a family (`8e891dd9c`); an error never prints a served key that is not a plain name (`0521d2f38`); a malformed question gets a 400 (`38f31b3b4`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught. Two behaviours were right and are now held by a test (`065107c85`, `5feba8d22`).
+- Full local run of `benchmark`: 3210 tests, 0 failures, 2 errors, 1 skipped. The two errors are `connector_kit.test_live` and `test_native_live`: PostgreSQL's `initdb` refuses to run as root on this machine. They are not verified here; CI runs them.
+- Not changed: noema#1735 P2-2 (a world that never loaded holds nothing; a test holds that on purpose). Open: a cost directory with no records in it says nothing about that.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of `.github/workflows/bench-smoke-pr.yml`, two lines.
+- Files to read first: `benchmark/scoring/__main__.py`, `benchmark/scoring/story_table.py`.
