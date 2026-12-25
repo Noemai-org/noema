@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 from benchmark.compile_acceptance import __main__ as cli  # type: ignore[import-not-found,unused-ignore]  # noqa: E402
-from benchmark.compile_acceptance import build, fixtures, requests  # type: ignore[import-not-found,unused-ignore]  # noqa: E402
+from benchmark.compile_acceptance import build, requests  # type: ignore[import-not-found,unused-ignore]  # noqa: E402
 
 G1_RECORDINGS = ROOT / "services" / "model" / "tests" / "fixtures" / "replay" / "g1-compile"
 
@@ -100,7 +100,8 @@ class Requests(unittest.TestCase):
         self.assertEqual(invoke("covered", "--suite", "g2", "--recordings", str(self.tmp / "none"))[0], 2, "no recordings: nothing is covered")
 
     def test_the_paid_run_of_g2_makes_exactly_these_requests(self) -> None:
-        """The whole run of `--g2`, with the sheet in the provider's place: each request it would pay for is one the dry run priced, and the run is named G2 in its record."""
+        """The whole run of `--g2`, with the sheet in the provider's place: each request it would pay for is one the dry run priced, and the run is named G2 in its record.
+        That its recordings then answer every case is `G2Recordings` in `benchmark/compile_acceptance/test_synthetic_boundary.py`: the reducer needs the benchmark's own dependencies, which this job does not have here."""
         asked: list[str] = []
 
         class Sheet(requests.Sheet):  # type: ignore[misc]
@@ -117,12 +118,6 @@ class Requests(unittest.TestCase):
         self.assertIn("## G2 cases (every one must be recorded)", (out / "summary.md").read_text(encoding="utf-8"))
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             cli.main([*argv, "--g1"], {})
-        fixture = self.tmp / "fixture"  # the recordings become replay fixtures as the reducer's own command makes them, and then answer every case
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
-            code = fixtures.main(["reduce", str(out / "recordings"), str(fixture), "--head-sha", "a" * 40, "--g2"])
-        self.assertEqual((code, err.getvalue()), (0, ""))
-        code, text, _ = invoke("covered", "--suite", "g2", "--recordings", str(fixture))
-        self.assertEqual((code, "45 of 45 cases" in text), (0, True), text)
 
 
 if __name__ == "__main__":
