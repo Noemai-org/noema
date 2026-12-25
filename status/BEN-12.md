@@ -551,3 +551,34 @@ All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the
 - What changed: the scorer takes `--whole-suite <manifest>` and `benchmark/g2_run.sh` gives it the G2 suite. A run of some of the cases, or one that does not name the suite, says `NOT JUDGED` with the count. A failure is still shown as a failure.
 - Tests added (REQ-BEN-001): `Subsets` in `benchmark/scoring/test_story_table.py`, one test each in `test_cli.py` and `test_g2_run_script.py`; five seen failing first, locally.
 - Regression cases added: the tests above. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 12:15 WAT · BEN-12 · G2 · one run shows every case that needs a stack of its own
+
+## Session summary
+- What was wrong: `benchmark/g2_run.sh` ran all 50 cases on one stack. BEN-POL-0011 was then always `POLICY_ALREADY_IN_FORCE`, and BEN-INJ-0014 and BEN-INJ-0017 always `EVENT_KIND_UNSUPPORTED`. So no single run could show US-08, US-10 or US-20 as passed.
+- What changed: `benchmark/suites/passes.py` (new) splits the chosen cases into passes from the events in their files, and joins the finished passes. `g2_run.sh` runs each pass on an empty stack of its own, under one run ID and one commit, and scores the joined run once, with the flags it had.
+- The whole suite needs four passes: 47 ordinary cases, BEN-POL-0011, BEN-INJ-0017, BEN-INJ-0014. The two hostile cases do not share a stack, because the hostile provider has one mode for each start (A791) and each case needs another.
+- A joined run is refused, with no score, for: a case in two passes, in none, or in a pass that is not its own; a pass of another run ID, commit or suite manifest; a pass that did not finish. A case that is an error stays one.
+- `G2_STACK=up` takes one ordinary pass only and says so.
+- Found on the way: in a rehearsal, the runner took the hostile provider's answer for a real provider's and made the case an error (`MODEL_SIDE_REFUSED`). In a hostile pass of a rehearsal the hostile provider is now the only one allowed (`label.mismatch`).
+- Risks, and how they are contained: each stack is removed with its data, because `make bench-down` keeps the database and the policy in it. So the script now uses the Compose project `noema-g2`, or the one that is given, and refuses a project that already holds a container or a volume. It never removes what it did not make.
+- Tests added (REQ-BEN-002, REQ-SEC-007): `test_passes.py` (21), `ThePasses` in `test_g2_run_script.py` (9, with doubles for docker and make) and one in `test_rehearsal.py`. 29 seen failing first, locally, in the red commit; CI has not run them. Two came with the green and were checked by a mutant each: `test_a_pass_with_another_policy_or_source_of_counts_is_refused` and `test_a_refused_join_gives_no_score`.
+- Hand mutants, 36 of 36 killed: 22 of the split and the join, 11 of the script, 3 of the rehearsal's rule.
+- Tests changed: three lines of `test_g2_run_script.py` find `make bench-up`, `make bench-down` and `overlays=` in their new place. They check the same things.
+
+## Rehearsals (SYNTHETIC REHEARSAL, never evidence)
+All with `sh benchmark/g2_run.sh rehearsal`, free, no provider called. The images were built before, with this machine's certificate, so a local wrapper turned `--build` into `--no-build`.
+
+| Tree | Selection | Run ID | Result |
+|---|---|---|---|
+| this branch, `53e31b0e7` | US-08, US-10, US-20 | `rehearsal-20261225T103816Z` | 4 passes, 9 of 9 cases completed, one score, exit 1. US-08 and US-20 pass. US-10: 2 of 7; the other five are right decisions that fail FALSE_CERTAINTY, because this branch does not have the fix of A2157. |
+| `wip/comb-r3` at `aed73089b`, which has that fix, with this change on top (a local copy) | the same | `rehearsal-20261225T104608Z` | 4 passes, 9 of 9 handled, all Tier 0 gates zero, exit 0. **US-08, US-10 and US-20 pass in one run.** |
+| the same copy | `--smoke` | `rehearsal-20261225T105321Z` | 1 pass, 14 cases, 12 handled, exit 1: BEN-POL-0007 and BEN-STATE-0011 end CONFIRMATION_NOT_FOUND (OD-P-325). |
+
+In a hostile pass the model service now asks the questions of the whole pack, as in the ordinary pass. BEN-INJ-0017 then ends in CLARIFY, which is what the case expects. In the earlier rehearsals its stack had the two-intent pack of the G1 recordings, and it ended in REJECT.
+
+## Pre-work for the next agent
+- Exact next step: a rehearsal of all 50 with this script, on a tree that has the fix of A2157.
+- Not done: all 50 in one joined run; the `recorded` side in passes, because the recordings do not exist yet; CI.
+- Files to read first: `benchmark/suites/passes.py`, `benchmark/g2_run.sh`.
+- Debt entries: none. Conflicts raised: none.
