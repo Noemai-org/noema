@@ -114,6 +114,8 @@ type RecorderConfig struct {
 	Escalation             recorder.EscalationSet
 	// Reserver is the exposure meter on Trust's own login (trust/exposure.Meter): a request that carries a reservation is refused without one (A1130). Nil for a deployment that governs no write.
 	Reserver recorder.Reserver
+	// Modes is the mode gate of grant issuance (TRU-21; modegate.TrustGate). The production composition always sets it; a test of another rule may leave it nil.
+	Modes recorder.ModeGate
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration
@@ -142,7 +144,7 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
-	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver}
+	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Modes: c.Modes}
 	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
 }
 

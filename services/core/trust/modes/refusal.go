@@ -1,0 +1,49 @@
+package modes
+
+import "errors"
+
+// Code is the closed set of reasons a refusal carries. A caller reads the code and never the text (AGENTS §7).
+type Code string
+
+// The codes. None names a tenant, a person or a value (AGENT-13).
+const (
+	CodeNotPermitted       Code = "NOT_PERMITTED"              // the operator lacks the permission, a tenant or a principal
+	CodeCrossTenant        Code = "CROSS_TENANT"               // the prior setting is another tenant's
+	CodeInvalid            Code = "INVALID_CONFIG"             // the request is not a config
+	CodeStaleVersion       Code = "STALE_VERSION"              // the operator did not see the current version
+	CodeStepUpRequired     Code = "STEP_UP_REQUIRED"           // a raise without a strong login
+	CodeKillSwitchOn       Code = "KILL_SWITCH_ON"             // a raise while the tenant's kill switch is on
+	CodeGovernedEvidence   Code = "GOVERNED_EVIDENCE_REQUIRED" // GOVERNED on a real tenant without a committed capability evidence record
+	CodeSegmentUnsupported Code = "SEGMENT_UNSUPPORTED"        // a non-default segment, which nothing can enforce yet
+	CodeUnchanged          Code = "UNCHANGED"                  // the request changes nothing
+	CodeNoConfig           Code = "NO_CONFIG"                  // the capability has no setting: inactive
+	CodeModeInsufficient   Code = "MODE_INSUFFICIENT"          // the mode in force allows no write
+	CodeApprovalRequired   Code = "APPROVAL_REQUIRED"          // ASSISTED and no named approver's approval
+	CodeConfigChanged      Code = "CONFIG_CHANGED"             // the setting is not the one the grant was bound to
+)
+
+// ErrRefused is what every Refusal wraps: errors.Is(err, ErrRefused) tells a refusal from a fault.
+var ErrRefused = errors.New("modes: refused")
+
+// Refusal is a typed refusal with a plain reason.
+type Refusal struct {
+	Code   Code
+	Reason string
+}
+
+// Error is the reason, in words that name no tenant, person or value.
+func (r *Refusal) Error() string { return "modes: " + string(r.Code) + ": " + r.Reason }
+
+// Is makes every Refusal match ErrRefused.
+func (r *Refusal) Is(target error) bool { return target == ErrRefused }
+
+func refuse(c Code, reason string) error { return &Refusal{Code: c, Reason: reason} }
+
+// CodeOf is the code of a refusal, and "" for any other error and for nil.
+func CodeOf(err error) Code {
+	var r *Refusal
+	if errors.As(err, &r) {
+		return r.Code
+	}
+	return ""
+}
