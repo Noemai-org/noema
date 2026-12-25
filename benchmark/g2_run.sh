@@ -10,6 +10,8 @@
 # holds a container or a volume is refused. G2_KEEP=1 leaves the last stack up; G2_STACK=up uses a stack that is already up, with the same overlays, and takes one ordinary pass only.
 # The operator (required, no default, because none of the values is approved): OPERATOR_TIMEOUT_S, NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS, NOEMA_OPS_OPERATOR_SKEW_SECONDS, whole seconds. A request that waits for a person ends when a
 # SIMULATED operator opens its handoff through the operator route; the run's opened-handoffs.json says for which cases, and no opening is a write.
+# The same operator signs the capability modes of each stack (A2209), so `make bench-up` also needs NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS, _STEPUP_ALLOWED_AMR and _STEPUP_POSSESSION_AMR. They are a Founder's values (OD-P-321)
+# and have no default: without them Compose stops with the name of the missing one, and no case runs.
 # The results are in $BENCH_OUT/<run id>/results, each pass as it ran in $BENCH_OUT/<run id>-passes, and the score, with a table by story, in $BENCH_OUT/<run id>-score. Exit 0 only when every pass and the scorer exit 0.
 set -eu
 side="${1:-}"
