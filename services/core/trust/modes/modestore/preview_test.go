@@ -122,3 +122,19 @@ func TestTheFactsOfACapabilityAreWhatTheDecisionReads(t *testing.T) { // REQ-UI-
 	}
 	var _ modestore.Facts = f
 }
+
+func TestTheFactsCarryTheSettingInForceAndTheModeItGivesAfterTheCaps(t *testing.T) { // REQ-UI-003: the screen shows the mode in force, not a second reading of it
+	w := newWorld(t)
+	w.src.caps = modes.Caps{Pack: modes.Governed, Tier: modes.Shadow, Policy: modes.Governed}
+	f, err := w.store.Facts(ctx(t), tenantA, capID)
+	if err != nil || f.Current != nil || f.Effective != modes.Off {
+		t.Fatalf("a capability with no setting: %+v %v", f, err)
+	}
+	if _, err := w.store.Set(ctx(t), corr, strong(tenantA), req(capID, 0, true, modes.WriteAssisted)); err != nil {
+		t.Fatal(err)
+	}
+	f, err = w.store.Facts(ctx(t), tenantA, capID)
+	if err != nil || f.Current == nil || f.Current.Version != 1 || f.Current.Requested() != modes.Assisted || f.Effective != modes.Shadow || len(f.CappedBy) != 1 || f.CappedBy[0] != modes.CapTier {
+		t.Fatalf("%+v %v", f, err)
+	}
+}
