@@ -58,6 +58,7 @@ var reviewedGrants = map[string]map[string]string{
 	"kill_switch_scope":       {"trust_rw": "S", "execution_rw": "S", "record_append": "SIU"},
 	"memory_observation":      {"noema_migrator": "SIUDTRG"},
 	"outbox_event":            {"trust_rw": "SI", "execution_rw": "SI", "outcome_rw": "SI", "orchestrator_rw": "SU"},
+	"outcome_receipt_refusal": {"outcome_rw": "SI"},
 	"outcome_verdict":         {"trust_rw": "S", "outcome_rw": "S"},
 	"outcome_watch":           {"trust_rw": "S", "outcome_rw": "S"},
 	"policy_publication":      {"trust_rw": "SI", "execution_rw": "S"},
