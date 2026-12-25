@@ -1,0 +1,13 @@
+{
+  "actor_kind_unknown.json": "enum",
+  "approval_packet_hash_off_pattern.json": "pattern",
+  "assurance_unknown.json": "enum",
+  "connector_tier_d.json": "enum",
+  "delegation_ref_too_short.json": "pattern",
+  "evidence_finding_ref_with_space.json": "pattern",
+  "schema_version_major_2.json": "pattern",
+  "schema_version_major_3_is_the_old_form.json": "pattern",
+  "slot_epoch_zero.json": "minimum",
+  "slot_key_with_space.json": "pattern",
+  "unknown_member.json": "additionalProperties"
+}

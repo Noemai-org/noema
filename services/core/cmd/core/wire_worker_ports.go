@@ -10,6 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/signer"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -156,7 +157,7 @@ func buildEscalatePorts(env Env, d escalateDeps) (workerPorts, error) {
 	if err != nil {
 		return workerPorts{}, err
 	}
-	ctl := &controller.Controller{Clock: d.Clock, Keys: keys, Receipts: d.Receipts, Grants: d.Grants, Bind: d.Bind, Reval: d.Reval, Ledger: d.Ledger,
+	ctl := &controller.Controller{Clock: d.Clock, Keys: keys, Receipts: d.Receipts, ReceiptDigestForm: signer.HasManagedBackend(d.Receipts), Grants: d.Grants, Bind: d.Bind, Reval: d.Reval, Ledger: d.Ledger,
 		Out: d.Out, IDs: d.IDs, Metrics: &controller.Metrics{}} // A1734: the worker's Controller counts an INVALID-list refusal
 	return workerPorts{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: d.Reader, Issuer: issuer}, nil
 }

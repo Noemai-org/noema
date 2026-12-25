@@ -21,9 +21,10 @@ func (a ServiceSigner) SignRecordEvent(ctx context.Context, doc map[string]any) 
 	return s.KeyID, s.Value, s.SignedJCS, nil
 }
 
-// SignReceipt signs an Execution Receipt document under the receipt tag.
+// SignReceipt signs an Execution Receipt document under the tag of its schema_version (ReceiptTagFor).
 func (a ServiceSigner) SignReceipt(ctx context.Context, doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error) {
-	s, err := SignWith(ctx, a.S, ReceiptTag, doc)
+	version, _ := doc["schema_version"].(string)
+	s, err := SignWith(ctx, a.S, ReceiptTagFor(version), doc)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -33,4 +34,13 @@ func (a ServiceSigner) SignReceipt(ctx context.Context, doc map[string]any) (key
 // SignJCS signs bytes that are already a canonical document under tag (an Outcome verdict).
 func (a ServiceSigner) SignJCS(ctx context.Context, tag Tag, jcs []byte) (Signed, error) {
 	return SignJCSWith(ctx, a.S, tag, jcs)
+}
+
+// Backend says where the wrapped signer's keys live, so the composition reads the form (a managed signer signs the digest form, A2130) from the signer it composed: "managed" when the wrapped signer is a
+// managed key service's, and "" when it is not or says nothing.
+func (a ServiceSigner) Backend() string {
+	if b, ok := a.S.(signer.Backended); ok {
+		return b.Backend()
+	}
+	return ""
 }

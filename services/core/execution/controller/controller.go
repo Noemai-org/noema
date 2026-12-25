@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
@@ -37,6 +36,9 @@ type Controller struct {
 	Boundary func(Point) error
 	// Alerts is told when the recovery sweeper closed an attempt that had no receipt (a process died, or the receipt could not be signed because the key service was down: SEC-24, A2018). Nil: no alert.
 	Alerts RecoveryAlerter
+	// ReceiptDigestForm makes every receipt this Controller writes execution-receipt.v2, signed in the fixed-size digest form (A2130, A2016). The composition sets it when the receipt signer is a managed
+	// one, whose message limit a v1 receipt can exceed. False writes v1 as before.
+	ReceiptDigestForm bool
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
 	Metrics *Metrics
 }
@@ -306,15 +308,10 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	return Outcome{Receipt: &rc}, nil
 }
 
-// grantKind is the signed kind of a grant, by the major of its schema_version (A889); false for a major this controller does not know, which verifies as nothing.
+// grantKind is the signed kind of a grant, by the schema_version inside the signed document and nothing else (A889, A2130): major 1 and 2 are the full forms, major 3 is the fixed-size digest
+// form; false for a version that is malformed or a major this controller does not know, which verifies as nothing. platform/sigverify holds the one table.
 func grantKind(schemaVersion string) (sigverify.Kind, bool) {
-	switch major, _, _ := strings.Cut(schemaVersion, "."); major {
-	case "1":
-		return sigverify.GrantV1, true
-	case "2":
-		return sigverify.GrantV2, true
-	}
-	return "", false
+	return sigverify.KindForVersion(sigverify.FamilyGrant, schemaVersion)
 }
 
 // signatureAuthorises is E1: the grant's signature verifies, through the public keys of Trust, to authorise this tenant's write. The signed bytes are the JCS form of the grant as read, without
@@ -331,10 +328,11 @@ func (c *Controller) signatureAuthorises(sg SignedGrant, g Grant) bool {
 	return c.Keys.Authorise(sigverify.Signed{Kind: kind, Tenant: g.TenantID, KeyID: sg.Sig.KeyID, Value: sg.Sig.Value, Canon: canon}) == nil
 }
 
-// slotBound is the slot rule of E5 (A943, A890): the slot members exist only on a grant of major 2, and a step that declares `governed_write` needs both, a slot key and an epoch of at least 1.
+// slotBound is the slot rule of E5 (A943, A890): the slot members exist only on a grant of major 2 or 3 (major 3 is major 2 in the digest form, A2130), and a step that declares `governed_write` needs
+// both, a slot key and an epoch of at least 1.
 func slotBound(g Grant, s PlanStep) bool {
 	hasSlot := g.SlotKey != "" || g.SlotEpoch != 0
-	if hasSlot && !strings.HasPrefix(g.SchemaVersion, "2.") {
+	if hasSlot && !carriesV2Members(g.SchemaVersion) {
 		return false
 	}
 	return !s.GovernedWrite || (g.SlotKey != "" && g.SlotEpoch >= 1)
@@ -433,7 +431,11 @@ func (c *Controller) receipt(ctx context.Context, g Grant, receiptID, tenantID, 
 
 // Document is the receipt as it is signed and stored, without the signature (contracts/schemas/execution-receipt.v1.json).
 func (rc Receipt) Document() map[string]any {
-	doc := map[string]any{"schema_version": receiptSchemaVersion, "correlation_id": rc.CorrelationID,
+	version := receiptSchemaVersion
+	if rc.SchemaVersion != "" {
+		version = rc.SchemaVersion
+	}
+	doc := map[string]any{"schema_version": version, "correlation_id": rc.CorrelationID,
 		"receipt_id": rc.ReceiptID, "grant_id": rc.GrantID, "tenant_id": rc.TenantID, "idempotency_key": rc.IdempotencyKey,
 		"logical_action": rc.LogicalAction, "attempt": rc.Attempt, "dispatched_at": rc.DispatchedAt, "transport_result": rc.TransportResult,
 		"execution_state": string(rc.State), "external_ack": nil}
@@ -461,6 +463,9 @@ func (c *Controller) stepParams(step PlanStep) (map[string]any, error) {
 func (c *Controller) sign(ctx context.Context, rc Receipt) (Receipt, error) {
 	if c.Receipts == nil {
 		return rc, fmt.Errorf("%sno receipt signer", errPrefix)
+	}
+	if c.ReceiptDigestForm {
+		rc.SchemaVersion = receiptDigestVersion
 	}
 	keyID, sig, signed, err := c.Receipts.SignReceipt(ctx, rc.Document())
 	if err != nil {

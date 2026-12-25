@@ -361,3 +361,6 @@ func NewForTest(c Config, endpoint string) (*Signer, error) { return newAt(c, en
 
 // Backend says where this Signer's keys live: in a managed key service. trust/keycustody reads it to decide whether GOVERNED may stand on a real tenant (A1894).
 func (s *Signer) Backend() string { return "managed" }
+
+// MessageLimit is the largest message this Signer sends, in bytes: the writers choose the digest form for a document whose full-form message would exceed it (A2130, platform/signer.DigestFormFor).
+func (s *Signer) MessageLimit() int { return s.cfg.Settings.MaxMessageBytes }

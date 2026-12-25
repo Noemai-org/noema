@@ -71,7 +71,10 @@ func newAppender(t testing.TB, admin *pgxpool.Pool, clk clock.Clock, idg chain.I
 	return &chain.Appender{Clock: clk, IDs: idg, Signers: recordsig.For(t, admin, "recorder", nil, "core-trust")}
 }
 
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T) *world { t.Helper(); return buildWorld(t, nil) }
+
+// buildWorld is newWorld with Trust's signer chosen: nil is the ring of key files (granttest.New), a ManagedKeys is Trust's managed signer against the in-process double of a key service (A2130).
+func buildWorld(t *testing.T, m *managedKeys) *world {
 	t.Helper()
 	admin, dsn := testpg.NewMigratedDatabase(t, "all-migrations", func(c context.Context, pool *pgxpool.Pool) error {
 		_, err := db.Migrate(c, pool, migrations.FS)
@@ -83,7 +86,11 @@ func newWorld(t *testing.T) *world {
 	keys := granttest.New(t, "recorder")
 	clk := clock.NewManual(epoch)
 	idg := ids.New(clk, rand.New(rand.NewSource(1)))
-	issuer, err := grants.NewIssuer(keys, idg, rand.New(rand.NewSource(2)), 10*time.Minute)
+	var active grants.Signer = keys
+	if m != nil {
+		active = m.Signer
+	}
+	issuer, err := grants.NewIssuer(active, idg, rand.New(rand.NewSource(2)), 10*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +107,7 @@ func newWorld(t *testing.T) *world {
 		seededDispositionL, tenant, testpg.DecisionDocJSON(seededDispositionL, tenant, letters(0), testpg.FixturePolicyVersion, "corr_synth01"), letters(0)); err != nil {
 		t.Fatal(err)
 	}
-	w := &recorder.Writer{Signer: keys, Issuer: issuer, Appender: newAppender(t, admin, clk, idg), Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute,
+	w := &recorder.Writer{Signer: active, Issuer: issuer, Appender: newAppender(t, admin, clk, idg), Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute,
 		ConfirmationTTLCeiling: 10 * time.Minute, Escalation: recorder.NewEscalationSet(packEscalationCapabilities(t)...)}
 	return &world{dsn: dsn, admin: admin, trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant), reader: testpg.TenantLogin(t, admin, dsn, "record_read", tenant), keys: keys, w: w}
 }
@@ -111,11 +118,17 @@ func freshness() decide.Freshness {
 
 func evaluated(t *testing.T) *decide.BasisBuilder {
 	t.Helper()
+	return evaluatedWithFreshness(t, []decide.Freshness{freshness()})
+}
+
+// evaluatedWithFreshness is evaluated with the evidence freshness the test chooses.
+func evaluatedWithFreshness(t *testing.T, fresh []decide.Freshness) *decide.BasisBuilder {
+	t.Helper()
 	b, err := decide.NewBasisBuilder("fin.pack@1.0.0", epoch.Unix())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.RecordEvidence("evs_01ABC", []decide.Freshness{freshness()}); err != nil {
+	if err := b.RecordEvidence("evs_01ABC", fresh); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.RecordPolicy([]decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_case_writes", PolicyID: "fin.pol", Version: "3.1"}}); err != nil {

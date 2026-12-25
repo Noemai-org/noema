@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/platform/signer"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"log/slog"
 	"regexp"
@@ -201,7 +202,7 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 			v, err := outcomeverifier.New(outcomeverifier.Config{
 				Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets,
 				Store:  &store.Store{Pool: pool, Clock: in.Clock, IDs: in.IDs, Rec: rec, RollbackTimeout: rollback},
-				Signer: verdictSigner{ring: ring}, Authenticity: checker, Scope: outcomes.scope,
+				Signer: verdictSigner{ring: ring}, VerdictDigestForm: signer.HasManagedBackend(ring), Authenticity: checker, Scope: outcomes.scope,
 				Budget: outcomeverifier.ReadBudget{Backoffs: backoffs, MaxPages: maxPages},
 			})
 			if err != nil {
@@ -283,7 +284,12 @@ type verdictSigner struct{ ring *signing.Ring }
 var _ outcomeverifier.Signer = verdictSigner{}
 
 func (v verdictSigner) Sign(ctx context.Context, canonical []byte) (outcomeverifier.Sig, error) {
-	s, err := v.ring.SignJCS(ctx, signing.OutcomeVerdictTag, canonical)
+	// A2130: the form follows the verdict's own schema_version (major 2 is the fixed-size digest form).
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	_ = json.Unmarshal(canonical, &head) // a document that does not parse is refused by SignJCS below
+	s, err := v.ring.SignJCS(ctx, signing.OutcomeVerdictTagFor(head.SchemaVersion), canonical)
 	if err != nil {
 		return outcomeverifier.Sig{}, err
 	}

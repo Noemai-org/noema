@@ -427,3 +427,60 @@ func walk(dec *json.Decoder) error {
 	_, err = dec.Token() // the closing delimiter
 	return err
 }
+
+// Family is a signed object type that has a digest form (SEC-24, A2130): the five whose contracts can exceed a key service's message limit.
+type Family string
+
+// The families.
+const (
+	FamilyGrant               Family = "decision-grant"
+	FamilyConfirmationRequest Family = "confirmation-request"
+	FamilyDecisionRecord      Family = "decision-record"
+	FamilyReceipt             Family = "execution-receipt"
+	FamilyVerdict             Family = "outcome-verdict"
+)
+
+// versionKinds maps a family and the major of its schema_version to the kind that verifies it. A new major is signed in the digest form (A2016) and every old major keeps the kind it always had, so
+// an old signature verifies as it did. A major that is not listed has no kind, and the document is refused. A Record event is not here: its contract bounds it below the limit.
+var versionKinds = map[Family]map[string]Kind{
+	FamilyGrant:               {"1": GrantV1, "2": GrantV2, "3": GrantV2Digest},
+	FamilyConfirmationRequest: {"1": ConfirmationRequestV1, "2": ConfirmationRequestV1Digest},
+	FamilyDecisionRecord:      {"4": DecisionRecordV3Digest},
+	FamilyReceipt:             {"1": ReceiptV1, "2": ReceiptV1Digest},
+	FamilyVerdict:             {"1": OutcomeVerdictV1, "2": OutcomeVerdictV1Digest},
+}
+
+// KindForVersion is the kind that verifies a document of the family whose schema_version is as given. It reads the version strictly (digits, a dot, digits, nothing else) and nothing but the version
+// decides: not a request, not a stored note and not the signer. ok is false for a version that is malformed, a major that is not one of the family's, and a family with no digest form.
+func KindForVersion(f Family, schemaVersion string) (Kind, bool) {
+	major, minor, found := strings.Cut(schemaVersion, ".")
+	if !found || !plainNumber(major) || !plainNumber(minor) {
+		return "", false
+	}
+	k, ok := versionKinds[f][major]
+	return k, ok
+}
+
+// plainNumber is one or more ASCII digits with no leading zero (a lone zero is allowed).
+func plainNumber(s string) bool {
+	if s == "" || (len(s) > 1 && s[0] == '0') {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// SigningMessageForVersion is the message a document of the family signed in its version's form covers, when that form is a digest form (the family's new major): found is false for every other version,
+// whose message is the one its own kind has always had. It is the one place a reader takes the digest form from, next to KindForVersion.
+func SigningMessageForVersion(f Family, schemaVersion string, canon []byte) ([]byte, bool) {
+	k, ok := KindForVersion(f, schemaVersion)
+	if !ok || !strings.HasSuffix(string(k), "+sha256") {
+		return nil, false
+	}
+	m, err := SigningMessage(k, canon)
+	return m, err == nil
+}
