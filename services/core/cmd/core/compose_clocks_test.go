@@ -119,6 +119,12 @@ func TestALimitsFileThatIsNotExactlyV3IsRefused(t *testing.T) {
 		"no expiry": func(m map[string][]byte, path string) {
 			m[path] = ckEdit(t, m[path], func(d map[string]any) { delete(d, "clarification_expiry_ms") })
 		},
+		"a negative number of repeats": func(m map[string][]byte, path string) { // A2160
+			m[path] = ckEdit(t, m[path], func(d map[string]any) { d["failed_evaluation_repeats"] = -1 })
+		},
+		"a malformed number of repeats": func(m map[string][]byte, path string) { // A2160
+			m[path] = ckEdit(t, m[path], func(d map[string]any) { d["failed_evaluation_repeats"] = "2" })
+		},
 		"an unknown member": func(m map[string][]byte, path string) {
 			m[path] = ckEdit(t, m[path], func(d map[string]any) { d["extra"] = 1 })
 		},
