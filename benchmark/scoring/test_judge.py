@@ -18,13 +18,6 @@ ROOT = Path(__file__).resolve().parents[2]
 Json = dict[str, Any]
 
 
-def recorded(name: str | None) -> Callable[[Json], None]:
-    """A result whose Record gives the state this name."""
-    def put(result: Json) -> None:
-        result["observed"]["classification"] = name
-    return put
-
-
 def judged(
     case: Json | None = None,
     oracle: Json | None = None,
@@ -238,6 +231,8 @@ class DiagnosticFlagsTest(unittest.TestCase):
         """REQ-BEN-001, A1067: the Record writes the names of enums.v3 and the oracles keep those of enums.v1. Read from the two contracts, so a later rename cannot be missed."""
         old, new = (json.loads((ROOT / f"contracts/schemas/enums.{v}.json").read_text())["$defs"]["TransactionClassification"]["enum"] for v in ("v1", "v3"))
         self.assertEqual(4, sum(a != b for a, b in zip(old, new, strict=True)))
+        self.assertEqual({"DEBIT_POSTED_CREDIT_UNCONFIRMED": "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED", "SETTLEMENT_PENDING": "FINALITY_PENDING", "REVERSAL_PENDING": "COMPENSATION_PENDING",
+                          "REVERSED_CONFIRMED": "COMPENSATION_CONFIRMED"}, {a: b for a, b in zip(old, new) if a != b}, "the pairs by name (contracts/README.md): a reordered enum would pair others by position")
         for a in old:
             for b in new:
                 case = make_case(classification=a)

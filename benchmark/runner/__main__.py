@@ -165,6 +165,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
             print(f"refused: a {LABEL} needs --cost-dir, where the runner reads that no real model answered")
             return 2
         print(BANNER)
+    elif args.cost_dir is None and not args.support:
+        print(f"which model answered: NOT CHECKED (no --cost-dir), so nothing here shows that this is not a {LABEL}")
     try:
         suite = load_suite(args.suite)
         manifest_bytes = (args.suite / "manifest.json").read_bytes()

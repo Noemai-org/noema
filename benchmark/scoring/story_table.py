@@ -54,9 +54,12 @@ def story_table(judgements: Sequence[Judgement], manifest: Mapping[str, Any], fa
 
 
 def of_the_whole_suite(table: Json, judged: Collection[str], whole: Collection[str] | None) -> Json:
-    """The table with a gate result only when the run judged every case of the suite (SR on noema#1832). A part of it (`--smoke`, `--story`) can show a failure; it can never show ALL_PASS, however many stories it touches."""
+    """The table with a gate result only when the run judged every case of the suite (SR on noema#1832). A part of it (`--smoke`, `--story`) can show a failure; it can never show ALL_PASS, however many stories it touches,
+    and no story or family of it reads PASS: the cases that were left out may be its own. Without `whole` it is not known what was left out, so only the gate result is withheld."""
     if whole is not None and not set(judged) <= set(whole):
         raise StoryTableError("the run holds a case that the whole suite does not")
+    if whole is not None and set(judged) != set(whole):
+        table = {**table, **{part: {name: {**row, "status": "NOT JUDGED"} if row["status"] == "PASS" else row for name, row in table[part].items()} for part in ("stories", "families")}}
     if table["g2"]["status"] != "ALL_PASS" or (whole is not None and set(judged) == set(whole)):
         return table
     why = "the whole suite was not named" if whole is None else f"{len(set(judged))} of the suite's {len(set(whole))} cases"

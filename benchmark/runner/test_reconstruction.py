@@ -153,6 +153,20 @@ class Parse(unittest.TestCase):
                 for leaked in ("Jane", "Example", "holder", "xxxx"):
                     self.assertNotIn(leaked, message)
 
+    def test_a_contract_error_never_echoes_a_key_that_is_not_a_plain_name(self) -> None:  # A1602, AGENT-13
+        """The location of a contract error names the keys of the served body. A key is case text when a fact is keyed by it, and one with ": " or "/" in it looks like the end of the location or of a part."""
+        for key in ("Jane Example", "facts: Jane Example", "facts/Jane Example", "4111222233334444", "acct_4111222233334444", "Jane"):
+            with self.subTest(key):
+                built = body()
+                item = next(s["items"][0] for s in built["sections"] if s["kind"] == "RESOLUTION")
+                item["facts"][key] = 1.5
+                with self.assertRaises(ReconstructionError) as caught:
+                    parse(built)
+                message = str(caught.exception)
+                self.assertRegex(message, r"sections/\d+/items/0/facts")  # the indices and the plain names stay
+                for leaked in ("Jane", "Example", "4111"):
+                    self.assertNotIn(leaked, message)
+
     def test_a_turn_with_no_rejection_keeps_the_message_it_had(self) -> None:
         with self.assertRaises(ReconstructionError) as caught:
             parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "no_events.json").read_text()))
