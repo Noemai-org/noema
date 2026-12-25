@@ -219,7 +219,7 @@ func TestItHoldsSyntheticPrincipalsOnly(t *testing.T) {
 		}
 	}
 	p, _, notice := issueOne(t, dir, nil)
-	if !strings.Contains(string(p.PassId), "SYNTHETIC") || !strings.Contains(notice, "SYNTHETIC") {
+	if !strings.HasPrefix(string(p.PassId), "atp_SYNTHETIC") || !strings.HasPrefix(notice, "SYNTHETIC attestation pass "+string(p.PassId)) {
 		t.Errorf("the pass ID %q and the notice %q must both say SYNTHETIC", p.PassId, notice)
 	}
 }
