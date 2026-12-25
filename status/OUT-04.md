@@ -100,3 +100,63 @@ All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), be
 - Open questions (owner): the two last limits (Architect, benchmark owner).
 - Files to read first: `explanation/noclaim.go`, `rowreader/unread.go`, `benchmark/runner/noclaim.py`.
 - Do not touch: the claim of a text with no fact.
+# Session 2026-12-25 · OUT-04 · a builder for G2 (the limit of the repeats: A2160, OD-P-315)
+
+This section replaces what the sections above say about the missing limit ("[OPEN] How often is an evaluation…", the first of "Limits" and the first of "Not done").
+
+## Audit
+| What A2160 asks | On the branch before | Now |
+|---|---|---|
+| A failed evaluation is repeated with no write to a target, each repeat logged | Repeated and logged, with no number | The log also gives the repeat's number (`cmd/core/wait_repeats.go`, `claim`) |
+| After the pack's number, ESCALATING with an operator alert | Missing: repeated with no end | `orchestrator/investigations/repeat.go`: the move and one `OPS_ALERT_RAISED`, in one transaction |
+| ESCALATED only after a verified delivery (A1850) | Held by the database trigger of migration 0093 | Unchanged, never set here, asserted in the tests |
+| No number in code; none stated: after the first failed repeat | Missing | `failed_evaluation_repeats` in `trust-limits.v3`, optional, at least 1 |
+
+Overlap: the branch stands on `release/G2-core` at `1670bf624`. No other branch was compared.
+
+## Session summary
+- What changed (not pushed, no PR; red `b68ab14e8`, green `98aca8f0a`, then `4da63e9e1`: one more test, a race in a test removed, the generated `tools/codegen/shape_refusals.json`):
+  - `contracts/schemas/trust-limits.v3.json`: one optional member, an additive change in place as A1970's was, with fixtures and generated types. No pack file is touched (A1053).
+  - `platform/trustlimits`: the number, or "not set". Zero, a negative number and anything that is not a whole number refuse to load, and the core does not start.
+  - `cmd/core/wait_repeats.go`: whose pack's number applies (the pack that declares the intent; for an unknown intent the least any pack of the tenant states, as A1972 does for the lifetimes), and what follows a failure.
+  - `orchestrator/investigations/repeat.go`: a repeat is recorded before it runs, as one `INVESTIGATION_RESUMED` event whose object is the investigation; the count is read from the Record while the row is locked.
+  - `orchestrator/lapse/pgread`: such an event is not the person's activity.
+- Why: A2160; REQ-RES-005, REQ-STM-001, REQ-AUD-001; INV-07, INV-30; AGENT-16.
+- INV-30: the count is in PostgreSQL only. No Temporal workflow takes part in a repeat, none was changed, so no versioning was needed.
+- Risks, and how they are contained: a repeat that cannot be recorded is not run, so it cannot exceed the number once the store answers. The last repeat is called failed only by the process that ran it, or after one run's time of silence on the Record. A conversation that spent a grant is never repeated or escalated here.
+- Tests added: `cmd/core/wait_repeats_test.go` (15), `platform/trustlimits/repeats_test.go` (3), one in `orchestrator/lapse/pgread`, two cases in `cmd/core/compose_clocks_test.go`, eight fixtures. Not seen failing before the code: the test that refuses a bad number (the loader already refused any unknown member), and the two cases of `compose_clocks_test.go` and `TestA2160OnlyTheEvaluationThatStandsIsRepeated`, which were written after it (two mutants show that the last one bites).
+- One older test changed: `TestOUT04AnEvaluationThatKeepsFailingIsSaidAtEveryRepeat` states a number above the repeats it makes, because A2160 ended the repeat without a limit; its assertions are kept, and one also asks for the repeat's number.
+- Debt entries: none. Conflicts raised: one, below.
+
+## A conflict to decide
+
+CONFLICT DETECTED
+Affected IDs: A2160, A1850, REQ-STM-001, REQ-TRU-010; PERD 28.2
+Statements in conflict: PERD 28.2 enters ESCALATING through a decision of Trust (`DECISION_MADE`, ESCALATE), and the handoff, its delivery and the console's list are all made from that decision. A2160 takes a case to ESCALATING because its evaluation failed, so there is no decision, and it becomes ESCALATED only after a handoff was delivered.
+Evidence: `orchestrator/transitions.yaml`; migration 0093; `cmd/core/wait_repeats_test.go`. Such a case is in ESCALATING with the operator's alert on the Record, and nothing in the core can take it to ESCALATED. Who receives the alert is not built.
+Proposed alternatives: (1) Trust records an ESCALATE decision with a reason of its own for "the evaluation could not be made", once the store answers, and the existing handoff follows (blast radius: a reason code, Trust, the recorder). (2) The alert is the only path, and the console lists the investigations in ESCALATING that have no handoff (blast radius: the console and its view).
+Decision required: which of the two, from the Architect.
+Safer reading applied meanwhile: what A2160 orders and no more. No decision is made up, and ESCALATED is not claimed.
+
+## Decisions taken, to confirm
+- The number is at least 1. A2160 has at least one repeat in every case, so 0 is refused and not read as "none".
+- A repeat is counted when it begins. One cut off by a crash or a deployment counts as failed.
+- The repeat is recorded with an existing event type and no contract for its payload. The alternative is an insert-only table of its own, which needs a migration; none was written.
+
+## QA (the author's evidence, not acceptance)
+- `go test -race`: `cmd/core`, `orchestrator/...`, `trust/...`, `platform/trustlimits`, `platform/packload`, `internal/contracts`. All pass but two tests of `cmd/core`, `TestEDG02TheAnswerOfAComposedExplanationIsReadOnTheStreamAndAfterAReload` and `TestUND07ARefusedRequestReadsNothingAndIsAnsweredInThePacksWords`: "role record_read__ten_aa_t_… already exists". Both fail the same way at `1670bf624`, before this change, so they are the release branch's to fix.
+- Hand mutants: 22, each caught. Two first survived (the version and the state compared at the lock); `TestA2160OnlyTheEvaluationThatStandsIsRepeated` was added and kills both. Two others are caught by failing tests and then hang until the time limit.
+- Faults tried: a stop between two repeats, and after a repeat was recorded and before it ran; two workers at once; the Record or the login away before a repeat, during the last one and at the escalation; a wrong tenant and one that is not served; a repeated notice; a grant spent, and a move by a person, during the last repeat; a process that stops during it.
+- Not tried: the change on a running core with Temporal, and CI (nothing is pushed).
+
+## Limits
+- After a repeat has failed, a person's message on that investigation is refused as "in flight" until the Record has been still for one run's time, because the repeat's event is a sign of life.
+- The payloads of `INVESTIGATION_RESUMED` and `OPS_ALERT_RAISED` have no definition in `/contracts`.
+- PERD 28.2's "at most 2 times" for BLOCKED_UNKNOWN is a different number; its timer is still not built.
+- The tests put faults into the store's login and the Record's appender, and use a double for the runner. No PostgreSQL server was stopped.
+
+## Pre-work for the next agent
+- Exact next step: a ruling on the conflict above; then the pack owner states a number, in a pull request of its own, after the core with this change is deployed (an older core refuses the member).
+- Open questions (owner): the conflict and the three decisions (Architect); the pack's value (the enterprise).
+- Files to read first: `cmd/core/wait_repeats.go`, `orchestrator/investigations/repeat.go`.
+- Do not touch: the count's place on the Record without a migration that carries it over.
