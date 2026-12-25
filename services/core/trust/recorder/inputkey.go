@@ -54,23 +54,23 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 	if err != nil {
 		return Result{}, false, fmt.Errorf("%sread the stored decision: %w", errPrefix, err)
 	}
-	var rec contracts.DecisionRecordV2
-	if err := rec.UnmarshalJSON([]byte(raw)); err != nil {
-		return Result{}, false, fmt.Errorf("%sthe stored decision is not a decision-record.v2 document: %w", errPrefix, err)
+	rec, err := readStoredRecord([]byte(raw))
+	if err != nil {
+		return Result{}, false, err
 	}
-	if outcome != string(r.Decision.Outcome()) || !sameVersions || dispositionOf(rec) != r.DispositionDecisionID {
+	if outcome != string(r.Decision.Outcome()) || !sameVersions || rec.disposition != r.DispositionDecisionID {
 		return Result{}, false, ErrDecisionConflict
 	}
-	if k.turn != "" && (rec.PackVersion != basis.PackVersion || !sameReasons(rec, r.Decision)) {
+	if k.turn != "" && (rec.packVersion != basis.PackVersion || !sameReasons(rec.reasons, r.Decision)) {
 		// A581: a replay of an early decision returns the stored record only when the pack version and the reasons are the same too (the outcome is compared above).
 		return Result{}, false, ErrDecisionConflict
 	}
-	rows, err := tx.Query(ctx, `SELECT json::text, sig_key_id, sig_value FROM decision_grant WHERE tenant_id = $1 AND decision_id = $2 ORDER BY (json ->> 'plan_step')::bigint, grant_id`, k.tenant, string(rec.DecisionId))
+	rows, err := tx.Query(ctx, `SELECT json::text, sig_key_id, sig_value FROM decision_grant WHERE tenant_id = $1 AND decision_id = $2 ORDER BY (json ->> 'plan_step')::bigint, grant_id`, k.tenant, rec.decisionID)
 	if err != nil {
 		return Result{}, false, fmt.Errorf("%sread the stored grants: %w", errPrefix, err)
 	}
 	defer rows.Close()
-	res := Result{Record: rec}
+	res := Result{Record: rec.v2, RecordV4: rec.v4}
 	for rows.Next() {
 		var graw, keyID, sigValue string
 		if err := rows.Scan(&graw, &keyID, &sigValue); err != nil {
@@ -117,7 +117,7 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 	if r.Decision.Outcome() == decide.Allow {
 		// A233: the stored ALLOW followed the confirmation it spent (or none). A retry that names another is not the same input: a typed conflict, nothing spent or written.
 		var spent string
-		err := tx.QueryRow(ctx, `SELECT confirmation_event_id FROM confirmation_spend WHERE tenant_id = $1 AND decision_id = $2`, k.tenant, string(rec.DecisionId)).Scan(&spent)
+		err := tx.QueryRow(ctx, `SELECT confirmation_event_id FROM confirmation_spend WHERE tenant_id = $1 AND decision_id = $2`, k.tenant, rec.decisionID).Scan(&spent)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Result{}, false, fmt.Errorf("%sread the stored confirmation spend: %w", errPrefix, err)
 		}
@@ -142,12 +142,49 @@ func withSig(stored string, sig contracts.CommonV1Sig) ([]byte, error) {
 	return json.Marshal(doc)
 }
 
-// dispositionOf is the disposition decision a record names, or "".
-func dispositionOf(rec contracts.DecisionRecordV2) string {
-	if rec.DispositionDecisionId.Set && !rec.DispositionDecisionId.Null {
-		return string(rec.DispositionDecisionId.Value)
+// storedRecord is a stored Decision Record read in the form its own schema_version names: the members the replay check compares, and the typed record the Result returns.
+type storedRecord struct {
+	decisionID, disposition, packVersion string
+	reasons                              []string
+	v2                                   contracts.DecisionRecordV2
+	v4                                   *contracts.DecisionRecordV4
+}
+
+// readStoredRecord reads a stored record through the generated type of the major the document itself names (never the column): major 4 is a record signed in the fixed-size digest form (A2130),
+// every other major is read as the decision-record.v2 the Writer has always stored.
+func readStoredRecord(raw []byte) (storedRecord, error) {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
 	}
-	return ""
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return storedRecord{}, fmt.Errorf("%sthe stored decision is not a document: %w", errPrefix, err)
+	}
+	if major, _, _ := strings.Cut(head.SchemaVersion, "."); major == "4" {
+		var rec contracts.DecisionRecordV4
+		if err := rec.UnmarshalJSON(raw); err != nil {
+			return storedRecord{}, fmt.Errorf("%sthe stored decision is not a decision-record.v4 document: %w", errPrefix, err)
+		}
+		out := storedRecord{decisionID: string(rec.DecisionId), packVersion: rec.PackVersion, v4: &rec}
+		if rec.DispositionDecisionId.Set && !rec.DispositionDecisionId.Null {
+			out.disposition = string(rec.DispositionDecisionId.Value)
+		}
+		for _, c := range rec.ReasonCodes {
+			out.reasons = append(out.reasons, string(c))
+		}
+		return out, nil
+	}
+	var rec contracts.DecisionRecordV2
+	if err := rec.UnmarshalJSON(raw); err != nil {
+		return storedRecord{}, fmt.Errorf("%sthe stored decision is not a decision-record.v2 document: %w", errPrefix, err)
+	}
+	out := storedRecord{decisionID: string(rec.DecisionId), packVersion: rec.PackVersion, v2: rec}
+	if rec.DispositionDecisionId.Set && !rec.DispositionDecisionId.Null {
+		out.disposition = string(rec.DispositionDecisionId.Value)
+	}
+	for _, c := range rec.ReasonCodes {
+		out.reasons = append(out.reasons, string(c))
+	}
+	return out, nil
 }
 
 // sameGrants reports whether the stored grants are the ones this request asks for: the same number, and for each plan step the same capability, target, params
@@ -288,13 +325,13 @@ func (w *Writer) otherState(ctx context.Context, tx pgx.Tx, k inputKey, outcome 
 }
 
 // sameReasons reports whether the stored record carries the reason codes of the decision, in the same order.
-func sameReasons(rec contracts.DecisionRecordV2, d decide.Decision) bool {
+func sameReasons(stored []string, d decide.Decision) bool {
 	want := reasonCodes(d)
-	if len(rec.ReasonCodes) != len(want) {
+	if len(stored) != len(want) {
 		return false
 	}
 	for i := range want {
-		if rec.ReasonCodes[i] != want[i] {
+		if stored[i] != string(want[i]) {
 			return false
 		}
 	}
