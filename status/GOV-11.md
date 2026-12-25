@@ -111,7 +111,7 @@ All the G2 work was built and tested as one tree, with HO's handoff (#1787, #179
 | Network self-test on #1832 | all 568 mutations caught |
 | Lint, neutrality guard, secret scan of each whole range | pass |
 
-**Limits.** PostgreSQL 16, not the pinned 17. One test, repeated in four simulators (`TestTheBenchListenerRefusesToStartWithoutASetting`), fails in this container only because the container's own address is the example address `192.0.2.2` that the test expects nobody to own. The tests that need a real Temporal server were skipped. These are an agent's local runs: CI at the head of each release decides.
+**Limits.** PostgreSQL 16, not the pinned 17. One test, repeated in four simulators (`TestTheBenchListenerRefusesToStartWithoutASetting`), fails in this container only because the container's own network is the example network `192.0.2.0/24`, which the test expects no host to be on. The tests that need a real Temporal server were skipped. These are an agent's local runs: CI at the head of each release decides.
 
 **Found by CI and repaired on 25 December.** `make codegen-check` was red from #1798 on, and so in all three releases: the overlay reads `clarification-view.v1` and `sse-event.v2`, and the pinned list of the customer entry point did not name them. Both hold only what a customer may see. The list names them now, and the test refuses every version of an operator contract, not only version 3. An earlier text of this file said that the codegen tests passed; that was wrong.
 
