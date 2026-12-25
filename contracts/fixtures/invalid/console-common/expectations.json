@@ -8,5 +8,11 @@
   "KillSwitchView__no_since.json": "required",
   "KillSwitchView__negative_brakes.json": "minimum",
   "LiveIntervals__zero.json": "minimum",
-  "Page__bad_cursor.json": "pattern"
+  "Page__bad_cursor.json": "pattern",
+  "PlainText__grouped_card_spaces.json": "pattern",
+  "PlainText__grouped_card_hyphens.json": "pattern",
+  "MaskedReference__grouped_card_dots.json": "pattern",
+  "Label__grouped_eight_digits.json": "pattern",
+  "OperatorLabel__fullwidth_digits.json": "pattern",
+  "PlainText__grouped_card_underscores.json": "pattern"
 }
