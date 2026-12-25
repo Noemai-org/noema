@@ -234,7 +234,9 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.reads = testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "record_read", confTenant)
+	if w.reads == nil { // a test that builds the service again keeps the one login
+		w.reads = testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "record_read", confTenant)
+	}
 	freezes := trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: us18Begin{w.trust}, Reads: func(string) chain.Queryer { return w.reads }, Appender: app})
 	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Freezes: freezes, Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Escalation: trustrecorder.NewEscalationSet(tstCreate), Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
 		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second, Reserver: &exposure.Meter{Rec: app}})
