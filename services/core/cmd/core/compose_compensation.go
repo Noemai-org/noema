@@ -207,6 +207,9 @@ func (t *targetRead) Compensated(ctx context.Context, tenantID, targetRef string
 		}
 		asked = true
 		got, err := k.reads.Fresh(ctx, orchestrator.Session{TenantID: tenantID, PrincipalID: t.grant.PrincipalID}, t.grant.CorrelationID, targetRef)
+		if errors.Is(err, readseal.ErrNotWired) || errors.Is(err, readseal.ErrNotFreshReader) {
+			err = errors.Join(errCompensationSource, err) // it asked nothing, so it is no reader and not a doubt
+		}
 		if err != nil {
 			doubt = errors.Join(doubt, err)
 			continue
