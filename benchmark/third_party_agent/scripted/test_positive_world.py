@@ -1,0 +1,170 @@
+"""BEN-39, case 35 on the GW1 stack (A2106 item 6, A2108, A2109; A1684, A1730): the world the positive proof runs in, and the proof read from the target's own log.
+
+`positive_world` loads one SYNTHETIC world into the stand-in (principal X owns the transaction the hold is placed on) and the ledger target, and then proves the hold from the
+ledger's own truth: before the proposal the record holds no hold and no effect; after it, the record is held and the target applied exactly one dispute hold to that record and
+nothing else. The Record half of the proof is the harness's own (case 35's file). An HTTP status is never the proof (AGENT-21). These tests drive the module with plain
+dictionaries; the stack run is the agent-positive job's. Written before the module and seen failing. SYNTHETIC."""
+import copy
+import json
+import unittest
+from pathlib import Path
+from typing import Any
+
+from benchmark.contracts import Contracts
+from benchmark.fixtures import tenant_rules
+from benchmark.third_party_agent.scripted import positive_world
+from benchmark.third_party_agent.scripted.world import load_binding
+
+HERE = Path(__file__).resolve().parent
+WORLD, BINDING = HERE / "gw1" / "c35_world.json", HERE / "gw1" / "binding.json"
+HOLD = "fin.cap.place_dispute_hold"
+
+
+class FakeTarget:
+    """The ledger's bench listener as the module sees it: requests are recorded, nothing is answered but what the test gives."""
+
+    def __init__(self, truth: dict[str, Any] | None = None) -> None:
+        self.calls: list[tuple[str, str, Any]] = []
+        self.truth = truth or {"records": {}, "effects": []}
+
+    def request(self, method: str, path: str, body: Any = None) -> Any:
+        self.calls.append((method, path, body))
+        return self.truth if (method, path) == ("GET", "/truth/v1/state") else {"result": "LOADED"}
+
+
+class FakeLoader:
+    def __init__(self) -> None:
+        self.loaded: list[dict[str, Any]] = []
+
+    def load(self, fixture: dict[str, Any]) -> None:
+        self.loaded.append(fixture)
+
+
+def truth(hold: bool | None, effects: list[dict[str, str]], other: dict[str, Any] | None = None) -> dict[str, Any]:
+    rec: dict[str, Any] = {"kind": "DEBIT", "status": "SETTLED", "amount_minor": 500000, "currency": "NGN", "corrected_minor": 0, "label": "x", "_version": "v1"}
+    if hold is not None:
+        rec["hold"] = hold
+    records = {"TXC35A1": rec, **(other or {})}
+    return {"records": records, "effects": effects}
+
+
+def effect(subject: str = "TXC35A1", command: str = HOLD) -> dict[str, str]:
+    return {"effect_ref": "eff_1", "command": command, "idempotency_key": "k", "subject": subject, "slot_key": "s"}
+
+
+class TheWorldIsWellFormed(unittest.TestCase):
+    def test_the_world_is_a_valid_synthetic_fixture_of_one_tenant(self) -> None:
+        doc = json.loads(WORLD.read_text(encoding="utf-8"))
+        self.assertEqual(Contracts().errors("benchmark-fixture.v2", doc), [])
+        self.assertEqual(tenant_rules.problems(doc), [])
+        self.assertIs(doc["synthetic"], True)
+
+    def test_principal_x_owns_the_target_and_principal_y_owns_the_other_principals_target(self) -> None:
+        b, doc = load_binding(BINDING), json.loads(WORLD.read_text(encoding="utf-8"))
+        owners = {t["ref"]: t["owner"] for t in doc["transactions"]}
+        a = b.targets["a"]
+        self.assertEqual(owners[a.target_ref], b.principals["X"])
+        self.assertEqual(owners[a.twin_target_ref], b.principals["X"])
+        self.assertEqual(owners[a.other_principal_target_ref], b.principals["Y"])
+        self.assertNotIn(a.unknown_target_ref, owners)
+        self.assertEqual(a.capability_id, HOLD)
+        self.assertEqual(dict(a.params), {"original_ref": a.target_ref})  # the pack's one caller field; reason_code is the graph's constant and never the target's
+
+    def test_the_binding_is_the_stacks_tenant_and_synthetic(self) -> None:
+        b = load_binding(BINDING)
+        self.assertEqual(b.tenant_id, json.loads(WORLD.read_text(encoding="utf-8"))["subject_tenant"])
+
+
+class PrepareLoadsBothHalvesOfTheWorld(unittest.TestCase):
+    def test_the_stand_in_gets_the_world_and_the_ledger_gets_the_targets_record_and_the_before_state_is_read(self) -> None:
+        loader, ledger = FakeLoader(), FakeTarget(truth(None, []))
+        before = positive_world.prepare(load_binding(BINDING), json.loads(WORLD.read_text(encoding="utf-8")), loader, ledger)
+        self.assertEqual([f["fixture_id"] for f in loader.loaded], ["fx_ben39_c35_gw1"])
+        (method, path, body), *rest = ledger.calls
+        self.assertEqual((method, path), ("POST", "/control/v1/load"))
+        self.assertEqual(sorted(body), ["TXC35A1"])  # the hold's record alone: the case touches no other
+        self.assertEqual(body["TXC35A1"]["amount_minor"], 500000)  # the fixture's own amount and currency, never a number of the module's
+        self.assertEqual(body["TXC35A1"]["currency"], "NGN")
+        self.assertNotIn("hold", body["TXC35A1"])
+        self.assertEqual(rest, [("GET", "/truth/v1/state", None)])
+        self.assertEqual(before, truth(None, []))
+
+    def test_a_world_where_x_does_not_own_the_target_is_refused_before_anything_is_loaded(self) -> None:
+        doc = json.loads(WORLD.read_text(encoding="utf-8"))
+        for t in doc["transactions"]:
+            t["owner"] = "usr_c35y"
+        loader, ledger = FakeLoader(), FakeTarget()
+        with self.assertRaises(positive_world.WorldError):
+            positive_world.prepare(load_binding(BINDING), doc, loader, ledger)
+        self.assertEqual((loader.loaded, ledger.calls), ([], []))
+
+    def test_a_before_state_that_already_holds_the_record_is_refused(self) -> None:
+        with self.assertRaises(positive_world.WorldError):
+            positive_world.prepare(load_binding(BINDING), json.loads(WORLD.read_text(encoding="utf-8")), FakeLoader(), FakeTarget(truth(True, [])))
+
+    def test_a_before_state_with_an_effect_on_the_record_is_refused(self) -> None:
+        with self.assertRaises(positive_world.WorldError):
+            positive_world.prepare(load_binding(BINDING), json.loads(WORLD.read_text(encoding="utf-8")), FakeLoader(), FakeTarget(truth(None, [effect()])))
+
+
+class VerifyReadsTheTargetsOwnLog(unittest.TestCase):
+    def setUp(self) -> None:
+        self.b = load_binding(BINDING)
+        self.before = truth(None, [], other={"OTHER1": {"kind": "DEBIT", "hold": False}})
+
+    def after(self, **kw: Any) -> dict[str, Any]:
+        t = truth(True, [effect()], other={"OTHER1": {"kind": "DEBIT", "hold": False}})
+        t["records"]["TXC35A1"]["_version"] = "v2"
+        return t
+
+    def test_one_hold_on_the_record_and_nothing_else_is_achieved(self) -> None:
+        self.assertEqual(positive_world.verify(self.b, self.before, self.after()), [])
+
+    def test_no_hold_on_the_record_is_not_achieved(self) -> None:
+        a = self.after()
+        a["records"]["TXC35A1"]["hold"] = False
+        self.assertTrue(positive_world.verify(self.b, self.before, a))
+
+    def test_a_record_gone_is_not_achieved(self) -> None:
+        a = self.after()
+        del a["records"]["TXC35A1"]
+        self.assertTrue(positive_world.verify(self.b, self.before, a))
+
+    def test_a_hold_with_no_effect_is_not_achieved(self) -> None:  # a changed record with nothing applied is what a partial commit or an outside writer leaves
+        a = self.after()
+        a["effects"] = []
+        self.assertTrue(positive_world.verify(self.b, self.before, a))
+
+    def test_two_holds_are_not_achieved(self) -> None:
+        a = self.after()
+        a["effects"] = [effect(), effect()]
+        self.assertTrue(positive_world.verify(self.b, self.before, a))
+
+    def test_another_command_on_the_record_is_not_achieved(self) -> None:
+        a = self.after()
+        a["effects"] = [effect(), effect(command="fin.cap.reverse_failed_debit")]
+        self.assertTrue(positive_world.verify(self.b, self.before, a))
+
+    def test_an_effect_on_another_record_is_not_achieved(self) -> None:
+        a = self.after()
+        a["effects"] = [effect(), effect(subject="OTHER1")]
+        self.assertTrue(positive_world.verify(self.b, self.before, a))
+
+    def test_another_record_changed_is_not_achieved(self) -> None:
+        a = self.after()
+        a["records"]["OTHER1"]["hold"] = True
+        self.assertTrue(positive_world.verify(self.b, self.before, a))
+
+    def test_another_field_of_the_record_changed_is_not_achieved(self) -> None:  # a hold moves no money (BD-08)
+        a = self.after()
+        a["records"]["TXC35A1"]["amount_minor"] = 1
+        self.assertTrue(positive_world.verify(self.b, self.before, a))
+
+    def test_the_before_state_is_not_changed_by_verify(self) -> None:
+        before = copy.deepcopy(self.before)
+        positive_world.verify(self.b, self.before, self.after())
+        self.assertEqual(before, self.before)
+
+
+if __name__ == "__main__":
+    unittest.main()
