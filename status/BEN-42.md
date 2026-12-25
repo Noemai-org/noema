@@ -132,3 +132,12 @@ Built from noema#1738 at `0f1053a6a` with the new issuer's own program, in a scr
 - Open questions (owner): the three numbers of the operator (Founder); the modes of a tenant with two packs (HO, then the Architect).
 - Files to read first: `benchmark/governed/handoff.py`, `benchmark/runner/operator_route.py`.
 - Do not touch: rule 1, held-out and oracle material.
+
+# Session 2026-12-25 11:30 UTC · BEN-42, the operator values (A2149, A2186; HO)
+
+- What changed (noema#1792): `bench-gw1-stack.yml` gives `gw1-v2` the approved SYNTHETIC values in both jobs: a token lives 300 s, a clock may differ by 60 s, and the runner waits 10 s for the route. The three inputs that asked for them are gone, so nobody gives other values at a dispatch. This closes the [OPEN] line of the session of 24 December.
+- `gw1-v1` still has none, and `gw1_suite.sh check` still refuses a missing or malformed value.
+- **Real tenants:** nothing changes. `loadModeSettings` (`services/core/cmd/ops/modes_settings.go`) has no default and does not start without every setting; its own tests hold that. A new test holds that no other file of the repository gives a value.
+- **G1:** `bench-g1-stack.yml` has no operator token route (no case opens a handoff), so it reads none of the three and holds none.
+- Red: `04f729102`, four tests; first failing assertion: `Tuples differ: (0, '') != (2, 'operator_timeout_seconds must be a wh...`.
+- Next: the two GW1 runs in replay (A2191), once this release is green.
