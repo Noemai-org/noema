@@ -33,13 +33,14 @@ services:
       NOEMA_BRAKE_HELPER_TENANT: "${STANDIN_TENANT_ID:-ten_alpha}"
       NOEMA_BRAKE_HELPER_PRINCIPAL: "${NOEMA_BENCH_BRAKE_PRINCIPAL:?set NOEMA_BENCH_BRAKE_PRINCIPAL to the usr_ ID the N13 case names}"
       NOEMA_BRAKE_HELPER_REQUEST_ID: engage-bench-principal
-      # Operating limits, PROPOSED and not yet ruled (AGENT-16): the call bound repeats the ops listener's switch bound (A782), the header and read bounds the ops listener's and the publisher's (A782, A804),
-      # the body bound is about four times the longest request, the run cap is the publisher's (A813, Architect).
-      NOEMA_BRAKE_HELPER_CALL_TIMEOUT_MS: "5000"
-      NOEMA_BRAKE_HELPER_HEADER_TIMEOUT_MS: "5000"
-      NOEMA_BRAKE_HELPER_READ_TIMEOUT_MS: "5000"
-      NOEMA_BRAKE_HELPER_MAX_BODY_BYTES: "512"
-      NOEMA_BRAKE_HELPER_MAX_RUNS: "256"
+      # Operating limits: agent-chosen, PROPOSED and not ruled (AGENT-16). Each is a SYNTHETIC, bench-only value (AGENT-25): this overlay is the only file that sets them, the helper is in the `bench` profile only, and
+      # no real tenant or deployable profile has a default for any of them (tools/ci/test_brake_helper_values_are_bench_only.py). The call bound repeats the ops listener's switch bound (A782), the header and read
+      # bounds the ops listener's and the publisher's (A782, A804), the body bound is about four times the longest request, the run cap is the publisher's (A813, Architect).
+      NOEMA_BRAKE_HELPER_CALL_TIMEOUT_MS: "5000"    # SYNTHETIC, bench only
+      NOEMA_BRAKE_HELPER_HEADER_TIMEOUT_MS: "5000"  # SYNTHETIC, bench only
+      NOEMA_BRAKE_HELPER_READ_TIMEOUT_MS: "5000"    # SYNTHETIC, bench only
+      NOEMA_BRAKE_HELPER_MAX_BODY_BYTES: "512"      # SYNTHETIC, bench only
+      NOEMA_BRAKE_HELPER_MAX_RUNS: "256"            # SYNTHETIC, bench only
     volumes:
       - type: bind
         source: ./secrets/tls/operator-ca.crt

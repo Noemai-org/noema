@@ -53,12 +53,20 @@ const (
 	route           = "/v1/bench/brake"
 	syntheticHeader = "X-Noema-Synthetic"
 	upstreamName    = "ops" // the name the ops listener's certificate carries (tls_local.sh)
-	maxMillis       = 600000
-	maxBodyCeiling  = 4096
-	maxRunsCeiling  = 1000000
-	maxReply        = 4096
 	scopeKind       = "principal"
 	engagedScope    = "PRINCIPAL" // the scope the listener's answer names (A948)
+)
+
+// The numbers this helper's code chooses. Every one is an agent's, not a ruled value: SYNTHETIC and bench only (AGENT-16, AGENT-25). The helper is built only into the bench-brake image, and the only
+// file that sets its operating limits is the bench overlay; TestEveryNumberTheHelperChoosesSitsInTheSyntheticBlock keeps any other number out of this file, and
+// tools/ci/test_brake_helper_values_are_bench_only.py keeps the helper out of every deployable profile. They are bounds on what a setting may say and on what the process reads, not limits of a decision.
+const (
+	maxMillis            = 600000  // the largest a time setting may be, in milliseconds
+	maxBodyCeiling       = 4096    // the largest the request body bound may be set to, in bytes
+	maxRunsCeiling       = 1000000 // the largest the run cap may be set to
+	maxReply             = 4096    // the most it reads of the ops listener's answer, in bytes
+	shutdownGraceSeconds = 5       // how long a stop waits for a call in flight
+	maxHeaderBytes       = 8192    // the most the server reads of a request's header, in bytes
 )
 
 var (
@@ -268,12 +276,12 @@ func main() {
 		os.Stderr.WriteString("brakehelper: cannot listen\n")
 		os.Exit(2)
 	}
-	srv := &http.Server{Handler: newServer(s, engage), ReadHeaderTimeout: s.headerTimeout, ReadTimeout: s.readTimeout, WriteTimeout: s.callTimeout + s.readTimeout, MaxHeaderBytes: 8192}
+	srv := &http.Server{Handler: newServer(s, engage), ReadHeaderTimeout: s.headerTimeout, ReadTimeout: s.readTimeout, WriteTimeout: s.callTimeout + s.readTimeout, MaxHeaderBytes: maxHeaderBytes}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	go func() {
 		<-stop
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownGraceSeconds*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(ctx)
 	}()

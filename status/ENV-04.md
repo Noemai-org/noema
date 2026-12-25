@@ -555,3 +555,16 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 
 ## 2026-12-07 · brake answer (A948)
 - The helper counts the brake as engaged only on 200 `{"kill_switch":true,"scope":"PRINCIPAL"}` (noema#1157, `services/core/cmd/ops/SCOPED_BRAKE.md` and `scoped_brake_requests.json`). This replaces the body recorded above. Red `08c763b1`; tests run as a Linux binary (the local antivirus intercepts localhost TLS).
+
+# Session 2026-12-25 WAT · ENV-04 · C1 (noema#1160; the Architect's order after A2226, IL stood down)
+
+## Session summary
+- What changed: every number the helper chooses is marked SYNTHETIC and bench only, with tests that it cannot load in a deployable profile. In the code: one `const` block (`maxMillis`, `maxBodyCeiling`, `maxRunsCeiling`, `maxReply`, `shutdownGraceSeconds`, `maxHeaderBytes`; the last two were literals) and a Go test that allows no other number but the exit codes. In the overlay: the five limits each say SYNTHETIC. New `tools/ci/test_brake_helper_values_are_bench_only.py`.
+- Why: IL chose these limits (AGENT-16). The order was to mark each SYNTHETIC and bench only with a test, or remove it. I marked them (removing the ceilings would change what the helper accepts, and IL's tests hold it); no value changed.
+- Decision (A2223, routine): marked, not removed. The reading of "cannot load in a deployable profile": the helper is built only into the `bench-brake` image (existing test), is in the Compose `bench` profile only, is set only by its overlay, and is added to a Compose command only by `bench-*` Make targets (new test).
+- Risks: none to behaviour; no value, default or threshold changed. Red `28e4beea0`, red not observed in CI (A770 queue).
+- Hand mutants (7), each caught: the block's SYNTHETIC mark removed; a new literal in `main.go`; a limit's mark removed; a second profile; a limit set in the default Compose file; the bench Compose command in `up`.
+- Not done: the live engage (EXE-12's route) and BEN-33's use of the helper, as before.
+
+## Pre-work for the next agent
+- Do not change a value: the Founder rules them (A2186 covers the operator values only).

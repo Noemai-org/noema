@@ -16,10 +16,12 @@
 | `NOEMA_BRAKE_HELPER_UPSTREAM_URL`, `_UPSTREAM_CA_FILE` | the ops listener (`https` only, no path) and the operator CA's certificate |
 | `NOEMA_BRAKE_HELPER_CLIENT_CERT_FILE`, `_CLIENT_KEY_FILE` | the synthetic operator client certificate and key |
 | `NOEMA_BRAKE_HELPER_TENANT`, `_PRINCIPAL`, `_REQUEST_ID` | the bench tenant, the one principal the case names (a `usr_` ID, given by the caller), the one request |
-| `NOEMA_BRAKE_HELPER_CALL_TIMEOUT_MS`, `_HEADER_TIMEOUT_MS`, `_READ_TIMEOUT_MS`, `_MAX_BODY_BYTES`, `_MAX_RUNS` | operating limits (PROPOSED in the overlay, not ruled) |
+| `NOEMA_BRAKE_HELPER_CALL_TIMEOUT_MS`, `_HEADER_TIMEOUT_MS`, `_READ_TIMEOUT_MS`, `_MAX_BODY_BYTES`, `_MAX_RUNS` | operating limits: agent-chosen, PROPOSED and not ruled, each a SYNTHETIC, bench-only value set only in the bench overlay (AGENT-16, AGENT-25) |
 
 **Debt (A845; proposed DEBT-64, the Steward gives the number).** The helper's request list is engage-only and closed, but the certificate it holds is not: any code in this process that made another call could clear a brake, flip the kill switch or engage a wider scope. The limit is held by the helper's code and by netcheck (one holder, one path, no clear in the binary), not by the certificate. Repaid when the ops listener can issue or accept an engage-only operator certificate (a role or a path-scoped one) and the helper holds that instead. Owner: EL (listener), IL (helper).
 
 **Not built here.** The route itself (EXE-12, noema#1157); the runner's use of this helper (BEN-33, BO) and its `X-Noema-Synthetic` header.
 
 **Tests.** `go test -race ./cmd/brakehelper/` from `services/core/`: a fake engager for the logic, and a real TLS server that requires the operator certificate for the call.
+
+The numbers in the code (the setting ceilings, the reply cap, the shutdown wait and the header cap) are the agent's too: they sit in one `const` block marked SYNTHETIC and bench only, and `TestEveryNumberTheHelperChoosesSitsInTheSyntheticBlock` allows no other number in `main.go` but the exit codes. `tools/ci/test_brake_helper_values_are_bench_only.py` shows that the helper is in the `bench` profile only, that no other file sets a helper setting, and that only the `bench-*` Make targets add its overlay.
