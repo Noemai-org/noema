@@ -2,7 +2,7 @@
 
 Date: 2026-12-25 · Owner: G2 (A1947) · Status: prepared evidence, not a gate decision · Tier 2 (status only)
 
-The deciders are the Engineering lead and the benchmark owner. This file does not judge the gate and does not fill the gate record (`docs/poc/execution/gates/G2.md` in `docs`). It is an agent's claim for the reviewers to check. An open pull request is not evidence for the gate until it has merged and is green on `main`. Rulings A1947 to A1977 count once docs#434 merges.
+The deciders are the Engineering lead and the benchmark owner. This file does not judge the gate and does not fill the gate record (`docs/poc/execution/gates/G2.md` in `docs`). It is an agent's claim for the reviewers to check. An open pull request is not evidence for the gate until it has merged and is green on `main`. Rulings A1947 to A1977 count once docs#434 merges, and A1978 to A2002 once docs#433 merges.
 
 ## Where it stands
 
@@ -97,20 +97,22 @@ Repairs found by the rehearsal and the hostile reads: #1799, #1800, #1801, #1803
 
 ## The whole, built as one
 
-All the G2 work was built and tested as one tree, with HO's handoff (#1787, #1792, #1794), IO's signing and modes (#1625, #1790) and `main` in it. It is the content of #1830 and #1831. Results of 25 Dec 2026, run locally:
+All the G2 work was built and tested as one tree, with HO's handoff (#1787, #1792, #1794), IO's signing and modes (#1625, #1790) and `main` in it. It is the content of the three releases of A1980: #1830 (core, contracts, migrations), #1831 (packs) and #1832 (benchmark and this file). Results of 25 Dec 2026, run locally:
 
 | What | Result |
 |---|---|
-| Every Go package of the core, with the race detector, with the G2 pack values | pass, no race |
-| Every Go package of the core, without the race detector, before the pack values | pass |
-| Model service, 4356 tests | pass |
-| Benchmark, 3141 tests | pass; two of them start PostgreSQL, which refuses root, and pass as another user |
-| Contract, codegen, pack, UI, simulator and tool tests; `mypy --strict` of the benchmark | pass |
-| Lint, neutrality guard, secret scan of the whole range | pass |
+| Every Go package of the core on #1830, `cmd/core` included | pass |
+| Every Go package of the core with the G2 pack values in (#1832's tree) | pass |
+| The same with the race detector, before two migrations were renumbered | pass, no race |
+| Model service, 4350 tests on #1830 and the 6 that read the benchmark on #1832 | pass |
+| Benchmark on #1832, 3155 tests | pass; two start PostgreSQL, which refuses root, and passed as another user at the same head |
+| Contract, codegen, pack, UI, simulator and tool tests; `mypy --strict` of the runner | pass |
+| Network self-test on #1832 | all 568 mutations caught |
+| Lint, neutrality guard, secret scan of each whole range | pass |
 
-**Limits.** PostgreSQL 16, not the pinned 17. One simulator test needs a DNS refusal that this container does not give. The tests that need a real Temporal server were skipped. These are an agent's local runs: CI at the head of #1830 and #1831 decides.
+**Limits.** PostgreSQL 16, not the pinned 17. One simulator test needs a DNS refusal that this container does not give. The tests that need a real Temporal server were skipped. These are an agent's local runs: CI at the head of each release decides.
 
-**What the last review of the whole found.** Eight tests of the pack checker failed only with the proposed values in. The pack and the checker were right and the tests were stale; they are repaired in #1819 and #1831.
+**What the last review of the whole found.** Eight tests of the pack checker failed only with the proposed values in. The pack and the checker were right and the tests were stale; they are repaired in #1819 and #1831. A second read on 25 December, after the seven pull requests of A1979 came in, found: the runner used the customer's expired token after a long watch (#1422, fixed with its red); an error text of the bench issuer held a workflow word and failed the neutrality guard of the whole (#1608, fixed); and three helper files that `main`'s own code reads would have left the first release with the benchmark (kept there).
 
 ## The paid recording
 
@@ -127,9 +129,12 @@ Two routes. Use one, not both. Final migration numbers are set just before each 
 1. docs#434.
 2. #1821 (a connector; it may not travel with the core).
 3. HO: #1787, #1792, #1794. IO: #1625, #1790.
-4. **#1830**, the G2 core release.
-5. **#1831**, the G2 pack release: every value and sentence in it is the Founder's to accept or change.
-6. The small pull requests that both hold are then closed with a link.
+4. **#1830**, G2 release 1: core, contracts and migrations. HO stacks on it.
+5. **#1831**, G2 release 2: packs. Every value and sentence in it is the Founder's to accept or change.
+6. **#1832**, G2 release 3: benchmark and evidence, with this file.
+7. The small pull requests that they hold are then closed with a link. No branch is deleted.
+
+G2's migrations in release 1, in order (HO's and IO's keep their own numbers between them): 0074 (#1168), 0075 (#1610; both set by A1983), 0076 (#1769), 0078 (#1761), 0079 (#1657), 0085 (#1666), 0104 (#1817). The runner accepts a gap and a late lower number. Each needs one independent read (C1, A1982); C2 has read 0075, and a renumber needs no second read (A1226).
 
 **Route 2, the small pull requests, each chain from the left:**
 
@@ -150,13 +155,13 @@ Never merge #1648, #1652, #1656, #1664 or #1671: they are replaced.
 ## Open risks for the deciders
 
 1. No G2 story has a benchmark result on `main`.
-2. **After HO's #1787 the GW1 stacks send no governed write.** Their tenants are bound to two packs, and the core refuses the governed mode for such a tenant (A1792). HO has asked for a ruling and a workflow setting.
+2. **#1787 is still moving.** It is being changed so that a tenant with two packs can send governed writes again (A2116, HO's work; its newest commit is a red test), and SR's read of 25 December is NOT READY. #1830 holds the version before that change. When HO's three releases are green, #1830 takes them in and resolves the conflicts (11 files besides those that HO's own releases have with each other today).
 3. A payment whose reference has five or more digits gets no decision, on `main` too (OD-P-314). It fails closed.
 4. A failed evaluation after a wait is repeated with no limit (OD-P-315). It writes nothing to a target.
 5. An UNKNOWN whose cause has passed is not evaluated again by itself, and raises an alert only when the Record contradicts it. PERD 28.2 asks for both. The same is true on `main`.
 6. The core marks its own evidence hash as a suspected injection, so false security events are recorded, on `main` too (`evidence/portread/reader.go`).
-7. Decision latency (PERD §47) is not measured.
-8. Seven older pull requests that open docs#433 (A1979) also gives to G2 (#1151, #1307, #1422, #1534, #1543, #1554, #1608) are not pushed to, because that ruling is not merged.
+7. PERD §47 is not measured on a deployed stack. One part was timed locally on 25 Dec 2026, SYNTHETIC: the transaction that writes an ALLOW, its grant and its events, 60 runs, takes 15.9 ms (P50) and 20.5 ms (P95) on #1830 and 15.7 ms and 21.7 ms on `main` in the same container, so G2 adds nothing visible to it. The target for the whole Trust decision is under 15 ms (P50) and 50 ms (P95): this part alone is at the P50 target, on a shared container with other work running.
+8. The evil-provider workflow (#1151) has never run: it can be started only from `main`. The seven older pull requests of A1979 (#1151, #1307, #1422, #1534, #1543, #1554, #1608) are in the releases; #1638 is closed for #1693 (A1989).
 9. No number of clean runs is claimed here as a "zero" safety result (F-8), and nothing here is a claim of regulatory compliance.
 
 ## The pull requests, their heads and reads
@@ -166,22 +171,28 @@ Taken from GitHub on 25 Dec 2026. "older head" means that the read was made befo
 | Pull request | Head | State | Reads |
 |---|---|---|---|
 | #957 | `5755029df` | Draft | EL READY (older head); SR NOT READY (older head); SR2 NOT READY (older head) |
-| #1168 | `8a298f1ae` | Ready | SR NOT READY (older head); EL READY (older head); SR2 READY WITH CONDITIONS (older head) |
+| #1151 | `59c39eb25` | Ready | SR READY WITH CONDITIONS (older head) |
+| #1168 | `892eb65eb` | Ready | SR NOT READY (older head); EL READY (older head); SR2 READY WITH CONDITIONS (older head) |
 | #1177 | `627757554` | Ready | SR NOT READY (older head); C2 READY (older head); SR2 READY WITH CONDITIONS (older head); EL READY (older head) |
+| #1307 | `065e4b39a` | Ready | SR READY WITH CONDITIONS (older head) |
 | #1358 | `959b93718` | Ready | SR NOT READY (older head); SR2 NOT READY (older head) |
 | #1397 | `48c70503a` | Draft | SR READY WITH CONDITIONS (older head); SR2 READY WITH CONDITIONS (older head) |
+| #1422 | `0bcc8a4be` | Ready | SR NOT READY (older head) |
+| #1534 | `cc64f4510` | Ready | SR READY |
 | #1540 | `7af1efcd8` | Ready | SR READY WITH CONDITIONS (older head); SR2 READY WITH CONDITIONS (older head) |
+| #1543 | `76f5fafb6` | Ready | SR READY WITH CONDITIONS |
 | #1548 | `6659446a7` | Ready | SR READY WITH CONDITIONS (older head); SR2 READY WITH CONDITIONS (older head) |
 | #1551 | `6863dca95` | Ready | SR READY (older head); SR2 READY WITH CONDITIONS (older head) |
+| #1554 | `a2a370337` | Ready | SR READY WITH CONDITIONS |
 | #1555 | `66f4f2e00` | Ready | SR READY WITH CONDITIONS (older head); SR2 READY WITH CONDITIONS (older head) |
 | #1556 | `c806d5ee7` | Ready | SR READY WITH CONDITIONS (older head); SR2 READY WITH CONDITIONS |
 | #1566 | `9ce9d7512` | Draft | SR READY (older head); SR2 NOT READY (older head) |
 | #1568 | `33be2da28` | Ready | SR NOT READY; SR2 READY WITH CONDITIONS |
 | #1571 | `52c83c2ca` | Ready | SR READY WITH CONDITIONS (older head); SR2 NOT READY (older head) |
 | #1572 | `acd26ac17` | Draft | SR READY WITH CONDITIONS (older head); SR2 READY WITH CONDITIONS (older head) |
-| #1601 | `0cc04195d` | Ready | SR READY (older head); SR2 READY (older head) |
 | #1607 | `1f8f2528d` | Ready | SR READY WITH CONDITIONS; SR2 READY WITH CONDITIONS |
-| #1610 | `3ee166baf` | Ready | C2 READY (older head); SR READY WITH CONDITIONS (older head); SR2 READY WITH CONDITIONS (older head) |
+| #1608 | `c4b86ad67` | Draft | SR READY WITH CONDITIONS (older head) |
+| #1610 | `294b1611e` | Ready | C2 READY (older head); SR READY WITH CONDITIONS (older head); SR2 READY WITH CONDITIONS (older head) |
 | #1615 | `79ac4f33a` | Ready | SR READY WITH CONDITIONS (older head); SR2 NOT READY (older head) |
 | #1630 | `5386d9b3e` | Ready | SR READY WITH CONDITIONS (older head); SR2 NOT READY (older head) |
 | #1642 | `b973abc39` | Ready | SR2 READY WITH CONDITIONS |
@@ -205,7 +216,7 @@ Taken from GitHub on 25 Dec 2026. "older head" means that the read was made befo
 | #1678 | `604517fcc` | Ready | SR2 READY WITH CONDITIONS (older head); SR READY WITH CONDITIONS (older head) |
 | #1679 | `b6bc4afaa` | Ready | SR2 READY WITH CONDITIONS (older head); SR READY WITH CONDITIONS (older head) |
 | #1680 | `670abb492` | Ready | SR2 READY WITH CONDITIONS (older head); SR READY WITH CONDITIONS (older head) |
-| #1681 | `13c32250c` | Ready | SR2 READY WITH CONDITIONS; SR READY WITH CONDITIONS |
+| #1681 | moves with this file | Ready | SR2 READY WITH CONDITIONS (older head); SR READY WITH CONDITIONS (older head) |
 | #1682 | `d12b4f785` | Ready | SR READY; SR2 READY |
 | #1683 | `f547797fe` | Ready | SR READY; SR2 READY WITH CONDITIONS |
 | #1684 | `19b68c23a` | Ready | SR READY (older head); SR2 READY WITH CONDITIONS (older head) |
@@ -275,8 +286,9 @@ Taken from GitHub on 25 Dec 2026. "older head" means that the read was made befo
 | #1825 | `f3125249a` | Draft | not read yet |
 | #1826 | `a1abe491b` | Draft | not read yet |
 | #1827 | `43a047a62` | Draft | not read yet |
-| #1830 | `74990f9b5` | Draft | not read yet |
-| #1831 | `587453e54` | Draft | not read yet |
+| #1830 | `efc45dbc7` | Draft | not read yet |
+| #1831 | `e69ffac25` | Draft | not read yet |
+| #1832 | moves with this file | Draft | not read yet |
 
 # Session 2026-12-25 04:30 WAT · GOV-11 · G2
 
@@ -288,7 +300,7 @@ Taken from GitHub on 25 Dec 2026. "older head" means that the read was made befo
 - Conflicts raised: none here. Open ones are in #1555, #1615, #1665 and #1745.
 
 ## Pre-work for the next agent
-- Exact next step: after both releases are on `main` and the Founder's recording exists, run the full G2 smoke on `main` twice, compare the runs and put both run IDs in the table of stories.
+- Exact next step: after the three releases are on `main` and the Founder's recording exists, run the full G2 smoke on `main` twice, compare the runs and put both run IDs in the table of stories.
 - Open questions (Architect): OD-P-311 to OD-P-315, and the governed mode for a tenant with two packs.
 - Files to read first: `status/BEN-12.md`, `benchmark/README.md`, docs#434.
 - Do not touch: `docs/poc/execution/gates/G2.md`; the deciders fill it.
