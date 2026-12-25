@@ -53,7 +53,7 @@ func newFixture(t *testing.T, reply func(call int) string) *fixture {
 	return f
 }
 
-const published = `{"level":"info","result":"published","policy":"sim.pol@3.2"}` + "\n"
+const published = `{"level":"info","result":"published","policy":"sim.pol@3.2","correlation_id":"corr_01SYNTH"}` + "\n"
 
 func post(f *fixture, body string) (int, string) {
 	req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body))
@@ -161,6 +161,38 @@ func TestOnePublishPerRunID(t *testing.T) {
 	}
 }
 
+// REQ-AUD-001, REQ-TRU-005 (BEN-12, US-08, US-20): the answer names the conversation of the Record that the publication is in, so the bench reads the event there and never takes the answer for it.
+func TestTheAnswerNamesTheRecordOfThePublication(t *testing.T) {
+	f := newFixture(t, func(int) string { return published })
+	for _, kase := range []string{"c1", "c2"} { // the second is answered from the run's one publication, whose Record it is
+		if code, out := post(f, body("run1", kase, doc)); code != 200 || !strings.Contains(out, `"correlation_id":"corr_01SYNTH"`) {
+			t.Fatalf("%s: %d %s", kase, code, out)
+		}
+	}
+}
+
+// AGENT-20: a publication whose Record cannot be named is not said to be one, and what the command printed is not passed on.
+func TestAPublicationWithoutItsRecordIsNotPublished(t *testing.T) {
+	for name, member := range map[string]string{"missing": ``, "empty": `,"correlation_id":""`, "another kind of id": `,"correlation_id":"inv_01SYNTH"`, "no text": `,"correlation_id":7`,
+		"more than an id": `,"correlation_id":"corr_01SYNTH extra"`, "a second line": `,"correlation_id":"corr_01SYNTH\n"`, "too long": `,"correlation_id":"corr_` + strings.Repeat("A", 33) + `"`} {
+		f := newFixture(t, func(int) string { return `{"result":"published","policy":"sim.pol@3.2"` + member + "}\n" })
+		if code, out := post(f, body("r", "c", doc)); code != http.StatusBadGateway || !strings.Contains(out, `"not_published"`) || strings.Contains(out, "correlation_id") {
+			t.Fatalf("%s: %d %s", name, code, out)
+		}
+		if code, out := post(f, body("r", "c", doc)); code != http.StatusConflict || !strings.Contains(out, "run_already_tried") {
+			t.Fatalf("%s, asked again: %d %s", name, code, out)
+		}
+	}
+}
+
+// A refusal names no Record: there is no publication.
+func TestARefusalNamesNoRecord(t *testing.T) {
+	f := newFixture(t, func(int) string { return `{"result":"refused","policy":"sim.pol@3.2","correlation_id":"corr_01SYNTH"}` + "\n" })
+	if code, out := post(f, body("r", "c", doc)); code != http.StatusBadGateway || strings.Contains(out, "corr") {
+		t.Fatalf("%d %s", code, out)
+	}
+}
+
 // A799: a run whose one execution did not publish is never tried again.
 func TestAFailedRunIsNeverRetried(t *testing.T) {
 	f := newFixture(t, func(int) string { return `{"result":"refused","policy":"sim.pol@3.2"}` + "\n" })
@@ -229,7 +261,7 @@ func TestOnlyAnExactPolicyAnswerCounts(t *testing.T) {
 			t.Fatalf("%s: %d %s", name, code, body)
 		}
 	}
-	f := newFixture(t, func(int) string { return `{"result":"already_published","policy":"sim.pol@3.2"}` + "\n" })
+	f := newFixture(t, func(int) string { return `{"result":"already_published","policy":"sim.pol@3.2","correlation_id":"corr_02SYNTH"}` + "\n" })
 	if code, out := post(f, body("r", "c", doc)); code != 200 || !strings.Contains(out, "already_published") {
 		t.Fatalf("%d %s", code, out)
 	}
