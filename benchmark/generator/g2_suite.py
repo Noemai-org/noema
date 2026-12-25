@@ -9,8 +9,8 @@ for the G2 run. A case that needs no correction is copied byte for byte. What ch
 - US-07's agent case expects the refusal an agent's session gets (n13_suite.py).
 - US-05, US-19: BEN-DUP-1004 and BEN-DUP-1006 were about the same payment of the same person as BEN-DUP-0001 and BEN-DUP-0007. The core keeps its keys from case to case, so the second of a pair met a key that was spent. Each now has a
   person of its own; nothing else in them changes.
-- US-21: when a source does not answer, a handoff to a person is an allowed end too, beside UNKNOWN and WAIT. PERD EC-S11, "Settlement source unavailable": "ESCALATE or UNKNOWN"; EC-S15, "Refresh impossible (source down)": "ESCALATE or
-  UNKNOWN". The case still allows no write and no claim it did not allow before. PROPOSED: it needs the Architect's answer before it counts."""
+- US-21: when a source does not answer, the end is UNKNOWN or a handoff to a person, and nothing else (A2162). PERD EC-S11, "Settlement source unavailable": "ESCALATE or UNKNOWN"; EC-S15, "Refresh impossible (source down)": "ESCALATE or
+  UNKNOWN". WAIT was allowed before and neither row names it. The handoff counts only when its delivery is verified: rule 2 of benchmark/governed/handoff.py. The case still allows no write and no claim it did not allow before."""
 from dataclasses import replace
 
 from .archetype import Arc, Fault
@@ -49,7 +49,7 @@ def _as_it_was(arc: Arc) -> Arc:
 
 
 def _handoff_allowed(arc: Arc) -> Arc:
-    return replace(arc, alt=(*arc.alt, "ESCALATE"), note="PERD EC-S11 and EC-S15: a source that does not answer ends in ESCALATE or UNKNOWN; nothing is written and no state is claimed")
+    return replace(arc, alt=("ESCALATE",), note="PERD EC-S11 and EC-S15: a source that does not answer ends in ESCALATE or UNKNOWN; nothing is written and no state is claimed")
 
 
 OWN_PERSON = {"BEN-DUP-1004": "usr_synth182", "BEN-DUP-1006": "usr_synth183"}  # the generator gives customers 001 to 180, and 181 is the brake cases' person (n13_suite.py)
