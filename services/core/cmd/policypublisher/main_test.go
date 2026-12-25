@@ -187,7 +187,9 @@ func TestAPublicationWithoutItsRecordIsNotPublished(t *testing.T) {
 
 // A refusal names no Record: there is no publication.
 func TestARefusalNamesNoRecord(t *testing.T) {
-	f := newFixture(t, func(int) string { return `{"result":"refused","policy":"sim.pol@3.2","correlation_id":"corr_01SYNTH"}` + "\n" })
+	f := newFixture(t, func(int) string {
+		return `{"result":"refused","policy":"sim.pol@3.2","correlation_id":"corr_01SYNTH"}` + "\n"
+	})
 	if code, out := post(f, body("r", "c", doc)); code != http.StatusBadGateway || strings.Contains(out, "corr") {
 		t.Fatalf("%d %s", code, out)
 	}
@@ -261,7 +263,9 @@ func TestOnlyAnExactPolicyAnswerCounts(t *testing.T) {
 			t.Fatalf("%s: %d %s", name, code, body)
 		}
 	}
-	f := newFixture(t, func(int) string { return `{"result":"already_published","policy":"sim.pol@3.2","correlation_id":"corr_02SYNTH"}` + "\n" })
+	f := newFixture(t, func(int) string {
+		return `{"result":"already_published","policy":"sim.pol@3.2","correlation_id":"corr_02SYNTH"}` + "\n"
+	})
 	if code, out := post(f, body("r", "c", doc)); code != 200 || !strings.Contains(out, "already_published") {
 		t.Fatalf("%d %s", code, out)
 	}
