@@ -6,7 +6,7 @@ Date: 2026-12-22 · Task: TRU-22 · Status: SYNTHETIC data for the bench; nothin
 
 A capability is inactive until an operator sets a mode for it (SoT v1.18 §39, TRU-21): with no setting the core issues no grant and dispatches no write. A benchmark or a demo that needs the core to dispatch a write therefore has to give its tenant a mode for each write capability, **through the provisioning command and the audit trail, never by weakening the gate**.
 
-`bench_modes.synthetic.json` is the list the bench stack gives its SYNTHETIC tenants: a JSON array of `mode-change-request.v1` (the contract of the operator's own request), read by `services/core/cmd/modeinit`. It names each setting; it names no tenant (the command's `--tenant` does), no person (`--operator` does), and no waiver or evidence record.
+`bench_modes.synthetic.json` is the list the bench stack gives its SYNTHETIC tenants: a JSON array of `mode-change-request.v1` (the contract of the operator's own request), read by `services/core/cmd/modeinit`. It names each setting; it names no tenant (the command's `--tenant` does), no person (the operator token of each setting does; on the bench, the stack's synthetic operator signs them), and no waiver or evidence record.
 
 | What it sets | Why |
 |---|---|

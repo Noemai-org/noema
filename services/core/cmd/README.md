@@ -26,7 +26,7 @@ Each sub-folder is a `main` package: a program that is built from the core modul
 | record-verify | chain verifier job | [record-verify](record-verify/) |
 | grantdrill | key rotation drill for grant keys | [grantdrill](grantdrill/) |
 | synthetic-idp | synthetic identity provider tool | [synthetic-idp](synthetic-idp/) |
-| synthetic-operator-idp | synthetic identity provider of the benchmark's operator; opens handoffs only | [synthetic-operator-idp](synthetic-operator-idp/) |
+| synthetic-operator-idp | synthetic identity provider of the benchmark's operator; opens handoffs and signs the bench's initial modes | [synthetic-operator-idp](synthetic-operator-idp/) |
 
 `services/core/Dockerfile` builds `core`, `grantdrill`, `policypublish`, `policypublisher`, `tenantinit` and `migrate`; the final image holds `policypublisher` only in the `bench-tools` stage. It does not build `ops`, `record-verify`, `synthetic-idp` or `synthetic-operator-idp`.
 

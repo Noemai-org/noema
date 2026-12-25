@@ -1,13 +1,16 @@
 # Optional bench overlay (TRU-22; REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39): the one-shot that gives a bench tenant its initial capability modes through the provisioning command. SYNTHETIC.
 # A capability is inactive until a mode is set for it, and the core dispatches no write for an inactive one. A bench that needs writes must therefore set modes, through the same store and the same Record
-# event an operator uses, as a named operator: `modeinit` does exactly that. It is not a way round the gate: it follows every rule of a mode change (the caps, the kill switch, no GOVERNED on a real tenant
+# event an operator uses: `modeinit` does exactly that, as the operator whose token it verifies (A2209). `make bench-modes-seed` pipes it one token for each setting from the stack's synthetic operator
+# (services/core/cmd/synthetic-operator-idp); no name and no token is an argument. It is not a way round the gate: it follows every rule of a mode change (the caps, the kill switch, no GOVERNED on a real tenant
 # without a committed evidence record), it never overrides a setting that is there, and the class of the tenant (synthetic, which is what lets GOVERNED take no evidence record) is written by provision-tenants.sh
 # as the migrating role, which this service cannot do.
 # NOT in the default bench stack. It needs the ops overlay (`bench-ops.yml`, NOEMA_BENCH_OPS): the tenants' `admin` emitter logins and the admin signing keys live there, and only there. `make bench-up` runs it
 # when NOEMA_BENCH_MODES is set (after the stack is up, once for each bench tenant); `make bench-modes-seed` runs it alone. It is in its own profile, so `up` never starts it.
 # What it holds, and nothing else: the tenant's admin emitter login (read-only, as the ops service holds it), the admin signing keys (read-only), the packs (read-only), the bench seed file (read-only) and an
 # EMPTY evidence directory (a tmpfs: the repository's default is no capability evidence record). It holds no Compose secret, is on data_net only, runs as the core's unprivileged user, drops every capability and
-# has a read-only root. It publishes no port.
+# has a read-only root. It publishes no port. Of the synthetic operator it holds the public key only.
+# The five operator settings have no default here (AGENT-16): the longest life of a token, its leeway, and the step-up policy, which is a Founder's value (OD-P-321). Without them the composition does not resolve, so
+# no stack with modes starts; a policy that does not name the synthetic factor refuses every raise. Neither is ever a pass.
 services:
   mode-init:
     image: noema-core:dev
@@ -31,8 +34,20 @@ services:
     command:
       - --tenant
       - "${NOEMA_BENCH_MODE_TENANT:-}"
-      - --operator
-      - bench_provisioner
+      - --operator-key-dir
+      - /run/operator-keys
+      - --operator-issuer
+      - bench-operator-idp
+      - --operator-max-lifetime-seconds
+      - "${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:?the longest an operator token may live has no default: give it}"
+      - --operator-skew-seconds
+      - "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:?the leeway on an operator token's times has no default: give it}"
+      - --operator-stepup-max-age-seconds
+      - "${NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS:?the age of a step-up login is a Founder's value (OD-P-321) and has no default: give it}"
+      - --operator-stepup-allowed-amr
+      - "${NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR:?the factors of a step-up login are a Founder's value (OD-P-321) and have no default: give them}"
+      - --operator-stepup-possession-amr
+      - "${NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR:?the possession factors of a step-up login are a Founder's value (OD-P-321) and have no default: give them}"
       - --dsn-file
       - "/run/ops-dsn/${NOEMA_BENCH_MODE_TENANT:-}"
       - --key-dir
@@ -61,5 +76,11 @@ services:
       - ../../packs:/run/pack-set/fin@1:ro
       - ../../packs:/run/pack-set/acct@1:ro
       - ../../synthetic/modes:/run/modes:ro
+      - type: bind
+        source: ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/operator-keys
+        target: /run/operator-keys
+        read_only: true
+        bind:
+          create_host_path: false
     tmpfs:
       - /run/mode-evidence:mode=0555
