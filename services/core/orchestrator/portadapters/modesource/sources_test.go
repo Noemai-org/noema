@@ -23,11 +23,17 @@ const validRecord = `{"schema_version":"1.0","label":"VALIDATED","capability_id"
 
 func (w *world) sources(t *testing.T, files fstest.MapFS, policy modes.Mode) *modesource.Sources {
 	t.Helper()
+	return w.sourcesWith(t, files, policy, nil)
+}
+
+// sourcesWith is sources with the key custody of the tenant (SEC-24, A2017); nil is a composition that supplies none.
+func (w *world) sourcesWith(t *testing.T, files fstest.MapFS, policy modes.Mode, custody modesource.Custody) *modesource.Sources {
+	t.Helper()
 	ev, err := modesource.LoadEvidence(files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := modesource.New(modesource.Config{Logins: w.admins, Pack: fakePack{}, Evidence: ev, PolicyCap: policy, Clock: w.clk, Timeout: 5 * time.Second})
+	s, err := modesource.New(modesource.Config{Logins: w.admins, Pack: fakePack{}, Evidence: ev, PolicyCap: policy, Clock: w.clk, Timeout: 5 * time.Second, Custody: custody})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,9 +169,13 @@ func TestGovernedOnARealTenantNeedsACommittedEvidenceRecord(t *testing.T) { // S
 	}
 	// the matching committed record is accepted
 	good := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}
-	res, err := store(w.sources(t, good, modes.Governed)).Set(ctx(t), corr, op, raise)
+	// ... and still not enough alone: the key custody is the other half of GOVERNED on a real tenant (A1894, A2017)
+	if _, err := store(w.sources(t, good, modes.Governed)).Set(ctx(t), corr, op, raise); modes.CodeOf(err) != modes.CodeGovernedEvidence {
+		t.Fatalf("a matching record and no key custody: %v", err)
+	}
+	res, err := store(w.sourcesWith(t, good, modes.Governed, heldCustody{})).Set(ctx(t), corr, op, raise)
 	if err != nil || res.Config.Version != 1 || res.Effective != modes.Governed {
-		t.Fatalf("the matching record: %+v %v", res, err)
+		t.Fatalf("the matching record and the key custody: %+v %v", res, err)
 	}
 }
 
@@ -319,7 +329,7 @@ func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	if _, err := st.Set(ctx(t), corr, op(tenantB), raise); err != nil {
 		t.Fatalf("a synthetic tenant needs no evidence: %v", err)
 	}
-	good := &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
+	good := &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: w.sourcesWith(t, fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}, modes.Governed, heldCustody{}), Clock: w.clk, Timeout: 5 * time.Second}
 	if _, err := good.Set(ctx(t), corr, op(tenantA), raise); err != nil {
 		t.Fatalf("the committed evidence record on a real tenant: %v", err)
 	}
