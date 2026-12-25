@@ -98,8 +98,10 @@ func TestWhatAChangeWouldDoToWorkInFlightIsCountedForTheLoginsTenantOnly(t *test
 	req := func(tenant, id, capability, expires string, supersedes *string) {
 		run(`INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash,
 			plan_hash, policy_version, binding_hash, requirement, requester_id, requested_at, expires_at, supersedes_request_id)
-			VALUES ($1,$2,'cor_1','int_1',1,'prn_1','sha256:i','`+capability+`','tgt','p','e','l','pol','sha256:`+"0000000000000000000000000000000000000000000000000000000000000000"+`','SELF','prn_1', now() - interval '1 minute', now() + $3::interval, $4)`,
-			tenant, id, expires, supersedes)
+			SELECT v.t, v.id, 'cor_1', 'int_' || v.id, 1, 'prn_1', 'sha256:i', v.cap, 'tgt_' || v.id, 'p', 'e', 'l', 'pol',
+			  'sha256:' || encode(sha256(convert_to('{"capability_id":"' || v.cap || '","evidence_set_hash":"e","intent_hash":"sha256:i","params_hash":"p","plan_hash":"l","policy_version":"pol","principal_id":"prn_1","target_ref":"tgt_' || v.id || '"}', 'UTF8')), 'hex'),
+			  'SELF', 'prn_1', now() - interval '1 minute', now() + v.ex::interval, v.sup
+			  FROM (VALUES ($1::text, $2::text, $3::text, $4::text, $5::text)) v(t, id, cap, ex, sup)`, tenant, id, capability, expires, supersedes)
 	}
 	cap := "fin.reverse_payment"
 	req("ten_a", "cfr_W1", cap, "1 hour", nil)   // waiting
@@ -110,7 +112,7 @@ func TestWhatAChangeWouldDoToWorkInFlightIsCountedForTheLoginsTenantOnly(t *test
 	sup := "cfr_W2"
 	req("ten_a", "cfr_S2", cap, "1 hour", &sup) // supersedes W2: W2 no longer waits, S2 does
 	req("ten_b", "cfr_B1", cap, "1 hour", nil)
-	run(`INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ('ten_a','cfe_A1','cfr_A1','ACCEPT','prn_2',ARRAY['r'])`)
+	run(`INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ('ten_a','cfe_A1','cfr_A1','DECLINE','prn_2',ARRAY['r'])`)
 	run(`UPDATE confirmation_request SET expires_at = now() - interval '1 second', requested_at = now() - interval '2 minute' WHERE confirmation_request_id = 'cfr_X1'`)
 	grant := func(tenant, id, status, expires, capability string) {
 		run(`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, status, policy_id, policy_version, expires_at, sig_key_id, sig_value) VALUES ($1,$2,'dec_1','n_'||$1,'{}',$3,'p','1', now() + $4::interval,'k','v')`, id, tenant, status, expires)
