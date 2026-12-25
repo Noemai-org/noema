@@ -57,6 +57,12 @@ func newReplayWorld(t *testing.T) *replayWorld {
 // receive appends one PROPOSAL_RECEIVED (record-event v6) to the tenant's chain at the clock's instant, as the edge writes it, and returns its event ID.
 func (w *replayWorld) receive(t *testing.T, tenant, corr, signature string) string {
 	t.Helper()
+	return w.appendV6(t, "PROPOSAL_RECEIVED", tenant, corr, signature)
+}
+
+// appendV6 appends one record-event v6 event of eventType whose payload carries the signature hash.
+func (w *replayWorld) appendV6(t *testing.T, eventType, tenant, corr, signature string) string {
+	t.Helper()
 	p, ok := w.writers[tenant]
 	if !ok {
 		p = testpg.EmitterLogin(t, w.admin, w.dsn, tenant, "core-edge")
@@ -68,10 +74,10 @@ func (w *replayWorld) receive(t *testing.T, tenant, corr, signature string) stri
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	st, err := w.app.Append(ctx(t), tx, chain.Event{TenantID: tenant, CorrelationID: corr, WrittenBy: "core-edge", Actor: "end_user:usr_SYN01",
-		EventType: "PROPOSAL_RECEIVED", ObjectRef: "prp_syn" + strings.TrimPrefix(corr, "corr_"), SchemaVersion: chain.SchemaVersionV6,
+		EventType: eventType, ObjectRef: "prp_syn" + strings.TrimPrefix(corr, "corr_"), SchemaVersion: chain.SchemaVersionV6,
 		Payload: map[string]any{"proposal_id": "prp_syn" + strings.TrimPrefix(corr, "corr_"), "signature_sha256": signature}})
 	if err != nil {
-		t.Fatalf("append PROPOSAL_RECEIVED: %v", err)
+		t.Fatalf("append %s: %v", eventType, err)
 	}
 	if err := tx.Commit(ctx(t)); err != nil {
 		t.Fatal(err)
@@ -110,6 +116,8 @@ func TestTheReplayLookupIsBoundedByTheRetentionSpanAndTheTenant(t *testing.T) {
 	early := w.receive(t, "ten_synth01", "corr_synrp1", replaySigA) // accepted at 09:40:00 plus one tick
 	w.clk.Advance(10 * time.Minute)
 	spanStart := w.clk.Now()
+	w.clk.Advance(time.Second)
+	w.appendV6(t, "PROPOSAL_DEDUPLICATED", "ten_synth01", "corr_synrp5", replaySigA) // another event type with the same hash: never a first acceptance
 	w.clk.Advance(time.Second)
 	inside := w.receive(t, "ten_synth01", "corr_synrp2", replaySigA)
 	w.clk.Advance(time.Second)
@@ -180,8 +188,8 @@ func TestExactlyRecordReadCallsTheReplayLookup(t *testing.T) {
 	}
 }
 
-// The lookup's query path has its own named partial index, tenant first, then the signature, then the acceptance instant (AGENTS section 7), and the planner can
-// use it for the function's own predicate. It is an index and nothing else: no uniqueness, so it adds no write rule to the Record.
+// The lookup's query path has its own named partial index, tenant first, then the signature, then seq (AGENTS section 7), and the planner uses it for the function's
+// own query, order and limit included, not the (tenant_id, seq) key that would walk the whole chain. It is an index and nothing else: no uniqueness, so it adds no write rule to the Record.
 func TestTheReplayLookupHasItsNamedPartialIndex(t *testing.T) {
 	pool := migrated(t)
 	var def string
@@ -189,9 +197,9 @@ func TestTheReplayLookupHasItsNamedPartialIndex(t *testing.T) {
 		t.Fatalf("record_event_proposal_signature_idx is not there: %v", err)
 	}
 	cols := def[strings.Index(def, "USING btree"):]
-	ti, si, ai := strings.Index(cols, "tenant_id"), strings.Index(cols, "signature_sha256"), strings.Index(cols, "at)")
-	if ti < 0 || si < ti || ai < si {
-		t.Errorf("the index %q is not (tenant_id, signature, at) in that order", def)
+	ti, si, qi := strings.Index(cols, "tenant_id"), strings.Index(cols, "signature_sha256"), strings.Index(cols, "seq)")
+	if ti < 0 || si < ti || qi < si {
+		t.Errorf("the index %q is not (tenant_id, signature, seq) in that order", def)
 	}
 	if !strings.Contains(def, "PROPOSAL_RECEIVED") || strings.Contains(def, "UNIQUE") {
 		t.Errorf("the index %q must be partial on PROPOSAL_RECEIVED and not unique", def)
@@ -206,7 +214,7 @@ func TestTheReplayLookupHasItsNamedPartialIndex(t *testing.T) {
 	}
 	var plan strings.Builder
 	rows, err := tx.Query(ctx(t), `EXPLAIN SELECT e.event_id FROM public.record_event e WHERE e.tenant_id = 'ten_synth01' AND e.event_type = 'PROPOSAL_RECEIVED'
-		AND (e.payload ->> 'signature_sha256') = $1 AND e.at >= $2 ORDER BY e.seq LIMIT 1`, replaySigA, time.Unix(0, 0))
+		AND (e.payload ->> 'signature_sha256') = '`+replaySigA+`' AND e.at >= '2026-10-01T00:00:00Z' ORDER BY e.seq LIMIT 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +226,10 @@ func TestTheReplayLookupHasItsNamedPartialIndex(t *testing.T) {
 		plan.WriteString(line + "\n")
 	}
 	rows.Close()
-	if !strings.Contains(plan.String(), "record_event_proposal_signature_idx") {
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan.String(), "record_event_proposal_signature_idx") || strings.Contains(plan.String(), "record_event_tenant_seq_key") {
 		t.Errorf("the lookup's predicate cannot use the index:\n%s", plan.String())
 	}
 }
