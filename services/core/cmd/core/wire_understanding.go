@@ -116,6 +116,7 @@ type UnderstandingParts struct {
 	Mapping     *mapping.Mapping
 	PackRef     string
 	SealTimeout time.Duration
+	compile     interpreter.Compiler       // the bounded compile call, for a text that answers a question (INP-01)
 	resolvers   map[string]resume.Resolver // the follow-up resolver of each tenant with an orchestrator login (INP-01 slice 6)
 	// Packs holds the packs each tenant with a pack set is bound to (A1361). Until BindPacks gives it the sets it knows only the one pack above, for every tenant.
 	Packs *packRegistry
@@ -225,6 +226,14 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("evidence mapping", err)
 	}
+	speech, err := speechThresholdOf(pack.Pack, pack.Limits)
+	if err != nil {
+		return UnderstandingParts{}, refused("speech threshold", err)
+	}
+	contradiction, err := contradictionFlagOf(pack.Pack)
+	if err != nil {
+		return UnderstandingParts{}, refused("contradiction flag", err)
+	}
 	instances := make(map[string]*interpreter.Interpreter, len(recorder.stores))
 	resolvers := make(map[string]resume.Resolver, len(recorder.stores))
 	table, err := orchestrator.LoadTable()
@@ -243,6 +252,9 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 			Subject:  subject,
 			Epochs:   epochs,
+
+			KeySlotThresholdBP: speech,
+			ContradictionFlag:  contradiction,
 
 			// PUS-04 (A790, A798): the provider failovers of a turn are on the Record, through the tenant's own login.
 			Failovers: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
@@ -265,7 +277,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	packRef := id + "@" + version
 	registry := newPackRegistry(packParts{Ref: packRef, Pack: pack.Pack, Required: required, View: view, Gate: gate, Subject: subject, Epochs: epochs, RuleSet: ruleSet, Mapping: evidenceMapping, Limits: pack.Limits})
 	registry.legacyI = instances
-	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: registry, Clock: clk, Packs: registry, Admissions: admissions})
+	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: registry, Clock: clk, Packs: registry, Admissions: admissions, Priors: tenantPriors(resolvers), Reresolved: contradictsPriorTurn})
 	if err != nil {
 		return UnderstandingParts{}, refused("Interpreter port", err)
 	}
@@ -281,8 +293,18 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			if !ok || !isPool || pool == nil || store.Appender == nil {
 				return tenantPack{}, refused("Interpreter", ErrNoInterpreterForTenant)
 			}
+			speech, err := speechThresholdOf(p.Pack, p.Limits)
+			if err != nil {
+				return tenantPack{}, refused("speech threshold", err)
+			}
+			contradiction, err := contradictionFlagOf(p.Pack)
+			if err != nil {
+				return tenantPack{}, refused("contradiction flag", err)
+			}
 			cfg := interpreter.Config{
-				Compiler: boundedCompiler{inner: client, timeout: compileTimeout}, Gate: p.Gate,
+				KeySlotThresholdBP: speech,
+				ContradictionFlag:  contradiction,
+				Compiler:           boundedCompiler{inner: client, timeout: compileTimeout}, Gate: p.Gate,
 				Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject, Epochs: p.Epochs,
 			}
@@ -295,7 +317,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			return tenantPack{Parts: p, Interp: in, Resolver: resolvers[tenant]}, nil
 		})
 	}
-	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, resolvers: resolvers, Packs: registry, BindPacks: bind}, nil
+	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, compile: boundedCompiler{inner: client, timeout: compileTimeout}, resolvers: resolvers, Packs: registry, BindPacks: bind}, nil
 }
 
 // evidenceSources reads the ids of the pack's evidence sources, which the evidence mapping may name. A pack with none, an empty id or a repeated one cannot give the mapping its sources.

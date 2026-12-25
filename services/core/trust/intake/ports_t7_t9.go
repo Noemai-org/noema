@@ -59,6 +59,8 @@ type TargetCandidates struct {
 	Ranked []RankedCandidate
 	// SetID is the candidate set the adapter recorded (cns_..., the object of its CANDIDATES_RESOLVED event, A803 item 2) for this read; empty when the adapter recorded none.
 	SetID string
+	// Refs is the resource reference of each candidate, by candidate ID, for the answer to a question about them (AMB-03, REQ-AMB-005). T7 reads it to know a person's own choice again (A1969); it is never shown.
+	Refs map[string]string
 	// Resolution is the ranking the adapter made of the candidates, for CANDIDATES_RESOLVED (A1290); nil when it made none.
 	Resolution *candidaterank.Resolution
 	// ReferenceSlot is the reference slot the ranking is about; set only by ResolvedRanker.RankResolved, which Trust uses to treat a model-resolved reference as unresolved when its own ranking disagrees (A1297).

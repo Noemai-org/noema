@@ -115,7 +115,7 @@ func TestAFailedInsertLeavesNeitherTheEventNorTheRowOfAnIncrementedEpoch(t *test
 // Upgrade: rows stored before 0037 keep epoch 1 and get no subject.
 func TestAnUpgradeToTheIncrementPathKeepsEpochOneAndGivesNoSubject(t *testing.T) {
 	admin, _ := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx(t), admin, migrationsWithout(t, "0037", "0070")); err != nil {
+	if _, err := db.Migrate(ctx(t), admin, migrationsWithout(t, "0037", "0070", "0104")); err != nil {
 		t.Fatalf("migrate before 0037: %v", err)
 	}
 	if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, tenantA); err != nil {

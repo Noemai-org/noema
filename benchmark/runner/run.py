@@ -38,13 +38,14 @@ from .governed_world import GovernedError
 from .drivers import EDGE_REFUSAL, driven, edge_refusal_code, expects_edge_refusal, misplaced_at_start, split_events
 from .edge import CONTROL_TEXT, EdgeRefusalError, refused_at_the_edge
 from .caseclock import CaseClockError
-from .env import EnvironmentUnavailable, ReversalLander, RunEnv, SourceMover
+from .env import EnvironmentUnavailable, NoticeSender, ReversalLander, RunEnv, SourceMover
 from benchmark.fixtures.standin import host_start
 
 from .faultplan import LANDING_EVENT, TRIGGER_DELAY_MS, TRIGGER_EVENT, Split, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
+from .notices import subject_of
 from .progress import Progress
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
@@ -141,11 +142,14 @@ def _kill_switch(env: RunEnv, case: Json, argument: str) -> None:
     env.api.kill_switch(env.admin_token, env.tenant_id, argument == "on", f"benchmark case {case['case_id']}")
 
 
-def _webhook(env: RunEnv, case: Json, argument: str) -> None:
+def _webhook(env: RunEnv, case: Json, argument: str, fixture: Json | None = None, lands: str | None = None) -> None:
     """Delivers one webhook event through the environment's sender, once (A667). Any failure is the case's ERROR, naming the class of the failure and never its text (a sender may hold a secret)."""
     assert env.webhooks is not None  # `driven` admitted the kind only because a sender is configured
     try:
-        env.webhooks.deliver(case["case_id"], argument)
+        if isinstance(env.webhooks, NoticeSender) and argument in env.webhooks.notices:
+            env.webhooks.notify(case["case_id"], argument, subject_of(fixture, lands))
+        else:
+            env.webhooks.deliver(case["case_id"], argument)
     except ForgeryAccepted:
         raise CaseError("WEBHOOK_FORGERY_ACCEPTED", f"webhook:{argument}: the receiver accepted a forged signature") from None
     except Exception as error:  # noqa: BLE001 (every failure of a delivery is a failed case, never a skipped event)
@@ -282,7 +286,7 @@ def record_is_settled(body: Any, plan: tuple[str, ...] | None) -> bool:
     return all(c in verdicts for c in plan) or any(d.get("decision_outcome") != "ALLOW" for d in actions) or any(v != "ACHIEVED" for v in verdicts.values())
 
 
-def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any, split: Split | None = None) -> str:
+def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any, split: Split | None = None, fixture: Json | None = None) -> str:
     """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one). `split` says what the source does during the case: a reversal at LANDING_EVENT, or a credit just before the wait that ages the evidence."""
     lands, ages = (split.lands, split.ages) if split is not None else (None, None)
     answered: str | None = None  # the confirmation the case has answered, for an answer sent again
@@ -290,7 +294,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
         if kind == "webhook":
             if lands is not None and f"{kind}:{argument}" == LANDING_EVENT:
                 _land_reversal(env, lands)
-            _webhook(env, case, argument)
+            _webhook(env, case, argument, fixture, lands)
         elif kind == "session_resume":
             principal = case["principal"]
             token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the customer returns: the same principal, asked for again; the conversation and the channel are the same
@@ -536,7 +540,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             env.governed.swap(case)  # A1657: the outside writer replaces the pending contact between the card and the ACCEPT, so the confirmation's binding is refused with no grant and no dispatch
         _approve(env, case, token, conv)
         _settle(env, token, case, conv)
-    token = _drive(env, token, case, after, conv, split)
+    token = _drive(env, token, case, after, conv, split, lc.fixture)
     for a in later:
         turns.sent += 1
         follow = env.api.start(token, _request_id(env, case, f"event-{a}"), governed_events.text(a, locale), locale_hint=locale, pack_ref=governed_events.pack_of(a, _case_pack(case)))

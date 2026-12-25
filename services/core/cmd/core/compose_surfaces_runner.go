@@ -18,6 +18,7 @@ func buildSurfaceRunner(c Components, wp orchestrator.WritePorts) (*orchestrator
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the transition table: %w", err)
 	}
+	c.Ports.Evidence = namesNoTarget(c.Ports.Evidence)
 	r, err := orchestrator.NewWriteRunner(&orchestrator.Machine{Table: tab}, c.Ports, wp, orchestrator.WriteConfig{MaxDispatchesPerKey: orchestrator.PERDMaxDispatchesPerKey})
 	if errors.Is(err, orchestrator.ErrNotWired) {
 		return nil, nil
@@ -52,7 +53,7 @@ var orchestratorSentinels = []struct {
 	{"ErrNotWired", orchestrator.ErrNotWired}, {"ErrNotBound", orchestrator.ErrNotBound}, {"ErrNoSession", orchestrator.ErrNoSession}, {"ErrBadTurn", orchestrator.ErrBadTurn},
 	{"ErrNoInputReceived", orchestrator.ErrNoInputReceived}, {"ErrRecordFailed", orchestrator.ErrRecordFailed}, {"ErrBadPortAnswer", orchestrator.ErrBadPortAnswer},
 	{"ErrRecoveryBudgetSpent", orchestrator.ErrRecoveryBudgetSpent}, {"ErrOutcomeUnknown", orchestrator.ErrOutcomeUnknown}, {"ErrCompensated", orchestrator.ErrCompensated},
-	{"ErrNoGrant", orchestrator.ErrNoGrant}, {"ErrNotResumable", orchestrator.ErrNotResumable}, {"ErrNotARead", orchestrator.ErrNotARead},
+	{"ErrNoGrant", orchestrator.ErrNoGrant}, {"ErrNotResumable", orchestrator.ErrNotResumable}, {"ErrNotARead", orchestrator.ErrNotARead}, {"ErrNoTarget", orchestrator.ErrNoTarget},
 	// The explanation's fact source (gw1-run-21): which rows it could not agree on, by a fixed word. Its causes are listed before the generic ErrRead, which wraps them.
 	{"EXPLAIN_NO_VERDICT", rowreader.ErrNoVerdict}, {"EXPLAIN_LOCALE", rowreader.ErrLocale}, {"EXPLAIN_MISMATCH", rowreader.ErrMismatch}, {"EXPLAIN_AMBIGUOUS", rowreader.ErrAmbiguous},
 	{"EXPLAIN_NO_CLASSIFICATION", rowreader.ErrNoClassification}, {"EXPLAIN_NOT_FOUND", rowreader.ErrNotFound}, {"EXPLAIN_STORE", rowreader.ErrStore}, {"EXPLAIN_NO_LOGIN", rowreader.ErrNoLogin},

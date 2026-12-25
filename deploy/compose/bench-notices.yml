@@ -1,0 +1,54 @@
+# The notices of the G2 run (BEN-12, OUT-04, REQ-API-008): the core pulls from the webhook relay what mock-case sent to it. SYNTHETIC; bench profile only.
+# NOT included by docker-compose.yml and by no make target: benchmark/g2_run.sh adds it after bench-stack.yml. G1 and GW1 do not have it, and their core then pulls nothing.
+#
+# Who holds what: the signing secret stays with its writer, mock-case, the relay and the one step below, which derives the pull token from it. The core gets the token as a file and never the secret, so it can
+# read notices and cannot sign one. The core dials the relay on tushe_net, where both already are; nothing dials the core, and no network or port is added.
+volumes:
+  notice_token: {}
+
+services:
+  # One-shot, no network: reads the relay's signing secret and writes the pull token, mode 0400, for the core's user 65532, into a volume only the core mounts.
+  notice-token-init:
+    image: noema-webhook-relay:dev
+    build:
+      context: ../../synthetic/webhook_relay
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    depends_on:
+      webhook-relay-credentials:
+        condition: service_completed_successfully
+    command: [init-pull-token, -secret=/run/webhook-relay/signing_secret, -file=/out/pull_token, -uid=65532]
+    volumes:
+      - webhook_relay_credentials:/run/webhook-relay:ro
+      - notice_token:/out
+
+  core:
+    depends_on:
+      notice-token-init:
+        condition: service_completed_successfully
+      webhook-relay:
+        condition: service_healthy
+    environment:
+      NOEMA_NOTICE_RELAY_URL: "http://webhook-relay:8090"
+      NOEMA_NOTICE_RELAY_TOKEN_FILE: /run/notice-token/pull_token
+      # Which source is whose, and where its notices name their subject (INV-12: a notice does not choose its tenant). The tenant is the stack's default, BENCH_TENANT; the core refuses to start with one it does not serve.
+      NOEMA_NOTICE_SOURCES_FILE: /run/notice-sources.json
+      # The core has no default for these four (AGENT-16). They are values of the bench rig, chosen for this file, and say nothing about an enterprise's relay.
+      NOEMA_NOTICE_TIMEOUT_MS: "2000" # SYNTHETIC BENCH VALUE: one request to the relay; the same as the bench core's NOEMA_READ_TIMEOUT_MS
+      NOEMA_NOTICE_POLL_MS: "2000" # SYNTHETIC BENCH VALUE: between two pulls; the same as the bench core's NOEMA_EVENTS_POLL_MS
+      NOEMA_NOTICE_PAGE: "20" # SYNTHETIC BENCH VALUE: deliveries asked for at once; a G2 run sends three, and the relay gives at most 500
+      NOEMA_NOTICE_MAX_BYTES: "2097152" # SYNTHETIC BENCH VALUE: of one answer; it holds the largest body the relay keeps (1 MiB, base64 in the answer)
+    volumes:
+      - notice_token:/run/notice-token:ro
+      - type: bind
+        source: ./bench-notice-sources.json
+        target: /run/notice-sources.json
+        read_only: true
+        bind:
+          create_host_path: false

@@ -111,6 +111,21 @@ func allowed(grants ...string) intake.Result {
 	return intake.Result{DecisionID: "dec_1", GrantIDs: grants}
 }
 
+// OUT-04 (REQ-RES-005): the time a WAIT names goes with it, and no other outcome has one.
+func TestTheTimeOfAWaitGoesWithTheDecision(t *testing.T) {
+	for _, out := range []decide.Outcome{decide.Allow, decide.Confirm, decide.Reject, decide.Wait, decide.Escalate, decide.Unknown} {
+		e := &evalSpy{res: intake.Result{Decision: decisionOf(t, out), DecisionID: "dec_1"}}
+		d, err := port(e, &intentsStub{a: intake.AdmittedIntent{CorrelationID: "corr_1"}}, &recordsStub{}).Decide(ctx(t), sess, "int_ab@3", orchestrator.EvidenceRef{SnapshotID: "snap_1"})
+		want := time.Time{}
+		if out == decide.Wait {
+			want = time.Unix(1, 0)
+		}
+		if err != nil || !d.WaitUntil.Equal(want) {
+			t.Errorf("%s: until %v, %v; want %v", out, d.WaitUntil, err, want)
+		}
+	}
+}
+
 // A request carries the session's identity, the intent's own correlation and the evidence reference, and nothing from the text (INV-12).
 func TestDecideBuildsTheRequestFromTheSessionAndTheStoredIntent(t *testing.T) {
 	e := &evalSpy{}

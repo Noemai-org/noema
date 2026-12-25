@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -43,10 +44,12 @@ const (
 	ledger     = "fin.src.core_ledger"
 	sw         = "fin.src.switch"
 	dest       = "fin.src.destination"
-	expected   = "fin.map.v1@5"
 	leak       = "payload-body-must-not-leak"
 	dsnLeak    = "postgres://trust_rw:hunter2@db.internal:5432/noema"
 )
+
+// expected is the identity the pack's manifest expects of its mapping.
+var expected = packpin.Mapping("fintech")
 
 var (
 	packDir  = filepath.Join("..", "..", "..", "..", "..", "..", "packs", "fintech")

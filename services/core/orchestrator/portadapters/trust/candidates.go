@@ -390,7 +390,10 @@ func (c Candidates) scoped(ctx context.Context, tenantID, principalID string, a 
 	if err != nil {
 		return none, err
 	}
-	out := intake.TargetCandidates{Disambiguation: candCloneDisambiguation(node.Disambiguation), Ranked: ranked}
+	out := intake.TargetCandidates{Disambiguation: candCloneDisambiguation(node.Disambiguation), Ranked: ranked, Refs: make(map[string]string, len(rows))}
+	for _, row := range rows {
+		out.Refs[row.CandidateId] = string(row.ResourceRef)
+	}
 	if canResolve && node.AutoResolve {
 		res, err := resolver.Resolve(ctx, tm.search, rows, ResolveThresholds{FloorBP: int64(node.Disambiguation.Floor), MarginBP: int64(node.AutoResolveMarginBP), MaxAboveFloor: node.Disambiguation.MaxCandidates, MaxRaw: node.MaxRaw})
 		if err != nil {
@@ -459,9 +462,12 @@ func candReadTerms(doc []byte, principalID string, n CandidateNode) (candTerms, 
 	}
 	var t candTerms
 	if !n.Unbounded {
-		ts, _, err := slot(n.TimeSlot) // an absent slot is the zero slot, whose type is not a time reference
+		ts, _, err := slot(n.TimeSlot) // an absent slot is the zero slot, which has no window
 		if err != nil {
 			return candTerms{}, err
+		}
+		if len(ts.Window) == 0 {
+			return candTerms{}, refuseCandidates(ErrCandidatesNoWindow, &intake.MissingPartError{Slot: n.TimeSlot}) // the person can be asked for it (A1971)
 		}
 		from, to, ok := candWindow(ts.Window)
 		if ts.Type != "TimeRef" || !ok {

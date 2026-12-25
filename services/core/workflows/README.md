@@ -1,6 +1,6 @@
 # services/core/workflows
 
-Date: 2026-12-06 · Status: escalate workflow built and registered; clarification timer built, not registered
+Date: 2026-12-06 · Status: escalate workflow built and registered; clarification timer built and registered
 
 ## What this is for
 
@@ -18,12 +18,11 @@ Temporal workflows and activities of the core. Workflow code does no I/O and rea
 
 - `retry.go` (table of which activity retries how; a scanner test holds every `MaximumAttempts` to it), `options.go`, `escalate.go` and `activities.go` (the `EscalateCase` workflow and `GrantExecutor`, `CaseReader`, `RouteGrantIssuer` ports), `lapse.go` (`ClarificationLapse`, `ReadLapseDue`, `ApplyLapse`), `doc.go`.
 - Tests use the Temporal SDK in-process test environment: `escalate_test.go`, `escalate_disposition_test.go`, `lapse_test.go`, `retry_test.go`, `register_test.go`, `ten05_test.go`. `replay_test.go` runs `EscalateCase` through the SDK's history replayer: it proves determinism, not a live restart.
-- `cmd/core/worker.go` registers `EscalateCase`; `cmd/core/wire_worker.go` wires its ports.
+- `cmd/core/worker.go` registers `EscalateCase`; `cmd/core/wire_worker.go` wires its ports. `cmd/core/compose_lapses.go` registers `ClarificationLapse` on the same worker and starts it (AMB-05).
 
 ## What is not done
 
 - Outcome watches, confirmation expiry, recovery and callback delivery workflows (OUT-03, Backlog).
-- `ClarificationLapse` registration in the worker (none found).
 - A run against the Temporal server of the Compose stack is not recorded here.
 
 ## Blockers and constraints
@@ -66,6 +65,6 @@ From `services/core/`: `go test ./workflows/...`. Also `make test` (Makefile: `c
 - `escalate.go` and `activities.go`: the workflow `EscalateCase` for the graph `fin.graph.escalate` (create the case, read it back by the receipt's idempotency key, ask Trust for a route grant bound to the version token read back, route). It stops at the first write that is not acknowledged; nothing further is written and Temporal never retries a write. Its end state is `AWAITING_VERIFICATION`, never "succeeded": that word belongs to Outcome.
 - The activities call three ports: `GrantExecutor` (implemented over the controller by `execution/bridge.GrantExecutor`), `CaseReader` (over the case adapter, `execution/bridge.CaseReadBack`) and `RouteGrantIssuer` (Trust: not built; tests supply a stand-in that signs with a synthetic key).
 
-**Not built.** Outcome watches, confirmation expiry, recovery and callback delivery workflows (OUT-03); running against the Temporal server of the Compose stack (the worker and the registration of `EscalateCase` now exist in `cmd/core/worker.go`; the clarification timer is not registered there). The tests use the Temporal SDK's in-process test environment.
+**Not built.** Outcome watches, confirmation expiry, recovery and callback delivery workflows (OUT-03); running against the Temporal server of the Compose stack (the worker and the registration of `EscalateCase` now exist in `cmd/core/worker.go`, and the clarification timer in `cmd/core/compose_lapses.go`). The tests use the Temporal SDK's in-process test environment.
 
 **Tests.** `go test ./workflows/...` from `services/core/`: order of calls, stop on every kind of non-acknowledged write, no Temporal retry of a write, bounded read retries, refusal of incomplete input, options equal to the declared policy, and a static check that the workflow file imports nothing that does I/O.

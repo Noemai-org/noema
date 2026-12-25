@@ -1,10 +1,10 @@
 # synthetic/webhook_relay/cmd/webhook-relay
 
-Date: 2026-12-06 · Status: built entry point (`main.go`, 150 lines)
+Date: 2026-12-25 · Status: built entry point (`main.go`)
 
 ## What this is for
 
-The `main` package. `webhook-relay` serves; `webhook-relay -healthcheck` exits 0 if the local server answers `/healthz`; `webhook-relay pull-token` prints the pull token derived from the signing secret (the secret itself is never printed).
+The `main` package. `webhook-relay` serves; `webhook-relay -healthcheck` exits 0 if the local server answers `/healthz`; `webhook-relay pull-token` prints the pull token derived from the signing secret (the secret itself is never printed); `webhook-relay init-pull-token -secret=P -file=F -uid=N` writes that token to a file, mode 0400, for user N (BEN-12: `deploy/compose/bench-notices.yml` runs it for the core).
 
 ## Tasks and requirements
 
@@ -13,11 +13,12 @@ The `main` package. `webhook-relay` serves; `webhook-relay -healthcheck` exits 0
 
 ## What is done
 
-- Three modes (command comment in `main.go`).
+- The commands in the comment of `main.go`.
+- `main_test.go`: the token file holds the token of the secret it is given, also after a new secret, has mode 0400 and is not written when an argument or the secret is wrong.
 
 ## What is not done
 
-- No test file in this package.
+- `serve` and `init-credentials` have no test of their own here.
 
 ## Blockers and constraints
 

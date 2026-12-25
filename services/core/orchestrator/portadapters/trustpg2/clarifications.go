@@ -30,7 +30,16 @@ type Asked struct {
 	QuestionKey     string
 	Round           int64
 	ExpiresAt       time.Time
+	// The rest is a candidate-set question's (OPTIONS or ATTRIBUTE); a SLOT question has none of it.
+	CandidateSetID      string
+	CandidateSetVersion int64
+	Attribute           string
+	Options             []AskedOption
+	NoneOptionID        string
 }
+
+// AskedOption is one stored option: the id the person answers with and the masked label the person saw. It names no candidate.
+type AskedOption struct{ ID, Label string }
 
 // Clarifications reads the questions the Decision Record holds, as the Trust login of one tenant.
 type Clarifications struct {
@@ -99,6 +108,20 @@ func (a *Asked) fill(raw []byte) error {
 	a.ClarificationID, a.Slot, a.QuestionKey, a.Round, a.ExpiresAt = string(c.ClarificationId), string(c.Slot), c.QuestionKey, c.Round, expires.UTC()
 	if c.Mode != nil {
 		a.Mode = string(*c.Mode)
+	}
+	if c.CandidateSetId != nil && c.CandidateSetVersion != nil {
+		a.CandidateSetID, a.CandidateSetVersion = string(*c.CandidateSetId), int64(*c.CandidateSetVersion)
+	}
+	if c.Attribute != nil {
+		a.Attribute = string(*c.Attribute)
+	}
+	if c.NoneOptionId != nil {
+		a.NoneOptionID = *c.NoneOptionId
+	}
+	if c.Options != nil {
+		for _, o := range *c.Options {
+			a.Options = append(a.Options, AskedOption{ID: o.OptionId, Label: o.Label})
+		}
 	}
 	return nil
 }

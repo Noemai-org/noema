@@ -22,6 +22,9 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 
 - Steps T1 to T6 (intent, session, kill switch, capability, scope, role), T7 to T9 (target resolution, ownership, evidence), T10 (reconciliation and freeze), T11 (policy, once per capability of the authorized set, `policy_combine.go`), T12 (clocks and dispatch budget), T13 to T15 (confirmation, plan, record and grants through the `Recorder` port). `doc.go` states every step is built.
 - Clarification and continuation evaluation (`clarify_record.go`, `ports_clarify.go`, `ports_continuation.go`).
+- A part of the message that is missing (`clarify_missing.go`, A1971): the pack's question for that slot is asked (reason `MISSING_SLOT`), or the message is handed off when the pack has no text for it or no round is left. A spoken turn that was not heard well is asked about before anything is searched for with it (A1970).
+- The version of a question's candidate set: the next one of the intent when the decision itself records the set (A1290), the recorded one otherwise. A fact that cannot be got ends in UNKNOWN and is reported as `CLARIFY_FACTS` (AMB-02).
+- A reference the person chose (`RecordedChoices`, A1969): T7 lets it stand when the Record proves the choice, it is still one of the person's own candidates and it is at or above the floor. The ranking's margin does not apply to it.
 - Several rounds of rulings are recorded in the source comments and in `status/TRU-02*.md`, `status/TRU-07*.md`, `status/TRU-14*.md`; many are marked interim and relayed.
 - Tests: 28 test files, including whole-evaluation tests with spies (`gates_test.go`, `target_ports_test.go`) and per-step tests (`t7_t9_test.go`).
 - Wired in `cmd/core/wire_trust.go` (`intake.Service{...}`).
@@ -29,6 +32,7 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 ## What is not done
 
 - `ErrNotBuilt` still exists in `intake.go` for a step that is not wired; whether any step is unwired in production is not recorded here.
+- `contradiction.go` (A1973, PUS-08): a flag that only says the message contradicts the earlier one does not stop the run when the newer version names every part: the newer version is what is decided on.
 - tasks.csv shows TRU-04, TRU-06, TRU-07, TRU-10, TRU-12 In progress and TRU-14 Backlog, while the code for their steps is present; the gap is not explained in the source.
 
 ## Blockers and constraints

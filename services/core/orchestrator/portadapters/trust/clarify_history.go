@@ -18,6 +18,7 @@ import (
 
 const (
 	eventClarificationRequested = "CLARIFICATION_REQUESTED"
+	eventClarificationAnswered  = "CLARIFICATION_ANSWERED"
 	eventCandidatesResolved     = "CANDIDATES_RESOLVED"
 )
 
@@ -29,10 +30,11 @@ var (
 	ErrClarifyHistory = errors.New("trustport: the clarification history cannot be answered")
 )
 
-// ClarifyHistoryConfig builds a ClarifyHistory. Reads gives the tenant's Record read login (nil: no reader, an error). Expiry is the pack's question lifetime for the tenant.
+// ClarifyHistoryConfig builds a ClarifyHistory. Reads gives the tenant's Record read login (nil: no reader, an error). Expiry is the question lifetime of the tenant's pack that
+// declares the intent node (A1972).
 type ClarifyHistoryConfig struct {
 	Reads  func(tenantID string) chain.Queryer
-	Expiry func(ctx context.Context, tenantID string) (time.Duration, error)
+	Expiry func(ctx context.Context, tenantID, intentNode string) (time.Duration, error)
 }
 
 // ClarifyHistory implements intake.ClarificationFacts over the Record and the pack.
@@ -76,12 +78,22 @@ func (h *ClarifyHistory) SetVersion(ctx context.Context, tenantID, correlationID
 	return setVersion(rows, correlationID, setID)
 }
 
-// Expiry is the pack's question lifetime for the tenant; a value that is not positive is refused.
-func (h *ClarifyHistory) Expiry(ctx context.Context, tenantID string) (time.Duration, error) {
+// NextSetVersion is the version of a set that is about to be recorded for the intent: one plus the CANDIDATES_RESOLVED events its correlation already has (AMB-02, A803 item 2, A1290). A set the
+// Record already holds is an error: it has its version (SetVersion), and recording it again would give it a second one.
+func (h *ClarifyHistory) NextSetVersion(ctx context.Context, tenantID, correlationID, setID string) (int64, error) {
+	rows, err := h.rows(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	return nextSetVersion(rows, correlationID, setID)
+}
+
+// Expiry is the question lifetime for the intent node in the tenant; a value that is not positive is refused.
+func (h *ClarifyHistory) Expiry(ctx context.Context, tenantID, intentNode string) (time.Duration, error) {
 	if h == nil || h.c.Expiry == nil {
 		return 0, ErrClarifyHistoryConfig
 	}
-	d, err := h.c.Expiry(ctx, tenantID)
+	d, err := h.c.Expiry(ctx, tenantID, intentNode)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrClarifyHistory, err)
 	}
@@ -138,4 +150,22 @@ func setVersion(rows []chain.Row, correlationID, setID string) (int64, error) {
 		return 0, fmt.Errorf("%w: the intent has no such set", ErrClarifyHistory)
 	}
 	return earlier + 1, nil
+}
+
+// nextSetVersion counts the sets of the intent; the set itself must not be one of them, and must have a name.
+func nextSetVersion(rows []chain.Row, correlationID, setID string) (int64, error) {
+	if setID == "" {
+		return 0, fmt.Errorf("%w: the set has no id", ErrClarifyHistory)
+	}
+	version := int64(1)
+	for _, r := range rows {
+		if r.EventType != eventCandidatesResolved || r.CorrelationID != correlationID {
+			continue
+		}
+		if r.ObjectRef == setID {
+			return 0, fmt.Errorf("%w: the set is already recorded", ErrClarifyHistory)
+		}
+		version++
+	}
+	return version, nil
 }
