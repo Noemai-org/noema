@@ -1,6 +1,8 @@
 package portread
 
 import (
+	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
@@ -37,13 +39,19 @@ func (r *Reader) circuitAllow(tenantID string, s Source) (*readPermit, error) {
 	return &readPermit{p: p}, nil
 }
 
-// settle reports what the read said about the source (layer.HealthOf decides it). A state change the circuit cannot record is the circuit's to report; the read's evidence stands either way.
-func (g *readPermit) settle(err error, unavailable bool) {
+// settle reports what the read said about the source (layer.HealthOf decides it). ctx is the context the read was made on, which ends by its own timeout or because the caller hung up: a read the
+// caller cut says nothing about the source, so it is given back, and one that met its timeout counts (A1548). A state change the circuit cannot record is the circuit's to report; the read's
+// evidence stands either way.
+func (g *readPermit) settle(ctx context.Context, err error, unavailable bool) {
 	if g.p == nil || g.settled {
 		return
 	}
+	health := layer.HealthOf(err, unavailable)
+	if health == layer.Unhealthy && errors.Is(ctx.Err(), context.Canceled) {
+		health = layer.HealthNotCounted
+	}
 	g.settled = true
-	switch layer.HealthOf(err, unavailable) {
+	switch health {
 	case layer.Healthy:
 		_ = g.p.Done(true)
 	case layer.Unhealthy:
@@ -51,4 +59,13 @@ func (g *readPermit) settle(err error, unavailable bool) {
 	default:
 		g.p.Release()
 	}
+}
+
+// giveBack is deferred before the read: a read that panics is never settled, and without this its call would hold the circuit's one probe slot until a restart. After settle it does nothing.
+func (g *readPermit) giveBack() {
+	if g.p == nil || g.settled {
+		return
+	}
+	g.settled = true
+	g.p.Release()
 }

@@ -183,6 +183,15 @@ func (f outward) Dispatch(ctx context.Context, r controller.DispatchRequest) con
 	return f(ctx, r)
 }
 
+// shortStep is the world's binder with a step timeout a test can wait for.
+type shortStep struct{ controller.Binder }
+
+func (b shortStep) Plan(ctx context.Context, g controller.Grant) (controller.PlanStep, error) {
+	s, err := b.Binder.Plan(ctx, g)
+	s.TimeoutMS = 20
+	return s, err
+}
+
 // SR2 on noema#1548, condition 5 (REQ-CAP-003): a dispatch cut because the caller hung up is still OUTCOME_UNKNOWN (INV-07) and is given back to the circuit; one that met the step's own timeout
 // counts, and so does an answer that arrived as the caller left.
 func TestADispatchTheCallerCancelsDoesNotCountAgainstTheTarget(t *testing.T) {
@@ -200,12 +209,14 @@ func TestADispatchTheCallerCancelsDoesNotCountAgainstTheTarget(t *testing.T) {
 			_, c, g := setup(t)
 			gate := &fakeGate{}
 			c.Circuits = gate
+			c.Bind = shortStep{c.Bind}
 			caller, hangUp := context.WithCancel(ctx(t))
 			defer hangUp()
-			c.Out = outward(func(context.Context, controller.DispatchRequest) controller.TransportResult {
+			c.Out = outward(func(call context.Context, _ controller.DispatchRequest) controller.TransportResult {
 				if tc.hangUp {
 					hangUp()
 				}
+				<-call.Done()
 				return tc.answer
 			})
 			out, err := c.Execute(caller, TenantID, g.Grant.GrantID)

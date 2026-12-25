@@ -252,3 +252,24 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 - Exact next step: merge noema#1745, then the stacked branch.
 - Files to read first: `cmd/core/cap01_read_unavailable_test.go`, `cmd/core/compose_circuits_report.go`.
 - Do not touch: the packs' limits.
+
+# Session 2026-12-25 · CAP-01 · G2 (noema#1548: SR2's conditions 4 to 7)
+
+## Session summary
+- What changed (PR noema#1548): `evidence/portread/circuit.go` and `reader.go`, `execution/controller/circuit.go` and one line of `controller.go`; the README of `execution/breaker`. Red `c42bc301b`.
+
+| Condition | State before | What this adds |
+|---|---|---|
+| 4: a test for `if pm.gen != b.gen` | the line was right and had no test | `TestACallAllowedBeforeAChangeAndSettledAfterItChangesNothing`: late failures neither lengthen the cooldown nor open a recovered circuit |
+| 5: a call the caller cancels | counted as a failure of the source | given back, on reads and on dispatches. The receipt of such a dispatch is still OUTCOME_UNKNOWN (INV-07). A call that met its own timeout, or the caller's own deadline, still counts (A1548) |
+| 6: a panic in a read adapter | the probe slot stayed taken. `release.go` frees a slot, but only the write side called it on every way out; `probe_storm_test.go` does not cover a panic | the read side gives its call back when it unwinds. The write side already did: a test now holds it |
+| 7: the reviewer's smaller points | the start-up line is done (`compose_circuits_report.go`); the void reason is on `feat/CAP-01-void-reason` (noema#1745 first) | the README says what counts. The operator's runbook belongs in the `docs` repository and is not written |
+
+- Risks, and how they are contained: a user who cancels every call hides failures from the circuit, but only that user's own calls, and only one probe is in flight at a time. No limit, window, cooldown or timeout changed.
+- Tests added (REQ-CAP-003; INV-07, INV-13): the five named in the table and in `circuit_test.go` of both packages. Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+- QA: 12 hand mutants, each killed by a named test. One survived first (any ended context taken for a hang-up on the write side); the test of the step's own timeout now waits for it.
+
+## Pre-work for the next agent
+- Exact next step: where reads go through the generic source port (`evidence/portread/transaction.go`), the same two lines are needed there: the deferred give-back before the first call to the source, and the call's own context passed to `settle`.
+- Files to read first: `evidence/portread/circuit.go`.
+- Do not touch: the packs' limits.
