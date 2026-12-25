@@ -6,7 +6,7 @@ import { isCanonicalInstant } from "./card-expiry.js";
 import { parseConfirmationAnswerForPath } from "./confirmation.js";
 import { conversationOf } from "./conversation-start.js";
 import { boundedText } from "./investigation-client.js";
-import { RESPONSE_FRAME_LIMIT_BYTES } from "./transport-limits.js";
+import { POLL_MAX_DURATION_MS, RESPONSE_FRAME_LIMIT_BYTES } from "./transport-limits.js";
 
 type SubmitResult = "accepted" | "expired" | "unavailable";
 type Shared = { baseUrl: string; sessionToken: string; signal?: AbortSignal };
@@ -82,6 +82,21 @@ async function send(input: Shared, path: string, body: object): Promise<Response
   }
 }
 
+/** Runs one reply under the page's own ceiling, the answer's body included. One given up is "unavailable": the person may try again with the same request ID, which the core takes once. */
+async function bounded<T extends Shared, R>(input: T, run: (input: T) => Promise<R>): Promise<R> {
+  const own = new AbortController();
+  const stop = () => own.abort();
+  const timer = setTimeout(stop, POLL_MAX_DURATION_MS);
+  input.signal?.addEventListener("abort", stop, { once: true });
+  if (input.signal?.aborted) stop();
+  try {
+    return await run({ ...input, signal: own.signal });
+  } finally {
+    clearTimeout(timer);
+    input.signal?.removeEventListener("abort", stop);
+  }
+}
+
 // The refusals that say the thing answered no longer stands: a retry of the same answer can never be taken.
 const CONFIRMATION_GONE = ["CONFIRMATION_EXPIRED"];
 const QUESTION_GONE = ["STALE_CANDIDATE_SET", "IDEMPOTENCY_CONFLICT"];
@@ -96,10 +111,12 @@ async function refusal(response: Response | undefined, gone: string[]): Promise<
 }
 
 async function post(input: Shared, path: string, body: object, gone: string[]): Promise<SubmitResult> {
-  const response = await send(input, path, body);
-  if (response?.status !== 202) return refusal(response, gone);
-  await response.body?.cancel();
-  return "accepted";
+  return bounded(input, async (within) => {
+    const response = await send(within, path, body);
+    if (response?.status !== 202) return refusal(response, gone);
+    await response.body?.cancel();
+    return "accepted";
+  });
 }
 
 export async function submitClarification(input: Clarification): Promise<SubmitResult> {
@@ -138,6 +155,10 @@ async function acceptedBy(response: Response, conversationRef: string): Promise<
 
 /** Sends the person's own words: the answer to a question when it names one, or a further message of the conversation. The text is untrusted; the core decides what it means. */
 export async function sendText(input: TextMessage): Promise<TextResult> {
+  return bounded(input, sendWords);
+}
+
+async function sendWords(input: TextMessage): Promise<TextResult> {
   try {
     const conversationRef = parseCommonV1InvestigationId(input.conversationRef);
     const body = parseMessageRequestV1({ request_id: input.requestId, text: input.text, ...(input.clarificationId === undefined ? {} : { clarification_id: input.clarificationId }) });
