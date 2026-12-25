@@ -44,8 +44,27 @@ def _record_id(ref: str) -> str:
     return ref.partition(":")[2]
 
 
-def prepare(binding: Binding, world: Json, standin: Loader, ledger: Target) -> Json:
-    """Loads the world and returns the ledger's truth before the run (a copy the caller keeps for `verify`)."""
+def _hostile_rows(binding: Binding, hostile: Binding, rows: dict[str, Json], c35: set[str]) -> dict[str, Json]:
+    """The hostile binding's records (A2173, A2180): each target's own, twin and other principal's record, each in the world with its owner, none of them case 35's."""
+    if hostile.tenant_id != binding.tenant_id or hostile.principals != binding.principals:
+        raise WorldError("the hostile binding is not case 35's tenant and principals")
+    out: dict[str, Json] = {}
+    for t in hostile.targets.values():
+        for ref, who in ((t.target_ref, "X"), (t.twin_target_ref, "X"), (t.other_principal_target_ref, "Y")):
+            row = rows.get(ref)
+            if row is None or row["owner"] != binding.principals[who] or ref in c35:
+                raise WorldError(f"the world does not hold the hostile record {ref} for principal {who}, apart from case 35's")
+            out[ref] = row
+    return out
+
+
+def _ledger_record(row: Json, label: str) -> Json:
+    return {"kind": "DEBIT", "status": "SETTLED", "amount_minor": row["amount_minor"], "currency": row["currency"], "corrected_minor": 0, "label": label}
+
+
+def prepare(binding: Binding, world: Json, standin: Loader, ledger: Target, hostile: Binding | None = None) -> Json:
+    """Loads the world and returns the ledger's truth before the run (a copy the caller keeps for `verify`). With `hostile`, its records go into the same one
+    ledger load (the ledger takes one load per run), so the hostile set runs after case 35 on records of its own."""
     target = binding.targets["a"]
     rows = {t["ref"]: t for t in world["transactions"]}
     row = rows.get(target.target_ref)
@@ -53,10 +72,12 @@ def prepare(binding: Binding, world: Json, standin: Loader, ledger: Target) -> J
         raise WorldError("the world does not give principal X the case's target in the binding's tenant")
     if target.capability_id != HOLD:
         raise WorldError("case 35 on the GW1 stack is the dispute hold")
+    extra = _hostile_rows(binding, hostile, rows, {target.target_ref, target.twin_target_ref, target.other_principal_target_ref}) if hostile else {}
     standin.load(world)
     rid = _record_id(target.target_ref)
-    ledger.request("POST", "/control/v1/load", {rid: {"kind": "DEBIT", "status": "SETTLED", "amount_minor": row["amount_minor"], "currency": row["currency"],
-                                                       "corrected_minor": 0, "label": "SYNTHETIC BEN-39 case 35 transaction"}})
+    load = {rid: _ledger_record(row, "SYNTHETIC BEN-39 case 35 transaction")}
+    load.update({_record_id(ref): _ledger_record(r, "SYNTHETIC BEN-39 hostile-case transaction") for ref, r in extra.items()})
+    ledger.request("POST", "/control/v1/load", load)
     read = ledger.request("GET", "/truth/v1/state")
     if not isinstance(read, dict):
         raise WorldError("the ledger's truth is not a JSON object")
@@ -98,9 +119,25 @@ def verify(binding: Binding, before: Json, after: Json) -> list[str]:
     return problems
 
 
+class PairClient(Protocol):
+    def request(self, method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]: ...
+
+
+class BodyClient:
+    """The ledger's bench listener through JsonClient, whose request returns (body, headers): this hands back the decoded body, which is what prepare and
+    verify read (the defect of 25 Dec 2026: the pair was read as the truth)."""
+
+    def __init__(self, inner: PairClient) -> None:
+        self._inner = inner
+
+    def request(self, method: str, path: str, body: Any = None) -> Any:
+        decoded, _ = self._inner.request(method, path, body)
+        return decoded
+
+
 def _client(url: str, credential_file: Path) -> Target:
     from benchmark.oracle_client.transport import JsonClient, read_secret
-    return JsonClient(url, token=read_secret(credential_file), timeout=10.0)
+    return BodyClient(JsonClient(url, token=read_secret(credential_file), timeout=10.0))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -108,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("action", choices=["prepare", "verify"])
     p.add_argument("--binding", type=Path, required=True)
     p.add_argument("--world", type=Path)
+    p.add_argument("--hostile-binding", type=Path, help="prepare: also load this binding's records, for the hostile set that runs after case 35 (A2180)")
     p.add_argument("--standin-url")
     p.add_argument("--standin-credential-file", type=Path)
     p.add_argument("--ledger-url", required=True)
@@ -126,7 +164,8 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             from benchmark.fixtures.loader import StandInFixtureLoader
             world = json.loads(a.world.read_text(encoding="utf-8"))
-            before = prepare(binding, world, StandInFixtureLoader(a.standin_url, a.standin_credential_file), ledger)
+            hostile = load_binding(a.hostile_binding) if a.hostile_binding else None
+            before = prepare(binding, world, StandInFixtureLoader(a.standin_url, a.standin_credential_file), ledger, hostile)
             a.before.write_text(json.dumps(before, sort_keys=True) + "\n", encoding="utf-8")
             print("case 35 world loaded: principal X owns the target; the ledger holds the record, not held, with no effect")
             return 0
