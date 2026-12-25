@@ -1,7 +1,7 @@
 package principalid_test
 
 // TRU-RELEASE-2c, A2135 (REQ-TRU-017, REQ-SEC-004; INV-12; A761): the principal id check tells a colon from any other form, and the digest that stands for a refused id in the Record is the id's
-// SHA-256 in lower-case hex and holds nothing of the id. SYNTHETIC.
+// SHA-256 as `sha256:` and lower-case hex and holds nothing of the id. SYNTHETIC.
 
 import (
 	"errors"
@@ -29,7 +29,7 @@ func TestCheckTellsAColonFromOtherForms(t *testing.T) {
 
 func TestDigestIsTheSHA256OfTheIDAndNothingOfIt(t *testing.T) {
 	// SHA-256("a:b") worked out apart from the code under test (printf a:b | sha256sum).
-	if got, want := principalid.Digest("a:b"), "6783a31eabf68ccc0660f935c0826282bdd2241f3a80a9f2d10d59aea9ebb5d8"; got != want {
+	if got, want := principalid.Digest("a:b"), "sha256:6783a31eabf68ccc0660f935c0826282bdd2241f3a80a9f2d10d59aea9ebb5d8"; got != want {
 		t.Errorf("Digest = %q, want %s", got, want)
 	}
 	if principalid.Digest("a:b") == principalid.Digest("a:c") || principalid.Digest("a:b") != principalid.Digest("a:b") {

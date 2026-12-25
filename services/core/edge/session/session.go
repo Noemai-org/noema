@@ -218,6 +218,9 @@ func (v *Verifier) Verify(token string) (Principal, error) {
 	if !knownRole(role) {
 		return Principal{}, invalid("role")
 	}
+	if strings.Contains(c.Sub, ":") { // A2135: a verified token for a principal that cannot be an actor; the facts go to the Record through WithPrincipalRefusals
+		return Principal{}, &PrincipalFormError{PrincipalRefusal{TenantID: c.Tenant, AuthnRef: authnRef(kid, c.Sub, *c.Iat), Reason: PrincipalRefusalColon, IDDigest: digestOf(c.Sub), Expires: exp}}
+	}
 	return Principal{ID: c.Sub, Tenant: c.Tenant, Role: role, IssuedAt: iat, ExpiresAt: exp,
 		PrincipalType: principalTypes[role], AssertedBy: c.Iss, AuthnRef: authnRef(kid, c.Sub, *c.Iat)}, nil
 }

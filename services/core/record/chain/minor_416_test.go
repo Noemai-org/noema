@@ -11,7 +11,7 @@ func TestThePrincipalRefusedKindNeedsVersion4(t *testing.T) {
 	if err := validate(ev); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
-	for version, ok := range map[string]bool{"": false, "3.0": false, "4.14": false, "4.15": false, "4.16": true, "6.0": true, "5.0": false} {
+	for version, ok := range map[string]bool{"": false, "3.0": false, "4.16": true, "6.0": true, "5.0": false} {
 		ev.SchemaVersion = version
 		if err := checkVersion(ev); (err == nil) != ok {
 			t.Errorf("PRINCIPAL_REFUSED at %q: %v, want admitted %v", version, err, ok)

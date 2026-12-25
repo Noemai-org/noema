@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"strings"
 	"time"
@@ -162,7 +163,7 @@ func (a *Authority) principal(c Claims, kid string) (session.Principal, error) {
 		return session.Principal{}, invalid("time")
 	}
 	sub, ok := claimString(c, "sub")
-	if !ok || len(sub) > session.MaxSubjectLen || !utf8.ValidString(sub) || !principalid.Valid(sub) { // an identifier the Record cannot carry is no principal
+	if !ok || len(sub) > session.MaxSubjectLen || !utf8.ValidString(sub) {
 		return session.Principal{}, invalid("subject")
 	}
 	subj, err := a.cfg.Mapping.Resolve(c)
@@ -178,6 +179,13 @@ func (a *Authority) principal(c Claims, kid string) (session.Principal, error) {
 	ptype, ok := session.PrincipalTypeOf(string(subj.Role))
 	if !ok {
 		return session.Principal{}, invalid("role")
+	}
+	if perr := principalid.Check(sub); perr != nil { // an identifier the Record cannot carry is no principal (A2135: the facts go to the Record through session.WithPrincipalRefusals)
+		reason := session.PrincipalRefusalForm
+		if errors.Is(perr, principalid.ErrColon) {
+			reason = session.PrincipalRefusalColon
+		}
+		return session.Principal{}, &session.PrincipalFormError{PrincipalRefusal: session.PrincipalRefusal{TenantID: subj.Tenant, AuthnRef: authnRef(kid, sub, iat.Unix()), Reason: reason, IDDigest: principalid.Digest(sub), Expires: exp}}
 	}
 	return session.Principal{ID: sub, Tenant: subj.Tenant, Role: subj.Role, PrincipalType: ptype, AssertedBy: a.cfg.Issuer, AuthnRef: authnRef(kid, sub, iat.Unix()), IssuedAt: iat, ExpiresAt: exp}, nil
 }

@@ -476,6 +476,7 @@ class RecordEventV6SecurityKind(StrEnum):
     CREDENTIAL_REVOKED = 'CREDENTIAL_REVOKED'
     PROPOSAL_REPLAYED = 'PROPOSAL_REPLAYED'
     TRIPWIRE_RULES_REFUSED = 'TRIPWIRE_RULES_REFUSED'
+    PRINCIPAL_REFUSED = 'PRINCIPAL_REFUSED'
 
 
 # RecordEventV6ShownText. Source: record-event.v6.json#$defs/ShownText

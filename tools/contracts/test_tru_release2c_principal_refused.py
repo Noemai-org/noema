@@ -37,7 +37,7 @@ class PrincipalRefusedKind(unittest.TestCase):
         self.assertEqual(TABLE["SECURITY_EVENT"]["also_written_as"], ["4.14", "4.16"])
 
     def test_the_fixtures_are_valid_in_v4_and_v6_and_a_wrong_kind_is_not(self):
-        for version in ("v4", "v6"):
+        for version in ("v4", "v5", "v6"):
             doc = json.loads((ROOT / "contracts" / "fixtures" / "valid" / f"record-event.{version}" / "security_event_principal_refused.json").read_text(encoding="utf-8"))
             self.assertEqual(doc["kind"], KIND)
             self.assertEqual(list(validator_for(f"record-event.{version}", SCHEMAS, REGISTRY).iter_errors(doc)), [])

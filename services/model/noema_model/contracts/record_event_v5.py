@@ -416,6 +416,7 @@ class RecordEventV5SecurityKind(StrEnum):
     KILL_SWITCH_CLEAR_REFUSED = 'KILL_SWITCH_CLEAR_REFUSED'
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
     TRIPWIRE_RULES_REFUSED = 'TRIPWIRE_RULES_REFUSED'
+    PRINCIPAL_REFUSED = 'PRINCIPAL_REFUSED'
 
 
 # RecordEventV5ShownText. Source: record-event.v5.json#$defs/ShownText

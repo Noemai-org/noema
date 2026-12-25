@@ -71,7 +71,7 @@ SERVED = {  # Part B of 4.4: the served subset, by event
 }
 ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0"],  # 4.14 defines the payload their writers store at 3.0
         "POLICY_EVALUATED": ["4.10"],  # TRU-08: 4.14 admits an empty rule_ids; an event of 4.10 has at least one
-        "SECURITY_EVENT": ["4.14"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14
+        "SECURITY_EVENT": ["4.14", "4.16"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14; A2135: PRINCIPAL_REFUSED, 4.16
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 
 

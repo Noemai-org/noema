@@ -934,6 +934,8 @@ V5_ADDITIVE_MINORS = (
     ],
     "additionalProperties": false
 }''')),
+    ("4.16", "A2135, A1828", "/description", "text", ' Minor 4.16 (A2135, Interim; TRU-RELEASE-2c; AGENT-15, additive; REQ-SEC-001, REQ-AUD-001): the SecurityKind PRINCIPAL_REFUSED, appended to the end of the kinds. A verified sign-in for a principal whose id holds a colon (or is otherwise a form the Record cannot carry as an actor) is refused and recorded: the event is written by Trust, its object is the session reference, its actor is the emitter itself (no person can be named, the id cannot be an actor), and its payload is the reason and a digest of the id and never the id. No event type is added and no payload definition changes. record-event.v3 has not the kind, so an event that carries it is written at 4.16 or later.'),
+    ("4.16", "A2135, A1828", "/$defs/SecurityKind/enum", "item", "PRINCIPAL_REFUSED"),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}

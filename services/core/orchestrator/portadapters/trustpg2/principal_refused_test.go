@@ -72,6 +72,7 @@ func TestAPrincipalRefusalWithAMalformedFormIsRefused(t *testing.T) {
 	for name, mut := range map[string]func(*trustpg2.PrincipalRefusedInput){
 		"a reason of no set":   func(i *trustpg2.PrincipalRefusedInput) { i.Reason = "BECAUSE" },
 		"a digest that is id":  func(i *trustpg2.PrincipalRefusedInput) { i.IDDigest = "usr:1" },
+		"a bare hex digest":    func(i *trustpg2.PrincipalRefusedInput) { i.IDDigest = strings.TrimPrefix(i.IDDigest, "sha256:") },
 		"a short digest":       func(i *trustpg2.PrincipalRefusedInput) { i.IDDigest = "abcd" },
 		"an upper-case digest": func(i *trustpg2.PrincipalRefusedInput) { i.IDDigest = strings.ToUpper(i.IDDigest) },
 		"no session reference": func(i *trustpg2.PrincipalRefusedInput) { i.AuthnRef = "" },
