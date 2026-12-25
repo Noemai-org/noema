@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -77,6 +78,9 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 	c, err := e.svc.Ports.Confirmations.Status(ctx, *e.intent, fresh)
 	if err != nil {
 		return decide.FailStep(err)
+	}
+	if c.RefusalReason != "" && (c.Status != ConfirmationRefused || !confirm.RefusalReasonKnown(c.RefusalReason)) { // TRU-23: a reason belongs to a refusal alone, and is one of the two Trust knows
+		return decide.FailStep(errAnswer)
 	}
 	switch c.Status {
 	case ConfirmationNotRequired:
@@ -686,7 +690,7 @@ func (e *evaluation) t13Refused(ctx context.Context, c Confirmation) decide.Step
 	}
 	a := e.intent
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
-		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, RefusedRequestID: c.RequestID})
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, RefusedRequestID: c.RequestID, RefusalReason: c.RefusalReason})
 	if err != nil {
 		return decide.FailStep(err)
 	}

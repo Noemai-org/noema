@@ -75,6 +75,9 @@ var ErrConfirmationAnswered = errors.New("cmd/core: the confirmation request was
 // ErrConfirmationExpired: the store's own clock found the request expired when the answer arrived (A607, A368 (iv)); nothing was recorded. The store adapter maps its own error to it.
 var ErrConfirmationExpired = errors.New("cmd/core: the confirmation request has expired")
 
+// ErrConfirmationSelfApproval: the store refused an answer by the request's own requester (TRU-23, REQ-TRU-017 (a)): the second line behind the route's own eligibility check. The store adapter maps its own error to it.
+var ErrConfirmationSelfApproval = errors.New("cmd/core: the requester cannot answer their own request")
+
 // ConfirmationAnswers is the store's single method: it records the answer and appends CONFIRMATION_RECEIVED in one transaction, returns the event ID, and returns the stored event ID
 // for the identical first answer again. A second, different answer is ErrConfirmationAnswered. Answer needs a context deadline.
 type ConfirmationAnswers interface {
@@ -94,6 +97,9 @@ type confirmationRouteConfig struct {
 	Continue func(tenantID, requestID string)
 	// Evidence is the approval-evidence gate (TRU-15). nil is the state with the settings unset: no approver approval is accepted (A1810); the end user's own confirmation is unaffected.
 	Evidence *ApprovalEvidence
+	// Standing is the approver's authority check (TRU-23, REQ-TRU-017 (b)): when it is set, an answer is recorded only if the source shows the approver's authority in force at the time of the
+	// answer. Optional: nil asks nothing, which is the state before the source is composed (named in status/TRU-23.md).
+	Standing confirm.StandingSource
 }
 
 // Refusal outcomes and their fixed log text: one line per refused answer, carrying the outcome, tenant, request ID (from the path) and the session's principal ID only. Never the body, the answer or a role.
@@ -103,11 +109,13 @@ const (
 	outcomeExpired          = "expired"
 	outcomeAlreadyAnswered  = "already_answered"
 	outcomeEvidence         = "evidence"
+	outcomeStanding         = "standing"
 	msgRefusedNotEligible   = "confirmation answer refused: not eligible"
 	msgRefusedWrongRequest  = "confirmation answer refused: wrong request"
 	msgRefusedExpired       = "confirmation answer refused: expired"
 	msgRefusedAlreadyAnswer = "confirmation answer refused: already answered"
 	msgRefusedEvidence      = "confirmation answer refused: approval evidence"
+	msgRefusedStanding      = "confirmation answer refused: approver authority"
 )
 
 func (c confirmationRouteConfig) logRefusal(ctx context.Context, msg, outcome, tenant, requestID, principal string) {
@@ -115,6 +123,14 @@ func (c confirmationRouteConfig) logRefusal(ctx context.Context, msg, outcome, t
 		return
 	}
 	c.Logger.LogAttrs(ctx, slog.LevelWarn, msg, slog.String("outcome", outcome), slog.String("tenant", tenant), slog.String("request_id", requestID), slog.String("principal_id", principal))
+}
+
+// checkStanding is nil when no source is composed (the state before composition) or when the source shows the approver's authority in force.
+func (c confirmationRouteConfig) checkStanding(ctx context.Context, tenant, approver string) error {
+	if c.Standing == nil {
+		return nil
+	}
+	return confirm.CheckStanding(ctx, c.Standing, tenant, approver)
 }
 
 var confirmationRequestPath = regexp.MustCompile(`\Acfr_[0-9A-Za-z]{2,32}\z`)
@@ -242,9 +258,25 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 			}
 			in.ApprovalJTI, in.Assurance = ap.JTI, confirm.AssuranceStepUp
 		}
+		// TRU-23 (REQ-TRU-017 (b)): the approver's authority is shown in force now, at the time of the answer, in case it was revoked while the request waited. It is asked after eligibility and the
+		// evidence, so a caller who may not answer causes no lookup, and before the store, so nothing is recorded for a revoked approver. An answer is judged here every time it arrives, a replay
+		// included. The cause is never sent or logged: one refusal for a revoked or unknown approver, and an unavailable source is 503.
+		if serr := c.checkStanding(ctx, p.Tenant, p.ID); serr != nil {
+			if errors.Is(serr, confirm.ErrStandingUnavailable) {
+				publicError(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The service is not available now.", corr)
+				return
+			}
+			c.logRefusal(ctx, msgRefusedStanding, outcomeStanding, p.Tenant, pathID, p.ID)
+			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
+			return
+		}
 		// The store records the answer and appends CONFIRMATION_RECEIVED in one transaction (PERD 32.4: the Record first); the route appends nothing itself. First answer wins.
 		_, err = c.Answers.Answer(ctx, in)
 		switch {
+		case errors.Is(err, ErrConfirmationSelfApproval): // the store's second line (TRU-23): the requester answers nothing but a SELF request
+			c.logRefusal(ctx, msgRefusedNotEligible, outcomeNotEligible, p.Tenant, pathID, p.ID)
+			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
+			return
 		case errors.Is(err, ErrApprovalReplayed):
 			c.logRefusal(ctx, msgRefusedEvidence, outcomeEvidence, p.Tenant, pathID, p.ID)
 			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
