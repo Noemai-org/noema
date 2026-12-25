@@ -1840,16 +1840,21 @@ def check_explanation_vocabulary(doc: dict, pack: dict, templates: dict[str, dic
 
 PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v3.json"
 PACKET_LABELS_SCHEMA_V2 = ROOT / "packs/schemas/packet_labels.v2.json"  # AGENT-15: a file that says 2.0 stays valid
+PACKET_LABELS_SCHEMAS = {"2.0": PACKET_LABELS_SCHEMA_V2, "3.0": PACKET_LABELS_SCHEMA}
 PACKET_LABEL_FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
 
 
 def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
     """A919 (REQ-TRU-015, REQ-UI-001; INV-14): the pack's approval-packet labels are valid against their schema, and every code the approver's packet view shows has a label: each capability of the pack and each
     code of its reason catalogue, every SlotState and ActorKind of enums.v2, the three connector tiers, and the pack's declared risk signals (at least one); a label for a code that is none of these is refused, a
-    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. A file is checked against the schema of the version it says, 2.0 or 3.0; a version 3 file may hold the texts of a confirmed write (`check_confirmed_texts`).
+    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. A file is checked against the schema of the version it says, 2.0 or 3.0, and one that says another is refused by that; a version 3 file may hold the texts of a confirmed write (`check_confirmed_texts`).
     The message names the family and the code, never a label text."""
     out: list[Problem] = []
-    errs = sorted(validate.StrictValidator(validate.load_strict(PACKET_LABELS_SCHEMA_V2 if isinstance(labels, dict) and labels.get("schema_version") == "2.0" else PACKET_LABELS_SCHEMA)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
+    version = labels.get("schema_version") if isinstance(labels, dict) else None
+    schema = PACKET_LABELS_SCHEMAS.get(version) if isinstance(version, str) else None
+    if schema is None:
+        return [("packet_labels", f"schema_version {version!r} is not 2.0 or 3.0")]
+    errs = sorted(validate.StrictValidator(validate.load_strict(schema)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
     out += [("packet_labels", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
     if out:
         return out
