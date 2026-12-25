@@ -162,3 +162,18 @@ Overlaps: the base is `feat/TRU-06-sla-payload-v2` (4.12), which edits the same 
 - Open questions (owner): none.
 - Files to read first: `contracts/README.md`, minors 4.10 and 4.14.
 - Do not touch: the bound on `reason_codes`.
+
+# Session 2026-12-25 09:30 WAT · CON-10 · G2 (minor 4.15, A2156 and A2157)
+
+## Session summary
+- What changed: minor 4.15 of `record-event.v4`, carried by v5 and v6, adds three payload forms: `TrustRefusedNoIntentPayload`, `TrustRefusedSummaryPayload` and `ExplanationNoClaimPayload`. No event type is added, and events of 4.11 and 4.14 stay valid.
+- Why: a refusal with no intent has no decision to name (A2156); a refusal text with no evidence and no slot has no claim (A2157).
+- `counted_from` and `counted_to` are the start and the end of the period the refusals were counted in. The first text said the time of the first and the last refusal, which the core does not keep. Only descriptions and their pin changed.
+- Tests added: `tools/contracts/test_g2_record_event_v415.py`, with valid and invalid fixtures. Conflicts raised: none.
+- Not done: the writer of `ExplanationNoClaimPayload` (A2157) is another branch's work. The writers of the other two are in `status/TRU-14.md`.
+
+## Pre-work for the next agent
+- Exact next step: the A2157 writer names schema version 4.15 itself; the table answers 4.14 for `EXPLANATION_RENDERED`.
+- Open questions (owner): `explanation/recorder` stores `template_id` in an advice claim, and the closed claim definition of `ExplanationRenderedPayload` does not list it (explanation's owner).
+- Files to read first: `contracts/README.md`, minor 4.15.
+- Do not touch: the three forms' members once 4.15 is merged.
