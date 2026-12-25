@@ -1,6 +1,6 @@
 # services/core/platform/alerting
 
-Date: 2026-12-22 · Status: built (OBS-04); the rules file is not wired to a Prometheus; no delivery path (DEBT-02 stays open)
+Date: 2026-12-25 · Status: built (OBS-04); the rules file is not wired to a Prometheus; no delivery path (DEBT-02 stays open)
 
 ## What this is for
 
@@ -14,8 +14,8 @@ The ties between the must-be-zero gates, their metrics and their alert rules. On
 ## What is done
 
 - `gates.json`, `gates.go`: the list and its strict reader.
-- `alerting.go`: `Standard` with `Counter`, `Vec`, `Histogram`, and the two hooks that already exist in the code: `AuditIncomplete` (implements `record/completeness.Metrics`) and `ChainBreak` (implements `record/verify.Metrics`; a break of a kind not in the enum counts as `UNKNOWN`, never dropped). `ObserveRecord(tenant, rows)` reads one tenant's chain and counts each new `SECURITY_EVENT` `SIGNATURE_INVALID` in `noema_signature_invalid_total` (per-tenant sequence cursor, in memory).
-- `rules.go`: `RulesYAML`. `eval.go`: `Evaluate`, which takes the two expressions `sum(<metric>) > 0` and `absent(<metric>)` (not PromQL) so a test can show a rule firing without a Prometheus; a metric that is not registered is `ErrNoSuchMetric`, never a quiet rule.
+- `alerting.go`: `Standard` with `Counter`, `Vec`, `Histogram`, and the two hooks that already exist in the code: `AuditIncomplete` (implements `record/completeness.Metrics`) and `ChainBreak` (implements `record/verify.Metrics`; a break of a kind not in the enum counts as `UNKNOWN`, never dropped). `ObserveRecord(tenant, rows)` reads one tenant's chain and counts each new `SECURITY_EVENT` `SIGNATURE_INVALID` in `noema_signature_invalid_total` (per-tenant sequence cursor, in memory). A body it could not read stays uncounted, so every later call for that tenant returns the error too.
+- `rules.go`: `RulesYAML`. Each rule is `sum(<metric>) > 0`, or its own alert is firing already: a counter starts again at zero when its process restarts, and the breach did not go away. There is no time window, so no number is chosen. An alert never resolves by itself; who clears one, and how, is open. `eval.go`: `Evaluate`, which takes `sum(<metric>) > 0`, alone or as a gate's rule holds it, and `absent(<metric>)` (not PromQL) so a test can show a rule firing without a Prometheus; a metric that is not registered is `ErrNoSuchMetric`, never a quiet rule.
 - `rules_source.go` (24 Dec 2026): `SourceRulesYAML`, written to `rules/noema-no-source.rules.yml`. For each gate one rule `absent(<metric>)`: nothing counts the gate now. It names the part of the system that must count it (`counted_by` in `sources.json`). One more rule, `NoemaMetricsNotScraped`, says that no series of the core exists. The class is `source_missing`: such an alert never says that a gate is broken. A gate listed under `no_source` fires until something counts it; that is its honest state.
 - `stages.go`: the six timed stages (Understanding, the Understanding model call, Trust, Execution, Outcome, Record append) and bucket bounds that contain every number of the SoT 48 table.
 
@@ -24,7 +24,7 @@ The ties between the must-be-zero gates, their metrics and their alert rules. On
 - No receiver, channel or recipient anywhere: DEBT-02 (a human is alerted when a receipt signature fails) is open, and the channel and recipient are deferred to pre-production (OD-P-71). The repeat rule (DEBT-02 criterion 3) is the Founders'.
 - The rules file is evaluated by the small evaluator in tests, not by a real Prometheus; the "within 60 s" of REQ-OBS-001 depends on the scrape interval, which is not set here. `EvaluationInterval` (15 s) is a proposed value, an open question.
 - The counters for the gates that no existing code counts (most of them) are incremented by nothing yet: the component that detects each breach must call `Counter(...).Inc()`.
-- `ObserveRecord`'s cursor is in memory; after a restart it counts the chain again. Persisting it needs a table (a migration).
+- `ObserveRecord`'s cursor is in memory; after a restart it counts the chain again (a repeat, never a missed event). Persisting it needs a table (a migration): the debt entry is proposed in `status/OBS-04.md`.
 - Nothing mounts the registry or calls `ObserveRecord` in `cmd/core`.
 
 ## Blockers and constraints

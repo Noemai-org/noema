@@ -171,3 +171,46 @@ Decision required from: Architect
 - Open questions (owner): above.
 - Files to read first: `services/core/platform/alerting/README.md`, `gates.json`, `services/core/adapters/obs04_e2e/obs04_test.go`.
 - Do not touch: the generated `rules/noema-must-be-zero.rules.yml` by hand (regenerate with `NOEMA_REGEN_ALERT_RULES=1 go test ./platform/alerting -run Generated`); `DEBT-02` stays open until the Founders decide the channel.
+
+# Session 2026-12-25 02:10 WAT · OBS-04 (the review conditions of noema#1615)
+
+## Session summary
+- What changed: `platform/alerting`: `ObserveRecord` keeps the number of unreadable SECURITY_EVENT bodies per tenant; each must-be-zero rule holds on its own firing alert; the evaluator, the generated file and the README follow.
+- Why: an unreadable body was reported once and then forgotten, so the next pass showed a clean zero; and `sum(x) > 0` resolved a breach when a restart put the counter back to zero.
+- Risks, and how they are contained: a metric and a rule decide nothing (AGENT-21). A tenant with one unreadable body never reads as clean again in this process; that is the safe reading, because the Record does not change. An alert never resolves by itself: see "Open".
+- Tests added (REQ-OBS-001, REQ-AUD-006, AGENT-21): `hold_test.go` (3).
+- Existing tests edited: the exact rule text in `TestEveryGateHasAnAlertRule`, `TestEachAlertFiresOnItsFixtureAndOnlyOnIt` and `signatureRule` of `obs04_e2e` is the new one. No assertion is looser.
+- Regression cases added: `TestAnUnreadableBodyIsAnErrorOnEveryLaterCall`, `TestAnAlertDoesNotGoQuietWhenTheCounterStartsAgainAtZero`.
+- Debt entries: one proposed, below. Conflicts raised: none new.
+
+## The conditions
+| Condition | State |
+|---|---|
+| An unreadable body is forgotten after one call | fixed here |
+| `sum(counter) > 0` resolves when the process restarts | fixed here. The rule is `sum(x) > 0 or sum(ALERTS{alertname="<its own>",alertstate="firing"}) > 0`. A look-back window would need a number nobody has given, so there is none; zero stays zero |
+| An alert for a series that is absent | on noema#1630, stacked on this one: `rules/noema-no-source.rules.yml`, one `absent(x)` rule for each gate, and `NoemaMetricsNotScraped` |
+| The owner of each counter | on noema#1630: `counted_by` in `sources.json`, for all 25, and in each rule's labels |
+| The restart cursor | debt, proposed below |
+| The results of the red commits in CI (A1737) | open: needs CI |
+| The 13 metric names, and the three CONFLICT blocks above | open: the Architect |
+
+## Proposed debt entry (for the register in `docs`; the Steward gives the number and the tier)
+- Shortcut: the Record observer's cursor (`alerting.Standard.cursor`, and `Attempts.cursor` of noema#1684) and every counter live in memory only, and each pass reads the whole chain.
+- Owner: IO proposed (the author); EL accountable.
+- Risk: after a restart the observer counts the whole Record again, so an old event is counted as if it were new: a repeat, never a missed event. A counter that is not derived from the Record (`noema_grant_reuse_total`) loses an increment if the process stops before the next scrape. The time of a pass grows with the Record.
+- Contained by: `TestReadingTheSameRecordTwiceCountsOnce`, `TestAnAlertDoesNotGoQuietWhenTheCounterStartsAgainAtZero`, and on noema#1630 the time limit of a pass, after which the gate reads NO SOURCE. The Record stays the evidence; no gate or invariant depends on a counter.
+- Removal condition: a table that holds the cursor for each tenant and a database function that reads a chain from a sequence number (a migration), with a test that a restart counts only what is new.
+
+## Open
+- Who clears an alert that is held, and how (Founders with DEBT-02 criterion 3, the repeat rule). Until then it fires until the evaluator's own data for it is gone.
+- A real deployment of the rules is not built. The hold is lost if the evaluator is down for longer than it looks back for a series.
+
+## QA
+- Red: `1380080dd`, seen failing locally on assertions (5 tests): `noema_unsafe_action_total has 0 rules, want 1`, `a later call with the same rows: counted 0, <nil>`. CI: not run.
+- Hand mutants, 8 of 8 killed: the count forgotten after a call; the count shared by tenants; the cursor held at the unreadable row; no hold in the rule; a hold on a pending alert; a hold on any alert; the evaluator ignoring the hold; any tail accepted after the sum.
+- The committed rules file in a real Prometheus engine (`promtool test rules`, v2.53.0, run by hand in a container without a network; nothing added to the repository): for each of the 25 rules, quiet at zero; then one increment, a gap and the counter back at zero: 10 minutes later exactly that one alert is firing. The old rule was quiet in the same run.
+- Runs: `platform/alerting` with `-race`, `adapters/obs04_e2e -run OBS04` ok.
+
+## Pre-work for the next agent
+- Exact next step: the debt entry in the `docs` register; the Architect's answers.
+- Do not touch: `rules/*.yml` by hand; they are generated.
