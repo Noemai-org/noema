@@ -502,7 +502,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, Steps: steps,
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
-		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep})
+		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep, Agent: agentOf(a, len(steps))})
 	if err != nil {
 		return decide.FailStep(err)
 	}
@@ -670,6 +670,15 @@ func (e *evaluation) planWhy(name string) error {
 		e.failedBecause = name
 	}
 	return nil
+}
+
+// agentOf is the admitted intent's agent for the record request of an ALLOW (BEN-39 P5b): a copy, given only to a decision with steps, the only one that issues grants.
+func agentOf(a *AdmittedIntent, steps int) *AgentActor {
+	if a.Agent == nil || steps == 0 {
+		return nil
+	}
+	c := *a.Agent
+	return &c
 }
 
 // t13Refused is the Refused answer (A897, INV-25): an ACCEPT whose binding no longer matches the decision (the request or what the approver saw changed after approval) is never a grant and

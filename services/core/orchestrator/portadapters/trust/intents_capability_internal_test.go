@@ -116,7 +116,7 @@ func TestAWriteNodeWithNoCapabilitySlotAsksForItsOwnGraphsWrite(t *testing.T) {
 		if c.own != nil {
 			s = s.WithOwnCapability(c.own)
 		}
-		got, err := s.build(intentstore.Admitted{TenantID: "ten_a", IntentID: "int_one", Version: 1, IntentNode: c.node}, obj(c.slots))
+		got, err := s.build(intentstore.Admitted{TenantID: "ten_a", IntentID: "int_one", Version: 1, IntentNode: c.node}, obj(c.slots), nil)
 		if err != nil || got.RequestedCapability != c.want {
 			t.Errorf("%s: got %q, %v; want %q", name, got.RequestedCapability, err, c.want)
 		}

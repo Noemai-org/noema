@@ -45,9 +45,9 @@ func decPack(t *testing.T) *trustpack.Pack {
 	return p
 }
 
-func decKeys(t *testing.T) *grants.Keys {
+func decKeys(t *testing.T) grants.Signer {
 	t.Helper()
-	k, err := (&loaded{}).load("/synthetic/grant-keys", 2)
+	k, err := (&loaded{}).load("/synthetic/grant-signing-keys", "/synthetic/grant-public-keys", 2)
 	if err != nil {
 		t.Fatalf("keys: %v", err)
 	}
@@ -73,7 +73,7 @@ func decInputs(t *testing.T, over map[string]string) decisionInputs {
 		Clock:      clock.NewManual(time.Unix(1_800_000_000, 0)),
 		Pools:      trustport.PoolsOf(map[string]*pgxpool.Pool{}),
 		Pack:       decPack(t),
-		Keys:       decKeys(t),
+		Signer:     decKeys(t),
 		Begin:      decBegin{},
 		Facts:      decFacts{},
 		Unopenable: &unopenableHandoffs{log: redactedLog(nil)},
