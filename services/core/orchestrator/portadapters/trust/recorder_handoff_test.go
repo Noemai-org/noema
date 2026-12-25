@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math/rand"
+	"slices"
 	"testing"
 	"time"
 
@@ -61,13 +63,46 @@ func TestTheAdapterGivesTheWriterBothSourcesOfAHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clk := clock.NewManual(recEpoch)
+	clk, told := clock.NewManual(recEpoch), recTold{}
 	a, err := NewRecorderAdapter(RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Keys: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
-		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second, Handoffs: recSources{}, HandoffModes: recSources{}})
+		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second, Handoffs: recSources{}, HandoffModes: recSources{}, Unopenable: &told})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w, ok := a.writer.(*recorder.Writer); !ok || w.Handoffs != (recSources{}) || w.HandoffModes != (recSources{}) {
 		t.Errorf("the writer is %T; want both sources", a.writer)
+	}
+	if a.unopenable != &told {
+		t.Error("the adapter dropped who is told of a handoff nobody can open")
+	}
+}
+
+type recTold []string
+
+func (r *recTold) HandoffUnopenable(_ context.Context, tenantID, decisionID string, h recorder.HandoffUnopenable) {
+	*r = append(*r, fmt.Sprintf("%s %s %s %v", tenantID, decisionID, h.Mode, h.Raised))
+}
+
+// A2121: what nobody can open is told after the commit, once, and never for a decision that is not on the Record.
+func TestAHandoffNobodyCanOpenIsToldOnlyOnceItIsOnTheRecord(t *testing.T) {
+	unopenable := recGrants(0)
+	unopenable.Unopenable = &recorder.HandoffUnopenable{Mode: modes.Read, Raised: true}
+	r := escalateDisposition(t, 1)
+	for name, c := range map[string]struct {
+		res  recorder.Result
+		tx   *recTx
+		want recTold
+	}{
+		"nobody can open it":      {unopenable, &recTx{}, recTold{r.TenantID + " " + string(unopenable.Record.DecisionId) + " READ true"}},
+		"it can be opened":        {recGrants(0), &recTx{}, nil},
+		"the commit did not hold": {unopenable, &recTx{commitErr: errors.New("synthetic")}, nil},
+	} {
+		var told recTold
+		a := recAdapter(t, &recBegin{tx: c.tx}, newRecFacts(), &recWriter{res: c.res})
+		a.unopenable = &told
+		_, err := a.Record(recCtx(t), r)
+		if (err != nil) != (c.tx.commitErr != nil) || !slices.Equal(told, c.want) {
+			t.Errorf("%s: %v, told %q, want %q", name, err, told, c.want)
+		}
 	}
 }

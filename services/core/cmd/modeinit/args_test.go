@@ -32,7 +32,7 @@ func with(args []string, flag, val string) []string {
 
 func TestEveryArgumentIsRequiredAndNoneHasADefault(t *testing.T) { // AGENT-16
 	s, ok := parseArgs(goodArgs())
-	if !ok || s.tenant != "ten_aa" || s.operator != "operator:provisioner_1" || s.keyMaxActive != 2 || s.packMaxBytes != 1048576 || s.modesFile != "/run/modes.json" {
+	if !ok || s.tenant != "ten_aa" || s.operator != "operator:provisioner_1" || s.keyMaxActive != 2 || s.packs.MaxBytes != 1048576 || s.modesFile != "/run/modes.json" {
 		t.Fatalf("%+v %v", s, ok)
 	}
 	for _, f := range []string{"--tenant", "--operator", "--dsn-file", "--key-dir", "--key-max-active", "--pack-dir", "--pack-manifest", "--pack-max-bytes", "--evidence-dir", "--modes-file"} {
@@ -67,5 +67,19 @@ func TestARefusedArgumentIsNeverRepeated(t *testing.T) { // AGENT-13
 	code := run(append(goodArgs(), "--dsn", "postgres://u:SECRET-VALUE@h/db"), &sink, &sink)
 	if code != exitUsage || strings.Contains(sink.String(), "SECRET-VALUE") {
 		t.Errorf("exit %d output %q", code, sink.String())
+	}
+}
+
+// A2116: the pack set is given whole or not at all.
+func TestThePackSetIsGivenWholeOrNotAtAll(t *testing.T) {
+	root := with(goodArgs(), "--pack-set-root", "/run/pack-set")
+	if s, ok := parseArgs(with(root, "--pack-set-manifests", "va@1=va/manifest.v3.json")); !ok || s.packs.SetRoot != "/run/pack-set" || s.packs.SetManifests != "va@1=va/manifest.v3.json" {
+		t.Fatalf("%+v %v", s, ok)
+	}
+	if _, ok := parseArgs(root); ok {
+		t.Error("a root with no manifests: accepted")
+	}
+	if _, ok := parseArgs(with(goodArgs(), "--pack-set-manifests", "va@1=va/manifest.v3.json")); ok {
+		t.Error("manifests with no root: accepted")
 	}
 }

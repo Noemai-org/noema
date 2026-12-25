@@ -116,3 +116,31 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): none for this change.
 - Files to read first: `services/core/migrations/0090_handoff_opened.sql`, `0092_handoff_verified.sql`.
 - Do not touch: `record-event.v3.json`.
+
+# Session 2026-12-25 05:30 WAT · EXE-18 (release A: A2116, A2121 (b) and (c), A2126)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2116: GOVERNED for a tenant with several packs | any tenant bound to more than one pack was refused | the evidence of the one pack of the set that declares the capability counts; none, or two, is refused |
+| A2126: no ASSISTED until noema#1629 merges | nothing refused it | refused for every tenant; a test reads the repository so that no composition opens it and no committed seed file asks for it |
+| A2121 (b): a handoff about no capability is never above ASSISTED | built (`modegate.TrustGate`), with its test | only the comments: it is confirmed |
+| A2121 (c): NOT_OPENABLE is listed, counted, measured and raised on a live tenant | listed | the count, the metric, the alert, and the tenant's mode on the decision |
+| A2121 (a): GOVERNED with no destination | in release C (noema#1794) | there |
+
+## Session summary
+- What changed (noema#1787): migrations 0095 and 0096; `trust/modes` (`CheckDeclaring`, `AssistedOpen`); `modesource` reads a pack set; `trust/recorder` puts `tenant_mode` on an ESCALATE nobody can open; `cmd/core/unopenable_handoffs.go`; `handoff/list.CountUnopenable`.
+- Why: the Architect's rulings A2116, A2121 and A2126.
+- Risks, and how they are contained: a pack that is bound and not loaded refuses GOVERNED, so a process that was not given the pack set can only be too strict. The two settings of the pack set are optional, both or neither.
+- Tests added (REQ-TRU-017, REQ-TRU-010, REQ-AUD-001; INV-12, INV-16): `TestGovernedNeedsExactlyOneDeclaringPack`, `TestTheEvidenceOfTheOneDeclaringPackCounts`, `TestTheCapsAreThoseOfTheDeclaringPack`, `TestAssistedIsRefusedUntilItIsOpened`, `TestTheCommandSetsNoAssistedMode`, `TestThePackSetIsTheLoginsOwnTenants`, `TestAHandoffNobodyCanOpenSaysWhetherTheTenantWasLive`, `TestAHandoffWhoseTenantsModeCannotBeReadWritesNothing`, `TestAHandoffNobodyCanOpenIsToldOnlyOnceItIsOnTheRecord`, `TestWhatNobodyCanOpenIsCountedAndRaisedOnALiveTenant`, `TestA2121AMatterNobodyCanOpenIsCountedAndRaisedOnALiveTenant`.
+- Red commits: `2546c0fdb` (A2116, A2126) and `b1a4aa023` (A2121 (c)).
+- Changed assertion: `TestAnEscalateNamesTheModeOfTheCapabilityItIsAbout` expected one question to the mode source. For OFF and READ there are now two, and it names both; it is stricter.
+- Hand mutants: 16, 15 caught after two gaps were closed (a second pack that prohibits the capability; the process's own pack winning over another declarer). One is equal to the code: the tenant condition of the count, because row security holds the same rule.
+- Debt entries: none. The metric is in the process until noema#1630 registers it (A722).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this head; C1 reads migrations 0080 to 0084 and 0090 to 0096.
+- Open questions (owner): UI-08's page says "Nothing was handed off in this mode" for a matter nobody can open; the number and the raise need `CountUnopenable` there (IO, posted on noema#1829).
+- Files to read first: `docs/design/operator-role.md` section 6, `services/core/orchestrator/handoff/README.md`.
+- Do not touch: `trust/modes.Context.AssistedOpen` stays unset until noema#1629 is on `main`.

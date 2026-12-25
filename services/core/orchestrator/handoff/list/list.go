@@ -118,6 +118,18 @@ func Waiting(ctx context.Context, q Reader) (int, error) {
 	return n, nil
 }
 
+// Unopenable is how many handoffs of the login's tenant nobody can open (A2121): All of them, and Raised, the ones decided while the tenant was live, which an operator must be told of. They never wait, so Waiting does
+// not count them.
+type Unopenable struct{ All, Raised int }
+
+// CountUnopenable reads it, by the same definition of a handoff as Read and Waiting. A row counted here has the status NOT_OPENABLE.
+func CountUnopenable(ctx context.Context, q Reader) (u Unopenable, err error) {
+	if err := q.QueryRow(ctx, `SELECT o_all, o_raised FROM handoff_not_openable_t()`).Scan(&u.All, &u.Raised); err != nil {
+		return Unopenable{}, fmt.Errorf("handoff/list: count the handoffs nobody can open: %w", err)
+	}
+	return u, nil
+}
+
 // Age is how long ago a handoff was made. A clock that jumped back behind it gives 0, never a negative age.
 func Age(now, created time.Time) time.Duration {
 	return max(now.Sub(created), 0)

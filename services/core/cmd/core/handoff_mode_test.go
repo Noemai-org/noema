@@ -35,7 +35,14 @@ func (b trustTx) Begin(ctx context.Context, tenant string) (pgx.Tx, error) {
 // escalatedAboutNothing is Trust's early ESCALATE of a turn that names no capability, through the composed recorder.
 func (w *endWorld) escalatedAboutNothing(t *testing.T) (handoffRef string) {
 	t.Helper()
+	return w.escalatedAbout(t, "", &unopenableHandoffs{log: redactedLog(nil)})
+}
+
+// escalatedAbout is the same for a turn that names a capability.
+func (w *endWorld) escalatedAbout(t *testing.T, capability string, u *unopenableHandoffs) (handoffRef string) {
+	t.Helper()
 	in := decInputs(t, nil)
+	in.Unopenable = u
 	in.Clock, in.Begin = clock.System{}, trustTx{testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", endTenant)}
 	cfg, missing, err := decisionRecorderConfig(in)
 	if err != nil || len(missing) > 0 {
@@ -69,7 +76,7 @@ func (w *endWorld) escalatedAboutNothing(t *testing.T) (handoffRef string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := rec.Record(endCtx(t), intake.RecordRequest{TenantID: endTenant, CorrelationID: endCorrelation, PrincipalID: "usr_01", IntentID: "int_ESC0001", IntentHash: g2pHash(1), IntentVersion: 1, Decision: d,
+	res, err := rec.Record(endCtx(t), intake.RecordRequest{TenantID: endTenant, CorrelationID: endCorrelation, PrincipalID: "usr_01", HandoffCapabilityID: capability, IntentID: "int_ESC0001", IntentHash: g2pHash(1), IntentVersion: 1, Decision: d,
 		Evaluated: basis, BasisDigest: digest, TurnID: "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50"})
 	if err != nil {
 		t.Fatalf("record: %v", err)

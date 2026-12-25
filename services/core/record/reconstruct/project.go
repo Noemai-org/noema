@@ -62,7 +62,10 @@ type projection struct {
 }
 
 var (
-	observedKeys  = []string{"classification", "fact_status", "source"}
+	observedKeys = []string{"classification", "fact_status", "source"}
+	// snapshotKeys are the two members of the sealed snapshot the reconstruction shows: the snapshot's ID and the hash of its evidence set (REC-14 slice 2, A1752). The evidence IDs and the rest of
+	// the sealed document are not facts of the reconstruction. The classification the snapshot nests is shown by STATE_RECONCILED, which carries it at the top level.
+	snapshotKeys  = []string{"snapshot_id", "evidence_set_hash"}
 	authorityKeys = []string{"grant_id", "plan_id", "confirmation_id", "capability_id", "attempt", "reason", "policy_version"}
 	// packetKeys are what an approval event names: the grant and capability it is for and the hash of the packet the approver saw (A854); no packet text is in the Record.
 	packetKeys = []string{"grant_id", "capability_id", "approval_packet_hash"}
@@ -82,7 +85,7 @@ var projections = map[string]projection{
 	"CANDIDATES_RESOLVED":          {secResolution, basisRule, []string{"state", "resolved_target", "candidate_count", "top_bp", "second_bp", "margin_bp"}, nil},
 	"EVIDENCE_READ":                {secObserved, basisEvidence, observedKeys, nil},
 	"EVIDENCE_REFRESHED":           {secObserved, basisEvidence, observedKeys, nil},
-	"CONTEXT_SNAPSHOT_SEALED":      {secObserved, basisEvidence, observedKeys, nil},
+	"CONTEXT_SNAPSHOT_SEALED":      {secObserved, basisEvidence, snapshotKeys, nil},
 	"STATE_RECONCILED":             {secObserved, basisEvidence, observedKeys, nil},
 	"CONTRADICTION_FREEZE_SET":     {secObserved, basisEvidence, observedKeys, nil},
 	"CONTRADICTION_FREEZE_CLEARED": {secObserved, basisEvidence, observedKeys, nil},
@@ -150,7 +153,7 @@ var (
 	packIDRe    = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
 	resourceRe  = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$`)
 	upperCodeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
-	// digestRe is a SHA-256 digest as the Record writes it (common.v1 Hash). A digest is served as written: masking it as a run of digits would make it useless to the reader that compares it.
+	// digestRe is a SHA-256 digest as the Record writes it (common.v1 Hash). It is masked like any other string when it holds a long run of digits, because reconstruction.v3 and v4 refuse such a fact (A278); the whole digest is in the Record and in the exported bundle (REQ-AUD-007).
 	digestRe    = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	objectRefRe = regexp.MustCompile(`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`)
 	// mintedBody is the body of an ID the core minted: 26 Crockford base32 characters, the first 0 to 7 (a ULID).
@@ -171,6 +174,7 @@ var (
 		"verdict_id":              regexp.MustCompile(`^ver_[0-9A-Za-z]{2,32}$`),
 		"watch_id":                regexp.MustCompile(`^wat_[0-9A-Za-z]{2,32}$`),
 		"recovery_request_id":     regexp.MustCompile(`^rrq_[0-9A-Za-z]{2,32}$`),
+		"snapshot_id":             regexp.MustCompile(`^evs_[0-9A-Za-z]{2,32}$`),
 	}
 )
 
@@ -240,8 +244,12 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 		return mask(ref.(string)), nil // a reference is masked like any other string (A331): its body may hold a long run of digits and a letter
 	case "classification":
 		return patternFact(key, v, upperCodeRe)
-	case "approval_packet_hash", "qualification_hash":
-		return patternFact(key, v, digestRe)
+	case "approval_packet_hash", "qualification_hash", "evidence_set_hash":
+		digest, err := patternFact(key, v, digestRe)
+		if err != nil {
+			return nil, err
+		}
+		return mask(digest.(string)), nil // the contract refuses a fact with five digits in a row (A278), and most digests hold one: masked like any other string (A331)
 	case "tier":
 		return enumFact(key, v, connectorTiers)
 	case "mode":
