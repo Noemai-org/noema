@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 const (
@@ -31,7 +32,7 @@ var clk = clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)) // SYNT
 // served is what a SYNTHETIC pack says: one capability bound to the case system, and no word about finished statuses.
 func served() (casesource.Served, error) {
 	table, err := binding.New([]binding.Descriptor{{CapabilityID: capEvidence, ConnectorRef: synConnector, Operation: "append_evidence", ParamMap: map[string]string{"case_id": "case_id", "payload": "payload"}}})
-	return casesource.Served{Bindings: table}, err
+	return casesource.Served{Bindings: table, Finished: func(string) packdoc.FinishedStatuses { return packdoc.FinishedStatuses{} }}, err
 }
 
 func env(m map[string]string) func(string) string { return func(n string) string { return m[n] } }
