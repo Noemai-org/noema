@@ -44,7 +44,7 @@ type Suspender struct {
 	timeout  time.Duration
 }
 
-// NewSuspender builds the Suspender. Every part is required. It takes no clock: the time of a suspension is the database's, written by principal_suspend_t (migration 0100, A1836).
+// NewSuspender builds the Suspender. Every part is required. It takes no clock: the time of a suspension is the database's, written by principal_suspend_t (migration 0117, A1836).
 func NewSuspender(logins modestore.Logins, r Recorder, timeout time.Duration) (*Suspender, error) {
 	if absent(logins) || absent(r) || timeout <= 0 {
 		return nil, ErrConfig

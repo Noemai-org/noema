@@ -558,7 +558,7 @@ func (e *evaluation) stepSet(ctx context.Context, authorized []string) ([]string
 // ratedCapabilities are the ones of ids an hourly limit applies to. It never applies to a handoff (A2037), and what is one is decided by what the write is, never by its name: a continuation the Record verifies as a
 // step of an ESCALATE is not limited at all. In a first evaluation the steps of the escalation plan are left out, because it can grant none of them (the recorder refuses such a step with no disposition) and a
 // refusal here would keep the person from the handoff itself. A person who asks for such a step in so many words asks for a write and not for a handoff, so every limit applies (REQ-TRU-012). That a matter is one
-// handoff for each reason, however often it is evaluated, is held where the Record is read (migration 0090, handoff_one).
+// handoff for each reason, however often it is evaluated, is held where the Record is read (migration 0108, handoff_one).
 func (e *evaluation) ratedCapabilities(ctx context.Context, ids []string) ([]string, error) {
 	if e.step != nil {
 		if d, err := e.verifiedDisposition(ctx); err != nil || d != nil {
