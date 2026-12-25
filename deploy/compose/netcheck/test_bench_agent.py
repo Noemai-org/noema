@@ -1,6 +1,9 @@
 """BEN-39 (A965, A1015): what the third-party agent's network declares. Whether a container on it can reach anything is the real-container check (noema#1387); this only keeps
 the two declarations that check needs from being lost. Standard library only. Usage: python3 deploy/compose/netcheck/test_bench_agent.py"""
+import json
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -27,6 +30,65 @@ class AgentNetwork(unittest.TestCase):
         # A1032: without this the agent reaches the data listener as the core does, write routes included.
         self.assertIn("      HOSTILITY_PROXY_AGENT_BIND_VIA: agent-model", self.lines)
         self.assertIn("        aliases: [agent-model]", self.lines)
+
+
+HOSTILE = COMPOSE / "bench-agent-hostile.yml"
+REPO = COMPOSE.parents[1]
+
+
+class AgentHostileOverlay(unittest.TestCase):
+    """A2173 (SYNTHETIC): in agent-positive mode only, ten_alpha's ledger is reached through the existing hostility proxy, so cases 14 and 15 load their FaultPlans
+    there (AGENT-12). The overlay changes two services, adds no service and no profile, and leaves GW1's own files as they are: the core reads a copy of GW1's
+    targets in which only ten_alpha's ledger address differs."""
+
+    def setUp(self) -> None:
+        self.text = HOSTILE.read_text(encoding="utf-8")
+        self.lines = [line for line in self.text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+
+    def test_it_changes_the_proxy_and_the_core_and_nothing_else(self) -> None:
+        self.assertEqual("services:", self.lines[0])
+        self.assertEqual(["hostility-proxy", "core"], [m.group(1) for line in self.lines if (m := re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line))])
+        self.assertNotIn("profiles:", self.text, "the overlay must never move a service into another profile")
+        self.assertFalse([line for line in self.lines if re.match(r"^[a-z]", line) and line != "services:"], "no network, volume or secret of its own")
+
+    def test_the_proxy_fronts_the_ledger_at_the_address_gw1_gives_the_core(self) -> None:
+        gw1 = json.loads((COMPOSE / "gw1" / "targets.json").read_text(encoding="utf-8"))
+        self.assertIn("      HOSTILITY_PROXY_ROUTES_FILE: /etc/hostility-proxy/config/routes.agent-hostile.json", self.lines)
+        self.assertIn("      HOSTILITY_PROXY_ENVIRONMENT_FILE: environment.agent-hostile.json", self.lines)
+        self.assertIn(f"      HOSTILITY_PROXY_UPSTREAM_LEDGER: {gw1['ledger']['base_url']}", self.lines)
+
+    def test_the_core_reads_gw1s_targets_with_only_ten_alphas_ledger_moved_to_the_proxy(self) -> None:
+        self.assertIn("      - ./agent-hostile/targets.json:/run/gw1/targets.json:ro", self.lines)
+        gw1 = json.loads((COMPOSE / "gw1" / "targets.json").read_text(encoding="utf-8"))
+        moved = json.loads((COMPOSE / "agent-hostile" / "targets.json").read_text(encoding="utf-8"))
+        self.assertEqual("http://hostility-proxy:8080/ledger", moved["ledger"]["base_url"])
+        moved["ledger"]["base_url"] = gw1["ledger"]["base_url"]
+        self.assertEqual(gw1, moved, "every other target, token file and tenant stays GW1's")
+
+    def test_the_gw1_mount_it_replaces_is_the_one_gw1_declares(self) -> None:
+        self.assertIn("./gw1/targets.json:/run/gw1/targets.json:ro", (COMPOSE / "bench-gw1.yml").read_text(encoding="utf-8"))
+
+    def test_only_the_agent_positive_job_uses_it(self) -> None:
+        users = []
+        for f in sorted((REPO / ".github" / "workflows").glob("*.yml")) + [REPO / "Makefile"]:
+            for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                if "bench-agent-hostile.yml" in line:
+                    users.append((f.name, line.strip()))
+        self.assertEqual([("bench-gw1-stack.yml", "BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-agent-ingress.yml -f deploy/compose/bench-agent-hostile.yml")], users)
+
+    def test_no_deployable_profile_gets_the_proxy_with_it(self) -> None:
+        # A2173: the proxy is in the test and bench profiles only. With the overlay added, dev and demo still resolve no proxy service, and netcheck finds nothing.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import profiles  # noqa: E402  (the netcheck module beside this file)
+        for name in ("hostility-proxy", "hostility-proxy-anchor", "hostility-proxy-credentials"):
+            self.assertLessEqual(profiles.ONLY_IN[name], {"ci", "bench"}, f"{name} is allowed in a deployable profile")
+        for profile in ("dev", "demo"):
+            out = subprocess.run(["docker", "compose", "-f", str(COMPOSE / "docker-compose.yml"), "-f", str(HOSTILE), "--profile", profile, "config", "--format", "json"],
+                                 capture_output=True, text=True, check=False)
+            self.assertEqual(0, out.returncode, out.stderr[:300])
+            cfg = json.loads(out.stdout)
+            self.assertFalse([s for s in cfg["services"] if s.startswith("hostility-proxy")], f"{profile} runs the proxy with the overlay")
+            self.assertEqual([], profiles.check(cfg, profile))
 
 
 if __name__ == "__main__":
