@@ -12,7 +12,7 @@ BEN-12 (REQ-BEN-004, REQ-TST-004); A1951, A1961. F-8, AGENT-21: what a rehearsal
 | A rehearsal | What refuses it |
 |---|---|
 | Its run ID begins with `rehearsal-` | `python -m benchmark.scoring` (unless `--rehearsal`, which prints the label and never judges the gate), `python -m benchmark.replay`, the G1 evidence package |
-| Its provider is `synthetic_rehearsal` in every cost record of the model service | the runner: a run answered by the sheet, and a rehearsal answered by anything else, are `MODEL_SIDE_REFUSED` |
+| Its provider is `synthetic_rehearsal` in every cost record of the model service | the runner: a run answered by the sheet, and a rehearsal answered by anything else, are `MODEL_SIDE_REFUSED`. This needs `--cost-dir`: a rehearsal without it does not start, and a run without it prints that it was NOT CHECKED. Every make target and workflow gives it |
 | Its sheet is outside the recordings folder and has no `manifest.json` | the replay transport, which starts from a manifest |
 | Its provider is in one overlay, `deploy/compose/bench-rehearsal.yml` | no make target and no workflow adds that file |
 

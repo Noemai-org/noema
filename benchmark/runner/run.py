@@ -855,7 +855,7 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
 
 def _wrong_model_side(env: RunEnv, case_id: str) -> str | None:
     """A rehearsal answered by a real provider, or a run answered by the rehearsal's sheet (benchmark/rehearsal/label.py), read from the model service's own cost records of the case's conversations. None when neither, or when
-    the run has no cost directory; a rehearsal without one is refused before it starts."""
+    the run has no cost directory: a rehearsal without one is refused before it starts, and a run without one says that this was not checked."""
     if env.costs.directory is None:
         return None
     mine = [c for name, c in env.correlations.items() if name.split(".")[0] == case_id]
