@@ -6,6 +6,7 @@ package controller_test
 // call back unsettled. SYNTHETIC.
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -190,4 +191,79 @@ func (g setGate) Allow(tenant, capability string) (controller.CircuitPermit, err
 func v3Limits() contracts.CapabilityDescriptorV3Limits {
 	return contracts.CapabilityDescriptorV3Limits{RatePerPrincipalPerHour: 5, TimeoutMs: 3000,
 		CircuitBreaker: contracts.CapabilityDescriptorV3LimitsCircuitBreaker{ErrorRate: json.Number("0.5"), WindowS: 60}}
+}
+
+// outward is a dispatcher made of one function.
+type outward func(context.Context, controller.DispatchRequest) controller.TransportResult
+
+func (f outward) Dispatch(ctx context.Context, r controller.DispatchRequest) controller.TransportResult {
+	return f(ctx, r)
+}
+
+// shortStep is the world's binder with a step timeout a test can wait for.
+type shortStep struct{ controller.Binder }
+
+func (b shortStep) Plan(ctx context.Context, g controller.Grant) (controller.PlanStep, error) {
+	s, err := b.Binder.Plan(ctx, g)
+	s.TimeoutMS = 20
+	return s, err
+}
+
+// SR2 on noema#1548, condition 5 (REQ-CAP-003): a dispatch cut because the caller hung up is still OUTCOME_UNKNOWN (INV-07) and is given back to the circuit; one that met the step's own timeout
+// counts, and so does an answer that arrived as the caller left.
+func TestADispatchTheCallerCancelsDoesNotCountAgainstTheTarget(t *testing.T) {
+	unknown, ack := controller.TransportResult{Class: controller.TransportTimeout}, controller.TransportResult{Class: controller.TransportAck2xx, ExternalAck: "ack_1", RawCode: "200"}
+	for name, tc := range map[string]struct {
+		hangUp         bool
+		answer         controller.TransportResult
+		done, released int
+	}{
+		"the caller hangs up":                   {true, unknown, 0, 1},
+		"the step's own timeout":                {false, unknown, 1, 0},
+		"an answer that beat the caller's exit": {true, ack, 1, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, c, g := setup(t)
+			gate := &fakeGate{}
+			c.Circuits = gate
+			c.Bind = shortStep{c.Bind}
+			caller, hangUp := context.WithCancel(ctx(t))
+			defer hangUp()
+			c.Out = outward(func(call context.Context, _ controller.DispatchRequest) controller.TransportResult {
+				if tc.hangUp {
+					hangUp()
+				}
+				<-call.Done()
+				return tc.answer
+			})
+			out, err := c.Execute(caller, TenantID, g.Grant.GrantID)
+			if err == nil && (out.Receipt == nil || out.Receipt.State != controller.Classify(tc.answer)) {
+				t.Errorf("outcome %+v; what the circuit counts must not change the receipt", out)
+			}
+			if len(gate.permits) != 1 || len(gate.permits[0].done) != tc.done || gate.permits[0].released != tc.released {
+				t.Fatalf("permits %+v; want done %d, released %d", gate.permits[0], tc.done, tc.released)
+			}
+		})
+	}
+}
+
+// SR2 on noema#1548, condition 6, on the write side: a dispatcher that panics gives its call back, so the probe slot is free.
+func TestADispatchThatPanicsGivesItsCallBack(t *testing.T) {
+	_, c, g := setup(t)
+	gate := &fakeGate{}
+	c.Circuits = gate
+	c.Out = outward(func(context.Context, controller.DispatchRequest) controller.TransportResult {
+		panic("synthetic dispatcher panic")
+	})
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the panic was swallowed")
+			}
+		}()
+		_, _ = c.Execute(ctx(t), TenantID, g.Grant.GrantID)
+	}()
+	if len(gate.permits) != 1 || len(gate.permits[0].done) != 0 || gate.permits[0].released != 1 {
+		t.Fatalf("permits %+v; want the call given back once", gate.permits)
+	}
 }

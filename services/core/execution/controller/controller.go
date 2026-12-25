@@ -279,8 +279,9 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	dispatchedAt := c.Clock.Now()
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
 	result := c.Out.Dispatch(dctx, req)
+	callerLeft := errors.Is(dctx.Err(), context.Canceled) // read before our own cancel: only the caller's context can have ended it this way, the step's own timeout ends it otherwise
 	cancel()
-	permit.settle(result)
+	permit.settle(result, callerLeft)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
 	}

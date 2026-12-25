@@ -115,6 +115,7 @@ func (r *TransactionReader) read(ctx context.Context, scope sourceread.Scope, re
 	if err != nil {
 		return r.unusable(base, layer.ClassifyError(err), "", true)
 	}
+	defer permit.giveBack()
 	cctx, cancel := context.WithTimeout(ctx, r.ReadTimeout)
 	defer cancel()
 	versioned = versioned && r.Versions != nil
@@ -128,12 +129,12 @@ func (r *TransactionReader) read(ctx context.Context, scope sourceread.Scope, re
 	}
 	ans, err := r.Source.Read(cctx, scope, req)
 	if err != nil {
-		permit.settle(err)
+		permit.settle(cctx, err)
 		hash, noBytes := layer.BodyOf(err)
 		return r.unusable(base, layer.ClassifyError(err), hash, noBytes)
 	}
 	malformed := func() []layer.Observation {
-		permit.settle(&sourceread.ReadError{Failure: sourceread.FailureMalformed}) // an answer that cannot be read counts against the source, as the same failure from the connector does
+		permit.settle(cctx, &sourceread.ReadError{Failure: sourceread.FailureMalformed}) // an answer that cannot be read counts against the source, as the same failure from the connector does
 		if ans.Provenance.Validate() != nil {
 			return r.unusable(base, layer.ReadMalformed, "", true) // the label is the configured one: the connector's cannot back an item
 		}
@@ -157,7 +158,7 @@ func (r *TransactionReader) read(ctx context.Context, scope sourceread.Scope, re
 		}
 		payloads[i] = p
 	}
-	permit.settle(nil)
+	permit.settle(cctx, nil)
 	if versioned {
 		putVersion(payloads[0], token, got[fills[0].ID].Complete)
 	}
