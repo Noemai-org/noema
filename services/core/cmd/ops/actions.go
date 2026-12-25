@@ -234,7 +234,20 @@ func (m *modeChanger) Facts(ctx context.Context, tenantID string) (opsview.Facts
 
 func factsOf(label string, f modestore.Facts, now time.Time) opsview.Facts {
 	out := opsview.Facts{CapabilityID: f.CapabilityID, Label: label, Synthetic: f.Synthetic, CapPack: f.Caps.Pack.String(), CapTier: f.Caps.Tier.String(), CapPolicy: f.Caps.Policy.String(),
-		EvidenceNeeded: !f.Synthetic, EvidenceMet: f.GovernedRefusal == nil, RealStanding: f.RealStanding, KillSwitchOn: f.KillSwitchOn}
+		EvidenceNeeded: !f.Synthetic, EvidenceMet: f.GovernedRefusal == nil, RealStanding: f.RealStanding, KillSwitchOn: f.KillSwitchOn,
+		SettingMode: modes.Off.String(), Effective: f.Effective.String(), CappedBy: []string{}}
+	for _, c := range f.CappedBy {
+		out.CappedBy = append(out.CappedBy, string(c))
+	}
+	if c := f.Current; c != nil {
+		out.SettingVersion, out.SettingMode, out.ChangedBy, out.ChangedAt = c.Version, c.Requested().String(), c.ChangedBy, c.ChangedAt.UTC().Format(time.RFC3339)
+		if !c.Window.NotBefore.IsZero() {
+			out.NotBefore = c.Window.NotBefore.UTC().Format(time.RFC3339)
+		}
+		if !c.Window.NotAfter.IsZero() {
+			out.NotAfter = c.Window.NotAfter.UTC().Format(time.RFC3339)
+		}
+	}
 	if f.Connector != nil {
 		out.ConnectorKnown, out.ConnectorID, out.ConnectorFound, out.ConnectorTier = true, f.Connector.ConnectorID, f.Connector.Found, f.Connector.Tier
 		if f.Connector.Found {

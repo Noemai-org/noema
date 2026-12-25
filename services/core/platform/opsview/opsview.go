@@ -41,6 +41,15 @@ type Facts struct {
 	ConnectorTier   string `json:"connector_tier"`
 	ConnectorUntil  string `json:"connector_until"` // RFC 3339 UTC; empty when none
 	ConnectorExpiry bool   `json:"connector_expired"`
+	// The setting in force: SettingVersion 0 and SettingMode OFF when the capability has none (inactive). Effective is the mode it gives now after the caps; CappedBy names every cap below it.
+	SettingVersion int64    `json:"setting_version"`
+	SettingMode    string   `json:"setting_mode"`
+	NotBefore      string   `json:"not_before"` // RFC 3339 UTC; empty when unbounded
+	NotAfter       string   `json:"not_after"`
+	ChangedBy      string   `json:"changed_by"` // operator:<id>; empty when there is no setting
+	ChangedAt      string   `json:"changed_at"`
+	Effective      string   `json:"effective_mode"`
+	CappedBy       []string `json:"capped_by"`
 }
 
 // FactsAnswer is the answer of the facts route.
