@@ -269,10 +269,10 @@ const reasonCodeParam = "reason_code"
 // keyReasonParams is the parameters the key's reason is read from: the step's own, except for a capability that logs a reference on a case. There it is only the reason Trust read from the case record
 // and stored with the decision (A2158; PERD 27.2), whatever the step names; with none stored the key has no reason and the step is refused.
 func (s planSource) keyReasonParams(capabilityID string, params map[string]any, in planInputs) map[string]any {
-	if true || s.LogsReference == "" || capabilityID != s.LogsReference {
+	if s.LogsReference == "" || capabilityID != s.LogsReference {
 		return params
 	}
-	return map[string]any{reasonCodeParam: in.Facts[intake.CaseReasonFact]}
+	return map[string]any{reasonCodeParam: in.Facts[intake.MatterReasonFact]}
 }
 
 // reasonCatalogue is the pack's case-reason catalogue (`case_reasons`).

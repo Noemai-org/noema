@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,8 +110,8 @@ func newMemWorld(t *testing.T) *memWorld {
 	return newMemWorldOver(t, func(*packload.Pack) {})
 }
 
-// newMemWorldOver is newMemWorld over the shipped pack as change leaves it.
-func newMemWorldOver(t *testing.T, change func(*packload.Pack)) *memWorld {
+// newMemWorldOver is newMemWorld over the shipped pack as change leaves it. The slots given are added to the admitted intent, each as the JSON member it is.
+func newMemWorldOver(t *testing.T, change func(*packload.Pack), slots ...string) *memWorld {
 	t.Helper()
 	ctx := g2pCtx(t)
 	w := &memWorld{target: g2pStartTarget(t), pools: map[string]*pgxpool.Pool{},
@@ -137,7 +138,7 @@ func newMemWorldOver(t *testing.T, change func(*packload.Pack)) *memWorld {
 	packs := packFromVerified(func(Env) (packload.Pack, error) { return in.Verified, nil }) // the production pack source over the one verified load, with its limits files
 	in.Pack, err = packs(Env{})
 	memNoErr(t, "pack", err)
-	w.seed(t, in.Pack.PackBytes(), signers, clk)
+	w.seed(t, in.Pack.PackBytes(), signers, clk, slots...)
 
 	env := memEnv(t, trustKeys, w.target)
 	records := memRecordReads{w.pools["record_read"]}
@@ -158,7 +159,7 @@ func newMemWorldOver(t *testing.T, change func(*packload.Pack)) *memWorld {
 	}
 	w.trust, err = buildTrustOver(records, adapters, 10*time.Second, in.Signer, logins)
 	memNoErr(t, "build Trust", err)
-	w.trust.Service.CaseReasons = wired.CaseReasons
+	w.trust.Service.MatterReasons = wired.MatterReasons
 	memNoErr(t, "governed gate", composeGovernedGate(in.Pack, logins, 10*time.Second, w.trust.Service, nil))
 
 	deps := composeDeps{Pack: packs, LoadKeys: (&loaded{}).load}
@@ -206,7 +207,7 @@ func memTrustRing(t *testing.T, admin *pgxpool.Pool) (string, *signing.Ring) {
 }
 
 // seed writes what the parts before Trust would have left: the published policy, the admitted intent (through the real gate and the real store), the investigation and the sealed evidence.
-func (w *memWorld) seed(t *testing.T, pack []byte, signers map[string]chain.Signer, clk *g2pClock) {
+func (w *memWorld) seed(t *testing.T, pack []byte, signers map[string]chain.Signer, clk *g2pClock, slots ...string) {
 	t.Helper()
 	ctx := g2pCtx(t)
 	var doc struct {
@@ -235,7 +236,7 @@ func (w *memWorld) seed(t *testing.T, pack []byte, signers map[string]chain.Sign
 		"source":{"mode":"MODE_1","channel":"text","locale_detected":["en-NG"],"asr_confidence":null,"raw_ref":"raw_01J9X3"},"pack":{"pack_id":"fin","pack_version":"1.0.0"},"intent_node":"` + doc.Nodes[0].ID + `",
 		"slots":{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"` + packResourceKind + ":" + memSubject + `"},"question_type":{"type":"Reference","value":"STATUS"},
 			"when":{"type":"TimeRef","surface_form":"yesterday morning","window":["` + memTime(-26*time.Hour) + `","` + memTime(-22*time.Hour) + `"]},"amount":{"type":"Quantity","value":2000000,"unit":"` + packUnit + `","surface_form":"20k"},
-			"counterparty":{"type":"Party","surface_form":"Synthetic Person"}},
+			"counterparty":{"type":"Party","surface_form":"Synthetic Person"}` + strings.Join(append([]string{""}, slots...), ",") + `},
 		"ambiguity_flags":[],"desired_outcome_refs":["` + firstPackID("outcome.exception.status_explained") + `"],"status":"VALIDATED","sig":{"key_id":"unsigned","value":"unsigned"}}`
 	adm, err := gate.Admit([]byte(raw), understanding.Session{PrincipalID: memPrincipal, TenantID: memTenant, AuthnRef: memSession, PrincipalType: "end_user", AssertedBy: "enterprise_idp"}, memCorr)
 	memNoErr(t, "the gate", err)
@@ -274,6 +275,12 @@ func memSources(t *testing.T) []memSource {
 // seal stores the sources' SYNTHETIC answers (memSources, with the cases given) and the snapshot over them, each by the login that owns it.
 func (w *memWorld) seal(t *testing.T, snapshotID string, at time.Time, cases ...any) {
 	t.Helper()
+	w.sealAs(t, snapshotID, "KNOWN", at, cases...)
+}
+
+// sealAs is seal with the fact status of the case list; every other item is KNOWN.
+func (w *memWorld) sealAs(t *testing.T, snapshotID, caseStatus string, at time.Time, cases ...any) {
+	t.Helper()
 	ctx := g2pCtx(t)
 	var pairs []snapshot.Pair
 	for i, src := range memSources(t) {
@@ -284,7 +291,9 @@ func (w *memWorld) seal(t *testing.T, snapshotID string, at time.Time, cases ...
 		if src.Scope != "" {
 			it.scope = firstPackID(src.Scope) + memSubject
 		}
+		status := "KNOWN"
 		if src.Cases {
+			status = caseStatus
 			it.payload["items"] = append([]any{}, cases...)
 		}
 		canon, err := crypto.CanonicalJSON(it.payload)
@@ -296,8 +305,8 @@ func (w *memWorld) seal(t *testing.T, snapshotID string, at time.Time, cases ...
 		memNoErr(t, "store the payload", err)
 		_, err = w.pools["evidence_rw"].Exec(ctx, `INSERT INTO evidence_item (evidence_id, tenant_id, correlation_id, source, source_record_id, read_by, read_at, effective_at, freshness_sla_seconds,
 			authority_class, resource_scope, principal_scope, sensitivity, fact_status, payload_hash, payload_ref, created_at)
-			VALUES ($1, $2, $3, $4, $9, 'TRUST', $5, $5, 300, 'AUTHORITATIVE_FOR:synthetic_fixture', $6, 'prn_synthetic', 'S2_internal', 'KNOWN', $7, $8, $5)`,
-			it.id, memTenant, memCorr, it.source, at, it.scope, hash, ref, memSubject)
+			VALUES ($1, $2, $3, $4, $9, 'TRUST', $5, $5, 300, 'AUTHORITATIVE_FOR:synthetic_fixture', $6, 'prn_synthetic', 'S2_internal', $10, $7, $8, $5)`,
+			it.id, memTenant, memCorr, it.source, at, it.scope, hash, ref, memSubject, status)
 		memNoErr(t, "store the item", err)
 		pairs = append(pairs, snapshot.Pair{EvidenceID: it.id, PayloadHash: hash})
 	}

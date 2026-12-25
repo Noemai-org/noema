@@ -508,7 +508,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			parts.Service.CaseReasons = wired.CaseReasons // A2158
+			parts.Service.MatterReasons = wired.MatterReasons // A2158
 			clar = clarificationsIn{Records: records, Verified: verified, Router: wired.packRoutes(), IDs: ids, Logger: logger, Questions: packQuestions(wordsOfTenants(wired.PackSets, d.Explainer.TemplatesOfSets, nil))}
 			if err := composeClarifications(clar, parts.Service); err != nil { // AMB-02
 				closeAll()

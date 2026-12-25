@@ -14,7 +14,7 @@ func TestTheReasonOfACaseIsItsOwnOrNone(t *testing.T) {
 	list := func(complete any, rows ...any) map[string]any {
 		return map[string]any{"items": rows, "complete": complete}
 	}
-	if got, err := portread.ReasonOfCase(list(true, row("c1", "A"), row("c2", "B")), "c2"); err != nil || got != "B" {
+	if got, err := portread.ReasonOfMatter(list(true, row("c1", "A"), row("c2", "B")), "c2"); err != nil || got != "B" {
 		t.Errorf("%q, %v; want B", got, err)
 	}
 	for name, c := range map[string]struct {
@@ -35,8 +35,8 @@ func TestTheReasonOfACaseIsItsOwnOrNone(t *testing.T) {
 		"a reason that is a number": {list(true, row("c1", 7)), "c1"},
 		"a row that is no object":   {list(true, "c1"), "c1"},
 	} {
-		if got, err := portread.ReasonOfCase(c.payload, c.id); !errors.Is(err, portread.ErrCaseReason) || got != "" {
-			t.Errorf("%s: %q, %v; want ErrCaseReason and no reason", name, got, err)
+		if got, err := portread.ReasonOfMatter(c.payload, c.id); !errors.Is(err, portread.ErrMatterReason) || got != "" {
+			t.Errorf("%s: %q, %v; want ErrMatterReason and no reason", name, got, err)
 		}
 	}
 }

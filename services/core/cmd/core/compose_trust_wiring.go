@@ -112,8 +112,8 @@ type trustWired struct {
 	HeldClassifiers map[string]readseal.Reconciler
 	// HeldSource and HeldClassifiers are what the held Evidence read needs from the Trust wiring (A1396): the enterprise's connector and the classifier of each pack by ref.
 	Reasons map[string][]string
-	// CaseReasons gives Trust the reason of the case a step logs a reference on (A2158); nil when no served pack logs one or a part is missing.
-	CaseReasons intake.CaseReasons
+	// MatterReasons gives Trust the reason of the case a step logs a reference on (A2158); nil when no served pack logs one or a part is missing.
+	MatterReasons intake.MatterReasons
 }
 
 // givenSetting reports whether a setting is present; a present one is read by read, and an invalid one is an error that names the setting and never the value (A469).
@@ -207,6 +207,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	var routedIns *routedInputs
 	var routedDec *routedDecisions
 	loaded := [][]byte{ti.Verified.Pack}
+	var ownInputs map[string]trustInputsIn // of the packs of the tenants' sets
 	var heldCands map[string]heldRanker
 	var heldSrc ownedSource
 	var heldClass map[string]readseal.Reconciler
@@ -215,6 +216,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		if routedIns, own, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
 			return trustWired{}, err
 		}
+		ownInputs = own
 		for _, o := range own {
 			loaded = append(loaded, o.Verified.Pack)
 		}
@@ -262,7 +264,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		return trustWired{}, err
 	}
 	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, RoutedInputs: routedIns, RoutedDecisions: routedDec, HeldCandidates: heldCands, HeldSource: heldSrc, HeldClassifiers: heldClass, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
-	if w.CaseReasons, err = buildCaseReasons(ti, loaded); err != nil {
+	if w.MatterReasons, err = buildMatterReasons(ti, ownInputs); err != nil {
 		return trustWired{}, err
 	}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)

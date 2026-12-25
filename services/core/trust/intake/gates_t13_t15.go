@@ -273,7 +273,7 @@ func (e *evaluation) t14(ctx context.Context) decide.StepResult {
 	if e.intent == nil {
 		return decide.FailStep(errNoIntent)
 	}
-	if err := e.readCaseReason(ctx); err != nil {
+	if err := e.readMatterReason(ctx); err != nil {
 		return decide.FailStep(err) // A2158: with no reason to key the write there is no plan and no grant
 	}
 	p, ok, err := e.validPlan(ctx)
@@ -313,7 +313,7 @@ func (e *evaluation) planRequest() PlanRequest {
 		// empty here never means "plan everything"; Facts and EvidencePacket stay empty, a first evaluation has no verified result to carry.
 		r.Capabilities = append([]string(nil), e.first...)
 	}
-	r.Facts = withCaseReason(WithSealedFacts(WithOriginalMagnitude(WithIntentFacts(r.Facts, *a), e.original), e.sealedFacts), e.caseReason)
+	r.Facts = withMatterReason(WithSealedFacts(WithOriginalMagnitude(WithIntentFacts(r.Facts, *a), e.original), e.sealedFacts), e.matterReason)
 	return r
 }
 

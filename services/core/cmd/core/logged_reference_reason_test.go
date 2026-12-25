@@ -17,9 +17,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/planner"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -178,7 +181,7 @@ func TestALoggedReferenceIsKeyedByTheReasonOfItsCaseAndWrittenOnce(t *testing.T)
 	t.Parallel()
 	w := newRefWorld(t)
 	reason := packReasons[1]
-	w.sealed(t, w.row(w.caseID, reason), w.row("CMP-2026-99999", packReasons[0])) // another case of the same payment, with another reason, is not read for this one
+	w.sealed(t, w.row(w.caseID, reason), w.row("CMP-2026-99999", packReasons[0])) // another case with another reason, is not read for this one
 	before := w.number(t, `SELECT coalesce(max(seq), 0) FROM record_event WHERE tenant_id = $1`, memTenant)
 	first := w.decide(t, w.capability, w.caseID)
 	if first.Outcome != "ALLOW" || len(first.GrantIDs) != 1 {
@@ -195,7 +198,7 @@ func TestALoggedReferenceIsKeyedByTheReasonOfItsCaseAndWrittenOnce(t *testing.T)
 			t.Errorf("%d %s events; want 1", n, e)
 		}
 	}
-	if n := w.number(t, `SELECT count(*) FROM decision_plan_inputs WHERE tenant_id = $1 AND decision_id = $2 AND facts ->> 'case_reason' = $3`, memTenant, first.DecisionID, reason); n != 1 {
+	if n := w.number(t, `SELECT count(*) FROM decision_plan_inputs WHERE tenant_id = $1 AND decision_id = $2 AND facts ->> 'matter_reason' = $3`, memTenant, first.DecisionID, reason); n != 1 {
 		t.Error("the decision does not keep the reason it read")
 	}
 	w.sealed(t, w.row(w.caseID, reason)) // a new read of the same case, which does not show the reference yet
@@ -238,6 +241,13 @@ func TestALoggedReferenceWithNoReasonOnItsCaseIsRefusedBeforeAnyGrant(t *testing
 		w.sealed(t, c.rows...)
 		refused(c.name)
 	}
+	w.seals++
+	w.sealAs(t, memSnapshot+string(rune('b'+w.seals)), "STALE", memStart.Add(time.Duration(w.seals)*time.Millisecond), w.row(w.caseID, packReasons[1]))
+	refused("the case list is not KNOWN")
+	stale := intake.MatterReasonQuery{TenantID: memTenant, SnapshotID: memSnapshot + string(rune('b'+w.seals)), CapabilityID: w.capability, Facts: map[string]string{trustport.MatterFact: w.caseID}}
+	if got, err := w.trust.Service.MatterReasons.MatterReason(g2pCtx(t), stale); !errors.Is(err, errMatterReason) || got != "" { // an earlier step may refuse it too, so the reader is asked by itself
+		t.Errorf("a case list that is not KNOWN: %q, %v; want errMatterReason", got, err)
+	}
 	w.sealed(t, w.row(w.caseID, packReasons[1]))
 	if r := w.decide(t, w.capability, "CMP-2026-77777"); r.Outcome == "ALLOW" || len(r.GrantIDs) != 0 {
 		t.Errorf("a case the tenant's own list does not hold (another tenant's): %+v; want no grant", r)
@@ -245,22 +255,22 @@ func TestALoggedReferenceWithNoReasonOnItsCaseIsRefusedBeforeAnyGrant(t *testing
 	if n, sent := w.number(t, `SELECT count(*) FROM decision_plan_inputs WHERE tenant_id = $1 AND capabilities ? $2`, memTenant, w.capability), w.logged(t); n != 0 || sent != 0 {
 		t.Errorf("%d plans and %d references; want none", n, sent)
 	}
-	reasons := w.trust.Service.CaseReasons
-	at := intake.CaseReasonQuery{TenantID: memTenant, SnapshotID: memSnapshot + string(rune('b'+w.seals)), CapabilityID: w.capability, CaseID: w.caseID}
-	if got, err := reasons.CaseReason(g2pCtx(t), at); err != nil || got != packReasons[1] {
+	reasons := w.trust.Service.MatterReasons
+	at := intake.MatterReasonQuery{TenantID: memTenant, SnapshotID: memSnapshot + string(rune('b'+w.seals)), CapabilityID: w.capability, Facts: map[string]string{trustport.MatterFact: w.caseID}}
+	if got, err := reasons.MatterReason(g2pCtx(t), at); err != nil || got != packReasons[1] {
 		t.Errorf("the reader: %q, %v; want the case's reason", got, err)
 	}
-	for name, change := range map[string]func(*intake.CaseReasonQuery){
-		"another tenant's session": func(q *intake.CaseReasonQuery) { q.TenantID = n14Other }, "no snapshot": func(q *intake.CaseReasonQuery) { q.SnapshotID = "" }, "no case": func(q *intake.CaseReasonQuery) { q.CaseID = "" }} {
+	for name, change := range map[string]func(*intake.MatterReasonQuery){
+		"another tenant's session": func(q *intake.MatterReasonQuery) { q.TenantID = n14Other }, "no snapshot": func(q *intake.MatterReasonQuery) { q.SnapshotID = "" }, "no case": func(q *intake.MatterReasonQuery) { q.Facts = nil }} {
 		q := at
 		change(&q)
-		if got, err := reasons.CaseReason(g2pCtx(t), q); err == nil || got != "" {
+		if got, err := reasons.MatterReason(g2pCtx(t), q); err == nil || got != "" {
 			t.Errorf("%s: %q, %v; want an error and no reason", name, got, err)
 		}
 	}
 	other := at
-	other.CapabilityID, other.CaseID = memCapability(), ""
-	if got, err := reasons.CaseReason(g2pCtx(t), other); err != nil || got != "" {
+	other.CapabilityID, other.Facts = memCapability(), nil
+	if got, err := reasons.MatterReason(g2pCtx(t), other); err != nil || got != "" {
 		t.Errorf("a step that logs no reference: %q, %v; want no reason and no error", got, err)
 	}
 	if r := w.decide(t, w.capability, w.caseID); r.Outcome != "ALLOW" { // the control: with one reason the same step is granted
@@ -281,7 +291,7 @@ func TestTheReasonOfALoggedReferenceIsOnlyTheOneTrustReadFromTheCase(t *testing.
 		}
 		return w.src.Plan(plsDeadline(t), w.grant)
 	}
-	from := func(reason string) map[string]string { return map[string]string{intake.CaseReasonFact: reason} }
+	from := func(reason string) map[string]string { return map[string]string{intake.MatterReasonFact: reason} }
 	base, err := plan(packReasons[0], from(packReasons[1]))
 	if err != nil || base.KeyFields.ReasonCode != packReasons[1] {
 		t.Fatalf("key fields %+v, %v; want the case's reason, not the step's", base.KeyFields, err)
@@ -321,4 +331,91 @@ func (w *plsWorld) names(t *testing.T, reason any) {
 	memNoErr(t, "plan hash", err)
 	w.grant.ParamsHash, err = crypto.HashOf(params)
 	memNoErr(t, "params hash", err)
+}
+
+// The process composition gives Trust the reader the wiring built: without it every logged reference would be refused.
+func TestTheProcessCompositionGivesTrustTheReaderOfTheCasesReason(t *testing.T) {
+	d := twDeps(&loaded{})
+	d.TrustAdapters = func(Env, reconstruct.TenantDBs, clock.Clock) (TrustAdapters, error) {
+		return fullAdapters(), &UnbuiltAdaptersError{Names: []string{"Candidates"}}
+	}
+	inner := d.WireTrust
+	d.WireTrust = func(in trustWiringIn) (trustWired, error) {
+		w, err := inner(in)
+		w.MatterReasons = sealedMatterReasons{lists: map[string]intakesources.ListSpec{"syn.act.log_reference": {Source: "syn"}}}
+		return w, err
+	}
+	_, parts, closer, err := twBuild(t, twProductionEnv(t), d, &twCalls{})
+	memNoErr(t, "compose", err)
+	defer closer()
+	if got, held := parts.Service.MatterReasons.(sealedMatterReasons); !held || got.lists["syn.act.log_reference"].Source != "syn" {
+		t.Errorf("Trust holds %T; want the reader the wiring gave", parts.Service.MatterReasons)
+	}
+}
+
+// A2158 with the pack as shipped: a person who asks for a logged reference is answered by the handoff, whether or not a case is open. What this world asks about has an unknown outcome,
+// so Trust hands over at T10; the hand-over with nothing left to do is in trust/intake/handoff_matter_test.go. The decision hands over, nobody is asked to confirm it, and it gives no grant and logs nothing.
+func TestAPersonWhoAsksForALoggedReferenceIsAnsweredByTheHandoff(t *testing.T) {
+	t.Parallel()
+	for name, open := range map[string]bool{"no case is open": false, "a case is open": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			asked := packCap(t, wpPackBytes(t), logsReference)
+			w := &refWorld{memWorld: newMemWorldOver(t, func(*packload.Pack) {}, `"requested_remedy":{"type":"Reference","value":"`+asked+`"}`), capability: asked}
+			snap := memSnapshot
+			if open {
+				w.sealed(t, w.row("CMP-2026-00001", packReasons[1]))
+				snap = memSnapshot + string(rune('b'+w.seals))
+			}
+			d, err := w.trust.Trust.Decide(orchestrator.WithTurnID(g2pCtx(t), memTurn), w.session, memIntent+"@1", orchestrator.EvidenceRef{SnapshotID: snap})
+			memNoErr(t, "decide", err)
+			var outcome string
+			memNoErr(t, "the decision", w.admin.QueryRow(g2pCtx(t), `SELECT outcome FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, memTenant, d.ID).Scan(&outcome))
+			if outcome != "ESCALATE" || len(d.GrantIDs) != 0 || w.logged(t) != 0 {
+				t.Errorf("%+v, stored as %s, %d logged; want ESCALATE, no grant and nothing logged", d, outcome, w.logged(t))
+			}
+		})
+	}
+}
+
+// Which list a logged reference reads its reason from is the pack's own that declares the capability (INV-16): with none, or with two that could be it, the reader refuses, and two packs that disagree do not start.
+func TestTheListOfALoggedReferenceIsThatOfThePackThatDeclaresIt(t *testing.T) {
+	raw := wpPackBytes(t)
+	id := packCap(t, raw, logsReference)
+	with := func(lists map[string]intakesources.ListSpec) trustInputsIn {
+		in := trustInputsIn{ListEntities: lists}
+		in.Verified.Pack = raw
+		return in
+	}
+	open := func(source, scope string) intakesources.ListSpec {
+		return intakesources.ListSpec{Source: source, ScopePrefix: scope, Status: &intakesources.StatusWords{}}
+	}
+	for name, c := range map[string]struct {
+		lists map[string]intakesources.ListSpec
+		want  string
+	}{
+		"one list with a status": {map[string]intakesources.ListSpec{"a": open("src_a", "a:"), "b": {Source: "src_a", ScopePrefix: "b:"}}, "a:"},
+		"none":                   {map[string]intakesources.ListSpec{"b": {Source: "src_a", ScopePrefix: "b:"}}, ""},
+		"two":                    {map[string]intakesources.ListSpec{"a": open("src_a", "a:"), "c": open("src_a", "c:")}, ""},
+	} {
+		r := sealedMatterReasons{lists: map[string]intakesources.ListSpec{}}
+		if err := r.add(with(c.lists)); err != nil || r.lists[id].ScopePrefix != c.want {
+			t.Errorf("%s: %+v, %v; want scope %q", name, r.lists[id], err, c.want)
+		}
+		if c.want == "" {
+			if got, err := r.MatterReason(t.Context(), intake.MatterReasonQuery{CapabilityID: id}); !errors.Is(err, errMatterReason) || got != "" {
+				t.Errorf("%s: %q, %v; want errMatterReason", name, got, err)
+			}
+		}
+	}
+	one, other := with(map[string]intakesources.ListSpec{"a": open("src_a", "a:")}), with(map[string]intakesources.ListSpec{"a": open("src_b", "a:")})
+	if _, err := buildMatterReasons(one, map[string]trustInputsIn{"p": other}); err == nil {
+		t.Error("two packs that read it from two lists: no error")
+	}
+	if got, err := buildMatterReasons(one, map[string]trustInputsIn{"p": one}); err != nil || got != nil {
+		t.Errorf("no logins and no payload reader: %v, %v; want none and no error", got, err)
+	}
+	if got, err := buildMatterReasons(trustInputsIn{}, nil); err != nil || got != nil {
+		t.Errorf("no pack: %v, %v; want none and no error", got, err)
+	}
 }
