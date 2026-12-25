@@ -198,6 +198,8 @@ type target struct {
 	asked   int
 	void    string // the reason Execution refuses with, before it sends
 	crash   bool   // Execution dies after the send, before the receipt
+	lost    bool   // Execution holds no attempt of the grant that waits for a receipt
+	late    bool   // another writer stored the receipt while this one looked for it
 	verdict string // what Outcome finds; empty while the settle window is open
 	ended   delivery.Status
 	err     error
@@ -249,9 +251,15 @@ func (x *target) Execute(_ context.Context, tenant, grant string) error {
 	return nil
 }
 
-func (x *target) RecoverGrant(_ context.Context, tenant, grant string) error {
+func (x *target) RecoverGrant(_ context.Context, tenant, grant string) (int, error) {
+	if x.lost {
+		return 0, x.err
+	}
 	x.w.say(tenant, "core-execution", x.suffix(grant), "RECEIPT", grant, map[string]any{"receipt_id": "rcp_" + grant[4:], "grant_id": grant, "state": "OUTCOME_UNKNOWN"})
-	return nil
+	if x.late {
+		return 0, nil
+	}
+	return 1, nil
 }
 
 func (x *target) Verify(_ context.Context, h delivery.Handoff) error {

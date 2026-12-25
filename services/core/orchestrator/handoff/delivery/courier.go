@@ -26,7 +26,8 @@ type Trust interface {
 // Execution spends one grant, or stores that nothing is known of an attempt that can no longer be in flight. It says on the Record what happened.
 type Execution interface {
 	Execute(ctx context.Context, tenantID, grantID string) error
-	RecoverGrant(ctx context.Context, tenantID, grantID string) error
+	// RecoverGrant returns how many receipts it stored: 0 when it found no attempt of the grant without one.
+	RecoverGrant(ctx context.Context, tenantID, grantID string) (int, error)
 }
 
 // Outcome verifies the write of one grant. A write whose settle window is open is no error: the next round asks again.
@@ -91,7 +92,8 @@ func (c *Courier) one(ctx context.Context, h Handoff, rep *Report) error {
 		return c.execute(ctx, h.TenantID, h.GrantID, rep)
 	case Recover:
 		rep.Recovered++
-		return c.Execution.RecoverGrant(ctx, h.TenantID, h.GrantID)
+		_, err := c.Execution.RecoverGrant(ctx, h.TenantID, h.GrantID)
+		return err
 	case Verify:
 		rep.Verified++
 		return c.Outcome.Verify(ctx, h)

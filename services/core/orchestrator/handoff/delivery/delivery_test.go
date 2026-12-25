@@ -72,6 +72,44 @@ func TestACrashAfterTheSendNeverSendsASecondMessage(t *testing.T) {
 	}
 }
 
+// A2209 (A1881): the grant was spent and Execution holds no attempt that a receipt could be stored for. Nothing will ever say more, so the delivery ends as UNKNOWN and a person is told, once; it is never sent again.
+func TestASpentGrantWithNoAttemptToRecoverEndsWithOneAlert(t *testing.T) {
+	for name, c := range map[string]struct {
+		set    func(*target)
+		want   delivery.Status
+		failed bool
+	}{
+		"no attempt":                        {set: func(x *target) { x.lost = true }, want: delivery.Unknown},
+		"Execution cannot say":              {set: func(x *target) { x.lost, x.err = true, errors.New("synthetic: no answer") }, failed: true},
+		"another writer stored the receipt": {set: func(x *target) { x.late = true }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			ref := w.escalating(tenantA, "lost1", w.setting(tenantA, connector, 0), "")
+			x := w.target()
+			x.crash = true
+			courier := w.courier(tenantA, x)
+			if _, err := courier.SweepDue(ctx(t), tenantA, 10); err == nil {
+				t.Fatal("the crash was not reported")
+			}
+			w.clk.Advance(time.Hour)
+			c.set(x)
+			for range 4 {
+				if _, err := courier.SweepDue(ctx(t), tenantA, 10); (err != nil) != c.failed {
+					t.Fatalf("round: %v", err)
+				}
+			}
+			events := 0
+			if c.want != "" {
+				events = 1
+			}
+			if s, n := w.alerts(ref); s != string(c.want) || n != events || x.messages() != 1 {
+				t.Fatalf("alert %q with %d events and %d messages; want %q, %d and one", s, n, x.messages(), c.want, events)
+			}
+		})
+	}
+}
+
 // Two workers may each be given a grant. The first stored one is the only one that is ever spent.
 func TestTwoWorkersSendOneMessage(t *testing.T) {
 	w := newWorld(t)
