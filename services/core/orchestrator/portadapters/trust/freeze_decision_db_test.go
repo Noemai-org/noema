@@ -5,6 +5,7 @@ package trustport
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -203,7 +204,18 @@ func TestAFreezeRowWithManyEvidenceItemsIsWrittenWholeAndACancelledCallWritesNon
 		t.Fatal(err)
 	}
 	rows := w.events(t)
-	if len(rows) != 1 || strings.Count(*rows[0].Payload, "ev_synth/entity") != 2000 {
-		t.Errorf("%d freeze rows, want one with the 2000 evidence items", len(rows))
+	if len(rows) != 1 {
+		t.Fatalf("%d freeze rows, want one", len(rows))
+	}
+	var got struct {
+		Evidence []map[string]string `json:"evidence"`
+	}
+	if err := json.Unmarshal([]byte(*rows[0].Payload), &got); err != nil || len(got.Evidence) != 2000 {
+		t.Fatalf("%d evidence items, %v; want 2000", len(got.Evidence), err)
+	}
+	for _, e := range got.Evidence {
+		if len(e) != 2 || e["evidence_id"] != "ev_synth" || e["entity"] != "entity" {
+			t.Fatalf("evidence item %v", e)
+		}
 	}
 }
