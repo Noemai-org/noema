@@ -14,7 +14,7 @@ The benchmark runner holds no credential and cannot publish a policy. It asks th
 
 ## What is done
 
-- `POST /v1/bench/policy-publish` with `{"document_id","run_id","case_id"}`; only `published` and `already_published` count; refusals and errors have fixed reasons; no other route.
+- `POST /v1/bench/policy-publish` with `{"document_id","run_id","case_id"}`; only `published` and `already_published` count, and each names the `correlation_id` of the Record that holds the publication (one that names none is `not_published`); refusals and errors have fixed reasons; no other route.
 - One approved document id; the pack file is pinned by SHA-256 and copied to a private directory before use (a file swapped after the check cannot reach the command).
 - One execution per run ID (in memory, bounded by `NOEMA_POLICY_PUBLISHER_MAX_RUNS`); the request must carry the header `X-Noema-Synthetic: true` or it gets 403.
 - Built into the `bench-tools` Dockerfile stage only; `tools/ci/test_core_image_has_no_publisher.py` pins that the core image does not hold it.
