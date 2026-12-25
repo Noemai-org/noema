@@ -133,7 +133,8 @@
      "amount_minor": 500050,
      "currency": "NGN",
      "counterparty": "SYNTHETIC Beneficiary",
-     "occurred_at": "2026-10-01T06:10:00Z"
+     "occurred_at": "2026-10-01T06:10:00Z",
+     "counterparty_account_last4": "1234"
     },
     {
      "transaction_ref": "TX1002",
@@ -151,7 +152,8 @@
      "amount_minor": 250000,
      "currency": "NGN",
      "counterparty": "SYNTHETIC Beneficiary",
-     "occurred_at": "2026-10-01T07:55:00Z"
+     "occurred_at": "2026-10-01T07:55:00Z",
+     "counterparty_account_last4": "1234"
     }
    ],
    "usr_synth601": [

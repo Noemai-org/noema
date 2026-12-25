@@ -56,6 +56,7 @@ type Table struct {
 var roleType = map[sourceread.SourceRole]string{
 	sourceread.RoleQuantityMinor: "INTEGER", sourceread.RoleUnit: "STRING", sourceread.RoleOccurredAt: "STRING", sourceread.RoleDirection: "STRING",
 	sourceread.RolePartyName: "STRING", sourceread.RolePartyKnown: "BOOLEAN", sourceread.RolePartyOrdinal: "STRING", sourceread.RoleContainerSuffix: "STRING",
+	sourceread.RolePartySuffix: "STRING",
 }
 
 // Filled reports that a source read always puts a field of this role among a candidate's attributes. The time is the candidate's own member; a party's name never leaves the read (A676);
@@ -66,6 +67,11 @@ func Filled(r sourceread.SourceRole) bool {
 		return true
 	}
 	return false
+}
+
+// Optional reports that a field of this role may be absent from a candidate because the source did not say (AMB-03). Absent is not a value: whoever shows such a field has wording for a set without it.
+func Optional(r sourceread.SourceRole) bool {
+	return r == sourceread.RolePartyKnown || r == sourceread.RolePartySuffix
 }
 
 // Parse reads the table from the pack's own bytes. A pack with no table, with a role the port does not define or one given twice, with no field of the time role (a search without a window
@@ -199,7 +205,7 @@ func Number(c contracts.CandidatesResponseV3Candidate, key string) (int64, strin
 	return n, unit, true
 }
 
-// Check holds a candidate's attributes and scores to the table: every field the read fills is there once, with its type and a value of its role's shape; the party-known field may be there
+// Check holds a candidate's attributes and scores to the table: every field the read fills is there once, with its type and a value of its role's shape; an optional field may be there
 // once; nothing else is there; and every name feature has its share, an exact one in [0, 1]. The id, the reference and the time are the caller's to check.
 func (t Table) Check(c contracts.CandidatesResponseV3Candidate) bool {
 	if len(t.fields) == 0 {
@@ -209,7 +215,7 @@ func (t Table) Check(c contracts.CandidatesResponseV3Candidate) bool {
 	for _, a := range c.Attributes {
 		key := string(a.Key)
 		f, ok := t.Field(key)
-		if !ok || !(Filled(f.Role) || f.Role == sourceread.RolePartyKnown) || seen[key] || string(a.ValueType) != f.ValueType || !t.valueOK(c, f) {
+		if !ok || !(Filled(f.Role) || Optional(f.Role)) || seen[key] || string(a.ValueType) != f.ValueType || !t.valueOK(c, f) {
 			return false
 		}
 		seen[key] = true
@@ -238,7 +244,7 @@ func (t Table) valueOK(c contracts.CandidatesResponseV3Candidate, f Field) bool 
 	switch f.Role {
 	case sourceread.RoleUnit:
 		return t.HasUnit(s)
-	case sourceread.RoleContainerSuffix:
+	case sourceread.RoleContainerSuffix, sourceread.RolePartySuffix:
 		return suffixShape.MatchString(s)
 	case sourceread.RolePartyOrdinal:
 		return ordinalShape.MatchString(s)

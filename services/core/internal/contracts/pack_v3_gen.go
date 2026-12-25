@@ -395,18 +395,19 @@ func (e *PackV3CandidateFeaturesItemFilter) UnmarshalJSON(b []byte) error {
 }
 
 // PackV3CandidateFeaturesItemSourceRole is generated from pack.v3.json#/properties/candidate_features/items/properties/source_role.
-// A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role.
+// A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. PARTY_CONTAI...
 type PackV3CandidateFeaturesItemSourceRole string
 
 const (
-	PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR   PackV3CandidateFeaturesItemSourceRole = "QUANTITY_MINOR"
-	PackV3CandidateFeaturesItemSourceRoleUNIT            PackV3CandidateFeaturesItemSourceRole = "UNIT"
-	PackV3CandidateFeaturesItemSourceRoleOCCURREDAT      PackV3CandidateFeaturesItemSourceRole = "OCCURRED_AT"
-	PackV3CandidateFeaturesItemSourceRoleDIRECTION       PackV3CandidateFeaturesItemSourceRole = "DIRECTION"
-	PackV3CandidateFeaturesItemSourceRolePARTYNAME       PackV3CandidateFeaturesItemSourceRole = "PARTY_NAME"
-	PackV3CandidateFeaturesItemSourceRolePARTYKNOWN      PackV3CandidateFeaturesItemSourceRole = "PARTY_KNOWN"
-	PackV3CandidateFeaturesItemSourceRolePARTYORDINAL    PackV3CandidateFeaturesItemSourceRole = "PARTY_ORDINAL"
-	PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX PackV3CandidateFeaturesItemSourceRole = "CONTAINER_SUFFIX"
+	PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR        PackV3CandidateFeaturesItemSourceRole = "QUANTITY_MINOR"
+	PackV3CandidateFeaturesItemSourceRoleUNIT                 PackV3CandidateFeaturesItemSourceRole = "UNIT"
+	PackV3CandidateFeaturesItemSourceRoleOCCURREDAT           PackV3CandidateFeaturesItemSourceRole = "OCCURRED_AT"
+	PackV3CandidateFeaturesItemSourceRoleDIRECTION            PackV3CandidateFeaturesItemSourceRole = "DIRECTION"
+	PackV3CandidateFeaturesItemSourceRolePARTYNAME            PackV3CandidateFeaturesItemSourceRole = "PARTY_NAME"
+	PackV3CandidateFeaturesItemSourceRolePARTYKNOWN           PackV3CandidateFeaturesItemSourceRole = "PARTY_KNOWN"
+	PackV3CandidateFeaturesItemSourceRolePARTYORDINAL         PackV3CandidateFeaturesItemSourceRole = "PARTY_ORDINAL"
+	PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX      PackV3CandidateFeaturesItemSourceRole = "CONTAINER_SUFFIX"
+	PackV3CandidateFeaturesItemSourceRolePARTYCONTAINERSUFFIX PackV3CandidateFeaturesItemSourceRole = "PARTY_CONTAINER_SUFFIX"
 )
 
 func (e *PackV3CandidateFeaturesItemSourceRole) UnmarshalJSON(b []byte) error {
@@ -415,7 +416,7 @@ func (e *PackV3CandidateFeaturesItemSourceRole) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: PackV3CandidateFeaturesItemSourceRole: %w", err)
 	}
 	switch v := PackV3CandidateFeaturesItemSourceRole(s); v {
-	case PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR, PackV3CandidateFeaturesItemSourceRoleUNIT, PackV3CandidateFeaturesItemSourceRoleOCCURREDAT, PackV3CandidateFeaturesItemSourceRoleDIRECTION, PackV3CandidateFeaturesItemSourceRolePARTYNAME, PackV3CandidateFeaturesItemSourceRolePARTYKNOWN, PackV3CandidateFeaturesItemSourceRolePARTYORDINAL, PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX:
+	case PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR, PackV3CandidateFeaturesItemSourceRoleUNIT, PackV3CandidateFeaturesItemSourceRoleOCCURREDAT, PackV3CandidateFeaturesItemSourceRoleDIRECTION, PackV3CandidateFeaturesItemSourceRolePARTYNAME, PackV3CandidateFeaturesItemSourceRolePARTYKNOWN, PackV3CandidateFeaturesItemSourceRolePARTYORDINAL, PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX, PackV3CandidateFeaturesItemSourceRolePARTYCONTAINERSUFFIX:
 		*e = v
 		return nil
 	}

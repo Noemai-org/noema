@@ -277,6 +277,7 @@ func TestAMB03ThePackWithFillerWordsGivesTheSameView(t *testing.T) {
 		for _, n := range d["intent_nodes"].([]any) {
 			if dis, ok := n.(map[string]any)["disambiguation"].(map[string]any); ok {
 				dis["answer_words"] = []string{"the", "one"}
+				dis["display_template_fallback"] = dis["display_template"]
 			}
 		}
 	}))

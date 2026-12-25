@@ -97,7 +97,7 @@ class PackV3CandidateFeaturesItemFilter(StrEnum):
 
 
 class PackV3CandidateFeaturesItemSourceRole(StrEnum):
-    """A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. Source: pack.v3.json#/properties/candidate_features/items/properties/source_role"""
+    """A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. PARTY_CONTAI... Source: pack.v3.json#/properties/candidate_features/items/properties/source_role"""
 
     QUANTITY_MINOR = 'QUANTITY_MINOR'
     UNIT = 'UNIT'
@@ -107,6 +107,7 @@ class PackV3CandidateFeaturesItemSourceRole(StrEnum):
     PARTY_KNOWN = 'PARTY_KNOWN'
     PARTY_ORDINAL = 'PARTY_ORDINAL'
     CONTAINER_SUFFIX = 'CONTAINER_SUFFIX'
+    PARTY_CONTAINER_SUFFIX = 'PARTY_CONTAINER_SUFFIX'
 
 
 class PackV3CandidateFeaturesItemValueType(StrEnum):

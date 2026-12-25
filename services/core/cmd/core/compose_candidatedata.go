@@ -19,7 +19,9 @@ type candidateData struct {
 	nodes           map[string]trustport.CandidateNode
 	resourceKind    string
 	displayTemplate string
-	attributeLabels map[string]string
+	// fallbackTemplate is the display of a set in which some candidate lacks a value the display shows ("" when the pack gives none).
+	fallbackTemplate string
+	attributeLabels  map[string]string
 }
 
 type packCandidateDoc struct {
@@ -46,6 +48,7 @@ type packCandidateNode struct {
 		MaxCandidatesBeforeEscalate int    `json:"max_candidates_before_escalate"`
 		OptionsKey                  string `json:"options_key"`
 		DisplayTemplate             string `json:"display_template"`
+		FallbackTemplate            string `json:"display_template_fallback"`
 		AttributeOrder              []struct {
 			Name          string `json:"name"`
 			QuestionKey   string `json:"question_key"`
@@ -99,11 +102,11 @@ func candidateDataFrom(pack []byte) (candidateData, error) {
 		for _, a := range d.AttributeOrder {
 			labels[a.Name] = a.LabelTemplate
 		}
-		if !first && (node.ResourceKind != out.resourceKind || d.DisplayTemplate != out.displayTemplate || !maps.Equal(labels, out.attributeLabels)) {
+		if !first && (node.ResourceKind != out.resourceKind || d.DisplayTemplate != out.displayTemplate || d.FallbackTemplate != out.fallbackTemplate || !maps.Equal(labels, out.attributeLabels)) {
 			return candidateData{}, errCandidateData
 		}
 		first = false
-		out.resourceKind, out.displayTemplate, out.attributeLabels = node.ResourceKind, d.DisplayTemplate, labels
+		out.resourceKind, out.displayTemplate, out.fallbackTemplate, out.attributeLabels = node.ResourceKind, d.DisplayTemplate, d.FallbackTemplate, labels
 	}
 	if first {
 		return candidateData{}, errCandidateData

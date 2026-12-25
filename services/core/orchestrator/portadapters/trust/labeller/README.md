@@ -12,7 +12,7 @@ The candidate labelling port of the Trust Candidates adapter. It renders the pac
 
 ## What is done
 
-- `labeller.go`: `New(Config)` and `Labeller.Label(candidate)`. Allowed attributes: amount_minor, currency, occurred_at, account_last4, direction, counterparty_ordinal. A time is written in the pack's zone and layout (the year only when it is not this year's) and an amount with the pack's grouping, without a minor part of zero (`Config.Local`, A1972).
+- `labeller.go`: `New(Config)` and `Labeller.Label(candidate)`. Allowed attributes: amount_minor, currency, occurred_at, account_last4, direction, counterparty_ordinal. A time is written in the pack's zone and layout (the year only when it is not this year's) and an amount with the pack's grouping, without a minor part of zero (`Config.Local`, A1972). A candidate without the other party's last four digits gets `FallbackTemplate` and no such attribute; a display that shows them with no fallback is refused at start (AMB-03).
 - `labeller_test.go`: recipient shown by ordinal and no long digit run; configuration with an unknown placeholder or no exponent is refused; a candidate the templates cannot render is refused.
 
 ## What is not done
