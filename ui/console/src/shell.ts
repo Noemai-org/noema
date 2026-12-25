@@ -4,7 +4,7 @@
 import { createElement as h, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { endSession, loadSession } from "./client.js";
 import { OutcomeNote, StopControl, useReturn } from "./actions.js";
-import { CapabilitiesScreen } from "./capabilities-view.js";
+import { CapabilitiesScreen, NO_SOURCE } from "./capabilities-view.js";
 import { clockTime, emptyState, roleLabel, screenLabel, SCREEN_ORDER, type Screen, type Session } from "./session.js";
 
 type View =
@@ -24,11 +24,11 @@ function Plain({ title, children }: { title: string; children?: ReactNode }) {
   return h("main", { id: "main", className: "console-plain" }, h("h1", null, title), children);
 }
 
-function Switch({ s, f, csrf }: { s: Session; f: typeof fetch; csrf: string }) {
+export function Switch({ s, f, csrf }: { s: Session; f: typeof fetch; csrf: string }) {
   const on = s.killSwitch.on;
   return h("div", { className: on ? "console-switch console-switch-on" : "console-switch" },
     h("p", null, on ? "Emergency stop: ON. Nothing new is sent." : "Emergency stop: off"),
-    s.killSwitch.since ? h("p", null, `Turned on at ${clockTime(s.killSwitch.since)}`) : null,
+    on ? h("p", null, s.killSwitch.since ? `Turned on at ${clockTime(s.killSwitch.since)}` : `Turned on at: ${NO_SOURCE}`) : null,
     h("p", null, s.killSwitch.scopedBrakes > 0 ? `Scoped brakes engaged: ${s.killSwitch.scopedBrakes}` : "No scoped brakes engaged"),
     h(StopControl, { f, csrf, on, actions: s.actions }));
 }

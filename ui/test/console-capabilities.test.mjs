@@ -92,3 +92,28 @@ test("every mode has a plain word and a plain meaning, with no code in either", 
     assert.match(modeMeaning(m), /^[A-Z][^_]*\.$/u);
   }
 });
+
+// A2145: a figure with no source shows "no data source yet", never a value.
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Item } from "../build/console/capabilities-view.js";
+import { Switch } from "../build/console/shell.js";
+
+test("A2145: a last-change time or author the backend did not send shows no data source yet, never a made-up value", () => {
+  const render = (edit) => {
+    const raw = caps(); edit(raw.items[0]);
+    const cap = parseCapabilities(raw).items[0];
+    return renderToStaticMarkup(createElement(Item, { f: fetch, csrf: "x", cap, canChange: false, ksOn: false }));
+  };
+  assert.match(render((i) => { i.setting.changed_at = null; }), /no data source yet/);
+  assert.match(render((i) => { i.setting.changed_by = null; }), /by no data source yet/);
+  assert.doesNotMatch(render((i) => { i.setting.changed_by = null; }), /an operator/);
+  assert.match(render((i) => { i.setting.config_version = 0; i.setting.changed_at = null; i.setting.changed_by = null; }), /Last changed<\/dt><dd>Never/);
+  assert.doesNotMatch(render(() => {}), /no data source yet/);
+});
+
+test("A2145: an emergency stop that is on but has no start time says no data source yet", () => {
+  const session = (since) => ({ killSwitch: { on: true, since, scopedBrakes: 0 }, actions: [] });
+  const html = renderToStaticMarkup(createElement(Switch, { s: session(null), f: fetch, csrf: "x" }));
+  assert.match(html, /Turned on at: no data source yet/);
+});
