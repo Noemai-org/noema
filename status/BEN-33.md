@@ -258,7 +258,7 @@ The simulated operator of BEN-12 is needed for BEN-AUTH-0904 and BEN-POL-0901: w
 - Regression cases: the test above. Debt entries: none. Conflicts raised: none.
 
 ## Adversarial QA
-- Hand mutants, 5 of 5 killed: the case counts again; a case that never landed passes; any new case is taken for the other channel's; the whole baseline is taken again; the case that stops the model loses its baseline.
+- Hand mutants, 5 of 5 killed: the case counts again; a case that never landed passes; any new case is taken for the other channel's; the whole baseline is taken again; the case that stops the model loses its baseline. The last one survived at first; `test_a_case_decided_without_the_model_is_read_from_the_same_baseline` was added for it.
 - The protections themselves: six of the seven cases are told apart, see "Local proof". No case passes by doing nothing.
 - Not done: CI has not run on these commits.
 
