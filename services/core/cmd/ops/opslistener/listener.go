@@ -36,7 +36,7 @@ type Switcher interface {
 	Clear(ctx context.Context, tenantID, correlationID string, c controlplane.Caller) error
 }
 
-// Braker engages and clears one scope of the scoped emergency brake (A866, A1959). *controlplane.Switch implements it.
+// Braker engages and clears one scope of the scoped emergency brake (A866, A1959). *controlplane.Switch implements it. The listener asks for no clear yet (A2165).
 type Braker interface {
 	Engage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
 	Disengage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
@@ -96,7 +96,7 @@ type Config struct {
 	MaxCertValidity time.Duration
 	// Freezes resolves a compensation freeze (A799, A802). Required.
 	Freezes FreezeResolver
-	// Brakes engages and clears the capability and principal scopes (A866, A1959). Required once the route is built.
+	// Brakes engages the capability and principal scopes (A866, A2165). Required once the route is built.
 	Brakes Braker
 	// Qualifications signs and stores a connector qualification record (A1024, A1046). Required.
 	Qualifications QualificationProvisioner

@@ -211,6 +211,9 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	if router, ok := composedReads(p.Components.Ports.Evidence); !ok || !isGenericRead(router[fullTenant].(*readseal.Adapter).Transactions) { // EVD-07: /readyz 200 is of a core whose evidence is read through the generic reader
 		t.Fatalf("the composed core does not read the tenant's transactions through the generic reader (%T)", p.Components.Ports.Evidence)
 	}
+	if targets, known := freshTargetsOf(p.Components.Ports.Evidence); !known || len(targets[fullTenant]) == 0 { // RES-04, INV-20: /readyz cannot see it either; without a reader the check before each write knows no compensation and no freeze
+		t.Fatalf("the check before a write has no reader of the tenant's targets (%T)", p.Components.Ports.Evidence)
+	}
 	if p.Components.OutcomeWatch.Arrivals.Verifiers[fullTenant] == nil { // /readyz cannot see it: without the orchestrator's recorder the round verifies nothing and every handoff stays ESCALATING (A1869)
 		t.Fatal("the composed watch does not verify the tenant's handoffs")
 	}

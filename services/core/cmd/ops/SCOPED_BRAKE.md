@@ -1,6 +1,6 @@
 # Scoped emergency brake: the route, the body, the answers and the request list (EXE-12, N5)
 
-First written on 5 Dec 2026 (A837); corrected on 24 Dec 2026 (A1959: the clear route is built, and a grant issued before a stop stays dead after its clear). IL's helper and BO's request list are built from it. Interim. Values are SYNTHETIC.
+First written on 5 Dec 2026 (A837); corrected on 24 Dec 2026 (A1959: a grant issued before a stop stays dead after its clear) and on 25 Dec 2026 (A2165: a certificate alone never clears a scope). IL's helper and BO's request list are built from it. Interim. Values are SYNTHETIC.
 
 **What it is.** The tenant kill switch (EXE-06) stays as it is. The brake adds scopes narrower than the tenant: one capability or one principal (A829: a principal-scoped brake is how the POC models "delegation revoked mid-flight").
 
@@ -12,7 +12,7 @@ First written on 5 Dec 2026 (A837); corrected on 24 Dec 2026 (A1959: the clear r
 
 **The limit.** A brake stops future work. It does not undo, recall or stop a write that has already left: the target may still act on it, and Noema learns what happened by reading it back.
 
-**Ruled (A866):** scope in the path, no request body, no `reason_code`, the tenant scope stays on `kill-switch`, an idempotent repeat is a 200 with no new Record row, and the response set is closed. The POC has three scopes only: `TENANT`, `CAPABILITY` and `PRINCIPAL`. Only an operator clears a scope, through the same listener (A1959).
+**Ruled (A866):** scope in the path, no request body, no `reason_code`, the tenant scope stays on `kill-switch`, an idempotent repeat is a 200 with no new Record row, and the response set is closed. The POC has three scopes only: `TENANT`, `CAPABILITY` and `PRINCIPAL`. Only a person clears a scope, with a fresh sign-in of their own (A2165).
 
 ## The route
 Same listener, same operator mTLS door, same 24-hour operator client certificate. **The scope is in the path, never in a body**, so the listener's rule stands that a request with a body is refused and a body can never name a person or a role (INV-12, AGENT-10).
@@ -22,7 +22,7 @@ Same listener, same operator mTLS door, same 24-hour operator client certificate
 | `POST /v1/ops/tenants/{tenant}/kill-switch:set` | the tenant (unchanged) | as today; a missing scope reads as `TENANT` |
 | `POST /v1/ops/tenants/{tenant}/kill-switch:clear` | the tenant (unchanged) | as today |
 | `POST /v1/ops/tenants/{tenant}/brakes/{scope_kind}/{scope_key}:engage` | one scope | engage (A866) |
-| `POST /v1/ops/tenants/{tenant}/brakes/{scope_kind}/{scope_key}:clear` | one scope | clear (A1959) |
+| `POST /v1/ops/tenants/{tenant}/brakes/{scope_kind}/{scope_key}:clear` | one scope | refused until the listener reads a person's own sign-in (A2165; UI-08, noema#1828) |
 
 `{scope_kind}` is exactly `capability` or `principal` (lower case in the path). `{scope_key}` is the capability id or the principal id, in the shape the tenant's own data uses; any other shape is refused. `TENANT` is not a path scope kind: the tenant has its own route.
 
@@ -33,18 +33,18 @@ None. Content-Length above zero, or any body byte, is `400 bad_request`.
 | Status | Body | When |
 |---|---|---|
 | 200 | `{"kill_switch":true,"scope":"CAPABILITY"}` (or `PRINCIPAL`) | engaged |
-| 200 | `{"kill_switch":false,"scope":"CAPABILITY"}` (or `PRINCIPAL`) | cleared |
 | 200 | `{"kill_switch":true}` or `{"kill_switch":false}` | the tenant's own routes, which name no scope |
 | 400 | `{"error":"bad_request"}` | a body, a tenant or scope key off its shape, an unknown scope kind |
 | 401 | `{"error":"not_authenticated"}` | no verified operator certificate |
 | 403 | `{"error":"forbidden"}` | the caller is not an admin |
+| 403 | `{"error":"refused","code":"PERSON_REQUIRED",…}` | a clear asked for with a certificate alone |
 | 500 | `{"error":"internal"}` | anything else; the effect is not partial (one transaction) |
 
 Setting an engaged scope, or clearing a clear one, is a 200 and writes no Record row (A866). Clearing a scope never clears a wider one or another one: while the tenant's own switch is on, nothing is written for that tenant whatever its scopes say.
 
 ## Who may clear
-Only the operator behind a verified client certificate of the operator CA (INV-12, Founder decision D5). There is no path for an agent, Trust or Execution:
-- the route takes the identity from the certificate and nowhere else, and a body is refused;
+A person, with a fresh sign-in of their own. A certificate alone may stop Noema and never restart it (A2165). The listener cannot read such a sign-in yet, so today it refuses every clear of a scope and asks nothing of the control plane; noema#1828 brings the sign-in. Until it merges, an engaged scope stays engaged. There is no path for an agent, Trust or Execution:
+- a body is refused, and the route never takes a person from one;
 - the control plane refuses the verification role and records `KILL_SWITCH_CLEAR_REFUSED` with the scope;
 - the database function that clears runs for the tenant's admin login alone (42501 for every other login), and the function a tripwire uses has no way to clear.
 
