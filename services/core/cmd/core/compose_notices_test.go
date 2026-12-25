@@ -23,6 +23,7 @@ import (
 
 // REQ-API-008, EC-S16, EC-X17: a duplicate delivery adds nothing. The evaluation is the investigation's own, as its own recorded session, on the latest version of its intent.
 func TestOUT04ANoticeSentTwiceHasTheWaitingInvestigationEvaluatedOnce(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits()
 	wtEvent(w, 1)
@@ -50,6 +51,7 @@ func TestOUT04ANoticeSentTwiceHasTheWaitingInvestigationEvaluatedOnce(t *testing
 
 // With the real runner the source is read again, once, and Trust answers on that reading: in this world its gates refuse, which no notice could have said.
 func TestOUT04TheSourceIsReadAgainAndTrustAnswers(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.cont.runner = w.resWorld.runner
 	w.waits()
@@ -63,6 +65,7 @@ func TestOUT04TheSourceIsReadAgainAndTrustAnswers(t *testing.T) {
 
 // INV-19, EC-S21: a delivery that does not fit, or names a source, a tenant or a subject nobody bound, changes nothing. Its text cannot choose a tenant.
 func TestOUT04ADeliveryThatDoesNotFitChangesNothing(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits()
 	before := len(w.events())
@@ -92,6 +95,7 @@ func TestOUT04ADeliveryThatDoesNotFitChangesNothing(t *testing.T) {
 
 // INV-19: a notice that lies. The source still says what it said, so the investigation waits again, and the same notice does not ask twice; a later one does.
 func TestOUT04ANoticeTheSourceDoesNotBearOutLeavesTheWait(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.again()
 	w.waits()
@@ -111,6 +115,7 @@ func TestOUT04ANoticeTheSourceDoesNotBearOutLeavesTheWait(t *testing.T) {
 
 // EC-E07: a thousand notices about one subject, out of order, are one fresh reading.
 func TestOUT04AThousandNoticesAreOneEvaluation(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.again()
 	w.waits()
@@ -129,6 +134,7 @@ func TestOUT04AThousandNoticesAreOneEvaluation(t *testing.T) {
 
 // The id of an event names one body: another body under it is not taken, and the first stands.
 func TestOUT04AnEventIdWithAnotherBodyIsNotTaken(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.again()
 	w.waits()
@@ -142,6 +148,7 @@ func TestOUT04AnEventIdWithAnotherBodyIsNotTaken(t *testing.T) {
 
 // What the store answers: the first body, the same again, another one under its id. A notice that already ended the wait does not end the next one, though the process stopped before it was settled.
 func TestOUT04TheInboxSaysWhatItDidWithAnEvent(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.again()
 	w.waits()
@@ -172,6 +179,7 @@ func TestOUT04TheInboxSaysWhatItDidWithAnEvent(t *testing.T) {
 
 // REQ-RCV-004, INV-07, INV-20: a notice that comes when nothing waits is evidence on the conversation and moves nothing, whatever the state.
 func TestOUT04ANoticeForWhatDoesNotWaitIsRecordedAndMovesNothing(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"AWAITING_CLARIFICATION", "AWAITING_CONFIRMATION", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "AWAITING_EXTERNAL_OUTCOME", "RECOVERING", "BLOCKED_UNKNOWN", "ESCALATING", "EXPLAINING", "COMPLETED", "ESCALATED", "REJECTED", "DORMANT", "EXPIRED"} {
 		t.Run(state, func(t *testing.T) {
 			w := newWtWorld(t)
@@ -190,6 +198,7 @@ func TestOUT04ANoticeForWhatDoesNotWaitIsRecordedAndMovesNothing(t *testing.T) {
 
 // INV-07, AGENT-08: an investigation that waits after it spent a grant is a person's. Nothing evaluates it, so nothing can send a second write.
 func TestOUT04AnInvestigationThatSpentAGrantIsNotEvaluated(t *testing.T) {
+	t.Parallel()
 	for _, event := range []string{"GRANT_SPENT", "DISPATCH_ATTEMPTED"} {
 		t.Run(event, func(t *testing.T) {
 			w := newWtWorld(t)
@@ -209,6 +218,7 @@ func TestOUT04AnInvestigationThatSpentAGrantIsNotEvaluated(t *testing.T) {
 
 // EC-T01: a notice that arrives while a run reads the source waits for that run, because the run may have read too early; and not for ever.
 func TestOUT04ANoticeDuringARunIsKeptForItsEnd(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.again()
 	w.move("RECEIVED", "INTERPRETING", 0)
@@ -241,6 +251,7 @@ func TestOUT04ANoticeDuringARunIsKeptForItsEnd(t *testing.T) {
 
 // INV-30: a process that stopped between the inbox and the evaluation. The next one finds the notice from the inbox, although it pulls it again as a repeat.
 func TestOUT04ANoticeKeptBeforeACrashIsActedOnAfterIt(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits()
 	wtEvent(w, 1)
@@ -257,6 +268,7 @@ func TestOUT04ANoticeKeptBeforeACrashIsActedOnAfterIt(t *testing.T) {
 
 // No place is free: the row keeps waiting and the notice keeps its turn, so an investigation never leaves its wait with nobody to evaluate it.
 func TestOUT04WithNoFreePlaceNothingMoves(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits()
 	release, err := w.cont.place()
@@ -277,6 +289,7 @@ func TestOUT04WithNoFreePlaceNothingMoves(t *testing.T) {
 
 // A relay that is down, or answers with too much, loses nothing: what is open is settled, and the place does not move past what was not taken.
 func TestOUT04ARelayThatFailsLosesNothing(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	log := &bytes.Buffer{}
 	w.puller.log = slog.New(slog.NewTextHandler(log, nil))
@@ -301,6 +314,7 @@ func TestOUT04ARelayThatFailsLosesNothing(t *testing.T) {
 
 // EC-E16: when the Record cannot be written the notice is not kept, the place does not move, and the next pass takes it.
 func TestOUT04ANoticeThatCannotBeRecordedIsTakenLater(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits()
 	wtEvent(w, 1)
@@ -320,6 +334,7 @@ func TestOUT04ANoticeThatCannotBeRecordedIsTakenLater(t *testing.T) {
 
 // AGENT-16: every bound is a setting. None given is no puller, some given is a start that fails and names the setting, never its value.
 func TestOUT04TheSettingsAreAllGivenOrNone(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	dir := t.TempDir()
 	file := func(name, text string) string {
@@ -366,6 +381,7 @@ func TestOUT04TheSettingsAreAllGivenOrNone(t *testing.T) {
 
 // The puller stops with the process, and a nil one is nothing.
 func TestOUT04ThePullerStartsAndStops(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits()
 	wtEvent(w, 1)

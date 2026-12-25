@@ -43,6 +43,7 @@ func (w *twWorld) wantWritten(t *testing.T, what, tenant, grant string) {
 // Two tenants, two rule sets, one side. The rule of the first fires on its own voids from two principals: its scope is engaged, open grants are dead, new ones are refused, and TRIPWIRE_FIRED names
 // its rule and its document. The second tenant's rule, scope and Record see nothing of it, and its own rule fires on its own voids only. Only the operator clears.
 func TestAFiringEngagesTheTenantsOwnScopeAndIsRecordedByTheTenantsOwnRule(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first")), twB: twRules(t, twRule("syn.trip.second"))})
 	open := w.issue(t, twA, "usr_open", twCap)
 
@@ -76,6 +77,7 @@ func TestAFiringEngagesTheTenantsOwnScopeAndIsRecordedByTheTenantsOwnRule(t *tes
 // Two rules of one tenant, one on each capability (SR2 on noema#1571; DEC-2026-12-22-rulings-a1717-a1723): the voids of the second capability's grants engage the second scope only, and a grant of
 // the first capability is still spent. The capability is the grant's own, read from its row.
 func TestTheVoidsOfOneCapabilityNeverEngageAnothers(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, map[string]tripwireRules{twA: twRules(t, func(id string) string {
 		first := twDoc(id, "syn.trip.first")
 		rule := first[strings.Index(first, `"rules":[`)+len(`"rules":[`) : strings.LastIndex(first, `]`)]
@@ -94,6 +96,7 @@ func TestTheVoidsOfOneCapabilityNeverEngageAnothers(t *testing.T) {
 
 // REQ-SEC-004, INV-11 (SR2 on noema#1571, condition 4): a tripwire handed another tenant's void, login or recorder does nothing with it, and says so in the log.
 func TestATripwireComposedOverAnotherTenantsPartsEngagesAndRecordsNothing(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, nil)
 	w.seams.Tripwires = map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first")), twB: twRules(t, twRule("syn.trip.first"))}
 	w.build(t)
@@ -132,6 +135,7 @@ func TestATripwireComposedOverAnotherTenantsPartsEngagesAndRecordsNothing(t *tes
 
 // The execution login cannot clear what the tripwire engaged; the operator's login can. The grant of before the firing stays dead, a new one is spent, and the old voids do not fire the rule again.
 func TestOnlyTheOperatorClearsWhatTheTripwireEngaged(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first"))})
 	open := w.issue(t, twA, "usr_open", twCap)
 	w.staleVoid(t, twA, "usr_p1", twCap)
@@ -180,6 +184,7 @@ func (r *failingRecorder) Incident(ctx context.Context, f tripwire.Firing, alrea
 
 // A sweep whose record failed is tried again without another void: the scope is engaged at once and the firing is recorded once.
 func TestAFiringTheRecordCouldNotTakeIsRecordedLaterAndOnce(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, nil)
 	w.seams.Tripwires = map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first"))}
 	w.build(t)
@@ -202,6 +207,7 @@ func TestAFiringTheRecordCouldNotTakeIsRecordedLaterAndOnce(t *testing.T) {
 
 // A void that commits as the core stops is not lost: the last step of the stop sweeps it.
 func TestAStopSweepsWhatWasObserved(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, nil)
 	w.seams.Tripwires = map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first"))}
 	w.build(t)
@@ -217,6 +223,7 @@ func TestAStopSweepsWhatWasObserved(t *testing.T) {
 
 // A1960: a refused rule set blocks that tenant's writes at the write, is on the Record once with the operator's alert and in the log, and touches no other tenant. The core started.
 func TestARefusedRuleSetBlocksThatTenantsWritesOnly(t *testing.T) {
+	t.Parallel()
 	refused := twRules(t, func(id string) string {
 		return strings.Replace(twDoc(id, "syn.trip.first"), `"threshold":2`, `"threshold":0`, 1)
 	})
@@ -246,6 +253,7 @@ func TestARefusedRuleSetBlocksThatTenantsWritesOnly(t *testing.T) {
 
 // A refusal the Record cannot take does not open the writes, and is recorded when the Record can.
 func TestARefusalTheRecordCannotTakeStillBlocksAndIsRecordedLater(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, nil)
 	w.seams.Tripwires = map[string]tripwireRules{twA: {refused: "synthetic reason"}}
 	w.build(t)
@@ -270,6 +278,7 @@ func TestARefusalTheRecordCannotTakeStillBlocksAndIsRecordedLater(t *testing.T) 
 
 // No rules: nothing is built, a surge of stale versions engages nothing, and writes go on (A1721).
 func TestATenantWithNoRulesHasNoTripwire(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, map[string]tripwireRules{twA: {}})
 	for _, p := range []string{"usr_p1", "usr_p2", "usr_p3"} {
 		w.staleVoid(t, twA, p, twCap)
@@ -291,6 +300,7 @@ func (twMetrics) ChainBreak(string) {}
 // The chain-verification trigger (REQ-AUD-005, A1529) needs no rule: a tampered Record makes the Record verifier stop that tenant's whole switch, its open grant is refused by the composed
 // Execution side, and the other tenant writes on. Only the operator's login turns the switch off.
 func TestATamperedChainStopsTheTenantsWritesWithNoRule(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, nil)
 	w.wantWritten(t, "before the tampering", twA, w.issue(t, twA, "usr_p1", twCap))
 	open := w.issue(t, twA, "usr_p1", twCap)
@@ -321,6 +331,7 @@ func TestATamperedChainStopsTheTenantsWritesWithNoRule(t *testing.T) {
 
 // A firing on one person's scope names that person as its principal, so that a sweep of the Record by principal finds it.
 func TestAFiringOnAPrincipalsScopeNamesThePrincipal(t *testing.T) {
+	t.Parallel()
 	w := newTwWorld(t, map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first"))})
 	f := tripwire.Firing{TenantID: twA, RuleID: "syn.trip.first", Signal: tripwire.SignalStaleVersionRejections, RulesHash: twHash(t, "syn.trip.first"), Scope: brake.Scope{Kind: brake.Principal, Key: "usr_p1"}}
 	if err := w.only(t).recorder.Incident(twCtx(t), f, false); err != nil {
@@ -330,4 +341,11 @@ func TestAFiringOnAPrincipalsScopeNamesThePrincipal(t *testing.T) {
 	if len(got) != 1 || got[0].Payload["principal_ref"] != "usr_p1" || got[0].Payload["scope_ref"] != "usr_p1" || got[0].Payload["scope_kind"] != "PRINCIPAL" {
 		t.Fatalf("recorded %+v; want the principal named", got)
 	}
+}
+
+// A1960, INV-03 (EL on noema#1771): a refusal that gives no reason is a refusal. The tenant gets a tripwire that blocks its writes, never none.
+func TestARefusalWithNoReasonStillBlocksTheTenantsWrites(t *testing.T) {
+	t.Parallel()
+	w := newTwWorld(t, map[string]tripwireRules{twA: refusedRules("")})
+	w.wantVoid(t, "a refused set with no reason", twA, w.issue(t, twA, "usr_p1", twCap))
 }

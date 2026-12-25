@@ -166,3 +166,12 @@ func TestAFrozenTargetAndAnUnknownStateHaveAListEach(t *testing.T) {
 		}
 	}
 }
+
+// INV-03, INV-17, A1965 (EL on noema#1665): a target that nothing reads is not a state in doubt. The check was never made, so it stops every write, the listed ones included.
+func TestATargetThatNothingReadsStopsAListedCapabilityToo(t *testing.T) {
+	rev := &compensationFake{err: errors.Join(errors.New("synthetic: no source"), controller.ErrNoTargetReader)}
+	s, _, _, id := precedenceRun(t, rev, []string{Capability}, nil)
+	if s.Voids[id] != controller.VoidRevalidationFailed || len(s.Dispatches) != 0 || len(s.Spent) != 0 {
+		t.Fatalf("void %q, %d dispatches, %d spent; want %q and nothing reached", s.Voids[id], len(s.Dispatches), len(s.Spent), controller.VoidRevalidationFailed)
+	}
+}
