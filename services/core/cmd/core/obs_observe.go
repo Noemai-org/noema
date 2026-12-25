@@ -22,8 +22,10 @@ import (
 //     stays NO SOURCE (a zero it never counted is not shown). Its value is an [OPEN] item (status/OBS-06.md): the Founders' or the Engineering Lead's number.
 //   - The cursor of ObserveRecord is in memory. No existing table holds it and a migration is not built here, so a restart reads each chain again and counts what it finds: an old SIGNATURE_INVALID
 //     alerts again after a restart (a false repeat, never a missed alert; DEBT-02 criterion 3 is where that is closed).
-//   - A read is the tenant's whole chain (ReadChain has no start position), inside a read-only REPEATABLE READ transaction and bounded by the interval: a pass must end before the next one starts.
-//   - When a read, or the reading of a body, fails, the gate goes back to NO SOURCE until a pass succeeds again: a zero that was not read from a healthy source is not shown.
+//   - A read is the tenant's whole chain (ReadChain has no start position), inside a read-only REPEATABLE READ transaction. Each tenant has an equal share of the interval, so the reads
+//     of one pass end inside it however many tenants are slow, and a slow tenant takes no other tenant's time. A tenant whose chain does not fit its share puts the gate back to NO SOURCE.
+//   - When a read fails, the gate goes back to NO SOURCE until a pass succeeds again: a zero that was not read from a healthy source is not shown. A SECURITY_EVENT body that cannot be read never
+//     becomes readable (the Record does not change), so the gate then stays NO SOURCE for as long as the process runs.
 //
 // EnvMetricsObserveInterval is the setting. An invalid value stops the process; an absent one means the observer is off.
 const EnvMetricsObserveInterval = "NOEMA_METRICS_OBSERVE_INTERVAL_MS"
@@ -68,7 +70,7 @@ func (r *recordObserver) fail(tenant string, err error) {
 func (r *recordObserver) Pass(ctx context.Context) int {
 	failed := 0
 	for _, tenant := range r.tenants {
-		rctx, cancel := context.WithTimeout(ctx, r.every)
+		rctx, cancel := context.WithTimeout(ctx, r.every/time.Duration(len(r.tenants)))
 		rows, err := r.read(rctx, tenant)
 		cancel()
 		if err == nil {
