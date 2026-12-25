@@ -242,6 +242,34 @@ class TheHostileSetShareTheLoad(unittest.TestCase):
 
 
 
+class TheRealClientIsReadAsTheBody(unittest.TestCase):
+    """A defect found by mypy on 25 Dec 2026, before any stack run read it: JsonClient.request returns (body, headers), so `prepare` read a tuple as the ledger's truth
+    and refused every world ("the ledger's truth is not a JSON object"). The fakes above return the body alone, which hid it. The module's own client returns the body."""
+
+    class Stub:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, str, Any]] = []
+
+        def request(self, method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]:
+            self.calls.append((method, path, body))
+            return {"records": {}, "effects": []}, {"X-Mock-Ledger-Synthetic": "true"}
+
+    def test_the_client_hands_back_the_decoded_body_not_the_pair(self) -> None:
+        stub = self.Stub()
+        client = positive_world.BodyClient(stub)
+        self.assertEqual({"records": {}, "effects": []}, client.request("GET", "/truth/v1/state"))
+        client.request("POST", "/control/v1/load", {"TXC35A1": {}})
+        self.assertEqual([("GET", "/truth/v1/state", None), ("POST", "/control/v1/load", {"TXC35A1": {}})], stub.calls)
+
+    def test_prepare_through_the_real_client_shape_reads_the_truth(self) -> None:
+        class Ledger(self.Stub):
+            def request(self, method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]:
+                super().request(method, path, body)
+                return (truth(None, []) if (method, path) == ("GET", "/truth/v1/state") else {"result": "LOADED"}), {}
+        before = positive_world.prepare(load_binding(BINDING), json.loads(WORLD.read_text(encoding="utf-8")), FakeLoader(), positive_world.BodyClient(Ledger()))
+        self.assertEqual(truth(None, []), before)
+
+
 class _Stub:
     def request(self, method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]:
         return {"records": {}, "effects": []}, {"X-Mock-Ledger-Synthetic": "true"}
