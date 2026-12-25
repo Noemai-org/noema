@@ -291,6 +291,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print("requests with no answer: " + "; ".join(f"{k} x{v}" for k, v in sorted(unanswered.items())))
     if refusals:
         print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
+    for case_id, publication in sorted(env.publications.items()):
+        print(f"{case_id}: {publication['event_type']} of {publication['object_ref']} was read from its own conversation {publication['correlation_id']}, not from the case's Record")
     for case_id, openings in sorted(env.opened_handoffs.items()):
         print(f"{case_id}: ended when {OPENED_BY} opened {len(openings)} handoff{'s' if len(openings) > 1 else ''}; an opening is not a write")
     reasons: dict[str, int] = {}

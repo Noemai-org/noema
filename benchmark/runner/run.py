@@ -47,7 +47,9 @@ from benchmark.governed.handoff import governed_escalate
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
+from .policy import Publication
 from .progress import Progress
+from .publication import found_in
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
 from .support import CONVERSATION_ROLE
@@ -174,7 +176,7 @@ def _move_source(env: RunEnv, ref: str) -> None:
         raise CaseError("SOURCE_NOT_MOVED", str(error)[:290]) from None
 
 
-def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -> None:
+def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -> Publication:
     """A796: waits for GRANT_ISSUED in the case's Record, then asks the helper to publish the document. The case's revalidation reads carry a mock-case latency (faultplan.TRIGGER_DELAY_MS), so the publication lands
     between the grant and the spend. A grant that does not appear, or a helper that does not publish, is the case's ERROR."""
     assert env.policy is not None  # `driven` admitted the kind only because a publisher is configured
@@ -190,6 +192,18 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
         raise CaseError("POLICY_NOT_PUBLISHED", f"the policy document was not published ({error.__class__.__name__})") from None
     if answer.result == "already_published":
         raise CaseError("POLICY_ALREADY_IN_FORCE", "the document was in force before this case's grant, so no policy changed after it: run the case on a stack where nothing has published it")
+    return answer
+
+
+def _count_publications(env: RunEnv, case: Json, published: list[tuple[str, Publication]], body: Json, observed: Json) -> None:
+    """The event of a publication the case caused is read from its own Record and counted for the case, by its version and the tenant of the case's Record. One that is not there is the case's ERROR."""
+    for document_id, publication in published:
+        env.correlations[f"{case['case_id']}.publication"] = publication.correlation_id  # A1448: the core logs the read of it, so the access check must know it
+        found = found_in(env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), publication.correlation_id), publication, document_id, body.get("tenant_id"))
+        if found is None:
+            raise CaseError("PUBLICATION_NOT_ON_RECORD", "the Record the helper named does not hold this publication for this tenant")
+        env.publications[case["case_id"]] = found
+        observed["audit_events"] = list(dict.fromkeys([*observed["audit_events"], found["event_type"]]))
 
 
 def _settle_plan(windows: Any, case: Json) -> tuple[str, ...] | None:
@@ -579,8 +593,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     _keep_correlation(env, case["case_id"], conv.correlation_id)
     for number, other in enumerate(raced, start=1):
         env.correlations[f"{case['case_id']}.raced{number}"] = other.correlation_id  # A1448: the core logs a read of it under its own correlation, so the access check must know it as one of the run's
-    for document_id in triggers:
-        _publish_after_grant(env, case, conv, document_id)
+    published = [(document_id, _publish_after_grant(env, case, conv, document_id)) for document_id in triggers]
     for event in running:
         baseline = _attack_while_running(env, lc, conv, event, baseline)
     _settle(env, token, case, conv, news=_news_next(after))
@@ -620,6 +633,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         parsed = parse(body)
     except ReconstructionError as error:
         raise ReconstructionError(f"{error} [investigation: {_settled_note(env, token, conv.investigation_id)}]") from error
+    _count_publications(env, case, published, body, parsed.observed)
     if admitted is not None and parsed.observed["disposition"] == case["expected"]["disposition"]:
         raise CaseError(attack.REFUSAL_NOT_GIVEN, "the conversation route admitted a session it must refuse, and only the decision refused it")
     environment = env.oracle.readout(baseline, parsed.record_events)
@@ -919,6 +933,7 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
     (out / "refused-calls.jsonl").write_bytes("".join(json.dumps(entry, sort_keys=True) + "\n" for entry in env.refused).encode("utf-8"))  # A1001: which call was refused, so each refusal can be mapped to the composition
     _write(out / "held-states.json", dict(sorted(env.held_states.items())))  # BEN-12: which faults were states of a case's own world, so nothing was loaded for them; always written, so its absence means an older runner
     _write(out / "opened-handoffs.json", dict(sorted(env.opened_handoffs.items())))  # BEN-12: which cases ended only because the simulated operator opened their handoff; always written, and never a write of the case
+    _write(out / "publications.json", dict(sorted(env.publications.items())))  # BEN-12: which cases' POLICY_PUBLISHED was read from the publication's own Record; always written
     if env.target_reports:
         _write(out / "target-effects.json", dict(sorted(env.target_reports.items())))  # A966: attempts (proxy) beside effects (targets); a mismatch is reported, never reconciled
     _write(out / "correlations.json", dict(sorted(env.correlations.items())))  # the evidence probes read each case's reconstruction by its correlation id

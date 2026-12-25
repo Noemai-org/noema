@@ -11,6 +11,7 @@ from benchmark.oracle_client.transport import HttpError, JsonClient, TransportEr
 Json = dict[str, Any]
 DOCUMENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}")
 IN_AN_EVENT = re.compile(r"\A(.+)\.v([0-9]+\.[0-9]+)\Z")  # an event cannot hold the `@` of a document id, so it spells `fin.pol@3.2` as `fin.pol.v3.2`
+RECORD_ID = re.compile(r"corr_[0-9A-Za-z]{2,32}")  # common.v1 CorrelationId
 RUN_ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 SYNTHETIC_HEADER = "X-Noema-Synthetic"  # A813, A818 (AGENT-25): every request and answer of a bench-only service carries it with the value true; the helper runs nothing without it, and the runner counts no answer without it
 ACCEPTED = frozenset({"published", "already_published"})
@@ -35,7 +36,7 @@ class HttpPolicyPublisher:
         self._run_id = run_id
 
     def publish(self, case_id: str, document_id: str) -> Publication:
-        """The helper's word for what happened: `published`, or `already_published` when the document was in force before this call."""
+        """The helper's word for what happened: `published`, or `already_published` when the document was in force before this call, and the conversation of the Record that holds the publication."""
         if DOCUMENT_ID.fullmatch(document_id) is None:
             raise PolicyNotPublished("the document id is not an id")
         document_id = IN_AN_EVENT.sub(r"\1@\2", document_id)
@@ -48,4 +49,7 @@ class HttpPolicyPublisher:
         result = answer.get("result")
         if not isinstance(result, str) or result not in ACCEPTED:
             raise PolicyNotPublished(f"the helper did not accept the publication (result {result!r})" if isinstance(result, str) else "the helper did not accept the publication")
-        return Publication(result, "")
+        record = answer.get("correlation_id")
+        if not isinstance(record, str) or RECORD_ID.fullmatch(record) is None:
+            raise PolicyNotPublished("the helper did not name the Record that holds the publication")
+        return Publication(result, record)
