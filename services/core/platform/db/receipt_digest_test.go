@@ -65,6 +65,7 @@ func TestAReceiptOfMajorTwoIsStoredWhenSignedInTheDigestForm(t *testing.T) {
 	if err := w.insertAs(t, "execution_rw", w.callOf(t, goodReceipt(), k1, "2.0", formDigest)); err != nil {
 		t.Fatalf("a genuine major 2 receipt in the digest form was refused: %v", err)
 	}
+	spend(t, w.pool, "ten_a", "grt_2", "n2", "idk_v1_b", 1)
 	old := goodReceipt()
 	old.id, old.grant, old.idk = "rcp_2", "grt_2", "idk_v1_b"
 	if err := w.insertAs(t, "execution_rw", w.callOf(t, old, k1, "1.0", formFull)); err != nil {
