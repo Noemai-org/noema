@@ -14,3 +14,14 @@
 - Exact next step: SR's read (a `deploy/` path) and the Founder's approval.
 - Open questions (owner): none.
 - Do not touch: tenants that exist.
+
+# Session 2026-12-25 14:50 WAT · GOV-08 · the network check knows the setting (SR2 on noema#1845)
+
+## Session summary
+- What was wrong: `deploy/compose/netcheck/profiles.py` holds the exact environment of `tenants-create`, and this change added a name to it, so every bench profile failed the check. The check was not run before the first push.
+- What changed: the check pins `NOEMA_TENANT_TIMEZONE` to `Africa/Lagos` for that one step. Two mutants (another zone, no zone) are caught.
+- A demo volume that already exists keeps `UTC`: a tenant that exists is never rewritten. Recreate the volume to get the zone.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read. noema#1844 and noema#1832 both change `profiles.py`; whichever merges second keeps both additions.
