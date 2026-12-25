@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 	"time"
 
@@ -95,6 +96,9 @@ var b64 = base64.RawURLEncoding.Strict()
 // segments names the three parts of a compact token, so no count is written as a number.
 var segments = []string{"header", "claims", "signature"}
 
+// jtiForm is the one form of the once-only id. The database column that keeps it unique has the same rule, so an id that cannot be stored is an invalid token and not an outage.
+var jtiForm = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`)
+
 // Verify returns the verified approval of a valid token, or an error that satisfies errors.Is(err, ErrInvalid) and a zero VerifiedApproval.
 func (v *Verifier) Verify(token string) (confirm.VerifiedApproval, error) {
 	parts := strings.Split(token, ".")
@@ -127,7 +131,7 @@ func (v *Verifier) Verify(token string) (confirm.VerifiedApproval, error) {
 	if json.Unmarshal(cb, &c) != nil {
 		return confirm.VerifiedApproval{}, invalid("claims")
 	}
-	if c.Iss != v.issuer || c.Aud != Audience || c.Sub == "" || c.Tenant == "" || c.JTI == "" || c.Binding == "" || c.DecisionID == "" || c.PacketHash == "" ||
+	if c.Iss != v.issuer || c.Aud != Audience || c.Sub == "" || c.Tenant == "" || !jtiForm.MatchString(c.JTI) || c.Binding == "" || c.DecisionID == "" || c.PacketHash == "" ||
 		c.Iat == nil || c.Exp == nil || c.AuthTime == nil || *c.AuthTime <= 0 || len(c.AMR) == 0 {
 		return confirm.VerifiedApproval{}, invalid("claims")
 	}

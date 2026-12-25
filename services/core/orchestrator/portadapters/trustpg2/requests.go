@@ -22,6 +22,8 @@ var (
 	ErrRequestConflict = errors.New("trustpg2: the request or answer conflicts with what is stored")
 	// ErrAlreadyAnswered: the request already has an answer other than a replay of this one (A341: the first answer wins).
 	ErrAlreadyAnswered = errors.New("trustpg2: the request was already answered")
+	// ErrApprovalReplayed: the approval token's once-only id was already used for another answer in this tenant (A832, migration 0075). Nothing was recorded.
+	ErrApprovalReplayed = errors.New("trustpg2: the approval token was already used")
 	// ErrRequestForm: a field is not in the contract's form, or the context has no deadline.
 	ErrRequestForm = errors.New("trustpg2: the request or answer is not in the contract's form")
 	// ErrRequestExpired: the request had already expired on the DATABASE clock when the answer arrived (A368 (iv)). Nothing was recorded.
@@ -57,6 +59,8 @@ type AnswerInput struct {
 	// ApproverKind is the actor kind of the Record event of the answer: the role the session gave the answerer (a principal kind of the Record's actors table, such as approver or
 	// customer), never a request field (INV-12, A724).
 	ApproverKind string
+	// ApprovalJTI is the once-only id of the approval token that earned an ACCEPT (TRU-15); empty when no token was used. The database keeps it unique per tenant.
+	ApprovalJTI string
 	// There is no time field: answered_at is the database's now() (A368 (ii)). The store records the roles as the session gave them and does not re-check eligibility: the route is the check.
 }
 
@@ -103,6 +107,9 @@ const (
 )
 
 // mapErr turns a refusal of the database's integrity checks into ErrRequestConflict, and the two typed refusals of an answer into their errors; any other error is wrapped as it is.
+// approvalJTIKey is the unique constraint of migration 0075.
+const approvalJTIKey = "confirmation_answer_approval_jti_key"
+
 func mapErr(what string, err error) error {
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) {
@@ -111,6 +118,9 @@ func mapErr(what string, err error) error {
 			return fmt.Errorf("%w: %s", ErrRequestExpired, what)
 		case codeSuperseded:
 			return fmt.Errorf("%w: %s", ErrRequestSuperseded, what)
+		}
+		if pe.Code == "23505" && pe.ConstraintName == approvalJTIKey {
+			return fmt.Errorf("%w: %s", ErrApprovalReplayed, what)
 		}
 	}
 	if errors.As(err, &pe) && len(pe.Code) >= 2 && pe.Code[:2] == "23" {
@@ -189,9 +199,10 @@ func (r Requests) lookup(ctx context.Context, tenantID, requestID string, at *ti
 	// The verdict is the database's: expires_at at or before its now() (or the instant a test names) is expired, so a request exactly at its expiry is expired (A607, A612). The expiry
 	// comes back as timestamptz, at the microsecond precision the database keeps; nothing here is rounded.
 	err := r.Pool.QueryRow(ctx, `SELECT confirmation_request_id, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash, plan_hash, policy_version,
-			requirement, requester_id, expires_at, expires_at <= COALESCE($3::timestamptz, now()), COALESCE(approval_packet_hash, '')
-		FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, tenantID, requestID, at).
-		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion, &out.Request.Requirement, &out.Request.RequesterID, &expires, &out.Expired, &b.PacketHash)
+			requirement, requester_id, expires_at, expires_at <= COALESCE($3::timestamptz, now()), COALESCE(approval_packet_hash, ''),
+			requested_at, COALESCE((SELECT p.packet_json::jsonb ->> 'decision_id' FROM approval_packet p WHERE p.tenant_id = r.tenant_id AND p.confirmation_request_id = r.confirmation_request_id), '')
+		FROM confirmation_request r WHERE r.tenant_id = $1 AND r.confirmation_request_id = $2`, tenantID, requestID, at).
+		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion, &out.Request.Requirement, &out.Request.RequesterID, &expires, &out.Expired, &b.PacketHash, &out.RequestedAt, &out.DecisionID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return confirm.StoredRequest{}, false, nil
 	}
@@ -199,6 +210,7 @@ func (r Requests) lookup(ctx context.Context, tenantID, requestID string, at *ti
 		return confirm.StoredRequest{}, false, fmt.Errorf("trustpg2: read the request: %w", err)
 	}
 	out.ExpiresAt = expires.UTC()
+	out.RequestedAt = out.RequestedAt.UTC()
 	out.Request.ExpiresAt = expires.Unix() // the whole-second form for confirm.Resolve; the verdict above, not this, decides expiry
 	return out, true, nil
 }
@@ -307,9 +319,9 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("trustpg2: read the request: %w", err)
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles)
-		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (tenant_id, confirmation_request_id) DO NOTHING`,
-		a.TenantID, event, a.RequestID, string(a.Response), a.ApproverID, roles)
+	tag, err := tx.Exec(ctx, `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles, approval_jti)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')) ON CONFLICT (tenant_id, confirmation_request_id) DO NOTHING`,
+		a.TenantID, event, a.RequestID, string(a.Response), a.ApproverID, roles, a.ApprovalJTI)
 	if err != nil {
 		return "", mapErr("store the answer", err)
 	}

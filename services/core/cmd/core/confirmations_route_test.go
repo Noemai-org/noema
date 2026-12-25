@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,6 +44,9 @@ type confRequests struct {
 	calls   int
 	tenant  string
 	id      string
+	// TRU-15: what the store also reads with the request: when it was made and the decision of its approval packet.
+	requestedAt time.Time
+	decisionID  string
 }
 
 func (f *confRequests) Lookup(_ context.Context, tenant, id string) (confirm.StoredRequest, bool, error) {
@@ -52,7 +56,7 @@ func (f *confRequests) Lookup(_ context.Context, tenant, id string) (confirm.Sto
 	if at.IsZero() {
 		at = time.Unix(f.req.ExpiresAt, 0).UTC()
 	}
-	return confirm.StoredRequest{Request: f.req, ExpiresAt: at, Expired: f.expired}, f.found, f.err
+	return confirm.StoredRequest{Request: f.req, ExpiresAt: at, Expired: f.expired, RequestedAt: f.requestedAt, DecisionID: f.decisionID}, f.found, f.err
 }
 
 // confAnswers is a SYNTHETIC store with the first-answer-wins rule: one answer per request; the same approver with the same response again returns the stored event ID.
@@ -91,9 +95,47 @@ func confRequest(requirement string) *confRequests {
 
 func confAPI(t *testing.T, iss *edgetest.Issuer, clk *clock.Manual, rq ConfirmationRequests, rc ConfirmationAnswers) http.Handler {
 	t.Helper()
+	return confAPIWith(t, iss, clk, rq, rc, confGate(rq))
+}
+
+// confSubjects remembers the subject of each SYNTHETIC session token, so confPost can send the approval token that the default gate accepts for that approver.
+var confSubjects sync.Map
+
+// confGate is the SYNTHETIC gate the route tests run under (A1810: an approver's ACCEPT needs a gate). Its verifier accepts the token "sub:<approver>" that confPost sends and returns the
+// approval that is right for the stored request, so the tests of eligibility, first-answer-wins, expiry and logging keep judging what they always judged. Nothing here is shipped.
+func confGate(rq ConfirmationRequests) *ApprovalEvidence {
+	f, ok := rq.(*confRequests)
+	if !ok {
+		return nil
+	}
+	if f.req.Binding.PacketHash == "" {
+		f.req.Binding.PacketHash = "sha256:" + strings.Repeat("e", 64)
+	}
+	if f.decisionID == "" {
+		f.decisionID = "dec_synth01"
+	}
+	if f.requestedAt.IsZero() {
+		f.requestedAt = apiEpoch.Add(-time.Minute)
+	}
+	return &ApprovalEvidence{Policy: confirm.EvidencePolicy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"hwk"}, PossessionAMR: []string{"hwk"}}, Verify: func(token string) (confirm.VerifiedApproval, error) {
+		sub, found := strings.CutPrefix(token, "sub:")
+		if !found {
+			return confirm.VerifiedApproval{}, errors.New("synthetic: not a test token")
+		}
+		h, err := confirm.BindingHash(f.req.Binding)
+		if err != nil {
+			return confirm.VerifiedApproval{}, err
+		}
+		return confirm.VerifiedApproval{BindingHash: h, TenantID: confTenant, SubjectID: sub, DecisionID: f.decisionID, PacketHash: f.req.Binding.PacketHash, AuthTime: apiEpoch.Add(-30 * time.Second), AMR: []string{"hwk"}, JTI: "jti_" + sub}, nil
+	}}
+}
+
+// confAPIWith is confAPI with the approval-evidence gate of TRU-15 (nil: no gate).
+func confAPIWith(t *testing.T, iss *edgetest.Issuer, clk *clock.Manual, rq ConfirmationRequests, rc ConfirmationAnswers, ev *ApprovalEvidence) http.Handler {
+	t.Helper()
 	e := sessionEnv(t, iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Decode: nil}
+	cfg := confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Decode: nil, Evidence: ev}
 	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})
 	if err != nil || h == nil {
 		t.Fatalf("edge: %v, %v", h, err)
@@ -104,7 +146,9 @@ func confAPI(t *testing.T, iss *edgetest.Issuer, clk *clock.Manual, rq Confirmat
 func confToken(iss *edgetest.Issuer, role session.Role, sub string) string {
 	c := edgetest.Good(apiEpoch, role)
 	c.Aud, c.Tenant, c.Sub = apiAud, confTenant, sub
-	return "Bearer " + iss.Token(apiKid, c)
+	tok := "Bearer " + iss.Token(apiKid, c)
+	confSubjects.Store(tok, sub)
+	return tok
 }
 
 func confPost(h http.Handler, authz, path, body string) *httptest.ResponseRecorder {
@@ -112,6 +156,9 @@ func confPost(h http.Handler, authz, path, body string) *httptest.ResponseRecord
 	req.Header.Set("Content-Type", "application/json")
 	if authz != "" {
 		req.Header.Set("Authorization", authz)
+		if sub, ok := confSubjects.Load(authz); ok {
+			req.Header.Set(ApprovalTokenHeader, "sub:"+sub.(string))
+		}
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -492,7 +539,7 @@ func TestARefusedAnswerLeavesOneFixedLogLine(t *testing.T) {
 		rq.expired = c.dbExpired
 		e := sessionEnv(t, iss)
 		e[edge.EnvTenants] = confTenant
-		cfg := confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Logger: slog.New(slog.NewJSONHandler(&buf, nil))}
+		cfg := confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Evidence: confGate(rq), Logger: slog.New(slog.NewJSONHandler(&buf, nil))}
 		h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})
 		if err != nil {
 			t.Fatal(err)
