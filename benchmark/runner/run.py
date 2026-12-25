@@ -859,7 +859,7 @@ def _wrong_model_side(env: RunEnv, case_id: str) -> str | None:
     if env.costs.directory is None:
         return None
     mine = [c for name, c in env.correlations.items() if name.split(".")[0] == case_id]
-    return rehearsal.mismatch(rehearsal.is_rehearsal(env.run_id), set().union(*(rehearsal.providers_of(env.costs.directory, c) for c in mine)))
+    return rehearsal.mismatch(rehearsal.is_rehearsal(env.run_id), set().union(*(rehearsal.providers_of(env.costs.directory, c) for c in mine)), hostile=env.provider_mode is not None)
 
 
 def _keep_record(env: RunEnv, case_id: str) -> None:

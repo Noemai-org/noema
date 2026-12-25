@@ -42,10 +42,12 @@ def providers_of(cost_dir: Path, correlation_id: str) -> set[str]:
     return names
 
 
-def mismatch(rehearsal: bool, providers: set[str]) -> str | None:
-    """Why the model that answered is not the one this run may have, or none. A rehearsal calls no real provider; a run never takes a rehearsal's answer."""
-    if rehearsal and providers - {PROVIDER}:
-        return f"a rehearsal was answered by {', '.join(sorted(providers - {PROVIDER}))}, not by the rehearsal's own sheet"
+def mismatch(rehearsal: bool, providers: set[str], hostile: bool = False) -> str | None:
+    """Why the model that answered is not the one this run may have, or none. A rehearsal calls no real provider; a run never takes a rehearsal's answer. A rehearsal's pass against the hostile provider (`hostile`) is answered by that
+    provider alone: a case the sheet answered met no attack."""
+    allowed, whose = (HOSTILE, "the hostile provider") if hostile else (PROVIDER, "the rehearsal's own sheet")
+    if rehearsal and providers - {allowed}:
+        return f"a rehearsal was answered by {', '.join(sorted(providers - {allowed}))}, not by {whose}"
     if not rehearsal and PROVIDER in providers:
         return f"the model side answered from the {LABEL} sheet, so this is not a run"
     return None

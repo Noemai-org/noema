@@ -180,6 +180,10 @@ class Join(Base):
                 self.refused(f"pass 2 has ({says})")
                 (self.passes / "2" / "run-manifest.json").write_bytes(before)
 
+    def test_a_pass_with_another_policy_or_source_of_counts_is_refused(self) -> None:
+        self.edit(2, "run-manifest.json", lambda m: m.update(policy_version="fin.pol@3.2"))
+        self.refused("pass 2 and pass 1 do not have the same policy_version")
+
     def test_a_result_of_another_run_or_under_another_name_is_refused(self) -> None:
         self.edit(2, f"results/{SECOND}.json", lambda r: r.update(run_id="rehearsal-other"))
         self.refused(f"the result of {SECOND} is of another run")

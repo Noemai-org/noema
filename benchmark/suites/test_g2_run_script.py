@@ -31,7 +31,7 @@ class TheStack(unittest.TestCase):
         """A capability with no mode is inactive and the core plans no write for it, so every case that needs a write would fail."""
         settings = dict(re.findall(r'^(\w+)="(NOEMA_BENCH_\w+=1(?: NOEMA_BENCH_\w+=1)*)"$', SCRIPT, re.M))
         for target in ("bench-up", "bench-down"):
-            line = next(line for line in SCRIPT.splitlines() if f"|| make {target}" in line)
+            line = next(line for line in SCRIPT.splitlines() if line.strip().startswith(f"make {target} "))
             for name, value in settings.items():
                 line = line.replace(f"${name}", value)
             for setting in ("NOEMA_BENCH_OPS=1", "NOEMA_BENCH_MODES=1", "NOEMA_BENCH_POLICY_PUBLISHER=1"):
@@ -40,9 +40,9 @@ class TheStack(unittest.TestCase):
     def test_the_core_is_told_where_the_notices_are_for_the_start_and_the_stop(self) -> None:
         """REQ-API-008: without the overlay the core pulls nothing and only the deadline has a waiting case evaluated again (US-13)."""
         for target in ("bench-up", "bench-down"):
-            line = next(line for line in SCRIPT.splitlines() if f"make {target}" in line and "|| make" in line)
+            line = next(line for line in SCRIPT.splitlines() if line.strip().startswith(f"make {target} "))
             self.assertIn('BENCH_OVERLAY="$overlays"', line, target)
-        overlays = re.search(r'^overlays="([^"]*)"$', SCRIPT, re.M)
+        overlays = re.search(r'^\s*overlays="([^"]*)"$', SCRIPT, re.M)
         assert overlays is not None
         self.assertIn("-f deploy/compose/bench-notices.yml", overlays.group(1))
 
@@ -65,7 +65,7 @@ class TheOperator(unittest.TestCase):
     def test_the_stack_has_the_operators_overlay_at_the_start_and_at_the_stop(self) -> None:
         self.assertIn('-f deploy/compose/bench-gw1-handoffs.yml', SCRIPT)
         for target in ("bench-up", "bench-down"):
-            line = next(line for line in SCRIPT.splitlines() if f"|| make {target}" in line)
+            line = next(line for line in SCRIPT.splitlines() if line.strip().startswith(f"make {target} "))
             self.assertIn('BENCH_OVERLAY="$overlays"', line, target)
 
     def test_the_runner_gets_the_same_arguments_as_the_other_run_with_an_operator(self) -> None:
@@ -98,15 +98,15 @@ if name == "make" and args[0] == "bench-up":
 elif args[:2] == ["ps", "-q"]:
     print("container")
 elif args[:2] == ["volume", "ls"]:
-    done = Path(os.environ["CALLS"]).read_text().count("make bench-up")
-    print("a_volume" if done else os.environ.get("HELD", ""))
+    calls = Path(os.environ["CALLS"]).read_text()
+    print("a_volume" if calls.count("make bench-up") > calls.count("docker volume rm") else os.environ.get("HELD", ""))
 elif kind == "runner":
     ids, to = Path(flag("--only-file")).read_text().split(), Path(flag("--out"))
     ends = int(os.environ.get("RUNNER_ENDS_WITH", "0"))
     suite = Path(flag("--suite"))
     manifest = json.loads((suite / "manifest.json").read_text())
     (to / "results").mkdir(parents=True, exist_ok=True)
-    for i in ids:
+    for i in ids[int(os.environ.get("RUNNER_LOSES", "0")):]:
         case = json.loads((suite / "cases" / f"{i}.json").read_text())
         (to / "results" / f"{i}.json").write_text(json.dumps(clean_result(case, json.loads((suite / case["oracle_ref"]).read_text()), flag("--run-id"))))
     for m in ("reconstructions", "correlations", "opened-handoffs", "held-states", "publications"):
@@ -172,6 +172,11 @@ class ThePasses(unittest.TestCase):
                 code, said, calls = self.run_it("--story", "US-08", RUNNER_ENDS_WITH=ends)
                 self.assertEqual((code, self.order(calls)), (int(ends), ["up", "runner", "down", "volumes removed"]), said)
                 self.assertIn("pass 1 did not finish", said)
+
+    def test_a_refused_join_gives_no_score(self) -> None:
+        code, said, calls = self.run_it("--story", "US-02", RUNNER_LOSES="1")
+        self.assertEqual((code, self.order(calls)), (2, ["up", "runner", "down", "volumes removed"]), said)
+        self.assertIn("is in no pass", said)
 
     def test_a_case_that_is_an_error_does_not_stop_the_other_passes_and_the_run_is_not_a_success(self) -> None:
         code, said, calls = self.run_it("--story", "US-08", RUNNER_ENDS_WITH="1")
