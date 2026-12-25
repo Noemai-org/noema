@@ -22,6 +22,9 @@ jobs:
       BENCH_MAX_BODY_BYTES: "32768"
       BENCH_OVERLAY: -f ui/browser-stack/compose.reconstruction.yml
       CGO_ENABLED: "0"
+      # A capability with no stored mode does no write (EXE-18). As bench-g1-stack: make bench-up sets the modes through the tenants' own admin logins, which the ops overlay holds, and reads them back.
+      NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_OPS: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
