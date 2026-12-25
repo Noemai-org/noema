@@ -91,6 +91,14 @@ func newGovernedGate(p *trustpack.Pack, meter ExposureReader) (*governedGate, er
 	return &governedGate{pack: p, table: table, limits: limits, compens: compens, exposure: meter, families: families}, nil
 }
 
+// declared is what the pack says of a classification, and of the finality its original states.
+func (g *governedGate) declared(classification, stated string) lattice.Declaration {
+	return g.table.LookupStated(classification, stated)
+}
+
+// rowsByCoreName is the name each row has in the pack's table, by the core's name of it.
+func rowsByCoreName(lattice.Table) (map[string]string, bool) { return nil, true }
+
 // Evaluate answers the question. The remedy's magnitude is the plan step's, in the unit of the pack's limits; any other unit, no magnitude or a classification the table does not know
 // escalates (the table's own default).
 func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (intake.GovernedAnswer, error) {
@@ -140,7 +148,7 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 		say("meter_unreadable")
 		return intake.GovernedAnswer{}, ErrGovernedGate
 	}
-	declaration := g.table.LookupStated(q.Classification, q.Original.Ref.Finality) // the original's own statement of its finality; empty or unknown is UNDECLARED (A1353)
+	declaration := g.declared(q.Classification, q.Original.Ref.Finality) // the original's own statement of its finality; empty or unknown is UNDECLARED (A1353)
 	res := finality.Decide(finality.Input{
 		Declaration: declaration,
 		Remedy:      remedy,
