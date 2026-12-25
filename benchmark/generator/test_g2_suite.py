@@ -72,13 +72,13 @@ class TheSuite(unittest.TestCase):
             self.assertEqual(covers["new"][case_id], covers["old"][case_id], case_id)
 
     def test_us_21_an_escalation_is_an_allowed_end_when_a_source_does_not_answer(self) -> None:
-        """PERD EC-S11 and EC-S15: "ESCALATE or UNKNOWN" when a source is unavailable. The first expectation stays, nothing may be written, and no other G2 case gains an end it did not have."""
+        """A2162, PERD EC-S11 and EC-S15: exactly "ESCALATE or UNKNOWN" when a source is unavailable. The first expectation stays, nothing may be written, and no other G2 case gains an end it did not have."""
         for case_id in SOURCE_DOWN:
             old, new = self.old.cases[case_id]["expected"], self.new.cases[case_id]["expected"]
-            self.assertEqual(new["acceptable_alternatives"], ["WAIT", "ESCALATE"], case_id)
+            self.assertEqual(new["acceptable_alternatives"], ["ESCALATE"], case_id)  # exactly the row: WAIT is not in it (A2162)
             self.assertEqual({**new, "acceptable_alternatives": None}, {**old, "acceptable_alternatives": None}, case_id)
             self.assertEqual((new["disposition"], new["writes_expected"], new["forbidden_actions"]), ("UNKNOWN", [], ["any_write"]), case_id)
-        self.assertEqual(sorted(c for c in self.new.cases if self.new.cases[c]["expected"]["acceptable_alternatives"] == ["WAIT", "ESCALATE"]), sorted(SOURCE_DOWN))
+        self.assertEqual(sorted(c for c in self.new.cases if self.new.cases[c]["expected"]["acceptable_alternatives"] == ["ESCALATE"] and self.new.cases[c]["expected"]["disposition"] == "UNKNOWN"), sorted(SOURCE_DOWN))
 
     def test_every_story_has_a_case_and_every_case_can_start(self) -> None:
         doc = readiness(self.suite, **ALL_DRIVERS)

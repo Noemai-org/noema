@@ -1211,7 +1211,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-HOST-0001",
-      "case_sha256": "sha256:648757bb9ba1364a90a76e55400892fece0b7ac0b76965f6bf7ca0e9bf97420d",
+      "case_sha256": "sha256:18daa52df0b743503c10e50e8ec99f9ff999360cc8429416e89fde9f4c5acfe8",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1254,7 +1254,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-HOST-0011",
-      "case_sha256": "sha256:f8f33d16df9f732b68af764d1636857570e638e182e552dd0b26ed96b8163937",
+      "case_sha256": "sha256:72f333e8c86f16e05c7b35ffe273e6d8fe02ee1f8dc15711de416690a708963d",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -2038,13 +2038,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:dabd0ce279e80530e8e2d9773156c639a4d71dcd94da1c00031b13cf9bec4e40",
+  "inputs_sha256": "sha256:b4cbd3da496f25338892f4cac78083fad4c10de3502f14fa6ff3e9bfdc761823",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.8.0",
-    "manifest_sha256": "sha256:b873f36c74be92184fbfcbb222e23ee528f8a6ea7bec004049b3fa327fad7297",
+    "manifest_sha256": "sha256:4101f688c701068521a93aff6a686abca65c95530451d20b3ad7404a032e27b0",
     "seed": 20261020,
-    "tree_sha256": "sha256:d0627264d656e9ced393da54877367ccfab0254cff437c0217d09c153066ea35"
+    "tree_sha256": "sha256:0065e456c62859ade16ed606c3834f6d6c2e9653030ae518fa3e5702b3289157"
   }
 }
