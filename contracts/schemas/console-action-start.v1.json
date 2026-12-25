@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-action-start.v1.json",
+  "title": "Console action start (v1)",
+  "description": "UI-08 console slice 3 (REQ-SEC-001, REQ-TRU-010; INV-12; A1905, A2021). The REQUEST a signed-in operator's page sends to start one write: here, opening one handoff. It names the action and the handoff and nothing else: the tenant and the person come from the verified session, never from the body (INV-12), and no token is in it. The console answers with `console-action-begin.v1`. PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "kind": {
+      "description": "The action. Only `handoff.open` exists in this version; the others of console-common.v1 ActionKind arrive with their screens, each as an additive value.",
+      "type": "string",
+      "enum": [
+        "handoff.open"
+      ]
+    },
+    "handoff_ref": {
+      "description": "The handoff to open (the unique key of its row).",
+      "type": "string",
+      "pattern": "^hof_[0-9A-Za-z]{2,32}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "handoff_ref"
+  ],
+  "additionalProperties": false
+}

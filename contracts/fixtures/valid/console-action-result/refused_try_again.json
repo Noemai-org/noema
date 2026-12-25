@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "kind": "handoff.open",
+  "handoff_ref": "hof_01A",
+  "result": "REFUSED",
+  "opened": null,
+  "refusal": {
+    "code": "TRY_AGAIN",
+    "text": "This could not be completed. Nothing was changed. Try again."
+  }
+}

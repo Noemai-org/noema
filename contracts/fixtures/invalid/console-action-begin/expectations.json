@@ -1,0 +1,5 @@
+{
+  "http_not_https.json": "pattern",
+  "token_member.json": "additionalProperties",
+  "no_url.json": "required"
+}

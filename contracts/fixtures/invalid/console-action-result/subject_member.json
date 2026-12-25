@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "kind": "handoff.open",
+  "handoff_ref": "hof_01A",
+  "result": "OPENED",
+  "opened": {
+    "at": "2026-12-25T09:00:01Z",
+    "by": "You"
+  },
+  "refusal": null,
+  "subject": "op_1"
+}

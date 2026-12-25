@@ -1,0 +1,7 @@
+{
+  "tenant_member.json": "additionalProperties",
+  "token_member.json": "additionalProperties",
+  "kind_mode_change.json": "enum",
+  "bad_ref.json": "pattern",
+  "no_ref.json": "required"
+}

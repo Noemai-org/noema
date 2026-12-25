@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-action-result.v1.json",
+  "title": "Console action result (v1)",
+  "description": "UI-08 console slice 3 (REQ-SEC-001, REQ-TRU-010; INV-12, INV-16, AGENT-21; A1891, A1905, A2021, A2043). The RESPONSE to `console-action-complete.v1`: what became of the action, from the backend. OPENED: this request opened the handoff. ALREADY_OPENED: it had been opened before; nothing was written and `opened` is the first opening. REFUSED: it was not opened, with the reason in plain words and a closed code for the page to branch on. A refusal never names a tenant, a person or which check failed beyond these. No token, no operator subject. PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "handoff.open"
+      ]
+    },
+    "handoff_ref": {
+      "type": "string",
+      "pattern": "^hof_[0-9A-Za-z]{2,32}$"
+    },
+    "result": {
+      "type": "string",
+      "enum": [
+        "OPENED",
+        "ALREADY_OPENED",
+        "REFUSED"
+      ]
+    },
+    "opened": {
+      "description": "The opening (the first one, for ALREADY_OPENED); null when refused.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+            },
+            "by": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/OperatorLabel"
+            }
+          },
+          "required": [
+            "at",
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "refusal": {
+      "description": "Why it was not opened; null unless REFUSED.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "NOT_PERMITTED",
+                "SIGN_IN_USED",
+                "SIGN_IN_ENDED",
+                "SIGN_IN_NOT_FOR_THIS",
+                "IN_SHADOW",
+                "NOT_OPENABLE",
+                "NOT_AVAILABLE",
+                "TRY_AGAIN"
+              ]
+            },
+            "text": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            }
+          },
+          "required": [
+            "code",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "handoff_ref",
+    "result",
+    "opened",
+    "refusal"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "const": "REFUSED"
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "then": {
+        "properties": {
+          "opened": {
+            "type": "null"
+          },
+          "refusal": {
+            "not": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "opened": {
+            "not": {
+              "type": "null"
+            }
+          },
+          "refusal": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

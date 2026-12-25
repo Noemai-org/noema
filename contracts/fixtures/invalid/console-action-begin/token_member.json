@@ -1,0 +1,5 @@
+{
+  "schema_version": "1.0",
+  "authorize_url": "https://idp.synthetic.invalid/authorize?x=1",
+  "token": "x"
+}

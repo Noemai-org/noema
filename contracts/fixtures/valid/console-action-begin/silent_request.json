@@ -1,0 +1,4 @@
+{
+  "schema_version": "1.0",
+  "authorize_url": "https://idp.synthetic.invalid/authorize?response_type=code&state=abc&prompt=none"
+}

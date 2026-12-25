@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-action-complete.v1.json",
+  "title": "Console action complete (v1)",
+  "description": "UI-08 console slice 3 (REQ-SEC-001; INV-12, INV-16; A1905, A2021). The REQUEST the page sends when the identity provider returns the browser to the console: the state and the code from the address, nothing else. An empty `code` says the provider answered with an error or with nothing. The state is spent by the first request, right or wrong, and belongs to the session that began it. The console answers with `console-action-result.v1`. PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "state": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "code": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._~+/=-]{0,2048}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "state",
+    "code"
+  ],
+  "additionalProperties": false
+}
