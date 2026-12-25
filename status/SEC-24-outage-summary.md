@@ -50,3 +50,24 @@ Overlap check: open PRs touching my non-test paths: #1839 and #1797 (contracts, 
 ## Pre-work for the next agent
 - Exact next step: compose `outage.Tracker` and set `Outage` on the appender, the Trust writer and the controller in `cmd/core` once #1748 gives the sweeper its caller and the Founder gives the call timeout; renumber `0150` at merge.
 - Do not touch: `0013`, `0072` (A2014).
+
+## Adversarial QA (what was run)
+Hand mutants, each reverted after its run; the test that killed it and its first failure line:
+| # | Mutant | Killed by | First failure |
+|---|---|---|---|
+| M1 | summary row never marked | `TestDoubleRecoveryAndTwoSweepersWriteOneEvent` | four sweepers wrote 26304 events |
+| M2 | an outage ends when ANY refused class recovers (SQL) | `TestNoEventWhenNothingWasRefusedOrWhileAClassIsStillDown` | grant issuance is still down and Settle wrote 1 |
+| M3 | refusal does not check the tenant (SQL) | `TestWrongTenantIsRefusedAndTenantsAreKeptApart` | a refusal counted for another tenant |
+| M4 | a second refusal is not counted (SQL) | `TestOneSummaryEventAfterRecoveryGivesStartEndAndWhatWasRefused` | refused GRANT_ISSUANCE = 1, want 2 |
+| M5 | a check violation is not read as an end before the start | `TestAnEndBeforeTheStartIsRefusedAndTheOutageStaysOpen` | an end an hour before the start: (raw database error) |
+| M6 | the appender does not report a refused append | `TestTheAppenderReportsARefusedAppendAndItsRecovery` | Settle wrote 0 |
+| M7 | the appender does not report a recovery | same | Settle wrote 0 |
+| M8 | the controller does not report a refused receipt | `TestAReceiptThatCannotBeSignedAfterDispatchIsReportedAndRecoveredBySweeper` | refusals reported [] |
+| M9 | the sweeper does not settle | same | recovered [..] settle [] |
+| M10 | the report failure is dropped, not joined | `TestARecoveryIsReportedAndAFailureToReportIsJoined` | the error hides one of the failures |
+| M11 | a grant signing failure is not reported | `TestAGrantThatCannotBeSignedIsRefusedAndReported` | refused [] |
+| M12 | no required timeout | `TestATrackerWithoutItsSettingsRefusesToAct` | no timeout: context deadline exceeded |
+| M13 | the summary's start is the end | `TestOneSummaryEventAfterRecoveryGivesStartEndAndWhatWasRefused` | start == end |
+| M14 | contract: a count of 0 admitted | `test_sec24_record_event_v417.py` | `test_a_count_is_a_whole_number_of_one_or_more (count=0)` |
+
+Try-to-break pass: a clock that jumps back (end before start refused, outage stays open); a tenant that names another (refused by the database, 42501); a retry storm of one sweeper (one event); a restart in the middle (the counts are in the database); a signer that fails the summary's own append (nothing lost, retried); a crash after the append and before the commit (rolled back together); a refusal that arrives after recovery (a new outage, never reopens the ended one: the table refuses it).
