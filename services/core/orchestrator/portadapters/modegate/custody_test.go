@@ -50,12 +50,12 @@ func (a *alerts) CustodyLapsed(_ context.Context, tenantID, capabilityID string,
 
 func (a *alerts) count() int { a.mu.Lock(); defer a.mu.Unlock(); return len(a.list) }
 
-var ids = []string{"core-trust", "core-execution"}
+var custodyIDs = []string{"core-trust", "core-execution"}
 
 func (w *world) custody(t *testing.T, mutate func(*modegate.KeyCustodyConfig)) *modegate.KeyCustody {
 	t.Helper()
-	base := keycustody.Inputs{Identities: ids, RotationInterval: 90 * 24 * time.Hour, AnchorInterval: time.Hour, AnchorTolerance: 2 * time.Hour, Signers: map[string]signer.Signer{}}
-	for _, id := range ids {
+	base := keycustody.Inputs{Identities: custodyIDs, RotationInterval: 90 * 24 * time.Hour, AnchorInterval: time.Hour, AnchorTolerance: 2 * time.Hour, Signers: map[string]signer.Signer{}}
+	for _, id := range custodyIDs {
 		base.Signers[id] = managedLike{}
 	}
 	cfg := modegate.KeyCustodyConfig{Base: base, Clock: w.clk, Timeout: 5 * time.Second,
@@ -80,8 +80,15 @@ func (w *world) plant(t *testing.T, tenant, chainOutcome, anchorOutcome string, 
 	if newest != nil {
 		s = &seq
 	}
+	checked, findings := 1, 0 // the database says what the counts of an outcome must be (migration 0199)
+	switch anchorOutcome {
+	case "FINDINGS":
+		findings = 1
+	case "ERROR":
+		checked, s, newest = 0, nil, nil
+	}
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, newest_anchor_seq, newest_anchor_at)
-		VALUES ($1, $2, $3, 5, $4, 1, 0, $5, $6)`, tenant, verifiedAt, chainOutcome, anchorOutcome, s, newest); err != nil {
+		VALUES ($1, $2, $3, 5, $4, $5, $6, $7, $8)`, tenant, verifiedAt, chainOutcome, anchorOutcome, checked, findings, s, newest); err != nil {
 		t.Fatal(err)
 	}
 }

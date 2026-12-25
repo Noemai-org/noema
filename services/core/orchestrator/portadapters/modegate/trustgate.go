@@ -10,6 +10,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/keycustody"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -29,9 +30,11 @@ type Confirmations interface {
 
 // TrustGate is recorder.ModeGate over Trust's own transaction.
 type TrustGate struct {
-	caps  CapSource
-	confs Confirmations
-	clock clock.Clock
+	caps    CapSource
+	confs   Confirmations
+	clock   clock.Clock
+	custody CustodyFacts
+	alerter LapseAlerter
 }
 
 var _ recorder.ModeGate = (*TrustGate)(nil)
@@ -71,6 +74,37 @@ func (SQLConfirmations) Path(ctx context.Context, tx pgx.Tx, tenantID, eventID s
 	return modes.Path{Confirmed: true, NamedApprover: requirement != confirm.RequirementSelf}, nil
 }
 
+// WithCustody returns the gate with the source of the key-custody facts and the alerter of a lapse (A2017, A2131). A gate without them treats a real tenant's GOVERNED capability as ASSISTED: no facts
+// is a lapse, never a pass. Both are required.
+func (g *TrustGate) WithCustody(f CustodyFacts, a LapseAlerter) (*TrustGate, error) {
+	if g == nil || f == nil || a == nil {
+		return nil, ErrConfig
+	}
+	c := *g
+	c.custody, c.alerter = f, a
+	return &c, nil
+}
+
+// custodyLapse is the key-custody part of the one mode check at grant issuance: nil when it holds (or the tenant is synthetic), else the missing part. Only a capability whose setting is in force as
+// GOVERNED is asked. A class or a facts source that cannot answer is a lapse, and the judgement is trust/modes.CustodyRefusal's.
+func (g *TrustGate) custodyLapse(ctx context.Context, tx pgx.Tx, tenantID string) error {
+	syn, err := synthetic(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCustodyUnread, err)
+	}
+	if syn {
+		return nil
+	}
+	if g.custody == nil {
+		return keycustody.ErrNotManaged
+	}
+	in, err := g.custody.Facts(ctx, tx, tenantID)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCustodyUnread, err)
+	}
+	return modes.CustodyRefusal(false, modes.GovernedBasis{Custody: in})
+}
+
 // Authorize implements recorder.ModeGate.
 func (g *TrustGate) Authorize(ctx context.Context, tx pgx.Tx, s recorder.ModeStep) (modes.Binding, error) {
 	if g == nil || g.caps == nil || g.confs == nil || g.clock == nil {
@@ -91,8 +125,27 @@ func (g *TrustGate) Authorize(ctx context.Context, tx pgx.Tx, s recorder.ModeSte
 	if err := g.recorded(ctx, tx, cfg, caps); err != nil {
 		return modes.Binding{}, err
 	}
-	// nil: the key custody is not asked at issuance in this change; WithCustody and the lapse alert are the next one (A2017, A2131). Nothing here lowers what main does today.
-	return modes.AuthorizeStep(cfg, caps, path, g.clock.Now(), nil)
+	now := g.clock.Now()
+	var lapse error
+	if cfg != nil {
+		if eff, _ := modes.Effective(cfg.Active(now), caps); eff == modes.Governed {
+			// A2017: the same key-custody check the set-time makes, asked again at issuance. A lapse treats GOVERNED as ASSISTED, and the alert is raised whether or not the approval is there.
+			if lapse = g.custodyLapse(ctx, tx, s.TenantID); lapse != nil && g.alerter != nil {
+				g.alerter.CustodyLapsed(ctx, s.TenantID, s.CapabilityID, partOf(lapse))
+			}
+		}
+	}
+	return modes.AuthorizeStep(cfg, caps, path, now, lapse)
+}
+
+// partOf is the missing part a lapse names: the refusal's own cause, or the lapse itself when the facts could not be read.
+func partOf(lapse error) error {
+	for _, part := range []error{keycustody.ErrNotManaged, keycustody.ErrNoRotation, keycustody.ErrNotAnchored} {
+		if errors.Is(lapse, part) {
+			return part
+		}
+	}
+	return ErrCustodyUnread
 }
 
 var _ recorder.HandoffModes = (*TrustGate)(nil)
@@ -118,6 +171,10 @@ func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabi
 		return modes.Off, err
 	}
 	m, _ := modes.Effective(cfg.Active(g.clock.Now()), caps)
+	if m == modes.Governed && g.custodyLapse(ctx, tx, tenantID) != nil {
+		// the same rules as Authorize (A2017): a lapse of the key custody treats GOVERNED as ASSISTED, so a handoff never names a mode the grant path would not give. No alert here: it is raised where a grant is issued.
+		m = modes.Assisted
+	}
 	return m, nil
 }
 
