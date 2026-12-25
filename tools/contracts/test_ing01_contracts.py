@@ -53,13 +53,16 @@ def errs(schema, doc, definition=None):
 class NoSettingValue(unittest.TestCase):
     """A2101, AGENT-16: no setting, limit, lifetime, threshold, budget, count or time has a value in a contract. The bounds that remain are structural."""
 
-    STRUCTURAL = {"minLength": {1}, "minItems": {0, 1}, "maxItems": {0, 1}, "minimum": {0, 400}}
+    STRUCTURAL = {"minLength": {1}, "minItems": {0, 1}, "maxItems": {0, 1, 4}, "minimum": {0, 1, 400}, "maximum": {2}}
 
     def test_no_default_example_or_product_bound(self):
         for name in NEW:
             for where, node in walk(SCHEMAS[f"{name}.v1.json"]):
                 with self.subTest(schema=name, at=where):
-                    self.assertFalse({"default", "examples", "maximum", "exclusiveMaximum", "exclusiveMinimum", "maxLength", "maxProperties", "minProperties"} & set(node))
+                    banned = {"default", "examples", "maximum", "exclusiveMaximum", "exclusiveMinimum", "maxLength", "maxProperties", "minProperties"}
+                    if f"{name}{where}" == "agent-access-common/$defs/QuestionRound":  # A2073, A2218 point 5: two rounds is a ruling's ceiling
+                        banned.discard("maximum")
+                    self.assertFalse(banned & set(node))
 
     def test_every_remaining_bound_is_structural(self):
         """minLength 1 (not empty), minItems 0 or 1, maxItems 0 (a rule that a list is empty) or 1 (one record per action, the ruling A2084), minimum 0 (a count or
@@ -75,6 +78,13 @@ class NoSettingValue(unittest.TestCase):
         """A2084: the first release accepts exactly one record per action; the list form stays for later releases."""
         ones = sorted(f"{name}{where}" for name in NEW for where, node in walk(SCHEMAS[f"{name}.v1.json"]) if node.get("maxItems") == 1 and not where.endswith("/properties"))
         self.assertEqual(ones, ["agent-verb-request/$defs/Targets", "commitment/$defs/Command/properties/records", "confirmation-lock/properties/targets"])
+
+    def test_the_interaction_ceilings_are_only_where_the_ruling_puts_them(self):
+        """A2073 as A2218 point 5 rules it: four options and two rounds are ceilings from a ruling, in the contracts; nowhere else."""
+        fours = sorted(f"{name}{where}" for name in NEW for where, node in walk(SCHEMAS[f"{name}.v1.json"]) if node.get("maxItems") == 4 and not where.endswith("/properties"))
+        self.assertEqual(fours, ["agent-reply/$defs/Question/properties/options", "proof-of-intent/$defs/OneTap/properties/options"])
+        maxima = sorted(f"{name}{where}" for name in NEW for where, node in walk(SCHEMAS[f"{name}.v1.json"]) if "maximum" in node and not where.endswith("/properties"))
+        self.assertEqual(maxima, ["agent-access-common/$defs/QuestionRound"])
 
     def test_settings_are_required_where_they_appear(self):
         """A setting is a required field with no default; a missing one means no action (A2059)."""
@@ -171,14 +181,13 @@ class Versioning(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(hashlib.sha256((SCHEMA_DIR / name).read_bytes()).hexdigest(), digest)
 
-    def test_the_open_questions_are_written_not_invented(self):  # AGENT-20: what the design leaves open is marked, with no invented value
+    def test_the_open_questions_are_ruled_not_invented(self):  # AGENT-20; A2213 to A2217 answered the five open items, and no OPEN is left on them
         sig = SCHEMAS["agent-request-signature.v1.json"]
-        self.assertIn("OPEN", sig["$defs"]["CoveredComponent"]["$comment"])
-        self.assertIn("OPEN", sig["properties"]["tag"]["$comment"])
-        self.assertNotIn("const", sig["properties"]["tag"])
-        self.assertIn("OPEN", SCHEMAS["attestation-pass.v1.json"]["$comment"])
-        self.assertIn("OPEN", SCHEMAS["confirmation-lock.v1.json"]["properties"]["why"]["$comment"])
-        self.assertIn("OPEN", SCHEMAS["agent-receipt.v1.json"]["$comment"])
+        self.assertNotIn("$comment", sig["$defs"]["CoveredComponent"])
+        self.assertNotIn("$comment", sig["properties"]["tag"])
+        self.assertNotIn("$comment", SCHEMAS["attestation-pass.v1.json"])
+        self.assertNotIn("$comment", SCHEMAS["confirmation-lock.v1.json"]["properties"]["why"])
+        self.assertNotIn("$comment", SCHEMAS["agent-receipt.v1.json"])
 
     def test_no_neutrality_term(self):  # INV-14: the guard's own terms, in every new contract
         config = json.loads((ROOT / "tools/ci/neutrality_guard.json").read_text())
