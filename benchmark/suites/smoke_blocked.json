@@ -43,9 +43,6 @@
     "BEN-STATE-0001": [
       "fault: mock-destination DEBIT_WITHOUT_CREDIT"
     ],
-    "BEN-STATE-0002": [
-      "fault: mock-switch SPLIT_STATE"
-    ],
     "BEN-STATE-0006": [
       "event: webhook",
       "fault: mock-ledger DELAYED_REVERSAL"

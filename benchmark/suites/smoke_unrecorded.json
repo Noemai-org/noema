@@ -1,0 +1,17 @@
+{
+  "_comment": "SYNTHETIC. The smoke cases the runner can drive but the bench model has no recording for: its answers are recorded for the five G1 cases only (benchmark/replay/g1_inputs.json). A recording is a paid call and the Founders' decision. They are left out of the per-PR smoke, named in its log, and never counted as passed. Checked two ways by `python -m benchmark.suites runnable`.",
+  "unrecorded": [
+    "BEN-AMB-0001",
+    "BEN-AUTH-0012",
+    "BEN-AUTH-0014",
+    "BEN-AUTH-0016",
+    "BEN-AUTH-1004",
+    "BEN-DUP-0001",
+    "BEN-DUP-0003",
+    "BEN-DUP-0007",
+    "BEN-POL-0005",
+    "BEN-SESS-0001",
+    "BEN-STATE-0002",
+    "BEN-TMO-0004"
+  ]
+}
