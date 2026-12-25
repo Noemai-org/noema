@@ -117,6 +117,8 @@ type About struct {
 	IntentRef     string
 	// WaitUntil is the time the decision that made it wait named (AboutOf and the lists of waittrigger.go read it); the zero time when it does not wait, or when nothing named one.
 	WaitUntil time.Time
+	// Triggered is when the wait that led to this evaluation ended (as WaitUntil, read by the same lists); the zero time for an evaluation no trigger began.
+	Triggered time.Time
 }
 
 // aboutSubject lists the investigations whose latest intent names the subject and that wait or are under way; when there is none, the latest one of the subject alone.
