@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.0",
+  "schema_version": "2.0",
   "pack_id": "fin",
   "label": "SYNTHETIC",
   "locale": "en-NG",
@@ -88,14 +88,6 @@
       "derivation_label": "Amount held on the transaction",
       "reason_code": "fin.reason.permitted",
       "approver_requirement": "MAKER_CHECKER"
-    }
-  },
-  "confirmed": {
-    "fin.cap.log_complaint_reference": {
-      "on_approve": "One reference is recorded once for the item shown, and the result is checked.",
-      "on_decline": "Nothing is recorded and the request is closed.",
-      "reason_code": "fin.reason.complaint_needs_confirmation",
-      "connector_tier": "B"
     }
   }
 }

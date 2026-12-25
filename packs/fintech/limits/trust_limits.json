@@ -3,7 +3,6 @@
   "pack_id": "fin",
   "label": "SYNTHETIC",
   "ambiguity_absolute_floor_bp": 7000,
-  "speech_confidence_threshold_bp": 8500,
   "clock_at_risk_remaining_bp": 2500,
   "confirmation_ttl_ceiling_ms": 600000,
   "clarification_options_expiry_ms": 600000,
@@ -15,7 +14,6 @@
   ],
   "allowed_under_freeze": [
     "fin.cap.create_escalation_case",
-    "fin.cap.log_complaint_reference",
     "fin.cap.record_investigation_evidence",
     "fin.cap.route_to_internal_owner"
   ],

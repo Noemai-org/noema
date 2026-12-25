@@ -12,8 +12,8 @@ The reconciliation step compares facts from several systems (a debit, a switch m
 - INV-19, INV-14.
 
 ## What is done
-- `mapping.v1.json`: id `fin.map.v1`, version 6 (it adds the `reversal` row, A1965), label SYNTHETIC, it names the rule set `fin.recon.rules@3`. It has `rows` and `target_versions`.
-- Pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `evidence_mapping`; the manifest names `fin.map.v1@6`, so the core hard-codes no id.
+- `mapping.v1.json`: id `fin.map.v1`, version 5, label SYNTHETIC, it names the rule set `fin.recon.rules@3`. It has `rows` and `target_versions`.
+- Pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `evidence_mapping`; the manifest names `fin.map.v1@5`, so the core hard-codes no id.
 - The file's note says it covers three entities only (debit, switch, credit), the ones the stand-in's ports provide.
 
 ## What is not done
