@@ -151,7 +151,7 @@ func TestAnOpenedHandoffIsOpenedAndSaysWhoOnlyAsYouOrAMaskedReference(t *testing
 func TestATargetThatIsNotConfirmedSaysSoAndListsNoCandidate(t *testing.T) {
 	r := newRig(t)
 	r.handoffs.set(page(
-		row("hof_nc1", func(x *list.Row) { x.TargetConfirmed, x.TargetMasked = false, "" }),
+		row("hof_nc1", func(x *list.Row) { x.TargetConfirmed = false }),                            // the decision kept a masked value but says it did not confirm the target: nothing of it is shown
 		row("hof_nc2", func(x *list.Row) { x.TargetMasked = "syn.item:12345678" }),                 // confirmed, but not masked to the last four: not shown
 		row("hof_nc3", func(x *list.Row) { x.TargetMasked = "no colon here" }),                     // not of the form
 		row("hof_nc4", func(x *list.Row) { x.TargetMasked = "syn.item:****8213 or ****9999" })), 4) // two of them: a list of candidates

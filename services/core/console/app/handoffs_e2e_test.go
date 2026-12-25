@@ -264,12 +264,12 @@ func TestATokenForAnotherActionTenantOrTimeOpensNothing(t *testing.T) {
 		"another handoff": {func(c map[string]any) { c["action_hash"] = "sha256:" + strings.Repeat("0", 64) }, contracts.ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS},
 		"another tenant":  {func(c map[string]any) { c["tenant_id"] = "ten_bb" }, contracts.ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS},
 		"expired": {func(c map[string]any) {
-			c["exp"] = time.Now().Add(-time.Hour).Unix()
-			c["iat"] = time.Now().Add(-2 * time.Hour).Unix()
-			c["auth_time"] = time.Now().Add(-2 * time.Hour).Unix()
+			c["exp"] = clock.System{}.Now().Add(-time.Hour).Unix()
+			c["iat"] = clock.System{}.Now().Add(-2 * time.Hour).Unix()
+			c["auth_time"] = clock.System{}.Now().Add(-2 * time.Hour).Unix()
 		}, contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED},
 		"another audience": {func(c map[string]any) { c["aud"] = "approver" }, contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED},
-		"too long a life":  {func(c map[string]any) { c["exp"] = time.Now().Add(48 * time.Hour).Unix() }, contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED},
+		"too long a life":  {func(c map[string]any) { c["exp"] = clock.System{}.Now().Add(48 * time.Hour).Unix() }, contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED},
 		"no once-only id":  {func(c map[string]any) { c["jti"] = "" }, contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED},
 	}
 	for name, c := range cases {

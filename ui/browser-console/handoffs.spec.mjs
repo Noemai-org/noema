@@ -12,13 +12,8 @@ const ctl = async (path, method = "POST") => {
   if (!res.ok) throw new Error(`control ${path}: ${res.status}`);
   return res.json();
 };
-let seq = 4000;
-const seed = async (query = "") => {
-  seq += 1;
-  const mask = `****${seq}`;
-  const { ref } = await ctl(`/seed?mask=${encodeURIComponent(mask)}&mode=GOVERNED&confirmed=1${query}`);
-  return { ref, mask };
-};
+// a handoff of the harness's own making: its last four are its own, so the page's row for it is the only one with them
+const seed = (query = "mode=GOVERNED&confirmed=1") => ctl(`/seed?${query}`);
 const counts = () => ctl("/counts", "GET");
 const row = (page, text) => page.getByRole("row").filter({ hasText: text });
 const openHandoffs = async (page, person = "ops-person") => {
@@ -56,9 +51,9 @@ test("the number waiting is on every page of every role that has the screen, and
     await expect(page.getByRole("heading", { name: screen, level: 1 })).toBeVisible();
     await expect(page.getByRole("banner").getByRole("link", { name: `Handoffs waiting: ${n}` })).toBeVisible();
   }
-  await expect(page.getByText(`${n} waiting to be opened`)).toBeVisible();
   await page.getByRole("banner").getByRole("link", { name: `Handoffs waiting: ${n}` }).click();
   await expect(page).toHaveURL(/\/handoffs$/u);
+  await expect(page.getByText(`${n} waiting to be opened`)).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signInAs(page, "approver-person");
   await expect(page.getByRole("banner").getByText(/Handoffs waiting/u)).toHaveCount(0);
@@ -109,9 +104,7 @@ test("opening a handoff that another person opened first is a no-op that says so
 });
 
 test("a target that is not confirmed says not confirmed and shows no reference", async ({ page }) => {
-  seq += 1;
-  const mask = `****${seq}`;
-  await ctl(`/seed?mask=${encodeURIComponent(mask)}&mode=GOVERNED&confirmed=0`);
+  const { mask } = await seed("mode=GOVERNED&confirmed=0");
   await openHandoffs(page);
   // the row of the handoff is the one whose target is not confirmed: the page never shows the masked value of a target it is not sure of
   expect(await page.content()).not.toContain(mask.slice(4));
@@ -120,9 +113,7 @@ test("a target that is not confirmed says not confirmed and shows no reference",
 });
 
 test("a SHADOW handoff would have been handed off and has no button, and a crafted request to open it is refused in plain words", async ({ page }) => {
-  seq += 1;
-  const mask = `****${seq}`;
-  const { ref } = await ctl(`/seed?mask=${encodeURIComponent(mask)}&mode=SHADOW&confirmed=1`);
+  const { ref, mask } = await seed("mode=SHADOW&confirmed=1");
   await openHandoffs(page);
   await page.getByRole("button", { name: "All handoffs" }).click();
   const r = row(page, mask);
@@ -234,10 +225,8 @@ test.describe("screenshots at 2x", () => {
   test("the handoffs screen as an operator sees it, waiting and opened, a result and the refusal of a SHADOW item", async ({ page }) => {
     mkdirSync(dir, { recursive: true });
     const waiting = await seed();
-    seq += 1;
-    await ctl(`/seed?mask=${encodeURIComponent(`****${seq}`)}&mode=GOVERNED&confirmed=0&reason=NO_RUNNABLE_CAPABILITY`);
-    seq += 1;
-    const { ref: shadowRef } = await ctl(`/seed?mask=${encodeURIComponent(`****${seq}`)}&mode=SHADOW&confirmed=1`);
+    await seed("mode=GOVERNED&confirmed=0&reason=NO_RUNNABLE_CAPABILITY");
+    const { ref: shadowRef } = await seed("mode=SHADOW&confirmed=1");
     await openHandoffs(page);
     await page.screenshot({ path: `${dir}/console-handoffs-waiting-2x.png`, fullPage: true });
     await row(page, waiting.mask).getByRole("button", { name: "Open handoff" }).click();

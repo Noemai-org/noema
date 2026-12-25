@@ -9,6 +9,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"net"
 	"net/http"
 	"os"
@@ -68,35 +69,34 @@ func control(t *testing.T, w *world, s *seeds, port int) {
 		_ = json.NewEncoder(rw).Encode(v)
 	}
 	mux := http.NewServeMux()
-	// POST /seed?mode=GOVERNED&mask=****0001&confirmed=1&reason=demo.reason.stale&tenant=ten_aa gives {"ref": "hof_..."}
+	// POST /seed?mode=GOVERNED&confirmed=1&reason=demo.reason.stale&tenant=ten_aa gives {"ref": "hof_...", "mask": "****5001"}: the mask is the last four of the handoff's target, one of its own, so a spec can tell its handoff
+	// on the page from every other one (the harness counts across the runs of a worker; a spec's own counter would start again with the worker)
 	mux.HandleFunc("POST /seed", func(rw http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		n++
-		suffix := "b" + strconv.Itoa(n)
+		k := n
 		mu.Unlock()
+		suffix := "b" + strconv.Itoa(k)
 		q := r.URL.Query()
 		tenant := q.Get("tenant")
 		if tenant == "" {
 			tenant = "ten_aa"
 		}
-		mask := q.Get("mask")
-		if mask == "" {
-			mask = "****8213"
-		}
+		mask := "****" + strconv.Itoa(5000+k)
 		reason := q.Get("reason")
 		if reason == "" {
 			reason = "demo.reason.stale"
 		}
-		answer(rw, map[string]string{"ref": s.escalatedWith(tenant, suffix, q.Get("mode"), q.Get("confirmed") == "1", mask, reason)})
+		answer(rw, map[string]string{"ref": s.escalatedWith(tenant, suffix, q.Get("mode"), q.Get("confirmed") == "1", mask, reason), "mask": mask})
 	})
 	// POST /issue?kind=normal|expired|other_handoff|other_tenant|fixed_id makes the next tokens of the provider so
 	mux.HandleFunc("POST /issue", func(rw http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("kind") {
 		case "expired":
 			w.idp.MutateOperator(func(c map[string]any) {
-				c["exp"] = time.Now().Add(-time.Hour).Unix()
-				c["iat"] = time.Now().Add(-2 * time.Hour).Unix()
-				c["auth_time"] = time.Now().Add(-2 * time.Hour).Unix()
+				c["exp"] = clock.System{}.Now().Add(-time.Hour).Unix()
+				c["iat"] = clock.System{}.Now().Add(-2 * time.Hour).Unix()
+				c["auth_time"] = clock.System{}.Now().Add(-2 * time.Hour).Unix()
 			})
 		case "other_handoff":
 			w.idp.MutateOperator(func(c map[string]any) { c["action_hash"] = "sha256:" + strings.Repeat("0", 64) })

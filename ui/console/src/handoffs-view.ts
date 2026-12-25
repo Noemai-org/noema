@@ -49,6 +49,7 @@ export function Handoffs({ f, csrf, refreshSeconds, canOpenAny, notice, onSigned
   const [startFailed, setStartFailed] = useState(false);
   const [paging, setPaging] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<ActionResult | undefined>(); // the answer of an earlier action is not shown once the person starts another
   const seq = useRef(0);
   const extra = useRef(0);
   extra.current = more.length;
@@ -71,6 +72,7 @@ export function Handoffs({ f, csrf, refreshSeconds, canOpenAny, notice, onSigned
   }, [load, refreshSeconds]);
 
   const onOpen = useCallback((ref: string) => {
+    setHidden(notice);
     setBusy(true);
     setStartFailed(false);
     void startOpen(f, csrf, ref).then((r) => {
@@ -79,7 +81,7 @@ export function Handoffs({ f, csrf, refreshSeconds, canOpenAny, notice, onSigned
       setBusy(false);
       setStartFailed(true);
     });
-  }, [f, csrf, onSignedOut]);
+  }, [f, csrf, onSignedOut, notice]);
 
   const showMore = useCallback(() => {
     if (!cursor) return;
@@ -110,7 +112,7 @@ export function Handoffs({ f, csrf, refreshSeconds, canOpenAny, notice, onSigned
   }
   return h("main", { id: "main" },
     h("h1", null, "Handoffs"),
-    notice ? h(Notice, { r: notice }) : null,
+    notice && notice !== hidden ? h(Notice, { r: notice }) : null,
     startFailed ? h("p", { role: "alert" }, "Opening could not be started. Nothing was changed. Try again.") : null,
     list ? h("p", { className: "console-summary" }, `${list.waiting} waiting to be opened`) : null,
     lost && list ? h("p", { role: "status", className: "console-lost" }, `This list is as of ${clockTime(list.asOf)}. Live updates are lost.`) : null,
