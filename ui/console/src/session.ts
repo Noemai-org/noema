@@ -4,6 +4,8 @@
 // DEBT: these checks are written by hand because tools/codegen/ts.json has no `console` audience yet (the design note, section 13, adds it with the generator's entry-point code; status/UI-08.md).
 // The checks are the contract's own: closed object, every member required, the enumerations of console-common.v1, the digit-run rule of its labels.
 
+import { hasDigitRun } from "./digitrun.js";
+
 export const SCREEN_ORDER = ["dashboard", "analytics", "capabilities", "approvals", "handoffs", "cases", "health"] as const;
 export type Screen = (typeof SCREEN_ORDER)[number];
 const ROLES = ["ops", "approver", "audit"] as const;
@@ -23,10 +25,6 @@ export type Session = {
 };
 
 const STAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/u;
-// The shared digit-run rule (ui/src/privacy.ts, the Record guard's `separators`, contracts/fixtures/digit_run_vectors.json): five digits of any script joined by any number of separators, so a grouped
-// card number is a run. Copied here because the console is built from its own source root; test/console-session.test.mjs holds it to the shared vectors.
-const SEPARATORS = String.raw`\t\n\f\r \x0b\x1c-\x1f\x85\p{Z}\p{Cf}\p{M}\p{Pd}\p{Ps}\p{Pe}.\-/_:\u2212\u00b7\u30fb\uff0e\uff0f\uff1a\uff3f`;
-const DIGIT_RUN = new RegExp(String.raw`\p{Nd}(?:[${SEPARATORS}]*\p{Nd}){4}`, "u");
 const MAX_SAFE = 9007199254740991;
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -38,7 +36,7 @@ function closed(v: unknown, keys: readonly string[]): v is Record<string, unknow
   return have.length === keys.length && keys.every((k) => k in v);
 }
 function label(v: unknown, max: number): v is string {
-  return typeof v === "string" && v.length >= 1 && v.length <= max && !DIGIT_RUN.test(v);
+  return typeof v === "string" && v.length >= 1 && v.length <= max && !hasDigitRun(v);
 }
 function stamp(v: unknown): v is string {
   return typeof v === "string" && STAMP.test(v);
