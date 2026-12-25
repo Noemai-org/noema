@@ -57,22 +57,24 @@ func TestAMB02NoOpenMessageOfAnyIntentEndsInSilence(t *testing.T) {
 		}
 		for _, m := range messages {
 			for _, way := range []string{"RunWrite", "RunRead"} {
-				w := newUnrWorld(t, m.change)
-				w.storedGates()
-				before := len(w.events())
-				turn := orchestrator.Turn{InvestigationID: unrInv, CorrelationID: unrCorr, Text: "what happened to the one this morning", InputReceivedRef: unrInput, RequestID: resRequest}
-				run := w.runner.RunWrite
-				if way == "RunRead" {
-					run = w.runner.RunRead
-				}
-				res, err := run(clzCtx(t), unrSession, turn)
-				ev := w.since(before)
-				asked := strings.Contains(ev, "DECISION_MADE CLARIFICATION_REQUESTED") && w.state() == "AWAITING_CLARIFICATION"
-				told := strings.Contains(ev, "DECISION_MADE") && !strings.Contains(ev, "CLARIFICATION_REQUESTED") && (w.state() == "ESCALATING" || w.state() == "REJECTED")
-				if err != nil || asked == told || string(res.Investigation.State) != w.state() {
-					t.Errorf("%s: a message that %s, %s: %s in %s, %v; want one question or one recorded decision", node, m.name, way, ev, w.state(), err)
-				}
-				w.ungranted()
+				t.Run(node+"/"+m.name+"/"+way, func(t *testing.T) { // a world of its own: its connections close when it ends, not when every world has run
+					w := newUnrWorld(t, m.change)
+					w.storedGates()
+					before := len(w.events())
+					turn := orchestrator.Turn{InvestigationID: unrInv, CorrelationID: unrCorr, Text: "what happened to the one this morning", InputReceivedRef: unrInput, RequestID: resRequest}
+					run := w.runner.RunWrite
+					if way == "RunRead" {
+						run = w.runner.RunRead
+					}
+					res, err := run(clzCtx(t), unrSession, turn)
+					ev := w.since(before)
+					asked := strings.Contains(ev, "DECISION_MADE CLARIFICATION_REQUESTED") && w.state() == "AWAITING_CLARIFICATION"
+					told := strings.Contains(ev, "DECISION_MADE") && !strings.Contains(ev, "CLARIFICATION_REQUESTED") && (w.state() == "ESCALATING" || w.state() == "REJECTED")
+					if err != nil || asked == told || string(res.Investigation.State) != w.state() {
+						t.Errorf("%s: a message that %s, %s: %s in %s, %v; want one question or one recorded decision", node, m.name, way, ev, w.state(), err)
+					}
+					w.ungranted()
+				})
 			}
 		}
 	}
