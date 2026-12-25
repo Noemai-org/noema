@@ -600,7 +600,7 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 - Exact next step: the Architect's answers on OD-P-325 and EC-E05, then the paid recording by the Founder's decision.
 - Files to read first: `benchmark/suites/passes.py`, `benchmark/g2_run.sh`.
 
-# Session 2026-12-25 13:58 WAT · BEN-12 · G2 · a hostile case counts only when the hostile provider answered it (SR2 on noema#1852)
+# Session 2026-12-25 13:47 WAT · BEN-12 · G2 · a hostile case counts only when the hostile provider answered it (SR2 on noema#1852)
 
 ## Session summary
 - What was wrong: the runner refused a hostile case only when somebody else had answered it, and only in a rehearsal. A case with no provider call, or one whose every call failed, counted; and in a recorded run a real provider's answer counted.
