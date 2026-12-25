@@ -27,6 +27,16 @@ func ruleIDs(r tripwireRules) []string {
 	return out
 }
 
+// twProhibited is a capability the tests' pack registers as prohibited.
+func twProhibited(t *testing.T) string {
+	t.Helper()
+	reg, err := twPack(t, func(string) map[string]string { return nil }).Registry()
+	if err != nil || len(reg.Prohibited()) == 0 {
+		t.Fatalf("no prohibited capability: %v", err)
+	}
+	return reg.Prohibited()[0]
+}
+
 func TestThePinnedDocumentIsTheOnlySourceOfATenantsRules(t *testing.T) {
 	one := func(id string) string { return twDoc(id, "syn.trip.first") }
 	empty := func(id string) string {
@@ -40,8 +50,14 @@ func TestThePinnedDocumentIsTheOnlySourceOfATenantsRules(t *testing.T) {
 		"no document":           {files: func(string) map[string]string { return map[string]string{"synthetic/limits/other.json": `{}`} }},
 		"one document":          {files: func(id string) map[string]string { return map[string]string{twDocPath: one(id)} }, rules: []string{"syn.trip.first"}},
 		"a document of no rule": {files: func(id string) map[string]string { return map[string]string{twDocPath: empty(id)} }, refused: "the document has no rule"},
-		"an empty file":         {files: func(string) map[string]string { return map[string]string{twDocPath: ``} }, refused: "the document is not exactly the contract"},
-		"another pack's":        {files: func(string) map[string]string { return map[string]string{twDocPath: one("other")} }, refused: "the document header is not the contract's, or it is another pack's"},
+		"a mistyped capability": {files: func(id string) map[string]string {
+			return map[string]string{twDocPath: strings.Replace(one(id), twCap, twCap+"x", 1)}
+		}, refused: "rule 0 is on a capability the pack does not register"},
+		"a capability the pack prohibits": {files: func(id string) map[string]string {
+			return map[string]string{twDocPath: strings.Replace(one(id), twCap, twProhibited(t), 1)}
+		}, refused: "rule 0 is on a capability the pack does not register"},
+		"an empty file":  {files: func(string) map[string]string { return map[string]string{twDocPath: ``} }, refused: "the document is not exactly the contract"},
+		"another pack's": {files: func(string) map[string]string { return map[string]string{twDocPath: one("other")} }, refused: "the document header is not the contract's, or it is another pack's"},
 		"two documents": {files: func(id string) map[string]string {
 			return map[string]string{twDocPath: one(id), "synthetic/b/tripwires.json": one(id)}
 		}, refused: "the pack pins more than one tripwire document"},
@@ -50,6 +66,13 @@ func TestThePinnedDocumentIsTheOnlySourceOfATenantsRules(t *testing.T) {
 		if !reflect.DeepEqual(ruleIDs(got), c.rules) || got.refused != c.refused || (got.set != nil && got.refused != "") {
 			t.Errorf("%s: rules %v, refused %q; want %v, %q", name, ruleIDs(got), got.refused, c.rules, c.refused)
 		}
+	}
+}
+
+// A pack whose registry cannot be read registers nothing, so no rule of it loads (AGENT-16).
+func TestARegistryThatCannotBeReadRegistersNothing(t *testing.T) {
+	if registeredIn(&trustpack.Pack{})(twCap) {
+		t.Fatal("a pack that was never loaded registers a capability")
 	}
 }
 

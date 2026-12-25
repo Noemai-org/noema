@@ -52,8 +52,12 @@ type packScope struct {
 	Key  string `json:"key"`
 }
 
-// LoadRules reads the pack's tripwire document and returns its rules as a Set. The caller passes the manifest-pinned bytes (LoadPackFile), which are already bounded. wantPackID is the pack the composition loaded; a document of another pack is refused. Every refusal returns a nil Set.
-func LoadRules(r io.Reader, wantPackID string) (*Set, error) {
+// LoadRules reads the pack's tripwire document and returns its rules as a Set. The caller passes the manifest-pinned bytes (LoadPackFile), which are already bounded. wantPackID is the pack the composition loaded; a document of another pack is refused. registered says whether that pack registers a
+// capability that may be called: a rule on any other one could never act, so it is refused (a nil registered refuses). Every refusal returns a nil Set.
+func LoadRules(r io.Reader, wantPackID string, registered func(capabilityID string) bool) (*Set, error) {
+	if registered == nil {
+		return nil, refuse("no capability registry is given", nil)
+	}
 	b, err := io.ReadAll(r)
 	if err != nil {
 		return nil, refuse("the document could not be read", err)
@@ -80,6 +84,9 @@ func LoadRules(r io.Reader, wantPackID string) (*Set, error) {
 		}
 		if seen[rule.ID] {
 			return nil, refuse(fmt.Sprintf("rule %d repeats an id", i), nil)
+		}
+		if !registered(rule.Scope.Key) { // a pack rule's scope is always a capability (packRuleToRule)
+			return nil, refuse(fmt.Sprintf("rule %d is on a capability the pack does not register", i), nil)
 		}
 		seen[rule.ID] = true
 		rule.RulesHash = hash
@@ -131,11 +138,11 @@ type RefusalRecorder interface {
 // LoadAtStart applies the default of OD-P-153 (A1705, A1721) at start-up. A tripwire file the manifest does not pin is absent: no Set, no error and nothing recorded, so no scope is ever engaged
 // automatically (the only silent outcome). A file that is present but refuses to load, and a composition that names no file, return no Set and a refusal, and the refusal is recorded through rec;
 // if the record also fails, both errors are returned. Nothing is guessed and no partial set is kept. The caller blocks the writes of a tenant whose rules were refused (A1960).
-func LoadAtStart(ctx context.Context, files map[string][]byte, path, wantPackID string, rec RefusalRecorder) (*Set, error) {
+func LoadAtStart(ctx context.Context, files map[string][]byte, path, wantPackID string, registered func(capabilityID string) bool, rec RefusalRecorder) (*Set, error) {
 	if _, present := files[path]; path != "" && !present {
 		return nil, nil
 	}
-	set, err := LoadPackFile(files, path, wantPackID)
+	set, err := LoadPackFile(files, path, wantPackID, registered)
 	if err == nil {
 		return set, nil
 	}
@@ -154,7 +161,7 @@ func LoadAtStart(ctx context.Context, files map[string][]byte, path, wantPackID 
 }
 
 // LoadPackFile is the strict form of LoadRules over the verified pack's limits map (the bytes the manifest pinned, by pinned path). The path is the one the composition names: this package names no pack file.
-func LoadPackFile(files map[string][]byte, path, wantPackID string) (*Set, error) {
+func LoadPackFile(files map[string][]byte, path, wantPackID string, registered func(capabilityID string) bool) (*Set, error) {
 	if path == "" {
 		return nil, refuse("no tripwire file is named", nil)
 	}
@@ -162,5 +169,5 @@ func LoadPackFile(files map[string][]byte, path, wantPackID string) (*Set, error
 	if !ok {
 		return nil, refuse("the named tripwire file is not one the manifest pins", nil)
 	}
-	return LoadRules(bytes.NewReader(b), wantPackID)
+	return LoadRules(bytes.NewReader(b), wantPackID, registered)
 }

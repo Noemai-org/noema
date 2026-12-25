@@ -50,10 +50,13 @@ var (
 	_ RefusalRecorder = (*PGRecorder)(nil)
 )
 
-// Incident appends TRIPWIRE_FIRED. Whether the scope was engaged before has no member in the contract; it is the KILL_SWITCH_CHANGED and TRIPWIRE_FIRED events before this one that say so.
+// Incident appends TRIPWIRE_FIRED to its own tenant's Record; a firing of another tenant is refused with ErrTenant. Whether the scope was engaged before has no member in the contract; it is the KILL_SWITCH_CHANGED and TRIPWIRE_FIRED events before this one that say so.
 func (r *PGRecorder) Incident(ctx context.Context, f Firing, _ bool) error {
 	if f.RuleID == "" || f.Signal == "" || f.RulesHash == "" || f.Scope.Key == "" || (f.Scope.Kind != brake.Capability && f.Scope.Kind != brake.Principal) {
 		return ErrFiring
+	}
+	if r != nil && f.TenantID != r.TenantID {
+		return ErrTenant
 	}
 	p := map[string]any{"rule_id": f.RuleID, "signal": f.Signal, "scope_kind": string(f.Scope.Kind), "scope_ref": f.Scope.Key, "rules_hash": f.RulesHash}
 	if f.Scope.Kind == brake.Principal {

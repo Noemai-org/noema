@@ -250,21 +250,16 @@ func TestAV6KindIsWrittenAtMajorSix(t *testing.T) {
 // EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-07, INV-12, INV-21; A1530, A1590): the writer tells the tripwire observer of a stale-version void after its receipt committed, with the grant's
 // verified principal and the writer's clock; the observer's failure, panic or slowness never changes the result; a failure is logged without a value and counted. SYNTHETIC values (AGENT-25).
 
-type noteSeen struct {
-	principal string
-	at        time.Time
-}
-
 type noteObserver struct {
-	got   []noteSeen
+	got   []controller.StaleVersion
 	panic any
 }
 
-func (o *noteObserver) ObserveStaleVersion(principal string, at time.Time) {
+func (o *noteObserver) ObserveStaleVersion(v controller.StaleVersion) {
 	if o.panic != nil {
 		panic(o.panic)
 	}
-	o.got = append(o.got, noteSeen{principal, at})
+	o.got = append(o.got, v)
 }
 
 var noteAt = time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC) // SYNTHETIC clock
@@ -275,26 +270,27 @@ type noteRun struct {
 	logs     bytes.Buffer
 }
 
-func (n *noteRun) note(ctx context.Context, timeout time.Duration, principal func(context.Context) (string, error)) {
+func (n *noteRun) note(ctx context.Context, timeout time.Duration, grant func(context.Context) (string, string, error)) {
 	noteStaleVersion(ctx, staleNote{observer: n.obs, timeout: timeout, now: func() time.Time { return noteAt }, log: slog.New(slog.NewJSONHandler(&n.logs, nil)),
-		failed: func() { n.failures++ }, principal: principal})
+		failed: func() { n.failures++ }, tenant: "ten_aa", grant: grant})
 }
 
-func principalIs(p string) func(context.Context) (string, error) {
-	return func(context.Context) (string, error) { return p, nil }
+func principalIs(p string) func(context.Context) (string, string, error) {
+	return func(context.Context) (string, string, error) { return p, "syn.cap.alpha", nil }
 }
 
 func TestNoteAStaleVersionVoidTellsTheObserverTheGrantsPrincipalAndTheClock(t *testing.T) { // A1530: the principal of the grant, never the writer
 	n := &noteRun{obs: &noteObserver{}}
 	n.note(context.Background(), time.Second, principalIs("usr_100"))
-	if len(n.obs.got) != 1 || n.obs.got[0].principal != "usr_100" || !n.obs.got[0].at.Equal(noteAt) || n.failures != 0 {
+	want := controller.StaleVersion{TenantID: "ten_aa", CapabilityID: "syn.cap.alpha", Principal: "usr_100", At: noteAt} // the tenant of the receipt, the capability and the principal of the grant
+	if len(n.obs.got) != 1 || n.obs.got[0] != want || n.failures != 0 {
 		t.Fatalf("observed %+v, failures %d", n.obs.got, n.failures)
 	}
 }
 
 func TestNoteWithNoObserverDoesNothingAndCountsNothing(t *testing.T) {
 	n := &noteRun{}
-	noteStaleVersion(context.Background(), staleNote{timeout: time.Second, now: func() time.Time { return noteAt }, failed: func() { n.failures++ }, principal: principalIs("usr_100")})
+	noteStaleVersion(context.Background(), staleNote{timeout: time.Second, now: func() time.Time { return noteAt }, failed: func() { n.failures++ }, grant: principalIs("usr_100")})
 	if n.failures != 0 {
 		t.Fatalf("%d failures", n.failures)
 	}
@@ -318,8 +314,8 @@ func TestNoteAPanickingObserverNeverEscapesAndIsLoggedWithoutAValueAndCounted(t 
 
 func TestNoteAFailedLookupStillTellsTheObserverWithNoPrincipalAndCountsTheFailure(t *testing.T) { // a rule that needs a principal then does not fire (A1530)
 	n := &noteRun{obs: &noteObserver{}}
-	n.note(context.Background(), time.Second, func(context.Context) (string, error) { return "", errors.New("synthetic lookup failure") })
-	if len(n.obs.got) != 1 || n.obs.got[0].principal != "" || n.failures != 1 {
+	n.note(context.Background(), time.Second, func(context.Context) (string, string, error) { return "", "", errors.New("synthetic lookup failure") })
+	if len(n.obs.got) != 1 || n.obs.got[0] != (controller.StaleVersion{TenantID: "ten_aa", At: noteAt}) || n.failures != 1 {
 		t.Fatalf("observed %+v, failures %d", n.obs.got, n.failures)
 	}
 	if strings.Contains(n.logs.String(), "synthetic lookup failure") {
@@ -332,10 +328,10 @@ func TestNoteTheLookupIsBoundedAndSurvivesTheCallersCancelledContext(t *testing.
 	var hadDeadline, cancelled bool
 	caller, cancel := context.WithCancel(context.Background())
 	cancel()
-	n.note(caller, 50*time.Millisecond, func(c context.Context) (string, error) {
+	n.note(caller, 50*time.Millisecond, func(c context.Context) (string, string, error) {
 		_, hadDeadline = c.Deadline()
 		cancelled = c.Err() != nil
-		return "usr_100", nil
+		return "usr_100", "syn.cap.alpha", nil
 	})
 	if !hadDeadline {
 		t.Fatal("the lookup had no deadline")
@@ -349,7 +345,7 @@ func TestNoteALookupThatNeverReturnsIsCutAtTheTimeout(t *testing.T) {
 	n := &noteRun{obs: &noteObserver{}}
 	done := make(chan struct{})
 	go func() {
-		n.note(context.Background(), 30*time.Millisecond, func(c context.Context) (string, error) { <-c.Done(); return "", c.Err() })
+		n.note(context.Background(), 30*time.Millisecond, func(c context.Context) (string, string, error) { <-c.Done(); return "", "", c.Err() })
 		close(done)
 	}()
 	select {
@@ -365,8 +361,8 @@ func TestNoteALookupThatNeverReturnsIsCutAtTheTimeout(t *testing.T) {
 func TestNoteWithNoTimeoutThereIsNoLookupAndTheFailureIsCounted(t *testing.T) { // no default (AGENT-16): a missing value never reads as unbounded
 	n := &noteRun{obs: &noteObserver{}}
 	called := false
-	n.note(context.Background(), 0, func(context.Context) (string, error) { called = true; return "usr_100", nil })
-	if called || n.failures != 1 || len(n.obs.got) != 1 || n.obs.got[0].principal != "" {
+	n.note(context.Background(), 0, func(context.Context) (string, string, error) { called = true; return "usr_100", "syn.cap.alpha", nil })
+	if called || n.failures != 1 || len(n.obs.got) != 1 || n.obs.got[0] != (controller.StaleVersion{TenantID: "ten_aa", At: noteAt}) {
 		t.Fatalf("lookup called %v, failures %d, observed %+v", called, n.failures, n.obs.got)
 	}
 }
