@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -230,6 +231,21 @@ func (p *Provider) SignRaw(header, claims map[string]any) string {
 		}
 	}
 	return signing + "." + b64(sig)
+}
+
+// HighS returns the same token with its ES256 signature in the other spelling: s replaced by N-s. Both spellings verify under ECDSA; some providers issue either. The token's claims, and so its ID,
+// are untouched. It panics for a provider that is not ES256.
+func (p *Provider) HighS(token string) string {
+	parts := strings.Split(token, ".")
+	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil || p.ec == nil || len(sig) != 64 {
+		panic("idptest: not an ES256 token")
+	}
+	n := p.ec.Curve.Params().N
+	s := new(big.Int).SetBytes(sig[32:])
+	flipped := new(big.Int).Sub(n, s)
+	copy(sig[32:], flipped.FillBytes(make([]byte, 32)))
+	return parts[0] + "." + parts[1] + "." + b64(sig)
 }
 
 // Sign is SignRaw with the provider's own algorithm and key id in the header.

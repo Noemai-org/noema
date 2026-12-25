@@ -567,3 +567,18 @@ func hashOf(t *testing.T, kind, id string) string {
 	}
 	return a.Hash()
 }
+
+// A2138.4: replay protection keys on the action's one-time ID, never on signature bytes: the same token in its other signature spelling is the same replay.
+func TestTheSameTokenInTheOtherSignatureSpellingIsTheSameReplay(t *testing.T) {
+	w := newWorld(t)
+	w.start(t)
+	s := w.startOps(t)
+	token, id := w.tokenFor(t, "brake.engage", "ops-person")
+	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", map[string]string{"Authorization": "Bearer " + w.idp.HighS(token), "Noema-Action-Id": id}); code != 200 {
+		t.Fatalf("a high-S token: %d %s", code, body)
+	}
+	code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", map[string]string{"Authorization": "Bearer " + token, "Noema-Action-Id": id})
+	if code != 409 || !strings.Contains(body, "TOKEN_REPLAYED") {
+		t.Fatalf("the low-S spelling of the same token: %d %s", code, body)
+	}
+}

@@ -196,3 +196,24 @@ func TestAnActionSignInReturnsToItsOwnAddressWhenOneIsConfigured(t *testing.T) {
 		t.Fatalf("the token exchange must name the address the action was begun with: %v", err)
 	}
 }
+
+// A2138.4: a provider may issue either spelling of an ES256 signature. The console's check accepts both; nothing here keys on signature bytes. (The agent proposal signatures stay strict low-S in
+// their own verifier; trust/operator's verifier is not touched by this slice. Listed for SR.)
+func TestATokenInEitherSignatureSpellingIsAcceptedAndIsTheSameToken(t *testing.T) {
+	r := newRig(t, "ES256", nil)
+	v := newVerifier(t, r)
+	claims := r.p.Claims(idptest.Person{Subject: "usr_alice1", Groups: []string{"noema-ops"}, Tenant: tenant, AuthAgo: 5 * time.Second}, actionNonce)
+	low := r.p.Sign(claims)
+	high := r.p.HighS(low)
+	if low == high {
+		t.Fatal("the two spellings are the same bytes")
+	}
+	a, errA := v.Verify(low, actionNonce, tenant)
+	b, errB := v.Verify(high, actionNonce, tenant)
+	if errA != nil || errB != nil {
+		t.Fatalf("low-S %v, high-S %v", errA, errB)
+	}
+	if a.Subject != b.Subject || !a.AuthTime.Equal(b.AuthTime) {
+		t.Fatal("the two spellings read as different identities")
+	}
+}
