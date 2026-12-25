@@ -714,6 +714,20 @@ def _fallback_problems(d: dict, absent: frozenset[str]) -> list[str]:
     return [f"display_template_fallback: {m}" for m in _label_template_problems("template", text, LABEL_ATTRIBUTES - absent)]
 
 
+def answer_words_denied(member: dict) -> frozenset[str] | None:
+    """AMB-03: the words the contract says a filler word is never, read from the description of `answer_words` so that no list of them is kept here (INV-14). None: the description names none."""
+    named = re.search(r"denies or doubts \(([^)]*)\)", member.get("description", ""))
+    return frozenset(re.findall(r"`([^`]+)`", named.group(1))) or None if named else None
+
+
+def _answer_word_problems(words: list) -> list[str]:
+    """AMB-03 (REQ-AMB-005): a filler word is ignored in a person's answer, so one that denies or doubts would turn "not that one" into a choice of it. It is refused with or without a mark beside it."""
+    denied = answer_words_denied(validate.load_strict(validate.SCHEMAS / "intent-node.v2.json")["properties"]["disambiguation"]["properties"]["answer_words"])
+    if denied is None:
+        return ["answer_words: the schema no longer names the words that deny or doubt, so none can be checked"]
+    return [f"answer_words: {w!r} denies or doubts, and a filler word is ignored" for w in words if denied & set(re.findall(r"\w+", str(w).lower()))]
+
+
 def check_disambiguation(pack: dict) -> list[Problem]:
     """A555 (REQ-AMB-004): a node that searches candidates declares the three label members together or none: the question key for OPTIONS mode, the OPTIONS label template and the fixed
     order of askable attributes, each with its own question key and label template. Names are the candidates contract's labelable fields, listed once; question keys are listed once and the
@@ -723,9 +737,11 @@ def check_disambiguation(pack: dict) -> list[Problem]:
     for node in pack["intent_nodes"]:
         d = node.get("disambiguation") or {}
         present = [m for m in LABEL_MEMBERS if m in d]
+        where = f"{node['node_id']}: disambiguation"
+        if "answer_words" in d:
+            out += [("disambiguation", f"{where}.{m}") for m in _answer_word_problems(d["answer_words"])]
         if not present:
             continue
-        where = f"{node['node_id']}: disambiguation"
         if len(present) != len(LABEL_MEMBERS):
             out.append(("disambiguation", f"{where}: declares {present} without {[m for m in LABEL_MEMBERS if m not in d]}; the three go together"))
             continue
