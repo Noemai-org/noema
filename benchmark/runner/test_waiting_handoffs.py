@@ -22,11 +22,22 @@ from benchmark.runner.waiting_handoffs import waits_for_a_person
 Json = dict[str, Any]
 
 
-def with_event(doc: Json, event_type: str) -> Json:
+def with_event(doc: Json, event_type: str, object_ref: str = "obj_1900") -> Json:
     """The Record with one more event of Trust's or Execution's, after the others."""
     last = doc["events"][-1]
-    event = {**last, "event_id": "recev_1900", "seq": last["seq"] + 1, "prev_hash": last["hash"], "written_by": "core-trust", "actor": "core-trust", "event_type": event_type, "object_ref": "obj_1900"}
+    number = last["seq"] + 1
+    event = {**last, "event_id": f"recev_19{number:02d}", "seq": number, "prev_hash": last["hash"], "written_by": "core-trust", "actor": "core-trust", "event_type": event_type, "object_ref": object_ref}
     return {**doc, "events": [*doc["events"], event]}
+
+
+def with_step(doc: Json, *events: tuple[str, str]) -> Json:
+    """The Record with a decision about one step of the handoff's own case, then the events about its grant."""
+    out = json.loads(json.dumps(with_event(doc, "DECISION_MADE", "dec_SYNTH0009")))
+    section = next(s for s in out["sections"] if s["kind"] == "DECISION")
+    section["items"].append({"record_event_id": out["events"][-1]["event_id"], "object_ref": "dec_SYNTH0009", "basis": "RULE", "facts": {"decision_outcome": "ALLOW", "disposition_decision_id": "dec_SYNTH0001"}})
+    for event_type, grant in events:
+        out = with_event(out, event_type, grant)
+    return out
 
 
 class ARequestThatWaitsForAPerson(unittest.TestCase):
@@ -73,11 +84,27 @@ class ARequestThatWaitsForAPerson(unittest.TestCase):
         decided_after = with_event(body("DECIDE"), "DECISION_MADE")
         decided_after["events"][-1]["object_ref"] = "dec_SYNTH0009"
         section = next(s for s in decided_after["sections"] if s["kind"] == "DECISION")
-        section["items"].append({"record_event_id": "recev_1900", "object_ref": "dec_SYNTH0009", "basis": "RULE", "facts": {"decision_outcome": "REJECT", "mode": "ASSISTED"}})
+        section["items"].append({"record_event_id": decided_after["events"][-1]["event_id"], "object_ref": "dec_SYNTH0009", "basis": "RULE", "facts": {"decision_outcome": "REJECT", "mode": "ASSISTED"}})
         for name, doc in {"two matters": body("DECIDE", "DECIDE_AGAIN", reasons=again), "decided again": decided_after, "no decision": body("REJECT"), "not a record": None}.items():
             with self.subTest(name):
                 self.assertFalse(waits_for_a_person(doc))
         self.assertTrue(waits_for_a_person(body("DECIDE")))
+
+    def test_a_handoff_whose_only_write_was_voided_before_it_was_sent_waits_for_a_person(self) -> None:
+        """INV-03, INV-07: a grant that Execution voided was never spent, so nothing is in flight and no outcome is unknown (BEN-AUTH-0904, US-08)."""
+        voided = with_step(body("DECIDE"), ("GRANT_ISSUED", "grt_1"), ("GRANT_VOIDED", "grt_1"))
+        self.assertTrue(waits_for_a_person(voided))
+        result, via, _ = self.play(before=voided)
+        self.assertEqual((result["status"], len(via.asked)), ("COMPLETED", 1), result["error"])
+
+    def test_a_voided_grant_hides_no_other_write(self) -> None:
+        issued, gone = ("GRANT_ISSUED", "grt_1"), ("GRANT_VOIDED", "grt_1")
+        for name, events in {
+            "not voided": [issued], "another grant voided": [issued, ("GRANT_VOIDED", "grt_2")], "a second grant": [issued, gone, ("GRANT_ISSUED", "grt_2")],
+            "spent": [issued, ("GRANT_SPENT", "grt_1"), gone], "sent": [issued, gone, ("DISPATCH_ATTEMPTED", "obj_1")], "voided before it was issued": [gone, issued],
+        }.items():
+            with self.subTest(name):
+                self.assertFalse(waits_for_a_person(with_step(body("DECIDE"), *events)))
 
     def test_an_opening_that_outcome_did_not_verify_does_not_end_the_case(self) -> None:
         result, via, env = self.play(after=body("DECIDE", "OPEN"))
