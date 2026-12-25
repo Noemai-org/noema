@@ -1,0 +1,143 @@
+package main
+
+// A1773 (A1756; TRU-15's claim list, A1531; REQ-TRU-009; INV-12, INV-25): the bench issuer binds an approval token to one decision. Given the decision's id, the approval packet's hash and the confirmation
+// request's binding hash, it mints those three claims and a fresh once-only `jti` for every token, and the approval verifier of trust/approval (TRU-15) accepts the result. Nothing calls that verifier
+// yet, so no behaviour of the core changes. Keys, tokens and hashes here are SYNTHETIC.
+
+import (
+	"crypto/ecdsa"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"testing"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/trust/approval"
+)
+
+const (
+	synthBinding = "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+	synthPacket  = "sha256:0000000000000000000000000000000000000000000000000000000000000002"
+)
+
+func decisionArgs(extra ...string) []string {
+	base := []string{"-aud", "approver", "-role", "approver", "-auth-ago", "90s", "-amr", "pwd", "-amr", "hwk",
+		"-decision-id", "dec_Synth1", "-packet-hash", synthPacket, "-binding-hash", synthBinding}
+	return append(base, extra...)
+}
+
+func approvalVerifier(t *testing.T, dir string, clk clock.Clock) *approval.Verifier {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "public.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := session.ParsePublicKeyPEM(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := approval.NewVerifier(approval.Config{Keys: map[string]*ecdsa.PublicKey{"idp-k1": pub}, Issuer: session.Issuer, MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second, Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestTheApprovalTokenCarriesTheDecisionTheBindingTheMintedJtiAndTheVerifierAcceptsIt(t *testing.T) { // REQ-TRU-009, INV-25, A1531
+	dir := newKeyDir(t)
+	clk := clock.NewManual(epoch)
+	tok, err := mintToken(t, dir, clk, decisionArgs()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := claimsOf(t, tok)
+	if c["decision_id"] != "dec_Synth1" || c["packet_hash"] != synthPacket || c["binding_hash"] != synthBinding {
+		t.Fatalf("claims %v", c)
+	}
+	if jti, _ := c["jti"].(string); !regexp.MustCompile(`\Ajti_[0-9A-HJKMNP-TV-Z]{26}\z`).MatchString(jti) {
+		t.Fatalf("jti %v", c["jti"])
+	}
+	ap, err := approvalVerifier(t, dir, clk).Verify(tok)
+	if err != nil {
+		t.Fatalf("the approval verifier refused the issuer's token: %v", err)
+	}
+	if ap.SubjectID != "usr_cust1" || ap.TenantID != "tnt_a" || ap.DecisionID != "dec_Synth1" || ap.PacketHash != synthPacket || ap.BindingHash != synthBinding || ap.JTI != c["jti"] ||
+		!ap.AuthTime.Equal(epoch.Add(-90*time.Second)) || len(ap.AMR) != 2 {
+		t.Fatalf("%+v", ap)
+	}
+}
+
+func TestEveryApprovalTokenGetsItsOwnJtiEvenForTheSameDecision(t *testing.T) { // INV-25 (single use is per token), A832
+	dir := newKeyDir(t)
+	clk := clock.NewManual(epoch)
+	seen := map[string]bool{}
+	for i := 0; i < 20; i++ {
+		tok, err := mintToken(t, dir, clk, decisionArgs()...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		jti, _ := claimsOf(t, tok)["jti"].(string)
+		if jti == "" || seen[jti] {
+			t.Fatalf("jti %q repeated or empty at token %d", jti, i)
+		}
+		seen[jti] = true
+	}
+}
+
+func TestTheDecisionFlagsComeTogetherAndOnlyOnAnApprovalToken(t *testing.T) { // AGENT-15, INV-12
+	dir := newKeyDir(t)
+	clk := clock.NewManual(epoch)
+	approver := []string{"-aud", "approver", "-role", "approver", "-auth-ago", "90s", "-amr", "pwd"}
+	for name, extra := range map[string][]string{
+		"a decision id alone":                     append(append([]string{}, approver...), "-decision-id", "dec_Synth1"),
+		"a packet hash alone":                     append(append([]string{}, approver...), "-packet-hash", synthPacket),
+		"a binding hash alone":                    append(append([]string{}, approver...), "-binding-hash", synthBinding),
+		"no binding hash":                         append(append([]string{}, approver...), "-decision-id", "dec_Synth1", "-packet-hash", synthPacket),
+		"a decision id that is not a decision id": decisionArgsWith("-decision-id", "usr_1"),
+		"a decision id with a space":              decisionArgsWith("-decision-id", "dec_a b"),
+		"a packet hash that is not a hash":        decisionArgsWith("-packet-hash", "sha256:xyz"),
+		"a packet hash in upper case":             decisionArgsWith("-packet-hash", "sha256:"+upperHex()),
+		"a binding hash with no prefix":           decisionArgsWith("-binding-hash", synthBinding[len("sha256:"):]),
+		"a binding hash with a trailing newline":  decisionArgsWith("-binding-hash", synthBinding+"\n"),
+		"an ordinary token with a decision id":    {"-decision-id", "dec_Synth1", "-packet-hash", synthPacket, "-binding-hash", synthBinding},
+		"an ordinary token with a binding hash":   {"-binding-hash", synthBinding},
+		"the approver audience for another role":  {"-aud", "approver", "-role", "audit", "-auth-ago", "1m", "-amr", "pwd", "-decision-id", "dec_Synth1", "-packet-hash", synthPacket, "-binding-hash", synthBinding},
+	} {
+		if tok, err := mintToken(t, dir, clk, extra...); err == nil || tok != "" {
+			t.Errorf("%s: minted %q, %v", name, tok, err)
+		}
+	}
+}
+
+func TestAnApprovalTokenWithoutTheDecisionFlagsKeepsItsEarlierShape(t *testing.T) { // the earlier A828 token is unchanged
+	dir := newKeyDir(t)
+	clk := clock.NewManual(epoch)
+	tok, err := mintToken(t, dir, clk, "-aud", "approver", "-role", "approver", "-auth-ago", "90s", "-amr", "pwd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := claimsOf(t, tok)
+	for _, k := range []string{"jti", "decision_id", "packet_hash", "binding_hash"} {
+		if _, ok := c[k]; ok {
+			t.Errorf("%s present without the decision flags", k)
+		}
+	}
+	if _, err := approvalVerifier(t, dir, clk).Verify(tok); !errors.Is(err, approval.ErrInvalid) {
+		t.Fatalf("the verifier must still refuse a token with no decision claims: %v", err)
+	}
+}
+
+func decisionArgsWith(flag, value string) []string {
+	args := decisionArgs()
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == flag {
+			args[i+1] = value
+		}
+	}
+	return args
+}
+
+func upperHex() string { return "ABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD" }
