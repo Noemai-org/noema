@@ -59,7 +59,7 @@ def mode(request: pytest.FixtureRequest) -> str:
 def world(mode: str) -> Iterator[World]:
     log: list[dict[str, Any]] = []
     server = make_server("127.0.0.1", 0, adversary.Config(mode=mode, seed=1), {}, log.append)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
     thread.start()
     raw = json.loads((CONFIGS / (re.sub(r"[^a-z0-9]+", "_", mode) + ".json")).read_text(encoding="utf-8"))
     (provider,) = raw["providers"].values()

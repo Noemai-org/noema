@@ -54,10 +54,20 @@ def _schema_of(body: dict[str, Json]) -> Json | None:
     return None
 
 
+def _asked(body: dict[str, Json]) -> Json:
+    """The user's text of a request: `input` on the responses route, the last user message on the chat route."""
+    if "messages" not in body:
+        return body.get("input")
+    said = [m.get("content") for m in body["messages"] if isinstance(m, dict) and m.get("role") == "user"] if isinstance(body["messages"], list) else []
+    if said and isinstance(said[-1], list):
+        return "".join(p["text"] for p in said[-1] if isinstance(p, dict) and isinstance(p.get("text"), str))
+    return said[-1] if said else None
+
+
 def _content(body: dict[str, Json], config: Config, script: dict[str, str] | None = None) -> str:
     schema = _schema_of(body)
     if schema is not None:
-        asked = decide_over_text.reply(body.get("input"), MODEL_ID, config, script or {}) if "answers" in (schema.get("properties") or {}) else None
+        asked = decide_over_text.reply(_asked(body), MODEL_ID, config, script or {}) if "answers" in (schema.get("properties") or {}) else None
         return json.dumps(adversarial_json(schema, config, asked), sort_keys=True, separators=(",", ":"))
     return adversarial_text(config)
 
