@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -20,7 +21,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
-// The settings of the person's token path. All but the two factor lists are required together; the factor lists are both or neither.
+// The settings of the person's token path: all required together, none with a default, the three-part fresh-login policy included (A2138.2).
 const (
 	EnvOIDCIssuer             = "NOEMA_OPS_OIDC_ISSUER"
 	EnvOIDCClientID           = "NOEMA_OPS_OIDC_CLIENT_ID"
@@ -43,7 +44,7 @@ type actionSettings struct {
 }
 
 func loadActionSettings(env Env) (*actionSettings, error) {
-	required := []string{EnvOIDCIssuer, EnvOIDCClientID, EnvOIDCAlg, EnvOIDCKeysFile, EnvOIDCGroupsClaim, EnvOIDCPermissionMapFile, EnvOIDCMaxLifetimeSeconds, EnvOIDCSkewSeconds, EnvOIDCFreshMaxAgeSeconds}
+	required := []string{EnvOIDCIssuer, EnvOIDCClientID, EnvOIDCAlg, EnvOIDCKeysFile, EnvOIDCGroupsClaim, EnvOIDCPermissionMapFile, EnvOIDCMaxLifetimeSeconds, EnvOIDCSkewSeconds, EnvOIDCFreshMaxAgeSeconds, EnvOIDCFreshAllowedAMR, EnvOIDCFreshPossessionAMR}
 	var missing []string
 	any := false
 	for _, n := range required {
@@ -54,14 +55,11 @@ func loadActionSettings(env Env) (*actionSettings, error) {
 		}
 	}
 	amrA, amrP := env.Getenv(EnvOIDCFreshAllowedAMR), env.Getenv(EnvOIDCFreshPossessionAMR)
-	if !any && amrA == "" && amrP == "" {
+	if !any {
 		return nil, nil
 	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("ops: the person token settings are all given or none, and these are missing: %v", missing)
-	}
-	if (amrA == "") != (amrP == "") {
-		return nil, fmt.Errorf("ops: %s and %s are both given or neither", EnvOIDCFreshAllowedAMR, EnvOIDCFreshPossessionAMR)
 	}
 	s := &actionSettings{issuer: env.Getenv(EnvOIDCIssuer), clientID: env.Getenv(EnvOIDCClientID), alg: env.Getenv(EnvOIDCAlg), keysFile: env.Getenv(EnvOIDCKeysFile),
 		groupsClaim: env.Getenv(EnvOIDCGroupsClaim), permissionMap: env.Getenv(EnvOIDCPermissionMapFile)}
@@ -90,13 +88,16 @@ func loadActionSettings(env Env) (*actionSettings, error) {
 	if s.skew >= s.maxLifetime {
 		return nil, fmt.Errorf("ops: %s must be below %s", EnvOIDCSkewSeconds, EnvOIDCMaxLifetimeSeconds)
 	}
-	if amrA != "" {
-		var err error
-		if s.allowedAMR, err = factors(amrA, EnvOIDCFreshAllowedAMR); err != nil {
-			return nil, err
-		}
-		if s.possessionAMR, err = factors(amrP, EnvOIDCFreshPossessionAMR); err != nil {
-			return nil, err
+	var err error
+	if s.allowedAMR, err = factors(amrA, EnvOIDCFreshAllowedAMR); err != nil {
+		return nil, err
+	}
+	if s.possessionAMR, err = factors(amrP, EnvOIDCFreshPossessionAMR); err != nil {
+		return nil, err
+	}
+	for _, f := range s.possessionAMR {
+		if !slices.Contains(s.allowedAMR, f) {
+			return nil, fmt.Errorf("ops: every factor of %s must also be in %s", EnvOIDCFreshPossessionAMR, EnvOIDCFreshAllowedAMR)
 		}
 	}
 	return s, nil
