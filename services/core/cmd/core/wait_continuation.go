@@ -41,6 +41,7 @@ type waitContinuation struct {
 	clock   clock.Clock
 	run     time.Duration
 	failed  func(investigationID string, err error)
+	rearm   func(ctx context.Context, tenantID, investigationID string, version int64) // starts the timer of a wait; nil starts none
 
 	slots chan struct{}
 	base  context.Context
@@ -176,6 +177,9 @@ func (c *waitContinuation) resume(ctx context.Context) {
 		}
 	}
 }
+
+// pass is the round a running process makes for the same evaluations and for the waits whose timer gave up.
+func (c *waitContinuation) pass(context.Context) {}
 
 func (c *waitContinuation) resumeOne(ctx context.Context, tenant string, a investigations.About) bool {
 	select {
