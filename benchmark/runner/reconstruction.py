@@ -59,19 +59,22 @@ def disposition_of(decisions: list[Json]) -> str:
 
 _REASON_NAME = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 _NON_ENUM = "<non-enum value>"
+_PLAIN_NAME = re.compile(r"[a-z]+(?:_[a-z]+)*")  # no digit: a name that holds one can hold an account
+_NOT_A_NAME = "<other key>"
 # A quoted value as Python prints it: a backslash escapes the next character (a value holding both quote marks), and a value whose closing quote was cut off (the contract error is cut at
 # 160 characters, benchmark/contracts.py) runs to the end of the message.
 _QUOTED = re.compile(r"'((?:[^'\\]|\\.)*)(?:'|\\?\Z)|\"((?:[^\"\\]|\\.)*)(?:\"|\\?\Z)", re.S)
 _NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
 
 
-def _scrub(problem: str) -> str:
-    """A1602, AGENT-13: the job log is public, and a contract error quotes the offending value. Keep the location and the message; print a quoted value only when it is an UPPER_SNAKE name, and no bare number."""
+def _scrub(path: list[str | int], message: str) -> str:
+    """A1602, AGENT-13: the job log is public, and a contract error quotes the offending value and names the served keys that lead to it. Of the location, keep the indices and the plain names; of the message,
+    print a quoted value only when it is an UPPER_SNAKE name, and no bare number."""
     def quoted(m: re.Match[str]) -> str:
         text = m.group(1) if m.group(1) is not None else m.group(2)
         return m.group(0) if _REASON_NAME.match(text) else _NON_ENUM
-    where, sep, what = problem.partition(": ")  # the location path keeps its indices
-    return where + sep + _NUMBER.sub(_NON_ENUM, _QUOTED.sub(quoted, what))
+    where = "/".join(str(part) if isinstance(part, int) or _PLAIN_NAME.fullmatch(part) else _NOT_A_NAME for part in path) or "(root)"
+    return where + ": " + _NUMBER.sub(_NON_ENUM, _QUOTED.sub(quoted, message))
 
 
 def _rejection_note(request_items: list[Json]) -> str:
@@ -84,9 +87,9 @@ def _rejection_note(request_items: list[Json]) -> str:
 def parse(body: Any) -> Parsed:
     if not isinstance(body, dict):
         raise ReconstructionError("the reconstruction is not an object")
-    problems = _contracts.errors("reconstruction.v4" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v4 (payloads beside the events) to the audit principal
+    problems = _contracts.located("reconstruction.v4" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v4 (payloads beside the events) to the audit principal
     if problems:
-        raise ReconstructionError(f"the reconstruction breaks its contract: {_scrub(str(problems[0]))}")
+        raise ReconstructionError(f"the reconstruction breaks its contract: {_scrub(*problems[0])}")
     if not body["chain"]["verified"]:
         raise ReconstructionError("the Record chain did not verify")
     events = body["events"]
