@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/platform/signer"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"log/slog"
 	"regexp"
@@ -201,7 +202,7 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 			v, err := outcomeverifier.New(outcomeverifier.Config{
 				Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets,
 				Store:  &store.Store{Pool: pool, Clock: in.Clock, IDs: in.IDs, Rec: rec, RollbackTimeout: rollback},
-				Signer: verdictSigner{ring: ring}, Authenticity: checker, Scope: outcomes.scope,
+				Signer: verdictSigner{ring: ring}, VerdictDigestForm: signer.HasManagedBackend(ring), Authenticity: checker, Scope: outcomes.scope,
 				Budget: outcomeverifier.ReadBudget{Backoffs: backoffs, MaxPages: maxPages},
 			})
 			if err != nil {

@@ -35,3 +35,12 @@ func (a ServiceSigner) SignReceipt(ctx context.Context, doc map[string]any) (key
 func (a ServiceSigner) SignJCS(ctx context.Context, tag Tag, jcs []byte) (Signed, error) {
 	return SignJCSWith(ctx, a.S, tag, jcs)
 }
+
+// Backend says where the wrapped signer's keys live, so the composition reads the form (a managed signer signs the digest form, A2130) from the signer it composed: "managed" when the wrapped signer is a
+// managed key service's, and "" when it is not or says nothing.
+func (a ServiceSigner) Backend() string {
+	if b, ok := a.S.(signer.Backended); ok {
+		return b.Backend()
+	}
+	return ""
+}

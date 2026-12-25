@@ -14,8 +14,12 @@ type Limited interface{ MessageLimit() int }
 const managedBackend = "managed"
 
 // IsManaged reports whether s keeps its keys in a managed key service. A nil signer, a key-file signer and a signer that names another backend are not.
-func IsManaged(s Signer) bool {
-	b, ok := s.(Backended)
+func IsManaged(s Signer) bool { return HasManagedBackend(s) }
+
+// HasManagedBackend is IsManaged for any value that is composed as a signing port: the receipt and the verdict ports are interfaces of their own, not a Signer, and say where their keys are in the same way.
+// A nil value, a value that says nothing and a value that names another backend are not managed.
+func HasManagedBackend(v any) bool {
+	b, ok := v.(Backended)
 	return ok && b.Backend() == managedBackend
 }
 
