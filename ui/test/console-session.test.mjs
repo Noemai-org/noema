@@ -8,7 +8,7 @@ import { parseSession, screenLabel, roleLabel, SCREEN_ORDER, emptyState } from "
 const good = () => ({
   schema_version: "1.0", tenant: { name: "Synthetic tenant A", synthetic: true }, signed_in_as: "You", role: "ops",
   screens: ["dashboard", "cases"], actions: ["brake.engage"], as_of: "2026-12-24T09:00:00Z",
-  kill_switch: { on: false, since: null, scoped_brakes: 0 }, live: { heartbeat_interval_seconds: 15, refresh_interval_seconds: 10 }, session_expires_at: "2026-12-24T10:00:00Z",
+  kill_switch: { on: false, since: null, scoped_brakes: 0 }, handoffs_waiting: 3, live: { heartbeat_interval_seconds: 15, refresh_interval_seconds: 10 }, session_expires_at: "2026-12-24T10:00:00Z",
 });
 
 test("a response that is console-session.v1 is a session", () => {
@@ -18,6 +18,18 @@ test("a response that is console-session.v1 is a session", () => {
   assert.deepEqual(s?.screens, ["dashboard", "cases"]);
   assert.equal(s?.killSwitch.on, false);
   assert.equal(s?.refreshSeconds, 10);
+  assert.equal(s?.handoffsWaiting, 3);
+});
+
+// UI-08 slice 3 (A2050): the number waiting is a whole number, or null (not available); it is never a string, a negative or a fraction, and it is a required member.
+test("the number waiting is a count or null and nothing else", () => {
+  assert.equal(parseSession({ ...good(), handoffs_waiting: null })?.handoffsWaiting, null);
+  assert.equal(parseSession({ ...good(), handoffs_waiting: 0 })?.handoffsWaiting, 0);
+  for (const bad of [-1, 1.5, "3", true, undefined, [], {}, 9007199254740992]) {
+    assert.equal(parseSession({ ...good(), handoffs_waiting: bad }), undefined, JSON.stringify(bad));
+  }
+  const { handoffs_waiting: _gone, ...without } = good();
+  assert.equal(parseSession(without), undefined);
 });
 
 test("anything else is no session", () => {
