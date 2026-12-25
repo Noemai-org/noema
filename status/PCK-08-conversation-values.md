@@ -25,3 +25,8 @@ The question's sentence, `fin.clarify.by_recipient_account`, is DRAFT too: "Whic
 ## Pre-work for the next agent
 - Exact next step: the Founder confirms or replaces the words and the reference form.
 - Do not touch: the matching rule in the core.
+
+# Session 2026-12-25 03:05 WAT · PCK-08 · G2
+
+- Eight tests in `tools/packcheck` failed with these values: seven here, one more on the release copy. They assumed a pack that never shows a value a source may leave out. The pack was right and the checker was right. The refusal tests now start from the pack without that value, so each has one reason to fail; the real pack is checked whole and its new order is pinned.
+- `test_the_options_and_attribute_questions_the_pack_names_may_have_a_text` (noema#1747) counts five questions. With this change there are six: whichever of the two merges second changes the count. The pack release does it already.
