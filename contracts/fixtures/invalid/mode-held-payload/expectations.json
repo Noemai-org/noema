@@ -1,0 +1,9 @@
+{
+  "another_alert.json": "enum",
+  "unknown_reason.json": "enum",
+  "held_at_shadow.json": "enum",
+  "no_version.json": "required",
+  "no_reason.json": "required",
+  "pack_without_version.json": "pattern",
+  "names_a_person.json": "additionalProperties"
+}

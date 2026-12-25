@@ -22,7 +22,7 @@ import (
 
 func (w *world) handing(t *testing.T, h *packdoc.Handoff) *modesource.Sources {
 	t.Helper()
-	s, err := modesource.New(modesource.Config{Logins: w.admins, Pack: fakePack{h}, PolicyCap: modes.Governed, Clock: w.clk, Timeout: 5 * time.Second})
+	s, err := modesource.New(modesource.Config{Logins: w.admins, Packs: []modesource.Pack{fakePack{h}}, PolicyCap: modes.Governed, Clock: w.clk, Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestTheRealStoreRefusesGovernedUntilADestinationIsChosen(t *testing.T) {
 	w.classify(tenantA, "SYNTHETIC")
 	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenantA, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	raise := func(h *packdoc.Handoff, version int64, to modes.WriteMode) error {
-		st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.handing(t, h), Clock: w.clk, Timeout: 5 * time.Second}
+		st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.handing(t, h), Clock: w.clk, Timeout: 5 * time.Second, AssistedOpen: true}
 		_, err := st.Set(ctx(t), corr, op, modes.Request{CapabilityID: capPlain, ExpectedVersion: version, ReadEnabled: true, WriteMode: to})
 		return err
 	}
@@ -89,6 +89,26 @@ func TestTheRealStoreRefusesGovernedUntilADestinationIsChosen(t *testing.T) {
 	}
 }
 
+// A2121 (a): what the control plane says of the mode in force is what the grant path does: GOVERNED is held at ASSISTED until this tenant chose a destination, for the capability or for all of them.
+func TestTheCapsHoldGovernedUntilThisTenantChoseADestination(t *testing.T) {
+	w := newWorld(t)
+	s := w.handing(t, toTheConsole())
+	held := func(when, tenant string, want modes.Mode) {
+		t.Helper()
+		if c, err := s.Caps(ctx(t), tenant, capPlain); err != nil || c.Pack != want {
+			t.Errorf("%s: the cap of the pack is %s, %v; want %s", when, c.Pack, err, want)
+		}
+	}
+	held("no destination", tenantA, modes.Assisted)
+	w.choose(t, tenantB, "", 0)
+	held("another tenant chose one", tenantA, modes.Assisted)
+	held("the default of the tenant", tenantB, modes.Governed)
+	w.choose(t, tenantA, capGov, 0)
+	held("chosen for another capability", tenantA, modes.Assisted)
+	w.choose(t, tenantA, capPlain, 0)
+	held("chosen for the capability", tenantA, modes.Governed)
+}
+
 func TestTheFactsNameTheHandoffOfEveryShippedPack(t *testing.T) { // REQ-TRU-017: read from the loaded pack, and at least one declares one
 	dir := os.DirFS(filepath.Join("..", "..", "..", "..", "..", "packs"))
 	names, err := fs.Glob(dir, "*_v1.json")
@@ -101,7 +121,7 @@ func TestTheFactsNameTheHandoffOfEveryShippedPack(t *testing.T) { // REQ-TRU-017
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		facts, err := modesource.FromTrustPack(p)
+		facts, err := modesource.FromTrustPack(p, hashOf("a"))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

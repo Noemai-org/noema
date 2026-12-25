@@ -40,7 +40,7 @@ from benchmark.fixtures.standin import host_start
 
 from .faultplan import TRIGGER_EVENT, split_plan
 from .handoffs import NotOpened, open_one
-from benchmark.governed.handoff import governed_escalate
+from benchmark.governed.handoff import console_only
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
@@ -154,8 +154,9 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
 
 
 def _settle_plan(windows: Any, case: Json) -> tuple[str, ...] | None:
-    """The escalation plan an ESCALATE is settled by (A1293). A case with a governed fact is a governed ESCALATE, a Record-only handoff that starts no plan (A1405): there is none to wait for."""
-    if any(str(e.get("event", "")).startswith(governed_world.KIND + ":") for e in case.get("events_timeline") or []):
+    """The escalation plan an ESCALATE is settled by (A1293). A case with a governed fact is a governed ESCALATE, a Record-only handoff that starts no plan (A1405): there is none to wait for.
+    Nor is there one on a frozen target, where no case write is allowed (A2119)."""
+    if console_only(case) or any(str(e.get("event", "")).startswith(governed_world.KIND + ":") for e in case.get("events_timeline") or []):
         return ()
     try:
         return windows.escalation_plan(str(case.get("pack_version")))  # type: ignore[no-any-return]
@@ -308,7 +309,7 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
 def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
     """BEN-42: a governed case that was handed off, whether or not it expected to be, has its handoff opened by an operator, as a person would after it settled, and its Record is read only after that. A route that fails is the case's ERROR,
     in the client's own fixed words, or the class of any other failure and never its text (an operator's client holds a token)."""
-    if env.handoffs is None or not governed_escalate(case, "ESCALATE"):
+    if env.handoffs is None or not console_only(case, "ESCALATE"):
         return
     if env.tenant_id is None:
         raise CaseError("HANDOFF_NOT_OPENED", "the operator route needs the tenant id")

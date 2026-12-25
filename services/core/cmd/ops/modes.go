@@ -81,7 +81,7 @@ func buildModes(env Env, clk clock.Clock, s *modeSettings, ps pools, app *chain.
 		return nil, fmt.Errorf("ops: %s: %w", EnvModeEvidenceDir, err)
 	}
 	logins := modeLogins{p: ps}
-	src, err := modesource.New(modesource.Config{Logins: logins, Pack: facts, Evidence: ev, PolicyCap: modegate.PolicyModeCap, Clock: clk, Timeout: timeout})
+	src, err := modesource.New(modesource.Config{Logins: logins, Packs: facts, Evidence: ev, PolicyCap: modegate.PolicyModeCap, Clock: clk, Timeout: timeout})
 	if err != nil {
 		return nil, fmt.Errorf("ops: the mode sources are not usable: %w", err)
 	}

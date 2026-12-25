@@ -13,12 +13,6 @@
     {"classification": "CONTRADICTORY_STATE", "reason_code": "fin.reason.contradictory_state"},
     {"classification": "EXECUTION_OUTCOME_UNKNOWN", "reason_code": "fin.reason.execution_outcome_unknown"}
   ],
-  "allowed_under_freeze": [
-    "fin.cap.create_escalation_case",
-    "fin.cap.log_complaint_reference",
-    "fin.cap.record_investigation_evidence",
-    "fin.cap.route_to_internal_owner"
-  ],
   "anchor_entities": [
     {"event": "complaint_logged", "entity": "complaint_ref", "field": "effective_at"}
   ]

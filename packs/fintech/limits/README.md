@@ -14,7 +14,7 @@ These files hold the numbers and routing tables that the core reads as pack data
 - REQ-RES-002, REQ-TRU-004, REQ-TRU-006 (from that status file); INV-14.
 
 ## What is done
-- `trust_limits.json` (schema `trust-limits.v3`): ambiguity floor, clock-at-risk fraction, confirmation TTL ceiling, the three clarification times, escalation reasons per classification, and the freeze allow-list. Loaded by `services/core/platform/trustlimits`.
+- `trust_limits.json` (schema `trust-limits.v3`): ambiguity floor, clock-at-risk fraction, confirmation TTL ceiling, the three clarification times, and the escalation reasons per classification. It declares no freeze allow-list: that may name only steps of the pack's own handoff, and this pack has none (INV-20, A2119). Loaded by `services/core/platform/trustlimits`.
 - `execution_limits.json` (circuit breaker, dispatch budget), `masking_limits.json` (longest unmasked digit run), `session_limits.json` (clock skew), `anchor_limits.json` (anchor publisher interval and retries; read by `services/core/record/anchor`).
 - `approval_evidence.json` (how fresh an approver's login is and which factors count, TRU-15) and `tripwires.json` (when the automatic brake engages, EXE-13): proposed SYNTHETIC values; a Founder decides them.
 - All are pinned with kind `limits` in [`../manifest.v3.json`](../manifest.v3.json); the loader returns the verified bytes by pinned path and refuses a file nobody pinned.

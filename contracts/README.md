@@ -1028,3 +1028,9 @@ Four new schemas; no existing file is edited.
 - **What changed.** A pending marker of the pack's reconciliation rule set gains an optional `wait_seconds`, a whole number of seconds of at least 0: for how long after the source's own time a fact with one of the marked values is worth waiting for. Example: `{"entity": "settlement", "field": "state", "values": ["PENDING"], "wait_seconds": 60}` (60 is an example, not a value to use). Absent, or 0, nothing waits and the answer is routed as before. It is never a verdict and permits no write.
 - **Migration note.** Additive: every rule set that validated before still does, in version 1 and version 2, and no version is bumped. The core's loader refuses an unknown member, so a pack may carry the member only once the core that reads it has merged (`trust/reconcile/pending.go`). The Go and Pydantic models are regenerated; the TypeScript set does not hold this contract. No pack value is set here: it is a decision for the pack's owner (AGENT-16).
 - **Tests.** `tools/contracts/test_recon_rule_set.py`, `tools/packcheck/test_packcheck.py::ReconRuleSet`, two valid and four invalid fixtures in `contracts/fixtures/{valid,invalid}/recon-rule-set/`.
+
+## mode-held-payload.v1: a stored GOVERNED that runs in ASSISTED (EXE-18; A2121; REQ-TRU-017, REQ-AUD-001; AGENT-15; 25 Dec 2026)
+
+- **What it is.** The payload of the existing `OPS_ALERT_RAISED` event when a capability set to GOVERNED has nobody to hand over to: the loaded pack does not hand over to the console, or the tenant chose no destination. A new file, so no existing contract changes and no event type is added.
+- **When it is written.** By Trust, before the first decision it applies to, once for each config version, reason and pack version. The setting is not changed: when a destination is chosen, GOVERNED is in force again.
+- **Migration note.** Nothing published reads or writes it before this release, so there is nothing to migrate.

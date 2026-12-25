@@ -6,6 +6,7 @@ package modegate_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
@@ -32,6 +34,7 @@ const (
 	tenantB = "ten_bb"
 	corr    = "corr_gate0001"
 	capID   = "tst.cap.example_write"
+	packRef = "tst@1.0.0"
 )
 
 func ctx(t testing.TB) context.Context {
@@ -64,7 +67,7 @@ func (s *caps) Caps(_ context.Context, _, capabilityID string) (modes.Caps, erro
 	return s.c, nil
 }
 func (s *caps) Governed(context.Context, string, string) (modes.GovernedBasis, error) {
-	return modes.GovernedBasis{HandoffDeclared: true, HandoffDestination: true}, nil
+	return modes.GovernedBasis{Declaring: 1, HandoffDeclared: true, HandoffDestination: true}, nil
 }
 func (s *caps) SyntheticTenant(context.Context, string) (bool, error) { return true, nil }
 
@@ -113,7 +116,7 @@ func newWorld(t *testing.T) *world {
 		}
 		w.egate[id] = g
 	}
-	w.store = &modestore.Store{RealStanding: true, Logins: admins, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.All(t, admin, "modegate", nil)}, Sources: w.caps, Clock: clk, Timeout: 5 * time.Second}
+	w.store = &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: admins, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.All(t, admin, "modegate", nil)}, Sources: w.caps, Clock: clk, Timeout: 5 * time.Second}
 	tg, err := modegate.NewTrustGate(trustCaps{w.caps}, clk)
 	if err != nil {
 		t.Fatal(err)
@@ -186,4 +189,25 @@ func (w *world) bind(tenant, grantID string, b modes.Binding) error {
 		return err
 	}
 	return tx.Commit(ctx(w.t))
+}
+
+// choose records where the tenant's handoffs go, for one capability or, with none, for all of them.
+func (w *world) choose(tenant, capability string, version int64) {
+	w.t.Helper()
+	r, err := settings.Parse(fmt.Appendf(nil, `{"schema_version":"1.0","capability_id":%q,"expected_version":%d,"destination":"CONSOLE_ONLY","label":"SYNTHETIC"}`, capability, version))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.inTx(w.admins[tenant], func(tx pgx.Tx) error {
+		_, err := (&settings.Store{Appender: w.store.Appender}).Set(ctx(w.t), tx, tenant, "operator:op_synthetic_1", corr, r)
+		return err
+	})
+}
+
+// inTx commits what f does on the login.
+func (w *world) inTx(p *pgxpool.Pool, f func(pgx.Tx) error) {
+	w.t.Helper()
+	if err := pgx.BeginFunc(ctx(w.t), p, f); err != nil {
+		w.t.Fatal(err)
+	}
 }

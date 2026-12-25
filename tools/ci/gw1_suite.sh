@@ -16,6 +16,7 @@ whole() {  # whole INPUT VALUE [zero]: a whole number of seconds with no leading
 }
 
 check() {
+  [ -f deploy/compose/bench-modes.yml ] || { echo "::error::NOT RUN: this commit has no deploy/compose/bench-modes.yml, the set-up that gives a tenant its capability modes and keeps its handoffs in the operator console: nothing would be written or handed off"; exit 3; }
   if [ "$SUITE" = gw1-v1 ]; then
     [ -z "${OPERATOR_TIMEOUT_S:-}${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:-}${NOEMA_OPS_OPERATOR_SKEW_SECONDS:-}" ] || { echo "the operator's settings are read only with the suite gw1-v2"; exit 2; }
     return
@@ -23,7 +24,6 @@ check() {
   whole operator_timeout_seconds "${OPERATOR_TIMEOUT_S:-}"
   whole operator_token_max_lifetime_seconds "${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:-}"
   whole operator_token_skew_seconds "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:-}" zero
-  [ -f deploy/compose/bench-modes.yml ] || { echo "::error::NOT RUN: this commit has no deploy/compose/bench-modes.yml, the set-up that keeps a tenant's handoffs in the operator console: nothing would be handed off"; exit 3; }
 }
 
 case "${1:-}" in

@@ -19,11 +19,12 @@ from .lib_governed import build as build_governed, numbered as governed_cases
 from .lib_gw1 import EXTRAS as GW1_CASES, EXTRAS_V2 as GW1_V2_CASES
 from .lib_n13 import EXTRAS
 from .lib_refuse import build as build_refusal, ids as refusal_ids, numbered as refusal_cases
+from .frozen_target import on_frozen_target
 from .library import BY_CATEGORY
 from .mutations import MUTATIONS, Mutation
 
 GENERATOR_NAME = "noema-casegen"
-GENERATOR_VERSION = "1.4.1"  # 1.4.1: every case carries its neutral failure_class (A1056); no ID, count or expectation changes
+GENERATOR_VERSION = "1.6.0"  # 1.6.0: the thirteen cases on a frozen target expect the refusal and a verified handoff (A2119); no ID, count or input changes. 1.4.1: failure_class (A1056)
 SUITE_ID = "generated-v1"
 SUITE_VERSION = "1.0.0"
 GOVERNED_VERSION = "1.5.0"  # BEN-35: the governed-write suite; `generated-v1` is unchanged and keeps its version
@@ -86,7 +87,7 @@ def plan() -> list[Planned]:
         for i, (mutation, arc) in enumerate(mutated):
             planned.append(Planned(category, FIRST_MUTATED + i, mutation.apply(arc), 0, mutation, arc.key))
     planned.extend(Planned(category, number, arc, 0, None, arc.key) for category, number, arc in EXTRAS)  # N13 (A829): after the quota cases, so none of them moves
-    return planned
+    return [replace(p, arc=on_frozen_target(p.arc)) for p in planned]
 
 
 def oracle_path(p: Planned) -> str:

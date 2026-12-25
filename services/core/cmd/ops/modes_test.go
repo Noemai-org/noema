@@ -14,6 +14,7 @@ import (
 	"errors"
 	"math/big"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -63,6 +64,7 @@ func (mFakePack) Registered(id string) bool              { return id == mCap }
 func (mFakePack) IsProhibited(string) bool               { return false }
 func (mFakePack) Governed(string) (string, string, bool) { return "", "", false }
 func (mFakePack) Ref() string                            { return "tst@1.0.0" }
+func (mFakePack) ManifestSHA256() string                 { return "sha256:" + strings.Repeat("a", 64) }
 
 type mLogins map[string]*pgxpool.Pool
 
@@ -112,11 +114,11 @@ func newModeWorld(t *testing.T, pol operator.Policy) *mWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := modesource.New(modesource.Config{Logins: w.logins, Pack: mFakePack{}, Evidence: mustEvidence(t), PolicyCap: modes.Governed, Clock: clk, Timeout: 5 * time.Second})
+	src, err := modesource.New(modesource.Config{Logins: w.logins, Packs: []modesource.Pack{mFakePack{}}, Evidence: mustEvidence(t), PolicyCap: modes.Governed, Clock: clk, Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &modestore.Store{RealStanding: true, Logins: w.logins, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "ops-modes", nil)}, Sources: src, Clock: clk, Timeout: 5 * time.Second}
+	store := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.logins, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "ops-modes", nil)}, Sources: src, Clock: clk, Timeout: 5 * time.Second}
 	w.changer = newModeChanger(ver, store)
 	return w
 }
@@ -433,10 +435,11 @@ func TestNothingIsOnUntilSomeoneSetsIt(t *testing.T) { // SoT §39 "a capability
 // Mutant: loading the pack activates a capability. Building the changer from the real pack, with the real sources, writes nothing.
 func TestLoadingThePackActivatesNothing(t *testing.T) { // SoT §39 "loading a pack never activates execution"; REQ-TRU-017
 	w := newModeWorld(t, mPolicy)
-	pack, err := loadPackFacts(&modeSettings{packDir: "../../../../packs", packManifest: "fintech/manifest.v3.json", packMaxBytes: 1 << 22})
-	if err != nil {
-		t.Fatalf("the pack is not loadable from here: %v", err)
+	packs, err := loadPackFacts(&modeSettings{packs: modesource.PackSettings{Dir: "../../../../packs", Manifest: "fintech/manifest.v3.json", MaxBytes: 1 << 22}})
+	if err != nil || len(packs) != 1 {
+		t.Fatalf("the pack is not loadable from here: %d %v", len(packs), err)
 	}
+	pack := packs[0]
 	if pack.Ref() == "" {
 		t.Fatal("no ref")
 	}

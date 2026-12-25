@@ -32,7 +32,7 @@ func precedenceRun(t *testing.T, rev *compensationFake, allowed []string, edit f
 	if edit != nil {
 		edit(w)
 	}
-	c.Reval = controller.Precedence{Inner: w, Compensations: rev, AllowedInDoubt: allowed}
+	c.Reval = controller.Precedence{Inner: w, Compensations: rev, AllowedFrozen: allowed, AllowedInDoubt: allowed}
 	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
 	return w.Snapshot(), out, err, g.Grant.GrantID
 }
@@ -140,5 +140,29 @@ func TestAnObservedCompensationIsNamedAsTheChangedFact(t *testing.T) {
 	got, err := p.Revalidate(ctx(t), g.Grant, controller.PlanStep{CapabilityID: Capability})
 	if err != nil || got.Passed || len(got.ChangedFacts) != 1 || got.ChangedFacts[0] != controller.FactCompensation {
 		t.Fatalf("got %+v, %v; want not passed with %q", got, err, controller.FactCompensation)
+	}
+}
+
+// INV-20, A2119: the two doubts have a list each. A frozen target takes only what the pack lists for a frozen target, and that list opens nothing on a target whose state is merely not known.
+func TestAFrozenTargetAndAnUnknownStateHaveAListEach(t *testing.T) {
+	frozen := errors.Join(errors.New("synthetic: another source is unreachable"), controller.ErrTargetFrozen)
+	unknown := errors.New("synthetic: the state is not known")
+	for name, tc := range map[string]struct {
+		err                 error
+		onFrozen, onUnknown []string
+		sent                bool
+	}{
+		"frozen, allowed only in doubt":      {frozen, nil, []string{Capability}, false},
+		"frozen, allowed on a frozen target": {frozen, []string{Capability}, nil, true},
+		"unknown, allowed only on a freeze":  {unknown, []string{Capability}, nil, false},
+		"unknown, allowed in doubt":          {unknown, nil, []string{Capability}, true},
+	} {
+		w, c, g := setup(t)
+		c.Reval = controller.Precedence{Inner: w, Compensations: &compensationFake{err: tc.err}, AllowedFrozen: tc.onFrozen, AllowedInDoubt: tc.onUnknown}
+		_, _ = c.Execute(ctx(t), TenantID, g.Grant.GrantID)
+		s := w.Snapshot()
+		if sent := len(s.Dispatches) == 1; sent != tc.sent || (!tc.sent && s.Voids[g.Grant.GrantID] != controller.VoidRevalidationFailed) {
+			t.Errorf("%s: %d dispatches, void %q; want sent %v", name, len(s.Dispatches), s.Voids[g.Grant.GrantID], tc.sent)
+		}
 	}
 }

@@ -128,11 +128,12 @@ class Gw1Suite(unittest.TestCase):
             want.append([name, argv])
         self.assertEqual(want, self.v2)
 
-    def test_each_job_sets_up_the_console_handoffs_only_for_gw1_v2_and_never_with_sql(self) -> None:
+    def test_each_job_sets_up_the_modes_and_the_console_for_both_suites_and_never_with_sql(self) -> None:
+        """A2117: a suite with no mode set can write nothing, so its result says nothing of the writes; both suites have their modes from the one file."""
         doc = workflow()
         for job in STEPS:
-            for inputs, modes in ((TODAY, ""), ({**TODAY, **V2}, "1")):
-                self.assertEqual(modes, environment(doc, job, {}, inputs)["NOEMA_BENCH_MODES"], "make bench-up then runs the provisioning command for each tenant (bench-modes-seed)")
+            for inputs in (TODAY, {**TODAY, "suite": "gw1-v1"}, {**TODAY, **V2}):
+                self.assertEqual("1", environment(doc, job, {}, inputs)["NOEMA_BENCH_MODES"], "make bench-up then runs the provisioning command for each tenant (bench-modes-seed)")
         for text in (WORKFLOW.read_text(), OVERLAY.read_text(), (ROOT / "tools/ci/gw1_suite.sh").read_text()):
             self.assertNotRegex(text, r"(?i)psql|insert into|handoff_setting")
 
@@ -154,8 +155,9 @@ class Gw1Suite(unittest.TestCase):
 
     def test_a_dispatch_that_cannot_be_what_it_says_stops_before_anything_is_built(self) -> None:
         v2 = {**TODAY, **V2}
-        self.assertEqual((0, ""), self.check(TODAY, modes_overlay=False))
+        self.assertEqual((0, ""), self.check(TODAY))
         self.assertEqual((0, ""), self.check(v2))
+        self.assertEqual(3, self.check(TODAY, modes_overlay=False)[0], "NOT RUN: a tenant with no mode set can write nothing")
         self.assertEqual(2, self.check({**TODAY, "suite": "gw1-v3"})[0])
         self.assertEqual(3, self.check(v2, modes_overlay=False)[0], "NOT RUN: a tenant with no console handoff setting hands nothing off")
         for name, bad in (("operator_timeout_seconds", ("", "0", "-1", "1.5", "5s", "010", "1 --x", "12345")), ("operator_token_max_lifetime_seconds", ("", "0", "1.5", "12345")), ("operator_token_skew_seconds", ("", "-1", "00", "x"))):
@@ -229,6 +231,10 @@ class Gw1HandoffsOverlay(unittest.TestCase):
         env = cfg["services"]["ops"]["environment"]
         self.assertEqual({**values, "NOEMA_OPS_OPERATOR_KEY_DIR": "/run/operator-keys", "NOEMA_OPS_MODE_EVIDENCE_DIR": "/run/mode-evidence", "NOEMA_PACK_DIR": "/run/packs"},
                          {k: env[k] for k in (*values, "NOEMA_OPS_OPERATOR_KEY_DIR", "NOEMA_OPS_MODE_EVIDENCE_DIR", "NOEMA_PACK_DIR")})
+        # A2116: a GW1 tenant is bound to two packs, so the operator's route reads both, as the core and the provisioning command do. With one, it refuses GOVERNED for a capability of the other.
+        sets = {k: env.get(k) for k in ("NOEMA_PACK_SET_ROOT", "NOEMA_PACK_SET_MANIFESTS")}
+        self.assertEqual({"NOEMA_PACK_SET_ROOT": "/run/pack-set", "NOEMA_PACK_SET_MANIFESTS": "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"}, sets)
+        self.assertEqual(["/run/pack-set/acct@1", "/run/pack-set/fin@1"], sorted(v["target"] for v in cfg["services"]["ops"]["volumes"] if v["target"].startswith("/run/pack-set") and v.get("read_only") and v["source"].endswith("/packs")))
         for name, mutate in SERVICE_MUTANTS.items():
             broken = copy.deepcopy(cfg)
             mutate(broken)
