@@ -10,9 +10,12 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/approval"
+	"github.com/Noemai-org/noema/services/core/trust/finality"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
@@ -94,4 +97,42 @@ func buildApprovalEvidence(env Env, clk clock.Clock, v packload.Pack, sets map[s
 		return nil, err
 	}
 	return &ApprovalEvidence{Verify: ver.Verify, PolicyOf: policyOf}, nil
+}
+
+// stricterLoginAge is the shorter of the evidence document's login age and the step-up age of the pack's governed-write limits: the pack states the freshness of an approver's login in both, so
+// both hold and neither loosens the other. No evidence document (an age of zero) stays no policy.
+func stricterLoginAge(age time.Duration, files map[string][]byte) time.Duration {
+	for _, raw := range files {
+		if g, err := finality.ParseLimits(raw); err == nil {
+			age = min(age, time.Duration(g.Limits.StepUpMaxAgeSeconds)*time.Second)
+		}
+	}
+	return age
+}
+
+// composeApprovalEvidence puts the gate and Trust's signer on the confirmation route (TRU-15): the evidence of every approval the gate admits is signed by Trust in the event that records it. With
+// no approval setting there is no gate and nothing changes. A gate with no signer, or over stores it cannot give one to, stops the process: an approval could never be recorded.
+func composeApprovalEvidence(env Env, clk clock.Clock, v packload.Pack, sets map[string]packset.Set, signer grants.Signer, cfg *confirmationRouteConfig) error {
+	gate, err := buildApprovalEvidence(env, clk, v, sets)
+	if err != nil || gate == nil {
+		return err
+	}
+	stores, ok := cfg.Answers.(confirmationStores)
+	if !ok || signer == nil {
+		return errors.New("cmd/core: the approval settings are given, but Trust's signer or the confirmation store is not built")
+	}
+	stores.signApprovals(signer)
+	cfg.Evidence = gate
+	return nil
+}
+
+// signApprovals gives every tenant's Record events Trust's signer.
+func (s confirmationStores) signApprovals(signer grants.Signer) {
+	for tenant, r := range s {
+		if ev, ok := r.Events.(trustpg2.RecordEvents); ok {
+			ev.Signer = signer
+			r.Events = ev
+			s[tenant] = r
+		}
+	}
 }

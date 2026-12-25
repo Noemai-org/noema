@@ -57,6 +57,11 @@ class TheSchema(unittest.TestCase):
         for k in GOOD:
             self.assertTrue(mutate(lambda d, k=k: d.pop(k)), k)
 
+    def test_the_channel_is_optional_and_has_the_form_of_a_channel_id(self):
+        self.assertEqual(mutate(lambda d: d.__setitem__("channel", "synthetic_channel")), [])
+        for bad in ("", "Synthetic", "a channel", "1st", None, 7):
+            self.assertTrue(mutate(lambda d, bad=bad: d.__setitem__("channel", bad)), bad)
+
     def test_an_unknown_member_fails(self):
         self.assertTrue(mutate(lambda d: d.__setitem__("default_max_age_seconds", 60)))
 

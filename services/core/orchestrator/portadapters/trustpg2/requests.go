@@ -61,6 +61,9 @@ type AnswerInput struct {
 	ApproverKind string
 	// ApprovalJTI is the once-only id of the approval token that earned an ACCEPT (TRU-15); empty when no token was used. The database keeps it unique per tenant.
 	ApprovalJTI string
+	// Approval is what the evidence of that token showed (TRU-15), for the Record; nil when no token was used. Only an ACCEPT with a token id carries it, and its binding hash must be the
+	// stored request's: anything else is refused and nothing is stored.
+	Approval *confirm.ApprovalFacts
 	// There is no time field: answered_at is the database's now() (A368 (ii)). The store records the roles as the session gave them and does not re-check eligibility: the route is the check.
 }
 
@@ -70,6 +73,7 @@ type (
 	ReceivedEvent struct {
 		TenantID, CorrelationID, RequestID, EventID, ApproverID, ApproverKind string
 		Accepted                                                              bool
+		Approval                                                              *confirm.ApprovalFacts // nil when the answer was admitted without approval evidence
 	}
 	ExpiredEvent struct{ TenantID, CorrelationID, RequestID string }
 )
@@ -295,6 +299,9 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if !kindRe.MatchString(a.ApproverKind) {
 		return "", ErrRequestForm
 	}
+	if (a.Approval == nil) != (a.ApprovalJTI == "") || (a.Approval != nil && (!a.Approval.Valid() || a.Response != confirm.Accept)) { // a token is stored with its evidence, or neither is
+		return "", ErrRequestForm
+	}
 	roles := make([]string, 0, len(a.Roles))
 	for _, role := range a.Roles {
 		if !safeRe.MatchString(role) {
@@ -311,13 +318,16 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return "", fmt.Errorf("trustpg2: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var correlation string
-	err = tx.QueryRow(ctx, `SELECT correlation_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation)
+	var correlation, binding string
+	err = tx.QueryRow(ctx, `SELECT correlation_id, binding_hash FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation, &binding)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("%w: no such request", ErrRequestConflict)
 	}
 	if err != nil {
 		return "", fmt.Errorf("trustpg2: read the request: %w", err)
+	}
+	if a.Approval != nil && a.Approval.BindingHash != binding {
+		return "", fmt.Errorf("%w: the approval is for another action", ErrRequestConflict)
 	}
 	tag, err := tx.Exec(ctx, `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles, approval_jti)
 		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')) ON CONFLICT (tenant_id, confirmation_request_id) DO NOTHING`,
@@ -338,7 +348,7 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return stored, nil
 	}
 	if err := r.Events.Received(ctx, tx, ReceivedEvent{TenantID: a.TenantID, CorrelationID: correlation, RequestID: a.RequestID, EventID: event, ApproverID: a.ApproverID, ApproverKind: a.ApproverKind,
-		Accepted: a.Response == confirm.Accept}); err != nil {
+		Accepted: a.Response == confirm.Accept, Approval: a.Approval}); err != nil {
 		return "", fmt.Errorf("trustpg2: record CONFIRMATION_RECEIVED: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

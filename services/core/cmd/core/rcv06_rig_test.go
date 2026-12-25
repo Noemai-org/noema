@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -63,8 +64,8 @@ const (
 	rcvCorr     = "corr_rcvsix"
 	rcvIntent   = "int_rcvsix"
 	rcvPolicy   = "pol_rcvsix"
-	rcvGrantKey = "k_rcvsix"
-	rcvRecordID = "ENT-1001" // a seeded subject of the synthetic target whose original write failed
+	rcvGrantKey = "trust.ed25519.1" // Trust's key ID: the rig signs grants the way Trust does (SEC-20)
+	rcvRecordID = "ENT-1001"        // a seeded subject of the synthetic target whose original write failed
 	rcvAmount   = int64(125000)
 )
 
@@ -116,7 +117,7 @@ type rcvRig struct {
 	tg                    *rcvTarget
 	conn                  *effectsource.Connector
 	ctl                   *controller.Controller
-	keys                  *crypto.KeyRing
+	keys                  *sigtest.Ring
 	gate                  *governedGate
 	dispatches            trustport.Dispatches
 	run                   *orchestrator.WriteRunner
@@ -251,7 +252,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	signingtest.Register(t, admin, execRing)
 	outRing := rcvOutcomeRing(t, admin)
 	signers := recordsig.All(t, admin, "rcv06", map[string]chain.Signer{executionWriter: execRing, outcomeIdentity: outRing})
-	r.keys = crypto.NewKeyRing(map[string][]byte{rcvGrantKey: []byte("synthetic-rcv06-grant-key-not-a-secret")})
+	r.keys = sigtest.Synthetic("rcv06", rcvGrantKey)
 	qs, qv := rcvQualKeys(t)
 	rcvProvisionQualification(t, admin, dsn, qs, r.connectorRef, r.command)
 
@@ -262,7 +263,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 		t.Fatal(err)
 	}
 	env := envMap{EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3"}
-	side, err := buildExecutionSide(Env{Getenv: env.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, parts, executionSeams{Clock: r.clk, IDs: gen, Keys: r.keys, QualKeys: qv,
+	side, err := buildExecutionSide(Env{Getenv: env.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, parts, executionSeams{Clock: r.clk, IDs: gen, Keys: r.keys.Authoriser(), QualKeys: qv,
 		Dispatcher: route, Revalidator: route, Intents: rcvIntents{}, Plans: r, StepParams: stepParams, Verifier: rcvNoVerifier{}, Bindings: r})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)

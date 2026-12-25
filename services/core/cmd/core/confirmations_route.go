@@ -44,6 +44,8 @@ type ConfirmationAnswerInput struct {
 	// ApprovalJTI and Assurance are set only for an ACCEPT that passed the approval-evidence gate (TRU-15): the token's once-only id, which the store keeps unique (A832), and the assurance
 	// the evidence earned. Both are empty when no gate is composed and for a DECLINE.
 	ApprovalJTI, Assurance string
+	// Approval is how the approver authenticated, when and through which channel, for the Record (TRU-15); nil whenever ApprovalJTI is empty.
+	Approval *confirm.ApprovalFacts
 }
 
 // ApprovalTokenHeader is the request header that carries the approver's separate approval token on the human approval channel (A1774). No other route reads it, and the agent API never does.
@@ -241,6 +243,7 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 				return
 			}
 			in.ApprovalJTI, in.Assurance = ap.JTI, confirm.AssuranceStepUp
+			in.Approval = &confirm.ApprovalFacts{Method: ap.AMR, AuthenticatedAt: ap.AuthTime, Channel: c.Evidence.policyFor(p.Tenant, req.Binding.CapabilityID).Channel, BindingHash: ap.BindingHash}
 		}
 		// The store records the answer and appends CONFIRMATION_RECEIVED in one transaction (PERD 32.4: the Record first); the route appends nothing itself. First answer wins.
 		_, err = c.Answers.Answer(ctx, in)

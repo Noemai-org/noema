@@ -159,7 +159,7 @@ func isUpperSnakeWord(s string) bool {
 }
 
 // keyID is the shape of the key ID of a signature (`<identity>.<algorithm>.<version>`, such as core-execution.ed25519.1): the algorithm name holds a run of more than four
-// digits ("ed25519"). It is exempt at a path that ends in /key_id only, and only in this shape, so the name cannot be put inside another string to split a number.
+// digits ("ed25519"). It is exempt at a path that ends in /key_id or /sig_key_id (the member of DECISION_MADE, SEC-20) only, and only in this shape, so the name cannot be put inside another string to split a number.
 var keyID = regexp.MustCompile(`\A[a-z][a-z0-9-]*\.(?:ed25519|x25519)\.[0-9]{1,4}\z`)
 
 // typedIDPrefixes are the prefixes of the typed IDs of contracts/schemas/common.v1.json (`<prefix>_` and 2 to 32 letters or digits). guard_test.go reads the contract and fails
@@ -370,6 +370,10 @@ func longestRun(s string) int {
 	return longest
 }
 
+// CommaJoinedRun is the number of digits in the longest run that separators or ASCII commas join. This guard does not refuse by it: the outward contracts do, at ten (tools/contracts/digit_run.py, A317),
+// and the view that serves an answer holds it to its contract.
+func CommaJoinedRun(s string) int { return longestRun(strings.ReplaceAll(s, ",", " ")) }
+
 // targetReference is the shape of a reference the target system minted, accepted by ruling A193 at two paths for the POC only: the acknowledgement of a receipt
 // (`external_ack`, execution-receipt.v1: any non-empty string) and the target of a grant (`target_ref`). One token of at most 64 characters with no space. A bare number
 // passes it: the Architect accepted that knowingly (DEBT-30: before the pilot these get an adapter-declared shape, or a masked reference plus its hash), because the case
@@ -383,7 +387,7 @@ func exempt(path, s string) bool {
 	if (strings.HasSuffix(path, "/external_ack") || strings.HasSuffix(path, "/target_ref")) && targetReference.MatchString(s) {
 		return true
 	}
-	if strings.HasSuffix(path, "/key_id") && keyID.MatchString(s) {
+	if (strings.HasSuffix(path, "/key_id") || strings.HasSuffix(path, "/sig_key_id")) && keyID.MatchString(s) { // /sig_key_id: the key a DECISION_MADE names (SEC-20)
 		return true
 	}
 	if strings.HasSuffix(path, "/sig/value") {

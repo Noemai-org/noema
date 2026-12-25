@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
@@ -162,10 +161,12 @@ func TestKindsAreDomainSeparated(t *testing.T) {
 	}
 }
 
+// The tags are pinned here as the literal strings, and in execution/signing (sigverify_pins_test.go) to the signer's own constants: this package may not import execution (INV-01, the
+// lint rule import-boundary reaches it through trust once trust imports this package).
 func TestTheTagsAreThoseTheSignersUse(t *testing.T) {
 	canon := []byte(`{"a":1}`)
-	for kind, tag := range map[sigverify.Kind]signing.Tag{
-		sigverify.ReceiptV1: signing.ReceiptTag, sigverify.RecordEventV1: signing.RecordEventTag, sigverify.OutcomeVerdictV1: signing.OutcomeVerdictTag,
+	for kind, tag := range map[sigverify.Kind]string{
+		sigverify.ReceiptV1: "noema/receipt/v1\n", sigverify.RecordEventV1: "noema/record-event/v1\n", sigverify.OutcomeVerdictV1: "noema/outcome-verdict/v1\n",
 	} {
 		got, err := sigverify.SigningMessage(kind, canon)
 		if err != nil || string(got) != string(tag)+string(canon) {
@@ -173,7 +174,8 @@ func TestTheTagsAreThoseTheSignersUse(t *testing.T) {
 		}
 	}
 	for kind, label := range map[sigverify.Kind]string{
-		sigverify.GrantV1: crypto.GrantLabel, sigverify.GrantV2: crypto.GrantLabelV2, sigverify.ConfirmationRequestV1: crypto.ConfirmationRequestLabel,
+		sigverify.GrantV1: crypto.GrantLabel, sigverify.GrantV2: crypto.GrantLabelV2, sigverify.ConfirmationRequestV1: crypto.ConfirmationRequestLabel, sigverify.ApprovalEvidenceV1: crypto.ConfirmationApprovalLabel,
+		sigverify.DecisionRecordV2: crypto.DecisionRecordLabelV2, sigverify.DecisionRecordV3: crypto.DecisionRecordLabelV3,
 	} {
 		got, err := sigverify.SigningMessage(kind, canon)
 		if err != nil || string(got) != string(crypto.SigningMessage(label, canon)) {
@@ -194,9 +196,7 @@ func TestARecordEventSignedByTheSignerVerifies(t *testing.T) {
 	}
 	canon := []byte(`{"tenant_id":"ten_demo","seq":1}`)
 	s := edSigned(t, sigverify.RecordEventV1, k.ID, priv, canon)
-	if !signing.Verify(k.Public, signing.RecordEventTag, canon, s.Value) {
-		t.Fatal("the existing verifier does not accept the signature this test made")
-	}
+	// that the signer's own verifier accepts the same signature is pinned in execution/signing (sigverify_pins_test.go)
 	if err := r.Verify(sigverify.PurposeAuthorise, s); err != nil {
 		t.Fatal(err)
 	}

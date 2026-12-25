@@ -42,9 +42,11 @@ const (
 	GrantV1               Kind = "noema/decision-grant/v1"
 	GrantV2               Kind = "noema/decision-grant/v2"
 	ConfirmationRequestV1 Kind = "noema/confirmation-request/v1"
-	ReceiptV1             Kind = "noema/receipt/v1"
-	RecordEventV1         Kind = "noema/record-event/v1"
-	OutcomeVerdictV1      Kind = "noema/outcome-verdict/v1"
+	// ApprovalEvidenceV1 is the approval evidence of a CONFIRMATION_RECEIVED event (TRU-15; record-event.v4 minor 4.14).
+	ApprovalEvidenceV1 Kind = "noema/confirmation-approval/v1"
+	ReceiptV1          Kind = "noema/receipt/v1"
+	RecordEventV1      Kind = "noema/record-event/v1"
+	OutcomeVerdictV1   Kind = "noema/outcome-verdict/v1"
 )
 
 // Purpose says why the caller verifies. Only PurposeAuthorise may lead to a grant being accepted or a write dispatched.
@@ -159,6 +161,14 @@ func (k Key) check() error {
 	return nil
 }
 
+// identityOf is the identity group of a key ID of the current form; an ID of another form has none.
+func identityOf(id string) string {
+	if m := keyIDRe.FindStringSubmatch(id); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 func algorithmOfToken(tok string) string {
 	if tok == "hmac" {
 		return string(HMACSHA256)
@@ -170,6 +180,8 @@ func algorithmOfToken(tok string) string {
 type rule struct {
 	message func(canon []byte) []byte
 	algs    map[Algorithm]bool
+	// edIdentity is the one identity whose Ed25519 key may sign this kind ("" for a kind any emitter's key may sign). A key of another identity is ErrIdentity (SEC-20).
+	edIdentity string
 	// document is true for a kind that VerifyDocument can canonicalise (the sig is a member of the document and is dropped).
 	document bool
 }
@@ -187,12 +199,15 @@ var edOnly = map[Algorithm]bool{Ed25519: true}
 
 // rules is the table of kinds. The labels and tags are the ones the signers use today (a test pins them to those packages).
 var rules = map[Kind]rule{
-	GrantV1:               {message: labelled(crypto.GrantLabel), algs: both, document: true},
-	GrantV2:               {message: labelled(crypto.GrantLabelV2), algs: both, document: true},
-	ConfirmationRequestV1: {message: labelled(crypto.ConfirmationRequestLabel), algs: both, document: true},
-	ReceiptV1:             {message: tagged("noema/receipt/v1\n"), algs: edOnly},
+	GrantV1:               {message: labelled(crypto.GrantLabel), algs: both, document: true, edIdentity: IdentityTrust},
+	GrantV2:               {message: labelled(crypto.GrantLabelV2), algs: both, document: true, edIdentity: IdentityTrust},
+	ConfirmationRequestV1: {message: labelled(crypto.ConfirmationRequestLabel), algs: both, document: true, edIdentity: IdentityTrust},
+	ApprovalEvidenceV1:    {message: labelled(crypto.ConfirmationApprovalLabel), algs: edOnly, edIdentity: IdentityTrust},
+	DecisionRecordV2:      {message: labelled(crypto.DecisionRecordLabelV2), algs: both, edIdentity: IdentityTrust},
+	DecisionRecordV3:      {message: labelled(crypto.DecisionRecordLabelV3), algs: both, edIdentity: IdentityTrust},
+	ReceiptV1:             {message: tagged("noema/receipt/v1\n"), algs: edOnly, edIdentity: "core-execution"},
 	RecordEventV1:         {message: tagged("noema/record-event/v1\n"), algs: edOnly},
-	OutcomeVerdictV1:      {message: tagged("noema/outcome-verdict/v1\n"), algs: edOnly},
+	OutcomeVerdictV1:      {message: tagged("noema/outcome-verdict/v1\n"), algs: edOnly, edIdentity: "core-outcome"},
 }
 
 // SigningMessage returns the exact bytes a signature of kind covers over canon (the RFC 8785 bytes of the signed body).
@@ -240,6 +255,9 @@ func (r *Registry) Verify(p Purpose, s Signed) error {
 	}
 	if p == PurposeAuthorise && k.Algorithm == HMACSHA256 {
 		return fmt.Errorf("%w: HMAC material is verified read-only, for replay and audit (SoT §47.4)", ErrPurpose)
+	}
+	if k.Algorithm == Ed25519 && rl.edIdentity != "" && identityOf(k.ID) != rl.edIdentity {
+		return fmt.Errorf("%w: %s", ErrIdentity, s.Kind)
 	}
 	if err := k.allows(p, s.At); err != nil {
 		return err

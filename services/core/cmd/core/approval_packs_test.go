@@ -31,8 +31,8 @@ func apMembers(id, capability, policy string) map[string][]byte {
 func apPath(id string) string { return id + "/limits/approval_evidence.json" }
 
 func apPolicy(id string, age int, allowed, possession string) string {
-	return fmt.Sprintf(`{"schema_version":"1.0","pack_id":%q,"label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"synthetic test value","max_age_seconds":%d,"allowed_amr":[%s],"possession_amr":[%s]}`,
-		id, age, allowed, possession)
+	return fmt.Sprintf(`{"schema_version":"1.0","pack_id":%q,"label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"synthetic test value","max_age_seconds":%d,"allowed_amr":[%s],"possession_amr":[%s],"channel":%q}`,
+		id, age, allowed, possession, id+"_channel")
 }
 
 // The two policies differ in both directions: the first allows an older login, the second allows another factor.
@@ -84,6 +84,28 @@ func TestEachRequestIsJudgedByThePolicyOfThePackThatOwnsItsCapability(t *testing
 		}
 	}
 	w.recorded(accepted, "after every pack")
+	for key, want := range map[string]string{confTenant + "/cap.long": "packlong_channel", confTenant + "/cap.short": "packshort_channel", n13Other + "/cap.long": "packlong_channel"} {
+		if _, _, _, p := w.receivedEvent(reqs[key]); p.Approval == nil || p.Approval.Channel != want { // the Record names the channel of the pack that owns the capability
+			t.Errorf("%s: the event records %+v, want the channel %s", key, p.Approval, want)
+		}
+	}
+}
+
+// The login age of a pack's governed limits (TRU-15: the stricter of the pack's two) is that pack's alone: it neither shortens nor lengthens another's.
+func TestTheGovernedLoginAgeOfOnePackIsNotAnothers(t *testing.T) {
+	limits, err := os.ReadFile("testdata/approval_step_up_limits.json") // SYNTHETIC: one second
+	if err != nil {
+		t.Fatal(err)
+	}
+	strict := apMembers("packshort", "cap.short", apPolicy("packshort", 60, `"hwk"`, `"hwk"`))
+	strict["limits:packshort/governed.json"] = limits
+	ev, err := buildApprovalEvidence(apEnv(t), clock.NewManual(apiEpoch), packload.Pack{}, map[string]packset.Set{"ten_a": routeSet(t, map[string]map[string][]byte{"packlong@1": apLong, "packshort@1": strict})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if long, short := ev.policyFor("ten_a", "cap.long").MaxAge, ev.policyFor("ten_a", "cap.short").MaxAge; long != 600*time.Second || short != time.Second {
+		t.Errorf("the login ages are %s and %s, want 10m0s and 1s", long, short)
+	}
 }
 
 func TestACapabilityTwoPacksOfATenantDeclareHasNoPolicy(t *testing.T) { // two owners are no owner, whichever order they are read in
