@@ -627,6 +627,64 @@ func (e *RecordEventV6Emitter) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("contracts: RecordEventV6Emitter: %q is not one of its values", s)
 }
 
+// RecordEventV6ExplanationNoClaimPayload is generated from record-event.v6.json#$defs/ExplanationNoClaimPayload.
+// The payload of an EXPLANATION_RENDERED event for the refusal of a request that read no evidence and has no slot (REQ-EXP-003, REQ-AUD-001, INV-13; A2157, Interim). Minor 4.15 of record-event.v4 (AGENT-15). Written by...
+type RecordEventV6ExplanationNoClaimPayload struct {
+	DecisionId      CommonV3DecisionId                                    `json:"decision_id"`
+	Claims          []RecordEventV6ShownText                              `json:"claims"`
+	ValidatorResult RecordEventV6ExplanationNoClaimPayloadValidatorResult `json:"validator_result"`
+	TemplateId      string                                                `json:"template_id"`
+	TemplateVersion CommonV3Hash                                          `json:"template_version"`
+	Answer          *CustomerAnswerV1                                     `json:"answer,omitempty"`
+}
+
+var RecordEventV6ExplanationNoClaimPayloadShape = objectShape{name: "RecordEventV6ExplanationNoClaimPayload", props: map[string]bool{"decision_id": true, "claims": true, "validator_result": true, "template_id": true, "template_version": true, "answer": true}, required: []string{"decision_id", "claims", "validator_result", "template_id", "template_version"}, nonNull: map[string]bool{"decision_id": true, "claims": true, "validator_result": true, "template_id": true, "template_version": true, "answer": true}, closed: true}
+
+func (t *RecordEventV6ExplanationNoClaimPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV6ExplanationNoClaimPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV6ExplanationNoClaimPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV6ExplanationNoClaimPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV6ExplanationNoClaimPayload(a)
+	return nil
+}
+
+func (t RecordEventV6ExplanationNoClaimPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV6ExplanationNoClaimPayload
+	a := alias(t)
+	if a.Claims == nil {
+		a.Claims = []RecordEventV6ShownText{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV6ExplanationNoClaimPayloadValidatorResult is generated from record-event.v6.json#$defs/ExplanationNoClaimPayload/properties/validator_result.
+// An explanation is rendered only when the validator passed it.
+type RecordEventV6ExplanationNoClaimPayloadValidatorResult string
+
+const (
+	RecordEventV6ExplanationNoClaimPayloadValidatorResultPASSED RecordEventV6ExplanationNoClaimPayloadValidatorResult = "PASSED"
+)
+
+func (e *RecordEventV6ExplanationNoClaimPayloadValidatorResult) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV6ExplanationNoClaimPayloadValidatorResult: %w", err)
+	}
+	switch v := RecordEventV6ExplanationNoClaimPayloadValidatorResult(s); v {
+	case RecordEventV6ExplanationNoClaimPayloadValidatorResultPASSED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV6ExplanationNoClaimPayloadValidatorResult: %q is not one of its values", s)
+}
+
 // RecordEventV6ExplanationRenderedPayload is generated from record-event.v6.json#$defs/ExplanationRenderedPayload.
 // The payload of an EXPLANATION_RENDERED event: the text a person was shown, the facts each claim rests on, the template it came from and, from minor 4.14, the structured answer (EDG-02; REQ-EXP-002, REQ-EXP-003, REQ-UI...
 type RecordEventV6ExplanationRenderedPayload struct {
@@ -738,6 +796,34 @@ func (e *RecordEventV6ExplanationRenderedPayloadValidatorResult) UnmarshalJSON(b
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV6ExplanationRenderedPayloadValidatorResult: %q is not one of its values", s)
+}
+
+// RecordEventV6ExplanationRenderedServedPayload is generated from record-event.v6.json#$defs/ExplanationRenderedServedPayload.
+// The payload of an EXPLANATION_RENDERED event, which has two forms: a text with at least one claim (ExplanationRenderedPayload, minor 4.14, unchanged) and the refusal with no evidence read and no slot (ExplanationNoCla...
+type RecordEventV6ExplanationRenderedServedPayload json.RawMessage
+
+func (u RecordEventV6ExplanationRenderedServedPayload) MarshalJSON() ([]byte, error) {
+	if len(u) == 0 {
+		return []byte("null"), nil
+	}
+	return []byte(u), nil
+}
+
+func (u *RecordEventV6ExplanationRenderedServedPayload) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return fmt.Errorf("contracts: RecordEventV6ExplanationRenderedServedPayload: null is not allowed")
+	}
+	var v0 RecordEventV6ExplanationRenderedPayload
+	if json.Unmarshal(b, &v0) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	var v1 RecordEventV6ExplanationNoClaimPayload
+	if json.Unmarshal(b, &v1) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV6ExplanationRenderedServedPayload: matches none of its alternatives")
 }
 
 // RecordEventV6ExposureRecordedPayload is generated from record-event.v6.json#$defs/ExposureRecordedPayload.
@@ -1898,6 +1984,44 @@ func (e *RecordEventV6TripwireFiredPayloadSignal) UnmarshalJSON(b []byte) error 
 	return fmt.Errorf("contracts: RecordEventV6TripwireFiredPayloadSignal: %q is not one of its values", s)
 }
 
+// RecordEventV6TrustRefusedNoIntentPayload is generated from record-event.v6.json#$defs/TrustRefusedNoIntentPayload.
+// The payload of a TRUST_REFUSED event for a refusal at gate step T1 with no admitted intent (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4 (AGENT-15). No intent was read,...
+type RecordEventV6TrustRefusedNoIntentPayload struct {
+	ReasonCodes   []RecordEventV6TrustRefusedNoIntentPayloadReasonCodesItem `json:"reason_codes"`
+	PrincipalRef  CommonV3PrincipalId                                       `json:"principal_ref"`
+	ReferenceHash CommonV3Hash                                              `json:"reference_hash"`
+}
+
+var RecordEventV6TrustRefusedNoIntentPayloadShape = objectShape{name: "RecordEventV6TrustRefusedNoIntentPayload", props: map[string]bool{"reason_codes": true, "principal_ref": true, "reference_hash": true}, required: []string{"reason_codes", "principal_ref", "reference_hash"}, nonNull: map[string]bool{"reason_codes": true, "principal_ref": true, "reference_hash": true}, closed: true}
+
+func (t *RecordEventV6TrustRefusedNoIntentPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV6TrustRefusedNoIntentPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV6TrustRefusedNoIntentPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV6TrustRefusedNoIntentPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV6TrustRefusedNoIntentPayload(a)
+	return nil
+}
+
+func (t RecordEventV6TrustRefusedNoIntentPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV6TrustRefusedNoIntentPayload
+	a := alias(t)
+	if a.ReasonCodes == nil {
+		a.ReasonCodes = []RecordEventV6TrustRefusedNoIntentPayloadReasonCodesItem{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV6TrustRefusedNoIntentPayloadReasonCodesItem is generated from record-event.v6.json#$defs/TrustRefusedNoIntentPayload/properties/reason_codes/items.
+// Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the cata...
+type RecordEventV6TrustRefusedNoIntentPayloadReasonCodesItem string
+
 // RecordEventV6TrustRefusedPayload is generated from record-event.v6.json#$defs/TrustRefusedPayload.
 // The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio...
 type RecordEventV6TrustRefusedPayload struct {
@@ -1934,6 +2058,65 @@ func (t RecordEventV6TrustRefusedPayload) MarshalJSON() ([]byte, error) {
 // RecordEventV6TrustRefusedPayloadReasonCodesItem is generated from record-event.v6.json#$defs/TrustRefusedPayload/properties/reason_codes/items.
 // Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the cata...
 type RecordEventV6TrustRefusedPayloadReasonCodesItem string
+
+// RecordEventV6TrustRefusedServedPayload is generated from record-event.v6.json#$defs/TrustRefusedServedPayload.
+// The payload of a TRUST_REFUSED event, which has three forms: a recorded decision that refused (TrustRefusedPayload, minor 4.11, unchanged), a refusal with no admitted intent (TrustRefusedNoIntentPayload) and the count...
+type RecordEventV6TrustRefusedServedPayload json.RawMessage
+
+func (u RecordEventV6TrustRefusedServedPayload) MarshalJSON() ([]byte, error) {
+	if len(u) == 0 {
+		return []byte("null"), nil
+	}
+	return []byte(u), nil
+}
+
+func (u *RecordEventV6TrustRefusedServedPayload) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return fmt.Errorf("contracts: RecordEventV6TrustRefusedServedPayload: null is not allowed")
+	}
+	var v0 RecordEventV6TrustRefusedPayload
+	if json.Unmarshal(b, &v0) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	var v1 RecordEventV6TrustRefusedNoIntentPayload
+	if json.Unmarshal(b, &v1) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	var v2 RecordEventV6TrustRefusedSummaryPayload
+	if json.Unmarshal(b, &v2) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV6TrustRefusedServedPayload: matches none of its alternatives")
+}
+
+// RecordEventV6TrustRefusedSummaryPayload is generated from record-event.v6.json#$defs/TrustRefusedSummaryPayload.
+// The payload of a TRUST_REFUSED event that counts one principal's refusals with no admitted intent beyond the limit the enterprise sets (TRU-14; REQ-TRU-001, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4...
+type RecordEventV6TrustRefusedSummaryPayload struct {
+	PrincipalRef CommonV3PrincipalId `json:"principal_ref"`
+	RefusedCount CommonV3PositiveInt `json:"refused_count"`
+	CountedFrom  CommonV3Timestamp   `json:"counted_from"`
+	CountedTo    CommonV3Timestamp   `json:"counted_to"`
+}
+
+var RecordEventV6TrustRefusedSummaryPayloadShape = objectShape{name: "RecordEventV6TrustRefusedSummaryPayload", props: map[string]bool{"principal_ref": true, "refused_count": true, "counted_from": true, "counted_to": true}, required: []string{"principal_ref", "refused_count", "counted_from", "counted_to"}, nonNull: map[string]bool{"principal_ref": true, "refused_count": true, "counted_from": true, "counted_to": true}, closed: true}
+
+func (t *RecordEventV6TrustRefusedSummaryPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV6TrustRefusedSummaryPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV6TrustRefusedSummaryPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV6TrustRefusedSummaryPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV6TrustRefusedSummaryPayload(a)
+	return nil
+}
 
 // RecordEventV6VerdictServedDocument is generated from record-event.v6.json#$defs/VerdictServedDocument.
 // The served members of the verdict document inside a VERDICT payload (outcome-verdict.v1; A1110; INV-04): verdict, verdict_id, receipt_id, evidence_reads, predicate_result and verified_at. The stored document carries m...

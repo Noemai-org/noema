@@ -188,6 +188,12 @@ class RecordEventV6Emitter(StrEnum):
     MOCK_SOURCE = 'mock-source'
 
 
+class RecordEventV6ExplanationNoClaimPayloadValidatorResult(StrEnum):
+    """An explanation is rendered only when the validator passed it. Source: record-event.v6.json#$defs/ExplanationNoClaimPayload/properties/validator_result"""
+
+    PASSED = 'PASSED'
+
+
 class RecordEventV6ExplanationRenderedPayloadClaimsItemBoundFactStatus(StrEnum):
     """KNOWN when the claim rests on a fact, null when it rests on none (INV-13). Source: record-event.v6.json#$defs/ExplanationRenderedPayload/properties/claims/items/properties/bound_fact_status"""
 
@@ -506,8 +512,22 @@ class RecordEventV6TripwireFiredPayloadSignal(StrEnum):
     STALE_VERSION_REJECTIONS = 'STALE_VERSION_REJECTIONS'
 
 
+# RecordEventV6TrustRefusedNoIntentPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v6.json#$defs/TrustRefusedNoIntentPayload/properties/reason_codes/items
+RecordEventV6TrustRefusedNoIntentPayloadReasonCodesItem: TypeAlias = str
+
+
 # RecordEventV6TrustRefusedPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v6.json#$defs/TrustRefusedPayload/properties/reason_codes/items
 RecordEventV6TrustRefusedPayloadReasonCodesItem: TypeAlias = str
+
+
+class RecordEventV6TrustRefusedSummaryPayload(ContractModel):
+    """The payload of a TRUST_REFUSED event that counts one principal's refusals with no admitted intent beyond the limit the enterprise sets (TRU-14; REQ-TRU-001, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4 ... Source: record-event.v6.json#$defs/TrustRefusedSummaryPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    principal_ref: CommonV3PrincipalId
+    refused_count: CommonV3PositiveInt
+    counted_from: CommonV3Timestamp
+    counted_to: CommonV3Timestamp
 
 
 class RecordEventV6VerdictServedDocument(ContractModel):
@@ -630,6 +650,19 @@ class RecordEventV6EffectSlotReleasedPayload(ContractModel):
     grant_id: CommonV3GrantId
     decision_id: CommonV3DecisionId
     finding_id: RecordEventV6FindingId
+
+
+class RecordEventV6ExplanationNoClaimPayload(ContractModel):
+    """The payload of an EXPLANATION_RENDERED event for the refusal of a request that read no evidence and has no slot (REQ-EXP-003, REQ-AUD-001, INV-13; A2157, Interim). Minor 4.15 of record-event.v4 (AGENT-15). Written by ... Source: record-event.v6.json#$defs/ExplanationNoClaimPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV3DecisionId
+    claims: Annotated[list[RecordEventV6ShownText], Field(max_length=0)]
+    validator_result: RecordEventV6ExplanationNoClaimPayloadValidatorResult
+    template_id: Annotated[str, StringConstraints(pattern='\\A[A-Za-z][A-Za-z0-9-]*/[a-z][a-z0-9._]*/[A-Z][A-Z0-9_]*\\Z')]
+    template_version: CommonV3Hash
+    answer: CustomerAnswerV1 | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['answer'])
 
 
 class RecordEventV6ExplanationRenderedPayloadClaimsItem(ContractModel):
@@ -836,12 +869,25 @@ class RecordEventV6TripwireFiredPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['principal_ref'])
 
 
+class RecordEventV6TrustRefusedNoIntentPayload(ContractModel):
+    """The payload of a TRUST_REFUSED event for a refusal at gate step T1 with no admitted intent (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4 (AGENT-15). No intent was read,... Source: record-event.v6.json#$defs/TrustRefusedNoIntentPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    reason_codes: Annotated[list[RecordEventV6TrustRefusedNoIntentPayloadReasonCodesItem], Field(min_length=1)]
+    principal_ref: CommonV3PrincipalId
+    reference_hash: CommonV3Hash
+
+
 class RecordEventV6TrustRefusedPayload(ContractModel):
     """The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio... Source: record-event.v6.json#$defs/TrustRefusedPayload"""
 
     model_config = ConfigDict(extra="forbid")
     decision_id: CommonV3DecisionId
     reason_codes: Annotated[list[RecordEventV6TrustRefusedPayloadReasonCodesItem], Field(min_length=1)]
+
+
+# RecordEventV6TrustRefusedServedPayload: one of several shapes. Source: record-event.v6.json#$defs/TrustRefusedServedPayload
+RecordEventV6TrustRefusedServedPayload: TypeAlias = Union[RecordEventV6TrustRefusedPayload, RecordEventV6TrustRefusedNoIntentPayload, RecordEventV6TrustRefusedSummaryPayload]
 
 
 class RecordEventV6VerdictServedPayload(ContractModel):
@@ -893,6 +939,10 @@ class RecordEventV6ExplanationRenderedPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['answer'])
 
 
+# RecordEventV6ExplanationRenderedServedPayload: one of several shapes. Source: record-event.v6.json#$defs/ExplanationRenderedServedPayload
+RecordEventV6ExplanationRenderedServedPayload: TypeAlias = Union[RecordEventV6ExplanationRenderedPayload, RecordEventV6ExplanationNoClaimPayload]
+
+
 # RecordEventV6VerificationReadServedPayload: one of several shapes. Source: record-event.v6.json#$defs/VerificationReadServedPayload
 RecordEventV6VerificationReadServedPayload: TypeAlias = Union[RecordEventV6VerificationReadTargetServedPayload, RecordEventV6EffectFindingPayload]
 
@@ -910,6 +960,7 @@ RecordEventV6EffectSlotDispatchedPayload.model_rebuild()
 RecordEventV6EffectSlotReleasedPayload.model_rebuild()
 RecordEventV6EffectSlotReservedPayload.model_rebuild()
 RecordEventV6EffectSlotUnknownPayload.model_rebuild()
+RecordEventV6ExplanationNoClaimPayload.model_rebuild()
 RecordEventV6ExplanationRenderedPayload.model_rebuild()
 RecordEventV6ExplanationRenderedPayloadClaimsItem.model_rebuild()
 RecordEventV6ExposureRecordedPayload.model_rebuild()
@@ -934,7 +985,9 @@ RecordEventV6RecoveryRequestedServedPayload.model_rebuild()
 RecordEventV6RevalidationFailedPayload.model_rebuild()
 RecordEventV6SlaEvaluatedPayload.model_rebuild()
 RecordEventV6TripwireFiredPayload.model_rebuild()
+RecordEventV6TrustRefusedNoIntentPayload.model_rebuild()
 RecordEventV6TrustRefusedPayload.model_rebuild()
+RecordEventV6TrustRefusedSummaryPayload.model_rebuild()
 RecordEventV6VerdictServedDocument.model_rebuild()
 RecordEventV6VerdictServedPayload.model_rebuild()
 RecordEventV6VerificationReadTargetServedPayload.model_rebuild()

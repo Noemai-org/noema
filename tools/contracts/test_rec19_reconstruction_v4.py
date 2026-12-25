@@ -35,9 +35,9 @@ BOUND = {
     "TRIPWIRE_FIRED": "TripwireFiredPayload",  # minor 4.9 (A1768)
     "POLICY_EVALUATED": "PolicyEvaluatedPayload",  # minor 4.10 (A1593)
     "HANDOFF_OPENED": "HandoffOpenedPayload",  # minor 4.13 (A1891)
-    "TRUST_REFUSED": "TrustRefusedPayload",  # minor 4.11 (A205)
+    "TRUST_REFUSED": "TrustRefusedServedPayload",  # minor 4.11 (A205); the union of its three forms at 4.15 (A2156)
     "SLA_EVALUATED": "SlaEvaluatedPayload",  # minor 4.12 (A1862, A1887)
-    "PLAN_CREATED": "PlanCreatedPayload", "CONFIRMATION_RECEIVED": "ConfirmationReceivedPayload", "EXPLANATION_RENDERED": "ExplanationRenderedPayload",  # minor 4.14 (A1956, TRU-15, A1957)
+    "PLAN_CREATED": "PlanCreatedPayload", "CONFIRMATION_RECEIVED": "ConfirmationReceivedPayload", "EXPLANATION_RENDERED": "ExplanationRenderedServedPayload",  # minor 4.14 (A1956, TRU-15, A1957); the union of its two forms at 4.15 (A2157)
 }
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 

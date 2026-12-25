@@ -63,20 +63,23 @@ var answerText = shape{kind: "string", minLen: 1, maxLen: 300, text: textDigits}
 
 func answerTexts(most int) shape { return shape{kind: "array", maxItems: most, items: &answerText} }
 
-var explanationRendered = []payloadForm{{def: "ExplanationRenderedPayload",
+// sentAnswer is the answer document that was sent (investigation-response.v1 last_answer).
+var sentAnswer = shape{kind: "object",
 	members: map[string]shape{
-		"answer": {kind: "object",
-			members: map[string]shape{
-				"advice":          {kind: "object", members: map[string]shape{"do": answerTexts(4), "do_not": answerTexts(4)}, required: []string{"do", "do_not"}},
-				"case_ref_masked": {kind: "string", minLen: 1, maxLen: 64, text: textMasked},
-				"done":            {kind: "object", members: map[string]shape{"summary": answerText, "verified": {kind: "boolean"}}, required: []string{"summary", "verified"}},
-				"found":           answerTexts(8),
-				"next":            {kind: "object", members: map[string]shape{"what": answerText, "when": {kind: "string", minLen: 1, maxLen: 100, text: textDigits}}, required: []string{"what"}},
-				"not_known": {kind: "array", maxItems: 8, items: &shape{kind: "object",
-					members: map[string]shape{"what": answerText, "why": answerText}, required: []string{"what", "why"}}},
-				"schema_version": {kind: "string", pats: []string{`^[0-9]+\.[0-9]+$`}},
-			},
-			required: []string{"advice", "done", "found", "next", "not_known", "schema_version"}},
+		"advice":          {kind: "object", members: map[string]shape{"do": answerTexts(4), "do_not": answerTexts(4)}, required: []string{"do", "do_not"}},
+		"case_ref_masked": {kind: "string", minLen: 1, maxLen: 64, text: textMasked},
+		"done":            {kind: "object", members: map[string]shape{"summary": answerText, "verified": {kind: "boolean"}}, required: []string{"summary", "verified"}},
+		"found":           answerTexts(8),
+		"next":            {kind: "object", members: map[string]shape{"what": answerText, "when": {kind: "string", minLen: 1, maxLen: 100, text: textDigits}}, required: []string{"what"}},
+		"not_known": {kind: "array", maxItems: 8, items: &shape{kind: "object",
+			members: map[string]shape{"what": answerText, "why": answerText}, required: []string{"what", "why"}}},
+		"schema_version": {kind: "string", pats: []string{`^[0-9]+\.[0-9]+$`}},
+	},
+	required: []string{"advice", "done", "found", "next", "not_known", "schema_version"}}
+
+var explanationRendered = []payloadForm{explanationNoClaim, {def: "ExplanationRenderedPayload",
+	members: map[string]shape{
+		"answer": sentAnswer,
 		"claims": {kind: "array", minItems: 1, items: &shape{kind: "object",
 			members: map[string]shape{
 				"bound_fact_status": {kind: "string", enum: []string{"KNOWN"}, nullable: true},

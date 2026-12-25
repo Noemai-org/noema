@@ -233,5 +233,18 @@
   "ExplanationRenderedPayload__an_answer_with_no_next.json": "required",
   "ExplanationRenderedPayload__an_answer_with_a_score.json": "additionalProperties",
   "ExplanationRenderedPayload__an_answer_with_a_long_number.json": "pattern",
-  "ExplanationRenderedPayload__a_claim_with_a_long_number.json": "anyOf"
+  "ExplanationRenderedPayload__a_claim_with_a_long_number.json": "anyOf",
+  "TrustRefusedNoIntentPayload__no_principal.json": "required",
+  "TrustRefusedNoIntentPayload__no_reference_hash.json": "required",
+  "TrustRefusedNoIntentPayload__names_a_decision.json": "additionalProperties",
+  "TrustRefusedNoIntentPayload__the_raw_reference.json": "additionalProperties",
+  "TrustRefusedNoIntentPayload__a_reference_that_is_not_hashed.json": "pattern",
+  "TrustRefusedNoIntentPayload__no_reason.json": "minItems",
+  "TrustRefusedSummaryPayload__counts_none.json": "minimum",
+  "TrustRefusedSummaryPayload__no_period.json": "required",
+  "TrustRefusedSummaryPayload__carries_the_limit.json": "additionalProperties",
+  "ExplanationNoClaimPayload__a_claim.json": "maxItems",
+  "ExplanationNoClaimPayload__no_decision.json": "required",
+  "ExplanationNoClaimPayload__no_template.json": "required",
+  "ExplanationNoClaimPayload__free_text.json": "additionalProperties"
 }

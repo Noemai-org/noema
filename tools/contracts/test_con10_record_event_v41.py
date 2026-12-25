@@ -23,6 +23,7 @@ LATER_DEFS += ["EffectSlotAppliedPayload", "EffectSlotUnknownPayload", "EffectSl
                "VerificationReadTargetServedPayload", "VerificationReadServedPayload", "VerdictServedPayload", "WatchCreatedServedPayload", "RecoveryRequestedServedPayload", "RevalidationFailedPayload", "GrantVoidedPayload", "CircuitStateChangedPayload", "TripwireFiredPayload", "PolicyEvaluatedPayload", "TrustRefusedPayload", "SlaEvaluatedPayload", "HandoffOpenedPayload"]  # minor 4.4 (A1114; test_rec18_record_event_v44.py): the payload definitions
 HELPER_DEFS = ["ExposureUnit", "PostRemedyWatchId", "IncidentId", "FindingId", "VerifierReason", "VerdictServedDocument"]  # minor 4.4: the definitions the new payloads use (none ends in "Payload"); names only, no assertion changed
 LATER_DEFS += ["PlanCreatedPayload", "ConfirmationReceivedPayload", "ExplanationRenderedPayload"]  # minor 4.14 (A1956, A1957, TRU-15; test_g2_record_event_v414.py); names only
+LATER_DEFS += ["TrustRefusedNoIntentPayload", "TrustRefusedSummaryPayload", "TrustRefusedServedPayload", "ExplanationNoClaimPayload", "ExplanationRenderedServedPayload"]  # minor 4.15 (A2156, A2157; test_g2_record_event_v415.py); names only
 HELPER_DEFS += ["ConfirmationApproval", "ApprovalSignature", "ShownText"]  # minor 4.14, used by its payloads
 HELPER_DEFS += ["CircuitState", "CircuitChangeReason"]  # minor 4.8 (A1548; test_cap01_record_event_v48.py), with CircuitStateChangedPayload above; names only, no assertion changed
 HELPER_DEFS += ["HandoffRef"]  # minor 4.13 (A1891; test_exe18_record_event_v413.py)

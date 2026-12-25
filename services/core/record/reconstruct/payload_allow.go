@@ -291,6 +291,7 @@ var payloadTable = map[string][]payloadForm{
 		},
 	},
 	"TRUST_REFUSED": {
+		trustRefusedNoIntent, trustRefusedSummary,
 		{def: "TrustRefusedPayload",
 			members: map[string]shape{
 				"decision_id":  {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},

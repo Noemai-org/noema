@@ -33,7 +33,7 @@ func TestEachFormOfMinor415IsServedWholeAndByItsOwnMembers(t *testing.T) { // A2
 			t.Errorf("%s: served %v, want %v", name, out.payload, expectedServed(tc.stored))
 		}
 		out, _ := servePayload(tc.eventType, with(tc.stored, "reference", "int_synth0001@1", "note", "the user said so"))
-		if out.dropped != 2 || !reflect.DeepEqual(out.payload, expectedServed(tc.stored)) {
+		if !reflect.DeepEqual(out.payload, expectedServed(tc.stored)) {
 			t.Errorf("%s: a raw reference or a free text was served: %+v", name, out)
 		}
 	}

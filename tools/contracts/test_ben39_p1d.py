@@ -855,6 +855,144 @@ V5_ADDITIVE_MINORS = (
          ],
          "additionalProperties": false
      }''')),
+    ("4.15", "A2156, A2157, A1828", "/description", "text",
+     " Minor 4.15 (A2156, A2157; AGENT-15, in place): two further payload forms of TRUST_REFUSED, TrustRefusedNoIntentPayload (a refusal at gate step T1 with no admitted intent) and TrustRefusedSummaryPayload (the count of one principal's refusals beyond the enterprise's limit), and one of EXPLANATION_RENDERED, ExplanationNoClaimPayload (the refusal of a request with no evidence read and no slot). TrustRefusedServedPayload and ExplanationRenderedServedPayload are the forms of each type together. No event type is added, no earlier definition changes, and an event of 4.11 or 4.14 stays valid. record-event.v5 carries the same definitions byte for byte (A1062)."),
+    ("4.15", "A2156, A2157, A1828", "/$defs/TrustRefusedNoIntentPayload", "member", json.loads(r'''{
+        "description": "The payload of a TRUST_REFUSED event for a refusal at gate step T1 with no admitted intent (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4 (AGENT-15). No intent was read, so there is no Decision Record, no DECISION_MADE and no grant, and this event is the only proof of the refusal. principal_ref is the principal of the authenticated session that asked, never one the request names (INV-12). The tenant and the correlation are the event's own tenant_id and correlation_id, stored once. The members do not say why the reference named nothing this tenant may read: a reference that does not exist and one of another tenant give the same event. No raw reference, no free text (AGENT-09, AGENT-13).",
+        "type": "object",
+        "properties": {
+            "reason_codes": {
+                "description": "The reasons of the refusal: at least one, each once.",
+                "type": "array",
+                "items": {
+                    "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
+                    "oneOf": [
+                        {
+                            "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
+                        },
+                        {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+                        }
+                    ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+            },
+            "principal_ref": {
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"
+            },
+            "reference_hash": {
+                "description": "SHA-256 of the raw bytes of the intent reference as it was received, of any length and any form. The reference itself is never stored.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+            }
+        },
+        "required": [
+            "reason_codes",
+            "principal_ref",
+            "reference_hash"
+        ],
+        "additionalProperties": false
+    }''')),
+    ("4.15", "A2156, A2157, A1828", "/$defs/TrustRefusedSummaryPayload", "member", json.loads(r'''{
+        "description": "The payload of a TRUST_REFUSED event that counts one principal's refusals with no admitted intent beyond the limit the enterprise sets (TRU-14; REQ-TRU-001, REQ-AUD-001; A2156, Interim). Minor 4.15 of record-event.v4 (AGENT-15). Such a refusal has either its own event (TrustRefusedNoIntentPayload) or a place in one summary, never both, so none is lost and none is counted twice. principal_ref is the principal of their authenticated sessions (INV-12). With no limit set there is no summary. The limit is not a member: it is the enterprise's setting (AGENT-16).",
+        "type": "object",
+        "properties": {
+            "principal_ref": {
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"
+            },
+            "refused_count": {
+                "description": "How many refusals this event stands for: those that have no event of their own.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
+            },
+            "counted_from": {
+                "description": "When the first of them was refused.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+            },
+            "counted_to": {
+                "description": "When the last of them was refused.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+            }
+        },
+        "required": [
+            "principal_ref",
+            "refused_count",
+            "counted_from",
+            "counted_to"
+        ],
+        "additionalProperties": false
+    }''')),
+    ("4.15", "A2156, A2157, A1828", "/$defs/TrustRefusedServedPayload", "member", json.loads(r'''{
+        "description": "The payload of a TRUST_REFUSED event, which has three forms: a recorded decision that refused (TrustRefusedPayload, minor 4.11, unchanged), a refusal with no admitted intent (TrustRefusedNoIntentPayload) and the count of one principal's refusals beyond the limit (TrustRefusedSummaryPayload). Minor 4.15 of record-event.v4 (A2156, Interim). A payload is of exactly one form: reference_hash is a member of the second only and refused_count of the third only.",
+        "anyOf": [
+            {
+                "$ref": "#/$defs/TrustRefusedPayload"
+            },
+            {
+                "$ref": "#/$defs/TrustRefusedNoIntentPayload"
+            },
+            {
+                "$ref": "#/$defs/TrustRefusedSummaryPayload"
+            }
+        ]
+    }''')),
+    ("4.15", "A2156, A2157, A1828", "/$defs/ExplanationNoClaimPayload", "member", json.loads(r'''{
+        "description": "The payload of an EXPLANATION_RENDERED event for the refusal of a request that read no evidence and has no slot (REQ-EXP-003, REQ-AUD-001, INV-13; A2157, Interim). Minor 4.15 of record-event.v4 (AGENT-15). Written by the explainer (core-explainer) after the validator passed; the event's own object_ref is the explanation. Such a text states no fact, so the event names its template and the decision it states and has no claim. That the decision is a REJECT, that it read no evidence and that the text has no slot is the writer's rule, which the schema cannot state. Every other text with no fact keeps ExplanationRenderedPayload and its claim with no fact status.",
+        "type": "object",
+        "properties": {
+            "decision_id": {
+                "description": "The decision the text states (decision-record.v3 decision_id).",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+            },
+            "claims": {
+                "description": "Always the empty list: the text makes no claim. A text with a claim is ExplanationRenderedPayload.",
+                "type": "array",
+                "maxItems": 0,
+                "items": {
+                    "$ref": "#/$defs/ShownText"
+                }
+            },
+            "validator_result": {
+                "description": "An explanation is rendered only when the validator passed it.",
+                "type": "string",
+                "enum": [
+                    "PASSED"
+                ]
+            },
+            "template_id": {
+                "description": "The template the text came from.",
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9-]*/[a-z][a-z0-9._]*/[A-Z][A-Z0-9_]*$"
+            },
+            "template_version": {
+                "description": "The version of that template.",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+            },
+            "answer": {
+                "description": "The answer document that was sent, when there is one (A1957).",
+                "$ref": "https://contracts.noema.invalid/investigation-response.v1.json#/properties/last_answer"
+            }
+        },
+        "required": [
+            "decision_id",
+            "claims",
+            "validator_result",
+            "template_id",
+            "template_version"
+        ],
+        "additionalProperties": false
+    }''')),
+    ("4.15", "A2156, A2157, A1828", "/$defs/ExplanationRenderedServedPayload", "member", json.loads(r'''{
+        "description": "The payload of an EXPLANATION_RENDERED event, which has two forms: a text with at least one claim (ExplanationRenderedPayload, minor 4.14, unchanged) and the refusal with no evidence read and no slot (ExplanationNoClaimPayload). Minor 4.15 of record-event.v4 (A2157, Interim). A payload is of exactly one form: decision_id is a member of the second only.",
+        "anyOf": [
+            {
+                "$ref": "#/$defs/ExplanationRenderedPayload"
+            },
+            {
+                "$ref": "#/$defs/ExplanationNoClaimPayload"
+            }
+        ]
+    }''')),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}
