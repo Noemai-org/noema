@@ -100,6 +100,9 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	if len(readGaps) > 0 {
 		return nil, readGaps
 	}
+	if circuits == nil { // the pack names no read capability: the reads are made, and the process says that nothing guards them (SR2 on noema#1548)
+		warnNoCircuit(in.Log, circuitSideReads, circuitPartReads)
+	}
 	trustRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
 	out := tenantEvidence{}
 	for _, src := range sources {
