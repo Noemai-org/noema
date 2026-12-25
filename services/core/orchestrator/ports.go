@@ -65,6 +65,9 @@ type Decision struct {
 	IntentRef string
 	// Governed is set by the Trust port for a decision that came from the governed gate (A1405): an ESCALATE of it is a Record-only handoff, never an escalation workflow.
 	Governed bool
+	// Shadow is set by the Trust port for a decision made in SHADOW (A2137): Trust recorded the decision it would have made and nothing acts on it. Its Outcome is UNKNOWN, so a consumer that ignores the mark
+	// never acts; the runner ends the case in SHADOWED.
+	Shadow bool
 }
 
 // Explanation is the rendered answer, or a block by the validator (REQ-EXP-002).
