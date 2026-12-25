@@ -167,7 +167,9 @@ func newMemWorld(t *testing.T) *memWorld {
 	}
 	_, qv := rcvQualKeys(t)
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{memTenant: w.pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{memTenant: w.pools["outcome_rw"]}}
-	wp, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: gen, Parts: parts, Components: comps, Verifier: (&verifierLoaded{}).load,
+	noReaders := comps
+	noReaders.Ports.Evidence = nil // the double reads no source, so the check before a write (RES-04) is told there is no reader; it refuses a port it cannot look into
+	wp, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: gen, Parts: parts, Components: noReaders, Verifier: (&verifierLoaded{}).load,
 		QualKeys: func(string, int) (connector.SignatureVerifier, error) { return qv, nil }, Pack: packs, Seams: completeWriteSeams(seams, parts)})
 	memNoErr(t, "write path", err)
 	if wp.side == nil || len(wp.side.Controllers) != 1 {
