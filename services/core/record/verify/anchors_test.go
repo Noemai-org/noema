@@ -426,7 +426,9 @@ func TestAResultThatCannotBeStoredIsAnErrorAndTheOtherTenantsAreStillStored(t *t
 // The checker is given the tenant's chain from the same snapshot, and a tenant whose chain is already broken is not compared with anchors (the break is the finding).
 type countingChecker struct{ calls int }
 
-func (c *countingChecker) Check(context.Context, string, []chain.Row) (anchor.Result, error) {
+func (c *countingChecker) List(context.Context, string) ([]anchor.Version, error) { return nil, nil }
+
+func (c *countingChecker) CheckListed(context.Context, string, []anchor.Version, []chain.Row) (anchor.Result, error) {
 	c.calls++
 	return anchor.Result{}, nil
 }

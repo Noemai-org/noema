@@ -42,6 +42,14 @@ A file that is absent, empty, not the document, or missing a value is a refusal 
 - The command is not in the core image or the Compose files, and nothing schedules `verify`; the values for the interval, the run timeout and the tolerance are the Founder's.
 - A tenant with no events has no anchor, so its status reads STALE `NO_ANCHORS`.
 
+## When the verifier stops a tenant (runbook)
+
+- What it means: `verify` found `ANCHOR_MISMATCH` or `ANCHOR_TRUNCATED` for the tenant. The verifier turned the tenant's kill switch on (REC-05) and raised the alert; its result row says `FINDINGS` and the status reads STALE or UNKNOWN, never CURRENT. `ANCHOR_MALFORMED` alerts and stores a result but does not stop the tenant.
+- The verifier lists the anchors before it opens its snapshot (A2220), so an anchor published while it works is newer than the check, never a truncation. A finding is therefore about the Record or about the store, not about timing.
+- A stored anchor cannot be removed or changed (write-once), so a well-formed anchor that is wrong, or a truncated Record, gives the same finding on every later verification. The verifier cannot clear the switch itself.
+- What to do: keep the tenant stopped. Read the result row and the alert for the sequence and the anchor key (never a value), compare the Record with the anchor, and treat it as a security event (REQ-AUD-007). Releasing the kill switch is the operator's own action in the console (fresh login, A2023); this README does not say when it is safe.
+- Open decision (Architect): the recovery rule for a well-formed but wrong anchor in a write-once store, which can never be corrected. Tracked in `status/REC-07.md`.
+
 ## How to run its tests
 
 `cd services/core && go test -race -count=1 ./cmd/record-anchor ./record/anchor ./record/anchorstatus ./record/verify ./platform/db`. The end-to-end tests append signed events, so they need the pgsodium extension (CI has it).

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/record/anchor"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -246,6 +247,13 @@ type checkResult struct {
 
 func (v *Verifier) check(ctx context.Context, tenantID string) (checkResult, error) {
 	cr := checkResult{chain: StatusError, anchor: AnchorReport{Outcome: AnchorNotChecked}}
+	// The anchors are listed before the snapshot opens (A2220): every anchor listed was published before the snapshot, so the chain the snapshot holds contains its sequence unless the Record
+	// was cut. A listing that fails is reported as an unreadable store once the chain itself has been checked.
+	var listed []anchor.Version
+	var listErr error
+	if v.Anchors != nil {
+		listed, listErr = v.Anchors.List(ctx, tenantID)
+	}
 	tx, err := v.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return cr, fmt.Errorf("%sbegin: %w", errPrefix, err)
@@ -281,7 +289,7 @@ func (v *Verifier) check(ctx context.Context, tenantID string) (checkResult, err
 	if v.Anchors == nil {
 		return cr, nil
 	}
-	rep, af, err := v.checkAnchors(ctx, tx, tenantID)
+	rep, af, err := v.checkAnchors(ctx, tx, tenantID, listed, listErr)
 	cr.anchor, cr.finding = rep, af
 	return cr, err
 }

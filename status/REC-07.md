@@ -76,3 +76,12 @@ Red commit `9b65ef9ab` (tests plus compiling stubs). Run locally with the sandbo
 - Open questions (owner): the run-boundary call in the benchmark runner (not in this brief); the tolerance value and its form (Founder, Architect); whether a malformed anchor should halt (Architect).
 - Files to read first: `services/core/cmd/record-anchor/README.md`, `record/anchorstatus/status.go`.
 - Do not touch: `cmd/record-verify` (unchanged on purpose), the merged migrations.
+
+## 2026-12-25 · SR blocking finding, EL P1/P2 (A2220)
+- Finding: the verifier read the chain from its snapshot and listed the anchors live afterwards, so an anchor published in between named a sequence the snapshot lacked and read as `ANCHOR_TRUNCATED`; `halts()` then stopped a healthy tenant.
+- Red first (own commit, run locally on Postgres with the pgsodium shim, which is not committed): `TestAnAnchorPublishedWhileTheVerifierWorksIsNotATruncationAndDoesNotHaltTheTenant` (the store publishes one more anchor, and the events it anchors, during its first listing). It failed with a BREAK, 2 anchors, 1 finding.
+- Fix: `anchor.Checker` gains `List` and `CheckListed` (`Check` is both, unchanged for other callers); `verify.AnchorChecker` is those two; `Verifier.check` lists before it opens the snapshot and compares after. A listing that fails is still an ERROR report after the chain is checked. The offline-rewrite test (a truncated Record against a listed anchor) still gives `ANCHOR_TRUNCATED` and stops the tenant. Hand mutant: listing inside the snapshot again fails the new test.
+- SR's runbook line: added to `services/core/cmd/record-anchor/README.md` ("When the verifier stops a tenant"). The recovery rule for a well-formed but wrong anchor is an open Architect decision and is stated as open, not invented.
+- EL P2 (`ANCHOR_MALFORMED` does not halt): decision 3 above stands (a malformed object in a write-once store cannot be removed, so halting would stop the tenant for ever); owner Architect, still open. EL P2 (`record_verify` holds INSERT on the result table and the publisher uses the same login, so a compromised publisher can append a forged OK row): not changed here; a separate login for the verifier's writes is a migration and role change that needs the Architect's ruling. Flagged, not fixed.
+- Migration 0199 is a placeholder and takes the next free number at merge (A2220). Independent migration read: C1.
+- Tests: `record/verify`, `record/anchor`, `record/anchorstatus`, `cmd/record-anchor` pass locally with the shim.

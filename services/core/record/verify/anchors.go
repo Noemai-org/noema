@@ -22,9 +22,11 @@ const (
 	BreakAnchorMalformed chain.BreakKind = "ANCHOR_MALFORMED"
 )
 
-// AnchorChecker compares a tenant's chain with every stored anchor. record/anchor.Checker is the implementation.
+// AnchorChecker compares a tenant's chain with every stored anchor. record/anchor.Checker is the implementation. The anchors are listed before the verification snapshot opens and compared
+// after (A2220), so an anchor published while the verifier works is never read as truncation.
 type AnchorChecker interface {
-	Check(ctx context.Context, tenantID string, rows []chain.Row) (anchor.Result, error)
+	List(ctx context.Context, tenantID string) ([]anchor.Version, error)
+	CheckListed(ctx context.Context, tenantID string, listed []anchor.Version, rows []chain.Row) (anchor.Result, error)
 }
 
 // AnchorOutcome is what the anchor check found for a tenant.
@@ -94,12 +96,15 @@ func halts(k chain.BreakKind) bool { return k != BreakAnchorMalformed }
 
 // checkAnchors compares the tenant's chain with the stored anchors inside the verification snapshot. It returns the report, the first finding that stops the tenant (or, failing that, the first
 // finding) and an error when the store could not be read. A store that cannot be read is an ERROR report, never a pass.
-func (v *Verifier) checkAnchors(ctx context.Context, q chain.Queryer, tenantID string) (AnchorReport, *Finding, error) {
+func (v *Verifier) checkAnchors(ctx context.Context, q chain.Queryer, tenantID string, listed []anchor.Version, listErr error) (AnchorReport, *Finding, error) {
+	if listErr != nil {
+		return AnchorReport{Outcome: AnchorError}, nil, fmt.Errorf("%scheck the anchors of %s: %w", errPrefix, tenantID, listErr)
+	}
 	rows, err := chain.ReadTenantChain(ctx, q, tenantID)
 	if err != nil {
 		return AnchorReport{Outcome: AnchorError}, nil, err
 	}
-	res, err := v.Anchors.Check(ctx, tenantID, rows)
+	res, err := v.Anchors.CheckListed(ctx, tenantID, listed, rows)
 	if err != nil {
 		return AnchorReport{Outcome: AnchorError}, nil, fmt.Errorf("%scheck the anchors of %s: %w", errPrefix, tenantID, err)
 	}

@@ -62,9 +62,37 @@ type Checker struct {
 	Clock clock.Clock
 }
 
-// Check compares rows (the tenant's whole chain, already verified from genesis) with every stored anchor version. A grown chain still matches an older
-// anchor. An unreadable store is an error, never a pass; a tenant with no anchor returns Anchors 0 and the caller decides what that means.
+// List lists the stored anchor versions of the tenant. A caller that checks a chain read from a snapshot lists first and opens the snapshot after, so that every listed anchor is at or before
+// the chain it then reads: an anchor published during the check is newer than the check, never a truncation (A2220).
+func (c Checker) List(ctx context.Context, tenantID string) ([]Version, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, errors.New(errPrefix + "the context needs a deadline")
+	}
+	if c.Reader == nil {
+		return nil, errors.New(errPrefix + "the checker needs a reader")
+	}
+	if !chain.ValidTenantID(tenantID) {
+		return nil, errors.New(errPrefix + "the tenant ID is not valid")
+	}
+	versions, err := c.Reader.List(ctx, TenantPrefix(tenantID))
+	if err != nil {
+		return nil, fmt.Errorf("%slist the anchors: %w", errPrefix, err)
+	}
+	return versions, nil
+}
+
+// Check lists the anchors and compares rows with them. Use List and CheckListed when the rows come from a snapshot opened after the listing.
 func (c Checker) Check(ctx context.Context, tenantID string, rows []chain.Row) (Result, error) {
+	versions, err := c.List(ctx, tenantID)
+	if err != nil {
+		return Result{}, err
+	}
+	return c.CheckListed(ctx, tenantID, versions, rows)
+}
+
+// CheckListed compares rows (the tenant's whole chain, already verified from genesis) with every listed anchor version. A grown chain still matches an older
+// anchor. An unreadable store is an error, never a pass; a tenant with no anchor returns Anchors 0 and the caller decides what that means.
+func (c Checker) CheckListed(ctx context.Context, tenantID string, versions []Version, rows []chain.Row) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return Result{}, errors.New(errPrefix + "the context needs a deadline")
 	}
@@ -74,10 +102,7 @@ func (c Checker) Check(ctx context.Context, tenantID string, rows []chain.Row) (
 	if !chain.ValidTenantID(tenantID) {
 		return Result{}, errors.New(errPrefix + "the tenant ID is not valid")
 	}
-	versions, err := c.Reader.List(ctx, TenantPrefix(tenantID))
-	if err != nil {
-		return Result{}, fmt.Errorf("%slist the anchors: %w", errPrefix, err)
-	}
+	versions = append([]Version(nil), versions...)
 	sort.SliceStable(versions, func(i, j int) bool { return versions[i].Key < versions[j].Key })
 	byHash := map[int64]string{}
 	for _, r := range rows {
