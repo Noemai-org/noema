@@ -24,6 +24,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/session"
 )
 
+// nn makes a nonce of a test's name: the service takes printable characters with no space.
+func nn(s string) string {
+	return regexp.MustCompile(`[^A-Za-z0-9]+`).ReplaceAllString(s, "-")
+}
+
 var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 type pkce struct{ verifier, challenge string }
@@ -221,7 +226,7 @@ func TestEachRegisteredRedirectAddressWorksAndNoOtherDoes(t *testing.T) { // A21
 	r := newRig(t, rigOptions{})
 	for _, ok := range []string{redirectOne, redirectTwo} {
 		p := newPKCE(t)
-		q := r.authorizeQuery(p, "s", "n-"+ok)
+		q := r.authorizeQuery(p, "s", nn("n-"+ok))
 		q.Set("redirect_uri", ok)
 		page := r.authorize(q)
 		if page.status != 200 {
@@ -249,7 +254,7 @@ func TestEachRegisteredRedirectAddressWorksAndNoOtherDoes(t *testing.T) { // A21
 		"a space":             redirectOne + " ",
 		"nothing":             "",
 	} {
-		q := r.authorizeQuery(newPKCE(t), "s", "n-"+name)
+		q := r.authorizeQuery(newPKCE(t), "s", nn("n-"+name))
 		q.Set("redirect_uri", bad)
 		rep := r.authorize(q)
 		if rep.status != 400 || rep.header.Get("Location") != "" || len(hrefRe.FindAllString(rep.body, -1)) != 0 {
@@ -267,6 +272,9 @@ func TestEachRegisteredRedirectAddressWorksAndNoOtherDoes(t *testing.T) { // A21
 func TestTheAuthorizeRequestMustBeCompleteAndPKCEIsS256Only(t *testing.T) { // REQ-SEC-001
 	r := newRig(t, rigOptions{})
 	p := newPKCE(t)
+	if rep := r.authorize(r.authorizeQuery(p, "state", "nonce-control")); rep.status != 200 { // the unmodified request is good, so each refusal below is for its change
+		t.Fatalf("the control request: %d %s", rep.status, rep.body)
+	}
 	for name, mod := range map[string]func(url.Values){
 		"the implicit flow":               func(q url.Values) { q.Set("response_type", "token") },
 		"another client":                  func(q url.Values) { q.Set("client_id", "someone-else") },
@@ -283,7 +291,7 @@ func TestTheAuthorizeRequestMustBeCompleteAndPKCEIsS256Only(t *testing.T) { // R
 		"a challenge of other characters": func(q url.Values) { q.Set("code_challenge", strings.Repeat("!", 43)) },
 		"a prompt for none":               func(q url.Values) { q.Set("prompt", "none") },
 	} {
-		q := r.authorizeQuery(p, "state", "nonce-"+name)
+		q := r.authorizeQuery(p, "state", nn("nonce-"+name))
 		mod(q)
 		if rep := r.authorize(q); rep.status != 400 {
 			t.Errorf("%s: %d", name, rep.status)
@@ -306,7 +314,7 @@ func TestACodeIsExchangedOnceWithTheSameRedirectAndTheRightVerifier(t *testing.T
 	})
 	for name, args := range map[string][2]string{"a wrong verifier": {"wrong-verifier-" + strings.Repeat("x", 30), redirectOne}, "another redirect address": {"", redirectTwo}, "an altered redirect address": {"", redirectOne + "/"}} {
 		t.Run(name, func(t *testing.T) {
-			code, p := r.signIn(tenantA, "usr_ops1", "s", "n-"+name)
+			code, p := r.signIn(tenantA, "usr_ops1", "s", nn("n-"+name))
 			v := args[0]
 			if v == "" {
 				v = p.verifier
@@ -350,7 +358,7 @@ func TestOnlyTheRegisteredClientMayExchangeACode(t *testing.T) { // REQ-SEC-001
 			q.ContentLength = -1
 		},
 	} {
-		code, p := r.signIn(tenantA, "usr_ops1", "s", "n-client-"+name)
+		code, p := r.signIn(tenantA, "usr_ops1", "s", nn("n-client-"+name))
 		rep := r.exchange(code, p.verifier, redirectOne, mod)
 		if rep.status != 401 || strings.Contains(rep.body, "id_token") {
 			t.Errorf("%s: %d %s", name, rep.status, rep.body)
@@ -451,7 +459,7 @@ func TestATicketIsPickedOnceAndOnlyForAPersonWhoIsActive(t *testing.T) { // INV-
 		t.Fatalf("a person who left was signed in: %d", rep.status)
 	}
 	for _, who := range []string{tenantA + "/usr_nobody1", "ten_unknown/usr_ops1", "usr_ops1", "", tenantA + "/usr_opsb1"} {
-		page = r.authorize(r.authorizeQuery(newPKCE(t), "s", "n-ticket-"+who))
+		page = r.authorize(r.authorizeQuery(newPKCE(t), "s", nn("n-ticket-"+who)))
 		l := strings.Replace(pickLink(t, page.body, tenantA, "usr_ops1"), url.QueryEscape(tenantA+"/usr_ops1"), url.QueryEscape(who), 1)
 		if rep := r.pick(l); rep.status != 400 {
 			t.Errorf("who=%q: %d", who, rep.status)

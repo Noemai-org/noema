@@ -27,7 +27,7 @@ func runPrepare(t *testing.T, dir string, extra ...string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
 	args := append([]string{"prepare", "-dir", dir, "-kid", kid}, extra...)
-	err := run(args, &out, clock.NewManual(rigEpoch))
+	err := run(args, &out, clock.System{})
 	return out.String(), err
 }
 
@@ -149,7 +149,7 @@ func TestPrepareRefusesWhatItCannotMakeSafely(t *testing.T) { // AGENT-16
 		"a tls life with no name":  {"prepare", "-dir", t.TempDir() + "/j", "-kid", kid, "-tls-valid-for", "24h"},
 	} {
 		var out bytes.Buffer
-		if err := run(args, &out, clock.NewManual(rigEpoch)); err == nil {
+		if err := run(args, &out, clock.System{}); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}

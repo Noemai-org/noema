@@ -5,13 +5,11 @@
 package main
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"flag"
@@ -47,13 +45,17 @@ func main() {
 
 func run(args []string, out io.Writer, clk clock.Clock) error {
 	if len(args) == 0 {
-		return errors.New("usage: synthetic-idp keygen -dir DIR | issue -key FILE -kid KID -aud AUD -tenant T -principal P -role R [-role R] -ttl D [-auth-ago D -amr M [-amr M]]")
+		return errors.New("usage: synthetic-idp keygen -dir DIR | issue -key FILE -kid KID -aud AUD -tenant T -principal P -role R [-role R] -ttl D [-iss ISSUER] [-auth-ago D -amr M [-amr M]] | prepare -dir DIR -kid KID [-person T:usr_S:ROLE[:NAME]]... | serve -profile test|bench ...")
 	}
 	switch args[0] {
 	case "keygen":
 		return keygen(args[1:], out)
 	case "issue":
 		return issue(args[1:], out, clk)
+	case "prepare":
+		return prepare(args[1:], out, clk)
+	case "serve":
+		return serve(context.Background(), args[1:], out, clk)
 	}
 	return fmt.Errorf("unknown subcommand %q", args[0])
 }
@@ -122,6 +124,9 @@ const approverAudience = "approver"
 
 var amrValue = regexp.MustCompile(`\A[a-z][a-z0-9_-]{1,15}\z`)
 
+// issuerClaim is the form of a named issuer: printable ASCII with no space, at most 256 long.
+var issuerClaim = regexp.MustCompile(`\A[!-~]{1,256}\z`)
+
 // maxAuthAge bounds how long before the token's issue time the approver may have authenticated (a step-up an hour ago is not a step-up).
 const maxAuthAge = 24 * time.Hour
 
@@ -139,6 +144,14 @@ func issue(args []string, out io.Writer, clk clock.Clock) error {
 	tenant := fs.String("tenant", "", "tenant")
 	principal := fs.String("principal", "", "the principal (becomes sub)")
 	ttl := fs.Duration("ttl", 0, "token lifetime")
+	issuer := session.Issuer
+	fs.Func("iss", "the issuer claim, printable characters with no space (default: the POC's own issuer); the login service's issuer when the core is set to it (A2222)", func(v string) error {
+		if !issuerClaim.MatchString(v) {
+			return errors.New("-iss is 1 to 256 printable characters with no space")
+		}
+		issuer = v
+		return nil
+	})
 	authAgo := fs.Duration("auth-ago", -1, "approval token only: how long before now the approver authenticated (becomes auth_time)")
 	var methods roles
 	fs.Var(&methods, "amr", "approval token only: an authentication method (RFC 8176 style, e.g. pwd, otp, hwk), at least one")
@@ -193,29 +206,15 @@ func issue(args []string, out io.Writer, clk clock.Clock) error {
 		return errors.New("issue: the key is not an ECDSA P-256 private key")
 	}
 	now := clk.Now()
-	h, err := json.Marshal(map[string]string{"alg": "ES256", "typ": "JWT", "kid": *kid})
-	if err != nil {
-		return fmt.Errorf("issue: %w", err)
-	}
-	claims["sub"], claims["aud"], claims["iss"], claims["tenant_id"] = *principal, *aud, session.Issuer, *tenant
+	claims["sub"], claims["aud"], claims["iss"], claims["tenant_id"] = *principal, *aud, issuer, *tenant
 	claims["roles"], claims["iat"], claims["exp"] = []string(rs), now.Unix(), now.Add(*ttl).Unix()
 	if *aud == approverAudience {
 		claims["auth_time"], claims["amr"] = now.Add(-*authAgo).Unix(), []string(methods)
 	}
-	c, err := json.Marshal(claims)
+	tok, err := signJWT(priv, *kid, claims)
 	if err != nil {
 		return fmt.Errorf("issue: %w", err)
 	}
-	enc := base64.RawURLEncoding
-	signing := enc.EncodeToString(h) + "." + enc.EncodeToString(c)
-	sum := sha256.Sum256([]byte(signing))
-	r, s, err := ecdsa.Sign(rand.Reader, priv, sum[:])
-	if err != nil {
-		return fmt.Errorf("issue: %w", err)
-	}
-	sig := make([]byte, 2*sigHalf)
-	r.FillBytes(sig[:sigHalf])
-	session.LowS(s).FillBytes(sig[sigHalf:])
-	_, err = fmt.Fprintln(out, signing+"."+enc.EncodeToString(sig))
+	_, err = fmt.Fprintln(out, tok)
 	return err
 }
