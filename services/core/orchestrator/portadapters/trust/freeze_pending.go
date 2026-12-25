@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -93,9 +94,24 @@ func freezeSetEvent(s reconcile.FreezeSet) (chain.Event, error) {
 	if !cause.Valid() {
 		return chain.Event{}, ErrFreezeCause
 	}
-	payload := map[string]any{"target_ref": s.Target, "cause": string(cause), "ruleset_id": s.RulesetID, "rule_id": s.RuleID, "evidence": s.Evidence, "labels": s.Labels}
+	payload := map[string]any{"target_ref": s.Target, "cause": string(cause), "ruleset_id": s.RulesetID, "rule_id": s.RuleID, "evidence": citedEvidence(s.Evidence), "labels": s.Labels}
 	if s.EvidenceContentHash != "" {
 		payload[payloadContentHash] = s.EvidenceContentHash
 	}
 	return chain.Event{TenantID: s.TenantID, CorrelationID: s.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventSet, ObjectRef: freezeObjectRef(s.Target), Payload: payload}, nil
+}
+
+// citedEvidence splits the reconciler's name for an item, `<evidence ID>/<entity>`, into its two parts. The Record takes a string with five digits in a row only when the whole string is one of its IDs, and
+// a minted ID can hold such a run: joined to the entity, it would lose the freeze and the decision with it (INV-20).
+func citedEvidence(items []string) []map[string]string {
+	out := make([]map[string]string, 0, len(items))
+	for _, it := range items {
+		id, entity, _ := strings.Cut(it, "/")
+		cited := map[string]string{"evidence_id": id}
+		if entity != "" {
+			cited["entity"] = entity
+		}
+		out = append(out, cited)
+	}
+	return out
 }
