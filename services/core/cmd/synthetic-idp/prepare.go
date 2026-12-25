@@ -42,6 +42,9 @@ const (
 	credentialSize = 32
 )
 
+// sessionRoles are the four roles a session may carry (ruling A1), by their wire names.
+var sessionRoles = []session.Role{session.RoleEndUser, session.RoleOps, session.RoleApprover, session.RoleAudit}
+
 var kidRe = regexp.MustCompile(`\A[A-Za-z0-9._-]{1,64}\z`)
 
 type listFlag []string
@@ -83,7 +86,11 @@ func prepare(args []string, out io.Writer, clk clock.Clock) error {
 	if err != nil {
 		return fmt.Errorf("prepare: %w", err)
 	}
-	roles, err := json.Marshal(map[string]string{"customer": "customer", "ops": "ops", "approver": "approver", "audit": "audit"})
+	roleMap := map[string]string{}
+	for _, r := range sessionRoles {
+		roleMap[string(r)] = string(r) // each role is its own group: the group names of the bench are the role names
+	}
+	roles, err := json.Marshal(roleMap)
 	if err != nil {
 		return fmt.Errorf("prepare: %w", err)
 	}
@@ -131,7 +138,7 @@ func personsToUsers(persons []string) (Users, error) {
 			name = parts[3]
 		}
 		if _, ok := session.ParseRole(role); !ok {
-			return Users{}, errors.New("prepare: a -person's role is customer, ops, approver or audit")
+			return Users{}, errors.New("prepare: a -person's role is one of the four roles of a session")
 		}
 		if u.Tenants[tenant] == nil {
 			u.Tenants[tenant] = map[string]Person{}

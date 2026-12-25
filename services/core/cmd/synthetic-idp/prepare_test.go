@@ -98,7 +98,7 @@ func TestPrepareNeverReplacesAKeyOrACredentialAndRewritesThePeople(t *testing.T)
 	for _, f := range []string{"private.pem", "public.pem", "client.secret", "directory.credential", "jwks.json"} {
 		before[f], _ = os.ReadFile(filepath.Join(dir, f))
 	}
-	if _, err := runPrepare(t, dir, "-person", "ten_synthA:usr_cust1:customer"); err != nil {
+	if _, err := runPrepare(t, dir, "-person", "ten_synthA:usr_cust1:"+string(session.RoleEndUser)); err != nil {
 		t.Fatal(err)
 	}
 	for f, b := range before {
@@ -234,8 +234,7 @@ func startServe(t *testing.T, args []string) (out *lockedBuffer, stop func() err
 
 func waitFor(t *testing.T, out *lockedBuffer, prefix string) string {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
+	for i := 0; i < 500; i++ { // up to five seconds in steps of ten milliseconds
 		for _, l := range strings.Split(out.String(), "\n") {
 			if strings.HasPrefix(l, prefix) {
 				return strings.TrimSpace(strings.TrimPrefix(l, prefix))

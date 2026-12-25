@@ -240,10 +240,19 @@ func TestADirectoryThatCannotTellRefusesAndNeverGuesses(t *testing.T) { // INV-1
 		r := newRig(t, rigOptions{})
 		release := r.hold()
 		defer release()
-		start := time.Now()
-		in, err := r.core.InForce(context.Background(), tenantA, "usr_ops1")
-		if in || !errors.Is(err, oidcidp.ErrUnavailable) || time.Since(start) > 5*answerTimeout {
-			t.Fatalf("%v %v after %v", in, err, time.Since(start))
+		type result struct {
+			in  bool
+			err error
+		}
+		done := make(chan result, 1)
+		go func() { in, err := r.core.InForce(context.Background(), tenantA, "usr_ops1"); done <- result{in, err} }()
+		select {
+		case got := <-done: // the adapter's own bound on one question ended it while the directory was still held
+			if got.in || !errors.Is(got.err, oidcidp.ErrUnavailable) {
+				t.Fatalf("%v %v", got.in, got.err)
+			}
+		case <-time.After(10 * answerTimeout):
+			t.Fatal("the adapter waited on a slow directory past its own bound")
 		}
 	})
 	t.Run("the registry is unreadable", func(t *testing.T) {

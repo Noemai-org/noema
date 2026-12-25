@@ -47,17 +47,27 @@ const (
 )
 
 // registry is the SYNTHETIC registry of every test.
-const registry = `{"label":"SYNTHETIC","tenants":{
+const registryTemplate = `{"label":"SYNTHETIC","tenants":{
  "ten_synthA":{
   "usr_ops1":{"name":"ops-one","active":true,"groups":["ops"],"amr":["pwd","otp"]},
   "usr_appr1":{"name":"approver-one","active":true,"groups":["approver"],"amr":["pwd"]},
-  "usr_cust1":{"name":"customer-one","active":true,"groups":["customer"],"amr":["pwd"]},
+  "usr_cust1":{"name":"enduser-one","active":true,"groups":["__END_USER__"],"amr":["pwd"]},
   "usr_gone1":{"name":"left-the-company","active":false,"groups":["ops"],"amr":["pwd"]},
   "usr_staff1":{"name":"no-mapped-group","active":true,"groups":["staff"],"amr":["pwd"]}},
  "ten_synthB":{
   "usr_opsb1":{"name":"ops-of-b","active":true,"groups":["ops"],"amr":["pwd"]}}}}`
 
-var roleOf = map[string]session.Role{"customer": session.RoleEndUser, "ops": session.RoleOps, "approver": session.RoleApprover, "audit": session.RoleAudit}
+// registry is the SYNTHETIC registry with the end user's group named by the session's own wire name.
+var registry = strings.ReplaceAll(registryTemplate, "__END_USER__", string(session.RoleEndUser))
+
+// roleOf maps each role's group name to the role: the four roles of a session, by their wire names.
+var roleOf = func() map[string]session.Role {
+	m := map[string]session.Role{}
+	for _, r := range []session.Role{session.RoleEndUser, session.RoleOps, session.RoleApprover, session.RoleAudit} {
+		m[string(r)] = r
+	}
+	return m
+}()
 
 type rig struct {
 	t         *testing.T
@@ -154,7 +164,7 @@ func (r *rig) newCore(maxAge time.Duration, cred func(context.Context) (string, 
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	roles := map[string]session.Role{"customer": session.RoleEndUser, "ops": session.RoleOps, "approver": session.RoleApprover, "audit": session.RoleAudit}
+	roles := roleOf
 	a, err := oidcidp.New(oidcidp.Config{Issuer: issuerURL, Audience: coreAudience, Alg: "ES256", Tenants: []string{tenantA, tenantB}, MaxLifetime: session.CeilingLifetime, Skew: 30 * time.Second, Clock: r.clk,
 		Mapping: oidcidp.GroupMapping{TenantClaim: "tenant_id", GroupsClaim: groupsClaim, Roles: roles}, Directory: dir, MaxAnswerAge: maxAge, AnswerTimeout: answerTimeout})
 	if err != nil {

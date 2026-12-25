@@ -152,7 +152,7 @@ func (r *rig) consoleSide(tenants ...string) *oidcidp.Authority {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	roles := map[string]session.Role{"customer": session.RoleEndUser, "ops": session.RoleOps, "approver": session.RoleApprover, "audit": session.RoleAudit}
+	roles := roleOf
 	a, err := oidcidp.New(oidcidp.Config{Issuer: issuerURL, Audience: clientID, Alg: "ES256", Tenants: tenants, MaxLifetime: session.CeilingLifetime, Skew: 30 * time.Second, Clock: r.clk,
 		Mapping: oidcidp.GroupMapping{TenantClaim: "tenant_id", GroupsClaim: groupsClaim, Roles: roles}, Directory: dir, MaxAnswerAge: 0, AnswerTimeout: answerTimeout})
 	if err != nil {
