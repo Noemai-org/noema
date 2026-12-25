@@ -231,6 +231,10 @@ class Gw1HandoffsOverlay(unittest.TestCase):
         env = cfg["services"]["ops"]["environment"]
         self.assertEqual({**values, "NOEMA_OPS_OPERATOR_KEY_DIR": "/run/operator-keys", "NOEMA_OPS_MODE_EVIDENCE_DIR": "/run/mode-evidence", "NOEMA_PACK_DIR": "/run/packs"},
                          {k: env[k] for k in (*values, "NOEMA_OPS_OPERATOR_KEY_DIR", "NOEMA_OPS_MODE_EVIDENCE_DIR", "NOEMA_PACK_DIR")})
+        # A2116: a GW1 tenant is bound to two packs, so the operator's route reads both, as the core and the provisioning command do. With one, it refuses GOVERNED for a capability of the other.
+        sets = {k: env.get(k) for k in ("NOEMA_PACK_SET_ROOT", "NOEMA_PACK_SET_MANIFESTS")}
+        self.assertEqual({"NOEMA_PACK_SET_ROOT": "/run/pack-set", "NOEMA_PACK_SET_MANIFESTS": "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"}, sets)
+        self.assertEqual(["/run/pack-set/acct@1", "/run/pack-set/fin@1"], sorted(v["target"] for v in cfg["services"]["ops"]["volumes"] if v["target"].startswith("/run/pack-set") and v.get("read_only") and v["source"].endswith("/packs")))
         for name, mutate in SERVICE_MUTANTS.items():
             broken = copy.deepcopy(cfg)
             mutate(broken)
