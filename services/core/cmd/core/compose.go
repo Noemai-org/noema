@@ -21,6 +21,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/inputgateway"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	admissionsport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/admissions"
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
@@ -61,6 +62,8 @@ type Components struct {
 	TrustLogins map[string]*pgxpool.Pool
 	// trustRecordSigner is the core-trust Record ring the Trust wiring built, kept for the exposure sweep (GW1). Nil when the wiring built none.
 	trustRecordSigner chain.Signer
+	// refusals records the refusals with no admitted intent (A2156). Not set yet.
+	refusals *trustport.RefusalAdapter
 	// PackSets is the pack set of each tenant (A1174), read for its bound locale; nil without a pack set.
 	PackSets map[string]packset.Set
 	// EvidenceRead is the candidate read of the served tenant, answered to the model service's Evidence link on the internal listener (internal_listener.go); nil when the read is not wired.

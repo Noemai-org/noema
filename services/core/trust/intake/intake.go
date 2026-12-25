@@ -42,6 +42,8 @@ type Service struct {
 	// Governed is optional (GW1, A1320): the finality and exposure gate of a governed write, asked once at the end of T11 for the plan's one write step. Nil means no capability is governed. The
 	// composition builds it whenever the pack declares a governed capability, and /readyz names the gap when it is missing, so a governed write never goes ungated.
 	Governed Governed
+	// Refusals is optional (A2156): where a refusal at T1 with no admitted intent is recorded. Not asked yet.
+	Refusals Refusals
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).

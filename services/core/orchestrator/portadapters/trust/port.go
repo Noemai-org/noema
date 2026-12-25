@@ -25,6 +25,8 @@ var (
 	ErrBadAnswer = errors.New("trustport: a port gave an answer outside its contract")
 	// ErrNoRecord is what a Records implementation returns for a decision or grant that does not exist or that the tenant does not own: the same answer for both.
 	ErrNoRecord = errors.New("trustport: no such record")
+	// ErrRefusalNotRecorded is joined to a refusal that the Record does not hold (A2156, EC-E16).
+	ErrRefusalNotRecorded = errors.New("trustport: the refusal is not on the Record")
 	// ErrConfig is returned for an adapter built without a port or with a limit below 1.
 	ErrConfig = errors.New("trustport: the adapter is not configured")
 )
@@ -60,6 +62,8 @@ type Port struct {
 	// Stopped, when set, is told of a decision the intake did not record (UNKNOWN, a REJECT before T13): the outcome, where the evaluation stopped and the reason codes. All three are
 	// a fixed vocabulary, never a value or error text, so it is safe to log. It never changes the decision.
 	Stopped func(outcome, stoppedAt string, reasons []string, cause error)
+	// Refusals is where a request whose reference names no intent this tenant holds is recorded (A2156). Not asked yet.
+	Refusals intake.Refusals
 }
 
 var (
