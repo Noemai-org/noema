@@ -8,6 +8,7 @@ from pathlib import Path
 LABEL = "SYNTHETIC REHEARSAL"
 RUN_PREFIX = "rehearsal-"
 PROVIDER = "synthetic_rehearsal"
+HOSTILE = "synthetic_evil"  # the provider of benchmark/evil_provider/harness.json
 BANNER = f"{LABEL}: the model side answered from a sheet a person wrote. This is not evidence, it proves nothing about understanding, and no gate reads it."
 _CORRELATION = re.compile(r"[A-Za-z0-9_-]+")
 

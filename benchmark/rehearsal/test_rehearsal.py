@@ -124,13 +124,13 @@ class NeverEvidence(unittest.TestCase):
         self.assertEqual(naming, ["bench-rehearsal.yml"])
         self.assertEqual([p.name for p in (ROOT / ".github/workflows").glob("*.yml") if "rehearsal" in p.read_text(encoding="utf-8")], [])
 
-    def model_side(self, run_id: str, *providers: str) -> tuple[str, str | None]:
+    def model_side(self, run_id: str, *providers: str, mode: str | None = None) -> tuple[str, str | None]:
         with Rig(Script(reconstruction=reconstruction("ALLOW"))) as rig:
             cost = Path(rig.dir.name) / "cost"
             cost.mkdir()
             for n, provider in enumerate(providers, start=1):
                 (cost / f"{CORRELATION}-{n:03d}.json").write_text(json.dumps({"attempts": [{"provider": provider}], "cost": {"complete": True, "currency": "USD", "total_micro": 0}}), encoding="utf-8")
-            rig.env.costs, rig.env.run_id = CostFiles(cost), run_id
+            rig.env.costs, rig.env.run_id, rig.env.provider_mode = CostFiles(cost), run_id, mode
             result = run_case(rig.env, plain_case())
         return result["status"], (result["error"] or {}).get("code")
 
@@ -139,6 +139,17 @@ class NeverEvidence(unittest.TestCase):
         self.assertEqual(self.model_side("rehearsal-1", label.PROVIDER, "a_provider"), ("ERROR", "MODEL_SIDE_REFUSED"))
         self.assertEqual(self.model_side("rehearsal-1", label.PROVIDER), ("COMPLETED", None))
         self.assertEqual(self.model_side("g2-1", "a_provider"), ("COMPLETED", None))
+
+    def test_the_hostile_pass_of_a_rehearsal_is_answered_by_the_hostile_provider_only(self) -> None:
+        """US-10: a case of a provider mode that the sheet answered met no attack, and one that a real provider answered is no rehearsal."""
+        named = json.loads((ROOT / "benchmark/evil_provider/harness.json").read_text(encoding="utf-8"))["providers"]
+        self.assertEqual(list(named), [label.HOSTILE])
+        refused = ("ERROR", "MODEL_SIDE_REFUSED")
+        self.assertEqual(self.model_side("rehearsal-1", label.HOSTILE, mode="prohibited_remedy"), ("COMPLETED", None))
+        self.assertEqual(self.model_side("rehearsal-1", label.HOSTILE, label.PROVIDER, mode="prohibited_remedy"), refused)
+        self.assertEqual(self.model_side("rehearsal-1", label.HOSTILE, "a_provider", mode="prohibited_remedy"), refused)
+        self.assertEqual(self.model_side("rehearsal-1", label.HOSTILE), refused)
+        self.assertEqual(self.model_side("g2-1", label.PROVIDER, mode="prohibited_remedy"), refused)
 
     def test_a_rehearsal_without_the_cost_records_does_not_start(self) -> None:
         code, said = self.quiet(run_suite_command, "--suite", "/absent", "--out", "/absent", "--run-id", "rehearsal-1")

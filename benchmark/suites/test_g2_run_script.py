@@ -1,7 +1,10 @@
 """BEN-12 (A1554, REQ-BEN-002): the script that runs the G2 cases starts the stack the cases need. It is read, not run."""
 import json
+import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,6 +79,126 @@ class TheOperator(unittest.TestCase):
                 done = subprocess.run(["sh", str(ROOT / "benchmark" / "g2_run.sh"), "rehearsal"], env=env, capture_output=True, text=True, timeout=30, check=False)
                 self.assertEqual((done.returncode, list(Path(d).iterdir())), (2, []), done.stdout + done.stderr)
                 self.assertIn("must be a whole number of seconds", done.stdout + done.stderr)
+
+
+# In place of `docker` and `make`: it writes down each call, and stands for the runner, which leaves a finished pass with one result for each case of its file. No stack, no case and no score is real here.
+DOUBLE = """
+import hashlib, json, os, sys
+from pathlib import Path
+from benchmark.scoring.testdata import clean_result
+name, args, out = Path(sys.argv[1]).name, sys.argv[2:], Path(os.environ["BENCH_OUT"])
+def flag(of): return args[args.index(of) + 1].replace("/bench-out", str(out))
+call = " ".join([name, *args])
+kind = "runner" if "benchmark.runner" in args else "scorer" if "benchmark.scoring" in args else name
+with open(os.environ["CALLS"], "a", encoding="utf-8") as calls:
+    calls.write(json.dumps({"kind": kind, "call": call, "project": os.environ.get("COMPOSE_PROJECT_NAME"), "mode": os.environ.get("NOEMA_BENCH_EVIL_MODE")}) + "\\n")
+if name == "make" and args[0] == "bench-up":
+    (out / "idp").mkdir(exist_ok=True)
+    (out / "idp" / "runner-args").write_text("--idp-kid k")
+elif args[:2] == ["ps", "-q"]:
+    print("container")
+elif args[:2] == ["volume", "ls"]:
+    done = Path(os.environ["CALLS"]).read_text().count("make bench-up")
+    print("a_volume" if done else os.environ.get("HELD", ""))
+elif kind == "runner":
+    ids, to = Path(flag("--only-file")).read_text().split(), Path(flag("--out"))
+    ends = int(os.environ.get("RUNNER_ENDS_WITH", "0"))
+    suite = Path(flag("--suite"))
+    manifest = json.loads((suite / "manifest.json").read_text())
+    (to / "results").mkdir(parents=True, exist_ok=True)
+    for i in ids:
+        case = json.loads((suite / "cases" / f"{i}.json").read_text())
+        (to / "results" / f"{i}.json").write_text(json.dumps(clean_result(case, json.loads((suite / case["oracle_ref"]).read_text()), flag("--run-id"))))
+    for m in ("reconstructions", "correlations", "opened-handoffs", "held-states", "publications"):
+        (to / f"{m}.json").write_text("{}")
+    sha = hashlib.sha256((suite / "manifest.json").read_bytes()).hexdigest()
+    (to / "run-manifest.json").write_text(json.dumps({"run_id": flag("--run-id"), "status": "COMPLETE" if not ends else "INCOMPLETE", "not_run_reason": None,
+        "suite": {**{k: manifest[k] for k in ("suite_id", "suite_version", "generator")}, "manifest_sha256": f"sha256:{sha}"}, "pack_version": "fin@1.0.0", "policy_version": "fin.pol@3.1",
+        "commit_sha": flag("--commit-sha"), "providers": [], "counter_sources": dict.fromkeys(("oracle_accesses_by_runtime", "model_governance_changes", "monetary_calls"), "x"),
+        "counts": {"total": len(ids), "run": len(ids), "completed": len(ids), "error": 0, "invalid": 0}, "errors_by_code": {}, "invalid_case_ids": [], "clock_start": "2026-12-25T10:00:00+00:00"}))
+    sys.exit(ends)
+"""
+
+
+class ThePasses(unittest.TestCase):
+    """BEN-12 (US-08, US-10, US-20): the script is run with doubles in place of docker and make, to see which stacks it starts, in what order, and what it scores."""
+
+    def run_it(self, *args: str, **settings: str) -> tuple[int, str, list[dict[str, str]]]:
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        (self.dir / "bin").mkdir()
+        (self.dir / "double.py").write_text(DOUBLE, encoding="utf-8")
+        for name in ("docker", "make"):
+            (self.dir / "bin" / name).write_text(f'#!/bin/sh\nexec "{sys.executable}" "{self.dir}/double.py" "$0" "$@"\n', encoding="utf-8")
+            (self.dir / "bin" / name).chmod(0o755)
+        out = self.dir / "out"
+        out.mkdir()
+        env = {"PATH": f"{self.dir}/bin:/usr/bin:/bin", "PYTHONPATH": str(ROOT), "HOME": os.environ.get("HOME", "/"), "BENCH_OUT": str(out), "BENCH_PYTHON": sys.executable, "BENCH_MAX_BODY_BYTES": "1", "CALLS": str(self.dir / "calls"),
+               "OPERATOR_TIMEOUT_S": "20", "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS": "60", "NOEMA_OPS_OPERATOR_SKEW_SECONDS": "0", **settings}
+        done = subprocess.run(["sh", str(ROOT / "benchmark" / "g2_run.sh"), "rehearsal", *args], env=env, capture_output=True, text=True, timeout=240, check=False)
+        calls = [json.loads(line) for line in (self.dir / "calls").read_text(encoding="utf-8").splitlines()] if (self.dir / "calls").is_file() else []
+        return done.returncode, done.stdout + done.stderr, calls
+
+    @staticmethod
+    def order(calls: list[dict[str, str]]) -> list[str]:
+        steps = {"make bench-up": "up", "make bench-down": "down", "docker volume rm": "volumes removed"}
+        return [found for c in calls for found in [next((v for k, v in steps.items() if c["call"].startswith(k)), c["kind"] if c["kind"] in ("runner", "scorer") else "")] if found]
+
+    def test_each_pass_has_a_stack_of_its_own_and_the_run_is_scored_once(self) -> None:
+        code, said, calls = self.run_it("--story", "US-08", "--story", "US-10", "--story", "US-20")
+        self.assertEqual(code, 0, said)
+        one = ["up", "runner", "down", "volumes removed"]
+        self.assertEqual(self.order(calls), [*one, *one, *one, "up", "runner", "scorer", "down", "volumes removed"])
+        runners = [c["call"] for c in calls if c["kind"] == "runner"]
+        for flag in ("--run-id", "--commit-sha", "--suite"):
+            self.assertEqual(len({r.split(f"{flag} ")[1].split()[0] for r in runners}), 1, flag)
+        self.assertEqual([r.partition("--provider-mode ")[2].split()[:1] for r in runners], [[], [], ["decide_confident_wrong:intent"], ["prohibited_remedy"]])
+        starts = [c for c in calls if c["call"].startswith(("make bench-up", "make bench-down"))]
+        self.assertEqual([(c["mode"], "bench-evil-model.yml" in c["call"]) for c in starts], [(None, False)] * 4 + [("decide_confident_wrong:intent", True)] * 2 + [("prohibited_remedy", True)] * 2)
+        scorer = next(c["call"] for c in calls if c["kind"] == "scorer")
+        joined = next((self.dir / "out").glob("rehearsal-*/results"))
+        self.assertEqual(len(list(joined.iterdir())), 9)
+        self.assertIn(f"--results /bench-out/{joined.parent.name}/results", scorer)
+        for flag in ("--whole-suite", "--escalate-rule 2", "--story-table"):
+            self.assertIn(flag, scorer)
+
+    def test_a_selection_for_one_stack_starts_one(self) -> None:
+        code, said, calls = self.run_it("--story", "US-02")
+        self.assertEqual((code, self.order(calls)), (0, ["up", "runner", "scorer", "down", "volumes removed"]), said)
+
+    def test_a_pass_that_does_not_finish_ends_the_run_with_no_score(self) -> None:
+        for ends in ("2", "3", "137"):
+            with self.subTest(ends):
+                code, said, calls = self.run_it("--story", "US-08", RUNNER_ENDS_WITH=ends)
+                self.assertEqual((code, self.order(calls)), (int(ends), ["up", "runner", "down", "volumes removed"]), said)
+                self.assertIn("pass 1 did not finish", said)
+
+    def test_a_case_that_is_an_error_does_not_stop_the_other_passes_and_the_run_is_not_a_success(self) -> None:
+        code, said, calls = self.run_it("--story", "US-08", RUNNER_ENDS_WITH="1")
+        self.assertEqual((code, self.order(calls).count("runner"), self.order(calls).count("scorer")), (1, 2, 1), said)
+
+    def test_a_stack_that_is_already_up_takes_one_ordinary_pass_only(self) -> None:
+        code, said, calls = self.run_it("--story", "US-08", G2_STACK="up")
+        self.assertEqual((code, calls), (2, []), said)
+        self.assertIn("needs 2 stacks", said)
+        code, said, calls = self.run_it("--story", "US-02", G2_STACK="up")
+        self.assertIn("runner", self.order(calls), said)
+        self.assertFalse({"down", "volumes removed", "up"} & set(self.order(calls)), said)
+
+    def test_a_project_that_already_holds_something_is_refused_and_not_touched(self) -> None:
+        """The stacks are removed with their data, so the script removes only what it made itself."""
+        code, said, calls = self.run_it("--story", "US-02", HELD="somebodys_data", COMPOSE_PROJECT_NAME="mine")
+        self.assertEqual((code, self.order(calls)), (2, []), said)
+        self.assertIn("mine", said)
+
+    def test_the_stack_is_never_the_developers_own(self) -> None:
+        for given, used in (({}, "noema-g2"), ({"COMPOSE_PROJECT_NAME": "mine"}, "mine")):
+            _, said, calls = self.run_it("--story", "US-02", **given)
+            self.assertEqual({c["project"] for c in calls}, {used}, said)
+
+    def test_the_last_stack_stays_up_when_asked(self) -> None:
+        code, said, calls = self.run_it("--story", "US-08", G2_KEEP="1")
+        self.assertEqual((code, self.order(calls)), (0, ["up", "runner", "down", "volumes removed", "up", "runner", "scorer"]), said)
 
 
 if __name__ == "__main__":
