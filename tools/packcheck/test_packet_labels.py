@@ -198,6 +198,14 @@ class TheTextsOfAConfirmedWrite(unittest.TestCase):
             with self.subTest(version):
                 self.assertTrue(any("schema_version" in m for _, m in checks.check_packet_labels(self.doc(version), pack())))
 
+    def test_an_unknown_version_is_refused_by_its_name_and_by_nothing_else(self):  # AGENT-15: the schema is chosen by the exact version, so no file is judged by another version's rules
+        for version in ("1.0", "3", "4.0", None, 3, ["3.0"]):
+            for doc in (self.doc(version), {"schema_version": version}):
+                with self.subTest(version):
+                    self.assertEqual([m for _, m in checks.check_packet_labels(doc, pack())], [f"schema_version {version!r} is not 2.0 or 3.0"])
+        for doc in ({}, [], None):
+            self.assertEqual([m for _, m in checks.check_packet_labels(doc, pack())], ["schema_version None is not 2.0 or 3.0"])
+
     def test_version_3_is_version_2_and_the_one_optional_member(self):
         v2, v3 = (json.loads(f.read_text(encoding="utf-8")) for f in (SCHEMA, SCHEMA_V3))
         confirmed = v3["properties"].pop("confirmed")

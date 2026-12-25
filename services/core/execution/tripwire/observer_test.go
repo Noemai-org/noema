@@ -78,6 +78,20 @@ func TestARuleFiresOnlyWhenTheCountAndTheDistinctPrincipalsAreBothMet(t *testing
 	}
 }
 
+func TestAnEventDatedInTheFutureCountsForItsWindowAndNoLonger(t *testing.T) { // INV-21, A833
+	o, clk := newObserver(t, rule("r", 1, 1, window))
+	if err := o.Observe(tripwire.Event{TenantID: synTenant, Signal: tripwire.SignalStaleVersionRejections, Capability: "syn.cap.alpha", Principal: "usr_synth0001", At: clk.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(o.Firings()); len(got) != 1 {
+		t.Fatalf("an event dated ahead of the clock fired %v; want the rule: a wrong date hides no event", got)
+	}
+	clk.Advance(time.Minute)
+	if got := ids(o.Firings()); len(got) != 0 || o.Held() != 0 {
+		t.Fatalf("one window later: fired %v, %d events held; want none of either", got, o.Held())
+	}
+}
+
 func TestTheSameVerifiedPrincipalIsCountedOnce(t *testing.T) { // A1530: distinct principals, never sessions
 	o, clk := newObserver(t, rule("r", 1, 2, window))
 	for i := 0; i < 50; i++ {
