@@ -201,11 +201,13 @@ TLS_REQUIRED = {"core": {"ca.crt", "core-client.crt"}, "model": {"ca.crt", "mode
 # AGENT-16), so the Compose file must give the core every one. The names are the `Env...` constants of services/core/cmd/core/modelclient.go; main() compares the two when that file exists.
 MODEL_CLIENT_SETTINGS = ("NOEMA_MODEL_URL", "NOEMA_MODEL_TLS_CA_FILE", "NOEMA_MODEL_TLS_CERT_FILE", "NOEMA_MODEL_TLS_KEY_FILE", "NOEMA_MODEL_MAX_RESPONSE_BYTES")
 MODEL_CLIENT_SOURCE = Path(__file__).resolve().parents[3] / "services" / "core" / "cmd" / "core" / "modelclient.go"
-# The Decision Grant HMAC keys (SEC-09; INV-29: the model holds no grant key). Two key files so a rotation has two active keys. Compose cannot set a file secret's mode or owner and the
+# Trust's Ed25519 signing seeds (SEC-09, SEC-20; INV-29: the model holds no grant key). Two key files so a rotation has two active keys. Compose cannot set a file secret's mode or owner and the
 # grant-key loader refuses a file that is not 0400 and process-owned, so the two secrets are held by the one-shot `grant-keys-init` step ONLY, under the names the loader reads; it writes
 # them into the `grant_keys` volume, which the CORE mounts read-only and nothing else mounts (Codex and SR on noema#700). Names only.
-GRANT_KEY_SECRETS = {"grant_hmac_key_a": "grant.hmac.1.key", "grant_hmac_key_b": "grant.hmac.2.key"}
+GRANT_KEY_SECRETS = {"grant_signing_seed_a": "trust.ed25519.1.key", "grant_signing_seed_b": "trust.ed25519.2.key"}
 GRANT_INIT, GRANT_VOLUME = "grant-keys-init", "grant_keys"
+# SEC-20: the public key directory. The core writes the public halves of its keys there and reads them back (Execution holds public keys only); grant-keys-init gives it the core's owner; no one else mounts it.
+GRANT_PUBLIC_VOLUME = "grant_public_keys"
 # A667: the core refuses its model-client private key unless the file is a regular file it owns at mode 0400, and Compose can only bind the host file (mode 0600, the host user). The one-shot
 # `core-tls-init` is the ONLY service that mounts the host file `secrets/tls/core-client.key`; it copies it into the `core_client_key` volume (owner 65532, mode 0400), which the CORE mounts
 # read-only at /run/tls-key and nothing else mounts. The core's reader is not changed. Names and paths only.
@@ -218,7 +220,7 @@ TLS_INIT_CAPS = {"CHOWN", "FOWNER", "DAC_READ_SEARCH", "SETUID", "SETGID"}
 BENCH_CORE_SETTINGS = {
     "NOEMA_STORE_TIMEOUT_MS": "1000", "NOEMA_SEAL_TIMEOUT_MS": "1000", "NOEMA_COMPILE_TIMEOUT_MS": "3000", "NOEMA_READ_TIMEOUT_MS": "2000", "NOEMA_TRUST_DB_TIMEOUT_MS": "1000",
     "NOEMA_TRUST_RECONCILE_TIMEOUT_MS": "1000", "NOEMA_RECOVERY_READ_TIMEOUT_MS": "1000", "NOEMA_CONFIRMATION_TIMEOUT_MS": "1000", "NOEMA_GRANT_KEY_MAX_ACTIVE": "2", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3", "NOEMA_OUTBOX_INTERVAL_MS": "1000",
-    "NOEMA_GRANT_KEY_DIR": "/run/grant-keys", "NOEMA_PACK_DIR": "/run/packs", "NOEMA_TRUST_DSN_DIR": "/run/trust-dsn",
+    "NOEMA_GRANT_SIGNING_KEY_DIR": "/run/grant-keys", "NOEMA_GRANT_PUBLIC_KEY_DIR": "/run/grant-public-keys", "NOEMA_PACK_DIR": "/run/packs", "NOEMA_TRUST_DSN_DIR": "/run/trust-dsn",
     # A445 (interim): the pack bounds are the Architect's bench values (the largest pack file is 64,069 bytes); the manifest path is a setting, not a constant, because a fixed path would name a vertical in core.
     "NOEMA_PACK_MANIFEST": "fintech/manifest.v3.json", "NOEMA_PACK_MAX_BYTES": "1048576", "NOEMA_PACK_MAX_DEPTH": "32",
     # A506 (interim, from the code at the heads of noema#838, main and noema#847): the DSN, key and hash-key paths, the Temporal values, the escalation graph and the Recorder's lifetimes (EL's values in
@@ -711,7 +713,7 @@ def check(cfg, profile):
                     bad.append(f"{profile}: the core does not set {setting}: its model client is built only when all five of {list(MODEL_CLIENT_SETTINGS)} are set (noema#563)")
         grant_refs = [str(x if isinstance(x, str) else x.get("source", "")) for x in (svc.get("secrets") or [])] + list((svc.get("environment") or {}).keys()) \
             + [str(v.get("source", "")) + " " + str(v.get("target", "")) for v in (svc.get("volumes") or [])]
-        names_grant = any("grant_hmac" in r.lower() or "grant_key" in r.lower() or "grant.hmac" in r.lower() for r in grant_refs)
+        names_grant = any(w in r.lower() for r in grant_refs for w in ("grant_hmac", "grant_key", "grant.hmac", "grant_signing", "grant_public", "trust.ed25519"))
         if name not in (GRANT_INIT, "core") and names_grant:
             bad.append(f"{profile}: {name} names or mounts a Decision Grant key; only the core (the grant_keys volume) and {GRANT_INIT} may (SEC-09, INV-29)")
         vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
@@ -727,17 +729,22 @@ def check(cfg, profile):
             gv = [v for v in vols if v.get("source") == GRANT_VOLUME]
             if len(gv) != 1 or not gv[0].get("read_only"):
                 bad.append(f"{profile}: the core must mount the {GRANT_VOLUME} volume exactly once, read-only (SEC-09)")
+            pv = [v for v in vols if v.get("source") == GRANT_PUBLIC_VOLUME]
+            if len(pv) != 1 or pv[0].get("read_only"):
+                bad.append(f"{profile}: the core must mount the {GRANT_PUBLIC_VOLUME} volume exactly once, writable: it writes the public halves of its keys there (SEC-20)")
             if (svc.get("depends_on") or {}).get(GRANT_INIT, {}).get("condition") != "service_completed_successfully":
                 bad.append(f"{profile}: the core must wait for {GRANT_INIT} to complete successfully, or it starts without keys it can load (SEC-09)")
         if name == GRANT_INIT:
             for key, target in GRANT_KEY_SECRETS.items():
                 if held.get(key) != target:
-                    bad.append(f"{profile}: {GRANT_INIT} must hold {key} under the name {target} (the loader reads grant.hmac.<version>.key; SEC-09)")
+                    bad.append(f"{profile}: {GRANT_INIT} must hold {key} under the name {target} (the loader reads trust.ed25519.<version>.key; SEC-09)")
             if set(held) - set(GRANT_KEY_SECRETS):
                 bad.append(f"{profile}: {GRANT_INIT} holds a secret other than the two grant keys (SEC-09)")
             writable = [v for v in vols if v.get("source") == GRANT_VOLUME and not v.get("read_only")]
             if len(writable) != 1:
                 bad.append(f"{profile}: {GRANT_INIT} must mount {GRANT_VOLUME} writable exactly once (SEC-09)")
+            if len([v for v in vols if v.get("source") == GRANT_PUBLIC_VOLUME and not v.get("read_only")]) != 1:
+                bad.append(f"{profile}: {GRANT_INIT} must mount {GRANT_PUBLIC_VOLUME} writable exactly once, to give it the core's owner (SEC-20)")
             if str(svc.get("user", "")) not in ("0:0", "0", "root"):
                 bad.append(f"{profile}: {GRANT_INIT} must run as root to set the key file owner (SEC-09)")
         # A667: the core's model-client key. Only the one-shot mounts the host file; the core reads the copy from a volume that only the one-shot writes.
@@ -1253,10 +1260,10 @@ def self_test(configs):
         "the hostility proxy mounts the webhook signing secret": ("bench", lambda c: c["services"]["hostility-proxy"].setdefault("volumes", []).append({"type": "volume", "source": "webhook_relay_credentials", "target": "/x", "read_only": True})),
         "the bench relay mounts its own secret writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["webhook-relay"]["volumes"] if v.get("source") == "webhook_relay_credentials"]),
         "the ci relay holds its answers": ("ci", lambda c: c["services"]["webhook-relay"]["environment"].update({"WEBHOOK_RELAY_HOLD_SECONDS": "15"})),
-        "the ui lists a grant key as a secret": ("dev", lambda c: c["services"]["ui"].update({"secrets": [{"source": "grant_hmac_key_a"}]})),
+        "the ui lists a grant key as a secret": ("dev", lambda c: c["services"]["ui"].update({"secrets": [{"source": "grant_signing_seed_a"}]})),
         "the model carries a grant key file setting": ("ci", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_GRANT_KEY_FILE": "/x"})),
-        "postgres mounts a grant key file": ("demo", lambda c: c["services"]["postgres"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/grant_hmac_key_b", "target": "/x"})),
-        "the core is given a grant key secret": ("dev", lambda c: c["services"]["core"].update({"secrets": ["noema_core_password", "grant_hmac_key_a"]})),
+        "postgres mounts a grant key file": ("demo", lambda c: c["services"]["postgres"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/grant_signing_seed_b", "target": "/x"})),
+        "the core is given a grant key secret": ("dev", lambda c: c["services"]["core"].update({"secrets": ["noema_core_password", "grant_signing_seed_a"]})),
         # A667: the core's model-client key
         "the core mounts the host client key again": ("dev", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/core-client.key", "target": "/run/tls/core-client.key", "read_only": True})),
         "the core's key setting points at the host path": ("ci", lambda c: c["services"]["core"]["environment"].update({"NOEMA_MODEL_TLS_KEY_FILE": "/run/tls/core-client.key"})),
@@ -1281,10 +1288,14 @@ def self_test(configs):
         "the core drops the grant_keys volume": ("dev", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if not (isinstance(v, dict) and v.get("source") == "grant_keys")]})),
         "the core mounts grant_keys writable": ("ci", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if isinstance(v, dict) and v.get("source") == "grant_keys"]),
         "the core does not wait for the key step": ("dev", lambda c: c["services"]["core"]["depends_on"].pop("grant-keys-init")),
-        "the key step holds one key under the wrong name": ("dev", lambda c: c["services"]["grant-keys-init"].update({"secrets": [{"source": "grant_hmac_key_a", "target": "key.a"}, {"source": "grant_hmac_key_b", "target": "grant.hmac.2.key"}]})),
+        "the key step holds one key under the wrong name": ("dev", lambda c: c["services"]["grant-keys-init"].update({"secrets": [{"source": "grant_signing_seed_a", "target": "key.a"}, {"source": "grant_signing_seed_b", "target": "trust.ed25519.2.key"}]})),
         "the key step also holds the core password": ("dev", lambda c: c["services"]["grant-keys-init"]["secrets"].append({"source": "noema_core_password", "target": "noema_core_password"})),
         "the key step runs as the core's user": ("demo", lambda c: c["services"]["grant-keys-init"].update({"user": "65532:65532"})),
         "the key step is dropped": ("ci", lambda c: c["services"].pop("grant-keys-init")),
+        "the core drops the grant_public_keys volume": ("dev", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if not (isinstance(v, dict) and v.get("source") == "grant_public_keys")]})),
+        "the core mounts grant_public_keys read-only": ("ci", lambda c: [v.update({"read_only": True}) for v in c["services"]["core"]["volumes"] if isinstance(v, dict) and v.get("source") == "grant_public_keys"]),
+        "the key step does not mount grant_public_keys": ("dev", lambda c: c["services"]["grant-keys-init"].update({"volumes": [v for v in c["services"]["grant-keys-init"]["volumes"] if not (isinstance(v, dict) and v.get("source") == "grant_public_keys")]})),
+        "the model mounts the grant_public_keys volume": ("dev", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "grant_public_keys", "target": "/k"})),
         "the model mounts the grant_keys volume": ("dev", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "grant_keys", "target": "/k"})),
         "a service bind-mounts the secrets folder": ("dev", lambda c: c["services"]["ui"].setdefault("volumes", []).append({"type": "bind", "source": "/h/deploy/compose/secrets", "target": "/s"})),
         "the core bind-mounts the secrets folder": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/h/deploy/compose/secrets/", "target": "/s", "read_only": True})),

@@ -1,0 +1,15 @@
+{
+  "note": "SYNTHETIC. The evaluation cases of this pack's outcomes (OUT-02, REQ-VER-002): true when the target holds the postcondition, false when it does not. Values: ref, enum, int.",
+  "variables": {"subject_resource": {"ref": "obj_1"}},
+  "outcomes": {
+    "tel.outcome.bundle.provisioned_or_case_exists": [
+      {"name": "provisioned, no case", "want": true, "entities": {"bundle": [{"id": {"ref": "obj_1"}, "status": {"enum": "PROVISIONED"}}], "case": []}},
+      {"name": "not provisioned, one case of the wanted kind", "want": true, "entities": {"bundle": [{"id": {"ref": "obj_1"}, "status": {"enum": "FAILED"}}], "case": [{"subject": {"ref": "obj_1"}, "kind": {"enum": "REFUND"}}]}},
+      {"name": "neither", "want": false, "entities": {"bundle": [{"id": {"ref": "obj_1"}, "status": {"enum": "PENDING"}}], "case": []}},
+      {"name": "a case of another kind does not count", "want": false, "entities": {"bundle": [{"id": {"ref": "obj_1"}, "status": {"enum": "FAILED"}}], "case": [{"subject": {"ref": "obj_1"}, "kind": {"enum": "COMPLAINT"}}]}},
+      {"name": "two cases of the wanted kind are a duplicate", "want": false, "entities": {"bundle": [{"id": {"ref": "obj_1"}, "status": {"enum": "FAILED"}}], "case": [{"subject": {"ref": "obj_1"}, "kind": {"enum": "REFUND"}}, {"subject": {"ref": "obj_1"}, "kind": {"enum": "REFUND"}}]}},
+      {"name": "another subject's is provisioned", "want": false, "entities": {"bundle": [{"id": {"ref": "obj_2"}, "status": {"enum": "PROVISIONED"}}], "case": []}},
+      {"name": "another subject's case", "want": false, "entities": {"bundle": [], "case": [{"subject": {"ref": "obj_2"}, "kind": {"enum": "REFUND"}}]}}
+    ]
+  }
+}

@@ -330,14 +330,14 @@ def check_inventory(schemas: dict[str, dict]) -> list[str]:
 import drift  # noqa: E402  (sits next to this file)
 
 def check_event_versions_file(schemas: dict[str, dict], registry: Registry) -> list[str]:
-    """contracts/record-event-versions.json (A1136) is a document of record-event-versions.v1.json; drift.py then holds its content to record-event.v4."""
+    """contracts/record-event-versions.json (A1136) is a document of record-event-versions.v2.json (A1732; v1 before BEN-39 P1d); drift.py then holds its content to record-event.v4 and v6."""
     path = CONTRACTS / "record-event-versions.json"
     try:
         document = load_strict(path)
     except (OSError, ValueError) as exc:
         return [f"record-event-versions.json: {exc}"]
     return [f"record-event-versions.json: {'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:120]}"
-            for e in sorted(validator_for("record-event-versions.v1", schemas, registry).iter_errors(document), key=lambda e: list(map(str, e.absolute_path)))[:5]]
+            for e in sorted(validator_for("record-event-versions.v2", schemas, registry).iter_errors(document), key=lambda e: list(map(str, e.absolute_path)))[:5]]
 
 
 CHECKS = [("record-event-versions.json against its schema", check_event_versions_file),

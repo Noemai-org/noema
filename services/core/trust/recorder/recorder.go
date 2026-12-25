@@ -109,7 +109,7 @@ type IDs interface {
 
 // Writer writes Decision Records and grants.
 type Writer struct {
-	Keys       *grants.Keys
+	Signer     grants.Signer // Trust's signer (trust.ed25519.<N>): it signs the Decision Records; the Issuer holds the same one for grants
 	Issuer     *grants.Issuer
 	Appender   *chain.Appender
 	Clock      clock.Clock
@@ -237,7 +237,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if _, ok := ctx.Deadline(); !ok {
 		return Result{}, errors.New(errPrefix + "the context needs a deadline")
 	}
-	if w.Keys == nil || w.Issuer == nil || w.Appender == nil || w.Clock == nil || w.IDs == nil || w.RecordLifetime <= 0 {
+	if w.Signer == nil || w.Issuer == nil || w.Appender == nil || w.Clock == nil || w.IDs == nil || w.RecordLifetime <= 0 {
 		return Result{}, fmt.Errorf("%swriter is not configured", errPrefix)
 	}
 	d := r.Decision
@@ -292,6 +292,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		}
 		if killed {
 			return Result{}, ErrWritesDisabled
+		}
+		if err := refuseIfScopeEngaged(ctx, tx, r.TenantID, r.Steps); err != nil { // the scoped brake (EXE-12): a capability or a principal, narrower than the tenant
+			return Result{}, err
 		}
 	}
 	state, err := resolveState(ctx, tx, r)
@@ -371,7 +374,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		rec.ReevaluateAt = &at
 	}
 	rec.Clarification = clarification // nil for every outcome but CLARIFY
-	if rec.Sig, err = w.Keys.SignRecord(rec); err != nil {
+	if rec.Sig, err = grants.SignRecordV2(w.Signer, rec); err != nil {
 		return Result{}, fmt.Errorf("%ssign: %w", errPrefix, err)
 	}
 	raw, err := json.Marshal(rec)
