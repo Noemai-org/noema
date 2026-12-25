@@ -17,6 +17,7 @@ This is where the Evidence Layer calls the adapter read ports. `Reader.ReadTrans
 
 - Identity is the `Scope` the caller took from the session, passed to the ports unchanged (INV-12). Pack-driven source descriptors are passed in; no pack file is read and no industry vocabulary is in the code.
 - A failed read is an item: UNAVAILABLE for an unavailable source, UNKNOWN (MALFORMED) for an unusable answer. The other ports are still read.
+- `PortScoped` (EVD-07 slice 1) gives `ReadTransaction` and `ReadCases` the generic port's `sourceread.Scope` for `evidence/readseal`; it copies the two members and changes nothing else. It goes when slice 2 moves this reader onto `sourceread.Reader`.
 - An OK read counts only when its value is final (ledger with at least one entry and none pending; terminal switch status; destination credit and settlement terminal). These defaults are ruling A148. The ledger payload carries `complete: true` and `version_token` (A706, A692, A665).
 - Record first: a Recorder refusal stops the call and nothing further is read (EC-E16).
 - `ReadCases`: a list is KNOWN only when its own marker is complete; complaints are read per case only from a usable complete case list; a page contradicting its marker or over `MaxPayloadBytes` is an UNKNOWN item with no payload (A473). `NextEpoch` returns `ErrEpochUnknown`, never 1, for an unusable list.

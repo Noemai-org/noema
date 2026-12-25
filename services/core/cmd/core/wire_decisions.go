@@ -67,7 +67,7 @@ type decisionInputs struct {
 	Clock   clock.Clock
 	Pools   trustport.TenantPools
 	Pack    *trustpack.Pack
-	Keys    *grants.Keys
+	Signer  grants.Signer // Trust's signer from trust/custody (SEC-20): the issuer of grants and the signer of Decision Records
 	Begin   trustport.TxBeginner
 	Facts   trustport.RecordFactSource
 	Entropy io.Reader
@@ -272,7 +272,7 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	for _, need := range []struct {
 		absent bool
 		text   string
-	}{{in.Pack == nil, needPack}, {absent(in.Keys), needGrantKeys}, {absent(in.Begin), needRecordLogin}, {absent(in.Facts), needSealedFacts}} {
+	}{{in.Pack == nil, needPack}, {absent(in.Signer), needGrantKeys}, {absent(in.Begin), needRecordLogin}, {absent(in.Facts), needSealedFacts}} {
 		if need.absent {
 			missing = append(missing, need.text)
 		}
@@ -295,7 +295,7 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	if entropy == nil {
 		entropy = rand.Reader
 	}
-	cfg.Begin, cfg.Facts, cfg.Keys, cfg.Clock, cfg.IDs, cfg.Entropy = in.Begin, in.Facts, in.Keys, in.Clock, ids.New(in.Clock, entropy), entropy
+	cfg.Begin, cfg.Facts, cfg.Signer, cfg.Clock, cfg.IDs, cfg.Entropy = in.Begin, in.Facts, in.Signer, in.Clock, ids.New(in.Clock, entropy), entropy
 	cfg.ConfirmationTTLCeiling = in.ConfirmationTTLCeiling
 	cfg.Appender = &chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
 	if cfg.Modes, err = modeGateOf(in.Pack, in.Clock); err != nil { // TRU-21: no Recorder is built without the mode gate

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 // Controller runs the spend-and-dispatch protocol of PERD section 27.1, steps E1 to E11, for one grant.
@@ -37,6 +38,8 @@ type Controller struct {
 	StepParams StepParamPolicy
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
+	Metrics *Metrics
 }
 
 func (c *Controller) at(p Point) error {
@@ -62,10 +65,10 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	}
 	g := sg.Grant
 
-	// E1: signature, under any active key ID and the signing label of the grant's own major (A889): a v1 signature never verifies as v2 and the reverse.
-	canon, err := crypto.CanonicalJSON(g)
-	signing := grantSigningMessage(g.SchemaVersion)
-	if err != nil || signing == nil || !c.Keys.VerifyWith(sg.Sig.KeyID, signing(canon), sg.Sig.Value) {
+	// E1: the signature, as Trust's public keys verify it to authorise (SEC-20): an Ed25519 key of Trust that is ACTIVE, the label of the grant's own major (A889: a v1 signature never
+	// verifies as v2 and the reverse), and a signed body that names a tenant (the one it carries). Anything else, and a controller with no verifier, voids the grant: it fails closed.
+	// Whether that tenant is the caller's is E2's check, so that a grant that is signed and addressed to another tenant is a BINDING_MISMATCH, not a bad signature (REQ-SEC-004).
+	if !c.signatureAuthorises(sg, g) {
 		return c.void(ctx, g, VoidSignatureInvalid)
 	}
 	if err := c.at(PointAfterE1); err != nil {
@@ -241,6 +244,12 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidWritesDisabled)
 	case spend.PolicySuperseded:
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
+	case spend.AgentKeysInvalid:
+		// OD-P-228 point 4: nothing was written; the grant stays ISSUED; no retry (Q7). A1734, A1510: the refusal is not recorded, and the metric counts it.
+		c.Metrics.countAgentKeyListSpendRefusal()
+		return Outcome{AgentKeysInvalid: true}, nil
+	case spend.AgentCredentialRevoked:
+		return c.voidRevoked(ctx, g)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
 	case spend.SlotAnswer != "":
@@ -299,15 +308,29 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	return Outcome{Receipt: &rc}, nil
 }
 
-// grantSigningMessage is the message a grant's signature covers, by the major of its schema_version (A889); nil for a major this controller does not know, which verifies as nothing.
-func grantSigningMessage(schemaVersion string) func([]byte) []byte {
+// grantKind is the signed kind of a grant, by the major of its schema_version (A889); false for a major this controller does not know, which verifies as nothing.
+func grantKind(schemaVersion string) (sigverify.Kind, bool) {
 	switch major, _, _ := strings.Cut(schemaVersion, "."); major {
 	case "1":
-		return crypto.GrantSigningMessage
+		return sigverify.GrantV1, true
 	case "2":
-		return crypto.GrantV2SigningMessage
+		return sigverify.GrantV2, true
 	}
-	return nil
+	return "", false
+}
+
+// signatureAuthorises is E1: the grant's signature verifies, through the public keys of Trust, to authorise this tenant's write. The signed bytes are the JCS form of the grant as read, without
+// its sig, so a member the grant carries that Trust did not sign breaks the signature.
+func (c *Controller) signatureAuthorises(sg SignedGrant, g Grant) bool {
+	kind, ok := grantKind(g.SchemaVersion)
+	if !ok || c.Keys == nil {
+		return false
+	}
+	canon, err := crypto.CanonicalJSON(g)
+	if err != nil {
+		return false
+	}
+	return c.Keys.Authorise(sigverify.Signed{Kind: kind, Tenant: g.TenantID, KeyID: sg.Sig.KeyID, Value: sg.Sig.Value, Canon: canon}) == nil
 }
 
 // slotBound is the slot rule of E5 (A943, A890): the slot members exist only on a grant of major 2, and a step that declares `governed_write` needs both, a slot key and an epoch of at least 1.
@@ -368,6 +391,23 @@ func cloneValue(v any) any {
 	default:
 		return nil
 	}
+}
+
+// voidRevoked voids a grant whose agent key or delegation was revoked at the spend (OD-P-228 point 4), as a brake hit is voided, and records SECURITY_EVENT CREDENTIAL_REVOKED (record-event.v6)
+// with ids only (AGENT-13). The void comes first: if the event cannot be appended the grant is void all the same, and the error says so.
+func (c *Controller) voidRevoked(ctx context.Context, g Grant) (Outcome, error) {
+	out, err := c.void(ctx, g, VoidWritesDisabled)
+	if err != nil {
+		return out, err
+	}
+	payload := map[string]any{"grant_id": g.GrantID, "capability_id": g.CapabilityID}
+	if g.DelegationRef != nil {
+		payload["delegation_ref"] = string(*g.DelegationRef)
+	}
+	if err := c.Ledger.Append(ctx, g.TenantID, Event{Type: eventSecurity, Kind: kindCredentialRevoked, GrantID: g.GrantID, Payload: payload}); err != nil {
+		return out, fmt.Errorf("%sthe grant is void; its SECURITY_EVENT CREDENTIAL_REVOKED could not be recorded: %w", errPrefix, err)
+	}
+	return out, nil
 }
 
 func (c *Controller) void(ctx context.Context, g Grant, reason VoidReason) (Outcome, error) {
@@ -440,7 +480,7 @@ var ErrReceiptSignature = errors.New(errPrefix + "the receipt's signature does n
 // DEC-2026-11-01 D12). The database verifies every receipt (migration 0013); this controller does not verify it again.
 var ErrSignatureRefused = errors.New(errPrefix + "the database refused the receipt's signature")
 
-// completeReceipt hands the receipt to the Ledger (E11, and the sweeper's receipt). The database verifies the Ed25519
+// completeReceipt hands the receipt to Complete (E11, and the sweeper's receipt). The database verifies the Ed25519
 // signature before the row exists. If it refuses (a forged receipt, a revoked, retired or unregistered key, or a document that does
 // not match what E8 recorded), no receipt is written, the attempt stays DISPATCHING and the sweeper takes it over; the one thing written
 // is a SECURITY_EVENT SIGNATURE_INVALID, in its own transaction (rejectReceipt, DEC-2026-11-01 D12). If verification is

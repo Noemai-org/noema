@@ -78,3 +78,39 @@ func TestOperatorTokenSpentHasTheExactPrivilegesAndIsInsertOnly(t *testing.T) {
 		}
 	}
 }
+
+// REQ-TRU-017, REQ-SEC-004, REQ-AUD-001 (A1794, mutants G1 and G3; TRU-24, migration 0100): principal_suspension is insert-only (record_append SELECT and INSERT, nobody UPDATE, DELETE or TRUNCATE). The four
+// functions: who suspends (the tenant's admin emitter login through record_emitter, never the Trust login), and who reads (Trust only). The owner record_append executes its own functions.
+func TestPrincipalSuspensionHasTheExactPrivilegesAndItsFunctionsTheExactExecutors(t *testing.T) {
+	w := newCfWorld(t)
+	assertTableACL(t, w, "principal_suspension", map[string][]string{"record_append": {"SELECT", "INSERT"}})
+	assertFunctionACL(t, w, "public.principal_suspend_t(text)", "record_emitter", "record_append")
+	assertFunctionACL(t, w, "public.principal_suspended_of_login(text)", "trust_rw", "record_append")
+	assertFunctionACL(t, w, "public.tenant_class_of_login()", "trust_rw", "record_append")
+	assertFunctionACL(t, w, "public.capability_mode_write_modes_of_login()", "trust_rw", "record_append")
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO principal_suspension (tenant_id, principal_id, suspended_by, suspended_at) VALUES ('ten_a', 'prn_x', 'operator:x', now())`); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{`UPDATE principal_suspension SET suspended_by = 'operator:y'`, `DELETE FROM principal_suspension`, `TRUNCATE principal_suspension`} {
+		if _, err := w.admin.Exec(ctx(t), stmt); err == nil {
+			t.Errorf("%s was allowed", stmt)
+		}
+	}
+}
+
+// REQ-TRU-017, REQ-AUD-001 (A1794, mutant G4; TRU-24, migration 0101): confirmation_refusal_noted is insert-only: Trust's group reads and inserts under row security; no role may UPDATE, DELETE or TRUNCATE it.
+func TestConfirmationRefusalNotedHasTheExactPrivilegesAndIsInsertOnly(t *testing.T) {
+	w := newCfWorld(t)
+	assertTableACL(t, w, "confirmation_refusal_noted", map[string][]string{"trust_rw": {"SELECT", "INSERT"}})
+	if _, err := w.admin.Exec(ctx(t), `ALTER TABLE confirmation_refusal_noted DISABLE TRIGGER confirmation_refusal_noted_tenant_guard`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO confirmation_refusal_noted (tenant_id, confirmation_request_id, principal_id) VALUES ('ten_a', 'cfr_aa', 'prn_x')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{`UPDATE confirmation_refusal_noted SET principal_id = 'prn_y'`, `DELETE FROM confirmation_refusal_noted`, `TRUNCATE confirmation_refusal_noted`} {
+		if _, err := w.admin.Exec(ctx(t), stmt); err == nil {
+			t.Errorf("%s was allowed", stmt)
+		}
+	}
+}

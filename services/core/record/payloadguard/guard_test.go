@@ -205,12 +205,14 @@ func TestScanEventFindsADigitRunAndADerivedObjectRef(t *testing.T) {
 		objectRef, payload string
 		wantFindings       int
 	}{
-		"clean":                            {"grt_synth0001", `{"grant_id":"grt_synth0001","n":3}`, 0},
-		"a digit run":                      {"grt_synth0001", `{"note":"4111111111111111"}`, 1},
-		"the gateway's shape":              {"req_" + hex, `{"request_id":"` + uuid + `"}`, 1},
-		"the same, a different UUID":       {"req_0123456789abcdef0123456789abcdef", `{"request_id":"01234567-89ab-cdef-0123-456789abcdef"}`, 1},
-		"the object's own ID cited":        {"int_01234567890123456789AB2345", `{"intent_id":"int_01234567890123456789AB2345"}`, 0},
-		"a versioned citation of the ID":   {"int_01234567890123456789AB2345", `{"ref":"int_01234567890123456789AB2345@2"}`, 0},
+		"clean":                          {"grt_synth0001", `{"grant_id":"grt_synth0001","n":3}`, 0},
+		"a digit run":                    {"grt_synth0001", `{"note":"4111111111111111"}`, 1},
+		"the gateway's shape":            {"req_" + hex, `{"request_id":"` + uuid + `"}`, 1},
+		"the same, a different UUID":     {"req_0123456789abcdef0123456789abcdef", `{"request_id":"01234567-89ab-cdef-0123-456789abcdef"}`, 1},
+		"the object's own ID cited":      {"int_01234567890123456789AB2345", `{"intent_id":"int_01234567890123456789AB2345"}`, 0},
+		"a versioned citation of the ID": {"int_01234567890123456789AB2345", `{"ref":"int_01234567890123456789AB2345@2"}`, 0},
+		// CON-08 (A337): a version contracts.ParseIntentRef refuses is no citation: a digit run, and a string the object_ref could be built from
+		"a malformed versioned citation":   {"int_01234567890123456789AB2345", `{"ref":"int_01234567890123456789AB2345@007"}`, 2},
 		"another minted ID in the payload": {"gat_0123456789abcdef", `{"grant_id":"grt_0123456789abcdef"}`, 0},
 		"a short coincidence":              {"req_abc123", `{"note":"abc123"}`, 0},
 		"no payload":                       {"req_" + hex, ``, 0},
@@ -298,6 +300,25 @@ func TestAnAlgorithmNameIsExemptOnlyAsAKeyID(t *testing.T) {
 		"the algorithm name alone":             `{"v":"ed25519"}`,
 		"a key ID shape at another key":        `{"v":"core-execution.ed25519.1"}`,
 		"a key ID with text after it":          `{"key_id":"core-execution.ed25519.1 4111111111111111"}`,
+	} {
+		if err := check(t, js); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// SEC-20 (REQ-AUD-001; INV-10): DECISION_MADE names the key a Decision Record was signed under as `sig_key_id`, and Trust's key ID is trust.ed25519.<N>, whose algorithm name holds a run of five digits. That
+// member is exempt like `key_id`, in the key ID's own shape and nowhere else: before SEC-20 the key IDs of grants had no digits ("grant.hmac.1"), so the member needed no exemption.
+func TestTheDecisionKeyMemberIsExemptInTheKeyIDShapeOnly(t *testing.T) {
+	if err := check(t, `{"decision_id":"dec_01","sig_key_id":"trust.ed25519.2"}`); err != nil {
+		t.Errorf("the decision's key ID was refused: %v", err)
+	}
+	for name, js := range map[string]string{
+		"text after the key ID":      `{"sig_key_id":"trust.ed25519.2 4111111111111111"}`,
+		"another member":             `{"sig_key_ids":"trust.ed25519.2"}`,
+		"a member that ends in it":   `{"my_sig_key_id":"trust.ed25519.2"}`,
+		"a number split by the name": `{"sig_key_id":"4111ed25519111ed25519111"}`,
+		"a long run in the version":  `{"sig_key_id":"trust.ed25519.41111"}`,
 	} {
 		if err := check(t, js); err == nil {
 			t.Errorf("%s was accepted", name)

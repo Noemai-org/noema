@@ -1,0 +1,106 @@
+# TRU-RELEASE-2 · modes and approvals, one release (RELEASE 2a of the IO assignment of 24 Dec 2026)
+
+State: built, draft PR stacked on noema#1625 (the signing release). SYNTHETIC data throughout. CI: read after the final push (see the PR). Nothing here is merged or approved.
+
+# Session 2026-12-24 · TRU-RELEASE-2
+
+## Session summary
+- What changed: the six unmerged slices below were merged, in this order and with real merges (no rebase), into a branch cut from `origin/feat/SEC-20-ed25519-grants` (`45a725393`): #1612 (TRU-20 operator-role design, `b03349c1b`), #1622 (TRU-21 mode data model, `1374e9dc0`), #1628 (TRU-22 mode operability, `b0448182b`), #1610 (TRU-15 approval wiring, `0e7fa795b`; it carries the TRU-15 approval token branch `feat/TRU-15-approval-token`, which #1625 did not contain), #1629 (TRU-23 approval invariants, `ac208f28c`), #1637 (TRU-24 standing fails closed, `99f2754a5`). On top: one principal id format (migration `0102`, `platform/principalid`), the fail-closed tables, the typed principal-form refusal, and the test rigs of `main` that the merged branches require.
+- Why: A2003 RELEASE 2; REQ-TRU-017, REQ-TRU-009, REQ-SEC-004, REQ-AUD-001; INV-12, INV-17, INV-03; A1787, A1833 (TRU-23 is a gate only when merged with TRU-24), A2008, A2023 to A2029.
+- Risks, and how they are contained: see "Hostile read" and "Conflicts resolved".
+- Conflicts raised: none (CONFLICT DETECTED not needed). Two flags below ("founder_waiver", the colon rule of A1836).
+
+## Audit table (AGENTS §3a)
+
+| done_when (A2003 RELEASE 2) | What the branches and `main` already satisfy | Built here |
+|---|---|---|
+| the six PRs together, overlaps with #1625 resolved in composition, worker ports, trust recorder | #1625 holds the Ed25519 signing; each slice is green alone on its own base | merges; 4 conflicts + `registry_gen.go` regenerated; see below |
+| standing fails closed in the same merge as the approval invariants | #1629 (invariants, standing optional), #1637 (fail-closed route, grant path, start-up check) | `cmd/core/release2_failclosed_test.go` and `orchestrator/portadapters/trust/release2_failclosed_test.go`: no, failing, panicking, typed-nil, empty-valued and unknown-valued sources refuse every approval on the route and the grant path; the existing `TestAStartUpRefusalOrADoubtStopsTheCore` and `TestTheCoreDoesNotStartWithARealTenantInAssistedAndNoRealSource` are the start-up half |
+| C2's notes: one principal id format across 0032, 0100, 0101 | each migration had its own (0032 and 0100: colon, `@`, 128; 0101: `@`, no colon, 128) | `platform/principalid` (the Record actor's id grammar), 0100 and 0101 edited in place (unmerged placeholders), new `0102` for 0032's tables, store and suspension entries use it; `principal_format_test.go` feeds 18 forms through every table and both store entries |
+| C2's notes: the suspend function takes person and time from the session and the database, not its caller | TRU-25 (A1836) already made `principal_suspend_t(p_principal)` take the login (`session_user`) and `now()`; the verified operator is in the Record event | nothing to build; pinned by `TestTheRowTakesTheLoginAndTheDatabaseTimeNotTheCallers`, `TestTheSuspendFunctionTakesOnlyThePrincipal`, `TestOnlyTheTenantsAdminLoginMaySuspend` (the person in the row is the login, the operator is in the event; no route calls `Suspend` yet) |
+| A2017 wiring (key and anchoring check at grant issuance) | `trust/keycustody` exists only on `feat/SEC-24-managed-key-service` (#1777, stacked on #1692, #1691, #1690) | NOT built, by instruction. TODO below |
+| GOVERNED refusal for key custody only in the existing mode check | `modes.CheckGoverned` / `GovernedBasis` | NOT built (depends on the above). Rule recorded: it goes in `CheckGoverned` / `GovernedBasis` only, no second check |
+
+## Overlap check (AGENTS §3b, 24 Dec 2026)
+- Open PRs whose files overlap this release: #1625 (base, `cmd/core/compose.go`, `platform/crypto/crypto.go`, `trust/recorder/recorder.go`, `orchestrator/portadapters/trust/recorder.go`, `trust/intake/gates_t13_t15.go`, `deploy/compose/bench-stack.yml`, `deploy/compose/netcheck/profiles.py`); #1762 (`feat/TRU-15-approval-signed`, stacked on the TRU-15 wiring branch: the signed approval token; not merged here, it is the next slice on this base); the TRU-25 and EXE-18 stacks (HO's handoff, on `feat/TRU-22-mode-operability` through `docs/UI-08-handoff-view-shape` #1685): not touched, they stack on #1628's branch, which this release contains, so they follow this release; #1690, #1691, #1692, #1777 (the key-service stack on #1625): not merged, no overlap in code beyond composition.
+- `git diff --stat` against the base `45a725393`: 317 files; none under `.github/`, `CODEOWNERS`, `docs/`, `tasks.csv`. `deploy/compose` files come from #1628. `packs/schemas/approval_evidence.v1.json` comes from #1610 (a pack schema is a contract schema, not a pack: `core_frozen_diff.py scope` says ok).
+
+## Conflicts resolved (the semantics of each side kept)
+- `cmd/core/execution_side.go` (#1625 and #1622): the Controller literal keeps #1625's `Metrics: side.Metrics` and #1622's `Modes: modeGate`.
+- `cmd/core/wire_worker_ports.go` (same): the worker's Controller keeps the verifier `Keys: keys` of the signing release (a public-key verifier; #1622's HMAC wrapper `grantKeyVerifier` is not needed and is gone), `Metrics: &controller.Metrics{}` (A1734) and `Modes: d.Modes`.
+- `orchestrator/portadapters/trust/recorder.go` (same): `Signer: c.Signer` (Ed25519) and `Modes: c.Modes`.
+- `internal/contracts/registry_gen.go`: regenerated with `python3 -I tools/codegen/generate.py --write` under Go 1.24.13 gofmt; `--check` ok. Never hand-edited.
+- `cmd/core/compose.go` (#1625 and #1637): `composeDeps` keeps `StandingStart`, `LoadKeys` and `LoadVerifier`.
+- The merges of #1612, #1628, #1610 and #1629 were conflict-free.
+- Test rigs of `main` and #1625 that the merged branches make fail closed (they passed on the base only because the standing source and the mode binding were optional): `approval_n13_test.go`, `us18_rig_test.go` (compose `Standing: inForce{}`), `approval_packs_test.go` (the start-up check stand-in, as `compose_full_test.go`), `rcv04_g2_partial_test.go` and `exe10_switch_no_restart_test.go` (a synthetic GOVERNED setting for each capability and a `grant_mode_binding` for each grant, as TRU-21 did for `rcv06_rig_test.go`). No assertion was changed, weakened or removed. One assertion of TRU-25 changed meaning, see the flag below.
+
+## Flags for the Architect
+1. **The colon rule (A1836 against the one format).** TRU-25 made a principal id with a colon a valid suspension (`TestAPrincipalWithAColonIsSuspendedAsItselfAndNothingElse`). The brief asks for ONE format across 0032, 0100 and 0101, and the Record can carry a principal only as `<kind>:<id>` with no colon (record-event principal pattern; A761), so the one format is the Record's id grammar `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$` (no colon, no `@`, at most 64). That test is renamed and now asserts the explicit refusal (`modes.CodeInvalid`, nothing stored, no event); the two-column key, tenant isolation and synthetic-source assertions are kept. If the Architect wants colon ids suspendable, the format changes in one place (`platform/principalid`) and three migrations.
+2. **`founder_waiver` is still handled** (`trust/modes/evidence.go`: a record that carries a waiver is refused on a real tenant, A1792 (d); the contract field remains). A1895 says there is no waiver route, but no ruling orders the field removed, so it stays; removing it is a contract change.
+3. **A1787 start-up check is skipped when the confirmation route is not built** (the confirmation timeout setting unset, or no Trust logins): there is no route and no grant ground then, so every approval is refused (tested), but the check "a real tenant in ASSISTED or GOVERNED and no real source stops the core" does not run. The safer reading would run it whenever Trust logins exist, which needs a bound the unset setting does not give; not invented.
+
+## TODO (not done, named)
+- **A2017**: the key and anchoring check at grant issuance (lapse: GOVERNED treated as ASSISTED, plus an alert) needs `trust/keycustody` from #1777 (`feat/SEC-24-managed-key-service`, stacked on #1692, #1691, #1690 on #1625). Not merged here. Wire it in RELEASE 4: the check goes in the grant issuance path in `trust/recorder` next to `authorizeSteps`, and the GOVERNED refusal in `modes.CheckGoverned` / `GovernedBasis` only.
+- A2026 (DECISION_MADE records mode and whether a write was needed; SHADOW records the would-have decision) and A2029 (the real OIDC adapter behind `session.Authenticator` and `standing.Authority`) are the next slices of RELEASE 2; not in this PR. `realStandingSource` still returns nil, so a real tenant cannot be raised to ASSISTED or GOVERNED and the core refuses to start with one that is.
+- Open SR conditions on #1628 (23 Dec): `modeinit` has no profile check or provisioning marker and takes the actor from `--operator`; the source is read before the transaction; a refused change is unrecorded; the evidence dir is trusted. Open SR/C1 notes on #1629 and #1637: the Record event of a suspension has no contract (EL request, `status/TRU-24.md` finding 1); `tenant_class` rows are immutable (a runbook line); 0084 has no direct test.
+- The IO's re-run of the other owners' red commits (A1737/A1981) is not part of this release.
+
+## Migrations, in order (placeholder numbers; the next free number is taken at merge time, A2008)
+`0077_confirmation_answer_approval_jti` (#1610), `0080_capability_mode_config`, `0081_grant_mode_binding` (#1622), `0082_operator_token_spent`, `0083_tenant_class_and_control_plane_tier`, `0084_control_plane_pack_count` (#1628, 0084 revised on it by TRU-24), `0100_principal_suspension`, `0101_confirmation_refusal_noted` (#1637, both edited here to the one principal format), `0102_principal_id_one_format` (new here). Base migrations 0072 and 0073 are #1625's. Strictly ascending; `Migrate` accepts the gaps.
+
+## Red-first evidence
+| Red | SHA | Green | First failing line |
+|---|---|---|---|
+| one principal id format | `c135104f2` | `f0533fce3` | `principal_format_test.go:81: 0032 confirmation_request.requester_id: a colon ("a:b") was not refused by a CHECK: <nil>` (and the same for 0100 and 0101, and `TestTheStoreEntriesTakeThePrincipalFormat`: answer and note accepted `a@b.example`) |
+| typed principal-form refusal | `42a310e07` (does not build: `undefined: trustpg2.ErrPrincipalForm`) | `6a2d93e00` | |
+| the fail-closed tables | none: they pin behaviour #1637 built; each is killed by a mutant (M10 to M13) | `522b82be1` | |
+
+## What was run (Go 1.24.13 first on PATH; the sandbox pgsodium shim applied locally and never staged)
+- `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./...` in `services/core` at head `522b82be1`: 179 packages ok; 16 tests fail in 6 packages (`cmd/policypublish`, `execution/e2e`, `platform/db`, `record/chain`, `record/keyannounce`, `trust/policystore`). The same 6 packages on the base `45a725393` with the same shim fail the same 16 tests: sorted lists identical (the shim accepts every signature or lacks `pgsodium`, as the brief says). Before the rig fixes, `cmd/core` failed 10 tests that pass on the base (listed under "Conflicts resolved"); after, none.
+- After that run: `trustpg2`, `standing`, `cmd/core` (selected) re-run for the later commits; the final sweep is in the PR body.
+- `gofmt -l .` empty, `python3 -I tools/codegen/generate.py --check` ok, `python3 tools/lint/run.py` ok, `python3 tools/ci/neutrality_guard.py` exit 0, `core_frozen_diff.py scope` ok, `check_no_rapid_files.py` ok.
+
+## Hand mutants (each applied by one edit, targeted tests, reverted; IO will re-run)
+| ID | File | Edit | Killing test | Observed |
+|---|---|---|---|---|
+| M1 | `platform/principalid/principalid.go` | the class `[A-Za-z0-9_.-]` -> `[A-Za-z0-9_.:-]` | `TestOnePrincipalIDFormatAcrossTheThreeMigrations` | killed: `a colon ("a:b"): principalid.Valid = true, want false` |
+| M2 | `migrations/0102…sql` | comment out the `requester_id` CHECK | same | killed: `0032 confirmation_request.requester_id: a colon ("a:b") was not refused by a CHECK` |
+| M3 | `migrations/0101…sql` | back to `^[A-Za-z0-9_.@-]{1,128}$` | same | killed: `0101 confirmation_refusal_noted: an at sign` |
+| M4 | `migrations/0100…sql` | back to `{0,127}` with colon and `@` | same | killed: `0100 principal_suspension: a colon` |
+| M5 | `migrations/0102…sql` | comment out the `approver_id` CHECK | same | killed: `0032 confirmation_answer.approver_id: a colon` |
+| M6 | `trustpg2/requests.go` | `Answer` uses `safeRe` for the approver (the precheck stays) | none | equivalent: the precheck refuses first |
+| M6b | same | remove the typed precheck | `TestTheStoreEntriesTakeTheSamePrincipalFormat` | killed: `want ErrPrincipalForm from both` |
+| M7 | `standing/suspend.go` | the suspender accepts any principal | `TestAPrincipalWithAColonIsRefusedByTheOneFormatAndNothingIsStored` | first survived (the database CHECK refused, a defence in depth); the test now asserts the refusal is the `INVALID_CONFIG` one before the database; killed: `want the INVALID_CONFIG refusal before the database and no event` |
+| M8 | `trustpg2/requests.go` | `ErrPrincipalColon` no longer an `ErrPrincipalForm` | `TestTheStoreEntriesTakeTheSamePrincipalFormat` | killed |
+| M9 | `cmd/core/compose_confirmations.go` | map only `ErrPrincipalColon` | `TestAPrincipalOutsideTheOneFormatIsTheRoutesPrincipalFormRefusalNotAnOutage` | killed |
+| M10 | `trust/confirm/standing.go` | remove the `recover` | `TestEveryApprovalIsRefusedWhenNoStandingSourceCanAnswer` | killed: the panicking source crashes the test |
+| M11 | `cmd/core/confirmations_route.go` | a nil source passes | same | killed: `none composed, SELF ACCEPT: 202 … an approval stood with no source able to answer` |
+| M12 | `trust/confirmations_standing.go` | a nil source is not a refusal | `TestNoStandingSourceThatCannotAnswerEverGivesAGrantGround` | killed: `an approval was Given with no source able to show the authority in force` |
+| M13 | same | an unavailable source is a refusal, not an error | `TestASourceThatCannotAnswerIsAnErrorAndNeverGiven` (existing) | killed (the new table does not tell an error from a refusal; it asserts only "never Given") |
+| M14 | `cmd/core/compose_confirmations.go` | the start-up check result ignored | `TestAStartUpRefusalOrADoubtStopsTheCore` | killed: `a refusal to start: <nil>` |
+
+## Hostile read of the combined diff from `main` (wrong tenant, wrong role, self-approval, replay, concurrency, crash at each step, lying standing source, clock jump)
+- Wrong tenant: the standing question carries the session's tenant (`TestAStandingSourceForAnotherTenantRefuses`, `TestAStandingSourceForAnotherTenantNeverGives`); every table is FORCE row security bound to the login's tenant; the suspension function takes the tenant from the login. Not changed.
+- Wrong role / self-approval: `principal.suspend` is its own exact permission; MAKER_CHECKER and ROLE refuse the requester, the store refuses it again (`ErrSelfApproval`). Not changed.
+- Replay and concurrency: one answer per request (unique key), one approval token once (`confirmation_answer.approval_jti`, 0077), one refusal line per principal and request (0101 mark); the concurrent floods are tested on the branches. The new `0102` CHECKs change no key.
+- Crash at each step: the answer, the refusal mark and the suspension commit with their Record event or not at all (tests on the branches).
+- Lying standing source: a nil, typed-nil, failing, panicking, slow, wrong-tenant, empty-valued or unknown-valued source never lets an approval stand on the route or the grant path (the two new tables, mutants M10 to M13). A real tenant never gets the synthetic source: the router has no fallback, and the class is the migrating role's (`tenant_class`, 0083).
+- Clock jump: the confirmation expiry and the suspension time are the database's clock (`now()`), not Go's; the mode window is read with Execution's injected clock as before. Not changed.
+- **Finding 1 (fixed, failing test first):** after the principal format change a principal id that is not a colon but outside the format (`@`, 65 characters) reached the route as a plain `ErrRequestForm`, which the route reports as 503 `DEPENDENCY_UNAVAILABLE` (an outage that is not one). It is now the typed `trustpg2.ErrPrincipalForm` (`ErrPrincipalColon` is one) mapped to the route's explicit 403 principal-form refusal (red `42a310e07`, green `6a2d93e00`; M9).
+- **Finding 2 (fixed, test strengthened):** M7 survived: the suspender's own format check was covered only by the database CHECK. The test now requires the refusal before the database.
+- **Finding 3 (fixed in the rigs):** ten tests of `main` passed on the base only because the standing source and the mode binding were optional; they failed on the merge with `APPROVER_NOT_ELIGIBLE` and `BINDING_MISMATCH`, which is the fail-closed behaviour working. The rigs now compose both; no assertion changed.
+- Not fixed, recorded: flags 1 to 3 above.
+
+## Adversarial QA checklist
+- Hand mutants: table above. Boundary and fault cases: empty, 64 and 65 and 128 characters, colon, `@`, leading `_`, `.`, `-`, space, leading and trailing newline, non-ASCII, wrong tenant (suspension in B), replay (second suspension, second refusal), concurrent (branch tests), crash (failed append suspends nobody). Try to break it: (1) an approver id that the Record cannot carry is refused before a row is written; (2) a principal that was valid under 0032 and is not under the new format cannot be created, and an old row is untouched (NOT VALID); (3) a fail-closed standing source cannot be bypassed by a typed nil or a panic.
+- `git diff --stat` inside the allowlist (core and contracts only); gitleaks, `check_pr_trace` and golint: see the PR body.
+
+## Index rows to add (for the IO; the shared indexes are not edited here)
+- `docs/architecture.md`: `platform/principalid` (REQ-TRU-017, REQ-SEC-004; A761): the one principal id format; deviation: none.
+- `services/core/platform/README.md`: `principalid`: `Pattern`, `Valid`; used by `orchestrator/portadapters/standing` and `trustpg2`; the migrations 0100 to 0102 write the same pattern.
+- `services/core/migrations/README.md` (edited here): the 0102 row. Rows for 0080 to 0084, 0100 and 0101 are still missing from the ledger.
+
+## Pre-work for the next agent
+- Exact next step: after #1625 merges, retarget this PR to `main`, take the next free migration numbers (A2008) for 0077, 0080 to 0084 and 0100 to 0102 (renumber in order, and the CHECK comments that name `0100`/`0101`/`0102`), and re-run `go test ./platform/db`. Then RELEASE 2b (A2026, A2029) and RELEASE 4's A2017.
+- Files to read first: `status/TRU-24.md`, `docs/design/operator-role.md`, `orchestrator/portadapters/standing/README.md`, `platform/principalid/principalid.go`.
+- Do not touch: other agents' branches.
