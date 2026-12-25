@@ -45,6 +45,8 @@ var declaredWriters = map[string]declared{
 		reason: "the event type is the constant candidaterank.EventType (platform/candidaterank/share.go), which the walk does not resolve across packages; the writer names no SchemaVersion, so the chain default applies and the test holds it to the table (A1290)"},
 	"trust/exposure/meter.go:append": {types: []string{"EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"}, versionFromTable: true,
 		reason: "Meter.append takes the event type from its three callers (Reserve, Release, ReleaseExpiredGrant, RecordLate) and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the column and the signed body"},
+	"record/outage/tracker.go:settleOne": {types: []string{"SIGNING_OUTAGE_RECOVERED"}, versionFromTable: true,
+		reason: "Tracker.settleOne takes the version from contracts.EventMinor(EventType) at run time (SEC-24, A1136, A2133); the package's own database tests decode the stored event and compare its schema_version with the table"},
 	"execution/slotsettle/settle.go:move": {types: []string{"EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN"}, versionFromTable: true,
 		reason: "Settler.move takes the event type from payloadOf and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the signed body of both events and compare it with the table"},
 }

@@ -18,16 +18,16 @@ CREATE TABLE signing_outage (
   started_at                         timestamptz NOT NULL,
   ended_at                           timestamptz,
   grant_issuance                     bigint NOT NULL DEFAULT 0 CHECK (grant_issuance >= 0),
-  decision_record_signing            bigint NOT NULL DEFAULT 0 CHECK (decision_record_signing >= 0),
+  record_decision_signing            bigint NOT NULL DEFAULT 0 CHECK (record_decision_signing >= 0),
   receipt_signing                    bigint NOT NULL DEFAULT 0 CHECK (receipt_signing >= 0),
   record_append_signing              bigint NOT NULL DEFAULT 0 CHECK (record_append_signing >= 0),
   grant_issuance_recovered           boolean NOT NULL DEFAULT false,
-  decision_record_signing_recovered  boolean NOT NULL DEFAULT false,
+  record_decision_signing_recovered  boolean NOT NULL DEFAULT false,
   receipt_signing_recovered          boolean NOT NULL DEFAULT false,
   record_append_signing_recovered    boolean NOT NULL DEFAULT false,
   summary_event_id                   text CHECK (summary_event_id IS NULL OR summary_event_id ~ '^recev_[0-9A-Za-z]{2,32}$'),
   CONSTRAINT signing_outage_pkey PRIMARY KEY (tenant_id, outage_id),
-  CONSTRAINT signing_outage_refused_something CHECK (grant_issuance + decision_record_signing + receipt_signing + record_append_signing >= 1),
+  CONSTRAINT signing_outage_refused_something CHECK (grant_issuance + record_decision_signing + receipt_signing + record_append_signing >= 1),
   CONSTRAINT signing_outage_end_not_before_start CHECK (ended_at IS NULL OR ended_at >= started_at),
   CONSTRAINT signing_outage_summary_after_end CHECK (summary_event_id IS NULL OR ended_at IS NOT NULL)
 );
@@ -37,7 +37,7 @@ CREATE UNIQUE INDEX signing_outage_one_open ON signing_outage (tenant_id) WHERE 
 CREATE INDEX signing_outage_unsummarised ON signing_outage (tenant_id, started_at) WHERE summary_event_id IS NULL;
 CREATE UNIQUE INDEX signing_outage_one_summary ON signing_outage (tenant_id, summary_event_id) WHERE summary_event_id IS NOT NULL;
 
-CREATE FUNCTION signing_outage_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION signing_outage_guard() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF NEW.tenant_id <> OLD.tenant_id OR NEW.outage_id <> OLD.outage_id OR NEW.started_at <> OLD.started_at THEN
     RAISE EXCEPTION 'signing outage: the tenant, the identifier and the start of an outage are never changed' USING ERRCODE = 'integrity_constraint_violation';
@@ -45,13 +45,13 @@ BEGIN
   IF OLD.summary_event_id IS NOT NULL THEN
     RAISE EXCEPTION 'signing outage: an outage with its summary event is never changed' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  IF NEW.grant_issuance < OLD.grant_issuance OR NEW.decision_record_signing < OLD.decision_record_signing OR NEW.receipt_signing < OLD.receipt_signing OR NEW.record_append_signing < OLD.record_append_signing THEN
+  IF NEW.grant_issuance < OLD.grant_issuance OR NEW.record_decision_signing < OLD.record_decision_signing OR NEW.receipt_signing < OLD.receipt_signing OR NEW.record_append_signing < OLD.record_append_signing THEN
     RAISE EXCEPTION 'signing outage: a count only grows' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   IF OLD.ended_at IS NOT NULL AND (NEW.ended_at IS DISTINCT FROM OLD.ended_at
-     OR NEW.grant_issuance <> OLD.grant_issuance OR NEW.decision_record_signing <> OLD.decision_record_signing
+     OR NEW.grant_issuance <> OLD.grant_issuance OR NEW.record_decision_signing <> OLD.record_decision_signing
      OR NEW.receipt_signing <> OLD.receipt_signing OR NEW.record_append_signing <> OLD.record_append_signing
-     OR NEW.grant_issuance_recovered <> OLD.grant_issuance_recovered OR NEW.decision_record_signing_recovered <> OLD.decision_record_signing_recovered
+     OR NEW.grant_issuance_recovered <> OLD.grant_issuance_recovered OR NEW.record_decision_signing_recovered <> OLD.record_decision_signing_recovered
      OR NEW.receipt_signing_recovered <> OLD.receipt_signing_recovered OR NEW.record_append_signing_recovered <> OLD.record_append_signing_recovered) THEN
     RAISE EXCEPTION 'signing outage: an ended outage is never reopened or recounted' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
@@ -83,15 +83,15 @@ BEGIN
   IF p_class IS NULL OR p_class NOT IN ('GRANT_ISSUANCE', 'DECISION_RECORD_SIGNING', 'RECEIPT_SIGNING', 'RECORD_APPEND_SIGNING') OR p_outage IS NULL OR p_at IS NULL THEN
     RAISE EXCEPTION 'signing outage: the class, the outage and the time are needed, and the class is one the core has' USING ERRCODE = 'invalid_parameter_value';
   END IF;
-  INSERT INTO public.signing_outage AS o (tenant_id, outage_id, started_at, grant_issuance, decision_record_signing, receipt_signing, record_append_signing)
+  INSERT INTO public.signing_outage AS o (tenant_id, outage_id, started_at, grant_issuance, record_decision_signing, receipt_signing, record_append_signing)
   VALUES (v_tenant, p_outage, p_at, (p_class = 'GRANT_ISSUANCE')::int, (p_class = 'DECISION_RECORD_SIGNING')::int, (p_class = 'RECEIPT_SIGNING')::int, (p_class = 'RECORD_APPEND_SIGNING')::int)
   ON CONFLICT (tenant_id) WHERE ended_at IS NULL DO UPDATE SET
     grant_issuance = o.grant_issuance + EXCLUDED.grant_issuance,
-    decision_record_signing = o.decision_record_signing + EXCLUDED.decision_record_signing,
+    record_decision_signing = o.record_decision_signing + EXCLUDED.record_decision_signing,
     receipt_signing = o.receipt_signing + EXCLUDED.receipt_signing,
     record_append_signing = o.record_append_signing + EXCLUDED.record_append_signing,
     grant_issuance_recovered = o.grant_issuance_recovered AND p_class <> 'GRANT_ISSUANCE',
-    decision_record_signing_recovered = o.decision_record_signing_recovered AND p_class <> 'DECISION_RECORD_SIGNING',
+    record_decision_signing_recovered = o.record_decision_signing_recovered AND p_class <> 'DECISION_RECORD_SIGNING',
     receipt_signing_recovered = o.receipt_signing_recovered AND p_class <> 'RECEIPT_SIGNING',
     record_append_signing_recovered = o.record_append_signing_recovered AND p_class <> 'RECORD_APPEND_SIGNING';
 END $$;
@@ -111,13 +111,13 @@ BEGIN
   END IF;
   UPDATE public.signing_outage o SET
     grant_issuance_recovered = o.grant_issuance_recovered OR (p_class = 'GRANT_ISSUANCE' AND o.grant_issuance > 0),
-    decision_record_signing_recovered = o.decision_record_signing_recovered OR (p_class = 'DECISION_RECORD_SIGNING' AND o.decision_record_signing > 0),
+    record_decision_signing_recovered = o.record_decision_signing_recovered OR (p_class = 'DECISION_RECORD_SIGNING' AND o.record_decision_signing > 0),
     receipt_signing_recovered = o.receipt_signing_recovered OR (p_class = 'RECEIPT_SIGNING' AND o.receipt_signing > 0),
     record_append_signing_recovered = o.record_append_signing_recovered OR (p_class = 'RECORD_APPEND_SIGNING' AND o.record_append_signing > 0)
   WHERE o.tenant_id = v_tenant AND o.ended_at IS NULL;
   UPDATE public.signing_outage o SET ended_at = p_at
   WHERE o.tenant_id = v_tenant AND o.ended_at IS NULL
-    AND (o.grant_issuance = 0 OR o.grant_issuance_recovered) AND (o.decision_record_signing = 0 OR o.decision_record_signing_recovered)
+    AND (o.grant_issuance = 0 OR o.grant_issuance_recovered) AND (o.record_decision_signing = 0 OR o.record_decision_signing_recovered)
     AND (o.receipt_signing = 0 OR o.receipt_signing_recovered) AND (o.record_append_signing = 0 OR o.record_append_signing_recovered);
   GET DIAGNOSTICS v_ended = ROW_COUNT;
   RETURN v_ended > 0;
@@ -125,38 +125,47 @@ END $$;
 ALTER FUNCTION public.signing_outage_recovered_t(text, text, timestamptz) OWNER TO record_append;
 
 -- The classes of the tenant's open outage that refused something and have not signed since: what a process that restarted still has to wait for.
-CREATE FUNCTION public.signing_outage_waiting_t() RETURNS SETOF text
+CREATE FUNCTION public.signing_outage_waiting_t(p_tenant text) RETURNS SETOF text
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v_tenant text := public.record_login_tenant('write');
 BEGIN
+  IF p_tenant IS DISTINCT FROM v_tenant THEN
+    RAISE EXCEPTION 'signing outage: this login is not that tenant''s' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   RETURN QUERY
     SELECT c FROM public.signing_outage o, LATERAL (VALUES
       ('GRANT_ISSUANCE', o.grant_issuance > 0 AND NOT o.grant_issuance_recovered),
-      ('DECISION_RECORD_SIGNING', o.decision_record_signing > 0 AND NOT o.decision_record_signing_recovered),
+      ('DECISION_RECORD_SIGNING', o.record_decision_signing > 0 AND NOT o.record_decision_signing_recovered),
       ('RECEIPT_SIGNING', o.receipt_signing > 0 AND NOT o.receipt_signing_recovered),
       ('RECORD_APPEND_SIGNING', o.record_append_signing > 0 AND NOT o.record_append_signing_recovered)) AS w (c, waiting)
     WHERE o.tenant_id = v_tenant AND o.ended_at IS NULL AND w.waiting;
 END $$;
-ALTER FUNCTION public.signing_outage_waiting_t() OWNER TO record_append;
+ALTER FUNCTION public.signing_outage_waiting_t(text) OWNER TO record_append;
 
 -- The oldest outage of the tenant that has no summary event, locked for the caller's transaction: a second caller waits here, and when the first commits the row no longer matches and the second finds none
 -- (one event for each outage). Only an ended outage is returned: a summary is written after recovery, never before.
-CREATE FUNCTION public.signing_outage_next_t() RETURNS TABLE (outage_id text, started_at timestamptz, ended_at timestamptz, grant_issuance bigint, decision_record_signing bigint, receipt_signing bigint, record_append_signing bigint)
+CREATE FUNCTION public.signing_outage_next_t(p_tenant text) RETURNS TABLE (outage_id text, started_at timestamptz, ended_at timestamptz, grant_issuance bigint, record_decision_signing bigint, receipt_signing bigint, record_append_signing bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v_tenant text := public.record_login_tenant('write');
 BEGIN
+  IF p_tenant IS DISTINCT FROM v_tenant THEN
+    RAISE EXCEPTION 'signing outage: this login is not that tenant''s' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   RETURN QUERY
-    SELECT o.outage_id, o.started_at, o.ended_at, o.grant_issuance, o.decision_record_signing, o.receipt_signing, o.record_append_signing
+    SELECT o.outage_id, o.started_at, o.ended_at, o.grant_issuance, o.record_decision_signing, o.receipt_signing, o.record_append_signing
     FROM public.signing_outage o WHERE o.tenant_id = v_tenant AND o.summary_event_id IS NULL AND o.ended_at IS NOT NULL
     ORDER BY o.started_at, o.outage_id LIMIT 1 FOR UPDATE;
 END $$;
-ALTER FUNCTION public.signing_outage_next_t() OWNER TO record_append;
+ALTER FUNCTION public.signing_outage_next_t(text) OWNER TO record_append;
 
 -- The summary event of an outage was appended in this transaction: the row takes its identifier. The outage must be ended and have none yet (otherwise no_data_found).
-CREATE FUNCTION public.signing_outage_summarised_t(p_outage text, p_event text) RETURNS void
+CREATE FUNCTION public.signing_outage_summarised_t(p_tenant text, p_outage text, p_event text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v_tenant text := public.record_login_tenant('write');
 BEGIN
+  IF p_tenant IS DISTINCT FROM v_tenant THEN
+    RAISE EXCEPTION 'signing outage: this login is not that tenant''s' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   IF p_outage IS NULL OR p_event IS NULL THEN
     RAISE EXCEPTION 'signing outage: the outage and its event are needed' USING ERRCODE = 'null_value_not_allowed';
   END IF;
@@ -166,12 +175,12 @@ BEGIN
     RAISE EXCEPTION 'signing outage: no ended outage of this tenant without a summary has that identifier' USING ERRCODE = 'no_data_found';
   END IF;
 END $$;
-ALTER FUNCTION public.signing_outage_summarised_t(text, text) OWNER TO record_append;
+ALTER FUNCTION public.signing_outage_summarised_t(text, text, text) OWNER TO record_append;
 
-REVOKE ALL ON FUNCTION public.signing_outage_refused_t(text, text, text, timestamptz), public.signing_outage_recovered_t(text, text, timestamptz), public.signing_outage_waiting_t(),
-  public.signing_outage_next_t(), public.signing_outage_summarised_t(text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.signing_outage_refused_t(text, text, text, timestamptz), public.signing_outage_recovered_t(text, text, timestamptz), public.signing_outage_waiting_t(),
-  public.signing_outage_next_t(), public.signing_outage_summarised_t(text, text)
+REVOKE ALL ON FUNCTION public.signing_outage_refused_t(text, text, text, timestamptz), public.signing_outage_recovered_t(text, text, timestamptz), public.signing_outage_waiting_t(text),
+  public.signing_outage_next_t(text), public.signing_outage_summarised_t(text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.signing_outage_refused_t(text, text, text, timestamptz), public.signing_outage_recovered_t(text, text, timestamptz), public.signing_outage_waiting_t(text),
+  public.signing_outage_next_t(text), public.signing_outage_summarised_t(text, text, text)
   TO trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, record_emitter;
 
 REVOKE CREATE ON SCHEMA public FROM record_append;

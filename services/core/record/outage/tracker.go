@@ -80,6 +80,7 @@ type Tracker struct {
 
 	mu      sync.Mutex
 	loaded  bool
+	tenant  string                    // the tenant of the login, once the database has said so: a later call that names another is refused without a round trip
 	waiting map[signoutage.Class]bool // the classes of the open outage that refused work and have not signed since, as this process knows them
 }
 
@@ -90,12 +91,10 @@ func (t *Tracker) check(tenantID string) error {
 		return ErrConfig
 	}
 	if !chain.ValidTenantID(tenantID) {
-		return fmt.Errorf("%wthe tenant ID is not in the contract's form", wrap(ErrTenant))
+		return fmt.Errorf("%w: the tenant ID is not in the contract's form", ErrTenant)
 	}
 	return nil
 }
-
-func wrap(e error) string { _ = e; return errPrefix }
 
 func (t *Tracker) at(p Point) error {
 	if t.Boundary == nil {
@@ -141,6 +140,7 @@ func (t *Tracker) Refused(ctx context.Context, tenantID string, class signoutage
 		return fmt.Errorf("%scount: %w", errPrefix, mapErr(err))
 	}
 	t.mu.Lock()
+	t.tenant = tenantID
 	if t.waiting == nil {
 		t.waiting = map[signoutage.Class]bool{}
 	}
@@ -158,7 +158,7 @@ func (t *Tracker) load(ctx context.Context, tenantID string) error {
 	}
 	c, cancel := t.own(ctx)
 	defer cancel()
-	rows, err := t.Pool.Query(c, `SELECT signing_outage_waiting_t()`)
+	rows, err := t.Pool.Query(c, `SELECT signing_outage_waiting_t($1)`, tenantID)
 	if err != nil {
 		return fmt.Errorf("%sread the open outage: %w", errPrefix, mapErr(err))
 	}
@@ -179,6 +179,7 @@ func (t *Tracker) load(ctx context.Context, tenantID string) error {
 		return fmt.Errorf("%sread the open outage: %w", errPrefix, mapErr(err))
 	}
 	t.loaded = true
+	t.tenant = tenantID
 	return nil
 }
 
@@ -203,8 +204,11 @@ func (t *Tracker) recovered(ctx context.Context, tenantID string, class signouta
 		return err
 	}
 	t.mu.Lock()
-	known := t.waiting[class]
+	known, mine := t.waiting[class], t.tenant == tenantID
 	t.mu.Unlock()
+	if !mine {
+		return fmt.Errorf("%w: this tracker's login is another tenant's", ErrTenant)
+	}
 	if !known {
 		return nil
 	}
@@ -248,9 +252,9 @@ func (t *Tracker) Settle(ctx context.Context, tenantID string) (int, error) {
 }
 
 type row struct {
-	id            string
+	id             string
 	started, ended time.Time
-	counts        [4]int64
+	counts         [4]int64
 }
 
 func (t *Tracker) settleOne(ctx context.Context, tenantID string) (bool, error) {
@@ -267,7 +271,7 @@ func (t *Tracker) settleOne(ctx context.Context, tenantID string) (bool, error) 
 		}
 	}()
 	var r row
-	err = tx.QueryRow(ctx, `SELECT outage_id, started_at, ended_at, grant_issuance, decision_record_signing, receipt_signing, record_append_signing FROM signing_outage_next_t()`).
+	err = tx.QueryRow(ctx, `SELECT outage_id, started_at, ended_at, grant_issuance, record_decision_signing, receipt_signing, record_append_signing FROM signing_outage_next_t($1)`, tenantID).
 		Scan(&r.id, &r.started, &r.ended, &r.counts[0], &r.counts[1], &r.counts[2], &r.counts[3])
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -291,19 +295,23 @@ func (t *Tracker) settleOne(ctx context.Context, tenantID string) (bool, error) 
 	if len(refused) == 0 {
 		return false, fmt.Errorf("%sthe outage %s refused nothing, so it has no summary", errPrefix, r.id)
 	}
+	minor, ok := contracts.EventMinor(EventType)
+	if !ok {
+		return false, fmt.Errorf("%sthe contract's table has no version for %s", errPrefix, EventType)
+	}
 	corr, err := t.IDs.ID("corr")
 	if err != nil {
 		return false, fmt.Errorf("%scorrelation ID: %w", errPrefix, err)
 	}
 	st, err := t.Rec.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: t.WrittenBy, Actor: t.WrittenBy, EventType: EventType, ObjectRef: r.id,
-		SchemaVersion: contracts.EventMinor(EventType), Payload: map[string]any{"outage_id": r.id, "started_at": started.Format(timestampLayout), "ended_at": ended.Format(timestampLayout), "refused": refused}})
+		SchemaVersion: minor, Payload: map[string]any{"outage_id": r.id, "started_at": started.Format(timestampLayout), "ended_at": ended.Format(timestampLayout), "refused": refused}})
 	if err != nil {
 		return false, fmt.Errorf("%sappend: %w", errPrefix, err)
 	}
 	if err := t.at(PointAfterAppend); err != nil {
 		return false, err
 	}
-	if _, err := tx.Exec(ctx, `SELECT signing_outage_summarised_t($1, $2)`, r.id, st.EventID); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT signing_outage_summarised_t($1, $2, $3)`, tenantID, r.id, st.EventID); err != nil {
 		return false, fmt.Errorf("%smark: %w", errPrefix, mapErr(err))
 	}
 	if err := t.at(PointAfterMark); err != nil {
