@@ -12,13 +12,18 @@ import drift  # noqa: E402
 from validate import load_schemas  # noqa: E402
 
 SCHEMAS = load_schemas()
-ENUMS = SCHEMAS["enums.v1.json"]
+NEWEST = drift.newest_enums_name(SCHEMAS)  # GOV-22, A2228: the registry is held to the newest enums.vN.json
+ENUMS = SCHEMAS[NEWEST]
 REGISTRY = drift.REGISTRY.read_text(encoding="utf-8")
+
+
+def lists(enums, registry):
+    return drift.check_lists(enums, registry, NEWEST, drift.GOVERNED_ROWS)
 
 
 class DriftGuard(unittest.TestCase):
     def test_clean_tree_passes(self):
-        self.assertEqual(drift.check_lists(ENUMS, REGISTRY), [])
+        self.assertEqual(lists(ENUMS, REGISTRY), [])
         self.assertEqual(drift.check_money(SCHEMAS, REGISTRY), [])
 
     def test_record_event_types_equal_perd_32_2(self):
@@ -60,36 +65,36 @@ class DriftGuard(unittest.TestCase):
     def test_value_added_to_the_registry(self):
         mutated = REGISTRY.replace("`ALLOW`, `CLARIFY`", "`ALLOW`, `PROCEED`, `CLARIFY`", 1)
         self.assertNotEqual(mutated, REGISTRY)
-        self.assertTrue(any("DecisionOutcome" in p for p in drift.check_lists(ENUMS, mutated)))
+        self.assertTrue(any("DecisionOutcome" in p for p in lists(ENUMS, mutated)))
 
     def test_value_removed_from_the_registry(self):
         mutated = REGISTRY.replace("`EXPIRED`", "`NONE_SUCH`", 1)
-        self.assertTrue(any("ConfirmationTerminalState" in p for p in drift.check_lists(ENUMS, mutated)))
+        self.assertTrue(any("ConfirmationTerminalState" in p for p in lists(ENUMS, mutated)))
 
     def test_value_renamed_in_the_schema(self):
         changed = copy.deepcopy(ENUMS)
         changed["$defs"]["Verdict"]["enum"][0] = "ACHEIVED"
-        self.assertTrue(any("Verdict" in p for p in drift.check_lists(changed, REGISTRY)))
+        self.assertTrue(any("Verdict" in p for p in lists(changed, REGISTRY)))
 
     def test_value_added_to_the_schema(self):
         changed = copy.deepcopy(ENUMS)
         changed["$defs"]["ExecutionState"]["enum"].append("SUCCEEDED")
-        self.assertTrue(any("ExecutionState" in p for p in drift.check_lists(changed, REGISTRY)))
+        self.assertTrue(any("ExecutionState" in p for p in lists(changed, REGISTRY)))
 
     def test_core_reason_code_removed_from_the_schema(self):
         changed = copy.deepcopy(ENUMS)
         changed["$defs"]["CoreReasonCode"]["enum"].remove("MODE_NOT_ENABLED")
-        self.assertTrue(any("CoreReasonCode" in p for p in drift.check_lists(changed, REGISTRY)))
+        self.assertTrue(any("CoreReasonCode" in p for p in lists(changed, REGISTRY)))
 
     def test_list_without_a_registry_row(self):
         changed = copy.deepcopy(ENUMS)
         changed["$defs"]["Invented"] = {"type": "string", "enum": ["A"]}
-        self.assertTrue(any("Invented" in p for p in drift.check_lists(changed, REGISTRY)))
+        self.assertTrue(any("Invented" in p for p in lists(changed, REGISTRY)))
 
     def test_registry_row_without_a_list(self):
         changed = copy.deepcopy(ENUMS)
         del changed["$defs"]["FactStatus"]
-        self.assertTrue(any("FactStatus" in p for p in drift.check_lists(changed, REGISTRY)))
+        self.assertTrue(any("FactStatus" in p for p in lists(changed, REGISTRY)))
 
     def test_currency_table_and_schema_differ(self):
         changed = copy.deepcopy(SCHEMAS)
@@ -114,6 +119,34 @@ class DriftGuard(unittest.TestCase):
             if values:
                 self.assertNotIn(values, sets, f"{name} and {sets.get(values)} have identical values")
                 sets[values] = name
+
+
+class NewestEnums(unittest.TestCase):
+    """GOV-22, A2228: the guard compares the registry with the newest enums.vN.json present (N found by scanning, never written into the guard).
+    enums.v1 and enums.v2 stay frozen: the pins of test_ben39_p1a and the v2 = v1 + section 11 check keep holding them."""
+
+    def newest_name(self):
+        return "enums.v%d.json" % max(int(k[len("enums.v"):-len(".json")]) for k in SCHEMAS if k.startswith("enums.v") and k.endswith(".json"))
+
+    def test_the_newest_version_is_found_by_scanning(self):
+        self.assertEqual(drift.newest_enums_name(SCHEMAS), self.newest_name())
+        later = dict(SCHEMAS)
+        later["enums.v99.json"] = {"$defs": {}}
+        self.assertEqual(drift.newest_enums_name(later), "enums.v99.json")
+
+    def test_the_a1067_names_pass_against_the_newest_version(self):
+        self.assertIn("`COMPENSATION_CONFIRMED`", REGISTRY)
+        self.assertEqual([p for p in drift.check(SCHEMAS, None) if "TransactionClassification" in p], [])
+
+    def test_a_changed_v1_still_fails(self):
+        changed = copy.deepcopy(SCHEMAS)
+        changed["enums.v1.json"]["$defs"]["Verdict"]["enum"][0] = "ACHEIVED"
+        self.assertTrue(any("enums.v2.json Verdict differs from enums.v1.json" in p for p in drift.check(changed, None)))
+
+    def test_a_registry_value_missing_from_the_newest_version_still_fails(self):
+        changed = copy.deepcopy(SCHEMAS)
+        changed[self.newest_name()]["$defs"]["TransactionClassification"]["enum"].remove("COMPENSATION_CONFIRMED")
+        self.assertTrue(any(self.newest_name() in p and "TransactionClassification" in p and "COMPENSATION_CONFIRMED" in p for p in drift.check(changed, None)))
 
 
 if __name__ == "__main__":

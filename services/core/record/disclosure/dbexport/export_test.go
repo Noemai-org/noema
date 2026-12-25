@@ -172,6 +172,9 @@ func TestTheExportIsTheExactRangeOfTheSessionTenantsRecordAndVerifiesOffline(t *
 	if doc.Format != disclosure.Format || doc.TenantID != tenantA || len(doc.Events) != 4 || doc.Events[0].Seq != 3 || doc.Events[3].Seq != 6 {
 		t.Fatalf("document %+v", doc)
 	}
+	if doc.Signatures != disclosure.SignaturesNotChecked || !strings.Contains(string(out), `"signatures":"NOT_CHECKED"`) { // A1753: this path reads no signature, and the output says so
+		t.Errorf("the exported document says %q of its signatures", doc.Signatures)
+	}
 	if doc.Head.Seq != 6 || doc.Head.Hash != doc.Events[3].Hash {
 		t.Fatalf("head %+v", doc.Head)
 	}
