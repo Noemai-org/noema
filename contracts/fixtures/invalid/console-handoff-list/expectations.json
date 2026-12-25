@@ -29,6 +29,5 @@
   "shadow_waiting.json": "const",
   "shadow_can_open.json": "const",
   "shadow_opened.json": "type",
-  "waiting_cannot_open.json": "const",
   "mode_off_waiting.json": "enum"
 }
