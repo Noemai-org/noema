@@ -96,6 +96,62 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Files to read first: the PERD REQ blocks REQ-EXE-008, REQ-OPS-002; the plan row of EXE-13 in `docs/poc/execution/tasks.csv` in the docs repository.
 - Do not touch: code the G1 path composes, before G1 passes (merge order, A849, A859).
 
+# Session 2026-12-18 WAT · EXE-13 (C1, pack rules and engager; PR noema#1555, stacked on #1168)
+
+## Session summary
+- What changed (PR links): noema#1555 (draft, stacked on EL's #1168, `feat/EXE-13-pack-rules`). Four red-then-green pairs:
+  1. `execution/tripwire/packrules.go` (+ `Rule.WindowMS`, `Rule.DistinctPrincipals`, `Observation.Principals`, `Set.Rules`): the loader of the pack member. A closed list of three signals (CHAIN_VERIFICATION_FAILURE, INJECTION_SURGE, STALE_VERSION_REJECTIONS, the three faults the plan row names), no default, no number in code, unknown fields refused, one pack only, trailing content refused, duplicate ids refused. A tenant-wide scope only for the chain-verification signal (A828.5). A capability scope needs `distinct_principals` of one or more (A833), and a rule with it does not fire on one principal alone. A principal scope is refused (see Open question 3).
+  2. `packs/schemas/tripwires.v1.json` and `check_tripwires` in `tools/packcheck/checks.py`: the same rules as a schema, so a bad file fails packcheck before the core sees it. The file `limits/tripwires.json` is **optional** and **not shipped**: the shipped pack carries no rule until the Founders supply values (AGENT-16). A file that is present must be exactly the schema.
+  3. `execution/tripwire/dbengage.go`: `PGEngager`, the `Engager` over `kill_switch_scope_engage_t` (EL's migration 0057). A capability or principal scope of the tenant of the execution login it holds; no clear; a tenant scope returns `ErrTenantScope` before any database call; a timeout is required.
+- Why: A1477 (EXE-13) and the Founder's "Build with synthetic": synthetic values live in tests only; no Founder value is in code or in the shipped pack.
+- Risks, and how they are contained: nothing is composed into `cmd/core` (no start-up path reads the pack member or runs the engager), so the product behaviour does not change until the Founders supply values and the open questions below are ruled. The engager can only engage.
+- Tests added (REQ-EXE-008, REQ-OPS-002; INV-03, INV-14; A828.5, A833): `execution/tripwire/packrules_test.go` (8 tests, 14 refusal cases), `tools/packcheck/test_tripwires.py` (15 tests), `execution/tripwire/dbengage_test.go` (4 DB-backed tests).
+- Regression cases added: none (no defect).
+- Debt entries: none yet. Conflicts raised: see below.
+
+## Not done (and why)
+| done_when item | Status |
+|---|---|
+| A signal observer (counts per window, distinct principals) | Not built: the Record does not carry the end principal on SECURITY_EVENT or GRANT_VOIDED, so "distinct principals" cannot be counted from `record_event` alone (Open question 2). |
+| `INCIDENT_OPENED` written by core-execution | Not built: CONFLICT 1. |
+| A pack rule that engages the whole tenant | Not engageable by the execution login: CONFLICT 2. |
+| The `cmd/core` composition (load the member, observe, act) | Not built (it needs the two above). |
+| The BEN-33 case "the agent keeps acting after the brake" in a tripwire-engaged arm | Not built; needs BO's final id (A835) and the observer. |
+
+## CONFLICT DETECTED 1 (INCIDENT_OPENED has no writer)
+- Affected: REQ-EXE-008, REQ-OPS-002; A1002 (core-execution writes INCIDENT_OPENED), A879; INV-03.
+- Evidence: `contracts/schemas/record-event.v4.json` lists INCIDENT_OPENED, but the Record writer's closed event set at `services/core/record/chain/types.go:55-67` is the v3 set and has no v4 type; `grep` finds no v4 writer in `record/`, `execution/` or `cmd/`.
+- Safer reading applied: nothing writes INCIDENT_OPENED. `Act` engages first and then records, so a brake that cannot be recorded stays engaged (EL's design, `act.go`).
+- Alternatives: (a) extend the Record writer to the v4 set (Tier 1, `record/`, `contracts/`: a schema_version question for both Founders); (b) record the firing as an existing v3 type (`KILL_SWITCH_CHANGED` with the rule in its payload, as `controlplane.Engage` already does, or `OPS_ALERT_RAISED`).
+- Blast radius: the Record writer and every verifier of it. Decision required: the Architect, which of (a) and (b).
+
+## CONFLICT DETECTED 2 (a tenant-wide pack rule has no engage path)
+- Affected: A828.5, A835, A1002; INV-03.
+- Evidence: `kill_switch_scope.scope_kind` is `CAPABILITY` or `PRINCIPAL` only (migration 0055 line 20); `kill_switch_scope_engage_t` is granted to `execution_rw` for those two; the tenant switch is set only by `record_verify` and the admin login (`kill_switch_apply_t`, 0042; `record/verify/verify.go:271-282`, unconditional, Founder decision D5).
+- Safer reading applied: the pack accepts a TENANT rule for the chain-verification signal only (A828.5), `PGEngager` refuses it (`ErrTenantScope`), and the verifier's unconditional halt is untouched. A pack rule can therefore never weaken D5. Until the Architect rules, the TENANT rule is data with no executor.
+- Alternative: drop the TENANT form from the schema until an engage path exists. Decision required: the Architect.
+
+## Open questions (owner)
+1. (Architect) CONFLICT 1 and 2 above.
+2. (Architect) Distinct principals: which Record field names the end principal of an injection or a stale-version rejection? If none, the observer needs a contract member (AGENT-15), or A833 must be read as "distinct sessions".
+3. (Architect) A principal-scoped pack rule needs the observation to carry the principal to engage; refused for now.
+4. (EL / C1) `kill_switch_scope_engage_t` (0057) must set `last_engaged_at` on a false-to-true change and leave it on a repeat once noema#1541 (EXE-12, 0072) lands; the comment is on #1168. Whoever merges second adds the line.
+5. (Steward) [OPEN] entry for the pack member `limits/tripwires.json` and its Founder values (sent as a comment on docs#314).
+
+## Adversarial QA (A1477 item 4)
+- (a) Hand mutants, each killed by a test: loader (9): tenant scope on any signal, distinct principals not required, distinct principals ignored in `Evaluate`, open signal list, unknown fields allowed, pack id unchecked, duplicate id allowed, trailing content allowed, zero window allowed. Schema (5): tenant `then` removed, capability `then` removed, `minItems` 0, open signal type, duplicate-id check removed. Engager (5): tenant guard removed, timeout unchecked, nil querier unchecked, scope not parsed, argument order swapped. All 19 killed.
+- (b) Boundary and fault cases: empty rules, one principal at 500 events, below the count at 9 principals, zero and negative and float and string and boolean thresholds, a principal scope, a tenant scope with a key, a capability scope without a key or with a bad key, a missing member for each header field, a refusal that must not quote the document, an unpinned and an empty path, no querier, no timeout, an engage that leaves another scope without a row.
+- (c) Try-to-break pass: a pack file for another pack, an owner that is not the Founder, a label outside the two, trailing JSON, a duplicate rule id, a rule asking for the whole tenant on an injection signal, a capability rule for one principal's noise: all refused.
+- (d) `git diff --stat` against #1168's branch: `execution/tripwire/**`, `packs/schemas/tripwires.v1.json`, `tools/packcheck/{checks.py,test_tripwires.py}`, `status/EXE-13.md`.
+- (e) gitleaks clean on the range from `origin/feat/EXE-13-tripwires`.
+- (f) Full CI at the head: pending (queued behind many runs at the last check).
+- (g) `check_pr_trace.py` passes on the PR body.
+
+## Pre-work for the next agent
+- Exact next step: after the Architect rules CONFLICT 1, 2 and Open question 2, build the observer and the incident Recorder, then one small `cmd/core` composition commit.
+- Files to read first: `execution/tripwire/{packrules.go,dbengage.go,act.go}`, `packs/schemas/tripwires.v1.json`, `record/chain/types.go`.
+- Do not touch: `record/verify/verify.go` (the unconditional halt, D5), the Founder's values.
+
 # Session 2026-12-22 WAT · EXE-13 (EL worker, noema#1168: merge main, renumber, the OD-P-153 default)
 
 ## Session summary
@@ -127,6 +183,28 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 ## Pre-work for the next agent
 - Exact next step: merge this branch into `feat/EXE-13-pack-rules` (noema#1555), then the observer (noema#1571) and the audit (noema#1554).
 - Do not touch: migration 0055 (on main), the verifier's halt.
+
+# Session 2026-12-22 WAT · EXE-13 (EL worker with C1, noema#1555: the OD-P-153 default in the loader)
+
+## Session summary
+- What changed (PR links): noema#1555 (`feat/EXE-13-pack-rules`, stacked on noema#1168). Merged `feat/EXE-13-tripwires` (main and the migration renumbered to 0074; no rebase). One red-then-green pair for A1721:
+  - red `fab5517cb` (seen failing in CI: `core-frozen-diff`, `test_a_signal_no_verified_session_carries_fails`, "AssertionError: [] is not true : INJECTION_SURGE"; the Go tests did not compile: `undefined: tripwire.LoadAtStart`);
+  - green `dfbf9cd30`: a rule on INJECTION_SURGE or CHAIN_VERIFICATION_FAILURE refuses to load (no verified principal, A1569, A1591; the chain halt needs no rule, A1529); `LoadAtStart` starts nothing on absent rules and, on a refusal, returns no Set and records one error event through `RefusalRecorder`; the schema's signal enum is the verified-session list (`STALE_VERSION_REJECTIONS`), so packcheck refuses what the core refuses; `dbengage.go` names migration 0074.
+- The fixtures' capability rule moved from INJECTION_SURGE to STALE_VERSION_REJECTIONS in `packrules_test.go` and `test_tripwires.py`; no assertion was edited or removed.
+- Why: A1705, A1721.
+- Risks, and how they are contained: nothing is composed into `cmd/core`, so product behaviour does not change. The error event names OPS_ALERT_RAISED, an existing type (no new event type); its writer is the composition's and SR or the Architect confirms the choice before it is written.
+- Tests added (REQ-EXE-008, REQ-OPS-002; AGENT-16; A1721): `TestARuleOnASignalNoVerifiedSessionCarriesRefusesToLoad`, `TestAbsentRulesStartNoTripwireAndRecordNothing`, `TestPresentRulesThatCannotLoadRefuseAndRecordAnErrorEvent` (7 cases and an unnamed file), `TestARefusalWhoseEventFailsIsStillARefusal`, `TestPresentGoodRulesLoadAndRecordNoError`; packcheck `test_a_signal_no_verified_session_carries_fails`.
+- Regression cases: none (no defect). Debt entries: none. Conflicts raised: CONFLICT 4 in the audit (noema#1554).
+
+## Adversarial QA
+- Hand mutants, each killed: the verified-signal check removed (3 tests fail); absent read as a refusal (1); an empty path read as absent (1); the refusal not recorded (9); the record failure swallowed (1); the reason quoting the cause (2); good rules dropped (1). The schema enum widened back is the red itself.
+- Boundary and fault cases: not JSON, no rule, a signal with no session, a tenant-wide rule, a capability rule with no `distinct_principals`, another pack's document, a value shaped like a secret (never quoted in the reason), an unnamed file, a recorder that fails, no recorder.
+- Local runs: `go test -race ./execution/tripwire` (with the DB-backed `PGEngager` tests on Postgres 16 and pgsodium), `python3 -m unittest discover -s tools/packcheck -p 'test_*.py'` (443 tests), `packcheck validate packs/fintech_v1.json` and `manifest packs/fintech/manifest.v3.json`, the hard_code guard: all pass.
+- `git diff --stat` against `feat/EXE-13-tripwires`: `execution/tripwire/**`, `packs/schemas/tripwires.v1.json`, `tools/packcheck/{checks.py,test_tripwires.py}`, `status/EXE-13.md`. gitleaks over `origin/main..HEAD`: no leaks.
+
+## Pre-work for the next agent
+- Exact next step: the composition commit (C1) calls `LoadAtStart` with a writer of the error event; the A1528 recorder waits on CONFLICT 4.
+- Do not touch: the Founders' values; migration 0055; the verifier's halt.
 
 # Session 2026-12-23 06:35 WAT · EXE-13 (noema#1168, renumber)
 
@@ -182,6 +260,35 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 
 ## Session summary
 - noema#1177 withdrew migration 0074, because 0073 already does all of it. Only comments that named 0074 changed here: in 0075, its README entry and one test. No statement of 0075 changed, so its independent read is not affected. The merge order no longer needs noema#1177 before noema#1168.
+# Session 2026-12-24 · EXE-13 · G2 (noema#1555: a hostile rule file, and a decision on every named signal)
+
+## Session summary
+- What changed (PR noema#1555): `main` and noema#1168 merged in (0074 is gone in favour of 0075, also in the engager's comment). New `execution/tripwire/bounds.go` (what a document may say) and `signals.go` (a decision on each of the five signals the task names); `packrules.go` and `tripwire.go` use them; new `hostile_rules_test.go`.
+- Why: REQ-EXE-008, REQ-OPS-002, INV-16, AGENT-15, AGENT-16. Defects the tests found in the loader: a member named twice, or in another case, silently replaced the first (`"threshold":5,"THRESHOLD":900000` loaded as 900000); a window of 9223372036854775807 ms wrapped; an id outside the grammar loaded; a closing bracket after the object was accepted. In `Evaluate`, a negative count lowered a real one, and two huge counts wrapped below the threshold.
+- `Set.Evaluate` now returns an error too: an observation that cannot be a count (a negative number, more principals than events) is refused with `ErrObservation` and moves no count; the rules the other observations meet still fire. This is the review's condition 3 (`Principals` was trusted).
+- Red: `bce71bf92` (tests and a compile stub), seen failing locally: "a repeated threshold in capitals: accepted" and 24 more lines.
+
+## The five signals (done_when "the chain-verification trigger", and the row's list)
+| Signal | Decision today | Why | What would change it |
+|---|---|---|---|
+| chain-verification failure | engages the switch with no rule | the Record verifier sets the tenant's switch on every break (A1529); a rule is refused at load, since it could only weaken that | nothing: it is the wanted end state |
+| repeated stale-version rejections | can fire a pack rule | the void's event names the grant's verified principal (A1530, minor 4.7) | values in the pack |
+| spike in UNKNOWN verdicts | a rule refuses to load | the verdict's event names no verified principal (A1721) | a contract minor that adds `principal_ref` to the verdict's event, and the signal in TRIPWIRE_FIRED's list and in the pack schema |
+| injection surge | a rule refuses to load | the injection event names no verified principal (DEBT-101) | the same, on the SECURITY_EVENT of an injection |
+| tenant-wide velocity | a rule refuses to load | it is a count over the whole tenant, and a rule never engages the whole tenant (A1529) | a ruling: which scope a tenant's pace may engage |
+
+## Adversarial QA
+- Hand mutants, 18, each killed by a named test of `hostile_rules_test.go` or `packrules_test.go`: the repeat check, the case check, the UTF-8 check, the trailing-content check, the id grammar, both halves of the window check, the overflow guard, the saturation, each part of the observation check, two signal decisions flipped. Two checks that no test could tell apart from an existing one were removed.
+- Boundary and fault cases: a million open brackets, text that is not UTF-8, an empty source, `int64` limits, a number past an integer.
+- The largest threshold, window, id length and number of rules stay the pack schema's, which packcheck holds before a file is pinned: the repository's own lint (`threshold-literal`) refuses any number in this package, and repeating them here would be a second source. So a pinned file that skipped packcheck could still carry a threshold nothing reaches.
+- The id grammar and the signals that can fire are held equal to `packs/schemas/tripwires.v1.json` by a test, so neither moves alone. No pack file changed.
+- Not covered: the memory an observer holds is bounded by the rule's own window, not by a number.
+- Regression cases added: the cases above. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: noema#1571 follows this branch. A signal gains "can fire" only with its contract minor, the pack schema and `signals.go` together.
+- Files to read first: `execution/tripwire/signals.go`, `bounds.go`.
+- Do not touch: the pack schema in a core pull request (A1053).
 
 # Session 2026-12-24 19:10 WAT · EXE-13 (SR2's condition 5)
 
@@ -189,3 +296,17 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - What changed (PR noema#1168): `tripwire.New` refuses a rule on the whole tenant when the set is loaded (A1529). Before, such a rule loaded and nothing could engage it. Red `f2da0ed0a`.
 - Tests changed: the synthetic rules of `tripwire_test.go` name a capability instead of the tenant; no assertion is weaker.
 - Regression cases added: the line "the whole tenant" of `TestARuleThatIsNotWholeIsRefused`. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 · EXE-13 · G2 (noema#1555: SR2's conditions 5, 6 and 7)
+
+## Session summary
+- What changed (PR noema#1555): a rule on a capability the pack does not register, or registers as prohibited, is refused by packcheck (`check_tripwires` gets the pack's own list) and by the core's loader (`LoadRules`, `LoadPackFile` and `LoadAtStart` take the pack's registry from the composition; with none they refuse). Red `e465632a9`.
+- Why: SR2's condition 5; REQ-EXE-008, AGENT-16. A typing error in `scope.key` gave a rule that could never act, with nothing said. The refusal names the rule by its position and never quotes the document. A refused document blocks that tenant's writes (A1960), so a typing error is now loud.
+- Already done before this session: condition 6 (the loader reads to `io.EOF` in `bounds.go`, `strictDocument`; two lines, a lone `}` and one after a newline, are added to its test) and condition 7 (`dbengage.go` names 0075 since `c3f1d8d48`).
+- Tests added (REQ-EXE-008, AGENT-16): `TestARuleOnACapabilityThePackDoesNotRegisterIsRefused`; packcheck `test_a_rule_on_a_capability_the_pack_does_not_register_fails` and `test_the_run_reads_the_packs_own_registry` (the shipped pack's copy). Regression cases added: the same.
+- QA: 9 hand mutants (5 Go, 4 Python), each killed. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the composition (noema#1771) passes each pack's own registry.
+- Files to read first: `execution/tripwire/packrules.go`.
+- Do not touch: the pack schema in a core pull request (A1053).

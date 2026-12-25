@@ -42,19 +42,19 @@ func TestARuleFiresAtItsThresholdAndNotBefore(t *testing.T) { // REQ-OPS-002
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Evaluate([]tripwire.Observation{{Signal: "sig_a", Count: 2}}); len(got) != 0 {
+	if got, err := s.Evaluate([]tripwire.Observation{{Signal: "sig_a", Count: 2}}); err != nil || len(got) != 0 {
 		t.Fatalf("fired below threshold: %+v", got)
 	}
-	got := s.Evaluate([]tripwire.Observation{{Signal: "sig_a", Count: 3}, {Signal: "sig_b", Count: 1}})
+	got, err := s.Evaluate([]tripwire.Observation{{Signal: "sig_a", Count: 3}, {Signal: "sig_b", Count: 1}})
 	want := []tripwire.Firing{{RuleID: "x.trip.a", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.beta"}}, {RuleID: "x.trip.b", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}}}
-	if !reflect.DeepEqual(got, want) {
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
 	}
 }
 
 func TestASignalNoRuleNamesFiresNothing(t *testing.T) { // AGENT-16: no signal is special in code
 	s, _ := tripwire.New(rules)
-	if got := s.Evaluate([]tripwire.Observation{{Signal: "unknown", Count: 1000}}); len(got) != 0 {
+	if got, err := s.Evaluate([]tripwire.Observation{{Signal: "unknown", Count: 1000}}); err != nil || len(got) != 0 {
 		t.Fatalf("%+v", got)
 	}
 }
