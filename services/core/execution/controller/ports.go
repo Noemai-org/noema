@@ -236,3 +236,11 @@ var ErrIDSource = errors.New("the receipt ID source is unavailable")
 type Clock interface {
 	Now() time.Time
 }
+
+// StaleVersion is one stale-version void as the grant store tells it to an observer (EXE-13; A1530, A1590): whose it was, the capability and the verified principal of the grant, and the instant.
+type StaleVersion struct {
+	TenantID     string
+	CapabilityID string
+	Principal    string
+	At           time.Time
+}

@@ -1,9 +1,10 @@
 package tripwire
 
 // The observer (EXE-13; REQ-EXE-008, REQ-OPS-002; INV-12, INV-21; A833, A1529, A1530, A1586): it holds the events of the signals the rules watch, counts each rule's signal over the rule's own
-// window, counts the DISTINCT VERIFIED principals behind it, and hands the rules that fired to Act. A principal is a PrincipalId of the Record contract (record-event.v4 minor 4.6,
+// window, counts the DISTINCT VERIFIED principals behind it, and hands the rules that fired to Act. A principal is a PrincipalId of the Record contract (record-event.v4 minor 4.7,
 // `principal_ref`), never a session and never a service; an event with no verified principal counts toward nothing: a rule counts only signals from verified sessions (A1530, A1721).
-// The time is the injected clock. The observer reads no database and holds no threshold: the rules are pack data.
+// A rule engages only the scope its signal justifies: a rule on a capability counts the events of that capability, a rule on a principal those of that principal. An observer is of one tenant and
+// refuses the events of any other. The time is the injected clock. The observer reads no database and holds no threshold: the rules are pack data.
 
 import (
 	"encoding/json"
@@ -12,17 +13,25 @@ import (
 	"regexp"
 	"sync"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/execution/brake"
 )
 
 // Clock is the observer's only reading of time (INV-21); the platform clock satisfies it.
 type Clock interface{ Now() time.Time }
 
-// Event is one occurrence of a signal: what it was, the verified principal behind it (empty when the event has none), and when it was written to the Record.
+// Event is one occurrence of a signal: whose it was, what it was, the capability of the voided grant and the verified principal behind it (each empty when the event names none), and when it was
+// written to the Record. An event with no capability counts for no rule on a capability.
 type Event struct {
-	Signal    string
-	Principal string
-	At        time.Time
+	TenantID   string
+	Signal     string
+	Capability string
+	Principal  string
+	At         time.Time
 }
+
+// ErrTenant: an event that is not of the observer's tenant, an engage over another tenant's login, or no tenant named.
+var ErrTenant = errors.New("tripwire: another tenant's event or login")
 
 // ErrNoWindow: a rule with no window cannot be counted over time, so the observer refuses it.
 var ErrNoWindow = errors.New("tripwire: a rule has no window")
@@ -49,6 +58,8 @@ type watched struct {
 
 // Observer counts signals over each rule's window. It is safe for use from several goroutines.
 type Observer struct {
+	tenant string
+
 	mu      sync.Mutex
 	clk     Clock
 	rules   []watched
@@ -61,12 +72,15 @@ type Observer struct {
 	owed     []owed
 }
 
-// NewObserver watches the rules of the set. A rule with no window is refused.
-func NewObserver(set *Set, clk Clock) (*Observer, error) {
+// NewObserver watches the rules of the set for one tenant. No tenant is refused, and so is a rule with no window. A rule with no window is refused.
+func NewObserver(tenantID string, set *Set, clk Clock) (*Observer, error) {
 	if set == nil || clk == nil {
 		return nil, fmt.Errorf("%w: no rule set or no clock", ErrRule)
 	}
-	o := &Observer{clk: clk, longest: map[string]time.Duration{}, events: map[string][]held{}, fired: map[string]uint64{}}
+	if tenantID == "" {
+		return nil, fmt.Errorf("%w: an observer is of one tenant", ErrTenant)
+	}
+	o := &Observer{tenant: tenantID, clk: clk, longest: map[string]time.Duration{}, events: map[string][]held{}, fired: map[string]uint64{}}
 	for _, r := range set.Rules() {
 		if r.WindowMS < 1 {
 			return nil, fmt.Errorf("%w: %q", ErrNoWindow, r.ID)
@@ -84,20 +98,24 @@ func NewObserver(set *Set, clk Clock) (*Observer, error) {
 	return o, nil
 }
 
-// Observe holds an event of a signal some rule watches from a verified principal. An event of any other signal, or with no principal or one that is not a PrincipalId, is not held (A1530, A1721).
-func (o *Observer) Observe(e Event) {
+// Observe holds an event of a signal some rule watches from a verified principal. An event of another tenant, or of none, is refused with ErrTenant and never held. An event of any other signal, or with no principal or one that is not a PrincipalId, is not held (A1530, A1721).
+func (o *Observer) Observe(e Event) error {
+	if e.TenantID != o.tenant {
+		return ErrTenant
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if _, ok := o.longest[e.Signal]; !ok {
-		return
+		return nil
 	}
 	if !principalID.MatchString(e.Principal) {
 		// A1721: a rule counts only signals from verified sessions; an event with no verified principal is not one, so it is not held and moves no count.
-		return
+		return nil
 	}
 	o.seq++
 	o.events[e.Signal] = append(o.events[e.Signal], held{Event: e, seq: o.seq})
 	o.pruneLocked(o.clk.Now())
+	return nil
 }
 
 // Held is the number of events the observer keeps.
@@ -127,7 +145,7 @@ func (o *Observer) firingsLocked() (firings []Firing, newest map[string]uint64) 
 		count, top := 0, uint64(0)
 		seen := map[string]bool{}
 		for _, h := range o.events[w.rule.Signal] {
-			if now.Sub(h.At) >= w.window {
+			if !justifies(h.Event, w.rule.Scope) || now.Sub(h.At) >= w.window {
 				continue
 			}
 			count++
@@ -145,10 +163,25 @@ func (o *Observer) firingsLocked() (firings []Firing, newest map[string]uint64) 
 		if last, ok := o.fired[w.rule.ID]; ok && top <= last {
 			continue
 		}
-		firings = append(firings, got...)
+		for _, f := range got {
+			f.TenantID = o.tenant
+			firings = append(firings, f)
+		}
 		newest[w.rule.ID] = top
 	}
 	return firings, newest
+}
+
+// justifies says whether the event is one of the scope's own: the ruling lets a rule engage only the scope its signal justifies (DEC-2026-12-22-rulings-a1717-a1723). A scope of any other kind is
+// justified by nothing.
+func justifies(e Event, scope brake.Scope) bool {
+	switch scope.Kind {
+	case brake.Capability:
+		return e.Capability == scope.Key
+	case brake.Principal:
+		return e.Principal == scope.Key
+	}
+	return false
 }
 
 func (o *Observer) pruneLocked(now time.Time) {
@@ -163,10 +196,11 @@ func (o *Observer) pruneLocked(now time.Time) {
 	}
 }
 
-// FromGrantVoided reads the payload of a GRANT_VOIDED event of the Record (GrantVoidedPayload of record-event.v4). A void for any reason but a stale version is not an event of a signal (ok is
-// false). The principal is the payload's `principal_ref` (minor 4.6), never the event's actor, which is a service; a payload with none, or with one that is not a PrincipalId, gives an event
-// with no principal. A payload that is not a JSON object, or whose reason or principal_ref is not a string, is an error and never an event.
-func FromGrantVoided(payload []byte, at time.Time) (Event, bool, error) {
+// FromGrantVoided reads the payload of a GRANT_VOIDED event of the tenant's Record (GrantVoidedPayload of record-event.v4). A void for any reason but a stale version is not an event of a signal (ok is
+// false). The principal is the payload's `principal_ref` (minor 4.7), never the event's actor, which is a service; a payload with none, or with one that is not a PrincipalId, gives an event
+// with no principal. The capability is the payload's own optional `capability_id`; a stale-version void names none today, and an event with none counts for no rule on a capability. A payload that is not
+// a JSON object, or whose reason, principal_ref or capability_id is not a string, is an error and never an event.
+func FromGrantVoided(tenantID string, payload []byte, at time.Time) (Event, bool, error) {
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal(payload, &members); err != nil || members == nil {
 		return Event{}, false, fmt.Errorf("%w", ErrPayload)
@@ -189,5 +223,11 @@ func FromGrantVoided(payload []byte, at time.Time) (Event, bool, error) {
 	if !principalID.MatchString(principal) {
 		principal = ""
 	}
-	return Event{Signal: SignalStaleVersionRejections, Principal: principal, At: at}, true, nil
+	var capability string
+	if raw, ok := members["capability_id"]; ok {
+		if err := json.Unmarshal(raw, &capability); err != nil {
+			return Event{}, false, fmt.Errorf("%w: capability_id is not a string", ErrPayload)
+		}
+	}
+	return Event{TenantID: tenantID, Capability: capability, Signal: SignalStaleVersionRejections, Principal: principal, At: at}, true, nil
 }

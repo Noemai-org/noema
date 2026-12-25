@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	window = int(time.Minute / time.Millisecond)
-	start  = "2026-12-19T10:00:00Z" // SYNTHETIC clock
+	window    = int(time.Minute / time.Millisecond)
+	synTenant = "ten_synth_a"
+	start     = "2026-12-19T10:00:00Z" // SYNTHETIC clock
 )
 
 func obsScope(key string) brake.Scope { return brake.Scope{Kind: brake.Capability, Key: key} }
@@ -37,15 +38,22 @@ func newObserver(t *testing.T, rules ...tripwire.Rule) (*tripwire.Observer, *clo
 		t.Fatal(err)
 	}
 	clk := clock.NewManual(at)
-	o, err := tripwire.NewObserver(set, clk)
+	o, err := tripwire.NewObserver(synTenant, set, clk)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return o, clk
 }
 
+// staleOn is a stale-version void of the observer's tenant on one capability; stale is one on syn.cap.alpha.
+func staleOn(o *tripwire.Observer, clk *clock.Manual, capability, principal string) {
+	if err := o.Observe(tripwire.Event{TenantID: synTenant, Signal: tripwire.SignalStaleVersionRejections, Capability: capability, Principal: principal, At: clk.Now()}); err != nil {
+		panic(err)
+	}
+}
+
 func stale(o *tripwire.Observer, clk *clock.Manual, principal string) {
-	o.Observe(tripwire.Event{Signal: tripwire.SignalStaleVersionRejections, Principal: principal, At: clk.Now()})
+	staleOn(o, clk, "syn.cap.alpha", principal)
 }
 
 func ids(f []tripwire.Firing) []string {
@@ -159,8 +167,7 @@ func TestAShorterRuleDropsAnEventExactlyOneOfItsWindowsOldWhileALongerRuleKeepsI
 
 func TestAnObserverKeepsOnlyWhatARuleStillNeeds(t *testing.T) { // memory is bounded by the longest window
 	o, clk := newObserver(t, rule("r", 1, 1, window))
-	o.Observe(tripwire.Event{Signal: "NOT_WATCHED", Principal: "usr_synth0001", At: clk.Now()})
-	if o.Held() != 0 {
+	if err := o.Observe(tripwire.Event{TenantID: synTenant, Signal: "NOT_WATCHED", Capability: "syn.cap.alpha", Principal: "usr_synth0001", At: clk.Now()}); err != nil || o.Held() != 0 {
 		t.Fatalf("an event for a signal no rule watches was kept: %d", o.Held())
 	}
 	for i := 0; i < 1000; i++ {
@@ -178,10 +185,10 @@ func TestAnObserverRefusesARuleWithNoWindow(t *testing.T) { // a hand-built rule
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tripwire.NewObserver(set, clock.NewManual(time.Time{})); !errors.Is(err, tripwire.ErrNoWindow) {
+	if _, err := tripwire.NewObserver(synTenant, set, clock.NewManual(time.Time{})); !errors.Is(err, tripwire.ErrNoWindow) {
 		t.Fatalf("a rule with no window was accepted: %v", err)
 	}
-	if _, err := tripwire.NewObserver(nil, clock.NewManual(time.Time{})); err == nil {
+	if _, err := tripwire.NewObserver(synTenant, nil, clock.NewManual(time.Time{})); err == nil {
 		t.Fatal("no rule set was accepted")
 	}
 }
@@ -193,7 +200,7 @@ type obsDispatch struct {
 	engErr   error
 }
 
-func (d *obsDispatch) Engage(_ context.Context, s brake.Scope) (bool, error) {
+func (d *obsDispatch) Engage(_ context.Context, _ string, s brake.Scope) (bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.engErr != nil {
@@ -280,7 +287,7 @@ func voidPayload(reason, principal string) []byte {
 
 func TestAStaleVersionVoidIsAnEventWithTheVerifiedPrincipalOfThePayload(t *testing.T) { // A1530: the principal is the payload's principal_ref, never the event's actor
 	at := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
-	got, ok, err := tripwire.FromGrantVoided(voidPayload("REJECTED_STALE_VERSION", "usr_synth0001"), at)
+	got, ok, err := tripwire.FromGrantVoided(synTenant, voidPayload("REJECTED_STALE_VERSION", "usr_synth0001"), at)
 	if err != nil || !ok {
 		t.Fatalf("a stale-version void was not read: %v %v", ok, err)
 	}
@@ -291,7 +298,7 @@ func TestAStaleVersionVoidIsAnEventWithTheVerifiedPrincipalOfThePayload(t *testi
 
 func TestOtherVoidsAreNotTheStaleVersionSignal(t *testing.T) {
 	for _, reason := range []string{"EXPIRED", "BINDING_MISMATCH", "STATE_CHANGED", "WRITES_DISABLED", "REVALIDATION_UNAVAILABLE", "SIGNATURE_INVALID", "POLICY_SUPERSEDED", "INTENT_SUPERSEDED", ""} {
-		if _, ok, err := tripwire.FromGrantVoided(voidPayload(reason, "usr_synth0001"), time.Time{}); ok || err != nil {
+		if _, ok, err := tripwire.FromGrantVoided(synTenant, voidPayload(reason, "usr_synth0001"), time.Time{}); ok || err != nil {
 			t.Errorf("reason %q read as a stale-version event (ok=%v err=%v)", reason, ok, err)
 		}
 	}
@@ -299,7 +306,7 @@ func TestOtherVoidsAreNotTheStaleVersionSignal(t *testing.T) {
 
 func TestAVoidWithNoOrAnUnverifiableMemberHasNoPrincipal(t *testing.T) { // a 4.5 event has none; a bad one counts for nobody
 	for name, principal := range map[string]string{"absent": "", "a service": "core-execution", "a session": "ses_synth0001", "a prefix only": "usr_", "upper case": "USR_SYNTH0001"} {
-		got, ok, err := tripwire.FromGrantVoided(voidPayload("REJECTED_STALE_VERSION", principal), time.Time{})
+		got, ok, err := tripwire.FromGrantVoided(synTenant, voidPayload("REJECTED_STALE_VERSION", principal), time.Time{})
 		if err != nil || !ok {
 			t.Fatalf("%s: the void was not read: %v %v", name, ok, err)
 		}
@@ -311,7 +318,7 @@ func TestAVoidWithNoOrAnUnverifiableMemberHasNoPrincipal(t *testing.T) { // a 4.
 
 func TestAPayloadThatIsNotAnObjectIsAnErrorAndNeverAnEvent(t *testing.T) {
 	for _, p := range []string{"", "null", "[]", `{"reason":`, `"REJECTED_STALE_VERSION"`, `{"reason":7}`, `{"reason":"REJECTED_STALE_VERSION","principal_ref":7}`} {
-		if _, ok, err := tripwire.FromGrantVoided([]byte(p), time.Time{}); ok || err == nil {
+		if _, ok, err := tripwire.FromGrantVoided(synTenant, []byte(p), time.Time{}); ok || err == nil {
 			t.Errorf("payload %q gave ok=%v err=%v", p, ok, err)
 		}
 	}

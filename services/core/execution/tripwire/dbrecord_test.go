@@ -31,7 +31,7 @@ func TestAFiringTheEventCannotNameIsRefusedBeforeTheRecordIsAsked(t *testing.T) 
 	db := &noLogin{}
 	clk := clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
 	r := &tripwire.PGRecorder{TenantID: "ten_aa", DB: db, Appender: &chain.Appender{Clock: clk, IDs: idgen.New(clk, nil)}, Timeout: time.Second}
-	whole := tripwire.Firing{RuleID: "x.trip.a", Signal: tripwire.SignalStaleVersionRejections, RulesHash: "sha256:" + strings.Repeat("a", 64), Scope: capScope("syn.cap.a")}
+	whole := tripwire.Firing{TenantID: "ten_aa", RuleID: "x.trip.a", Signal: tripwire.SignalStaleVersionRejections, RulesHash: "sha256:" + strings.Repeat("a", 64), Scope: capScope("syn.cap.a")}
 	for name, change := range map[string]func(*tripwire.Firing){
 		"no rule":          func(f *tripwire.Firing) { f.RuleID = "" },
 		"no signal":        func(f *tripwire.Firing) { f.Signal = "" },
@@ -43,6 +43,13 @@ func TestAFiringTheEventCannotNameIsRefusedBeforeTheRecordIsAsked(t *testing.T) 
 		change(&f)
 		if err := r.Incident(context.Background(), f, false); !errors.Is(err, tripwire.ErrFiring) {
 			t.Errorf("%s: %v; want ErrFiring", name, err)
+		}
+	}
+	for _, tenant := range []string{"ten_bb", ""} { // REQ-SEC-004: another tenant's firing never enters this tenant's Record
+		f := whole
+		f.TenantID = tenant
+		if err := r.Incident(context.Background(), f, false); !errors.Is(err, tripwire.ErrTenant) {
+			t.Errorf("a firing of %q: %v; want ErrTenant", tenant, err)
 		}
 	}
 	if db.asked != 0 {
@@ -59,7 +66,7 @@ func TestAFiringTheEventCannotNameIsRefusedBeforeTheRecordIsAsked(t *testing.T) 
 
 func TestAFiringCarriesItsSignalAndTheHashOfItsOwnDocument(t *testing.T) {
 	body := doc(capRule)
-	set, err := tripwire.LoadRules(strings.NewReader(body), "x")
+	set, err := tripwire.LoadRules(strings.NewReader(body), "x", registeredCaps)
 	if err != nil {
 		t.Fatal(err)
 	}

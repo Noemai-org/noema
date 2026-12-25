@@ -25,6 +25,8 @@ func TestARuleFileThatHidesOrRepeatsAMemberIsRefused(t *testing.T) { // INV-16: 
 		"a repeated scope key":             swap(`"key":"x.cap.alpha"`, `"key":"x.cap.alpha","key":"x.cap.beta"`),
 		"a repeated rule list":             strings.Replace(doc(capRule), `"rules":[`, `"rules":[],"rules":[`, 1),
 		"a trailing bracket":               doc(capRule) + `]`,
+		"a trailing brace":                 doc(capRule) + `}`,
+		"a trailing brace after a newline": doc(capRule) + "\n}\n",
 		"text that is not UTF-8":           strings.Replace(doc(capRule), `synthetic test`, "synthetic \xff", 1),
 		"no source text":                   strings.Replace(doc(capRule), `synthetic test`, ``, 1),
 	}

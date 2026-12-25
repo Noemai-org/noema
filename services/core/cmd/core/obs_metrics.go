@@ -215,6 +215,8 @@ type controllerExecutor interface {
 
 // obsController times one Execute (spend, revalidation, dispatch and receipt: SoT 48 "safe write and receipt") and counts noema_grant_reuse_total from the Controller's own answer:
 // Outcome.Replayed is "the grant was already spent; nothing was done", which PERD 44.1 defines as "a second spend attempt on a spent grant that reached Execution". It changes no answer.
+// The answer does not say why the second call came, so a harmless redelivery of a spent grant would be counted as a breach too. No wired caller makes one: a write activity has one attempt, a
+// workflow ID is never used twice, and recovery never dispatches (status/OBS-06.md). Whether a redelivery may count is PERD 44.1's to say.
 type obsController struct {
 	inner controllerExecutor
 	o     *obsMetrics

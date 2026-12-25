@@ -142,3 +142,8 @@ Overlap: `cmd/core/compose.go` gains one line. noema#1737 and noema#1684 touch o
 - Open questions (owner): the wording (pack owner).
 - Files to read first: `cmd/core/compose_evidence_gate.go`, `decline` in `explanation/factsource/rowreader/source.go`.
 - Do not touch: the order T1 to T15.
+# Session 2026-12-25 02:21 WAT · UND-07 (noema#1615 and noema#1630 merged in again)
+
+- What changed: only the merge. `Standard.ObserveRecord` now keeps its unread count as `Attempts.Observe` already did; the observer gives each tenant an equal share of the interval, and the prohibited attempts are counted from the same read, so the same share holds for them. One conflict, in the alerting README, resolved by keeping both texts.
+- Runs: `platform/...`, `record/chain`, the whole of `cmd/core` and `adapters/obs04_e2e` ok. CI: not run.
+- Next step: noema#1615, then noema#1630, merge first.

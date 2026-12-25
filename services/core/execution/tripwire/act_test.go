@@ -25,7 +25,7 @@ type fakeBrake struct {
 	recErr  error
 }
 
-func (f *fakeBrake) Engage(_ context.Context, s brake.Scope) (bool, error) {
+func (f *fakeBrake) Engage(_ context.Context, _ string, s brake.Scope) (bool, error) {
 	if err := f.failOn[s.Key]; err != nil {
 		*f.log = append(*f.log, step{op: "engage-failed", kind: string(s.Kind), key: s.Key})
 		return false, err

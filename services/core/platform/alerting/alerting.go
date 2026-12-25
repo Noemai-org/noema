@@ -39,6 +39,7 @@ type Standard struct {
 
 	mu     sync.Mutex
 	cursor map[string]int64 // per tenant: the highest Record sequence number ObserveRecord has read
+	unread map[string]int   // per tenant: the SECURITY_EVENT bodies ObserveRecord could not read. The Record does not change, so it never falls
 }
 
 // NewStandard registers every gate and every stage in a new registry. A gate whose metric cannot be registered is an error: there is no partial registry.
@@ -46,7 +47,7 @@ func NewStandard() (*Standard, error) {
 	if loadErr != nil {
 		return nil, loadErr
 	}
-	s := &Standard{Reg: metrics.NewRegistry(), counters: map[string]*metrics.Counter{}, vecs: map[string]*metrics.CounterVec{}, hists: map[string]*metrics.Histogram{}, cursor: map[string]int64{}}
+	s := &Standard{Reg: metrics.NewRegistry(), counters: map[string]*metrics.Counter{}, vecs: map[string]*metrics.CounterVec{}, hists: map[string]*metrics.Histogram{}, cursor: map[string]int64{}, unread: map[string]int{}}
 	for _, g := range All() {
 		if len(g.Labels) == 0 {
 			c, err := s.Reg.NewCounter(g.Metric, "must be zero: "+g.Text)
@@ -109,7 +110,8 @@ func (s *Standard) ChainBreak(kind string) {
 // ObserveRecord counts, in noema_signature_invalid_total, the SECURITY_EVENT SIGNATURE_INVALID events of one tenant's chain that it has not counted before (DEBT-02 criterion 2's fixture path:
 // forged receipt signature, SECURITY_EVENT, metric, rule). The count is derived from the Record, which stays the evidence. rows are one tenant's chain rows in any order; a row at or below the
 // highest sequence number already read for that tenant is not counted again. The cursor is in memory: a restart reads the chain again and counts what it finds (persisting it needs a table, which is
-// a migration and is not built here). It returns the number counted, and an error, naming no content, if a SECURITY_EVENT body could not be read; the readable events are counted regardless.
+// a migration and is not built here). It returns the number counted, and an error, naming no content, if a SECURITY_EVENT body of this tenant could not be read, in this call
+// or in an earlier one: that event stays uncounted, so the count is never again a full one. The readable events are counted regardless.
 func (s *Standard) ObserveRecord(tenantID string, rows []chain.Row) (int, error) {
 	if tenantID == "" {
 		return 0, errors.New("alerting: ObserveRecord needs the tenant of the chain")
@@ -117,7 +119,7 @@ func (s *Standard) ObserveRecord(tenantID string, rows []chain.Row) (int, error)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	last := s.cursor[tenantID]
-	high, counted, unreadable := last, 0, 0
+	high, counted := last, 0
 	for _, r := range rows {
 		if r.Seq > high {
 			high = r.Seq
@@ -129,7 +131,7 @@ func (s *Standard) ObserveRecord(tenantID string, rows []chain.Row) (int, error)
 			Kind string `json:"kind"`
 		}
 		if err := json.Unmarshal([]byte(r.Body), &b); err != nil {
-			unreadable++
+			s.unread[tenantID]++
 			continue
 		}
 		if b.Kind == kindSignature {
@@ -138,8 +140,8 @@ func (s *Standard) ObserveRecord(tenantID string, rows []chain.Row) (int, error)
 		}
 	}
 	s.cursor[tenantID] = high
-	if unreadable > 0 {
-		return counted, fmt.Errorf("alerting: %d SECURITY_EVENT bodies could not be read", unreadable)
+	if n := s.unread[tenantID]; n > 0 {
+		return counted, fmt.Errorf("alerting: %d SECURITY_EVENT bodies could not be read", n)
 	}
 	return counted, nil
 }
