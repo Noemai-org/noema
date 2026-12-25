@@ -143,7 +143,7 @@ func TestA2161TheKillSwitchsUnknownIsOneDecisionThatNamesItAndNoRefusal(t *testi
 		t.Fatalf("events %v, want one DECISION_MADE", got)
 	}
 	p := payloadOf(t, w.eventsOf(t, "DECISION_MADE")[0])
-	if codes, ok := p["reason_codes"].([]any); !ok || len(codes) != 1 || codes[0] != "WRITES_DISABLED" || p["outcome"] != "UNKNOWN" {
+	if codes, ok := p["reason_codes"].([]any); !ok || len(codes) != 1 || codes[0] != "WRITES_DISABLED" || p["decision_outcome"] != "UNKNOWN" {
 		t.Errorf("DECISION_MADE holds %v, want UNKNOWN for WRITES_DISABLED alone", p)
 	}
 	if n := w.count(t, `SELECT count(*) FROM decision_grant`); n != 0 {

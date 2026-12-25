@@ -134,6 +134,9 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	if d.Outcome() == decide.Reject && e.late.recorded.DecisionID == "" {
 		d, trace = e.recordRefusal(ctx, d, trace)
 	}
+	if d.StoppedByKillSwitch() && e.intent != nil {
+		d, trace = e.recordKillSwitch(ctx, d, trace)
+	}
 	if d.Outcome() == decide.Clarify {
 		d, trace = e.recordClarify(ctx, d, trace)
 	}
@@ -149,6 +152,10 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	case decide.Clarify:
 		// A803 (interim, relayed): a CLARIFY the evaluation accepted was recorded before it was returned (recordClarify in run), early, with no step and no grant; with no ClarificationFacts it carries no ID.
 		res.DecisionID = e.late.recorded.DecisionID
+	case decide.Unknown:
+		if d.StoppedByKillSwitch() { // A2161: the one UNKNOWN that is recorded (recordKillSwitch in run)
+			res.DecisionID = e.late.recorded.DecisionID
+		}
 	case decide.Reject:
 		// A435 (interim, relayed, not yet committed): a decline that T13 recorded carries its decision ID, no grant and no request; so does a refusal at T1 to T9 that recordRefusal recorded (A680).
 		res.DecisionID = e.late.recorded.DecisionID

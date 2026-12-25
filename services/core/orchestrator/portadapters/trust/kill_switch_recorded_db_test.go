@@ -46,7 +46,7 @@ func TestA2161AWriteUnderTheKillSwitchIsOneDecisionThatNamesItAndTheTurnIsDecide
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := &intake.Service{Clock: clock.NewManual(recEpoch), PackVersion: "1.0.0", Ports: intake.Ports{Intents: ksIntents{}, Writes: ksWrites{ks}, Capabilities: ksCapabilities{}, Scope: struct{ intake.Scope }{},
+	svc := &intake.Service{Clock: clock.NewManual(recEpoch), PackVersion: "syn@1.0.0", Ports: intake.Ports{Intents: ksIntents{}, Writes: ksWrites{ks}, Capabilities: ksCapabilities{}, Scope: struct{ intake.Scope }{},
 		Authority: struct{ intake.Authority }{}, Candidates: struct{ intake.Candidates }{}, Ownership: struct{ intake.Ownership }{}, Evidence: struct{ intake.Evidence }{}, Reconciler: struct{ intake.Reconciler }{},
 		Policies: struct{ intake.Policies }{}, Clocks: struct{ intake.Clocks }{}, Confirmations: struct{ intake.Confirmations }{}, Planner: struct{ intake.Planner }{}, Recorder: w.a, Dispatches: struct{ intake.Dispatches }{}}}
 	ask := func(on bool) intake.Result {
@@ -74,7 +74,6 @@ func TestA2161AWriteUnderTheKillSwitchIsOneDecisionThatNamesItAndTheTurnIsDecide
 	var got []string
 	for _, r := range rows {
 		var p struct {
-			Outcome     string   `json:"outcome"`
 			ReasonCodes []string `json:"reason_codes"`
 		}
 		if err := json.Unmarshal([]byte(*r.Payload), &p); err != nil {
