@@ -170,3 +170,20 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): noema#1817 also holds a 0104 (`0104_inbound_event_inbox.sql`); the later to merge renumbers (A34).
 - Files to read first: `services/core/migrations/README.md`.
 - Do not touch: the SQL of 0103 to 0114, which C1 has read.
+
+# Session 2026-12-25 18:40 WAT · EXE-18 (the time of the `cmd/core` tests)
+
+## Session summary
+- What changed (noema#1787): the tests of `cmd/core` read the repository's pack from disk once, and each test gets a copy of its own. `packdoc.DecodeGoverned` holds a pack to its rules once, not twice.
+- Why: four CI runs of the three releases were stopped at the 10 minutes of `go test`, on older heads. No assertion failed and nothing hung.
+- Evidence: on one machine, under the race detector, 363 s before and 226 s after; `main` took 268 s. CI has not confirmed it yet.
+- Risks, and how they are contained: `WithPacketLabels` writes to a Pack, so a shared one would carry labels from test to test. `TestTheFixturePackOfATestIsItsOwn` fails when the copy is taken out.
+- Tests: none removed, skipped or shortened.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read the time of `cmd/core` in the next CI runs.
+- Open questions (Founder): a longer `-timeout` in `core.yml`; a workflow that runs `deploy/compose/netcheck/test_modes_overlay.py`.
+- Files to read first: `services/core/cmd/core/main_compose_adapters_test.go`.
+- Do not touch: the copy in `fixturePack`.
