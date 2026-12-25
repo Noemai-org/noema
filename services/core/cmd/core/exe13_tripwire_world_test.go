@@ -249,6 +249,9 @@ func (w *twWorld) issue(t *testing.T, tenant, principal, capability string) stri
 		t.Fatal(err)
 	}
 	pool := w.pools["trust_rw|"+tenant]
+	if err := testpg.AdmitIntent(twCtx(t), w.admin, tenant, g.CorrelationID, g.IntentHash); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(twCtx(t), `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', $4, '[]', 'k1', 'aa')`,
 		g.DecisionID, tenant, testpg.DecisionDocJSON(g.DecisionID, tenant, g.IntentHash, g.PolicyVersion, g.CorrelationID), g.IntentHash); err != nil {
 		t.Fatal(err)
