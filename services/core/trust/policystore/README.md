@@ -15,7 +15,7 @@ When a tenant publishes a policy version, this package records it and answers wh
 ## What is done
 
 - `Store.Publish`, `Active` (`store.go`) and `Published` (`published.go`); typed errors with fixed public text.
-- Only the operations path publishes (SEC-04, A1963, migration 0078): `Publish` calls `policy_publish_t` as the tenant's admin emitter login and answers `ErrNotOperator` for any other; `ActiveForOperator` is that login's read. Trust's login reads and cannot write a publication.
+- Only the operations path publishes (SEC-04, A1963, migration 0124): `Publish` calls `policy_publish_t` as the tenant's admin emitter login and answers `ErrNotOperator` for any other; `ActiveForOperator` is that login's read. Trust's login reads and cannot write a publication.
 - Tests: `store_test.go`, `published_test.go`, `publisher_test.go`, `document_hash_test.go`, `event_hash_test.go`, `errors_test.go`.
 
 ## What is not done

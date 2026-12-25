@@ -97,7 +97,7 @@ SELECT CASE
 SQL
   done
 done
-# The policy publisher's own login (A799, bench only): policy_publisher__<tenant>, bound to the tenant as an admin emitter login, because the operations path alone publishes a policy (SEC-04, A1963, migration 0078).
+# The policy publisher's own login (A799, bench only): policy_publisher__<tenant>, bound to the tenant as an admin emitter login, because the operations path alone publishes a policy (SEC-04, A1963, migration 0124).
 if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
   for tenant in ${NOEMA_TENANTS:-}; do
     psql -v ON_ERROR_STOP=1 -v role="policy_publisher__${tenant}" -v tenant="$tenant" <<'SQL'

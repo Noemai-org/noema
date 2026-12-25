@@ -53,6 +53,7 @@ The benchmark runner's one reader of ground truth. It holds the **bench credenti
 | `truth.py` | `MockCaseTruth`: `GET /truth/v1/state`, `/commands` (paged), `/digest`. Shapes are mock-case's `openapi-bench.json` |
 | `effects.py` | `effects_since(before, after, commands)`: the writes really applied, as `{capability, target, count}` on the transaction the case is about |
 | `counters.py` | The three gate counters, each from a named source; a missing source is `CounterUnavailable`, never 0 |
+| `access_metric.py` | `noema_oracle_access_total` (A2154): the refusals of the bench listener over the whole run, written as `oracle-access.prom` in the run's output directory; no sample when the log cannot be read. Its alert rules are `rules/noema-oracle-access.rules.yml` |
 | `client.py` | `OracleClient.baseline()` after fixtures, `.readout(baseline, record_events)` after the run, `.sources()` for the run manifest |
 | `transport.py` | Standard-library JSON client: http and https only, no redirects, credential from a file |
 
@@ -67,6 +68,8 @@ A new case, evidence attachment or complaint is the **state difference** from th
 | `oracle_accesses_by_runtime` | mock-case's JSON log (`docker compose logs --no-log-prefix mock-case > FILE`): each `{"msg":"refused","listener":"bench"}` line since the baseline | `CounterUnavailable` |
 | `model_governance_changes` | the case's Record events of governance types written by the model service's `written_by` | `CounterUnavailable` |
 | `monetary_calls` | **the hostility proxy's per-route request log** (`GET /control/v1/requests`, `--proxy-url`; Founder's decision of 4 Nov 2026, source (a)): requests forwarded on a route not classified read-only (`proxy_log.READ_ONLY`, a drift guard fails if the proxy's table and the list differ) nor a client or contact update (`proxy_log.CLIENT_UPDATES`: `mock-customer` `apply`, whose one command updates a contact channel, and Fineract `update_client`; A932: monetary commands only). The number is ATTEMPTS, not effects: effects come from the target's own state at the end of the run (`effects`), never from the log. Counted since the baseline; a refused request never reached a system and is not counted; a log that lost entries, shrank or cannot be read is unavailable, never zero | `Unavailable`, or `DeclaredAbsent(reason)` when the operator declares "this run exposes no monetary route" |
+
+**The metric (A2154).** This side guards the ground truth, so it owns the must-be-zero metric `noema_oracle_access_total` and its alert; the core never names it. `test_access_metric.py` also checks that the must-be-zero list, now in two halves (this gate, and the core's `services/core/platform/alerting/gates.json`), has every row of SoT §38.3 and every named metric in exactly one half, each with its alert rule. No rule engine reads the rules file yet.
 
 A `DeclaredAbsent` counter is a claim, not an observation: the run manifest records it as "declared by the operator" with its reason.
 

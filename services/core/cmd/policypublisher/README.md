@@ -9,7 +9,7 @@ The benchmark runner holds no credential and cannot publish a policy. It asks th
 ## Tasks and requirements
 
 - BEN-03 – Runner skeleton – Done (tasks.csv); ENV-04 – Normalised adapter payloads – In review, blocked=true; TRU-02 – Done
-- DEBT-63 – its login is an admin emitter login of the operations path, not a Trust login (SEC-04, A1963, migration 0078); debt register id, not in tasks.csv
+- DEBT-63 – its login is an admin emitter login of the operations path, not a Trust login (SEC-04, A1963, migration 0124); debt register id, not in tasks.csv
 - PERD: REQ-TRU-005, REQ-OPS-003, REQ-TST-004. SoT: INV-09, INV-12, INV-22, AGENT-25. Rulings A791, A796, A799, A813.
 
 ## What is done

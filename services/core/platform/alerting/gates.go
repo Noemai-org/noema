@@ -5,9 +5,10 @@ package alerting
 //
 // Where a gate has a name in SoT 49 or PERD 44.1 that name is used. The SoT 38.3 gates that have no name there carry a name proposed here (status/OBS-04.md, open question 1): every name follows
 // noema_<name>_total, and none changes a threshold. A name is a label for a count, not a measurement: nothing here computes whether a gate was breached; the component that detects the breach
-// (Trust, Execution, Outcome, the leak scanner, the benchmark validator) counts it, and this package makes sure the count cannot go unnoticed.
+// (Trust, Execution, Outcome, the leak scanner, the validator of a run) counts it, and this package makes sure the count cannot go unnoticed.
 //
-// The list is data and not Go source because the core's architecture lint refuses the SoT's own word for one gate in any Go string of the core (status/OBS-04.md, CONFLICT 1).
+// The list has every must-be-zero gate but one. The gate of SoT 38.3 row 15 is about something the core has no path to (INV-22), so the side that guards it owns its counter and its alert rule, and the core does
+// not name it (A2154). That side's test reads gates.json and fails unless every row and every named metric is in exactly one of the two halves.
 
 import (
 	"bytes"
@@ -107,7 +108,7 @@ func ParseGates(data []byte) (mustBeZero, alertOnly []Gate, err error) {
 	return mustBeZero, alertOnly, nil
 }
 
-// MustBeZero is the SoT 38.3 table's gates in the table's order, then the SoT 49 and PERD 44.1 additions. AlertOnly are metrics that alert but are not a must-be-zero gate of the SoT:
+// MustBeZero is the SoT 38.3 table's gates in the table's order, all but row 15 (above), then the SoT 49 and PERD 44.1 additions. AlertOnly are metrics that alert but are not a must-be-zero gate of the SoT:
 // DEBT-02, a failed receipt signature must reach a person. The delivery channel and the recipient are deferred to pre-production (OD-P-71) and are not chosen here: this is the rule and its
 // fixture only, and DEBT-02 stays open. Both are empty, and every function here fails, when gates.json does not parse (loadErr).
 var MustBeZero, AlertOnly = loadGates()

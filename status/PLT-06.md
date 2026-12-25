@@ -25,3 +25,16 @@ Updated 2026-11-01. Plan task PLT-06 (owner C1+AG; REQ-DATA-001, REQ-SEC-004).
 - Purpose: approval for a separate small PR adding a PostgreSQL 17.11 service container and `-race` to `.github/workflows/core.yml`, to merge before noema#107.
 - Receiver used it for: this pull request.
 - Evidence (PR or commit): this pull request.
+
+## Session 2026-12-25 09:00 WAT · PLT-06 (G2): migration numbers above the highest on `main` (A2151)
+
+### Session summary
+- What changed (PR links): noema#1830. `main`'s highest migration is 0102. Seven of G2's migrations had lower numbers and move up, text otherwise unchanged except for the numbers and rulings they name: 0074 to 0121, 0075 to 0122, 0076 to 0123, 0078 to 0124, 0079 to 0125, 0085 to 0126, 0104 to 0127. References to them in code, tests, Compose files and documents follow.
+- Why: A2151 keeps A113's strict ascending order. A renumber needs no new read (A1226).
+- Left alone: HO's files (0080 to 0084, 0090 to 0098) and IO's (0100, 0101, 0103) keep the names they have in this tree. Their owners renumber them; 0103 to 0120 is free for that.
+- Risks, and how they are contained: a database that stopped at `main`'s migrations must reach the same schema as a new one. A temporary test on PostgreSQL 17.11 built both and compared the catalogues: equal. No function is defined both by a renumbered file and by one of HO's or IO's.
+- Tests added: none. The existing migration, role and store tests run on the new numbers.
+- Debt entries: none. Conflicts raised: none.
+
+### Pre-work for the next agent
+- Exact next step: at the merge of noema#1830, read `main`'s highest number again. If it is above 0120, renumber these seven again.

@@ -455,7 +455,7 @@ func TestAnEpochOfAnotherTenantStopsNothing(t *testing.T) { // INV-12
 	}
 }
 
-// EXE-12, migration 0076 (A1959): the whole tenant's switch keeps its last engage as a scope does. A grant issued before a tenant-wide stop is not spent after an operator clears it, whoever stopped
+// EXE-12, migration 0123 (A1959): the whole tenant's switch keeps its last engage as a scope does. A grant issued before a tenant-wide stop is not spent after an operator clears it, whoever stopped
 // the tenant; a grant issued after the clear is; another tenant's stop is not this tenant's.
 
 func TestAGrantIssuedBeforeATenantWideStopStaysDeadAfterTheOperatorClears(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-03, INV-17

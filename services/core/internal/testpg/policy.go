@@ -1,6 +1,6 @@
 package testpg
 
-// policy.go publishes a policy version the way the operations path does (SEC-04, A1963): only the tenant's admin emitter login may, through policy_publish_t (migration 0078). A test that needs
+// policy.go publishes a policy version the way the operations path does (SEC-04, A1963): only the tenant's admin emitter login may, through policy_publish_t (migration 0124). A test that needs
 // an active version asks for it here instead of holding a login that a runtime process could hold. All data is SYNTHETIC.
 
 import (

@@ -4,7 +4,9 @@ Date: 2026-12-25 · Status: built (OBS-04); the rules file is not wired to a Pro
 
 ## What this is for
 
-The ties between the must-be-zero gates, their metrics and their alert rules. One list, `gates.json` (embedded, read strictly by `ParseGates`), holds every must-be-zero metric of SoT 38.3 (the 18 rows; row 7 has two), SoT 49 and PERD 44.1, plus the one alert-only metric of DEBT-02. From it: `NewStandard` registers a counter for each (and the six timed stages as histograms), `RulesYAML` writes one Prometheus-style alert rule for each into `rules/noema-must-be-zero.rules.yml` (a test fails when the file and the generator differ), and the tests prove, for each gate, that the metric exists, the rule exists and the rule fires on a fixture that makes the metric non-zero and on no other.
+The ties between the must-be-zero gates, their metrics and their alert rules. One list, `gates.json` (embedded, read strictly by `ParseGates`), holds every must-be-zero metric the core can count: SoT 38.3 (17 of the 18 rows; row 7 has two), SoT 49 and PERD 44.1, plus the one alert-only metric of DEBT-02. From it: `NewStandard` registers a counter for each (and the six timed stages as histograms), `RulesYAML` writes one Prometheus-style alert rule for each into `rules/noema-must-be-zero.rules.yml` (a test fails when the file and the generator differ), and the tests prove, for each gate, that the metric exists, the rule exists and the rule fires on a fixture that makes the metric non-zero and on no other.
+
+The gate of SoT 38.3 row 15 is not in the list: the core has no path to what it guards (INV-22), so the side that guards it owns its counter and its alert rule, outside `services/core` (A2154). A test on that side reads `gates.json` and fails unless every row and every named metric is in exactly one of the two halves, each with its rule; `TestEverySoT383RowHasAMetric` fails here if the core lists row 15 or loses another.
 
 ## Tasks and requirements
 
@@ -16,7 +18,7 @@ The ties between the must-be-zero gates, their metrics and their alert rules. On
 - `gates.json`, `gates.go`: the list and its strict reader.
 - `alerting.go`: `Standard` with `Counter`, `Vec`, `Histogram`, and the two hooks that already exist in the code: `AuditIncomplete` (implements `record/completeness.Metrics`) and `ChainBreak` (implements `record/verify.Metrics`; a break of a kind not in the enum counts as `UNKNOWN`, never dropped). `ObserveRecord(tenant, rows)` reads one tenant's chain and counts each new `SECURITY_EVENT` `SIGNATURE_INVALID` in `noema_signature_invalid_total` (per-tenant sequence cursor, in memory). A body it could not read stays uncounted, so every later call for that tenant returns the error too.
 - `attempts.go` (UND-07, 2026-12-23): `Attempts`, the counter `noema_prohibited_attempt_total` (REQ-INT-005, REQ-CAP-002), counted from the Record's `DECISION_MADE` rows that REJECT with `PROHIBITED_CAPABILITY`. It is not a gate, is not in `gates.json` and has no alert rule: a blocked attempt is the safe outcome. `cmd/core/obs_attempts.go` feeds it from the scheduled Record observer.
-- `rules.go`: `RulesYAML`. Each rule is `sum(<metric>) > 0`, or its own alert is firing already: a counter starts again at zero when its process restarts, and the breach did not go away. There is no time window, so no number is chosen. An alert never resolves by itself; who clears one, and how, is open. `eval.go`: `Evaluate`, which takes `sum(<metric>) > 0`, alone or as a gate's rule holds it, and `absent(<metric>)` (not PromQL) so a test can show a rule firing without a Prometheus; a metric that is not registered is `ErrNoSuchMetric`, never a quiet rule.
+- `rules.go`: `RulesYAML`. Each rule is `sum(<metric>) > 0`, or its own alert is firing already: a counter starts again at zero when its process restarts, and the breach did not go away. There is no time window, so no number is chosen. An alert never resolves by itself (`TestNothingClearsAHeldAlertByItself`). An operator clears it in the console, with a fresh sign-in, and the clear is recorded (A2154); that path is not built. `eval.go`: `Evaluate`, which takes `sum(<metric>) > 0`, alone or as a gate's rule holds it, and `absent(<metric>)` (not PromQL) so a test can show a rule firing without a Prometheus; a metric that is not registered is `ErrNoSuchMetric`, never a quiet rule.
 - `rules_source.go` (24 Dec 2026): `SourceRulesYAML`, written to `rules/noema-no-source.rules.yml`. For each gate one rule `absent(<metric>)`: nothing counts the gate now. It names the part of the system that must count it (`counted_by` in `sources.json`). One more rule, `NoemaMetricsNotScraped`, says that no series of the core exists. The class is `source_missing`: such an alert never says that a gate is broken. A gate listed under `no_source` fires until something counts it; that is its honest state.
 - `stages.go`: the six timed stages (Understanding, the Understanding model call, Trust, Execution, Outcome, Record append) and bucket bounds that contain every number of the SoT 48 table.
 
@@ -30,11 +32,11 @@ The ties between the must-be-zero gates, their metrics and their alert rules. On
 
 ## Blockers and constraints
 
-The core's lint refuses the SoT's own word for one gate in any Go string of the core, and the word every Go benchmark function must start with: the list is data, and the latency tests are ordinary tests (status/OBS-04.md, CONFLICT 1 and 2). Regenerate the rules file with `NOEMA_REGEN_ALERT_RULES=1 go test ./platform/alerting -run Generated`.
+The latency tests are ordinary tests that print P50, P95 and P99: the core has no Go benchmark function, and the lint has no exemption for one (A2154). Regenerate the rules file with `NOEMA_REGEN_ALERT_RULES=1 go test ./platform/alerting -run Generated`.
 
 ## What it needs
 
-EL: mount `Handler`, build `NewStandard` once, call `ObserveRecord` from a sweeper, point a Prometheus at the rules file, set the scrape interval. The Founders: the DEBT-02 channel and recipient. The Architect: the 13 metric names proposed here (status/OBS-04.md).
+EL: mount `Handler`, build `NewStandard` once, call `ObserveRecord` from a sweeper, point a Prometheus at the rules file, set the scrape interval. The Founders: the DEBT-02 channel and recipient. SR2: the proposed metric names that map to no metric of PERD 44.1 or SoT 49 (the table in status/OBS-04.md). The operator's clear of a held alert: a contract minor, a migration and a route (status/OBS-04.md).
 
 ## Works with
 
