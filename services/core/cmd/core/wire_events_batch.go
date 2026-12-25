@@ -9,15 +9,16 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/publicstage"
 )
 
-// feedStep is one thing the Record tells of an investigation, in chain order: a state change, a requested confirmation's card or a question that was asked.
+// feedStep is one thing the Record tells of an investigation, in chain order: a state change, a requested confirmation's card, a question that was asked or an answer that was given.
 type feedStep struct {
 	change *stateChange
 	card   *contracts.SseEventV1Confirmation
 	asked  *askedRow
+	answer *answerRow
 }
 
-// batch gives each step its cursor and returns the events after the reader's. Of the questions only the open one is shown.
-func (f *recordFeed) batch(ctx context.Context, steps []feedStep, open, tenantID, corr string, after int64) (events.Batch, error) {
+// batch gives each step its cursor and returns the events after the reader's. Of the questions only the open one is shown, and of the answers only the one that stands.
+func (f *recordFeed) batch(ctx context.Context, steps []feedStep, open, standing, tenantID, corr string, after int64) (events.Batch, error) {
 	var rest []events.Event
 	var cursor int64
 	var prev contracts.InvestigationResponseV1PublicStage
@@ -44,6 +45,13 @@ func (f *recordFeed) batch(ctx context.Context, steps []feedStep, open, tenantID
 			}
 			if ok {
 				add(e)
+			}
+			continue
+		}
+		if st.answer != nil {
+			cursor++
+			if st.answer.eventID == standing {
+				add(events.Event{Answer: &contracts.SseEventV1Answer{At: st.answer.at, Answer: st.answer.answer}})
 			}
 			continue
 		}

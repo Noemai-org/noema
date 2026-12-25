@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -126,6 +127,11 @@ func TestTheReadBoundIsRequiredWhenTheOrchestratorSettingsAreGiven(t *testing.T)
 	c, closer, err := buildAll(t, e)
 	if err != nil || c.Investigations == nil || c.Ports.Recorder == nil {
 		t.Fatalf("a valid bound: %v, reader %v, recorder %v", err, c.Investigations != nil, c.Ports.Recorder != nil)
+	}
+	if _, ok := c.Investigations.(interface {
+		LastAnswer(context.Context, string, string) (*explanation.Answer, error)
+	}); !ok {
+		t.Error("EDG-02, A1957: with a Record reader the investigation route is given no recorded answer") // a reload would lose it
 	}
 	closer()
 	// the setting is not asked for when there is no orchestrator: the Record reader alone builds, and a bound given without an orchestrator builds no reader and no error
