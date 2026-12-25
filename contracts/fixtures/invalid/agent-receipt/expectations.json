@@ -1,0 +1,6 @@
+{
+  "principal_in_receipt.json": "additionalProperties",
+  "raw_target.json": "pattern",
+  "result_without_commitment.json": "not",
+  "committed_refusal.json": "const"
+}

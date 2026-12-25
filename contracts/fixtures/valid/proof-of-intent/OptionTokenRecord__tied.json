@@ -1,0 +1,15 @@
+{
+  "option_token": "otk_SYNTHETICONE",
+  "question_ref": "qst_SYNTHETIC01",
+  "search_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "principal": {
+    "kind": "HUMAN",
+    "principal_id": "usr_SYNTHETIC01"
+  },
+  "deployment_id": "dep_SYNTHETIC01",
+  "request_id": "3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f",
+  "target_ref": "tgt_SYNTHETIC01",
+  "target_version": "v7",
+  "expires_at": "2026-12-25T09:05:00Z",
+  "used": false
+}

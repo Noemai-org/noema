@@ -1,0 +1,36 @@
+{
+  "question_ref": "qst_SYNTHETIC01",
+  "options": [
+    {
+      "option_token": "otk_SYNTHETICONE",
+      "target_ref": "tgt_SYNTHETIC01",
+      "target_version": "v7",
+      "facts": [
+        {
+          "field": "label",
+          "value": {
+            "kind": "TEXT",
+            "text": "SYNTHETIC item A"
+          }
+        }
+      ]
+    },
+    {
+      "option_token": "otk_SYNTHETICTWO",
+      "target_ref": "tgt_SYNTHETIC02",
+      "target_version": "v2",
+      "facts": [
+        {
+          "field": "label",
+          "value": {
+            "kind": "TEXT",
+            "text": "SYNTHETIC item B"
+          }
+        }
+      ]
+    }
+  ],
+  "none_of_these": true,
+  "action_summary_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "expires_at": "2026-12-25T09:05:00Z"
+}

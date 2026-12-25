@@ -1,0 +1,10 @@
+{
+  "allow_with_reason.json": "maxItems",
+  "result_before_send.json": "not",
+  "refusal_committed.json": "enum",
+  "reveals_a_limit.json": "additionalProperties",
+  "free_text_next_step.json": "enum",
+  "confirmation_without_link.json": "required",
+  "exact_count.json": "additionalProperties",
+  "check_unavailable_with_decision.json": "not"
+}

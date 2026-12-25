@@ -1,0 +1,6 @@
+{
+  "causes_an_effect.json": "const",
+  "replay.json": "enum",
+  "two_subjects.json": "oneOf",
+  "check_again_proves_past.json": "const"
+}

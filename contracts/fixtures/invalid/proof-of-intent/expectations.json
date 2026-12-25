@@ -1,0 +1,9 @@
+{
+  "two_proofs.json": "not",
+  "assigned_many_to_one.json": "const",
+  "clues_as_proof.json": "enum",
+  "delegated_chosen_by_principal.json": "const",
+  "TargetDetermination__merged_score.json": "additionalProperties",
+  "TargetDetermination__proven_without_proof.json": "required",
+  "OneTap__no_none_of_these.json": "required"
+}

@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-request-signature.v1.json",
+  "title": "Agent request signature profile (ING-01)",
+  "description": "ING-01 (design v4.3 §5.3; A2068; RFC 9421, RFC 9530): the signature parameters of one signed agent request, as the door reads them, under Noema's RFC 9421 profile. Agent-supplied: closed. The profile is the security, so it is fixed here: the covered components are a closed list and must all be present (the attestation pass too when there is one); key ID, created, expires, nonce and the profile tag must be present; there is no algorithm parameter, because the algorithm is taken from the registered key, never from the request (agent-deployment.v1 RegisteredKey); the content digest is SHA-256 over the exact bytes received, recomputed before parsing. Two copies of a covered header, or of the signature header, are refused before this document exists. Extra signatures are ignored; a missing or uncovered item is a refusal. The target address is checked against Noema's configured public address, never against what the request claims. Each nonce works once per key and is remembered for longer than a signature can live. A valid signature proves which key sent the message; it never proves who the agent represents.",
+  "type": "object",
+  "properties": {
+    "key_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/AgentKeyId"
+    },
+    "created": {
+      "description": "RFC 9421 created, in Unix seconds.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "expires": {
+      "description": "RFC 9421 expires, in Unix seconds. The longest a signature may live is a required setting with no value here (A2101).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._~+/=-]+$"
+    },
+    "tag": {
+      "description": "The tag naming Noema's profile.",
+      "$comment": "OPEN: the design names a profile tag (§5.3) and gives no value; none is invented here. The door compares the tag with the configured value.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]*$"
+    },
+    "covered_components": {
+      "description": "The covered components. Every member of the list except ATTESTATION_PASS is always required; ATTESTATION_PASS is required whenever a pass is present (pass_header_present).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CoveredComponent"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "pass_header_present": {
+      "description": "Whether the request carries the header of an attestation pass, as the door read it from the headers received; never taken from the signature parameters. When it does, the pass is covered (A1933 as amended by A2068).",
+      "type": "boolean"
+    },
+    "digest_algorithm": {
+      "description": "RFC 9530 content digest, SHA-256 only.",
+      "const": "sha-256"
+    }
+  },
+  "required": [
+    "key_id",
+    "created",
+    "expires",
+    "nonce",
+    "tag",
+    "covered_components",
+    "pass_header_present",
+    "digest_algorithm"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "properties": {
+        "covered_components": {
+          "allOf": [
+            {
+              "contains": {
+                "const": "METHOD"
+              }
+            },
+            {
+              "contains": {
+                "const": "TARGET_URI"
+              }
+            },
+            {
+              "contains": {
+                "const": "CONTENT_DIGEST"
+              }
+            },
+            {
+              "contains": {
+                "const": "CONTENT_TYPE"
+              }
+            },
+            {
+              "contains": {
+                "const": "AUTHORIZATION"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "pass_header_present": {
+            "const": true
+          }
+        },
+        "required": [
+          "pass_header_present"
+        ]
+      },
+      "then": {
+        "properties": {
+          "covered_components": {
+            "contains": {
+              "const": "ATTESTATION_PASS"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "pass_header_present": {
+            "const": false
+          }
+        },
+        "required": [
+          "pass_header_present"
+        ]
+      },
+      "then": {
+        "properties": {
+          "covered_components": {
+            "not": {
+              "contains": {
+                "const": "ATTESTATION_PASS"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "CoveredComponent": {
+      "description": "One covered component. METHOD is @method, TARGET_URI is @target-uri, CONTENT_DIGEST is content-digest, CONTENT_TYPE is content-type and AUTHORIZATION is authorization (RFC 9421 component identifiers). ATTESTATION_PASS is the header that carries the attestation pass.",
+      "$comment": "OPEN: the header name of the attestation pass is not defined by the design (§5.3) and is not invented here.",
+      "type": "string",
+      "enum": [
+        "METHOD",
+        "TARGET_URI",
+        "CONTENT_DIGEST",
+        "CONTENT_TYPE",
+        "AUTHORIZATION",
+        "ATTESTATION_PASS"
+      ]
+    }
+  }
+}

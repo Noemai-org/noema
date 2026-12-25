@@ -1,0 +1,16 @@
+{
+  "key_id": "agk_SYNTHETICKEY",
+  "created": 1798189200,
+  "expires": 1798189260,
+  "nonce": "SYNTHETICnonce01",
+  "tag": "synthetic-profile",
+  "covered_components": [
+    "METHOD",
+    "TARGET_URI",
+    "CONTENT_DIGEST",
+    "CONTENT_TYPE",
+    "ATTESTATION_PASS"
+  ],
+  "pass_header_present": false,
+  "digest_algorithm": "sha-256"
+}

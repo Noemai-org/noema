@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "commitment_id": "cmt_SYNTHETIC01",
+  "tenant_id": "ten_SYNTHETIC01",
+  "decision_id": "dec_SYNTHETIC01",
+  "grant_id": "grt_SYNTHETIC01",
+  "envelope_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "effect_id": "eff_SYNTHETIC01",
+  "attempt_id": "att_SYNTHETIC01",
+  "checks": {
+    "grant_valid_unexpired_unused": "SKIPPED",
+    "policy_and_switches_current": "PASSED",
+    "authority_rechecked": {
+      "deployment_active_key_unrevoked": "PASSED",
+      "permission_active_at_version": "PASSED",
+      "delegation_links_valid": "PASSED",
+      "confirmation_unused_for_this_action": "PASSED",
+      "attestation_pass_valid_same_interaction": "NOT_APPLICABLE",
+      "acting_principal_active": {
+        "status": "PASSED",
+        "as_of": "2026-12-25T09:00:00Z",
+        "learned_by": "READ"
+      }
+    },
+    "effect_and_limits_reserved": "PASSED",
+    "command_fixed": "PASSED",
+    "record_appended": "PASSED"
+  },
+  "command": {
+    "operation": {
+      "name": "sample.item.mark_reviewed",
+      "contract_version": "1.0.0"
+    },
+    "records": [
+      {
+        "target_ref": "tgt_SYNTHETIC01",
+        "target_version": "v7"
+      }
+    ],
+    "values_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "send_by": "2026-12-25T09:05:00Z",
+  "absence": {
+    "send_by": "2026-12-25T09:05:00Z",
+    "target_processing_seconds": 30,
+    "target_settle_seconds": 60,
+    "allowed_clock_difference_seconds": 2
+  },
+  "target_fences": [
+    "VERSION_CHECK"
+  ],
+  "automatic_second_attempt": true,
+  "committed_at": "2026-12-25T09:00:00Z"
+}

@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-receipt.v1.json",
+  "title": "Agent receipt (ING-01)",
+  "description": "ING-01 (design v4.3 §14.3; A2092; REQ-API-010): a small signed statement for every finished proposal, refusals and unknowns included: the action as references, the result, the source and time of the check, the limits of that check, and the versions used. Anyone with the public key can check it. It holds no personal data: fingerprints of guessable values use a secret key. It proves what Noema observed and signed, never that the target was honest or that nothing else happened. It is evidence and never a permission. Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "$comment": "OPEN: which power signs a receipt (Trust for a refusal, Outcome for a result) is not stated by the design; the Sig names its key.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "receipt_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ReceiptId"
+    },
+    "proposal_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+    },
+    "decision_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
+    },
+    "operation": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationRef"
+    },
+    "target_fingerprint": {
+      "description": "A keyed fingerprint of the target reference.",
+      "type": "string",
+      "pattern": "^hmac-sha256:[0-9a-f]{64}$"
+    },
+    "values_fingerprint": {
+      "description": "A keyed fingerprint of the values.",
+      "type": "string",
+      "pattern": "^hmac-sha256:[0-9a-f]{64}$"
+    },
+    "fingerprint_key_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "decision": {
+      "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/DecisionOutcome"
+    },
+    "committed": {
+      "type": "boolean"
+    },
+    "result": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectResult"
+    },
+    "check": {
+      "description": "The source and time of the check, and its limits.",
+      "type": "object",
+      "properties": {
+        "read_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ReadRef"
+        },
+        "checked_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "description": "The limits of the check (design §14.3).",
+            "type": "string",
+            "enum": [
+              "TARGET_HONESTY_NOT_PROVEN",
+              "OTHER_ROUTES_NOT_COVERED"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "read_ref",
+        "checked_at",
+        "limits"
+      ],
+      "additionalProperties": false
+    },
+    "policy_version": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Semver"
+    },
+    "operation_contract_version": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Semver"
+    },
+    "code_version": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "issued_at": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+    },
+    "sig": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Sig"
+    }
+  },
+  "required": [
+    "schema_version",
+    "receipt_id",
+    "proposal_id",
+    "decision_id",
+    "operation",
+    "target_fingerprint",
+    "values_fingerprint",
+    "fingerprint_key_id",
+    "decision",
+    "committed",
+    "policy_version",
+    "operation_contract_version",
+    "code_version",
+    "issued_at",
+    "sig"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "committed": {
+            "const": true
+          }
+        },
+        "required": [
+          "committed"
+        ]
+      },
+      "then": {
+        "required": [
+          "result",
+          "check"
+        ],
+        "properties": {
+          "decision": {
+            "const": "ALLOW"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "committed": {
+            "const": false
+          }
+        },
+        "required": [
+          "committed"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "result"
+              ]
+            },
+            {
+              "required": [
+                "check"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

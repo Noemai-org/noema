@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "audit_id": "adt_SYNTHETIC01",
+  "tenant_id": "ten_SYNTHETIC01",
+  "kind": "CHECK_AGAIN_NOW",
+  "subject": {
+    "decision_id": "dec_SYNTHETIC01"
+  },
+  "causes_effect": false,
+  "performed_at": "2026-12-25T10:00:00Z",
+  "check_again": {
+    "read_ref": "rdr_SYNTHETIC01",
+    "read_at": "2026-12-25T10:00:00Z",
+    "result": "HAPPENED",
+    "proves_the_past": false
+  }
+}

@@ -1,0 +1,615 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/proof-of-intent.v1.json",
+  "title": "Proof of intent (ING-01)",
+  "description": "ING-01 (design v4.3 §9; A2070 to A2074; REQ-TRU-024; INV-06 made stricter): the proof that the target of a change was the one the principal intended: PICKED, DELEGATED or ASSIGNED, exactly one, with exactly its own member. Read or recorded by Noema, never claimed by an agent: an agent's request has no member for it, so a claim of ASSIGNED is no proof (S43). The definitions carry the three separate questions, the mistake check, the one tap, the option tokens and the remembered pick. Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ProofOfIntentKind"
+    },
+    "target_ref": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+    },
+    "target_version": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "picked": {
+      "$ref": "#/$defs/Picked"
+    },
+    "delegated": {
+      "$ref": "#/$defs/Delegated"
+    },
+    "assigned": {
+      "$ref": "#/$defs/Assigned"
+    }
+  },
+  "required": [
+    "kind",
+    "target_ref",
+    "target_version"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "PICKED"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "picked"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "delegated"
+              ]
+            },
+            {
+              "required": [
+                "assigned"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "DELEGATED"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "delegated"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "picked"
+              ]
+            },
+            {
+              "required": [
+                "assigned"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "ASSIGNED"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "assigned"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "picked"
+              ]
+            },
+            {
+              "required": [
+                "delegated"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "Picked": {
+      "description": "PICKED: the principal chose this record on a trusted page (design §9.2). The tap is tied to the exact record and version shown, never to a position or its text (design §9.5), and is a confirmation of the whole action (A2072).",
+      "type": "object",
+      "properties": {
+        "option_token": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OptionToken"
+        },
+        "question_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/QuestionRef"
+        },
+        "shown_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        },
+        "picked_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "confirmation_request_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ConfirmationRequestId"
+        }
+      },
+      "required": [
+        "option_token",
+        "question_ref",
+        "shown_hash",
+        "picked_at",
+        "confirmation_request_id"
+      ],
+      "additionalProperties": false
+    },
+    "Delegated": {
+      "description": "DELEGATED: a standing permission says, in plain words, that this agent may choose the record itself, within a stated scope and limits (design §9.2). The choice is recorded as the agent's.",
+      "type": "object",
+      "properties": {
+        "permission_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/PermissionId"
+        },
+        "permission_version": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/PermissionVersion"
+        },
+        "scope_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ScopeRef"
+        },
+        "chosen_by": {
+          "const": "AGENT"
+        }
+      },
+      "required": [
+        "permission_id",
+        "permission_version",
+        "scope_ref",
+        "chosen_by"
+      ],
+      "additionalProperties": false
+    },
+    "Assigned": {
+      "description": "ASSIGNED: an authoritative enterprise record ties this one interaction or open item to this one record, and to no other (design §9.2, A2070). One to one: a principal with many assigned records has no proof for any one of them. Read by Noema, never claimed by an agent.",
+      "type": "object",
+      "properties": {
+        "source_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SourceRef"
+        },
+        "record_ref": {
+          "description": "The authoritative enterprise record that ties the interaction or open item to the target.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "interaction_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/InteractionId"
+        },
+        "item_ref": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "read_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "one_to_one": {
+          "const": true
+        }
+      },
+      "required": [
+        "source_ref",
+        "record_ref",
+        "read_at",
+        "one_to_one"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "interaction_id"
+              ]
+            },
+            {
+              "required": [
+                "item_ref"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "MistakeCheck": {
+      "description": "The mistake check (design §9.3, A2071): it catches honest mistakes. A mismatch stops the change; a match is never evidence of intent and never one of the three proofs.",
+      "type": "object",
+      "properties": {
+        "result": {
+          "description": "The comparison of the agent's clues with the real record (design §9.3).",
+          "type": "string",
+          "enum": [
+            "MATCH",
+            "MISMATCH",
+            "NOT_REQUIRED"
+          ]
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "result",
+        "fields"
+      ],
+      "additionalProperties": false
+    },
+    "IdentityAnswer": {
+      "description": "Identity: which record is this? Answered by the search (design §9.1). A score never selects the target of a change; it only orders the options (A2071).",
+      "type": "object",
+      "properties": {
+        "result": {
+          "description": "What the search found (design §9.4). The ceiling is the interaction ceiling of A2073, held by Trust and the pack, never by this contract; no exact count is given.",
+          "type": "string",
+          "enum": [
+            "ONE_EXACT",
+            "ONE_LOOSE",
+            "SEVERAL_WITHIN_CEILING",
+            "ABOVE_CEILING_OR_INCOMPLETE",
+            "NONE"
+          ]
+        },
+        "target_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+        },
+        "target_version": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "enum": [
+                  "ONE_EXACT",
+                  "ONE_LOOSE"
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "required": [
+              "target_ref",
+              "target_version"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "enum": [
+                  "SEVERAL_WITHIN_CEILING",
+                  "ABOVE_CEILING_OR_INCOMPLETE",
+                  "NONE"
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "target_ref"
+                  ]
+                },
+                {
+                  "required": [
+                    "target_version"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "AuthorityAnswer": {
+      "description": "Authority: may this principal and agent act on it? Answered by Trust (design §9.1).",
+      "type": "object",
+      "properties": {
+        "result": {
+          "description": "Trust's answer for this principal, agent and record.",
+          "type": "string",
+          "enum": [
+            "PERMITTED",
+            "NOT_PERMITTED",
+            "UNDETERMINED"
+          ]
+        },
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
+        }
+      },
+      "required": [
+        "result",
+        "decision_id"
+      ],
+      "additionalProperties": false
+    },
+    "IntentAnswer": {
+      "description": "Intent: is this the record the principal meant? Answered only by one of the three proofs (design §9.1, §9.2). A perfect description proves which record, never intent.",
+      "type": "object",
+      "properties": {
+        "proven": {
+          "type": "boolean"
+        },
+        "proof": {
+          "$ref": "https://contracts.noema.invalid/proof-of-intent.v1.json"
+        }
+      },
+      "required": [
+        "proven"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "proven": {
+                "const": true
+              }
+            },
+            "required": [
+              "proven"
+            ]
+          },
+          "then": {
+            "required": [
+              "proof"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "proven": {
+                "const": false
+              }
+            },
+            "required": [
+              "proven"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "proof"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "TargetDetermination": {
+      "description": "The three questions of design §9.1, kept separate and never merged into one answer or score, with the mistake check beside them.",
+      "type": "object",
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/IdentityAnswer"
+        },
+        "authority": {
+          "$ref": "#/$defs/AuthorityAnswer"
+        },
+        "intent": {
+          "$ref": "#/$defs/IntentAnswer"
+        },
+        "mistake_check": {
+          "$ref": "#/$defs/MistakeCheck"
+        }
+      },
+      "required": [
+        "identity",
+        "authority",
+        "intent",
+        "mistake_check"
+      ],
+      "additionalProperties": false
+    },
+    "OneTapOption": {
+      "description": "One option on the trusted page (design §9.5). Every option must look different to the person: Noema checks its shown facts before showing the page, adds another approved fact when two would look the same, and hands over to a human when none separates them. No meaningless code is added.",
+      "type": "object",
+      "properties": {
+        "option_token": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OptionToken"
+        },
+        "target_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+        },
+        "target_version": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ShownFact"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "option_token",
+        "target_ref",
+        "target_version",
+        "facts"
+      ],
+      "additionalProperties": false
+    },
+    "OneTap": {
+      "description": "One tap that does two jobs (design §9.5, A2072): it chooses the record and confirms the whole action, on a trusted page the agent never touches. 'None of these' is always offered. The number of options is bounded by the interaction ceiling of A2073, held by Trust, not here.",
+      "type": "object",
+      "properties": {
+        "question_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/QuestionRef"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OneTapOption"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "none_of_these": {
+          "const": true
+        },
+        "action_summary_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        },
+        "expires_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "question_ref",
+        "options",
+        "none_of_these",
+        "action_summary_hash",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "OptionTokenRecord": {
+      "description": "What an option token is tied to (design §9.8): that exact search, principal, deployment and request, and the record and version shown. Random, single use, short-lived.",
+      "type": "object",
+      "properties": {
+        "option_token": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OptionToken"
+        },
+        "question_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/QuestionRef"
+        },
+        "search_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        },
+        "principal": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/PrincipalRef"
+        },
+        "deployment_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/DeploymentId"
+        },
+        "request_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+        },
+        "target_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+        },
+        "target_version": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "expires_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "used": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "option_token",
+        "question_ref",
+        "search_hash",
+        "principal",
+        "deployment_id",
+        "request_id",
+        "target_ref",
+        "target_version",
+        "expires_at",
+        "used"
+      ],
+      "additionalProperties": false
+    },
+    "RememberedPick": {
+      "description": "A pick remembered as a fact about the conversation (design §9.7, A2074). It is not an approval that can be carried forward: if the operation, values, target version, permission, policy or agent changed, the person sees the current action and confirms again.",
+      "type": "object",
+      "properties": {
+        "interaction_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/InteractionId"
+        },
+        "operation": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationRef"
+        },
+        "values_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        },
+        "target_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+        },
+        "target_version": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "permission_version": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/PermissionVersion"
+        },
+        "policy_version": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Semver"
+        },
+        "deployment_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/DeploymentId"
+        },
+        "picked_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "interaction_id",
+        "operation",
+        "values_hash",
+        "target_ref",
+        "target_version",
+        "permission_version",
+        "policy_version",
+        "deployment_id",
+        "picked_at"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

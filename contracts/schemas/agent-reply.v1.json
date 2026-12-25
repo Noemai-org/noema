@@ -1,0 +1,856 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-reply.v1.json",
+  "title": "Agent reply (ING-01)",
+  "description": "ING-01 (design v4.3 §7.3, §7.4, §9.4, §9.8; A2066, A2067; REQ-API-009, REQ-API-010, REQ-TRU-020): the reply to every agent verb. Closed. The verb named by `verb` has exactly its own member. Decisions are the seven existing outcomes and reasons the existing closed classes; next steps are a closed list. repeat is true when this answers a request already seen with the same ID and content (design §7.4); ask again always means asking for the answer, never sending the effect again. No reply shows a limit, a rule, which control acted, or whether someone else's record exists (G12). A failed request is a Problem (RFC 9457), not this document.",
+  "type": "object",
+  "properties": {
+    "verb": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Verb"
+    },
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+    },
+    "correlation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
+    },
+    "repeat": {
+      "type": "boolean"
+    },
+    "next": {
+      "$ref": "#/$defs/Next"
+    },
+    "discover": {
+      "$ref": "#/$defs/DiscoverReply"
+    },
+    "resolve": {
+      "$ref": "#/$defs/ResolveReply"
+    },
+    "check": {
+      "$ref": "#/$defs/CheckReply"
+    },
+    "propose": {
+      "$ref": "#/$defs/ProposeReply"
+    },
+    "follow": {
+      "$ref": "#/$defs/FollowReply"
+    }
+  },
+  "required": [
+    "verb",
+    "request_id",
+    "correlation_id",
+    "repeat"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "DISCOVER"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "discover"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "resolve"
+              ]
+            },
+            {
+              "required": [
+                "check"
+              ]
+            },
+            {
+              "required": [
+                "propose"
+              ]
+            },
+            {
+              "required": [
+                "follow"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "RESOLVE"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "resolve"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "discover"
+              ]
+            },
+            {
+              "required": [
+                "check"
+              ]
+            },
+            {
+              "required": [
+                "propose"
+              ]
+            },
+            {
+              "required": [
+                "follow"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "CHECK"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "check"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "discover"
+              ]
+            },
+            {
+              "required": [
+                "resolve"
+              ]
+            },
+            {
+              "required": [
+                "propose"
+              ]
+            },
+            {
+              "required": [
+                "follow"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "PROPOSE"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "propose"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "discover"
+              ]
+            },
+            {
+              "required": [
+                "resolve"
+              ]
+            },
+            {
+              "required": [
+                "check"
+              ]
+            },
+            {
+              "required": [
+                "follow"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "FOLLOW"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "follow"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "discover"
+              ]
+            },
+            {
+              "required": [
+                "resolve"
+              ]
+            },
+            {
+              "required": [
+                "check"
+              ]
+            },
+            {
+              "required": [
+                "propose"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "Next": {
+      "description": "The one next step (design §7.3, A2067).",
+      "type": "object",
+      "properties": {
+        "do": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/NextStep"
+        },
+        "url": {
+          "description": "A link to a trusted page. It carries no secret or authority; it opens only for the intended person, signed in (design §13.4).",
+          "type": "string",
+          "pattern": "^https://[^\\s]+$"
+        },
+        "expires_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "field": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+        },
+        "question": {
+          "$ref": "#/$defs/Question"
+        },
+        "not_before": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "do"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "do": {
+                "const": "OPEN_CONFIRMATION"
+              }
+            },
+            "required": [
+              "do"
+            ]
+          },
+          "then": {
+            "required": [
+              "url",
+              "expires_at"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "do": {
+                "const": "SIGN_IN_AGAIN"
+              }
+            },
+            "required": [
+              "do"
+            ]
+          },
+          "then": {
+            "required": [
+              "url"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "do": {
+                "const": "SUPPLY_DETAIL"
+              }
+            },
+            "required": [
+              "do"
+            ]
+          },
+          "then": {
+            "required": [
+              "field"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "do": {
+                "const": "CHOOSE"
+              }
+            },
+            "required": [
+              "do"
+            ]
+          },
+          "then": {
+            "required": [
+              "question"
+            ]
+          }
+        }
+      ]
+    },
+    "Question": {
+      "description": "One question (design §9.4, §9.6). For a read, an agent may choose; for a change, the person chooses on the trusted page, unless a DELEGATED permission lets the agent.",
+      "type": "object",
+      "properties": {
+        "question_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/QuestionRef"
+        },
+        "field": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Option"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "question_ref"
+      ],
+      "additionalProperties": false
+    },
+    "Option": {
+      "description": "One option: an opaque token and permitted typed facts only (design §9.8).",
+      "type": "object",
+      "properties": {
+        "option_token": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OptionToken"
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ShownFact"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "option_token",
+        "facts"
+      ],
+      "additionalProperties": false
+    },
+    "OperationOffer": {
+      "description": "One operation the caller may request (design §7.1, §7.5): facts an agent can use, never limits or rules. A list is never a permission; every call is decided again.",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationName"
+        },
+        "changes": {
+          "description": "What it changes, in plain words, from the operation contract.",
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Text"
+        },
+        "reversibility": {
+          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/Irreversibility"
+        },
+        "person_usually_needed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operation",
+        "changes",
+        "reversibility",
+        "person_usually_needed"
+      ],
+      "additionalProperties": false
+    },
+    "DiscoverReply": {
+      "description": "discover's answer.",
+      "type": "object",
+      "properties": {
+        "operations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OperationOffer"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "operations"
+      ],
+      "additionalProperties": false
+    },
+    "ResolveReply": {
+      "description": "resolve's answer. A question goes in next.",
+      "type": "object",
+      "properties": {
+        "result": {
+          "description": "What resolve found, for a read (design §9.4). 'Not found' and 'not yours' give the same answer (NOTHING_MATCHED); no exact count is given.",
+          "type": "string",
+          "enum": [
+            "FOUND",
+            "FOUND_LOOSE",
+            "QUESTION",
+            "NARROWER_CLUE_NEEDED",
+            "NOTHING_MATCHED"
+          ]
+        },
+        "target_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ShownFact"
+          },
+          "minItems": 1
+        },
+        "unmatched_clue": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "enum": [
+                  "FOUND",
+                  "FOUND_LOOSE"
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "required": [
+              "target_ref"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "result": {
+                "enum": [
+                  "QUESTION",
+                  "NARROWER_CLUE_NEEDED",
+                  "NOTHING_MATCHED"
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "target_ref"
+                  ]
+                },
+                {
+                  "required": [
+                    "facts"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "CheckReply": {
+      "description": "check's answer: what Trust would decide now, and a short-lived reference (design §7.1). It is not a promise; it grants and reserves nothing. When probing is detected check is unavailable, never a false 'no' (A2066).",
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "decision": {
+          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/DecisionOutcome"
+        },
+        "check_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/CheckRef"
+        },
+        "expires_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "available"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "available": {
+                "const": true
+              }
+            },
+            "required": [
+              "available"
+            ]
+          },
+          "then": {
+            "required": [
+              "decision",
+              "check_ref",
+              "expires_at"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "available": {
+                "const": false
+              }
+            },
+            "required": [
+              "available"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "decision"
+                  ]
+                },
+                {
+                  "required": [
+                    "check_ref"
+                  ]
+                },
+                {
+                  "required": [
+                    "expires_at"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "ProposeReply": {
+      "description": "propose's answer (design §7.3). decision is one of the seven existing outcomes; reason classes are the existing closed classes, never a limit, rule, control or whether someone else's record exists. result is absent until Outcome proves it.",
+      "type": "object",
+      "properties": {
+        "proposal_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+        },
+        "decision": {
+          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/DecisionOutcome"
+        },
+        "reason_classes": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/errors.v5.json#/$defs/AgentReasonClass"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "confirm_by": {
+          "description": "For a CONFIRM: which kinds of yes are needed, so the agent knows who must act (design §7.3).",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/YesKind"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "check_ref_status": {
+          "description": "Whether a carried check reference still holds. CHANGED: a relevant fact changed since the check (design §7.1).",
+          "type": "string",
+          "enum": [
+            "NOT_GIVEN",
+            "CURRENT",
+            "CHANGED"
+          ]
+        },
+        "state": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/WorkState"
+        },
+        "result": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectResult"
+        }
+      },
+      "required": [
+        "proposal_id",
+        "decision",
+        "reason_classes",
+        "check_ref_status",
+        "state"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "ALLOW"
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason_classes": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "not": {
+                  "const": "ALLOW"
+                }
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason_classes": {
+                "minItems": 1
+              },
+              "state": {
+                "enum": [
+                  "PROPOSED",
+                  "DECIDED"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "CONFIRM"
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "required": [
+              "confirm_by"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "decision": {
+                "not": {
+                  "const": "CONFIRM"
+                }
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "confirm_by"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "not": {
+                  "const": "SENT"
+                }
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "result"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "FollowReply": {
+      "description": "follow's answer: the state and the proven result (design §18). follow is the source of truth; next says when to ask again.",
+      "type": "object",
+      "properties": {
+        "proposal_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+        },
+        "state": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/WorkState"
+        },
+        "result": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectResult"
+        }
+      },
+      "required": [
+        "proposal_id",
+        "state"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "not": {
+                  "const": "SENT"
+                }
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "result"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "Problem": {
+      "description": "A failed request, in the RFC 9457 problem format (design §7.3), with two extension members. A refusal by Trust is a normal reply, not a problem. It may point to a badly formed field of the public schema; it never reveals a limit, a rule, which control acted, or whether someone else's record exists.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^(about:blank|https://[^\\s]+)$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason_class": {
+          "$ref": "https://contracts.noema.invalid/errors.v5.json#/$defs/AgentReasonClass"
+        },
+        "correlation_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
+        },
+        "invalid_fields": {
+          "type": "array",
+          "items": {
+            "description": "A JSON pointer into the public request schema.",
+            "type": "string",
+            "pattern": "^(/[^/]*)+$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "status",
+        "reason_class",
+        "correlation_id"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "request_id": "3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f",
+  "verb": "RESOLVE",
+  "resolve": {
+    "operation": "sample.item.mark_reviewed",
+    "target": {
+      "option_token": "otk_SYNTHETICONE"
+    },
+    "answer": {
+      "question_ref": "qst_SYNTHETIC01",
+      "option_token": "otk_SYNTHETICONE"
+    }
+  }
+}

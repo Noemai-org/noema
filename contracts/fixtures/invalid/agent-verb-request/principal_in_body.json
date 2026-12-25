@@ -1,0 +1,39 @@
+{
+  "request_id": "3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f",
+  "verb": "PROPOSE",
+  "propose": {
+    "operation": "sample.item.mark_reviewed",
+    "targets": [
+      {
+        "ref": "tgt_SYNTHETIC01",
+        "clues": [
+          {
+            "field": "label",
+            "value": {
+              "kind": "TEXT",
+              "text": "SYNTHETIC item A"
+            }
+          }
+        ]
+      }
+    ],
+    "values": {
+      "note": {
+        "kind": "TEXT",
+        "text": "SYNTHETIC: ready for review"
+      },
+      "priority": {
+        "kind": "INTEGER",
+        "integer": 2
+      }
+    },
+    "annotations": {
+      "comment": "SYNTHETIC: please look today"
+    },
+    "check_ref": "chk_SYNTHETIC01",
+    "external_content_fields": [
+      "note"
+    ]
+  },
+  "principal_id": "usr_SYNTHETIC02"
+}

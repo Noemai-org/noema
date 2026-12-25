@@ -1,0 +1,435 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-verb-request.v1.json",
+  "title": "Agent verb request (ING-01)",
+  "description": "ING-01 (design v4.3 §6 step 7, §7.1, §7.4, §8.1, §9.3; A2063, A2064, A2065, A2068): the JSON body of every agent verb. Every verb is a POST with a JSON body, so every request has a body to sign (design §5.3). Agent-supplied: closed at every level; unknown and repeated members and second documents are refused (design §8.1). The body names no identity and no authority: the caller, tenant and representation come only from authenticated context, and a body that names them is refused (design §6 step 7; INV-12). request_id is the one place the request ID lives, for the API and MCP alike (design §7.4): the same ID with the same content returns the original answer, with different content is refused, and while running is told to wait. The verb named by `verb` has exactly its own body member.",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ClientRequestId"
+    },
+    "verb": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Verb"
+    },
+    "discover": {
+      "$ref": "#/$defs/DiscoverBody"
+    },
+    "resolve": {
+      "$ref": "#/$defs/ResolveBody"
+    },
+    "check": {
+      "$ref": "#/$defs/CheckBody"
+    },
+    "propose": {
+      "$ref": "#/$defs/ProposeBody"
+    },
+    "follow": {
+      "$ref": "#/$defs/FollowBody"
+    }
+  },
+  "required": [
+    "request_id",
+    "verb"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "DISCOVER"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "discover"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "resolve"
+              ]
+            },
+            {
+              "required": [
+                "check"
+              ]
+            },
+            {
+              "required": [
+                "propose"
+              ]
+            },
+            {
+              "required": [
+                "follow"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "RESOLVE"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "resolve"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "discover"
+              ]
+            },
+            {
+              "required": [
+                "check"
+              ]
+            },
+            {
+              "required": [
+                "propose"
+              ]
+            },
+            {
+              "required": [
+                "follow"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "CHECK"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "check"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "discover"
+              ]
+            },
+            {
+              "required": [
+                "resolve"
+              ]
+            },
+            {
+              "required": [
+                "propose"
+              ]
+            },
+            {
+              "required": [
+                "follow"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "PROPOSE"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "propose"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "discover"
+              ]
+            },
+            {
+              "required": [
+                "resolve"
+              ]
+            },
+            {
+              "required": [
+                "check"
+              ]
+            },
+            {
+              "required": [
+                "follow"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verb": {
+            "const": "FOLLOW"
+          }
+        },
+        "required": [
+          "verb"
+        ]
+      },
+      "then": {
+        "required": [
+          "follow"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "discover"
+              ]
+            },
+            {
+              "required": [
+                "resolve"
+              ]
+            },
+            {
+              "required": [
+                "check"
+              ]
+            },
+            {
+              "required": [
+                "propose"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "DiscoverBody": {
+      "description": "discover: lists the operations this caller may request (design §7.1). The caller is the authenticated context; the body is empty.",
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "ResolveBody": {
+      "description": "resolve: turns a description into a target, or one question (design §7.1). A read, decided by Trust before any search (A2065).",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationName"
+        },
+        "target": {
+          "$ref": "#/$defs/TargetSpec"
+        },
+        "answer": {
+          "$ref": "#/$defs/QuestionAnswer"
+        }
+      },
+      "required": [
+        "operation",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "QuestionAnswer": {
+      "description": "An agent's choice between options. For reads only; for a change, only inside a DELEGATED permission, and then recorded as the agent's choice (design §9.5).",
+      "type": "object",
+      "properties": {
+        "question_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/QuestionRef"
+        },
+        "option_token": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OptionToken"
+        }
+      },
+      "required": [
+        "question_ref",
+        "option_token"
+      ],
+      "additionalProperties": false
+    },
+    "CheckBody": {
+      "description": "check: says what Trust would decide now (design §7.1). It grants and reserves nothing (A2066).",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationName"
+        },
+        "targets": {
+          "$ref": "#/$defs/Targets"
+        },
+        "values": {
+          "$ref": "#/$defs/Values"
+        }
+      },
+      "required": [
+        "operation",
+        "targets",
+        "values"
+      ],
+      "additionalProperties": false
+    },
+    "ProposeBody": {
+      "description": "propose: asks for a real change (design §7.1). A complete propose works in one call. It names the operation, never its contract version, and carries no principal, tenant, permission, delegation, grant, confirmation, proof of intent, origin or authority member (design §6 step 7, §8.2, §9.2).",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationName"
+        },
+        "targets": {
+          "$ref": "#/$defs/Targets"
+        },
+        "values": {
+          "$ref": "#/$defs/Values"
+        },
+        "annotations": {
+          "description": "Annotations: notes saved with the action, never used by Trust, stored labelled unverified (design §8.3). The operation contract says where each is stored and who sees it.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/AgentFieldName"
+          },
+          "additionalProperties": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Text"
+          }
+        },
+        "check_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/CheckRef"
+        },
+        "external_content_fields": {
+          "description": "The fields whose values the agent declares came from outside content. A declaration can only tighten (design §8.2, A2075); it is never an origin.",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/AgentFieldName"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "operation",
+        "targets",
+        "values"
+      ],
+      "additionalProperties": false
+    },
+    "FollowBody": {
+      "description": "follow: gets the state and the proven result (design §7.1, §18). A read, decided by Trust (A2065). It never sends the effect again (design §7.4).",
+      "type": "object",
+      "properties": {
+        "proposal_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+        }
+      },
+      "required": [
+        "proposal_id"
+      ],
+      "additionalProperties": false
+    },
+    "TargetSpec": {
+      "description": "How an agent names one target (design §9.3). An opaque reference, or an option token from an earlier question, with or without clues; or clues alone, which Noema resolves. Whatever it holds names a record; it never proves intent (design §9.1, A2070), and it carries no proof, origin or authority member.",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+        },
+        "option_token": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OptionToken"
+        },
+        "clues": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Clue"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "ref"
+              ]
+            },
+            {
+              "required": [
+                "option_token"
+              ]
+            },
+            {
+              "required": [
+                "clues"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "ref",
+              "option_token"
+            ]
+          }
+        }
+      ]
+    },
+    "Targets": {
+      "description": "The records an action touches. The format holds a list; the first release accepts exactly one record per action, and a list with more than one is refused (design §11.7, A2084). This bound is a ruling, not a setting.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TargetSpec"
+      },
+      "minItems": 1,
+      "maxItems": 1
+    },
+    "Values": {
+      "description": "The action values, keyed by field name (design §8.3, action value). A map, so a field cannot be given twice: a repeated JSON member is refused before parsing (design §8.1).",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/AgentFieldName"
+      },
+      "additionalProperties": {
+        "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TypedValue"
+      }
+    }
+  }
+}

@@ -1,0 +1,922 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-access-common.v1.json",
+  "title": "Agent access: shared definitions (ING-01)",
+  "description": "ING-01 (design v4.3 §4 to §14; A2060 to A2105; AGENT-15): the identifiers, closed lists and typed values the agent-access contracts share. A definitions file: it has no document of its own. Every list is closed; a change is a new version. No setting, limit, lifetime or threshold has a value here (A2101).",
+  "$defs": {
+    "DeploymentId": {
+      "description": "One approved installation of an agent in one tenant, with its own keys and one profile (design §4). Minted by Noema on the operator path.",
+      "type": "string",
+      "pattern": "^dep_[0-9A-Za-z]{2,32}$"
+    },
+    "PublisherId": {
+      "description": "Who makes the agent software (design §4).",
+      "type": "string",
+      "pattern": "^pub_[0-9A-Za-z]{2,32}$"
+    },
+    "PermissionId": {
+      "description": "One versioned permission record (design §4, Permission). Versions are counted separately (PermissionVersion).",
+      "type": "string",
+      "pattern": "^prm_[0-9A-Za-z]{2,32}$"
+    },
+    "InteractionId": {
+      "description": "The session, conversation or job a request belongs to (design §4). One interaction has one principal (design §5.2).",
+      "type": "string",
+      "pattern": "^itr_[0-9A-Za-z]{2,32}$"
+    },
+    "CheckRef": {
+      "description": "The short-lived reference a `check` returns (design §7.1). It grants and reserves nothing (A2066). Its lifetime is a required setting with no value here (A2101).",
+      "type": "string",
+      "pattern": "^chk_[0-9A-Za-z]{2,32}$"
+    },
+    "OptionToken": {
+      "description": "One option of one question (design §9.5, §9.8): random, single use, short-lived and tied to that exact search, principal, deployment and request. Its randomness is the token generator's job and its lifetime a required setting (A2101); neither is stated here.",
+      "type": "string",
+      "pattern": "^otk_[0-9A-Za-z]{2,64}$"
+    },
+    "QuestionRef": {
+      "description": "One question asked during disambiguation (design §9.4 to §9.6).",
+      "type": "string",
+      "pattern": "^qst_[0-9A-Za-z]{2,32}$"
+    },
+    "TargetRef": {
+      "description": "An opaque reference to one record, minted by Noema for one principal and deployment (design §9.8: agents get opaque references, never internal identifiers unless a contract allows it). It names a record; it never proves that the record was intended (design §9.1).",
+      "type": "string",
+      "pattern": "^tgt_[0-9A-Za-z]{2,32}$"
+    },
+    "CommitmentId": {
+      "description": "One commitment, the point of no return (design §11).",
+      "type": "string",
+      "pattern": "^cmt_[0-9A-Za-z]{2,32}$"
+    },
+    "AttestationPassId": {
+      "description": "The unique ID of one attestation pass (design §5.2).",
+      "type": "string",
+      "pattern": "^atp_[0-9A-Za-z]{2,32}$"
+    },
+    "AttestationServiceId": {
+      "description": "The enterprise's attestation service, registered with Noema with its own key (design §5.2, A2105). Noema never is one.",
+      "type": "string",
+      "pattern": "^ats_[0-9A-Za-z]{2,32}$"
+    },
+    "IssuerRef": {
+      "description": "An identity issuer the enterprise registered (its login, workforce sign-in or attestation service). Noema is not an identity provider (design §5).",
+      "type": "string",
+      "pattern": "^idi_[0-9A-Za-z]{2,32}$"
+    },
+    "EffectId": {
+      "description": "The identity of one real effect (design §12): the same real result has one effect identity, whoever asks.",
+      "type": "string",
+      "pattern": "^eff_[0-9A-Za-z]{2,32}$"
+    },
+    "AttemptId": {
+      "description": "One send of one effect (design §12).",
+      "type": "string",
+      "pattern": "^att_[0-9A-Za-z]{2,32}$"
+    },
+    "AuditRequestId": {
+      "description": "One audit operation (design §14.2).",
+      "type": "string",
+      "pattern": "^adt_[0-9A-Za-z]{2,32}$"
+    },
+    "ScopeRef": {
+      "description": "A stated resource scope (design §4, Permission; §9.2 DELEGATED): the set of records an authority or a delegated choice covers. Its contents are the enterprise's records, not this contract's.",
+      "type": "string",
+      "pattern": "^scp_[0-9A-Za-z]{2,32}$"
+    },
+    "SwitchRef": {
+      "description": "One switch (design §11.4, §18).",
+      "type": "string",
+      "pattern": "^swt_[0-9A-Za-z]{2,32}$"
+    },
+    "LimitRef": {
+      "description": "One limit the enterprise declared (REQ-TRU-022). Its value is never in a contract and never shown to an agent.",
+      "type": "string",
+      "pattern": "^lim_[0-9A-Za-z]{2,32}$"
+    },
+    "SourceRef": {
+      "description": "A source Noema reads values or facts from (design §8.2).",
+      "type": "string",
+      "pattern": "^src_[0-9A-Za-z]{2,32}$"
+    },
+    "ReadRef": {
+      "description": "An independent read the operation contract names as proof (design §7.2 Proof, §14).",
+      "type": "string",
+      "pattern": "^rdr_[0-9A-Za-z]{2,32}$"
+    },
+    "EnvelopeStoreRef": {
+      "description": "Where a decision envelope's contents are kept, in the separate protected store (design §10.1, A2078).",
+      "type": "string",
+      "pattern": "^envs_[0-9A-Za-z]{2,32}$"
+    },
+    "OperationName": {
+      "description": "The name of one enterprise operation, as its operation contract declares it (design §7.2). Enterprise data: this contract names no operation.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "OperationRef": {
+      "description": "One operation at one operation-contract version. Chosen by Noema, never by an agent: an agent names only the operation (design §7.2, A2064).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationName"
+        },
+        "contract_version": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Semver"
+        }
+      },
+      "required": [
+        "name",
+        "contract_version"
+      ],
+      "additionalProperties": false
+    },
+    "PermissionVersion": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
+    },
+    "PrincipalKind": {
+      "description": "What an acting principal or affected party is (design §4; A1917).",
+      "type": "string",
+      "enum": [
+        "HUMAN",
+        "ORGANISATION",
+        "SERVICE_IDENTITY"
+      ]
+    },
+    "PrincipalRef": {
+      "description": "An acting principal or an affected party, always from authenticated context or an authoritative enterprise record, never from an agent (design §4, §6 step 7; INV-12).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/PrincipalKind"
+        },
+        "principal_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PrincipalId"
+        }
+      },
+      "required": [
+        "kind",
+        "principal_id"
+      ],
+      "additionalProperties": false
+    },
+    "PrincipalSource": {
+      "description": "How the acting principal was proven (design §4, the three profiles; §5.1). PERSONAL uses ENTERPRISE_SIGN_IN; WORKFORCE uses WORKFORCE_SIGN_IN or REGISTERED_SERVICE_IDENTITY; SHARED uses ATTESTATION_SERVICE.",
+      "type": "string",
+      "enum": [
+        "ENTERPRISE_SIGN_IN",
+        "WORKFORCE_SIGN_IN",
+        "REGISTERED_SERVICE_IDENTITY",
+        "ATTESTATION_SERVICE"
+      ]
+    },
+    "Profile": {
+      "description": "The three profiles of design §4. A profile only restricts; it grants nothing.",
+      "type": "string",
+      "enum": [
+        "PERSONAL",
+        "WORKFORCE",
+        "SHARED"
+      ]
+    },
+    "NoemaMode": {
+      "description": "Noema's modes, unchanged (A2097; REQ-TRU-017).",
+      "type": "string",
+      "enum": [
+        "OFF",
+        "READ",
+        "SHADOW",
+        "ASSISTED",
+        "GOVERNED"
+      ]
+    },
+    "SignInStrength": {
+      "description": "The strength of a sign-in, as the enterprise's issuer names it. The scale and its order are the enterprise's policy; the contract carries the label only.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "SignInFact": {
+      "description": "Sign-in strength and time, from the enterprise's login (design §5.1, §13.3). The login proves who and when.",
+      "type": "object",
+      "properties": {
+        "issuer": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/IssuerRef"
+        },
+        "strength": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SignInStrength"
+        },
+        "signed_in_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "issuer",
+        "strength",
+        "signed_in_at"
+      ],
+      "additionalProperties": false
+    },
+    "ValueOrigin": {
+      "description": "Where a value came from (design §8.2, A2075). Noema computes it; an agent can never assert it. AGENT is everything else, including 'the principal told me'.",
+      "type": "string",
+      "enum": [
+        "RECORD",
+        "PRINCIPAL",
+        "CONTRACT",
+        "AGENT"
+      ]
+    },
+    "TextClass": {
+      "description": "The four classes of text (design §8.3, A2076).",
+      "type": "string",
+      "enum": [
+        "ACTION_VALUE",
+        "ANNOTATION",
+        "DISPLAY",
+        "EXTERNAL_CONTENT"
+      ]
+    },
+    "ProofOfIntentKind": {
+      "description": "What proves that the target of a change was the one intended (design §9.2, A2070). Agent-supplied clues never count.",
+      "type": "string",
+      "enum": [
+        "PICKED",
+        "DELEGATED",
+        "ASSIGNED"
+      ]
+    },
+    "YesKind": {
+      "description": "The five different kinds of yes (design §13.1). None replaces another and none overrides a refusal.",
+      "type": "string",
+      "enum": [
+        "STANDING_PERMISSION",
+        "CONFIRMATION",
+        "ENTERPRISE_APPROVAL",
+        "SECOND_APPROVER",
+        "STRONGER_SIGN_IN"
+      ]
+    },
+    "TargetFence": {
+      "description": "A fence at the target that makes an old command useless (design §11.2, A2080). Without one, no automatic second attempt.",
+      "type": "string",
+      "enum": [
+        "VERSION_CHECK",
+        "REPEAT_KEY_PER_EFFECT",
+        "EXPIRY_AT_TARGET"
+      ]
+    },
+    "EffectResult": {
+      "description": "What Outcome proved (design §11, §12). HAPPENED always means independently read (G7). UNKNOWN is never success and is never blindly sent again (L6).",
+      "type": "string",
+      "enum": [
+        "HAPPENED",
+        "DID_NOT_HAPPEN",
+        "UNKNOWN"
+      ]
+    },
+    "WorkState": {
+      "description": "Where the work is (design §11). COMMITTED never means successful. These are descriptions of the design's diagram; the result is EffectResult, kept separate.",
+      "type": "string",
+      "enum": [
+        "PROPOSED",
+        "DECIDED",
+        "COMMITTED",
+        "SENT"
+      ]
+    },
+    "NextStep": {
+      "description": "The closed list of next steps (design §7.3, A2067). WAIT means asking for the answer again, never sending the effect again (design §7.4).",
+      "type": "string",
+      "enum": [
+        "SUPPLY_DETAIL",
+        "CHOOSE",
+        "OPEN_CONFIRMATION",
+        "SIGN_IN_AGAIN",
+        "WAIT",
+        "STOP",
+        "HUMAN_HAS_IT"
+      ]
+    },
+    "Verb": {
+      "description": "The five verbs (design §7.1, A2064). None can change a permission, policy, mode, limit, switch or contract.",
+      "type": "string",
+      "enum": [
+        "DISCOVER",
+        "RESOLVE",
+        "CHECK",
+        "PROPOSE",
+        "FOLLOW"
+      ]
+    },
+    "WriteBoundaryLevel": {
+      "description": "The write-boundary level of a target (design §17).",
+      "type": "string",
+      "enum": [
+        "ENFORCED",
+        "WATCHED",
+        "UNKNOWN"
+      ]
+    },
+    "FieldName": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SlotName"
+    },
+    "AgentFieldName": {
+      "description": "A field name an agent may use: a field name that is none of the reserved authority names. The edge's body guard refuses the identity names at any depth (ruling A1); this list adds the authority names of design §4, §8.2 and §9.2, so that no map an agent fills can carry one under a field name (design §6 step 7; INV-12). An operation contract that names a field with a reserved name cannot receive it from an agent, which fails safe.",
+      "allOf": [
+        {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SlotName"
+        },
+        {
+          "not": {
+            "enum": [
+              "principal",
+              "principal_id",
+              "acting_principal",
+              "affected_party",
+              "tenant",
+              "tenant_id",
+              "sub",
+              "iss",
+              "user",
+              "user_id",
+              "actor",
+              "actor_kind",
+              "role",
+              "roles",
+              "session",
+              "token",
+              "login",
+              "assurance",
+              "permission",
+              "permission_id",
+              "permission_version",
+              "delegation",
+              "delegation_id",
+              "delegation_ref",
+              "delegation_chain",
+              "grant",
+              "grant_id",
+              "confirmation",
+              "confirmation_result",
+              "approval",
+              "approver",
+              "proof_of_intent",
+              "origin",
+              "value_origin",
+              "authority",
+              "deployment_id",
+              "publisher_id",
+              "agent_id",
+              "attestation_pass"
+            ]
+          }
+        }
+      ]
+    },
+    "Text": {
+      "description": "Text in any script (design §8.1, A2063), as sent. Control characters and the direction-embedding, override and isolate characters are refused here; the standard form, the separate comparison form and any further hidden character the field's contract forbids are the compiler's checks. Length bounds are the operation contract's, never this contract's.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+$"
+    },
+    "TimeZone": {
+      "description": "A time-zone name from the time-zone database, for example Etc/UTC.",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$"
+    },
+    "Decimal": {
+      "description": "An exact decimal written as a string: an optional minus, no leading zero, an optional fraction (design §8.1: numbers are exact, no floating point). Unit, precision and range are the operation contract's.",
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+    },
+    "TypedValue": {
+      "description": "One typed value in its exact form (design §8.1, A2063). Nothing ambiguous is accepted and nothing is repaired: a JSON number with a fraction is never an integer, a decimal is a string, and a time is a range with start, end and time zone, never a relative phrase. REFERENCE names an opaque reference Noema gave.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "The value's kind; exactly its own members are present.",
+          "type": "string",
+          "enum": [
+            "TEXT",
+            "INTEGER",
+            "DECIMAL",
+            "BOOLEAN",
+            "TIME_RANGE",
+            "REFERENCE"
+          ]
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Text"
+        },
+        "integer": {
+          "type": "integer"
+        },
+        "decimal": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Decimal"
+        },
+        "boolean": {
+          "type": "boolean"
+        },
+        "start": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "end": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "time_zone": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TimeZone"
+        },
+        "ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "TEXT"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "text"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "integer"
+                  ]
+                },
+                {
+                  "required": [
+                    "decimal"
+                  ]
+                },
+                {
+                  "required": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "required": [
+                    "start"
+                  ]
+                },
+                {
+                  "required": [
+                    "end"
+                  ]
+                },
+                {
+                  "required": [
+                    "time_zone"
+                  ]
+                },
+                {
+                  "required": [
+                    "ref"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "INTEGER"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "integer"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "decimal"
+                  ]
+                },
+                {
+                  "required": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "required": [
+                    "start"
+                  ]
+                },
+                {
+                  "required": [
+                    "end"
+                  ]
+                },
+                {
+                  "required": [
+                    "time_zone"
+                  ]
+                },
+                {
+                  "required": [
+                    "ref"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "DECIMAL"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "decimal"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "integer"
+                  ]
+                },
+                {
+                  "required": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "required": [
+                    "start"
+                  ]
+                },
+                {
+                  "required": [
+                    "end"
+                  ]
+                },
+                {
+                  "required": [
+                    "time_zone"
+                  ]
+                },
+                {
+                  "required": [
+                    "ref"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "BOOLEAN"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "boolean"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "integer"
+                  ]
+                },
+                {
+                  "required": [
+                    "decimal"
+                  ]
+                },
+                {
+                  "required": [
+                    "start"
+                  ]
+                },
+                {
+                  "required": [
+                    "end"
+                  ]
+                },
+                {
+                  "required": [
+                    "time_zone"
+                  ]
+                },
+                {
+                  "required": [
+                    "ref"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "TIME_RANGE"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "start",
+              "end",
+              "time_zone"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "integer"
+                  ]
+                },
+                {
+                  "required": [
+                    "decimal"
+                  ]
+                },
+                {
+                  "required": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "required": [
+                    "ref"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "REFERENCE"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "ref"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "integer"
+                  ]
+                },
+                {
+                  "required": [
+                    "decimal"
+                  ]
+                },
+                {
+                  "required": [
+                    "boolean"
+                  ]
+                },
+                {
+                  "required": [
+                    "start"
+                  ]
+                },
+                {
+                  "required": [
+                    "end"
+                  ]
+                },
+                {
+                  "required": [
+                    "time_zone"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "Clue": {
+      "description": "One typed clue the operation contract allows (design §9.3). A mistake check only: never evidence of intent, never one of the three proofs (A2071).",
+      "type": "object",
+      "properties": {
+        "field": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/AgentFieldName"
+        },
+        "value": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TypedValue"
+        }
+      },
+      "required": [
+        "field",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "ShownFact": {
+      "description": "One fact the operation contract approves for showing (design §7.2 Target, §9.8). Permitted typed facts only, never raw text.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+        },
+        "value": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TypedValue"
+        }
+      },
+      "required": [
+        "field",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "SwitchState": {
+      "description": "A switch as shown to the operator (design §11.4, A2082). OFF: nothing new can be committed. FINISHING: off, with earlier commitments still being settled. SETTLED: every earlier commitment has a proven result or is listed as unresolved. Off never means that something already sent can be recalled. ON is the state before any of these.",
+      "type": "string",
+      "enum": [
+        "ON",
+        "OFF",
+        "FINISHING",
+        "SETTLED"
+      ]
+    },
+    "SwitchView": {
+      "description": "One switch's state at one version (design §11.4). finishing_count is n of 'Finishing (n)' and is present only for FINISHING; unresolved lists the commitments with no proven result and is present only for SETTLED.",
+      "type": "object",
+      "properties": {
+        "switch_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SwitchRef"
+        },
+        "version": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
+        },
+        "state": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SwitchState"
+        },
+        "finishing_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unresolved": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/CommitmentId"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "switch_ref",
+        "version",
+        "state"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "FINISHING"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "finishing_count"
+            ],
+            "not": {
+              "required": [
+                "unresolved"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "SETTLED"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "unresolved"
+            ],
+            "not": {
+              "required": [
+                "finishing_count"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "ON",
+                  "OFF"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "finishing_count"
+                  ]
+                },
+                {
+                  "required": [
+                    "unresolved"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}
