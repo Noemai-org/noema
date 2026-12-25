@@ -32,13 +32,6 @@ func realBasis() modes.GovernedBasis {
 	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A"}
 }
 
-func waiverBasis() modes.GovernedBasis {
-	r := syntheticRecord()
-	r.EvidenceToEnterGoverned = contracts.CapabilityEvidenceRecordV1EvidenceToEnterGoverned{}
-	r.FounderWaiver = ptr("DEC-2026-12-22-example-waiver")
-	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@2.0", ConnectorID: "other-conn", Tier: "B"} // a waiver is for the capability: pack and connector may have moved
-}
-
 // REQ-TRU-017: a record that is committed, labelled VALIDATED, for this capability, pack, connector and tier, with every D-25 value set, is the evidence. On a real tenant only.
 func TestAValidatedCommittedRecordIsTheEvidence(t *testing.T) {
 	if err := modes.CheckGoverned(false, capID, realBasis()); err != nil {
@@ -88,23 +81,25 @@ func TestARecordCountsOnlyForItsOwnCapability(t *testing.T) {
 	}
 }
 
-// A recorded Founder waiver is a reference to a committed decision record; it is for the capability, and it is committed too.
-func TestAFounderWaiverIsACommittedDecisionRecordReference(t *testing.T) {
-	if err := modes.CheckGoverned(false, capID, waiverBasis()); err != nil {
-		t.Errorf("a waiver was refused: %v", err)
-	}
-	for name, m := range map[string]func(*modes.GovernedBasis){
-		"not committed":      func(b *modes.GovernedBasis) { b.Evidence.RecordCommittedIn = nil },
-		"synthetic label":    func(b *modes.GovernedBasis) { b.Evidence.Label = contracts.CapabilityEvidenceRecordV1LabelSYNTHETIC },
-		"another capability": func(b *modes.GovernedBasis) { b.Evidence.CapabilityId = "tst.cap.other_write" },
-		"free text":          func(b *modes.GovernedBasis) { b.Evidence.FounderWaiver = ptr("the Founder said yes") },
-		"empty":              func(b *modes.GovernedBasis) { b.Evidence.FounderWaiver = ptr("") },
-		"no record":          func(b *modes.GovernedBasis) { b.Evidence = nil },
+// A2134 (interim) and A1895: the founder waiver is not a route to GOVERNED. Any value in the field is refused, a well-formed decision-record id included, and a record that also carries full
+// evidence is refused too: a field the contract is about to lose changes no outcome. The field itself goes with a version bump (AGENT-15).
+func TestAFounderWaiverValueIsRefusedWhateverItSays(t *testing.T) {
+	for name, v := range map[string]string{
+		"decision id":      "DEC-2026-12-22-example-waiver",
+		"free text":        "the Founder said yes",
+		"empty":            "",
+		"looks like an id": "DEC-2026-01-01-x",
 	} {
-		b := waiverBasis()
-		m(&b)
-		if err := modes.CheckGoverned(false, capID, b); modes.CodeOf(err) != modes.CodeGovernedEvidence {
-			t.Errorf("waiver %s: %v", name, err)
+		for _, withEvidence := range []bool{false, true} {
+			b := realBasis()
+			if !withEvidence {
+				b.Evidence.EvidenceToEnterGoverned = contracts.CapabilityEvidenceRecordV1EvidenceToEnterGoverned{}
+				b.PackVersion, b.ConnectorID, b.Tier = "tst@2.0", "other-conn", "B"
+			}
+			b.Evidence.FounderWaiver = ptr(v)
+			if err := modes.CheckGoverned(false, capID, b); modes.CodeOf(err) != modes.CodeGovernedEvidence {
+				t.Errorf("waiver %s (evidence %v): %v", name, withEvidence, err)
+			}
 		}
 	}
 }

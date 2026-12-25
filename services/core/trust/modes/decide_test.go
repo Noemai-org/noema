@@ -237,9 +237,11 @@ func TestGovernedNeedsEvidenceOnlyOnARealTenant(t *testing.T) {
 	if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); err != nil || o.Effective != modes.Governed {
 		t.Errorf("with evidence: %+v %v", o, err)
 	}
-	c.Governed = waiverBasis()
-	if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); err != nil || o.Effective != modes.Governed {
-		t.Errorf("with a waiver: %+v %v", o, err)
+	w := realBasis()
+	w.Evidence.FounderWaiver = ptr("DEC-2026-12-22-example-waiver")
+	c.Governed = w
+	if _, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); err == nil {
+		t.Errorf("a waiver value was accepted (A2134)")
 	}
 }
 
