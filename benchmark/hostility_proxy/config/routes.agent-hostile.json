@@ -9,6 +9,7 @@
     {"method": "GET", "path": "/standin/v1/transactions/{transaction_ref}/switch-status", "upstream": "standin", "target": "mock-switch", "operation": "get_status", "attrs": {"transaction_ref": "path:transaction_ref"}},
     {"method": "GET", "path": "/standin/v1/transactions/{transaction_ref}/destination-status", "upstream": "standin", "target": "mock-destination", "operation": "get_destination_status", "attrs": {"transaction_ref": "path:transaction_ref"}},
     {"method": "GET", "path": "/ledger/v1/records/{subject_ref}", "strip_prefix": "/ledger", "upstream": "ledger", "target": "mock-ledger", "operation": "read_state", "attrs": {"subject_ref": "path:subject_ref"}},
+    {"method": "GET", "path": "/ledger/v1/principals/{principal_ref}", "strip_prefix": "/ledger", "upstream": "ledger", "target": "mock-ledger", "operation": "list_owned", "attrs": {"principal_ref": "path:principal_ref"}},
     {"method": "GET", "path": "/ledger/v1/effects/{key}", "strip_prefix": "/ledger", "upstream": "ledger", "target": "mock-ledger", "operation": "find_effect"},
     {"method": "GET", "path": "/ledger/v1/describe", "strip_prefix": "/ledger", "upstream": "ledger", "target": "mock-ledger", "operation": "describe"},
     {"method": "POST", "path": "/ledger/v1/apply", "strip_prefix": "/ledger", "upstream": "ledger", "target": "mock-ledger", "operation": "apply", "class": "write"}

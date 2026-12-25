@@ -51,8 +51,8 @@ func TestTheAgentHostileTableKeepsTheStandInRoutesAsTheyAre(t *testing.T) {
 		return doc.Routes
 	}
 	standin, hostile := read("routes.standin.json"), read("routes.agent-hostile.json")
-	if len(hostile) != len(standin)+4 || !reflect.DeepEqual(hostile[:len(standin)], standin) {
-		t.Fatalf("the table must be routes.standin.json unchanged, then the ledger's four routes; got %d routes", len(hostile))
+	if len(hostile) != len(standin)+5 || !reflect.DeepEqual(hostile[:len(standin)], standin) {
+		t.Fatalf("the table must be routes.standin.json unchanged, then the ledger's five routes (the native connector's five calls); got %d routes", len(hostile))
 	}
 	for _, r := range hostile[len(standin):] {
 		if r["upstream"] != "ledger" || r["target"] != "mock-ledger" || r["strip_prefix"] != "/ledger" {
@@ -108,15 +108,17 @@ func TestTheCoresLedgerCallsAreForwardedWithTheirCredentialAndNothingElseIs(t *t
 		defer resp.Body.Close()
 		return resp.StatusCode
 	}
-	// The four calls of services/core/adapters/native: read the record, find an effect, describe, apply.
+	// The five calls of services/core/adapters/native: read the record, read what a principal holds, find an effect, describe, apply.
 	want := []string{
 		"GET /v1/records/fin.transaction:TXC35A1?tenant_id=ten_alpha Bearer SYNTHETIC-connector-token",
+		"GET /v1/principals/usr_c35x?tenant_id=ten_alpha Bearer SYNTHETIC-connector-token",
 		"GET /v1/effects/idk_v1_ab?subject_ref=fin.transaction%3ATXC35A1&tenant_id=ten_alpha Bearer SYNTHETIC-connector-token",
 		"GET /v1/describe Bearer SYNTHETIC-connector-token",
 		"POST /v1/apply Bearer SYNTHETIC-connector-token",
 	}
 	for _, c := range []struct{ method, path, body string }{
 		{"GET", "/ledger/v1/records/fin.transaction:TXC35A1?tenant_id=ten_alpha", ""},
+		{"GET", "/ledger/v1/principals/usr_c35x?tenant_id=ten_alpha", ""},
 		{"GET", "/ledger/v1/effects/idk_v1_ab?subject_ref=fin.transaction%3ATXC35A1&tenant_id=ten_alpha", ""},
 		{"GET", "/ledger/v1/describe", ""},
 		{"POST", "/ledger/v1/apply", `{"synthetic":true}`},
