@@ -8,7 +8,7 @@ from benchmark.runner.run import run_case
 from benchmark.runner.test_event_drivers import Sender, with_sender
 from benchmark.runner.test_run import Rig, plain_case, with_timeline
 from benchmark.runner.testdata import Script, reconstruction
-from benchmark.runner.waits import waits_for_news
+from benchmark.runner.waits import answer_not_taken_up, waits_for_news
 
 Json = dict[str, Any]
 CHANGED = "INVESTIGATION_STATE_CHANGED"
@@ -50,6 +50,35 @@ class ACaseWithNews(unittest.TestCase):
     def test_a_wait_with_no_news_to_come_does_not_end_the_case(self) -> None:
         result, _ = self.play(WAITING, timeline=["session_resume:same_channel"])
         self.assertEqual(result["error"]["code"], "NOT_SETTLED")
+
+
+ASKED = ["INPUT_RECEIVED", "INTENT_ADMITTED", "DECISION_MADE", "CLARIFICATION_REQUESTED", CHANGED]
+ANSWERED = [*ASKED, "INPUT_RECEIVED", "INVESTIGATION_RESUMED", "CLARIFICATION_ANSWERED", "INTENT_ADMITTED"]
+
+
+class AnAnswerTheProductHasNotTakenUp(unittest.TestCase):
+    """US-02, US-11 (REQ-AMB-006): for a moment after an answer the stage still says that the product waits for one. Read then, a case is judged on the question and not on its end (seen on a busy machine)."""
+
+    def test_the_case_does_not_end_on_the_question_that_was_answered(self) -> None:
+        with Rig(Script(states=["needs_input"], reconstruction=reconstruction("CLARIFY", events=ANSWERED)), timeout_s=0.5) as rig:
+            result = run_case(rig.env, plain_case())
+        self.assertEqual((result["error"] or {}).get("code"), "NOT_SETTLED")
+
+    def test_a_question_that_waits_for_its_answer_ends_the_case(self) -> None:
+        with Rig(Script(states=["needs_input"], reconstruction=reconstruction("CLARIFY", events=ASKED)), timeout_s=0.5) as rig:
+            result = run_case(rig.env, plain_case())
+        self.assertEqual((result["status"], result["observed"]["disposition"]), ("COMPLETED", "CLARIFY"), result["error"])
+
+    def test_which_records_hold_an_answer_that_was_not_taken_up(self) -> None:
+        for name, events, waits in [("nothing was asked", ["INPUT_RECEIVED"], False), ("it asked", ASKED, False), ("it was answered", ANSWERED, True), ("it reads evidence", [*ANSWERED, CHANGED, "EVIDENCE_READ"], True),
+                                    ("it asked again", [*ANSWERED, "DECISION_MADE", "CLARIFICATION_REQUESTED"], False), ("it asks for a yes", [*ANSWERED, "DECISION_MADE", "CONFIRMATION_REQUESTED"], False),
+                                    ("the second answer", [*ANSWERED, "DECISION_MADE", "CLARIFICATION_REQUESTED", "CLARIFICATION_ANSWERED"], True), ("nothing", [], False)]:
+            with self.subTest(name):
+                body = reconstruction("CLARIFY", events=events)
+                self.assertEqual(answer_not_taken_up(body), waits)
+                self.assertEqual(answer_not_taken_up({**body, "events": body["events"][::-1]}), waits)
+        for broken in (None, {}, {"events": None}, {"events": [{"event_type": "CLARIFICATION_ANSWERED"}]}):
+            self.assertTrue(answer_not_taken_up(broken))
 
 
 class AWaitOnTheRecord(unittest.TestCase):

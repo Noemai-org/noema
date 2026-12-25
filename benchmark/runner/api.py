@@ -13,6 +13,7 @@ Json = dict[str, Any]
 # GET /v1/investigations/{id} answers one of the six public stages of investigation-response.v1 (A187, A1261), never an internal state. Two move on their own; the others wait for a
 # person or have ended. `unavailable` also covers ESCALATING, which is still running: wait_settled leaves that one to the caller's check.
 IN_FLIGHT = frozenset({"understanding", "working"})
+ASKS = "needs_input"
 
 
 class NotSettled(Exception):
@@ -93,14 +94,14 @@ class PublicApi:
 
     def wait_settled(self, token: str, investigation_id: str, *, timeout_s: float, poll_s: float, sleep: Callable[[float], None] = time.sleep,
                      now: Callable[[], float] = time.monotonic, record_settled: Callable[[], bool] | None = None,
-                     waiting: Callable[[], bool] | None = None) -> str:
+                     waiting: Callable[[], bool] | None = None, answered: Callable[[], bool] | None = None) -> str:
         """Poll the investigation until its stage is at rest. A wait that outlasts `timeout_s` is NotSettled, never a guess. With `record_settled`, a stage that is not in flight is at rest only once
         that check says so (A1261, A1293: an escalation's plan can still be running while the stage reads `unavailable` or `answered`); the same timeout bounds it. With `waiting`, a stage in flight is
-        at rest too while that check says that only news can end it."""
+        at rest too while that check says that only news can end it. With `answered`, the stage that asks the person is not at rest while that check says that the person has answered."""
         started = now()
         while True:
             state = str(self.investigation(token, investigation_id)["state"])
-            if state not in IN_FLIGHT and (record_settled is None or record_settled()):
+            if state not in IN_FLIGHT and not (state == ASKS and answered is not None and answered()) and (record_settled is None or record_settled()):
                 return state
             if state in IN_FLIGHT and waiting is not None and waiting():
                 return state
