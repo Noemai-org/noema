@@ -6,6 +6,7 @@ package oidc_test
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -28,6 +29,55 @@ func (r *rig) beginAction(t *testing.T, nonce string, fresh bool) (string, *url.
 		t.Fatal(err)
 	}
 	return id, u
+}
+
+// browseQuiet plays the browser for `prompt=none`: the provider answers from the login it holds, with a redirect and no page.
+func (r *rig) browseQuiet(t *testing.T, authURL string) (code, state string) {
+	t.Helper()
+	c := r.p.HTTPClient()
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := c.Get(authURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	loc, err := url.Parse(resp.Header.Get("Location"))
+	if err != nil || resp.StatusCode != http.StatusFound {
+		t.Fatalf("no redirect: %d %v", resp.StatusCode, err)
+	}
+	return loc.Query().Get("code"), loc.Query().Get("state")
+}
+
+func TestAQuietActionSignInWithNoLoginHeldIsRefusedByTheProvider(t *testing.T) { // prompt=none: login_required, never a guess
+	r := newRig(t, "ES256", nil)
+	r.p.AddPerson("alice", alice)
+	_, u := r.beginAction(t, actionNonce, false)
+	c := r.p.HTTPClient()
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := c.Get(u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	loc, _ := url.Parse(resp.Header.Get("Location"))
+	if loc.Query().Get("error") != "login_required" || loc.Query().Get("code") != "" {
+		t.Fatalf("the provider answered %s", resp.Header.Get("Location"))
+	}
+}
+
+func TestAProviderThatDoesNotReauthenticateGivesNoFreshLogin(t *testing.T) { // A2021: the request for a fresh login is trusted for nothing; the signed time decides
+	r := newRig(t, "ES256", nil)
+	r.p.AddPerson("alice", alice)
+	r.p.IgnoreFreshLogin(true)
+	id, u := r.beginAction(t, actionNonce, true)
+	code, state := r.browse(t, u.String(), "alice")
+	got, err := r.cl.CompleteAction(context.Background(), id, state, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Identity.AuthTime.Equal(r.clk.Now().Add(-20 * time.Second)) {
+		t.Fatalf("the signed login time must be the old one, not what was asked for: %v", got.Identity.AuthTime)
+	}
 }
 
 func TestAnActionSignInSendsTheActionsHashAsTheNonceAndAsksForWhatTheActionNeeds(t *testing.T) { // A2021, A1905
@@ -63,7 +113,7 @@ func TestACompletedActionSignInGivesTheTokenToForwardAndTheSignedLoginTime(t *te
 	}
 	// the same pick without the prompt is the person's old login: the provider holds it, so it keeps its own login time
 	id, u = r.beginAction(t, actionNonce, false)
-	code, state = r.browse(t, u.String(), "alice")
+	code, state = r.browseQuiet(t, u.String())
 	got, err = r.cl.CompleteAction(context.Background(), id, state, code)
 	if err != nil {
 		t.Fatal(err)
