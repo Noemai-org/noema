@@ -328,3 +328,15 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): none.
 - Files to read first: `migrations/0076_tenant_kill_switch_epoch.sql`.
 - Do not touch: migrations 0006, 0017, 0042, 0073.
+
+# Session 2026-12-25 14:10 WAT · EXE-12 · G2 · a certificate alone never clears a scoped brake (A2165; SR2 on noema#1830)
+
+## Session summary
+- What changed: `POST …/brakes/{kind}/{key}:clear` answers 403 `PERSON_REQUIRED` and asks nothing of the control plane. A2165 amends A1959: a clear needs the person's own fresh sign-in. noema#1828 brings that sign-in and gives the same answer without it.
+- Until noema#1828 merges, an engaged scope stays engaged, as on `main`. That holds for a scope a tripwire engaged too (EXE-13).
+- Not changed: the tenant's own `kill-switch:clear` on `main` still takes a certificate alone. A2165 covers it, and noema#1828 closes it.
+- Test: `TestACertificateAloneNeverClearsAScope`, seen failing first, locally (200, and the scope was cleared). It replaces the test of the rule that A2165 withdrew.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge noema#1828 after this release; its `brakes.go` and `brakes_test.go` replace these.
