@@ -38,12 +38,36 @@ All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), be
 - Found on the combined tree and fixed (red `96b738a34`): an evaluation that waited for a free place could run after another had already ended it, so Trust was asked once more for a case that was over. The stored version is now compared first (`TestOUT04AnEvaluationThatEndedMeanwhileIsNotRunAgain`; without the comparison it fails with 3 evaluations). One older test had a stand-in run that ended without moving its investigation, which a real run never does; it now moves it.
 
 ## Limits
-- A failed evaluation is run again by the same process, once the Record has been still for one run's time (`waitContinuation.pass`), and again for as long as the fault lasts: no ID gives a limit, so none is set. Each round is logged; nothing is written to a target by it.
+- A failed evaluation is run again by the same process, once the Record has been still for one run's time (`waitContinuation.pass`), and again for as long as the fault lasts: no ID gives a limit, so none is set (the [OPEN] item below). Each round is logged; nothing is written to a target by it.
+- While one tenant cannot keep a notice, every pull asks the relay again from the first one it did not keep, and passes over what the other tenants have. A tenant that is away for long makes every pull longer; a login that hangs instead of refusing costs each pull one run's time.
 - If only the relay restarts, its numbering starts again and a running core asks past it until the core starts again. No notice is needed for the wait to end: its time still ends it.
 - One INBOUND_EVENT_RECEIVED is recorded for each open conversation about the subject.
+
+## [OPEN] How often is an evaluation that ended a wait run again before a person has it? (for G2 to put to the Founder; no OD-P number yet)
+- Missing decision: a wait ended, its evaluation fails with an error (a source or a store that cannot be read, a move that cannot be recorded), and it is run again for ever. No ID says after how many times, or how long, it goes to a person.
+- Why it matters: the person who waits hears nothing while the fault lasts, and nobody is asked to help.
+- Looked for a bound that means the same, and found none: the write budget (`PERDMaxDispatchesPerKey`, 2) counts dispatches and here is none; `workflows/retry.go` gives reads 3 attempts, for one activity within one run; the time of the wait has already passed, it is what began the evaluation; `clarification_expiry_ms` is the life of a question and none was asked; a pending marker's `wait_seconds` (RES-05) says how long a pending fact is worth waiting for, which Trust applies when an evaluation succeeds. The nearest is PERD 28.2, BLOCKED_UNKNOWN to EVALUATING "at most 2 times" (DEC-2026-10-17): it is for an evaluation Trust answered with UNKNOWN, no setting or pack holds it, and STM-01 left it to `platform/config`.
+- Smallest safe default, in force: the evaluation is repeated with no end, writes nothing to a target, and each repeat is logged with the time the wait ended ("waits: an evaluation did not end and is run again", `since`), so an operator reads how long it has lasted.
+- What would invalidate it: a fault that does not pass in the rehearsal, with nobody reading the log.
+- Proposal to decide on: the same "at most 2 times" for both, as one setting, and then the handoff to ESCALATED.
 
 ## Pre-work for the next agent
 - Exact next step: the settings, the token file and the sources file in `deploy/` (IL); a delivery in the rehearsal that is an `inbound-event.v1` and names the case's reference (`benchmark/runner/webhooks.py` sends one that is not, so it is counted as a misfit).
 - Open questions: recording a WAIT (Architect); where a pull client may live (`adapters/` is closed to it by the import guard, so it is in `evidence/`).
 - Files to read first: `cmd/core/wait_continuation.go`, `compose_notices.go`, `orchestrator/investigations/README.md`.
 - Do not touch: `trust/recorder/early_escalate_test.go`.
+
+# Session 2026-12-25 · OUT-04 · G2 (two findings of the hostile reader)
+
+## Session summary
+- What changed (noema#1817): (1) each tenant has its own place among the notices (`compose_notices.go`, `pull` and `take`; red `0cf734e2e`): a tenant whose login or Record fails keeps nothing more in that pull, every other tenant goes on, and the common place stays before the first notice that was not kept, so it is asked for again. (2) An evaluation whose decision contradicts the one the Record holds for the same input goes to a person at once (`orchestrator`, `finishDecided`; red `ac0fe05bb`). (3) Every repeat of an evaluation is said in the log with the time the wait ended (red `919f89518`).
+- Why: REQ-API-008, REQ-SEC-004, REQ-RES-005, REQ-STM-001; INV-12, INV-21, INV-30; AGENT-16.
+- What was found about (2), read in the code and shown by `wait_conflict_test.go` with the real runner, Trust and writer: `ErrDecisionConflict` on the same turn key is reachable. The first evaluation records an early refusal, the process stops before the move, another pack is loaded, and the repeat gives another answer for the same key. It did not repeat for ever: the intake turns any failure of the Recorder into UNKNOWN, so the investigation ended in BLOCKED_UNKNOWN at the first repeat, where nothing looks at it again. It now takes the existing arrow BLOCKED_UNKNOWN to ESCALATED ("handoff", PERD 28.2). This holds for every run of the orchestrator, not only for one after a wait.
+- Risks, and how they are contained: the handoff is a state on the Record and no decision, grant or dispatch; every other UNKNOWN stays where it was. A process that stops between the two moves leaves BLOCKED_UNKNOWN, as before.
+- Tests added: `cmd/core/notices_tenants_test.go` (4), `cmd/core/wait_conflict_test.go` (2), `cmd/core/wait_pass_test.go` (1), `orchestrator/contradicted_test.go`, `orchestrator/portadapters/trust/port_stopped_test.go` (1). `TestOUT04ANoticeThatCannotBeRecordedIsTakenLater` is unchanged and passes.
+- Hand mutants: 14. 13 are killed by a named test, one (the next page asked for from the common place) never ends and stops the suite at its time limit.
+- Debt entries: none. Conflicts raised: none.
+
+## Not done
+- The limit of the [OPEN] item above. The hostile reader's `TestHostileAnEvaluationThatAlwaysFailsEnds` therefore still fails, on purpose.
+- PERD 28.2 gives BLOCKED_UNKNOWN an ops alert and a re-evaluation timer. Neither is built, on `main` or here: an UNKNOWN whose cause has passed (Trust could not reach a store for a moment) stays in BLOCKED_UNKNOWN, after a wait as after any message. It is the same number that is missing.

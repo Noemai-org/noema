@@ -32,6 +32,7 @@ The orchestrator owns the investigation: a state machine of 21 states (PERD 28.2
 - `INPUT_RECEIVED` is written by the input gateway, never by the orchestrator (A161). The recovery budget `MaxDispatchesPerKey` is configuration passed by the composition (`PERDMaxDispatchesPerKey` = 2, PERD v1.23 section 30.2, REQ-RCV-003, [ADOPTED DEC-2026-10-17]); agents never change a safety threshold (REQ-AGT-005, AGENT-16).
 - `runfollowup.go` (A1973): a person's next message on an open investigation is interpreted as the next version of its intent and evaluated alone; nothing dispatched is touched.
 - No state is set by assigning a field; a guard may refuse a listed arrow and can never allow an unlisted one. A timeout, a 5xx or silence is OUTCOME_UNKNOWN (INV-07).
+- An UNKNOWN that the Record contradicts (Trust recorded another decision for this very input, INV-21) goes on from BLOCKED_UNKNOWN to ESCALATED at once (`finishDecided`): asked again, it gives the same answer. Every other UNKNOWN stays in BLOCKED_UNKNOWN.
 
 ## What it needs
 
