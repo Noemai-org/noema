@@ -522,13 +522,30 @@ class G1StackWorkflow(unittest.TestCase):
         # sign for one audience and the core expect another. One name on both sides, one default on both sides, and the workflow's runner flags carry the same defaults.
         compose = (WORKFLOW.parents[2] / "deploy" / "compose" / "bench-stack.yml").read_text()
         script = (WORKFLOW.parents[2] / "deploy" / "compose" / "bench_tokens.sh").read_text()
-        for setting, variable, flag in (("NOEMA_SESSION_KID", "BENCH_KID", "--idp-kid"), ("NOEMA_SESSION_AUDIENCE", "BENCH_AUDIENCE", "--idp-audience")):
-            in_compose = re.search(setting + r': "\$\{([A-Z_]+):-([A-Za-z0-9_.-]+)\}"', compose)
+        # A2222: the audience is a setting of the core's one sign-in source (NOEMA_IDP_AUDIENCE) and the key id an argument of the login service, which names the key in its key set
+        for pattern, variable, flag in ((r'NOEMA_IDP_AUDIENCE: "\$\{([A-Z_]+):-([A-Za-z0-9_.-]+)\}"', "BENCH_AUDIENCE", "--idp-audience"), (r'- -kid\n\s+- "\$\{([A-Z_]+):-([A-Za-z0-9_.-]+)\}"', "BENCH_KID", "--idp-kid")):
+            in_compose = re.search(pattern, compose)
             in_script = re.search(r'="\$\{(' + variable + r'):-([A-Za-z0-9_.-]+)\}"', script)
-            assert in_compose and in_script, setting
-            self.assertEqual(in_compose.groups(), in_script.groups(), setting)
+            assert in_compose and in_script, variable
+            self.assertEqual(in_compose.groups(), in_script.groups(), variable)
             # The workflow no longer carries a copy of the default: its steps read the flags the token script wrote (runner-args), so the two cannot differ.
             self.assertNotRegex(self.script, flag + " " + re.escape(in_script.group(2)) + r"(?=\s|$)")
+
+    def test_the_core_the_token_script_and_the_audit_token_name_the_issuer_the_same_way(self) -> None:
+        # A2222: the core is set to the login service's issuer (NOEMA_IDP_ISSUER), so every token the benchmark gets must carry it: bench_tokens.sh, the runner's flags it writes and `make bench-audit-token`
+        # name one variable with one default, or a changed value would make the issuer sign for one issuer and the core expect another.
+        root = WORKFLOW.parents[2]
+        compose = (root / "deploy" / "compose" / "bench-stack.yml").read_text()
+        script = (root / "deploy" / "compose" / "bench_tokens.sh").read_text()
+        makefile = (root / "Makefile").read_text()
+        in_compose = re.search(r'NOEMA_IDP_ISSUER: "\$\{(BENCH_IDP_ISSUER):-(https://[A-Za-z0-9_./-]+)\}"', compose)
+        in_script = re.search(r'issuer="\$\{(BENCH_IDP_ISSUER):-(https://[A-Za-z0-9_./-]+)\}"', script)
+        in_make = re.search(r'-iss "\$\$\{(BENCH_IDP_ISSUER):-(https://[A-Za-z0-9_./-]+)\}"', makefile)
+        self.assertTrue(in_compose and in_script and in_make, (bool(in_compose), bool(in_script), bool(in_make)))
+        self.assertEqual(in_compose.groups(), in_script.groups())
+        self.assertEqual(in_compose.groups(), in_make.groups())
+        self.assertIn("--idp-issuer", script)
+        self.assertNotRegex(self.script, r"--idp-issuer https://", "the workflow carries no copy of the issuer: it reads runner-args")
 
     def test_the_run_is_scored_by_the_scorer_in_the_runner_container(self) -> None:
         self.assertRegex(self.script, r"exec -T bench-runner python -m benchmark\.scoring")

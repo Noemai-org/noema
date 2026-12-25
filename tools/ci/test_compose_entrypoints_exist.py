@@ -12,7 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILE = ROOT / "services" / "core" / "Dockerfile"
 COMPOSE = sorted((ROOT / "deploy" / "compose").glob("*.yml"))
-CORE_IMAGES = ("noema-core", "noema-policy-publisher")  # the images services/core/Dockerfile builds
+CORE_IMAGES = ("noema-core", "noema-policy-publisher", "noema-synthetic-idp")  # the images services/core/Dockerfile builds (A2222: the bench-only login service)
 BIN = re.compile(r"/usr/local/bin/([A-Za-z0-9_.-]+)")
 
 

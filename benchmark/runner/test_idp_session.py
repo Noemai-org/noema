@@ -69,6 +69,38 @@ class IdpSession(unittest.TestCase):
             with self.assertRaises(EnvironmentUnavailable):
                 p.approval_token_for("cust_1", bad)
 
+    def test_a_named_issuer_reaches_the_issuer_as_iss_and_none_adds_nothing(self) -> None:  # A2222: the core is set to the login service's issuer, and a token must carry it
+        binary = stub(self.dir, COUNTING)
+        named = IdpSessionProvider(binary, self.key, kid="idp-k1", audience="noema-core", tenant_id="tnt_a", issuer="https://idp.synthetic.invalid/bench", now=self.clock)
+        named.token_for("cust_1", ["customer"])
+        self.assertIn("-iss=https://idp.synthetic.invalid/bench", Path(str(binary) + ".args").read_text().split())
+        named.for_tenant("tnt_b").token_for("cust_1", ["customer"])  # another tenant's provider keeps the issuer
+        self.assertIn("-iss=https://idp.synthetic.invalid/bench", Path(str(binary) + ".args").read_text().split())
+        named.approval_token_for("cust_1", ["otp"])  # the approval token is the approval channel's, with its own issuer: it is not given the login service's
+        self.assertFalse([a for a in Path(str(binary) + ".args").read_text().split() if a.startswith("-iss")])
+        self.provider(binary).token_for("cust_2", ["customer"])
+        self.assertFalse([a for a in Path(str(binary) + ".args").read_text().split() if a.startswith("-iss")], "no issuer named: the issuer's own default, as before")
+
+    def test_an_issuer_that_could_be_read_as_a_flag_or_holds_a_space_is_refused_before_the_issuer_runs(self) -> None:
+        binary = stub(self.dir, COUNTING)
+        for bad in ("", " ", "-x", "has space", "a\nb", "x" * 257):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                IdpSessionProvider(binary, self.key, kid="idp-k1", audience="noema-core", tenant_id="tnt_a", issuer=bad, now=self.clock)
+
+    def test_each_command_that_issues_tokens_accepts_the_issuer_flag_the_token_script_writes(self) -> None:  # runner-args feeds all four
+        from benchmark.runner import __main__ as runner_main, evidence, reconcile, reread
+        flags = ["--idp-key", "k", "--idp-binary", "b", "--idp-kid", "idp-k1", "--idp-audience", "noema-core", "--tenant-id", "tnt_a", "--idp-issuer", "https://idp.synthetic.invalid/bench"]
+        calls = {"runner": (runner_main.main, ["--suite", "/nonexistent", "--out", "/nonexistent"] + flags), "reread": (reread.main, ["--run", "/nonexistent", "--phase", "x", "--api-url", "u"] + flags),
+                 "reconcile": (reconcile.main, ["closes-at", "--run", "/nonexistent"] + flags),
+                 "evidence": (evidence.main, ["probes", "--suite", "/n", "--run", "/n", "--out", "/n", "--api-url", "u", "--other-tenant-id", "o"] + [f for f in flags if f != "--tenant-id" and f != "tnt_a"] + ["--tenant-id", "tnt_a"])}
+        for name, (main, argv) in calls.items():
+            try:
+                main(argv)
+            except SystemExit as error:
+                self.fail(f"{name} does not accept --idp-issuer (exit {error.code})")
+            except Exception:  # anything after the parse is not what this test is about
+                pass
+
     def test_a_provider_for_another_tenant_issues_for_that_tenant(self) -> None:
         binary = stub(self.dir, COUNTING)
         self.provider(binary).for_tenant("tnt_b").token_for("cust_1", ["customer"])
