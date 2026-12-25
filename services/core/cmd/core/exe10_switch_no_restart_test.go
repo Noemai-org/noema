@@ -103,7 +103,7 @@ func newSwtWorld(t *testing.T) *swtWorld {
 	}
 	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Keys: keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
-		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second}); err != nil {
+		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second, RateLimits: rigRateLimits}); err != nil {
 		t.Fatal(err)
 	}
 	w.sw = &controlplane.Switch{Logins: swtLogins{testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), g2pTenant, "admin")},
