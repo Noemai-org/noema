@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
+from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
 from .common_v2 import CommonV2SlotKey
 from .enums_v3 import EnumsV3Verdict
 from .errors_v4 import ErrorsV4ErrorCode
@@ -484,7 +484,8 @@ class RecordEventV4GrantVoidedPayload(ContractModel):
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
     refusal_reason: ErrorsV4ErrorCode | None = Field(default=None)
     capability_id: CommonV1PackId | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'receipt_id', 'refusal_reason'])
+    principal_ref: CommonV1PrincipalId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'principal_ref', 'receipt_id', 'refusal_reason'])
 
 
 class RecordEventV4IncidentOpenedPayload(ContractModel):

@@ -137,10 +137,10 @@ type SpendResult struct {
 }
 
 // AgentKeys is the agent key list's check at the E8 spend (BEN-39 P4; A1509 as amended; S4). The spend calls it as the last read inside the spend transaction, for a grant whose actor_kind is
-// AGENT only: listValid is false while the tenant's list is INVALID; authorized is true only when the delegation is present, unexpired at now, covers the capability and its key is present. A
+// AGENT only: listValid is false while the tenant's list is INVALID; authorized is true only when the delegation is present, is the grant's principal's (principalID, A1831), unexpired at now, covers the capability and its key is present. A
 // file read cannot join the serialisable snapshot: a key removed between this read and the commit is not seen by that one spend (the residual window of D13); the principal brake is the atomic layer.
 type AgentKeys interface {
-	DelegationStatus(ctx context.Context, tenant, delegationRef, capability string, now time.Time) (listValid, authorized bool)
+	DelegationStatus(ctx context.Context, tenant, delegationRef, principalID, capability string, now time.Time) (listValid, authorized bool)
 }
 
 // Event is a Record event (PERD section 32.2). The Record never acts.
