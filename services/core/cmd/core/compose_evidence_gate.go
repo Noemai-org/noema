@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -25,6 +26,9 @@ type evidenceGate struct {
 }
 
 var _ orchestrator.Evidence = evidenceGate{}
+
+// errGatePort is a gate that lost one of the ports it asks: it cannot tell what Trust would refuse, so nothing is read.
+var errGatePort = errors.New("cmd/core: the evidence gate lacks a port of Trust")
 
 // before puts the gate in front of base. With no base, or without the three ports (Trust is not built, so nothing is decided), it returns base.
 func (g evidenceGate) before(base orchestrator.Evidence) orchestrator.Evidence {
