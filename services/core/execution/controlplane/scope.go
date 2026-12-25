@@ -55,6 +55,9 @@ func (s *Switch) checkScope(sc brake.Scope, c Caller) error {
 }
 
 func (s *Switch) applyScope(ctx context.Context, tx pgx.Tx, tenantID, correlationID string, sc brake.Scope, c Caller, on bool) error {
+	if err := s.spend(ctx, tx, c); err != nil {
+		return err
+	}
 	var previous bool
 	if err := tx.QueryRow(ctx, `SELECT kill_switch_scope_apply_t($1, $2, $3)`, string(sc.Kind), sc.Key, on).Scan(&previous); err != nil {
 		return fmt.Errorf("controlplane: the scope could not be changed: %w", err)
@@ -72,6 +75,6 @@ func (s *Switch) applyScope(ctx context.Context, tx pgx.Tx, tenantID, correlatio
 }
 
 func scopePayload(sc brake.Scope, c Caller, p map[string]any) map[string]any {
-	p["role"], p["scope_kind"], p["scope_key"] = roleName(c.Role), string(sc.Kind), sc.Key
+	p["role"], p["scope_kind"], p["scope_key"] = roleOf(c), string(sc.Kind), sc.Key
 	return p
 }
