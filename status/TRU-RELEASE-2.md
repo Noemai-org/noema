@@ -150,3 +150,7 @@ Unfiltered statement counts are 0 for all (every statement names `tenant_id`).
 5. delete the `tenant_class_of_login` registry review: `TestEveryFunctionThatTouchesARegistryTable...`: "tenant_class_of_login() reads or writes a registry table and has not been reviewed".
 6. delete the `modegate/trustgate.go` inventory line: `TestEveryCoreStatementOverATenantTable...`: "runs SQL over tenant tables ... and is not reviewed".
 7. take `tenant_class` out of the registry-touch regex: the same test fails ("reviewedRegistryTouches names tenant_class_of_login, which no longer touches a registry table", and two more).
+
+## 2026-12-25 · IO: one guard the agent's run missed (`TestPoolsAreOpenedOnlyInTheReviewedFiles`)
+- CI at `2c3b941c9` (`tests (0)`): `cmd/modeinit/main.go opens a database connection (1 calls) and is not reviewed`. The agent saw this test fail locally and put it down to the pgsodium shim; that was wrong (the shim only edits `internal/testpg/testpg.go`, which is itself reviewed). The test passes without the shim once the entry exists. My mistake in accepting the report without comparing against CI.
+- Review: `cmd/modeinit` opens one pool from the tenant's admin emitter login DSN file (a regular file the process owns, mode 0400, read by the checked secret reader; `oneTenant` hands out that one login and no other tenant's), never an admin or migration pool; the same authority as `cmd/ops`. Added to `reviewedPoolOpeners` with that reason. Red: the CI failure above.

@@ -138,6 +138,7 @@ var reviewedPoolOpeners = map[string]string{
 	"cmd/ops/main.go":           "one pool per tenant, that tenant's admin emitter login (A699)",
 	"cmd/policypublish/main.go": "the tenant's Trust login (the only login the database lets publish)",
 	"cmd/tenantinit/main.go":    "the operator's login that may call key_register (migration 0013)",
+	"cmd/modeinit/main.go":      "the one tenant's admin emitter login, from a DSN file (mode 0400, a regular file the process owns, read by the checked secret reader); no other tenant's login and no admin or migration pool (TRU-22; the same authority as cmd/ops)",
 	"cmd/migrate/main.go":       "the migration login (noema_migration_login, a member of noema_migrator)",
 	"cmd/record-verify/job.go":  "the all-tenant read-only verification login (record_verify)",
 	"internal/testpg/testpg.go": "test support: the superuser of the throwaway server and the logins it creates",
