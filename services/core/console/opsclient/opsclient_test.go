@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"io"
 	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,7 +43,11 @@ type fakeOps struct {
 	body   string
 }
 
-func (f *fakeOps) got() []seen { f.mu.Lock(); defer f.mu.Unlock(); return append([]seen(nil), f.calls...) }
+func (f *fakeOps) got() []seen {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]seen(nil), f.calls...)
+}
 
 func ca(t *testing.T, name string) (*x509.Certificate, *ecdsa.PrivateKey) {
 	t.Helper()
@@ -56,7 +61,7 @@ func ca(t *testing.T, name string) (*x509.Certificate, *ecdsa.PrivateKey) {
 func leaf(t *testing.T, issuer *x509.Certificate, ik *ecdsa.PrivateKey, cn string, usage x509.ExtKeyUsage) tls.Certificate {
 	t.Helper()
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: cn}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{usage}, DNSNames: []string{"localhost"}, IPAddresses: nil}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: cn}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{usage}, DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
 	der, _ := x509.CreateCertificate(rand.Reader, tpl, issuer, &k.PublicKey, ik)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: k}
 }

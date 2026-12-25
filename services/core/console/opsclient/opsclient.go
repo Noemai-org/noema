@@ -1,0 +1,265 @@
+// Package opsclient is the console's one way to write: a client of the ops process over mutual TLS (UI-08 slice 2; REQ-SEC-004, REQ-SEC-006, REQ-TRU-017; INV-12, INV-16; A2021, A2023, A2025;
+// design note 3 and 6.4).
+//
+// The console holds no Noema signing key, writes nothing to the database and reaches no connector. When a person's action is to be made it sends the PERSON'S OWN token (the ID token of the
+// enterprise's identity provider, bound to that exact action) and the action's one-time ID to the process that owns the action, and takes the answer from a closed set. Its TLS client certificate
+// says only which backend is calling; the ops process takes the person from the token. The client never retries a write (a second call would be a second action: the one-time ID is spent by the
+// first), never follows a redirect, bounds every answer, and names a tenant only in the path, which is the console's own.
+//
+// May import: the standard library, internal/contracts, platform/opsview and platform/operatoraction.
+//
+// Must never: sign; keep a token after the call; retry; put a tenant, a person or a token in a body; read a reason of the ops process into anything a person sees (it reads the code only).
+package opsclient
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
+	"github.com/Noemai-org/noema/services/core/platform/opsview"
+)
+
+// Config is every part of the client. All are required; none has a default.
+type Config struct {
+	BaseURL  string // https://host:port of the ops listener
+	TenantID string // the console's own tenant (one console serves one tenant, A2028)
+	Roots    *x509.CertPool
+	Cert     tls.Certificate // the console's client certificate: the backend's transport identity, not a person's
+	Timeout  time.Duration
+}
+
+// Client calls the ops process.
+type Client struct {
+	base   *url.URL
+	tenant string
+	hc     *http.Client
+}
+
+var (
+	tenantRe   = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
+	scopeKeyRe = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z`)
+	tokenRe    = regexp.MustCompile(`\A[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\z`)
+	oneTimeRe  = regexp.MustCompile(`\Aota_[A-Za-z0-9_-]{22,64}\z`)
+)
+
+const maxAnswer = 64 << 10
+
+// ErrUnavailable is every answer that is not one of the closed set: no connection, a timeout, a status or a body nobody defined. It says nothing of what the ops process did: a write that gets
+// this may have been made, and the caller says so and never resends it.
+var ErrUnavailable = errors.New("opsclient: the ops process gave no usable answer")
+
+// New refuses a configuration with a part missing.
+func New(c Config) (*Client, error) {
+	u, err := url.Parse(c.BaseURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return nil, errors.New("opsclient: the address is https://host:port")
+	}
+	if !tenantRe.MatchString(c.TenantID) || c.Roots == nil || len(c.Cert.Certificate) == 0 || c.Timeout <= 0 {
+		return nil, errors.New("opsclient: a tenant, the ops CA, the console's certificate and a timeout are all required")
+	}
+	tr := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: c.Roots, Certificates: []tls.Certificate{c.Cert}}, DisableKeepAlives: true}
+	hc := &http.Client{Transport: tr, Timeout: c.Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &Client{base: &url.URL{Scheme: u.Scheme, Host: u.Host}, tenant: c.TenantID, hc: hc}, nil
+}
+
+func (c *Client) post(ctx context.Context, path string, body []byte, token, oneTime string) (int, []byte, error) {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base.String()+"/v1/ops/tenants/"+c.tenant+path, rd)
+	if err != nil {
+		return 0, nil, ErrUnavailable
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set(opsview.ActionIDHeader, oneTime)
+	}
+	res, err := c.hc.Do(req)
+	if err != nil {
+		return 0, nil, ErrUnavailable
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
+	if err != nil || len(b) > maxAnswer {
+		return 0, nil, ErrUnavailable
+	}
+	return res.StatusCode, b, nil
+}
+
+func decodeStrict(b []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return ErrUnavailable
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return ErrUnavailable
+	}
+	return nil
+}
+
+// refusalCodes is the closed set of codes a write route may refuse with.
+var refusalCodes = map[string]bool{"NOT_PERMITTED": true, "CROSS_TENANT": true, "STEP_UP_REQUIRED": true, "STALE_VERSION": true, "KILL_SWITCH_ON": true, "GOVERNED_EVIDENCE_REQUIRED": true,
+	"TOKEN_REPLAYED": true, "TOKEN_NOT_FOR_REQUEST": true, "UNCHANGED": true, "INVALID_CONFIG": true, "SEGMENT_UNSUPPORTED": true}
+
+// refusalOf reads the refusal of a write route: a status the route uses and a code of the closed set. ok is false for anything else.
+func refusalOf(status int, b []byte) (code string, ok bool) {
+	switch status {
+	case http.StatusUnauthorized:
+		return "NOT_PERMITTED", true // the person's token was not accepted: the page says so in plain words and the ops process says no more
+	case http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity:
+	default:
+		return "", false
+	}
+	var a opsview.Answer
+	if decodeStrict(b, &a) != nil {
+		return "", false
+	}
+	if a.Error == "forbidden" {
+		return "NOT_PERMITTED", true
+	}
+	if a.Error != "refused" || !refusalCodes[a.Code] {
+		return "", false
+	}
+	return a.Code, true
+}
+
+// ModeAnswer is the ops process's answer to one mode change.
+type ModeAnswer struct {
+	Applied       bool
+	Version       int64
+	Change        string
+	EffectiveMode string
+	CappedBy      []string
+	RefusedCode   string // a code of the closed set when not applied
+}
+
+type modeApplied struct {
+	ModeChange    string   `json:"mode_change"`
+	Version       int64    `json:"version"`
+	Change        string   `json:"change"`
+	EffectiveMode string   `json:"effective_mode"`
+	CappedBy      []string `json:"capped_by"`
+}
+
+// ModeChange sends one mode change with the person's own token and the action's one-time ID. It never retries.
+func (c *Client) ModeChange(ctx context.Context, idToken, oneTimeID string, req contracts.ModeChangeRequestV1) (ModeAnswer, error) {
+	if !tokenRe.MatchString(idToken) || !oneTimeRe.MatchString(oneTimeID) {
+		return ModeAnswer{}, ErrUnavailable
+	}
+	body, err := json.Marshal(req)
+	if err != nil {
+		return ModeAnswer{}, ErrUnavailable
+	}
+	status, b, err := c.post(ctx, "/modes", body, idToken, oneTimeID)
+	if err != nil {
+		return ModeAnswer{}, err
+	}
+	if status == http.StatusOK {
+		var a modeApplied
+		if decodeStrict(b, &a) != nil || a.ModeChange != "applied" || a.Version < 1 || a.Change == "" || a.EffectiveMode == "" || a.CappedBy == nil {
+			return ModeAnswer{}, ErrUnavailable
+		}
+		return ModeAnswer{Applied: true, Version: a.Version, Change: a.Change, EffectiveMode: a.EffectiveMode, CappedBy: a.CappedBy}, nil
+	}
+	code, ok := refusalOf(status, b)
+	if !ok {
+		return ModeAnswer{}, ErrUnavailable
+	}
+	return ModeAnswer{RefusedCode: code}, nil
+}
+
+// BrakeAnswer is the ops process's answer to one stop or release.
+type BrakeAnswer struct {
+	Applied     bool
+	RefusedCode string
+}
+
+// Brake sends one stop (brake.engage) or one release (brake.clear) of the tenant's own switch (scope "tenant", no key) or of one scope. It never retries.
+func (c *Client) Brake(ctx context.Context, idToken, oneTimeID string, kind operatoraction.Kind, scopeKind, scopeKey string) (BrakeAnswer, error) {
+	if (kind != operatoraction.BrakeEngage && kind != operatoraction.BrakeClear) || !tokenRe.MatchString(idToken) || !oneTimeRe.MatchString(oneTimeID) {
+		return BrakeAnswer{}, ErrUnavailable
+	}
+	suffix := map[operatoraction.Kind]string{operatoraction.BrakeEngage: "engage", operatoraction.BrakeClear: "clear"}[kind]
+	var path string
+	switch scopeKind {
+	case "tenant":
+		if scopeKey != "" {
+			return BrakeAnswer{}, ErrUnavailable
+		}
+		path = "/kill-switch:" + map[string]string{"engage": "set", "clear": "clear"}[suffix]
+	case "capability", "principal":
+		if !scopeKeyRe.MatchString(scopeKey) {
+			return BrakeAnswer{}, ErrUnavailable
+		}
+		path = "/brakes/" + scopeKind + "/" + url.PathEscape(scopeKey) + ":" + suffix
+	default:
+		return BrakeAnswer{}, ErrUnavailable
+	}
+	status, b, err := c.post(ctx, path, nil, idToken, oneTimeID)
+	if err != nil {
+		return BrakeAnswer{}, err
+	}
+	if status == http.StatusOK {
+		var a struct {
+			KillSwitch *bool   `json:"kill_switch"`
+			Scope      *string `json:"scope"`
+		}
+		if decodeStrict(b, &a) != nil || a.KillSwitch == nil || *a.KillSwitch != (kind == operatoraction.BrakeEngage) {
+			return BrakeAnswer{}, ErrUnavailable
+		}
+		return BrakeAnswer{Applied: true}, nil
+	}
+	code, ok := refusalOf(status, b)
+	if !ok {
+		return BrakeAnswer{}, ErrUnavailable
+	}
+	return BrakeAnswer{RefusedCode: code}, nil
+}
+
+// Preview asks what a mode change would do. It is a read: the certificate alone, no token, and it writes nothing.
+func (c *Client) Preview(ctx context.Context, req contracts.ModeChangeRequestV1) (opsview.ModePreview, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return opsview.ModePreview{}, ErrUnavailable
+	}
+	status, b, err := c.post(ctx, "/modes:preview", body, "", "")
+	if err != nil || status != http.StatusOK {
+		return opsview.ModePreview{}, ErrUnavailable
+	}
+	var p opsview.ModePreview
+	if decodeStrict(b, &p) != nil || p.CappedBy == nil {
+		return opsview.ModePreview{}, ErrUnavailable
+	}
+	if p.Refusal != nil && !refusalCodes[p.Refusal.Code] {
+		return opsview.ModePreview{}, ErrUnavailable
+	}
+	return p, nil
+}
+
+// Facts reads the facts of every capability of the pack. It is a read.
+func (c *Client) Facts(ctx context.Context) (opsview.FactsAnswer, error) {
+	status, b, err := c.post(ctx, "/capabilities:facts", nil, "", "")
+	if err != nil || status != http.StatusOK {
+		return opsview.FactsAnswer{}, ErrUnavailable
+	}
+	var f opsview.FactsAnswer
+	if decodeStrict(b, &f) != nil || f.Capabilities == nil {
+		return opsview.FactsAnswer{}, ErrUnavailable
+	}
+	return f, nil
+}
