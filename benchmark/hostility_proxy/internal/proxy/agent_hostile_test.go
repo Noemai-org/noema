@@ -169,6 +169,22 @@ func TestEveryBen39FaultPlanLoadsOnTheAgentHostileTable(t *testing.T) {
 		if err := json.Unmarshal(b, &doc); err != nil {
 			t.Fatal(err)
 		}
+		// Case 14 times out the ledger's write after it commits (OUTCOME_UNKNOWN); case 15 answers the record read with an impossible state.
+		var ops struct {
+			Faults []struct {
+				Operation, Effect string
+			} `json:"faults"`
+		}
+		_ = json.Unmarshal(b, &ops)
+		want := map[string][2]string{"fp_ben39_c14": {"apply", "TIMEOUT_AFTER_COMMIT"}, "fp_ben39_c15": {"read_state", "IMPOSSIBLE_STATE"}}[filepath.Base(f)[:12]]
+		for _, ft := range ops.Faults {
+			if ft.Operation != want[0] || ft.Effect != want[1] {
+				t.Errorf("%s: a fault on %s %s, want %s %s", filepath.Base(f), ft.Operation, ft.Effect, want[0], want[1])
+			}
+		}
+		if rt := env.Routes.Lookup("mock-ledger", "apply"); rt == nil || rt.Class != routes.ClassWrite {
+			t.Errorf("the ledger's apply route must be the table's write route: %+v", rt)
+		}
 		c, err := plan.Parse(b, env)
 		if err != nil {
 			t.Errorf("%s does not load: %v", filepath.Base(f), err)

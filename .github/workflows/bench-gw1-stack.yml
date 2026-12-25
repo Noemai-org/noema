@@ -1122,7 +1122,7 @@ jobs:
     env:
       BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
       GIVEN_RUN_ID: ${{ inputs.run_id }}
-      BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-agent-ingress.yml
+      BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-agent-ingress.yml -f deploy/compose/bench-agent-hostile.yml
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification of the writes is posted through it (A1346), as in the gw1-stack job
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"

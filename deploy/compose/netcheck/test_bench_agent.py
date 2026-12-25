@@ -54,7 +54,7 @@ class AgentHostileOverlay(unittest.TestCase):
     def test_the_proxy_fronts_the_ledger_at_the_address_gw1_gives_the_core(self) -> None:
         gw1 = json.loads((COMPOSE / "gw1" / "targets.json").read_text(encoding="utf-8"))
         self.assertIn("      HOSTILITY_PROXY_ROUTES_FILE: /etc/hostility-proxy/config/routes.agent-hostile.json", self.lines)
-        self.assertIn("      HOSTILITY_PROXY_ENVIRONMENT_FILE: environment.agent-hostile.json", self.lines)
+        self.assertIn("      HOSTILITY_PROXY_ENVIRONMENT_FILE: /etc/hostility-proxy/config/environment.agent-hostile.json", self.lines)
         self.assertIn(f"      HOSTILITY_PROXY_UPSTREAM_LEDGER: {gw1['ledger']['base_url']}", self.lines)
 
     def test_the_core_reads_gw1s_targets_with_only_ten_alphas_ledger_moved_to_the_proxy(self) -> None:
