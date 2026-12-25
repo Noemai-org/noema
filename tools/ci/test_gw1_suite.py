@@ -128,11 +128,12 @@ class Gw1Suite(unittest.TestCase):
             want.append([name, argv])
         self.assertEqual(want, self.v2)
 
-    def test_each_job_sets_up_the_console_handoffs_only_for_gw1_v2_and_never_with_sql(self) -> None:
+    def test_each_job_sets_up_the_modes_and_the_console_for_both_suites_and_never_with_sql(self) -> None:
+        """A2117: a suite with no mode set can write nothing, so its result says nothing of the writes; both suites have their modes from the one file."""
         doc = workflow()
         for job in STEPS:
-            for inputs, modes in ((TODAY, ""), ({**TODAY, **V2}, "1")):
-                self.assertEqual(modes, environment(doc, job, {}, inputs)["NOEMA_BENCH_MODES"], "make bench-up then runs the provisioning command for each tenant (bench-modes-seed)")
+            for inputs in (TODAY, {**TODAY, "suite": "gw1-v1"}, {**TODAY, **V2}):
+                self.assertEqual("1", environment(doc, job, {}, inputs)["NOEMA_BENCH_MODES"], "make bench-up then runs the provisioning command for each tenant (bench-modes-seed)")
         for text in (WORKFLOW.read_text(), OVERLAY.read_text(), (ROOT / "tools/ci/gw1_suite.sh").read_text()):
             self.assertNotRegex(text, r"(?i)psql|insert into|handoff_setting")
 
@@ -154,8 +155,9 @@ class Gw1Suite(unittest.TestCase):
 
     def test_a_dispatch_that_cannot_be_what_it_says_stops_before_anything_is_built(self) -> None:
         v2 = {**TODAY, **V2}
-        self.assertEqual((0, ""), self.check(TODAY, modes_overlay=False))
+        self.assertEqual((0, ""), self.check(TODAY))
         self.assertEqual((0, ""), self.check(v2))
+        self.assertEqual(3, self.check(TODAY, modes_overlay=False)[0], "NOT RUN: a tenant with no mode set can write nothing")
         self.assertEqual(2, self.check({**TODAY, "suite": "gw1-v3"})[0])
         self.assertEqual(3, self.check(v2, modes_overlay=False)[0], "NOT RUN: a tenant with no console handoff setting hands nothing off")
         for name, bad in (("operator_timeout_seconds", ("", "0", "-1", "1.5", "5s", "010", "1 --x", "12345")), ("operator_token_max_lifetime_seconds", ("", "0", "1.5", "12345")), ("operator_token_skew_seconds", ("", "-1", "00", "x"))):
