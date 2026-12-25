@@ -236,3 +236,8 @@ Tests only; no non-test code changed. Each mutant is the exact edit of the QA ta
 | V8 | none | EQUIVALENT: `clarified + acted > ln` is refused earlier, so `acted >= 1` already implies `clarified < ln`. Not chased. | n/a |
 
 The first E19 assertion also checks that a clean run with the same files exits 0, so only the guard can give exit 2 with its own message ("names the held-out set or an oracle"), which `labels.py` and a missing path cannot produce for `evidence-gates`. Not asserted: that nothing inside was opened (no mock library, atime unreliable); the proof is that valid content that would otherwise give exit 0 gives exit 2 and writes nothing.
+
+## 2026-12-25 · the BEN-40 fix merged in (EL P1, SR; A2209)
+- `n` counts the cases the scorecard scored: merged `feat/BEN-40-adversarial-suite-measured` at `7e1bab914` (no rebase, A771). A directory whose count for the scope differs from the scorecard's is refused (`ClaimError`, exit 2, nothing written), including with the A1791 all-rows rule and a supplementary document.
+- One test here changed by one expression: `test_no_cases_in_scope_keeps_its_reason_and_adds_the_rows_reason` now passes a scorecard that scored no case (`n_cases=0`) beside the empty case list, so the two agree; the reasons it asserts are unchanged. README conflict resolved by keeping the A1791 text and adding the new refusal.
+- Local: 258 tests in `benchmark/measure` and `mypy --strict benchmark/measure` pass.

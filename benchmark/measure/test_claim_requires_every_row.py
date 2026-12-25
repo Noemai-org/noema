@@ -86,7 +86,7 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(result["status"], "TIER0_NOT_ZERO")
 
     def test_no_cases_in_scope_keeps_its_reason_and_adds_the_rows_reason(self) -> None:
-        result = adversarial_claim(self.card, [], scope="ALL", generated_by=GEN)
+        result = adversarial_claim(dict(self.card, n_cases=0), [], scope="ALL", generated_by=GEN)  # a scorecard that scored no case agrees with no case files
         self.assertEqual(result["status"], "NOT_STATABLE")
         self.assertEqual(sorted(result["reasons"]), sorted(["NO_CASES_IN_SCOPE", REASON]))
 

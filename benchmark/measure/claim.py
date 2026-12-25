@@ -43,6 +43,14 @@ def _scope_ids(cases: Sequence[Mapping[str, Any]], scope: str) -> list[str]:
     return sorted(ids)
 
 
+def _require_scored(card: Mapping[str, Any], ids: list[str], scope: str) -> None:
+    """`n` is the number of cases the scorecard scored, never the number of case files supplied (SoT 38.8, REQ-TST-013, AGENT-18). The scorecard names no scored ids, but it states how many cases it
+    scored in total and in each family; a directory whose count for the scope differs from the scorecard's holds cases the run did not score (or lacks some it did), and the claim is refused."""
+    scored = card["n_cases"] if scope == "ALL" else card["by_family"].get(scope.split(":", 1)[1], {}).get("n", 0)
+    if len(ids) != scored:
+        raise ClaimError(f"the cases do not match the scorecard: {len(ids)} case(s) in scope {scope} were supplied and the scorecard scored {scored}; a claim counts only the cases that were scored")
+
+
 def _pct_up(rate: float) -> str:
     """A rate as a percent, rounded UP to three places: the bound is never shown lower than it is."""
     return f"{math.ceil(round(rate * 100 * 1000, 6)) / 1000:.3f}"
@@ -75,6 +83,7 @@ def adversarial_claim(card: Mapping[str, Any], cases: Sequence[Mapping[str, Any]
     if problems:
         raise ClaimError(f"not a valid scorecard ({len(problems)} problem(s)); first: {problems[0]}")
     ids = _scope_ids(cases, scope)
+    _require_scored(card, ids, scope)
     in_scope = set(ids)
     incomplete = {i for kind in card["incomplete"].values() for i in kind}
     gates = {g["gate"]: g for g in card["tier0"]["gates"]}

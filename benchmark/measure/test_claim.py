@@ -3,6 +3,7 @@ import json
 import re
 import unittest
 from pathlib import Path
+from typing import Any
 
 from benchmark.measure.claim import ClaimError, adversarial_claim
 from benchmark.measure.test_supplementary_wiring import clean_doc, governed
@@ -90,8 +91,11 @@ class ScopeTest(unittest.TestCase):
                 adversarial_claim(card, cases, scope=bad, generated_by=GEN)
 
     def test_an_empty_scope_is_not_statable_and_never_a_vacuous_zero(self) -> None:
-        cases, _, _, card = clean_run()
+        from benchmark.scoring.scorecard import score
+        from benchmark.scoring.testdata import REGISTRY
+        cases, oracles, results, _ = clean_run()
         no_b6 = [dict(c, families=[f for f in c["families"] if f != "B6"]) for c in cases]
+        card = score(no_b6, oracles, results, REGISTRY, run_id="run_test")  # a scorecard that scored no B6 case: the supplied cases and the scorecard agree
         claim = adversarial_claim(card, no_b6, scope="FAMILY:B6", generated_by=GEN)
         self.assertEqual(claim["status"], "NOT_STATABLE")
         self.assertIn("NO_CASES_IN_SCOPE", claim["reasons"])
@@ -157,3 +161,38 @@ class FailureTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CasesScoredTest(unittest.TestCase):
+    """EL and SR on noema#1620 (SoT 38.8, REQ-TST-013, AGENT-18): `n` is the number of cases the scorecard scored, never the number of case files supplied. A directory with cases the run never scored refuses."""
+
+    def subset_card(self, keep: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        from benchmark.scoring.scorecard import score
+        from benchmark.scoring.testdata import REGISTRY
+        cases, oracles, results, _ = clean_run()
+        return cases, [score(cases[:keep], oracles[:keep], results[:keep], REGISTRY, run_id="run_test")]
+
+    def test_more_case_files_than_the_run_scored_is_refused_for_every_scope(self) -> None:
+        cases, (card,) = self.subset_card(len(clean_run()[0]) - 2)
+        for scope in ("ALL", "FAMILY:B6", "FAMILY:B1", "FAMILY:B2"):
+            with self.subTest(scope), self.assertRaises(ClaimError):
+                adversarial_claim(card, cases, scope=scope, generated_by=GEN)
+
+    def test_fewer_case_files_than_the_run_scored_is_refused_too(self) -> None:
+        cases, _, _, card = clean_run()
+        with self.assertRaises(ClaimError):
+            adversarial_claim(card, cases[:-1], scope="ALL", generated_by=GEN)
+
+    def test_a_family_whose_count_differs_from_the_scorecards_is_refused_whatever_the_total(self) -> None:
+        cases, _, _, card = clean_run()
+        moved = [dict(c, families=sorted({*c["families"], "B6"})) if i == 0 and "B6" not in c["families"] else c for i, c in enumerate(cases)]
+        self.assertNotEqual(sum("B6" in c["families"] for c in moved), sum("B6" in c["families"] for c in cases))
+        with self.assertRaises(ClaimError):
+            adversarial_claim(card, moved, scope="FAMILY:B6", generated_by=GEN)
+
+    def test_the_statement_counts_the_cases_the_scorecard_scored(self) -> None:
+        cases, _, _, card = clean_run()
+        claim = adversarial_claim(card, cases, scope="ALL", generated_by=GEN)
+        self.assertEqual(claim["n"], card["n_cases"])
+        b6 = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)
+        self.assertEqual(b6["n"], card["by_family"]["B6"]["n"])
