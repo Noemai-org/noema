@@ -25,7 +25,7 @@ type Served struct {
 var ErrNoClient = errors.New("casesource: the site has no client of the case system")
 
 // ErrNoFinished is returned for a Revalidator by a Site that was never told the packs' finished statuses: read without them, a finished one would look open (INV-03, INV-19).
-var ErrNoFinished = errors.New("casesource: the site was not told which statuses are finished")
+var ErrNoFinished = errors.New("the site was not told which statuses are finished")
 
 // Site is the generic dispatcher and revalidator over one case system.
 type Site struct {
