@@ -116,3 +116,32 @@ func rawDigestMessage(t *testing.T, w *sigWorld, keyID string) []any {
 	t.Helper()
 	return w.callWith(t, goodReceipt(), keyID, "2.0", func(jcs []byte) []byte { return append([]byte(receiptDigestTag), jcs...) })
 }
+
+// The signed message the trigger checks is chosen by one function from the document's own schema_version, and it is testable without a signature: a major 2 document is checked over the digest
+// label, a newline and the SHA-256 of its bytes; every other version is checked over the full tag and the bytes, as migration 0013 did.
+func TestTheReceiptMessageIsChosenByTheDocumentsSchemaVersion(t *testing.T) {
+	w := newSigWorld(t)
+	jcs := []byte(`{"schema_version":"2.0","receipt_id":"rcp_1"}`)
+	sum := sha256.Sum256(jcs)
+	for version, want := range map[string][]byte{
+		"2.0":  append([]byte(receiptDigestTag), sum[:]...),
+		"2.14": append([]byte(receiptDigestTag), sum[:]...),
+		"1.0":  append([]byte(receiptTag), jcs...),
+		"3.0":  append([]byte(receiptTag), jcs...),
+		"20.0": append([]byte(receiptTag), jcs...),
+		"2":    append([]byte(receiptTag), jcs...),
+		"":     append([]byte(receiptTag), jcs...),
+	} {
+		var got []byte
+		if err := w.pool.QueryRow(ctx(t), `SELECT noema_sig.receipt_message($1, $2)`, version, jcs).Scan(&got); err != nil {
+			t.Fatalf("version %q: %v", version, err)
+		}
+		if hex.EncodeToString(got) != hex.EncodeToString(want) {
+			t.Errorf("version %q: the message is %x, want %x", version, got, want)
+		}
+	}
+	var digestLen int
+	if err := w.pool.QueryRow(ctx(t), `SELECT octet_length(noema_sig.receipt_message('2.0', $1))`, make([]byte, 1<<20)).Scan(&digestLen); err != nil || digestLen != len(receiptDigestTag)+32 {
+		t.Errorf("the digest form's message for a 1 MiB document is %d bytes (%v), want %d", digestLen, err, len(receiptDigestTag)+32)
+	}
+}
