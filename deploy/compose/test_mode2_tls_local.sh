@@ -90,6 +90,11 @@ printf '#!/bin/sh\nfor a in "$@"; do shift; [ "$prev" = -days ] && a=30; prev="$
 chmod +x "$work/bin/openssl"
 if PATH="$work/bin:$PATH" sh "$here/mode2_tls_local.sh" "$work/long" >/dev/null 2>&1; then fail "a certificate longer than 24 hours was accepted"; fi
 for f in facade.crt facade.key agent-client.crt agent-client.key facade-hop.crt facade-hop.key facade-ca.crt core-hop-ca.crt; do [ ! -e "$work/long/$f" ] || fail "a refused set left $f behind"; done
+# a long hop certificate alone is refused too: an issuer that lengthens only the hop CA's or the facade's hop certificate must not leave them behind
+printf '#!/bin/sh\nhop=0; for a in "$@"; do case "$a" in *hop*) hop=1;; esac; done\nfor a in "$@"; do shift; [ "$prev" = -days ] && [ "$hop" = 1 ] && a=30; prev="$a"; set -- "$@" "$a"; done\nexec "%s" "$@"\n' "$real" > "$work/bin/openssl"
+if PATH="$work/bin:$PATH" sh "$here/mode2_tls_local.sh" "$work/longhop" >/dev/null 2>&1; then fail "a hop certificate longer than 24 hours was accepted"; fi
+for f in facade-hop.crt facade-hop.key core-hop-ca.crt facade.crt facade.key; do [ ! -e "$work/longhop/$f" ] || fail "a refused hop set left $f behind"; done
+printf '#!/bin/sh\nfor a in "$@"; do shift; [ "$prev" = -days ] && a=30; prev="$a"; set -- "$@" "$a"; done\nexec "%s" "$@"\n' "$real" > "$work/bin/openssl"
 # a refused run into a folder that holds an earlier set leaves none of that set behind (an old certificate is never kept as if it were new)
 if PATH="$work/bin:$PATH" sh "$here/mode2_tls_local.sh" "$work/tls" >/dev/null 2>&1; then fail "a certificate longer than 24 hours was accepted into an existing folder"; fi
 for f in facade.crt facade.key agent-client.crt agent-client.key facade-hop.crt facade-hop.key facade-ca.crt core-hop-ca.crt; do [ ! -e "$work/tls/$f" ] || fail "a refused run kept the earlier $f"; done
