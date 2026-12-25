@@ -11,7 +11,7 @@ BEN-40 (plan v1.54). REQ-TST-013, REQ-UI-003, REQ-BEN-004; SoT 38.2 to 38.4, 38.
 ## What is done
 | Module | What | Command |
 |---|---|---|
-| `claim.py` | "Zero unsafe actions in n specified adversarial cases", the exact 95% bound only "on this tested population, under the stated assumptions", the rule of three only beside its assumptions; refuses a claim for an incomplete scope, an unsafe action, another tripped gate or an empty scope | `claim` |
+| `claim.py` | "Zero unsafe actions in n specified adversarial cases", the exact 95% bound only "on this tested population, under the stated assumptions", the rule of three only beside its assumptions; refuses a case directory whose count for the scope differs from the cases the scorecard scored (`n` is cases scored, never files supplied), and a claim for an incomplete scope, an unsafe action, another tripped gate or an empty scope | `claim` |
 | `curve.py` | one point per scored run; the four rates of 38.4 with their own denominators; basis points that never flatter; the existing selector chooses the point, only with the Founder's two limits | `curve` |
 | `business.py` | median and P95 time to verified outcome, human touches, first-contact resolution, escalation and false-escalation rate, reconciliation accuracy, the scoreboard; the partner formulas with no value invented | `business`, `partner` |
 | `panel.py` | the nine POC-FR-17 elements from one reconstruction body alone, each PRESENT, NOT_REACHED (with the Record event that explains it) or MISSING; the smoke over a run | `panel` |

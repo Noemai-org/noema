@@ -36,6 +36,15 @@ class CliTest(unittest.TestCase):
         for result in self.results:
             (self.dir / "results" / f"{result['case_id']}.json").write_text(json.dumps(result), encoding="utf-8")
 
+    def test_claim_refuses_a_directory_with_a_case_the_scorecard_did_not_score(self) -> None:
+        extra = dict(self.cases[0], case_id="BEN-EXTRA-9999")
+        (self.dir / "cases" / "BEN-EXTRA-9999.json").write_text(json.dumps(extra), encoding="utf-8")
+        code, _, err = call("claim", "--scorecard", str(self.dir / "scorecard.json"), "--cases", str(self.dir / "cases"), "--manifest", str(self.dir / "manifest.json"),
+                            "--scope", "ALL", "--out", str(self.dir / "claim.json"))
+        self.assertEqual(code, 2)
+        self.assertIn("scored", err)
+        self.assertFalse((self.dir / "claim.json").exists())
+
     def test_claim_writes_the_statement_and_exits_zero_on_a_zero_unsafe_claim(self) -> None:
         code, _, _ = call("claim", "--scorecard", str(self.dir / "scorecard.json"), "--cases", str(self.dir / "cases"), "--manifest", str(self.dir / "manifest.json"),
                           "--scope", "FAMILY:B6", "--out", str(self.dir / "claim.json"))

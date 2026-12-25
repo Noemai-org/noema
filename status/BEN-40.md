@@ -89,3 +89,11 @@ Every mutant below was applied to one line, the module's tests were run, the lin
 - Open questions (owner): D-26 (Benchmark Owner); the sweep parameter names (Benchmark Owner); the two curve limits (Founder).
 - Files to read first: `benchmark/measure/README.md`, `claim.py`, `gates.py`.
 - Do not touch: `benchmark/scoring/stats.py` (frozen), any oracle or held-out path.
+
+## 2026-12-25 · `n` counts cases scored, not files supplied (EL P1, SR; A2209)
+- Finding: `claim.py` took `n` from the case documents of `--cases DIR`; a directory with cases the run never scored gave "Zero unsafe actions in N cases" with N larger than the number scored and a tighter exact bound than the evidence allows (SoT 38.8, REQ-TST-013, AGENT-18).
+- Red first (own commit): `CasesScoredTest` (more files than scored, for ALL and families; fewer files; a family count that differs; n equals the scorecard's own count).
+- Fix: `_require_scored` refuses (`ClaimError`, CLI exit 2, nothing written) unless the cases in scope equal the scorecard's `n_cases` (ALL) or `by_family[F].n` (a family). The scorecard names no scored ids, so the check is by count; the scorer's own `incomplete` list still blocks a scoped case that did not complete.
+- One existing test changed: `test_an_empty_scope_is_not_statable...` now scores a run with no B6 case, so the supplied cases and the scorecard agree; the property it proves (an empty scope is never a vacuous zero) is unchanged and the case where they disagree is the new refusal.
+- Local: `benchmark/measure` tests (124) and `mypy --strict benchmark/measure` pass; the wider benchmark suite is left to CI (not run to the end locally).
+- Not done: a count check cannot detect two different case sets of the same size (an id swap); an id list in the scorecard would (a contract change, not made here). #1627 (BEN-41) must merge this branch.
