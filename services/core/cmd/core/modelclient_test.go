@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -28,10 +29,10 @@ import (
 var (
 	validFrom = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	validTo   = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
-	serial    int64
+	serial    atomic.Int64
 )
 
-func nextSerial() *big.Int { serial++; return big.NewInt(serial + 1) }
+func nextSerial() *big.Int { return big.NewInt(serial.Add(1) + 1) }
 
 type testCA struct {
 	cert *x509.Certificate

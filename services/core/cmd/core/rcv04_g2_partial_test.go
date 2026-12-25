@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -606,7 +607,7 @@ var (
 	g2pBin       string
 	g2pBuildErr  error
 	g2pDBMu      sync.Mutex
-	g2pDBCount   int
+	g2pDBCount   atomic.Int64
 )
 
 const g2pRolePassword = "test-only-not-a-secret" // SYNTHETIC: the roles exist only on the throwaway test server
@@ -644,8 +645,7 @@ func g2pStartTarget(t *testing.T) g2pTarget {
 	}
 	defer conn.Close(ctx)
 	g2pDBMu.Lock()
-	g2pDBCount++
-	name := fmt.Sprintf("mock_case_rcv04_%d_%d", os.Getpid(), g2pDBCount)
+	name := fmt.Sprintf("mock_case_rcv04_%d_%d", os.Getpid(), g2pDBCount.Add(1))
 	_, err = conn.Exec(ctx, `
 DO $$ BEGIN
   PERFORM pg_advisory_lock(7200310001);
