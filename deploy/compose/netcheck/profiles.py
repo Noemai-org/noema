@@ -602,7 +602,7 @@ OPS_VOLUME = "ops_admin_emitter_dsns"
 PUB_OVERLAY = "bench-policy-publisher.yml"  # A796, A799: the optional bench policy publisher and the one-shot that writes its login
 PUB_SERVICES = {"policy-publisher", "policy-publisher-dsn-init"}
 PUB_VOLUME = "policy_publisher_dsns"
-PUB_ENV = {"NOEMA_POLICY_PUBLISHER_LISTEN_ADDR": "0.0.0.0:8444", "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.2", "NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/policies", "NOEMA_POLICY_PUBLISHER_PACK_FILE": "fintech_v1_policy_3_2.json", "NOEMA_POLICY_PUBLISHER_PACK_SHA256": "aa3810b0108b607df05bb87bca3942174b99358c425403bbac825713db6d7bd0",
+PUB_ENV = {"NOEMA_POLICY_PUBLISHER_LISTEN_ADDR": "0.0.0.0:8444", "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.2", "NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/policies", "NOEMA_POLICY_PUBLISHER_PACK_FILE": "fintech_v1_policy_3_2.json", "NOEMA_POLICY_PUBLISHER_PACK_SHA256": "6348422255ce0909a38d50a8182b155b43d35c6606d538113f2c79081b860cce",
            "NOEMA_POLICY_PUBLISHER_DSN_FILE": "/run/policy-publisher-dsn/ten_alpha", "NOEMA_POLICY_PUBLISHER_KEY_DIR": "/run/admin-keys", "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE": "1",
            "NOEMA_POLICY_PUBLISHER_BINARY": "/usr/local/bin/policypublish", "NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS": "120000", "NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS": "5000",
            "NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS": "5000", "NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES": "1024", "NOEMA_POLICY_PUBLISHER_MAX_RUNS": "256", "NOEMA_POLICY_PUBLISHER_TENANT": "ten_alpha"}  # the pack file and its hash are C1's 3.2 document (A805); the limits are the Architect's (A804)
