@@ -224,3 +224,19 @@ func TestAPassReadsOnForTheTimeOfABatchOfRuns(t *testing.T) {
 		}
 	}
 }
+
+// A batch that is filled by the very last row of the list leaves nothing behind.
+func TestABatchThatEndsWithTheListIsFinished(t *testing.T) {
+	w := empty()
+	w.stored(tenantA, "A", 1)
+	w.stored(tenantA, "Z", 2)
+	a := pass(t, recovery.Config{IdleMS: 60000, Batch: 2, RunTimeoutMS: 30000}, &pages{w: w}, w, func(_ context.Context, id string) error {
+		if id < "inv_Z" {
+			return orchestrator.ErrOutcomeUnknown
+		}
+		return nil
+	})
+	if rep, err := a.Recover(tctx(), tenantA); err != nil || rep.Unfinished || len(rep.Items) != 3 {
+		t.Errorf("%+v, %v", rep, err)
+	}
+}
