@@ -182,7 +182,7 @@ This section replaces what the section above says about the pack's list after a 
 - Tests added (INV-04, INV-07): `TestA2153AfterAConfirmedCorrectionNothingIsWrittenAndTheHandoffIsStillDelivered`. Mutant: with the ordinary reconciler in place of the one that stops the writes, it fails.
 - Conflicts raised: none.
 
-# Session 2026-12-25 14:10 WAT · RES-04 · G2 · the check before a write had no reader in the composed core (SR2 on noema#1830)
+# Session 2026-12-25 13:45 WAT · RES-04 · G2 · the check before a write had no reader in the composed core (SR2 on noema#1830)
 
 ## Session summary
 - What was wrong: UND-07's gate stands in front of the Evidence port. `freshTargetsOf` did not look through it, so in the composed core the last check before a write had no reader. A case step or a listed step then went out after a compensation or on a frozen target, and every other write was voided `REVALIDATION_UNAVAILABLE`. `/readyz` said 200.

@@ -329,7 +329,7 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Files to read first: `migrations/0076_tenant_kill_switch_epoch.sql`.
 - Do not touch: migrations 0006, 0017, 0042, 0073.
 
-# Session 2026-12-25 14:10 WAT · EXE-12 · G2 · a certificate alone never clears a scoped brake (A2165; SR2 on noema#1830)
+# Session 2026-12-25 13:45 WAT · EXE-12 · G2 · a certificate alone never clears a scoped brake (A2165; SR2 on noema#1830)
 
 ## Session summary
 - What changed: `POST …/brakes/{kind}/{key}:clear` answers 403 `PERSON_REQUIRED` and asks nothing of the control plane. A2165 amends A1959: a clear needs the person's own fresh sign-in. noema#1828 brings that sign-in and gives the same answer without it.
