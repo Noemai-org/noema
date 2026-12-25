@@ -30,7 +30,7 @@ A capability is inactive until an operator sets a mode for it (SoT v1.18 §39, T
 Every G1 and GW1 stack job sets `NOEMA_BENCH_MODES=1`, so `make bench-up` runs `modeinit` once for each tenant of the stack, and then `make bench-modes-check`. The check reads the Record and the settings (`tools/ci/bench_modes.sql`, which changes nothing) and compares them with this file (`tools/ci/bench_modes.py`). The job stops before a case runs unless, for each tenant and no other:
 
 - the class is SYNTHETIC;
-- each capability of the file has exactly one `CONFIG_CHANGED` event, written by the `admin` identity for `operator:bench_provisioner`, with no earlier setting and the file's mode;
+- each capability of the file has exactly one `CONFIG_CHANGED` event, written by the `admin` identity for `operator:op_synthetic_bench`, with no earlier setting and the file's mode;
 - the settings are those and no more.
 
 No workflow writes a mode in any other way (`tools/ci/test_bench_modes.py`, `OnlyThroughModeinit`).

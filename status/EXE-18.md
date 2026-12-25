@@ -196,3 +196,17 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): noema#1817 also holds a 0104 (`0104_inbound_event_inbox.sql`); the later to merge renumbers (A34).
 - Files to read first: `services/core/migrations/README.md`.
 - Do not touch: the SQL of 0103 to 0114, which C1 has read.
+
+# Session 2026-12-25 15:45 WAT · EXE-18 (release B: the modes of a stack are set by a verified operator, A2209)
+
+## Session summary
+- What changed (noema#1792): takes release A's `modeinit`, which verifies an operator token for each setting. The Record check of a stack (`tools/ci/bench_modes.py`) now expects the stack's synthetic operator, `operator:op_synthetic_bench`, and `test_bench_modes.py` holds the Makefile to piping its tokens and the overlay to naming nobody.
+- Why: EL's review of noema#1628, ruling A2209 (INV-12).
+- Risks, and how they are contained: **neither stack workflow can start until a Founder gives the synthetic benchmark's step-up policy** (OD-P-321), and G1 the token lifetime and leeway too, which A2186 approved for GW1 only. Compose stops with the name of the missing setting. No value is invented here, and a stack that cannot set its modes is a failure, never a pass.
+- Tests added (INV-12, REQ-TRU-017): `tools/ci/test_bench_modes.py` (the tokens go in on standard input; no `--operator`).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when the values are approved, give the five `NOEMA_OPS_OPERATOR_*` settings in `bench-g1-stack.yml` and `bench-gw1-stack.yml` (both jobs), then run the two GW1 replay runs.
+- Open questions (Founder): the maximum age of a step-up login and its factors for the synthetic benchmark; the lifetime and leeway for G1.
+- Do not touch: `bench-modes.yml`'s required settings; a default there would be an invented value (AGENT-16).
