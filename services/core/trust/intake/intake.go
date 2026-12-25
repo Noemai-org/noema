@@ -44,6 +44,8 @@ type Service struct {
 	Governed Governed
 	// Refusals is optional (A2156): where a refusal at T1 with no admitted intent is recorded. Nil means it is returned and not recorded, as before; the composition always sets it.
 	Refusals Refusals
+	// MatterReasons is optional (A2158): the reason of the case a step logs a reference on, from the sealed evidence. Nil means none is read, and Execution refuses such a write for want of a key.
+	MatterReasons MatterReasons
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).
