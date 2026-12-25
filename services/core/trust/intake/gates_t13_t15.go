@@ -608,11 +608,18 @@ func (e *evaluation) handoffFacts() (capabilityID, stepOf string) {
 // recordRefusal records a REJECT of T1 to T11 that no step recorded itself (A680, A1955, interim, relayed; A574, A581, A590; EC-E16, INV-25): once, through the Recorder, before it is
 // returned, with no step and no grant; the Recorder writes TRUST_REFUSED beside its DECISION_MADE. It runs in run, after EvaluateBound, so the decision is the one that is returned. A refusal
 // reached before the evidence and the policy were evaluated has a null basis and is keyed by earlyKey (the turn of the request, or the step it decides) and the verified principal; one reached
-// after them (T11) is keyed by them. A refusal with no admitted intent (it has no intent hash to name) and a null basis with no key are returned as they always were, and nothing is recorded. The declined approval and
+// after them (T11) is keyed by them. A refusal with no admitted intent has no intent hash to name: it is one TRUST_REFUSED with no decision (A2156, Service.Refusals). A null basis with no key is returned as it always was, and nothing is recorded. The declined approval and
 // the refused ACCEPT of T13 recorded themselves. When the Record fails, when the context has ended since, or when the Recorder answers what a refusal cannot be (no or malformed decision ID, a
 // grant, a request), the result is UNKNOWN INTERNAL_ERROR, never a REJECT the Record does not hold.
 func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
-	if e.intent == nil || d.HasCompleteBasis() {
+	if d.HasCompleteBasis() {
+		return d, trace
+	}
+	if e.intent == nil {
+		if err := e.svc.refuseWithoutIntent(ctx, e.req, e.step); err != nil {
+			e.failedBecause, e.failedErr = "RECORD", err
+			return unproven(e.version, trace)
+		}
 		return d, trace
 	}
 	refused, key := d, ""
