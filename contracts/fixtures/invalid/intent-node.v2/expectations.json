@@ -1,4 +1,9 @@
 {
+  "answer_words_digit.json": "pattern",
+  "answer_words_empty_list.json": "minItems",
+  "answer_words_twice.json": "uniqueItems",
+  "answer_words_two_words.json": "pattern",
+  "answer_words_upper_case.json": "pattern",
   "party_matcher_empty_expected_values.json": "minProperties",
   "party_matcher_extra_member.json": "additionalProperties",
   "party_matcher_file_off_pattern.json": "pattern",

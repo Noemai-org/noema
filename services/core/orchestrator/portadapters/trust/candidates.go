@@ -310,11 +310,12 @@ func candDisambiguationUsable(d intake.Disambiguation) bool {
 		}
 		names[a.Name] = true
 	}
-	return true
+	return !slices.ContainsFunc(d.AnswerWords, func(w string) bool { return !decide.IsAnswerWord(w) })
 }
 
 func candCloneDisambiguation(d intake.Disambiguation) intake.Disambiguation {
 	d.AttributeOrder = append([]decide.AttributeSpec(nil), d.AttributeOrder...)
+	d.AnswerWords = slices.Clone(d.AnswerWords)
 	return d
 }
 

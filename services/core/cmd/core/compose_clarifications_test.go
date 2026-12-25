@@ -113,7 +113,7 @@ func newClzWorld(t *testing.T) *clzWorld {
 }
 
 // newClzWorldOver is newClzWorld whose candidates are read for the intents stored gives, when it is set.
-func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustport.CandidateIntents) *clzWorld {
+func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustport.CandidateIntents, edits ...func(pack string) string) *clzWorld {
 	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(clzCtx(t), admin, migrations.FS); err != nil {
@@ -130,6 +130,13 @@ func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustpo
 	node, _ := tiOwnedNode(t)
 	source := ccWorld()
 	in := ccIn(t, source, nil)
+	for _, edit := range edits {
+		in.Verified.Pack = []byte(edit(string(in.Verified.Pack)))
+		var err error
+		if in.Pack, err = trustpack.LoadVerified(in.Verified.Pack, in.Verified.ActionGraphs); err != nil {
+			t.Fatal(err)
+		}
+	}
 	in.Clock = clock.NewManual(clzNow)
 	g := &clzGates{}
 	in.CandidateIntents = clzIntents{gates: g, doc: intentstore.Admitted{TenantID: clzTenant, IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: []byte(

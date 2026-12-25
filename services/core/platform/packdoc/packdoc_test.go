@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -263,5 +264,26 @@ func TestASlotResolvedFromWhatThePrincipalHoldsIsInTheViewWithNoResolution(t *te
 	}
 	if len(doc.IntentNodes[0].Slots) == 0 {
 		t.Fatal("the node lost its slots")
+	}
+}
+
+// AMB-03 (AGENT-15): the filler words of an answer are not in the core's view of a pack, and a pack that has them reads like one that has none; whoever matches words reads them from the pack's own bytes.
+func TestAMB03ThePackWithFillerWordsGivesTheSameView(t *testing.T) {
+	plain, err := packdoc.Decode(edited(t, func(map[string]any) {}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	worded, err := packdoc.Decode(edited(t, func(d map[string]any) {
+		for _, n := range d["intent_nodes"].([]any) {
+			if dis, ok := n.(map[string]any)["disambiguation"].(map[string]any); ok {
+				dis["answer_words"] = []string{"the", "one"}
+			}
+		}
+	}))
+	if err != nil {
+		t.Fatalf("a pack with filler words: %v", err)
+	}
+	if !reflect.DeepEqual(plain, worded) {
+		t.Error("the filler words changed the view")
 	}
 }

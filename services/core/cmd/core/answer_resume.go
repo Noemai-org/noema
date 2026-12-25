@@ -124,25 +124,26 @@ func (a *answerContinuation) open(ctx context.Context, s understanding.Session, 
 		return heldQuestion{}, slotanswer.ErrSuperseded // the investigation went on without this answer, or ended
 	}
 	h.Intake = answerIntake{a: a, correlation: q.CorrelationID, found: w}
-	if h.Intents, err = heldAt(h.Intents, w.Investigation.Version); err != nil {
+	if h.Intents, err = heldAt(h.Intents, w.Investigation.Version, w.Session.AuthnRef != s.AuthnRef); err != nil {
 		return heldQuestion{}, err
 	}
 	return heldQuestion{handler: h, question: q, found: w}, nil
 }
 
-// heldSaver saves an answer only while the investigation is where the answer found it.
+// heldSaver saves an answer only while the investigation is where the answer found it, and records the resume when another session of the person answers (US-11).
 type heldSaver struct {
 	*intentstore.Store
 	version int64
+	resumed bool
 }
 
 func (h heldSaver) SaveAnswering(ctx context.Context, actor string, a intentstore.Admitted, ans intentstore.Answered) (intentstore.Ref, error) {
-	ans.StateVersion = h.version
+	ans.StateVersion, ans.Resumed = h.version, h.resumed
 	return h.Store.SaveAnswering(ctx, actor, a, ans)
 }
 
-// heldAt binds the handler's saver to the version of the investigation that was read.
-func heldAt(in slotanswer.Intents, version int64) (slotanswer.Intents, error) {
+// heldAt binds the handler's saver to the version of the investigation that was read; resumed says that the session is not the one the investigation holds.
+func heldAt(in slotanswer.Intents, version int64, resumed bool) (slotanswer.Intents, error) {
 	stored, ok := in.(slotanswer.StoredIntents)
 	if !ok {
 		return nil, slotanswer.ErrIncomplete
@@ -151,7 +152,7 @@ func heldAt(in slotanswer.Intents, version int64) (slotanswer.Intents, error) {
 	if !ok || version < 1 {
 		return nil, slotanswer.ErrIncomplete
 	}
-	stored.Saver = heldSaver{saver, version}
+	stored.Saver = heldSaver{saver, version, resumed}
 	return stored, nil
 }
 
