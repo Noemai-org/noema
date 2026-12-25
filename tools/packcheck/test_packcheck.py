@@ -465,11 +465,11 @@ class SlotQuestions(unittest.TestCase):
     def slot(pack, name, node=0):
         return next(s for s in pack["intent_nodes"][node]["slots"] if s["name"] == name)
 
-    def test_the_real_pack_asks_for_the_amount_the_other_party_and_the_time_and_nothing_else(self):
+    def test_the_real_pack_asks_for_the_time_window_and_nothing_else(self):
         base, _ = real()
-        # A1393: the three write nodes carry the investigate node's `when` slot and disambiguation exactly, so they ask the same questions by the same keys. A1971: each missing part has its question.
-        self.assertEqual(checks.slot_question_keys(base), [(n, slot, f"fin.clarify.{slot}") for n in (
-            "fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold") for slot in ("amount", "counterparty", "when")])
+        # A1393: the three write nodes carry the investigate node's `when` slot and disambiguation exactly, so they ask the one question by the one key.
+        self.assertEqual(checks.slot_question_keys(base), [(n, "when", "fin.clarify.when") for n in (
+            "fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold")])
         self.assertEqual(self.problems(lambda d: None), [])
 
     def test_the_english_text_is_plain_language_with_no_digit_no_placeholder_and_one_question(self):
@@ -819,9 +819,9 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda d: d.__setitem__("schema_version", "2.0"), "schema_version")
         self.fails(lambda d: d.pop("schema_version"), "schema_version")
 
-    def test_the_freeze_allows_the_three_capabilities_the_perd_names_and_the_logged_reference(self):
-        """REQ-RES-002 [ADOPTED DEC-2026-10-17]: CREATE_ESCALATION_CASE, RECORD_INVESTIGATION_EVIDENCE and ROUTE_TO_INTERNAL_OWNER; A1965 adds LOG_REFERENCE as a handoff step; and no other."""
-        self.assertEqual(sorted(self.limits["allowed_under_freeze"]), ["fin.cap.create_escalation_case", "fin.cap.log_complaint_reference", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
+    def test_the_freeze_allows_exactly_the_three_capabilities_the_perd_names(self):
+        """REQ-RES-002 [ADOPTED DEC-2026-10-17]: CREATE_ESCALATION_CASE, RECORD_INVESTIGATION_EVIDENCE and ROUTE_TO_INTERNAL_OWNER, and no other."""
+        self.assertEqual(sorted(self.limits["allowed_under_freeze"]), ["fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
 
     def test_only_the_two_classifications_the_perd_routes_have_an_escalation_reason(self):
         """PERD 23.3 T10: ESCALATE on contradiction or unknown outcome, per pack mapping (the examples of 23.1 are the two catalogue codes)."""
