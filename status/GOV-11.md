@@ -106,11 +106,14 @@ All the G2 work was built and tested as one tree, with HO's handoff (#1787, #179
 | The same with the race detector, before two migrations were renumbered | pass, no race |
 | Model service, 4350 tests on #1830 and the 6 that read the benchmark on #1832 | pass |
 | Benchmark on #1832, 3155 tests | pass; two start PostgreSQL, which refuses root, and passed as another user at the same head |
-| Contract, codegen, pack, UI, simulator and tool tests; `mypy --strict` of the runner | pass |
+| `make contracts-validate` and `make codegen-check` on each of the three releases | pass, after the repair below |
+| The static commands of the workflows (61 on #1832), UI (437 tests), simulators, relay; `mypy --strict` of the runner | pass, but for the limit below |
 | Network self-test on #1832 | all 568 mutations caught |
 | Lint, neutrality guard, secret scan of each whole range | pass |
 
-**Limits.** PostgreSQL 16, not the pinned 17. One simulator test needs a DNS refusal that this container does not give. The tests that need a real Temporal server were skipped. These are an agent's local runs: CI at the head of each release decides.
+**Limits.** PostgreSQL 16, not the pinned 17. One test, repeated in four simulators (`TestTheBenchListenerRefusesToStartWithoutASetting`), fails in this container only because the container's own address is the example address `192.0.2.2` that the test expects nobody to own. The tests that need a real Temporal server were skipped. These are an agent's local runs: CI at the head of each release decides.
+
+**Found by CI and repaired on 25 December.** `make codegen-check` was red from #1798 on, and so in all three releases: the overlay reads `clarification-view.v1` and `sse-event.v2`, and the pinned list of the customer entry point did not name them. Both hold only what a customer may see. The list names them now, and the test refuses every version of an operator contract, not only version 3. An earlier text of this file said that the codegen tests passed; that was wrong.
 
 **What the last review of the whole found.** Eight tests of the pack checker failed only with the proposed values in. The pack and the checker were right and the tests were stale; they are repaired in #1819 and #1831. A second read on 25 December, after the seven pull requests of A1979 came in, found: the runner used the customer's expired token after a long watch (#1422, fixed with its red); an error text of the bench issuer held a workflow word and failed the neutrality guard of the whole (#1608, fixed); and three helper files that `main`'s own code reads would have left the first release with the benchmark (kept there).
 
