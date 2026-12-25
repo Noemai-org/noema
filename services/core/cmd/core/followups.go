@@ -67,7 +67,7 @@ func (f *followUps) Bind(ctx context.Context, id inputgateway.Identity, ref stri
 	case err != nil:
 		return "", err
 	}
-	if err := f.in.lapses.CatchUp(ctx, id.TenantID, ref); err != nil {
+	if err := f.catchUp(ctx, id.TenantID, id.PrincipalID, ref, prior.CorrelationID); err != nil {
 		return "", err
 	}
 	w, err := f.own(ctx, id.TenantID, id.PrincipalID, prior.CorrelationID)
@@ -129,6 +129,23 @@ type taken struct {
 	saved    bool // the message is already the latest version: a run that stopped after the save goes on from it
 }
 
+// catchUp applies what the clock has already decided about the conversation's question. A tenant whose packs state no times asks none (A814), so nothing is due there; a question that waits there
+// all the same has no time to be judged by, and the error stays.
+func (f *followUps) catchUp(ctx context.Context, tenantID, principalID, investigationID, correlationID string) error {
+	err := f.in.lapses.CatchUp(ctx, tenantID, investigationID)
+	if !errors.Is(err, errNoLapses) {
+		return err
+	}
+	w, rerr := f.own(ctx, tenantID, principalID, correlationID)
+	if rerr != nil {
+		return rerr
+	}
+	if w.Investigation.State == "AWAITING_CLARIFICATION" || w.Investigation.State == "DORMANT" {
+		return err
+	}
+	return nil
+}
+
 // Take holds the investigation for the message, once: the row moves on the version read here, so of two messages, or a message and an answer or a confirmation, exactly one gets it (REQ-STM-001).
 // none is a message that was taken before. ErrConversationMoved is a conversation that went on without it.
 func (f *followUps) Take(ctx context.Context, s orchestrator.Session, t orchestrator.Turn, objectRef string) (held taken, none bool, err error) {
@@ -140,7 +157,7 @@ func (f *followUps) Take(ctx context.Context, s orchestrator.Session, t orchestr
 	if err != nil {
 		return taken{}, false, fmt.Errorf("%w: %w", errFollowRow, err)
 	}
-	if err := f.in.lapses.CatchUp(ctx, s.TenantID, t.InvestigationID); err != nil {
+	if err := f.catchUp(ctx, s.TenantID, s.PrincipalID, t.InvestigationID, t.CorrelationID); err != nil {
 		return taken{}, false, err
 	}
 	w, err := f.own(ctx, s.TenantID, s.PrincipalID, t.CorrelationID)
