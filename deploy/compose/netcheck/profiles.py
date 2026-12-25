@@ -135,6 +135,7 @@ NETWORKS = {
     "policy-publisher": {"edge_net", "data_net"},  # A796: the runner (edge_net) asks it; the command it runs reaches the database (data_net)
     "policy-publisher-dsn-init": set(),
     "ops-tls-init": set(),
+    "core-temporal-tls-init": set(),
     "ops-keys-init": set(),
     "evil-provider": {"provider_egress"},
     "mock-case-credentials": set(),
@@ -159,7 +160,7 @@ NETWORKS = {
     "policy-publish": {"data_net"},
     "webhook-relay-credentials": set(),
 }
-SIDECARS = {"ops-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
+SIDECARS = {"ops-tls-init", "core-temporal-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
 ORACLE_SIDE = {"mock-case", "mock-case-db", "hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
 PROVIDER_SIDE = {"model", "evil-provider"}
 # Provider credentials live only in the model service (INV-29, AGENT-05; A249 as relayed for Intron): an environment variable or a Compose secret whose name is a provider's key or
@@ -182,11 +183,11 @@ EXPECTED_SERVICES = {
     "dev": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init"},
     "ci": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
            "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "standin", "standin-anchor", "standin-credentials"},
-    "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
+    "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "core-temporal-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
               "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "policy-publish"},
     "demo": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials"},
 }
-ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "hostility-proxy-anchor": {"ci", "bench"},
+ONLY_IN = {"core-temporal-tls-init": {"bench"}, "evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "hostility-proxy-anchor": {"ci", "bench"},
            "hostility-proxy-credentials": {"ci", "bench"}, "webhook-relay": {"ci", "bench"}, "webhook-relay-credentials": {"ci", "bench"},
            "standin": {"ci", "bench"}, "standin-anchor": {"ci", "bench"}, "standin-credentials": {"ci", "bench"}, "bench-runner": {"bench"},
            "operator-dsn-init": {"bench"}, "core-trust-keys-init": {"bench"}, "migrate": {"bench"}, "tenants-create": {"bench"}, "tenants-provision": {"bench"}, "tenant-init": {"bench"}, "tenant-init-execution": {"bench"}, "tenant-init-outcome": {"bench"}, "tenant-init-edge": {"bench"}, "tenant-init-workflows": {"bench"}, "tenant-init-evidence": {"bench"}, "tenant-init-explainer": {"bench"}, "policy-publish": {"bench"}}
@@ -194,8 +195,8 @@ ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "host
 
 # The bench stack is started with these overlays (make bench-up). Their placeholder variables are set here only so `config` can resolve them.
 # The mTLS material between the core and the model service (noema#555), from deploy/compose/tls_local.sh: each side mounts its own key and the CA certificate, never the other's key.
-TLS_MOUNTS = {"core": {"ca.crt", "core-client.crt"}, "core-tls-init": {"core-client.key"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"},
-              "temporal": {"ca.crt", "temporal.crt", "temporal.key"}, "ops": {"ops.crt", "operator-ca.crt"}, "ops-tls-init": {"ops.key"}}  # A775: the operator side; the service CA is never here (A721)
+TLS_MOUNTS = {"core": {"ca.crt", "core-client.crt", "temporal-core.crt"}, "core-temporal-tls-init": {"temporal-core.key"}, "core-tls-init": {"core-client.key"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"},
+              "temporal": {"ca.crt", "temporal.crt", "temporal.key", "temporal-client-ca.crt", "temporal-cli.crt", "temporal-cli.key"}, "ops": {"ops.crt", "operator-ca.crt"}, "ops-tls-init": {"ops.key"}}  # A775: the operator side; the service CA is never here (A721)
 TLS_REQUIRED = {"core": {"ca.crt", "core-client.crt"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"}}
 # The settings of the core's client of the model service (noema#555, noema#563): the core reads exactly these five and refuses to build its client unless all five are set (no default,
 # AGENT-16), so the Compose file must give the core every one. The names are the `Env...` constants of services/core/cmd/core/modelclient.go; main() compares the two when that file exists.
@@ -259,6 +260,8 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_TEMPORAL_NAMESPACE": "default",
     "NOEMA_TEMPORAL_TASK_QUEUE": "noema-investigations",
     "NOEMA_TEMPORAL_TLS_CA_FILE": "/run/tls/ca.crt",
+    "NOEMA_TEMPORAL_TLS_CERT_FILE": "/run/tls/temporal-core.crt",
+    "NOEMA_TEMPORAL_TLS_KEY_FILE": "/run/temporal-tls-key/temporal-core.key",
     "NOEMA_TRUST_ESCALATION_GRAPH": "fin.graph.escalate",
     "NOEMA_TRUST_GRANT_LIFETIME_MS": "600000",
     "NOEMA_TRUST_RECORD_LIFETIME_MS": "600000",
@@ -447,9 +450,7 @@ KEY_VOLUMES = ("orchestrator_keys", "edge_keys", "input_hash", "execution_keys",
 # A1024, A1046 (EXE-15): the connector qualification HMAC ring is the one key volume a second service reads: the ops process signs with it (read-only, the bench-ops.yml overlay) and the core verifies with it.
 KEY_VOLUME_READERS = {"qualification_keys": ("ops",)}
 KEY_SECRETS = ("core_workflows_ed25519_seed_1", "core_edge_ed25519_seed_1", "input_hash_key", "core_execution_ed25519_seed_1", "core_outcome_ed25519_seed_1", "core_evidence_ed25519_seed_1", "core_explainer_ed25519_seed_1", "core_qualification_hmac_1")
-NEVER_SET = {"NOEMA_TEMPORAL_TLS_CERT_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client certificate stays unset (A506)",
-             "NOEMA_TEMPORAL_TLS_KEY_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client key stays unset (A506)",
-             "NOEMA_WRITE_SWAP_DECISIONS": "a test-only switch for the proposer-swap fixture, never a Compose setting (A506)"}
+NEVER_SET = {"NOEMA_WRITE_SWAP_DECISIONS": "a test-only switch for the proposer-swap fixture, never a Compose setting (A506)"}
 TRUST_DSN_INIT, TRUST_DSN_VOLUME, TENANT_LOGIN_SECRET = "trust-dsn-init", "trust_dsns", "noema_tenant_login_password"
 # ENV-04 (A445, A484, A489, A527): the tenant-init and policy-publish one-shots. tenant-init registers the core-trust PUBLIC key with key_register, which only the owner and the superuser may call, so
 # its login is the superuser's (the migration login's password belongs to the migrate one-shot and postgres alone, A527). The superuser password is held by postgres and by operator-dsn-init ONLY; that
@@ -531,7 +532,55 @@ def flags_of(argv):
 # server certificate, TEMPORAL_TLS_SERVER_CA_CERT the CA the in-process worker trusts, TEMPORAL_TLS_FRONTEND_SERVER_NAME the name it verifies) and the settings the image's CLI reads
 # to reach it (TEMPORAL_TLS, TEMPORAL_TLS_CA, TEMPORAL_TLS_SERVER_NAME). In that template TEMPORAL_TLS_SERVER_CA_CERT is ALSO the root of the internode CLIENT, so setting it makes the
 # services dial each other over TLS: the internode SERVER must then present a certificate (TEMPORAL_TLS_SERVER_CERT and _KEY) and the client must know the name to verify
-# (TEMPORAL_TLS_INTERNODE_SERVER_NAME), or the services cannot reach each other (Codex P1 on noema#698). This is server-side TLS with NO client authentication (DEBT-46).
+# (TEMPORAL_TLS_INTERNODE_SERVER_NAME), or the services cannot reach each other (Codex P1 on noema#698).
+# STM-04, DEBT-46: mutual TLS. TEMPORAL_TLS_REQUIRE_CLIENT_AUTH makes the frontend and the internode listeners require a client certificate. The frontend trusts ONE client CA, the
+# Temporal client CA (TEMPORAL_TLS_CLIENT1_CA_CERT), which signs the core's Temporal certificate and the image's own CLI certificate and nothing else, so no other service's certificate
+# opens it. USE_INTERNAL_FRONTEND and SERVICES run the internal frontend, which the server's own worker uses with the internode certificate; without it that worker has no certificate to
+# show. Checked by value: a wrong one is the open door the debt named.
+TEMPORAL_MTLS = {"TEMPORAL_TLS_REQUIRE_CLIENT_AUTH": "true", "TEMPORAL_TLS_CLIENT1_CA_CERT": "/run/tls/temporal-client-ca.crt", "USE_INTERNAL_FRONTEND": "true",
+                 "SERVICES": "history:matching:frontend:internal-frontend:worker", "TEMPORAL_TLS_CERT": "/run/tls/temporal-cli.crt", "TEMPORAL_TLS_KEY": "/run/tls/temporal-cli.key"}
+TEMPORAL_KEY_INIT, TEMPORAL_KEY_VOLUME, TEMPORAL_KEY_TARGET = "core-temporal-tls-init", "core_temporal_key", "/run/temporal-tls-key"
+
+
+def host_name(volume: dict) -> str:
+    """The last part of a mount's source: a volume's name or a host file's name."""
+    return str(volume.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]
+
+
+def temporal_mtls_problems(profile: str, name: str, svc: dict) -> list[str]:
+    """STM-04: the bench Temporal requires a client certificate of the Temporal client CA, and the core's key for it reaches the core only through its one-shot."""
+    bad: list[str] = []
+    env = {k: str(v) for k, v in (svc.get("environment") or {}).items()}
+    vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
+    if name == "temporal":
+        for setting, value in TEMPORAL_MTLS.items():
+            if env.get(setting) != value:
+                bad.append(f"{profile}: temporal's {setting} is {env.get(setting)!r}, want {value!r}: the bench Temporal must require a client certificate (STM-04, DEBT-46)")
+        if env.get("TEMPORAL_TLS_CLIENT2_CA_CERT"):
+            bad.append(f"{profile}: temporal trusts a second client CA; the Temporal client CA is the only one (STM-04)")
+        if "--tls-cert-path /run/tls/temporal-cli.crt --tls-key-path /run/tls/temporal-cli.key" not in " ".join(map(str, (svc.get("healthcheck") or {}).get("test", []))):
+            bad.append(f"{profile}: temporal's healthcheck does not present the CLI's certificate (STM-04)")
+    held = [v for v in vols if v.get("source") == TEMPORAL_KEY_VOLUME]
+    if held and name not in ("core", TEMPORAL_KEY_INIT):
+        bad.append(f"{profile}: {name} mounts the {TEMPORAL_KEY_VOLUME} volume; only the core (read-only) and {TEMPORAL_KEY_INIT} may (INV-29)")
+    if name == "core":
+        if len(held) != 1 or not held[0].get("read_only") or held[0].get("target") != TEMPORAL_KEY_TARGET:
+            bad.append(f"{profile}: the core must mount the {TEMPORAL_KEY_VOLUME} volume exactly once, read-only, at {TEMPORAL_KEY_TARGET} (STM-04)")
+        if not any(host_name(v) == "temporal-core.crt" and v.get("target") == "/run/tls/temporal-core.crt" and v.get("read_only") for v in vols):
+            bad.append(f"{profile}: the core must mount temporal-core.crt read-only at /run/tls/temporal-core.crt (STM-04)")
+        if (svc.get("depends_on") or {}).get(TEMPORAL_KEY_INIT, {}).get("condition") != "service_completed_successfully":
+            bad.append(f"{profile}: the core must wait for {TEMPORAL_KEY_INIT} to complete successfully (STM-04)")
+    if name == TEMPORAL_KEY_INIT:
+        if env != {"CORE_TLS_SRC": "/in/temporal-core.key", "CORE_TLS_OUT": "/out", "CORE_TLS_NAME": "temporal-core.key", "CORE_TLS_UID": "65532", "CORE_TLS_GID": "65532"} or svc.get("secrets") or svc.get("ports"):
+            bad.append(f"{profile}: {name} must copy /in/temporal-core.key to /out for 65532:65532, hold no Compose secret and publish no port (STM-04)")
+        got = sorted((str(v.get("target")), bool(v.get("read_only")), host_name(v)) for v in vols)
+        if got != [("/in/temporal-core.key", True, "temporal-core.key"), ("/init/init.py", True, "init.py"), ("/out", False, TEMPORAL_KEY_VOLUME)]:
+            bad.append(f"{profile}: {name} mounts {got}; it must mount the script and temporal-core.key read-only and its volume writable, nothing else (STM-04)")
+        if str(svc.get("user")) != "0:0" or not svc.get("read_only") or set(svc.get("cap_drop") or []) != {"ALL"} or set(svc.get("cap_add") or []) != TLS_INIT_CAPS:
+            bad.append(f"{profile}: {name} must run as root with a read-only root, every capability dropped and exactly {sorted(TLS_INIT_CAPS)} added (STM-04)")
+    return bad
+
+
 TEMPORAL_TLS_SETTINGS = ("TEMPORAL_TLS_FRONTEND_CERT", "TEMPORAL_TLS_FRONTEND_KEY", "TEMPORAL_TLS_SERVER_CA_CERT", "TEMPORAL_TLS_FRONTEND_SERVER_NAME", "TEMPORAL_TLS", "TEMPORAL_TLS_CA", "TEMPORAL_TLS_SERVER_NAME",
                          "TEMPORAL_TLS_SERVER_CERT", "TEMPORAL_TLS_SERVER_KEY", "TEMPORAL_TLS_INTERNODE_SERVER_NAME")
 BENCH_OVERLAYS = ("bench-model.yml", "bench-stack.yml")
@@ -669,7 +718,7 @@ def check(cfg, profile):
             # every three seconds: five-digit ports are digit runs, so a clean run would fail its own scan (Codex P1 on noema#591).
             bad.append(f"{profile}: the model's uvicorn must run with --no-access-log (its access log carries the client port, a digit run the leak scan would report)")
         for flag in ("privileged", "cap_add", "devices"):
-            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init", "policy-publisher-dsn-init", "ops-tls-init")):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
+            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init", "policy-publisher-dsn-init", "ops-tls-init", TEMPORAL_KEY_INIT)):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
                 bad.append(f"{profile}: {name} sets {flag}")
         for flag in ("pid", "ipc", "userns_mode"):
             if svc.get(flag) == "host":
@@ -826,6 +875,7 @@ def check(cfg, profile):
                 bad.append(f"{profile}: {TRUST_DSN_INIT} must mount {TRUST_DSN_VOLUME} writable exactly once (A356)")
         if profile == "bench":
             bad.extend(oneshot_problems(profile, name, svc, held, vols))
+            bad.extend(temporal_mtls_problems(profile, name, svc))
         if name == "core" and profile == "bench":
             for setting, value in BENCH_CORE_SETTINGS.items():
                 got = str((svc.get("environment") or {}).get(setting, ""))
@@ -1525,7 +1575,30 @@ def self_test(configs):
         "tenants-provision is dropped": ("bench", lambda c: c["services"].pop("tenants-provision")),
         "migrate is dropped": ("bench", lambda c: c["services"].pop("migrate")),
         "the model mounts the per-login emitter secrets": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/emitter_logins", "target": "/x", "read_only": True})),
-        "the core sets the Temporal client certificate": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TEMPORAL_TLS_CERT_FILE": "/x"})),
+        "the core shows Temporal another certificate": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TEMPORAL_TLS_CERT_FILE": "/x"})),
+        "the bench temporal stops requiring a client certificate": ("bench", lambda c: c["services"]["temporal"]["environment"].update({"TEMPORAL_TLS_REQUIRE_CLIENT_AUTH": "false"})),
+        "the bench temporal drops the client certificate rule": ("bench", lambda c: c["services"]["temporal"]["environment"].pop("TEMPORAL_TLS_REQUIRE_CLIENT_AUTH")),
+        "the bench temporal trusts the service CA for its clients": ("bench", lambda c: c["services"]["temporal"]["environment"].update({"TEMPORAL_TLS_CLIENT1_CA_CERT": "/run/tls/ca.crt"})),
+        "the bench temporal trusts a second client CA": ("bench", lambda c: c["services"]["temporal"]["environment"].update({"TEMPORAL_TLS_CLIENT2_CA_CERT": "/run/tls/ca.crt"})),
+        "the bench temporal drops the internal frontend": ("bench", lambda c: c["services"]["temporal"]["environment"].pop("USE_INTERNAL_FRONTEND")),
+        "the bench temporal does not start the internal frontend": ("bench", lambda c: c["services"]["temporal"]["environment"].update({"SERVICES": "history:matching:frontend:worker"})),
+        "the bench temporal's CLI has no certificate": ("bench", lambda c: c["services"]["temporal"]["environment"].pop("TEMPORAL_TLS_CERT")),
+        "the bench temporal healthcheck shows no certificate": ("bench", lambda c: c["services"]["temporal"]["healthcheck"].update({"test": ["CMD-SHELL", "temporal operator cluster health --tls"]})),
+        "the bench temporal stops mounting the client CA": ("bench", lambda c: c["services"]["temporal"].update({"volumes": [v for v in c["services"]["temporal"]["volumes"] if host_name(v) != "temporal-client-ca.crt"]})),
+        "the core drops its Temporal client certificate": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_TEMPORAL_TLS_CERT_FILE")),
+        "the core drops its Temporal client key": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_TEMPORAL_TLS_KEY_FILE")),
+        "the core reads the Temporal key from the host": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/temporal-core.key", "target": "/x", "read_only": True})),
+        "the core drops the Temporal key volume": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if host_name(v) != TEMPORAL_KEY_VOLUME]})),
+        "the core mounts the Temporal key volume writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if host_name(v) == TEMPORAL_KEY_VOLUME]),
+        "the core drops the Temporal certificate mount": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if host_name(v) != "temporal-core.crt"]})),
+        "the core does not wait for the Temporal key step": ("bench", lambda c: c["services"]["core"]["depends_on"].pop(TEMPORAL_KEY_INIT)),
+        "the model mounts the core's Temporal key volume": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": TEMPORAL_KEY_VOLUME, "target": "/k"})),
+        "the model mounts the core's Temporal certificate": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/tls/temporal-core.crt", "target": "/x"})),
+        "the Temporal key step writes for root": ("bench", lambda c: c["services"]["core-temporal-tls-init"]["environment"].update({"CORE_TLS_UID": "0"})),
+        "the Temporal key step gains a network": ("bench", lambda c: c["services"][TEMPORAL_KEY_INIT].update({"network_mode": "bridge"})),
+        "the Temporal key step may override file permissions": ("bench", lambda c: c["services"][TEMPORAL_KEY_INIT]["cap_add"].append("DAC_OVERRIDE")),
+        "the Temporal key step mounts the server's key": ("bench", lambda c: c["services"][TEMPORAL_KEY_INIT]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/temporal.key", "target": "/in/t.key", "read_only": True})),
+        "the Temporal key step is dropped": ("bench", lambda c: c["services"].pop(TEMPORAL_KEY_INIT)),
         "the core sets the test-only swap switch": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_WRITE_SWAP_DECISIONS": "1"})),
         "the bench core's grant lifetime exceeds its record lifetime": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TRUST_GRANT_LIFETIME_MS": "700000"})),
         "the bench core's escalation graph changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TRUST_ESCALATION_GRAPH": "fin.graph.other"})),

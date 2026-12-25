@@ -126,6 +126,10 @@ func fullEnv(t *testing.T) envMap {
 			// set above
 		case k == "NOEMA_TEMPORAL_TLS_CA_FILE":
 			e[k] = mt.ca
+		case k == EnvTemporalTLSCert:
+			e[k] = mt.cert
+		case k == EnvTemporalTLSKey:
+			e[k] = mt.key
 		case k == EnvCurrenciesFile:
 			e[k] = filepath.Join(root, "contracts", "currencies.json")
 		case strings.HasSuffix(k, "_FILE") && strings.HasPrefix(v, "/run/"):

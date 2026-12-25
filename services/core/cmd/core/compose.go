@@ -575,8 +575,8 @@ const EnvInvestigationRunTimeout = "NOEMA_INVESTIGATION_RUN_TIMEOUT_MS"
 var workerSettings = []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCert, EnvTemporalTLSKey, EnvTemporalTLSCA, EnvInvestigationStartTimeout}
 
 // workerMissing names the worker settings that are missing, in a fixed order, and nothing else (A486, interim, relayed, recorded in docs#216; it replaces the earlier reading that a
-// configured worker with a missing setting is fatal). It is empty when no worker setting is present (the plain "worker" gap) and when the set is complete. A client certificate needs its
-// key and the reverse, so the one that is absent is named.
+// configured worker with a missing setting is fatal). It is empty when no worker setting is present (the plain "worker" gap) and when the set is complete. The three TLS files
+// are one set (STM-04): each one that is absent is named.
 func workerMissing(env Env) []string {
 	found := false
 	for _, n := range workerSettings {
@@ -588,17 +588,10 @@ func workerMissing(env Env) []string {
 		return nil
 	}
 	var m []string
-	for _, n := range []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCA, EnvInvestigationStartTimeout} {
+	for _, n := range []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCA, EnvTemporalTLSCert, EnvTemporalTLSKey, EnvInvestigationStartTimeout} {
 		if env.Getenv(n) == "" {
 			m = append(m, n)
 		}
-	}
-	cert, key := env.Getenv(EnvTemporalTLSCert), env.Getenv(EnvTemporalTLSKey)
-	switch {
-	case cert != "" && key == "":
-		m = append(m, EnvTemporalTLSKey)
-	case cert == "" && key != "":
-		m = append(m, EnvTemporalTLSCert)
 	}
 	return m
 }
@@ -621,17 +614,11 @@ func readStartTimeout(env Env) (time.Duration, error) {
 // absent ones are filled with valid placeholders, so that a gap is never an error here and the loader's own checks stay the one place a worker setting is judged. It then refuses an
 // activity timeout that is not above the run timeout when both are present, since a live run could be picked up twice (A477).
 func checkWorkerSettings(env Env) error {
-	filled := map[string]string{EnvTemporalAddress: "placeholder.invalid:1", EnvTemporalNamespace: "placeholder", EnvTemporalTaskQueue: "placeholder", EnvTemporalActivityTimeout: "1", EnvTemporalTLSCA: "placeholder"}
+	filled := map[string]string{EnvTemporalAddress: "placeholder.invalid:1", EnvTemporalNamespace: "placeholder", EnvTemporalTaskQueue: "placeholder", EnvTemporalActivityTimeout: "1", EnvTemporalTLSCA: "placeholder", EnvTemporalTLSCert: "placeholder", EnvTemporalTLSKey: "placeholder"}
 	over := env
 	over.Getenv = func(n string) string {
 		if v := env.Getenv(n); v != "" {
 			return v
-		}
-		if n == EnvTemporalTLSCert || n == EnvTemporalTLSKey {
-			if env.Getenv(EnvTemporalTLSCert) != "" || env.Getenv(EnvTemporalTLSKey) != "" {
-				return "placeholder"
-			}
-			return ""
 		}
 		return filled[n]
 	}

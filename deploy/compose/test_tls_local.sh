@@ -55,6 +55,47 @@ for old in operator-client ops; do
   sh "$here/tls_local.sh" "$work/tls" >/dev/null || fail "tls_local.sh failed on an old set"
   openssl x509 -in "$work/tls/$old.crt" -noout -checkend 86401 >/dev/null 2>&1 && fail "a 365-day $old certificate was kept"
 done
+# STM-04 (DEBT-46): the bench Temporal requires a client certificate. A CA of its own signs the two clients (the core and the server image's own CLI), so no service or operator certificate
+# opens Temporal; the certificates live for at most 24 hours; and the server's certificate is also a client certificate, because the server's own services dial each other with it.
+t="$work/tls"
+fresh() { for c in temporal-client-ca temporal-core temporal-cli; do openssl x509 -in "$t/$c.crt" -noout -checkend 43200 >/dev/null 2>&1 || return 1; done; }
+[ -s "$t/temporal-client-ca.crt" ] || fail "the Temporal client CA is missing"
+for c in temporal-core temporal-cli; do
+  [ -s "$t/$c.crt" ] && [ -s "$t/$c.key" ] || fail "$c is missing"
+  openssl verify -purpose sslclient -CAfile "$t/temporal-client-ca.crt" "$t/$c.crt" >/dev/null 2>&1 || fail "$c is not a client certificate of the Temporal client CA"
+  if openssl verify -purpose sslserver -CAfile "$t/temporal-client-ca.crt" "$t/$c.crt" >/dev/null 2>&1; then fail "$c can act as a server"; fi
+  for other in ca operator-ca; do if openssl verify -CAfile "$t/$other.crt" "$t/$c.crt" >/dev/null 2>&1; then fail "$c verifies against $other"; fi; done
+done
+for c in model core-client model-health temporal ops operator-client; do
+  if openssl verify -CAfile "$t/temporal-client-ca.crt" "$t/$c.crt" >/dev/null 2>&1; then fail "$c would open Temporal"; fi
+done
+for c in temporal-client-ca temporal-core temporal-cli; do
+  if openssl x509 -in "$t/$c.crt" -noout -checkend 86401 >/dev/null 2>&1; then fail "$c is valid for more than 24 hours"; fi
+done
+fresh || fail "the Temporal client side has less than 12 hours left"
+[ ! -e "$t/temporal-client-ca.key" ] || fail "the Temporal client CA's private key was left behind"
+openssl verify -purpose sslclient -CAfile "$t/ca.crt" "$t/temporal.crt" >/dev/null 2>&1 || fail "the Temporal server's certificate cannot be used between its own services"
+# A running stack keeps its set (a new CA would shut the core out at its next connection); a set with less than 12 hours left, or with a file missing, is made again as a whole.
+client_sum() { cat "$t/temporal-client-ca.crt" "$t/temporal-core.crt" "$t/temporal-cli.crt" | cksum; }
+before="$(client_sum)"
+sh "$here/tls_local.sh" "$t" >/dev/null || fail "a run on a fresh Temporal set failed"
+[ "$before" = "$(client_sum)" ] || fail "a run replaced a fresh Temporal client side"
+rm "$t/temporal-cli.key"
+sh "$here/tls_local.sh" "$t" >/dev/null || fail "a run on an incomplete Temporal set failed"
+[ -s "$t/temporal-cli.key" ] && [ "$before" != "$(client_sum)" ] || fail "an incomplete Temporal client side was not made again as a whole"
+# An openssl that says "less than 12 hours left" for every certificate stands in for a set that is half a day old.
+mkdir -p "$work/late"
+printf '#!/bin/sh\ncase " $* " in *" -checkend 43200 "*) exit 1;; esac\nexec "%s" "$@"\n' "$(command -v openssl)" > "$work/late/openssl"
+chmod +x "$work/late/openssl"
+before="$(client_sum)"
+PATH="$work/late:$PATH" sh "$here/tls_local.sh" "$t" >/dev/null || fail "a run on an old Temporal set failed"
+[ "$before" != "$(client_sum)" ] || fail "a Temporal client side with less than 12 hours left was kept"
+fresh || fail "the new Temporal client side is not fresh"
+# A service set from before STM-04 holds a Temporal certificate that is a server's only: it is made again.
+( cd "$work" && printf 'extendedKeyUsage=serverAuth\n' > only.ext && openssl x509 -in "$t/temporal.crt" -signkey "$t/temporal.key" -days 1 -clrext -extfile only.ext -out only.crt >/dev/null 2>&1 ) || fail "could not make a server-only certificate"
+cp "$work/only.crt" "$t/temporal.crt"
+sh "$here/tls_local.sh" "$t" >/dev/null || fail "a run on an old service set failed"
+openssl verify -purpose sslclient -CAfile "$t/ca.crt" "$t/temporal.crt" >/dev/null 2>&1 || fail "a server-only Temporal certificate was kept"
 # A longer lifetime is refused: an issuer that ignores the day count must not leave a long-lived operator certificate behind.
 mkdir -p "$work/bin"
 real="$(command -v openssl)"
