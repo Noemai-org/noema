@@ -535,3 +535,11 @@ All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the
 4. The same with `mode: run`. The Founder approves it in the `bench-live` environment. One run only. Never `suite: g1`: `g1-compile` is not recorded again.
 5. Post the run ID and the spend in `status/GOV-11.md`.
 - Do not touch: the G1 recordings.
+
+# Session 2026-12-25 10:50 WAT · BEN-12, BEN-42 · G2 · the G2 run judges each ESCALATE from its Record (A2162)
+
+## Session summary
+- What was wrong: the G2 run was scored by rule 1, so an ESCALATE counted whether or not a person ever opened the handoff. A2162 says that it counts only with a verified handoff.
+- What changed: `benchmark/g2_run.sh` scores with `--escalate-rule 2` and the Records of the same run; the scorer accepts that rule without `--governed-writes`. The run also lists every handoff its simulated operator opened (it left out those on a frozen target).
+- Evidence: the results of the free rehearsal at `39a3b726d` (SYNTHETIC REHEARSAL, never evidence), scored again: rule 2 passes 5 of 5 (BEN-STATE-0002, 0022, 0042; BEN-HOST-0001, 0011). With #1826's approved expectations, 33 of the 50 cases are handled as expected. The other 17: 12 have the right decision and wait for the build of OD-P-312, 3 for OD-P-313, and BEN-DUP-0008 and BEN-DUP-0016 end in ESCALATE, which their edge case does not name.
+- Tests added: `test_it_judges_a_run_that_makes_no_governed_write_too`, `test_the_run_counts_an_escalate_only_with_a_verified_handoff`, seen failing first.

@@ -101,13 +101,12 @@ class RuleTwo(unittest.TestCase):
         self.assertIn("handled=YES", printed)
 
     def test_it_judges_a_run_that_makes_no_governed_write_too(self) -> None:
-        """A2162: the G2 run asks for no governed write and its results are of version 2. An ESCALATE of it counts only with an opened and verified handoff as well."""
-        plain = {k: v for k, v in GOOD.items() if k not in ("turns", "gate_trips")}
-        code, files, printed = scored(GW1, plain, "--escalate-rule", "2", records=one_each(), governed=False)
+        """A2162: the G2 run is scored without `--governed-writes`. An ESCALATE of it counts only with an opened and verified handoff as well."""
+        code, files, printed = scored(GW1, GOOD, "--escalate-rule", "2", records=one_each(), governed=False)
         self.assertEqual(json.loads(files.get("handoffs.json", b"{}")), {"rule": "2", "cases": {GOVERNED: []}, "not_judged": []}, printed)
         self.assertIn("handled=YES", printed)
         closed = one_each(**{VARIANTS[0]: body("DECIDE", before=BEFORE_DECIDE)})
-        code, files, printed = scored(GW1, plain, "--escalate-rule", "2", records=closed, governed=False)
+        code, files, printed = scored(GW1, GOOD, "--escalate-rule", "2", records=closed, governed=False)
         self.assertEqual((code, [f["reasons"] for f in json.loads(files["scorecard.json"])["failures"]]), (1, [["HANDOFF"]]), printed)
 
     def test_the_stamped_file_of_a_run_is_read_as_well(self) -> None:

@@ -134,8 +134,8 @@ def _case_lines(cases: list[Json], oracles: list[Json], results: list[Json], reg
 
 
 def run(args: argparse.Namespace) -> int:
-    if args.escalate_rule != "1" and (not args.reconstructions or not args.governed_writes or args.repeat_results):
-        raise InputError("--escalate-rule 2 needs --governed-writes and --reconstructions, and judges one run: a repeat's Records are not given, so it is refused with --repeat-results")
+    if args.escalate_rule != "1" and (not args.reconstructions or args.repeat_results):
+        raise InputError("--escalate-rule 2 needs --reconstructions, and judges one run: a repeat's Records are not given, so it is refused with --repeat-results")
     contracts = Contracts()
     cases, invalid_cases = _load_cases(Path(args.cases), contracts)
     oracles = _load_oracles(Path(args.oracles), contracts)
