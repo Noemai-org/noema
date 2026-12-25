@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
@@ -20,10 +21,12 @@ type HandoffOpening struct {
 	First      bool
 }
 
-// HandoffOpener verifies one operator's token and opens one handoff (EXE-18; REQ-TRU-010; INV-12; A1891, A2021). The person, the tenant and the permission come from the verified token and from nothing else. It
-// returns operator.ErrInvalid, operator.ErrNotForThisRequest, a *modes.Refusal for a token that may not or was used, ErrHandoffNotFound, ErrHandoffShadow, and any other error for a fault.
+// HandoffOpener opens one handoff for a person whose own sign-in token the listener has already verified for this tenant, this handoff and this one-time ID (EXE-18; REQ-TRU-010; INV-12; A1891, A2021;
+// UI-08 slice 3: the one mechanism of slice 2, operator.Standard through the listener's ActionVerifier). The person, the tenant and the permission are the verified operator's and nothing else. It spends
+// the operator's one-time ID in the transaction that opens the handoff, so both happen or neither does. It returns a *modes.Refusal for a one-time ID that was used, ErrHandoffNotFound, ErrHandoffShadow,
+// ErrHandoffMode, and any other error for a fault.
 type HandoffOpener interface {
-	Open(ctx context.Context, tenantID, bearerToken, handoffRef string) (HandoffOpening, error)
+	Open(ctx context.Context, tenantID string, op modes.Operator, handoffRef string) (HandoffOpening, error)
 }
 
 var (
@@ -54,7 +57,8 @@ type openingAnswer struct {
 	First      bool   `json:"first"`
 }
 
-// openHandoff opens one handoff for the operator of the token. The request has no body: the handoff is in the path, and who opens it is the token's.
+// openHandoff opens one handoff for the person of the request's token. The request has no body: the handoff is in the path, the one-time ID in its header, and who opens it is the token's. A request with
+// no person's token is refused: the certificate alone never opens a handoff.
 func (l *Listener) openHandoff(w http.ResponseWriter, r *http.Request) {
 	if _, ok := l.callerOf(r); !ok {
 		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
@@ -65,12 +69,15 @@ func (l *Listener) openHandoff(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
 		return
 	}
-	tok, ok := bearerOf(r)
-	if !ok {
+	p := l.person(w, r, tenantID, operatoraction.HandoffOpen, operatoraction.HandoffOpenParams(ref))
+	if !p.present {
 		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
 		return
 	}
-	o, err := l.cfg.Handoffs.Open(r.Context(), tenantID, tok, ref)
+	if !p.ok {
+		return
+	}
+	o, err := l.cfg.Handoffs.Open(r.Context(), tenantID, p.v.Operator, ref)
 	if err != nil {
 		replyNotOpened(w, err)
 		return

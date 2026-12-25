@@ -1,15 +1,13 @@
 package main
 
-// EXE-18 (REQ-TRU-010, REQ-SEC-001, REQ-SEC-004, REQ-AUD-001; INV-12, INV-17; A1891, A2021): opening a handoff end to end behind the route: a real token verifier and the real store over a real PostgreSQL with
-// every migration. All data is SYNTHETIC.
+// EXE-18 (REQ-TRU-010, REQ-SEC-001, REQ-SEC-004, REQ-AUD-001; INV-12, INV-17; A1891, A2021): opening a handoff behind the route: the real store over a real PostgreSQL with every migration, for an operator
+// the listener has already verified (UI-08 slice 3: the person's own standard sign-in token bound to the exact action; its verification is tested in the listener, in operator.Standard and end to end in
+// console/app). Here the operator is given as the listener gives it, and the one-time ID is spent in the transaction that opens the handoff. All data is SYNTHETIC.
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"errors"
-	"net/http"
-	"net/http/httptest"
-	"strings"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -19,11 +17,9 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
-	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
 type openWorld struct {
@@ -56,7 +52,7 @@ func newOpenWorld(t *testing.T) *openWorld {
 		w.trust[id] = testpg.EmitterLogin(t, m.admin, dsn, id, "core-trust")
 	}
 	w.app = &chain.Appender{Clock: m.clk, IDs: w.ids, Signers: m.changer.store.Appender.Signers}
-	w.opener = &handoffOpener{verifier: m.changer.verifier, logins: m.logins, app: w.app, clock: m.clk, timeout: 5 * time.Second}
+	w.opener = &handoffOpener{logins: m.logins, app: w.app, clock: m.clk, timeout: 5 * time.Second}
 	return w
 }
 
@@ -80,25 +76,23 @@ func (w *openWorld) handoff(tenant, suffix, mode string) string {
 	return "hof_" + suffix
 }
 
-func (w *openWorld) openToken(tenant, ref string, mutate func(map[string]any)) string {
-	w.t.Helper()
-	h, err := operator.OpenActionHash(tenant, ref)
-	if err != nil {
-		w.t.Fatal(err)
+var oneTimeSeq int
+
+// operatorOf is the operator the listener hands the opener once it has verified a person's token for this handoff: the person, the tenant, the permissions and the one-time ID are the token's.
+func operatorOf(tenant string, mutate func(*modes.Operator)) modes.Operator {
+	oneTimeSeq++
+	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{"handoff.open"}, Assurance: modes.AssuranceSession, TokenID: fmt.Sprintf("ota_SYNTHETICONETIMEID%04d", oneTimeSeq)}
+	if mutate != nil {
+		mutate(&op)
 	}
-	return w.token(tenant, mReq(0, true, "ASSISTED"), func(c map[string]any) {
-		c["action_hash"], c["permissions"] = h, []string{"handoff.open"}
-		if mutate != nil {
-			mutate(c)
-		}
-	})
+	return op
 }
 
-func (w *openWorld) open(tenant, tok, ref string) (opslistener.HandoffOpening, error) {
+func (w *openWorld) open(tenant string, op modes.Operator, ref string) (opslistener.HandoffOpening, error) {
 	w.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return w.opener.Open(ctx, tenant, tok, ref)
+	return w.opener.Open(ctx, tenant, op, ref)
 }
 
 // wantRows holds how many openings, HANDOFF_OPENED events and spent tokens there are.
@@ -113,13 +107,13 @@ func (w *openWorld) wantRows(why string, opened, spent int) {
 func TestAHandoffIsOpenedOnceByTheOperatorOfTheToken(t *testing.T) {
 	w := newOpenWorld(t)
 	ref := w.handoff(mTenantA, "01OPEN", "ASSISTED")
-	first, err := w.open(mTenantA, w.openToken(mTenantA, ref, nil), ref)
+	first, err := w.open(mTenantA, operatorOf(mTenantA, nil), ref)
 	if err != nil || !first.First || first.HandoffRef != ref || first.OpenedBy != "operator:op_synthetic_1" || !first.OpenedAt.Equal(mEpoch) {
 		t.Fatalf("%+v %v", first, err)
 	}
 	w.wantRows("after the first", 1, 1)
 	w.clk.Advance(time.Minute)
-	again, err := w.open(mTenantA, w.openToken(mTenantA, ref, func(c map[string]any) { c["sub"] = "op_synthetic_2" }), ref)
+	again, err := w.open(mTenantA, operatorOf(mTenantA, func(o *modes.Operator) { o.PrincipalID = "operator:op_synthetic_2" }), ref)
 	first.First = false
 	if err != nil || again != first {
 		t.Fatalf("the second opening: %+v %v, want the first's facts %+v", again, err, first)
@@ -127,32 +121,32 @@ func TestAHandoffIsOpenedOnceByTheOperatorOfTheToken(t *testing.T) {
 	w.wantRows("after the second", 1, 2)
 }
 
-// A1891, REQ-TRU-017 (SR's finding on noema#1699): a handoff whose decision names no live mode is not opened, and the token stays usable.
+// A1891, REQ-TRU-017 (SR's finding on noema#1699): a handoff whose decision names no live mode is not opened, and the one-time ID is not spent.
 func TestOnlyAHandoffOfALiveModeIsOpenedByAnOperator(t *testing.T) {
 	w := newOpenWorld(t)
 	for suffix, mode := range map[string]string{"01EMPTY": "", "01OFF": "OFF", "01READ": "READ", "01WORD": "LIVE"} {
 		ref := w.handoff(mTenantA, suffix, mode)
-		if _, err := w.open(mTenantA, w.openToken(mTenantA, ref, nil), ref); !errors.Is(err, opslistener.ErrHandoffMode) {
+		if _, err := w.open(mTenantA, operatorOf(mTenantA, nil), ref); !errors.Is(err, opslistener.ErrHandoffMode) {
 			t.Errorf("mode %q: %v; want ErrHandoffMode", mode, err)
 		}
 	}
 	w.wantRows("after every refusal", 0, 0)
 }
 
-// Two operators at once, each with a token of their own: one HANDOFF_OPENED, and both read the same facts.
+// Two operators at once, each with a one-time ID of their own: one HANDOFF_OPENED, and both read the same facts.
 func TestTwoOperatorsAtOnceOpenAHandoffOnce(t *testing.T) {
 	w := newOpenWorld(t)
 	ref := w.handoff(mTenantA, "01RACE", "GOVERNED")
 	var wg sync.WaitGroup
 	got, errs := make([]opslistener.HandoffOpening, 2), make([]error, 2)
-	for i, sub := range []string{"op_synthetic_1", "op_synthetic_2"} {
-		tok := w.openToken(mTenantA, ref, func(c map[string]any) { c["sub"] = sub })
+	for i, sub := range []string{"operator:op_synthetic_1", "operator:op_synthetic_2"} {
+		op := operatorOf(mTenantA, func(o *modes.Operator) { o.PrincipalID = sub })
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			got[i], errs[i] = w.opener.Open(ctx, mTenantA, tok, ref)
+			got[i], errs[i] = w.opener.Open(ctx, mTenantA, op, ref)
 		}()
 	}
 	wg.Wait()
@@ -162,40 +156,39 @@ func TestTwoOperatorsAtOnceOpenAHandoffOnce(t *testing.T) {
 	w.wantRows("after the race", 1, 2)
 }
 
-func TestAReplayedOpenTokenIsRefused(t *testing.T) {
+func TestAReplayedOneTimeIDIsRefused(t *testing.T) {
 	w := newOpenWorld(t)
 	ref := w.handoff(mTenantA, "01REPLAY", "ASSISTED")
-	tok := w.openToken(mTenantA, ref, nil)
-	if _, err := w.open(mTenantA, tok, ref); err != nil {
+	op := operatorOf(mTenantA, nil)
+	if _, err := w.open(mTenantA, op, ref); err != nil {
 		t.Fatal(err)
 	}
-	_, err := w.open(mTenantA, tok, ref)
+	_, err := w.open(mTenantA, op, ref)
 	refusedWith(t, err, modes.CodeTokenReplayed)
 	w.wantRows("after the replay", 1, 1)
 }
 
-// A refusal writes nothing, not even the use of the token, and a reference of another tenant is answered as one that does not exist.
+// A refusal writes nothing, not even the use of the one-time ID, and a reference of another tenant is answered as one that does not exist.
 func TestWhatIsNotOpenedWritesNothing(t *testing.T) {
 	w := newOpenWorld(t)
 	ref, shadow, foreign := w.handoff(mTenantA, "01MINE", "ASSISTED"), w.handoff(mTenantA, "01SHADOW", "SHADOW"), w.handoff(mTenantB, "01THEIRS", "ASSISTED")
-	perms := func(p ...string) func(map[string]any) { return func(c map[string]any) { c["permissions"] = p } }
-	modeTok := w.token(mTenantA, mReq(0, true, "ASSISTED"), perms("handoff.open"))
+	perms := func(p ...string) func(*modes.Operator) { return func(o *modes.Operator) { o.Permissions = p } }
 	for name, c := range map[string]struct {
-		tenant, tok, ref string
-		is               error
-		code             modes.Code
+		op   modes.Operator
+		ref  string
+		is   error
+		code modes.Code
 	}{
-		"no permission":           {mTenantA, w.openToken(mTenantA, ref, perms()), ref, nil, modes.CodeNotPermitted},
-		"another permission":      {mTenantA, w.openToken(mTenantA, ref, perms("mode.change", "approve")), ref, nil, modes.CodeNotPermitted},
-		"a look-alike":            {mTenantA, w.openToken(mTenantA, ref, perms("handoff.open ")), ref, nil, modes.CodeNotPermitted},
-		"another tenant's token":  {mTenantA, w.openToken(mTenantB, ref, nil), ref, operator.ErrNotForThisRequest, ""},
-		"a token to change modes": {mTenantA, modeTok, ref, operator.ErrNotForThisRequest, ""},
-		"an approver's token":     {mTenantA, w.openToken(mTenantA, ref, func(c map[string]any) { c["aud"] = "approver" }), ref, operator.ErrInvalid, ""},
-		"no such handoff":         {mTenantA, w.openToken(mTenantA, "hof_01NOBODY", nil), "hof_01NOBODY", opslistener.ErrHandoffNotFound, ""},
-		"another tenant's":        {mTenantA, w.openToken(mTenantA, foreign, nil), foreign, opslistener.ErrHandoffNotFound, ""},
-		"SHADOW":                  {mTenantA, w.openToken(mTenantA, shadow, nil), shadow, opslistener.ErrHandoffShadow, ""},
+		"no permission":          {operatorOf(mTenantA, perms()), ref, nil, modes.CodeNotPermitted},
+		"another permission":     {operatorOf(mTenantA, perms("mode.change", "approve")), ref, nil, modes.CodeNotPermitted},
+		"a look-alike":           {operatorOf(mTenantA, perms("handoff.open ")), ref, nil, modes.CodeNotPermitted},
+		"another tenant's token": {operatorOf(mTenantB, nil), ref, nil, modes.CodeNotPermitted},
+		"no one-time ID":         {operatorOf(mTenantA, func(o *modes.Operator) { o.TokenID = "" }), ref, nil, modes.CodeNotPermitted},
+		"no such handoff":        {operatorOf(mTenantA, nil), "hof_01NOBODY", opslistener.ErrHandoffNotFound, ""},
+		"another tenant's":       {operatorOf(mTenantA, nil), foreign, opslistener.ErrHandoffNotFound, ""},
+		"SHADOW":                 {operatorOf(mTenantA, nil), shadow, opslistener.ErrHandoffShadow, ""},
 	} {
-		_, err := w.open(c.tenant, c.tok, c.ref)
+		_, err := w.open(mTenantA, c.op, c.ref)
 		if err == nil || c.is != nil && !errors.Is(err, c.is) || c.code != "" && modes.CodeOf(err) != c.code {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -208,79 +201,32 @@ func TestTheKillSwitchDoesNotStopAnOpening(t *testing.T) { // REQ-EXE-008
 	w := newOpenWorld(t)
 	ref := w.handoff(mTenantA, "01KILL", "ASSISTED")
 	w.killSwitch(mTenantA, true)
-	if o, err := w.open(mTenantA, w.openToken(mTenantA, ref, nil), ref); err != nil || !o.First {
+	if o, err := w.open(mTenantA, operatorOf(mTenantA, nil), ref); err != nil || !o.First {
 		t.Fatalf("%+v %v", o, err)
 	}
 }
 
-// EC-E16: when the Record refuses the event there is no opening and the token is not used, so the same token opens the handoff once the Record is back.
-func TestAnOpeningTheRecordRefusedLeavesTheTokenUsable(t *testing.T) {
+// EC-E16: when the Record refuses the event there is no opening and the one-time ID is not spent, so the same operator opens the handoff once the Record is back.
+func TestAnOpeningTheRecordRefusedLeavesTheOneTimeIDUnspent(t *testing.T) {
 	w := newOpenWorld(t)
 	ref := w.handoff(mTenantA, "01CRASH", "ASSISTED")
-	tok := w.openToken(mTenantA, ref, nil)
+	op := operatorOf(mTenantA, nil)
 	w.ids.fail = true
-	if _, err := w.open(mTenantA, tok, ref); err == nil {
+	if _, err := w.open(mTenantA, op, ref); err == nil {
 		t.Fatal("opened with no event")
 	}
 	w.wantRows("after the failure", 0, 0)
 	w.ids.fail = false
-	if o, err := w.open(mTenantA, tok, ref); err != nil || !o.First {
+	if o, err := w.open(mTenantA, op, ref); err != nil || !o.First {
 		t.Fatalf("%+v %v", o, err)
 	}
 	w.wantRows("after the retry", 1, 1)
 }
 
-func (w *openWorld) verifierAt(at time.Time) *operator.Verifier {
-	w.t.Helper()
-	v, err := operator.NewVerifier(operator.Config{Keys: map[string]*ecdsa.PublicKey{mKid: &w.key.PublicKey}, Issuer: mIssuer, MaxLifetime: 10 * time.Minute, Skew: 30 * time.Second, Policy: mPolicy, Clock: clock.NewManual(at)})
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return v
-}
-
-// A clock that jumps ahead ends the token; one that jumps back makes it not issued yet. Neither opens anything.
-func TestAClockJumpNeverStretchesAnOpenToken(t *testing.T) { // INV-21
-	w := newOpenWorld(t)
-	ref := w.handoff(mTenantA, "01CLOCK", "ASSISTED")
-	for name, at := range map[string]time.Time{"ahead": mEpoch.Add(time.Hour), "back": mEpoch.Add(-time.Hour)} {
-		ver := w.verifierAt(at)
-		o := *w.opener
-		o.verifier = ver
-		if _, err := o.Open(context.Background(), mTenantA, w.openToken(mTenantA, ref, nil), ref); !errors.Is(err, operator.ErrInvalid) {
-			t.Errorf("%s: %v, want ErrInvalid", name, err)
-		}
-	}
-	w.wantRows("after the jumps", 0, 0)
-}
-
-// REQ-TRU-010, AGENT-16: with the operator settings the process serves the route; without them there is none.
-func TestBuildServesTheOpenRouteWithTheOperatorSettingsAndNoRouteWithout(t *testing.T) {
-	for with, want := range map[bool]int{true: http.StatusUnauthorized, false: http.StatusNotFound} {
-		env := realEnv(writeBuildEnv(t, with))
-		s, err := loadSettings(env)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		l, closePools, err := build(ctx, env, clock.NewManual(mEpoch), s)
-		cancel()
-		if err != nil {
-			t.Fatal(err)
-		}
-		rec := httptest.NewRecorder()
-		l.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/ops/tenants/ten_aa/handoffs/hof_01OPEN/open", strings.NewReader("")))
-		closePools()
-		if rec.Code != want {
-			t.Errorf("operator settings %v: %d, want %d", with, rec.Code, want)
-		}
-	}
-}
-
 func TestAnOpenerThatIsNotConfiguredOpensNothing(t *testing.T) {
 	var none *handoffOpener
 	for _, o := range []*handoffOpener{none, {}} {
-		if _, err := o.Open(context.Background(), mTenantA, "a.b.c", "hof_01OPEN"); err == nil {
+		if _, err := o.Open(context.Background(), mTenantA, operatorOf(mTenantA, nil), "hof_01OPEN"); err == nil {
 			t.Error("opened")
 		}
 	}

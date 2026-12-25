@@ -34,7 +34,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/console/session"
 	"github.com/Noemai-org/noema/services/core/console/settings"
 	"github.com/Noemai-org/noema/services/core/console/web"
-	"github.com/Noemai-org/noema/services/core/console/words"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
@@ -150,18 +149,6 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 		return nil, fmt.Errorf("%s must name a directory", settings.EnvBundleDir)
 	}
 	var bundle fs.FS = os.DirFS(s.BundleDir)
-	ops, err := opsClient(s.Ops)
-	if err != nil {
-		return nil, err
-	}
-	reasons, err := words.Load(s.Pack.Dir, s.Pack.Manifest, s.Pack.MaxBytes)
-	if err != nil {
-		return nil, fmt.Errorf("%s: the pack cannot be loaded through its manifest", settings.EnvPackManifest)
-	}
-	pending, err := actions.New(actions.Config{Clock: clk, TTL: s.PendingLogin, Max: s.MaxSessions})
-	if err != nil {
-		return nil, err
-	}
 
 	if idp == nil {
 		idp = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
@@ -212,7 +199,7 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 	ru, _ := url.Parse(s.OIDC.RedirectURI)
 	log := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	h, err := web.New(web.Config{
-		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Handoffs: src, Reasons: reasons, Actions: pending, ActionLogin: login, Ops: ops, PageSize: s.PageSize, PageSizeMax: s.PageSizeMax, Bundle: bundle,
+		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Bundle: bundle,
 		Heartbeat: s.HeartbeatSeconds, Refresh: s.RefreshSeconds, SessionAbsolute: s.SessionAbsolute, PendingLogin: s.PendingLogin, Log: log,
 		Actions: mgr, Ops: ops, Settings: src, HistoryPerCapability: s.PageSizeMax,
 	})
@@ -229,31 +216,4 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 	}
 	ok = true
 	return &App{srv: srv, ln: tls.NewListener(raw, srv.TLSConfig), pool: pool, grace: s.WriteTimeout}, nil
-}
-
-// opsClient is the console's way to the control plane: mutual TLS, the CA of the control plane as the only root, the console's own client certificate, TLS 1.3. The certificate names no person: the
-// person is the token's. The key is read as a secret (mode 0400) and is used by the TLS handshake only; the console signs nothing of Noema's with it.
-func opsClient(o settings.Ops) (*forward.Ops, error) {
-	caPEM, err := secretfile.ReadPublic(o.CAFile, maxPublicDoc)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", settings.EnvOpsCAFile, err)
-	}
-	crt, err := secretfile.ReadPublic(o.ClientCertFile, maxPublicDoc)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", settings.EnvOpsClientCertFile, err)
-	}
-	key, err := secretfile.ReadSecret(o.ClientKeyFile, maxPublicDoc)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", settings.EnvOpsClientKeyFile, err)
-	}
-	pair, err := tls.X509KeyPair(crt, key)
-	if err != nil {
-		return nil, errors.New("the control plane client certificate and key are not a pair")
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(caPEM) {
-		return nil, fmt.Errorf("%s holds no PEM certificate", settings.EnvOpsCAFile)
-	}
-	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, Certificates: []tls.Certificate{pair}}, MaxIdleConnsPerHost: 2}}
-	return forward.NewOps(forward.Config{BaseURL: o.URL, HTTP: hc, Timeout: o.Timeout})
 }

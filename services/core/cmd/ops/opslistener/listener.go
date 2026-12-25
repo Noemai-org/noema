@@ -109,6 +109,8 @@ type Config struct {
 	Actions ActionVerifier
 	// ClearRefusals records a refused release in the Record. OPTIONAL.
 	ClearRefusals ClearRefusalRecorder
+	// Handoffs opens one handoff for a person whose own token (Actions) was verified for that exact handoff (EXE-18, A2021). OPTIONAL: without it, or without Actions, there is no route.
+	Handoffs HandoffOpener
 	// Views serves the read-only mode preview and the facts of the capabilities. OPTIONAL: without it neither route is served.
 	Views ModeViews
 }
@@ -179,6 +181,9 @@ func (l *Listener) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve", l.resolveFreeze)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/brakes/{kind}/{keyaction}", l.changeScope)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/connector-qualifications", l.provisionQualification)
+	if l.cfg.Handoffs != nil && l.cfg.Actions != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/handoffs/{handoff}/open", l.openHandoff)
+	}
 	if l.cfg.Modes != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes", l.changeMode)
 	}

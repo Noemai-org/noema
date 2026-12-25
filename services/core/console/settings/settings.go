@@ -70,7 +70,11 @@ const (
 	EnvOpsClientCertFile     = "NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE"
 	EnvOpsClientKeyFile      = "NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE"
 	EnvOpsTimeoutMS          = "NOEMA_CONSOLE_OPS_TIMEOUT_MS"
-	EnvActionPendingSeconds  = "NOEMA_CONSOLE_ACTION_PENDING_SECONDS"
+	// UI-08 slice 3: the pack the page's reason words come from.
+	EnvPackDir              = "NOEMA_CONSOLE_PACK_DIR"
+	EnvPackManifest         = "NOEMA_CONSOLE_PACK_MANIFEST"
+	EnvPackMaxBytes         = "NOEMA_CONSOLE_PACK_MAX_BYTES"
+	EnvActionPendingSeconds = "NOEMA_CONSOLE_ACTION_PENDING_SECONDS"
 )
 
 // ActionCallbackPath is the one path the identity provider returns to from a sign-in for an action.
@@ -99,13 +103,6 @@ type OIDC struct {
 	ActionRedirectURI                                                       string
 }
 
-// Ops is the control plane's address and the mutual TLS files the console reaches it with. The client certificate is the console's own identity to the control plane; it names no person (the person
-// is the token's), and the console holds no key that signs anything of Noema's.
-type Ops struct {
-	URL, CAFile, ClientCertFile, ClientKeyFile string
-	Timeout                                    time.Duration
-}
-
 // Pack is the pack whose reason catalogue gives the page its words, loaded through the manifest that pins every file.
 type Pack struct {
 	Dir, Manifest string
@@ -123,7 +120,6 @@ type Settings struct {
 	DSNFile      string
 	BundleDir    string
 	OIDC         OIDC
-	Ops          Ops
 	Pack         Pack
 
 	SessionAbsolute, SessionIdle, FreshLoginMaxAge, PendingLogin time.Duration
@@ -156,7 +152,7 @@ func Names() []string {
 		EnvSessionAbsoluteSeconds, EnvSessionIdleSeconds, EnvFreshLoginMaxAgeSeconds, EnvPendingLoginSeconds, EnvCredentialMaxLifetime, EnvClockSkewSeconds, EnvIdPTimeoutMS, EnvDBTimeoutMS,
 		EnvMaxSessions, EnvMaxSessionsPerPrincipal, EnvPageSize, EnvPageSizeMax, EnvHeartbeatSeconds, EnvRefreshSeconds,
 		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes,
-		EnvOIDCActionRedirectURI, EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvActionPendingSeconds}
+		EnvOIDCActionRedirectURI, EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvActionPendingSeconds, EnvPackDir, EnvPackManifest, EnvPackMaxBytes}
 }
 
 // loader collects the first invalid setting by name; it never keeps a value.
@@ -266,12 +262,6 @@ func Load(get func(string) string) (Settings, error) {
 	s.OpsTimeout = l.millis(EnvOpsTimeoutMS)
 	s.ActionPending = time.Duration(l.whole(EnvActionPendingSeconds, 86400)) * time.Second
 
-	s.Ops = Ops{CAFile: get(EnvOpsCAFile), ClientCertFile: get(EnvOpsClientCertFile), ClientKeyFile: get(EnvOpsClientKeyFile), Timeout: l.millis(EnvOpsTimeoutMS)}
-	// the control plane is reached over mutual TLS whatever the tenant's class: plain http is never right here, and the address has no path (the console builds the paths)
-	s.Ops.URL = l.url(EnvOpsURL, Real, "")
-	if u, err := url.Parse(s.Ops.URL); err == nil && (u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.ForceQuery) {
-		l.bad(EnvOpsURL, "must be the control plane's address with no path or query")
-	}
 	s.Pack = Pack{Dir: get(EnvPackDir), Manifest: get(EnvPackManifest), MaxBytes: int64(l.whole(EnvPackMaxBytes, 1<<30))}
 	if !manifestRe.MatchString(s.Pack.Manifest) {
 		l.bad(EnvPackManifest, "must be a plain relative path inside the pack directory")

@@ -252,3 +252,74 @@ func leafFor(t *testing.T) tls.Certificate {
 	c, k := ca(t, "x")
 	return leaf(t, c, k, "c", x509.ExtKeyUsageClientAuth)
 }
+
+// UI-08 slice 3 (EXE-18; A1891, A2021): the opening of one handoff is a POST with no body to the handoff's own path, the person's own token and the action's one-time ID, and the answer is read against
+// a closed set.
+const handoffTok = "aaa.bbb.ccc"
+
+func TestTheOpeningOfAHandoffIsAPostWithNoBodyTheTokenAndTheOneTimeID(t *testing.T) {
+	w := newWorld(t)
+	w.f.body = `{"handoff":"opened","handoff_ref":"hof_01A","opened_by":"operator:usr_opsone","opened_at":"2026-12-25T10:00:01.5Z","first":true}`
+	a, err := w.client.OpenHandoff(t.Context(), handoffTok, oneTime, "hof_01A")
+	if err != nil || !a.Opened || a.Ref != "hof_01A" || a.By != "operator:usr_opsone" || !a.First || a.At.Format(time.RFC3339Nano) != "2026-12-25T10:00:01.5Z" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	c := w.f.got()
+	if len(c) != 1 || c[0].method != "POST" || c[0].path != "/v1/ops/tenants/"+tenant+"/handoffs/hof_01A/open" || c[0].auth != "Bearer "+handoffTok || c[0].id != oneTime || c[0].body != "" {
+		t.Errorf("%+v", c)
+	}
+	w.f.body = `{"handoff":"opened","handoff_ref":"hof_01A","opened_by":"operator:usr_opstwo","opened_at":"2026-12-25T09:00:00Z","first":false}`
+	if a, err := w.client.OpenHandoff(t.Context(), handoffTok, oneTime, "hof_01A"); err != nil || !a.Opened || a.First || a.By != "operator:usr_opstwo" {
+		t.Errorf("a second opening: %+v %v", a, err)
+	}
+}
+
+func TestEachAnswerOfTheOpenRouteIsOneClosedCodeAndAnythingElseIsUnavailable(t *testing.T) {
+	for name, c := range map[string]struct {
+		status int
+		body   string
+		code   string
+		fault  bool
+	}{
+		"not permitted":         {403, `{"error":"refused","code":"NOT_PERMITTED","reason":"x"}`, "NOT_PERMITTED", false},
+		"another action":        {403, `{"error":"refused","code":"TOKEN_NOT_FOR_REQUEST","reason":"x"}`, "TOKEN_NOT_FOR_REQUEST", false},
+		"replayed":              {409, `{"error":"refused","code":"TOKEN_REPLAYED","reason":"x"}`, "TOKEN_REPLAYED", false},
+		"shadow":                {409, `{"error":"refused","code":"HANDOFF_IN_SHADOW","reason":"x"}`, "HANDOFF_IN_SHADOW", false},
+		"not openable":          {409, `{"error":"refused","code":"HANDOFF_NOT_OPENABLE","reason":"x"}`, "HANDOFF_NOT_OPENABLE", false},
+		"not found":             {404, `{"error":"not_found"}`, "NOT_FOUND", false},
+		"token refused":         {401, `{"error":"not_authenticated"}`, "NOT_PERMITTED", false},
+		"a fault":               {500, `{"error":"internal"}`, "", true},
+		"an unknown code":       {409, `{"error":"refused","code":"SOMETHING","reason":"x"}`, "", true},
+		"shadow code on a 403":  {403, `{"error":"refused","code":"HANDOFF_IN_SHADOW","reason":"x"}`, "", true},
+		"not found with a code": {404, `{"error":"refused","code":"NOT_PERMITTED"}`, "", true},
+		"success, extra member": {200, `{"handoff":"opened","handoff_ref":"hof_01A","opened_by":"operator:usr_opsone","opened_at":"2026-12-25T10:00:01Z","first":true,"x":1}`, "", true},
+		"success, not opened":   {200, `{"handoff":"queued","handoff_ref":"hof_01A","opened_by":"operator:usr_opsone","opened_at":"2026-12-25T10:00:01Z","first":true}`, "", true},
+		"success, no first":     {200, `{"handoff":"opened","handoff_ref":"hof_01A","opened_by":"operator:usr_opsone","opened_at":"2026-12-25T10:00:01Z"}`, "", true},
+		"success, bad person":   {200, `{"handoff":"opened","handoff_ref":"hof_01A","opened_by":"someone","opened_at":"2026-12-25T10:00:01Z","first":true}`, "", true},
+	} {
+		w := newWorld(t)
+		w.f.status, w.f.body = c.status, c.body
+		a, err := w.client.OpenHandoff(t.Context(), handoffTok, oneTime, "hof_01A")
+		if c.fault {
+			if err == nil {
+				t.Errorf("%s: %+v", name, a)
+			}
+			continue
+		}
+		if err != nil || a.Opened || a.RefusedCode != c.code {
+			t.Errorf("%s: %+v %v, want %s", name, a, err, c.code)
+		}
+	}
+}
+
+func TestWhatIsNotAHandoffATokenOrAOneTimeIDIsNeverSent(t *testing.T) {
+	w := newWorld(t)
+	for _, c := range [][3]string{{handoffTok, oneTime, "case_1"}, {handoffTok, oneTime, "hof_01A/../x"}, {"x", oneTime, "hof_01A"}, {handoffTok, "id", "hof_01A"}, {"a b.c.d", oneTime, "hof_01A"}} {
+		if _, err := w.client.OpenHandoff(t.Context(), c[0], c[1], c[2]); err == nil {
+			t.Errorf("%q was sent", c)
+		}
+	}
+	if len(w.f.got()) != 0 {
+		t.Error("the ops process was called for input that is not valid")
+	}
+}

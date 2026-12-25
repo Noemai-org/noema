@@ -10,39 +10,35 @@ import (
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/openstore"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
-	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
-// handoffOpener is the opslistener.HandoffOpener of the ops process (EXE-18; REQ-TRU-010; INV-12, INV-17; A1891, A2021). The token is verified against this tenant and this handoff, and its once-only id is spent in
-// the transaction that opens the handoff: both happen or neither does. The kill switch is not read: it stops writes to a target, and a person may always take a matter over.
+// handoffOpener is the opslistener.HandoffOpener of the ops process (EXE-18; REQ-TRU-010; INV-12, INV-17; A1891, A2021). The listener has verified the person's own token for this tenant, this handoff and
+// this one-time ID (operator.Standard); here the one-time ID is spent in the transaction that opens the handoff: both happen or neither does. The kill switch is not read: it stops writes to a target, and a
+// person may always take a matter over.
 type handoffOpener struct {
-	verifier *operator.Verifier
-	logins   modestore.Logins
-	app      *chain.Appender
-	clock    clock.Clock
-	timeout  time.Duration
+	logins  modestore.Logins
+	app     *chain.Appender
+	clock   clock.Clock
+	timeout time.Duration
 }
 
 var _ opslistener.HandoffOpener = (*handoffOpener)(nil)
 
 // Open implements opslistener.HandoffOpener.
-func (h *handoffOpener) Open(ctx context.Context, tenantID, bearerToken, handoffRef string) (opslistener.HandoffOpening, error) {
-	if h == nil || h.verifier == nil || h.logins == nil || h.app == nil || h.clock == nil || h.timeout <= 0 {
+func (h *handoffOpener) Open(ctx context.Context, tenantID string, op modes.Operator, handoffRef string) (opslistener.HandoffOpening, error) {
+	if h == nil || h.logins == nil || h.app == nil || h.clock == nil || h.timeout <= 0 {
 		return opslistener.HandoffOpening{}, errors.New("ops: the handoff opener is not configured")
 	}
-	v, err := h.verifier.VerifyOpen(bearerToken, tenantID, handoffRef)
-	if err != nil {
-		return opslistener.HandoffOpening{}, err
-	}
-	if !slices.Contains(v.Operator.Permissions, operator.PermissionOpen) {
+	if op.TenantID != tenantID || op.TokenID == "" || !slices.Contains(op.Permissions, string(operatoraction.HandoffOpen)) {
 		return opslistener.HandoffOpening{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "the operator may not open a handoff"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, h.timeout)
 	defer cancel()
-	o, first, err := h.write(ctx, v.Operator, handoffRef)
+	o, first, err := h.write(ctx, op, handoffRef)
 	switch {
 	case errors.Is(err, openstore.ErrNotFound):
 		return opslistener.HandoffOpening{}, opslistener.ErrHandoffNotFound
@@ -84,14 +80,7 @@ func (h *handoffOpener) write(ctx context.Context, op modes.Operator, ref string
 	return o, first, nil
 }
 
-// handoffRouteOf is the open route of the process: none without the operator settings, and then a nil interface, as modeRouteOf says.
-func handoffRouteOf(env Env, clk clock.Clock, s settings, ps pools, app *chain.Appender) (opslistener.HandoffOpener, error) {
-	if s.modes == nil {
-		return nil, nil
-	}
-	ver, err := operatorVerifier(env, clk, s.modes)
-	if err != nil {
-		return nil, err
-	}
-	return &handoffOpener{verifier: ver, logins: modeLogins{p: ps}, app: app, clock: clk, timeout: s.switchTimeout}, nil
+// handoffRouteOf is the open route of the process: none without the person's-token settings (the listener serves the route only with an ActionVerifier), and then a nil interface, as modeRouteOf says.
+func handoffRouteOf(clk clock.Clock, s settings, ps pools, app *chain.Appender) opslistener.HandoffOpener {
+	return &handoffOpener{logins: modeLogins{p: ps}, app: app, clock: clk, timeout: s.switchTimeout}
 }
