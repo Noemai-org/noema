@@ -195,3 +195,14 @@ This section replaces what the section above says about the pack's list after a 
 ## Pre-work for the next agent
 - Exact next step: SR's read of `compose_compensation.go`.
 - Files to read first: `services/core/cmd/core/compose_compensation.go`, `compose_evidence_gate.go`.
+
+# Session 2026-12-25 14:40 WAT · RES-04 · G2 · what the race run of `cmd/core` found in the fix above
+
+## Session summary
+- The race run found no race, and three memory tests (`TestECX15…`) that failed: their stand-in evidence port reads no source, and the write path is refused over a port that it cannot look into. The refusal is right. The test world now tells the write path that there is no reader, and asserts what it did before.
+- Looking for the same fault one level down: a reader hidden inside a tenant's own map was skipped without a word. It is refused now, as at the outer level.
+- Tests (REQ-RES-004, INV-20): three rows in `TestTheFreshReadersAreEachTenantsOwn`, two seen failing first, locally.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads `freshTargetsOf` in `compose_compensation.go`.

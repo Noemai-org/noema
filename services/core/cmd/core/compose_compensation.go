@@ -126,10 +126,15 @@ func allowedOnFrozen(p *trustpack.Pack) ([]string, error) {
 // must be named here, or the check would have no reader and no one would see it (SR2 on noema#1830).
 func freshTargetsOf(evidence orchestrator.Evidence) (map[string][]kindReads, bool) {
 	out := map[string][]kindReads{}
-	add := func(tenant string, e orchestrator.Evidence) {
-		if a, ok := e.(*readseal.Adapter); ok && a != nil {
+	add := func(tenant string, e orchestrator.Evidence) bool {
+		if isNilValue(e) {
+			return true
+		}
+		a, ok := e.(*readseal.Adapter)
+		if ok {
 			out[tenant] = append(out[tenant], kindReads{kind: a.ResourceKind, reads: a})
 		}
+		return ok
 	}
 	if isNilValue(evidence) {
 		return out, true
@@ -139,7 +144,9 @@ func freshTargetsOf(evidence orchestrator.Evidence) (map[string][]kindReads, boo
 		return freshTargetsOf(e.base)
 	case tenantEvidence:
 		for tenant, a := range e {
-			add(tenant, a)
+			if !add(tenant, a) {
+				return nil, false
+			}
 		}
 	case routedEvidence:
 		base, known := freshTargetsOf(e.base)
@@ -149,7 +156,9 @@ func freshTargetsOf(evidence orchestrator.Evidence) (map[string][]kindReads, boo
 		out = base
 		for tenant, nodes := range e.byNode {
 			for _, node := range slices.Sorted(maps.Keys(nodes)) {
-				add(tenant, nodes[node])
+				if !add(tenant, nodes[node]) {
+					return nil, false
+				}
 			}
 		}
 	default:
