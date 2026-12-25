@@ -97,6 +97,7 @@ func (r Reader) FactsAt(ctx context.Context, tenantID string, state orchestrator
 	if err != nil {
 		return lapse.Investigation{}, "", fmt.Errorf("%sread the Record: %w", errPrefix, err)
 	}
+	waited := false // the investigation waited for a time or a notice since the person last wrote
 	for _, row := range rows {
 		if row.CorrelationID != correlationID {
 			continue
@@ -114,14 +115,18 @@ func (r Reader) FactsAt(ctx context.Context, tenantID string, state orchestrator
 			if at.After(in.LastActivity) {
 				in.LastActivity = at
 			}
+			waited = false
 			if row.EventType == "CLARIFICATION_ANSWERED" {
 				in.OptionsIssued, in.OptionsExpired = time.Time{}, false // the answer used the question up: no options are open
 			}
 		case "INVESTIGATION_STATE_CHANGED":
-			answered, err := answeredMove(row)
+			from, to, err := moveOf(row)
 			if err != nil {
 				return lapse.Investigation{}, "", err
 			}
+			// Only the person's answer makes this move: one that came too late for its options saves nothing, and the move is all the Record holds of it.
+			answered := from == stateAwaiting && to == "INTERPRETING"
+			waited = waited || from == "WAITING"
 			if answered && at.After(in.LastActivity) {
 				in.LastActivity = at
 			}
@@ -134,9 +139,10 @@ func (r Reader) FactsAt(ctx context.Context, tenantID string, state orchestrator
 			if offers {
 				in.OptionsIssued = at
 			}
-			if at.After(in.LastActivity) {
-				in.LastActivity = at // a wait can end days after the person wrote (OUT-04): the silence is counted from the question, which nobody could answer before
+			if waited && at.After(in.LastActivity) {
+				in.LastActivity = at // the wait before it was the core's and not the person's silence, which starts at the question nobody could answer before (OUT-04)
 			}
+			waited = false
 		case "CLARIFICATION_EXPIRED":
 			in.OptionsExpired = true // the chain is in order, so this follows the latest request read so far
 		}
@@ -155,17 +161,16 @@ func nodeOf(row chain.Row) (string, error) {
 	return p.Node, nil
 }
 
-// answeredMove says whether a recorded move is the one only the person's answer makes, AWAITING_CLARIFICATION to INTERPRETING: an answer that came too late for its options saves nothing, and
-// this move is all the Record holds of it.
-func answeredMove(row chain.Row) (bool, error) {
+// moveOf is the two states of a recorded move; a row without a payload names none.
+func moveOf(row chain.Row) (from, to string, err error) {
 	if row.Payload == nil {
-		return false, nil
+		return "", "", nil
 	}
 	var p struct{ From, To string }
 	if err := json.Unmarshal([]byte(*row.Payload), &p); err != nil {
-		return false, fmt.Errorf("%sa recorded move cannot be read", errPrefix)
+		return "", "", fmt.Errorf("%sa recorded move cannot be read", errPrefix)
 	}
-	return p.From == stateAwaiting && p.To == "INTERPRETING", nil
+	return p.From, p.To, nil
 }
 
 // offersOptions says whether a recorded question offered options. A SLOT question asks for a value and offers none, so the options' life is not its own (A814).

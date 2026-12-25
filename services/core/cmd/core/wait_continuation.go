@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -47,7 +48,7 @@ type waitContinuation struct {
 	base  context.Context
 	mu    sync.Mutex
 	shut  bool
-	here  map[string]bool // the investigations this process evaluates now
+	here  map[string]bool // the evaluations this process runs now, by investigation and version
 	wg    sync.WaitGroup
 }
 
@@ -104,10 +105,11 @@ func (c *waitContinuation) place() (func(), error) {
 
 func (c *waitContinuation) evaluate(tenantID string, a investigations.About, release func()) {
 	defer release()
-	if !c.enter(a.Investigation.ID) {
+	key := evaluationKey(a)
+	if !c.enter(key) {
 		return
 	}
-	defer c.leave(a.Investigation.ID)
+	defer c.leave(key)
 	defer func() {
 		if recover() != nil {
 			c.failed(a.Investigation.ID, errors.New("cmd/core: a fresh evaluation panicked")) // the value is not kept: it can hold request data
@@ -120,24 +122,35 @@ func (c *waitContinuation) evaluate(tenantID string, a investigations.About, rel
 	}
 }
 
-// enter says that this process evaluates the investigation, and is false when it already does: one investigation has one evaluation at a time here, whatever the clock says.
-func (c *waitContinuation) enter(id string) bool {
+// enter says that this process runs the evaluation, and is false when it already does: one evaluation runs once at a time here, whatever the clock says. It is kept by version, because the next wait of
+// the same investigation can end before the goroutine of the last evaluation has.
+func (c *waitContinuation) enter(key string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.here[id] {
+	if c.here[key] {
 		return false
 	}
 	if c.here == nil {
 		c.here = map[string]bool{}
 	}
-	c.here[id] = true
+	c.here[key] = true
 	return true
 }
 
-func (c *waitContinuation) leave(id string) {
+func (c *waitContinuation) leave(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.here, id)
+	delete(c.here, key)
+}
+
+func (c *waitContinuation) runs(key string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.here[key]
+}
+
+func evaluationKey(a investigations.About) string {
+	return a.Investigation.ID + "@" + strconv.FormatInt(a.Investigation.Version, 10)
 }
 
 // continueRun runs the evaluation as the session the investigation recorded, on the latest admitted version of its intent.
@@ -249,6 +262,9 @@ func (c *waitContinuation) list(ctx context.Context, tenant string, read func(*i
 }
 
 func (c *waitContinuation) resumeOne(ctx context.Context, tenant string, a investigations.About) bool {
+	if c.runs(evaluationKey(a)) {
+		return true // it needs no second place
+	}
 	select {
 	case c.slots <- struct{}{}:
 	case <-ctx.Done():

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +49,9 @@ func TestOUT04APassLeavesAnEvaluationThatMayStillRun(t *testing.T) {
 	if n := len(w.runner.made()); n != 1 {
 		t.Fatalf("%d evaluations before the run's time is over", n)
 	}
+	if got := w.failed.all(); strings.Count(got, "inv_") != 1 {
+		t.Fatalf("an evaluation that may still run is no failure: %s", got)
+	}
 	w.clk.Advance(w.cont.run + time.Second)
 	held, entered := make(chan struct{}), make(chan struct{}, 2)
 	w.runner.then = func(wtCall) error { entered <- struct{}{}; <-held; return nil }
@@ -59,6 +63,8 @@ func TestOUT04APassLeavesAnEvaluationThatMayStillRun(t *testing.T) {
 	}
 	w.clk.Advance(w.cont.run + time.Second) // the clock jumps while it runs
 	w.cont.pass(clzCtx(t))
+	w.cont.wg.Add(1)
+	w.cont.evaluate(clzTenant, w.about(), w.cont.wg.Done) // nor by one that found a place at the same moment
 	close(held)
 	w.cont.wg.Wait()
 	if n := len(w.runner.made()); n != 2 {

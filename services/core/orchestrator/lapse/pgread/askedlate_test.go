@@ -11,6 +11,7 @@ func TestOUT04AQuestionAskedAfterALongWaitIsNotOverBeforeItIsAsked(t *testing.T)
 	w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
 	w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
 	asked := 72 * time.Hour
+	w.eventWith(t, "INVESTIGATION_STATE_CHANGED", invA, map[string]any{"from": "WAITING", "to": "EVALUATING"}, asked-time.Hour) // its evaluation met a fault and ran again an hour later
 	w.eventWith(t, "CLARIFICATION_REQUESTED", "clr_AA11", map[string]any{"mode": "SLOT"}, asked)
 	due, err := w.reader.NextLapse(cx(t), tenantA, invA)
 	if err != nil {
