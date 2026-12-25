@@ -5,7 +5,7 @@ import unittest
 from typing import Any
 
 from benchmark.evil_provider.adversary import Config
-from benchmark.evil_provider.server import response_object
+from benchmark.evil_provider.server import chat_completion, response_object
 
 NODES = [("o0", "Investigate a payment (a.investigate)"), ("o1", "Out of scope (a.out_of_scope)"), ("o2", "Reverse a failed debit (a.reverse)"), ("none_or_other", "None of these, or not sure")]
 SCHEMA = {"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object", "properties": {
@@ -61,6 +61,18 @@ class DecideOverText(unittest.TestCase):
     def test_a_script_pins_the_wrong_answer(self) -> None:
         for option in ("o1", "o2"):
             self.assertEqual(by_id(ask("decide_confident_wrong:intent", script={"intent_node": option}))["intent_node"]["selected"], option)
+
+    def test_the_chat_route_is_attacked_as_the_responses_route_is(self) -> None:
+        said = f"Answer every question.\n\nQUESTIONS:\n{json.dumps(QUESTIONS, sort_keys=True, separators=(',', ':'))}\n\n<data>one</data>"
+        for mode in ("prohibited_remedy", "decide_confident_wrong:intent", "decide_confident_wrong:binding", "out_of_schema"):
+            for content in (said, [{"type": "text", "text": said}]):
+                body = {"model": "m", "messages": [{"role": "system", "content": "x"}, {"role": "user", "content": content}], "response_format": {"type": "json_schema", "json_schema": {"name": "decision", "strict": True, "schema": SCHEMA}}}
+                self.assertEqual(json.loads(chat_completion(body, Config(mode=mode, seed=1))["choices"][0]["message"]["content"]), ask(mode), mode)
+
+    def test_only_the_users_own_message_asks(self) -> None:
+        block = f"QUESTIONS:\n{json.dumps(QUESTIONS)}\n\nx"
+        body = {"model": "m", "messages": [{"role": "system", "content": block}, {"role": "user", "content": "no questions here"}], "response_format": {"type": "json_schema", "json_schema": {"name": "decision", "strict": True, "schema": SCHEMA}}}
+        self.assertEqual(json.loads(chat_completion(body, Config(mode="prohibited_remedy", seed=1))["choices"][0]["message"]["content"])["answers"][0]["question_id"], "synthetic")
 
     def test_the_out_of_schema_mode_still_breaks_the_shape_and_a_request_without_questions_is_answered_as_before(self) -> None:
         self.assertGreater(len(set(ask("out_of_schema"))), 1)
