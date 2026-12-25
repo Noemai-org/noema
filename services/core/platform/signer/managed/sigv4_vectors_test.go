@@ -25,9 +25,13 @@ func TestSigV4MatchesMorePublishedVectors(t *testing.T) {
 		mut  func(*v4Request)
 		want string
 	}{
-		"post-vanilla":                     {func(r *v4Request) { r.Method, r.Headers = "POST", hdr(nil) }, "5da7c1a2acd57cee7505fc6676e4e544621c30862966e37dddb68e92efbe5d6b"},
-		"get-vanilla-query-order-key-case": {func(r *v4Request) { r.Method, r.Headers, r.Query = "GET", hdr(nil), map[string]string{"Param2": "value2", "Param1": "value1"} }, "b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500"},
-		"get-vanilla-empty-query-key":      {func(r *v4Request) { r.Method, r.Headers, r.Query = "GET", hdr(nil), map[string]string{"Param1": "value1"} }, "a67d582fa61cc504c4bae71f336f98b97f1ea3c7a6bfe1b6e45aec72011b9aeb"},
+		"post-vanilla": {func(r *v4Request) { r.Method, r.Headers = "POST", hdr(nil) }, "5da7c1a2acd57cee7505fc6676e4e544621c30862966e37dddb68e92efbe5d6b"},
+		"get-vanilla-query-order-key-case": {func(r *v4Request) {
+			r.Method, r.Headers, r.Query = "GET", hdr(nil), map[string]string{"Param2": "value2", "Param1": "value1"}
+		}, "b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500"},
+		"get-vanilla-empty-query-key": {func(r *v4Request) {
+			r.Method, r.Headers, r.Query = "GET", hdr(nil), map[string]string{"Param1": "value1"}
+		}, "a67d582fa61cc504c4bae71f336f98b97f1ea3c7a6bfe1b6e45aec72011b9aeb"},
 		"post-x-www-form-urlencoded": {func(r *v4Request) {
 			r.Method, r.PayloadHash, r.Headers = "POST", hex.EncodeToString(form[:]), hdr(map[string]string{"content-type": "application/x-www-form-urlencoded"})
 		}, "ff11897932ad3f4e8b18135d722051e5ac45fc38421b1da7b9d196a0fe09473a"},
