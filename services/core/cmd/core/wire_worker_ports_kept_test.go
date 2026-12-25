@@ -44,7 +44,7 @@ func TestTheBoundOfTheActivitiesKeepsEveryPort(t *testing.T) {
 	b := activityBound{&activityGate{drain: time.Second}, time.Second}
 	acts := &workflows.EscalateActivities{}
 	everyPort(t, acts, boundedExecutor{}, boundedReader{}, boundedIssuer{}, boundedEvidence{}, boundedVerifier{}, boundedEnds{}, boundedCreate{})
-	portsKept(t, b.escalate(acts))
+	portsKept(t, b.handoff(acts))
 	lapse := &workflows.LapseActivities{}
 	everyPort(t, lapse, boundedLapseReader{}, boundedLapseApplier{})
 	portsKept(t, b.lapses(lapse))

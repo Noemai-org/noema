@@ -215,7 +215,7 @@ func recAdapter(t *testing.T, b *recBegin, f *recFacts, w RecordWriter) *Recorde
 func recAdapterWith(t *testing.T, b *recBegin, f *recFacts, w RecordWriter, escalation recorder.EscalationSet) *RecorderAdapter {
 	t.Helper()
 	a := recAdapter(t, b, f, w)
-	a.escalation = escalation
+	a.handoffs = escalation
 	return a
 }
 
