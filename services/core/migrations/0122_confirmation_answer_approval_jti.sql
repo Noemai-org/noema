@@ -1,5 +1,5 @@
--- 0075: the approval token's once-only id on the confirmation answer (TRU-15; ruling A1774, A832; PERD REQ-TRU-009, REQ-SEC-004; SoT INV-25, INV-11, INV-12). Forward-only: never edited after
--- merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Its number is 0075 (A1983).
+-- 0122: the approval token's once-only id on the confirmation answer (TRU-15; ruling A1774, A832; PERD REQ-TRU-009, REQ-SEC-004; SoT INV-25, INV-11, INV-12). Forward-only: never edited after
+-- merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Its number is 0122 (A2151).
 --
 -- confirmation_answer.approval_jti: the `jti` of the approval token that earned an ACCEPT (trust/approval). NULL for a DECLINE and for an ACCEPT answered where no approval gate is composed. The
 -- unique key (tenant_id, approval_jti) is what makes a token single-use: the same token on another request is refused here, not only in code. Postgres treats NULLs as distinct, so answers with no

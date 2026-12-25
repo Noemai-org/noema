@@ -46,8 +46,8 @@ var (
 // maxEnumLen bounds one enum member in characters. It is a shape bound that keeps a sentence out of a label, not a safety threshold.
 const maxEnumLen = 64
 
-// forbiddenLabels are label names that would carry an identifier of the correlation chain (SoT 43.11) or of a person or tenant. PERD 44.1 lists a `tenant` label on the kill-switch gauge
-// beside its own rule "labels never contain IDs"; the safer reading (AGENT-20) is that a tenant is an ID, so it is refused here (see status/OBS-04.md, CONFLICT).
+// forbiddenLabels are label names that would carry an identifier of the correlation chain (SoT 43.11) or of a person or tenant. A tenant ID is never a metric label
+// (A2154): the kill-switch gauge PERD 44.1 lists with a `tenant` label counts the tenants with the switch on, by scope kind, and the console reads each tenant's state from the database.
 var forbiddenLabels = map[string]bool{"correlation_id": true, "request_id": true, "session_id": true, "intent_id": true, "decision_id": true, "grant_id": true, "receipt_id": true,
 	"verdict_id": true, "case_id": true, "record_event_id": true, "investigation_id": true, "tenant": true, "tenant_id": true, "principal": true, "principal_id": true, "user": true,
 	"user_id": true, "account": true, "account_id": true, "session": true, "case": true, "request": true, "intent": true, "decision": true, "grant": true,

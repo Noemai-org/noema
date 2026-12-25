@@ -84,7 +84,7 @@ func (s *Store) Publish(ctx context.Context, tx pgx.Tx, r Request) error {
 		!documentHashRe.MatchString(r.DocumentHash):
 		return fmt.Errorf("%w: a tenant, correlation, policy ID, version or document hash is outside its pattern", ErrRequest)
 	}
-	// The publisher is the authenticated database role (A474, INV-12): policy_publish_t (migration 0078) writes the row with session_user (the login that connected; SET ROLE does not change it, and
+	// The publisher is the authenticated database role (A474, INV-12): policy_publish_t (migration 0124) writes the row with session_user (the login that connected; SET ROLE does not change it, and
 	// it is the identity every guard on this table reads) and returns that same value for the Record event. Go never reads it first and passes it back, and no caller supplies it. The function
 	// refuses every login that is not the admin login of this tenant, the core's Trust login included.
 	var publisher string
@@ -134,7 +134,7 @@ type Offered struct {
 	DocumentHash string // "" for a publication made before hashes were kept (migration 0035)
 }
 
-// ActiveForOperator is the active version of the policy and its document hash, read by the tenant's admin login through policy_active_t (migration 0078): that login reads no table, and the
+// ActiveForOperator is the active version of the policy and its document hash, read by the tenant's admin login through policy_active_t (migration 0124): that login reads no table, and the
 // function answers for its own tenant only. It is the publish command's read; Trust and Execution read with Active and Published.
 func ActiveForOperator(ctx context.Context, q Queryer, policyID string) (Offered, error) {
 	if _, ok := ctx.Deadline(); !ok {

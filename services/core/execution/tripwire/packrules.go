@@ -79,6 +79,9 @@ func LoadRules(r io.Reader, wantPackID string, registered func(capabilityID stri
 	rules := make([]Rule, 0, len(d.Rules))
 	for i, pr := range d.Rules {
 		rule, err := packRuleToRule(pr)
+		if errors.Is(err, ErrTenantScope) {
+			return nil, refuse(fmt.Sprintf("rule %d is on the whole tenant, which no pack rule may stop", i), err)
+		}
 		if err != nil {
 			return nil, refuse(fmt.Sprintf("rule %d is not well formed", i), err)
 		}
@@ -103,6 +106,9 @@ func LoadRules(r io.Reader, wantPackID string, registered func(capabilityID stri
 }
 
 func packRuleToRule(pr packRule) (Rule, error) {
+	if pr.Scope.Kind == string(brake.Tenant) { // A2155: nothing carries such a rule out, so it would be a false promise; the Record verifier stops a tenant (D5)
+		return Rule{}, ErrTenantScope
+	}
 	d, known := decisionOn(pr.Signal)
 	if !known {
 		return Rule{}, errors.New("the signal is not one the core observes")

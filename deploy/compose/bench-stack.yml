@@ -799,7 +799,7 @@ services:
       - ./core-keys/init.py:/init/init.py:ro
       - ops_admin_keys:/out/admin
   # One-shot (A445): publishes the pack's policy for the bench tenant, signed as admin and recorded as POLICY_PUBLISHED, so the Trust intake finds a policy in force. It runs from the core image
-  # under its own entrypoint, as nonroot, on data_net only, with the tenant's admin emitter login DSN file and the admin key directory read-only: Trust's login may not publish (SEC-04, A1963, migration 0078). It runs after tenant-init and tenant-init-admin (the public key must be registered) and the
+  # under its own entrypoint, as nonroot, on data_net only, with the tenant's admin emitter login DSN file and the admin key directory read-only: Trust's login may not publish (SEC-04, A1963, migration 0124). It runs after tenant-init and tenant-init-admin (the public key must be registered) and the
   # core waits for it. The publisher is the database role of the DSN (A474); there is no --published-by.
   policy-publish:
     image: noema-core:dev

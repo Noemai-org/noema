@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built one-shot command with tests against a real Pos
 
 ## What this is for
 
-Publishes the policy version of a pack for one tenant, so the Trust intake finds a policy in force. It reads the pack's `policy` document, checks it with the Trust policy loader (`trust/policy.Parse`) against the vocabulary the same pack declares, computes the document hash (`trust/policy.DocumentHash`), and calls `policystore.Publish` as the tenant's admin emitter login (the operations path; the database refuses every other login, SEC-04, A1963, migration 0078), signed as `admin`, in one transaction with the `POLICY_PUBLISHED` Record event. The policy ID and version are the document's own; no flag sets them.
+Publishes the policy version of a pack for one tenant, so the Trust intake finds a policy in force. It reads the pack's `policy` document, checks it with the Trust policy loader (`trust/policy.Parse`) against the vocabulary the same pack declares, computes the document hash (`trust/policy.DocumentHash`), and calls `policystore.Publish` as the tenant's admin emitter login (the operations path; the database refuses every other login, SEC-04, A1963, migration 0124), signed as `admin`, in one transaction with the `POLICY_PUBLISHED` Record event. The policy ID and version are the document's own; no flag sets them.
 
 ## Tasks and requirements
 
