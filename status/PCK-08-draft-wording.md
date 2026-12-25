@@ -12,6 +12,7 @@ Draft, for a Founder's decision. Every sentence is DRAFT wording proposed by G2 
 | Which of these do you mean? | `fin.clarify.options` | A question about a missing or unclear part (AMB-02, AMB-03, AMB-04; A1971) | the request is handed to a person |
 | When was it? | `fin.clarify.by_time` | A question about a missing or unclear part (AMB-02, AMB-03, AMB-04; A1971) | the request is handed to a person |
 | Who was it to? | `fin.clarify.by_recipient` | A question about a missing or unclear part (AMB-02, AMB-03, AMB-04; A1971) | the request is handed to a person |
+| Which account did it go to? | `fin.clarify.by_recipient_account` (added in the pack release, beside the question that uses it, noema#1819) | The same, only when the bank states the account of every option (noema#1822) | the request is handed to a person |
 | Which account was it from? | `fin.clarify.by_account` | A question about a missing or unclear part (AMB-02, AMB-03, AMB-04; A1971) | the request is handed to a person |
 | How much was it? | `fin.clarify.by_amount` | A question about a missing or unclear part (AMB-02, AMB-03, AMB-04; A1971) | the request is handed to a person |
 | How much was the transaction? | `fin.clarify.amount` | A question about a missing or unclear part (AMB-02, AMB-03, AMB-04; A1971) | the request is handed to a person |
