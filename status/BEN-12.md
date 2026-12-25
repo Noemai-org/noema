@@ -543,3 +543,11 @@ All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the
 - What changed: `benchmark/g2_run.sh` scores with `--escalate-rule 2` and the Records of the same run; the scorer accepts that rule without `--governed-writes`. The run also lists every handoff its simulated operator opened (it left out those on a frozen target).
 - Evidence: the results of the free rehearsal at `39a3b726d` (SYNTHETIC REHEARSAL, never evidence), scored again: rule 2 passes 5 of 5 (BEN-STATE-0002, 0022, 0042; BEN-HOST-0001, 0011). With #1826's approved expectations, 33 of the 50 cases are handled as expected. The other 17: 12 have the right decision and wait for the build of OD-P-312, 3 for OD-P-313, and BEN-DUP-0008 and BEN-DUP-0016 end in ESCALATE, which their edge case does not name.
 - Tests added: `test_it_judges_a_run_that_makes_no_governed_write_too`, `test_the_run_counts_an_escalate_only_with_a_verified_handoff`, seen failing first.
+
+# Session 2026-12-25 11:00 WAT · BEN-12 · G2 · a part of the suite has no gate result (SR on noema#1832)
+
+## Session summary
+- What was wrong: a run of a few cases that touched every story could print `G2: ALL_PASS`.
+- What changed: the scorer takes `--whole-suite <manifest>` and `benchmark/g2_run.sh` gives it the G2 suite. A run of some of the cases, or one that does not name the suite, says `NOT JUDGED` with the count. A failure is still shown as a failure.
+- Tests added (REQ-BEN-001): `Subsets` in `benchmark/scoring/test_story_table.py`, one test each in `test_cli.py` and `test_g2_run_script.py`; five seen failing first, locally.
+- Regression cases added: the tests above. Debt entries: none. Conflicts raised: none.
