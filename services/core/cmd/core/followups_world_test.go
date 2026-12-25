@@ -125,9 +125,9 @@ func (f *fupFailures) all() string {
 	return strings.Join(f.errs, "; ")
 }
 
-func newFupWorld(t *testing.T) *fupWorld {
+func newFupWorld(t *testing.T, edits ...func(pack string) string) *fupWorld {
 	t.Helper()
-	w := &fupWorld{resWorld: newResWorld(t), model: &fupModel{}, failed: &fupFailures{}}
+	w := &fupWorld{resWorld: newResWorld(t, edits...), model: &fupModel{}, failed: &fupFailures{}}
 	if err := w.admin.QueryRow(clzCtx(t), `SELECT json FROM admitted_intent WHERE tenant_id = $1 AND intent_id = $2 AND version = 1`, clzTenant, ansIntent).Scan(&w.model.base); err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,11 @@ func (w *fupWorld) understand() {
 	store := w.in.rec.stores[clzTenant]
 	pool := store.Pool.(*pgxpool.Pool)
 	rec := &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second}
-	in, err := interpreter.New(interpreter.Config{Compiler: w.model, Gate: parts.Gate, Recorder: rec, Saver: &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second}, ContradictionFlag: flag})
+	cfg, err := withNamed(interpreter.Config{Compiler: w.model, Gate: parts.Gate, Recorder: rec, Saver: &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second}, ContradictionFlag: flag}, w.pack.Pack, w.owner())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	in, err := interpreter.New(cfg)
 	if err != nil {
 		w.t.Fatal(err)
 	}

@@ -1,6 +1,8 @@
 package understanding
 
 import (
+	"encoding/json"
+	"fmt"
 	"slices"
 	"time"
 )
@@ -39,4 +41,23 @@ func SupersedeWithReference(prev AdmittedIntent, slot, setID, ref string, now ti
 	}
 	slots[slot] = next
 	return nextVersion(prev, doc, now)
+}
+
+// FromInput names the recorded input a version was made from (`source.raw_ref`) in its raw document: an answer that came as a message of its own is made from that message (AMB-03, A219). The
+// reference is the core's, never the person's.
+func FromInput(doc []byte, rawRef string) ([]byte, error) {
+	m, err := objectOf(doc)
+	if err != nil {
+		return nil, err
+	}
+	source, ok := m["source"].(map[string]any)
+	if !ok || rawRef == "" {
+		return nil, ErrSlotAnswer
+	}
+	source["raw_ref"] = rawRef
+	out, err := json.Marshal(m)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrSlotAnswer, err)
+	}
+	return out, nil
 }

@@ -130,6 +130,7 @@ type packRegistry struct {
 	legacyI map[string]*interpreter.Interpreter // the legacy Interpreter of each tenant that has an orchestrator login
 	tenants map[string]map[string]tenantPack    // tenant -> full pack ref -> the pack of its set
 	setRefs map[string][]string                 // tenant -> the set refs the tenant's set was given, for the diagnostic of a refused declaration
+	owner   *namedOwner                         // who owns a resource a message names; shared by every Interpreter of the registry (AMB-01)
 }
 
 var (

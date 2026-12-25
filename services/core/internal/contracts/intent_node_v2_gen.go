@@ -15,10 +15,11 @@ type IntentNodeV2Disambiguation struct {
 	OptionsKey                  *string                                         `json:"options_key,omitempty"`
 	DisplayTemplate             *string                                         `json:"display_template,omitempty"`
 	AttributeOrder              *[]IntentNodeV2DisambiguationAttributeOrderItem `json:"attribute_order,omitempty"`
+	AnswerWords                 *[]string                                       `json:"answer_words,omitempty"`
 	PartyMatcher                *IntentNodeV2DisambiguationPartyMatcher         `json:"party_matcher,omitempty"`
 }
 
-var IntentNodeV2DisambiguationShape = objectShape{name: "IntentNodeV2Disambiguation", props: map[string]bool{"strategy": true, "auto_resolve_margin": true, "max_candidates_before_escalate": true, "options_key": true, "display_template": true, "attribute_order": true, "party_matcher": true}, required: []string{"strategy", "auto_resolve_margin", "max_candidates_before_escalate"}, nonNull: map[string]bool{"strategy": true, "auto_resolve_margin": true, "max_candidates_before_escalate": true, "options_key": true, "display_template": true, "attribute_order": true, "party_matcher": true}, closed: true}
+var IntentNodeV2DisambiguationShape = objectShape{name: "IntentNodeV2Disambiguation", props: map[string]bool{"strategy": true, "auto_resolve_margin": true, "max_candidates_before_escalate": true, "options_key": true, "display_template": true, "attribute_order": true, "answer_words": true, "party_matcher": true}, required: []string{"strategy", "auto_resolve_margin", "max_candidates_before_escalate"}, nonNull: map[string]bool{"strategy": true, "auto_resolve_margin": true, "max_candidates_before_escalate": true, "options_key": true, "display_template": true, "attribute_order": true, "answer_words": true, "party_matcher": true}, closed: true}
 
 func (t *IntentNodeV2Disambiguation) UnmarshalJSON(b []byte) error {
 	raw, err := IntentNodeV2DisambiguationShape.check(b)

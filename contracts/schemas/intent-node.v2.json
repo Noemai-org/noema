@@ -153,6 +153,19 @@
             "additionalProperties": false
           }
         },
+        "answer_words": {
+          "description": "AMB-03 (REQ-AMB-005; AGENT-15, additive and optional, so the file stays v2): the filler words a person may put around the detail that names one candidate when they answer in words (`the`, `one`, `ending`). One lower-case word each, no digit, in any language of the pack. The core matches the answer against the labels of the candidates it offered: a word that is neither here nor in a label makes the answer no selection, and a word that is here never selects by itself. Absent: only words of the labels are read. Never a word that denies or doubts (`not`, `or`, `maybe`), because it would be ignored. Data for the core alone; the model service does not send it to a provider.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[^A-Z0-9\\s]+$"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
         "party_matcher": {
           "description": "A905: the party matcher of this node's ranking. `matcher_ref` is the matcher's data file, relative to the pack file's folder (as v1's matcher_ref); `expected_values` says, per pack attribute, the value the node's intent expects of a candidate, from the pack's own value set (absent: the feature scores 0 for every candidate).",
           "type": "object",

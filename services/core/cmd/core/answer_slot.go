@@ -8,6 +8,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/slotanswer"
+	"github.com/Noemai-org/noema/services/core/platform/namedref"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
@@ -43,6 +44,9 @@ func (a *slotContinuation) Answer(ctx context.Context, s understanding.Session, 
 		return slotanswer.Result{}, err
 	}
 	h := held.handler
+	if offersOptions(held.question.Mode) {
+		return held.inWords(ctx, s, text)
+	}
 	words := slotWords{a: a, held: held, requestID: orchestrator.TurnIDFrom(ctx)}
 	res, err := slotanswer.Handler{Questions: h.Questions, Interpreter: words, Intents: h.Intents, Gate: h.Gate, Intake: h.Intake, Clock: h.Clock, MaxTextBytes: maxMessageBody}.Answer(ctx, s, clarificationID, text)
 	return res, taken409(err)
@@ -100,6 +104,13 @@ func (w slotWords) SlotValue(ctx context.Context, s understanding.Session, slot,
 	}
 	if json.Unmarshal(got.IntentObject, &doc) != nil || len(doc.Slots[slot]) == 0 {
 		return nil, slotanswer.ErrAnswerRejected
+	}
+	named, err := namedref.Parse(parts.Pack)
+	if err != nil {
+		return nil, err
+	}
+	if n, ok := named[prior.IntentNode]; ok && n.Name == slot {
+		return n.Unnamed(doc.Slots[slot]), nil // the words of a reference are the core's to write (AMB-01)
 	}
 	return doc.Slots[slot], nil
 }

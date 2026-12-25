@@ -20,5 +20,10 @@
   "candidate_source_role_unknown.json": "enum",
   "archetype_bindings_empty.json": "minItems",
   "archetype_binding_without_capability.json": "required",
-  "subject_variable_not_a_name.json": "pattern"
+  "subject_variable_not_a_name.json": "pattern",
+  "reference_format_prefix_ends_in_digit.json": "pattern",
+  "reference_format_no_prefix.json": "required",
+  "reference_format_no_digits.json": "minimum",
+  "reference_format_too_long.json": "maximum",
+  "reference_format_a_pattern.json": "additionalProperties"
 }

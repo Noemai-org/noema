@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Noemai-org/noema/services/core/platform/namedref"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -133,6 +134,11 @@ type Config struct {
 	// Held lists what the session's principal holds of a kind. For such a slot the model's value is never kept: exactly one held subject resolves it and anything else leaves it unresolved.
 	Pack understanding.PackView
 	Held HeldSubjects
+	// Named and Owner come together (AMB-01): for each intent node, the slot a person can name by its written reference, and who owns what was named. SettledFlags are the pack's flags that say the
+	// reference of an intent is not settled. Empty: a name in a message is read by the model alone, as before.
+	Named        map[string]namedref.Slot
+	Owner        Owner
+	SettledFlags []string
 	// KeySlotThresholdBP is the pack's threshold for the speech confidence of a key slot, in basis points (REQ-AMB-007). The core holds no value of its own (AGENT-16). Zero means none is
 	// configured: every spoken turn then reads as low confidence.
 	KeySlotThresholdBP int
@@ -148,6 +154,9 @@ func New(c Config) (*Interpreter, error) {
 	}
 	if (c.Pack == nil) != (c.Held == nil) {
 		return nil, errors.New(prefix + "the pack view and the list of what a principal holds come together")
+	}
+	if (len(c.Named) == 0) != (c.Owner == nil) {
+		return nil, errors.New(prefix + "the slots a person can name and the read of their owner come together")
 	}
 	if c.ContradictionFlag != "" && !flagRe.MatchString(c.ContradictionFlag) {
 		return nil, errors.New(prefix + "the contradiction flag is not an ambiguity flag id")
@@ -250,6 +259,9 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 	doc, err := withRawRef(compiled.IntentObject, in.RawRef)
 	if err != nil {
 		return Result{}, wrap(ErrCompile, err)
+	}
+	if doc, err = i.resolveNamed(ctx, in, doc); err != nil {
+		return Result{}, err
 	}
 	if in.Prior != nil {
 		if doc, err = withChain(doc, in.Prior); err != nil {
