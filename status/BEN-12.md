@@ -371,3 +371,54 @@ The tooling of the G2 run. Stacked on `feat/BEN-33-drivers`. No provider was cal
 - Exact next step: `requests compare` after ruling A1973 is on `main`: it may change the four second-turn requests. Then the paid compile, on a Founder's approval.
 - Files to read first: `benchmark/suites/README.md`, "The G2 run, in order".
 - Do not touch: the G1 option, inputs, digests and recordings.
+
+# Session 2026-12-25 · BEN-12 · the reversal's notice reaches the core (stream D)
+
+Stacked on noema#1811 (the G2 run) and merges noema#1817 (OUT-04), whose core reads the notices.
+
+## Audit
+
+| Item | On the base | This adds | Missing |
+|---|---|---|---|
+| The sender posts an inbound event about the case's transaction (REQ-API-008) | `benchmark/g2_run.sh:29` sent `{"event", "synthetic"}`, which is no inbound event | `benchmark/runner/notices.py`, `benchmark/suites/g2-webhooks.v1.json`; checked against the schema for all three G2 cases that send one | nothing |
+| The core is told where the relay is (OUT-04's seven settings) | set nowhere, so the core pulled nothing | `deploy/compose/bench-notices.yml`, `bench-notice-sources.json`, the relay's `init-pull-token` | nothing |
+| Netcheck | knew neither the step nor the token volume | `deploy/compose/netcheck/notices.py`, 25 ways to be wrong, `test_notices.py` | nothing |
+| US-13 answered in the rehearsal | no | the notice and the evaluation it asks for | RES-05 (noema#1818) and its pack rows |
+
+Overlap: `benchmark/runner/webhooks.py`, `benchmark/g2_run.sh` and `netcheck/profiles.py` are the base's; no change to a case, a generator, a digest or a G1 or GW1 stack file.
+
+## The seven settings (bench profile, G2 run only)
+
+| Setting | Value | What it is |
+|---|---|---|
+| `NOEMA_NOTICE_RELAY_URL` | `http://webhook-relay:8090` | the relay on `tushe_net`, where the core already is |
+| `NOEMA_NOTICE_RELAY_TOKEN_FILE` | `/run/notice-token/pull_token` | mode 0400, user 65532, written by `notice-token-init`; the core never holds the signing secret |
+| `NOEMA_NOTICE_SOURCES_FILE` | `/run/notice-sources.json` | `fin.src.settlement` belongs to `ten_alpha`; the subject is `transaction_ref`, a `fin.transaction` |
+| `NOEMA_NOTICE_TIMEOUT_MS` | 2000 | SYNTHETIC BENCH VALUE: the bench core's `NOEMA_READ_TIMEOUT_MS` |
+| `NOEMA_NOTICE_POLL_MS` | 2000 | SYNTHETIC BENCH VALUE: the bench core's `NOEMA_EVENTS_POLL_MS` |
+| `NOEMA_NOTICE_PAGE` | 20 | SYNTHETIC BENCH VALUE: a G2 run sends three; the relay gives at most 500 |
+| `NOEMA_NOTICE_MAX_BYTES` | 2097152 | SYNTHETIC BENCH VALUE: holds the relay's largest body (1 MiB) in base64 |
+
+None needs a Founder to start the bench: they are values of the rig, the core has no default for them (AGENT-16), and a deployment gives its own. The Architect may replace them; a change is made in the overlay and in `netcheck/notices.py`.
+
+## Session summary
+- What changed: see the audit table.
+- Why: in the rehearsal the core heard nothing of the reversal, so only the deadline had US-13 evaluated again.
+- Risks, and how they are contained: one more holder of the signing secret, a step with no network that ends at once; a notice still changes no fact (INV-20) and its tenant is the configuration's (INV-12). A tenant other than the default stops the core's start, with the setting named.
+- Tests added (REQ-API-008, REQ-ENV-009, REQ-RES-005, INV-12, INV-20, INV-29, EC-S16, EC-X17, AGENT-16): `benchmark/runner/test_notices.py`, `test_g2_run_script.py`, `netcheck/test_notices.py`, `test_profiles.py`, the relay's `main_test.go`, the core's `bench_notices_test.go`. Red commit `d874bb6a7`, seen failing locally by assertion.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Proof
+- Composed test: the runner's own body, signed, through the relay's binary and the overlay's own settings into a core with real PostgreSQL and Record: one `inbound_event` row, one `INBOUND_EVENT_RECEIVED`, one evaluation, also when it is sent twice. The old body and a forged one give nothing. The runner of the evaluation is a double.
+- Live, 25 Dec 2026, a part of the stack from the overlay chain (relay, mock-case, its database, the one-shots): the runner's sender through mock-case, twice; the relay held one delivery, valid against the contract; the token file was 0400 for 65532 and pulled it; a wrong token got 401.
+- `docker compose config` renders the chain with `bench-rehearsal.yml` and with `bench-g2-model.yml`; `profiles.py --self-test` catches all 511 mutations.
+
+## Adversarial QA
+- Hand mutants, 22 of 22 killed, among them: the first of several transactions is taken; an event is sent without its subject; a second sending makes a second body; the token is the secret or is readable by all; the core reads another source or member; the stop forgets the overlay.
+- Faults: a replay (one body per event id, also after the clock moved), a forged signature, another tenant's source, a case with no, two or another kind of transaction, a missing sources file (`create_host_path: false`), a replaced signing secret (the token is written at every start).
+- Not shown: the core's container started with this overlay, and US-13 from end to end. Two other rehearsal stacks used the machine.
+
+## Pre-work for the next agent
+- Exact next step: `benchmark/g2_run.sh rehearsal --story US-13` once noema#1818 and its pack rows are in the same tree.
+- Files to read first: `deploy/compose/bench-notices.yml`, `benchmark/runner/notices.py`.
+- Do not touch: the G1 and GW1 stack files; they pull no notices.
