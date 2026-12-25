@@ -3,7 +3,7 @@
 Date: 2026-12-06 · Status: data files for one locale (en-NG) plus its forbidden-claim list, in use
 
 ## What this is for
-The system explains outcomes and asks clarifying questions using fixed, pre-written sentences instead of free model text. This folder holds those sentences per locale, and a per-locale list of claims an explanation must never make. The explainer fills only whitelisted fact slots into the text, and blocks the explanation if a fact is missing (INV-13). Terms are in the [SoT glossary](https://github.com/Noemai-org/docs/blob/main/docs/NOEMA_SOURCE_OF_TRUTH.md). Content is SYNTHETIC and not yet reviewed by a native speaker.
+The system explains outcomes and asks clarifying questions using fixed, pre-written sentences instead of free model text. This folder holds those sentences per locale, and a per-locale list of claims an explanation must never make. The explainer fills only whitelisted fact slots into the text, and blocks the explanation if a fact is missing (INV-13). Terms are in the [SoT glossary](https://github.com/Noemai-org/docs/blob/main/docs/NOEMA_SOURCE_OF_TRUTH.md). Content is SYNTHETIC and not yet reviewed by a native speaker. **Every sentence that noema#1831 adds is a DRAFT** (A2171): the files are lists of key and text with a closed set of keys, so the label stands here and in `status/PCK-08-draft-wording.md`, which lists each one.
 
 ## Tasks and requirements
 - EXP-01 – Template-only explanations for the slice (no model yet) – In progress, blocked true (tasks.csv)
@@ -15,7 +15,7 @@ The system explains outcomes and asks clarifying questions using fixed, pre-writ
 - REQ-EXP-002, REQ-EXP-003 (tasks.csv); PERD 31.2; rulings A155, A711, A676, A757.
 
 ## What is done
-- `en-NG.json` (36 keys): `<outcome_id>/<classification>` summaries, the fact-slot sentences and the SLOT question `fin.clarify.when`.
+- `en-NG.json` (194 keys): `<outcome_id>/<classification>` summaries, the fact-slot sentences and the SLOT question `fin.clarify.when`.
 - `en-NG.forbidden.json`: the forbidden-claim regular expressions (Go RE2) for PERD 31.2 check 3, loaded by `explanation.LoadForbidden`.
 - `packs/tests/test_templates_en_ng.py` and `explanation/realpack_slots_test.go` check the filled text against the forbidden list and the digit guard.
 - Details kept from earlier sessions:
