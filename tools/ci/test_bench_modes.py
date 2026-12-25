@@ -27,8 +27,8 @@ def lines(tenants: tuple[str, ...] = ("ten_aa", "ten_bb")) -> list[Json]:
     for t in tenants:
         for s in json.loads(SEEDS.read_text()):
             after = {"read_enabled": s["read_enabled"], "write_mode": s["write_mode"], "config_version": 1}
-            out.append({"kind": "event", "tenant_id": t, "actor": "operator:bench_provisioner", "written_by": "admin", "payload": {"capability_id": s["capability_id"], "segment": "", "changed_by": "operator:bench_provisioner", "after": after, "effective_mode": s["write_mode"]}})
-            out.append({"kind": "setting", "tenant_id": t, "capability_id": s["capability_id"], "changed_by": "operator:bench_provisioner", **after})
+            out.append({"kind": "event", "tenant_id": t, "actor": "operator:op_synthetic_bench", "written_by": "admin", "payload": {"capability_id": s["capability_id"], "segment": "", "changed_by": "operator:op_synthetic_bench", "after": after, "effective_mode": s["write_mode"]}})
+            out.append({"kind": "setting", "tenant_id": t, "capability_id": s["capability_id"], "changed_by": "operator:op_synthetic_bench", **after})
     return out
 
 
@@ -106,8 +106,10 @@ class OnlyThroughModeinit(unittest.TestCase):
 
     def test_bench_up_seeds_every_tenant_with_modeinit_and_then_reads_the_record(self) -> None:
         said = self.bench_up(NOEMA_BENCH_MODES="1", NOEMA_BENCH_OPS="1", NOEMA_TENANTS="ten_alpha ten_beta")
-        up, seed, check = (said.rindex(s) for s in ("up -d --build --wait", "run --rm mode-init", "tools/ci/bench_modes.py"))
+        up, seed, check = (said.rindex(s) for s in ("up -d --build --wait", "run --rm -T mode-init", "tools/ci/bench_modes.py"))
         self.assertTrue(up < seed < check, "the stack, then the modes, then the Record")
+        signed = said.rindex("idp/operator-token -action=mode.change -tenant=$tenant -modes-file=synthetic/modes/" + SEEDS.name + " | ")
+        self.assertTrue(up < signed < seed, "the tokens of the stack's synthetic operator go to modeinit on its standard input (A2209)")
         self.assertIn("for tenant in ten_alpha ten_beta;", said)
         self.assertIn('--tenants "ten_alpha ten_beta"', said)
         self.assertIn('NOEMA_TENANT_CLASSES="ten_alpha=SYNTHETIC ten_beta=SYNTHETIC"', said)
@@ -129,7 +131,8 @@ class OnlyThroughModeinit(unittest.TestCase):
     def test_the_seeding_step_has_no_default_mode_and_only_the_bench_file(self) -> None:
         cmd = yaml.safe_load((ROOT / "deploy/compose/bench-modes.yml").read_text())["services"]["mode-init"]["command"]
         self.assertEqual(cmd[cmd.index("--modes-file") + 1], "/run/modes/" + SEEDS.name)
-        self.assertEqual(cmd[cmd.index("--operator") + 1], bench_modes.OPERATOR)
+        self.assertNotIn("--operator", cmd, "a name nobody verified is no operator (INV-12, A2209)")
+        self.assertIn(f'subject = "{bench_modes.OPERATOR}"', (ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text())
 
 
 if __name__ == "__main__":

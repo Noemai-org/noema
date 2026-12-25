@@ -93,6 +93,7 @@ func packUnbound(t *testing.T) func(string) string {
 
 // Two that are alike in everything the source said are never offered as if they were not: they go to a person.
 func TestAMB03TwoTheSourceDoesNotTellApartAreNotOffered(t *testing.T) {
+	t.Parallel()
 	w := alikeRows(t, "3334", "")
 	res, err := w.c.Ports.Trust.Decide(orchestrator.WithTurnID(clzCtx(t), w.nextTurn()), orchestrator.Session{TenantID: clzTenant, PrincipalID: clzUser, Role: string(session.RoleEndUser)}, ansIntent+"@1", orchestrator.EvidenceRef{SnapshotID: "evs_synth01"})
 	if err != nil || res.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || strings.Contains(strings.Join(w.events(), " "), "CLARIFICATION_REQUESTED") {
@@ -123,6 +124,7 @@ func labelsOf(q contracts.ClarificationV1) string {
 }
 
 func TestAMB03ThePersonNamesTheAccountATransactionWentTo(t *testing.T) {
+	t.Parallel()
 	for text, id := range map[string]string{"The one ending 3334": "TX0001", "the one ending 4594": "TX0002"} {
 		w := alikeRows(t, "3334", "4594")
 		q := w.ask()
@@ -137,6 +139,7 @@ func TestAMB03ThePersonNamesTheAccountATransactionWentTo(t *testing.T) {
 
 // Where the source left one out, no option shows it, and words that name it choose nothing. The two are told apart by their times.
 func TestAMB03AnAccountTheSourceLeftOutOfOneIsShownForNone(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t, packWords(t, "the", "one", "ending"), packSuffix(t))
 	w.source.rows[clzUser][0]["counterparty_account_last4"] = "3334"
 	q := w.ask()
@@ -152,6 +155,7 @@ func TestAMB03AnAccountTheSourceLeftOutOfOneIsShownForNone(t *testing.T) {
 
 // AGENT-15, AGENT-16: with no binding in the pack the options read as they did, and a pack that binds the value and shows it must say how a set without it reads.
 func TestAMB03TheWordingForASetWithoutTheValueIsThePacks(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t, packWords(t, "the", "one", "ending"), packUnbound(t))
 	before := labelsOf(w.ask())
 	w = newFupWorld(t, packWords(t, "the", "one", "ending"), packUnbound(t))

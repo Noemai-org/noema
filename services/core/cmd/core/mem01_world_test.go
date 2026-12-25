@@ -19,6 +19,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/execution/connector"
@@ -83,6 +85,13 @@ type memSealedEvidence struct{ orchestrator.Evidence }
 
 func (memSealedEvidence) Read(context.Context, orchestrator.Session, string) (orchestrator.EvidenceRef, error) {
 	return orchestrator.EvidenceRef{SnapshotID: memSnapshot}, nil
+}
+
+// memDoubtfulReader reads the target of a write for the check before it (RES-04) and never settles its state: its source answers with an error. The case step goes out in that doubt (A2048).
+// With no reader at all nothing goes out (EL on noema#1665).
+func memDoubtfulReader() *readseal.Adapter {
+	return &readseal.Adapter{TenantID: memTenant, TransactionSlot: "subject_resource", ResourceKind: packResourceKind, Intents: struct{ readseal.Intents }{}, Transactions: &portread.TransactionReader{},
+		Reconciler: struct{ readseal.Reconciler }{}, Sealer: struct{ readseal.Sealer }{}, Tx: struct{ readseal.TxSource }{}, Timeout: time.Second}
 }
 
 func memNoErr(t *testing.T, what string, err error) {
@@ -176,9 +185,9 @@ func newMemWorldOver(t *testing.T, change func(*packload.Pack), slots ...string)
 	}
 	_, qv := rcvQualKeys(t)
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{memTenant: w.pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{memTenant: w.pools["outcome_rw"]}}
-	noReaders := comps
-	noReaders.Ports.Evidence = nil // the double reads no source, so the check before a write (RES-04) is told there is no reader; it refuses a port it cannot look into
-	wp, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: gen, Parts: parts, Components: noReaders, Verifier: (&verifierLoaded{}).load,
+	doubt := comps
+	doubt.Ports.Evidence = tenantEvidence{memTenant: memDoubtfulReader()}
+	wp, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: gen, Parts: parts, Components: doubt, Verifier: (&verifierLoaded{}).load,
 		QualKeys: func(string, int) (connector.SignatureVerifier, error) { return qv, nil }, Pack: packs, Seams: completeWriteSeams(seams, parts)})
 	memNoErr(t, "write path", err)
 	if wp.side == nil || len(wp.side.Controllers) != 1 {

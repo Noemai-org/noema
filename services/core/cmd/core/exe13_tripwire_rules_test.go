@@ -125,6 +125,7 @@ func TestATenantHasTheRulesOfThePacksItIsServed(t *testing.T) {
 
 // The process starts each tenant's tripwire and stops it: with a refused document the whole core still composes, and the refusal is in the log (A1960).
 func TestTheCoreStartsWithARefusedRuleSetAndSaysSo(t *testing.T) {
+	t.Parallel()
 	e := fullEnv(t)
 	clk := clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
 	log := &twLog{}
