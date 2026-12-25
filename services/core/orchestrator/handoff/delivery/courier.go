@@ -92,8 +92,10 @@ func (c *Courier) one(ctx context.Context, h Handoff, rep *Report) error {
 		return c.execute(ctx, h.TenantID, h.GrantID, rep)
 	case Recover:
 		rep.Recovered++
-		_, err := c.Execution.RecoverGrant(ctx, h.TenantID, h.GrantID)
-		return err
+		if stored, err := c.Execution.RecoverGrant(ctx, h.TenantID, h.GrantID); err != nil || stored > 0 {
+			return err
+		}
+		return c.end(ctx, h, Unknown, rep) // nothing will ever say more of this grant: End raises it unless a receipt was stored meanwhile
 	case Verify:
 		rep.Verified++
 		return c.Outcome.Verify(ctx, h)

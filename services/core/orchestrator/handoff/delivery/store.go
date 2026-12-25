@@ -102,7 +102,7 @@ func (s *Store) Choose(ctx context.Context, tenantID, ref, decisionID, grantID s
 }
 
 // End raises the one alert of a handoff: the Record event and its row in one transaction, the event first. raised is false, and nothing is written, when another worker raised it, or when the handoff had
-// no grant and another worker stored one meanwhile.
+// no grant and another worker stored one meanwhile, or when its spent grant had no receipt and has one now.
 func (s *Store) End(ctx context.Context, h Handoff, status Status) (raised bool, err error) {
 	payload := contracts.HandoffAlertPayloadV1{SchemaVersion: "1.0", HandoffRef: h.Ref, InvestigationId: contracts.CommonV3InvestigationId(h.InvestigationID), Status: contracts.HandoffAlertPayloadV1Status(status)}
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
@@ -111,7 +111,8 @@ func (s *Store) End(ctx context.Context, h Handoff, status Status) (raised bool,
 		}
 		var over bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.handoff_alert WHERE tenant_id = $1 AND handoff_ref = $2)
-			OR EXISTS (SELECT 1 FROM public.handoff_delivery WHERE tenant_id = $1 AND handoff_ref = $2 AND $3 = '')`, h.TenantID, h.Ref, h.GrantID).Scan(&over); err != nil || over {
+			OR EXISTS (SELECT 1 FROM public.handoff_delivery WHERE tenant_id = $1 AND handoff_ref = $2 AND $3 = '')
+			OR EXISTS (SELECT 1 FROM public.handoff_grant_progress_t($3) p WHERE $4 AND p.o_receipt_id IS NOT NULL)`, h.TenantID, h.Ref, h.GrantID, h.Spent && h.ReceiptID == "").Scan(&over); err != nil || over {
 			return err
 		}
 		ev, err := s.Rec.Append(ctx, tx, chain.Event{TenantID: h.TenantID, CorrelationID: h.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: eventAlert, SchemaVersion: alertVersion, ObjectRef: h.Ref, Payload: payload})

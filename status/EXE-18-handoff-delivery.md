@@ -36,3 +36,20 @@ Overlap: none of the edited files is in another open pull request's diff in the 
 - Hand mutants: the list and the result of each run are in the pull request.
 - Boundary and fault cases: a crash after the send, a second start, four workers, a grant after the end, an end after a grant, an append that fails, a page of one, another tenant's login, another matter's grant, another receipt's verdict, a SHADOW item, a console item, a changed setting, rows changed or deleted by a superuser.
 - Local database runs used PostgreSQL 16.16; the 17.11 result is CI's.
+
+# Session 2026-12-25 19:30 WAT · EXE-18 (noema#1720, EL's review, A2209)
+
+## Session summary
+- What changed (noema#1720): when a grant was spent and Execution holds no attempt to store a receipt for, the delivery ends as `UNKNOWN` with its one alert. Before, every round asked again and nobody was told. `RecoverGrant` of the courier's port now returns its count, as the controller's always did.
+- Why: EL's review, finding 1; A1881 wants one alert that ends it.
+- Risks, and how they are contained: another writer may store the receipt at that moment, so `Store.End` looks once more under its lock and then raises nothing.
+- Tests added (REQ-TRU-010, INV-07): `TestASpentGrantWithNoAttemptToRecoverEndsWithOneAlert`, three cases; red `e4f9a2f6c`.
+- Mutants: five killed, with an unchanged control that passes; a sixth did not compile and is not counted.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after release A has merged, take in `main` and retarget. Then a decision about no capability names its mode, and `sends("")` can go.
+- Open questions (owner): a send's own timeout is not bounded by the life of its grant. A recovery during such a send is safe (nothing is sent again, INV-07), but the delivery may end as `UNKNOWN` although the message arrived. A bound is a value (AGENT-16).
+- Files to read first: `services/core/orchestrator/handoff/delivery/next.go`.
+- Do not touch: the order of the questions in `Next`.
