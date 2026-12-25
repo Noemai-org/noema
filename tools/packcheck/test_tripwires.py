@@ -85,6 +85,11 @@ class TheSchema(unittest.TestCase):
             self.assertTrue(mutate(lambda d, sig=sig: d["rules"][1].update({"signal": sig, "scope": {"kind": "TENANT"}})), sig)
             self.assertTrue(mutate(lambda d, sig=sig: d["rules"][1].update({"signal": sig, "scope": {"kind": "TENANT"}, "distinct_principals": 1})), sig)
 
+    def test_a_tenant_scoped_rule_is_refused_because_of_its_scope(self):  # A2155: whole in every other way, so the scope is what refuses it, and the message says so without a value of the pack
+        for scope in ({"kind": "TENANT"}, {"kind": "TENANT", "key": "fin.cap.beta"}):
+            got = mutate(lambda d, scope=scope: d["rules"][1].__setitem__("scope", scope))
+            self.assertIn(("tripwires", "rules/1/scope/kind: a rule never stops the whole tenant"), got, scope)
+
     def test_a_capability_scope_has_a_key(self):
         self.assertTrue(mutate(lambda d: d["rules"][0]["scope"].pop("key")))
         self.assertTrue(mutate(lambda d: d["rules"][0]["scope"].__setitem__("key", "Not A Key")))
