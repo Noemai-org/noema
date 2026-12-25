@@ -4,6 +4,8 @@
 //
 // DEBT: written by hand, as session.ts is, because tools/codegen/ts.json has no `console` audience yet (status/UI-08.md).
 
+import { hasDigitRun } from "./digitrun.js";
+
 export const MODES = ["OFF", "READ", "SHADOW", "ASSISTED", "GOVERNED"] as const;
 export type Mode = (typeof MODES)[number];
 const SOURCES = ["PACK", "TIER", "POLICY", "EVIDENCE", "SIGNING_KEYS", "RECORD_ANCHORING", "KILL_SWITCH"] as const;
@@ -19,7 +21,6 @@ const HANDOFF_CODES = ["NOT_PERMITTED", "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "T
 const BRAKE_CODES = ["NOT_PERMITTED", "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST", "INVALID_CONFIG"] as const;
 
 const STAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/u;
-const DIGIT_RUN = /[0-9]{5}/u;
 const CAPABILITY = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$/u;
 const LIST_VERSION = /^[A-Za-z0-9_-]{1,64}$/u;
 const HTTP_URL = /^https?:\/\/[^\s]{1,2000}$/u;
@@ -35,7 +36,7 @@ function closed(v: unknown, keys: readonly string[]): v is Obj {
   return have.length === keys.length && keys.every((k) => k in v);
 }
 function text(v: unknown, max: number): v is string {
-  return typeof v === "string" && v.length >= 1 && v.length <= max && !DIGIT_RUN.test(v);
+  return typeof v === "string" && v.length >= 1 && v.length <= max && !hasDigitRun(v);
 }
 function stamp(v: unknown): v is string {
   return typeof v === "string" && STAMP.test(v);

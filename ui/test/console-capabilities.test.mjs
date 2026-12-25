@@ -117,3 +117,17 @@ test("A2145: an emergency stop that is on but has no start time says no data sou
   const html = renderToStaticMarkup(createElement(Switch, { s: session(null), f: fetch, csrf: "x" }));
   assert.match(html, /Turned on at: no data source yet/);
 });
+
+// EL on noema#1685 (AGENT-13): the page's text guard is the shared digit-run rule, so a grouped card number is no label, no limit text, no evidence text and no history name. SYNTHETIC.
+test("a grouped card number is no text of a capability", () => {
+  const mutate = (f) => { const c = caps(); f(c); return c; };
+  for (const grouped of ["4111 1111 1111 1111", "4111-1111-1111-1111", "Paid 4111_1111_1111_1111"]) {
+    for (const f of [
+      (c) => { c.items[0].label = grouped; },
+      (c) => { c.items[0].evidence.text = grouped; },
+      (c) => { c.items[0].highest_allowed.limited_by[0].text = grouped; },
+      (c) => { c.items[0].history[0].changed_by = grouped; },
+      (c) => { c.items[0].connector.connector_label = grouped; },
+    ]) assert.equal(parseCapabilities(mutate(f)), undefined, grouped);
+  }
+});
