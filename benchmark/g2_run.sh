@@ -80,7 +80,7 @@ for n in $(cut -d' ' -f1 "$passes/passes.txt"); do
   log=$!
   ended=0
   # shellcheck disable=SC2046,SC2086 # one argument per word: the file and the operator's part hold the runner's own flags
-  docker exec "$runner" python -m benchmark.runner --suite /bench-out/g2-suite --out "/bench-out/$id-passes/$n" --run-id "$id" --commit-sha "$(git rev-parse HEAD)" --only-file "/bench-out/$id-passes/$n/cases.txt" \
+  docker exec "$runner" python -m benchmark.runner --suite /bench-out/g2-suite --out "/bench-out/$id-passes/$n" --run-id "$id" --commit-sha "$commit" --only-file "/bench-out/$id-passes/$n/cases.txt" \
     --api-url http://core:8080 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
     --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token --mock-case-log "/bench-out/$id-passes/$n/mock-case.log" --cost-dir /bench-out/cost --model-writer model-service \
     --webhook-payloads "/bench-out/$id-hooks.json" --policy-publisher-url http://policy-publisher:8444 $operator $([ "$mode" = - ] || echo "--provider-mode $mode") $(sed "s#$out#/bench-out#g" "$out/idp/runner-args") || ended=$?

@@ -95,6 +95,7 @@ def _placed(passes: list[Pass], ran: list[list[str]]) -> None:
 
 
 def _joined_manifest(manifests: list[Json]) -> Json:
+    # clock_start is the one field that differs from pass to pass; the joined run started when its first pass did. Every other field is compared, checked by _finished or added up.
     first = manifests[0]
     for n, other in enumerate(manifests, start=1):
         if differs := [k for k in ("suite", "pack_version", "policy_version", "providers", "counter_sources", "invalid_case_ids") if other[k] != first[k]]:
