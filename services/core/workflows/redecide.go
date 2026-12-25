@@ -11,16 +11,13 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// StepCreate is the first step of the case, the one whose first grant comes with the input.
-const StepCreate = "create_escalation_case"
-
 // CreateGrantIssuer asks Trust for a new grant for the case's first write, after the first one was voided with nothing dispatched. Trust decides; the port carries the answer.
 type CreateGrantIssuer interface {
 	IssueCreateGrant(ctx context.Context, req RouteGrantRequest) (grantID string, err error)
 }
 
 // IssueCreateGrant asks Trust to decide the case's first write again. It never retries (D8).
-func (a *EscalateActivities) IssueCreateGrant(ctx context.Context, req RouteGrantRequest) (string, error) {
+func (a *HandoffActivities) IssueCreateGrant(ctx context.Context, req RouteGrantRequest) (string, error) {
 	if a.Create == nil {
 		return "", errors.New("workflows: no create grant issuer")
 	}
@@ -51,7 +48,7 @@ func mayRedecide(g GrantRun) bool {
 // runDecided presents a step's grant and, after a void that a new decision can answer, asks Trust for the step again through the named activity and presents the new grant. Each void counts against
 // the configured budget, as in the ordinary write: at MaxDispatchesPerKey grants the last void stands. Trust's refusal, an error and an answer that is no new grant leave the void standing too, and
 // the case stops with the reason the void always had.
-func runDecided(ctx workflow.Context, in EscalateInput, grantID, activity string, req RouteGrantRequest) (GrantRun, error) {
+func runDecided(ctx workflow.Context, in handoffInput, grantID, activity string, req RouteGrantRequest) (GrantRun, error) {
 	run, err := runGrant(ctx, in, grantID)
 	for voids := 1; err == nil && voids < in.MaxDispatchesPerKey && mayRedecide(run); voids++ {
 		var next string

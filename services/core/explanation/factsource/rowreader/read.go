@@ -122,7 +122,7 @@ func NewReader(pools map[string]Beginner, timeout time.Duration, subjectSlot str
 
 const (
 	decisionSQL = `SELECT json ->> 'correlation_id', json ->> 'intent_id', intent_hash, json ->> 'evidence_snapshot_id', outcome, COALESCE(ARRAY(SELECT jsonb_array_elements_text(json -> 'reason_codes')), ARRAY[]::text[]),
-		CASE WHEN outcome = 'REJECT' THEN COALESCE(confirmation_request_id, '') ELSE '' END FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`
+		COALESCE((SELECT confirmation_request_id WHERE outcome = 'REJECT'), '') FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`
 	snapshotSQL = `SELECT correlation_id, reconciliation_classification FROM context_snapshot WHERE tenant_id = $1 AND snapshot_id = $2`
 	intentSQL   = `SELECT json FROM admitted_intent WHERE tenant_id = $1 AND intent_id = $2 AND intent_hash = $3 AND correlation_id = $4`
 	grantsSQL   = `SELECT grant_id, decision_id, COALESCE(json ->> 'capability_id', '') FROM decision_grant WHERE tenant_id = $1 AND json ->> 'correlation_id' = $2 ORDER BY grant_id`

@@ -50,5 +50,5 @@ func (u *run) askUnresolved(intentRef string) (Result, error) {
 	if d.IntentRef == "" {
 		d.IntentRef = intentRef // as evaluate: Trust's answer to this very question
 	}
-	return res, u.startEscalation(intentRef, d)
+	return res, u.startHandoff(intentRef, d)
 }

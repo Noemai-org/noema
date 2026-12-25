@@ -251,8 +251,8 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	return err
 }
 
-// enqueue gives the job to the pool. queued is false, with no error, when the same input is already in this process.
-func (s *turnStarter) enqueue(job startJob) (queued bool, err error) {
+// enqueue gives the job to the pool. taken is false, with no error, when the same input is already in this process.
+func (s *turnStarter) enqueue(job startJob) (taken bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
