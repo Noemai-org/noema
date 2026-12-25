@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, Literal
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .agent_access_common_v1 import AgentAccessCommonV1DeploymentId, AgentAccessCommonV1FieldName, AgentAccessCommonV1InteractionId, AgentAccessCommonV1OperationRef, AgentAccessCommonV1OptionToken, AgentAccessCommonV1PermissionId, AgentAccessCommonV1PermissionVersion, AgentAccessCommonV1PrincipalRef, AgentAccessCommonV1ProofOfIntentKind, AgentAccessCommonV1QuestionRef, AgentAccessCommonV1ScopeRef, AgentAccessCommonV1ShownFact, AgentAccessCommonV1SourceRef, AgentAccessCommonV1TargetRef
+from .agent_access_common_v1 import AgentAccessCommonV1DeploymentId, AgentAccessCommonV1FieldName, AgentAccessCommonV1InteractionId, AgentAccessCommonV1OperationRef, AgentAccessCommonV1OptionToken, AgentAccessCommonV1PermissionId, AgentAccessCommonV1PermissionVersion, AgentAccessCommonV1PrincipalRef, AgentAccessCommonV1ProofOfIntentKind, AgentAccessCommonV1QuestionRef, AgentAccessCommonV1QuestionRound, AgentAccessCommonV1ScopeRef, AgentAccessCommonV1ShownFact, AgentAccessCommonV1SourceRef, AgentAccessCommonV1TargetRef
 from .common_v3 import CommonV3ClientRequestId, CommonV3ConfirmationRequestId, CommonV3DecisionId, CommonV3Hash, CommonV3Semver, CommonV3Timestamp
 
 class ProofOfIntentV1Assigned(ContractModel):
@@ -42,7 +42,7 @@ class ProofOfIntentV1Delegated(ContractModel):
 
 
 class ProofOfIntentV1IdentityAnswerResult(StrEnum):
-    """What the search found (design §9.4). The ceiling is the interaction ceiling of A2073, held by Trust and the pack, never by this contract; no exact count is given. Source: proof-of-intent.v1.json#$defs/IdentityAnswer/properties/result"""
+    """What the search found (design §9.4). SEVERAL_WITHIN_CEILING is two to four records; ABOVE_CEILING_OR_INCOMPLETE is more than four, or a search not marked complete (A2073). A score never selects the target. Source: proof-of-intent.v1.json#$defs/IdentityAnswer/properties/result"""
 
     ONE_EXACT = 'ONE_EXACT'
     ONE_LOOSE = 'ONE_LOOSE'
@@ -160,14 +160,15 @@ class ProofOfIntentV1MistakeCheck(ContractModel):
 
 
 class ProofOfIntentV1OneTap(ContractModel):
-    """One tap that does two jobs (design §9.5, A2072): it chooses the record and confirms the whole action, on a trusted page the agent never touches. 'None of these' is always offered. The number of options is bounded by t... Source: proof-of-intent.v1.json#$defs/OneTap"""
+    """One tap that does two jobs (design §9.5, A2072): it chooses the record and confirms the whole action, on a trusted page the agent never touches. 'None of these' is always offered. At most four options and two rounds (... Source: proof-of-intent.v1.json#$defs/OneTap"""
 
     model_config = ConfigDict(extra="forbid")
     question_ref: AgentAccessCommonV1QuestionRef
-    options: Annotated[list[ProofOfIntentV1OneTapOption], Field(min_length=1)]
+    options: Annotated[list[ProofOfIntentV1OneTapOption], Field(min_length=1, max_length=4)]
     none_of_these: Literal[True]
     action_summary_hash: CommonV3Hash
     expires_at: CommonV3Timestamp
+    round: AgentAccessCommonV1QuestionRound
 
 
 class ProofOfIntentV1TargetDetermination(ContractModel):

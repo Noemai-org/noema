@@ -2,5 +2,7 @@
   "principal_in_receipt.json": "additionalProperties",
   "raw_target.json": "pattern",
   "result_without_commitment.json": "not",
-  "committed_refusal.json": "const"
+  "committed_refusal.json": "const",
+  "refusal_signed_by_outcome.json": "pattern",
+  "verdict_signed_by_execution.json": "pattern"
 }

@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .agent_access_common_v1 import AgentAccessCommonV1CheckRef, AgentAccessCommonV1EffectResult, AgentAccessCommonV1FieldName, AgentAccessCommonV1NextStep, AgentAccessCommonV1OperationName, AgentAccessCommonV1OptionToken, AgentAccessCommonV1QuestionRef, AgentAccessCommonV1ShownFact, AgentAccessCommonV1TargetRef, AgentAccessCommonV1Text, AgentAccessCommonV1Verb, AgentAccessCommonV1WorkState, AgentAccessCommonV1YesKind
+from .agent_access_common_v1 import AgentAccessCommonV1CheckRef, AgentAccessCommonV1EffectResult, AgentAccessCommonV1FieldName, AgentAccessCommonV1NextStep, AgentAccessCommonV1OperationName, AgentAccessCommonV1OptionToken, AgentAccessCommonV1QuestionRef, AgentAccessCommonV1QuestionRound, AgentAccessCommonV1ShownFact, AgentAccessCommonV1TargetRef, AgentAccessCommonV1Text, AgentAccessCommonV1Verb, AgentAccessCommonV1WorkState, AgentAccessCommonV1YesKind
 from .common_v3 import CommonV3ClientRequestId, CommonV3CorrelationId, CommonV3ProposalId, CommonV3Timestamp
 from .enums_v4 import EnumsV4DecisionOutcome, EnumsV4Irreversibility
 from .errors_v5 import ErrorsV5AgentReasonClass
@@ -74,12 +74,13 @@ class AgentReplyV1ProposeReplyCheckRefStatus(StrEnum):
 
 
 class AgentReplyV1Question(ContractModel):
-    """One question (design §9.4, §9.6). For a read, an agent may choose; for a change, the person chooses on the trusted page, unless a DELEGATED permission lets the agent. Source: agent-reply.v1.json#$defs/Question"""
+    """One question (design §9.4, §9.6). For a read, an agent may choose; for a change, the person chooses on the trusted page, unless a DELEGATED permission lets the agent. At most four options and two rounds (A2073 as A221... Source: agent-reply.v1.json#$defs/Question"""
 
     model_config = ConfigDict(extra="forbid")
     question_ref: AgentAccessCommonV1QuestionRef
     field: AgentAccessCommonV1FieldName | None = Field(default=None)
-    options: Annotated[list[AgentReplyV1Option], Field(min_length=1)] | None = Field(default=None)
+    options: Annotated[list[AgentReplyV1Option], Field(min_length=1, max_length=4)] | None = Field(default=None)
+    round: AgentAccessCommonV1QuestionRound
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['field', 'options'])
 
 

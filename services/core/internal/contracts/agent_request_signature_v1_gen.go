@@ -58,6 +58,9 @@ func (t *AgentRequestSignatureV1) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &a); err != nil {
 		return fmt.Errorf("contracts: AgentRequestSignatureV1: %w", err)
 	}
+	if a.Tag != "noema-agent-v1" {
+		return fmt.Errorf("contracts: AgentRequestSignatureV1.tag: must be %s", "\"noema-agent-v1\"")
+	}
 	if a.DigestAlgorithm != "sha-256" {
 		return fmt.Errorf("contracts: AgentRequestSignatureV1.digest_algorithm: must be %s", "\"sha-256\"")
 	}

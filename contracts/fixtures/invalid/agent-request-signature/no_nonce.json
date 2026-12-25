@@ -2,7 +2,7 @@
   "key_id": "agk_SYNTHETICKEY",
   "created": 1798189200,
   "expires": 1798189260,
-  "tag": "synthetic-profile",
+  "tag": "noema-agent-v1",
   "covered_components": [
     "METHOD",
     "TARGET_URI",

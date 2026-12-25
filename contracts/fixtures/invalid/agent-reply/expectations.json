@@ -6,5 +6,6 @@
   "free_text_next_step.json": "enum",
   "confirmation_without_link.json": "required",
   "exact_count.json": "additionalProperties",
-  "check_unavailable_with_decision.json": "not"
+  "check_unavailable_with_decision.json": "not",
+  "third_round.json": "maximum"
 }

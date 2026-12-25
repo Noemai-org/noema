@@ -268,14 +268,15 @@ func (e *AgentReplyV1ProposeReplyCheckRefStatus) UnmarshalJSON(b []byte) error {
 }
 
 // AgentReplyV1Question is generated from agent-reply.v1.json#$defs/Question.
-// One question (design §9.4, §9.6). For a read, an agent may choose; for a change, the person chooses on the trusted page, unless a DELEGATED permission lets the agent.
+// One question (design §9.4, §9.6). For a read, an agent may choose; for a change, the person chooses on the trusted page, unless a DELEGATED permission lets the agent. At most four options and two rounds (A2073 as A221...
 type AgentReplyV1Question struct {
-	QuestionRef AgentAccessCommonV1QuestionRef `json:"question_ref"`
-	Field       *AgentAccessCommonV1FieldName  `json:"field,omitempty"`
-	Options     *[]AgentReplyV1Option          `json:"options,omitempty"`
+	QuestionRef AgentAccessCommonV1QuestionRef   `json:"question_ref"`
+	Field       *AgentAccessCommonV1FieldName    `json:"field,omitempty"`
+	Options     *[]AgentReplyV1Option            `json:"options,omitempty"`
+	Round       AgentAccessCommonV1QuestionRound `json:"round"`
 }
 
-var AgentReplyV1QuestionShape = objectShape{name: "AgentReplyV1Question", props: map[string]bool{"question_ref": true, "field": true, "options": true}, required: []string{"question_ref"}, nonNull: map[string]bool{"question_ref": true, "field": true, "options": true}, closed: true}
+var AgentReplyV1QuestionShape = objectShape{name: "AgentReplyV1Question", props: map[string]bool{"question_ref": true, "field": true, "options": true, "round": true}, required: []string{"question_ref", "round"}, nonNull: map[string]bool{"question_ref": true, "field": true, "options": true, "round": true}, closed: true}
 
 func (t *AgentReplyV1Question) UnmarshalJSON(b []byte) error {
 	raw, err := AgentReplyV1QuestionShape.check(b)

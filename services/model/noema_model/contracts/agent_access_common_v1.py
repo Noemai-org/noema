@@ -37,6 +37,17 @@ AgentAccessCommonV1CheckRef: TypeAlias = Annotated[str, StringConstraints(patter
 AgentAccessCommonV1CommitmentId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Acmt_[0-9A-Za-z]{2,32}\\Z')]
 
 
+class AgentAccessCommonV1ConfirmationReason(StrEnum):
+    """Why the person is asked, as a code from a closed list (design §13.1 and the operation contract's Yes group; A2216). The pack holds the wording for each code; free text is never allowed. Adding a code needs a new contr... Source: agent-access-common.v1.json#$defs/ConfirmationReason"""
+
+    OPERATION_REQUIRES_CONFIRMATION = 'OPERATION_REQUIRES_CONFIRMATION'
+    ENTERPRISE_APPROVAL_REQUIRED = 'ENTERPRISE_APPROVAL_REQUIRED'
+    STRONGER_SIGN_IN_REQUIRED = 'STRONGER_SIGN_IN_REQUIRED'
+    NEW_OR_CHANGED_TARGET = 'NEW_OR_CHANGED_TARGET'
+    VALUE_SOURCE_NEEDS_CONFIRMATION = 'VALUE_SOURCE_NEEDS_CONFIRMATION'
+    OUTSIDE_STANDING_PERMISSION = 'OUTSIDE_STANDING_PERMISSION'
+
+
 # AgentAccessCommonV1Decimal. Source: agent-access-common.v1.json#$defs/Decimal
 AgentAccessCommonV1Decimal: TypeAlias = Annotated[str, StringConstraints(pattern='\\A-?(0|[1-9][0-9]*)(\\.[0-9]+)?\\Z')]
 
@@ -170,6 +181,10 @@ AgentAccessCommonV1PublisherId: TypeAlias = Annotated[str, StringConstraints(pat
 
 # AgentAccessCommonV1QuestionRef. Source: agent-access-common.v1.json#$defs/QuestionRef
 AgentAccessCommonV1QuestionRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\Aqst_[0-9A-Za-z]{2,32}\\Z')]
+
+
+# AgentAccessCommonV1QuestionRound. Source: agent-access-common.v1.json#$defs/QuestionRound
+AgentAccessCommonV1QuestionRound: TypeAlias = Annotated[int, Field(ge=1, le=2)]
 
 
 # AgentAccessCommonV1ReadRef. Source: agent-access-common.v1.json#$defs/ReadRef

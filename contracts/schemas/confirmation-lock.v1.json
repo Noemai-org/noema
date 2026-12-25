@@ -75,10 +75,13 @@
       "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
     },
     "why": {
-      "description": "The one-line reason the person is asked, from a fixed list (design §13.1, REQ-TRU-021).",
-      "$comment": "OPEN: the fixed list of reasons is not defined by the design; the value is an opaque code until it is.",
-      "type": "string",
-      "pattern": "^[A-Z][A-Z0-9_]*$"
+      "description": "Why the person is asked: one or more codes from the closed list (A2216). The page shows the pack's wording for each.",
+      "type": "array",
+      "items": {
+        "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ConfirmationReason"
+      },
+      "minItems": 1,
+      "uniqueItems": true
     },
     "used": {
       "type": "boolean"

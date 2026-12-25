@@ -267,7 +267,7 @@
       "type": "object",
       "properties": {
         "result": {
-          "description": "What the search found (design §9.4). The ceiling is the interaction ceiling of A2073, held by Trust and the pack, never by this contract; no exact count is given.",
+          "description": "What the search found (design §9.4). SEVERAL_WITHIN_CEILING is two to four records; ABOVE_CEILING_OR_INCOMPLETE is more than four, or a search not marked complete (A2073). A score never selects the target.",
           "type": "string",
           "enum": [
             "ONE_EXACT",
@@ -480,7 +480,7 @@
       "additionalProperties": false
     },
     "OneTap": {
-      "description": "One tap that does two jobs (design §9.5, A2072): it chooses the record and confirms the whole action, on a trusted page the agent never touches. 'None of these' is always offered. The number of options is bounded by the interaction ceiling of A2073, held by Trust, not here.",
+      "description": "One tap that does two jobs (design §9.5, A2072): it chooses the record and confirms the whole action, on a trusted page the agent never touches. 'None of these' is always offered. At most four options and two rounds (A2073 as A2218 point 5 rules it).",
       "type": "object",
       "properties": {
         "question_ref": {
@@ -492,7 +492,8 @@
             "$ref": "#/$defs/OneTapOption"
           },
           "minItems": 1,
-          "uniqueItems": true
+          "uniqueItems": true,
+          "maxItems": 4
         },
         "none_of_these": {
           "const": true
@@ -502,6 +503,9 @@
         },
         "expires_at": {
           "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "round": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/QuestionRound"
         }
       },
       "required": [
@@ -509,7 +513,8 @@
         "options",
         "none_of_these",
         "action_summary_hash",
-        "expires_at"
+        "expires_at",
+        "round"
       ],
       "additionalProperties": false
     },

@@ -24,10 +24,8 @@
       "pattern": "^[A-Za-z0-9._~+/=-]+$"
     },
     "tag": {
-      "description": "The tag naming Noema's profile.",
-      "$comment": "OPEN: the design names a profile tag (§5.3) and gives no value; none is invented here. The door compares the tag with the configured value.",
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9.-]*$"
+      "description": "The tag naming Noema's profile (A2215). A signature without exactly this tag is refused.",
+      "const": "noema-agent-v1"
     },
     "covered_components": {
       "description": "The covered components. Every member of the list except ATTESTATION_PASS is always required; ATTESTATION_PASS is required whenever a pass is present (pass_header_present).",
@@ -139,8 +137,7 @@
   ],
   "$defs": {
     "CoveredComponent": {
-      "description": "One covered component. METHOD is @method, TARGET_URI is @target-uri, CONTENT_DIGEST is content-digest, CONTENT_TYPE is content-type and AUTHORIZATION is authorization (RFC 9421 component identifiers). ATTESTATION_PASS is the header that carries the attestation pass.",
-      "$comment": "OPEN: the header name of the attestation pass is not defined by the design (§5.3) and is not invented here.",
+      "description": "One covered component. METHOD is @method, TARGET_URI is @target-uri, CONTENT_DIGEST is content-digest, CONTENT_TYPE is content-type and AUTHORIZATION is authorization (RFC 9421 component identifiers). ATTESTATION_PASS is the noema-attestation-pass field, the header Noema-Attestation-Pass (A2213): always covered when present, read only by the door, and refused when it appears more than once.",
       "type": "string",
       "enum": [
         "METHOD",

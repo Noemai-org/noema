@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .agent_access_common_v1 import AgentAccessCommonV1DeploymentId, AgentAccessCommonV1InteractionId, AgentAccessCommonV1OperationRef, AgentAccessCommonV1PermissionVersion, AgentAccessCommonV1PrincipalRef, AgentAccessCommonV1SignInStrength, AgentAccessCommonV1YesKind
+from .agent_access_common_v1 import AgentAccessCommonV1ConfirmationReason, AgentAccessCommonV1DeploymentId, AgentAccessCommonV1InteractionId, AgentAccessCommonV1OperationRef, AgentAccessCommonV1PermissionVersion, AgentAccessCommonV1PrincipalRef, AgentAccessCommonV1SignInStrength, AgentAccessCommonV1YesKind
 from .commitment_v1 import CommitmentV1RecordTarget
 from .common_v3 import CommonV3AgentId, CommonV3ConfirmationRequestId, CommonV3Hash, CommonV3Semver, CommonV3TenantId, CommonV3Timestamp
 from .enums_v4 import EnumsV4Irreversibility
@@ -35,7 +35,7 @@ class ConfirmationLockV1(ContractModel):
     expires_at: CommonV3Timestamp
     single_use: Literal[True]
     shown_summary_hash: CommonV3Hash
-    why: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]
+    why: Annotated[list[AgentAccessCommonV1ConfirmationReason], Field(min_length=1)]
     used: bool
 
 

@@ -6,5 +6,7 @@
   "not_locked_to_permission_version.json": "required",
   "not_locked_to_shown_summary_hash.json": "required",
   "not_locked_to_expires_at.json": "required",
-  "reusable.json": "const"
+  "reusable.json": "const",
+  "free_text_reason.json": "enum",
+  "offset_time.json": "pattern"
 }

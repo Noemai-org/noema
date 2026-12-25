@@ -59,6 +59,32 @@ func (t *AgentAccessCommonV1Clue) UnmarshalJSON(b []byte) error {
 // One commitment, the point of no return (design §11).
 type AgentAccessCommonV1CommitmentId string
 
+// AgentAccessCommonV1ConfirmationReason is generated from agent-access-common.v1.json#$defs/ConfirmationReason.
+// Why the person is asked, as a code from a closed list (design §13.1 and the operation contract's Yes group; A2216). The pack holds the wording for each code; free text is never allowed. Adding a code needs a new contr...
+type AgentAccessCommonV1ConfirmationReason string
+
+const (
+	AgentAccessCommonV1ConfirmationReasonOPERATIONREQUIRESCONFIRMATION AgentAccessCommonV1ConfirmationReason = "OPERATION_REQUIRES_CONFIRMATION"
+	AgentAccessCommonV1ConfirmationReasonENTERPRISEAPPROVALREQUIRED    AgentAccessCommonV1ConfirmationReason = "ENTERPRISE_APPROVAL_REQUIRED"
+	AgentAccessCommonV1ConfirmationReasonSTRONGERSIGNINREQUIRED        AgentAccessCommonV1ConfirmationReason = "STRONGER_SIGN_IN_REQUIRED"
+	AgentAccessCommonV1ConfirmationReasonNEWORCHANGEDTARGET            AgentAccessCommonV1ConfirmationReason = "NEW_OR_CHANGED_TARGET"
+	AgentAccessCommonV1ConfirmationReasonVALUESOURCENEEDSCONFIRMATION  AgentAccessCommonV1ConfirmationReason = "VALUE_SOURCE_NEEDS_CONFIRMATION"
+	AgentAccessCommonV1ConfirmationReasonOUTSIDESTANDINGPERMISSION     AgentAccessCommonV1ConfirmationReason = "OUTSIDE_STANDING_PERMISSION"
+)
+
+func (e *AgentAccessCommonV1ConfirmationReason) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: AgentAccessCommonV1ConfirmationReason: %w", err)
+	}
+	switch v := AgentAccessCommonV1ConfirmationReason(s); v {
+	case AgentAccessCommonV1ConfirmationReasonOPERATIONREQUIRESCONFIRMATION, AgentAccessCommonV1ConfirmationReasonENTERPRISEAPPROVALREQUIRED, AgentAccessCommonV1ConfirmationReasonSTRONGERSIGNINREQUIRED, AgentAccessCommonV1ConfirmationReasonNEWORCHANGEDTARGET, AgentAccessCommonV1ConfirmationReasonVALUESOURCENEEDSCONFIRMATION, AgentAccessCommonV1ConfirmationReasonOUTSIDESTANDINGPERMISSION:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: AgentAccessCommonV1ConfirmationReason: %q is not one of its values", s)
+}
+
 // AgentAccessCommonV1Decimal is generated from agent-access-common.v1.json#$defs/Decimal.
 // An exact decimal written as a string: an optional minus, no leading zero, an optional fraction (design §8.1: numbers are exact, no floating point). Unit, precision and range are the operation contract's.
 type AgentAccessCommonV1Decimal string
@@ -328,6 +354,10 @@ type AgentAccessCommonV1PublisherId string
 // AgentAccessCommonV1QuestionRef is generated from agent-access-common.v1.json#$defs/QuestionRef.
 // One question asked during disambiguation (design §9.4 to §9.6).
 type AgentAccessCommonV1QuestionRef string
+
+// AgentAccessCommonV1QuestionRound is generated from agent-access-common.v1.json#$defs/QuestionRound.
+// Which round of asking this question is: at most two rounds per question (A2073, a ceiling from a ruling, A2218 point 5). The ceiling limits the interaction, never the safety: past it a human takes over with everything...
+type AgentAccessCommonV1QuestionRound int64
 
 // AgentAccessCommonV1ReadRef is generated from agent-access-common.v1.json#$defs/ReadRef.
 // An independent read the operation contract names as proof (design §7.2 Proof, §14).

@@ -140,7 +140,7 @@ func (t *ProofOfIntentV1IdentityAnswer) UnmarshalJSON(b []byte) error {
 }
 
 // ProofOfIntentV1IdentityAnswerResult is generated from proof-of-intent.v1.json#$defs/IdentityAnswer/properties/result.
-// What the search found (design §9.4). The ceiling is the interaction ceiling of A2073, held by Trust and the pack, never by this contract; no exact count is given.
+// What the search found (design §9.4). SEVERAL_WITHIN_CEILING is two to four records; ABOVE_CEILING_OR_INCOMPLETE is more than four, or a search not marked complete (A2073). A score never selects the target.
 type ProofOfIntentV1IdentityAnswerResult string
 
 const (
@@ -245,16 +245,17 @@ func (e *ProofOfIntentV1MistakeCheckResult) UnmarshalJSON(b []byte) error {
 }
 
 // ProofOfIntentV1OneTap is generated from proof-of-intent.v1.json#$defs/OneTap.
-// One tap that does two jobs (design §9.5, A2072): it chooses the record and confirms the whole action, on a trusted page the agent never touches. 'None of these' is always offered. The number of options is bounded by t...
+// One tap that does two jobs (design §9.5, A2072): it chooses the record and confirms the whole action, on a trusted page the agent never touches. 'None of these' is always offered. At most four options and two rounds (...
 type ProofOfIntentV1OneTap struct {
-	QuestionRef       AgentAccessCommonV1QuestionRef `json:"question_ref"`
-	Options           []ProofOfIntentV1OneTapOption  `json:"options"`
-	NoneOfThese       bool                           `json:"none_of_these"`
-	ActionSummaryHash CommonV3Hash                   `json:"action_summary_hash"`
-	ExpiresAt         CommonV3Timestamp              `json:"expires_at"`
+	QuestionRef       AgentAccessCommonV1QuestionRef   `json:"question_ref"`
+	Options           []ProofOfIntentV1OneTapOption    `json:"options"`
+	NoneOfThese       bool                             `json:"none_of_these"`
+	ActionSummaryHash CommonV3Hash                     `json:"action_summary_hash"`
+	ExpiresAt         CommonV3Timestamp                `json:"expires_at"`
+	Round             AgentAccessCommonV1QuestionRound `json:"round"`
 }
 
-var ProofOfIntentV1OneTapShape = objectShape{name: "ProofOfIntentV1OneTap", props: map[string]bool{"question_ref": true, "options": true, "none_of_these": true, "action_summary_hash": true, "expires_at": true}, required: []string{"question_ref", "options", "none_of_these", "action_summary_hash", "expires_at"}, nonNull: map[string]bool{"question_ref": true, "options": true, "none_of_these": true, "action_summary_hash": true, "expires_at": true}, closed: true}
+var ProofOfIntentV1OneTapShape = objectShape{name: "ProofOfIntentV1OneTap", props: map[string]bool{"question_ref": true, "options": true, "none_of_these": true, "action_summary_hash": true, "expires_at": true, "round": true}, required: []string{"question_ref", "options", "none_of_these", "action_summary_hash", "expires_at", "round"}, nonNull: map[string]bool{"question_ref": true, "options": true, "none_of_these": true, "action_summary_hash": true, "expires_at": true, "round": true}, closed: true}
 
 func (t *ProofOfIntentV1OneTap) UnmarshalJSON(b []byte) error {
 	raw, err := ProofOfIntentV1OneTapShape.check(b)

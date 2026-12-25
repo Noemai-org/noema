@@ -32,6 +32,8 @@
   "required_sign_in_strength": "synthetic.strong",
   "expires_at": "2026-12-25T09:05:00Z",
   "single_use": true,
-  "why": "CHANGE_NEEDS_YOUR_YES",
+  "why": [
+    "NEW_OR_CHANGED_TARGET"
+  ],
   "used": false
 }

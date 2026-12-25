@@ -29,6 +29,8 @@
   "expires_at": "2026-12-25T09:05:00Z",
   "single_use": true,
   "shown_summary_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "why": "CHANGE_NEEDS_YOUR_YES",
+  "why": [
+    "NEW_OR_CHANGED_TARGET"
+  ],
   "used": false
 }

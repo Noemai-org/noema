@@ -2,31 +2,58 @@
   "schema_version": "1.0",
   "receipt_id": "rcp_SYNTHETIC01",
   "proposal_id": "prp_SYNTHETIC01",
-  "decision_id": "dec_SYNTHETIC01",
   "operation": {
     "name": "sample.item.mark_reviewed",
     "contract_version": "1.0.0"
   },
+  "parts": {
+    "decision": {
+      "decision_id": "dec_SYNTHETIC01",
+      "outcome": "ALLOW",
+      "envelope_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "decided_at": "2026-12-25T09:04:00Z",
+      "sig": {
+        "key_id": "core-trust.ed25519.1",
+        "value": "U1lOVEhFVElD"
+      }
+    },
+    "verdict": {
+      "result": "HAPPENED",
+      "check": {
+        "read_ref": "rdr_SYNTHETIC01",
+        "checked_at": "2026-12-25T09:05:00Z",
+        "limits": [
+          "TARGET_HONESTY_NOT_PROVEN",
+          "OTHER_ROUTES_NOT_COVERED"
+        ]
+      },
+      "sig": {
+        "key_id": "core-outcome.ed25519.1",
+        "value": "U1lOVEhFVElD"
+      }
+    },
+    "dispatch": {
+      "commitment_id": "cmt_SYNTHETIC01",
+      "effect_id": "eff_SYNTHETIC01",
+      "attempt_id": "att_SYNTHETIC01",
+      "committed_at": "2026-12-25T09:04:30Z",
+      "sig": {
+        "key_id": "core-execution.ed25519.1",
+        "value": "U1lOVEhFVElD"
+      }
+    }
+  },
   "target_fingerprint": "tgt_SYNTHETIC01",
   "values_fingerprint": "hmac-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
   "fingerprint_key_id": "fp.hmac.1",
-  "decision": "ALLOW",
   "committed": true,
-  "result": "HAPPENED",
-  "check": {
-    "read_ref": "rdr_SYNTHETIC01",
-    "checked_at": "2026-12-25T09:05:00Z",
-    "limits": [
-      "TARGET_HONESTY_NOT_PROVEN",
-      "OTHER_ROUTES_NOT_COVERED"
-    ]
-  },
+  "ended_by": "OUTCOME",
   "policy_version": "1.0.0",
   "operation_contract_version": "1.0.0",
   "code_version": "0123456789abcdef0123456789abcdef01234567",
   "issued_at": "2026-12-25T09:05:00Z",
   "sig": {
-    "key_id": "outcome.ed25519.1",
+    "key_id": "core-outcome.ed25519.1",
     "value": "U1lOVEhFVElD"
   }
 }

@@ -917,6 +917,24 @@
           }
         }
       ]
+    },
+    "ConfirmationReason": {
+      "description": "Why the person is asked, as a code from a closed list (design §13.1 and the operation contract's Yes group; A2216). The pack holds the wording for each code; free text is never allowed. Adding a code needs a new contract version.",
+      "type": "string",
+      "enum": [
+        "OPERATION_REQUIRES_CONFIRMATION",
+        "ENTERPRISE_APPROVAL_REQUIRED",
+        "STRONGER_SIGN_IN_REQUIRED",
+        "NEW_OR_CHANGED_TARGET",
+        "VALUE_SOURCE_NEEDS_CONFIRMATION",
+        "OUTSIDE_STANDING_PERMISSION"
+      ]
+    },
+    "QuestionRound": {
+      "description": "Which round of asking this question is: at most two rounds per question (A2073, a ceiling from a ruling, A2218 point 5). The ceiling limits the interaction, never the safety: past it a human takes over with everything already gathered, and Noema never proceeds because it ran out of questions (design §9.4).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2
     }
   }
 }

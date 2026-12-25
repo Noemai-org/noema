@@ -3,7 +3,7 @@
   "created": 1798189200,
   "expires": 1798189260,
   "nonce": "SYNTHETICnonce01",
-  "tag": "synthetic-profile",
+  "tag": "noema-agent-v1",
   "covered_components": [
     "METHOD",
     "TARGET_URI",
