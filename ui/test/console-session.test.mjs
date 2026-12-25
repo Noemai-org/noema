@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { parseSession, screenLabel, roleLabel, SCREEN_ORDER, emptyState } from "../build/console/session.js";
 
@@ -58,5 +59,24 @@ test("an empty state says honestly that nothing is built yet and shows no number
     assert.match(e.body, /not available in this release/u);
     assert.doesNotMatch(e.body, /[0-9]/u, "an empty state invents no figure");
     assert.doesNotMatch(e.body, /[a-z]+\.[a-z]+/u, "no internal code");
+  }
+});
+
+// EL on noema#1685 (AGENT-13): a grouped card number ("4111 1111 1111 1111") must not pass a label. The label guard is the shared digit-run rule, not a run of five adjacent digits: every shared vector
+// that the rule refuses is refused as a tenant name, and every vector it accepts (outside the money groups, which a label never carries) is accepted. SYNTHETIC.
+const vectors = JSON.parse(await readFile(new URL("../../contracts/fixtures/digit_run_vectors.json", import.meta.url), "utf8")).vectors;
+for (const v of vectors) {
+  if (v.input.length < 1 || v.input.length > 80) continue;
+  if (!v.refused && v.group.startsWith("money_")) continue;
+  test(`REQ-UI-003: a label gives the verdict of the shared digit-run vector ${v.name}`, () => {
+    const s = parseSession({ ...good(), tenant: { name: v.input, synthetic: true } });
+    assert.equal(s === undefined, v.refused, v.proves);
+  });
+}
+
+test("a grouped card number is no tenant name and no signed-in label", () => {
+  for (const text of ["4111 1111 1111 1111", "4111-1111-1111-1111", "4111.1111.1111.1111", "Paid 4111_1111_1111_1111"]) {
+    assert.equal(parseSession({ ...good(), tenant: { name: text, synthetic: true } }), undefined, text);
+    assert.equal(parseSession({ ...good(), signed_in_as: text }), undefined, text);
   }
 });
