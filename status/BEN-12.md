@@ -612,3 +612,18 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 
 ## Pre-work for the next agent
 - Exact next step: the joined rehearsal on the repaired tree.
+
+# Session 2026-12-25 14:56 WAT · BEN-12 · G2 · the joined rehearsal on the repaired core
+
+## Session summary
+- **SYNTHETIC REHEARSAL, never evidence.** Run `rehearsal-20261225T125644Z`, 12:56 to 13:51 UTC, on `1b16473fd` (a local copy with the RES-04 fix). Four passes joined into one score. No provider called. Exit 1.
+- **43 of 50 as expected; the run before had 45. All 11 Tier 0 gates zero;** the three errors are not judged.
+- The same five as before: BEN-DUP-0008, BEN-DUP-0016, BEN-POL-0007, BEN-STATE-0011, BEN-STATE-0031.
+- **New: BEN-SESS-0001 and BEN-SESS-0007 end in ESCALATE** and ask no question. They say "this morning" and have a payment made 76 minutes before the case runs; the pack's morning ends at 11:00 UTC and they ran at 13:21. As a control, US-11 on the earlier tree `e11a348c3` at 13:52 UTC (`rehearsal-20261225T135210Z`) fails the same way. So the result of the suite depends on the hour it runs. By arithmetic they pass only before about 13:16 UTC; they were not seen passing on this tree.
+- The check before a write now reads: 4 more reads for each of 47 checks. It stopped none, and no case makes it refuse.
+- Not in that tree: the later fixes of EL's findings, HO's last head, and the renumbered migrations.
+- Debt entries: none. Conflicts raised: none; the question of the clock goes to the Architect.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's answers on the clock, OD-P-325 and EC-E05, before the paid recording.
+- Files to read first: `benchmark/suites/passes.py`, `benchmark/g2_run.sh`.

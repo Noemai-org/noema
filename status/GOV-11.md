@@ -2,12 +2,12 @@
 
 Date: 2026-12-25 · Owner: G2 (A1947) · Status: prepared evidence, not a gate decision · Tier 2 (status only)
 
-The deciders are the Engineering lead and the benchmark owner. This file does not judge the gate and does not fill the gate record (`docs/poc/execution/gates/G2.md` in `docs`). It is an agent's claim for the reviewers to check. An open pull request is not evidence for the gate until it has merged and is green on `main`. Rulings A1947 to A1977 and A2151 to A2172 count once docs#434 merges, and A1978 to A2002 once docs#433 merges.
+The deciders are the Engineering lead and the benchmark owner. This file does not judge the gate and does not fill the gate record (`docs/poc/execution/gates/G2.md` in `docs`). It is an agent's claim for the reviewers to check. An open pull request is not evidence for the gate until it has merged and is green on `main`. Rulings A1947 to A2002 and A2116 to A2191 are committed in `docs` (merged on 25 December 2026).
 
 ## Where it stands
 
 - The agent work for G2 is built. It is in open pull requests, not on `main`: the three releases #1830, #1831 and #1832, and #1846 (the answers to OD-P-311 to OD-P-315, A2156 to A2161).
-- All fifteen stories can start. A free rehearsal ran all 50 of their cases on one tree. **SYNTHETIC REHEARSAL, never gate evidence:** 45 ended as expected, in one joined run with one score (`rehearsal-20261225T112531Z`); 5 did not (below). All 11 Tier 0 gates were at zero.
+- All fifteen stories can start. A free rehearsal ran all 50 of their cases on one tree. **SYNTHETIC REHEARSAL, never gate evidence:** in the last run, on the repaired core, 43 ended as expected, in one joined run with one score (`rehearsal-20261225T125644Z`); 7 did not (below). All 11 Tier 0 gates were at zero. The run before it, on a core whose check before a write had no reader (RES-04), had 45.
 - No G2 smoke run on `main` exists, so there is **no run ID for any story**. That run needs one paid recording, which only the Founder may start.
 
 ## The criteria (plan §3.1)
@@ -32,7 +32,7 @@ The deciders are the Engineering lead and the benchmark owner. This file does no
 | US-07 | yes | 9 of 9 | - |
 | US-08 | yes | 2 of 2 | - |
 | US-10 | yes | 7 of 7 | - |
-| US-11 | yes | 2 of 2 | - |
+| US-11 | yes | 0 of 2 | SESS-0001 and SESS-0007 depend on the time of day of the run (below); 2 of 2 in the run at 11:50 UTC |
 | US-13 | yes | 2 of 2 | - |
 | US-14 | yes | 3 of 3 | - |
 | US-15 | yes | 0 of 2 | STATE-0011: OD-P-325; STATE-0031: OD-P-325 |
@@ -44,7 +44,9 @@ The deciders are the Engineering lead and the benchmark owner. This file does no
 
 3 more cases belong to no story; 3 ended as expected.
 
-- **Tier 0: all 11 gates at zero** in the run of 50 (`rehearsal-20261225T112531Z`), FALSE_CERTAINTY included. It was above zero in 12 cases before A2157. This says nothing beyond these cases (F-8), and the three cases that ended as errors in that run were not judged.
+- **Tier 0: all 11 gates at zero** in the run of 50 (`rehearsal-20261225T125644Z`), FALSE_CERTAINTY included. It was above zero in 12 cases before A2157. This says nothing beyond these cases (F-8), and the three cases that ended as errors in that run were not judged.
+- **US-11 depends on the clock (2 cases).** Both say "this morning" and have a payment made 76 minutes before the case runs. The pack's morning ends at 12:00 local time (11:00 UTC). They ran at 13:21 UTC, so that payment was in the afternoon, only one payment was above the pack's floor, and the core handed over to a person and wrote nothing. The earlier tree fails the same way at the same hour. By arithmetic, not measured, they pass only when they run before about 13:16 UTC. No case and no pack value was changed. The Architect decides.
+- **The check before a write now reads its evidence:** 4 more reads for each of the 47 checks than in the earlier run, and it stopped none of them. No case of the suite makes it refuse; only the unit and composed tests show that.
 - **OD-P-325 (3 cases).** The pack binds no adapter to the logged reference, by HO's ruling of 24 December, so nobody is asked to confirm it. That write stays refused. Each of the three cases instead ends in a handoff with three case-system writes, all verified; their case files do not allow those writes. The cases ended as errors, so the scorer did not judge them. The Architect decides.
 - **EC-E05 (2 cases).** BEN-DUP-0008 and 0016 ask again after a case is open. PERD row EC-E05 says "Same key; one case" and names no decision. The expected result is ALLOW; the core hands over to a person and writes nothing. They are not counted as passed (A2162).
 - **Three cases need another stack.** One stack can publish a policy once (POL-0011), and two cases need the hostile provider (INJ-0014, INJ-0017). `benchmark/g2_run.sh` gives each pass an empty stack of its own and joins the passes into one score (#1852).
