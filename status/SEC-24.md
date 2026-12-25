@@ -113,3 +113,71 @@ Each mutant was applied to the file named, the named test run, and the file rest
 - Open questions (owner): the credential source for each power's principal (Founder/EL, Q6); the provider, rotation interval, per-call deadline, attempts, backoff, credential age, sign-in freshness, anchor interval and tolerance (Founder, no default exists); whether a summary Record event is written after an outage (Architect, Q9).
 - Files to read first: `docs/design/managed-key-service-addendum.md`, `platform/signer/managed/doc.go`, `platform/signer/rotation/rotation.go`, `trust/keycustody/keycustody.go`.
 - Do not touch: #1625, #1637 branches; no real key, credential or provider account in any file.
+
+---
+
+# Session 2026-12-25 · SEC-24 · A2017 and A2131 the key-custody check inside the one GOVERNED check, and A2132 credentials from a mounted file
+
+All data is SYNTHETIC. Rulings A2017, A2131 and A2132 are Interim until the Steward commits them (AGENTS §2.3).
+
+## Audit (AGENTS §3a)
+
+| Item | What the base satisfies | What this branch built | Not done |
+|---|---|---|---|
+| the base contains #1790 and #1777 (A2131) | #1777 has `trust/keycustody` (a pure function) and no mode check; #1790 (TRU-RELEASE-2: `trust/modes`, `modegate`, `modesource`, `modestore`) has the mode check and no custody | merged into one branch with no rebase: `origin/feat/SEC-24-managed-key-service` (#1777, the base of this PR), `origin/feat/TRU-RELEASE-2-modes-approvals` (#1790, head `529e20c78`) and `origin/feat/REC-07-anchoring-run` (#1793, head `be1e2222a`, which holds `record/anchorstatus`, the status read). The three merges had no textual conflict; `go build ./...` and `go vet ./...` were clean on the merged tree | |
+| wire `trust/keycustody` into the EXISTING mode check, no second check (A2017) | `modes.CheckGoverned`, `modes.GovernedBasis` | `GovernedBasis.Custody` (zero value = refusal on a real tenant); `CheckGoverned` ends in `CustodyRefusal`, the one place the custody is judged; the refusal wraps the missing part (`keycustody.ErrNotManaged`, `ErrNoRotation`, `ErrNotAnchored`) | |
+| the same check at grant issuance (`AuthorizeStep`); a lapse treats GOVERNED as ASSISTED and raises an alert | `modes.AuthorizeStep(cfg, caps, path, now)`, `modegate.TrustGate.Authorize` | `AuthorizeStep(…, custody error)`: a lapse on a GOVERNED effective mode gives ASSISTED (the named approver is needed; `Binding.CustodyLapse`); `TrustGate.WithCustody(facts, alerter)`, `modegate.KeyCustody` (the facts: the composition's signers and intervals, the keys' creation times, REC-07's `anchorstatus.Reader` over the Trust login's own rows), `modegate.LapseAlerter`; a gate with no facts, a failing source and an unreadable class are all a lapse; a synthetic tenant is not asked | the **composition** in `cmd/core` (`compose_modes.go` still builds the gate without custody facts, so GOVERNED on a real tenant stays treated as ASSISTED, the safe state); the **alert sink** (the port is called, nothing is behind it yet: the console and health release); the keys' creation times source (a `KeyCreated` function the composition gives) |
+| set-time facts | `modesource.Sources.Governed` | `modesource.Config.Custody` (optional); none supplied is a refusal | the composition does not supply one yet |
+| tested with REC-07's status read | `record/anchorstatus` (#1793) | `modegate/custody_test.go`: anchors UNKNOWN (no result, the check failed), STALE (a finding, too old), another tenant's result, CURRENT, exactly at the allowed age and one second past | |
+| A2132 credentials from a mounted file | `managed.CredentialSource` (a port, no implementation) | `managed.FileCredentials`: read again at every signature, owner-only permissions required, strict format, no secret in an error; a credential issued in the future or (real tenant) longer ago than the required setting, one with no end, one valid for longer than the setting: refused before any request | the composition that names the mount path of each power's credential file |
+
+## Overlap check (§3b)
+
+`trust/modes` (`gate.go`, `evidence.go`, `refusal.go`), `orchestrator/portadapters/modegate/trustgate.go` and `modesource/sources.go` are also edited by #1790 (merged here) and by the console stack (#1774, #1828, #1829: they read `modes`). `AuthorizeStep` gained a parameter: any open branch that calls it must pass the custody error (one call site on this tree).
+
+## Red-first evidence
+
+| Red commit | Observed |
+|---|---|
+| `541fc2fa8` (A2132, on #1777) | `undefined: NewFileCredentials` |
+| `732de4559` | `b.Custody undefined (type modes.GovernedBasis has no field or method Custody)`; the 13 `AuthorizeStep` calls of `gate_test.go` take the new parameter |
+| `f97448fb8` | `not enough arguments in call to modes.AuthorizeStep` (in `trustgate.go`), and `undefined: modegate.KeyCustodyConfig` |
+| `c3125074f` | `undefined: modesource.Custody` |
+
+## Test evidence
+
+Go 1.24.13, with the sandbox's signature shim applied for database tests and never committed: `go vet ./...` and `go build ./...` clean; `gofmt -l` empty; `golint` `[]`; `-race` on `trust/modes`, `trust/modes/modestore`, `orchestrator/portadapters/modegate`, `modesource`, `platform/signer/managed` all ok. A wide run of `./trust/... ./orchestrator/... ./cmd/... ./record/anchorstatus/... ./platform/signer/...` had three failing groups, each a forged-signature or append-failure test that the shim cannot satisfy (`trust/policystore`, `cmd/policypublish`) plus one test of mine that needed a custody in its basis (`modestore`, fixed in `4500bbab8`); the first two do not touch this change. The existing `modegate` tests run on SYNTHETIC tenants now (a REAL tenant is asked for custody); `newRealWorld` is the new world.
+
+## Hand mutants
+
+| # | Mutant | Killed by |
+|---|---|---|
+| M1 | `AuthorizeStep` does not downgrade | `TestACustodyLapseTreatsGovernedAsAssistedAtIssuance` |
+| M2 | `CheckGoverned` skips the custody | `TestGovernedOnARealTenantNeedsTheKeyCustodyAsWell` |
+| M2b | the downgrade gives SHADOW, not ASSISTED | `TestACustodyLapseTreatsGovernedAsAssistedAtIssuance` |
+| M3 | the gate never asks the custody | `TestAKeyCustodyLapseTreatsGovernedAsAssistedAtGrantIssuance` and two more |
+| M4 | no custody facts passes | `TestAGateWithNoCustodyFactsOrAFailingSourceTreatsGovernedAsAssisted` |
+| M5 | an unreadable facts source passes | the same |
+| M6 | a synthetic tenant is not exempt | `TestASyntheticTenantAndAnAssistedCapabilityAreNotDowngradedOrAlerted` and four older gate tests |
+| M7 | a STALE anchor status counts as anchored | `TestAKeyCustodyLapseTreatsGovernedAsAssistedAtGrantIssuance` |
+| M8 | no alert is raised | the same, and the no-facts test |
+| M9 | the set-time source drops the custody | `TestGovernedOnARealTenantAlsoNeedsTheKeyCustodyAtTheSetTime` and two evidence tests |
+| A2132-a | the permission check is removed | `TestACredentialFileOthersCanReadIsRefused` |
+| A2132-b | the credential age check is removed | `TestARealTenantRefusesALongLivedOrOverAgeCredentialFromTheFile` |
+| A2132-c | a credential issued in the future is accepted | the same |
+| A2132-d | an `expires_at` without `issued_at` is accepted | the same and `TestAnUnreadableCredentialFileIsNoCredentialAndNeverLeaksASecret` |
+
+Not run: a mutant that makes `FileCredentials` read once and cache; `TestTheCredentialFileIsReadAgainOnEveryRefresh` would be the test that kills it.
+
+## Adversarial QA checklist
+
+- [x] Mutants (above).
+- [x] Boundary and fault cases: no result, an error result, a finding, an old anchor, exactly the allowed age and one second past, another tenant's result, a signer on a key file, a key past its rotation interval, a key whose creation cannot be read, a facts source that fails, an unreadable class, a synthetic tenant, ASSISTED and SHADOW capabilities (no GOVERNED to downgrade, no alert), a cap below GOVERNED (not hidden by a lapse), a credential file that is empty, not JSON, has trailing data, an unknown member, a bad time, a world-readable mode.
+- [x] Try to break: the lapse is judged from the composition and live status only, never from a request; the zero custody is a refusal; the alert carries the missing part and no value; no error of the file source carries what the file holds.
+- [x] `git diff --stat`: this slice's paths plus the three merged branches (named above); `.github/`, `deploy/`, `CODEOWNERS` untouched on this branch (the one `tools/ci` change is on #1777).
+- [ ] CI green at the head: read after the push; see the PR body.
+
+## Pre-work for the next agent
+
+- Exact next steps: (1) compose `modegate.NewKeyCustody` and the alerter in `cmd/core/compose_modes.go` once a managed signer is composed (the keys' creation times come from `signing_key.registered_at`); (2) the alert sink; (3) A2132's mount path per power.
+- Do not touch: #1790's and #1793's branches (merged here, not edited).
