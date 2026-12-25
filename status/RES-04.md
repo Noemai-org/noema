@@ -218,6 +218,7 @@ This section replaces what the section above says about the pack's list after a 
 - Debt entries: none.
 - Conflicts raised: none.
 - Red: `0d004a315`, seen failing locally only; green: `ddb4e3692`.
+- The same for a reader that is composed and not wired: red `7ae73d0fc`, green `b307c9f3a`. The poisoned-memory test (MEM-01) had no reader and passed only through this gap; it now composes one.
 
 ## Pre-work for the next agent
 - Exact next step: SR reads `execution/controller/precedence.go` again.
