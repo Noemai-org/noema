@@ -165,7 +165,7 @@ func (w *world) startOps(t *testing.T) *opsStack {
 	}
 	store := &modestore.Store{Logins: msLogins{"ten_aa": admin}, Appender: app, Sources: src, Clock: clk, Timeout: 10 * time.Second, RealStanding: true}
 	views := &opsmodes.Views{Store: store, Clock: clk, Lister: examplePack{}}
-	v, err := oidc.NewVerifier(oidc.VerifierConfig{Issuer: w.idp.Issuer(), ClientID: w.idp.ClientID, Alg: "ES256", GroupsClaim: "groups", Keys: w.idp.KeysJSON(), MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second, Clock: clk})
+	v, err := oidc.NewVerifier(oidc.VerifierConfig{Issuer: w.idp.Issuer(), ClientID: w.idp.ClientID, Alg: "ES256", GroupsClaim: "groups", Keys: w.idp.KeysJSON(), MaxLifetime: 5 * time.Minute, Skew: 30 * time.Second, Clock: clk})
 	if err != nil {
 		t.Fatal(err)
 	}

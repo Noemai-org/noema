@@ -120,6 +120,11 @@ export function parseHandoffList(v: unknown): HandoffList | undefined {
   return { asOf: v["as_of"], filter, waiting: v["waiting"], items, nextCursor: page["next_cursor"] };
 }
 
+/** The names of the two lists: what each holds, not a judgement. "Waiting to be opened" is only the count of those that really wait. */
+export function filterText(f: Filter): string {
+  return f === "UNOPENED" ? "Not opened yet" : "All handoffs";
+}
+
 /** The words of the number waiting that every page shows: the number the backend counted, or that it is not available. */
 export function waitingText(n: number | null): string {
   return n === null ? "Handoffs waiting: not available" : `Handoffs waiting: ${n}`;

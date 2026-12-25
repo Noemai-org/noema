@@ -95,7 +95,7 @@ func New(o Options) *Provider {
 		o.GroupsClaim = "groups"
 	}
 	if o.Lifetime == 0 {
-		o.Lifetime = 10 * time.Minute
+		o.Lifetime = 5 * time.Minute
 	}
 	if o.Now == nil {
 		o.Now = clock.System{}.Now

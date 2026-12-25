@@ -21,7 +21,7 @@
       "mode": "GOVERNED",
       "would_have": false,
       "state": "HANDED_OVER",
-      "state_text": "Handed over and confirmed",
+      "state_text": "Closed by the system, not opened",
       "reason": {
         "text": "The evidence disagreed, so a person must look."
       },

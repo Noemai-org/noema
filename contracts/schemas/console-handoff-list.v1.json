@@ -95,7 +95,7 @@
             "type": "boolean"
           },
           "state": {
-            "description": "What became of the handoff, as the backend read it: WAITING_TO_BE_OPENED (nobody opened it); OPENED (an operator opened it); HANDED_OVER (the step that hands the matter over was verified by Outcome and nobody opened the item); WOULD_HAVE_SHADOW (decided in SHADOW: nothing was handed off); NOT_HANDED_OFF (the decision names no mode in which a matter is handed off).",
+            "description": "What became of the handoff, as the backend read it: WAITING_TO_BE_OPENED (nobody opened it); OPENED (an operator opened it); HANDED_OVER (the step that hands the matter over was verified by Outcome and nobody opened the item; the console says \"Closed by the system, not opened\", and never \"Handed over and confirmed\", which needs a recorded delivery verification that no handoff record carries); WOULD_HAVE_SHADOW (decided in SHADOW: nothing was handed off); NOT_HANDED_OFF (the decision names no mode in which a matter is handed off).",
             "type": "string",
             "enum": [
               "WAITING_TO_BE_OPENED",

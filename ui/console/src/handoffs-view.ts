@@ -3,7 +3,7 @@
 // backend's answer in the backend's words. A list that cannot be loaded says so, an empty one says what that means, and a lost connection keeps the last verified list and says so.
 import { createElement as h, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { startAction } from "./client.js";
-import { loadHandoffs, type Filter, type HandoffItem, type HandoffList } from "./handoffs.js";
+import { filterText, loadHandoffs, type Filter, type HandoffItem, type HandoffList } from "./handoffs.js";
 import { clockTime } from "./session.js";
 
 type Props = { f: typeof fetch; csrf: string; refreshSeconds: number; canOpenAny: boolean; refreshKey: number };
@@ -79,8 +79,8 @@ export function Handoffs({ f, csrf, refreshSeconds, canOpenAny, refreshKey }: Pr
   }, [f, filter, cursor]);
 
   const filters = h("div", { role: "group", "aria-label": "Show", className: "console-filter" },
-    h("button", { type: "button", "aria-pressed": filter === "UNOPENED", onClick: () => setFilter("UNOPENED") }, "Waiting to be opened"),
-    h("button", { type: "button", "aria-pressed": filter === "ALL", onClick: () => setFilter("ALL") }, "All handoffs"));
+    h("button", { type: "button", "aria-pressed": filter === "UNOPENED", onClick: () => setFilter("UNOPENED") }, filterText("UNOPENED")),
+    h("button", { type: "button", "aria-pressed": filter === "ALL", onClick: () => setFilter("ALL") }, filterText("ALL")));
 
   let body: ReactNode;
   if (state === "loading") body = h("p", null, "Loading the handoffs");
@@ -92,8 +92,8 @@ export function Handoffs({ f, csrf, refreshSeconds, canOpenAny, refreshKey }: Pr
     const items = [...list.items, ...more];
     const hasMore = cursor !== null;
     body = items.length === 0
-      ? h("section", { className: "console-empty" }, h("h2", null, filter === "UNOPENED" ? "No handoff is waiting to be opened." : "There are no handoffs yet."),
-        h("p", null, filter === "UNOPENED" ? "Every handoff Noema made has been opened, or none has been made. Choose All handoffs to see them." : "When Noema stops a matter for a person, it appears here."))
+      ? h("section", { className: "console-empty" }, h("h2", null, filter === "UNOPENED" ? "Every handoff has been opened." : "There are no handoffs yet."),
+        h("p", null, filter === "UNOPENED" ? "Nothing is left unopened. Choose All handoffs to see them." : "When Noema stops a matter for a person, it appears here."))
       : h("div", null, h(Table, { items, busy, onOpen }),
         hasMore ? h("button", { type: "button", onClick: showMore, disabled: paging }, "Show more") : null);
   }

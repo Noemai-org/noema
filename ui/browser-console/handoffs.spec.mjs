@@ -121,6 +121,7 @@ test("a SHADOW handoff would have been handed off and has no button, and a craft
   await page.getByRole("button", { name: "All handoffs" }).click();
   const r = row(page, mask);
   await expect(r.getByText("Would have handed off. Nothing was sent.")).toBeVisible();
+  await expect(r.getByText("Waiting to be opened")).toHaveCount(0); // a SHADOW item is never shown as waiting (A2138 item 5)
   await expect(r.getByRole("button", { name: "Open handoff" })).toHaveCount(0);
   const c0 = await counts();
   // the page would never ask; someone who does, through the same session and the same mechanism, is refused by the control plane in the same plain words
@@ -194,8 +195,8 @@ test("a list that cannot be loaded says so and offers to try again; an empty lis
   await page.route("**/console/v1/handoffs**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
     schema_version: "1.0", as_of: "2026-12-25T09:00:00Z", list_version: "v1", kill_switch: { on: false, since: null, scoped_brakes: 0 }, filter: "UNOPENED", waiting: 0, items: [], page: { returned: 0, next_cursor: null } }) }));
   await page.getByRole("button", { name: "All handoffs" }).click();
-  await page.getByRole("button", { name: "Waiting to be opened" }).click();
-  await expect(page.getByText("No handoff is waiting to be opened.")).toBeVisible();
+  await page.getByRole("button", { name: "Not opened yet" }).click();
+  await expect(page.getByText("Every handoff has been opened.")).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
   await assertAccessible(page);
   await page.unroute("**/console/v1/handoffs**");

@@ -39,7 +39,7 @@ const (
 	wordsWaiting = "Waiting to be opened"
 	wordsOpened  = "Opened"
 	wordsShadow  = "Would have handed off. Nothing was sent."
-	wordsHanded  = "Handed over and confirmed"
+	wordsClosed  = "Closed by the system, not opened" // not "Handed over and confirmed": that needs a recorded delivery verification, and no handoff record carries one (A2138 item 5)
 	wordsNotMade = "Nothing was handed off in this mode"
 	lessThanAMin = "less than a minute"
 )
@@ -242,7 +242,7 @@ func (h *handler) item(r list.Row, s session.Session, canOpen bool) (contracts.C
 	case r.Waiting:
 		it.State, it.StateText, it.CanOpen = contracts.ConsoleHandoffListV1ItemsItemStateWAITINGTOBEOPENED, wordsWaiting, canOpen
 	case r.Status == list.Delivered:
-		it.State, it.StateText = contracts.ConsoleHandoffListV1ItemsItemStateHANDEDOVER, wordsHanded
+		it.State, it.StateText = contracts.ConsoleHandoffListV1ItemsItemStateHANDEDOVER, wordsClosed
 	default:
 		it.State, it.StateText = contracts.ConsoleHandoffListV1ItemsItemStateNOTHANDEDOFF, wordsNotMade
 	}

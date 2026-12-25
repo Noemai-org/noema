@@ -163,7 +163,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	cl, err := oidc.New(oidc.Config{
 		ActionRedirectURI: srv.URL + "/console/v1/actions/callback",
 		Issuer:            idp.Issuer(), ClientID: idp.ClientID, ClientSecret: idp.ClientSecret, RedirectURI: cb, AuthorizeURL: idp.AuthorizeURL(), TokenURL: idp.TokenURL(),
-		Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: idp.KeysJSON(), MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second,
+		Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: idp.KeysJSON(), MaxLifetime: 5 * time.Minute, Skew: 30 * time.Second,
 		PendingTTL: 2 * time.Minute, MaxPending: 50, Timeout: 5 * time.Second, HTTP: idp.HTTPClient(), Clock: clk,
 	})
 	if err != nil {
