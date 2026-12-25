@@ -33,7 +33,7 @@ All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), be
 
 - Found by an adversarial read of 25 Dec 2026 and fixed (red `15a52a4a5`): a question asked after a long wait counted as lapsed before it was asked (`askedlate_test.go`; a question that came late in the person's own silence is judged as before, AMB-05); one failed evaluation left the investigation in EVALUATING until a restart; a timer that met only full places for all its rounds was never started again; a notice counted as a sign of life of a run that had died, so the person was refused (`wait_pass_test.go`).
 
-- Hand mutants of that change: 8, each killed by a named test (one hung instead of failing until its test was changed). They also showed a fault of the first version of the fix: it kept one mark for an investigation, so a wait that ended at once could find the mark of the evaluation before it.
+- Hand mutants of that change: 8, each killed by a named test (one first survived and one hung; a test was added and one changed). They also showed a fault of the first version of the fix: it kept one mark for an investigation, so a wait that ended at once could find the mark of the evaluation before it.
 
 ## Limits
 - A failed evaluation is run again by the same process, once the Record has been still for one run's time (`waitContinuation.pass`), and again for as long as the fault lasts: no ID gives a limit, so none is set. Each round is logged; nothing is written to a target by it.

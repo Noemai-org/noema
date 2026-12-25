@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 // failedOnce is a wait whose evaluation met one fault: the row is in EVALUATING and nothing runs it.
@@ -81,6 +82,25 @@ func TestOUT04APassLeavesAnEvaluationThatSpentAGrant(t *testing.T) {
 	w.cont.wg.Wait()
 	if n := len(w.runner.made()); n != 1 {
 		t.Errorf("%d evaluations", n)
+	}
+}
+
+// unreadableRecord is a Record that cannot be read now.
+type unreadableRecord struct{}
+
+func (unreadableRecord) Chain(context.Context, string) ([]chain.Row, error) {
+	return nil, errors.New("synthetic: the Record cannot be read")
+}
+
+// INV-07: with no Record to say whether a grant was spent, nothing is run; the round says so and the next one asks again.
+func TestOUT04APassRunsNothingWhenTheRecordCannotBeRead(t *testing.T) {
+	w := failedOnce(t)
+	w.clk.Advance(w.cont.run + time.Second)
+	w.cont.rows = unreadableRecord{}
+	w.cont.pass(clzCtx(t))
+	w.cont.wg.Wait()
+	if n := len(w.runner.made()); n != 1 || !strings.Contains(w.failed.all(), "the Record cannot be read") {
+		t.Errorf("%d evaluations, reported %s", n, w.failed.all())
 	}
 }
 
