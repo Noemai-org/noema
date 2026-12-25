@@ -6,7 +6,9 @@ package portread_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 type permit struct {
@@ -132,6 +135,26 @@ func TestAReadThatWasMadeIsSettledByWhatItSaysAboutTheSource(t *testing.T) {
 		}
 		if len(cs.settled) != 3 || cs.settled[1] != capSwitch+c.want {
 			t.Fatalf("%s: settled %v; want the switch read %s, once", name, cs.settled, c.want)
+		}
+	}
+}
+
+// An answer the reader cannot use counts against the source, once, as the same failure from the connector does; the other reads are settled by their own answers.
+func TestAnAnswerThatCannotBeUsedCountsAgainstTheSource(t *testing.T) {
+	for name, edit := range map[string]func(*sourceread.Answer){
+		"it does not fit the request":     func(a *sourceread.Answer) { a.Observations = nil },
+		"its payload cannot be held":      func(a *sourceread.Answer) { a.Observations[0].Payload = json.RawMessage(`{"size":0.5}`) },
+		"it is not labelled as synthetic": func(a *sourceread.Answer) { a.Provenance.Synthetic = false },
+	} {
+		c := allKnown()
+		r := generic(&gSource{edit: map[string]func(*sourceread.Answer){gSwitch: edit}}, &recorder{})
+		r.Sources.Primary.ReadCapability, r.Sources.Switch.ReadCapability, r.Sources.Destination.ReadCapability, r.Sources.Finality.ReadCapability = capPrimary, capSwitch, capDest, capDest
+		r.Circuits = c
+		if err := gRead(t, r); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if want := []string{capPrimary + ":ok", capSwitch + ":fail", capDest + ":ok"}; !slices.Equal(c.settled, want) {
+			t.Errorf("%s: settled %v; want %v", name, c.settled, want)
 		}
 	}
 }
