@@ -104,8 +104,8 @@ type g2pTrust struct {
 }
 
 // publish publishes a version of the policy as the policy publisher would, and the stand-in decides under it from then on.
-func (s *g2pTrust) publish(ctx context.Context, version string) error {
-	if _, err := s.pool.Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash) VALUES ($1, $2, $3, policy_version_key($3), 'adm_g2p', 'sha256:' || repeat('5', 64))`,
+func (s *g2pTrust) publish(t testing.TB, version string) error {
+	if _, err := s.pool.Exec(t.Context(), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash) VALUES ($1, $2, $3, policy_version_key($3), 'adm_g2p', 'sha256:' || repeat('5', 64))`,
 		g2pTenant, g2pPolicy, version); err != nil {
 		return fmt.Errorf("publish %s: %w", version, err)
 	}

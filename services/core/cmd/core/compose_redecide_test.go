@@ -82,7 +82,7 @@ func TestTheCompositionPlugsTheCreateIssuerBeforeTheWorkerStarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	built, plugged, started := strings.Index(string(src), "= composeWorkerActivities("), strings.Index(string(src), "\n\tplugCreateGrants(workerActs, steps)"), strings.Index(string(src), "d, workerActs)")
+	built, plugged, started := strings.Index(string(src), "= composeWorkerActivities("), strings.Index(string(src), "\n\tplugCreateGrants(workerActs, steps)"), strings.Index(string(src), "d, workerActs")
 	if built < 0 || plugged < built || started < plugged {
 		t.Fatalf("composeWorkerActivities at %d, plugCreateGrants at %d, the worker at %d; want that order", built, plugged, started)
 	}
@@ -91,7 +91,7 @@ func TestTheCompositionPlugsTheCreateIssuerBeforeTheWorkerStarts(t *testing.T) {
 // g2pSteps is Trust's step decision as the worker asks for it, over the stand-in. after runs once a grant was issued: what happens between the new grant and its check.
 type g2pSteps struct {
 	trust *g2pTrust
-	after func(ctx context.Context) error
+	after func() error
 	asked int
 }
 
@@ -102,7 +102,7 @@ func (s *g2pSteps) DecideStep(ctx context.Context, r trustport.StepRequest) (tru
 	}
 	id, err := s.trust.issueCreate(ctx)
 	if err == nil && s.after != nil {
-		err = s.after(ctx)
+		err = s.after()
 	}
 	return trustport.RouteResult{Outcome: "ALLOW", DecisionID: "dec_g2pagain", GrantIDs: []string{id}}, err
 }
@@ -115,7 +115,7 @@ func voidedCase(t *testing.T) (*g2pWorld, *g2pSteps, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.trust.publish(g2pCtx(t), "1.1"); err != nil {
+	if err := w.trust.publish(t, "1.1"); err != nil {
 		t.Fatal(err)
 	}
 	steps := &g2pSteps{trust: w.trust}
@@ -162,7 +162,7 @@ func TestAHandoffWhosePolicyChangedIsWrittenUnderTheNewPolicy(t *testing.T) {
 // A second publication lands between the new grant and its check: the new grant is void too, the budget is used up, and the case stops with nothing spent, sent or asked again.
 func TestASecondPublicationUsesUpTheBudgetAndNothingIsWritten(t *testing.T) {
 	w, steps, grant := voidedCase(t)
-	steps.after = func(ctx context.Context) error { return w.trust.publish(ctx, "1.2") }
+	steps.after = func() error { return w.trust.publish(t, "1.2") }
 	res := w.runBudget(t, grant, orchestrator.PERDMaxDispatchesPerKey)
 	if res.Status != workflows.StatusStopped || res.Reason != workflows.ReasonCreateVoid || steps.asked != 1 {
 		t.Fatalf("result %+v, Trust asked %d times; want STOPPED %s after one second decision", res, steps.asked, workflows.ReasonCreateVoid)
