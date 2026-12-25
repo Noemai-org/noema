@@ -2,13 +2,12 @@ package main
 
 import (
 	"crypto/ecdsa"
-	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/cmd/internal/operatorkeys"
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 	"github.com/Noemai-org/noema/services/core/trust/operator"
@@ -38,15 +37,11 @@ const (
 	// The packs of the tenants' sets (A2116), the core's own settings too: both or neither. With neither, a tenant bound to another pack than the one above is refused GOVERNED.
 	EnvPackSetRoot      = "NOEMA_PACK_SET_ROOT"
 	EnvPackSetManifests = "NOEMA_PACK_SET_MANIFESTS"
-
-	keyFileMaxBytes = 4096
 )
 
 var (
 	skewRe   = regexp.MustCompile(`\A(0|[1-9][0-9]{0,8})\z`)
 	issuerRe = regexp.MustCompile(`\A[\x21-\x7e]{1,256}\z`)
-	amrRe    = regexp.MustCompile(`\A[A-Za-z0-9._:-]{1,64}\z`)
-	kidFile  = regexp.MustCompile(`\A([A-Za-z0-9][A-Za-z0-9._-]{0,63})\.pem\z`)
 )
 
 // modeSettings is every setting of the mode route once all are given and valid.
@@ -129,48 +124,20 @@ func loadModeSettings(env Env) (*modeSettings, error) {
 	return &s, nil
 }
 
-// factors reads a comma-separated list of authentication factors: no empty item, no space, no repeat. The error names the setting and never the value.
+// factors reads a list of authentication factors. The error names the setting and never the value.
 func factors(raw, name string) ([]string, error) {
-	items := strings.Split(raw, ",")
-	seen := map[string]bool{}
-	for _, f := range items {
-		if !amrRe.MatchString(f) || seen[f] {
-			return nil, fmt.Errorf("ops: %s must be a comma-separated list of distinct factor names, with no space", name)
-		}
-		seen[f] = true
+	items, ok := operatorkeys.Factors(raw)
+	if !ok {
+		return nil, fmt.Errorf("ops: %s must be a comma-separated list of distinct factor names, with no space", name)
 	}
 	return items, nil
 }
 
-// loadOperatorKeys reads the public keys of the operator identity provider: one regular file `<kid>.pem` each, read as a whole, a P-256 public key and nothing else. A directory with no key, a file that is
-// not named for a kid, a link, a directory, a private key or a key of another curve stops the start: a key is never skipped quietly.
+// loadOperatorKeys reads the public keys of the operator identity provider (operatorkeys.Load); the error names the setting.
 func loadOperatorKeys(env Env, dir string) (map[string]*ecdsa.PublicKey, error) {
-	if env.ReadDir == nil || env.ReadFile == nil {
-		return nil, errors.New("ops: the key reader is not configured")
-	}
-	entries, err := env.ReadDir(dir)
-	if err != nil || len(entries) == 0 {
-		return nil, fmt.Errorf("ops: %s cannot be read or holds no key", EnvOperatorKeyDir)
-	}
-	keys := map[string]*ecdsa.PublicKey{}
-	for _, e := range entries {
-		m := kidFile.FindStringSubmatch(e.Name())
-		if m == nil || !e.Type().IsRegular() {
-			return nil, fmt.Errorf("ops: %s: an entry is not a regular file named <kid>.pem", EnvOperatorKeyDir)
-		}
-		info, err := e.Info()
-		if err != nil || info.Size() > keyFileMaxBytes {
-			return nil, fmt.Errorf("ops: %s: a key file cannot be read within the bound", EnvOperatorKeyDir)
-		}
-		raw, err := env.ReadFile(dir + "/" + e.Name())
-		if err != nil || len(raw) > keyFileMaxBytes {
-			return nil, fmt.Errorf("ops: %s: a key file cannot be read within the bound", EnvOperatorKeyDir)
-		}
-		pub, err := session.ParsePublicKeyPEM(raw)
-		if err != nil {
-			return nil, fmt.Errorf("ops: %s: a key file is not a PKIX ECDSA P-256 public key", EnvOperatorKeyDir)
-		}
-		keys[m[1]] = pub
+	keys, err := operatorkeys.Load(env.ReadDir, env.ReadFile, dir)
+	if err != nil {
+		return nil, fmt.Errorf("ops: %s: %w", EnvOperatorKeyDir, err)
 	}
 	return keys, nil
 }
