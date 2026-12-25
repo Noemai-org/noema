@@ -16,7 +16,7 @@ import (
 
 func TestMain(m *testing.M) { testpg.Main(m) }
 
-// EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A835, A866, A1002; SYNTHETIC tenants): the tripwire engages through the execution login of its own tenant and the engage-only function of migration 0057.
+// EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A835, A866, A1002; SYNTHETIC tenants): the tripwire engages through the execution login of its own tenant and the engage-only function of migration 0121.
 // It has no way to clear, and a tenant-wide scope is not engaged here: the whole tenant is the Record verifier's (A828.5), and the execution login has no path to it.
 
 func scopeWorld(t *testing.T) (execA tripwire.Querier, adminRead func(kind, key string) (engaged bool, by string, err error)) {

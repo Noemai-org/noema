@@ -5,9 +5,11 @@ package db_test
 // directly. Clearing stays the admin login's (migration 0055). REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A835, A866. Synthetic tenants.
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -81,6 +83,44 @@ func TestNoLoginButExecutionCallsTheEngageFunction(t *testing.T) {
 	var n int
 	if err := admin.QueryRow(ctx(t), `SELECT count(*) FROM kill_switch_scope`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("%d rows after the refusals, %v", n, err)
+	}
+}
+
+// INV-12, INV-11: a member of execution_rw that no tenant is mapped to, and a record_emitter login that is not the admin's, change nothing: a clear scope stays clear, with its last change, and no
+// row is added.
+func TestALoginWithNoTenantOfItsOwnChangesNoScopeThroughTheEngageFunction(t *testing.T) {
+	admin, dsn := scopeDB(t)
+	ctl, unmapped := testpg.EmitterLogin(t, admin, dsn, "ten_a", "admin"), testpg.TenantLogin(t, admin, dsn, "execution_rw", "ten_a")
+	for _, on := range []bool{true, false} {
+		if _, err := apply(t, ctl, "CAPABILITY", "syn.cap.x", on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var login string
+	if err := unmapped.QueryRow(ctx(t), `SELECT session_user`).Scan(&login); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := admin.Exec(ctx(t), `DELETE FROM tenant_login WHERE login_role = $1`, login); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("unmap: %v, %v", tag, err)
+	}
+	rows := func() (all string) {
+		t.Helper()
+		if err := admin.QueryRow(ctx(t), `SELECT json_agg(s)::text FROM kill_switch_scope s`).Scan(&all); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	before := rows()
+	for name, pool := range map[string]*pgxpool.Pool{"unmapped execution": unmapped, "record_emitter": testpg.EmitterLogin(t, admin, dsn, "ten_a", "core-edge")} {
+		for _, key := range []string{"syn.cap.x", "syn.cap.new"} {
+			var pg *pgconn.PgError
+			if _, err := engage(t, pool, "CAPABILITY", key); !errors.As(err, &pg) || pg.Code != "42501" {
+				t.Errorf("the %s login on %s: %v; want 42501", name, key, err)
+			}
+		}
+	}
+	if after := rows(); after != before {
+		t.Errorf("the scopes are\n%s\nwant them unchanged\n%s", after, before)
 	}
 }
 
