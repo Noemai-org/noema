@@ -121,7 +121,7 @@ func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answere
 			return fail(err)
 		}
 		if ans.StateVersion > 0 {
-			if err := stillAt(ctx, tx, a.CorrelationID, ans.StateVersion); err != nil {
+			if err := stillAt(ctx, tx, a.TenantID, a.CorrelationID, ans.StateVersion); err != nil {
 				return fail(err)
 			}
 		}
@@ -176,9 +176,9 @@ var ErrMoved = errors.New(prefix + "the investigation moved before the answer wa
 
 // stillAt says whether the investigation is at the version, inside the save's transaction. It is asked after the first append, which holds the tenant's Record head: every move appends too, so none can
 // come between this read and the commit.
-func stillAt(ctx context.Context, tx pgx.Tx, correlationID string, version int64) error {
+func stillAt(ctx context.Context, tx pgx.Tx, tenantID, correlationID string, version int64) error {
 	var at int64
-	if err := tx.QueryRow(ctx, `SELECT state_version FROM investigation WHERE correlation_id = $1`, correlationID).Scan(&at); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT state_version FROM investigation WHERE tenant_id = $1 AND correlation_id = $2`, tenantID, correlationID).Scan(&at); err != nil {
 		return fmt.Errorf("%sread the investigation: %w", prefix, err)
 	}
 	if at != version {
