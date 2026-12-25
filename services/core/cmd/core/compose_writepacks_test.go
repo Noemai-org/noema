@@ -18,6 +18,7 @@ import (
 )
 
 func TestEveryDistinctPackOfEveryTenantsSetIsServedOnceWithItsLimits(t *testing.T) {
+	t.Parallel()
 	set := realSet(t)
 	packs, err := writePacksOfSets(map[string]packset.Set{"ten_aa": set, "ten_bb": set})
 	if err != nil {
@@ -41,6 +42,7 @@ func TestEveryDistinctPackOfEveryTenantsSetIsServedOnceWithItsLimits(t *testing.
 }
 
 func TestTheUnionOfDescriptorsHasEachCapabilityOnceAndRefusesTwoDifferentOnesForOne(t *testing.T) {
+	t.Parallel()
 	packs, err := writePacksOfSets(map[string]packset.Set{"ten_aa": realSet(t)})
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +79,7 @@ func (r recordedDispatch) Dispatch(_ context.Context, req controller.DispatchReq
 }
 
 func TestTheServedPacksAreThePackSourcesPackAndTheSetsPacksEachOnce(t *testing.T) {
+	t.Parallel()
 	sets := map[string]packset.Set{"ten_aa": realSet(t)}
 	setPacks, err := writePacksOfSets(sets)
 	if err != nil || len(setPacks) < 2 {
@@ -102,6 +105,7 @@ func TestTheServedPacksAreThePackSourcesPackAndTheSetsPacksEachOnce(t *testing.T
 }
 
 func TestTheWriteDispatcherBindsTheCapabilitiesOfEveryServedPack(t *testing.T) {
+	t.Parallel()
 	packs, err := writePacksOfSets(map[string]packset.Set{"ten_aa": realSet(t)})
 	if err != nil {
 		t.Fatal(err)
@@ -135,6 +139,7 @@ func TestTheWriteDispatcherBindsTheCapabilitiesOfEveryServedPack(t *testing.T) {
 }
 
 func TestTheStepParamPolicyIsTheUnionOfTheServedPacksAndRefusesOneCapabilityBoundTwice(t *testing.T) {
+	t.Parallel()
 	a := []byte(`{"outcome_bindings":[{"capability_id":"one.cap","variables":{"v":"PLAN_PARAM:p"},"disclosure":{"p":"VERBATIM"}}]}`)
 	b := []byte(`{"outcome_bindings":[{"capability_id":"two.cap","variables":{"v":"PLAN_PARAM:q"},"disclosure":{"q":"MASKED"}}]}`)
 	p, err := stepParamPolicyFromPacks([][]byte{a, b})
@@ -158,6 +163,7 @@ func (n namedPlans) Plan(context.Context, controller.Grant) (controller.PlanStep
 }
 
 func TestThePlanOfAGrantIsRecomputedByThePackThatDeclaresItsCapability(t *testing.T) {
+	t.Parallel()
 	routed, err := routePlans([]packPlans{{caps: []string{"one.cap"}, src: namedPlans{"first"}}, {caps: []string{"two.cap", "three.cap"}, src: namedPlans{"second"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -180,6 +186,7 @@ func TestThePlanOfAGrantIsRecomputedByThePackThatDeclaresItsCapability(t *testin
 }
 
 func TestAPackWithNoCaseReasonsHasACatalogueThatListsNoneAndAnEmptyListIsStillRefused(t *testing.T) {
+	t.Parallel()
 	none, err := reasonsOfPack([]byte(`{"pack_id":"x"}`))
 	if err != nil || none == nil || none.Has("ANY_REASON") {
 		t.Fatalf("a pack with no case_reasons: %v, %v; want a catalogue that lists none", none, err)
@@ -207,6 +214,7 @@ func servedRaws(t *testing.T) [][]byte {
 }
 
 func TestTheOutcomeOfACapabilityIsTheOneOfTheServedPackThatBindsIt(t *testing.T) {
+	t.Parallel()
 	raws := servedRaws(t)
 	served, err := newServedOutcomes(raws)
 	if err != nil {
@@ -254,6 +262,7 @@ func (n namedVerifier) Verify(context.Context, outcomeverifier.Request) (outcome
 }
 
 func TestAVerificationGoesToTheVerifierOfThePackThatDefinesItsOutcomeAndToNoOther(t *testing.T) {
+	t.Parallel()
 	pv := packVerifiers{by: []packVerifier{
 		{outcomes: map[string]bool{"one.outcome": true}, v: namedVerifier{"first"}},
 		{outcomes: map[string]bool{"two.outcome": true}, v: namedVerifier{"second"}},
@@ -270,6 +279,7 @@ func TestAVerificationGoesToTheVerifierOfThePackThatDefinesItsOutcomeAndToNoOthe
 }
 
 func TestEverySettingBuildsOneVerifierForEachServedPackOverTheSetsPacks(t *testing.T) {
+	t.Parallel()
 	in := wpEnv(wpIn(t, "ten_aa"))
 	vi := verifierIn{Parts: in.Parts, Clock: in.Clock, IDs: in.IDs, Pack: in.Pack, Sets: map[string]packset.Set{"ten_aa": realSet(t)}, Effects: map[string]effectread.Source{}}
 	packs, err := writePacksOfSets(vi.Sets)
@@ -300,6 +310,7 @@ func TestEverySettingBuildsOneVerifierForEachServedPackOverTheSetsPacks(t *testi
 }
 
 func TestTheGovernedCapabilitiesAreThoseOfEveryServedPackEachWithItsOwnConnectorAndSettleWindow(t *testing.T) {
+	t.Parallel()
 	sets := map[string]packset.Set{"ten_aa": realSet(t)}
 	caps, gap, err := governedCapsFor(Env{}, nil, sets)
 	if err != nil || gap {
@@ -333,6 +344,7 @@ func TestTheGovernedCapabilitiesAreThoseOfEveryServedPackEachWithItsOwnConnector
 }
 
 func TestTheGovernedRouteIsOverTheUnionOfTheServedPacksDescriptors(t *testing.T) {
+	t.Parallel()
 	sets := map[string]packset.Set{"ten_aa": realSet(t)}
 	ds, gap, err := governedDescriptors(Env{}, nil, sets)
 	if err != nil || gap {

@@ -38,6 +38,7 @@ func TestRecorderSettingsNamesFollowA330(t *testing.T) { // A330
 }
 
 func TestRecorderSettingsReadsThreeSettings(t *testing.T) {
+	t.Parallel()
 	got, err := loadRecorderSettings(recorderSettingsEnv(nil))
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +51,7 @@ func TestRecorderSettingsReadsThreeSettings(t *testing.T) {
 
 // AGENT-16: with no setting at all there is nothing to fall back on, and nothing is returned.
 func TestRecorderSettingsHaveNoDefault(t *testing.T) {
+	t.Parallel()
 	got, err := loadRecorderSettings(Env{Getenv: envMap{}.get})
 	if err == nil {
 		t.Fatalf("no settings were accepted: %+v", got)
@@ -61,6 +63,7 @@ func TestRecorderSettingsHaveNoDefault(t *testing.T) {
 
 // Each setting alone missing is refused, and the error names that one only.
 func TestRecorderSettingsMissingNamesOnlyThatSetting(t *testing.T) {
+	t.Parallel()
 	for _, name := range recorderSettingNames {
 		_, err := loadRecorderSettings(recorderSettingsEnv(map[string]string{name: "<unset>"}))
 		if err == nil {
@@ -72,6 +75,7 @@ func TestRecorderSettingsMissingNamesOnlyThatSetting(t *testing.T) {
 }
 
 func TestRecorderSettingsRefuseInvalidValues(t *testing.T) {
+	t.Parallel()
 	bad := []string{"", "0", "-5", "+5", "1.5", " 5", "5 ", "05", "abc", "5s", "1e3", "0x10", "٣", "9223372036854775807", "99999999999999999999999999"}
 	for _, name := range recorderSettingNames {
 		for _, v := range bad {
@@ -106,6 +110,7 @@ func assertNamesOnly(t *testing.T, msg, name, value string) {
 
 // The first setting in the order grant, record, transaction is the one named when several are bad.
 func TestRecorderSettingsNameTheFirstBadOne(t *testing.T) {
+	t.Parallel()
 	_, err := loadRecorderSettings(recorderSettingsEnv(map[string]string{EnvTrustRecordLifetimeMS: "x", EnvTrustTxTimeoutMS: "y"}))
 	if err == nil {
 		t.Fatal("accepted")
@@ -116,6 +121,7 @@ func TestRecorderSettingsNameTheFirstBadOne(t *testing.T) {
 // AGENT-16, ruling A475: the code holds no lifetime. The bench-only numbers of the ruling and the PERD's grant number are written in the PR and the status file, never in this
 // loader. This reads the loader's own source, comments removed, and finds no literal that could be a default.
 func TestRecorderSettingsSourceHoldsNoDefault(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("recorder_settings.go")
 	if err != nil {
 		t.Fatal(err)

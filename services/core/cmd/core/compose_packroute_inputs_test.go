@@ -101,6 +101,7 @@ func newTwoPackWorld(t *testing.T) twoPackWorld {
 }
 
 func TestEvidenceAndReconcilerAreRoutedByTheNodeTheSnapshotWasSealedFor(t *testing.T) {
+	t.Parallel()
 	w := newTwoPackWorld(t)
 	ctx := context.Background()
 	for snap, want := range map[string]string{"evs_first": "first", "evs_second": "second"} {
@@ -116,6 +117,7 @@ func TestEvidenceAndReconcilerAreRoutedByTheNodeTheSnapshotWasSealedFor(t *testi
 }
 
 func TestPoliciesAndClocksAreRoutedByTheIntentNodeOfTheQuery(t *testing.T) {
+	t.Parallel()
 	w := newTwoPackWorld(t)
 	ctx := context.Background()
 	for node, want := range map[string]string{w.firstNode: "first", w.secondNode: "second"} {
@@ -134,6 +136,7 @@ func TestPoliciesAndClocksAreRoutedByTheIntentNodeOfTheQuery(t *testing.T) {
 }
 
 func TestOwnershipIsAskedOfThePackThatDeclaresTheIntentsNode(t *testing.T) {
+	t.Parallel()
 	w := newTwoPackWorld(t)
 	ctx := context.Background()
 	got, err := w.routed.OwnsTarget(ctx, w.tenant, "usr_1", intake.AdmittedIntent{TenantID: w.tenant, IntentNode: w.firstNode})
@@ -146,6 +149,7 @@ func TestOwnershipIsAskedOfThePackThatDeclaresTheIntentsNode(t *testing.T) {
 }
 
 func TestAnInputIsRefusedForANodeNoPackDeclaresATenantWithNoSetAndASnapshotWithNoNode(t *testing.T) {
+	t.Parallel()
 	w := newTwoPackWorld(t)
 	ctx := context.Background()
 	cases := map[string]func() error{
@@ -173,6 +177,7 @@ func TestAnInputIsRefusedForANodeNoPackDeclaresATenantWithNoSetAndASnapshotWithN
 }
 
 func TestAPackWhoseInputIsNotBuiltRefusesAndNoOtherPackAnswersForIt(t *testing.T) {
+	t.Parallel()
 	w := newTwoPackWorld(t)
 	byRef := map[string]trustInputs{w.firstRef: {Evidence: w.first, Reconciler: w.first, Policies: w.first, Clocks: w.first, Ownership: w.first}, w.secondRef: {Evidence: w.second}}
 	r, err := newRoutedInputs(w.router, w.snapshotOf, byRef)
@@ -189,6 +194,7 @@ func TestAPackWhoseInputIsNotBuiltRefusesAndNoOtherPackAnswersForIt(t *testing.T
 }
 
 func TestARoutedInputsNeedsARouterANodeSourceAndEveryPackOfTheSets(t *testing.T) {
+	t.Parallel()
 	w := newTwoPackWorld(t)
 	if _, err := newRoutedInputs(nil, w.snapshotOf, nil); err == nil {
 		t.Error("no router: built")
@@ -215,6 +221,7 @@ func packInputsFixture(t *testing.T) (*packRouter, *packRegistry, packset.Set) {
 }
 
 func TestEachPacksInputsAreBuiltFromItsOwnBytesRuleSetMappingLimitsAndLists(t *testing.T) {
+	t.Parallel()
 	router, reg, _ := packInputsFixture(t)
 	base := trustInputsIn{Tenants: []string{"ten_aa"}}
 	got := map[string]trustInputsIn{}
@@ -279,6 +286,7 @@ func (f fixedIntentNodes) NodeOfIntent(_ context.Context, tenant, intentID strin
 }
 
 func TestDecisionsAreRoutedByTheNodeOfTheIntentAndRefuseWhenNoPackAnswers(t *testing.T) {
+	t.Parallel()
 	w := newTwoPackWorld(t)
 	byRef := map[string]decisionParts{
 		w.firstRef:  {Intents: taggedDecisions{"first"}, Planner: taggedDecisions{"first"}, Confirmations: taggedDecisions{"first"}, Recorder: taggedDecisions{"first"}},
@@ -344,6 +352,7 @@ func TestDecisionsAreRoutedByTheNodeOfTheIntentAndRefuseWhenNoPackAnswers(t *tes
 
 // Both real packs get Trust inputs built from their own bytes under the same shared logins and screen; which inputs each has is what its own data gives.
 func TestBothRealPacksGetTheirOwnTrustInputsBuilt(t *testing.T) {
+	t.Parallel()
 	router, reg, _ := packInputsFixture(t)
 	w := twIn(t)
 	base := trustInputsIn{Tenants: []string{"ten_aa"}, Pools: tiPools(t, "ten_aa"), Timeout: time.Second, Clock: w.Clock, Screen: w.Screen, OwnershipReader: w.OwnershipReader, ReconcileTimeout: time.Second,
@@ -365,6 +374,7 @@ func TestBothRealPacksGetTheirOwnTrustInputsBuilt(t *testing.T) {
 
 // A pack that declares a clock, in its book or on a trust profile, or that cannot be read, is never taken for a pack with none: Clocks stays a gap until its anchors are given (INV-19, INV-16).
 func TestAPackIsTakenForOneWithNoClocksOnlyWhenItDeclaresNone(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		pack string
 		want bool
@@ -384,6 +394,7 @@ func TestAPackIsTakenForOneWithNoClocksOnlyWhenItDeclaresNone(t *testing.T) {
 // gw1-run-28: the process's list entities are the single pack's, so a pack of the tenant's set that was handed them read the wrong lists and, declaring no clock, got no Clocks at all
 // (PACK_CLOCKS_NOT_BUILT). Each pack's lists are its own, from its own mapping and descriptors (A545, INV-16; REQ-TRU-006).
 func TestAPackOfTheSetNeverReadsTheProcessesListEntitiesAndEveryRealPackGetsClocks(t *testing.T) {
+	t.Parallel()
 	router, reg, _ := packInputsFixture(t)
 	w := twIn(t)
 	base := trustInputsIn{Tenants: []string{"ten_aa"}, Pools: tiPools(t, "ten_aa"), Timeout: time.Second, Clock: w.Clock, Screen: w.Screen, OwnershipReader: w.OwnershipReader, ReconcileTimeout: time.Second,
