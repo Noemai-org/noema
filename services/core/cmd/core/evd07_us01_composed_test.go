@@ -27,11 +27,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -131,10 +129,7 @@ func newUS01World(t *testing.T) *us01World {
 	}
 	env := Env{Getenv: set.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant EVD-07')`, fullTenant); err != nil {
 		t.Fatal(err)
 	}

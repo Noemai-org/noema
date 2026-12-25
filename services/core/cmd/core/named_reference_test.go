@@ -119,6 +119,7 @@ func (w *unrWorld) record() string {
 // US-07, EC-A13: a resource of somebody else and one that does not exist are refused alike, whatever the model said about them: the same result, the same trace on the Record, the same reads and
 // nothing in the log. Nothing is asked, nothing is offered instead and no evidence is read.
 func TestAMB01APaymentThatIsNotTheirsIsAnsweredLikeOneThatDoesNotExist(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(id string) func(map[string]any){
 		"the model found nothing": func(string) func(map[string]any) { return openSubject },
 		"the model says it is resolved": func(id string) func(map[string]any) {
@@ -167,6 +168,7 @@ func TestAMB01APaymentThatIsNotTheirsIsAnsweredLikeOneThatDoesNotExist(t *testin
 
 // Their own resource is found by its reference: nobody is asked for a time, its evidence is read and Trust goes past ownership. What the person wrote wins over what the model made of it.
 func TestAMB01TheirOwnPaymentIsFoundByItsReference(t *testing.T) {
+	t.Parallel()
 	_, kind := tiOwnedNode(t)
 	for name, c := range map[string]struct {
 		text   string
@@ -198,6 +200,7 @@ func TestAMB01TheirOwnPaymentIsFoundByItsReference(t *testing.T) {
 
 // When another part of the message is missing, that part alone is asked about, and only for a resource that is theirs.
 func TestAMB01OnlyTheMissingPartOfTheirOwnPaymentIsAskedAbout(t *testing.T) {
+	t.Parallel()
 	w := newNamWorld(t, func(doc map[string]any) { openSubject(doc); delete(docSlots(doc), "question_type") }, false)
 	w.asks(func(pack string) string { return withSlotKey(t, pack, "question_type", "synthetic.clarify.what") }, "synthetic.clarify.what")
 	if res, err := w.sayText("TX0001"); err != nil || res.Investigation.State != "AWAITING_CLARIFICATION" {
@@ -213,6 +216,7 @@ func TestAMB01OnlyTheMissingPartOfTheirOwnPaymentIsAskedAbout(t *testing.T) {
 
 // Two references, none, and one that was spoken settle nothing: the person is asked as before. Nor does a reference that only the model says the person gave.
 func TestAMB01WhatNamesNoSinglePaymentIsAskedAboutAsBefore(t *testing.T) {
+	t.Parallel()
 	claims := func(doc map[string]any) {
 		docSlots(doc)["subject_resource"] = map[string]any{"type": "Resource", "status": "UNRESOLVED", "surface_form": "TX0003"}
 	}
@@ -233,6 +237,7 @@ func TestAMB01WhatNamesNoSinglePaymentIsAskedAboutAsBefore(t *testing.T) {
 
 // INV-16: when it cannot be read whose the resource is, the run stops: nothing is saved, asked or refused. More resources than one answer holds can tell nothing either way, so the person is asked.
 func TestAMB01WhoseItIsCannotBeRead(t *testing.T) {
+	t.Parallel()
 	w := newNamWorld(t, openSubject, false)
 	w.source.rows[clzUser][0]["transaction_ref"] = strings.Repeat("x", 200) // an answer off its contract
 	n := len(w.events())
@@ -252,6 +257,7 @@ func TestAMB01WhoseItIsCannotBeRead(t *testing.T) {
 
 // PUS-08 by reference, through the mounted route: the new name answers the contradiction, and one that is not theirs is refused with the same HTTP answer as one that does not exist.
 func TestAMB01AFollowUpThatNamesAPayment(t *testing.T) {
+	t.Parallel()
 	var refused []*httptest.ResponseRecorder
 	for id, want := range map[string]string{"TX0002": "theirs", "TX0003": "", "TX0404": ""} {
 		w := newFupWorld(t, packRefs(t))
@@ -295,6 +301,7 @@ func (o *namOwns) OwnsTarget(_ context.Context, _, _ string, a intake.AdmittedIn
 
 // The one question about an owner: before Trust is composed nothing is known, and only a read that says so says "not theirs".
 func TestAMB01WhatTheOwnersReadMeansForAName(t *testing.T) {
+	t.Parallel()
 	q := interpreter.OwnerQuery{TenantID: clzTenant, PrincipalID: clzUser, CorrelationID: ansCorr, IntentNode: "n", Ref: "k:TX0001"}
 	var o namedOwner
 	if owned, known, err := o.Owns(context.Background(), q); owned || known || err != nil {
@@ -327,6 +334,7 @@ func TestAMB01WhatTheOwnersReadMeansForAName(t *testing.T) {
 
 // Both places that make an Interpreter of the composed core give it the pack's formats and the one owner read: the one pack of a tenant with no pack set, and a pack of a tenant's set.
 func TestAMB01TheComposedInterpretersKnowTheNames(t *testing.T) {
+	t.Parallel()
 	_, kind := tiOwnedNode(t)
 	for _, bound := range []bool{false, true} {
 		dir := copyPack(t)
@@ -389,6 +397,7 @@ func (c namCompiler) Compile(context.Context, understanding.CompileRequest) (und
 
 // INV-02: an answer about a missing part is compiled too, and its words are the model's: a bare reference among them is never kept as what the person named.
 func TestAMB01AnAnswerCannotCarryTheModelsReference(t *testing.T) {
+	t.Parallel()
 	node, _ := tiOwnedNode(t)
 	pack := packRefs(t)(string(newClzWorld(t).pack.Pack))
 	packs := newPackRegistry(packParts{Ref: unrPack, Pack: []byte(pack), Required: namRequired{node: node}})

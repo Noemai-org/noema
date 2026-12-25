@@ -20,11 +20,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 )
@@ -184,10 +182,7 @@ func (w *twWorld) reached(grant string) bool {
 func newTwWorld(t *testing.T, rules map[string]tripwireRules) *twWorld {
 	t.Helper()
 	ctx := twCtx(t)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	w := &twWorld{admin: admin, pools: map[string]*pgxpool.Pool{}, plans: map[string]controller.PlanStep{}, stale: map[string]bool{}, log: &twLog{},
 		keys: sigtest.Synthetic("tripwire", twKey)}
 	ring := signingtest.Ring(t, 1)

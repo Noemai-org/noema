@@ -80,6 +80,7 @@ func scrape(t *testing.T, o *obsMetrics) string {
 
 // REQ-OBS-001, SEC: the composed core has one metrics registry, and the public handler of the same process has no route for it.
 func TestTheComposedCoreHasOneRegistryAndTheEdgeServesNoMetrics(t *testing.T) {
+	t.Parallel()
 	p, _, err := bootWholeCore(t, nil)
 	if err != nil {
 		t.Fatalf("the composition stopped: %v", err)
@@ -98,6 +99,7 @@ func TestTheComposedCoreHasOneRegistryAndTheEdgeServesNoMetrics(t *testing.T) {
 
 // REQ-OBS-001, REQ-OBS-002: every call site the composition wires is observed: Trust, the Interpreter, the Execution Controller (its gate source attaches), and the exposition names every stage.
 func TestTheComposedCoreWiresTheCallSites(t *testing.T) {
+	t.Parallel()
 	p, _, err := bootWholeCore(t, nil)
 	if err != nil {
 		t.Fatalf("the composition stopped: %v", err)
@@ -125,6 +127,7 @@ func TestTheComposedCoreWiresTheCallSites(t *testing.T) {
 // REQ-OBS-001, AGENT-21 (the negative test of the brief): in the composed core, a gate with no source shows NO SOURCE and never a clean zero. The gates that read a zero are exactly the ones whose
 // source is running in this composition.
 func TestInTheComposedCoreOnlyAGateWithALiveSourceReadsAZero(t *testing.T) {
+	t.Parallel()
 	p, _, err := bootWholeCore(t, nil) // no interval: the Record observer is not started
 	if err != nil {
 		t.Fatalf("the composition stopped: %v", err)
@@ -149,6 +152,7 @@ func TestInTheComposedCoreOnlyAGateWithALiveSourceReadsAZero(t *testing.T) {
 // AGENT-16, REQ-OBS-001: without NOEMA_METRICS_OBSERVE_INTERVAL_MS the observer does not start, says so once, and the signature gate stays NO SOURCE; with an invalid one the process stops and the
 // error names the setting and never the value.
 func TestTheRecordObserverNeedsItsIntervalAndAnInvalidOneStopsTheProcess(t *testing.T) {
+	t.Parallel()
 	_, log, err := bootWholeCore(t, nil)
 	if err != nil {
 		t.Fatalf("the composition stopped: %v", err)
@@ -165,6 +169,7 @@ func TestTheRecordObserverNeedsItsIntervalAndAnInvalidOneStopsTheProcess(t *test
 // REQ-OBS-001: with the interval given the observer starts with the process and stops with it; its first pass cannot read the synthetic Record here, so the gate must read NO SOURCE and not a zero,
 // and the failure is logged by its class and never its text.
 func TestTheRecordObserverStartsWithTheProcessAndAFailedReadIsNeverAZero(t *testing.T) {
+	t.Parallel()
 	p, log, err := bootWholeCore(t, map[string]string{EnvMetricsObserveInterval: "60000"})
 	if err != nil {
 		t.Fatalf("the composition stopped: %v", err)
@@ -185,6 +190,7 @@ func TestTheRecordObserverStartsWithTheProcessAndAFailedReadIsNeverAZero(t *test
 
 // OBS-06: every Record appender the core composes is observed or named as not observed, with its reason. A new appender in cmd/core fails this test until it is one or the other.
 func TestEveryRecordAppenderOfTheCoreIsObservedOrNamed(t *testing.T) {
+	t.Parallel()
 	notObserved := map[string]string{
 		"compose_confirmations.go":     "the confirmation route's Record writes: not on the §48 hot path; not plumbed (status/OBS-06.md, NOT TIMED)",
 		"compose_evidence_adapter.go":  "the Evidence adapter's appends: not plumbed",
@@ -230,6 +236,7 @@ func TestEveryRecordAppenderOfTheCoreIsObservedOrNamed(t *testing.T) {
 // Outcome writers cannot be reached from the composed process without a live write, so this inventory reads the composition's own source and fails when a hook is dropped. It is a ratchet, not a proof of
 // behaviour: the behaviour of each hook is in obs06_metrics_test.go and obs06_e2e_test.go.
 func TestTheCompositionHandsTheMetricsToEveryCallSite(t *testing.T) {
+	t.Parallel()
 	want := map[string][]string{
 		"compose.go": {"d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger))", "d.Obs.interpreter(und.Interpreter)", "d.Obs.compilerWrap()", "d.Obs.writeSeam(surfSeams.Write)", "Obs: d.Obs}, seams) // the Outcome verifier",
 			"Readers: readers, Obs: d.Obs}", "Log: c.AccessLog, Obs: d.Obs})", "trustWiringIn{Env: env, Clock: clk, Obs: d.Obs", "startRecordObserver(ctx, env, d.Obs, c, logger)"},
@@ -257,6 +264,7 @@ func TestTheCompositionHandsTheMetricsToEveryCallSite(t *testing.T) {
 
 // REQ-OBS-002: the Write seam of the surfaces is wrapped, and a nil seam stays nil.
 func TestTheWriteSeamIsWrappedAndANilSeamStaysNil(t *testing.T) {
+	t.Parallel()
 	o, clk := newObs(t)
 	probe := func(Components) orchestrator.WritePorts {
 		return orchestrator.WritePorts{Verifier: obsVerifier{clk: clk}}

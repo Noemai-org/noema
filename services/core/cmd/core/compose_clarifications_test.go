@@ -23,11 +23,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -116,10 +114,7 @@ func newClzWorld(t *testing.T) *clzWorld {
 // newClzWorldOver is newClzWorld whose candidates are read for the intents stored gives, when it is set.
 func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustport.CandidateIntents, edits ...func(pack string) string) *clzWorld {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(clzCtx(t), admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	pools := map[string]*pgxpool.Pool{}
 	records := clzRecords{}
 	for _, tenant := range []string{clzTenant, "ten_bb"} {

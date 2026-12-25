@@ -172,6 +172,7 @@ func und07Explainer(t *testing.T, w *us18World, s declineStory) orchestrator.Exp
 }
 
 func TestUND07ARefusedRequestReadsNothingAndIsAnsweredInThePacksWords(t *testing.T) {
+	t.Parallel()
 	uncovered, prohibited := und07Nodes(t)
 	const text = "SYNTHETIC: this service can look into one kind of request, and it cannot do what was asked."
 	for name, c := range map[string]struct {
@@ -210,6 +211,7 @@ func TestUND07ARefusedRequestReadsNothingAndIsAnsweredInThePacksWords(t *testing
 
 // The gate asks only what T4 and T5 ask. What Trust would not refuse there is read as before, another principal's intent is left to the reads' own refusal, and an answer the gate cannot get reads nothing.
 func TestUND07TheEvidenceGateReadsNothingOnlyForWhatTrustRefuses(t *testing.T) {
+	t.Parallel()
 	uncovered, prohibited := und07Nodes(t)
 	pack, err := wpPack(t)(Env{})
 	if err != nil {
@@ -249,6 +251,7 @@ func TestUND07TheEvidenceGateReadsNothingOnlyForWhatTrustRefuses(t *testing.T) {
 
 // The composition puts the gate in front of whichever reads it built, and builds none for a process that has none or whose Trust is not built.
 func TestUND07TheCompositionPutsTheGateInFrontOfItsReads(t *testing.T) {
+	t.Parallel()
 	uncovered, _ := und07Nodes(t)
 	pack, err := wpPack(t)(Env{})
 	if err != nil {

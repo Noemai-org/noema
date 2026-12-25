@@ -17,9 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -143,10 +141,7 @@ func refusedAt(t *testing.T, w *trustrecorder.Writer, trust *pgxpool.Pool, clk c
 // REQ-INT-005, REQ-CAP-002, EC-E16; US-10, US-22, PUS-03: two turns refused at T4 are two attempts on the scrape; the replay of a turn and the out-of-scope refusal (T5) add none; the
 // must-be-zero gate for a prohibited ID that reached Execution stays NO SOURCE.
 func TestUND07RecordedRefusalsOfAProhibitedCapabilityReachTheScrapeOnce(t *testing.T) {
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(rcvCtx(t), admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(rcvCtx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant UND-07')`, und07Tenant); err != nil {
 		t.Fatal(err)
 	}

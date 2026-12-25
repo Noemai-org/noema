@@ -51,6 +51,7 @@ func rqAsk(t *testing.T, w *rqWorld, before, now reconcile.Classification) orche
 }
 
 func TestRESTheQuestionForcesAFreshReadAndAttemptsNoWriteForEveryStateClass(t *testing.T) {
+	t.Parallel()
 	advice, err := adviceOfPack(wpPackBytes(t))
 	if err != nil || len(advice) == 0 {
 		t.Fatal("the pack lists no advice")
@@ -106,6 +107,7 @@ func TestRESTheQuestionForcesAFreshReadAndAttemptsNoWriteForEveryStateClass(t *t
 
 // A pack that lists the advice and holds no text for it, as the pack on main (OD-P-148): each advised class Trust answers ends EXPLAINING_BLOCKED, with no text, and the Record says why.
 func TestRESWithNoAdviceTextEachAdvisedClassIsBlockedAndNeverAnsweredWithoutIt(t *testing.T) {
+	t.Parallel()
 	advice, _ := adviceOfPack(wpPackBytes(t))
 	blocked := 0
 	for _, now := range rqClasses() {

@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +28,7 @@ import (
 const syntheticEscalationGraph = "fin.graph.escalate"
 
 func fixturePack(Env) (*trustpack.Pack, error) {
-	return trustpack.LoadPack(os.DirFS(filepath.Join("..", "..", "..", "..", "packs")), "fintech_v1.json")
+	return ownPack(loadTiPack)
 }
 
 func mustPack(t *testing.T) *trustpack.Pack {

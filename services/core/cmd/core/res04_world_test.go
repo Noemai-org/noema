@@ -31,10 +31,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -312,11 +310,8 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 	ctx := g2pCtx(t)
 	start := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
 	w := &r4World{tg: g2pStartTarget(t), src: r4StartSource(t, start)}
-	admin, dsn := testpg.NewDatabase(t)
+	admin, dsn := migratedDatabase(t)
 	w.admin = admin
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant RES04')`, g2pTenant); err != nil {
 		t.Fatal(err)
 	}

@@ -10,10 +10,8 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/standing"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -56,12 +54,9 @@ func TestTheRouteAndTheGrantPathBothGetTheStandingSource(t *testing.T) {
 }
 
 func TestTheCoreDoesNotStartWithARealTenantInAssistedAndNoRealSource(t *testing.T) { // A1787
-	admin, dsn := testpg.NewDatabase(t)
+	admin, dsn := migratedDatabase(t)
 	c, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	if _, err := db.Migrate(c, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 	logins := map[string]*pgxpool.Pool{}
 	admins := map[string]*pgxpool.Pool{}
 	for _, id := range []string{"ten_aa", "ten_bb", "ten_cc"} {
