@@ -178,17 +178,22 @@ func TestOperatorCertificateSetsTheSwitchAsAdmin(t *testing.T) { // REQ-EXE-008,
 	}
 }
 
-func TestOperatorCertificateClearsTheSwitchAsAdmin(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-12
+// A2023 (UI-08 slice 2; replaces the test of EXE-06 that a certificate alone clears): a certificate alone may stop Noema and never restart it. The release needs a person's own token, so the
+// certificate alone is refused, nothing is called, and the refusal is recorded.
+func TestOperatorCertificateAloneNeverClearsTheSwitch(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-12, A2023
 	w := newWorld(t)
+	rec := &fakeRefusals{}
+	w.cfg.ClearRefusals = rec
 	w.start()
-	code, _, err := w.do(w.client(w.operator), http.MethodPost, clrPath, "")
-	if err != nil || code/100 != 2 {
-		t.Fatalf("clear: status %d, err %v; want 2xx", code, err)
+	code, body, err := w.do(w.client(w.operator), http.MethodPost, clrPath, "")
+	if err != nil || code != http.StatusForbidden || !strings.Contains(body, "PERSON_REQUIRED") {
+		t.Fatalf("clear by a certificate alone: status %d body %q err %v; want 403 PERSON_REQUIRED", code, body, err)
 	}
-	got := w.sw.got()
-	want := call{"clear", tenant, corrID, controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: operator}}
-	if len(got) != 1 || got[0] != want {
-		t.Fatalf("calls = %+v; want exactly %+v", got, want)
+	if got := w.sw.got(); len(got) != 0 {
+		t.Fatalf("calls = %+v; want none", got)
+	}
+	if got := rec.got(); len(got) != 1 || got[0] != (refusalCall{tenant, corrID, controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: operator}, "PERSON_REQUIRED"}) {
+		t.Fatalf("the refusal was recorded as %+v", got)
 	}
 }
 
@@ -379,7 +384,7 @@ func TestErrorsMapToFixedAnswers(t *testing.T) { // REQ-AUD-001, AGENT-13
 			w := newWorld(t)
 			w.sw.err = tc.err
 			w.start()
-			code, body, err := w.do(w.client(w.operator), http.MethodPost, clrPath, "")
+			code, body, err := w.do(w.client(w.operator), http.MethodPost, setPath, "")
 			if err != nil || code != tc.want {
 				t.Fatalf("status %d, err %v; want %d", code, err, tc.want)
 			}
