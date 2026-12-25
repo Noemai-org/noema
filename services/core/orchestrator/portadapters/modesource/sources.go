@@ -10,6 +10,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/trust/keycustody"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 )
@@ -27,6 +28,12 @@ type Pack interface {
 	Ref() string
 }
 
+// Custody gives the facts of the key custody of one tenant at the set-time (SEC-24; A1894, A2017): the composition's signers and intervals, the keys' creation times and REC-07's anchoring status. The
+// judgement is trust/modes.CheckGoverned's, in one place; a Sources with no Custody supplies none, and a real tenant's GOVERNED is then refused.
+type Custody interface {
+	Facts(ctx context.Context, tenantID string) (keycustody.Inputs, error)
+}
+
 // Config is everything a Sources needs.
 type Config struct {
 	Logins    modestore.Logins // each tenant's own admin emitter login, and no other tenant's
@@ -35,6 +42,8 @@ type Config struct {
 	PolicyCap modes.Mode // Trust policy's cap, the composition's value (modegate.PackCaps)
 	Clock     clock.Clock
 	Timeout   time.Duration
+	// Custody is optional: nil supplies no key-custody facts, which refuses GOVERNED on a real tenant (the safe state).
+	Custody Custody
 }
 
 // Sources implements modestore.Sources.
@@ -45,6 +54,7 @@ type Sources struct {
 	caps     *modegate.PackCaps
 	clock    clock.Clock
 	timeout  time.Duration
+	custody  Custody
 }
 
 var _ modestore.Sources = (*Sources)(nil)
@@ -58,7 +68,7 @@ func New(c Config) (*Sources, error) {
 	if err != nil {
 		return nil, ErrConfig
 	}
-	return &Sources{logins: c.Logins, pack: c.Pack, evidence: c.Evidence, caps: caps, clock: c.Clock, timeout: c.Timeout}, nil
+	return &Sources{logins: c.Logins, pack: c.Pack, evidence: c.Evidence, caps: caps, clock: c.Clock, timeout: c.Timeout, custody: c.Custody}, nil
 }
 
 // read runs f in a read-only transaction of the tenant's own admin login, which is rolled back whatever f does: no source writes.
@@ -113,6 +123,12 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 		return modes.GovernedBasis{}, err
 	}
 	b.PacksBound = packs
+	if s.custody != nil {
+		// A source that cannot answer leaves the zero custody, which refuses GOVERNED on a real tenant: never a pass.
+		if in, err := s.custody.Facts(ctx, tenantID); err == nil {
+			b.Custody = in
+		}
+	}
 	connector, command, ok := s.pack.Governed(capabilityID)
 	if !ok {
 		return b, nil
