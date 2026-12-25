@@ -93,7 +93,7 @@ func TestEDG02TheAnswerOfAComposedExplanationIsReadOnTheStreamAndAfterAReload(t 
 		t.Fatalf("explanation %+v, %v", got, err)
 	}
 
-	records := clzRecords{confTenant: testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "record_read", confTenant)}
+	records := clzRecords{confTenant: w.reads}
 	env := osEnv(envMap{EnvReadTimeoutMS: "5000"})
 	own, err := buildInvestigationReader(env, w.cont.waiting.(tenantWaiting).rec)
 	if err != nil {
