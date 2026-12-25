@@ -1,93 +1,52 @@
 package web
 
-// UI-08 slice 3 (REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-TRU-010; INV-03, INV-12, INV-16, AGENT-13, AGENT-21; A1891, A1905, A2021, A2024, A2043; design note 6.3 and 11.3): the console starts a write and does not
-// make it. The page asks to open one handoff; the console asks the person's identity provider, silently, for a token that names that one handoff and its hash; the provider returns the browser to the
-// console's own page, which sends the state and the code back; the console completes the request, checks that the person the provider verified is the person of this session, and forwards the person's own
-// token to the control plane, which verifies it against this tenant and this handoff, spends its once-only id in the transaction that opens the handoff, and takes the person from the token. The console
-// holds no key, signs nothing, keeps the token only for the one call, and never puts it in an answer, a header, a cookie or a log.
+// The first write path of the console (UI-08 slice 2; REQ-TRU-017, REQ-SEC-001, REQ-EXE-008; INV-12, INV-16; A2021 to A2023, A1905; design note 5.3 and 6.3): start an action, return from the enterprise's
+// identity provider, confirm it. The page writes nothing itself: a stop, a release and a mode change are all made by the ops process, with the person's own token, once.
 //
-// The pending action is bound to the session that began it and spent by the first completion, right or wrong, so a replayed callback, a callback of another session and a guessed state all get the
-// one answer of an unknown route. A refusal of the control plane is one closed code and one plain sentence of this file's own; none of the control plane's words reach the page.
+//	POST /console/v1/actions          start (session, CSRF; the role and the group's permissions allow the kind) -> console-action-start.v1, and the action cookie
+//	GET  /console/v1/actions/callback the provider's return (the action cookie only; the session cookie is SameSite=Strict and is not sent on this navigation) -> a redirect, never a body
+//	POST /console/v1/actions/confirm  confirm (session, CSRF) -> console-mode-change-result.v1 or console-action-result.v1, once
+//
+// The callback has no side effect on Noema: it keeps the person's token for one confirmation. The write happens in the confirmation, which is a POST with the session and the CSRF value.
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 
 	"github.com/Noemai-org/noema/services/core/console/actions"
-	"github.com/Noemai-org/noema/services/core/console/forward"
-	"github.com/Noemai-org/noema/services/core/console/oidc"
+	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
 )
 
-// refusals are the plain words of each closed code. They name no tenant, person, check or code of the control plane.
-var refusals = map[contracts.ConsoleActionResultV1RefusalCode]string{
-	contracts.ConsoleActionResultV1RefusalCodeNOTPERMITTED:     "You may not open handoffs.",
-	contracts.ConsoleActionResultV1RefusalCodeSIGNINUSED:       "That sign-in was already used. Try again.",
-	contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED:      "Your sign-in for this action has ended. Sign in again, then try again.",
-	contracts.ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS: "That sign-in is for another person or another action. Nothing was changed. Try again.",
-	contracts.ConsoleActionResultV1RefusalCodeINSHADOW:         "This handoff was made in SHADOW. Nothing was handed off, so there is nothing to open.",
-	contracts.ConsoleActionResultV1RefusalCodeNOTOPENABLE:      "This handoff cannot be opened: it was decided in no mode in which a matter is handed off.",
-	contracts.ConsoleActionResultV1RefusalCodeNOTAVAILABLE:     "This is unavailable.",
-	contracts.ConsoleActionResultV1RefusalCodeTRYAGAIN:         "This could not be completed. Nothing was changed. Try again.",
+type startBody struct {
+	Kind         string `json:"kind"`
+	CapabilityID string `json:"capability_id"`
+	Mode         string `json:"mode"`
 }
 
-var byReason = map[forward.Reason]contracts.ConsoleActionResultV1RefusalCode{
-	forward.NotPermitted:    contracts.ConsoleActionResultV1RefusalCodeNOTPERMITTED,
-	forward.TokenUsed:       contracts.ConsoleActionResultV1RefusalCodeSIGNINUSED,
-	forward.TokenNotForThis: contracts.ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS,
-	forward.TokenInvalid:    contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED,
-	forward.InShadow:        contracts.ConsoleActionResultV1RefusalCodeINSHADOW,
-	forward.NotOpenable:     contracts.ConsoleActionResultV1RefusalCodeNOTOPENABLE,
-	forward.NotFound:        contracts.ConsoleActionResultV1RefusalCodeNOTAVAILABLE,
-	forward.Unavailable:     contracts.ConsoleActionResultV1RefusalCodeTRYAGAIN,
+func decodeStart(b []byte) (startBody, bool) {
+	var in startBody
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return in, false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return in, false
+	}
+	return in, true
 }
 
-// sessionKey is what a pending action is bound to: the hash of the session's cookie value, never the value.
-func sessionKey(cookieValue string) string {
-	sum := sha256.Sum256([]byte(cookieValue))
-	return hex.EncodeToString(sum[:])
-}
-
-// decodeStrict reads one JSON object into a contract: no unknown member, no duplicate key, no second document, no trailing text. The contract's own shape check does the rest.
-func decodeStrict(body []byte, into any) bool {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return false
-	}
-	seen := map[string]bool{}
-	for dec.More() {
-		k, err := dec.Token()
-		key, isString := k.(string)
-		if err != nil || !isString || seen[key] {
-			return false
-		}
-		seen[key] = true
-		var skip json.RawMessage
-		if dec.Decode(&skip) != nil {
-			return false
-		}
-	}
-	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
-		return false
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return false
-	}
-	return json.Unmarshal(body, into) == nil
-}
-
-func (h *handler) actionStart(w http.ResponseWriter, r *http.Request) {
+func (h *handler) startAction(w http.ResponseWriter, r *http.Request) {
 	s, token, ok := h.current(w, r)
 	if !ok {
 		return
 	}
-	if !hasAction(s.Role, contracts.ConsoleCommonV1ActionKindHandoffOpen) {
+	if len(s.Role.ActionsFor(s.Permissions)) == 0 { // a role with nothing to start gets the one answer, before anything is asked of the request
 		h.notFound(w)
 		return
 	}
@@ -95,102 +54,132 @@ func (h *handler) actionStart(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req contracts.ConsoleActionStartV1
-	if !decodeStrict(body, &req) || req.SchemaVersion != contracts.ConsoleActionStartV1SchemaVersion10 || req.Kind != contracts.ConsoleActionStartV1KindHandoffOpen || !handoffRefRe.MatchString(req.HandoffRef) {
-		h.problem(w, http.StatusBadRequest, contracts.ErrorsV3ErrorCodeINPUTINVALID, "This request is not valid.", false)
+	in, ok := decodeStart(body)
+	if !ok {
+		h.notFound(w)
 		return
 	}
-	hash, err := actions.OpenHash(h.c.TenantID, req.HandoffRef)
+	var kind operatoraction.Kind
+	switch in.Kind {
+	case "mode.change", "brake.engage", "brake.clear":
+		kind = operatoraction.Kind(in.Kind)
+	default:
+		h.notFound(w)
+		return
+	}
+	permitted := false
+	for _, a := range s.Role.ActionsFor(s.Permissions) {
+		permitted = permitted || string(a) == in.Kind
+	}
+	if !permitted || (kind != operatoraction.ModeChange && (in.CapabilityID != "" || in.Mode != "")) {
+		h.notFound(w)
+		return
+	}
+	st, err := h.c.Actions.Start(r.Context(), s.Subject, token, actions.Start{Kind: kind, CapabilityID: in.CapabilityID, Mode: in.Mode, ScopeKind: "tenant"})
 	if err != nil {
-		h.problem(w, http.StatusBadRequest, contracts.ErrorsV3ErrorCodeINPUTINVALID, "This request is not valid.", false)
+		h.notFound(w)
 		return
 	}
-	details, err := json.Marshal([]map[string]string{{"type": "operator_action", "action": actions.KindHandoffOpen, "handoff_ref": req.HandoffRef, "tenant_id": h.c.TenantID, "action_hash": hash}})
-	if err != nil {
-		h.unavailable(w)
-		return
+	out := map[string]any{"schema_version": "1.0", "result": "REDIRECT", "redirect_to": st.RedirectTo, "fresh_login": st.Fresh, "refused": nil}
+	if st.RefusedCode != "" {
+		out = map[string]any{"schema_version": "1.0", "result": "REFUSED", "redirect_to": nil, "fresh_login": st.Fresh, "refused": map[string]any{"code": st.RefusedCode, "text": refusalText(st.RefusedCode)}}
+	} else {
+		http.SetCookie(w, &http.Cookie{Name: actionCookieName, Value: st.CookieValue, Path: "/", MaxAge: h.cookie.loginMaxAge, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	}
-	state, redirect, err := h.c.ActionLogin.BeginAction(string(details))
-	if err != nil {
-		h.c.Log.Warn("an action could not begin", "reason", "begin")
-		h.unavailable(w)
-		return
-	}
-	if err := h.c.Actions.Add(state, actions.Pending{Session: sessionKey(token), Kind: actions.KindHandoffOpen, HandoffRef: req.HandoffRef}); err != nil {
-		h.c.Log.Warn("an action could not be kept", "reason", "keep")
-		h.unavailable(w)
-		return
-	}
-	h.json(w, contracts.ConsoleActionBeginV1{SchemaVersion: contracts.ConsoleActionBeginV1SchemaVersion10, AuthorizeUrl: redirect})
+	h.send(w, http.StatusOK, out, &contracts.ConsoleActionStartV1{})
 }
 
-func (h *handler) refusedResult(w http.ResponseWriter, ref string, code contracts.ConsoleActionResultV1RefusalCode) {
-	h.json(w, contracts.ConsoleActionResultV1{
-		SchemaVersion: contracts.ConsoleActionResultV1SchemaVersion10, Kind: contracts.ConsoleActionResultV1KindHandoffOpen, HandoffRef: ref, Result: contracts.ConsoleActionResultV1ResultREFUSED,
-		Refusal: &contracts.ConsoleActionResultV1Refusal{Code: code, Text: contracts.ConsoleCommonV1PlainText(refusals[code])},
-	})
+// actionFailed is the one answer to a sign-in for an action that is not accepted, whatever the cause: a redirect with no cause in it.
+func (h *handler) actionFailed(w http.ResponseWriter, reason string) {
+	h.c.Log.Info("an action sign-in was not accepted", "reason", reason)
+	h.clearCookie(w, actionCookieName, http.SameSiteLaxMode)
+	w.Header().Set("Location", "/?action=failed")
+	w.WriteHeader(http.StatusSeeOther)
 }
 
-func (h *handler) actionComplete(w http.ResponseWriter, r *http.Request) {
+func (h *handler) actionCallback(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(actionCookieName)
+	if err != nil {
+		h.actionFailed(w, "no_action_cookie")
+		return
+	}
+	q := r.URL.Query()
+	if q.Has("error") {
+		_, _ = h.c.Actions.Callback(r.Context(), c.Value, "", "") // spends the sign-in under this reference: an error from the provider ends the action
+		h.actionFailed(w, "provider")
+		return
+	}
+	kind, err := h.c.Actions.Callback(r.Context(), c.Value, q.Get("state"), q.Get("code"))
+	if err != nil {
+		reason := "sign_in"
+		if errors.Is(err, actions.ErrNotFresh) {
+			reason = "not_fresh"
+		}
+		h.actionFailed(w, reason)
+		return
+	}
+	h.clearCookie(w, actionCookieName, http.SameSiteLaxMode)
+	to := "/?action=ready&kind=" + string(kind)
+	if kind == operatoraction.ModeChange {
+		to = "/capabilities?action=ready&kind=" + string(kind)
+	}
+	w.Header().Set("Location", to)
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+func (h *handler) confirmAction(w http.ResponseWriter, r *http.Request) {
 	s, token, ok := h.current(w, r)
 	if !ok {
 		return
 	}
-	if !hasAction(s.Role, contracts.ConsoleCommonV1ActionKindHandoffOpen) {
+	if len(s.Role.ActionsFor(s.Permissions)) == 0 {
 		h.notFound(w)
 		return
 	}
-	body, ok := h.write(w, r, s)
-	if !ok {
+	if _, ok := h.write(w, r, s); !ok {
 		return
 	}
-	var req contracts.ConsoleActionCompleteV1
-	if !decodeStrict(body, &req) || req.SchemaVersion != contracts.ConsoleActionCompleteV1SchemaVersion10 || req.State == "" {
-		h.problem(w, http.StatusBadRequest, contracts.ErrorsV3ErrorCodeINPUTINVALID, "This request is not valid.", false)
-		return
-	}
-	// The pending action is spent here, before anything else: a replayed callback, a guessed state, an ended one and one of another session are the same answer as an unknown route.
-	p, found := h.c.Actions.Take(req.State)
-	if !found || subtle.ConstantTimeCompare([]byte(p.Session), []byte(sessionKey(token))) != 1 {
+	out, err := h.c.Actions.Confirm(r.Context(), token)
+	switch {
+	case errors.Is(err, actions.ErrNoAction):
 		h.notFound(w)
 		return
+	case err != nil:
+		h.c.Log.Warn("an action could not be confirmed", "reason", "ops")
+		h.problem(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "We could not confirm the result. Look at the current state before you try again: the change may have been made.", false)
+		return
 	}
-	id, bearer, err := h.c.ActionLogin.CompleteAction(r.Context(), req.State, req.Code)
-	if err != nil {
-		reason := oidc.Reason(err)
-		h.c.Log.Info("an action was not completed", "reason", reason)
-		code := contracts.ConsoleActionResultV1RefusalCodeTRYAGAIN
-		if reason == oidc.ReasonState || reason == oidc.ReasonExpired || reason == oidc.ReasonLogin {
-			code = contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED
+	if out.Mode != nil {
+		h.sendModeResult(w, *out.Mode)
+		return
+	}
+	h.sendBrakeResult(w, out.Kind, *out.Brake)
+}
+
+func (h *handler) sendModeResult(w http.ResponseWriter, a opsclient.ModeAnswer) {
+	if !a.Applied {
+		h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "result": "REFUSED", "applied": nil, "refused": map[string]any{"code": a.RefusedCode, "text": refusalText(a.RefusedCode)}}, &contracts.ConsoleModeChangeResultV1{})
+		return
+	}
+	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "result": "APPLIED", "refused": nil,
+		"applied": map[string]any{"config_version": a.Version, "change": a.Change, "effective_mode": a.EffectiveMode, "capped_by": nonNil(a.CappedBy)}}, &contracts.ConsoleModeChangeResultV1{})
+}
+
+// brakeRefusals are the codes console-action-result.v1 allows; any other code of the ops process reads as "not permitted".
+var brakeRefusals = map[string]bool{"NOT_PERMITTED": true, "STEP_UP_REQUIRED": true, "TOKEN_REPLAYED": true, "TOKEN_NOT_FOR_REQUEST": true, "INVALID_CONFIG": true}
+
+func (h *handler) sendBrakeResult(w http.ResponseWriter, kind operatoraction.Kind, a opsclient.BrakeAnswer) {
+	if !a.Applied {
+		code := a.RefusedCode
+		if !brakeRefusals[code] {
+			code = "NOT_PERMITTED"
 		}
-		h.refusedResult(w, p.HandoffRef, code)
+		h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": string(kind), "result": "REFUSED", "text": "Nothing changed.", "refused": map[string]any{"code": code, "text": refusalText(code)}}, &contracts.ConsoleActionResultV1{})
 		return
 	}
-	// The token is the person's own: the person the provider just verified must be the person of this session, or nothing is forwarded.
-	if subtle.ConstantTimeCompare([]byte(id.Subject), []byte(s.Subject)) != 1 {
-		h.c.Log.Info("an action was not completed", "reason", "person")
-		h.refusedResult(w, p.HandoffRef, contracts.ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS)
-		return
+	text := "Noema is stopped. Nothing new is sent until a person releases it."
+	if kind == operatoraction.BrakeClear {
+		text = "Noema is released. Nothing that was held is sent again by this."
 	}
-	o, err := h.c.Ops.OpenHandoff(r.Context(), h.c.TenantID, p.HandoffRef, bearer)
-	if err != nil {
-		var ref *forward.Refused
-		code := contracts.ConsoleActionResultV1RefusalCodeTRYAGAIN
-		if errors.As(err, &ref) {
-			if c, known := byReason[ref.Reason]; known {
-				code = c
-			}
-			h.c.Log.Info("the control plane did not open the handoff", "reason", string(ref.Reason))
-		}
-		h.refusedResult(w, p.HandoffRef, code)
-		return
-	}
-	res := contracts.ConsoleActionResultV1ResultOPENED
-	if !o.First {
-		res = contracts.ConsoleActionResultV1ResultALREADYOPENED
-	}
-	h.json(w, contracts.ConsoleActionResultV1{
-		SchemaVersion: contracts.ConsoleActionResultV1SchemaVersion10, Kind: contracts.ConsoleActionResultV1KindHandoffOpen, HandoffRef: o.HandoffRef, Result: res,
-		Opened: &contracts.ConsoleActionResultV1Opened{At: stamp(o.OpenedAt), By: contracts.ConsoleCommonV1OperatorLabel(operatorLabel(o.OpenedBy, s.Subject))},
-	})
+	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": string(kind), "result": "APPLIED", "text": text, "refused": nil}, &contracts.ConsoleActionResultV1{})
 }

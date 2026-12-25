@@ -4,44 +4,31 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
-from pydantic import ConfigDict, StringConstraints
+from pydantic import ConfigDict
 from ._base import ContractModel
-from .common_v2 import CommonV2Timestamp
-from .console_common_v1 import ConsoleCommonV1OperatorLabel, ConsoleCommonV1PlainText
+from .console_common_v1 import ConsoleCommonV1PlainText
 
 class ConsoleActionResultV1Kind(StrEnum):
     """ConsoleActionResultV1Kind Source: console-action-result.v1.json#/properties/kind"""
 
-    HANDOFF_OPEN = 'handoff.open'
+    BRAKE_ENGAGE = 'brake.engage'
+    BRAKE_CLEAR = 'brake.clear'
 
 
-class ConsoleActionResultV1Opened(ContractModel):
-    """The opening (the first one, for ALREADY_OPENED); null when refused. Source: console-action-result.v1.json#/properties/opened"""
-
-    model_config = ConfigDict(extra="forbid")
-    at: CommonV2Timestamp
-    by: ConsoleCommonV1OperatorLabel
-
-
-class ConsoleActionResultV1RefusalCode(StrEnum):
-    """ConsoleActionResultV1RefusalCode Source: console-action-result.v1.json#/properties/refusal/properties/code"""
+class ConsoleActionResultV1RefusedCode(StrEnum):
+    """ConsoleActionResultV1RefusedCode Source: console-action-result.v1.json#/properties/refused/properties/code"""
 
     NOT_PERMITTED = 'NOT_PERMITTED'
-    SIGN_IN_USED = 'SIGN_IN_USED'
-    SIGN_IN_ENDED = 'SIGN_IN_ENDED'
-    SIGN_IN_NOT_FOR_THIS = 'SIGN_IN_NOT_FOR_THIS'
-    IN_SHADOW = 'IN_SHADOW'
-    NOT_OPENABLE = 'NOT_OPENABLE'
-    NOT_AVAILABLE = 'NOT_AVAILABLE'
-    TRY_AGAIN = 'TRY_AGAIN'
+    STEP_UP_REQUIRED = 'STEP_UP_REQUIRED'
+    TOKEN_REPLAYED = 'TOKEN_REPLAYED'
+    TOKEN_NOT_FOR_REQUEST = 'TOKEN_NOT_FOR_REQUEST'
+    INVALID_CONFIG = 'INVALID_CONFIG'
 
 
 class ConsoleActionResultV1Result(StrEnum):
     """ConsoleActionResultV1Result Source: console-action-result.v1.json#/properties/result"""
 
-    OPENED = 'OPENED'
-    ALREADY_OPENED = 'ALREADY_OPENED'
+    APPLIED = 'APPLIED'
     REFUSED = 'REFUSED'
 
 
@@ -51,26 +38,24 @@ class ConsoleActionResultV1SchemaVersion(StrEnum):
     V_1_0 = '1.0'
 
 
-class ConsoleActionResultV1Refusal(ContractModel):
-    """Why it was not opened; null unless REFUSED. Source: console-action-result.v1.json#/properties/refusal"""
+class ConsoleActionResultV1Refused(ContractModel):
+    """ConsoleActionResultV1Refused Source: console-action-result.v1.json#/properties/refused"""
 
     model_config = ConfigDict(extra="forbid")
-    code: ConsoleActionResultV1RefusalCode
+    code: ConsoleActionResultV1RefusedCode
     text: ConsoleCommonV1PlainText
 
 
 class ConsoleActionResultV1(ContractModel):
-    """UI-08 console slice 3 (REQ-SEC-001, REQ-TRU-010; INV-12, INV-16, AGENT-21; A1891, A1905, A2021, A2043). The RESPONSE to `console-action-complete.v1`: what became of the action, from the backend. OPENED: this request o... Source: console-action-result.v1.json"""
+    """UI-08 console slice 2 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A2021 to A2025). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them. It carri... Source: console-action-result.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
     schema_version: ConsoleActionResultV1SchemaVersion
     kind: ConsoleActionResultV1Kind
-    handoff_ref: Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
     result: ConsoleActionResultV1Result
-    opened: ConsoleActionResultV1Opened | None
-    refusal: ConsoleActionResultV1Refusal | None
+    text: ConsoleCommonV1PlainText
+    refused: ConsoleActionResultV1Refused | None
 
 
-ConsoleActionResultV1Opened.model_rebuild()
-ConsoleActionResultV1Refusal.model_rebuild()
+ConsoleActionResultV1Refused.model_rebuild()
 ConsoleActionResultV1.model_rebuild()

@@ -44,9 +44,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -165,14 +165,11 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	}
 	d := &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: us18Intent, Version: 1, IntentNode: us18Pack.IntentNode, IntentHash: us18Hash("intent"), CorrelationID: us18Corr, PrincipalID: us18User,
 		TargetRef: us18Pack.Target, RequestedCapability: us18Pack.Capability, View: decide.IntentView{Version: 1}}}
-	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.terms, Store: confirmationStore{byTenant: map[string]latestReader{confTenant: w.stores[confTenant]}}, Planner: d, Clock: w.clk})
+	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.terms, Store: confirmationStore{byTenant: map[string]latestReader{confTenant: w.stores[confTenant]}}, Planner: d, Clock: w.clk, Standing: inForce{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k1", Secret: []byte("synthetic-us18-grant-key-not-a-secret")}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := sigtest.Synthetic("us18", "trust.ed25519.1") // Trust's Ed25519 stand-in (SEC-20; SYNTHETIC)
 	logins, err := trustpg.NewPools(pools)
 	if err != nil {
 		t.Fatal(err)
@@ -185,11 +182,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate, err := modeGateOf(decPack(t), w.clk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), Facts: facts, Keys: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
 		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second})
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +231,7 @@ func (w *us18World) wire(rec *orchestratorRecorder, svc *intake.Service) {
 	}
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
 	if w.h, err = edge.Load(e.get, os.ReadFile, w.clk, ids.New(w.clk, nil), []edge.Route{confirmationRoute(cfg)}); err != nil || w.h == nil {
 		t.Fatalf("edge: %v, %v", w.h, err)
 	}

@@ -24,10 +24,9 @@ from validate import FIXTURES, keywords, load_schemas, load_strict, make_registr
 SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 ID_BASE = "https://contracts.noema.invalid/"
-NAMES = ["console-common", "console-session", "console-handoff-list", "console-capabilities", "console-mode-preview", "console-mode-change-result", "console-approvals-list", "console-cases-list",
-         "console-case", "console-action-start", "console-action-begin", "console-action-complete", "console-action-result"]
-REQUESTS = ["console-action-start", "console-action-complete"]
-RESPONSES = [n for n in NAMES if n != "console-common" and n not in REQUESTS]
+NAMES = ["console-common", "console-session", "console-handoff-list", "console-capabilities", "console-mode-preview", "console-mode-change-result", "console-action-start", "console-action-result", "console-approvals-list", "console-cases-list",
+         "console-case"]
+RESPONSES = [n for n in NAMES if n != "console-common"]
 FILES = {n: f"{n}.v1.json" for n in NAMES}
 # Members a page could write, or that would make the console a case manager (A1875: no assignment, queue, priority or case workflow).
 WRITABLE = {"assigned_to", "assignee", "owner", "owner_queue", "queue", "priority", "category", "severity", "closed", "close", "resolved", "resolve", "status_to_set", "retry", "resend", "note", "comment",

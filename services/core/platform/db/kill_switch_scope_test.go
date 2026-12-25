@@ -1,7 +1,7 @@
 package db_test
 
-// EXE-12 slice 1, migration 0055: the scoped emergency brake, database half (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A829, A835, A837, interim). The tenant switch of migration 0042
-// stays; the brake adds scopes narrower than the tenant: one capability, one agent, one principal. The tenant's admin emitter login engages and clears a scope through
+// EXE-12 slice 1, migrations 0055 and 0073 (0073 replaces the apply function so a repeat changes nothing, A1707): the scoped emergency brake, database half (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A829, A835, A837, committed in DEC-2026-12-02-architect-rulings-a826-a831 and DEC-2026-12-03-architect-rulings-a835-a842). The tenant switch of migration 0042
+// stays; the brake adds scopes narrower than the tenant: one capability or one principal (A866). The tenant's admin emitter login engages and clears a scope through
 // kill_switch_scope_apply_t, which takes the tenant from the login and returns the previous state; Execution reads the scopes of its own tenant. Synthetic tenants.
 
 import (
@@ -230,5 +230,63 @@ func TestASecondChangeReadsTheStateTheFirstLeft(t *testing.T) {
 	}
 	if a := <-done; a.err != nil || a.prev {
 		t.Fatalf("second engage: previous %v, %v; want false (the state the first clear left)", a.prev, a.err)
+	}
+}
+
+// REQ-EXE-008, INV-03 (SR finding on 0055, A866): a repeat that changes no state leaves the row's attribution alone. A repeat engage or a repeat clear returns the state it found, and
+// `changed_by` and `changed_at` stay what the last real change set, so the row never names an operator who changed nothing (the Record holds no event for an idempotent repeat). The
+// row is marked by the superuser to read as another operator's change, as a second admin login of the same tenant would have left it.
+func TestARepeatThatChangesNothingLeavesTheAttributionAlone(t *testing.T) {
+	admin, ctl, _, _, _ := scopeWorld(t)
+	for _, state := range []bool{true, false} {
+		if _, err := apply(t, ctl, "PRINCIPAL", "prn_repeat", true); err != nil {
+			t.Fatal(err)
+		}
+		if !state {
+			if _, err := apply(t, ctl, "PRINCIPAL", "prn_repeat", false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		const mark = "earlier_operator"
+		var markedAt time.Time
+		if err := admin.QueryRow(ctx(t), `UPDATE kill_switch_scope SET changed_by = $1, changed_at = now() - interval '1 hour' WHERE scope_kind = 'PRINCIPAL' AND scope_key = 'prn_repeat' RETURNING changed_at`, mark).Scan(&markedAt); err != nil {
+			t.Fatal(err)
+		}
+		if prev, err := apply(t, ctl, "PRINCIPAL", "prn_repeat", state); err != nil || prev != state {
+			t.Fatalf("repeat of engaged=%v: previous %v, %v; want %v", state, prev, err, state)
+		}
+		var by string
+		var at time.Time
+		var engaged bool
+		if err := admin.QueryRow(ctx(t), `SELECT changed_by, changed_at, engaged FROM kill_switch_scope WHERE scope_kind = 'PRINCIPAL' AND scope_key = 'prn_repeat'`).Scan(&by, &at, &engaged); err != nil {
+			t.Fatal(err)
+		}
+		if by != mark || !at.Equal(markedAt) || engaged != state {
+			t.Fatalf("repeat of engaged=%v moved the row: changed_by %q (want %q), changed_at %v (want %v), engaged %v", state, by, mark, at, markedAt, engaged)
+		}
+	}
+}
+
+// REQ-EXE-008, INV-12 (A1707): migration 0073 replaces kill_switch_scope_apply_t and keeps what 0055 gave it. The function is still SECURITY DEFINER with the fixed search_path, owned by
+// record_append, and executable by record_emitter alone (no PUBLIC); a replacement that dropped SECURITY DEFINER would run as the caller, who holds no privilege on the table.
+func TestTheReplacedApplyFunctionKeepsItsOwnerDefinerAndGrants(t *testing.T) {
+	admin, _ := scopeDB(t)
+	var owner, config string
+	var definer, emitter, exec bool
+	if err := admin.QueryRow(ctx(t), `SELECT pg_get_userbyid(p.proowner), p.prosecdef, coalesce(array_to_string(p.proconfig, ','), ''),
+		has_function_privilege('record_emitter', p.oid, 'EXECUTE'), has_function_privilege('execution_rw', p.oid, 'EXECUTE')
+		FROM pg_proc p WHERE p.oid = 'public.kill_switch_scope_apply_t(text, text, boolean)'::regprocedure`).Scan(&owner, &definer, &config, &emitter, &exec); err != nil {
+		t.Fatal(err)
+	}
+	if owner != "record_append" || !definer || config != "search_path=pg_catalog, pg_temp" || !emitter || exec {
+		t.Fatalf("apply function: owner %q definer %v config %q record_emitter %v execution_rw %v; want record_append, true, search_path=pg_catalog, pg_temp, true, false", owner, definer, config, emitter, exec)
+	}
+	var publicGrant bool
+	if err := admin.QueryRow(ctx(t), `SELECT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+		WHERE p.oid = 'public.kill_switch_scope_apply_t(text, text, boolean)'::regprocedure AND a.grantee = 0 AND a.privilege_type = 'EXECUTE')`).Scan(&publicGrant); err != nil {
+		t.Fatal(err)
+	}
+	if publicGrant {
+		t.Fatal("apply function: PUBLIC holds EXECUTE")
 	}
 }

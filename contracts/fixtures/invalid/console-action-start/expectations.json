@@ -1,7 +1,9 @@
 {
-  "tenant_member.json": "additionalProperties",
-  "token_member.json": "additionalProperties",
-  "kind_mode_change.json": "enum",
-  "bad_ref.json": "pattern",
-  "no_ref.json": "required"
+  "redirect_and_refused.json": "type",
+  "refused_without_refusal.json": "not",
+  "redirect_without_address.json": "not",
+  "carries_token.json": "additionalProperties",
+  "carries_one_time_id.json": "additionalProperties",
+  "address_not_http.json": "oneOf",
+  "refusal_code_unknown.json": "enum"
 }

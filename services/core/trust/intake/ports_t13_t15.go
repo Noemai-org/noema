@@ -120,6 +120,9 @@ type Confirmation struct {
 	// NewRequest is set only on Pending. Non-nil means no open request exists and Trust must create one from the spec; nil with a RequestID means one is already open and no
 	// second request is made. A Pending answer with both, or with neither, is not an answer (UNKNOWN).
 	NewRequest *RequestSpec
+	// RefusalReason is why a Refused answer was refused (TRU-23): empty means the binding changed (A897), confirm.RefusalApproverNotEligible means the authority of the approver or of the
+	// initiating principal was not shown in force after the approval. Any other value on a Refused answer is not an answer (UNKNOWN); on any other status it is ignored by nobody: it is refused.
+	RefusalReason string
 }
 
 // Confirmations answers T13. The adapter hides the confirmation store and applies trust/confirm (Resolve, BindingHash): the intake asks one question and takes one answer.
@@ -212,12 +215,16 @@ type RecordRequest struct {
 	// recompute the binding of that confirmation. It is NOT the grant's evidence_set_hash (the snapshot's set hash, which the adapter takes from the snapshot): the grant never carries
 	// it. Empty for an ALLOW that follows no confirmation and for every other decision.
 	ConfirmationBindingEvidenceHash string
+	// Agent is the admitted intent's agent (BEN-39 P5b), set only on an ALLOW with steps: every grant of the decision is then issued as the agent's. nil for a person's intent and every other decision.
+	Agent *AgentActor
 	// DeclinedRequestID is the confirmation request (cfr_...) a REJECT DECLINED_BY_APPROVER rests on (A470, A542): required and well formed for that reject (the intake and the Recorder's
 	// adapter refuse an empty or malformed one) and empty for every other decision. The Recorder's writer shape-checks it and refuses any other outcome that names one.
 	DeclinedRequestID string
 	// RefusedRequestID is the confirmation request (cfr_...) whose ACCEPT a REJECT refuses because its binding changed (A897): required and well formed for that reject, empty for every other
 	// decision, and never together with DeclinedRequestID.
 	RefusedRequestID string
+	// RefusalReason is the reason the Record gives for that refusal (TRU-23): empty is the binding mismatch of A897; otherwise one of confirm.RefusalReasonKnown. Empty with no RefusedRequestID.
+	RefusalReason string
 	// DispositionDecisionID is the ESCALATE disposition (a decision with no step and no grant, recorded first through the Recorder) that an escalation action decision links (A503;
 	// PERD 23.1, REQ-TRU-010); optional, and empty for every decision this intake records itself: the escalation path records the disposition and passes its ID. The Recorder's writer
 	// keeps its rule that a disposition it is given is an existing same-tenant ESCALATE decision (ErrDispositionNotValid).

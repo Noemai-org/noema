@@ -67,7 +67,7 @@ func newWorld(t *testing.T, synthetic bool) *world {
 		}
 		l[id] = testpg.EmitterLogin(t, admin, dsn, id, "admin")
 	}
-	st := &modestore.Store{Logins: l, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modeinit", nil)}, Sources: fixedSources{synthetic}, Clock: clk, Timeout: 5 * time.Second}
+	st := &modestore.Store{RealStanding: true, Logins: l, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modeinit", nil)}, Sources: fixedSources{synthetic}, Clock: clk, Timeout: 5 * time.Second}
 	return &world{t: t, admin: admin, store: st}
 }
 

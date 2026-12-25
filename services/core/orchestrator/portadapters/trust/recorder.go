@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -49,10 +50,11 @@ const (
 )
 
 var (
-	recDecisionRe = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
-	recHashRe     = regexp.MustCompile(`\Asha256:[0-9a-f]{64}\z`)
-	recRequestRe  = regexp.MustCompile(`\Acfr_[0-9A-Za-z]{2,32}\z`)
-	recTurnRe     = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`) // the client's request ID of the turn (A581): a lower-case UUID
+	recDecisionRe   = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
+	recHashRe       = regexp.MustCompile(`\Asha256:[0-9a-f]{64}\z`)
+	recRequestRe    = regexp.MustCompile(`\Acfr_[0-9A-Za-z]{2,32}\z`)
+	recDelegationRe = regexp.MustCompile(`\Adlg_[0-9A-Za-z]{2,32}\z`)                                        // common.v2 DelegationId (BEN-39 P5b)
+	recTurnRe       = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`) // the client's request ID of the turn (A581): a lower-case UUID
 )
 
 // TxBeginner opens a transaction as the tenant's own database login (the composition holds one pool per tenant, as noema#535 does). The adapter commits or rolls it back.
@@ -96,11 +98,11 @@ type RecordFactSource interface {
 	Facts(ctx context.Context, r intake.RecordRequest) (RecordFacts, error)
 }
 
-// RecorderConfig builds a RecorderAdapter. Keys come from the key files (SEC-09, NOEMA_GRANT_KEY_DIR); this package holds no key, no lifetime and no default.
+// RecorderConfig builds a RecorderAdapter. The Signer is Trust's (Ed25519, trust.ed25519.<N>) from trust/custody; this package holds no key, no lifetime and no default (SEC-20).
 type RecorderConfig struct {
 	Begin    TxBeginner
 	Facts    RecordFactSource
-	Keys     *grants.Keys
+	Signer   grants.Signer
 	Appender *chain.Appender
 	Clock    clock.Clock
 	IDs      interface {
@@ -141,14 +143,14 @@ var _ intake.Recorder = (*RecorderAdapter)(nil)
 
 // NewRecorderAdapter builds the adapter and its recorder.Writer. A missing port, key, clock, ID source, entropy or lifetime is ErrConfig.
 func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
-	if c.Begin == nil || c.Facts == nil || c.Keys == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 {
+	if c.Begin == nil || c.Facts == nil || c.Signer == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 {
 		return nil, ErrConfig
 	}
-	issuer, err := grants.NewIssuer(c.Keys, c.IDs, c.Entropy, c.GrantLifetime)
+	issuer, err := grants.NewIssuer(c.Signer, c.IDs, c.Entropy, c.GrantLifetime)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
-	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Handoffs: c.Handoffs, HandoffModes: c.HandoffModes, Modes: c.Modes}
+	w := &recorder.Writer{Signer: c.Signer, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Modes: c.Modes}
 	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
 }
 
@@ -269,6 +271,10 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 		}
 		binding = contracts.CommonV1Hash(f.ConfirmationBindingEvidenceHash)
 	}
+	// BEN-39 P5b: an agent's ALLOW names its delegation in the contract's form, and every step of it is issued as the agent's; anything else is refused before anything is written.
+	if r.Agent != nil && (!recDelegationRe.MatchString(r.Agent.DelegationRef) || len(r.Steps) == 0) {
+		return recorder.Request{}, fmt.Errorf("%w: an agent's ALLOW names a well-formed delegation and has steps", ErrRecordRequest)
+	}
 	steps := make([]grants.Step, 0, len(r.Steps))
 	for i, s := range r.Steps {
 		gs := grants.Step{PrincipalID: r.PrincipalID, CapabilityID: s.CapabilityID, TargetRef: s.TargetRef, ParamsHash: contracts.CommonV1Hash(s.ParamsHash),
@@ -276,6 +282,9 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 			TargetVersions: f.Steps[i].TargetVersions, Permission: f.Steps[i].Permission}
 		if sf := f.Steps[i].Slot; sf != nil { // A1086: the family is the composition's, the subject is the target the sealed facts resolved, the epoch is the facts'
 			gs.Slot = &grants.GovernedSlot{Family: sf.Family, SubjectRef: s.TargetRef, Epoch: sf.Epoch}
+		}
+		if r.Agent != nil {
+			gs.Agent = &grants.AgentActor{DelegationRef: r.Agent.DelegationRef}
 		}
 		steps = append(steps, gs)
 	}
@@ -285,9 +294,8 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID, StepReservations: reservations,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
-		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, Clarification: newClarification(r.Clarification),
-		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r),
-		HandoffCapabilityID: r.HandoffCapabilityID, HandoffStepOf: r.HandoffStepOf, HandoffMatter: recorder.HandoffMatter(r.HandoffMatter)}, nil
+		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, RefusalReason: r.RefusalReason, Clarification: newClarification(r.Clarification),
+		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
 }
 
 // reservationsOf is the index-aligned reservation list of a request that carries one (A1130): the one entry sits at the step the intake names, and nothing else reserves. A reservation that names
@@ -372,7 +380,13 @@ func declinedShape(r intake.RecordRequest) error {
 		if r.Decision.Outcome() != decide.Reject || r.DeclinedRequestID != "" || !recRequestRe.MatchString(r.RefusedRequestID) {
 			return fmt.Errorf("%w: only a REJECT names the request whose ACCEPT it refuses, and no decline", ErrRecordRequest)
 		}
+		if r.RefusalReason != "" && !confirm.RefusalReasonKnown(r.RefusalReason) { // TRU-23: empty is the binding mismatch of A897
+			return fmt.Errorf("%w: the refusal's reason is not one Trust knows", ErrRecordRequest)
+		}
 		return nil
+	}
+	if r.RefusalReason != "" {
+		return fmt.Errorf("%w: a refusal reason names the refused request it belongs to", ErrRecordRequest)
 	}
 	declined := r.Decision.Outcome() == decide.Reject && hasReason(r.Decision, "DECLINED_BY_APPROVER")
 	if !declined {

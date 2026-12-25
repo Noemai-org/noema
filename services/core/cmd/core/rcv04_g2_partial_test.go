@@ -49,6 +49,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -61,7 +62,7 @@ const (
 	g2pIntent      = "int_synth01" // the intent testpg.DecisionDocJSON names
 	g2pDisposition = "dec_g2pdisp"
 	g2pDecision    = "dec_g2pallow"
-	g2pKeyID       = "k_g2p"
+	g2pKeyID       = "trust.ed25519.1" // Trust's key ID: the stand-in signs grants the way Trust does (SEC-20)
 	g2pPolicy      = "pol_g2p"
 	g2pKeySubject  = "TX1"
 	g2pOpenQueue   = "OPS_QUEUE"    // the target's default queue for a new case (SYNTHETIC)
@@ -95,10 +96,37 @@ func (c *g2pClock) After(time.Duration) <-chan time.Time {
 type g2pTrust struct {
 	mu    sync.Mutex
 	pool  *pgxpool.Pool // trust_rw
-	keys  *crypto.KeyRing
+	keys  *sigtest.Ring
 	clk   *g2pClock
 	plans map[string]controller.PlanStep
 	n     int
+	// TRU-21 (E6b): the tenant's admin emitter login, which seeds one synthetic GOVERNED setting for each capability the world grants; each grant the stand-in issues is bound to it (bindToMode).
+	admin  *pgxpool.Pool
+	seeded map[string]bool
+}
+
+// bindToMode seeds the capability's synthetic setting on first use and binds the grant to version 1 of it, as the Writer does at issuance (migration 0081), so Execution's E6b finds the binding it asks for.
+// A world with no admin login binds nothing (the grant is then refused at E6b: fail closed).
+func (s *g2pTrust) bindToMode(ctx context.Context, capability, grantID string) error {
+	if s.admin == nil {
+		return nil
+	}
+	s.mu.Lock()
+	first := !s.seeded[capability]
+	if s.seeded == nil {
+		s.seeded = map[string]bool{}
+	}
+	s.seeded[capability] = true
+	s.mu.Unlock()
+	if first {
+		if _, err := s.admin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_g2p', now())`, capability); err != nil {
+			return fmt.Errorf("seed the mode setting of %s: %w", capability, err)
+		}
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, g2pTenant, grantID, capability); err != nil {
+		return fmt.Errorf("bind the grant to its mode setting: %w", err)
+	}
+	return nil
 }
 
 var (
@@ -153,7 +181,7 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 		VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`, g.GrantID, g2pTenant, g.DecisionID, g.Nonce, string(canon), g2pPolicy, g.ExpiresAt, g2pKeyID, sig); err != nil {
 		return "", fmt.Errorf("store grant: %w", err)
 	}
-	if err := bindGrantToMode(ctx, s.pool, g2pTenant, g.GrantID, capability); err != nil { // TRU-21: without it nothing dispatches (E6b)
+	if err := s.bindToMode(ctx, capability, g.GrantID); err != nil {
 		return "", err
 	}
 	s.mu.Lock()
@@ -217,7 +245,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	outClk := &g2pClock{now: execClk.now.Add(time.Hour)}
 	execGen, outGen := ids.New(execClk, nil), ids.New(outClk, nil)
 
-	// Signing: core-execution's receipts, core-outcome's verdicts (from the key directory the verifier's setting names), the other Record identities, the grant HMAC, the qualification key.
+	// Signing: core-execution's receipts, core-outcome's verdicts (from the key directory the verifier's setting names), the other Record identities, the grant Ed25519 key (public half only reaches Execution), the qualification key.
 	execRing := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, execRing)
 	outDir := outcomeKeyDir(t)
@@ -231,7 +259,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		}
 	}
 	signers := recordsig.All(t, admin, "rcv04", map[string]chain.Signer{executionWriter: execRing, outcomeIdentity: outRing})
-	keys := crypto.NewKeyRing(map[string][]byte{g2pKeyID: []byte("synthetic-rcv04-grant-key-not-a-secret")})
+	keys := sigtest.Synthetic("rcv04", g2pKeyID)
 	_, qv := rcvQualKeys(t)
 
 	// The policy the grants are bound to is published, as the policy publisher would; the admitted intent carries the resolved subject and epoch the verifier binds (A783, A798).
@@ -272,13 +300,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		EnvOutcomeKeyDir: outDir, EnvOutcomeKeyMaxActive: "1", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
-	adminLogin := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
-	for _, capability := range []string{bridge.CapCreateEscalationCase, bridge.CapRecordInvestigationEvidence, bridge.CapRouteToInternalOwner} {
-		if _, err := adminLogin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_g2p', now())`, capability); err != nil {
-			t.Fatalf("seed the mode setting: %v", err)
-		}
-	}
-	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
+	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}, admin: testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")}
 
 	// The Execution side, as the composition builds it, over the case Site casesource builds.
 	site, gaps, err := casesource.Build(env.Getenv)
@@ -298,7 +320,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		t.Fatal(err)
 	}
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{g2pTenant: pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{g2pTenant: pools["outcome_rw"]}}
-	side, err := buildExecutionSide(env, parts, executionSeams{Clock: execClk, IDs: execGen, Keys: keys, QualKeys: qv, Dispatcher: disp, Revalidator: reval, Intents: trust, Plans: trust, StepParams: stepParams})
+	side, err := buildExecutionSide(env, parts, executionSeams{Clock: execClk, IDs: execGen, Keys: keys.Authoriser(), QualKeys: qv, Dispatcher: disp, Revalidator: reval, Intents: trust, Plans: trust, StepParams: stepParams})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
 	}

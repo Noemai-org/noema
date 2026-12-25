@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
+	"github.com/Noemai-org/noema/services/core/platform/opsview"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
@@ -71,6 +73,10 @@ func (l *Listener) changeMode(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
 		return
 	}
+	if len(r.Header.Values(opsview.ActionIDHeader)) > 0 { // the new form: a person's own standard sign-in token for this exact change and a one-time ID
+		l.changeModeVerified(w, r, tenantID)
+		return
+	}
 	tok, ok := bearerOf(r)
 	if !ok {
 		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
@@ -100,6 +106,51 @@ func (l *Listener) changeMode(w http.ResponseWriter, r *http.Request) {
 			replyRefused(w, status, string(ref.Code), ref.Reason)
 			return
 		}
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+	}
+}
+
+// changeModeVerified is changeMode for a person's own standard sign-in token (A2021): the token is bound to this tenant, this exact request and a one-time ID, which the changer spends in the change's
+// transaction. The operator the changer is given is what the verified token proved and nothing the request or a header said (INV-12).
+func (l *Listener) changeModeVerified(w http.ResponseWriter, r *http.Request, tenantID string) {
+	vm, ok := l.cfg.Modes.(VerifiedModeChanger)
+	req, rok := l.readModeRequest(w, r)
+	switch {
+	case !rok:
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	case !ok:
+		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
+		return
+	}
+	nb, na := "", ""
+	if req.NotBefore != nil {
+		nb = string(*req.NotBefore)
+	}
+	if req.NotAfter != nil {
+		na = string(*req.NotAfter)
+	}
+	corr, err := l.cfg.CorrelationIDs()
+	if err != nil || corr == "" {
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+		return
+	}
+	p := l.person(w, r, tenantID, operatoraction.ModeChange, operatoraction.ModeChangeParams(string(req.CapabilityId), string(req.Segment), req.ExpectedVersion, req.ReadEnabled, string(req.WriteMode), nb, na))
+	if !p.ok {
+		return
+	}
+	res, err := vm.ChangeVerified(r.Context(), corr, tenantID, p.v.Operator, req)
+	var ref *modes.Refusal
+	switch {
+	case err == nil:
+		l.replyChange(w, res)
+	case errors.As(err, &ref):
+		if status, known := modeRefusals[ref.Code]; known {
+			replyRefused(w, status, string(ref.Code), ref.Reason)
+			return
+		}
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+	default:
 		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 	}
 }

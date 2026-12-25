@@ -21,7 +21,7 @@ func governedWorld(t *testing.T) (*World, *controller.Controller) {
 	w := NewWorld([]byte("synthetic-simulation-key-not-a-secret"))
 	w.GovernedWrite = true
 	w.Qual = &connector.Qualification{Tier: connector.TierA, ExpiresAt: w.Clock.Now().Add(time.Hour)} // EXE-15: a governed write needs a current tier A qualification
-	c := &controller.Controller{Clock: w.Clock, Keys: w.Keys, Receipts: signingtest.Ring(t, 1), Grants: w, Bind: w, Reval: w, Ledger: w, Out: w, IDs: w, Quals: w}
+	c := &controller.Controller{Clock: w.Clock, Keys: w.Registry(), Receipts: signingtest.Ring(t, 1), Grants: w, Bind: w, Reval: w, Ledger: w, Out: w, IDs: w, Quals: w}
 	return w, c
 }
 

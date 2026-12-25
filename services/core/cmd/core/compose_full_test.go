@@ -102,11 +102,13 @@ func fullEnv(t *testing.T) envMap {
 		case k == EnvRecordReadDSNDir:
 			d, _ := dsnDir(t, map[string]string{fullTenant: synthDSN("record_read")})
 			e[k] = d
-		case k == EnvGrantKeyDir:
+		case k == EnvGrantSigningKeyDir:
 			d := t.TempDir()
-			writeKey(t, d, "grant.hmac.1.key", strings.Repeat("a1", 32), 0o400)
-			writeKey(t, d, "grant.hmac.2.key", strings.Repeat("b2", 32), 0o400)
+			writeKey(t, d, "trust.ed25519.1.key", strings.Repeat("a1", 32), 0o400)
+			writeKey(t, d, "trust.ed25519.2.key", strings.Repeat("b2", 32), 0o400)
 			e[k] = d
+		case k == EnvGrantPublicKeyDir: // empty: Trust's custody writes the public halves of its keys there at start (SEC-20)
+			e[k] = t.TempDir()
 		case k == "NOEMA_QUALIFICATION_KEY_DIR":
 			d := t.TempDir()
 			writeKey(t, d, "qualification.hmac.1.key", strings.Repeat("c3", 32), 0o400)
@@ -160,6 +162,7 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	clk := clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
 	var sink strings.Builder
 	d := productionDeps()
+	d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer; the real start-up check runs against a real database in compose_standing_test.go
 	var log []string
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) { // the tenant's pack bindings are read from Postgres: a synthetic set, bound with a locale, stands for that read (A1195)

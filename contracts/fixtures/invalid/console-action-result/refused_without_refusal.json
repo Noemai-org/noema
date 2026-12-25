@@ -1,8 +1,7 @@
 {
   "schema_version": "1.0",
-  "kind": "handoff.open",
-  "handoff_ref": "hof_01A",
+  "kind": "brake.engage",
   "result": "REFUSED",
-  "opened": null,
-  "refusal": null
+  "text": "Noema is stopped.",
+  "refused": null
 }

@@ -36,8 +36,10 @@ type Person struct {
 	Tenant  string
 	// AuthAgo is how long before the token's issue time the person is said to have logged in (the signed auth_time).
 	AuthAgo time.Duration
-	// Permissions are what the enterprise's groups give this person at the provider: they go into the token issued for an action (A2022), and a person with none gets a token that opens nothing.
-	Permissions []string
+	// AMR is the authentication methods the token names (amr); none when nil.
+	AMR []string
+	// IgnoresFresh makes the provider keep this person's old login time even when a fresh login is asked for: a person it does not log in again.
+	IgnoresFresh bool
 }
 
 // Options configure a provider. Alg is ES256 or RS256.
@@ -70,17 +72,13 @@ type Provider struct {
 	mutate   func(claims map[string]any)
 	failNext int
 	huge     bool
-
-	sessions    map[string]string // the provider's own sessions, by the value of its cookie: who is signed in in which browser; a silent request answers for the person of the browser that asks
-	noAccess    bool
-	bigAccess   bool
-	mutateOp    func(claims map[string]any)
-	operatorFor int
+	session  string // the person the provider holds a login for (the last one picked): what `prompt=none` answers from
+	stale    bool   // the provider ignores `prompt=login` and `max_age=0` and keeps the person's old login time (a provider that does not re-authenticate)
 }
 
 type authRequest struct {
 	redirect, state, nonce, challenge, client, subject string
-	details                                            string // authorization_details of an action's request
+	fresh                                              bool // prompt=login or max_age=0: the person logs in again, so the signed auth_time is now
 }
 
 // ClientSecretValue is the SYNTHETIC client secret of every provider.
@@ -153,11 +151,34 @@ func (p *Provider) AddPerson(name string, person Person) {
 	p.people[name] = person
 }
 
+// Person returns a registered SYNTHETIC person by the short name the picker shows.
+func (p *Provider) Person(name string) (Person, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	person, ok := p.people[name]
+	return person, ok
+}
+
 // Mutate sets a function that edits the claims of each ID token before it is signed (nil clears it): how a test makes a wrong issuer, audience, nonce or time.
 func (p *Provider) Mutate(f func(claims map[string]any)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.mutate = f
+}
+
+// IgnoreFreshLogin makes the provider keep a person's old login time even when a fresh login is asked for: a provider that does not re-authenticate. A console that trusted the request instead of
+// the signed auth_time would call that login fresh; the owner of the action must not.
+func (p *Provider) IgnoreFreshLogin(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stale = on
+}
+
+// ForgetSession drops the login the provider holds, so that `prompt=none` answers login_required.
+func (p *Provider) ForgetSession() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.session = ""
 }
 
 // FailNextTokenCalls makes the next n calls of the token endpoint answer 500.
@@ -239,6 +260,9 @@ func (p *Provider) Claims(person Person, nonce string) map[string]any {
 	if person.Groups != nil {
 		c[p.opts.GroupsClaim] = person.Groups
 	}
+	if person.AMR != nil {
+		c["amr"] = person.AMR
+	}
 	return c
 }
 
@@ -259,8 +283,25 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ticket := rnd()
+	req := authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id"),
+		fresh: q.Get("prompt") == "login" || (q.Has("max_age") && q.Get("max_age") == "0")}
+	if q.Get("prompt") == "none" { // answered from the login the provider holds, with no page, or refused
+		p.mu.Lock()
+		person, held := p.session, p.session != ""
+		if !held {
+			p.mu.Unlock()
+			p.redirectBack(w, r, req, map[string]string{"error": "login_required"})
+			return
+		}
+		req.subject = person
+		code := rnd()
+		p.codes[code] = req
+		p.mu.Unlock()
+		p.redirectBack(w, r, req, map[string]string{"code": code})
+		return
+	}
 	p.mu.Lock()
-	p.tickets[ticket] = authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id"), details: q.Get("authorization_details")}
+	p.tickets[ticket] = req
 	names := make([]string, 0, len(p.people))
 	for n := range p.people {
 		names = append(names, n)
@@ -289,15 +330,20 @@ func (p *Provider) pick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.subject = q.Get("person")
-	sid := rnd() + rnd()
-	p.sessions[sid] = req.subject
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sid, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	p.session = req.subject
 	code := rnd()
 	p.codes[code] = req
 	p.mu.Unlock()
+	p.redirectBack(w, r, req, map[string]string{"code": code})
+}
+
+// redirectBack sends the browser to the client's redirect address with the given members and the client's state.
+func (p *Provider) redirectBack(w http.ResponseWriter, r *http.Request, req authRequest, members map[string]string) {
 	u, _ := url.Parse(req.redirect)
 	v := u.Query()
-	v.Set("code", code)
+	for k, val := range members {
+		v.Set(k, val)
+	}
 	v.Set("state", req.state)
 	u.RawQuery = v.Encode()
 	http.Redirect(w, r, u.String(), http.StatusFound)
@@ -411,6 +457,9 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	person := p.people[req.subject]
+	if req.fresh && !p.stale && !person.IgnoresFresh {
+		person.AuthAgo = 0 // the person logged in again just now: the provider signs that time
+	}
 	claims := p.Claims(person, req.nonce)
 	if p.mutate != nil {
 		p.mutate(claims)

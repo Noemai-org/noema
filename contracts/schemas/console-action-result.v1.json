@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/console-action-result.v1.json",
   "title": "Console action result (v1)",
-  "description": "UI-08 console slice 3 (REQ-SEC-001, REQ-TRU-010; INV-12, INV-16, AGENT-21; A1891, A1905, A2021, A2043). The RESPONSE to `console-action-complete.v1`: what became of the action, from the backend. OPENED: this request opened the handoff. ALREADY_OPENED: it had been opened before; nothing was written and `opened` is the first opening. REFUSED: it was not opened, with the reason in plain words and a closed code for the page to branch on. A refusal never names a tenant, a person or which check failed beyond these. No token, no operator subject. PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only.",
+  "description": "UI-08 console slice 2 (REQ-UI-003, REQ-TRU-017; SoT v1.18 \u00a739, INV-12; A2021 to A2025). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them. It carries no token, tenant, person or one-time ID (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The answer to one stop or one release of the kill switch (the tenant's own, with `capability` or `principal` scopes named in `scope`): applied, or refused with plain words. A stop needs no fresh login; a release does, and a certificate alone never releases (A2023). Nothing is closed, assigned or queued. When the ops process cannot be reached the page is told so with errors.v3, never with a guess.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -14,47 +14,21 @@
     "kind": {
       "type": "string",
       "enum": [
-        "handoff.open"
+        "brake.engage",
+        "brake.clear"
       ]
-    },
-    "handoff_ref": {
-      "type": "string",
-      "pattern": "^hof_[0-9A-Za-z]{2,32}$"
     },
     "result": {
       "type": "string",
       "enum": [
-        "OPENED",
-        "ALREADY_OPENED",
+        "APPLIED",
         "REFUSED"
       ]
     },
-    "opened": {
-      "description": "The opening (the first one, for ALREADY_OPENED); null when refused.",
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "at": {
-              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
-            },
-            "by": {
-              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/OperatorLabel"
-            }
-          },
-          "required": [
-            "at",
-            "by"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "null"
-        }
-      ]
+    "text": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
     },
-    "refusal": {
-      "description": "Why it was not opened; null unless REFUSED.",
+    "refused": {
       "oneOf": [
         {
           "type": "object",
@@ -63,13 +37,10 @@
               "type": "string",
               "enum": [
                 "NOT_PERMITTED",
-                "SIGN_IN_USED",
-                "SIGN_IN_ENDED",
-                "SIGN_IN_NOT_FOR_THIS",
-                "IN_SHADOW",
-                "NOT_OPENABLE",
-                "NOT_AVAILABLE",
-                "TRY_AGAIN"
+                "STEP_UP_REQUIRED",
+                "TOKEN_REPLAYED",
+                "TOKEN_NOT_FOR_REQUEST",
+                "INVALID_CONFIG"
               ]
             },
             "text": {
@@ -91,48 +62,35 @@
   "required": [
     "schema_version",
     "kind",
-    "handoff_ref",
     "result",
-    "opened",
-    "refusal"
+    "text",
+    "refused"
   ],
   "additionalProperties": false,
-  "allOf": [
-    {
-      "if": {
-        "properties": {
-          "result": {
-            "const": "REFUSED"
-          }
-        },
-        "required": [
-          "result"
-        ]
-      },
-      "then": {
-        "properties": {
-          "opened": {
-            "type": "null"
-          },
-          "refusal": {
-            "not": {
-              "type": "null"
-            }
-          }
-        }
-      },
-      "else": {
-        "properties": {
-          "opened": {
-            "not": {
-              "type": "null"
-            }
-          },
-          "refusal": {
-            "type": "null"
-          }
+  "if": {
+    "properties": {
+      "result": {
+        "const": "APPLIED"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "then": {
+    "properties": {
+      "refused": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "refused": {
+        "not": {
+          "type": "null"
         }
       }
     }
-  ]
+  }
 }

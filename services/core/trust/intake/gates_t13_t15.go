@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -77,6 +78,9 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 	c, err := e.svc.Ports.Confirmations.Status(ctx, *e.intent, fresh)
 	if err != nil {
 		return decide.FailStep(err)
+	}
+	if c.RefusalReason != "" && (c.Status != ConfirmationRefused || !confirm.RefusalReasonKnown(c.RefusalReason)) { // TRU-23: a reason belongs to a refusal alone, and is one of the two Trust knows
+		return decide.FailStep(errAnswer)
 	}
 	switch c.Status {
 	case ConfirmationNotRequired:
@@ -502,7 +506,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, Steps: steps,
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
-		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep})
+		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep, Agent: agentOf(a, len(steps))})
 	if err != nil {
 		return decide.FailStep(err)
 	}
@@ -672,6 +676,15 @@ func (e *evaluation) planWhy(name string) error {
 	return nil
 }
 
+// agentOf is the admitted intent's agent for the record request of an ALLOW (BEN-39 P5b): a copy, given only to a decision with steps, the only one that issues grants.
+func agentOf(a *AdmittedIntent, steps int) *AgentActor {
+	if a.Agent == nil || steps == 0 {
+		return nil
+	}
+	c := *a.Agent
+	return &c
+}
+
 // t13Refused is the Refused answer (A897, INV-25): an ACCEPT whose binding no longer matches the decision (the request or what the approver saw changed after approval) is never a grant and
 // never a new request on its own. The decision closes as REJECT NOT_AUTHORIZED, recorded first (PERD 32.4) with the refused request's ID, and the Recorder appends SECURITY_EVENT
 // CONFIRMATION_REFUSED in the same transaction. No request is opened, nothing is planned and no grant exists. If the Recorder fails, nothing else happens and the evaluation ends in UNKNOWN.
@@ -700,7 +713,7 @@ func (e *evaluation) t13Refused(ctx context.Context, c Confirmation) decide.Step
 	}
 	a := e.intent
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
-		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, RefusedRequestID: c.RequestID})
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, RefusedRequestID: c.RequestID, RefusalReason: c.RefusalReason})
 	if err != nil {
 		return decide.FailStep(err)
 	}

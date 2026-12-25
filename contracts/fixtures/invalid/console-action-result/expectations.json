@@ -1,12 +1,8 @@
 {
-  "refused_with_opened.json": "type",
+  "applied_with_refusal.json": "type",
   "refused_without_refusal.json": "not",
-  "opened_without_opened.json": "not",
-  "opened_with_refusal.json": "type",
-  "refusal_code_unknown.json": "enum",
-  "refusal_text_digits.json": "pattern",
-  "result_unknown.json": "enum",
-  "token_member.json": "additionalProperties",
-  "subject_member.json": "additionalProperties",
-  "opened_by_missing.json": "required"
+  "kind_is_a_mode_change.json": "enum",
+  "carries_person.json": "additionalProperties",
+  "text_with_account_number.json": "pattern",
+  "result_unknown.json": "enum"
 }

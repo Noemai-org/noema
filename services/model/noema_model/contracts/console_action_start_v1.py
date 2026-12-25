@@ -7,11 +7,27 @@ from enum import StrEnum
 from typing import Annotated
 from pydantic import ConfigDict, StringConstraints
 from ._base import ContractModel
+from .console_common_v1 import ConsoleCommonV1PlainText
 
-class ConsoleActionStartV1Kind(StrEnum):
-    """The action. Only `handoff.open` exists in this version; the others of console-common.v1 ActionKind arrive with their screens, each as an additive value. Source: console-action-start.v1.json#/properties/kind"""
+class ConsoleActionStartV1RefusedCode(StrEnum):
+    """ConsoleActionStartV1RefusedCode Source: console-action-start.v1.json#/properties/refused/properties/code"""
 
-    HANDOFF_OPEN = 'handoff.open'
+    NOT_PERMITTED = 'NOT_PERMITTED'
+    STEP_UP_REQUIRED = 'STEP_UP_REQUIRED'
+    STALE_VERSION = 'STALE_VERSION'
+    KILL_SWITCH_ON = 'KILL_SWITCH_ON'
+    GOVERNED_EVIDENCE_REQUIRED = 'GOVERNED_EVIDENCE_REQUIRED'
+    SEGMENT_UNSUPPORTED = 'SEGMENT_UNSUPPORTED'
+    UNCHANGED = 'UNCHANGED'
+    INVALID_CONFIG = 'INVALID_CONFIG'
+    UNAVAILABLE = 'UNAVAILABLE'
+
+
+class ConsoleActionStartV1Result(StrEnum):
+    """ConsoleActionStartV1Result Source: console-action-start.v1.json#/properties/result"""
+
+    REDIRECT = 'REDIRECT'
+    REFUSED = 'REFUSED'
 
 
 class ConsoleActionStartV1SchemaVersion(StrEnum):
@@ -20,13 +36,24 @@ class ConsoleActionStartV1SchemaVersion(StrEnum):
     V_1_0 = '1.0'
 
 
+class ConsoleActionStartV1Refused(ContractModel):
+    """ConsoleActionStartV1Refused Source: console-action-start.v1.json#/properties/refused"""
+
+    model_config = ConfigDict(extra="forbid")
+    code: ConsoleActionStartV1RefusedCode
+    text: ConsoleCommonV1PlainText
+
+
 class ConsoleActionStartV1(ContractModel):
-    """UI-08 console slice 3 (REQ-SEC-001, REQ-TRU-010; INV-12; A1905, A2021). The REQUEST a signed-in operator's page sends to start one write: here, opening one handoff. It names the action and the handoff and nothing else... Source: console-action-start.v1.json"""
+    """UI-08 console slice 2 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A2021 to A2025). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them. It carri... Source: console-action-start.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
     schema_version: ConsoleActionStartV1SchemaVersion
-    kind: ConsoleActionStartV1Kind
-    handoff_ref: Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
+    result: ConsoleActionStartV1Result
+    redirect_to: Annotated[str, StringConstraints(pattern='\\Ahttps?://[^\\s]{1,2000}\\Z')] | None
+    fresh_login: bool
+    refused: ConsoleActionStartV1Refused | None
 
 
+ConsoleActionStartV1Refused.model_rebuild()
 ConsoleActionStartV1.model_rebuild()

@@ -192,6 +192,12 @@ func TestConfirmationTablesHaveForcedRowSecurityBoundToTheLoginTenantAndTrustOnl
 			if err := rows.Scan(&name, &roles, &qual, &check); err != nil {
 				t.Fatal(err)
 			}
+			if name == tbl+"_console_read" { // UI-08 slice 2, migration 0103: the one reviewed read of the console's definer owner, exactly this form, which the console_read matrix also holds
+				if roles != "{record_append}" || qual != "(tenant_id = console_login_tenant())" || check != "" {
+					t.Errorf("%s.%s: roles %s using %q check %q: want record_append and the console login's tenant, a read only", tbl, name, roles, qual, check)
+				}
+				continue
+			}
 			n++
 			if roles != "{trust_rw}" || !strings.Contains(qual+check, "decision_login_tenant()") {
 				t.Errorf("%s.%s: roles %s using %q check %q: want trust_rw and the login's tenant", tbl, name, roles, qual, check)

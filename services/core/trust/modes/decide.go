@@ -46,8 +46,10 @@ type Context struct {
 	Now             time.Time
 	Caps            Caps
 	SyntheticTenant bool // true only for a tenant provisioned as synthetic; the zero value is a real tenant
-	KillSwitchOn    bool
-	Governed        GovernedBasis
+	// RealStanding is true only when a real standing source is composed (A1787). The zero value is false: a tenant that is not synthetic cannot be raised to ASSISTED or GOVERNED without one.
+	RealStanding bool
+	KillSwitchOn bool
+	Governed     GovernedBasis
 }
 
 // Direction is what a change does to the authority the capability has.
@@ -103,6 +105,10 @@ func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, erro
 	if dir == DirectionRaise {
 		if err := checkRaise(op, req, prior, ctx); err != nil {
 			return Outcome{}, err
+		}
+		if next.Requested() >= Assisted && !ctx.SyntheticTenant && !ctx.RealStanding {
+			// A1787: ASSISTED and GOVERNED rest on an approver's standing in force. A tenant that is not synthetic has the real source or it has neither mode; the prior mode stays.
+			return Outcome{}, refuse(CodeInvalid, "ASSISTED and GOVERNED need a real standing source for a tenant that is not synthetic, and none is composed")
 		}
 		if next.WriteMode == WriteGoverned {
 			if ctx.Governed.PacksBound > 1 {

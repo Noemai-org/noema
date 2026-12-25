@@ -11,7 +11,8 @@ import (
 type ConsoleActionResultV1Kind string
 
 const (
-	ConsoleActionResultV1KindHandoffOpen ConsoleActionResultV1Kind = "handoff.open"
+	ConsoleActionResultV1KindBrakeEngage ConsoleActionResultV1Kind = "brake.engage"
+	ConsoleActionResultV1KindBrakeClear  ConsoleActionResultV1Kind = "brake.clear"
 )
 
 func (e *ConsoleActionResultV1Kind) UnmarshalJSON(b []byte) error {
@@ -20,95 +21,66 @@ func (e *ConsoleActionResultV1Kind) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConsoleActionResultV1Kind: %w", err)
 	}
 	switch v := ConsoleActionResultV1Kind(s); v {
-	case ConsoleActionResultV1KindHandoffOpen:
+	case ConsoleActionResultV1KindBrakeEngage, ConsoleActionResultV1KindBrakeClear:
 		*e = v
 		return nil
 	}
 	return fmt.Errorf("contracts: ConsoleActionResultV1Kind: %q is not one of its values", s)
 }
 
-// ConsoleActionResultV1Opened is generated from console-action-result.v1.json#/properties/opened.
-// The opening (the first one, for ALREADY_OPENED); null when refused.
-type ConsoleActionResultV1Opened struct {
-	At CommonV2Timestamp            `json:"at"`
-	By ConsoleCommonV1OperatorLabel `json:"by"`
-}
-
-var ConsoleActionResultV1OpenedShape = objectShape{name: "ConsoleActionResultV1Opened", props: map[string]bool{"at": true, "by": true}, required: []string{"at", "by"}, nonNull: map[string]bool{"at": true, "by": true}, closed: true}
-
-func (t *ConsoleActionResultV1Opened) UnmarshalJSON(b []byte) error {
-	raw, err := ConsoleActionResultV1OpenedShape.check(b)
-	if err != nil {
-		return err
-	}
-	type alias ConsoleActionResultV1Opened
-	var a alias
-	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ConsoleActionResultV1Opened: %w", err)
-	}
-	_ = raw
-	*t = ConsoleActionResultV1Opened(a)
-	return nil
-}
-
-// ConsoleActionResultV1Refusal is generated from console-action-result.v1.json#/properties/refusal.
-// Why it was not opened; null unless REFUSED.
-type ConsoleActionResultV1Refusal struct {
-	Code ConsoleActionResultV1RefusalCode `json:"code"`
+// ConsoleActionResultV1Refused is generated from console-action-result.v1.json#/properties/refused.
+type ConsoleActionResultV1Refused struct {
+	Code ConsoleActionResultV1RefusedCode `json:"code"`
 	Text ConsoleCommonV1PlainText         `json:"text"`
 }
 
-var ConsoleActionResultV1RefusalShape = objectShape{name: "ConsoleActionResultV1Refusal", props: map[string]bool{"code": true, "text": true}, required: []string{"code", "text"}, nonNull: map[string]bool{"code": true, "text": true}, closed: true}
+var ConsoleActionResultV1RefusedShape = objectShape{name: "ConsoleActionResultV1Refused", props: map[string]bool{"code": true, "text": true}, required: []string{"code", "text"}, nonNull: map[string]bool{"code": true, "text": true}, closed: true}
 
-func (t *ConsoleActionResultV1Refusal) UnmarshalJSON(b []byte) error {
-	raw, err := ConsoleActionResultV1RefusalShape.check(b)
+func (t *ConsoleActionResultV1Refused) UnmarshalJSON(b []byte) error {
+	raw, err := ConsoleActionResultV1RefusedShape.check(b)
 	if err != nil {
 		return err
 	}
-	type alias ConsoleActionResultV1Refusal
+	type alias ConsoleActionResultV1Refused
 	var a alias
 	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ConsoleActionResultV1Refusal: %w", err)
+		return fmt.Errorf("contracts: ConsoleActionResultV1Refused: %w", err)
 	}
 	_ = raw
-	*t = ConsoleActionResultV1Refusal(a)
+	*t = ConsoleActionResultV1Refused(a)
 	return nil
 }
 
-// ConsoleActionResultV1RefusalCode is generated from console-action-result.v1.json#/properties/refusal/properties/code.
-type ConsoleActionResultV1RefusalCode string
+// ConsoleActionResultV1RefusedCode is generated from console-action-result.v1.json#/properties/refused/properties/code.
+type ConsoleActionResultV1RefusedCode string
 
 const (
-	ConsoleActionResultV1RefusalCodeNOTPERMITTED     ConsoleActionResultV1RefusalCode = "NOT_PERMITTED"
-	ConsoleActionResultV1RefusalCodeSIGNINUSED       ConsoleActionResultV1RefusalCode = "SIGN_IN_USED"
-	ConsoleActionResultV1RefusalCodeSIGNINENDED      ConsoleActionResultV1RefusalCode = "SIGN_IN_ENDED"
-	ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS ConsoleActionResultV1RefusalCode = "SIGN_IN_NOT_FOR_THIS"
-	ConsoleActionResultV1RefusalCodeINSHADOW         ConsoleActionResultV1RefusalCode = "IN_SHADOW"
-	ConsoleActionResultV1RefusalCodeNOTOPENABLE      ConsoleActionResultV1RefusalCode = "NOT_OPENABLE"
-	ConsoleActionResultV1RefusalCodeNOTAVAILABLE     ConsoleActionResultV1RefusalCode = "NOT_AVAILABLE"
-	ConsoleActionResultV1RefusalCodeTRYAGAIN         ConsoleActionResultV1RefusalCode = "TRY_AGAIN"
+	ConsoleActionResultV1RefusedCodeNOTPERMITTED       ConsoleActionResultV1RefusedCode = "NOT_PERMITTED"
+	ConsoleActionResultV1RefusedCodeSTEPUPREQUIRED     ConsoleActionResultV1RefusedCode = "STEP_UP_REQUIRED"
+	ConsoleActionResultV1RefusedCodeTOKENREPLAYED      ConsoleActionResultV1RefusedCode = "TOKEN_REPLAYED"
+	ConsoleActionResultV1RefusedCodeTOKENNOTFORREQUEST ConsoleActionResultV1RefusedCode = "TOKEN_NOT_FOR_REQUEST"
+	ConsoleActionResultV1RefusedCodeINVALIDCONFIG      ConsoleActionResultV1RefusedCode = "INVALID_CONFIG"
 )
 
-func (e *ConsoleActionResultV1RefusalCode) UnmarshalJSON(b []byte) error {
+func (e *ConsoleActionResultV1RefusedCode) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
-		return fmt.Errorf("contracts: ConsoleActionResultV1RefusalCode: %w", err)
+		return fmt.Errorf("contracts: ConsoleActionResultV1RefusedCode: %w", err)
 	}
-	switch v := ConsoleActionResultV1RefusalCode(s); v {
-	case ConsoleActionResultV1RefusalCodeNOTPERMITTED, ConsoleActionResultV1RefusalCodeSIGNINUSED, ConsoleActionResultV1RefusalCodeSIGNINENDED, ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS, ConsoleActionResultV1RefusalCodeINSHADOW, ConsoleActionResultV1RefusalCodeNOTOPENABLE, ConsoleActionResultV1RefusalCodeNOTAVAILABLE, ConsoleActionResultV1RefusalCodeTRYAGAIN:
+	switch v := ConsoleActionResultV1RefusedCode(s); v {
+	case ConsoleActionResultV1RefusedCodeNOTPERMITTED, ConsoleActionResultV1RefusedCodeSTEPUPREQUIRED, ConsoleActionResultV1RefusedCodeTOKENREPLAYED, ConsoleActionResultV1RefusedCodeTOKENNOTFORREQUEST, ConsoleActionResultV1RefusedCodeINVALIDCONFIG:
 		*e = v
 		return nil
 	}
-	return fmt.Errorf("contracts: ConsoleActionResultV1RefusalCode: %q is not one of its values", s)
+	return fmt.Errorf("contracts: ConsoleActionResultV1RefusedCode: %q is not one of its values", s)
 }
 
 // ConsoleActionResultV1Result is generated from console-action-result.v1.json#/properties/result.
 type ConsoleActionResultV1Result string
 
 const (
-	ConsoleActionResultV1ResultOPENED        ConsoleActionResultV1Result = "OPENED"
-	ConsoleActionResultV1ResultALREADYOPENED ConsoleActionResultV1Result = "ALREADY_OPENED"
-	ConsoleActionResultV1ResultREFUSED       ConsoleActionResultV1Result = "REFUSED"
+	ConsoleActionResultV1ResultAPPLIED ConsoleActionResultV1Result = "APPLIED"
+	ConsoleActionResultV1ResultREFUSED ConsoleActionResultV1Result = "REFUSED"
 )
 
 func (e *ConsoleActionResultV1Result) UnmarshalJSON(b []byte) error {
@@ -117,7 +89,7 @@ func (e *ConsoleActionResultV1Result) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConsoleActionResultV1Result: %w", err)
 	}
 	switch v := ConsoleActionResultV1Result(s); v {
-	case ConsoleActionResultV1ResultOPENED, ConsoleActionResultV1ResultALREADYOPENED, ConsoleActionResultV1ResultREFUSED:
+	case ConsoleActionResultV1ResultAPPLIED, ConsoleActionResultV1ResultREFUSED:
 		*e = v
 		return nil
 	}
@@ -145,17 +117,16 @@ func (e *ConsoleActionResultV1SchemaVersion) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleActionResultV1 is generated from console-action-result.v1.json.
-// UI-08 console slice 3 (REQ-SEC-001, REQ-TRU-010; INV-12, INV-16, AGENT-21; A1891, A1905, A2021, A2043). The RESPONSE to `console-action-complete.v1`: what became of the action, from the backend. OPENED: this request o...
+// UI-08 console slice 2 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A2021 to A2025). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them. It carri...
 type ConsoleActionResultV1 struct {
 	SchemaVersion ConsoleActionResultV1SchemaVersion `json:"schema_version"`
 	Kind          ConsoleActionResultV1Kind          `json:"kind"`
-	HandoffRef    string                             `json:"handoff_ref"`
 	Result        ConsoleActionResultV1Result        `json:"result"`
-	Opened        *ConsoleActionResultV1Opened       `json:"opened"`
-	Refusal       *ConsoleActionResultV1Refusal      `json:"refusal"`
+	Text          ConsoleCommonV1PlainText           `json:"text"`
+	Refused       *ConsoleActionResultV1Refused      `json:"refused"`
 }
 
-var ConsoleActionResultV1Shape = objectShape{name: "ConsoleActionResultV1", props: map[string]bool{"schema_version": true, "kind": true, "handoff_ref": true, "result": true, "opened": true, "refusal": true}, required: []string{"schema_version", "kind", "handoff_ref", "result", "opened", "refusal"}, nonNull: map[string]bool{"schema_version": true, "kind": true, "handoff_ref": true, "result": true}, closed: true}
+var ConsoleActionResultV1Shape = objectShape{name: "ConsoleActionResultV1", props: map[string]bool{"schema_version": true, "kind": true, "result": true, "text": true, "refused": true}, required: []string{"schema_version", "kind", "result", "text", "refused"}, nonNull: map[string]bool{"schema_version": true, "kind": true, "result": true, "text": true}, closed: true}
 
 func (t *ConsoleActionResultV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleActionResultV1Shape.check(b)

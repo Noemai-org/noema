@@ -153,3 +153,20 @@ func (s *Sources) SyntheticTenant(ctx context.Context, tenantID string) (bool, e
 	}
 	return class == "SYNTHETIC", nil
 }
+
+// Qualification implements modestore.QualificationReader: the connector a capability's write is bound to and the newest stored qualification of it (UI-08 slice 2; REQ-UI-003, INV-34). It is the row
+// the tier cap reads, as stored and not verified here: Execution verifies the signed record at dispatch and is the authority. A capability that is not a governed write has no connector.
+func (s *Sources) Qualification(ctx context.Context, tenantID, capabilityID string) (modestore.Qualification, error) {
+	connector, command, ok := s.pack.Governed(capabilityID)
+	if !ok {
+		return modestore.Qualification{}, nil
+	}
+	tier, until, found, err := s.tier(ctx, tenantID)(ctx, connector, command)
+	if err != nil {
+		return modestore.Qualification{}, err
+	}
+	if !found {
+		return modestore.Qualification{ConnectorID: connector}, nil
+	}
+	return modestore.Qualification{ConnectorID: connector, Found: true, Tier: tier, ValidUntil: until.UTC()}, nil
+}

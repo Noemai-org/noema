@@ -1,10 +1,10 @@
 // UI-08 slice 1 (REQ-UI-003; design note 10 and 18): the console's shell. Every screen has the tenant's name, the SYNTHETIC badge, the kill switch's state, the time the backend read it and a clear
-// notice when live updates are lost. The page shows what the backend sent and nothing else; a screen that is not built says so and shows no figure. No write control exists in this release
-// except signing out: Stop and Release arrive with the writes (the next release).
+// notice when live updates are lost. The page shows what the backend sent and nothing else; a screen that is not built says so and shows no figure. The writes of this release (slice 2) are the
+// emergency stop and its release, offered only to a person whose session lists them, and the capabilities screen's mode change; each is made by the backend with the person's own sign-in.
 import { createElement as h, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { endSession, loadSession } from "./client.js";
-import { ActionReturn, CALLBACK_PATH, Handoffs } from "./handoffs-view.js";
-import { waitingText, type ActionResult } from "./handoffs.js";
+import { OutcomeNote, StopControl, useReturn } from "./actions.js";
+import { CapabilitiesScreen } from "./capabilities-view.js";
 import { clockTime, emptyState, roleLabel, screenLabel, SCREEN_ORDER, type Screen, type Session } from "./session.js";
 
 type View =
@@ -24,21 +24,22 @@ function Plain({ title, children }: { title: string; children?: ReactNode }) {
   return h("main", { id: "main", className: "console-plain" }, h("h1", null, title), children);
 }
 
-function Switch({ s }: { s: Session }) {
+function Switch({ s, f, csrf }: { s: Session; f: typeof fetch; csrf: string }) {
   const on = s.killSwitch.on;
   return h("div", { className: on ? "console-switch console-switch-on" : "console-switch" },
     h("p", null, on ? "Emergency stop: ON. Nothing new is sent." : "Emergency stop: off"),
     s.killSwitch.since ? h("p", null, `Turned on at ${clockTime(s.killSwitch.since)}`) : null,
-    h("p", null, s.killSwitch.scopedBrakes > 0 ? `Scoped brakes engaged: ${s.killSwitch.scopedBrakes}` : "No scoped brakes engaged"));
+    h("p", null, s.killSwitch.scopedBrakes > 0 ? `Scoped brakes engaged: ${s.killSwitch.scopedBrakes}` : "No scoped brakes engaged"),
+    h(StopControl, { f, csrf, on, actions: s.actions }));
 }
 
-function Chrome({ s, lost, signOut, failed }: { s: Session; lost: boolean; signOut: () => void; failed: boolean }) {
+function Chrome({ s, lost, signOut, failed, f, csrf }: { s: Session; lost: boolean; signOut: () => void; failed: boolean; f: typeof fetch; csrf: string }) {
   return h("header", { className: "console-header" },
     h("div", { className: "console-brand" },
       h("p", { className: "console-product" }, "Noema console"),
       h("p", { className: "console-tenant" }, s.tenant.name),
       s.tenant.synthetic ? h("span", { className: "synthetic-badge" }, "SYNTHETIC") : null),
-    h(Switch, { s }),
+    h(Switch, { s, f, csrf }),
     h("div", { className: "console-meta" },
       s.screens.includes("handoffs") ? h("p", { className: "console-waiting" }, h("a", { href: "/handoffs" }, waitingText(s.handoffsWaiting))) : null, // the number waiting is on every page of a role that has the screen (A2050)
       h("p", null, `As of ${clockTime(s.asOf)}`),
@@ -54,10 +55,7 @@ function Nav({ screens, current }: { screens: Screen[]; current: string }) {
       h("li", { key: x }, h("a", { href: `/${x}`, "aria-current": current === `/${x}` ? "page" : undefined }, screenLabel(x))))));
 }
 
-type BodyProps = { s: Session; path: string; f: typeof fetch; csrf: string; notice: ActionResult | undefined; onReturn: (r: ActionResult | undefined) => void; onSignedOut: () => void };
-
-function Body({ s, path, f, csrf, notice, onReturn, onSignedOut }: BodyProps) {
-  if (path === CALLBACK_PATH) return h(ActionReturn, { f, csrf, onDone: onReturn, onSignedOut });
+function Body({ s, path, f, csrf, refreshKey }: { s: Session; path: string; f: typeof fetch; csrf: string; refreshKey: number }) {
   const screen = SCREEN_ORDER.find((x) => path === `/${x}`);
   if (path === "/" || path === "/index.html") {
     return h("main", { id: "main" }, h("h1", null, "Welcome"), h("p", null, "Choose a screen from the list."));
@@ -65,9 +63,7 @@ function Body({ s, path, f, csrf, notice, onReturn, onSignedOut }: BodyProps) {
   if (!screen || !s.screens.includes(screen)) {
     return h("main", { id: "main" }, h("h1", null, "This is unavailable"), h("p", null, "This screen is not available to you."));
   }
-  if (screen === "handoffs") {
-    return h(Handoffs, { f, csrf, refreshSeconds: s.refreshSeconds, canOpenAny: s.actions.includes("handoff.open"), notice, onSignedOut });
-  }
+  if (screen === "capabilities") return h(CapabilitiesScreen, { f, csrf, canChange: s.actions.includes("mode.change"), refreshKey });
   const e = emptyState(screen);
   return h("main", { id: "main" }, h("h1", null, screenLabel(screen)), h("section", { className: "console-empty" }, h("h2", null, e.title), h("p", null, e.body)));
 }
@@ -80,6 +76,8 @@ export function Console({ f = fetch, path: initialPath = window.location.pathnam
   const [view, setView] = useState<View>({ kind: "loading" });
   const [signOutFailed, setSignOutFailed] = useState(false);
   const csrf = useRef("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
   const first = useCallback(async () => {
     setView({ kind: "loading" });
     const r = await loadSession(f, false);
@@ -103,13 +101,12 @@ export function Console({ f = fetch, path: initialPath = window.location.pathnam
     return () => clearInterval(timer);
   }, [refresh, f]);
 
-  // the provider's return: the action's answer is shown on the handoffs screen, and the number in the header is read again at once
-  const onReturn = useCallback((r: ActionResult | undefined) => {
-    setNotice(r ?? TRY_AGAIN);
-    setPath("/handoffs");
-    void loadSession(f, true).then((n) => { if (n.status === "ok") { csrf.current = n.csrf; setView({ kind: "ready", session: n.session, csrf: n.csrf, lost: false }); } });
+  // the return from the identity provider: confirm the action once, then read the shell and the screen again, so what the page shows is what the backend now holds
+  const reload = useCallback(() => {
+    void loadSession(f, false).then((r) => { if (r.status === "ok") { csrf.current = r.csrf; setView({ kind: "ready", session: r.session, csrf: r.csrf, lost: false }); } });
+    setRefreshKey((k) => k + 1);
   }, [f]);
-  const onSignedOut = useCallback(() => setView({ kind: "ended" }), []);
+  const outcome = useReturn(f, csrf.current, view.kind === "ready", reload);
 
   const signOut = useCallback(() => {
     void endSession(f, csrf.current).then((ok) => { if (ok) { setSignOutFailed(false); setView({ kind: "signedOut" }); } else setSignOutFailed(true); });
@@ -126,8 +123,9 @@ export function Console({ f = fetch, path: initialPath = window.location.pathnam
       return h(Plain, { title: "Noema console" }, h("p", null, "Sign in with your company account to use the console."), h(SignInLink, null));
     case "ready":
       return h("div", { className: "console-shell" },
-        h(Chrome, { s: view.session, lost: view.lost, signOut, failed: signOutFailed }),
+        h(Chrome, { s: view.session, lost: view.lost, signOut, failed: signOutFailed, f, csrf: view.csrf }),
         h(Nav, { screens: view.session.screens, current: path }),
-        h(Body, { s: view.session, path, f, csrf: view.csrf, notice, onReturn, onSignedOut }));
+        dismissed ? null : h(OutcomeNote, { outcome, dismiss: () => setDismissed(true) }),
+        h(Body, { s: view.session, path, f, csrf: view.csrf, refreshKey }));
   }
 }

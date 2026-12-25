@@ -41,6 +41,8 @@ type Identity struct {
 	Subject  string
 	Role     access.Role
 	AuthTime time.Time // the login time the provider signed
+	// Permissions are the enterprise's groups mapped to permissions at sign-in (access.Map.Permissions): what the role may start is only what these allow (A2022). None when no group maps to any.
+	Permissions []string
 }
 
 // Session is a copy of one session. It holds no cookie value.

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/console/settings"
 )
@@ -51,14 +52,14 @@ func bench() map[string]string {
 		settings.EnvWriteTimeoutMS:          "10000",
 		settings.EnvIdleTimeoutMS:           "60000",
 		settings.EnvMaxHeaderBytes:          "16384",
-		settings.EnvOpsURL:                  "https://127.0.0.1:9443",
-		settings.EnvOpsCAFile:               "/run/console/ops_ca.pem",
-		settings.EnvOpsClientCertFile:       "/run/console/ops_client.crt",
-		settings.EnvOpsClientKeyFile:        "/run/console/ops_client.key",
-		settings.EnvOpsTimeoutMS:            "5000",
-		settings.EnvPackDir:                 "/srv/pack",
-		settings.EnvPackManifest:            "demo/manifest.v1.json",
-		settings.EnvPackMaxBytes:            "1048576",
+
+		settings.EnvOIDCActionRedirectURI: "https://127.0.0.1:8443/console/v1/actions/callback",
+		settings.EnvOpsURL:                "https://127.0.0.1:9443",
+		settings.EnvOpsCAFile:             "/run/console/ops_ca.pem",
+		settings.EnvOpsClientCertFile:     "/run/console/ops_client.crt",
+		settings.EnvOpsClientKeyFile:      "/run/console/ops_client.key",
+		settings.EnvOpsTimeoutMS:          "5000",
+		settings.EnvActionPendingSeconds:  "300",
 	}
 }
 
@@ -239,53 +240,37 @@ func TestNoSettingNamesAKeyASignerOrAConnector(t *testing.T) {
 	}
 }
 
-// UI-08 slice 3 (REQ-SEC-001, REQ-TRU-010; AGENT-16): the control plane's address is https whatever the tenant's class (the route is mutual TLS), has no path and no user information; the pack's
-// manifest is a plain relative path; every one of the eight new names is required, and a value of the wrong kind names its setting.
-func TestTheControlPlaneAndPackSettingsAreCheckedAndLoaded(t *testing.T) {
-	s, err := settings.Load(get(bench()))
-	if err != nil {
-		t.Fatal(err)
+// UI-08 slice 2 (A2021, A2023, A2028): the write side's settings are required and have no default, the ops process is reached over https only (mutual TLS, never plain, even for a SYNTHETIC tenant), and an
+// action's return address is the console's own callback path.
+func TestTheWriteSettingsAreRequiredAndTheOpsAddressIsHTTPSAndTheActionReturnIsTheCallbackPath(t *testing.T) {
+	for _, name := range []string{settings.EnvOIDCActionRedirectURI, settings.EnvOpsURL, settings.EnvOpsCAFile, settings.EnvOpsClientCertFile, settings.EnvOpsClientKeyFile, settings.EnvOpsTimeoutMS, settings.EnvActionPendingSeconds} {
+		m := bench()
+		delete(m, name)
+		if _, err := settings.Load(get(m)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("without %s: %v", name, err)
+		}
 	}
-	if s.Ops.URL != "https://127.0.0.1:9443" || s.Ops.Timeout.Milliseconds() != 5000 || s.Ops.CAFile == "" || s.Ops.ClientCertFile == "" || s.Ops.ClientKeyFile == "" {
-		t.Errorf("ops: %+v", s.Ops)
-	}
-	if s.Pack.Dir != "/srv/pack" || s.Pack.Manifest != "demo/manifest.v1.json" || s.Pack.MaxBytes != 1048576 {
-		t.Errorf("pack: %+v", s.Pack)
-	}
-	for name, bad := range map[string]string{
-		settings.EnvOpsURL:       "http://127.0.0.1:9443",
-		settings.EnvPackManifest: "../manifest.json",
-		settings.EnvPackMaxBytes: "0",
-		settings.EnvOpsTimeoutMS: "-1",
+	for name, mut := range map[string]func(map[string]string){
+		"plain http to ops":         func(m map[string]string) { m[settings.EnvOpsURL] = "http://127.0.0.1:9443" },
+		"ops with a path":           func(m map[string]string) { m[settings.EnvOpsURL] = "https://127.0.0.1:9443/v1" },
+		"ops with user information": func(m map[string]string) { m[settings.EnvOpsURL] = "https://u:p@127.0.0.1:9443" },
+		"the login callback as return": func(m map[string]string) {
+			m[settings.EnvOIDCActionRedirectURI] = "https://127.0.0.1:8443/console/v1/login/callback"
+		},
+		"another origin for return": func(m map[string]string) {
+			m[settings.EnvOIDCActionRedirectURI] = "https://evil.example.invalid/console/v1/actions/callback"
+		},
+		"a zero pending length":       func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "0" },
+		"a pending length over a day": func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "86401" },
 	} {
 		m := bench()
-		m[name] = bad
-		if _, err := settings.Load(get(m)); err == nil || !strings.Contains(err.Error(), name) {
-			t.Errorf("%s=%q: %v", name, bad, err)
-		}
-	}
-	for _, bad := range []string{"https://127.0.0.1:9443/v1", "https://user:pw@127.0.0.1:9443", "https://127.0.0.1:9443?x=1", "https://127.0.0.1:9443#f", "ftp://x", "127.0.0.1:9443"} {
-		m := bench()
-		m[settings.EnvOpsURL] = bad
+		mut(m)
 		if _, err := settings.Load(get(m)); err == nil {
-			t.Errorf("%q was accepted as the control plane's address", bad)
+			t.Errorf("%s: accepted", name)
 		}
 	}
-	for _, bad := range []string{"/abs/manifest.json", "a//b.json", "a/./b.json", ".hidden/m.json", "a b/m.json", "m.json\n"} {
-		m := bench()
-		m[settings.EnvPackManifest] = bad
-		if _, err := settings.Load(get(m)); err == nil {
-			t.Errorf("%q was accepted as the manifest path", bad)
-		}
-	}
-}
-
-func TestTheActionCallbackIsTheConsolesOwnPathOnTheSameOrigin(t *testing.T) {
 	s, err := settings.Load(get(bench()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := s.ActionRedirectURI(); got != "https://127.0.0.1:8443/console/v1/actions/callback" {
-		t.Errorf("the action callback is %q", got)
+	if err != nil || s.OpsURL != "https://127.0.0.1:9443" || s.ActionPending != 300*time.Second || s.OpsTimeout != 5*time.Second {
+		t.Fatalf("%+v %v", s, err)
 	}
 }

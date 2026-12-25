@@ -7,25 +7,76 @@ import (
 	"fmt"
 )
 
-// ConsoleActionStartV1Kind is generated from console-action-start.v1.json#/properties/kind.
-// The action. Only `handoff.open` exists in this version; the others of console-common.v1 ActionKind arrive with their screens, each as an additive value.
-type ConsoleActionStartV1Kind string
+// ConsoleActionStartV1Refused is generated from console-action-start.v1.json#/properties/refused.
+type ConsoleActionStartV1Refused struct {
+	Code ConsoleActionStartV1RefusedCode `json:"code"`
+	Text ConsoleCommonV1PlainText        `json:"text"`
+}
+
+var ConsoleActionStartV1RefusedShape = objectShape{name: "ConsoleActionStartV1Refused", props: map[string]bool{"code": true, "text": true}, required: []string{"code", "text"}, nonNull: map[string]bool{"code": true, "text": true}, closed: true}
+
+func (t *ConsoleActionStartV1Refused) UnmarshalJSON(b []byte) error {
+	raw, err := ConsoleActionStartV1RefusedShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias ConsoleActionStartV1Refused
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: ConsoleActionStartV1Refused: %w", err)
+	}
+	_ = raw
+	*t = ConsoleActionStartV1Refused(a)
+	return nil
+}
+
+// ConsoleActionStartV1RefusedCode is generated from console-action-start.v1.json#/properties/refused/properties/code.
+type ConsoleActionStartV1RefusedCode string
 
 const (
-	ConsoleActionStartV1KindHandoffOpen ConsoleActionStartV1Kind = "handoff.open"
+	ConsoleActionStartV1RefusedCodeNOTPERMITTED             ConsoleActionStartV1RefusedCode = "NOT_PERMITTED"
+	ConsoleActionStartV1RefusedCodeSTEPUPREQUIRED           ConsoleActionStartV1RefusedCode = "STEP_UP_REQUIRED"
+	ConsoleActionStartV1RefusedCodeSTALEVERSION             ConsoleActionStartV1RefusedCode = "STALE_VERSION"
+	ConsoleActionStartV1RefusedCodeKILLSWITCHON             ConsoleActionStartV1RefusedCode = "KILL_SWITCH_ON"
+	ConsoleActionStartV1RefusedCodeGOVERNEDEVIDENCEREQUIRED ConsoleActionStartV1RefusedCode = "GOVERNED_EVIDENCE_REQUIRED"
+	ConsoleActionStartV1RefusedCodeSEGMENTUNSUPPORTED       ConsoleActionStartV1RefusedCode = "SEGMENT_UNSUPPORTED"
+	ConsoleActionStartV1RefusedCodeUNCHANGED                ConsoleActionStartV1RefusedCode = "UNCHANGED"
+	ConsoleActionStartV1RefusedCodeINVALIDCONFIG            ConsoleActionStartV1RefusedCode = "INVALID_CONFIG"
+	ConsoleActionStartV1RefusedCodeUNAVAILABLE              ConsoleActionStartV1RefusedCode = "UNAVAILABLE"
 )
 
-func (e *ConsoleActionStartV1Kind) UnmarshalJSON(b []byte) error {
+func (e *ConsoleActionStartV1RefusedCode) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
-		return fmt.Errorf("contracts: ConsoleActionStartV1Kind: %w", err)
+		return fmt.Errorf("contracts: ConsoleActionStartV1RefusedCode: %w", err)
 	}
-	switch v := ConsoleActionStartV1Kind(s); v {
-	case ConsoleActionStartV1KindHandoffOpen:
+	switch v := ConsoleActionStartV1RefusedCode(s); v {
+	case ConsoleActionStartV1RefusedCodeNOTPERMITTED, ConsoleActionStartV1RefusedCodeSTEPUPREQUIRED, ConsoleActionStartV1RefusedCodeSTALEVERSION, ConsoleActionStartV1RefusedCodeKILLSWITCHON, ConsoleActionStartV1RefusedCodeGOVERNEDEVIDENCEREQUIRED, ConsoleActionStartV1RefusedCodeSEGMENTUNSUPPORTED, ConsoleActionStartV1RefusedCodeUNCHANGED, ConsoleActionStartV1RefusedCodeINVALIDCONFIG, ConsoleActionStartV1RefusedCodeUNAVAILABLE:
 		*e = v
 		return nil
 	}
-	return fmt.Errorf("contracts: ConsoleActionStartV1Kind: %q is not one of its values", s)
+	return fmt.Errorf("contracts: ConsoleActionStartV1RefusedCode: %q is not one of its values", s)
+}
+
+// ConsoleActionStartV1Result is generated from console-action-start.v1.json#/properties/result.
+type ConsoleActionStartV1Result string
+
+const (
+	ConsoleActionStartV1ResultREDIRECT ConsoleActionStartV1Result = "REDIRECT"
+	ConsoleActionStartV1ResultREFUSED  ConsoleActionStartV1Result = "REFUSED"
+)
+
+func (e *ConsoleActionStartV1Result) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ConsoleActionStartV1Result: %w", err)
+	}
+	switch v := ConsoleActionStartV1Result(s); v {
+	case ConsoleActionStartV1ResultREDIRECT, ConsoleActionStartV1ResultREFUSED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ConsoleActionStartV1Result: %q is not one of its values", s)
 }
 
 // ConsoleActionStartV1SchemaVersion is generated from console-action-start.v1.json#/properties/schema_version.
@@ -49,14 +100,16 @@ func (e *ConsoleActionStartV1SchemaVersion) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleActionStartV1 is generated from console-action-start.v1.json.
-// UI-08 console slice 3 (REQ-SEC-001, REQ-TRU-010; INV-12; A1905, A2021). The REQUEST a signed-in operator's page sends to start one write: here, opening one handoff. It names the action and the handoff and nothing else...
+// UI-08 console slice 2 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A2021 to A2025). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them. It carri...
 type ConsoleActionStartV1 struct {
 	SchemaVersion ConsoleActionStartV1SchemaVersion `json:"schema_version"`
-	Kind          ConsoleActionStartV1Kind          `json:"kind"`
-	HandoffRef    string                            `json:"handoff_ref"`
+	Result        ConsoleActionStartV1Result        `json:"result"`
+	RedirectTo    *string                           `json:"redirect_to"`
+	FreshLogin    bool                              `json:"fresh_login"`
+	Refused       *ConsoleActionStartV1Refused      `json:"refused"`
 }
 
-var ConsoleActionStartV1Shape = objectShape{name: "ConsoleActionStartV1", props: map[string]bool{"schema_version": true, "kind": true, "handoff_ref": true}, required: []string{"schema_version", "kind", "handoff_ref"}, nonNull: map[string]bool{"schema_version": true, "kind": true, "handoff_ref": true}, closed: true}
+var ConsoleActionStartV1Shape = objectShape{name: "ConsoleActionStartV1", props: map[string]bool{"schema_version": true, "result": true, "redirect_to": true, "fresh_login": true, "refused": true}, required: []string{"schema_version", "result", "redirect_to", "fresh_login", "refused"}, nonNull: map[string]bool{"schema_version": true, "result": true, "fresh_login": true}, closed: true}
 
 func (t *ConsoleActionStartV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleActionStartV1Shape.check(b)

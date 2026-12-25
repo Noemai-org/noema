@@ -29,6 +29,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -36,7 +37,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/console/access"
 	"github.com/Noemai-org/noema/services/core/console/actions"
-	"github.com/Noemai-org/noema/services/core/console/forward"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/read"
 	"github.com/Noemai-org/noema/services/core/console/session"
@@ -95,11 +95,18 @@ type Config struct {
 	SessionAbsolute time.Duration
 	PendingLogin    time.Duration
 	Log             *slog.Logger
+
+	// The write side (UI-08 slice 2). All four are given together or none: without them the capabilities and action routes are the one 404 (AGENT-16: nothing is guessed).
+	Actions              *actions.Manager
+	Ops                  actions.Ops
+	Settings             read.SettingsSource
+	HistoryPerCapability int // the versions of one capability the screen reads: the enterprise's page size maximum
 }
 
 const (
 	sessionCookieName = "__Host-noema_console"
 	loginCookieName   = "__Host-noema_login"
+	actionCookieName  = "__Host-noema_action"
 	csrfHeader        = "X-Noema-CSRF"
 	backgroundHeader  = "X-Noema-Background"
 	maxWriteBody      = 64 << 10
@@ -132,8 +139,8 @@ func New(c Config) (http.Handler, error) {
 		c.Heartbeat <= 0 || c.Refresh <= 0 || c.SessionAbsolute <= 0 || c.PendingLogin <= 0 {
 		return nil, errors.New("web: a clock, the sessions, the sign-in, the group map, the shell source, the bundle, a log, the tenant, both intervals and both lengths are required")
 	}
-	if c.Handoffs == nil || c.Reasons == nil || c.Actions == nil || c.ActionLogin == nil || c.Ops == nil || c.PageSize <= 0 || c.PageSizeMax < c.PageSize {
-		return nil, errors.New("web: the handoff source, the reason words, the pending actions, the action sign-in, the control plane and both page sizes are required")
+	if wired := []bool{c.Actions != nil, c.Ops != nil, c.Settings != nil, c.HistoryPerCapability > 0}; slices.Contains(wired, true) && slices.Contains(wired, false) {
+		return nil, errors.New("web: the actions, the ops client, the settings source and the history bound are all given or none")
 	}
 	u, err := url.Parse(c.Origin)
 	if err != nil || u.Scheme != "https" || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
@@ -183,13 +190,17 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.session(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/console/v1/session/end":
 		h.end(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/console/v1/handoffs":
-		h.handoffs(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/console/v1/actions":
-		h.actionStart(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/console/v1/actions/complete":
-		h.actionComplete(w, r)
-	case r.Method == http.MethodGet && (h.pages[r.URL.Path] || r.URL.Path == "/console/v1/actions/callback"):
+	case r.Method == http.MethodGet && h.writeSide() && r.URL.Path == "/console/v1/capabilities":
+		h.capabilities(w, r)
+	case r.Method == http.MethodGet && h.writeSide() && previewPath.MatchString(r.URL.Path):
+		h.preview(w, r, previewPath.FindStringSubmatch(r.URL.Path)[1])
+	case r.Method == http.MethodPost && h.writeSide() && r.URL.Path == "/console/v1/actions":
+		h.startAction(w, r)
+	case r.Method == http.MethodGet && h.writeSide() && r.URL.Path == "/console/v1/actions/callback":
+		h.actionCallback(w, r)
+	case r.Method == http.MethodPost && h.writeSide() && r.URL.Path == "/console/v1/actions/confirm":
+		h.confirmAction(w, r)
+	case r.Method == http.MethodGet && h.pages[r.URL.Path]:
 		h.serve(w, "index.html")
 	case r.Method == http.MethodGet && (r.URL.Path == "/app.js" || r.URL.Path == "/tokens.css"):
 		h.serve(w, strings.TrimPrefix(r.URL.Path, "/"))
@@ -260,7 +271,7 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 	if old, err := r.Cookie(sessionCookieName); err == nil {
 		h.c.Sessions.End(old.Value) // a new sign-in never keeps the session of the old one (session fixation)
 	}
-	token, _, err := h.c.Sessions.Create(session.Identity{Subject: id.Subject, Role: role, AuthTime: id.AuthTime})
+	token, _, err := h.c.Sessions.Create(session.Identity{Subject: id.Subject, Role: role, AuthTime: id.AuthTime, Permissions: h.c.Access.Permissions(id.Groups)})
 	if err != nil {
 		h.refused(w, "session")
 		return
@@ -327,7 +338,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request) {
 		SignedInAs:       "You",
 		Role:             s.Role.Contract(),
 		Screens:          s.Role.Screens(),
-		Actions:          s.Role.Actions(),
+		Actions:          s.Role.ActionsFor(s.Permissions),
 		AsOf:             stamp(h.c.Clock.Now()),
 		KillSwitch:       contracts.ConsoleCommonV1KillSwitchView{On: sh.KillSwitchOn, Since: since, ScopedBrakes: sh.ScopedBrakes},
 		Live:             contracts.ConsoleCommonV1LiveIntervals{HeartbeatIntervalSeconds: contracts.CommonV2PositiveInt(h.c.Heartbeat), RefreshIntervalSeconds: contracts.CommonV2PositiveInt(h.c.Refresh)},
@@ -346,7 +357,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// write checks everything a write needs beyond the session: the CSRF value, the console's own origin, a same-origin fetch and a JSON content type. The body is read up to a bound.
+// write checks everything a write needs beyond the session: the CSRF value, the console's own origin, a same-origin fetch and a JSON content type. The body is read up to a bound and returned.
 func (h *handler) write(w http.ResponseWriter, r *http.Request, s session.Session) ([]byte, bool) {
 	deny := func() ([]byte, bool) {
 		h.problem(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeNOTFOUNDORNOTAUTHORIZED, "This is unavailable.", false)

@@ -4,8 +4,26 @@ package ledger_test
 // principal). A covered spend writes nothing: the grant stays ISSUED and no spend, receipt or dispatch event exists. A scope of another capability or principal does not stop it.
 
 import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/edge/agentkeys"
+	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
 )
 
 // engageScope engages one scope as the administrator, the state the control plane leaves.
@@ -95,6 +113,279 @@ func TestSpendsRacingAnEngageNeverLeaveAHalfSpendAndTheNextSpendIsStopped(t *tes
 	}
 }
 
+// BEN-39 P4 (OD-P-228 points 1, 2 and 4; A1509 as amended; S4; INV-03, INV-07; SYNTHETIC): the agent key list is read at the E8 spend, immediately before the commit, for a grant whose
+// actor_kind is AGENT, after the brake and the policy reads. An INVALID list rolls the spend back (the grant stays ISSUED, nothing is written); a revoked key or delegation rolls it back for
+// the Controller to void; a human grant never reads the list. Acceptance test (b), at the core's controller test point between E7 and E8.
+
+type agentKeys struct {
+	mu                    sync.Mutex
+	listValid, authorized bool
+	calls                 []string
+}
+
+func (a *agentKeys) DelegationStatus(_ context.Context, tenant, delegationRef, _, capability string, _ time.Time) (bool, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.calls = append(a.calls, tenant+"|"+delegationRef+"|"+capability)
+	return a.listValid, a.authorized
+}
+
+func agentGrant(g *controller.Grant) {
+	k, d := contracts.EnumsV2ActorKindAGENT, contracts.CommonV2DelegationId("dlg_SYNTH01")
+	g.ActorKind, g.DelegationRef = &k, &d
+}
+
+func TestTheKeyListIsReadAtTheSpendForAnAgentGrantOnly(t *testing.T) {
+	for name, tc := range map[string]struct {
+		keys      *agentKeys
+		agent     bool
+		spent     bool
+		invalid   bool
+		revoked   bool
+		wantCalls int
+	}{
+		"a VALID list that authorises":   {&agentKeys{listValid: true, authorized: true}, true, true, false, false, 1},
+		"an INVALID list":                {&agentKeys{}, true, false, true, false, 1},
+		"a revoked key or delegation":    {&agentKeys{listValid: true}, true, false, false, true, 1},
+		"a human grant never reads it":   {&agentKeys{}, false, true, false, false, 0},
+		"no key list wired, agent grant": {nil, true, false, true, false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			if tc.keys != nil {
+				w.led.AgentKeys = tc.keys
+			}
+			var g controller.Grant
+			if tc.agent {
+				g = w.issue(t, 1, agentGrant)
+			} else {
+				g = w.issue(t, 1)
+			}
+			res, err := w.led.Spend(ctx(t), cmdFor(g))
+			if err != nil || res.Spent != tc.spent || res.AgentKeysInvalid != tc.invalid || res.AgentCredentialRevoked != tc.revoked {
+				t.Fatalf("result %+v, err %v", res, err)
+			}
+			if tc.keys != nil && len(tc.keys.calls) != tc.wantCalls {
+				t.Fatalf("calls %v", tc.keys.calls)
+			}
+			if tc.keys != nil && tc.wantCalls == 1 && tc.keys.calls[0] != tenant+"|dlg_SYNTH01|"+capab {
+				t.Fatalf("the check read %q", tc.keys.calls[0])
+			}
+			wantSpends, wantIssued := 0, 1
+			if tc.spent {
+				wantSpends, wantIssued = 1, 0
+			}
+			if n := w.count(t, `SELECT count(*) FROM grant_spend`); n != wantSpends {
+				t.Fatalf("%d spends", n)
+			}
+			if n := w.count(t, `SELECT count(*) FROM decision_grant WHERE status = 'ISSUED'`); n != wantIssued {
+				t.Fatalf("%d grants ISSUED, want %d", n, wantIssued)
+			}
+			if !tc.spent {
+				for _, e := range w.events(t) {
+					if e == "GRANT_SPENT" || e == "DISPATCH_ATTEMPTED" {
+						t.Fatalf("a refused spend wrote %s", e)
+					}
+				}
+			}
+		})
+	}
+}
+
+// The list is the last read: an engaged brake answers first, and the list is not read at all.
+func TestTheBrakeAnswersBeforeTheKeyList(t *testing.T) {
+	w := newWorld(t)
+	keys := &agentKeys{}
+	w.led.AgentKeys = keys
+	g := w.issue(t, 1, agentGrant)
+	engageScope(t, w, "PRINCIPAL", principal, true)
+	res, err := w.led.Spend(ctx(t), cmdFor(g))
+	if err != nil || !res.WritesDisabled || res.AgentKeysInvalid || len(keys.calls) != 0 {
+		t.Fatalf("result %+v, err %v, calls %v", res, err, keys.calls)
+	}
+}
+
+// An agent grant with no delegation is a revocation (fail closed): there is nothing to authorise it.
+func TestAnAgentGrantWithNoDelegationIsRefused(t *testing.T) {
+	w := newWorld(t)
+	keys := &agentKeys{listValid: true, authorized: true}
+	w.led.AgentKeys = keys
+	g := w.issue(t, 1, func(g *controller.Grant) { k := contracts.EnumsV2ActorKindAGENT; g.ActorKind = &k })
+	res, err := w.led.Spend(ctx(t), cmdFor(g))
+	if err != nil || !res.AgentCredentialRevoked || res.Spent || len(keys.calls) != 0 {
+		t.Fatalf("result %+v, err %v, calls %v", res, err, keys.calls)
+	}
+}
+
+// The Controller's SECURITY_EVENT CREDENTIAL_REVOKED is a record-event.v6 kind: it is written at major 6 (v4 does not list it).
+func TestCredentialRevokedIsWrittenAtMajorSix(t *testing.T) {
+	w := newWorld(t)
+	g := w.issue(t, 1, agentGrant)
+	if err := w.led.Append(ctx(t), tenant, controller.Event{Type: "SECURITY_EVENT", Kind: "CREDENTIAL_REVOKED", GrantID: g.GrantID,
+		Payload: map[string]any{"grant_id": g.GrantID, "capability_id": g.CapabilityID, "delegation_ref": "dlg_SYNTH01"}}); err != nil {
+		t.Fatal(err)
+	}
+	var version string
+	if err := w.admin.QueryRow(ctx(t), `SELECT schema_version FROM record_event WHERE tenant_id = $1 AND event_type = 'SECURITY_EVENT'`, tenant).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != "6.0" {
+		t.Fatalf("schema_version %q", version)
+	}
+}
+
+// BEN-39 P4, composed (A1674, SR B1 and B2 at 65383b107; OD-P-228 points 4, 5 and 8; A1509 as amended (A1513, S4); A1556; INV-03; SYNTHETIC): the real Reloader, its
+// real Record recorder (core-edge's own login) and the spend, on Postgres. No stand-in for the key list.
+
+// keyBounds are SYNTHETIC test bounds (the Founder's values live in the deployment's configuration, A1518).
+var keyBounds = agentkeys.Bounds{FileSizeCap: 16384, MaxKeys: 3, MaxDelegations: 4}
+
+// agentKeyPEM is a SYNTHETIC ES256 public key (AGENT-25).
+func agentKeyPEM(t *testing.T) string {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+}
+
+// agentList is a SYNTHETIC key list of this world's tenant: one key, and, when delegated, one delegation of the world's principal for its capability.
+func agentList(t *testing.T, pemKey string, generation int, delegated bool) []byte {
+	t.Helper()
+	d := map[string]any{"schema_version": "1.0", "tenant_id": tenant, "generation": generation,
+		"keys": []any{map[string]any{"kid": "agk_SYNTH01", "agent_id": "agt_SYNTH01", "alg": "ES256", "public_key_pem": pemKey}}, "delegations": []any{}}
+	if delegated {
+		d["delegations"] = []any{map[string]any{"delegation_id": "dlg_SYNTH01", "principal_id": principal, "kid": "agk_SYNTH01", "capabilities": []any{capab},
+			"expires_at": "2026-12-31T00:00:00Z"}}
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// putList is the operator's update path: a temporary file in the same directory, renamed over the live name.
+func putList(t *testing.T, dir string, raw []byte) {
+	t.Helper()
+	tmp := filepath.Join(dir, ".list-tmp")
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, filepath.Join(dir, tenant+".json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newKeyReloader builds a brand-new Reloader on dir whose transitions go to the Record as core-edge, through that emitter's own login of this tenant.
+// edgeLogin is the tenant's core-edge login (testpg.EmitterLogin). A role is created once per tenant and database, so a test that builds two Reloaders (a process and
+// its restart) creates the login once and hands it to both.
+func edgeLogin(t *testing.T, w *world) *pgxpool.Pool {
+	t.Helper()
+	return testpg.EmitterLogin(t, w.admin, w.dsn, tenant, "core-edge")
+}
+
+func newKeyReloader(t *testing.T, w *world, dir string, edge *pgxpool.Pool) *agentkeys.Reloader {
+	t.Helper()
+	rec := &agentkeys.RecordChanges{Pools: map[string]*pgxpool.Pool{tenant: edge}, Appender: w.led.Rec,
+		Timeout: 5 * time.Second, Correlation: func() (string, error) { return w.ids.ID("corr") }}
+	r, err := agentkeys.NewReloader(dir, []string{tenant}, keyBounds, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// keyListEvents are the generations of the tenant's AGENT_KEY_LIST_STATE_CHANGED events, in chain order (0 for an INVALID one).
+func keyListEvents(t *testing.T, w *world) []int64 {
+	t.Helper()
+	rows, err := w.admin.Query(ctx(t), `SELECT COALESCE((payload ->> 'generation')::bigint, 0) FROM record_event WHERE tenant_id = $1 AND event_type = 'AGENT_KEY_LIST_STATE_CHANGED' ORDER BY seq`, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var g int64
+		if err := rows.Scan(&g); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// A1674, SR B2: a brand-new process seeded from the Record (read through the tenant's record_read login, as the composition reads it) serves the list the Record
+// last holds VALID, unchanged, at its generation; other bytes at that generation stay refused (A1556).
+func TestANewProcessSeededFromTheRecordServesTheRecordedList(t *testing.T) {
+	w := newWorld(t)
+	dir, pemKey := t.TempDir(), agentKeyPEM(t)
+	edge := edgeLogin(t, w)
+	before := newKeyReloader(t, w, dir, edge)
+	putList(t, dir, agentList(t, pemKey, 3, true))
+	if _, err := before.Current(ctx(t), tenant); err != nil {
+		t.Fatal(err)
+	}
+	putList(t, dir, agentList(t, pemKey, 4, true))
+	if _, err := before.Current(ctx(t), tenant); err != nil {
+		t.Fatal(err)
+	}
+	after := newKeyReloader(t, w, dir, edge) // a brand-new Reloader: no state of before's; only the database login is shared
+	seedFromTheRecord(t, w, after)
+	if l, err := after.Current(ctx(t), tenant); err != nil || l.Generation() != 4 {
+		t.Fatalf("the recorded list after a restart: %v %v", l, err)
+	}
+	putList(t, dir, agentList(t, pemKey, 4, false))
+	if _, err := after.Current(ctx(t), tenant); err == nil {
+		t.Fatal("other bytes at the recorded generation were accepted after a restart")
+	}
+}
+
+// A1674, SR B1 (A1513, S4): a delegation revoked between admission and the spend voids the grant with SECURITY_EVENT CREDENTIAL_REVOKED. The spend's check appends
+// nothing inside the spend transaction (which holds the Record's chain head), so it neither waits on the head nor answers INVALID; the transition is recorded
+// after the transaction, outside it.
+func TestARevokeBetweenAdmissionAndSpendVoidsTheGrantWithoutWaitingOnTheRecord(t *testing.T) {
+	w := newWorld(t)
+	dir, pemKey := t.TempDir(), agentKeyPEM(t)
+	keys := newKeyReloader(t, w, dir, edgeLogin(t, w))
+	putList(t, dir, agentList(t, pemKey, 3, true))
+	if _, err := keys.Current(ctx(t), tenant); err != nil { // admission
+		t.Fatal(err)
+	}
+	w.led.AgentKeys = keys
+	g := w.issueSigned(t, 1, crypto.GrantV2SigningMessage, func(g *controller.Grant) { g.SchemaVersion = "2.0"; agentGrant(g) })
+	putList(t, dir, agentList(t, pemKey, 4, false)) // the revocation
+	out, err := w.ctl.Execute(ctx(t), tenant, g.GrantID)
+	if err != nil || out.Void != controller.VoidWritesDisabled || out.AgentKeysInvalid {
+		t.Fatalf("outcome %+v, err %v: want the grant voided as revoked", out, err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM decision_grant WHERE grant_id = $1 AND status = 'VOID'`, g.GrantID); n != 1 {
+		t.Fatalf("%d void grants", n)
+	}
+	if n := w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'SECURITY_EVENT' AND body ->> 'kind' = 'CREDENTIAL_REVOKED'`, tenant); n != 1 {
+		t.Fatalf("%d CREDENTIAL_REVOKED events", n)
+	}
+	if n := w.count(t, `SELECT count(*) FROM grant_spend`); n != 0 || w.target.count() != 0 {
+		t.Fatalf("%d spends, %d dispatches", n, w.target.count())
+	}
+	if got := keyListEvents(t, w); len(got) != 2 || got[0] != 3 || got[1] != 4 {
+		t.Fatalf("key list events %v: want the first load and the revocation, recorded outside the spend", got)
+	}
+}
+
+// seedFromTheRecord seeds r from the tenant's chain, through its record_read login, as the composition does at start.
+func seedFromTheRecord(t *testing.T, w *world, r *agentkeys.Reloader) {
+	t.Helper()
+	if err := r.SeedFromRecord(ctx(t), tenant, testpg.TenantLogin(t, w.admin, w.dsn, "record_read", tenant)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // EXE-12, migration 0073: an engage voids the grants that were open when it happened, so a clear does not bring them back. A grant issued at or before the last engage of a scope that covers it is
 // not spent, even after the scope is cleared; a grant issued after it is. The time is the database's own (decision_grant.created_at against kill_switch_scope.last_engaged_at).
 
@@ -159,5 +450,88 @@ func TestAnEpochOfAnotherTenantStopsNothing(t *testing.T) { // INV-12
 	res, err := w.led.Spend(ctx(t), cmdFor(g))
 	if err != nil || res.WritesDisabled || !res.Spent {
 		t.Fatalf("result %+v, err %v; want the spend to go through", res, err)
+	}
+}
+
+// EXE-12, migration 0076 (A1959): the whole tenant's switch keeps its last engage as a scope does. A grant issued before a tenant-wide stop is not spent after an operator clears it, whoever stopped
+// the tenant; a grant issued after the clear is; another tenant's stop is not this tenant's.
+
+func TestAGrantIssuedBeforeATenantWideStopStaysDeadAfterTheOperatorClears(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-03, INV-17
+	for name, group := range map[string]string{"stopped by the Record verifier": "verifier", "stopped by an operator": "admin"} {
+		t.Run(name, func(t *testing.T) {
+			w, dsn := newWorldDSN(t)
+			operator := testpg.EmitterLogin(t, w.admin, dsn, tenant, "admin")
+			old := w.issue(t, 1)
+			var err error
+			if group == "verifier" {
+				_, err = testpg.VerifierLogin(t, w.admin, dsn).Exec(ctx(t), `UPDATE tenant SET kill_switch = true WHERE tenant_id = $1`, tenant)
+			} else {
+				_, err = operator.Exec(ctx(t), `SELECT kill_switch_apply_t(true)`)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res, err := w.led.Spend(ctx(t), cmdFor(old)); err != nil || !res.WritesDisabled {
+				t.Fatalf("while the tenant is stopped: %+v, err %v; want WritesDisabled", res, err)
+			}
+			if _, err := operator.Exec(ctx(t), `SELECT kill_switch_apply_t(false)`); err != nil {
+				t.Fatal(err)
+			}
+			res, err := w.led.Spend(ctx(t), cmdFor(old))
+			if err != nil || !res.WritesDisabled || res.Spent {
+				t.Fatalf("the old grant after the clear: %+v, err %v; want WritesDisabled", res, err)
+			}
+			if n := w.count(t, `SELECT count(*) FROM grant_spend`); n != 0 {
+				t.Fatalf("%d spends written", n)
+			}
+			res, err = w.led.Spend(ctx(t), cmdFor(w.issue(t, 2)))
+			if err != nil || !res.Spent {
+				t.Fatalf("a grant issued after the clear: %+v, err %v; want Spent", res, err)
+			}
+		})
+	}
+}
+
+func TestAnotherTenantsStopIsNotThisTenants(t *testing.T) { // INV-12
+	w := newWorld(t)
+	g := w.issue(t, 1)
+	for _, q := range []string{`INSERT INTO tenant (tenant_id, name) VALUES ('ten_zz', 'Z')`, `UPDATE tenant SET kill_switch = true WHERE tenant_id = 'ten_zz'`, `UPDATE tenant SET kill_switch = false WHERE tenant_id = 'ten_zz'`} {
+		if _, err := w.admin.Exec(ctx(t), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res, err := w.led.Spend(ctx(t), cmdFor(g)); err != nil || !res.Spent {
+		t.Fatalf("result %+v, err %v; want the spend to go through", res, err)
+	}
+}
+
+// EXE-12 (INV-03, REQ-EXE-008): a decision that read "not stopped" just before a stop is committed can still issue its grant while the tenant, or the scope, is stopped, with an issue time after the
+// engage. The clear must not bring it to life. A grant issued after the clear is spent.
+func TestAGrantIssuedWhileAStopIsInForceStaysDeadAfterTheClear(t *testing.T) {
+	for name, set := range map[string]string{
+		"the whole tenant": `SELECT kill_switch_apply_t($1)`,
+		"a capability":     `SELECT kill_switch_scope_apply_t('CAPABILITY', '` + capab + `', $1)`,
+		"a principal":      `SELECT kill_switch_scope_apply_t('PRINCIPAL', '` + principal + `', $1)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, dsn := newWorldDSN(t)
+			operator := testpg.EmitterLogin(t, w.admin, dsn, tenant, "admin")
+			if _, err := operator.Exec(ctx(t), set, true); err != nil {
+				t.Fatal(err)
+			}
+			raced := w.issue(t, 1)
+			if _, err := operator.Exec(ctx(t), set, false); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := w.led.Spend(ctx(t), cmdFor(raced)); err != nil || !res.WritesDisabled || res.Spent {
+				t.Fatalf("the raced grant after the clear: %+v, err %v; want WritesDisabled", res, err)
+			}
+			if _, err := operator.Exec(ctx(t), set, false); err != nil { // a repeat of the clear changes nothing
+				t.Fatal(err)
+			}
+			if res, err := w.led.Spend(ctx(t), cmdFor(w.issue(t, 2))); err != nil || !res.Spent {
+				t.Fatalf("a grant issued after the clear: %+v, err %v; want Spent", res, err)
+			}
+		})
 	}
 }

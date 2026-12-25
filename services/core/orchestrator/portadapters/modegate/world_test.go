@@ -113,7 +113,7 @@ func newWorld(t *testing.T) *world {
 		}
 		w.egate[id] = g
 	}
-	w.store = &modestore.Store{Logins: admins, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.All(t, admin, "modegate", nil)}, Sources: w.caps, Clock: clk, Timeout: 5 * time.Second}
+	w.store = &modestore.Store{RealStanding: true, Logins: admins, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.All(t, admin, "modegate", nil)}, Sources: w.caps, Clock: clk, Timeout: 5 * time.Second}
 	tg, err := modegate.NewTrustGate(trustCaps{w.caps}, clk)
 	if err != nil {
 		t.Fatal(err)

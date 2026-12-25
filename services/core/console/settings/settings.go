@@ -61,23 +61,23 @@ const (
 	EnvWriteTimeoutMS          = "NOEMA_CONSOLE_WRITE_TIMEOUT_MS"
 	EnvIdleTimeoutMS           = "NOEMA_CONSOLE_IDLE_TIMEOUT_MS"
 	EnvMaxHeaderBytes          = "NOEMA_CONSOLE_MAX_HEADER_BYTES"
-	// UI-08 slice 3: the control plane the console forwards a person's own token to, and the pack its reason words come from.
-	EnvOpsURL            = "NOEMA_CONSOLE_OPS_URL"
-	EnvOpsCAFile         = "NOEMA_CONSOLE_OPS_CA_FILE"
-	EnvOpsClientCertFile = "NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE"
-	EnvOpsClientKeyFile  = "NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE"
-	EnvOpsTimeoutMS      = "NOEMA_CONSOLE_OPS_TIMEOUT_MS"
-	EnvPackDir           = "NOEMA_CONSOLE_PACK_DIR"
-	EnvPackManifest      = "NOEMA_CONSOLE_PACK_MANIFEST"
-	EnvPackMaxBytes      = "NOEMA_CONSOLE_PACK_MAX_BYTES"
+
+	// The write side (UI-08 slice 2). The console's only way to write is the ops process over mutual TLS: its address, the CA that signed its certificate, the console's own client certificate (a
+	// transport identity: it names the backend and never a person, and it is not a Noema signing key), the time one call may take, where an action's sign-in returns, and how long a begun action lives.
+	EnvOIDCActionRedirectURI = "NOEMA_CONSOLE_OIDC_ACTION_REDIRECT_URI"
+	EnvOpsURL                = "NOEMA_CONSOLE_OPS_URL"
+	EnvOpsCAFile             = "NOEMA_CONSOLE_OPS_CA_FILE"
+	EnvOpsClientCertFile     = "NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE"
+	EnvOpsClientKeyFile      = "NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE"
+	EnvOpsTimeoutMS          = "NOEMA_CONSOLE_OPS_TIMEOUT_MS"
+	EnvActionPendingSeconds  = "NOEMA_CONSOLE_ACTION_PENDING_SECONDS"
 )
 
-// CallbackPath is the path the identity provider returns to after a sign-in; ActionCallbackPath is the one it returns to after an action's silent request (UI-08 slice 3). Both are on the
-// console's own origin.
-const (
-	CallbackPath       = "/console/v1/login/callback"
-	ActionCallbackPath = "/console/v1/actions/callback"
-)
+// ActionCallbackPath is the one path the identity provider returns to from a sign-in for an action.
+const ActionCallbackPath = "/console/v1/actions/callback"
+
+// CallbackPath is the one path the identity provider returns to.
+const CallbackPath = "/console/v1/login/callback"
 
 // CredentialCeiling is the longest an identity provider's credential may live and the longest a fresh sign-in may be old: the 15 minutes already ruled for a session token (ruling A1, item 4;
 // edge/session.CeilingLifetime). It is a ceiling that a setting stays under, not a default.
@@ -96,6 +96,7 @@ const (
 type OIDC struct {
 	Issuer, ClientID, ClientSecretFile, RedirectURI, AuthorizeURL, TokenURL string
 	KeysFile, Alg, GroupsClaim, GroupMapFile                                string
+	ActionRedirectURI                                                       string
 }
 
 // Ops is the control plane's address and the mutual TLS files the console reaches it with. The client certificate is the console's own identity to the control plane; it names no person (the person
@@ -133,6 +134,9 @@ type Settings struct {
 
 	HeaderTimeout, ReadTimeout, WriteTimeout, IdleTimeout time.Duration
 	MaxHeaderBytes                                        int
+
+	OpsURL, OpsCAFile, OpsClientCertFile, OpsClientKeyFile string
+	OpsTimeout, ActionPending                              time.Duration
 }
 
 var (
@@ -152,7 +156,7 @@ func Names() []string {
 		EnvSessionAbsoluteSeconds, EnvSessionIdleSeconds, EnvFreshLoginMaxAgeSeconds, EnvPendingLoginSeconds, EnvCredentialMaxLifetime, EnvClockSkewSeconds, EnvIdPTimeoutMS, EnvDBTimeoutMS,
 		EnvMaxSessions, EnvMaxSessionsPerPrincipal, EnvPageSize, EnvPageSizeMax, EnvHeartbeatSeconds, EnvRefreshSeconds,
 		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes,
-		EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvPackDir, EnvPackManifest, EnvPackMaxBytes}
+		EnvOIDCActionRedirectURI, EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvActionPendingSeconds}
 }
 
 // loader collects the first invalid setting by name; it never keeps a value.
@@ -254,6 +258,13 @@ func Load(get func(string) string) (Settings, error) {
 	s.WriteTimeout = l.millis(EnvWriteTimeoutMS)
 	s.IdleTimeout = l.millis(EnvIdleTimeoutMS)
 	s.MaxHeaderBytes = l.whole(EnvMaxHeaderBytes, 1<<20)
+	o.ActionRedirectURI = l.url(EnvOIDCActionRedirectURI, Real, ActionCallbackPath)
+	if ar, rr := mustParse(o.ActionRedirectURI), mustParse(o.RedirectURI); ar != nil && rr != nil && (ar.Scheme != rr.Scheme || ar.Host != rr.Host) {
+		l.bad(EnvOIDCActionRedirectURI, "must be on the console's own origin")
+	}
+	s.OpsURL, s.OpsCAFile, s.OpsClientCertFile, s.OpsClientKeyFile = l.opsURL(EnvOpsURL), get(EnvOpsCAFile), get(EnvOpsClientCertFile), get(EnvOpsClientKeyFile)
+	s.OpsTimeout = l.millis(EnvOpsTimeoutMS)
+	s.ActionPending = time.Duration(l.whole(EnvActionPendingSeconds, 86400)) * time.Second
 
 	s.Ops = Ops{CAFile: get(EnvOpsCAFile), ClientCertFile: get(EnvOpsClientCertFile), ClientKeyFile: get(EnvOpsClientKeyFile), Timeout: l.millis(EnvOpsTimeoutMS)}
 	// the control plane is reached over mutual TLS whatever the tenant's class: plain http is never right here, and the address has no path (the console builds the paths)
@@ -312,13 +323,22 @@ func (l *loader) url(name string, class Class, wantPath string) string {
 	return raw
 }
 
-// ActionRedirectURI is where the identity provider returns after an action's silent request: the console's own origin and path.
-func (s Settings) ActionRedirectURI() string {
-	u, err := url.Parse(s.OIDC.RedirectURI)
+func mustParse(raw string) *url.URL {
+	u, err := url.Parse(raw)
 	if err != nil {
-		return ""
+		return nil
 	}
-	return u.Scheme + "://" + u.Host + ActionCallbackPath
+	return u
+}
+
+// opsURL checks the address of the ops process: https only, whatever the class (the listener requires mutual TLS), a host and no path, user information, query or fragment.
+func (l *loader) opsURL(name string) string {
+	raw := l.get(name)
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		l.bad(name, "must be https://host:port with no path, user information, query or fragment")
+	}
+	return raw
 }
 
 func loopback(host string) bool {

@@ -1,11 +1,7 @@
 {
   "schema_version": "1.0",
-  "kind": "handoff.open",
-  "handoff_ref": "hof_01A",
-  "result": "DONE",
-  "opened": {
-    "at": "2026-12-25T09:00:01Z",
-    "by": "You"
-  },
-  "refusal": null
+  "kind": "brake.engage",
+  "result": "PENDING",
+  "text": "Noema is stopped.",
+  "refused": null
 }

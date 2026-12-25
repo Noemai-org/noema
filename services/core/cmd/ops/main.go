@@ -85,7 +85,8 @@ type settings struct {
 	switchTimeout, header, read, idle, write time.Duration
 	maxCertValidity                          time.Duration
 	maxHeaderBytes                           int
-	modes                                    *modeSettings // nil: no mode route (TRU-22)
+	modes                                    *modeSettings   // nil: no mode route (TRU-22)
+	actions                                  *actionSettings // nil: no person's act is accepted, and no release is made (UI-08 slice 2, A2023)
 }
 
 func millis(env Env, name string) (time.Duration, error) {
@@ -144,6 +145,9 @@ func loadSettings(env Env) (settings, error) {
 	s.qualMaxActive, _ = strconv.Atoi(env.Getenv(EnvQualificationKeyMaxActive))
 	s.cert, s.key, s.ca = env.Getenv(opslistener.EnvServerCertFile), env.Getenv(opslistener.EnvServerKeyFile), env.Getenv(opslistener.EnvClientCAFile)
 	if s.modes, err = loadModeSettings(env); err != nil {
+		return settings{}, err
+	}
+	if s.actions, err = loadActionSettings(env); err != nil {
 		return settings{}, err
 	}
 	return s, nil
@@ -224,16 +228,20 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 	}
 	gen := ids.New(clk, nil)
 	app := &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{adminIdentity: ring}}
-	sw := &controlplane.Switch{Logins: ps, Appender: app, Timeout: s.switchTimeout}
+	sw := &controlplane.Switch{Logins: ps, Appender: app, Timeout: s.switchTimeout, Clock: clk}
 	modeRoute, err := modeRouteOf(env, clk, s, ps, app)
 	if err != nil {
 		closePools()
 		return nil, nil, err
 	}
-	handoffRoute, err := handoffRouteOf(env, clk, s, ps, app)
+	actions, err := actionVerifierOf(env, clk, s)
 	if err != nil {
 		closePools()
 		return nil, nil, err
+	}
+	var views opslistener.ModeViews
+	if mc, ok := modeRoute.(*modeChanger); ok {
+		views = mc
 	}
 	l, err := opslistener.New(opslistener.Config{
 		ServerCertFile: s.cert, ServerKeyFile: s.key, ClientCAFile: s.ca,
@@ -241,7 +249,7 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		Clock: clk, Switch: sw, Brakes: sw, Freezes: freezeResolver{Logins: ps, Appender: app, Timeout: s.switchTimeout},
 		Qualifications: &qualificationProvisioner{Logins: ps, Signer: qualSigner, Clock: clk, Timeout: s.switchTimeout}, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
 		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
-		Modes: modeRoute, Handoffs: handoffRoute,
+		Modes: modeRoute, Actions: actions, ClearRefusals: sw, Views: views,
 	})
 	if err != nil {
 		closePools()

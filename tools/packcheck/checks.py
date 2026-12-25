@@ -1509,6 +1509,22 @@ def check_governed_write_limits(limits: dict) -> list[Problem]:
     return [("governed_write_limits", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
 
 
+APPROVAL_EVIDENCE_SCHEMA = ROOT / "packs/schemas/approval_evidence.v1.json"
+
+
+def check_approval_evidence(doc: dict, want_pack_id: str = "fin") -> list[Problem]:
+    """TRU-15 (AGENT-16; A1774): the pack's approval-evidence policy is valid against its schema (a positive whole age, non-empty lists of distinct factors, nothing unknown) and every possession
+    factor is also an allowed factor, and the document is this pack's own (the schema keeps the pack id a plain name; the check compares it). The message names the member, never a value."""
+    errs = sorted(validate.StrictValidator(validate.load_strict(APPROVAL_EVIDENCE_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+    out: list[Problem] = [("approval_evidence", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    if isinstance(doc, dict) and doc.get("pack_id") != want_pack_id:
+        out.append(("approval_evidence", "pack_id: not this pack's"))
+    if isinstance(doc, dict) and isinstance(doc.get("allowed_amr"), list) and isinstance(doc.get("possession_amr"), list):
+        if not set(map(str, doc["possession_amr"])) <= set(map(str, doc["allowed_amr"])):
+            out.append(("approval_evidence", "possession_amr: a possession factor is not an allowed factor"))
+    return out
+
+
 LATTICE_STATES = ("EFFECT_CONFIRMED", "EFFECT_ABSENT_CONFIRMED", "EFFECT_PENDING", "EFFECT_UNKNOWN", "CORRECTION_CONFIRMED", "CORRECTION_PENDING", "CONTRADICTORY", "ORDER_UNCERTAIN", "INSUFFICIENT_EVIDENCE")
 
 
@@ -1890,6 +1906,15 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems += check_revocable_window(validate.load_strict(lattice_path), validate.load_strict(governed_file))
         except (ValueError, OSError):
             pass  # the two files' own checks report a file that does not load
+    # TRU-15 (A1774): the pack's approval-evidence policy is Founder data and optional until the Founders supply it (with none, the core refuses every approval); a file that is present must be exactly the schema.
+    approval_path = limits_path.parent / "approval_evidence.json"
+    if approval_path.is_file():
+        try:
+            approval = validate.load_strict(approval_path)
+        except ValueError as exc:
+            problems.append(("approval_evidence", str(exc)))
+        else:
+            problems += check_approval_evidence(approval)
     # PCK-08 (A873): the Founder's governed-write values sit beside it. A pack with a limits folder must carry the file (a missing one is a problem, not a skipped check), and a malformed one fails here, whatever the manifest pin says.
     governed_path = limits_path.parent / "governed_write_limits.json"
     if governed_path.is_file():
