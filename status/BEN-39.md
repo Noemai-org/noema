@@ -664,6 +664,96 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Tier note:** this touches `edge/session` (identity, an SR path).
 - **P10's finding (b), not fixed here:** a request refused after a valid agent session writes no `SECURITY_EVENT`. The design (`status/BEN-39.md`, the Mode 2 refusal row) asks for one, rate-limited per agent; that rate is a Founder value not in the committed records, so it is an [OPEN] (listed in the final report), not a guess.
 
+## M1: MCP library choice [OPEN] (2026-12-20)
+
+Text only; no code. Written for the Steward to record in `docs/open-decisions.md` (AGENT-02, AGENT-14). Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`.
+
+- **The missing decision.** Whether the MCP facade (M2) uses an MCP library or SDK, and if so which one and at which pinned version. Separately, which MCP specification revision the facade serves.
+- **Why it matters.**
+  - A library is a new dependency in the core's module (AGENT-14; PERD §36.1 lists none).
+  - It would sit on the agent ingress, in front of Trust, and could bring features the Architect excludes: sessions, SSE streams, elicitation, sampling, resources, prompts and discovery.
+  - Its defaults (timeouts, body bounds, logging of requests) would be values nobody chose (AGENT-16).
+  - The revision decides the wire: methods, headers and the result shape.
+- **The smallest safe default: no library.** M2 is a standard-library facade (`services/core/cmd/mcpfacade/`, `net/http` and `encoding/json`). It has:
+  - two tools only;
+  - JSON-RPC 2.0 over POST, one JSON reply per request, no session, no SSE stream;
+  - the caller's credentials copied exactly;
+  - the revision it answers taken from a required setting with no default.
+
+  It was built without a library, so the default is shown to work for the methods the Architect named.
+- **What would invalidate it.**
+  - The chosen revision needs behaviour that the standard-library facade cannot carry safely. For example, the current revision's per-request `_meta` validation and its mandatory `server/discover` (below), or an authorization profile that the facade would have to take part in.
+  - A Founder decision to adopt a library for interoperability.
+  - A conformance run (M3) showing that real MCP clients cannot use the facade.
+- **The specification revision: not chosen here.** On 20 Dec 2026 I read these pages of the primary source, modelcontextprotocol.io, through the session's web-fetch tool:
+  - "Versioning";
+  - the 2026-07-28 "Transports" overview;
+  - the 2026-07-28 "Tools" page;
+  - the 2026-07-28 "Versioning and Compatibility" page;
+  - the 2025-11-25 "Transports" page;
+  - the 2025-11-25 "Lifecycle" page.
+
+  I did not read the 2026-07-28 Streamable HTTP binding page, its `server/discover` and `_meta` definitions, the schema, or any authorization page.
+- **What those pages say (observed, not chosen).**
+  - The site names **2026-07-28** as the current revision.
+  - It has **no `initialize` handshake**: every request carries its version and capabilities in `_meta`, and on HTTP also in an `MCP-Protocol-Version` header.
+  - Servers **MUST** implement `server/discover`.
+  - Tool results carry `resultType`, and a tool may return `input_required`, which is elicitation by multiple round trips.
+  - Revisions **2025-11-25 and earlier** are "legacy": they use `initialize`. A "dual-era" server may serve both.
+- **The finding for the Architect.** The constraint for M2 names the methods `initialize`, `ping`, `tools/list` and `tools/call`, with "no discovery beyond the two tools". That method set is the legacy, `initialize`-based era.
+  - A server for the current revision must answer `server/discover`, which the constraint excludes.
+  - M2 follows the constraint. It answers `server/discover` with method-not-found and does not read `_meta`.
+  - So it serves legacy-era clients only, at whatever revision the setting names.
+  - Which revision, and whether `server/discover` is allowed, is the Architect's or the Founders' decision, made after the unread pages above are read.
+  - No revision is stated as chosen in the code, the README or the tests. The tests use a placeholder date, `2000-01-01`.
+
+## M2: the stateless MCP facade (2026-12-20; draft, held)
+
+Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. PR noema#1595. **Held:** M2 merges only after every P task, and only after the SoT text for A1499 is applied (A1499, `DEC-2026-12-18-rulings-a1499-a1506` §1.1; A1688: the A1499 SoT text applies after the merge).
+
+- **Built.**
+  - `services/core/cmd/mcpfacade/`, in the existing core module, with no `go.mod` change and the standard library only.
+  - The README there gives the behaviour and the settings.
+  - One `.github/CODEOWNERS` line, mirroring `cmd/ops`.
+- **The signature, checked against P2.** P2's `edge/proposalsig` signs the SHA-256 of the **exact body bytes**, not a canonical form; it also signs the method, the path and the hash of the exact token.
+  - So the facade forwards the `arguments` bytes as received, through `json.RawMessage`, and never re-serialises them.
+  - The test sends deliberately non-canonical bytes and compares them byte for byte and by SHA-256.
+  - The header name `Noema-Agent-Signature` is P2's proposal. It is copied as a constant because P2 is not on this base.
+- **Tests.** `go test ./cmd/mcpfacade/` passes, with `-race` too. Twelve facade tests and three settings tests.
+  - The red was seen failing locally: `de829006a`, a stub that answers 501.
+  - The red has not been seen in CI, because nothing is pushed.
+  - In the green commit, the over-bound test was tightened from a 64 KiB slack to exactly bound + 1.
+- **Checks.** All clean:
+  - `gofmt -l`;
+  - `go vet ./cmd/mcpfacade/`;
+  - `python3 -I tools/lint/run.py`: lint OK;
+  - `python3 -I tools/ci/neutrality_guard.py`: 3376 findings before and after, none under `cmd/mcpfacade`;
+  - the pinned gitleaks over `origin/claude/ben-39-p1b-schemas..HEAD`: no leaks;
+  - `go build -o /dev/null` only.
+- **Hand mutants: all KILLED.** Each was applied, tested and restored; the test that killed it is named.
+  - An identity member accepted: `TestArgumentsOutsideTheContract…`.
+  - The signature header not forwarded: `TestProposeForwards…` and `TestStatusTool…`.
+  - The Authorization header not forwarded: the same two tests.
+  - A second Authorization accepted: `TestCredentialHeadersMustBeExactlyOneEach`.
+  - A third tool listed: `TestToolsListHasExactlyTheTwoTools` and `TestTheToolShapesFollowTheContracts`.
+  - An unknown method answered as success: `TestAnyOtherMethodIsMethodNotFound`.
+  - The DECISION rewritten (DENY to ALLOW): `TestTheCoreReplyIsReturnedUnchanged` and `TestStatusTool…`.
+  - A core error turned into success: `TestACoreErrorIsAToolError…`.
+  - The body read past the bound: `TestABodyOverTheBound…`.
+  - The body re-serialised: `TestProposeForwards…`.
+  - A repeated member allowed: three tests.
+- **Open, for the Architect or the Founders.**
+  - (1) The revision and `server/discover` (M1 above).
+  - (2) The values of the seven settings (D16). No default is in the code. The listener's write timeout is not set, because a value would be invented.
+  - (3) An `Origin` header is refused outright (403). The legacy transport page requires Origin validation, and no allowed origin is named.
+  - (4) The facade adds no rate limit; D9's limits are the core's.
+  - (5) When this branch stacks on P2, the header constant should come from `proposalsig.Header`.
+- **Not done.** Not composed into an image or a Compose profile. Not run against a live core: P6's routes are not built. M3 and M4 are not done.
+
+## Pre-work for the next agent (M2)
+- **Exact next step:** once P2 and P6 exist, stack on P6. Replace the header constant with `proposalsig.Header` and run M3's cases through the facade.
+- **Files to read first:** `services/core/cmd/mcpfacade/README.md`, then the M1 section above.
+- **Do not touch:** integ/gw1, PR #1516.
 ### 2026-12-20: the history of the unpublished BEN-39 branches was rewritten (before any of them was pushed)
 
 - **Why:** P6's first red (`proposalgateway/gateway_test.go:205`) held a synthetic session reference, `ses_` plus 32 hex digits. The secret scanner's generic-api-key rule reads it as a key, the same trap as the 2026-11-26 lesson in AGENTS §15. Adding the finding to the scanner's ignore file was refused, and is not done.
@@ -817,6 +907,13 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Do not touch: integ/gw1, noema#1516.
 - P6b's pull request: https://github.com/Noemai-org/noema/pull/1589 (draft, stacked on #1588). In CI, the first red push (`081eebbe1`) failed in `static` for the right reason (the greens' symbols undefined, e.g. `orchestrator.ProposalTurn`, `investigations.ConfirmProposalWith`, `RunRequest`). The STEP_UP red (`81d6e0507`) failed in `static` for the right reason (`ConfirmationTerms` has no `StepUpKinds`). The head's CI result is in the PR body.
 
+# Session 2026-12-20 06:45 WAT · BEN-39 (M2: the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of M2's hand mutants, where a kill counts only on a test failure. Result: 11 of 11 killed; the natural form of 'an identity member accepted' (cmd/mcpfacade/tools.go:51) breaks the build, and written so it builds it is killed by TestArgumentsOutsideTheContractAreRefusedAndNotForwarded.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
 # Session 2026-12-20 07:15 WAT · BEN-39 (P6b: one parser of the intent reference)
 
 ## Session summary
@@ -842,3 +939,26 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 10:45 WAT · BEN-39 (M2: the pull request)
+
+## Session summary
+- What changed: M2's pull request is https://github.com/Noemai-org/noema/pull/1595 (draft, stacked on #1592). The red `84d9cf0eb` was pushed alone before the green; the CI results of the red and the head are in the PR body. The `.github/CODEOWNERS` line for `services/core/cmd/mcpfacade/` is the line AGENTS §11 requires for a new owned path; it is a `.github` path, so SR reads it and a Founder approves it.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-23 · BEN-39 · IL (A1743, Mode 2 mTLS issuance)
+
+## Session summary
+- What changed: `deploy/compose/mode2_tls_local.sh` and `test_mode2_tls_local.sh` (new), one CI step in `compose-scripts.yml`, the compose README line. One bench-only CA per run signs the facade's server certificate (`NOEMA_MCP_LISTEN_TLS_CERT_FILE` and `_KEY_FILE`) and the agent's client certificate; `facade-ca.crt` is the facade's client CA and the agent's CA. No new top-level path (`deploy/compose/` exists), so no change request.
+- Why: A1743: the facade listener is mutual TLS (noema#1595) and nothing issued its certificates.
+- Audit (AGENTS 3a/3b): `main` has `tls_local.sh` (service and operator CAs); neither issues a facade or agent certificate. No open PR touches `deploy/compose/*tls*`.
+- Risks: keys are SYNTHETIC, 24 hours, mode 600, git-ignored (`secrets/`), CA key deleted before the script ends; a refused or failed run leaves none of an earlier set. Production certificates are the customer's, not ours.
+- Tests added: `test_mode2_tls_local.sh`. Seven hand mutants (key mode, CA key kept, lifetime, agent also a server, facade name, old files kept, long CA), all killed; the old-files mutant needed one more test case.
+- Red `49ff98f06` (the script does not exist). Red not observed in CI: queue.
+
+## Pre-work for the next agent
+- Exact next step: the Mode 2 compose overlay (BO2) mounts `facade.crt`/`facade.key`/`facade-ca.crt` into the facade and `agent-client.crt`/`.key`/`facade-ca.crt` into the agent, one file per container.
+- Do not touch: `tls_local.sh` and its test.

@@ -9,6 +9,7 @@
 /services/core/cmd/policypublisher/  @OladiranOlatunde @noemai-systems
 /services/core/cmd/tenantinit/  @OladiranOlatunde @noemai-systems
 /services/core/cmd/ops/  @OladiranOlatunde @noemai-systems
+/services/core/cmd/mcpfacade/  @OladiranOlatunde @noemai-systems
 /contracts/                 @OladiranOlatunde @noemai-systems
 /packs/                     @OladiranOlatunde @noemai-systems
 /tools/lint/                @OladiranOlatunde @noemai-systems
