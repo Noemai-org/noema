@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { readFile } from "node:fs/promises";
 import { once } from "node:events";
-import { isSecureTarget, submitClarification, submitConfirmation } from "../build/js/card-submit.js";
+import { isSecureTarget, submitClarification, submitConfirmation, submitTextClarification, sendText } from "../build/js/card-submit.js";
 import { parseMessageRequestV1 } from "../build/js/contract_types/customer.js";
 
 // Local contract server, not the core. All identifiers, tokens and clock values are SYNTHETIC.
@@ -45,6 +45,33 @@ async function bodyOf(request) {
   for await (const chunk of request) chunks.push(chunk);
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
+
+test("A786: SLOT text goes to the existing conversation message route with the clarification id", async () => {
+  const seen = [];
+  await withServer(async (request, response) => {
+    seen.push({ path: request.url, method: request.method, auth: request.headers.authorization, cookie: request.headers.cookie, body: await bodyOf(request) });
+    response.writeHead(202).end();
+  }, async (baseUrl) => {
+    const result = await submitTextClarification({ baseUrl, sessionToken: bearer, conversationRef: conversation, clarificationId: "clr_SyntheticA", text: "Yesterday afternoon", requestId: cardRequestId });
+    assert.equal(result, "accepted");
+  });
+  assert.deepEqual(seen, [{ path: `/v1/conversations/${conversation}/messages`, method: "POST", auth: `Bearer ${bearer}`, cookie: undefined, body: { request_id: cardRequestId, clarification_id: "clr_SyntheticA", text: "Yesterday afternoon" } }]);
+  assert.doesNotThrow(() => parseMessageRequestV1(seen[0].body));
+});
+
+test("A786: malformed text or IDs fail before any request, and a 503 is not success or automatically retried", async () => {
+  let calls = 0;
+  const envelope = await readFile(new URL("../../contracts/fixtures/valid/errors.v3/dependency_unavailable_retryable.json", import.meta.url));
+  await withServer((request, response) => { calls++; request.resume(); response.writeHead(503, { "content-type": "application/json" }).end(envelope); }, async (baseUrl) => {
+    const input = { baseUrl, sessionToken: bearer, conversationRef: conversation, clarificationId: "clr_SyntheticA", text: "Yesterday", requestId: cardRequestId };
+    for (const bad of [{ clarificationId: "bad" }, { conversationRef: "bad" }, { text: "" }, { text: "x".repeat(2001) }, { requestId: "bad" }]) {
+      assert.equal(await submitTextClarification({ ...input, ...bad }), "unavailable");
+    }
+    assert.equal(calls, 0);
+    assert.equal(await submitTextClarification(input), "unavailable");
+    assert.equal(calls, 1);
+  });
+});
 
 test("REQ-UI-002 US-02: a clarification submits the bound card and selected server option", async () => {
   const card = await currentCard("clarification_four_options");
@@ -194,4 +221,37 @@ test("A715: the None of these choice submits only the core-minted none_option_id
   assert.equal(seen.body.option_id, card.none_option_id);
   assert.equal(seen.body.clarification_id, card.clarification_id);
   assert.deepEqual(Object.keys(seen.body).sort(), ["clarification_id", "option_id", "request_id"]);
+});
+
+test("REQ-UI-002 EC-A04: options or a question that no longer stand are terminal, not retryable", async () => {
+  const card = await currentCard("clarification_four_options");
+  for (const code of ["STALE_CANDIDATE_SET", "IDEMPOTENCY_CONFLICT"]) {
+    await withServer((request, response) => {
+      request.resume();
+      response.writeHead(409, { "content-type": "application/json" }).end(JSON.stringify({ error: { code, message: "SYNTHETIC", retryable: false, correlation_id: "corr_4c21f9" } }));
+    }, async (baseUrl) => {
+      const shared = { baseUrl, conversationRef: conversation, sessionToken: bearer, requestId: cardRequestId };
+      assert.equal(await submitClarification({ ...shared, card, optionId: card.options[0].option_id }), "expired", code);
+      assert.deepEqual(await sendText({ ...shared, clarificationId: "clr_SyntheticA", text: "Yesterday" }), { result: "expired" }, code);
+    });
+  }
+});
+
+test("REQ-UI-002 PUS-08: text names the conversation the core answers with, and refuses an answer that does not agree with itself", async () => {
+  const accepted = JSON.parse(await readFile(new URL("../../contracts/fixtures/valid/conversation-response/accepted.json", import.meta.url), "utf8"));
+  const cases = [
+    [202, { schema_version: "1.0", state: "received" }, { result: "accepted", investigationId: conversation }],
+    [202, accepted, { result: "accepted", investigationId: accepted.investigation_id }],
+    [202, { ...accepted, correlation_id: "corr_01ARZ3NDEKTSV4RRFFQ69G5FAW" }, { result: "unavailable" }],
+    [202, { state: "SYNTHETIC" }, { result: "unavailable" }],
+    [400, { error: {} }, { result: "invalid" }],
+    [503, { error: {} }, { result: "unavailable" }],
+  ];
+  for (const [status, answer, want] of cases) {
+    const bodies = [];
+    await withServer(async (request, response) => { bodies.push(await bodyOf(request)); response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(answer)); }, async (baseUrl) => {
+      assert.deepEqual(await sendText({ baseUrl, sessionToken: bearer, conversationRef: conversation, text: "Should I send it again?", requestId: cardRequestId }), want, JSON.stringify(answer));
+    });
+    assert.deepEqual(bodies, [{ request_id: cardRequestId, text: "Should I send it again?" }]);
+  }
 });
