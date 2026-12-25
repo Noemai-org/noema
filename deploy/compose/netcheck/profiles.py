@@ -242,9 +242,9 @@ BENCH_CORE_SETTINGS = {
     # A1047: the Outcome verifier's read budget and bounds (SYNTHETIC bench values; no default in code).
     "NOEMA_OUTCOME_READ_BACKOFFS_MS": "200,400,800", "NOEMA_OUTCOME_READ_MAX_PAGES": "5", "NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS": "5000", "NOEMA_OUTCOME_VERIFY_TIMEOUT_MS": "30000",
     "NOEMA_OUTCOME_WATCH_SWEEP_MS": "5000", "NOEMA_OUTCOME_WATCH_SWEEP_TIMEOUT_MS": "5000", "NOEMA_OUTCOME_WATCH_ROLLBACK_TIMEOUT_MS": "30000", "NOEMA_OUTCOME_WATCH_PAGE_LIMIT": "100",
-    # A1024, A1046 (EXE-15): the connector qualification key ring the core verifies with (the verifying half only; the ops process signs). SYNTHETIC bench values: the directory the one-shot writes, and a rotation
-    # overlap of 2 that mirrors the other rings (no ruling gives a number; the Architect confirms). Required by the core with no default (AGENT-16).
-    "NOEMA_QUALIFICATION_KEY_DIR": "/run/qualification-keys",
+    # A1024, A1046 (EXE-15), A2010: the connector qualification PUBLIC keys the core verifies with (it never holds the signing ring; it refuses NOEMA_QUALIFICATION_KEY_DIR). SYNTHETIC bench values: the public
+    # directory the ops process publishes into, and a rotation overlap of 2 that mirrors the other rings (no ruling gives a number; the Architect confirms). Required by the core with no default (AGENT-16).
+    "NOEMA_QUALIFICATION_PUBLIC_KEY_DIR": "/run/qualification-public-keys",
     "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "2",
     # A722 and A704: the Evidence Layer's login directory, key file and overlap, and the five injection-screen limits (bytes for the pattern length; A722 supersedes "characters").
     "NOEMA_EVIDENCE_DSN_DIR": "/run/evidence-dsn", "NOEMA_EVIDENCE_KEY_FILE": "/run/evidence-keys/core-evidence.ed25519.1.key", "NOEMA_EVIDENCE_KEY_MAX_ACTIVE": "2", "NOEMA_EVIDENCE_RECORD_TIMEOUT_MS": "5000", "NOEMA_EXPLAINER_DSN_DIR": "/run/explainer-dsn", "NOEMA_EXPLAINER_KEY_FILE": "/run/explainer-keys/core-explainer.ed25519.1.key", "NOEMA_EXPLAINER_KEY_MAX_ACTIVE": "2",
@@ -443,10 +443,13 @@ def settings_order_problems(values):
 # core and by nothing else; the five key values are held by core-keys-init only; the per-login emitter secrets are mounted by postgres and trust-dsn-init only.
 KEYS_INIT = "core-keys-init"
 DSN_VOLUMES = ("trust_dsns", "orchestrator_dsns", "record_read_dsns", "edge_dsns", "execution_dsns", "outcome_dsns", "evidence_dsns", "explainer_dsns")
-KEY_VOLUMES = ("orchestrator_keys", "edge_keys", "input_hash", "execution_keys", "outcome_keys", "evidence_keys", "explainer_keys", "qualification_keys")
-# A1024, A1046 (EXE-15): the connector qualification HMAC ring is the one key volume a second service reads: the ops process signs with it (read-only, the bench-ops.yml overlay) and the core verifies with it.
-KEY_VOLUME_READERS = {"qualification_keys": ("ops",)}
-KEY_SECRETS = ("core_workflows_ed25519_seed_1", "core_edge_ed25519_seed_1", "input_hash_key", "core_execution_ed25519_seed_1", "core_outcome_ed25519_seed_1", "core_evidence_ed25519_seed_1", "core_explainer_ed25519_seed_1", "core_qualification_hmac_1")
+KEY_VOLUMES = ("orchestrator_keys", "edge_keys", "input_hash", "execution_keys", "outcome_keys", "evidence_keys", "explainer_keys")
+# A1024, A1046 (EXE-15), A2010: the connector qualification keys are Ed25519 and split in two volumes, each with its own rule (not the generic one above, which gives the core every key volume): the private ring
+# `qualification_keys` is written by core-keys-init and read by the ops process only (it signs); the public directory `qualification_public_keys` is given to the ops user by core-keys-init, written by ops (it
+# publishes the public halves) and read by the core (it verifies). The core holds neither the ring nor the seed.
+QUAL_PRIVATE, QUAL_PUBLIC = "qualification_keys", "qualification_public_keys"
+QUAL_PRIVATE_TARGET, QUAL_PUBLIC_TARGET, QUAL_OWN_TARGET = "/run/qualification-keys", "/run/qualification-public-keys", "/out/qualification-public"
+KEY_SECRETS = ("core_workflows_ed25519_seed_1", "core_edge_ed25519_seed_1", "input_hash_key", "core_execution_ed25519_seed_1", "core_outcome_ed25519_seed_1", "core_evidence_ed25519_seed_1", "core_explainer_ed25519_seed_1", "core_qualification_ed25519_seed_1")
 NEVER_SET = {"NOEMA_TEMPORAL_TLS_CERT_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client certificate stays unset (A506)",
              "NOEMA_TEMPORAL_TLS_KEY_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client key stays unset (A506)",
              "NOEMA_WRITE_SWAP_DECISIONS": "a test-only switch for the proposer-swap fixture, never a Compose setting (A506)"}
@@ -788,7 +791,7 @@ def check(cfg, profile):
         # A506: every DSN and key volume has one writer and one reader; the key values and the emitter secrets have their holders.
         for volume, writer in [(v, TRUST_DSN_INIT) for v in DSN_VOLUMES] + [(v, KEYS_INIT) for v in KEY_VOLUMES]:
             mounts = [v for v in vols if v.get("source") == volume]
-            allowed = ("core", writer) + ((POLICY_PUBLISH,) if volume == TRUST_DSN_VOLUME else ()) + KEY_VOLUME_READERS.get(volume, ())  # policy-publish reads the tenant's Trust login file, read-only (A445)
+            allowed = ("core", writer) + ((POLICY_PUBLISH,) if volume == TRUST_DSN_VOLUME else ())  # policy-publish reads the tenant's Trust login file, read-only (A445)
             allowed += tuple(n for n, (_, v) in KEY_REGISTRARS.items() if v == volume)  # A1094: each registrar reads its own identity's key directory
             if name in KEY_REGISTRARS and KEY_REGISTRARS[name][1] == volume and (len(mounts) != 1 or not mounts[0].get("read_only")):
                 bad.append(f"{profile}: {name} must mount the {volume} volume exactly once, read-only (A1094)")
@@ -803,6 +806,22 @@ def check(cfg, profile):
         for secret in KEY_SECRETS:
             if secret in held and name != KEYS_INIT:
                 bad.append(f"{profile}: {name} holds the secret {secret}; only {KEYS_INIT} may (INV-29, A506)")
+        # A2010: the qualification keys. Private ring: written by core-keys-init, read by ops, never by the core. Public directory: given to ops by core-keys-init, written by ops, read by the core.
+        for volume, holders in ((QUAL_PRIVATE, {KEYS_INIT: ("/out/qualification", False), "ops": (QUAL_PRIVATE_TARGET, True)}),
+                                (QUAL_PUBLIC, {KEYS_INIT: (QUAL_OWN_TARGET, False), "ops": (QUAL_PUBLIC_TARGET, False), "core": (QUAL_PUBLIC_TARGET, True)})):
+            mounts = [(str(v.get("target")), bool(v.get("read_only"))) for v in vols if v.get("source") == volume]
+            if mounts and name not in holders:
+                bad.append(f"{profile}: {name} mounts the {volume} volume; only {sorted(holders)} may (INV-29, A2010)")
+            if name in holders and (profile == "bench" or name == "ops") and mounts != [holders[name]]:
+                bad.append(f"{profile}: {name} must mount {volume} exactly once as {holders[name][0]} ({'read-only' if holders[name][1] else 'writable'}); it mounts {mounts} (A2010)")
+        if name == "core" and "NOEMA_QUALIFICATION_KEY_DIR" in (svc.get("environment") or {}):
+            bad.append(f"{profile}: the core sets NOEMA_QUALIFICATION_KEY_DIR; it holds the qualification PUBLIC keys only and refuses the signing directory (A2010, INV-29)")
+        if name == KEYS_INIT and profile == "bench":
+            env = svc.get("environment") or {}
+            if str(env.get("CORE_KEYS_OWN_DIRS", "")) != QUAL_OWN_TARGET:
+                bad.append(f"{profile}: {KEYS_INIT} must give exactly {QUAL_OWN_TARGET} to the ops user (CORE_KEYS_OWN_DIRS), the way grant-keys-init does GRANT_PUBLIC_OUT, so the non-root ops process can publish there (A2010)")
+            if "core_qualification_ed25519_seed_1=/out/qualification/qualification.ed25519.1.key" not in str(env.get("CORE_KEYS_FILES", "")).split():
+                bad.append(f"{profile}: {KEYS_INIT} must write the qualification seed as /out/qualification/qualification.ed25519.1.key (A2010)")
         if any(str(v.get("source", "")).rstrip("/").endswith("emitter_logins") for v in vols) and name not in ("postgres", TRUST_DSN_INIT, "ops-dsn-init"):
             bad.append(f"{profile}: {name} mounts the per-login emitter secrets; only postgres, {TRUST_DSN_INIT} and ops-dsn-init (the admin job, A775) may (INV-29, A506)")
         for setting, why in NEVER_SET.items():
@@ -924,14 +943,14 @@ def check(cfg, profile):
         # the operator CA (never the service CA), its own server certificate and key, no Compose secret and no other volume, and runs as the core's unprivileged user with nothing writable.
         # `ops-dsn-init` writes that volume and holds nothing else; no other service runs the `admin` job.
         if name == "ops":
-            want_env = {"NOEMA_OPS_WRITE_TIMEOUT_MS": "5000", "NOEMA_OPS_MAX_CERT_VALIDITY_HOURS": "24", "NOEMA_OPS_SWITCH_TIMEOUT_MS": "5000", "NOEMA_OPS_HEADER_TIMEOUT_MS": "5000", "NOEMA_OPS_READ_TIMEOUT_MS": "5000", "NOEMA_OPS_IDLE_TIMEOUT_MS": "30000", "NOEMA_OPS_MAX_HEADER_BYTES": "8192", "NOEMA_OPS_LISTEN_ADDR": "0.0.0.0:8443", "NOEMA_OPS_KEY_DIR": "/run/ops-keys", "NOEMA_OPS_KEY_MAX_ACTIVE": "2", "NOEMA_QUALIFICATION_KEY_DIR": "/run/qualification-keys", "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "2", "NOEMA_OPS_DSN_DIR": "/run/ops-dsn", "NOEMA_OPS_TLS_CERT_FILE": "/run/ops-tls/ops.crt", "NOEMA_OPS_TLS_KEY_FILE": "/run/ops-tls-key/ops.key", "NOEMA_OPS_CLIENT_CA_FILE": "/run/ops-tls/operator-ca.crt"}
+            want_env = {"NOEMA_OPS_WRITE_TIMEOUT_MS": "5000", "NOEMA_OPS_MAX_CERT_VALIDITY_HOURS": "24", "NOEMA_OPS_SWITCH_TIMEOUT_MS": "5000", "NOEMA_OPS_HEADER_TIMEOUT_MS": "5000", "NOEMA_OPS_READ_TIMEOUT_MS": "5000", "NOEMA_OPS_IDLE_TIMEOUT_MS": "30000", "NOEMA_OPS_MAX_HEADER_BYTES": "8192", "NOEMA_OPS_LISTEN_ADDR": "0.0.0.0:8443", "NOEMA_OPS_KEY_DIR": "/run/ops-keys", "NOEMA_OPS_KEY_MAX_ACTIVE": "2", "NOEMA_QUALIFICATION_KEY_DIR": "/run/qualification-keys", "NOEMA_QUALIFICATION_PUBLIC_KEY_DIR": "/run/qualification-public-keys", "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "2", "NOEMA_OPS_DSN_DIR": "/run/ops-dsn", "NOEMA_OPS_TLS_CERT_FILE": "/run/ops-tls/ops.crt", "NOEMA_OPS_TLS_KEY_FILE": "/run/ops-tls-key/ops.key", "NOEMA_OPS_CLIENT_CA_FILE": "/run/ops-tls/operator-ca.crt"}
             if dict(svc.get("environment") or {}) != want_env:
                 bad.append(f"{profile}: ops must set exactly {sorted(want_env)} to A775's values")
             vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
             got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] if v.get("type") == "bind" else str(v.get("source"))) for v in vols)
-            want_vols = sorted([("/run/ops-keys", True, "ops_admin_keys"), ("/run/qualification-keys", True, "qualification_keys"), ("/run/ops-dsn", True, OPS_VOLUME), ("/run/ops-tls/ops.crt", True, "ops.crt"), ("/run/ops-tls-key", True, "ops_tls_key"), ("/run/ops-tls/operator-ca.crt", True, "operator-ca.crt")])
+            want_vols = sorted([("/run/ops-keys", True, "ops_admin_keys"), ("/run/qualification-keys", True, "qualification_keys"), ("/run/qualification-public-keys", False, "qualification_public_keys"), ("/run/ops-dsn", True, OPS_VOLUME), ("/run/ops-tls/ops.crt", True, "ops.crt"), ("/run/ops-tls-key", True, "ops_tls_key"), ("/run/ops-tls/operator-ca.crt", True, "operator-ca.crt")])
             if got != want_vols:
-                bad.append(f"{profile}: ops mounts {got}; it must mount exactly {want_vols}, each read-only (the operator CA, never the service CA)")
+                bad.append(f"{profile}: ops mounts {got}; it must mount exactly {want_vols}, each read-only except the qualification public directory ops publishes into (the operator CA, never the service CA)")
             if svc.get("secrets"):
                 bad.append(f"{profile}: ops holds a Compose secret; it holds none (A699)")
             if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add"):
@@ -1371,17 +1390,27 @@ def self_test(configs):
         "the bench core's evidence record timeout changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EVIDENCE_RECORD_TIMEOUT_MS": "60000"})),
         "the bench core loses the evidence key file": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EVIDENCE_KEY_FILE")),
         "the bench core loses an injection limit": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_INJECTION_MAX_DEPTH")),
-        # A1024, A1046 (EXE-15): the connector qualification ring: the core verifies (read-only), the ops process signs (read-only, the overlay), core-keys-init alone writes and alone holds the secret.
-        "the bench core drops the qualification key volume": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if v.get("source") != "qualification_keys"]})),
-        "the bench core mounts the qualification keys writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "qualification_keys"]),
-        "the model mounts the qualification keys": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "qualification_keys", "target": "/x", "read_only": True})),
-        "the core holds the qualification secret": ("bench", lambda c: c["services"]["core"].setdefault("secrets", []).append({"source": "core_qualification_hmac_1", "target": "x"})),
-        "core-keys-init loses the qualification secret": ("bench", lambda c: c["services"]["core-keys-init"].update({"secrets": [x for x in c["services"]["core-keys-init"]["secrets"] if (x if isinstance(x, str) else x.get("source")) != "core_qualification_hmac_1"]})),
+        # A1024, A1046 (EXE-15), A2010: the connector qualification keys: the ops process signs with the private ring (read-only) and publishes the public halves; the core verifies with the public directory (read-only) and never holds the ring or the seed; core-keys-init alone writes the ring and holds the seed.
+        "the bench core mounts the qualification signing ring": ("bench", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "qualification_keys", "target": "/run/qualification-keys", "read_only": True})),
+        "the bench core drops the qualification public directory": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if v.get("source") != "qualification_public_keys"]})),
+        "the bench core mounts the qualification public directory writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "qualification_public_keys"]),
+        "the model mounts the qualification signing ring": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "qualification_keys", "target": "/x", "read_only": True})),
+        "the model mounts the qualification public directory": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "qualification_public_keys", "target": "/x", "read_only": True})),
+        "the core holds the qualification secret": ("bench", lambda c: c["services"]["core"].setdefault("secrets", []).append({"source": "core_qualification_ed25519_seed_1", "target": "x"})),
+        "core-keys-init loses the qualification secret": ("bench", lambda c: c["services"]["core-keys-init"].update({"secrets": [x for x in c["services"]["core-keys-init"]["secrets"] if (x if isinstance(x, str) else x.get("source")) != "core_qualification_ed25519_seed_1"]})),
+        "core-keys-init stops giving the public directory to ops": ("bench", lambda c: c["services"]["core-keys-init"]["environment"].pop("CORE_KEYS_OWN_DIRS")),
+        "core-keys-init gives another directory to ops": ("bench", lambda c: c["services"]["core-keys-init"]["environment"].update({"CORE_KEYS_OWN_DIRS": "/out/qualification"})),
+        "core-keys-init writes the old HMAC key name": ("bench", lambda c: c["services"]["core-keys-init"]["environment"].update({"CORE_KEYS_FILES": c["services"]["core-keys-init"]["environment"]["CORE_KEYS_FILES"].replace("qualification.ed25519.1.key", "qualification.hmac.1.key")})),
+        "core-keys-init does not mount the public directory": ("bench", lambda c: c["services"]["core-keys-init"].update({"volumes": [v for v in c["services"]["core-keys-init"]["volumes"] if "qualification-public" not in str(v)]})),
         "the bench core's qualification key overlap changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "5"})),
-        "the bench core loses the qualification key directory": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_QUALIFICATION_KEY_DIR")),
-        "the bench core's qualification key directory moves": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_QUALIFICATION_KEY_DIR": "/run/outcome-keys"})),
+        "the bench core loses the qualification public key directory": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_QUALIFICATION_PUBLIC_KEY_DIR")),
+        "the bench core's qualification public key directory moves": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_QUALIFICATION_PUBLIC_KEY_DIR": "/run/outcome-keys"})),
+        "the bench core is given the qualification signing directory": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_QUALIFICATION_KEY_DIR": "/run/qualification-keys"})),
         "ops mounts the qualification keys writable": ("bench+ops", lambda c: [v.update({"read_only": False}) for v in c["services"]["ops"]["volumes"] if v.get("target") == "/run/qualification-keys"]),
+        "ops mounts the qualification public directory read-only": ("bench+ops", lambda c: [v.update({"read_only": True}) for v in c["services"]["ops"]["volumes"] if v.get("target") == "/run/qualification-public-keys"]),
+        "ops loses the qualification public directory": ("bench+ops", lambda c: c["services"]["ops"].update({"volumes": [v for v in c["services"]["ops"]["volumes"] if v.get("target") != "/run/qualification-public-keys"]})),
         "ops loses the qualification key directory": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_QUALIFICATION_KEY_DIR")),
+        "ops loses the qualification public key directory": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_QUALIFICATION_PUBLIC_KEY_DIR")),
         "ops loses the qualification key overlap": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_QUALIFICATION_KEY_MAX_ACTIVE")),
         "the bench core's injection pattern bound changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_INJECTION_MAX_PATTERNS": "6400"})),
         "the bench core's injection field cap changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_INJECTION_FIELD_CAP": "100000"})),
