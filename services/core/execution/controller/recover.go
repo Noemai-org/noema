@@ -11,6 +11,18 @@ import (
 // It never dispatches and has no reference to the Dispatcher (EC-E09, REQ-EXE-006). It returns how many
 // receipts it wrote; a receipt another writer wrote first is not an error.
 func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) {
+	return c.recover(ctx, tenantID, func(Pending) bool { return true })
+}
+
+// RecoverGrant is Recover for one grant's attempt and no other. The caller asks for it once that grant can no longer be in flight (EXE-18).
+func (c *Controller) RecoverGrant(ctx context.Context, tenantID, grantID string) (int, error) {
+	if grantID == "" {
+		return 0, fmt.Errorf("%sthe grant to recover is not named", errPrefix)
+	}
+	return c.recover(ctx, tenantID, func(p Pending) bool { return p.GrantID == grantID })
+}
+
+func (c *Controller) recover(ctx context.Context, tenantID string, wanted func(Pending) bool) (int, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return 0, fmt.Errorf("%sthe context needs a deadline", errPrefix)
 	}
@@ -20,6 +32,9 @@ func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) 
 	}
 	written := 0
 	for _, p := range pending {
+		if !wanted(p) {
+			continue
+		}
 		receiptID, err := c.IDs.ReceiptID()
 		if err != nil {
 			return written, fmt.Errorf("%smint receipt ID: %w: %v", errPrefix, ErrIDSource, err)

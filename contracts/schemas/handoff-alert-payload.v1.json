@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/handoff-alert-payload.v1.json",
+  "title": "Handoff alert payload",
+  "description": "The payload of the OPS_ALERT_RAISED Record event of a handoff whose delivery ended without proof that it arrived (EXE-18; REQ-TRU-010, REQ-AUD-001; PERD §28.2, §32.2; A1852, A1869, A1881). No event type is invented: the event's object_ref is the handoff reference. The investigation stays ESCALATING and nothing is sent again by itself. It names no channel, no queue and no person.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "handoff_ref": {
+      "description": "The handoff: hof_X is the handoff of the ESCALATE decision dec_X.",
+      "type": "string",
+      "pattern": "^hof_[0-9A-Za-z]{2,32}$"
+    },
+    "investigation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/InvestigationId"
+    },
+    "status": {
+      "description": "How it ended. FAILED: it was not sent, or it is proven that it did not arrive. UNKNOWN: it may have been sent and nothing proves that it arrived. HELD_SENDING_STOPPED: the kill switch stopped it; clearing the switch sends nothing by itself. NOT_CONFIGURED: no channel holds for it.",
+      "type": "string",
+      "enum": [
+        "FAILED",
+        "UNKNOWN",
+        "HELD_SENDING_STOPPED",
+        "NOT_CONFIGURED"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "handoff_ref",
+    "investigation_id",
+    "status"
+  ],
+  "additionalProperties": false
+}
