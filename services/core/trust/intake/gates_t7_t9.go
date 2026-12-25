@@ -40,16 +40,19 @@ func (e *evaluation) t7(ctx context.Context) decide.StepResult {
 	if !ok {
 		return decide.FailStep(ErrIntentView)
 	}
+	if e.svc.Questions != nil && slices.Contains(e.intent.View.MaterialFlags, lowKeySlotSpeech) {
+		return e.t7KeySlot(ctx, u) // what was not heard well is asked about before anything is searched for with it
+	}
 	s := e.req.Session
 	tc, err := e.svc.Ports.Candidates.ScopedCandidates(ctx, s.TenantID, s.PrincipalID, *e.intent)
 	if err != nil {
-		return decide.FailStep(err)
+		return e.t7Missing(ctx, u, err)
 	}
 	e.candidateSetID = tc.SetID
 	if tc.Resolution != nil {
 		e.resolution = &RecordResolution{SetID: tc.SetID, Resolution: *tc.Resolution}
 	}
-	return e.t7Ask(u, tc)
+	return e.t7Ask(ctx, u, tc)
 }
 
 // t7Resolved holds the reference Understanding marked RESOLVED to Trust's own ranking (A1297; a tightening). A port that cannot rank for a resolved slot, or an intent with nothing to rank, passes as
@@ -93,7 +96,7 @@ func (e *evaluation) t7Resolved(ctx context.Context) decide.StepResult {
 	if !ok {
 		return decide.FailStep(ErrIntentView)
 	}
-	return e.t7Ask(u, tc)
+	return e.t7Ask(ctx, u, tc)
 }
 
 // chosen says whether the reference is the person's own recorded choice and still stands (A1969): it is one of the candidates read now for this person, at or above the pack's floor. The ranking's
@@ -114,8 +117,8 @@ func (e *evaluation) chosen(ctx context.Context, tc TargetCandidates) (bool, err
 }
 
 // t7Ask is the clarify-or-escalate branch of T7: escalated when none of the candidates reaches the pack's floor, more of them reach it than the pack allows in one question, or the question
-// cannot be built (one candidate, labels that do not tell the options apart); clarified otherwise.
-func (e *evaluation) t7Ask(u decide.UnresolvedIntent, tc TargetCandidates) decide.StepResult {
+// cannot be built (one candidate, labels that do not tell the options apart) or has no text (A1971); clarified otherwise.
+func (e *evaluation) t7Ask(ctx context.Context, u decide.UnresolvedIntent, tc TargetCandidates) decide.StepResult {
 	d := tc.Disambiguation
 	// A pack may be stricter than the ceilings and never looser (A154 as corrected, A205 Q1, PERD v1.24): a value above one is an unusable answer, not clamped and not shown.
 	if d.MaxCandidates < 1 || d.MaxCandidates > ceilings.MaxClarificationOptions || d.Floor < 0 || d.MaxDigitRun < 0 || d.MaxDigitRun > ceilings.MaxLabelDigitRun {
@@ -135,6 +138,15 @@ func (e *evaluation) t7Ask(u decide.UnresolvedIntent, tc TargetCandidates) decid
 	q, err := decide.BuildClarification(offered, d.AttributeOrder, d.OptionsKey, decide.Limits{MaxOptions: d.MaxCandidates, MaxDigitRun: d.MaxDigitRun})
 	if err != nil {
 		return stopWith(u.Escalate(reason)) // one candidate, or labels that do not tell the options apart: a handoff, not a question
+	}
+	if e.svc.Questions != nil {
+		worded, err := e.svc.Questions.Worded(ctx, e.req.Session.TenantID, q.QuestionKey)
+		if err != nil {
+			return decide.FailStep(errors.Join(errNoQuestions, err))
+		}
+		if !worded {
+			return stopWith(u.Escalate(reason))
+		}
 	}
 	return stopWith(u.Clarify(q, reason))
 }

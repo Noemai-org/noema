@@ -81,6 +81,154 @@ Overlap: `cmd/core/compose_candidates.go` is changed by four lines; `trust/recor
 - Open questions (owner): should `overlay-card.v1` allow a grouped amount with a minor part (contract owner)?
 - Do not touch: migration 0085 after merge.
 
+# Session 2026-12-23 · AMB-02 · G2 (ask through Trust)
+
+Stacked on noema#1679 (AMB-05).
+
+## Session summary
+
+- What changed: an intent that is not resolved is now put to Trust. Before, both runners moved it to AWAITING_CLARIFICATION on the interpreter's word: no decision and no question were on the Record, so nobody was asked and there was nothing to answer. `orchestrator/unresolved.go` asks Trust, as the turn's own session and with no evidence, and takes the arrow of the decision. An answer that leaves the subject open does the same; before, that run stopped on the evidence adapter's refusal.
+- Why: PERD 28.2 names the arrow INTERPRETING to AWAITING_CLARIFICATION "an intent-level clarify via Trust" (REQ-AMB-004, REQ-AMB-006, REQ-TRU-001, US-02, US-11, PUS-01).
+- Risks, and how they are contained: an open intent must never write or read evidence for a guessed subject. Any grant, a read, ALLOW, CONFIRM, WAIT, and a question or handoff with no recorded decision are an error with no move. The adapter's refusal is untouched: `cmd/core/compose_unresolved.go` only names it for the runner. The runner asks this way only when no grant was used in the run.
+- Tests added: `orchestrator/unresolved_test.go` (both runners and the answer), `cmd/core/compose_unresolved_test.go` with its world (from the message to the recorded question and the answer through the route) (REQ-AMB-002, REQ-AMB-004, REQ-AMB-006, REQ-TRU-001, US-02, US-11, PUS-01, INV-03, INV-06, INV-12, INV-19, EC-E16).
+- Regression cases added: `TestAMB02AMessageWithAnOpenSubjectIsAskedAboutOnTheRecordAndItsAnswerIsTaken`, `TestAMB02AnAnswerThatLeavesTheSubjectOpenIsAskedAgainAndHandedOffAfterTheRoundLimit`.
+- One existing assertion changed: the case "a clarification is needed" of `TestInterpretationOutcomesTakeTheTableArrows` asserted the move without Trust. `unresolved_test.go` replaces it with the arrow after the decision. No ruling asked for the direct move.
+- Debt entries: none. Conflicts raised: none.
+
+What Trust answers for an open intent, observed in the composed core:
+
+| The intent | Trust | The investigation | On the Record |
+|---|---|---|---|
+| subject ambiguous or missing, 2 candidates | CLARIFY | AWAITING_CLARIFICATION | candidates, decision, question |
+| no candidates, one candidate, too many | ESCALATE | ESCALATING | candidates, decision |
+| "none of these", first round | CLARIFY | AWAITING_CLARIFICATION | the answer, decision, question of round 2 |
+| "none of these", second round | ESCALATE | ESCALATING | the answer, decision |
+| options lapsed | CLARIFY; the answer gets 409 | AWAITING_CLARIFICATION | decision, new question |
+| every slot resolved, but an ambiguity flag | UNKNOWN | BLOCKED_UNKNOWN | no decision, no question |
+| another required slot missing | UNKNOWN | BLOCKED_UNKNOWN | no decision, no question |
+| no time to search candidates in | UNKNOWN | BLOCKED_UNKNOWN | no decision, no question |
+
+## Audit
+
+| Item | What the base already satisfies | What this adds | What is missing |
+|---|---|---|---|
+| US-02: an ambiguous message is asked about | Trust records a question when it is asked (AMB-02) | a run asks Trust, from the message on | wording of the question (pack owner) |
+| REQ-AMB-006: rounds and lapses | the answer route and the timer (AMB-03, AMB-05) | an answer that leaves the subject open is asked again, then handed off | nothing in this part |
+| REQ-AMB-004: a question about a slot answered in words | not built | nothing | Trust asks only about candidates; the last three rows above are blocked until it can ask for a slot |
+
+## Overlap
+
+- `orchestrator/runwrite.go` (1 line): noema#1589 and its stack (#1592, #1594, #1595, #1596, #1597), and #1593.
+- `evidence/readseal/readseal.go` is not changed; #1635, #1657 and #1665 change it. This part needs only that `ErrNoTransaction` keeps its meaning.
+- `orchestrator/runanswer.go` (4 lines) and `cmd/core/compose_surfaces_runner.go` (2 lines): #1679, the base, changes the first.
+
+## Checks
+
+- Red seen locally: `compose_unresolved_test.go:30: events INVESTIGATION_STATE_CHANGED INTENT_ADMITTED INVESTIGATION_STATE_CHANGED; want the question recorded and then the wait`.
+- Hand mutants: 21 run, 21 killed (each arrow, each refused answer, the evidence claimed, the missing move, the escalation, asking after a write, asking on any failure, the wiring, the wrapper).
+- Empty: no candidates, a missing slot, no outcome. Huge: more candidates than the ceiling.
+- Replayed: the message run again is refused at its first move; Trust asked again under the same turn returns the recorded question and adds nothing.
+- Crash: a refused move after the decision leaves the question on the Record and the state INTERPRETING; the answer finishes it once the run can no longer be alive. A move the Record does not take stops the run at each step.
+- Wrong tenant, wrong identity: neither runs anything of the message, and Trust reads no candidate for either.
+- Concurrent: not run here as two processes. The first move compares the row's version, as before, so one of two runs of a message goes on.
+- Clock skew: not applicable; this part reads no clock.
+
+## Known limits
+
+- When Trust cannot decide, the investigation is BLOCKED_UNKNOWN, the state every undecided evaluation takes. The person sees "unavailable", where before they saw "needs input" with no question to answer.
+- A crash before the question is recorded leaves INTERPRETING with nothing to answer, as a crash in any evaluation does.
+- The messages route without the continuation of AMB-05 (a part missing, named by `/readyz`) still fails on an open subject, as before.
+
+## Pre-work for the next agent
+
+- Exact next step: a question about a slot answered in words (REQ-AMB-004), so the last three rows of the table can be asked about.
+- Open questions (owner): should an open intent that Trust cannot ask about be blocked, as here, or handed to a person (Architect)?
+- Files to read first: `orchestrator/unresolved.go`, `trust/intake/gates_t7_t9.go`, `orchestrator/portadapters/trust/candidates.go`.
+- Do not touch: the refusal in `evidence/readseal`.
+
+# Session 2026-12-23 (after SR2's review) · AMB-02 with AMB-04 · G2
+
+## Session summary
+
+- What changed: this note only. The branch also takes in the new test of #1670.
+- **Do not merge both #1669 (AMB-04) and #1680 before one ruling on OD-P-270 and OD-P-277.** SR2 found that every clear spoken request is then blocked. Repeated on a local merge of the two heads (04eabb19 and 3d90b211) with one message whose parts are all resolved:
+
+| The message | Events after the intent is admitted | Final state |
+|---|---|---|
+| typed | `EVIDENCE_READ`, `CANDIDATES_RESOLVED`, `DECISION_MADE`, `CLARIFICATION_REQUESTED` (two equal candidates) | `AWAITING_CLARIFICATION` |
+| spoken | none but state changes; no evidence read | `BLOCKED_UNKNOWN` |
+
+- Why: with no threshold stored, #1669 flags every spoken turn as heard with low confidence. #1680 then takes the intent to Trust as open, and Trust has no question for a flag.
+- Risks, and how they are contained: nothing is written and no grant is given, so it is the safe side, but REQ-AMB-007 asks for a question that confirms the value.
+
+## Pre-work for the next agent
+
+- Exact next step: after the ruling, whichever of #1669 and #1680 merges second adds a composed test with a spoken, clear message, beside its typed control.
+- Open questions (owner): OD-P-270 and OD-P-277 together (Architect).
+- Files to read first: `understanding/interpreter/keyslot.go` (#1669), `cmd/core/compose_unresolved_test.go`.
+- Do not touch: the speech threshold (AGENT-16).
+
+# Session 2026-12-24 · AMB-02 · G2 (ask through Trust: A1970, A1971)
+
+## Session summary
+- What changed (noema#1680, stacked on #1679, with #1669 and #1676 merged in): an unclear message gets the pack's question for the missing part; with no text for the question, or no round left, it is handed off.
+  - `trust/intake/clarify_missing.go`: the `PackQuestions` port, `MissingPartError` and the three ways T7 asks for a part (the part the candidates search needs, the first required slot that is not resolved, a key slot of a spoken turn that was not heard well).
+  - `cmd/core/compose_questions.go`: `packQuestions` answers that port from the same words, locale and text check as the events feed, so Trust never records a question the feed would withhold for its words.
+- Why: A1971 (OD-P-270) and A1970 (OD-P-277). Before, a message with a missing part ended BLOCKED_UNKNOWN.
+- Audit against done_when (US-02, EC-A01 to EC-A04, labels of at most four digits): the label and option tests of #1666 stand; new here are the open intents of A1971.
+
+| The message | Before | Now | Test |
+|---|---|---|---|
+| no time to search in | BLOCKED_UNKNOWN | asked with the pack's `when` question | `TestAMB02WhatTrustAnswersForEveryOpenIntent` |
+| a required part missing, no question in the pack | BLOCKED_UNKNOWN | handed off | the same |
+| a required part missing, the pack has a question | BLOCKED_UNKNOWN | asked | `TestAMB02TheTenantsWordsDecideBetweenAQuestionAndAHandoff` |
+| two candidates, no words for the question | a question that could not be shown | handed off | the same |
+| spoken, heard at the threshold | BLOCKED_UNKNOWN | the events and state of the typed message | `TestAMB04AClearSpokenMessageRunsAsATypedOneAndAnUnclearOneIsAskedAbout` |
+| spoken, heard below it | BLOCKED_UNKNOWN | asked; no evidence read, no search, no grant | the same |
+
+- **#1669 and #1680 may both merge, in this order: #1669, then #1680.** The warning of the earlier session is closed by the composed test above.
+- Risks, and how they are contained: **merge order with the pack.** The shipped pack has no text for its questions about candidates, so a message with several candidates is handed off, on the safe side, until the wording ships.
+- Tests changed: `TestAMB02WhatTrustAnswersForEveryOpenIntent` (three rows, by A1971) and `TestAMB02AMessageWithAnOpenSubject...` (by A1969, as in #1679). None is weaker.
+- Two runs of one message at once: `TestAMB02TwoRunsOfOneMessageAskOnce`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the wording of the five candidate questions and of the `amount` and `counterparty` questions, in the pack's own pull request.
+- Open questions (owner): none.
+- Files to read first: `trust/intake/clarify_missing.go`, `cmd/core/compose_questions.go`.
+- Do not touch: the speech threshold (AGENT-16).
+
+# Session 2026-12-24 (later) · AMB-02 · G2 (the free rehearsal's silent turns)
+
+## Session summary
+- What was asked: in the free rehearsal on `main`, eleven cases (BEN-AMB-0001, BEN-AMB-0019 and nine of BEN-AUTH) ended with `INPUT_RECEIVED`, `INTENT_ADMITTED` and state changes only: no question and no decision. Does this branch cover them?
+- Answer: yes. On `main` a message that needs input is moved to `AWAITING_CLARIFICATION` without Trust being asked. Here both ways of running a turn ask Trust first (`askUnresolved`), and Trust records a question or a handoff.
+- Tests added: `TestAMB02NoOpenMessageOfAnyIntentEndsInSilence` (A1971; REQ-AMB-004, REQ-AMB-006, REQ-AUD-004): every intent of the shipped pack, four ways to be incomplete, RunWrite and RunRead, over a real PostgreSQL. Each ends in one question or one recorded decision, with no grant.
+- Seen red: with the line of `main` put back in RunWrite, and then in RunRead, the test fails for each (`want one question or one recorded decision`). No code change was needed.
+- Not covered here: a turn whose compile is refused at the gate (`INTENT_REJECTED_AT_GATE`) still ends in `REJECTED_AT_GATE` (PERD 28.2), and its person is told only that more input is needed.
+- Risks, debt entries, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: run the free rehearsal again on the stack.
+- Open questions (owner): what a person is told after a gate refusal (Architect).
+- Files to read first: `orchestrator/unresolved.go`.
+- Do not touch: the speech threshold (AGENT-16).
+
+# Session 2026-12-24 20:30 WAT · AMB-02 · G2 (the rehearsal: an open message ended with no decision)
+
+## Session summary
+- What changed (PR noema#1680): `orchestrator/portadapters/trust/writerule.go`. A required slot that the stored intent holds as ambiguous, unresolved or absent is now null to the pack's `write_when`. Before, the rule refused to answer, Trust stopped at T3 and the question of T7 was never asked.
+- Why: seen in the free rehearsal of the fifteen stories on the combined copy (SYNTHETIC REHEARSAL, not gate evidence): more than fifteen cases ended this way. `TestAMB02NoOpenMessageOfAnyIntentEndsInSilence` did not show it because its Trust read a double of the intent and of the write rule; it now reads the stored intent and the pack's own rule.
+- Risks, and how they are contained: an intent with an open required slot can only be asked about or handed off (`decide.Admit`), so a null can never lead to a write. A slot said to be resolved, or of which nothing is said, with no value is refused as before.
+- Tests added (REQ-AMB-001, REQ-AMB-004, INV-06): `TestWriteRuleReadsAnOpenRequiredSlotAsNull`; the composed test over every intent of the pack, both ways of running a turn.
+- Hand mutants: any status counts as open; only an ambiguous slot counts as open: both killed. Dropping "required" from the condition changes nothing a caller can see, because the status map holds required slots only (equivalent).
+- Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
+
+## Session 2026-12-24 · mutants of the question about a missing part
+
+- What changed: tests only. No code changed.
+- Of 16 hand mutants, 11 were caught before and the other five are now caught: `TestAMB02OnlyAQuestionThatCanBeShownIsAQuestion` (two), `TestAMB04TheSlotsThatMustBeHeardWellAreTheAmountThePartyAndTheTime`, `TestAMB02ANodeDeclaredTwiceGivesNoQuestions` and `TestA1971TheUnclearValueThatWasGivenIsAskedAboutFirst`.
+- The new tests came after the code, so the mutants are their only red.
 # Session 2026-12-24 (second) · AMB-02 · hand mutants
 
 - 17 hand mutants of the lifetime, label format and round code (one wrong attempt repeated): 14 were caught by the tests that stood; 3 were not and now are.
