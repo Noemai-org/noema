@@ -28,6 +28,8 @@ services:
         condition: service_completed_successfully
       ops-keys-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
     command:
       - --tenant
       - "${NOEMA_BENCH_MODE_TENANT:-}"

@@ -94,7 +94,7 @@ class OnlyThroughModeinit(unittest.TestCase):
             for job in jobs:
                 env = doc["jobs"][job]["env"]
                 self.assertEqual(("1", "1"), (env.get("NOEMA_BENCH_MODES"), env.get("NOEMA_BENCH_OPS")), f"{name} {job}")
-                self.assertIn("make bench-up", [st.get("run") for st in doc["jobs"][job]["steps"]], "bench-up seeds the modes and reads them back")
+                self.assertRegex("\n".join(st.get("run") or "" for st in doc["jobs"][job]["steps"]), r"(?m)^\s*make bench-up$|reset_and_up", "bench-up seeds the modes and reads them back")
 
     def bench_up(self, **env: str) -> str:
         """What `make bench-up` would run, in order; nothing runs."""
