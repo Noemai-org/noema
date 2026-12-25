@@ -132,7 +132,7 @@ Overlap: noema#1653 changes `recover.go`, `world_test.go` and the README of `orc
 
 ## QA
 - Red first, on assertions, seen locally: `95e5572e7` (`3 at rest: ... want the dispatched write looked at`; `limit 1: read [inv_A05 inv_A05 ...]`) and `07076d567`.
-- Hand mutants: 17, each killed by a named test. Two survived at first (the time of one run in place of a batch of runs; the batch filled by the last row of the list) and a test was added for each.
+- Hand mutants: 16, each killed by a named test; one of them (reading on from a reader that gives more than the limit) is caught by `TestRecoverBatchIsBounded` in 2 of 8 runs only, because its reader gives the rows in no fixed order. Two survived at first (the time of one run in place of a batch of runs; the batch filled by the last row of the list) and a test was added for each.
 - Boundary and fault cases: no row at rest, one less than a page, a page, more, two pages, one more; rows of one instant split between pages; rows a microsecond apart; a page that cannot be read; a source that does not answer; a stop; a reader that does not read on; another tenant's older row.
 - Try to break: a tenant with a long list of rows at rest cannot use up the others' time (`TestATenantThatUsesUpItsTimeLeavesTheOthersTheirs`). A row that moves while the pass runs gets a new time and leaves the list of idle rows, so the reading ends.
 
