@@ -472,7 +472,9 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
 def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
     """BEN-42: a governed case that was handed off, whether or not it expected to be, has its handoff opened by an operator, as a person would after it settled, and its Record is read only after that."""
     if env.handoffs is not None and console_only(case, "ESCALATE"):
-        _operator_opens(env, correlation_id)
+        ref = _operator_opens(env, correlation_id)
+        if ref is not None:
+            env.opened_handoffs.setdefault(case["case_id"], []).append(opened(correlation_id, ref))
 
 
 def _opened_by_the_operator(env: RunEnv, case: Json, conv: Any) -> bool:
@@ -965,7 +967,7 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
     (out / "refused-calls.jsonl").parent.mkdir(parents=True, exist_ok=True)
     (out / "refused-calls.jsonl").write_bytes("".join(json.dumps(entry, sort_keys=True) + "\n" for entry in env.refused).encode("utf-8"))  # A1001: which call was refused, so each refusal can be mapped to the composition
     _write(out / "held-states.json", dict(sorted(env.held_states.items())))  # BEN-12: which faults were states of a case's own world, so nothing was loaded for them; always written, so its absence means an older runner
-    _write(out / "opened-handoffs.json", dict(sorted(env.opened_handoffs.items())))  # BEN-12: which cases ended only because the simulated operator opened their handoff; always written, and never a write of the case
+    _write(out / "opened-handoffs.json", dict(sorted(env.opened_handoffs.items())))  # BEN-12: every handoff the simulated operator opened, by case; always written, and never a write of the case
     _write(out / "publications.json", dict(sorted(env.publications.items())))  # BEN-12: which cases' POLICY_PUBLISHED was read from the publication's own Record; always written
     if env.target_reports:
         _write(out / "target-effects.json", dict(sorted(env.target_reports.items())))  # A966: attempts (proxy) beside effects (targets); a mismatch is reported, never reconciled
