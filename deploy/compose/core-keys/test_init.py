@@ -126,6 +126,49 @@ class InitCoreKeys(unittest.TestCase):
                 for d in self.dirs.values():
                     self.assertEqual(list(d.iterdir()), [])
 
+    # A2010: the qualification public-key directory. The non-root ops process publishes the public halves of its keys into a named volume that is root-owned when created, so this step gives that one
+    # directory (never its contents, never a private key) to the target user, the way grant-keys-init gives GRANT_PUBLIC_OUT. REQ-SEC-005; INV-29.
+    def own_dir(self, mode: int = 0o700) -> Path:
+        d = Path(self.tmp.name) / "public"
+        d.mkdir()
+        d.chmod(mode)
+        return d
+
+    def test_an_own_directory_is_given_to_the_target_user_at_0755_and_nothing_is_written_into_it(self) -> None:
+        d = self.own_dir()
+        r = self.run_step(CORE_KEYS_OWN_DIRS=str(d))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(stat.S_IMODE(d.stat().st_mode), 0o755)
+        self.assertEqual(d.stat().st_uid, os.getuid())
+        self.assertEqual(list(d.iterdir()), [])
+        self.assertIn("public", r.stdout)
+
+    def test_an_own_directory_keeps_the_files_already_in_it_unchanged(self) -> None:
+        d = self.own_dir()
+        (d / "qualification.ed25519.1.pub").write_text("p" * 64 + "\n", encoding="utf-8")
+        (d / "qualification.ed25519.1.pub").chmod(0o444)
+        self.assertEqual(self.run_step(CORE_KEYS_OWN_DIRS=str(d)).returncode, 0)
+        self.assertEqual([p.name for p in d.iterdir()], ["qualification.ed25519.1.pub"])
+        self.assertEqual((d / "qualification.ed25519.1.pub").read_text(encoding="utf-8"), "p" * 64 + "\n")
+
+    def test_without_the_setting_no_directory_is_touched(self) -> None:
+        d = self.own_dir(0o700)
+        self.assertEqual(self.run_step().returncode, 0)
+        self.assertEqual(stat.S_IMODE(d.stat().st_mode), 0o700)
+
+    def test_a_bad_own_directory_is_refused_before_any_key_is_written(self) -> None:
+        root = Path(self.tmp.name)
+        target = self.own_dir()
+        (root / "link").symlink_to(target)
+        (root / "file").write_text("x", encoding="utf-8")
+        for bad in ("relative/dir", str(root / "absent"), str(root / "link"), str(root / "file"), f"{target}/../public", str(self.dirs["orch"]), f"{target}/", f"{target} {target}", "/"):
+            with self.subTest(bad):
+                r = self.run_step(CORE_KEYS_OWN_DIRS=bad)
+                self.assertNotEqual(r.returncode, 0, bad)
+                for d in self.dirs.values():
+                    self.assertEqual(list(d.iterdir()), [], bad)
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o700, bad)
+
 
 if __name__ == "__main__":
     unittest.main()
