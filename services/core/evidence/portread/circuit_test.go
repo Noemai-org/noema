@@ -165,3 +165,77 @@ func TestCircuitsWithASourceThatNamesNoReadCapabilityReadNothing(t *testing.T) {
 		t.Fatalf("err %v, calls %v; want the configuration refused and nothing read", err, p.calls)
 	}
 }
+
+// endOfCaller is a caller's context and what ends it: a caller who hangs up cancels it, one who stays does nothing.
+func endOfCaller(t *testing.T, how string) (context.Context, func()) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(cancel)
+	if how == "hangs up" {
+		return ctx, cancel
+	}
+	return ctx, func() {}
+}
+
+// SR2 on noema#1548, condition 5 (REQ-CAP-003): a caller who hangs up says nothing about the source, so a read it cancels is given back and never counts; a read that meets its own timeout counts
+// (A1548), and an answer that arrived counts also when the caller has gone.
+func TestAReadTheCallerCancelsDoesNotCountAgainstTheSource(t *testing.T) {
+	for _, c := range []struct{ how, want string }{{"hangs up", ":released"}, {"stays", ":fail"}} {
+		for i, source := range []string{capPrimary, capSwitch, capDest} {
+			ctx, end := endOfCaller(t, c.how)
+			p, rec, cs := healthy(), &recorder{}, allKnown()
+			p.fault = func(ctx context.Context, call int) error {
+				if call != i {
+					return nil
+				}
+				end()
+				<-ctx.Done()
+				return &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "TIMEOUT"}
+			}
+			r := guarded(p, rec, cs)
+			if c.how == "stays" {
+				r.ReadTimeout = 20 * time.Millisecond
+			}
+			_, _ = r.ReadTransaction(ctx, scope, "corr_synthetic", "TX1") // what the caller gets is not the point here
+			if len(cs.settled) <= i || cs.settled[i] != source+c.want {
+				t.Errorf("the caller %s: settled %v; want %s%s", c.how, cs.settled, source, c.want)
+			}
+		}
+	}
+	ctx, end := endOfCaller(t, "hangs up")
+	p, rec, cs := healthy(), &recorder{}, allKnown()
+	answer := p.sw
+	p.sw = func(ctx context.Context, s adapters.Scope, ref string) (adapters.SwitchRead, error) {
+		end()
+		return answer(ctx, s, ref)
+	}
+	_, _ = guarded(p, rec, cs).ReadTransaction(ctx, scope, "corr_synthetic", "TX1")
+	if len(cs.settled) < 2 || cs.settled[1] != capSwitch+":ok" {
+		t.Errorf("an answer that arrived as the caller left: settled %v; want it counted", cs.settled)
+	}
+}
+
+// SR2 on noema#1548, condition 6 (REQ-CAP-003, INV-13): a panic in a read adapter is a defect of ours. It goes on up, and the call is given back, so a probe that panicked does not hold the one
+// probe slot until a restart.
+func TestAReadThatPanicsGivesItsCallBack(t *testing.T) {
+	for i, source := range []string{capPrimary, capSwitch, capDest} {
+		p, rec, cs := healthy(), &recorder{}, allKnown()
+		p.fault = func(_ context.Context, call int) error {
+			if call == i {
+				panic("synthetic adapter panic")
+			}
+			return nil
+		}
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: the panic was swallowed", source)
+				}
+			}()
+			_, _ = run(t, guarded(p, rec, cs))
+		}()
+		if n := len(cs.settled); n != i+1 || cs.settled[n-1] != source+":released" {
+			t.Errorf("%s panicked: settled %v; want it given back", source, cs.settled)
+		}
+	}
+}
