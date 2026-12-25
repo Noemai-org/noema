@@ -186,3 +186,10 @@ Commit `22f93c040`: `go test ./orchestrator/portadapters/modegate/` (shim) FAIL:
 
 ## 2026-12-24 · waiver wording (A1895, interim)
 Free text only, no behaviour change: refusal messages, comments, README, migration 0080 comment and `docs/design/operator-role.md` now say the committed capability evidence record is the only route to GOVERNED on a real tenant. Left as they are: the `founder_waiver` contract property and generated models, and the `CheckGoverned` branch that still accepts a record with `founder_waiver` set. A1895 says the route is removed "as the code"; the code still honours it. Architect to rule (contract bump under AGENT-15 plus a behaviour change).
+
+## 2026-12-25 · EL finding: a founder_waiver value no longer admits GOVERNED (A2209, A2134)
+- Finding: a string that only looks like a decision-record id admitted GOVERNED (`evidence.go` waiver branch). A1895 and A2134 remove the waiver as a route.
+- Red first: `TestAFounderWaiverValueIsRefusedWhateverItSays` (well-formed id, free text, empty; with and without full evidence) and `TestGovernedNeedsEvidenceOnlyOnARealTenant` failed on `trust/modes` (red commit before the fix).
+- Fix: `CheckGoverned` refuses any non-null `founder_waiver` with `CodeGovernedEvidence`; the branch that returned nil is gone. `ParseEvidenceRecord` still enforces the contract's pattern (the field is still in the v1 contract).
+- Not done: removing the `founder_waiver` property is a contract version bump (AGENT-15, A2134); the Architect/Steward schedule it. The valid fixture `waiver_only.json` stays valid at the contract level and is refused by the check.
+- Local: `go test ./trust/modes` ok; `modestore` needs pgsodium (not run locally; CI runs it).
