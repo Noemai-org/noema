@@ -204,3 +204,22 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): the readings above (Architect); who sets the limit, and how a change of it is recorded (Architect).
 - Files to read first: `migrations/0128_refusal_limit.sql`, `orchestrator/portadapters/trust/refusals.go`, `trust/intake/kill_switch.go`.
 - Do not touch: the members of a refusal's event ID (`trust/recorder/refusal.go`): a change of them writes a replayed refusal twice.
+
+# Session 2026-12-25 14:34 WAT · TRU-14 (EL's review of noema#1846)
+
+## Session summary
+- What changed: a refusal period whose tenant has no setting in force is now refused by the database; the count and the sweep both stop with an error. Before, the period stayed open without a word, so a summary could be lost.
+- Why: EL's finding on noema#1846. The limit's setting is never deleted, so this state should not exist; it is refused, not guessed at.
+- Also: the release of HO's work (0103 to 0116) is merged in. The comment of `0128_refusal_limit.sql` names the file's new neighbour, 0119. `0129` now says why the principal of a recorded refusal keeps the `usr_` form: Trust's writer has the same form, and an existing test holds that another form is refused.
+- Risks, and how they are contained: a refusal is still answered, and written without the limit when the count fails, as before.
+- Tests added: `TestA2156APeriodWithNoSettingIsRefused` (REQ-TRU-001, REQ-AUD-001), for the count and for the sweep.
+- Regression cases added: the same test.
+- Debt entries: none.
+- Conflicts raised: none.
+- Red: `802f300a7`, seen failing locally only; green: `71f513728`.
+
+## Pre-work for the next agent
+- Exact next step: the independent read of 0128 and 0129; their SQL changed after the last read.
+- Open questions (owner): as in the section above.
+- Files to read first: `migrations/0128_refusal_limit.sql`, `migrations/0129_decision_early_key_kill_switch.sql`.
+- Do not touch: the members of a refusal's event ID.
