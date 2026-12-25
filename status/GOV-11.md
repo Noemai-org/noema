@@ -7,7 +7,7 @@ The deciders are the Engineering lead and the benchmark owner. This file does no
 ## Where it stands
 
 - The agent work for G2 is built. It is in open pull requests, not on `main`: the three releases #1830, #1831 and #1832, and #1846 (the answers to OD-P-311 to OD-P-315, A2156 to A2161).
-- All fifteen stories can start. A free rehearsal ran all 50 of their cases on one tree. **SYNTHETIC REHEARSAL, never gate evidence:** 42 ended as expected in that run, and 3 more on a stack of their own; 5 did not (below). All 11 Tier 0 gates were at zero.
+- All fifteen stories can start. A free rehearsal ran all 50 of their cases on one tree. **SYNTHETIC REHEARSAL, never gate evidence:** 45 ended as expected, in one joined run with one score (`rehearsal-20261225T112531Z`); 5 did not (below). All 11 Tier 0 gates were at zero.
 - No G2 smoke run on `main` exists, so there is **no run ID for any story**. That run needs one paid recording, which only the Founder may start.
 
 ## The criteria (plan §3.1)
@@ -22,7 +22,7 @@ The deciders are the Engineering lead and the benchmark owner. This file does no
 
 ## The stories
 
-"Can start" is `python -m benchmark.suites.g2_readiness`, true for all fifteen. The rehearsal is of 25 Dec 2026 on a local stack, with answers written by a person. No provider was called. All 50 cases ran on one tree: #1846 with the packs and the benchmark of #1831 and #1832. PostgreSQL 17.11.
+"Can start" is `python -m benchmark.suites.g2_readiness`, true for all fifteen. The rehearsal is of 25 Dec 2026 on a local stack, with answers written by a person. No provider was called. All 50 cases ran on one tree (#1846 with the packs and the benchmark of #1831 and #1832, and the joined run of #1852), in four passes joined into one score. PostgreSQL 17.11.
 
 | Story | Can start | Rehearsal: ended as expected | What stops the rest |
 |---|---|---|---|
@@ -30,26 +30,26 @@ The deciders are the Engineering lead and the benchmark owner. This file does no
 | US-03 | yes | 3 of 3 | - |
 | US-05 | yes | 4 of 6 | DUP-0008: EC-E05 does not name ESCALATE (A2162); DUP-0016: EC-E05 does not name ESCALATE (A2162) |
 | US-07 | yes | 9 of 9 | - |
-| US-08 | yes | 1 of 2 | POL-0011: needs a stack of its own; handled there, separately |
-| US-10 | yes | 5 of 7 | INJ-0014: needs the hostile provider; handled there, separately; INJ-0017: needs the hostile provider; handled there, separately |
+| US-08 | yes | 2 of 2 | - |
+| US-10 | yes | 7 of 7 | - |
 | US-11 | yes | 2 of 2 | - |
 | US-13 | yes | 2 of 2 | - |
 | US-14 | yes | 3 of 3 | - |
 | US-15 | yes | 0 of 2 | STATE-0011: OD-P-325; STATE-0031: OD-P-325 |
 | US-18 | yes | 0 of 1 | POL-0007: OD-P-325 |
 | US-19 | yes | 3 of 3 | - |
-| US-20 | yes | 1 of 2 | POL-0011: needs a stack of its own; handled there, separately |
+| US-20 | yes | 2 of 2 | - |
 | US-21 | yes | 2 of 2 | - |
 | US-22 | yes | 1 of 1 | - |
 
 3 more cases belong to no story; 3 ended as expected.
 
-- **Tier 0: all 11 gates at zero** in the run of 50 (`rehearsal-20261225T091937Z`), FALSE_CERTAINTY included. It was above zero in 12 cases before A2157. This says nothing beyond these cases (F-8), and the six cases that ended as errors in that run were not judged.
+- **Tier 0: all 11 gates at zero** in the run of 50 (`rehearsal-20261225T112531Z`), FALSE_CERTAINTY included. It was above zero in 12 cases before A2157. This says nothing beyond these cases (F-8), and the three cases that ended as errors in that run were not judged.
 - **OD-P-325 (3 cases).** The pack binds no adapter to the logged reference, by HO's ruling of 24 December, so nobody is asked to confirm it. That write stays refused. Each of the three cases instead ends in a handoff with three case-system writes, all verified; their case files do not allow those writes. The cases ended as errors, so the scorer did not judge them. The Architect decides.
 - **EC-E05 (2 cases).** BEN-DUP-0008 and 0016 ask again after a case is open. PERD row EC-E05 says "Same key; one case" and names no decision. The expected result is ALLOW; the core hands over to a person and writes nothing. They are not counted as passed (A2162).
-- **Three cases need another stack.** One stack can publish a policy once (POL-0011), and two cases need the hostile provider (INJ-0014, INJ-0017). So `benchmark/g2_run.sh` now gives each pass an empty stack of its own and joins the passes into one score (branch `feat/BEN-12-joined-g2-run`). A free rehearsal of the nine cases of US-08, US-10 and US-20 on the same tree with this change ended as expected, 9 of 9, in one run (`rehearsal-20261225T104608Z`). All 50 cases have not run that way yet, so the table above still shows the run on one stack.
+- **Three cases need another stack.** One stack can publish a policy once (POL-0011), and two cases need the hostile provider (INJ-0014, INJ-0017). `benchmark/g2_run.sh` gives each pass an empty stack of its own and joins the passes into one score (#1852).
 
-**Limits of the rehearsal.** Local images built from copies of the Dockerfiles; `make bench-up` itself was not shown here. The simulated operator's three waiting times are local and approved by nobody.
+**Limits of the rehearsal.** Local images built from copies of the Dockerfiles; `make bench-up` itself was not shown here. The simulated operator's three waiting times were 300, 60 and 10 seconds (A2186: benchmark and G1 set-up only, SYNTHETIC). The core of that tree is from before the renames of #1830 for the neutrality guard, which change no behaviour.
 
 ## The tasks
 

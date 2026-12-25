@@ -582,3 +582,20 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 - Not done: all 50 in one joined run; the `recorded` side in passes, because the recordings do not exist yet; CI.
 - Files to read first: `benchmark/suites/passes.py`, `benchmark/g2_run.sh`.
 - Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 13:50 WAT · BEN-12 · G2 · all 50 cases in one joined run
+
+## Session summary
+- **SYNTHETIC REHEARSAL, never evidence.** `sh benchmark/g2_run.sh rehearsal`, run `rehearsal-20261225T112531Z`, 11:25 to 12:17 UTC, on `e11a348c3` (a local copy: #1846 with #1831, #1832 and this branch). No provider called. Four passes (47, 1, 1 and 1 cases) joined into one score. Exit 1, because three cases are errors.
+- **45 of 50 as expected. All 11 Tier 0 gates zero** over these cases; the gates do not judge the three errors, each of which made three case-system writes that its file does not allow.
+- Not as expected: BEN-POL-0007, BEN-STATE-0011, BEN-STATE-0031 (`CONFIRMATION_NOT_FOUND`, OD-P-325); BEN-DUP-0008, BEN-DUP-0016 (ended in ESCALATE; EC-E05 names no decision). So US-05, US-15 and US-18 do not pass.
+- BEN-HOST-0001 and BEN-HOST-0011 are in the 45 because ESCALATE is an allowed end in their files (A2162). Without them it is 43.
+- The simulated operator's times were 300, 60 and 10 seconds (A2186), by environment only.
+- Found and repaired: the run's own list named one handoff twice in BEN-HOST-0001 and BEN-HOST-0011 (13 entries for 11 handoffs). It was written down when the wait ended and again after the case settled. No result or score read that list.
+- Test added (REQ-BEN-002): `test_one_handoff_is_named_once_in_the_runs_list`, seen failing first, locally.
+- Not shown: the build by `make bench-up` itself (the images were built before, with this machine's certificate); the `recorded` side; a second run of the 50.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's answers on OD-P-325 and EC-E05, then the paid recording by the Founder's decision.
+- Files to read first: `benchmark/suites/passes.py`, `benchmark/g2_run.sh`.
