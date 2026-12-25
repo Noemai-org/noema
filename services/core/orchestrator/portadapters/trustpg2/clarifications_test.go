@@ -98,7 +98,7 @@ func TestAnotherTenantsAnUnknownOrANonClarifyRecordIsNotFound(t *testing.T) {
 func TestTwoRecordsWithOneClarificationIDAreAnErrorNeverTheFirstOfTwo(t *testing.T) {
 	w := newReqWorld(t)
 	w.insertDecision(t, "ten_aa", "dec_Clar0001", "int_Synth01", "CLARIFY", clarJSON)
-	w.insertDecision(t, "ten_aa", "dec_Clar0002", "int_Synth02", "CLARIFY", strings.Replace(clarJSON, `"round":1`, `"round":2`, 1)) // another round: migration 0085 stores one question per round
+	w.insertDecision(t, "ten_aa", "dec_Clar0002", "int_Synth02", "CLARIFY", strings.Replace(clarJSON, `"round":1`, `"round":2`, 1)) // another round: migration 0126 stores one question per round
 	if got, ok, err := w.clar("ten_aa").ByID(reqCtx(t), "ten_aa", "clr_8Slot1"); !errors.Is(err, trustpg2.ErrClarificationAmbiguous) || ok || got.ClarificationID != "" {
 		t.Errorf("ByID = %+v ok=%v err=%v; want ErrClarificationAmbiguous and no question", got, ok, err)
 	}

@@ -1,6 +1,6 @@
 package db_test
 
-// OUT-04 (migration 0104; REQ-API-008, REQ-SEC-004; INV-12, INV-20): the inbox holds an event once, settles it once and changes nothing else of it; a trigger is never changed; both are the login's tenant's
+// OUT-04 (migration 0127; REQ-API-008, REQ-SEC-004; INV-12, INV-20): the inbox holds an event once, settles it once and changes nothing else of it; a trigger is never changed; both are the login's tenant's
 // alone, and the orchestrator's alone. All data is SYNTHETIC.
 
 import (

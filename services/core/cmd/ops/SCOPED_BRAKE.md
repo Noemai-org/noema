@@ -5,7 +5,7 @@ First written on 5 Dec 2026 (A837); corrected on 24 Dec 2026 (A1959: the clear r
 **What it is.** The tenant kill switch (EXE-06) stays as it is. The brake adds scopes narrower than the tenant: one capability or one principal (A829: a principal-scoped brake is how the POC models "delegation revoked mid-flight").
 
 **What an engage does (EXE-12 "Done when").**
-- It voids the grants that are open: a covered grant issued at or before the engage is never spent, not even after the clear (migration 0073 for a scope, 0076 for the whole tenant). Its spend is refused and the grant is voided with the reason `WRITES_DISABLED`.
+- It voids the grants that are open: a covered grant issued at or before the engage is never spent, not even after the clear (migration 0073 for a scope, 0123 for the whole tenant). Its spend is refused and the grant is voided with the reason `WRITES_DISABLED`.
 - It refuses new ones: Trust records no ALLOW for a step the brake covers, and answers `WRITES_DISABLED`.
 - It cancels queued work: a write waits only as an unspent grant, so voiding the grant cancels it. There is no other queue of writes.
 - It fences work in flight: a write that has already left is not sent again. Its outcome is read back by the Outcome verifier, and a second attempt would need a new grant, which the brake refuses.
