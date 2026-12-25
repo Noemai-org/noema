@@ -1,8 +1,10 @@
 """Enum drift guard (CON-01 C-2; DEC-2026-10-16 money-and-value-lists §2.4).
 
 state-registry.md is the single normative home of the core value lists. This check fails when
-contracts/schemas/enums.v1.json and contracts/state-registry.md (a vendored copy) differ in any way:
-a value added, removed or renamed, a list with no registry row, or a registry row with no list.
+the newest contracts/schemas/enums.vN.json and contracts/state-registry.md (a vendored copy) differ in any way:
+a value added, removed or renamed, a list with no registry row, or a registry row with no list. N is found by scanning the versions
+present (GOV-22, A2228), never written here. enums.v1 and enums.v2 stay frozen: check_governed holds v2 to v1 plus section 11, and the
+pins of test_ben39_p1a hold every older version; a newer version is never edited to fit the registry (AGENT-15).
 It also checks that money.v1.json agrees with contracts/currencies.json and with the registry's money row.
 """
 import json
@@ -38,6 +40,7 @@ ROWS = {
 NOT_A_REGISTRY_LIST = {
     "DataSensitivity": "the registry gives examples only (state-registry §10); the schema constrains the shape",
     "Mode": "the registry names Mode 1 and Mode 2 in prose (§10); REQ-TRU-011 needs MODE_2 as a legal, rejected value",
+    "AgentVerificationFact": "BEN-39 (A1512): the facts the core's edge established about a Mode 2 proposal, defined in enums.v4 and carried by record-event.v6; the registry has no row for it (reported by GOV-22, A2228 item 4; a registry row would replace this entry)",
 }
 
 
@@ -72,27 +75,45 @@ def schema_values(definition: dict) -> list[str]:
     return values
 
 
-def check_lists(enums: dict, registry_text: str) -> list[str]:
+ENUMS_FILE = re.compile(r"^enums\.v([0-9]+)\.json$")
+
+
+def newest_enums_name(schemas: dict) -> str:
+    """The file name of the highest enums.vN.json among the schemas, N read from the names present."""
+    versions = [int(m.group(1)) for name in schemas if (m := ENUMS_FILE.match(name))]
+    if not versions:
+        raise ValueError("no enums.vN.json among the schemas")
+    return f"enums.v{max(versions)}.json"
+
+
+def newest_enums(schemas: dict) -> dict:
+    return schemas[newest_enums_name(schemas)]
+
+
+def check_lists(enums: dict, registry_text: str, source: str = "enums.v1.json", extra_rows: dict[str, str] | None = None) -> list[str]:
+    """`source` names the enums file in the messages; `extra_rows` (registry row start -> definition) are lists the registry also holds and this version carries."""
     problems = []
     rows = parse_rows(registry_text)
     defs = enums["$defs"]
-    mapped = {name for name, _ in ROWS.values()}
-    for key, (name, mode) in ROWS.items():
+    table = dict(ROWS)
+    table.update({key: (name, "all") for key, name in (extra_rows or {}).items()})
+    mapped = {name for name, _ in table.values()}
+    for key, (name, mode) in table.items():
         cell = next((v for k, v in rows.items() if k.startswith(key)), None)
         if cell is None:
             problems.append(f"registry has no row '{key}' (for {name})")
             continue
         if name not in defs:
-            problems.append(f"enums.v1.json has no definition {name} for registry row '{key}'")
+            problems.append(f"{source} has no definition {name} for registry row '{key}'")
             continue
         want = tokens(cell, mode)
         have = schema_values(defs[name])
         if len(want) != len(set(want)):
             problems.append(f"{name}: duplicate value in the registry row")
         if sorted(want) != sorted(have):
-            problems.append(f"{name}: registry {sorted(set(want) - set(have))} missing from the schema, schema {sorted(set(have) - set(want))} missing from the registry")
+            problems.append(f"{source} {name}: registry {sorted(set(want) - set(have))} missing from the schema, schema {sorted(set(have) - set(want))} missing from the registry")
     for name in sorted(set(defs) - mapped - set(NOT_A_REGISTRY_LIST)):
-        problems.append(f"enums.v1.json defines {name}, which has no registry row (add one, or list it in NOT_A_REGISTRY_LIST with a reason)")
+        problems.append(f"{source} defines {name}, which has no registry row (add one, or list it in NOT_A_REGISTRY_LIST with a reason)")
     return problems
 
 
@@ -203,12 +224,12 @@ def check_governed(schemas: dict, registry_text: str) -> list[str]:
 
 
 EVENT_VERSIONS = CONTRACTS / "record-event-versions.json"
-# The payload definitions of the minors 4.1 to 4.6 and the minor a writer puts on its event: the minor that added the definition, or, for RevalidationFailedPayload, the one that last changed it (4.5, A1154), and for EffectSlotDispatchedPayload 4.6 (A1662; test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py, test_rec20_record_event_v45.py).
+# The payload definitions of the minors 4.1 to 4.7 and the minor a writer puts on its event: the minor that added the definition, or, for RevalidationFailedPayload, the one that last changed it (4.5, A1154), and for EffectSlotDispatchedPayload 4.6 (A1662; test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py, test_rec20_record_event_v45.py).
 PAYLOAD_MINOR = {
     "EffectSlotReservedPayload": "4.1", "EffectSlotDispatchedPayload": "4.6", "EffectFindingPayload": "4.5", "ConnectorQualifiedPayload": "4.3", "WorkOrderIssuedPayload": "4.3",
     "EffectSlotAppliedPayload": "4.4", "EffectSlotUnknownPayload": "4.4", "EffectSlotReleasedPayload": "4.4", "ExposureReservedPayload": "4.4", "ExposureReleasedPayload": "4.4",
     "ExposureRecordedPayload": "4.4", "PostRemedyWatchOpenedPayload": "4.4", "PostRemedyWatchClosedPayload": "4.4", "IncidentOpenedPayload": "4.4", "RevalidationFailedPayload": "4.5",
-    "GrantVoidedPayload": "4.5",
+    "GrantVoidedPayload": "4.7",  # A1530: principal_ref (4.6 is A1662's, EFFECT_SLOT_DISPATCHED)
 }
 
 
@@ -236,7 +257,7 @@ def check_record_event_versions(schemas: dict, table: dict | None = None) -> lis
         if entry.get("payload") in PAYLOAD_MINOR and entry["schema_version"] != PAYLOAD_MINOR[entry["payload"]]:
             problems.append(f"{t}: schema_version {got} is not {PAYLOAD_MINOR[entry['payload']]}, the minor of {entry['payload']}")
         elif "payload" in entry and entry["payload"] not in PAYLOAD_MINOR:
-            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.6")
+            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.7")
         elif "payload" not in entry and got != default_version(t, v3, v6_only):
             problems.append(f"{t}: with no payload definition the schema_version is the chain default {default_version(t, v3, v6_only)}, not {got}")
         if any((t in v6_only) != v.startswith("6.") for v in [got, *entry.get("also_written_as", [])]):
@@ -260,5 +281,6 @@ TABLE_CHECKS = [("record-event-versions.json against record-event.v4 and v6", ch
 
 def check(schemas: dict, _registry) -> list[str]:
     text = REGISTRY.read_text(encoding="utf-8")
-    return (check_lists(schemas["enums.v1.json"], text) + check_money(schemas, text) + check_record_event_types(schemas) + check_governed(schemas, text)
+    newest = newest_enums_name(schemas)
+    return (check_lists(schemas[newest], text, newest, GOVERNED_ROWS) + check_money(schemas, text) + check_record_event_types(schemas) + check_governed(schemas, text)
             + [p for _, fn in TABLE_CHECKS for p in fn(schemas)])

@@ -64,6 +64,21 @@ Use when a key must stop authorising now, and its material since some time is su
 
 A compromised Execution or Outcome process leaks no signing material (it holds public keys only); a compromised core process can read the private seed (see the limit above), so the response is the same.
 
+## The other signers (SEC-21)
+
+Date: 2026-12-24 · as-built for SEC-21-1 to SEC-21-3.
+
+| Signer | Key IDs | Signs | Loaded by | Verified by |
+|---|---|---|---|---|
+| Trust | `trust.ed25519.<N>` | grants, confirmation requests (`grants.SignConfirmationRequest`), Decision Records | `trust/custody` | `grants.Verifier` over `sigverify` |
+| Execution | `core-execution.ed25519.<N>` | receipts (`noema/receipt/v1`) and its own Record events | `cmd/core` (`signing.LoadRing`) | `sigverify` kind `ReceiptV1`; the database (migration 0013, unchanged) |
+| Outcome | `core-outcome.ed25519.<N>` | verdicts (`noema/outcome-verdict/v1`) and its own Record events | `cmd/core` | `sigverify` kind `OutcomeVerdictV1` |
+| Each Record emitter | `<emitter>.ed25519.<N>` (`core-trust`, `core-edge`, `core-workflows`, `core-evidence`, `core-explainer`, `admin`) | its own Record events (`RecordEventV1`; major 6 is `RecordEventV6`, A1680) | `cmd/core`, `cmd/ops` | `record/verify` (the key belongs to the emitter that wrote the event) and the database |
+
+All of them sign through one interface, `platform/signer.Signer` (`grants.Signer` is that interface). `execution/signing.SignWith` is the one signing path for a ring's key and for a key service: it requires a key ID `<identity>.ed25519.<N>`, the Ed25519 algorithm, an identity that owns the kind (a receipt is `core-execution`'s, a verdict `core-outcome`'s; any emitter signs its own Record event) and a 128-character lower-case hex value back. A signer that errors, is wrong or returns anything else signs nothing, so there is no receipt, verdict or Record event. Each power opens only its own private key: no package outside `cmd/` calls `signing.LoadRing` (lint rule `signing-ring-load`, `execution/signing/ring_load_boundary_test.go`), and an identity cannot sign another's kind even if its ring is handed over (`cmd/core/own_key_only_test.go`).
+
+The key IDs keep the `core-` identities that the signing keys already carry in `signing_key` (migration 0013) and in every stored Record event; renaming them to `execution.ed25519.<N>` would orphan every stored signature. Recorded as a CONFLICT in `status/SEC-21.md`.
+
 ## Open (for the Founder)
 
 - Whether `KEY_ROTATED` is to be written for `trust.ed25519.<N>` and how (a `KeyRegistry` over the public directory satisfies `keyannounce.KeyRegistry`; no caller wires the announcer today). No event kind was invented.
