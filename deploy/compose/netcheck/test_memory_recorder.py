@@ -37,6 +37,18 @@ class Overlay(unittest.TestCase):
                 self.assertNotRegex(path.read_text(encoding="utf-8"), r"memory-?recorder", path.name)
         self.assertNotRegex((COMPOSE.parents[1] / "Makefile").read_text(encoding="utf-8"), re.escape(OVERLAY))
 
+    def test_the_model_and_the_ui_cannot_reach_it(self) -> None:
+        """INV-29: it holds a login of the database and asks its caller for no credential, so only the runner may be on a network with it (EL's finding on noema#1844). data_net is the database's; the core is there already."""
+        with_it = {name: set(s.get("networks") or []) for name, s in self.config["services"].items()}
+        base = (COMPOSE / "docker-compose.yml").read_text(encoding="utf-8")
+        for product in ("model", "ui"):
+            theirs = set(re.search(rf"^x-{product}-networks: &\w+ \[([^]]+)\]", base, re.M).group(1).split(", "))  # type: ignore[union-attr]
+            self.assertEqual(with_it[NAME] & theirs, set(), f"the {product} can reach the memory writer")
+        private = with_it[NAME] - {"data_net"}
+        self.assertEqual({name for name, nets in with_it.items() if nets & private}, {NAME, "bench-runner"})
+        for net in private:
+            self.assertTrue(self.config["networks"][net]["internal"], net)
+
     def test_it_is_given_every_setting_the_program_requires_and_no_other(self) -> None:
         read = set(re.findall(r'"(NOEMA_MEMORY_RECORDER_[A-Z_]+)"', CMD.read_text(encoding="utf-8")))
         self.assertEqual(set(self.config["services"][NAME]["environment"]), read)
