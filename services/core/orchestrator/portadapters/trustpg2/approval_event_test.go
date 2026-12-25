@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 )
@@ -66,5 +68,15 @@ func TestAnApprovalIsStoredWithItsSignedEvidenceOrNotAtAll(t *testing.T) {
 	}
 	if got := w.recorded(t); len(got) != 1 || !strings.Contains(got[0].payload, `"approval"`) || !strings.Contains(got[0].payload, granttest.NewestID) {
 		t.Fatalf("Record events = %+v, want one with signed evidence", got)
+	}
+	var correlation string
+	if err := w.admin.QueryRow(reqCtx(t), `SELECT correlation_id FROM record_event WHERE tenant_id = 'ten_aa' AND payload ? 'approval'`).Scan(&correlation); err != nil {
+		t.Fatal(err)
+	}
+	reader := testpg.TenantLogin(t, w.admin, w.dsn, "record_read", "ten_aa")
+	res, err := reconstruct.BuildWith(reqCtx(t), reader, "ten_aa", correlation, reconstruct.Options{Payloads: true})
+	// The audit reader serves what Trust's own signer wrote, whole: its key ID is one the contract allows (record-event.v4 minor 4.14).
+	if err != nil || res.Dropped != 0 || res.Omitted != 0 || !strings.Contains(string(res.Body), granttest.NewestID) {
+		t.Fatalf("the reconstruction of a signed approval: %v, dropped %d, omitted %d\n%s", err, res.Dropped, res.Omitted, res.Body)
 	}
 }
