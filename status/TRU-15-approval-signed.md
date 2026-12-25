@@ -62,3 +62,7 @@ State: built. Branch `feat/TRU-15-approval-signed`, stacked on noema#1610 (`feat
 - The once-only id is in no event and not in the signed evidence: the row of `confirmation_answer` is the only place that holds it (SR2's condition 5; also in `trust/confirm/README.md`).
 - Tests changed: three tests of the once-only id now give the evidence with it, as the approval gate does; no assertion changed.
 - Regression cases added: the new line of `TestAnApprovalIsStoredWithItsSignedEvidenceOrNotAtAll`. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 02:50 WAT · TRU-15 · G2
+
+- SR asked on noema#1745 whether a real signature passes the audit reader, because Trust's Record key is `core-trust.ed25519.<n>`. An approval is signed by the grant signer, `trust.ed25519.<n>`, so it does; no test showed it. `TestAnApprovalIsStoredWithItsSignedEvidenceOrNotAtAll` now reads the stored event back through the reconstruction with payloads and wants it whole. Hand mutant: the reader's pattern changed to `core-trust` drops the signature and the test fails. No product code changed.
