@@ -19,7 +19,7 @@ import (
 
 // The key family of every signing key: pure Ed25519 over the message as given (design note §2.1).
 const (
-	curveSpec       = "ECC_NIST_EDWARDS25519"
+	curveSpec     = "ECC_NIST_EDWARDS25519"
 	keyUsage      = "SIGN_VERIFY"
 	signingAlg    = "ED25519_SHA_512"
 	tagKeyID      = "noema-key-id"

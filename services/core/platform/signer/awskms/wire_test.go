@@ -19,6 +19,7 @@ import (
 )
 
 var t0 = time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+
 const curveName = "ECC_NIST_EDWARDS25519"
 
 type creds struct{ id, secret, token string }
