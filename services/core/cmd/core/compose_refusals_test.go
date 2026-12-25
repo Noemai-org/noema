@@ -20,12 +20,12 @@ func TestA2156TheProcessCompositionRecordsARefusalWithNoIntent(t *testing.T) {
 	d.TrustAdapters = func(Env, reconstruct.TenantDBs, clock.Clock) (TrustAdapters, error) {
 		return fullAdapters(), &UnbuiltAdaptersError{Names: []string{"Candidates"}}
 	}
-	c, parts, closer, err := twBuild(t, twProductionEnv(t), d, &twCalls{})
+	_, parts, closer, err := twBuild(t, twProductionEnv(t), d, &twCalls{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer closer()
-	if parts.Service == nil || parts.Service.Refusals == nil || c.refusals == nil {
+	if parts.Service == nil || parts.Service.Refusals == nil || parts.Refusals == nil {
 		t.Fatal("the composed Trust has nowhere to record a refusal with no intent")
 	}
 	port, ok := parts.Trust.(trustport.Port)

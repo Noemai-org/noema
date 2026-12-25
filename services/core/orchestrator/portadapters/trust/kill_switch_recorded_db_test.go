@@ -54,7 +54,7 @@ func TestA2161AWriteUnderTheKillSwitchIsOneDecisionThatNamesItAndTheTurnIsDecide
 		if _, err := w.admin.Exec(recCtx(t), `UPDATE tenant SET kill_switch = $1 WHERE tenant_id = $2`, on, recTenant); err != nil {
 			t.Fatal(err)
 		}
-		res, err := svc.Evaluate(recCtx(t), intake.Request{Session: intake.Session{TenantID: recTenant, PrincipalID: ksUser, Role: "customer"}, CorrelationID: "corr_ABC123", IntentRef: "int_01J9X3@2", EvidenceSnapshotID: "evs_01ABC", TurnID: recTurn})
+		res, err := svc.Evaluate(recCtx(t), intake.Request{Session: intake.Session{TenantID: recTenant, PrincipalID: ksUser, Role: "person"}, CorrelationID: "corr_ABC123", IntentRef: "int_01J9X3@2", EvidenceSnapshotID: "evs_01ABC", TurnID: recTurn})
 		if err != nil || res.FailedError != nil {
 			t.Fatalf("%v %v", err, res.FailedError)
 		}

@@ -2,16 +2,16 @@ package recorder
 
 import (
 	"context"
-	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -53,16 +53,11 @@ func (w Refusals) EventID(r Refusal) (string, error) {
 	if !turnRe.MatchString(r.Key) {
 		return w.IDs.ID("recev")
 	}
-	h := sha256.New()
-	for _, s := range append([]string{r.TenantID, r.PrincipalID, r.CorrelationID, r.Key, r.ReferenceHash}, r.ReasonCodes...) {
-		h.Write([]byte(strconv.Itoa(len(s)) + ":" + s)) // the length first: two different lists never give one text
+	name, err := json.Marshal(append([]string{r.TenantID, r.PrincipalID, r.CorrelationID, r.Key, r.ReferenceHash}, r.ReasonCodes...))
+	if err != nil {
+		return "", fmt.Errorf("%sname a refusal: %w", errPrefix, err)
 	}
-	const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford's, as platform/ids
-	sum, id := h.Sum(nil), make([]byte, 26)
-	for i := range id {
-		id[i] = alphabet[sum[i]&31]
-	}
-	return "recev_" + string(id), nil
+	return ids.NameID("recev", name)
 }
 
 // Count counts the refusal in the tenant's database and says what must be appended in the same transaction: known, the Record has the event already and nothing is owed; write, the refusal has an event of its own;

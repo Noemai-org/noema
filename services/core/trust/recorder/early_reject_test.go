@@ -99,7 +99,7 @@ func TestAnEarlyRejectNeedsItsTurnAndPrincipal(t *testing.T) {
 // unknownWith is an early UNKNOWN that is not the kill switch's: a step that failed.
 func unknownWith(t *testing.T, turn string) recorder.Request {
 	t.Helper()
-	b, err := decide.NewBasisBuilder("fin.pack@1.0.0", epoch.Unix())
+	b, err := decide.NewBasisBuilder("syn.pack@1.0.0", epoch.Unix())
 	if err != nil {
 		t.Fatal(err)
 	}
