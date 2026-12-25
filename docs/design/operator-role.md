@@ -72,6 +72,8 @@ The kill switch **overrides every mode** (§39): while it is on, no grant is iss
 
 The route is on the `ops` process, the only holder of the tenant's `admin` emitter login (A699), over mutual TLS from the console's backend. The Record event is appended in the same transaction as the config row, so a failed append fails the change (PERD §32.4, EC-E16): a change with no event does not exist.
 
+**The first modes of a tenant** are set by the provisioning command `modeinit`, by an operator too (A2209, INV-12): it verifies one operator token for each setting with the same verifier, and the store spends it. No command line, file or environment value names the operator. The step-up rule for a raise is the same, so with no approved step-up policy (section 9, item 3) `modeinit` can set OFF only.
+
 ## 6. What contains a single operator
 
 There is no second approver, so the containment is structural:

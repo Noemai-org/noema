@@ -69,11 +69,11 @@ func (s *Store) Set(ctx context.Context, correlationID string, op modes.Operator
 }
 
 // Seed is Set for a capability that has no setting yet, and for nothing else: it is the one way the provisioning command gives a tenant its initial modes (TRU-22). It follows every rule of Set, writes the
-// same Record event as the named operator and spends no token (a seed has none). If the capability already has a setting, even one that a lowering would replace, it changes nothing and returns a refusal with
+// same Record event, and spends the token of the operator who makes it: an operator with no token is refused (INV-12, A2209). If the capability already has a setting, even one that a lowering would replace, it changes nothing and returns a refusal with
 // CodeAlreadySet, so provisioning never overrides what an operator set.
 func (s *Store) Seed(ctx context.Context, correlationID string, op modes.Operator, req modes.Request) (Result, error) {
-	if op.TokenID != "" {
-		return Result{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "a seed is made by the provisioning command, which has no token"}
+	if op.TokenID == "" {
+		return Result{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "a seed is made by an operator whose token was verified"}
 	}
 	return s.run(ctx, correlationID, op, req, true)
 }
