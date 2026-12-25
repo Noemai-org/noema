@@ -1087,6 +1087,11 @@ def _mount(c, name, f, to="/run/x"):
     c["services"][name].setdefault("volumes", []).append({"type": "bind", "source": f"/x/deploy/compose/secrets/mode2-tls/{f}", "target": to})
 
 
+def _secret(c, name, secret, path):
+    c.setdefault("secrets", {})[secret] = {"name": secret, "file": path}
+    c["services"][name].setdefault("secrets", []).append({"source": secret, "target": "/run/secrets/" + secret})
+
+
 def _unmount(c, name, f):
     c["services"][name]["volumes"] = [v for v in c["services"][name].get("volumes") or [] if not str(v.get("source", "")).endswith("/mode2-tls/" + f)]
 
@@ -1139,6 +1144,13 @@ def self_test(configs):
         "mode2: the agent mounts the hop CA": ("bench+mode2", lambda c: _mount(c, "bench-runner", "core-hop-ca.crt")),
         "mode2: the facade mounts the agent's key": ("bench+mode2", lambda c: _mount(c, "mcp-facade", "agent-client.key")),
         "mode2: the model mounts a Mode 2 file": ("bench+mode2", lambda c: _mount(c, "model", "agent-ca.crt")),
+        # Rule 9 for Compose secrets (A2177): a top-level secret whose file is in secrets/mode2-tls, or a service that takes one, is refused in every profile, the Mode 2 stack included
+        # (there each file is a bind mount that the rule checks per container; a secret would carry it past that check).
+        "the core takes the facade's key as a Compose secret (A2177)": ("dev", lambda c: _secret(c, "core", "mode2_facade_key", "/x/deploy/compose/secrets/mode2-tls/facade.key")),
+        "the bench runner takes the agent's client key as a Compose secret (A2177)": ("bench", lambda c: _secret(c, "bench-runner", "mode2_agent_key", "/x/secrets/mode2-tls/agent-client.key")),
+        "a Compose secret holds the whole Mode 2 TLS folder (A2177)": ("demo", lambda c: _secret(c, "ui", "mode2_all", "/x/secrets/mode2-tls")),
+        "a Mode 2 file is defined as a Compose secret that no service takes (A2177)": ("ci", lambda c: c.setdefault("secrets", {}).update({"mode2_spare": {"file": "/x/secrets/mode2-tls/facade-ca.crt"}})),
+        "mode2: the facade takes its own key as a Compose secret (A2177)": ("bench+mode2", lambda c: _secret(c, "mcp-facade", "mode2_facade_key", "/x/deploy/compose/secrets/mode2-tls/facade.key")),
         "mode2: the facade mounts the whole folder": ("bench+mode2", lambda c: c["services"]["mcp-facade"].setdefault("volumes", []).append({"type": "bind", "source": "/x/deploy/compose/secrets/mode2-tls", "target": "/run/x"})),
         "mode2: the facade's hop key is not mounted": ("bench+mode2", lambda c: _unmount(c, "mcp-facade", "facade-hop.key")),
         "mode2: the core's hop CA is not mounted": ("bench+mode2", lambda c: _unmount(c, "core", "core-hop-ca.crt")),
