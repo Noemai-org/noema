@@ -459,3 +459,28 @@ func TestTheQualificationOfAConnectorIsFoundExpiredOrMissingAsTheTierCapReadsIt(
 		t.Errorf("a record that ended: %+v", got)
 	}
 }
+
+// UI-08 slice 2 (REQ-UI-003): the capabilities screen lists the capabilities the loaded pack declares, with the pack's own words, never a prohibited one, in a fixed order.
+func TestThePackListsItsCapabilitiesWithItsOwnWordsAndNeverAProhibitedOne(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "..", "..", "packs")
+	pack, err := modesource.LoadPackFacts(dir, "fintech/manifest.v3.json", 1<<22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, ok := pack.(modesource.Lister)
+	if !ok {
+		t.Fatal("the pack facts cannot list the capabilities")
+	}
+	list := l.Capabilities()
+	if len(list) == 0 {
+		t.Fatal("no capability listed")
+	}
+	for i, c := range list {
+		if c.ID == "" || c.Label == "" || pack.IsProhibited(c.ID) || !pack.Registered(c.ID) {
+			t.Errorf("%d: %+v is empty, prohibited or not registered", i, c)
+		}
+		if i > 0 && list[i-1].ID >= c.ID {
+			t.Errorf("the list is not in order and unique at %d", i)
+		}
+	}
+}
