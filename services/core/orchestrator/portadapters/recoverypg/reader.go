@@ -93,7 +93,7 @@ ORDER BY updated_at, investigation_id LIMIT $4`
 // Idle lists the tenant's idle investigations (recovery.Reader). A question that is not complete (no deadline, a tenant outside its pattern, an idle age or a limit below one) is
 // refused before any query; a tenant with no login is ErrNoPool. A read that cannot be answered, on either side, is an error and never an empty list. A correlation with no recorded
 // ALLOW gives a candidate with no decision, which the activity sends to a person.
-func (r *Reader) Idle(ctx context.Context, tenantID string, idleMS int64, limit int) ([]recovery.Candidate, error) {
+func (r *Reader) Idle(ctx context.Context, tenantID string, idleMS int64, limit int, after recovery.Place) ([]recovery.Candidate, error) {
 	if r == nil || r.decisions == nil {
 		return nil, ErrConfig
 	}

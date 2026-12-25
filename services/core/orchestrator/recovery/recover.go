@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"regexp"
 	"sync"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
@@ -48,6 +49,7 @@ type Item struct {
 type Report struct {
 	Items                      []Item
 	NoRecordedSession, Refused int
+	Unfinished                 bool // the pass ended before the end of the list: rows were not looked at
 }
 
 // TotalNoRecordedSession is the number of rows without a recorded session over a startup pass's reports.
@@ -64,12 +66,19 @@ type Candidate struct {
 	Investigation                                           orchestrator.Investigation
 	TenantID, CorrelationID, InputReceivedRef, PrincipalRef string
 	Decision                                                orchestrator.Decision
+	MovedAt                                                 time.Time // when the row last moved, by the database's clock: with the ID, its place in the reader's order
 }
 
-// Reader lists a tenant's non-terminal investigations whose last move is older than idleMS, at most limit of them. The database's clock decides idleness (the
+// Place is a place in the reader's order: the last row that was read. The zero Place is before the first.
+type Place struct {
+	MovedAt         time.Time
+	InvestigationID string
+}
+
+// Reader lists a tenant's non-terminal investigations whose last move is older than idleMS, the oldest move first, at most limit of them and only those after the place. The database's clock decides idleness (the
 // activity reads no clock), and the tenant is the login's, so a row of another tenant is not returned; the activity checks that again.
 type Reader interface {
-	Idle(ctx context.Context, tenantID string, idleMS int64, limit int) ([]Candidate, error)
+	Idle(ctx context.Context, tenantID string, idleMS int64, limit int, after Place) ([]Candidate, error)
 }
 
 // SessionReader is the store's SessionOf (investigations.Store): the principal, role and authn reference the row holds, for the caller's tenant.
@@ -116,7 +125,7 @@ func (a *Activity) Recover(ctx context.Context, tenantID string) (Report, error)
 	if !tenantRe.MatchString(tenantID) {
 		return Report{}, errors.New("recovery: the tenant is outside its pattern")
 	}
-	cands, err := a.reader.Idle(ctx, tenantID, a.cfg.IdleMS, a.cfg.Batch)
+	cands, err := a.reader.Idle(ctx, tenantID, a.cfg.IdleMS, a.cfg.Batch, Place{})
 	if err != nil {
 		return Report{}, fmt.Errorf("recovery: list: %w", err)
 	}

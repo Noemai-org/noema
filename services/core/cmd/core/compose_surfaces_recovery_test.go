@@ -33,7 +33,7 @@ type sfReader struct {
 	err   error
 }
 
-func (r *sfReader) Idle(ctx context.Context, tenantID string, idleMS int64, limit int) ([]recovery.Candidate, error) {
+func (r *sfReader) Idle(ctx context.Context, tenantID string, idleMS int64, limit int, _ recovery.Place) ([]recovery.Candidate, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_, ok := ctx.Deadline()
