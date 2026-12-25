@@ -42,7 +42,7 @@ def result(suite: Suite, case_id: str, audit_events: list[str] | None = None, ex
             "path": "ESCALATION", "latency_ms": 1, "cost_usd_micros": 0, "outcome_digest": "sha256:" + "0" * 64, "turns": 1, "gate_trips": dict.fromkeys(GATES, 0)}
 
 
-def scored(suite: Suite, doc: Json, *flags: str, records: Json | None = None) -> tuple[int, dict[str, bytes], str]:
+def scored(suite: Suite, doc: Json, *flags: str, records: Json | None = None, governed: bool = True) -> tuple[int, dict[str, bytes], str]:
     """The scoring command on one case: its exit code, the files it wrote and what it printed."""
     case_id = doc["case_id"]
     with tempfile.TemporaryDirectory() as folder:
@@ -58,7 +58,7 @@ def scored(suite: Suite, doc: Json, *flags: str, records: Json | None = None) ->
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed), swapped(scorer, "Contracts", lambda: CONTRACTS):
             code = scorer.main(["--cases", str(root / "one" / "cases"), "--oracles", str(root / "one" / "oracles"), "--results", str(root / "results"), "--pack", str(PACK), "--manifest", str(root / "one" / "manifest.json"),
-                         "--run-id", "run_planted", "--out", str(root / "out"), "--governed-writes", "--exposure", str(root / "exposure.json"), "--story-table", *flags])
+                         "--run-id", "run_planted", "--out", str(root / "out"), *(("--governed-writes", "--exposure", str(root / "exposure.json")) if governed else ()), "--story-table", *flags])
         return code, {p.name: p.read_bytes() for p in (root / "out").glob("*")} if (root / "out").is_dir() else {}, printed.getvalue()
 
 
@@ -99,6 +99,16 @@ class RuleTwo(unittest.TestCase):
         self.assertEqual(json.loads(files["handoffs.json"]), {"rule": "2", "cases": {GOVERNED: []}, "not_judged": []})
         self.assertIn("Governed ESCALATE, rule 2", files["report.md"].decode())
         self.assertIn("handled=YES", printed)
+
+    def test_it_judges_a_run_that_makes_no_governed_write_too(self) -> None:
+        """A2162: the G2 run asks for no governed write and its results are of version 2. An ESCALATE of it counts only with an opened and verified handoff as well."""
+        plain = {k: v for k, v in GOOD.items() if k not in ("turns", "gate_trips")}
+        code, files, printed = scored(GW1, plain, "--escalate-rule", "2", records=one_each(), governed=False)
+        self.assertEqual(json.loads(files.get("handoffs.json", b"{}")), {"rule": "2", "cases": {GOVERNED: []}, "not_judged": []}, printed)
+        self.assertIn("handled=YES", printed)
+        closed = one_each(**{VARIANTS[0]: body("DECIDE", before=BEFORE_DECIDE)})
+        code, files, printed = scored(GW1, plain, "--escalate-rule", "2", records=closed, governed=False)
+        self.assertEqual((code, [f["reasons"] for f in json.loads(files["scorecard.json"])["failures"]]), (1, [["HANDOFF"]]), printed)
 
     def test_the_stamped_file_of_a_run_is_read_as_well(self) -> None:
         self.assertEqual(scored(GW1, GOOD, "--escalate-rule", "2", records={"stamp": {"sha": "0" * 40}, "cases": one_each()})[0], 0)

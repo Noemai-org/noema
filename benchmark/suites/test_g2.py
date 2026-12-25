@@ -33,6 +33,12 @@ class Selection(unittest.TestCase):
             code = g2.main(["--suite", str(self.tmp / suite), "--out", str(chosen), *extra], covered=lambda _: answered or {})
         return code, chosen.read_text().split() if chosen.is_file() else [], out.getvalue() + err.getvalue()
 
+    def test_the_run_counts_an_escalate_only_with_a_verified_handoff(self) -> None:
+        """A2162: the scorer of the G2 run judges each ESCALATE by rule 2, from the Records of the same run."""
+        script = (Path(__file__).resolve().parents[1] / "g2_run.sh").read_text(encoding="utf-8")
+        scoring = script[script.index("-m benchmark.scoring"):].split("|| code=$?")[0]
+        self.assertIn('--escalate-rule 2 --reconstructions "/bench-out/$id/reconstructions.json"', scoring)
+
     def test_every_story_is_named_with_its_cases(self) -> None:
         code, chosen, said = self.pick("--rehearsal")
         self.assertEqual((code, chosen), (0, sorted(self.suite.cases)))
