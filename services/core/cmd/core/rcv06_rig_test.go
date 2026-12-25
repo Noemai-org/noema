@@ -361,16 +361,12 @@ func rcvOutcomeRing(t *testing.T, admin *pgxpool.Pool) *signing.Ring {
 
 func rcvQualKeys(t *testing.T) (*sign.Signer, *qualsig.Verifier) {
 	t.Helper()
-	dir := t.TempDir()
-	p := filepath.Join(dir, "qualification.hmac.1.key")
-	if err := os.WriteFile(p, []byte(strings.Repeat("b2", 32)+"\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	s, err := sign.Load(dir, 1)
+	ring := sigtest.NewRing(t, "rcv06-qualification", "qualification.ed25519.1")
+	s, err := sign.New(ring, ring.Public("qualification.ed25519.1"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := qualsig.Load(dir, 1)
+	v, err := qualsig.NewVerifier(ring.Registry(t, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +382,7 @@ func rcvProvisionQualification(t *testing.T, admin *pgxpool.Pool, dsn string, s 
 		QualifiedAt: contracts.CommonV1Timestamp(now.Add(-time.Hour).Format(time.RFC3339)), ValidUntil: contracts.CommonV1Timestamp(now.Add(48 * time.Hour).Format(time.RFC3339)),
 		AbsenceConditions: contracts.ConnectorQualificationRecordV1AbsenceConditions{InFlightHorizonSeconds: 30, RetryHorizonSeconds: 3600, DedupWindowSeconds: 86400, LagBoundSeconds: &lag},
 		MissingGuarantees: []contracts.ConnectorQualificationRecordV1MissingGuaranteesItem{}, KitRunSha256: contracts.CommonV1Hash("sha256:" + strings.Repeat("c", 64))}
-	raw, err := s.Seal(rec)
+	raw, err := s.Seal(rcvCtx(t), rcvTenant, rec)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,9 +1,8 @@
 package connector_test
 
 import (
+	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,28 +10,23 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig/sign"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 )
 
 // EXE-15, rulings A953 and A1024 (REQ-EXE-010, REQ-OPS-006; INV-33, INV-34, INV-03; SYNTHETIC keys and records): the caller verifies the record's signature BEFORE FromRecord, and FromSigned is
 // where: an unsigned or forged record, and a validly signed record of another connector or command, never become a Qualification.
 
-const keyA = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+const qualTenant = "ten_aa"
 
 func signerAndVerifier(t *testing.T) (*sign.Signer, *qualsig.Verifier) {
 	t.Helper()
-	dir := t.TempDir()
-	p := filepath.Join(dir, "qualification.hmac.1.key")
-	if err := os.WriteFile(p, []byte(keyA+"\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(p, 0o400); err != nil {
-		t.Fatal(err)
-	}
-	s, err := sign.Load(dir, 1)
+	ring := sigtest.NewRing(t, "connector-signed", "qualification.ed25519.1")
+	s, err := sign.New(ring, ring.Public("qualification.ed25519.1"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := qualsig.Load(dir, 1)
+	v, err := qualsig.NewVerifier(ring.Registry(t, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,11 +45,11 @@ func signedRec(tier contracts.ConnectorQualificationRecordV1Tier) contracts.Conn
 
 func TestASignedRecordBecomesAQualification(t *testing.T) { // REQ-EXE-010, A1024
 	s, v := signerAndVerifier(t)
-	raw, err := s.Seal(signedRec(contracts.ConnectorQualificationRecordV1TierA))
+	raw, err := s.Seal(context.Background(), qualTenant, signedRec(contracts.ConnectorQualificationRecordV1TierA))
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, err := connector.FromSigned(v, raw, "x-conn", "x.cmd")
+	q, err := connector.FromSigned(v, qualTenant, raw, "x-conn", "x.cmd")
 	if err != nil || q.Tier != connector.TierA {
 		t.Fatalf("got %+v %v", q, err)
 	}
@@ -63,7 +57,7 @@ func TestASignedRecordBecomesAQualification(t *testing.T) { // REQ-EXE-010, A102
 
 func TestAnUnsignedOrForgedRecordIsRefusedBeforeItsTierIsRead(t *testing.T) { // INV-34, A953: the signature is verified first
 	s, v := signerAndVerifier(t)
-	raw, err := s.Seal(signedRec(contracts.ConnectorQualificationRecordV1TierC))
+	raw, err := s.Seal(context.Background(), qualTenant, signedRec(contracts.ConnectorQualificationRecordV1TierC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +66,7 @@ func TestAnUnsignedOrForgedRecordIsRefusedBeforeItsTierIsRead(t *testing.T) { //
 		t.Fatal("the test did not change the tier")
 	}
 	unsigned := signedRec(contracts.ConnectorQualificationRecordV1TierA)
-	unsigned.Sig = contracts.CommonV1Sig{KeyId: "qualification.hmac.1", Value: strings.Repeat("0", 64)}
+	unsigned.Sig = contracts.CommonV1Sig{KeyId: "qualification.ed25519.1", Value: strings.Repeat("0", 128)}
 	rawUnsigned, err := unsigned.MarshalJSON()
 	if err != nil {
 		t.Fatal(err)
@@ -83,26 +77,59 @@ func TestAnUnsignedOrForgedRecordIsRefusedBeforeItsTierIsRead(t *testing.T) { //
 		"bytes that are not a record":       []byte(`{"tier":"A"}`),
 		"nothing":                           nil,
 	} {
-		q, err := connector.FromSigned(v, b, "x-conn", "x.cmd")
+		q, err := connector.FromSigned(v, qualTenant, b, "x-conn", "x.cmd")
 		if err == nil || q != nil {
 			t.Errorf("%s: accepted %+v", name, q)
 		}
 	}
-	if q, err := connector.FromSigned(nil, raw, "x-conn", "x.cmd"); err == nil || q != nil || !errors.Is(err, connector.ErrUnsigned) {
+	if q, err := connector.FromSigned(nil, qualTenant, raw, "x-conn", "x.cmd"); err == nil || q != nil || !errors.Is(err, connector.ErrUnsigned) {
 		t.Errorf("no verifier: got %+v %v", q, err)
 	}
 }
 
 func TestAValidSignedRecordOfAnotherConnectorOrCommandIsRefused(t *testing.T) { // A953, INV-33: a record for another command is not this command's qualification
 	s, v := signerAndVerifier(t)
-	raw, err := s.Seal(signedRec(contracts.ConnectorQualificationRecordV1TierA))
+	raw, err := s.Seal(context.Background(), qualTenant, signedRec(contracts.ConnectorQualificationRecordV1TierA))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q, err := connector.FromSigned(v, raw, "x-conn", "other.cmd"); err == nil || q != nil {
+	if q, err := connector.FromSigned(v, qualTenant, raw, "x-conn", "other.cmd"); err == nil || q != nil {
 		t.Errorf("a record of another command was accepted: %+v", q)
 	}
-	if q, err := connector.FromSigned(v, raw, "other-conn", "x.cmd"); err == nil || q != nil {
+	if q, err := connector.FromSigned(v, qualTenant, raw, "other-conn", "x.cmd"); err == nil || q != nil {
 		t.Errorf("a record of another connector was accepted: %+v", q)
+	}
+}
+
+// A2010 (2): an HMAC-signed record, the old form, is no qualification whatever its content: the gate treats it as unqualified (tier C) until the record is posted again.
+func TestAnHMACSignedRecordIsNeverAQualification(t *testing.T) { // A2010, SoT §47.4
+	_, v := signerAndVerifier(t)
+	r := signedRec(contracts.ConnectorQualificationRecordV1TierA)
+	canon, err := qualsig.LegacyCanonical(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Sig = contracts.CommonV1Sig{KeyId: "qualification.hmac.1", Value: crypto.Sign(make([]byte, 32), crypto.SigningMessage("noema/connector-qualification/v1", canon))}
+	raw, err := r.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q, err := connector.FromSigned(v, qualTenant, raw, "x-conn", "x.cmd"); !errors.Is(err, connector.ErrUnsigned) || q != nil {
+		t.Fatalf("an HMAC record became %+v (%v)", q, err)
+	}
+}
+
+// A2010 wrong tenant: a record signed for one tenant is no qualification of another.
+func TestARecordSignedForAnotherTenantIsNoQualification(t *testing.T) { // REQ-SEC-004, A2010
+	s, v := signerAndVerifier(t)
+	raw, err := s.Seal(context.Background(), qualTenant, signedRec(contracts.ConnectorQualificationRecordV1TierA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q, err := connector.FromSigned(v, "ten_bb", raw, "x-conn", "x.cmd"); err == nil || q != nil {
+		t.Fatalf("another tenant's record became %+v", q)
+	}
+	if q, err := connector.FromSigned(v, "", raw, "x-conn", "x.cmd"); err == nil || q != nil {
+		t.Fatalf("a record with no tenant became %+v", q)
 	}
 }

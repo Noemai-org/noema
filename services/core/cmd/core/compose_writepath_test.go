@@ -40,7 +40,7 @@ func wpIn(t *testing.T, tenants ...string) writePathIn {
 }
 
 func wpEnv(in writePathIn) writePathIn {
-	e := envMap{EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "2"}
+	e := envMap{EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvPublicKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "2"}
 	base := in.Env
 	in.Env = Env{Getenv: func(n string) string {
 		if v := e[n]; v != "" {
@@ -185,7 +185,7 @@ func TestAnInvalidOrUnloadableQualificationRingIsAnErrorThatNamesTheSettingOnly(
 	}
 	in = wpEnv(wpIn(t, "ten_aa"))
 	in.QualKeys = (&qualLoaded{err: errors.New("open /run/keys/qualification.hmac.1.key: bad secret deadbeef")}).load
-	if _, err := buildWritePath(context.Background(), in); err == nil || !strings.Contains(err.Error(), qualsig.EnvKeyDir) || strings.Contains(err.Error(), "deadbeef") || strings.Contains(err.Error(), "/run/keys") {
+	if _, err := buildWritePath(context.Background(), in); err == nil || !strings.Contains(err.Error(), qualsig.EnvPublicKeyDir) || strings.Contains(err.Error(), "deadbeef") || strings.Contains(err.Error(), "/run/keys") {
 		t.Errorf("an unloadable ring: %v; want the setting named and no path or key", err)
 	}
 }

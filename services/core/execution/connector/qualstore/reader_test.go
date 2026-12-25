@@ -3,8 +3,6 @@ package qualstore_test
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,13 +14,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig/sign"
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualstore"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 )
 
 // EXE-15 (REQ-EXE-010, REQ-OPS-006, REQ-SEC-004; INV-34, INV-03; A1024; SYNTHETIC keys and records): the reader of the latest signed qualification row. It reads as the tenant's own Execution login,
 // verifies the signature through connector.FromSigned before it reads the tier, and answers "no qualification" (nil, never an error and never a stale or unverified tier) for a row that does not
 // verify. A read that cannot be made is an error, which the controller treats as "could not read".
-
-const keyA = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 
 type fakeRow struct {
 	raw []byte
@@ -48,25 +46,26 @@ func (p *fakePool) QueryRow(_ context.Context, sql string, args ...any) pgx.Row 
 	return p.row
 }
 
-func ring(t *testing.T) (*sign.Signer, *qualsig.Verifier) {
+// ring makes a SYNTHETIC qualification key; records are sealed for tenant ten_a, the tenant the tests read as.
+func ring(t *testing.T) (*sealer, *qualsig.Verifier) {
 	t.Helper()
-	dir := t.TempDir()
-	p := filepath.Join(dir, "qualification.hmac.1.key")
-	if err := os.WriteFile(p, []byte(keyA+"\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(p, 0o400); err != nil {
-		t.Fatal(err)
-	}
-	s, err := sign.Load(dir, 1)
+	r := sigtest.NewRing(t, "qualstore", "qualification.ed25519.1")
+	s, err := sign.New(r, r.Public("qualification.ed25519.1"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := qualsig.Load(dir, 1)
+	v, err := qualsig.NewVerifier(r.Registry(t, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, v
+	return &sealer{s}, v
+}
+
+// sealer seals for the tenant the reader tests read as.
+type sealer struct{ s *sign.Signer }
+
+func (z *sealer) Seal(r contracts.ConnectorQualificationRecordV1) ([]byte, error) {
+	return z.s.Seal(context.Background(), "ten_a", r)
 }
 
 func record(tier contracts.ConnectorQualificationRecordV1Tier, connectorID, command string) contracts.ConnectorQualificationRecordV1 {
@@ -201,5 +200,43 @@ func TestTheInFlightHorizonIsReadOnlyFromARecordThatVerifies(t *testing.T) { // 
 	}
 	if _, err := r.InFlightHorizon(context.Background(), "ten_a", "x-conn", "x.cmd"); err == nil {
 		t.Error("a read with no deadline was served")
+	}
+}
+
+// A2010 (2): the newest row is an HMAC-signed record (the old form): the command has no qualification until the record is posted again, whatever tier the row says.
+func TestAnHMACSignedRowIsNoQualification(t *testing.T) { // A2010, INV-34
+	_, v := ring(t)
+	r := record(contracts.ConnectorQualificationRecordV1TierA, "x-conn", "x.cmd")
+	canon, err := qualsig.LegacyCanonical(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Sig = contracts.CommonV1Sig{KeyId: "qualification.hmac.1", Value: crypto.Sign(make([]byte, 32), crypto.SigningMessage("noema/connector-qualification/v1", canon))}
+	raw, err := r.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rd := &qualstore.Reader{Pool: &fakePool{row: fakeRow{raw: raw}}, Verifier: v}
+	if q, err := rd.Qualification(deadline(t), "ten_a", "x-conn", "x.cmd"); err != nil || q != nil {
+		t.Fatalf("an HMAC row became %+v (%v)", q, err)
+	}
+	if h, err := rd.InFlightHorizon(deadline(t), "ten_a", "x-conn", "x.cmd"); err == nil || h != 0 {
+		t.Fatalf("an HMAC row gave a horizon %d (%v)", h, err)
+	}
+}
+
+// A2010 wrong tenant: a record signed for tenant ten_a read for ten_b is no qualification and gives no horizon.
+func TestARowSignedForAnotherTenantIsNoQualification(t *testing.T) { // REQ-SEC-004, A2010
+	s, v := ring(t)
+	raw, err := s.Seal(record(contracts.ConnectorQualificationRecordV1TierA, "x-conn", "x.cmd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rd := &qualstore.Reader{Pool: &fakePool{row: fakeRow{raw: raw}}, Verifier: v}
+	if q, err := rd.Qualification(deadline(t), "ten_b", "x-conn", "x.cmd"); err != nil || q != nil {
+		t.Fatalf("another tenant's row became %+v (%v)", q, err)
+	}
+	if h, err := rd.InFlightHorizon(deadline(t), "ten_b", "x-conn", "x.cmd"); err == nil || h != 0 {
+		t.Fatalf("another tenant's row gave a horizon %d (%v)", h, err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig/sign"
 )
 
 type envMap map[string]string
@@ -19,7 +20,7 @@ func full() envMap {
 		EnvListenAddr: "127.0.0.1:9443", EnvDSNDir: "/run/ops-dsn", EnvKeyDir: "/run/ops-keys", EnvKeyMaxActive: "2",
 		"NOEMA_OPS_TLS_CERT_FILE": "/run/ops-tls/server.crt", "NOEMA_OPS_TLS_KEY_FILE": "/run/ops-tls/server.key", "NOEMA_OPS_CLIENT_CA_FILE": "/run/ops-tls/operator-ca.crt",
 		EnvSwitchTimeoutMS: "5000", EnvHeaderTimeoutMS: "5000", EnvReadTimeoutMS: "10000", EnvIdleTimeoutMS: "30000", EnvMaxHeaderBytes: "8192", EnvWriteTimeoutMS: "10000", EnvMaxCertValidityHours: "24",
-		qualsig.EnvKeyDir: "/run/qualification-keys", qualsig.EnvKeyMaxActive: "2",
+		sign.EnvKeyDir: "/run/qualification-keys", qualsig.EnvKeyMaxActive: "2",
 	}
 }
 

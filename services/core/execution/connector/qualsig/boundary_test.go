@@ -116,7 +116,7 @@ func TestNoFileOutsideTheCoreNamesTheQualificationKeySettings(t *testing.T) { //
 		t.Fatal(err)
 	}
 	skip := map[string]bool{"services/core": true, "docs": true, "status": true, ".git": true, "node_modules": true, "__pycache__": true, ".venv": true}
-	needle := regexp.MustCompile(`NOEMA_QUALIFICATION_KEY|qualification\.hmac|connector-qualification/v1|qualsig`)
+	needle := regexp.MustCompile(`NOEMA_QUALIFICATION_(PUBLIC_)?KEY|qualification\.(hmac|ed25519)|connector-qualification/v[12]|qualsig`)
 	scanned := 0
 	err = filepath.WalkDir(repo, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -145,5 +145,32 @@ func TestNoFileOutsideTheCoreNamesTheQualificationKeySettings(t *testing.T) { //
 	}
 	if scanned < 100 {
 		t.Fatalf("scanned %d files: the test is not reading the repository", scanned)
+	}
+}
+
+// A2012-style, A2010: the verifying half holds public keys and nothing else. No file of qualsig (outside its own sign sub-package) imports a private-key loader (execution/signing) or the
+// signer interface, so the core, which holds this half, cannot make a signature; and nothing of it is exported that signs or seals.
+func TestTheVerifyingHalfImportsNoPrivateKeyCode(t *testing.T) { // A2010, INV-29
+	forbidden := []string{`"github.com/Noemai-org/noema/services/core/execution/signing"`, `"github.com/Noemai-org/noema/services/core/platform/signer"`, `"crypto/rand"`}
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no source files: %v", err)
+	}
+	more, _ := filepath.Glob("internal/ring/*.go")
+	for _, f := range append(files, more...) {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for _, imp := range file.Imports {
+			for _, bad := range forbidden {
+				if imp.Path.Value == bad {
+					t.Errorf("%s imports %s: the verifying half holds public keys only", f, bad)
+				}
+			}
+		}
 	}
 }
