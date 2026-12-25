@@ -33,7 +33,8 @@ func actionEnv(t *testing.T, p *idptest.Provider, alg string) envMap {
 	}
 	return envMap{
 		EnvOIDCIssuer: p.Issuer(), EnvOIDCClientID: p.ClientID, EnvOIDCAlg: alg, EnvOIDCKeysFile: keys, EnvOIDCGroupsClaim: "groups", EnvOIDCPermissionMapFile: pm,
-		EnvOIDCMaxLifetimeSeconds: "600", EnvOIDCSkewSeconds: "30", EnvOIDCFreshMaxAgeSeconds: "300",
+		EnvOIDCMaxLifetimeSeconds: "300", EnvOIDCSkewSeconds: "60", EnvOIDCFreshMaxAgeSeconds: "300",
+		EnvOIDCFreshAllowedAMR: "pwd,hwk", EnvOIDCFreshPossessionAMR: "hwk",
 	}
 }
 
@@ -41,7 +42,7 @@ var actNow = time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
 
 func provider(t *testing.T, alg string) *idptest.Provider {
 	t.Helper()
-	p := idptest.New(idptest.Options{Alg: alg, Tenant: "ten_aa", Now: func() time.Time { return actNow }})
+	p := idptest.New(idptest.Options{Alg: alg, Tenant: "ten_aa", Lifetime: 4 * time.Minute, Now: func() time.Time { return actNow }})
 	t.Cleanup(p.Close)
 	return p
 }
@@ -72,12 +73,12 @@ func TestThePersonTokenSettingsAreAllGivenOrNoneAndEachMissingOneIsNamed(t *test
 		}
 	}
 	for name, mut := range map[string]func(envMap){
-		"an algorithm that is not one": func(e envMap) { e[EnvOIDCAlg] = "HS256" },
-		"a lifetime over the ceiling":  func(e envMap) { e[EnvOIDCMaxLifetimeSeconds] = "901" },
-		"a fresh age over the ceiling": func(e envMap) { e[EnvOIDCFreshMaxAgeSeconds] = "901" },
-		"a skew not below the life":    func(e envMap) { e[EnvOIDCSkewSeconds] = "600" },
-		"half of the factor rules":     func(e envMap) { e[EnvOIDCFreshAllowedAMR] = "pwd,hwk" },
-		"a zero age":                   func(e envMap) { e[EnvOIDCFreshMaxAgeSeconds] = "0" },
+		"an algorithm that is not one":    func(e envMap) { e[EnvOIDCAlg] = "HS256" },
+		"a lifetime over the ceiling":     func(e envMap) { e[EnvOIDCMaxLifetimeSeconds] = "901" },
+		"a fresh age over the ceiling":    func(e envMap) { e[EnvOIDCFreshMaxAgeSeconds] = "901" },
+		"a skew not below the life":       func(e envMap) { e[EnvOIDCSkewSeconds] = "600" },
+		"a possession factor not allowed": func(e envMap) { e[EnvOIDCFreshPossessionAMR] = "sms" },
+		"a zero age":                      func(e envMap) { e[EnvOIDCFreshMaxAgeSeconds] = "0" },
 	} {
 		e := envMap{}
 		for k, v := range good {
@@ -123,7 +124,7 @@ func TestAPersonsTokenOfThisActionIsVerifiedWithTheEnterprisesGroupsAndTheSigned
 		p := provider(t, alg)
 		std := buildStd(t, p, alg)
 		a := act(t, operatoraction.BrakeClear)
-		person := idptest.Person{Subject: "synthetic.alice", Groups: []string{"synthetic-ops"}, Tenant: "ten_aa", AuthAgo: 20 * time.Second}
+		person := idptest.Person{Subject: "synthetic.alice", Groups: []string{"synthetic-ops"}, Tenant: "ten_aa", AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}}
 		v, err := std.VerifyAction(p.Sign(p.Claims(person, a.Hash())), "ten_aa", a)
 		if err != nil || v.Operator.PrincipalID != "operator:synthetic.alice" || v.Operator.TokenID != a.OneTimeID || v.Operator.Assurance != modes.AssuranceStepUp {
 			t.Fatalf("%s: %+v %v", alg, v, err)
@@ -133,6 +134,19 @@ func TestAPersonsTokenOfThisActionIsVerifiedWithTheEnterprisesGroupsAndTheSigned
 		if err != nil || v.Operator.Assurance != modes.AssuranceSession {
 			t.Fatalf("%s: a login of six minutes: %v %v", alg, v.Operator.Assurance, err)
 		}
+		person.AMR = nil // a token that names no factor is never a fresh sign-in
+		if v, err = std.VerifyAction(p.Sign(p.Claims(person, a.Hash())), "ten_aa", a); err != nil || v.Operator.Assurance != modes.AssuranceSession {
+			t.Fatalf("%s: no amr: %v %v", alg, v.Operator.Assurance, err)
+		}
+		person.AMR = []string{"pwd"} // a factor of no possession
+		if v, err = std.VerifyAction(p.Sign(p.Claims(person, a.Hash())), "ten_aa", a); err != nil || v.Operator.Assurance != modes.AssuranceSession {
+			t.Fatalf("%s: password only: %v %v", alg, v.Operator.Assurance, err)
+		}
+		person.AMR = []string{"pwd", "sms"} // a factor the policy does not allow
+		if v, err = std.VerifyAction(p.Sign(p.Claims(person, a.Hash())), "ten_aa", a); err != nil || v.Operator.Assurance != modes.AssuranceSession {
+			t.Fatalf("%s: a factor not allowed: %v %v", alg, v.Operator.Assurance, err)
+		}
+		person.AMR = []string{"pwd", "hwk"}
 		person.Groups = []string{"synthetic-stop"} // may stop, may not release
 		if _, err := std.VerifyAction(p.Sign(p.Claims(person, a.Hash())), "ten_aa", a); !errors.Is(err, operator.ErrNotPermitted) {
 			t.Fatalf("%s: a person who may only stop released: %v", alg, err)
@@ -165,7 +179,7 @@ func TestAProviderOfTheOtherAlgorithmOrAForgedTokenIsInvalid(t *testing.T) { // 
 	}
 	std := buildStd(t, p, "RS256")
 	a := act(t, operatoraction.BrakeEngage)
-	claims := p.Claims(idptest.Person{Subject: "synthetic.alice", Groups: []string{"synthetic-ops"}, Tenant: "ten_aa"}, a.Hash())
+	claims := p.Claims(idptest.Person{Subject: "synthetic.alice", Groups: []string{"synthetic-ops"}, Tenant: "ten_aa", AMR: []string{"pwd", "hwk"}}, a.Hash())
 	for name, tok := range map[string]string{
 		"alg none": p.SignRaw(map[string]any{"alg": "none", "kid": p.Kid}, claims),
 		"HS256":    p.SignRaw(map[string]any{"alg": "HS256", "kid": p.Kid}, claims),

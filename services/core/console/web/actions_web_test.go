@@ -362,7 +362,7 @@ func TestAReleaseAsksForAFreshLoginAndAStaleOneIsStoppedAndNothingIsSent(t *test
 	}
 	// a provider that does not log in again: the login time it signs is the old one, and only that counts
 	r.idp.IgnoreFreshLogin(true)
-	r.idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Minute})
+	r.idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Minute, AMR: []string{"pwd", "hwk"}})
 	_, cb = b.act(release, "ops-person")
 	failed(t, cb)
 	if res := b.post("/console/v1/actions/confirm", ""); res.StatusCode != 404 || ops.sends() != 1 {
@@ -629,5 +629,36 @@ func TestWithNoActionsComposedTheRoutesAreTheOneNotFound(t *testing.T) { // AGEN
 	}
 	if res := b.post("/console/v1/actions", stop); res.StatusCode != 404 {
 		t.Errorf("%d", res.StatusCode)
+	}
+}
+
+func TestAFreshnessTheBrowserSuppliesIsNeverRead(t *testing.T) { // A2138.2, A2021: only the signed auth_time counts
+	r, ops, _ := opsRig(t)
+	b := r.browser()
+	b.signIn("ops-person")
+	for _, body := range []string{`{"kind":"brake.clear","auth_time":9999999999}`, `{"kind":"brake.clear","fresh":true}`, `{"kind":"brake.clear","amr":["hwk"]}`} {
+		if res := b.post("/console/v1/actions", body); res.StatusCode == 200 {
+			t.Errorf("%s: accepted", body)
+		}
+	}
+	// a stale provider token, whatever the callback's address says
+	r.idp.IgnoreFreshLogin(true)
+	r.idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Minute, AMR: []string{"pwd", "hwk"}})
+	_, a := b.start(release)
+	loc := b.idp(*a.RedirectTo, "ops-person")
+	failed(t, b.get(loc+"&auth_time=9999999999&amr=hwk&fresh=true"))
+	if ops.sends() != 0 {
+		t.Fatal("something was sent")
+	}
+}
+
+func TestOnlyTheExactCallbackPathIsServed(t *testing.T) { // A2138.3: no prefix, no trailing slash, no case folding
+	r, _, _ := opsRig(t)
+	b := r.browser()
+	ref := b.get("/console/v1/nothing-here")
+	for _, p := range []string{"/console/v1/actions/callback/", "/Console/v1/actions/callback", "/console/v1/actions/callback/x", "/console/v1/actions/callbac", "//console/v1/actions/callback", "/console/v1/actions/./callback", "/console/v1/actions/callback%2F"} {
+		if res := b.get(p); res.StatusCode != 404 || norm(res.Body) != norm(ref.Body) {
+			t.Errorf("%s: %d", p, res.StatusCode)
+		}
 	}
 }

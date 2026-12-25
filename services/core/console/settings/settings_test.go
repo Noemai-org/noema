@@ -37,9 +37,9 @@ func bench() map[string]string {
 		settings.EnvSessionIdleSeconds:      "600",
 		settings.EnvFreshLoginMaxAgeSeconds: "300",
 		settings.EnvPendingLoginSeconds:     "120",
-		settings.EnvCredentialMaxLifetime:   "900",
-		settings.EnvClockSkewSeconds:        "30",
-		settings.EnvIdPTimeoutMS:            "5000",
+		settings.EnvCredentialMaxLifetime:   "300",
+		settings.EnvClockSkewSeconds:        "60",
+		settings.EnvIdPTimeoutMS:            "10000",
 		settings.EnvDBTimeoutMS:             "5000",
 		settings.EnvMaxSessions:             "100",
 		settings.EnvMaxSessionsPerPrincipal: "3",
@@ -63,6 +63,8 @@ func bench() map[string]string {
 		settings.EnvPackDir:               "/srv/pack",
 		settings.EnvPackManifest:          "demo/manifest.v1.json",
 		settings.EnvPackMaxBytes:          "1048576",
+		settings.EnvFreshAllowedAMR:       "pwd,hwk",
+		settings.EnvFreshPossessionAMR:    "hwk",
 	}
 }
 
@@ -246,7 +248,7 @@ func TestNoSettingNamesAKeyASignerOrAConnector(t *testing.T) {
 // UI-08 slice 2 (A2021, A2023, A2028): the write side's settings are required and have no default, the ops process is reached over https only (mutual TLS, never plain, even for a SYNTHETIC tenant), and an
 // action's return address is the console's own callback path.
 func TestTheWriteSettingsAreRequiredAndTheOpsAddressIsHTTPSAndTheActionReturnIsTheCallbackPath(t *testing.T) {
-	for _, name := range []string{settings.EnvOIDCActionRedirectURI, settings.EnvOpsURL, settings.EnvOpsCAFile, settings.EnvOpsClientCertFile, settings.EnvOpsClientKeyFile, settings.EnvOpsTimeoutMS, settings.EnvActionPendingSeconds} {
+	for _, name := range []string{settings.EnvOIDCActionRedirectURI, settings.EnvOpsURL, settings.EnvOpsCAFile, settings.EnvOpsClientCertFile, settings.EnvOpsClientKeyFile, settings.EnvOpsTimeoutMS, settings.EnvActionPendingSeconds, settings.EnvFreshAllowedAMR, settings.EnvFreshPossessionAMR, settings.EnvFreshLoginMaxAgeSeconds} {
 		m := bench()
 		delete(m, name)
 		if _, err := settings.Load(get(m)); err == nil || !strings.Contains(err.Error(), name) {
@@ -263,8 +265,11 @@ func TestTheWriteSettingsAreRequiredAndTheOpsAddressIsHTTPSAndTheActionReturnIsT
 		"another origin for return": func(m map[string]string) {
 			m[settings.EnvOIDCActionRedirectURI] = "https://evil.example.invalid/console/v1/actions/callback"
 		},
-		"a zero pending length":       func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "0" },
-		"a pending length over a day": func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "86401" },
+		"a possession factor not allowed": func(m map[string]string) { m[settings.EnvFreshPossessionAMR] = "sms" },
+		"an empty factor":                 func(m map[string]string) { m[settings.EnvFreshAllowedAMR] = "pwd,,hwk" },
+		"a repeated factor":               func(m map[string]string) { m[settings.EnvFreshAllowedAMR] = "pwd,pwd" },
+		"a zero pending length":           func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "0" },
+		"a pending length over a day":     func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "86401" },
 	} {
 		m := bench()
 		mut(m)
@@ -308,4 +313,45 @@ func TestThePackSettingsAreCheckedAndLoaded(t *testing.T) {
 			t.Errorf("without %s: %v", name, err)
 		}
 	}
+}
+
+// A2138.3: the action's return address is allowed only as the exact registered address: scheme, host, port and path, character for character. Every near miss is refused.
+func TestTheActionReturnAddressIsTheExactRegisteredOneAndEveryNearMissIsRefused(t *testing.T) {
+	const good = "https://127.0.0.1:8443/console/v1/actions/callback"
+	if _, err := settings.Load(get(withAction(good))); err != nil {
+		t.Fatal(err)
+	}
+	for name, a := range map[string]string{
+		"a trailing slash":       good + "/",
+		"upper-case scheme":      "HTTPS://127.0.0.1:8443/console/v1/actions/callback",
+		"upper-case path":        "https://127.0.0.1:8443/Console/v1/actions/callback",
+		"another port":           "https://127.0.0.1:8444/console/v1/actions/callback",
+		"no port":                "https://127.0.0.1/console/v1/actions/callback",
+		"another host":           "https://127.0.0.2:8443/console/v1/actions/callback",
+		"upper-case host":        "https://LOCALHOST:8443/console/v1/actions/callback",
+		"a wildcard host":        "https://*.example.invalid:8443/console/v1/actions/callback",
+		"a wildcard path":        "https://127.0.0.1:8443/console/v1/actions/*",
+		"a prefix of the path":   "https://127.0.0.1:8443/console/v1/actions",
+		"a longer path":          good + "/x",
+		"a dot segment":          "https://127.0.0.1:8443/console/v1/actions/../actions/callback",
+		"a double slash":         "https://127.0.0.1:8443//console/v1/actions/callback",
+		"an encoded slash":       "https://127.0.0.1:8443/console%2Fv1/actions/callback",
+		"a query":                good + "?x=1",
+		"an empty query":         good + "?",
+		"a fragment":             good + "#x",
+		"user information":       "https://u@127.0.0.1:8443/console/v1/actions/callback",
+		"plain http":             "http://127.0.0.1:8443/console/v1/actions/callback",
+		"the login's own return": "https://127.0.0.1:8443/console/v1/login/callback",
+		"a space":                good + " ",
+	} {
+		if _, err := settings.Load(get(withAction(a))); err == nil {
+			t.Errorf("%s: accepted %q", name, a)
+		}
+	}
+}
+
+func withAction(a string) map[string]string {
+	m := bench()
+	m[settings.EnvOIDCActionRedirectURI] = a
+	return m
 }

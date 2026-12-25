@@ -43,7 +43,7 @@ type StandardConfig struct {
 	Reader IDTokenReader
 	// Permissions maps the groups of a token to the permissions they carry (mode.change, brake.engage, brake.clear). A group the enterprise's map does not name gives nothing.
 	Permissions func(groups []string) []string
-	// Policy: MaxAge is how old the signed login time may be for STEP_UP. AllowedAMR and PossessionAMR are optional here and both or neither: when set, the token's amr must meet them as well.
+	// Policy is the three-part rule, all of it required and none of it defaulted (A2138.2): MaxAge is how old the signed login time may be for STEP_UP, every factor the token names must be in AllowedAMR, and at least one must be in PossessionAMR. A token with no amr is never STEP_UP.
 	Policy Policy
 	Clock  clock.Clock
 }
@@ -61,19 +61,17 @@ func NewStandard(c StandardConfig) (*Standard, error) {
 	if c.Reader == nil || c.Permissions == nil || c.Clock == nil || c.Policy.MaxAge <= 0 {
 		return nil, errors.New("operator: a token reader, a permission map, a clock and the age of a fresh sign-in are all required")
 	}
-	if (len(c.Policy.AllowedAMR) == 0) != (len(c.Policy.PossessionAMR) == 0) {
-		return nil, errors.New("operator: the factor rules are both given or neither")
+	if len(c.Policy.AllowedAMR) == 0 || len(c.Policy.PossessionAMR) == 0 {
+		return nil, errors.New("operator: the three-part fresh-login policy is required: an age, the allowed factors and a possession factor (A2138.2)")
 	}
-	if len(c.Policy.AllowedAMR) > 0 {
-		for _, f := range c.Policy.AllowedAMR {
-			if f == "" {
-				return nil, errors.New("operator: a factor is empty")
-			}
+	for _, f := range c.Policy.AllowedAMR {
+		if f == "" {
+			return nil, errors.New("operator: a factor is empty")
 		}
-		for _, f := range c.Policy.PossessionAMR {
-			if !slices.Contains(c.Policy.AllowedAMR, f) {
-				return nil, errors.New("operator: a possession factor is not an allowed factor")
-			}
+	}
+	for _, f := range c.Policy.PossessionAMR {
+		if !slices.Contains(c.Policy.AllowedAMR, f) {
+			return nil, errors.New("operator: a possession factor is not an allowed factor")
 		}
 	}
 	return &Standard{reader: c.Reader, perms: c.Permissions, clock: c.Clock,
@@ -111,15 +109,12 @@ func (s *Standard) VerifyAction(token, tenantID string, a operatoraction.Action)
 	}, nil
 }
 
-// assurance is STEP_UP only when the signed login is no older than the policy's age (a login exactly that old counts) and not in the future; and, when the policy names factors, every factor the
-// token names is allowed and at least one is a possession factor. Otherwise it is SESSION. A clock behind the login is not trusted.
+// assurance is STEP_UP only when the signed login is no older than the policy's age (a login exactly that old counts) and not in the future; and every factor the
+// token names is allowed and at least one is a possession factor (a token with no amr has none). Otherwise it is SESSION. A clock behind the login is not trusted.
 func (s *Standard) assurance(auth time.Time, amr []string) modes.Assurance {
 	now := s.clock.Now()
 	if auth.After(now) || now.Sub(auth) > s.policy.MaxAge {
 		return modes.AssuranceSession
-	}
-	if len(s.policy.AllowedAMR) == 0 {
-		return modes.AssuranceStepUp
 	}
 	possession := false
 	for _, f := range amr {

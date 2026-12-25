@@ -51,7 +51,9 @@ function Change({ f, csrf, cap, canChange }: { f: typeof fetch; csrf: string; ca
     refusal ? h("p", { role: "alert" }, `Not done. ${refusal}`) : null);
 }
 
-function Item({ f, csrf, cap, canChange, ksOn }: { f: typeof fetch; csrf: string; cap: Capability; canChange: boolean; ksOn: boolean }) {
+export const NO_SOURCE = "no data source yet";
+
+export function Item({ f, csrf, cap, canChange, ksOn }: { f: typeof fetch; csrf: string; cap: Capability; canChange: boolean; ksOn: boolean }) {
   const s = cap.setting;
   return h("article", { className: "console-capability", "aria-labelledby": `cap-${cap.id}` },
     h("h3", { id: `cap-${cap.id}` }, cap.label),
@@ -63,7 +65,7 @@ function Item({ f, csrf, cap, canChange, ksOn }: { f: typeof fetch; csrf: string
       h("dt", null, "Evidence"), h("dd", null, `${evidenceWord(cap.evidence.status)}. ${cap.evidence.text}`),
       h("dt", null, "Connector"), h("dd", null, cap.connector.label === null ? "No connector" : `${cap.connector.label}: ${qualWord(cap.connector.qualification)}${cap.connector.validUntil ? `, until ${when(cap.connector.validUntil)}` : ""}`),
       h("dt", null, "Time window"), h("dd", null, s.notBefore || s.notAfter ? `From ${s.notBefore ? when(s.notBefore) : "the start"} to ${when(s.notAfter)}` : "No window"),
-      h("dt", null, "Last changed"), h("dd", null, s.changedAt ? `${when(s.changedAt)} by ${s.changedBy ?? "an operator"}` : "Never")),
+      h("dt", null, "Last changed"), h("dd", null, s.version === 0 ? "Never" : s.changedAt ? `${when(s.changedAt)} by ${s.changedBy ?? NO_SOURCE}` : NO_SOURCE)),
     ksOn ? h("p", { className: "console-note" }, "The emergency stop is on, so no mode can be raised. A mode can still be lowered.") : null,
     h(Change, { f, csrf, cap, canChange }),
     h("details", null,

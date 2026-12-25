@@ -132,11 +132,11 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	clk := clock.NewManual(t0)
 	w := &world{clk: clk, si: &fakeSignIn{}, ops: &fakeOps{}}
-	w.si.done = oidc.Completed{Token: "aaa.bbb.ccc", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second)}}
+	w.si.done = oidc.Completed{Token: "aaa.bbb.ccc", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second), AMR: []string{"pwd", "hwk"}}}
 	w.ops.preview = opsview.ModePreview{Seen: 3, Before: "SHADOW", BeforeEffective: "SHADOW", Change: "RAISE", After: "ASSISTED", AfterEffective: "ASSISTED", CappedBy: []string{}, FreshLoginRequired: true}
 	w.ops.mode = opsclient.ModeAnswer{Applied: true, Version: 4, Change: "RAISE", EffectiveMode: "ASSISTED", CappedBy: []string{}}
 	w.ops.brake = opsclient.BrakeAnswer{Applied: true}
-	m, err := actions.New(actions.Config{Clock: clk, SignIn: w.si, Ops: w.ops, TenantID: tenant, Pending: 5 * time.Minute, FreshAge: 5 * time.Minute, MaxPending: 3})
+	m, err := actions.New(actions.Config{Clock: clk, SignIn: w.si, Ops: w.ops, TenantID: tenant, Pending: 5 * time.Minute, FreshAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}, MaxPending: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,5 +483,39 @@ func TestAnotherPersonsSignInCannotOpenAHandoff(t *testing.T) {
 	}
 	if _, err := w.m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(w.ops.openCall) != 0 {
 		t.Errorf("%v, %d calls", err, len(w.ops.openCall))
+	}
+}
+
+func TestAFreshActionNeedsTheFactorsThePolicyNamesAndAStopDoesNot(t *testing.T) { // A2138.2: no amr, a wrong one, or no possession factor is not a fresh sign-in
+	for name, c := range map[string]struct {
+		amr []string
+		ok  bool
+	}{"both": {[]string{"pwd", "hwk"}, true}, "possession alone": {[]string{"hwk"}, true}, "no amr": {nil, false}, "password only": {[]string{"pwd"}, false}, "a factor not allowed": {[]string{"hwk", "sms"}, false}, "empty": {[]string{}, false}} {
+		w := newWorld(t)
+		w.si.done.Identity.AMR = c.amr
+		s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", raise())
+		_, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code")
+		if (err == nil) != c.ok || (!c.ok && !errors.Is(err, actions.ErrNotFresh)) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	w := newWorld(t)
+	w.si.done.Identity.AMR = nil
+	s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", actions.Start{Kind: operatoraction.BrakeEngage, ScopeKind: "tenant"})
+	if _, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
+		t.Fatalf("a stop needs no fresh login: %v", err)
+	}
+}
+
+func TestTheManagerRefusesToBeBuiltWithoutTheFactorPolicy(t *testing.T) {
+	w := newWorld(t)
+	for name, c := range map[string]actions.Config{
+		"none":          {Clock: w.clk, SignIn: w.si, Ops: w.ops, TenantID: tenant, Pending: time.Minute, FreshAge: time.Minute, MaxPending: 1},
+		"no possession": {Clock: w.clk, SignIn: w.si, Ops: w.ops, TenantID: tenant, Pending: time.Minute, FreshAge: time.Minute, MaxPending: 1, AllowedAMR: []string{"pwd"}},
+		"outside":       {Clock: w.clk, SignIn: w.si, Ops: w.ops, TenantID: tenant, Pending: time.Minute, FreshAge: time.Minute, MaxPending: 1, AllowedAMR: []string{"pwd"}, PossessionAMR: []string{"hwk"}},
+	} {
+		if _, err := actions.New(c); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

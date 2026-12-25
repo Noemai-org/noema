@@ -197,7 +197,7 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 		return nil, fmt.Errorf("%s does not match the class the database holds for the tenant", settings.EnvTenantClass)
 	}
 
-	mgr, err := actions.New(actions.Config{Clock: clk, SignIn: login, Ops: ops, TenantID: s.TenantID, Pending: s.ActionPending, FreshAge: s.FreshLoginMaxAge, MaxPending: s.MaxSessions})
+	mgr, err := actions.New(actions.Config{Clock: clk, SignIn: login, Ops: ops, TenantID: s.TenantID, Pending: s.ActionPending, FreshAge: s.FreshLoginMaxAge, AllowedAMR: s.FreshAllowedAMR, PossessionAMR: s.FreshPossessionAMR, MaxPending: s.MaxSessions})
 	if err != nil {
 		return nil, err
 	}

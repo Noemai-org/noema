@@ -80,10 +80,10 @@ func (randReader) Read(p []byte) (int, error) {
 }
 
 func fresh() operator.IDClaims {
-	return operator.IDClaims{Subject: "synthetic.alice", Groups: []string{"synthetic-ops-all"}, AuthTime: stdNow.Add(-30 * time.Second), ExpiresAt: stdNow.Add(5 * time.Minute)}
+	return operator.IDClaims{Subject: "synthetic.alice", Groups: []string{"synthetic-ops-all"}, AMR: []string{"pwd", "hwk"}, AuthTime: stdNow.Add(-30 * time.Second), ExpiresAt: stdNow.Add(5 * time.Minute)}
 }
 
-var fiveMin = operator.Policy{MaxAge: 5 * time.Minute}
+var fiveMin = operator.Policy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}}
 
 func TestTheTokenIsReadAgainstTheActionsOwnHashAsItsNonce(t *testing.T) { // A2021
 	r := &fakeReader{claims: fresh()}
@@ -132,8 +132,8 @@ func TestFreshnessIsTheSignedLoginTimeAndNothingElse(t *testing.T) { // A2021 "f
 	}
 }
 
-func TestFactorsOfThePolicyAreHeldWhenThePolicyNamesThem(t *testing.T) { // operator-role.md section 4: the three-part policy, applied to the token's amr when it is set
-	pol := operator.Policy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}}
+func TestTheThreePartPolicyIsRequiredAndHeldOnEveryToken(t *testing.T) { // A2138.2, operator-role.md section 4: age, allowed factors and a possession factor, always
+	pol := fiveMin
 	for _, c := range []struct {
 		amr  []string
 		want modes.Assurance
@@ -197,11 +197,13 @@ func TestASubjectThatIsNotAPrincipalNameIsRefused(t *testing.T) { // INV-12: the
 
 func TestAStandardVerifierNeedsItsParts(t *testing.T) {
 	for name, c := range map[string]operator.StandardConfig{
-		"no reader":      {Permissions: perms, Policy: fiveMin, Clock: clock.NewManual(stdNow)},
-		"no permissions": {Reader: &fakeReader{}, Policy: fiveMin, Clock: clock.NewManual(stdNow)},
-		"no clock":       {Reader: &fakeReader{}, Permissions: perms, Policy: fiveMin},
-		"no age":         {Reader: &fakeReader{}, Permissions: perms, Clock: clock.NewManual(stdNow)},
-		"half a policy":  {Reader: &fakeReader{}, Permissions: perms, Policy: operator.Policy{MaxAge: time.Minute, AllowedAMR: []string{"pwd"}}, Clock: clock.NewManual(stdNow)},
+		"no reader":                      {Permissions: perms, Policy: fiveMin, Clock: clock.NewManual(stdNow)},
+		"no permissions":                 {Reader: &fakeReader{}, Policy: fiveMin, Clock: clock.NewManual(stdNow)},
+		"no clock":                       {Reader: &fakeReader{}, Permissions: perms, Policy: fiveMin},
+		"no age":                         {Reader: &fakeReader{}, Permissions: perms, Clock: clock.NewManual(stdNow)},
+		"half a policy":                  {Reader: &fakeReader{}, Permissions: perms, Policy: operator.Policy{MaxAge: time.Minute, AllowedAMR: []string{"pwd"}}, Clock: clock.NewManual(stdNow)},
+		"age only":                       {Reader: &fakeReader{}, Permissions: perms, Policy: operator.Policy{MaxAge: time.Minute}, Clock: clock.NewManual(stdNow)},
+		"possession outside the allowed": {Reader: &fakeReader{}, Permissions: perms, Policy: operator.Policy{MaxAge: time.Minute, AllowedAMR: []string{"pwd"}, PossessionAMR: []string{"hwk"}}, Clock: clock.NewManual(stdNow)},
 	} {
 		if _, err := operator.NewStandard(c); err == nil {
 			t.Errorf("%s: accepted", name)

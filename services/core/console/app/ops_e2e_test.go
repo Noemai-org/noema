@@ -174,7 +174,7 @@ func (w *world) startOps(t *testing.T) *opsStack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	std, err := operator.NewStandard(operator.StandardConfig{Reader: opsmodes.TokenReader{V: v}, Permissions: groups.Permissions, Policy: operator.Policy{MaxAge: 5 * time.Minute}, Clock: clk})
+	std, err := operator.NewStandard(operator.StandardConfig{Reader: opsmodes.TokenReader{V: v}, Permissions: groups.Permissions, Policy: operator.Policy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}}, Clock: clk})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -551,7 +551,7 @@ func (w *world) tokenFor(t *testing.T, kind, person string) (token, oneTime stri
 }
 
 func idptest2(sub string, groups []string, ago time.Duration) idptest.Person {
-	return idptest.Person{Subject: sub, Groups: groups, Tenant: "ten_aa", AuthAgo: ago}
+	return idptest.Person{Subject: sub, Groups: groups, Tenant: "ten_aa", AuthAgo: ago, AMR: []string{"pwd", "hwk"}}
 }
 
 func newOneTimeID() (string, error) { return operatoraction.NewOneTimeID(rand.Reader) }
@@ -563,4 +563,19 @@ func hashOf(t *testing.T, kind, id string) string {
 		t.Fatal(err)
 	}
 	return a.Hash()
+}
+
+// A2138.4: replay protection keys on the action's one-time ID, never on signature bytes: the same token in its other signature spelling is the same replay.
+func TestTheSameTokenInTheOtherSignatureSpellingIsTheSameReplay(t *testing.T) {
+	w := newWorld(t)
+	w.start(t)
+	s := w.startOps(t)
+	token, id := w.tokenFor(t, "brake.engage", "ops-person")
+	if code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", map[string]string{"Authorization": "Bearer " + w.idp.HighS(token), "Noema-Action-Id": id}); code != 200 {
+		t.Fatalf("a high-S token: %d %s", code, body)
+	}
+	code, body := s.direct("POST", "/v1/ops/tenants/ten_aa/kill-switch:set", "", map[string]string{"Authorization": "Bearer " + token, "Noema-Action-Id": id})
+	if code != 409 || !strings.Contains(body, "TOKEN_REPLAYED") {
+		t.Fatalf("the low-S spelling of the same token: %d %s", code, body)
+	}
 }
