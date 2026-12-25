@@ -1,6 +1,6 @@
 package recorder_test
 
-// TRU-08 (A1593, A1136; REQ-TRU-005, REQ-AUD-001; INV-09, AGENT-15): the event Trust writes is the one record-event.v4 minor 4.10 defines. The patterns and limits are read from the contract, never
+// TRU-08 (A1593, A1136; REQ-TRU-005, REQ-AUD-001; INV-09, AGENT-15): the event Trust writes is the one record-event.v4 defines, at minor 4.14. The patterns and limits are read from the contract, never
 // repeated here. Real PostgreSQL. All data is SYNTHETIC.
 
 import (

@@ -1,7 +1,7 @@
 package controlplane_test
 
 // EXE-12 (REQ-EXE-008, REQ-OPS-002, REQ-AUD-001; INV-03, INV-11, INV-12, INV-17; A1959, A866, Founder decision D5; SYNTHETIC): only an operator clears a scope. The clear, its Record events and the
-// operator's name are one transaction; it never clears a wider or another scope; a repeat writes nothing; and the clear moves no epoch, so what the engage voided stays void.
+// operator's name are one transaction; it never clears a wider or another scope; a repeat writes nothing; and the clear moves the scope's mark on (migration 0123), so a grant issued before it stays void.
 
 import (
 	"errors"
@@ -118,6 +118,19 @@ func TestAScopeStaysEngagedWhenTheRecordCannotTakeTheClear(t *testing.T) { // EC
 	w.fail.set(true)
 	if err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, admin); err == nil || !w.engaged(tenantA, principalScope) {
 		t.Fatalf("err %v, engaged %v; want an error and the scope engaged", err, w.engaged(tenantA, principalScope))
+	}
+}
+
+func TestARefusedClearThatTheRecordCannotTakeGivesBothErrors(t *testing.T) { // REQ-AUD-001: as Clear does: the caller is refused, and a refusal that left no trace is not hidden
+	w := newWorld(t)
+	w.engageBoth()
+	w.fail.set(true)
+	err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, controlplane.Caller{Role: controlplane.RoleVerify, PrincipalID: "chain-verify"})
+	if !errors.Is(err, controlplane.ErrForbidden) || err.Error() == controlplane.ErrForbidden.Error() {
+		t.Fatalf("%v; want ErrForbidden and the append's own error", err)
+	}
+	if !w.engaged(tenantA, principalScope) || len(w.events(tenantA)) != 2 {
+		t.Fatalf("engaged %v, %d events; want nothing changed", w.engaged(tenantA, principalScope), len(w.events(tenantA)))
 	}
 }
 

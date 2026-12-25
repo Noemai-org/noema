@@ -25,8 +25,8 @@ func (s *Switch) Engage(ctx context.Context, tenantID, correlationID string, sc 
 }
 
 // Disengage clears one scope and records KILL_SWITCH_CHANGED and SECURITY_EVENT KILL_SWITCH_CLEARED, both naming the operator and the scope. Only RoleAdmin may (A1959, D5); any other caller gets
-// ErrForbidden and SECURITY_EVENT KILL_SWITCH_CLEAR_REFUSED, and nothing changes. It never clears the tenant's own switch or another scope, and it brings no grant back: the scope's last engage stays,
-// and a grant issued at or before it is not spent (migration 0073). Clearing a clear scope is allowed.
+// ErrForbidden and SECURITY_EVENT KILL_SWITCH_CLEAR_REFUSED, and nothing changes; if the refusal cannot be recorded it gets both errors. It never clears the tenant's own switch or another scope, and it
+// brings no grant back: the clear moves the scope's mark, and a grant issued at or before it is not spent (migration 0123). Clearing a clear scope is allowed.
 func (s *Switch) Disengage(ctx context.Context, tenantID, correlationID string, sc brake.Scope, c Caller) error {
 	if err := s.checkScope(sc, c); err != nil {
 		return err
