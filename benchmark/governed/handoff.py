@@ -38,6 +38,11 @@ def governed_escalate(case: Json, disposition: str | None = None) -> bool:
     return states_a_fact and not expected["writes_expected"] and "ESCALATE" in (expected["disposition"], disposition)
 
 
+def console_only(case: Json, disposition: str | None = None) -> bool:
+    """Whether the case's ESCALATE reaches a person through the console and nowhere else."""
+    return governed_escalate(case, disposition)
+
+
 def _events(body: Any) -> list[Json]:
     """The Record's events in order, each of the tenant and the correlation the reconstruction answers for."""
     if not isinstance(body, dict) or not isinstance(body.get("chain"), dict) or body["chain"].get("verified") is not True:

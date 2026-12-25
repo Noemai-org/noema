@@ -683,9 +683,24 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda d: d.__setitem__("schema_version", "2.0"), "schema_version")
         self.fails(lambda d: d.pop("schema_version"), "schema_version")
 
-    def test_the_freeze_allows_exactly_the_three_capabilities_the_perd_names(self):
-        """REQ-RES-002 [ADOPTED DEC-2026-10-17]: CREATE_ESCALATION_CASE, RECORD_INVESTIGATION_EVIDENCE and ROUTE_TO_INTERNAL_OWNER, and no other."""
-        self.assertEqual(sorted(self.limits["allowed_under_freeze"]), ["fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
+    def test_the_freeze_allows_only_the_steps_of_the_packs_own_handoff(self):
+        """INV-20 as written (A2119): on a frozen target only the pack's handoff steps go on. This pack's handoff has no step, so it lists nothing, and an empty list is not a way to say it (A1373 D4)."""
+        self.assertEqual(self.pack["handoff"]["steps"], [])
+        self.assertNotIn("allowed_under_freeze", self.limits)
+
+    def test_a_freeze_capability_that_is_no_step_of_the_handoff_fails(self):
+        """A2119. The binding alone is not enough: this pack binds two of the three to APPEND_EVIDENCE and LOG_REFERENCE, and hands over with neither."""
+        for cap in ("fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner", "fin.cap.log_complaint_reference", "fin.cap.lookup_transaction"):
+            self.fails(lambda l, c=cap: l.__setitem__("allowed_under_freeze", [c]), "is not a step of the pack's handoff")
+
+    def test_a_step_of_the_handoff_may_go_on_under_a_freeze(self):
+        self.pack["handoff"]["steps"] = [{"capability_id": "fin.cap.record_investigation_evidence"}]
+        self.assertEqual(self.run_check(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.record_investigation_evidence"])), [])
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.record_investigation_evidence", "fin.cap.create_escalation_case"]), "create_escalation_case")
+
+    def test_a_pack_with_no_handoff_allows_nothing_under_a_freeze(self):
+        del self.pack["handoff"]
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.record_investigation_evidence"]), "is not a step of the pack's handoff")
 
     def test_only_the_two_classifications_the_perd_routes_have_an_escalation_reason(self):
         """PERD 23.3 T10: ESCALATE on contradiction or unknown outcome, per pack mapping (the examples of 23.1 are the two catalogue codes)."""
@@ -711,10 +726,10 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda l: l["escalation_reasons"].append(dict(l["escalation_reasons"][0])), "twice")
 
     def test_a_freeze_capability_the_pack_does_not_declare_fails(self):
-        self.fails(lambda l: l["allowed_under_freeze"].append("fin.cap.made_up"), "made_up")
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.made_up"]), "made_up")
 
     def test_a_prohibited_capability_allowed_under_a_freeze_fails(self):
-        self.fails(lambda l: l["allowed_under_freeze"].append("fin.cap.transfer_funds"), "prohibited")
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.transfer_funds"]), "prohibited")
 
     def test_a_phase_route_must_be_a_clock_mapping_reason_and_a_phase_routed_once(self):
         self.fails(lambda l: l.__setitem__("phase_routes", [{"phase": "BREACHED", "reason_code": "fin.reason.contradictory_state"}]), "CLOCK_MAPPING")
