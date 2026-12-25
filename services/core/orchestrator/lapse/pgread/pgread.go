@@ -134,6 +134,9 @@ func (r Reader) FactsAt(ctx context.Context, tenantID string, state orchestrator
 			if offers {
 				in.OptionsIssued = at
 			}
+			if at.After(in.LastActivity) {
+				in.LastActivity = at // a wait can end days after the person wrote (OUT-04): the silence is counted from the question, which nobody could answer before
+			}
 		case "CLARIFICATION_EXPIRED":
 			in.OptionsExpired = true // the chain is in order, so this follows the latest request read so far
 		}

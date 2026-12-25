@@ -41,11 +41,13 @@ type waitContinuation struct {
 	clock   clock.Clock
 	run     time.Duration
 	failed  func(investigationID string, err error)
+	rearm   func(ctx context.Context, tenantID, investigationID string, version int64) // starts the timer of a wait; nil starts none
 
 	slots chan struct{}
 	base  context.Context
 	mu    sync.Mutex
 	shut  bool
+	here  map[string]bool // the investigations this process evaluates now
 	wg    sync.WaitGroup
 }
 
@@ -102,6 +104,10 @@ func (c *waitContinuation) place() (func(), error) {
 
 func (c *waitContinuation) evaluate(tenantID string, a investigations.About, release func()) {
 	defer release()
+	if !c.enter(a.Investigation.ID) {
+		return
+	}
+	defer c.leave(a.Investigation.ID)
 	defer func() {
 		if recover() != nil {
 			c.failed(a.Investigation.ID, errors.New("cmd/core: a fresh evaluation panicked")) // the value is not kept: it can hold request data
@@ -112,6 +118,26 @@ func (c *waitContinuation) evaluate(tenantID string, a investigations.About, rel
 	if err := c.continueRun(ctx, tenantID, a); err != nil && !errors.Is(err, orchestrator.ErrStaleVersion) {
 		c.failed(a.Investigation.ID, err)
 	}
+}
+
+// enter says that this process evaluates the investigation, and is false when it already does: one investigation has one evaluation at a time here, whatever the clock says.
+func (c *waitContinuation) enter(id string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.here[id] {
+		return false
+	}
+	if c.here == nil {
+		c.here = map[string]bool{}
+	}
+	c.here[id] = true
+	return true
+}
+
+func (c *waitContinuation) leave(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.here, id)
 }
 
 // continueRun runs the evaluation as the session the investigation recorded, on the latest admitted version of its intent.
@@ -156,25 +182,70 @@ func (c *waitContinuation) spent(ctx context.Context, tenantID, correlationID st
 
 // resume runs again every evaluation that a stopped process owes. It waits for a place, so a start with many of them runs them in turn.
 func (c *waitContinuation) resume(ctx context.Context) {
+	c.runOwed(ctx, func(context.Context, string, investigations.About) (bool, error) { return true, nil })
+}
+
+// pass is the round a running process makes: an evaluation that met a fault is run again once the Record has been still for a run's time, and a wait whose time has come has its timer started again, in case
+// the timer gave up while every place was taken. Both are judged from Postgres (INV-30); a timer that still runs is found and not doubled.
+func (c *waitContinuation) pass(ctx context.Context) {
+	c.runOwed(ctx, func(ctx context.Context, tenantID string, a investigations.About) (bool, error) {
+		err := runStopped(ctx, c.rows, c.clock.Now(), c.run, tenantID, a.CorrelationID)
+		if errors.Is(err, errAnswerInFlight) || errors.Is(err, slotanswer.ErrSuperseded) {
+			return false, nil
+		}
+		return err == nil, err
+	})
+	if c.rearm == nil {
+		return
+	}
 	for _, tenant := range c.tenants() {
-		store, err := c.stores.For(tenant)
+		waiting, err := c.list(ctx, tenant, (*investigations.Store).WaitingForATime)
 		if err != nil {
 			c.failed("", err)
 			continue
 		}
-		rctx, cancel := context.WithTimeout(ctx, c.run)
-		owed, err := store.Owed(rctx, tenant)
-		cancel()
+		for _, a := range waiting {
+			if ctx.Err() != nil {
+				return
+			}
+			if a.WaitUntil.IsZero() || a.WaitUntil.After(c.clock.Now()) {
+				continue
+			}
+			c.rearm(ctx, tenant, a.Investigation.ID, a.Investigation.Version)
+		}
+	}
+}
+
+// runOwed runs, in turn, the evaluations that began and did not end, and that may be run again.
+func (c *waitContinuation) runOwed(ctx context.Context, may func(context.Context, string, investigations.About) (bool, error)) {
+	for _, tenant := range c.tenants() {
+		owed, err := c.list(ctx, tenant, (*investigations.Store).Owed)
 		if err != nil {
 			c.failed("", err)
 			continue
 		}
 		for _, a := range owed {
-			if !c.resumeOne(ctx, tenant, a) {
+			mctx, cancel := context.WithTimeout(ctx, c.run)
+			ok, err := may(mctx, tenant, a)
+			cancel()
+			if err != nil {
+				c.failed(a.Investigation.ID, err)
+			}
+			if ok && !c.resumeOne(ctx, tenant, a) {
 				return
 			}
 		}
 	}
+}
+
+func (c *waitContinuation) list(ctx context.Context, tenant string, read func(*investigations.Store, context.Context, string) ([]investigations.About, error)) ([]investigations.About, error) {
+	store, err := c.stores.For(tenant)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.run)
+	defer cancel()
+	return read(store, ctx, tenant)
 }
 
 func (c *waitContinuation) resumeOne(ctx context.Context, tenant string, a investigations.About) bool {
@@ -233,7 +304,7 @@ func buildWaitContinuation(ctx context.Context, env Env, clk clock.Clock, c Comp
 	}
 	w := &waitContinuation{stores: rec, rows: tenantChain{records: c.Records}, admit: c.Ports.Admissions, runner: runner, machine: &orchestrator.Machine{Table: table}, clock: clk,
 		run: cfg.Run, failed: failed, slots: make(chan struct{}, cfg.Workers), base: context.WithoutCancel(ctx)}
-	c.Messages.lapses.waits = w
+	c.Messages.lapses.waits, w.rearm = w, c.Messages.lapses.Waits
 	rec.waitsTime = c.Messages.lapses.Waits
 	return w, nil, nil
 }
