@@ -502,3 +502,11 @@ Closed by the composition (noema#1771): `buildExecutionSide` sets the tenant's o
 - Exact next step: SR reads this after noema#1168, noema#1555, noema#1571 and noema#1745 merge.
 - Files to read first: `cmd/core/compose_tripwire.go`.
 - Do not touch: migrations 0055, 0073, 0075.
+# Session 2026-12-25 05:00 WAT · EXE-13 · G2 (the migration takes number 0074, A1983)
+
+## Session summary
+- What changed (PR noema#1168): `0075_kill_switch_scope_engage.sql` is now `0074_kill_switch_scope_engage.sql`, and the comments that name it follow. noema#1177 withdrew its own 0074, so the number is free. No SQL statement changed: a renumber needs no second read (A1226).
+- Why: ruling A1983. The older sections of this file keep the number the file had then.
+- Tests: `platform/db`, `execution/tripwire` and `execution/ledger` pass. Regression cases added: none, because no behaviour changed.
+
+- Exact next step: the independent read of 0074, then the release pull request noema#1830.
