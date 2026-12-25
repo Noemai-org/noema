@@ -96,7 +96,7 @@ func TestATokenIdIsTheTenantsOwn(t *testing.T) { // REQ-SEC-004: another tenant'
 	}
 }
 
-func TestAChangeWithNoTokenSpendsNone(t *testing.T) { // the provisioning command's change has no token
+func TestAChangeWithNoTokenSpendsNone(t *testing.T) { // the store's own rule: Set spends the token it is given; its callers verify one first
 	w := newWorld(t)
 	if _, err := w.set(t, strong(tenantA), req(capID, 0, true, modes.WriteAssisted)); err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestNoLoginCanWriteOrEditTheSpentTokens(t *testing.T) { // REQ-SEC-004: onl
 
 func TestSeedSetsAnInitialSettingAndNeverOverwritesOne(t *testing.T) { // TRU-22 item 3: provisioning seeds, it never overrides an operator
 	w := newWorld(t)
-	res, err := w.store.Seed(ctx(t), corr, strong(tenantA), req(capID, 0, true, modes.WriteAssisted))
+	res, err := w.store.Seed(ctx(t), corr, withToken(strong(tenantA), "jti_first_1"), req(capID, 0, true, modes.WriteAssisted))
 	if err != nil || res.Config.Version != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -174,7 +174,7 @@ func TestSeedSetsAnInitialSettingAndNeverOverwritesOne(t *testing.T) { // TRU-22
 	}
 	// a second seed, even a lowering, finds a setting and changes nothing
 	for _, r := range []modes.Request{req(capID, 0, true, modes.WriteAssisted), req(capID, 0, false, modes.WriteOff), req(capID, 0, true, modes.WriteGoverned)} {
-		_, err := w.store.Seed(ctx(t), corr, strong(tenantA), r)
+		_, err := w.store.Seed(ctx(t), corr, withToken(strong(tenantA), "jti_first_2"), r)
 		if modes.CodeOf(err) != modes.CodeAlreadySet {
 			t.Errorf("%+v: %v", r, err)
 		}
@@ -190,15 +190,15 @@ func TestSeedSetsAnInitialSettingAndNeverOverwritesOne(t *testing.T) { // TRU-22
 func TestSeedKeepsEveryRuleOfTheOneAction(t *testing.T) { // the same Decide: no evidence for GOVERNED on a real tenant, no raise with the kill switch on, no permission
 	w := newWorld(t)
 	w.src.synthetic = map[string]bool{}
-	if _, err := w.store.Seed(ctx(t), corr, strong(tenantA), req(capID, 0, true, modes.WriteGoverned)); modes.CodeOf(err) != modes.CodeGovernedEvidence {
+	if _, err := w.store.Seed(ctx(t), corr, withToken(strong(tenantA), "jti_first_3"), req(capID, 0, true, modes.WriteGoverned)); modes.CodeOf(err) != modes.CodeGovernedEvidence {
 		t.Errorf("GOVERNED without evidence: %v", err)
 	}
 	w.killSwitch(tenantA, true)
-	if _, err := w.store.Seed(ctx(t), corr, strong(tenantA), req(capID, 0, true, modes.WriteAssisted)); modes.CodeOf(err) != modes.CodeKillSwitchOn {
+	if _, err := w.store.Seed(ctx(t), corr, withToken(strong(tenantA), "jti_first_4"), req(capID, 0, true, modes.WriteAssisted)); modes.CodeOf(err) != modes.CodeKillSwitchOn {
 		t.Errorf("kill switch: %v", err)
 	}
 	w.killSwitch(tenantA, false)
-	if _, err := w.store.Seed(ctx(t), corr, op(tenantA, modes.AssuranceStepUp), req(capID, 0, true, modes.WriteAssisted)); modes.CodeOf(err) != modes.CodeNotPermitted {
+	if _, err := w.store.Seed(ctx(t), corr, withToken(op(tenantA, modes.AssuranceStepUp), "jti_first_5"), req(capID, 0, true, modes.WriteAssisted)); modes.CodeOf(err) != modes.CodeNotPermitted {
 		t.Errorf("no permission: %v", err)
 	}
 	if got := w.rows(tenantA, capID); len(got) != 0 {
