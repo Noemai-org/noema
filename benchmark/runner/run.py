@@ -55,7 +55,7 @@ from .suite import LoadedCase, Suite
 from .support import CONVERSATION_ROLE
 from .waiting_handoffs import opened, waits_for_a_person
 from .trigger import TriggerTimeout, await_event
-from .waits import waits_for_news
+from .waits import answer_not_taken_up, waits_for_news
 from .webhooks import ForgeryAccepted
 
 Json = dict[str, Any]
@@ -228,7 +228,7 @@ def _settle(env: RunEnv, token: str, case: Json, conv: Any, news: bool = False) 
     while True:
         try:
             return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
-                                        record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan), waiting=(lambda: _waits(env, conv.correlation_id)) if news else None)
+                                        record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan), waiting=(lambda: _waits(env, conv.correlation_id)) if news else None, answered=lambda: _answered(env, conv.correlation_id))
         except NotSettled as error:
             unnamed = _writes_in_flight(env, conv.correlation_id) - waited
             if not unnamed:
@@ -276,6 +276,14 @@ def _waits(env: RunEnv, correlation_id: str) -> bool:
         return waits_for_news(env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id))
     except Exception:  # noqa: BLE001 - as above: a read that fails says only "not yet"
         return False
+
+
+def _answered(env: RunEnv, correlation_id: str) -> bool:
+    """Whether the person has answered the latest question and the product has not decided since."""
+    try:
+        return answer_not_taken_up(env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id))
+    except Exception:  # noqa: BLE001 - as above: a read that fails says only "not yet"
+        return True
 
 
 def _writes_in_flight(env: RunEnv, correlation_id: str) -> set[str]:
