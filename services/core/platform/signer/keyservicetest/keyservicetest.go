@@ -91,6 +91,7 @@ type principal struct {
 	name   string
 	secret string
 	refs   map[string]bool // nil: every key
+	token  string          // a session token the principal's requests must carry; empty: none
 }
 
 // New starts the double with one key per reference. Close is registered with the test.
@@ -156,6 +157,15 @@ func (s *Service) Principal(name string, refs ...string) (accessKeyID, secret st
 	}
 	s.principals[accessKeyID] = principal{name: name, secret: secret, refs: allowed}
 	return accessKeyID, secret
+}
+
+// RequireSessionToken makes the principal's requests carry this session token (x-amz-security-token, in the signed headers), as a short-lived credential from the security token service does.
+func (s *Service) RequireSessionToken(accessKeyID, token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.principals[accessKeyID]
+	p.token = token
+	s.principals[accessKeyID] = p
 }
 
 // URL is the base URL of the double (https on loopback).
@@ -388,6 +398,9 @@ func (s *Service) authenticate(r *http.Request, body []byte) (principal, error) 
 	}
 	signed := strings.Split(parts["SignedHeaders"], ";")
 	sort.Strings(signed)
+	if p.token != "" && (r.Header.Get("X-Amz-Security-Token") != p.token || !contains(signed, "x-amz-security-token")) {
+		return principal{}, fmt.Errorf("no valid session token")
+	}
 	var canonHeaders strings.Builder
 	for _, h := range signed {
 		v := r.Header.Get(h)
@@ -413,4 +426,13 @@ func (s *Service) authenticate(r *http.Request, body []byte) (principal, error) 
 		return principal{}, fmt.Errorf("signature mismatch")
 	}
 	return p, nil
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }
