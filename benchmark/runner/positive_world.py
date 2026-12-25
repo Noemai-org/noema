@@ -104,7 +104,7 @@ def _client(url: str, credential_file: Path) -> Target:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="python -m benchmark.runner.positive_world")
+    p = argparse.ArgumentParser(prog="python -m benchmark.runner.positive_world", allow_abbrev=False)
     p.add_argument("action", choices=["prepare", "verify"])
     p.add_argument("--binding", type=Path, required=True)
     p.add_argument("--world", type=Path)
