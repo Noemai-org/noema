@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Pg reads the standing facts of a tenant through that tenant's own Trust login (migration 0100): whether a principal is suspended, the tenant's class and how many of its capabilities are in a write
+// Pg reads the standing facts of a tenant through that tenant's own Trust login (migration 0117): whether a principal is suspended, the tenant's class and how many of its capabilities are in a write
 // mode. A tenant with no login is an error, never a default. Every read is bounded by Timeout.
 type Pg struct {
 	logins  map[string]*pgxpool.Pool

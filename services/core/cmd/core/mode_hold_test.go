@@ -80,7 +80,7 @@ func TestA2121AStoredGovernedWithNoDestinationRunsInAssistedAndTheRecordSaysSoOn
 	}
 }
 
-// C1's note on 0090 (A2123): the first lookup of handoff_one is by the type and the object, so the index of 0067 serves it whatever the size of the Record.
+// C1's note on 0108 (A2123): the first lookup of handoff_one is by the type and the object, so the index of 0067 serves it whatever the size of the Record.
 func TestTheHandoffOfAReferenceIsFoundThroughTheIndexOfTypeAndObject(t *testing.T) {
 	w := newEndWorld(t)
 	tx, err := w.admin.Begin(endCtx(t))

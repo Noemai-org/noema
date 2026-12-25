@@ -1,6 +1,6 @@
 package db_test
 
-// EXE-18 (A2116; REQ-TRU-017, REQ-SEC-004; INV-12, INV-16): a direct test of migration 0095, the control plane's read of which packs its own tenant is bound to. SYNTHETIC.
+// EXE-18 (A2116; REQ-TRU-017, REQ-SEC-004; INV-12, INV-16): a direct test of migration 0113, the control plane's read of which packs its own tenant is bound to. SYNTHETIC.
 
 import (
 	"fmt"

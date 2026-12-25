@@ -1,4 +1,4 @@
--- 0097: whether the Record already says that a stored GOVERNED is held at ASSISTED (EXE-18, A2121 (a); REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12; SoT §39 "No silent downgrade"). Forward-only: never edited
+-- 0115: whether the Record already says that a stored GOVERNED is held at ASSISTED (EXE-18, A2121 (a); REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12; SoT §39 "No silent downgrade"). Forward-only: never edited
 -- after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). The later pull request to merge renumbers (A34, A2123).
 --
 -- A capability set to GOVERNED with nobody to hand over to runs in ASSISTED, and Trust says so on the Record once for each hold (mode-held-payload.v1). The event is the only store of it: its object_ref is the

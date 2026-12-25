@@ -1,6 +1,6 @@
--- 0098: handoff_one finds the decision of a reference through an index (EXE-18; C1's note on 0090, A2123; REQ-TRU-010). Forward-only: never edited after merge. The later pull request to merge renumbers (A34, A2123).
+-- 0116: handoff_one finds the decision of a reference through an index (EXE-18; C1's note on 0108, A2123; REQ-TRU-010). Forward-only: never edited after merge. The later pull request to merge renumbers (A34, A2123).
 --
--- 0092's function, unchanged but for one condition: the first lookup names the event's type. A decision of a handoff is a DECISION_MADE and nothing else is (handoff_decision, 0090), so the answer is the same for
+-- 0110's function, unchanged but for one condition: the first lookup names the event's type. A decision of a handoff is a DECISION_MADE and nothing else is (handoff_decision, 0108), so the answer is the same for
 -- every reference, and record_event_type_object_idx (0067) serves the lookup whatever the size of the tenant's Record. Its owner and its privileges stay, as CREATE OR REPLACE leaves them.
 
 GRANT CREATE ON SCHEMA public TO record_append;

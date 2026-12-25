@@ -19,7 +19,7 @@ REQ-TRU-017 (PERD v1.41); SoT v1.18 §39, PLAT-FR-18, BD-17, INV-12, INV-17; AGE
 | `decide.go` | `Decide`: the change rules. Refuses without `mode.change`, a stale version (a raise), a raise without STEP_UP or with the kill switch on, a segment, and GOVERNED without evidence. A strict lowering is always accepted. |
 | `evidence.go` | `ParseEvidenceRecord`, `CheckGoverned`: the D-25 capability evidence record on a real tenant (no waiver path, A1792 (d)). |
 | `gate.go` | `AuthorizeStep` (before a grant) and `RevalidateDispatch` (before a spend). |
-| `modestore/` | Writes a change and its `CONFIG_CHANGED` Record event in one transaction (migrations 0080, 0081). |
+| `modestore/` | Writes a change and its `CONFIG_CHANGED` Record event in one transaction (migrations 0103, 0104). |
 
 The production gates are in `orchestrator/portadapters/modegate`; the ports are `trust/recorder.ModeGate` and `execution/controller.ModeGate` (E6b).
 
