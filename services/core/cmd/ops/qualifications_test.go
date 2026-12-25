@@ -22,7 +22,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 // EXE-15 (REQ-OPS-006, REQ-SEC-004; INV-12, INV-34, AGENT-16; A1024, A1046; SYNTHETIC): the provisioner behind the qualification route. It checks the record against the evidence, signs it
@@ -76,20 +75,12 @@ func provKeys(t *testing.T) string {
 // provSigner loads the ring the way cmd/ops does: the newest key signs, and its public half is what the signature is checked against before the bytes leave.
 func provSigner(t *testing.T, dir string) (*sign.Signer, *qualsig.Verifier) {
 	t.Helper()
-	ring, err := signing.LoadRing(qualsig.Identity, dir, signing.Options{MaxActive: 1})
+	pub := t.TempDir()
+	s, err := loadQualificationSigner(dir, pub, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	k := ring.Newest()
-	s, err := sign.New(k, ring.PublicKeys()[k.ID()])
-	if err != nil {
-		t.Fatal(err)
-	}
-	reg, err := sigverify.NewRegistry([]sigverify.Key{{ID: k.ID(), Algorithm: sigverify.Ed25519, Public: ring.PublicKeys()[k.ID()], Status: sigverify.StatusActive}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	v, err := qualsig.NewVerifier(reg)
+	v, err := qualsig.Load(pub, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,12 +329,22 @@ func TestASlowSignerIsStoppedByTheRequestsDeadline(t *testing.T) { // A2013 ctx,
 	}
 	logins := &fakeLogins{tx: &fakeTx{}}
 	p := &qualificationProvisioner{Logins: logins, Signer: s, Clock: clock.NewManual(provNow), Timeout: 50 * time.Millisecond}
-	start := time.Now()
-	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err == nil {
-		t.Fatal("a record was provisioned with a signer that never answered")
+	guard, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller)
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a record was provisioned with a signer that never answered")
+		}
+	case <-guard.Done():
+		t.Fatal("the signer held the request past the provisioner's own timeout")
 	}
-	if time.Since(start) > 5*time.Second || logins.begins != 0 {
-		t.Fatalf("the signer held the request for %v, begins %d", time.Since(start), logins.begins)
+	if logins.begins != 0 {
+		t.Fatalf("a transaction was begun for an unsigned record: %d", logins.begins)
 	}
 }
 
