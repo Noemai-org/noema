@@ -185,6 +185,24 @@ func TestA2156TheSweepClosesOnlyThePeriodsOfItsTenantThatHaveEnded(t *testing.T)
 	}
 }
 
+// A period whose setting is not there has no limit and no end. It cannot happen while the settings are insert-only; if it does, the count and the sweep refuse and say so, and the period is not left open
+// without a word (EL's finding on noema#1846).
+func TestA2156APeriodWithNoSettingIsRefused(t *testing.T) {
+	w := newRlWorld(t)
+	w.set(t, 2, 60)
+	w.writes(t, w.trustA, rlUser, 1)
+	for _, q := range []string{`ALTER TABLE refusal_limit_setting DISABLE TRIGGER USER`, `DELETE FROM refusal_limit_setting`} {
+		if _, err := w.admin.Exec(ctx(t), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, q := range map[string]string{"the count": `SELECT * FROM refusal_count_t('` + rlUser + `', 'recev_SYNTHNONE')`, "the sweep": `SELECT * FROM refusal_window_close_t()`} {
+		if _, err := w.trustA.Exec(ctx(t), q); err == nil {
+			t.Errorf("%s went on with a period that has no setting", name)
+		}
+	}
+}
+
 func TestA2156RefusalsAtOnceAreCountedOneAfterTheOther(t *testing.T) {
 	w := newRlWorld(t)
 	w.set(t, 5, 3600)
