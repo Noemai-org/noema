@@ -14,7 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"regexp"
+	"slices"
 )
 
 // State is one of the nine core states of the lattice. Trust decides only on these.
@@ -109,6 +111,9 @@ type Reasons struct{ Reject, NotEstablished, EnvelopeFull string }
 
 // Reasons returns the table's reason codes.
 func (t Table) Reasons() Reasons { return t.reasons }
+
+// Names returns the classifications the table has a row for, in order.
+func (t Table) Names() []string { return slices.Sorted(maps.Keys(t.byName)) }
 
 // Lookup returns the declaration of a classification, compared exactly (no case folding, no trimming). An unmapped one is INSUFFICIENT_EVIDENCE with finality UNDECLARED.
 func (t Table) Lookup(classification string) Declaration {
