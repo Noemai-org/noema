@@ -194,3 +194,33 @@ func TestAReaderThatDoesNotReadOnEndsThePass(t *testing.T) {
 	}
 	seenOnce(t, rep, 2)
 }
+
+// deadlines keeps how long each read of the list was given.
+type deadlines struct {
+	recovery.Reader
+	left []time.Duration
+}
+
+func (d *deadlines) Idle(ctx context.Context, tenant string, idle int64, limit int, after recovery.Place) ([]recovery.Candidate, error) {
+	at, _ := ctx.Deadline()
+	d.left = append(d.left, time.Until(at))
+	return d.Reader.Idle(ctx, tenant, idle, limit, after)
+}
+
+// AGENT-16: how long a tenant's pass reads on is made of the settings, a batch of runs, and no number of its own; and never more than its caller has.
+func TestAPassReadsOnForTheTimeOfABatchOfRuns(t *testing.T) {
+	for _, c := range []struct{ caller, want time.Duration }{{time.Hour, 2 * time.Minute}, {time.Minute, time.Minute}} {
+		w := empty()
+		w.stored(tenantA, "A", 5)
+		r := &deadlines{Reader: &pages{w: w}}
+		a := pass(t, recovery.Config{IdleMS: 60000, Batch: 4, RunTimeoutMS: 30000}, r, w, func(context.Context, string) error { return orchestrator.ErrOutcomeUnknown })
+		ctx, cancel := context.WithTimeout(context.Background(), c.caller)
+		if _, err := a.Recover(ctx, tenantA); err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		if len(r.left) != 2 || r.left[1] > c.want || r.left[1] < c.want-20*time.Second {
+			t.Errorf("caller %v: the reads had %v; want about %v for the second", c.caller, r.left, c.want)
+		}
+	}
+}

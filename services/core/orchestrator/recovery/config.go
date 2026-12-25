@@ -14,7 +14,7 @@ const (
 	EnvIdleMS = "NOEMA_STM_RECOVERY_IDLE_MS"
 	// EnvBatchSize is the most investigations one pass of one tenant resumes, and how many rows it reads at once.
 	EnvBatchSize = "NOEMA_STM_RECOVERY_BATCH_SIZE"
-	// EnvRunTimeoutMS is the longest a live investigation run may take, in whole milliseconds (A477, interim, relayed, not yet committed). A pass reads it only to refuse an idle age that does not exceed it.
+	// EnvRunTimeoutMS is the longest a live investigation run may take, in whole milliseconds (A477, interim, relayed, not yet committed). A pass reads it to refuse an idle age that does not exceed it, and for how long it reads on (share).
 	EnvRunTimeoutMS = "NOEMA_INVESTIGATION_RUN_TIMEOUT_MS"
 )
 

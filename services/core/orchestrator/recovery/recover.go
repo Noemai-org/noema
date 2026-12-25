@@ -169,7 +169,7 @@ func (a *Activity) Recover(ctx context.Context, tenantID string) (Report, error)
 				return rep, nil
 			}
 		}
-		if !more || over || !readOn {
+		if !more || over || !readOn { // the end, or a reader that does not read on
 			rep.Unfinished = more
 			return rep, nil
 		}
