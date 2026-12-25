@@ -33,7 +33,7 @@ const (
 	pgForeignKeyViolation = "23503"
 	pgIntegrityViolation  = "23000"                                   // integrity_constraint_violation: the code the confirmation_request chain trigger raises (migration 0032)
 	dispositionKey        = "decision_record_disposition_fkey"        // migration 0012: (tenant, disposition) must be an ESCALATE decision of the same tenant
-	questionRoundKey      = "decision_record_clarification_round_key" // migration 0085: one question per round of a slot of a conversation
+	questionRoundKey      = "decision_record_clarification_round_key" // migration 0126: one question per round of a slot of a conversation
 	confirmationEventKey  = "confirmation_spend_event_key"            // migration 0028: UNIQUE (tenant_id, confirmation_event_id)
 	confirmationValid     = "confirmation_spend_confirmation_valid"   // migration 0028: the trigger that refuses a confirmation that is unknown, expired or given for another action
 )

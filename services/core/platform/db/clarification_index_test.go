@@ -29,7 +29,7 @@ func TestTheClarificationLookupHasItsNamedPartialIndexTenantFirst(t *testing.T) 
 	}
 }
 
-// REQ-AMB-006 (migration 0085): the database itself holds one question per round of a slot of a conversation, for the CLARIFY decisions only, tenant first.
+// REQ-AMB-006 (migration 0126): the database itself holds one question per round of a slot of a conversation, for the CLARIFY decisions only, tenant first.
 func TestARoundOfASlotHasItsNamedUniqueIndex(t *testing.T) {
 	pool := migrated(t)
 	var def string
