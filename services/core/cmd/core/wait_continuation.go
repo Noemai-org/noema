@@ -159,6 +159,9 @@ func (c *waitContinuation) continueRun(ctx context.Context, tenantID string, a i
 	if err != nil {
 		return err
 	}
+	if w.Investigation.ID != a.Investigation.ID || w.Investigation.Version != a.Investigation.Version {
+		return orchestrator.ErrStaleVersion // it ended while this one waited for its place: Trust is not asked again
+	}
 	s, err := recovery.NewRecoverySession(recovery.Candidate{TenantID: tenantID, PrincipalRef: w.Session.PrincipalID}, investigations.RecordedSession{PrincipalID: w.Session.PrincipalID, PrincipalRole: w.Session.Role, AuthnRef: w.Session.AuthnRef, AssertedBy: w.Session.AssertedBy})
 	if err != nil {
 		return err

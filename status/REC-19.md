@@ -108,3 +108,23 @@ Overlap: noema#1601, noema#1667 and the record-event minors edit other parts of 
 - Open questions (owner): none.
 - Files to read first: `contracts/README.md`, the section on a claim's text.
 - Do not touch: the pattern.
+
+# Session 2026-12-25 02:20 WAT · REC-19 (the names of an observed classification)
+
+## Audit
+| Item | On `main` | Missing |
+|---|---|---|
+| The core records a classification by its `enums.v3` name (A1067) | Yes | - |
+| The reconstruction's contract accepts that name | No: `reconstruction.v4.json` named `enums.v1` only | Built here |
+
+## Session summary
+- What changed: `reconstruction.v4.json` accepts the names of `enums.v1` and `enums.v3` for an observed classification; codegen; the README.
+- Why: in the free rehearsal the reversal cases (BEN-STATE-0006, 0026) reached the right answer, and the reader then refused the body. SYNTHETIC, never evidence.
+- Risks, and how they are contained: a reader may know only one of the two names. The README says that both occur and why.
+- Tests added (REQ-AUD-003, US-13): the sixth named change, all sixteen names, and four values that stay refused; three fixtures.
+- Regression cases added: `tools/contracts/test_rec19_reconstruction_v4.py`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read.
+- Do not touch: the old names in the list. An older Record holds them.
