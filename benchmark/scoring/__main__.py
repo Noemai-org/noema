@@ -154,12 +154,12 @@ def run(args: argparse.Namespace) -> int:
     schema = "benchmark-case-result.v5" if args.governed_writes else "benchmark-case-result.v2"
     exposure = load_strict(Path(args.exposure)) if args.exposure else None
     results = _load_results(Path(args.results), contracts, schema)
-    if not args.rehearsal:
-        refuse_rehearsal([args.run_id, *(str(r.get("run_id")) for r in results)])
-    elif not is_rehearsal(args.run_id):
-        raise InputError("--rehearsal scores a rehearsal only")
     replay = _load_results(Path(args.replay_results), contracts, schema) if args.replay_results else None
     repeats = [_load_results(Path(path), contracts, schema) for path in args.repeat_results or []]
+    if not args.rehearsal:
+        refuse_rehearsal([args.run_id, *(str(r.get("run_id")) for run_results in (results, replay or [], *repeats) for r in run_results)])
+    elif not is_rehearsal(args.run_id):
+        raise InputError("--rehearsal scores a rehearsal only")
     registry = registry_from_packs(load_strict(Path(args.pack)), [load_strict(Path(p)) for p in args.extra_pack or []])
     manifest = load_strict(Path(args.manifest))
     whole = _whole_suite(args.whole_suite)
