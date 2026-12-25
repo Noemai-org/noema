@@ -127,7 +127,7 @@ func (v *Verifier) Verify(token string) (confirm.VerifiedApproval, error) {
 	if json.Unmarshal(cb, &c) != nil {
 		return confirm.VerifiedApproval{}, invalid("claims")
 	}
-	if c.Iss != v.issuer || c.Aud != Audience || c.Sub == "" || c.Tenant == "" || c.JTI == "" || c.Binding == "" || c.DecisionID == "" || c.PacketHash == "" ||
+	if c.Iss != v.issuer || c.Aud != Audience || c.Sub == "" || strings.Contains(c.Sub, ":") || c.Tenant == "" || c.JTI == "" || c.Binding == "" || c.DecisionID == "" || c.PacketHash == "" ||
 		c.Iat == nil || c.Exp == nil || c.AuthTime == nil || *c.AuthTime <= 0 || len(c.AMR) == 0 {
 		return confirm.VerifiedApproval{}, invalid("claims")
 	}
