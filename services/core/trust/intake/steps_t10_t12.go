@@ -122,13 +122,18 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	return escalate(r, rec.EscalateReason, decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
 }
 
+// inHandoffPlan says whether the pack's escalation plan (A562) holds the capability; without a plan it holds none.
+func (e *evaluation) inHandoffPlan(capabilityID string) bool {
+	plan := e.svc.Escalation
+	return plan != nil && plan.Contains(capabilityID)
+}
+
 // disposedUnderA1256 reports that a continuation passes T10's escalate branch (A1256, interim): the step is in the pack's escalation plan (A562); the target is not frozen, or the
 // pack lists the step's capability for a frozen target (A1965: never after a confirmed compensation, for which WriteFreeze leaves no list), and a contradiction is always frozen; and the disposition the step names is, in the Record and as the session's tenant, an ESCALATE decision of this very
 // intent and correlation whose reason codes hold the reason T10 finds now. The snapshot is not compared: the route step re-reads after the create. Anything else escalates as before; a Record
 // that cannot be read is an error and the step fails closed. The first evaluation (no step) never passes. T11 and everything after it still apply to the step.
 func (e *evaluation) disposedUnderA1256(ctx context.Context, rec Reconciliation) (bool, error) {
-	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
-		!e.svc.Escalation.Contains(e.step.capabilityID) || (rec.Frozen && !slices.Contains(rec.AllowedUnderFreeze, e.step.capabilityID)) ||
+	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.svc.Dispositions == nil || !e.inHandoffPlan(e.step.capabilityID) || (rec.Frozen && !slices.Contains(rec.AllowedUnderFreeze, e.step.capabilityID)) ||
 		(rec.Classification == reconcile.ContradictoryState && !rec.Frozen) {
 		return false, nil
 	}
@@ -173,6 +178,15 @@ func escalateCore(r decide.ResolvedIntent, code string, a decide.Authority) deci
 		return decide.FailStep(err)
 	}
 	return decide.Stop(d)
+}
+
+// escalateEvidence is the one ESCALATE of T9. Ownership passed at T8 but the business layer is not finished, so only the technical layer is PASS.
+func (e *evaluation) escalateEvidence(r decide.ResolvedIntent, code string) decide.StepResult {
+	reason, err := decide.Core(code)
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	return stopWith(r.Escalate(decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.NotEvaluated}, reason))
 }
 
 // escalate is the ESCALATE that a pack reason code asks for.
@@ -552,10 +566,11 @@ func (e *evaluation) ratedCapabilities(ctx context.Context, ids []string) ([]str
 		}
 		return ids, nil
 	}
-	if e.svc.Escalation == nil || e.capability != nil && e.svc.Escalation.Contains(e.capability.ID) {
+	plan := e.svc.Escalation
+	if plan == nil || e.capability != nil && plan.Contains(e.capability.ID) {
 		return ids, nil
 	}
-	return slices.DeleteFunc(slices.Clone(ids), e.svc.Escalation.Contains), nil
+	return slices.DeleteFunc(slices.Clone(ids), plan.Contains), nil
 }
 
 // verifiedDisposition is the Record's ESCALATE decision a continuation of the escalation plan names, when it is one (A1256, A1257): the step is in the pack's escalation plan (A562), the
@@ -566,8 +581,7 @@ func (e *evaluation) verifiedDisposition(ctx context.Context) (*RecordedDisposit
 		return e.verified, e.dispositionErr
 	}
 	e.dispositionRead = true
-	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.intent.CorrelationID == "" || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
-		!e.svc.Escalation.Contains(e.step.capabilityID) {
+	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.intent.CorrelationID == "" || e.svc.Dispositions == nil || !e.inHandoffPlan(e.step.capabilityID) {
 		return nil, nil
 	}
 	d, found, err := e.svc.Dispositions.Recorded(ctx, e.req.Session.TenantID, e.step.disposition)

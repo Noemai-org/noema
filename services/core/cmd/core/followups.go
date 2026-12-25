@@ -315,8 +315,8 @@ func (s *turnStarter) startFollowUp(ctx context.Context, sess orchestrator.Sessi
 	}
 	turn.Follows = true
 	job := startJob{key: t.TenantID + "/" + t.Input.EventID, session: sess, turn: turn, follow: &followJob{ready: make(chan taken, 1)}}
-	queued, err := s.enqueue(job)
-	if err != nil || !queued {
+	taken, err := s.enqueue(job)
+	if err != nil || !taken {
 		return err
 	}
 	defer close(job.follow.ready)
