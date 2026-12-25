@@ -222,8 +222,9 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 		}
 		params, fresh = operatoraction.BrakeParams(sk, kk), in.Kind == operatoraction.BrakeClear
 	case operatoraction.HandoffOpen:
-		// opening a handoff asks for no fresh sign-in (A1905: only a raise and a release do); the control plane checks the handoff itself, so a SHADOW one is refused there in plain words
-		ref, params = in.HandoffRef, operatoraction.HandoffOpenParams(in.HandoffRef)
+		// opening a handoff needs the fresh three-part sign-in like every action (A2138.2: the signed login time, only allowed factors, at least one possession factor); the control plane checks the handoff
+		// itself, so a SHADOW one is refused there in plain words
+		ref, params, fresh = in.HandoffRef, operatoraction.HandoffOpenParams(in.HandoffRef), true
 	default:
 		return Started{}, errors.New("actions: the kind is not one this console starts")
 	}

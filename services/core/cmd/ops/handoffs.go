@@ -36,6 +36,9 @@ func (h *handoffOpener) Open(ctx context.Context, tenantID string, op modes.Oper
 	if op.TenantID != tenantID || op.TokenID == "" || !slices.Contains(op.Permissions, string(operatoraction.HandoffOpen)) {
 		return opslistener.HandoffOpening{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "the operator may not open a handoff"}
 	}
+	if op.Assurance != modes.AssuranceStepUp { // A2138.2: every action needs the fresh three-part login (the verifier sets STEP_UP only for it); nothing is written and the one-time ID is not spent
+		return opslistener.HandoffOpening{}, &modes.Refusal{Code: modes.CodeStepUpRequired, Reason: "opening a handoff needs a fresh sign-in"}
+	}
 	ctx, cancel := context.WithTimeout(ctx, h.timeout)
 	defer cancel()
 	o, first, err := h.write(ctx, op, handoffRef)

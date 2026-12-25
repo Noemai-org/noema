@@ -38,7 +38,7 @@ func openBody(ref string) string { return `{"kind":"handoff.open","handoff_ref":
 // open walks the whole way a person's page does and returns the confirmation's answer.
 func (b *consoleBrowser) open(ref, person string) (int, contracts.ConsoleActionResultV1, string) {
 	b.t.Helper()
-	_, cb, status, raw := b.through(openBody(ref), person)
+	_, cb, status, raw := b.through(openBody(ref), person, true)
 	if !strings.HasPrefix(cb, "/handoffs?action=ready&kind=handoff.open") {
 		b.t.Fatalf("the callback sent the browser to %q", cb)
 	}
@@ -335,16 +335,8 @@ func TestFourPeopleOpeningTheSameHandoffAtOnceMakeOneOpening(t *testing.T) {
 	browsers := make([]*consoleBrowser, len(people))
 	for i, who := range people {
 		browsers[i] = e.w.consoleBrowser(t, who)
-		code, out := browsers[i].post("/console/v1/actions", openBody(ref))
-		if code != 200 {
-			t.Fatal(out)
-		}
-		var start map[string]any
-		_ = json.Unmarshal([]byte(out), &start)
-		res, _ := get(t, browsers[i].c, start["redirect_to"].(string))
-		cb, _ := get(t, browsers[i].c, res.Header.Get("Location"))
-		if !strings.Contains(cb.Header.Get("Location"), "action=ready") {
-			t.Fatalf("callback %q", cb.Header.Get("Location"))
+		if cb := browsers[i].toTheCallback(openBody(ref), who); !strings.Contains(cb, "action=ready") {
+			t.Fatalf("callback %q", cb)
 		}
 	}
 	var wg sync.WaitGroup
@@ -400,14 +392,9 @@ func TestARestartOfTheConsoleBetweenTheReturnAndTheConfirmationOpensNothing(t *t
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
 	p := e.w.consoleBrowser(t, "ops-person")
-	code, out := p.post("/console/v1/actions", openBody(ref))
-	if code != 200 {
-		t.Fatal(out)
+	if cb := p.toTheCallback(openBody(ref), "ops-person"); !strings.Contains(cb, "action=ready") {
+		t.Fatalf("callback %q", cb)
 	}
-	var start map[string]any
-	_ = json.Unmarshal([]byte(out), &start)
-	res, _ := get(t, p.c, start["redirect_to"].(string))
-	get(t, p.c, res.Header.Get("Location"))
 	e.stop()
 	e.startConsole()
 	if status, _ := p.post("/console/v1/actions/confirm", ""); status != 401 && status != 404 {
@@ -440,7 +427,7 @@ func TestAnOpeningNeedsAFreshThreePartSignInAndAFailedOneWritesNothing(t *testin
 	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
 	for _, who := range []string{"stale-ops", "no-amr-ops", "wrong-amr-ops"} {
 		b := e.w.consoleBrowser(t, who)
-		_, cb, _, raw := b.through(openBody(ref), who)
+		_, cb, _, raw := b.through(openBody(ref), who, true)
 		if strings.Contains(cb, "action=ready") || raw != "" {
 			t.Errorf("%s: the sign-in was accepted for an opening: %q %s", who, cb, raw)
 		}
@@ -464,4 +451,11 @@ func TestAnOpeningNeedsAFreshThreePartSignInAndAFailedOneWritesNothing(t *testin
 	if ev, rows, spent := e.counts("ten_aa"); ev != 1 || rows != 1 || spent != 1 {
 		t.Errorf("after the fresh three-part sign-in: events %d rows %d spent %d, want 1, 1, 1", ev, rows, spent)
 	}
+}
+
+// toTheCallback walks an action as far as the provider's return, signing the person in at the picker when the provider asks for a fresh login, and answers where the callback sent the browser.
+func (b *consoleBrowser) toTheCallback(body, person string) string {
+	b.t.Helper()
+	_, cb, _, _ := b.through(body, person, false)
+	return cb
 }

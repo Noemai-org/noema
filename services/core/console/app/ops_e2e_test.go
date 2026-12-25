@@ -329,7 +329,7 @@ func (b *consoleBrowser) post(path, body string) (int, string) {
 }
 
 // through runs one action as this person: start, the provider (the picker for a fresh login, an answer from the held login otherwise), the callback and the confirmation.
-func (b *consoleBrowser) through(body, person string) (start map[string]any, callback string, status int, confirm string) {
+func (b *consoleBrowser) through(body, person string, confirmToo ...bool) (start map[string]any, callback string, status int, confirm string) {
 	b.t.Helper()
 	code, out := b.post("/console/v1/actions", body)
 	if code != 200 {
@@ -358,6 +358,9 @@ func (b *consoleBrowser) through(body, person string) (start map[string]any, cal
 	callback = cb.Header.Get("Location")
 	if !strings.Contains(callback, "action=ready") {
 		return start, callback, 0, ""
+	}
+	if len(confirmToo) > 0 && !confirmToo[0] {
+		return
 	}
 	status, confirm = b.post("/console/v1/actions/confirm", "")
 	return

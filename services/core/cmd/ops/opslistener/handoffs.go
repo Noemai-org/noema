@@ -47,7 +47,7 @@ const (
 var handoffRefRe = regexp.MustCompile(`^hof_[0-9A-Za-z]{2,32}\z`)
 
 // openRefusals are the refusals of the token this route answers, each with its status; any other is a fault.
-var openRefusals = map[modes.Code]int{modes.CodeNotPermitted: http.StatusForbidden, modes.CodeTokenReplayed: http.StatusConflict}
+var openRefusals = map[modes.Code]int{modes.CodeNotPermitted: http.StatusForbidden, modes.CodeStepUpRequired: http.StatusForbidden, modes.CodeTokenReplayed: http.StatusConflict}
 
 type openingAnswer struct {
 	Handoff    string `json:"handoff"`

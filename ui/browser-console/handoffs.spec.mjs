@@ -22,7 +22,8 @@ const openHandoffs = async (page, person = "ops-person") => {
   await expect(page.getByRole("heading", { name: "Handoffs", level: 1 })).toBeVisible();
 };
 const waitingCount = async (page) => Number((await page.getByRole("banner").getByRole("link", { name: /^Handoffs waiting: / }).innerText()).replace(/\D+/gu, ""));
-const asProvider = (person) => ctl(`/provider-session?person=${person}`);
+// every action asks for a fresh sign-in (A2138.2): the provider shows its picker and the person picks their own name
+const pick = (page, person) => page.getByRole("link", { name: person, exact: true }).click();
 const youOpened = (page) => page.getByRole("status").filter({ hasText: "You opened this handoff" });
 const startBody = (ref) => JSON.stringify({ kind: "handoff.open", handoff_ref: ref });
 const dir = resolve(process.env.CONSOLE_SCREENSHOT_DIR ?? "test-results");
@@ -71,6 +72,7 @@ test("an operator opens a handoff by keyboard and the page, the list, the count 
   await button.focus();
   await expect(button).toBeFocused();
   await page.keyboard.press("Enter");
+  await pick(page, "ops-person");
   await expect(page).toHaveURL(/\/handoffs$/u, { timeout: 20000 });
   await expect(youOpened(page)).toContainText("You opened this handoff at");
   await assertAccessible(page);
@@ -94,11 +96,11 @@ test("opening a handoff that another person opened first is a no-op that says so
   await openHandoffs(b, "ops-other");
   await expect(row(b, mask)).toBeVisible(); // b's page was loaded while it was still waiting
   const c0 = await counts();
-  await asProvider("ops-person"); // the provider holds one login at a time: the silent sign-in of each action is that person's own
   await row(a, mask).getByRole("button", { name: "Open handoff" }).click();
+  await pick(a, "ops-person");
   await expect(youOpened(a)).toContainText("You opened this handoff", { timeout: 20000 });
-  await asProvider("ops-other");
   await row(b, mask).getByRole("button", { name: "Open handoff" }).click();
+  await pick(b, "ops-other");
   const second = b.getByRole("status").filter({ hasText: "Nothing was changed" });
   await expect(second).toContainText("Operator ****sone opened it at", { timeout: 20000 });
   const c1 = await counts();
@@ -131,6 +133,7 @@ test("a SHADOW handoff would have been handed off and has no button, and a craft
     return (await res.json()).redirect_to;
   }, startBody(ref));
   await page.goto(to);
+  await pick(page, "ops-person");
   const result = page.getByRole("alert").filter({ hasText: "Not done." });
   await expect(result).toContainText("This handoff was made in SHADOW. Nothing was handed off, so there is nothing to open.", { timeout: 20000 });
   const c1 = await counts();
@@ -152,22 +155,34 @@ test("an auditor reads the list and has no button, and a request to start an act
 
 const NOT_ACCEPTED = "That sign-in was not accepted. Nothing was changed.";
 
-test("a token that has expired, and a provider that no longer knows the person, each give a plain refusal and write nothing", async ({ page }) => {
+test("a token that has expired gives a plain refusal and writes nothing", async ({ page }) => {
   const { mask } = await seed();
   await openHandoffs(page);
   const c0 = await counts();
   await ctl("/issue?kind=expired");
   await row(page, mask).getByRole("button", { name: "Open handoff" }).click();
+  await pick(page, "ops-person");
   await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText(NOT_ACCEPTED, { timeout: 20000 });
   await ctl("/issue?kind=normal");
   await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: "Handoffs" }).click(); // a refused sign-in returns to the start page
   await expect(row(page, mask)).toBeVisible(); // still waiting
-  await ctl("/provider-signout");
-  await row(page, mask).getByRole("button", { name: "Open handoff" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText(NOT_ACCEPTED, { timeout: 20000 });
   const c1 = await counts();
   expect([c1.events - c0.events, c1.rows - c0.rows, c1.spent - c0.spent]).toEqual([0, 0, 0]);
   await assertAccessible(page);
+});
+
+test("a provider that keeps the old login time, and a token with no amr, are each refused and nothing is written (A2138.2)", async ({ page }) => {
+  for (const person of ["stale-person", "no-amr-person"]) {
+    const { mask } = await seed();
+    await openHandoffs(page, person);
+    const c0 = await counts();
+    await row(page, mask).getByRole("button", { name: "Open handoff" }).click();
+    await pick(page, person);
+    await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText(NOT_ACCEPTED, { timeout: 20000 });
+    const c1 = await counts();
+    expect([c1.events - c0.events, c1.rows - c0.rows, c1.spent - c0.spent]).toEqual([0, 0, 0]);
+    await page.getByRole("button", { name: "Sign out" }).click();
+  }
 });
 
 test("a token for another handoff opens nothing", async ({ page }) => {
@@ -176,6 +191,7 @@ test("a token for another handoff opens nothing", async ({ page }) => {
   const c0 = await counts();
   await ctl("/issue?kind=other_handoff");
   await row(page, mask).getByRole("button", { name: "Open handoff" }).click();
+  await pick(page, "ops-person");
   await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText(NOT_ACCEPTED, { timeout: 20000 });
   const c1 = await counts();
   expect([c1.events - c0.events, c1.spent - c0.spent]).toEqual([0, 0]);
@@ -226,6 +242,7 @@ test.describe("screenshots at 2x", () => {
     await openHandoffs(page);
     await page.screenshot({ path: `${dir}/console-handoffs-waiting-2x.png`, fullPage: true });
     await row(page, waiting.mask).getByRole("button", { name: "Open handoff" }).click();
+    await pick(page, "ops-person");
     await expect(youOpened(page)).toContainText("You opened this handoff", { timeout: 20000 });
     await page.screenshot({ path: `${dir}/console-handoffs-result-2x.png`, fullPage: true });
     await page.getByRole("button", { name: "All handoffs" }).click();
@@ -236,6 +253,7 @@ test.describe("screenshots at 2x", () => {
       return (await (await fetch("/console/v1/actions", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body })).json()).redirect_to;
     }, startBody(shadowRef));
     await page.goto(to);
+    await pick(page, "ops-person");
     await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText("SHADOW", { timeout: 20000 });
     await page.screenshot({ path: `${dir}/console-handoffs-shadow-refused-2x.png`, fullPage: true });
   });

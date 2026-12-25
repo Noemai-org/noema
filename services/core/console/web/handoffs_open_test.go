@@ -31,14 +31,14 @@ func resultOf(t *testing.T, res *resp) contracts.ConsoleActionResultV1 {
 	return out
 }
 
-func TestOpeningAHandoffAsksForNoFreshLoginSendsThePersonsOwnTokenOnceAndSaysWhoOpenedIt(t *testing.T) {
+func TestOpeningAHandoffAsksForAFreshLoginSendsThePersonsOwnTokenOnceAndSaysWhoOpenedIt(t *testing.T) {
 	r, ops, _ := opsRig(t)
 	ops.handoff = opsclient.HandoffAnswer{Opened: true, Ref: "hof_w1", By: "operator:usr_opsone", At: t0.Add(time.Second), First: true}
 	b := r.browser()
 	b.signIn("ops-person")
 	a, cb := b.act(openW1, "ops-person")
-	if a.Fresh {
-		t.Fatal("opening a handoff asked for a fresh login")
+	if !a.Fresh {
+		t.Fatal("opening a handoff did not ask for a fresh login (A2138.2)")
 	}
 	if cb.StatusCode != 303 || cb.Header.Get("Location") != "/handoffs?action=ready&kind=handoff.open" {
 		t.Fatalf("the callback answered %d %q", cb.StatusCode, cb.Header.Get("Location"))
