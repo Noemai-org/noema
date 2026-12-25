@@ -92,7 +92,7 @@
   },
   "confirmed": {
     "fin.cap.log_complaint_reference": {
-      "on_approve": "One reference is recorded once for the item shown, and the result is checked.",
+      "on_approve": "We will record one reference for this, then check that it was saved.",
       "on_decline": "Nothing is recorded and the request is closed.",
       "reason_code": "fin.reason.complaint_needs_confirmation",
       "connector_tier": "B"
