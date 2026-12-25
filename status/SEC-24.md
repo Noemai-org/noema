@@ -113,3 +113,66 @@ Each mutant was applied to the file named, the named test run, and the file rest
 - Open questions (owner): the credential source for each power's principal (Founder/EL, Q6); the provider, rotation interval, per-call deadline, attempts, backoff, credential age, sign-in freshness, anchor interval and tolerance (Founder, no default exists); whether a summary Record event is written after an outage (Architect, Q9).
 - Files to read first: `docs/design/managed-key-service-addendum.md`, `platform/signer/managed/doc.go`, `platform/signer/rotation/rotation.go`, `trust/keycustody/keycustody.go`.
 - Do not touch: #1625, #1637 branches; no real key, credential or provider account in any file.
+
+---
+
+# Session 2026-12-25 · SEC-24 · A2130 the fixed-size signing form, live-ready (its own Tier 1 slice; stacked on #1777)
+
+All data is SYNTHETIC. Rulings A2127 to A2133 are Interim until the Steward commits them (AGENTS §2.3). The migration number 0105 is a placeholder (A2008).
+
+## Audit (AGENTS §3a): done-when against what exists
+
+| A2130 item | What the base (#1777) satisfies | What this slice built | Not done |
+|---|---|---|---|
+| a new contract major for each signed kind that can exceed the limit (AGENT-15: version bump, migration note, regenerated models, fixtures valid and invalid) | the digest message and the `…Digest` kinds exist (`platform/crypto`, `platform/sigverify`, `signing.ReceiptDigestTag`, `OutcomeVerdictDigestTag`); no contract major | `decision-grant.v3`, `confirmation-request.v2`, `decision-record.v4`, `execution-receipt.v2`, `outcome-verdict.v2` (each is its predecessor with the new `schema_version` major and `sig` over the fixed-size message), INVENTORY rows, a dated section in `contracts/README.md`, valid and invalid fixtures (the predecessor's, re-versioned, plus one invalid for the old major), generated Go and Pydantic models, `legacy-versions.json` excuses for the five old majors, shape refusals regenerated; the new schemas reference current `common.v2/v3` and `enums.v3` only (A1383) | |
+| old majors and old signatures keep verifying | `sigverify` kinds of the full forms | none of them touched; `sigverify.KindForVersion` / `SigningMessageForVersion` map each old major to its old kind | |
+| the in-database check gains the form through a NEW migration (0013 and 0072 never edited, A2014) | 0013 checks a receipt in the full form | `0105_receipt_digest_signing_form.sql` (placeholder): `noema_sig.receipt_message` and a body of `execution_receipt_verify` that differs in one statement; `platform/db/receipt_digest_test.go`. Only receipts are verified in the database; grants, requests, records and verdicts have no in-database check, and Record events (0072) are bounded below the limit | |
+| writers select the digest form when the active signer is managed or the kind can exceed the limit | none | **receipt and verdict writers**: `signing.ReceiptTagFor/OutcomeVerdictTagFor`, both signers (`Ring`, `ServiceSigner`), the Controller flag `ReceiptDigestForm`, the Verifier flag `VerdictDigestForm`, the verdict signer of `cmd/core`, the receipt checker of Outcome (`receiptsig`) | the **grant, confirmation request and Decision Record writers and every reader of them** (typed generated structs: `trust/grants`, `trust/recorder`, `execution/controller/decode.go`, `execution/ledger`, `trust/confirm`, the record export): each needs the new generated type and a reader that accepts both majors. The two flags are not set in `cmd/core`: no managed signer is composed there yet (the credential source of each power is a port with no implementation), so nothing writes a major 2 document live |
+| until the slice is complete the managed signer keeps refusing an oversize message | `managed.Signer` refuses a message over its limit with a typed failure | unchanged, and this PR must not merge as "complete": the "Not done" section below | |
+
+## Overlap check (§3b)
+
+Stacked on #1777 (`feat/SEC-24-managed-key-service`, head `dc1ac8775` when cut). New non-test paths: new files under `contracts/`, generated files, `migrations/0105_…` (the number may collide with any open migration: A2008, renumber at merge), `platform/sigverify/sigverify.go` (additions at the end), `execution/signing/{signing,service}.go`, `execution/controller/{controller,types}.go`, `outcome/receiptsig/receiptsig.go`, `outcome/verifier/{types,verdict,verifier}.go`, `cmd/core/compose_verifier.go`. Open PRs that touch the same files: #1790 and its stack (`cmd/core`), #1625 (the signing release), G2's #1745 (Record events, no overlap). The changes are additions; whichever merges first wins.
+
+## Red-first evidence
+
+| Red commit | Slice | Observed (local, Go 1.24.13) |
+|---|---|---|
+| `9603a6b9f` | new majors, `KindForVersion` | build failure: `undefined: sigverify.Family` |
+| `665a99a5e` | database accepts major 2 in the digest form | the positive cases cannot fail under the sandbox shim (it accepts every signature); **red not observed in CI: queue** for this commit; its negatives fail under the shim by design and run in CI where pgsodium exists |
+| `0680c3927` | `receipt_message` | `ERROR: function noema_sig.receipt_message(unknown, unknown) does not exist (SQLSTATE 42883)` |
+| `f3cc9a1b2` | receipt and verdict tags, the Controller flag, the receipt checker | build failures `undefined: signing.ReceiptTagFor`, `c.ReceiptDigestForm undefined`; `receiptsig`: `version 2.0, digest form true: INVALID <nil>, want VALID` (assertion failure) |
+| `0ba7672bc` | the verifier flag | `cfg.VerdictDigestForm undefined` |
+
+## Test evidence
+
+`go vet ./...`, `go build ./...`, `gofmt -l .` (empty, Go 1.24.13), the repo's `golint` (`[]`), `python3 -I tools/codegen/generate.py --check` (OK), `python3 tools/contracts/validate.py` (all PASS), `python3 -m unittest discover -s tools/contracts` (859 tests OK), `tools/codegen` unit tests (52 OK), `services/model` `test_contracts_generated.py` (4 passed), `-race` on `platform/sigverify`, `execution/signing`, `execution/controller`, `outcome/receiptsig`, `outcome/verifier` (all ok), `TestEveryTenantTable` (ok). `platform/db` under the shim: the six tests that fail on the base fail identically, plus `TestAReceiptSignedInTheWrongFormOrByAStrangerIsRefused`, which expects forgeries to be refused and cannot under the shim; it runs in CI.
+
+## Hand mutants (each edit, the test that kills it)
+
+| # | Mutant | Killed by |
+|---|---|---|
+| N1 | grant major 3 reads as the full-form kind | `TestTheKindOfADocumentFollowsItsSchemaVersionAndNothingElse` |
+| N2 | `ReceiptTagFor` ignores the version | `TestTheTagOfAReceiptAndAVerdictFollowsTheirSchemaVersion`, `TestAReceiptIsSignedInTheFormOfItsVersionByBothSigners` |
+| N3 | the major-2 pattern is `^2` (accepts 20.0, 2.x) | `TestTheTagOfAReceiptAndAVerdictFollowsTheirSchemaVersion` |
+| N4 | `receiptsig` ignores the version | `TestAReceiptIsCheckedInTheFormOfItsOwnVersion` |
+| N5 | the Controller ignores `ReceiptDigestForm` | `TestAReceiptIsWrittenAsMajorTwoOnlyWhenTheCompositionSaysSo` |
+| N6 | the Verifier ignores `VerdictDigestForm` | `TestAVerdictIsWrittenAsMajorTwoOnlyWhenTheCompositionSaysSo` |
+| N7 | the migration reads major 3 as the digest form | `TestTheReceiptMessageIsChosenByTheDocumentsSchemaVersion` |
+| N8 | the migration signs the digest form over the bytes, not their hash | `TestTheReceiptMessageIsChosenByTheDocumentsSchemaVersion` |
+
+## Adversarial QA checklist
+
+- [x] Hand mutants, each caught (above).
+- [x] Boundary cases: versions `""`, `2`, `2.`, `2.x`, `20.0`, `02.0`, ` 2.0`, `2.0.1`, `-2.0`; a 1 MiB document gives a message of the same fixed size; a signature of one form never verifies as the other, in each direction (signing, receiptsig, database).
+- [x] Try to break: a writer cannot choose the form apart from the signed document's version (the version is inside the signed bytes, and the database reads it from the stored document that it checked equal to the signed one); an old major is never read as a digest kind.
+- [x] `git diff --stat` inside the allowlist (contracts, generated models, one migration, the signing and verification code of the five kinds); `.github/`, `deploy/`, `CODEOWNERS` untouched.
+- [ ] CI green at the head: see the PR body for what was read.
+
+## Not done (A2130 is not complete)
+
+The grant, confirmation request and Decision Record writers and readers (above), the composition setting `ReceiptDigestForm` and `VerdictDigestForm` when a managed signer is composed, and the real-provider test (NOT RUN). **This PR must merge before the managed key service signs anything live, and the managed signer must keep refusing an oversize message until the three remaining writers are done.**
+
+## Index rows to add
+
+- `docs/architecture.md`: `contracts/schemas/{decision-grant.v3, confirmation-request.v2, decision-record.v4, execution-receipt.v2, outcome-verdict.v2}.json` | the fixed-size signing form | REQ-SEC-005, AGENT-15; `services/core/migrations/0105_receipt_digest_signing_form.sql` (placeholder).
