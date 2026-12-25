@@ -18,9 +18,11 @@ export type Outcome =
   | { kind: "working"; text: string }
   | { kind: "done"; text: string; refused: boolean }
   | { kind: "unknown" }
+  | { kind: "nothing" }
   | { kind: "failed" };
 
 export const FAILED_TEXT = "That sign-in was not accepted. Nothing was changed.";
+export const NOTHING_TEXT = "There is no action waiting to be confirmed. Nothing was changed.";
 export const UNKNOWN_TEXT = "We could not confirm the result. Look at the current state before you try again: the change may have been made.";
 
 /** The words for a confirmed result: the backend's own sentence for a refusal and for a stop or a release, and a plain sentence for a mode change that was made. */
@@ -47,7 +49,7 @@ export function useReturn(f: typeof fetch, csrf: string, ready: boolean, onDone:
       if (res.status === "ok") {
         const t = resultText(res.value);
         setOutcome({ kind: "done", text: t.text, refused: t.refused });
-      } else setOutcome({ kind: "unknown" });
+      } else setOutcome(res.status === "gone" ? { kind: "nothing" } : { kind: "unknown" });
       onDone();
     });
   }, [f, csrf, ready, onDone]);
@@ -59,8 +61,8 @@ export function OutcomeNote({ outcome, dismiss }: { outcome: Outcome; dismiss: (
   const body =
     outcome.kind === "working" ? outcome.text :
     outcome.kind === "done" ? outcome.text :
-    outcome.kind === "unknown" ? UNKNOWN_TEXT : FAILED_TEXT;
-  const bad = outcome.kind === "failed" || outcome.kind === "unknown" || (outcome.kind === "done" && outcome.refused);
+    outcome.kind === "unknown" ? UNKNOWN_TEXT : outcome.kind === "nothing" ? NOTHING_TEXT : FAILED_TEXT;
+  const bad = outcome.kind === "failed" || outcome.kind === "unknown" || outcome.kind === "nothing" || (outcome.kind === "done" && outcome.refused);
   return h("section", { className: bad ? "console-outcome console-outcome-bad" : "console-outcome", role: bad ? "alert" : "status" },
     h("p", null, bad ? `Not done. ${body}` : body),
     outcome.kind === "working" ? null : h("button", { type: "button", onClick: dismiss }, "Dismiss"));

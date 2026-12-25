@@ -34,7 +34,7 @@ export async function endSession(f: typeof fetch, csrf: string): Promise<boolean
 // an address of the page, and every answer is read through the parsers of capabilities.ts, which accept nothing but their contract.
 import { parseCapabilities, parsePreview, parseResult, parseStart, type ActionResult, type Capabilities, type Preview, type Start } from "./capabilities.js";
 
-export type Read<T> = { status: "ok"; value: T } | { status: "signedOut" } | { status: "unavailable" };
+export type Read<T> = { status: "ok"; value: T } | { status: "signedOut" } | { status: "gone" } | { status: "unavailable" };
 
 async function readText(res: Response): Promise<string | undefined> {
   const text = await res.text();
@@ -62,6 +62,7 @@ async function postParsed<T>(f: typeof fetch, path: string, csrf: string, body: 
   try {
     const res = await f(path, { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body: JSON.stringify(body) });
     if (res.status === 401) return { status: "signedOut" };
+    if (res.status === 404) return { status: "gone" }; // no such action waiting, or not yours: the one answer
     if (res.status !== 200) return { status: "unavailable" };
     const text = await readText(res);
     const value = text === undefined ? undefined : parse(JSON.parse(text) as unknown);

@@ -37,6 +37,8 @@ type Person struct {
 	AuthAgo time.Duration
 	// AMR is the authentication methods the token names (amr); none when nil.
 	AMR []string
+	// IgnoresFresh makes the provider keep this person's old login time even when a fresh login is asked for: a person it does not log in again.
+	IgnoresFresh bool
 }
 
 // Options configure a provider. Alg is ES256 or RS256.
@@ -362,7 +364,7 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	person := p.people[req.subject]
-	if req.fresh && !p.stale {
+	if req.fresh && !p.stale && !person.IgnoresFresh {
 		person.AuthAgo = 0 // the person logged in again just now: the provider signs that time
 	}
 	claims := p.Claims(person, req.nonce)

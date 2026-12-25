@@ -18,6 +18,9 @@ const complete = {
   NOEMA_CONSOLE_DB_TIMEOUT_MS: "5000", NOEMA_CONSOLE_MAX_SESSIONS: "100", NOEMA_CONSOLE_MAX_SESSIONS_PER_PRINCIPAL: "3", NOEMA_CONSOLE_PAGE_SIZE: "25", NOEMA_CONSOLE_PAGE_SIZE_MAX: "50",
   NOEMA_CONSOLE_HEARTBEAT_SECONDS: "15", NOEMA_CONSOLE_REFRESH_SECONDS: "10", NOEMA_CONSOLE_HEADER_TIMEOUT_MS: "5000", NOEMA_CONSOLE_READ_TIMEOUT_MS: "10000",
   NOEMA_CONSOLE_WRITE_TIMEOUT_MS: "10000", NOEMA_CONSOLE_IDLE_TIMEOUT_MS: "60000", NOEMA_CONSOLE_MAX_HEADER_BYTES: "16384",
+  NOEMA_CONSOLE_OIDC_ACTION_REDIRECT_URI: "https://console.example.invalid/console/v1/actions/callback", NOEMA_CONSOLE_OPS_URL: "https://ops.example.invalid:9443",
+  NOEMA_CONSOLE_OPS_CA_FILE: "/nonexistent/h", NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE: "/nonexistent/i", NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE: "/nonexistent/j", NOEMA_CONSOLE_OPS_TIMEOUT_MS: "5000",
+  NOEMA_CONSOLE_ACTION_PENDING_SECONDS: "300",
 };
 
 test("a real tenant with the idle length missing does not start, and the message names the setting and no value", () => {
@@ -26,6 +29,14 @@ test("a real tenant with the idle length missing does not start, and the message
   expect(r.status).toBe(1);
   expect(r.stderr).toContain("NOEMA_CONSOLE_SESSION_IDLE_SECONDS");
   expect(r.stderr).not.toContain("ten_realx");
+  expect(r.stdout).toBe("");
+});
+
+test("a real tenant with the address of the ops process missing does not start: the console has no other way to write", () => {
+  const { NOEMA_CONSOLE_OPS_URL: _omitted, ...env } = complete;
+  const r = run(env);
+  expect(r.status).toBe(1);
+  expect(r.stderr).toContain("NOEMA_CONSOLE_OPS_URL");
   expect(r.stdout).toBe("");
 });
 
