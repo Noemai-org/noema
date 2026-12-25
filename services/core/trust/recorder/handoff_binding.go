@@ -111,6 +111,14 @@ func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload 
 			return nil, fmt.Errorf("%sread the mode of the handoff: %w", errPrefix, err)
 		}
 		payload["mode"] = m.String()
+		if m < modes.Shadow {
+			tenant, err := w.HandoffModes.ModeInForce(ctx, tx, r.TenantID, "")
+			if err != nil {
+				return nil, fmt.Errorf("%sread the mode of the tenant: %w", errPrefix, err)
+			}
+			payload["tenant_mode"] = tenant.String()
+			unopenable = &HandoffUnopenable{Mode: m, Raised: tenant >= modes.Assisted}
+		}
 	}
 	if w.Handoffs == nil {
 		return unopenable, nil

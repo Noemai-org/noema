@@ -24,10 +24,11 @@ type setPack struct {
 	fakePack
 	ref, hash string
 	declares  bool
+	prohibits bool
 }
 
-func (p setPack) Registered(id string) bool { return p.declares && id == capGov }
-func (p setPack) IsProhibited(string) bool  { return false }
+func (p setPack) Registered(id string) bool   { return p.declares && id == capGov }
+func (p setPack) IsProhibited(id string) bool { return p.prohibits && id == capGov }
 func (p setPack) Governed(id string) (string, string, bool) {
 	if p.Registered(id) {
 		return connector, command, true
@@ -41,6 +42,7 @@ var (
 	declaring = setPack{ref: packRef, hash: hashOf("a"), declares: true} // validRecord is its evidence
 	other     = setPack{ref: "oth@1.0.0", hash: hashOf("b")}
 	second    = setPack{ref: "sec@1.0.0", hash: hashOf("c"), declares: true}
+	forbids   = setPack{ref: "pro@1.0.0", hash: hashOf("e"), prohibits: true}
 )
 
 // bind binds a pack to a tenant the only way the database allows: the migrating role's function.
@@ -89,6 +91,7 @@ func TestTheEvidenceOfTheOneDeclaringPackCounts(t *testing.T) {
 		"one declares it, another version's evidence":     {[]setPack{declaring, other}, []modesource.Pack{declaring, other}, newer, "REAL", "pack"},
 		"none declares it":                                {[]setPack{other}, []modesource.Pack{declaring, other}, ours, "SYNTHETIC", "none does"},
 		"two declare it":                                  {[]setPack{declaring, second}, []modesource.Pack{declaring, second}, ours, "SYNTHETIC", "two packs"},
+		"one declares it and another prohibits it":        {[]setPack{declaring, forbids}, []modesource.Pack{declaring, forbids}, ours, "SYNTHETIC", "two packs"},
 		"a bound pack is not loaded":                      {[]setPack{declaring, other}, []modesource.Pack{declaring}, ours, "SYNTHETIC", "cannot be read"},
 		"a bound pack has another manifest": {[]setPack{declaring, {ref: other.ref, hash: hashOf("d")}}, []modesource.Pack{declaring, other}, ours, "SYNTHETIC",
 			"cannot be read"},
@@ -146,7 +149,7 @@ func TestTheCapsAreThoseOfTheDeclaringPack(t *testing.T) {
 		t.Errorf("a set that does not declare it: %+v %v", c, err)
 	}
 	w.bind(tenantA, "vc@1", second.hash)
-	src, _ = w.storeOf(nil, other, declaring, second)
+	src, _ = w.storeOf(nil, declaring, other, second) // the process's own pack is one of the two, and does not win by it
 	if c, err := src.Caps(ctx(t), tenantA, capGov); err != nil || c.Pack != modes.Off {
 		t.Errorf("two declare it: %+v %v", c, err)
 	}

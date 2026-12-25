@@ -384,6 +384,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		return Components{}, TrustParts{}, closeAll, err
 	}
 	c.InjectionFailures = screen.Failures
+	c.UnopenableHandoffs = &unopenableHandoffs{log: c.AccessLog}
 	var parts TrustParts
 	var ev evidenceFromTrust // what the Trust wiring leaves for the Evidence adapter (A1022)
 	if trustRequested(env) {

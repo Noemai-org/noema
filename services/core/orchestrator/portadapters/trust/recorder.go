@@ -198,6 +198,9 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 		rollback(ctx, tx)
 		return intake.RecordResult{}, fmt.Errorf("%w: %w", ErrCommit, err)
 	}
+	if res.Unopenable != nil && a.unopenable != nil {
+		a.unopenable.HandoffUnopenable(ctx, r.TenantID, string(res.Record.DecisionId), *res.Unopenable)
+	}
 	out := intake.RecordResult{DecisionID: string(res.Record.DecisionId), ConfirmationRequestID: res.ConfirmationRequestID}
 	for _, g := range res.Grants {
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))

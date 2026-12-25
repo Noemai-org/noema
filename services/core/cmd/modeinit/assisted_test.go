@@ -45,9 +45,13 @@ var (
 func TestNothingCommittedOpensOrAsksForAssisted(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "..")
 	read := 0
+	skipped := map[string]bool{".git": true, "node_modules": true, "contracts": true}
 	scan := func(dir string, take func(string) bool, bad *regexp.Regexp) {
 		t.Helper()
 		if err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() && (skipped[d.Name()] || strings.HasPrefix(d.Name(), ".venv")) {
+				return fs.SkipDir
+			}
 			if err != nil || d.IsDir() || !take(path) {
 				return err
 			}
@@ -67,12 +71,9 @@ func TestNothingCommittedOpensOrAsksForAssisted(t *testing.T) {
 		}
 	}
 	scan("services/core", func(p string) bool { return strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") }, opensAssisted)
-	seeds := func(p string) bool {
-		return strings.HasSuffix(p, ".json") || strings.HasSuffix(p, ".yml") || strings.HasSuffix(p, ".sh")
-	}
-	for _, dir := range []string{"synthetic", "deploy", "packs", "benchmark", ".github"} {
-		scan(dir, seeds, asksAssisted)
-	}
+	scan("", func(p string) bool {
+		return strings.HasSuffix(p, ".json") || strings.HasSuffix(p, ".yml") || strings.HasSuffix(p, ".yaml") || strings.HasSuffix(p, ".sh")
+	}, asksAssisted)
 	if read < 100 {
 		t.Fatalf("only %d files were read: the check looks in the wrong place", read)
 	}
