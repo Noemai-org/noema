@@ -286,6 +286,7 @@ func fzCited(payload map[string]any) []string {
 
 // REQ-RES-002, INV-20, A793: the sources disagree, the decision is an ESCALATE and the freeze row stands before it on the chain, with the rule, the pair and the evidence of the real rule set.
 func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t *testing.T) {
+	t.Parallel()
 	w := newFzWorld(t, fzReconciler(t, "contradiction"))
 	r := w.evaluate(t, fzTurn)
 	if r.Decision.Outcome() != decide.Escalate || r.DecisionID == "" || len(r.GrantIDs) != 0 {
@@ -314,6 +315,7 @@ func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t
 
 // A794: a confirmed compensation writes a row of its own cause, whatever the decision is; here a write the freeze blocks is refused and gets no grant.
 func TestAConfirmedCompensationWritesAFreezeRowOfItsOwnCauseThroughTheComposedCore(t *testing.T) {
+	t.Parallel()
 	rs, _ := tiParts(t, tiVerified(t))
 	w := newFzWorld(t, fzCompensated{rs})
 	w.ports.capability = fzPack.Capability
@@ -332,6 +334,7 @@ func TestAConfirmedCompensationWritesAFreezeRowOfItsOwnCauseThroughTheComposedCo
 
 // A794: the row does not wait for an escalation. A read whose target was compensated goes past T10 to a refusal by policy, and that decision carries the row as well.
 func TestARefusalAfterAConfirmedCompensationCarriesTheFreezeRowThroughTheComposedCore(t *testing.T) {
+	t.Parallel()
 	rs, _ := tiParts(t, tiVerified(t))
 	w := newFzWorld(t, fzCompensated{rs})
 	if r := w.evaluate(t, fzTurn); r.Decision.Outcome() != decide.Reject || r.DecisionID == "" {
@@ -348,6 +351,7 @@ func TestARefusalAfterAConfirmedCompensationCarriesTheFreezeRowThroughTheCompose
 
 // REQ-RES-001: sources that agree, and sources that leave the outcome unknown, freeze nothing.
 func TestAReconciliationThatDoesNotFreezeWritesNoFreezeRowThroughTheComposedCore(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]string{"agreement": "STATE_RECONCILED,POLICY_EVALUATED,DECISION_MADE,TRUST_REFUSED", "an unknown outcome": "STATE_RECONCILED,DECISION_MADE"} { // an unknown outcome is decided before any policy is asked
 		w := newFzWorld(t, fzReconciler(t, name))
 		if r := w.evaluate(t, fzTurn); r.DecisionID == "" {
@@ -361,6 +365,7 @@ func TestAReconciliationThatDoesNotFreezeWritesNoFreezeRowThroughTheComposedCore
 
 // A replay of the turn returns the stored decision; another turn about the same target is a new decision and finds the open row: one row in both cases.
 func TestTheOpenFreezeRowIsNotWrittenAgainThroughTheComposedCore(t *testing.T) {
+	t.Parallel()
 	w := newFzWorld(t, fzReconciler(t, "contradiction"))
 	first, again := w.evaluate(t, fzTurn), w.evaluate(t, fzTurn)
 	if again.DecisionID != first.DecisionID || fzTypes(w.chain(t, fzTenant)) != fzFrozenChain {
@@ -376,6 +381,7 @@ func TestTheOpenFreezeRowIsNotWrittenAgainThroughTheComposedCore(t *testing.T) {
 
 // PERD 32.4, INV-16: a freeze the Record cannot answer for stops the decision: UNKNOWN, no grant, nothing written.
 func TestADecisionWhoseFreezeCannotBeReadIsNotRecordedThroughTheComposedCore(t *testing.T) {
+	t.Parallel()
 	rec := fzReconciler(t, "contradiction")
 	w := newFzWorld(t, rec)
 	for name, reads := range map[string]reconstruct.TenantDBs{"no Record reads": nil, "no login for the tenant": fzReads{fzOther: w.reads[fzOther]}} {
@@ -393,6 +399,7 @@ func TestADecisionWhoseFreezeCannotBeReadIsNotRecordedThroughTheComposedCore(t *
 // A1966 (REQ-RES-002, INV-20): an operator cleared the target. The next decision on the same facts writes no freeze row, and one on other facts writes a new one. The derived freeze is not the row: while
 // the classification says so, a write on the target is refused in both cases.
 func TestAnOperatorsClearingHoldsUntilTheEvidenceDiffersThroughTheComposedCore(t *testing.T) {
+	t.Parallel()
 	rs, _ := tiParts(t, tiVerified(t))
 	w := newFzWorld(t, fzCompensated{rs})
 	w.ports.capability, w.ports.content = fzPack.Capability, "sha256:"+strings.Repeat("a", 64)

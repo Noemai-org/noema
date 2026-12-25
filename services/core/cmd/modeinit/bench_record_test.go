@@ -22,6 +22,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 )
@@ -91,8 +92,10 @@ func benchRun(t *testing.T, root, raw string, seeds []contracts.ModeChangeReques
 		set(`SELECT key_register($1, 1, $2)`, adminIdentity, []byte(public))
 	}
 	var out, said strings.Builder
-	if code := runWith(goodArgs(), &out, &said, func(ctx context.Context, _ settings) (*modestore.Store, func(), error) { return openStore(ctx, s) },
-		func(string) ([]byte, error) { return []byte(raw), nil }); code != exitDone || out.String() != fmt.Sprintf("{\"seeded\":%d,\"already_set\":0}\n", len(seeds)) {
+	provider := newIDP(t, clock.System{}.Now())
+	if code := runWith(with(goodArgs(), "--operator-key-dir", provider.dir), strings.NewReader(provider.tokens("ten_aa", raw)), &out, &said, outside{clock: clock.System{},
+		open:      func(ctx context.Context, _ settings) (*modestore.Store, func(), error) { return openStore(ctx, s) },
+		readSeeds: func(string) ([]byte, error) { return []byte(raw), nil }}); code != exitDone || out.String() != fmt.Sprintf("{\"seeded\":%d,\"already_set\":0}\n", len(seeds)) {
 		t.Fatalf("exit %d, %q, %q", code, out.String(), said.String())
 	}
 	rows, err := admin.Query(ctx, query)

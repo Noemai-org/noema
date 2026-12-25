@@ -33,6 +33,7 @@ func (w *resWorld) start(c workflowClient) {
 
 // The move to AWAITING_CLARIFICATION, and no other, starts the timer of that wait, after the move is on the Record.
 func TestAMB05TheTimerStartsWhenAnInvestigationBeginsToWait(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	c := &escStartRecorder{}
 	w.start(c)
@@ -57,6 +58,7 @@ func TestAMB05TheTimerStartsWhenAnInvestigationBeginsToWait(t *testing.T) {
 
 // INV-30: a start that was lost is made again when the process starts, from the rows of Postgres, under the id the first start has, so a timer that still runs is found and not doubled.
 func TestAMB05ARestartStartsTheTimerOfEveryWaitingInvestigation(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	w.ask() // no client yet: this start is lost
 	if !strings.Contains(w.warned.String(), "part=no_worker") {
@@ -78,6 +80,7 @@ func TestAMB05ARestartStartsTheTimerOfEveryWaitingInvestigation(t *testing.T) {
 
 // The wait is on the Record whether or not Temporal answers: a failed start is a WARN with fixed words and the move stands.
 func TestAMB05AFailedStartNeverFailsTheMove(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	w.start(&escStartRecorder{err: errors.New("synthetic-secret-address refused")})
 	w.ask()
@@ -88,6 +91,7 @@ func TestAMB05AFailedStartNeverFailsTheMove(t *testing.T) {
 
 // AGENT-16, A803: the times are the shipped pack's; a tenant whose packs state none has no timer and is refused, never given another tenant's.
 func TestAMB05TheTimesAreThePacksAndATenantWithNoneIsRefused(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	for who, rules := range map[string]lapse.Rules{"reader": w.lapses.tenants[clzTenant].reader.Rules, "writer": w.lapses.tenants[clzTenant].writer.Rules} {
 		if rule, err := rules(clzCtx(t), clzTenant, ""); err != nil || rule.OptionsTTL != 10*time.Minute || rule.DormantAfter != 30*time.Minute || rule.ExpireAfter != 72*time.Hour {
@@ -114,6 +118,7 @@ func TestAMB05TheTimesAreThePacksAndATenantWithNoneIsRefused(t *testing.T) {
 // A1972 (AGENT-16): with pack sets the times of a wait are those of the pack that declares its intent, and the shortest of the tenant's packs when none does. A tenant with one pack that states usable
 // times keeps its timer for that pack's intents; an intent whose own pack states none is an error, never another pack's times.
 func TestAMB05TheTimesOfAWaitAreItsIntentsPacks(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	v := w.in.clar.Verified
 	long, short := clzPack(t, v, nil), clzPack(t, v, func(s string) string {
@@ -155,6 +160,7 @@ func TestAMB05TheTimesOfAWaitAreItsIntentsPacks(t *testing.T) {
 
 // AGENT-16: a pack that states no dormancy above zero states none; the zero is not a time that passes at once.
 func TestAMB05ADormancyOfZeroIsNoTime(t *testing.T) {
+	t.Parallel()
 	v := newResWorld(t).in.clar.Verified
 	if d, err := dormancyOf(v); err != nil || d != 30*time.Minute {
 		t.Fatalf("the pack's own: %s, %v", d, err)
@@ -181,6 +187,7 @@ func (r *lapseRegistry) RegisterActivity(a any) { r.acts = append(r.acts, a) }
 
 // REQ-EXE-006: the timer runs on the one worker of the core, beside the escalation and over the composed ports.
 func TestAMB05TheTimerIsRegisteredOnTheCoresWorker(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	l, more := lapsesOf(w.c)
 	r := &lapseRegistry{}
@@ -198,6 +205,7 @@ func TestAMB05TheTimerIsRegisteredOnTheCoresWorker(t *testing.T) {
 
 // The process composition itself, with every setting and seam: the messages route continues its investigations and the timer is on the worker that was started (A1172's composition).
 func TestAMB05TheWholeCoreContinuesAnAnswerAndRunsTheTimer(t *testing.T) {
+	t.Parallel()
 	e := fullEnv(t)
 	clk := clock.NewManual(clzNow)
 	d := productionDeps()

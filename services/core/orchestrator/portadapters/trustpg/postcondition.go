@@ -1,7 +1,6 @@
 package trustpg
 
 import (
-	"context"
 	"encoding/json"
 
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -15,15 +14,11 @@ const (
 	reasonUnverified = "POSTCONDITION_UNVERIFIED"
 )
 
-// PostconditionUnverified is whether the tenant's Record holds, for any dispatch of the key's capability and target, a verdict whose reason is POSTCONDITION_UNVERIFIED (PERD 30.2, A1549 D-2;
+// postconditionUnverified is whether the tenant's Record holds, for any dispatch of the key's capability and target, a verdict whose reason is POSTCONDITION_UNVERIFIED (PERD 30.2, A1549 D-2;
 // REQ-RCV-001). It looks in every correlation of the tenant: such a write is never sent again (A1954), and a follow-up or a new conversation about the same target has a correlation of its own. A
 // verdict names its receipt, the receipt its grant, and the grant's DISPATCH_ATTEMPTED the key. Like the dispatch count it fails closed: a verdict whose reason cannot be read counts, one
-// whose receipt or dispatch cannot be traced counts against every key of its own correlation and of no other, and a question that cannot be answered is an error, never false.
-func (k *KeyDispatches) PostconditionUnverified(ctx context.Context, key intake.DispatchKey) (bool, error) {
-	rows, err := k.rows(ctx, key)
-	if err != nil {
-		return false, err
-	}
+// whose receipt or dispatch cannot be traced counts against every key of its own correlation and of no other.
+func postconditionUnverified(rows []chain.Row, key intake.DispatchKey) bool {
 	type ref struct{ correlation, id string }
 	grantOf := map[ref]string{}       // receipt to grant, each within its correlation
 	dispatches := map[ref][]*string{} // grant to the payloads of its DISPATCH_ATTEMPTED events
@@ -50,15 +45,15 @@ func (k *KeyDispatches) PostconditionUnverified(ctx context.Context, key intake.
 	for _, v := range suspect {
 		sent := dispatches[ref{v.correlation, grantOf[ref{v.correlation, v.receipt}]}]
 		if len(sent) == 0 && v.own {
-			return true, nil
+			return true
 		}
 		for _, payload := range sent {
 			if names(payload, key) || v.own && countsAgainst(payload, key) {
-				return true, nil
+				return true
 			}
 		}
 	}
-	return false, nil
+	return false
 }
 
 // suspectVerdict is a verdict that counts: the receipt it names, empty when it names none, and whether it is of the key's own correlation.
