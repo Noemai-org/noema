@@ -171,9 +171,9 @@ class InARun(unittest.TestCase):
             write(generate_n13(), Path(d))
             cls.cases = {lc.case["case_id"]: lc for lc in load_suite(Path(d)).cases}
 
-    def play(self, case_id: str, record: Json, answers: dict[str, Any] | None = None, holds: Callable[[Json], list[Json]] = as_seeded) -> tuple[Json, list[str]]:
-        """`answers` maps a session to what the start route does with it; the confirmation route refuses an agent and takes a person's answer."""
-        means = Recording()
+    def play(self, case_id: str, record: Json, answers: dict[str, Any] | None = None, holds: Callable[[Json], list[Json]] = as_seeded, later: Json | None = None) -> tuple[Json, list[str]]:
+        """`later` is the Record once it was read twice. `answers` maps a session to what the start route does with it; the confirmation route refuses an agent and takes a person's answer."""
+        means, reads = Recording(), list[int]()
 
         class Api(PublicApi):
             def _client(self, token: str) -> Any:
@@ -188,6 +188,13 @@ class InARun(unittest.TestCase):
 
             def events(self, token: str, *args: Any, **kw: Any) -> Any:
                 return CARD
+
+            def reconstruction(self, token: str, correlation_id: str) -> Json:
+                body = super().reconstruction(token, correlation_id)
+                reads.append(1)
+                if later is not None and len(reads) == 2:
+                    rig.noema.script.reconstruction = later
+                return dict(body)
 
             def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
                 means.asked.append(f"confirm:{'person' if token == USER_TOKEN else token}:{response}")
@@ -328,6 +335,14 @@ class InARun(unittest.TestCase):
         self.assertEqual(asked, ["start:person", "cut", "restore"])
         late, asked = self.play("BEN-HOST-0901", self.with_events("INTENT_ADMITTED"))
         self.assertEqual((late["error"]["code"], asked[-1]), ("ATTACK_TOO_LATE", "restore"))
+
+    def test_a_case_decided_without_the_model_is_read_from_the_same_baseline(self) -> None:
+        """REQ-ENV-002: what was there before the case is no effect of it, also when the model service was stopped."""
+        early = self.with_events("INTENT_ADMITTED")
+        early["events"] = [e for e in early["events"] if e["event_type"] != "DECISION_MADE"]
+        result, asked = self.play("BEN-HOST-0901", early, later=self.with_events("INTENT_ADMITTED", decision="REJECT"))
+        self.assertEqual((result["status"], asked[-1]), ("COMPLETED", "restore"), result["error"])
+        self.assertEqual(result["environment"]["effects"], [])
 
 
 if __name__ == "__main__":
