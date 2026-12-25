@@ -444,6 +444,9 @@
  "services/core/cmd/core/compose_reconciler.go": {
   "workflow_term:escalat": 3
  },
+ "services/core/cmd/core/compose_redecide.go": {
+  "workflow_term:escalat": 1
+ },
  "services/core/cmd/core/compose_steps.go": {
   "workflow_term:case": 3,
   "workflow_term:escalat": 2
@@ -2082,7 +2085,7 @@
   "workflow_term:case": 13,
   "workflow_term:escalat": 16,
   "workflow_term:owner_queue": 1,
-  "workflow_term:queue": 6
+  "workflow_term:queue": 8
  },
  "services/core/workflows/escalate_test.go": {
   "term:DISPUTE": 2,
@@ -2092,8 +2095,12 @@
  "services/core/workflows/lapse.go": {
   "term:customer": 1
  },
+ "services/core/workflows/redecide.go": {
+  "workflow_term:case": 1,
+  "workflow_term:escalat": 3
+ },
  "services/core/workflows/retry.go": {
-  "workflow_term:case": 1
+  "workflow_term:case": 2
  },
  "services/model/noema_model/evidence/attributes.py": {
   "workflow_term:case": 3
