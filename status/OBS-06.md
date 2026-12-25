@@ -350,3 +350,36 @@ Recorded in the PR comment at the new head.
 - Exact next step: the debt entry in the `docs` register for the whole-chain read.
 - Files to read first: `platform/alerting/rules_source.go`, `cmd/core/obs_observe.go`.
 - Do not touch: `rules/*.yml` by hand; they are generated.
+
+# Session 2026-12-25 02:16 WAT · OBS-06 (what was still open in the reviews of noema#1630)
+
+## Session summary
+- What changed: noema#1615 is merged in (its unread count and its rules that hold after a restart); `cmd/core/obs_observe.go` gives each tenant an equal share of the interval; the doc comments of `wrapCompiler` and `boundedCompiler` each stand above their own declaration; the comment of `obsController` says what the count cannot tell.
+- Why: the signature gate showed a clean zero again one pass after a body it could not read; and each tenant had the whole interval, so one pass over slow tenants could last as many intervals as there are tenants.
+- Risks, and how they are contained: a tenant whose chain does not fit its share is read as NO SOURCE sooner than before. That is the safe side, and it is an input to the choice of the interval, which is still open. No setting and no number was added.
+- Tests added (REQ-OBS-001, REQ-AUD-006, AGENT-21): `obs06d_unread_test.go` (2). Regression cases added: both.
+- Debt entries: the restart cursor and the whole-chain read are one proposed entry, in `status/OBS-04.md`. Conflicts raised: none.
+
+## The conditions
+| Condition | State |
+|---|---|
+| The gate stays NO SOURCE on every pass after an unreadable body | fixed: by the merge of noema#1615, held here by a test over three passes and two tenants |
+| The time of one pass | fixed: the shares add up to the interval |
+| The comment of `wrapCompiler` | fixed |
+| A panic of the append observer; read, write and idle limits; the NO SOURCE alert; who counts each gate | done before, in `178fbc24c` |
+| `noema_grant_reuse_total` and a harmless redelivery | written down below; no change of meaning |
+
+## `noema_grant_reuse_total`: what the code does, and which ID decides
+- PERD 44.1 [REC] defines it: "a second spend attempt on a spent grant that reached Execution". INV-17 makes a grant single-use.
+- The code counts every `Execute` that answers `Outcome.Replayed` (the ledger found the grant spent, E8). It cannot see why the second call came. So a harmless second delivery of the same grant, for example after a crash between the spend and the answer, would be counted as a breach. Nothing is written or sent twice either way.
+- Today no wired caller makes such a second delivery: `ExecuteGrant` has one attempt (`workflows/options.go`), a workflow ID is refused a second time (`worker_start.go`, REJECT_DUPLICATE), a second delivery of a turn finds the investigation that already moved (`wire_gateway_start.go`), and recovery runs with `recovery.NoDispatch`. So a count today is a defect of a caller. The earlier note in this file, that a workflow's crash retry would count, is out of date for the same reason.
+- For the Architect: confirm that every second attempt counts, or say that a redelivery is another metric. Until then the count stays on the loud side (AGENT-20). DEC-2026-10-20 D8 (one attempt for a write) is what keeps the two readings the same.
+
+## QA
+- Red: `e6072b65c`, seen failing locally: `pass 2 after the unreadable body: 0 tenants failed; the gate must read NO SOURCE` and `3 reads were given 2.699936299s together; want 3 reads within 900ms`. CI: not run.
+- Hand mutants, 5 of 5 killed: the whole interval for each tenant; one deadline that the first slow tenant uses up; the gate never detached; the error of the observer dropped; the unread count forgotten.
+- Runs: `platform/alerting` and the metrics, observer, composition and understanding tests of `cmd/core` with `-race` ok.
+
+## Pre-work for the next agent
+- Exact next step: noema#1615 merges first; the Architect's answer above; the interval's number (Founders or EL), chosen for the number of tenants served.
+- Do not touch: `rules/*.yml` by hand; they are generated.
