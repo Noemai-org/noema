@@ -8,6 +8,8 @@ from pathlib import Path
 from benchmark.generator.g2_families import G2_STORIES
 from benchmark.generator.g2_suite import generate_g2
 from benchmark.generator.generate import Suite, generate, write
+from benchmark.scoring.judge import Judgement
+from benchmark.scoring.story_table import of_the_whole_suite, story_table
 from benchmark.suites import g2
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -52,6 +54,17 @@ class Selection(unittest.TestCase):
         self.assertLessEqual(len(chosen), len(G2_STORIES))
         self.assertEqual(set(G2_STORIES) - set().union(*(covers[i] for i in chosen)), set())
         self.assertTrue(all("US-13" in covers[i] for i in self.pick("--rehearsal", "--story", "US-13")[1]))
+
+    def test_a_run_of_a_part_of_the_suite_shows_no_pass_of_the_gate_a_story_or_a_family(self) -> None:
+        """Noema#1811 (AGENT-21, REQ-BEN-002): every selected case is handled, and still nothing in the table of `--smoke` or `--story` reads as a pass. US-10 has cases that such a run leaves out."""
+        entries = {e["case_id"]: e for e in self.suite.manifest["cases"]}
+        for extra, part in (((), False), (("--smoke",), True), (("--story", "US-10"), True)):
+            chosen = self.pick("--rehearsal", *extra)[1]
+            handled = [Judgement(case_id=i, severity="S", completed=True, problem=None, handled=True, reasons=(), gates=()) for i in chosen]
+            table = of_the_whole_suite(story_table(handled, {"cases": [entries[i] for i in chosen]}, {i: self.suite.cases[i]["families"] for i in chosen}), chosen, set(entries))
+            passes = [name for rows in (table["stories"], table["families"]) for name, row in rows.items() if row["status"] == "PASS"]
+            with self.subTest(extra):
+                self.assertEqual((not part, not part), (table["g2"]["status"] == "ALL_PASS", bool(passes)), f"{table['g2']['status']}; {passes}")
 
     def test_one_case_without_a_recorded_answer_stops_the_run(self) -> None:
         everything = dict.fromkeys(self.suite.cases, True)
