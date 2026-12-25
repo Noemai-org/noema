@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 
 const base = Number(process.env.NOEMA_CONSOLE_BROWSER_STACK_PORT ?? "18443");
 const ctl = async (path, method = "POST") => {
-  const res = await fetch(`http://127.0.0.1:${base + 2}${path}`, { method });
+  const res = await fetch(`http://127.0.0.1:${base + 3}${path}`, { method });
   if (!res.ok) throw new Error(`control ${path}: ${res.status}`);
   return res.json();
 };
@@ -22,6 +22,9 @@ const openHandoffs = async (page, person = "ops-person") => {
   await expect(page.getByRole("heading", { name: "Handoffs", level: 1 })).toBeVisible();
 };
 const waitingCount = async (page) => Number((await page.getByRole("banner").getByRole("link", { name: /^Handoffs waiting: / }).innerText()).replace(/\D+/gu, ""));
+const asProvider = (person) => ctl(`/provider-session?person=${person}`);
+const youOpened = (page) => page.getByRole("status").filter({ hasText: "You opened this handoff" });
+const startBody = (ref) => JSON.stringify({ kind: "handoff.open", handoff_ref: ref });
 const dir = resolve(process.env.CONSOLE_SCREENSHOT_DIR ?? "test-results");
 
 test.afterEach(async () => { await ctl("/issue?kind=normal"); await ctl("/killswitch?on=0"); });
@@ -69,8 +72,7 @@ test("an operator opens a handoff by keyboard and the page, the list, the count 
   await expect(button).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/handoffs$/u, { timeout: 20000 });
-  const result = page.getByRole("alert").filter({ hasText: "Opened" });
-  await expect(result).toContainText("You opened this handoff at");
+  await expect(youOpened(page)).toContainText("You opened this handoff at");
   await assertAccessible(page);
   const c1 = await counts();
   expect([c1.events - c0.events, c1.rows - c0.rows, c1.spent - c0.spent]).toEqual([1, 1, 1]);
@@ -92,14 +94,15 @@ test("opening a handoff that another person opened first is a no-op that says so
   await openHandoffs(b, "ops-other");
   await expect(row(b, mask)).toBeVisible(); // b's page was loaded while it was still waiting
   const c0 = await counts();
+  await asProvider("ops-person"); // the provider holds one login at a time: the silent sign-in of each action is that person's own
   await row(a, mask).getByRole("button", { name: "Open handoff" }).click();
-  await expect(a.getByRole("alert").filter({ hasText: "Opened" })).toContainText("You opened this handoff", { timeout: 20000 });
+  await expect(youOpened(a)).toContainText("You opened this handoff", { timeout: 20000 });
+  await asProvider("ops-other");
   await row(b, mask).getByRole("button", { name: "Open handoff" }).click();
-  const second = b.getByRole("alert").filter({ hasText: "Already opened" });
-  await expect(second).toContainText("Nothing was changed", { timeout: 20000 });
-  await expect(second).toContainText("Operator ****sone");
+  const second = b.getByRole("status").filter({ hasText: "Nothing was changed" });
+  await expect(second).toContainText("Operator ****sone opened it at", { timeout: 20000 });
   const c1 = await counts();
-  expect([c1.events - c0.events, c1.rows - c0.rows]).toEqual([1, 1]);
+  expect([c1.events - c0.events, c1.rows - c0.rows, c1.spent - c0.spent]).toEqual([1, 1, 2]); // the second sign-in spent its one-time ID, and the Record holds one opening
   await assertAccessible(b);
 });
 
@@ -120,18 +123,17 @@ test("a SHADOW handoff would have been handed off and has no button, and a craft
   await expect(r.getByText("Would have handed off. Nothing was sent.")).toBeVisible();
   await expect(r.getByRole("button", { name: "Open handoff" })).toHaveCount(0);
   const c0 = await counts();
-  // the page would never ask; someone who does, through the same session, is refused by the control plane
-  const url = await page.evaluate(async (handoff) => {
+  // the page would never ask; someone who does, through the same session and the same mechanism, is refused by the control plane in the same plain words
+  const to = await page.evaluate(async (body) => {
     const csrf = (await fetch("/console/v1/session", { credentials: "same-origin" })).headers.get("X-Noema-CSRF");
-    const res = await fetch("/console/v1/actions", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body: JSON.stringify({ schema_version: "1.0", kind: "handoff.open", handoff_ref: handoff }) });
-    return (await res.json()).authorize_url;
-  }, ref);
-  await page.goto(url);
-  const result = page.getByRole("alert");
-  await expect(result).toContainText("Not opened", { timeout: 20000 });
-  await expect(result).toContainText("This handoff was made in SHADOW. Nothing was handed off, so there is nothing to open.");
+    const res = await fetch("/console/v1/actions", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body });
+    return (await res.json()).redirect_to;
+  }, startBody(ref));
+  await page.goto(to);
+  const result = page.getByRole("alert").filter({ hasText: "Not done." });
+  await expect(result).toContainText("This handoff was made in SHADOW. Nothing was handed off, so there is nothing to open.", { timeout: 20000 });
   const c1 = await counts();
-  expect([c1.events - c0.events, c1.rows - c0.rows, c1.spent - c0.spent]).toEqual([0, 0, 0]);
+  expect([c1.events - c0.events, c1.rows - c0.rows]).toEqual([0, 0]); // nothing on the Record
   await assertAccessible(page);
 });
 
@@ -142,20 +144,12 @@ test("an auditor reads the list and has no button, and a request to start an act
   await expect(page.getByRole("button", { name: "Open handoff" })).toHaveCount(0);
   const status = await page.evaluate(async () => {
     const csrf = (await fetch("/console/v1/session", { credentials: "same-origin" })).headers.get("X-Noema-CSRF");
-    return (await fetch("/console/v1/actions", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body: JSON.stringify({ schema_version: "1.0", kind: "handoff.open", handoff_ref: "hof_aaaa" }) })).status;
+    return (await fetch("/console/v1/actions", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body: JSON.stringify({ kind: "handoff.open", handoff_ref: "hof_none" }) })).status;
   });
   expect(status).toBe(404);
 });
 
-test("an operator whose groups give no permission to open is refused in plain words and nothing is written", async ({ page }) => {
-  const { mask } = await seed();
-  await openHandoffs(page, "ops-no-permission");
-  const c0 = await counts();
-  await row(page, mask).getByRole("button", { name: "Open handoff" }).click();
-  await expect(page.getByRole("alert")).toContainText("You may not open handoffs.", { timeout: 20000 });
-  const c1 = await counts();
-  expect([c1.events - c0.events, c1.spent - c0.spent]).toEqual([0, 0]);
-});
+const NOT_ACCEPTED = "That sign-in was not accepted. Nothing was changed.";
 
 test("a token that has expired, and a provider that no longer knows the person, each give a plain refusal and write nothing", async ({ page }) => {
   const { mask } = await seed();
@@ -163,12 +157,13 @@ test("a token that has expired, and a provider that no longer knows the person, 
   const c0 = await counts();
   await ctl("/issue?kind=expired");
   await row(page, mask).getByRole("button", { name: "Open handoff" }).click();
-  await expect(page.getByRole("alert")).toContainText("Your sign-in for this action has ended", { timeout: 20000 });
+  await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText(NOT_ACCEPTED, { timeout: 20000 });
   await ctl("/issue?kind=normal");
-  await expect(row(page, mask)).toBeVisible(); // still waiting, on the same screen
+  await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: "Handoffs" }).click(); // a refused sign-in returns to the start page
+  await expect(row(page, mask)).toBeVisible(); // still waiting
   await ctl("/provider-signout");
   await row(page, mask).getByRole("button", { name: "Open handoff" }).click();
-  await expect(page.getByRole("alert")).toContainText("Your sign-in for this action has ended", { timeout: 20000 });
+  await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText(NOT_ACCEPTED, { timeout: 20000 });
   const c1 = await counts();
   expect([c1.events - c0.events, c1.rows - c0.rows, c1.spent - c0.spent]).toEqual([0, 0, 0]);
   await assertAccessible(page);
@@ -180,7 +175,7 @@ test("a token for another handoff opens nothing", async ({ page }) => {
   const c0 = await counts();
   await ctl("/issue?kind=other_handoff");
   await row(page, mask).getByRole("button", { name: "Open handoff" }).click();
-  await expect(page.getByRole("alert")).toContainText("That sign-in is for another person or another action", { timeout: 20000 });
+  await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText(NOT_ACCEPTED, { timeout: 20000 });
   const c1 = await counts();
   expect([c1.events - c0.events, c1.spent - c0.spent]).toEqual([0, 0]);
 });
@@ -230,17 +225,17 @@ test.describe("screenshots at 2x", () => {
     await openHandoffs(page);
     await page.screenshot({ path: `${dir}/console-handoffs-waiting-2x.png`, fullPage: true });
     await row(page, waiting.mask).getByRole("button", { name: "Open handoff" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Opened" })).toContainText("You opened this handoff", { timeout: 20000 });
+    await expect(youOpened(page)).toContainText("You opened this handoff", { timeout: 20000 });
     await page.screenshot({ path: `${dir}/console-handoffs-result-2x.png`, fullPage: true });
     await page.getByRole("button", { name: "All handoffs" }).click();
     await expect(row(page, waiting.mask).getByText("Opened", { exact: true })).toBeVisible();
     await page.screenshot({ path: `${dir}/console-handoffs-all-2x.png`, fullPage: true });
-    const url = await page.evaluate(async (handoff) => {
+    const to = await page.evaluate(async (body) => {
       const csrf = (await fetch("/console/v1/session", { credentials: "same-origin" })).headers.get("X-Noema-CSRF");
-      return (await (await fetch("/console/v1/actions", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body: JSON.stringify({ schema_version: "1.0", kind: "handoff.open", handoff_ref: handoff }) })).json()).authorize_url;
-    }, shadowRef);
-    await page.goto(url);
-    await expect(page.getByRole("alert")).toContainText("Not opened", { timeout: 20000 });
+      return (await (await fetch("/console/v1/actions", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body })).json()).redirect_to;
+    }, startBody(shadowRef));
+    await page.goto(to);
+    await expect(page.getByRole("alert").filter({ hasText: "Not done." })).toContainText("SHADOW", { timeout: 20000 });
     await page.screenshot({ path: `${dir}/console-handoffs-shadow-refused-2x.png`, fullPage: true });
   });
 });

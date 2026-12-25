@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { parseActionBegin, parseActionResult, parseHandoffList, waitingText } from "../build/console/handoffs.js";
+import { parseHandoffList, waitingText } from "../build/console/handoffs.js";
+import { parseResult } from "../build/console/capabilities.js";
 
 // UI-08 slice 3 (REQ-UI-003, AGENT-13, AGENT-15; A2043 to A2050): the page's view of console-handoff-list.v1 and the action responses. The page shows only what the backend verified, in its words. The hand
 // written parsers are held to the contracts by the contracts' own fixtures: every valid fixture parses, and every invalid one is no answer at all. SYNTHETIC values.
@@ -11,7 +12,7 @@ const fixtures = (kind, name) => {
   return readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "expectations.json").map((f) => [f, JSON.parse(readFileSync(new URL(f, dir), "utf8"))]);
 };
 
-for (const [name, parse] of [["console-handoff-list", parseHandoffList], ["console-action-result", parseActionResult], ["console-action-begin", parseActionBegin]]) {
+for (const [name, parse] of [["console-handoff-list", parseHandoffList], ["console-action-result", parseResult]]) {
   test(`every valid ${name} fixture is read, and every invalid one is no answer`, () => {
     const valid = fixtures("valid", name);
     assert.ok(valid.length >= 1);
@@ -85,11 +86,19 @@ test("the count waiting says a number, or that it is not available, and never a 
   assert.equal(waitingText(null), "Handoffs waiting: not available");
 });
 
-test("a result of an action is opened, already opened or refused in the backend's words", () => {
-  const ok = fixtures("valid", "console-action-result");
-  const by = Object.fromEntries(ok.map(([f, d]) => [f, parseActionResult(d)]));
-  assert.equal(by["opened.json"].result, "OPENED");
-  assert.equal(by["already_opened.json"].result, "ALREADY_OPENED");
-  assert.match(by["refused_shadow.json"].refusalText, /SHADOW/u);
-  assert.equal(by["refused_shadow.json"].opened, null);
+test("the opening of a handoff is applied, unchanged or refused in the backend's words, by the same parser as every other action", () => {
+  const by = Object.fromEntries(fixtures("valid", "console-action-result").filter(([, d]) => d.kind === "handoff.open").map(([f, d]) => [f, parseResult(d)]));
+  const all = Object.values(by);
+  assert.ok(all.length >= 3);
+  assert.ok(all.every((r) => r.kind === "handoff"));
+  assert.ok(all.some((r) => r.result === "APPLIED" && r.refused === null));
+  assert.ok(all.some((r) => r.result === "UNCHANGED" && r.refused === null));
+  assert.ok(all.some((r) => r.result === "REFUSED" && /SHADOW/u.test(r.refused.text)));
+});
+
+test("a result that says refused with no reason, or applied with one, is no answer", () => {
+  const r = fixtures("valid", "console-action-result").find(([, d]) => d.kind === "handoff.open" && d.result === "APPLIED")[1];
+  assert.equal(parseResult({ ...r, result: "REFUSED" }), undefined);
+  assert.equal(parseResult({ ...r, refused: { code: "NOT_FOUND", text: "No such handoff." } }), undefined);
+  assert.equal(parseResult({ ...r, refused: { code: "NOT_A_CODE", text: "x" }, result: "REFUSED" }), undefined);
 });

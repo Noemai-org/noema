@@ -5,6 +5,8 @@ import { createElement as h, useCallback, useEffect, useRef, useState, type Reac
 import { endSession, loadSession } from "./client.js";
 import { OutcomeNote, StopControl, useReturn } from "./actions.js";
 import { CapabilitiesScreen } from "./capabilities-view.js";
+import { Handoffs } from "./handoffs-view.js";
+import { waitingText } from "./handoffs.js";
 import { clockTime, emptyState, roleLabel, screenLabel, SCREEN_ORDER, type Screen, type Session } from "./session.js";
 
 type View =
@@ -64,15 +66,12 @@ function Body({ s, path, f, csrf, refreshKey }: { s: Session; path: string; f: t
     return h("main", { id: "main" }, h("h1", null, "This is unavailable"), h("p", null, "This screen is not available to you."));
   }
   if (screen === "capabilities") return h(CapabilitiesScreen, { f, csrf, canChange: s.actions.includes("mode.change"), refreshKey });
+  if (screen === "handoffs") return h(Handoffs, { f, csrf, refreshSeconds: s.refreshSeconds, canOpenAny: s.actions.includes("handoff.open"), refreshKey });
   const e = emptyState(screen);
   return h("main", { id: "main" }, h("h1", null, screenLabel(screen)), h("section", { className: "console-empty" }, h("h2", null, e.title), h("p", null, e.body)));
 }
 
-const TRY_AGAIN: ActionResult = { result: "REFUSED", handoffRef: "hof_unknown", opened: null, refusalCode: "TRY_AGAIN", refusalText: "This could not be completed. Nothing was changed. Try again." };
-
-export function Console({ f = fetch, path: initialPath = window.location.pathname }: { f?: typeof fetch; path?: string }) {
-  const [path, setPath] = useState(initialPath);
-  const [notice, setNotice] = useState<ActionResult | undefined>();
+export function Console({ f = fetch, path = window.location.pathname }: { f?: typeof fetch; path?: string }) {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [signOutFailed, setSignOutFailed] = useState(false);
   const csrf = useRef("");

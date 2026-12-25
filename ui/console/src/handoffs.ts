@@ -1,4 +1,4 @@
-// UI-08 slice 3 (REQ-UI-003, AGENT-13, AGENT-15; A1891, A1905, A2021, A2043 to A2050): the page's view of console-handoff-list.v1 and of the three answers of an action (console-action-begin, -result). The
+// UI-08 slice 3 (REQ-UI-003, AGENT-13, AGENT-15; A1891, A1905, A2021, A2043 to A2050): the page's view of console-handoff-list.v1 and of the list (the answers of an action are read in capabilities.ts, one mechanism for every action: A2021). The
 // page shows only what the backend verified, in the backend's words, and decides nothing: each parser checks that a response is exactly its contract, rules included, before anything is drawn. A handoff is
 // Waiting to be opened or Opened with its age and its reason; a target that is not confirmed says so and holds no reference; there is no member for a channel, a queue, an assignee or a priority.
 //
@@ -9,12 +9,10 @@ const MAX_SAFE = 9007199254740991;
 const DIGIT_RUN = /[0-9]{5}/u;
 const MODES = ["OFF", "READ", "SHADOW", "ASSISTED", "GOVERNED"] as const;
 const STATES = ["WAITING_TO_BE_OPENED", "OPENED", "HANDED_OVER", "WOULD_HAVE_SHADOW", "NOT_HANDED_OFF"] as const;
-const REFUSALS = ["NOT_PERMITTED", "SIGN_IN_USED", "SIGN_IN_ENDED", "SIGN_IN_NOT_FOR_THIS", "IN_SHADOW", "NOT_OPENABLE", "NOT_AVAILABLE", "TRY_AGAIN"] as const;
 const NOT_CONFIRMED = "not confirmed";
 
 export type HandoffState = (typeof STATES)[number];
 export type Filter = "UNOPENED" | "ALL";
-export type RefusalCode = (typeof REFUSALS)[number];
 
 export type HandoffItem = {
   ref: string;
@@ -122,44 +120,6 @@ export function parseHandoffList(v: unknown): HandoffList | undefined {
   return { asOf: v["as_of"], filter, waiting: v["waiting"], items, nextCursor: page["next_cursor"] };
 }
 
-/** The identity provider's address of an action's silent request, or undefined when the response is not console-action-begin.v1. */
-export function parseActionBegin(v: unknown): string | undefined {
-  if (!closed(v, ["schema_version", "authorize_url"]) || v["schema_version"] !== "1.0") return undefined;
-  const u = v["authorize_url"];
-  return typeof u === "string" && /^https:\/\/\S{1,4000}$/u.test(u) ? u : undefined;
-}
-
-export type ActionResult = {
-  result: "OPENED" | "ALREADY_OPENED" | "REFUSED";
-  handoffRef: string;
-  opened: { at: string; by: string } | null;
-  refusalCode: RefusalCode | null;
-  refusalText: string | null;
-};
-
-/** The result of an action, or undefined when the response is not exactly console-action-result.v1. */
-export function parseActionResult(v: unknown): ActionResult | undefined {
-  if (!closed(v, ["schema_version", "kind", "handoff_ref", "result", "opened", "refusal"])) return undefined;
-  const result = v["result"];
-  const ref = v["handoff_ref"];
-  if (v["schema_version"] !== "1.0" || v["kind"] !== "handoff.open" || typeof ref !== "string" || !REF.test(ref)) return undefined;
-  if (result !== "OPENED" && result !== "ALREADY_OPENED" && result !== "REFUSED") return undefined;
-  const opened = openedOf(v["opened"]);
-  if (opened === undefined) return undefined;
-  const refusal = v["refusal"];
-  let code: RefusalCode | null = null;
-  let text: string | null = null;
-  if (refusal !== null) {
-    if (!closed(refusal, ["code", "text"]) || !plain(refusal["text"])) return undefined;
-    const c = REFUSALS.find((r) => r === refusal["code"]);
-    if (!c) return undefined;
-    code = c;
-    text = refusal["text"];
-  }
-  if (result === "REFUSED" ? opened !== null || refusal === null : opened === null || refusal !== null) return undefined;
-  return { result, handoffRef: ref, opened, refusalCode: code, refusalText: text };
-}
-
 /** The words of the number waiting that every page shows: the number the backend counted, or that it is not available. */
 export function waitingText(n: number | null): string {
   return n === null ? "Handoffs waiting: not available" : `Handoffs waiting: ${n}`;
@@ -189,36 +149,6 @@ export async function loadHandoffs(f: typeof fetch, filter: Filter, cursor: stri
     if (res.status !== 200) return { status: "failed" };
     const list = parseHandoffList(await readJson(res));
     return list ? { status: "ok", value: list } : { status: "failed" };
-  } catch {
-    return { status: "failed" };
-  }
-}
-
-async function post(f: typeof fetch, path: string, csrf: string, body: unknown): Promise<Response> {
-  return f(path, { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-Noema-CSRF": csrf }, body: JSON.stringify(body) });
-}
-
-/** Asks the console to start opening one handoff: it answers with where the browser goes so that the person's provider issues a token for that one action. */
-export async function startOpen(f: typeof fetch, csrf: string, ref: string): Promise<Loaded<string>> {
-  try {
-    const res = await post(f, "/console/v1/actions", csrf, { schema_version: "1.0", kind: "handoff.open", handoff_ref: ref });
-    if (res.status === 401) return { status: "signedOut" };
-    if (res.status !== 200) return { status: "failed" };
-    const url = parseActionBegin(await readJson(res));
-    return url ? { status: "ok", value: url } : { status: "failed" };
-  } catch {
-    return { status: "failed" };
-  }
-}
-
-/** Gives the console what the provider returned, so that it completes the action. An empty code says the provider returned an error. */
-export async function completeOpen(f: typeof fetch, csrf: string, state: string, code: string): Promise<Loaded<ActionResult>> {
-  try {
-    const res = await post(f, "/console/v1/actions/complete", csrf, { schema_version: "1.0", state, code });
-    if (res.status === 401) return { status: "signedOut" };
-    if (res.status !== 200) return { status: "failed" };
-    const out = parseActionResult(await readJson(res));
-    return out ? { status: "ok", value: out } : { status: "failed" };
   } catch {
     return { status: "failed" };
   }
