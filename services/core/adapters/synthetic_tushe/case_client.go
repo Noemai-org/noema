@@ -323,6 +323,9 @@ func (c *CaseClient) send(ctx context.Context, method, path string, query url.Va
 	client := c.http
 	if method != http.MethodGet {
 		client = c.write // every write, keyed or not, goes through the client that reuses no connection
+		// and is never replayable (A2081; design v4.3 §11.3): a caller's transport that is not an *http.Transport is used as it is, so a write that kept its
+		// GetBody and its Idempotency-Key would be resent by Go's transport on a lost reused connection.
+		req.GetBody = nil
 	}
 	res, err := client.Do(req)
 	if err != nil {
