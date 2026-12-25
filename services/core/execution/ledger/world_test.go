@@ -199,6 +199,11 @@ func (w *world) issueSigned(t *testing.T, n int, label func([]byte) []byte, muta
 	for _, m := range mutate {
 		m(&g)
 	}
+	if g.IntentHash == "sha256:"+fmt.Sprintf("%064d", 1) { // the intent of every grant but those whose test stores its own
+		if err := testpg.AdmitIntent(ctx(t), w.admin, g.TenantID, g.CorrelationID, g.IntentHash); err != nil {
+			t.Fatal(err)
+		}
+	}
 	canon, err := crypto.CanonicalJSON(g)
 	if err != nil {
 		t.Fatal(err)
