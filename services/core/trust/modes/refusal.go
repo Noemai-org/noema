@@ -31,6 +31,7 @@ var ErrRefused = errors.New("modes: refused")
 type Refusal struct {
 	Code   Code
 	Reason string
+	cause  error
 }
 
 // Error is the reason, in words that name no tenant, person or value.
@@ -38,6 +39,9 @@ func (r *Refusal) Error() string { return "modes: " + string(r.Code) + ": " + r.
 
 // Is makes every Refusal match ErrRefused.
 func (r *Refusal) Is(target error) bool { return target == ErrRefused }
+
+// Unwrap gives the part of the key custody that is missing, when the refusal is about it (SEC-24), so a caller can tell which part without reading text.
+func (r *Refusal) Unwrap() error { return r.cause }
 
 func refuse(c Code, reason string) error { return &Refusal{Code: c, Reason: reason} }
 

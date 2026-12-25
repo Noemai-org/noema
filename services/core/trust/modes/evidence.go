@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/trust/keycustody"
 )
 
 // GovernedBasis is what the composition knows about a capability that a GOVERNED setting rests on: the committed capability evidence record (nil when none is committed), and the pack version, the
@@ -18,6 +19,9 @@ type GovernedBasis struct {
 	Tier        string
 	// PacksBound is how many packs the tenant is bound to (tenant_pack_set). 0 and 1 are one pack; more than one refuses GOVERNED until a design note (A1792 (e)).
 	PacksBound int
+	// Custody is what the composition and the live status say about the key custody GOVERNED rests on (SEC-24; A1894, A2017): managed signers, a rotation in force, current anchors. The zero value is a
+	// refusal on a real tenant, so a composition that supplies nothing never passes. It is never read from a request.
+	Custody keycustody.Inputs
 }
 
 var (
@@ -85,6 +89,15 @@ func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
 	}
 	if !enterGovernedSet(r.EvidenceToEnterGoverned) {
 		return refuse(CodeGovernedEvidence, "the capability evidence record leaves a value of the evidence to enter GOVERNED unset")
+	}
+	return CustodyRefusal(false, b)
+}
+
+// CustodyRefusal is the key-custody part of GOVERNED (A1894, A2017): nil, or a refusal wrapping the missing part (keycustody.ErrNotManaged, ErrNoRotation or ErrNotAnchored), which names no value. It is the
+// only place the custody is judged: CheckGoverned calls it at the set-time and the grant gate calls it at issuance, so the two cannot differ. A synthetic tenant is not touched.
+func CustodyRefusal(synthetic bool, b GovernedBasis) error {
+	if err := keycustody.Refusal(synthetic, b.Custody); err != nil {
+		return &Refusal{Code: CodeGovernedEvidence, Reason: "GOVERNED on a real tenant needs " + err.Error(), cause: err}
 	}
 	return nil
 }
