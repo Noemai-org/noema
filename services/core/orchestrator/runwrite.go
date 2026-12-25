@@ -229,7 +229,7 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
 		u.until = d.WaitUntil
-		res, err := u.finish(to)
+		res, err := u.finishDecided(to, d)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
 		}

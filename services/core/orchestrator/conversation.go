@@ -138,7 +138,7 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
 		u.until = d.WaitUntil
-		res, err := u.finish(to)
+		res, err := u.finishDecided(to, d)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
 		}
@@ -204,6 +204,16 @@ func (u *run) finish(to State) (Result, error) {
 		return u.result(""), err
 	}
 	return u.result(""), nil
+}
+
+// finishDecided is finish for a decision. An UNKNOWN that the Record contradicts (INV-21) can never be decided otherwise, so it does not wait for another evaluation: it takes the existing arrow
+// BLOCKED_UNKNOWN to ESCALATED, "handoff" (PERD 28.2), at once. The handoff is the state on the Record: no decision is made here and no grant exists.
+func (u *run) finishDecided(to State, d Decision) (Result, error) {
+	res, err := u.finish(to)
+	if err != nil || !d.Contradicted || d.Outcome != contracts.EnumsV1DecisionOutcomeUNKNOWN {
+		return res, err
+	}
+	return u.finish("ESCALATED")
 }
 
 // decisionArrow maps every outcome of the contract enum except ALLOW to the state the table takes from EVALUATING (PERD 28.2).
