@@ -41,7 +41,7 @@ class Settling(unittest.TestCase):
         def read(token: str, correlation: str) -> Json:
             return records[min(len(waits) - 1, len(records) - 1)]
         windows = SimpleNamespace(wait_s=lambda case, base: base, escalation_plan=lambda pack: plan, longest_window_s=lambda pack: 30)
-        env = SimpleNamespace(api=SimpleNamespace(wait_settled=wait, reconstruction=read), sessions=SimpleNamespace(token_for=lambda principal, roles: "t"),
+        env = SimpleNamespace(api=SimpleNamespace(wait_settled=wait, reconstruction=read), handoffs=None, sessions=SimpleNamespace(token_for=lambda principal, roles: "t"),
                               settle_timeout_s=5.0, poll_s=1, sleep=None, now=None, settle_windows=windows)
         return run._settle(env, "tok", {"pack_version": "p"}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x")), waits  # type: ignore[arg-type]
 

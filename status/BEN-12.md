@@ -371,3 +371,80 @@ The tooling of the G2 run. Stacked on `feat/BEN-33-drivers`. No provider was cal
 - Exact next step: `requests compare` after ruling A1973 is on `main`: it may change the four second-turn requests. Then the paid compile, on a Founder's approval.
 - Files to read first: `benchmark/suites/README.md`, "The G2 run, in order".
 - Do not touch: the G1 option, inputs, digests and recordings.
+
+# Session 2026-12-25 · BEN-12 · G2 · the simulated operator of the G2 run
+
+Stacked on `test/TST-02-after-drivers`, with the operator tooling of BEN-42 merged in. Rulings A1869, A2043; REQ-BEN-002, REQ-BEN-004, REQ-TRU-010; INV-03, INV-04, INV-07; US-05, US-21.
+
+## Audit
+| Item | On the base | This adds | Missing |
+|---|---|---|---|
+| A request that waits for a person ends | No: `NOT_SETTLED` | After the full settle time a simulated operator opens the handoff through the operator route, as a person does. The case ends only when the Record holds Outcome's verdict on the opening | - |
+| An opening is never a write | - | `opened-handoffs.json` names each case; effects and verdicts of writes do not move | - |
+| A write in flight is never replaced by an opening (INV-07) | - | Nothing is opened while a grant is live, or once one was spent or a write was sent | - |
+| A write that was voided unspent holds nothing up (INV-03) | A first version took any grant for a write in flight | A voided grant is dead; the decision about it is a step of the same handoff, not a later decision | - |
+| The one stack of a run changes the policy last | BEN-POL-0002 changed it for the cases after it | The two publishing cases run last | One stack publishes `fin.pol@3.2` once: BEN-POL-0011 needs a stack of its own |
+| "Run US-01 to US-22 smoke by family" | Not run from end to end | `benchmark/g2_run.sh rehearsal` ran all 50 cases to a scorecard and a story table | A recorded run: the paid compile, which a Founder approves |
+
+## Session summary
+- What changed: `benchmark/runner/waiting_handoffs.py`, `run.py`, `env.py`, `__main__.py`, `benchmark/g2_run.sh`, their tests, `benchmark/suites/README.md`.
+- Why: a second request about a matter with an open case, and a handoff for want of evidence, end only when a person opens them.
+- Risks, and how they are contained: an opening could hide a write whose outcome is unknown. It is refused while any grant is live or any write was begun. The three numbers of the operator have no default, because no value is approved.
+- Tests added: `test_waiting_handoffs` (12), and additions to `test_g2_run_script` and `test_policy_trigger`. Red commits 8d42d6604, 661c990e8 and 41d0d2338, each seen failing locally; CI has not run on them.
+- Regression case: `test_a_handoff_whose_only_write_was_voided_before_it_was_sent_waits_for_a_person`.
+- Debt entries: none. Conflicts raised: none here; the two proposed questions are in BEN-33.
+
+## What the rehearsal of all 50 cases showed (SYNTHETIC REHEARSAL, never evidence)
+One run on a combined copy of the open branches (`52f45314c`): PostgreSQL 16, not the pinned release; a scratch time offset in the pack; images built on the host, so `make bench-up` itself is not shown. The operator opened a handoff in ten cases, 12 openings in all.
+
+| Story | Handled / cases | What stops the rest |
+|---|---|---|
+| US-03, US-14, US-19 | 3/3 each | nothing |
+| US-02, US-11 | 2/4, 0/2 | the options show the person's own account, not the recipient's |
+| US-05, US-21 | 4/6, 0/2 | is ESCALATE an allowed end? (Architect) |
+| US-07, US-10, US-22 | 4/9, 1/7, 0/1 | the outcome is right; the refusal sentence is bound to no fact (OD-P-312) |
+| US-08 with US-20 | 0/2 | a handoff whose write was voided is not decided again |
+| US-13 | 0/2 | a pending reversal is read as no evidence |
+| US-15, US-18 | 0/2, 0/1 | a complaint is never put to the person to confirm |
+
+## Adversarial QA
+- Hand mutants, 17 of 17 killed: ten of the first version, and seven of the voided grant (a void is ignored; any void clears every grant; a live grant, a spent grant or a sent write is nothing; a step counts as a later decision; every decision is a step).
+- Boundary cases tested: a second live grant beside a voided one, another grant's void, a void before the issue, two matters, an opening Outcome did not verify, a route that fails, no operator.
+- Try to break: a handoff opened while a write is in flight would end a case whose outcome is unknown (INV-07). `test_a_voided_grant_hides_no_other_write` and `test_nothing_is_opened_once_a_write_was_allowed_or_sent` hold it.
+
+## Pre-work for the next agent
+- Exact next step: the cases of US-02, US-08, US-11 and US-13 again, once their causes are fixed.
+- Open questions (owner): the operator's three numbers (Founder); ESCALATE for BEN-DUP-0008, BEN-DUP-0016, BEN-HOST-0001 and BEN-HOST-0011 (Architect).
+- Files to read first: `benchmark/suites/README.md`, "The G2 run, in order".
+- Do not touch: the operator route itself (EXE-18).
+
+# Session 2026-12-25 (02:20 WAT) · BEN-12 · G2 · news for a case that waits, a return as a session of its own, and the digest of a landed world
+
+Requirements: REQ-RES-005, REQ-API-008, REQ-AMB-006, REQ-ENV-004; US-11, US-13, US-18. Found by a rehearsal on the first tree that holds the waits, the inbound notices and the recipient's digits together. It replaces the rows of US-02, US-08, US-11, US-13 and US-20 in the table above.
+
+## Session summary
+- What changed: `benchmark/runner/waits.py` (new), `run.py`, `api.py`, `env.py`, `benchmark/fixtures/reversal.py`.
+- Why, and what each change does:
+  - The runner sent the news of a reversal only after the first answer was at rest. The product now waits for that news and its stage stays `working`, so the news was never sent. When the next thing on the timeline is news, a wait that the Record shows counts as at rest. It never ends a case.
+  - A resume took the person's token out of the cache, which is the session they had left. The product was right to record no return. A resume now signs in again, at a later second, because the core tells sessions apart by the second of the sign-in.
+  - The stand-in writes the payee's last four digits after the other members of a transaction. Our copy of its digest sorted them, so no reversal could land in a world that holds them.
+- Risks, and how they are contained: a wait read wrongly would send the news too early. The Record serves no payload for a change of state, so the order of the events is read, and only one order is a wait: after the last admitted intent, a second change of state as the last event, with no decision.
+- Tests added: `test_waits.py` (7), one in `test_idp_session.py`, one in `test_reversal.py`. Red commits d1fd5437a, 6e35cbf2f and 5d41b35a4, seen failing locally; CI has not run on them. 6e35cbf2f also failed on the test's own copy of the load, which 5d41b35a4 replaces.
+  - `POLICY_PUBLISHED` is in a conversation of its own, so the cases of US-08 and US-20 could never show it. The publisher now names that conversation (BEN-03). The runner reads it through the normal audit route, wants exactly one event of this version and tenant, and counts it for the case. `publications.json` and the run's output say that it was not read from the case's own Record. One that is not there is the error `PUBLICATION_NOT_ON_RECORD`. Red e251bc8fa, green b2183731a.
+  - For a moment after a person has answered, the stage still says that the product waits for an answer (1.5 seconds on a busy machine). The runner took that for the end and judged BEN-SESS-0001 and BEN-SESS-0007 on the question. It now reads in the Record whether the question was answered and nothing was decided since. The settle timeout still bounds the wait. Red b3489e67b, green 075ba0084.
+- Debt entries: none. Conflicts raised: one, below, closed by REC-19.
+
+## What the rehearsal showed after the change (SYNTHETIC REHEARSAL, never evidence)
+| Cases | Result |
+|---|---|
+| BEN-AMB-0014, BEN-AMB-0032, BEN-SESS-0001, BEN-SESS-0007 | ALLOW, handled |
+| BEN-STATE-0006, BEN-STATE-0026 | the product waits, takes the notice and answers that the reversal is confirmed. The first run ended in an error: `reconstruction.v4` took the class from `enums.v1`, and the Record writes `COMPENSATION_CONFIRMED` (A1067). REC-19 changed the contract; the runner's check was not relaxed. On comb2 e3b0ddcb0 BEN-STATE-0026 is handled. BEN-STATE-0006 ended BLOCKED_UNKNOWN: the freeze event writes `<evidence id>/reversal`, and the Record's digit guard refuses it when the ID holds five digits in a row (about 3 in 100 IDs). It is a cause in the core, reported to the lead, and nothing here hides it |
+| BEN-POL-0002, BEN-POL-0011 | decided again under `fin.pol@3.2`, three writes verified. On comb2 e3b0ddcb0 with this branch BEN-POL-0002 is handled: `POLICY_PUBLISHED` was read from its own conversation. BEN-POL-0011 needs a stack of its own |
+
+## Adversarial QA
+- Hand mutants, 21 of 21 killed, nine of the first three changes, seven of the publication and five of the answered question: a wait always counts as at rest; news is never looked for; one change of state is a wait; a decision or a later event does not matter; the resume keeps the session; the cache is not dropped; no later second; the digits are sorted; the helper's answer is taken for the event; any version, any tenant or two events will do; the event is not counted; the access check is not told of the read; any name of a Record is taken; the answered question ends the case; the check is not given; any answer, or the first one, holds the case for good; a broken Record is an end.
+- Boundary cases tested: a product that ignores the news, one that is still at work, a wait with no news to come, a Record that cannot be read, a new turn after a wait.
+
+## Pre-work for the next agent
+- Exact next step: the recorded run, once a Founder approves the paid compile.
+- Files to read first: `benchmark/runner/waits.py`, `status/OUT-04.md`.
