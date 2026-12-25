@@ -159,6 +159,22 @@ func TestACompletedCaseNeedsAVerdict(t *testing.T) {
 }
 
 // Findings carry fixed text: no payload content, no identifiers beyond the event's own.
+// EXE-18 (A1879, A1891; REQ-AUD-004): Outcome's verdict that a handoff was opened names the handoff and no receipt. It is no broken link, and it is not the verdict a completed case needs.
+func TestTheVerdictOnAHandoffIsNoBrokenLinkAndNoVerdictOnAWrite(t *testing.T) {
+	opened := row(9, "recev_01A9", "VERDICT", "hof_01A1", `{"handoff_ref":"hof_01A1","basis":"OPENED","verdict":{"verdict":"ACHIEVED"}}`)
+	if fs := corrcheck.CheckCase(append(goodCase(), opened), corr, true); len(fs) != 0 {
+		t.Fatalf("findings on a case with an opened handoff: %+v", fs)
+	}
+	if fs := corrcheck.CheckCase(append(goodCase()[:7], opened), corr, true); !has(fs, corrcheck.LinkAbsent) {
+		t.Fatalf("findings %+v: the handoff's verdict stood for the write's", fs)
+	}
+	for name, payload := range map[string]string{"another handoff": `{"handoff_ref":"hof_01A2","verdict":{"verdict":"ACHIEVED"}}`, "none": `{"verdict":{"verdict":"ACHIEVED"}}`} {
+		if fs := corrcheck.CheckCase(append(goodCase(), row(9, "recev_01A9", "VERDICT", "hof_01A1", payload)), corr, true); len(fs) == 0 {
+			t.Errorf("%s: a handoff's verdict that does not name its handoff has no finding", name)
+		}
+	}
+}
+
 func TestFindingsCarryNoPayloadContent(t *testing.T) {
 	rows := goodCase()
 	p := `{"grant_id":"grt_02B2","receipt_id":"rcp_01A1","secret_note":"12345678901234"}`

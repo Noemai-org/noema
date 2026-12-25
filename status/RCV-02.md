@@ -275,3 +275,12 @@ Known and unchanged: `execution/recovery`'s `Handler`, which nothing composes in
 - Open questions (owner): the reading above (Architect).
 - Files to read first: `postcondition.go`.
 - Do not touch: the dispatch budget's key (migration 0023).
+
+# Session 2026-12-25 10:35 WAT · RCV-02, OBS-04 · G2 · a handoff's verdict is about no write (SR and SR2 on noema#1830)
+
+## Session summary
+- What was wrong: Outcome writes a VERDICT when a person opens a handoff. It names the handoff and no receipt. `PostconditionUnverified` read it as a doubtful verdict on a receipt, so a valid write later in the same conversation went to a person. The correlation check (`platform/telemetry/corrcheck`, used by tests only today) read it as a broken link, and as the verdict that a completed case needs.
+- What changed: both readers use `chain.Row.AboutHandoff`, as the recovery order, the slot settlement and the completeness check did already.
+- Tests added (REQ-RCV-001, REQ-AUD-004; INV-04): `TestTheVerdictOnAHandoffIsNoVerdictOnAWrite`, `TestTheVerdictOnAHandoffIsNoBrokenLinkAndNoVerdictOnAWrite`; both seen failing first, locally. They hold too that a handoff's verdict hides no unverified write, and that the same payload under another reference still counts.
+- Also fixed: since the RES-04 test of A2153, the US-18 rig and one EDG-02 test each made a login of the same name, so that test failed. The rig now has one login that reads the Record.
+- Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
