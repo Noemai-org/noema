@@ -171,3 +171,14 @@ Built from the governing documents only (A682); stop and list what they do not s
 ## Pre-work for the next agent
 - Exact next step: `feat/AMB-03-recipient-suffix` lets a pack bind the value.
 - Do not touch: the Fineract note and seed.
+
+# Session 2026-12-25 08:10 WAT · ENV-05 · G2 (the split of #1821)
+
+## Session summary
+- What changed: the new optional member of `adapters.Candidate` and its check (`services/core/adapters/fin.go`) have a pull request of their own, and the connector change is stacked on it. The code is the same.
+- Why: `core-frozen-diff` was red on #1821. One pull request may not change a connector and the core (A1053).
+- Tests added: none new; `TestAMB03ACandidatesOtherAccountIsFourDigitsOrNotStated` moved with the member (AGENT-13).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge the port's pull request, then #1821.
