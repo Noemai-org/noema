@@ -171,11 +171,11 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 		return nil, err
 	}
 	checker := receiptsig.Checker{Keys: receiptKeys(in.Parts.Receipts)}
-	requests, gaps := buildOutcomeRequests(in.Parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: in.IDs})
+	rec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
+	requests, gaps := buildOutcomeRequests(in.Parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: in.IDs, Alarms: outcomeAlarms(in.Parts, in.Clock, in.IDs, rec, rollback)})
 	if requests == nil {
 		return nil, fmt.Errorf("cmd/core: the Outcome request source is not built (%s)", strings.Join(gaps, ", "))
 	}
-	rec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
 	caseCap, recordCap := env.Getenv(EnvExplainerCaseCapability), env.Getenv(EnvVerifierRecordCapability)
 	var perPack []packVerifier
 	caseServed, recordServed := false, false

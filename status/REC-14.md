@@ -56,3 +56,28 @@ Overlap with #1516 (`git diff origin/main...origin/integ/gw1`): `services/core/r
 - Open questions (owner): the member names (Architect); who writes the `POLICY_EVALUATED` producer (C1 or Trust owner).
 - Files to read first: `services/core/record/reconstruct/project.go`, `status/PCK-06.md`, `evidence/snapshot/README.md`.
 - Do not touch: `transitions.yaml`; #1516's reconstruct files until it merges.
+
+# Session 2026-12-22 · REC-14 · slice 2 part (b): the snapshot facts (A1752, the default of point 3(b) above)
+
+## Session summary
+- What changed (PR links): the PR of branch `feat/REC-14-snapshot-facts` (this section is merged in from noema#1550's audit). `record/reconstruct/project.go`: `CONTEXT_SNAPSHOT_SEALED` serves two facts, `snapshot_id` (as written when the Record cites it, by `idShapes`, else masked) and `evidence_set_hash` (a digest, as written, refused when it is not `sha256:` and 64 lower-case hex). Nothing else of the sealed document is served. `project_snapshot_test.go`: 5 tests.
+- Why: A1752 (continue on the recorded defaults); point 3(b) of the audit above. The reconstruction already shows the observed state, the action, the downstream result and the verification; the evidence snapshot was the part with no fact.
+- Red: `489ac36a3` (`TestTheSealedSnapshotShowsItsIDAndItsEvidenceSetHash`: `snapshot_id <nil>, want evs_...`; the refusal test accepted 6 bad hashes). Hand mutants, all caught: the digest case drops `evidence_set_hash` (2 tests fail), `snapshot_id` leaves `idShapes` (1), the key list gains `evidence_ids` (1).
+- Not done, as before: (a) `rule_ids` on `POLICY_EVALUATED` waits for C1's producer (A1546; no code appends that event on main today: grep of `services/core` outside tests); (c) the delegation members wait for a producer (Mode 2). PCK-06's display of `control_refs` needs (a). `reconstruction.v4` is not changed (its facts map is open).
+- Risks: a new fact in an existing section; no contract changes; the golden payload files and all of `./record/reconstruct` pass (with the local pgsodium shim).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when C1's `POLICY_EVALUATED` producer carries `rule_ids`, add the key to its projection (red first), then PCK-06's `control_refs` fact as a pointer, never a claim (A896).
+- Do not touch: `transitions.yaml`.
+
+# Session 2026-12-24 21:00 WAT · REC-14 · G2 (the rehearsal: a digest fact broke the reconstruction's own contract)
+
+## Session summary
+- What changed (PR noema#1601): `record/reconstruct/project.go`. A digest was served as written, but `reconstruction.v3` and `v4` refuse a fact with five digits in a row (A278), so a body with a sealed snapshot was refused by its reader. `approval_packet_hash` and `qualification_hash` had the same defect on `main`. The three are now masked after the digest check, like every other string (A331).
+- Why this and not a wider contract: `reconstruction.v3` is pinned, and A278 is a security ruling. The change makes the served body obey both. The whole digest stays in the Record and in the exported bundle (REQ-AUD-007).
+- Evidence: of 3000 SHA-256 digests, 115 meet the contract's own pattern as written and 3000 meet it masked.
+- Tests added (REQ-AUD-003, REQ-AUD-001): `TestNoDigestFactHoldsARunOfDigitsTheContractRefuses` (five events, 200 digests). Two tests that asserted a digest "as written" now assert the form the contract admits: they asserted a body the contract refuses, so this is a correction, not a weaker check.
+- Seen in the free rehearsal of the fifteen stories (SYNTHETIC REHEARSAL, not gate evidence).
+- Regression cases added: the test above. Debt entries: none. Conflicts raised: none.
+- Open question (Architect, Security Reviewer): whether a later version of the reconstruction contract should admit a whole digest as a fact.

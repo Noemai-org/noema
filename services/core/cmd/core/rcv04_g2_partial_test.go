@@ -49,6 +49,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -61,7 +62,7 @@ const (
 	g2pIntent      = "int_synth01" // the intent testpg.DecisionDocJSON names
 	g2pDisposition = "dec_g2pdisp"
 	g2pDecision    = "dec_g2pallow"
-	g2pKeyID       = "k_g2p"
+	g2pKeyID       = "trust.ed25519.1" // Trust's key ID: the stand-in signs grants the way Trust does (SEC-20)
 	g2pPolicy      = "pol_g2p"
 	g2pKeySubject  = "TX1"
 	g2pOpenQueue   = "OPS_QUEUE"    // the target's default queue for a new case (SYNTHETIC)
@@ -95,7 +96,7 @@ func (c *g2pClock) After(time.Duration) <-chan time.Time {
 type g2pTrust struct {
 	mu    sync.Mutex
 	pool  *pgxpool.Pool // trust_rw
-	keys  *crypto.KeyRing
+	keys  *sigtest.Ring
 	clk   *g2pClock
 	plans map[string]controller.PlanStep
 	n     int
@@ -209,7 +210,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	outClk := &g2pClock{now: execClk.now.Add(time.Hour)}
 	execGen, outGen := ids.New(execClk, nil), ids.New(outClk, nil)
 
-	// Signing: core-execution's receipts, core-outcome's verdicts (from the key directory the verifier's setting names), the other Record identities, the grant HMAC, the qualification key.
+	// Signing: core-execution's receipts, core-outcome's verdicts (from the key directory the verifier's setting names), the other Record identities, the grant Ed25519 key (public half only reaches Execution), the qualification key.
 	execRing := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, execRing)
 	outDir := outcomeKeyDir(t)
@@ -223,7 +224,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		}
 	}
 	signers := recordsig.All(t, admin, "rcv04", map[string]chain.Signer{executionWriter: execRing, outcomeIdentity: outRing})
-	keys := crypto.NewKeyRing(map[string][]byte{g2pKeyID: []byte("synthetic-rcv04-grant-key-not-a-secret")})
+	keys := sigtest.Synthetic("rcv04", g2pKeyID)
 	_, qv := rcvQualKeys(t)
 
 	// The policy the grants are bound to is published, as the policy publisher would; the admitted intent carries the resolved subject and epoch the verifier binds (A783, A798).
@@ -284,7 +285,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		t.Fatal(err)
 	}
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{g2pTenant: pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{g2pTenant: pools["outcome_rw"]}}
-	side, err := buildExecutionSide(env, parts, executionSeams{Clock: execClk, IDs: execGen, Keys: keys, QualKeys: qv, Dispatcher: disp, Revalidator: reval, Intents: trust, Plans: trust, StepParams: stepParams})
+	side, err := buildExecutionSide(env, parts, executionSeams{Clock: execClk, IDs: execGen, Keys: keys.Authoriser(), QualKeys: qv, Dispatcher: disp, Revalidator: reval, Intents: trust, Plans: trust, StepParams: stepParams})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
 	}
