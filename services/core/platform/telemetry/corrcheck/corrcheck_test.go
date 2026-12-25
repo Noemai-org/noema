@@ -53,7 +53,7 @@ func goodCase() []chain.Row {
 }
 
 func TestACompleteCaseHasNoFinding(t *testing.T) {
-	if fs := corrcheck.CheckCase(goodCase(), corr, true); len(fs) != 0 {
+	if fs := corrcheck.CheckCorrelation(goodCase(), corr, true); len(fs) != 0 {
 		t.Fatalf("findings on a good case: %+v", fs)
 	}
 	if fs := corrcheck.CheckChain(goodCase()); len(fs) != 0 {
@@ -65,7 +65,7 @@ func TestACompleteCaseHasNoFinding(t *testing.T) {
 func TestAnEventWithoutACorrelationIDIsFlagged(t *testing.T) {
 	rows := goodCase()
 	rows[3].CorrelationID = ""
-	if fs := corrcheck.CheckCase(rows, corr, true); !has(fs, corrcheck.CorrelationAbsent) {
+	if fs := corrcheck.CheckCorrelation(rows, corr, true); !has(fs, corrcheck.CorrelationAbsent) {
 		t.Fatalf("findings %+v, want CORRELATION_ABSENT", fs)
 	}
 	if fs := corrcheck.CheckChain(rows); !has(fs, corrcheck.CorrelationAbsent) {
@@ -77,8 +77,8 @@ func TestMalformedAndForeignCorrelationsAreFlagged(t *testing.T) {
 	rows := goodCase()
 	rows[1].CorrelationID = "x"
 	rows[2].CorrelationID = "corr_other9"
-	fs := corrcheck.CheckCase(rows, corr, true)
-	if !has(fs, corrcheck.CorrelationMalformed) || !has(fs, corrcheck.CorrelationOtherCase) {
+	fs := corrcheck.CheckCorrelation(rows, corr, true)
+	if !has(fs, corrcheck.CorrelationMalformed) || !has(fs, corrcheck.CorrelationOther) {
 		t.Fatalf("findings %+v, want MALFORMED and OTHER_CASE", fs)
 	}
 }
@@ -87,12 +87,12 @@ func TestMalformedAndForeignCorrelationsAreFlagged(t *testing.T) {
 func TestABodyThatNamesAnotherCorrelationIsFlagged(t *testing.T) {
 	rows := goodCase()
 	rows[4].Body = `{"correlation_id":"corr_other9"}`
-	if fs := corrcheck.CheckCase(rows, corr, true); !has(fs, corrcheck.BodyCorrelationDiffers) {
+	if fs := corrcheck.CheckCorrelation(rows, corr, true); !has(fs, corrcheck.BodyCorrelationDiffers) {
 		t.Fatalf("findings %+v", fs)
 	}
 	rows = goodCase()
 	rows[4].Body = ``
-	if fs := corrcheck.CheckCase(rows, corr, true); !has(fs, corrcheck.PayloadUnreadable) {
+	if fs := corrcheck.CheckCorrelation(rows, corr, true); !has(fs, corrcheck.PayloadUnreadable) {
 		t.Fatalf("an empty body: findings %+v, want PAYLOAD_UNREADABLE", fs)
 	}
 }
@@ -100,7 +100,7 @@ func TestABodyThatNamesAnotherCorrelationIsFlagged(t *testing.T) {
 func TestAnEventWithoutAnEventIDIsFlagged(t *testing.T) {
 	rows := goodCase()
 	rows[0].EventID = ""
-	if fs := corrcheck.CheckCase(rows, corr, true); !has(fs, corrcheck.EventIDAbsent) {
+	if fs := corrcheck.CheckCorrelation(rows, corr, true); !has(fs, corrcheck.EventIDAbsent) {
 		t.Fatalf("findings %+v", fs)
 	}
 }
@@ -110,7 +110,7 @@ func TestAPayloadThatNamesAnotherCorrelationIsFlagged(t *testing.T) {
 	rows := goodCase()
 	p := `{"grant_id":"grt_01A1","receipt_id":"rcp_01A1","correlation_id":"corr_other9"}`
 	rows[5].Payload = &p
-	if fs := corrcheck.CheckCase(rows, corr, true); !has(fs, corrcheck.LinkConflict) {
+	if fs := corrcheck.CheckCorrelation(rows, corr, true); !has(fs, corrcheck.LinkConflict) {
 		t.Fatalf("findings %+v, want LINK_CONFLICT", fs)
 	}
 }
@@ -141,7 +141,7 @@ func TestBrokenLinksAreFlagged(t *testing.T) {
 	} {
 		rows := goodCase()
 		m.do(rows)
-		if fs := corrcheck.CheckCase(rows, corr, true); !has(fs, m.want) {
+		if fs := corrcheck.CheckCorrelation(rows, corr, true); !has(fs, m.want) {
 			t.Errorf("%s: findings %+v, want %s", m.name, fs, m.want)
 		}
 	}
@@ -150,10 +150,10 @@ func TestBrokenLinksAreFlagged(t *testing.T) {
 // A completed case has a verdict; one that does not is flagged only when the caller says the case is completed.
 func TestACompletedCaseNeedsAVerdict(t *testing.T) {
 	rows := goodCase()[:7]
-	if fs := corrcheck.CheckCase(rows, corr, true); !has(fs, corrcheck.LinkAbsent) {
+	if fs := corrcheck.CheckCorrelation(rows, corr, true); !has(fs, corrcheck.LinkAbsent) {
 		t.Fatalf("findings %+v, want LINK_ABSENT for the verdict", fs)
 	}
-	if fs := corrcheck.CheckCase(rows, corr, false); len(fs) != 0 {
+	if fs := corrcheck.CheckCorrelation(rows, corr, false); len(fs) != 0 {
 		t.Fatalf("an open case is flagged: %+v", fs)
 	}
 }
@@ -162,14 +162,14 @@ func TestACompletedCaseNeedsAVerdict(t *testing.T) {
 // EXE-18 (A1879, A1891; REQ-AUD-004): Outcome's verdict that a handoff was opened names the handoff and no receipt. It is no broken link, and it is not the verdict a completed case needs.
 func TestTheVerdictOnAHandoffIsNoBrokenLinkAndNoVerdictOnAWrite(t *testing.T) {
 	opened := row(9, "recev_01A9", "VERDICT", "hof_01A1", `{"handoff_ref":"hof_01A1","basis":"OPENED","verdict":{"verdict":"ACHIEVED"}}`)
-	if fs := corrcheck.CheckCase(append(goodCase(), opened), corr, true); len(fs) != 0 {
+	if fs := corrcheck.CheckCorrelation(append(goodCase(), opened), corr, true); len(fs) != 0 {
 		t.Fatalf("findings on a case with an opened handoff: %+v", fs)
 	}
-	if fs := corrcheck.CheckCase(append(goodCase()[:7], opened), corr, true); !has(fs, corrcheck.LinkAbsent) {
+	if fs := corrcheck.CheckCorrelation(append(goodCase()[:7], opened), corr, true); !has(fs, corrcheck.LinkAbsent) {
 		t.Fatalf("findings %+v: the handoff's verdict stood for the write's", fs)
 	}
 	for name, payload := range map[string]string{"another handoff": `{"handoff_ref":"hof_01A2","verdict":{"verdict":"ACHIEVED"}}`, "none": `{"verdict":{"verdict":"ACHIEVED"}}`} {
-		if fs := corrcheck.CheckCase(append(goodCase(), row(9, "recev_01A9", "VERDICT", "hof_01A1", payload)), corr, true); len(fs) == 0 {
+		if fs := corrcheck.CheckCorrelation(append(goodCase(), row(9, "recev_01A9", "VERDICT", "hof_01A1", payload)), corr, true); len(fs) == 0 {
 			t.Errorf("%s: a handoff's verdict that does not name its handoff has no finding", name)
 		}
 	}
@@ -179,7 +179,7 @@ func TestFindingsCarryNoPayloadContent(t *testing.T) {
 	rows := goodCase()
 	p := `{"grant_id":"grt_02B2","receipt_id":"rcp_01A1","secret_note":"12345678901234"}`
 	rows[5].Payload = &p
-	for _, f := range corrcheck.CheckCase(rows, corr, true) {
+	for _, f := range corrcheck.CheckCorrelation(rows, corr, true) {
 		if strings.Contains(f.Detail, "12345678901234") || strings.Contains(f.Detail, "secret_note") {
 			t.Fatalf("a finding carries payload content: %+v", f)
 		}

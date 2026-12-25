@@ -126,11 +126,15 @@ type VerifyRequest struct {
 	DispositionDecisionID string
 }
 
-// The steps of a grant request.
+// The steps of a grant request. StepCreate is the first one, whose first grant comes with the input.
 const (
+	StepCreate   = "create_escalation_case"
 	StepEvidence = "record_investigation_evidence"
 	StepRoute    = "route_to_internal_owner"
 )
+
+// handoffInput is EscalateInput under the word the code uses since A1950.
+type handoffInput = EscalateInput
 
 // EscalateResult is the workflow's report. It is a convenience: the authoritative state is in Postgres (INV-30).
 type EscalateResult struct {
@@ -153,7 +157,7 @@ func EscalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error
 	if in.ActivityTimeout <= 0 || in.TenantID == "" || in.CreateGrantID == "" || in.PlannedQueue == "" {
 		return EscalateResult{}, errors.New("workflows: EscalateCase needs a tenant, a create grant, a queue and an activity timeout")
 	}
-	res, err := escalateCase(ctx, in)
+	res, err := runSteps(ctx, in)
 	if in.InvestigationID == "" {
 		return res, err
 	}
@@ -171,17 +175,17 @@ func EscalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error
 	return res, nil
 }
 
-// escalateCase is the case itself; EscalateCase checks its input and ends it.
-func escalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error) {
+// runSteps is the case itself; EscalateCase checks its input and ends it.
+func runSteps(ctx workflow.Context, in EscalateInput) (EscalateResult, error) {
 	var res EscalateResult
-	create, err := runDecided(ctx, in, in.CreateGrantID, "IssueCreateGrant", RouteGrantRequest{TenantID: in.TenantID, CorrelationID: in.CorrelationID, PlannedQueue: in.PlannedQueue,
-		DispositionDecisionID: in.DispositionDecisionID, Step: StepCreate})
+	req := RouteGrantRequest{TenantID: in.TenantID, CorrelationID: in.CorrelationID, PlannedQueue: in.PlannedQueue, DispositionDecisionID: in.DispositionDecisionID, Step: StepCreate}
+	create, err := runDecided(ctx, in, in.CreateGrantID, "IssueCreateGrant", req)
 	if err != nil {
 		return res, err
 	}
 	res.Create = create
 	if in.RecordEvidence {
-		if reason := verifiedStop(ctx, in, &res, "create_escalation_case", create, ReasonCreateVoid, ReasonCreateReplay, ReasonCreateNotAchieved); reason != "" {
+		if reason := verifiedStop(ctx, in, &res, StepCreate, create, ReasonCreateVoid, ReasonCreateReplay, ReasonCreateNotAchieved); reason != "" {
 			return stopped(res, reason), nil
 		}
 	} else if reason := stopReason(create, ReasonCreateVoid, ReasonCreateReplay, ReasonCreateNotAcknowledged); reason != "" {
@@ -194,8 +198,7 @@ func escalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error
 	}
 	res.ReadBack = &view
 
-	req := RouteGrantRequest{TenantID: in.TenantID, CorrelationID: in.CorrelationID, CaseID: view.CaseID, VersionToken: view.VersionToken,
-		PlannedQueue: in.PlannedQueue, CreateReceiptID: create.ReceiptID, DispositionDecisionID: in.DispositionDecisionID}
+	req.CaseID, req.VersionToken, req.CreateReceiptID, req.Step = view.CaseID, view.VersionToken, create.ReceiptID, ""
 	if in.RecordEvidence {
 		req.Step = StepEvidence
 		var evGrant string

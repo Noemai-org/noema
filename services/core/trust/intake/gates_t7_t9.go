@@ -308,13 +308,23 @@ func classify(ev SnapshotEvidence) (unavailable, stale bool, err error) {
 	return unavailable, stale, nil
 }
 
-// escalateEvidence is the one ESCALATE of T9. Ownership passed at T8 but the business layer is not finished, so only the technical layer is PASS.
-func (e *evaluation) escalateEvidence(r decide.ResolvedIntent, code string) decide.StepResult {
-	reason, err := decide.Core(code)
+// askSlot is the CLARIFY of SLOT mode for one slot, or the handoff when there is no slot to name or the pack has no text to ask for it with.
+func (e *evaluation) askSlot(ctx context.Context, u decide.UnresolvedIntent, slot string) decide.StepResult {
+	reason, err := decide.Core("MISSING_SLOT")
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	return stopWith(r.Escalate(decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.NotEvaluated}, reason))
+	key := ""
+	if slot != "" {
+		if key, err = e.svc.Questions.SlotQuestion(ctx, e.req.Session.TenantID, e.intent.IntentNode, slot); err != nil {
+			return decide.FailStep(errors.Join(errNoQuestions, err))
+		}
+	}
+	if key == "" {
+		return stopWith(u.Escalate(reason))
+	}
+	e.askedSlot = slot
+	return stopWith(u.Clarify(decide.Clarification{Mode: decide.ModeSlot, QuestionKey: key}, reason))
 }
 
 // stopWith ends the evaluation with d, or fails the step when the decision could not be built.

@@ -346,11 +346,8 @@
  },
  "services/core/cmd/core/compose.go": {
   "workflow_term:case": 3,
-  "workflow_term:escalat": 15,
+  "workflow_term:escalat": 14,
   "workflow_term:queue": 4
- },
- "services/core/cmd/core/compose_archetypes.go": {
-  "workflow_term:case": 4
  },
  "services/core/cmd/core/compose_candidatedata.go": {
   "workflow_term:escalat": 2
@@ -444,9 +441,6 @@
  "services/core/cmd/core/compose_reconciler.go": {
   "workflow_term:escalat": 3
  },
- "services/core/cmd/core/compose_redecide.go": {
-  "workflow_term:escalat": 1
- },
  "services/core/cmd/core/compose_steps.go": {
   "workflow_term:case": 3,
   "workflow_term:escalat": 2
@@ -475,7 +469,7 @@
   "term:fin": 1
  },
  "services/core/cmd/core/compose_verifier.go": {
-  "workflow_term:case": 12
+  "workflow_term:case": 9
  },
  "services/core/cmd/core/compose_workeracts.go": {
   "workflow_term:case": 5,
@@ -502,9 +496,6 @@
  },
  "services/core/cmd/core/execution_side_test.go": {
   "term:ledger": 16
- },
- "services/core/cmd/core/followups.go": {
-  "workflow_term:queue": 2
  },
  "services/core/cmd/core/gateway_seam_identity_test.go": {
   "term:customer": 9
@@ -550,7 +541,7 @@
   "term:customer": 1
  },
  "services/core/cmd/core/wire_gateway_start.go": {
-  "workflow_term:queue": 18
+  "workflow_term:queue": 17
  },
  "services/core/cmd/core/wire_gateway_start_test.go": {
   "term:customer": 8
@@ -586,8 +577,7 @@
   "term:payment": 1
  },
  "services/core/cmd/core/wire_worker.go": {
-  "workflow_term:case": 4,
-  "workflow_term:escalat": 6
+  "workflow_term:case": 4
  },
  "services/core/cmd/core/wire_worker_ports.go": {
   "workflow_term:case": 5,
@@ -614,9 +604,6 @@
  "services/core/cmd/core/worker_start_test.go": {
   "term:customer": 1,
   "term:dispute": 2
- },
- "services/core/cmd/memoryrecorder/main.go": {
-  "workflow_term:case": 2
  },
  "services/core/cmd/policypublish/helpers_test.go": {
   "term:fin": 4
@@ -687,10 +674,6 @@
   "workflow_term:case": 22,
   "workflow_term:owner_queue": 3
  },
- "services/core/evidence/caseread/references.go": {
-  "workflow_term:case": 9,
-  "workflow_term:complaint": 2
- },
  "services/core/evidence/epochport/epochport.go": {
   "forbidden_import": 1,
   "workflow_term:case": 5
@@ -750,8 +733,8 @@
  },
  "services/core/evidence/portread/cases.go": {
   "forbidden_import": 1,
-  "workflow_term:case": 48,
-  "workflow_term:complaint": 19,
+  "workflow_term:case": 45,
+  "workflow_term:complaint": 17,
   "workflow_term:owner_queue": 2
  },
  "services/core/evidence/portread/cases_test.go": {
@@ -1063,9 +1046,6 @@
  "services/core/explanation/factsource/formats.go": {
   "workflow_term:case": 8
  },
- "services/core/explanation/factsource/rowreader/read.go": {
-  "workflow_term:case": 1
- },
  "services/core/explanation/factsource/rowreader/read_db_test.go": {
   "term:ledger": 1
  },
@@ -1224,14 +1204,8 @@
   "workflow_term:escalat": 18,
   "workflow_term:queue": 20
  },
- "services/core/orchestrator/handoffanswer.go": {
-  "workflow_term:escalat": 2
- },
  "services/core/orchestrator/investigations/bycorrelation_test.go": {
   "term:customer": 1
- },
- "services/core/orchestrator/investigations/inbox.go": {
-  "workflow_term:case": 1
  },
  "services/core/orchestrator/investigations/issuer_column_test.go": {
   "term:customer": 4
@@ -1423,7 +1397,7 @@
   "term:ledger": 2
  },
  "services/core/orchestrator/portadapters/trust/recorder.go": {
-  "workflow_term:escalat": 16
+  "workflow_term:escalat": 12
  },
  "services/core/orchestrator/portadapters/trust/recorder_binding_test.go": {
   "term:fin": 2
@@ -1527,9 +1501,6 @@
  "services/core/orchestrator/session_role_test.go": {
   "term:customer": 1
  },
- "services/core/orchestrator/unresolved.go": {
-  "workflow_term:escalat": 1
- },
  "services/core/outcome/predicate/outcomes_eval_test.go": {
   "term:SETTLEMENT": 2,
   "term:fin": 6
@@ -1609,9 +1580,6 @@
  "services/core/platform/ids/ids.go": {
   "workflow_term:case": 1
  },
- "services/core/platform/metrics/metrics.go": {
-  "workflow_term:case": 3
- },
  "services/core/platform/outbox/dispatcher.go": {
   "workflow_term:case": 1
  },
@@ -1632,9 +1600,6 @@
  },
  "services/core/platform/telemetry/chain.go": {
   "term:customer": 1
- },
- "services/core/platform/telemetry/corrcheck/corrcheck.go": {
-  "workflow_term:case": 13
  },
  "services/core/platform/telemetry/trace.go": {
   "term:customer": 1
@@ -1694,9 +1659,6 @@
  },
  "services/core/record/reconstruct/handler.go": {
   "term:customer": 1
- },
- "services/core/record/reconstruct/payload_allow_414.go": {
-  "workflow_term:case": 1
  },
  "services/core/record/reconstruct/project.go": {
   "term:customer": 1,
@@ -1792,9 +1754,6 @@
   "term:fin": 6,
   "term:ledger": 4
  },
- "services/core/trust/intake/clarify_missing.go": {
-  "workflow_term:escalat": 1
- },
  "services/core/trust/intake/clarify_record.go": {
   "workflow_term:escalat": 2
  },
@@ -1816,7 +1775,7 @@
   "workflow_term:escalat": 6
  },
  "services/core/trust/intake/gates_t7_t9.go": {
-  "workflow_term:escalat": 8
+  "workflow_term:escalat": 7
  },
  "services/core/trust/intake/gates_test.go": {
   "term:customer": 1,
@@ -1856,7 +1815,7 @@
  },
  "services/core/trust/intake/steps_t10_t12.go": {
   "term:ledger": 2,
-  "workflow_term:escalat": 26
+  "workflow_term:escalat": 23
  },
  "services/core/trust/intake/steps_t10_t12_test.go": {
   "term:customer": 1,
@@ -2076,10 +2035,10 @@
   "workflow_term:escalat": 7
  },
  "services/core/workflows/escalate.go": {
-  "workflow_term:case": 13,
-  "workflow_term:escalat": 16,
+  "workflow_term:case": 11,
+  "workflow_term:escalat": 15,
   "workflow_term:owner_queue": 1,
-  "workflow_term:queue": 8
+  "workflow_term:queue": 6
  },
  "services/core/workflows/escalate_test.go": {
   "term:DISPUTE": 2,
@@ -2089,12 +2048,8 @@
  "services/core/workflows/lapse.go": {
   "term:customer": 1
  },
- "services/core/workflows/redecide.go": {
-  "workflow_term:case": 1,
-  "workflow_term:escalat": 3
- },
  "services/core/workflows/retry.go": {
-  "workflow_term:case": 2
+  "workflow_term:case": 1
  },
  "services/model/noema_model/evidence/attributes.py": {
   "workflow_term:case": 3
