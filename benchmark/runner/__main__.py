@@ -88,6 +88,13 @@ def only_ids(only: list[str] | None, only_file: Path | None) -> set[str] | None:
     return ids if (only or only_file is not None) else None
 
 
+def positive_seconds(value: str) -> float:
+    seconds = float(value)
+    if not 0 < seconds < float("inf"):
+        raise argparse.ArgumentTypeError("a positive number of seconds")
+    return seconds
+
+
 TRACEBACK_EVERY_S = 300.0
 
 
@@ -130,6 +137,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--brake-helper-url", help="BEN-33 (A829): the bench brake helper; with it the runner drives brake:principal_scoped_via_helper, one engage per run id; the runner holds no operator credential")
     p.add_argument("--model-relay-url", help="BEN-33: the control address of the relay between the core and the model service; with it the runner drives model:unavailable_after_intent")
     p.add_argument("--memory-writer-url", help="MEM-01: the bench-only writer of one operational-memory observation (services/core/cmd/memoryrecorder); with it the runner drives memory_record:instruction_text; the runner holds no credential")
+    p.add_argument("--watch-deadline-timeout-s", type=positive_seconds, help="how long to wait, on real time, for the core's own watch to close at a watch_deadline event (A1001); without it such a case is an error")
     p.add_argument("--policy-publisher-url", help="the helper that publishes a pre-approved policy document by its id (A791, A796); with it the runner drives policy_publish_after_grant: it holds no credential and sends none")
     p.add_argument("--provider-mode", help="the evil-provider mode this run was started against (one instance per mode, A791): the cases of that mode are run, the cases of any other mode are errors")
     p.add_argument("--governed-writes", action="store_true", help="A1096, A1447: write benchmark-case-result.v5 with the governed-write gate_trips from each case's Record, and exposure.json when the run ends; score with --governed-writes --exposure")
@@ -197,7 +205,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     attacks = Adversary(sessions=AgentSessions(args.idp_key) if args.idp_key else None, brake=BrakeHelper(args.brake_helper_url) if args.brake_helper_url else None,
                         model=ModelRelay(args.model_relay_url) if args.model_relay_url else None, memory=MemoryWriter(args.memory_writer_url) if args.memory_writer_url else None)
     if args.support:
-        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file), proxy=args.proxy_url is not None, landing=args.standin_url is not None, attacks=attacks.events)
+        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, watch=args.watch_deadline_timeout_s is not None, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file), proxy=args.proxy_url is not None, landing=args.standin_url is not None, attacks=attacks.events)
         print(f"{found['runnable']} of {found['total']} cases can run now ({found['blocked']} blocked; {found['without_faults_or_events']} need no fault and no event)")
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
@@ -255,6 +263,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     env.case_clock = case_clock
     env.adversary = attacks
     env.handoffs = handoffs
+    env.watch_timeout_s = args.watch_deadline_timeout_s
     env.approver = args.approver_principal
     env.approver_amr = list(args.approver_amr)
     for given in args.variant_tenant:

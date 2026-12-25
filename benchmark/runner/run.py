@@ -180,6 +180,20 @@ def _move_source(env: RunEnv, ref: str) -> None:
         raise CaseError("SOURCE_NOT_MOVED", str(error)[:290]) from None
 
 
+def _watch_deadline(env: RunEnv, conv: Any) -> None:
+    """Waits until the core's own Record of the case shows its watch closed (A1001). The runner moves no clock of the core (REQ-TST-006); a closure not seen in the time given is the case's ERROR."""
+    assert env.watch_timeout_s is not None  # `driven` admitted the kind only because the run gave a time
+    started = env.now()
+    while True:
+        body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)
+        if any(event.get("event_type") == "WATCH_CLOSED" for event in body.get("events", [])):
+            return
+        left = env.watch_timeout_s - (env.now() - started)
+        if left <= 0:
+            raise CaseError("WATCH_DEADLINE_NOT_OBSERVED", f"the Record showed no closed watch within {env.watch_timeout_s:g}s")
+        env.sleep(min(env.watch_poll_s, left))
+
+
 def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -> Publication:
     """A796: waits for GRANT_ISSUED in the case's Record, then asks the helper to publish the document. The case's revalidation reads carry a mock-case latency (faultplan.TRIGGER_DELAY_MS), so the publication lands
     between the grant and the spend. A grant that does not appear, or a helper that does not publish, is the case's ERROR."""
@@ -338,6 +352,10 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             if lands is not None and f"{kind}:{argument}" == LANDING_EVENT:
                 _land_reversal(env, lands)
             _webhook(env, case, argument, fixture, lands)
+        elif kind == "watch_deadline":
+            _watch_deadline(env, conv)
+            principal = case["principal"]
+            token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the wait can be longer than a session lives, so the later requests use one that is in force
         elif kind == "session_resume":
             principal = case["principal"]
             again = getattr(env.sessions, "sign_in_again", env.sessions.token_for)  # US-11: the customer returns, the same principal in a new session; tokens kept as files hold one session each
@@ -528,7 +546,7 @@ def _edge_refusal(env: RunEnv, case: Json, token: str, text: str, turns: _Turns,
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None, customer=env.governed is not None and env.governed.customer is not None, own_confirmation=env.governed is not None and env.governed.answers_own_confirmation(case), attacks=env.adversary.events if env.adversary is not None else ())]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], watch=env.watch_timeout_s is not None, webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None, customer=env.governed is not None and env.governed.customer is not None, own_confirmation=env.governed is not None and env.governed.answers_own_confirmation(case), attacks=env.adversary.events if env.adversary is not None else ())]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)

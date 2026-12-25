@@ -223,6 +223,8 @@ class RunEnv:
     adversary: Any = None  # BEN-33 (A1976): the attacks this run can drive (benchmark/runner/adversary.py Adversary); none: a case with one is an ERROR
     handoffs: Opener | None = None  # BEN-42: the operator who opens a governed ESCALATE's handoff through the operator route; none: nothing is opened, and rule 2 of the scorer then fails the case
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
+    watch_timeout_s: float | None = None  # how long to wait for the core's watch to close (A1001); none: a watch_deadline event makes the case an ERROR. No default is assumed
+    watch_poll_s: float = 5.0  # between two reads of the Record while waiting; each read is a RECORD_ACCESSED, so not the settle poll
     admin_token: str | None = None
     tenant_id: str | None = None  # the tenant the admin API addresses (kill switch); no default is assumed
     settle_timeout_s: float = 30.0  # the base wait; a case's wait adds the settle window of each write it expects (A1265)
