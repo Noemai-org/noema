@@ -61,7 +61,7 @@ class ReconstructionV4(unittest.TestCase):
         self.assertEqual(facts.pop("properties", None), {"text": {**string, "minLength": 1, "maxLength": 300}}, "a claim's text has the same pattern and 300 characters; every other fact keeps 200")
         for side, want in ((a, {"$ref": ENUMS_V1}), (b, {"anyOf": [{"$ref": ENUMS_V1}, {"$ref": ENUMS_V1.replace("v1", "v3")}]})):
             (rule,) = [r for r in side["$defs"]["Section"]["allOf"] if r["if"]["properties"]["kind"].get("const") == "OBSERVED_STATE"]
-            self.assertEqual(rule["then"]["properties"]["items"]["items"]["properties"]["facts"]["properties"].pop("classification"), want)
+            self.assertEqual(rule["then"]["properties"]["items"]["items"]["properties"]["facts"]["properties"].pop("classification") | {"description": ""}, want | {"description": ""})
         self.assertEqual(b, a)
 
     def test_the_view_may_serve_every_classification_the_record_can_hold(self):

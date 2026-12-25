@@ -414,7 +414,15 @@
                     "facts": {
                       "properties": {
                         "classification": {
-                          "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/TransactionClassification"
+                          "description": "A name of enums.v3, which the core has written since A1067, or the name an older Record holds: stored history is not rewritten, so the view serves what was stored.",
+                          "anyOf": [
+                            {
+                              "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/TransactionClassification"
+                            },
+                            {
+                              "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/TransactionClassification"
+                            }
+                          ]
                         }
                       }
                     }
