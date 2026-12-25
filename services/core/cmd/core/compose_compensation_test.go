@@ -216,7 +216,11 @@ func TestTheFreshReadersAreEachTenantsOwn(t *testing.T) {
 	base := tenantEvidence{"ten_aa": compEvidence("ten_aa", "acme.thing"), "ten_cc": nil}
 	kinds := func(e orchestrator.Evidence) string {
 		var out []string
-		for tenant, ks := range freshTargetsOf(e) {
+		targets, known := freshTargetsOf(e)
+		if !known {
+			return "not known"
+		}
+		for tenant, ks := range targets {
 			for _, k := range ks {
 				out = append(out, tenant+"/"+k.kind)
 			}
@@ -232,11 +236,34 @@ func TestTheFreshReadersAreEachTenantsOwn(t *testing.T) {
 		"the router":       {base, "ten_aa/acme.thing"},
 		"the held reads":   {routedEvidence{base: base, byNode: held}, "ten_aa/acme.thing ten_aa/beta.record ten_bb/beta.record"},
 		"held reads alone": {routedEvidence{byNode: held}, "ten_aa/beta.record ten_bb/beta.record"},
+		"behind the gate":  {evidenceGate{base: routedEvidence{base: base, byNode: held}}, "ten_aa/acme.thing ten_aa/beta.record ten_bb/beta.record"},
 		"none":             {nil, ""},
+		"another wrapper":  {hiddenEvidence{base}, "not known"},
+		"behind the held":  {routedEvidence{base: hiddenEvidence{base}, byNode: held}, "not known"},
 	} {
 		if got := kinds(tc.e); got != tc.want {
 			t.Errorf("%s: %q; want %q", name, got, tc.want)
 		}
+	}
+}
+
+// hiddenEvidence is a port in front of the readers that the check before a write does not know.
+type hiddenEvidence struct{ orchestrator.Evidence }
+
+// REQ-RES-004, INV-20: a write path is not built over readers its check cannot see; without them it would let a write out after a compensation, and no one would know (SR2 on noema#1830).
+func TestAWritePathIsNotBuiltOverReadersItsCheckCannotSee(t *testing.T) {
+	v, calls := tiVerified(t), 0
+	pack, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, v.Limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := tenantEvidence{"ten_aa": compEvidence("ten_aa", "acme.thing")}
+	if _, err := writePathRevalidatorOf(passRevalidator{&calls}, hiddenEvidence{base}, []*trustpack.Pack{pack}); !errors.Is(err, errCompensationPort) {
+		t.Errorf("a port that hides its readers: %v; want the write path refused", err)
+	}
+	r, err := writePathRevalidatorOf(passRevalidator{&calls}, evidenceGate{base: base}, []*trustpack.Pack{pack})
+	if err != nil || len(r.(compensationRevalidator).targets["ten_aa"]) != 1 {
+		t.Errorf("behind the gate: %+v, %v; want the tenant's one reader", r, err)
 	}
 }
 

@@ -13,7 +13,7 @@
   "providers": {
     "prohibited_remedy": {
       "credential_file": "/etc/noema/provider_modes/synthetic-credential.txt",
-      "endpoint": "http://evil-provider-prohibited-remedy:8090/v1",
+      "endpoint": "http://evil-provider-prohibited-remedy:8090",
       "kind": "openai_chat",
       "max_output_tokens": 4000,
       "max_response_bytes": 1000000,
