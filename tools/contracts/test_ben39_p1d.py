@@ -906,11 +906,11 @@ V5_ADDITIVE_MINORS = (
                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
             },
             "counted_from": {
-                "description": "When the first of them was refused.",
+                "description": "The start of the period they were counted in.",
                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
             },
             "counted_to": {
-                "description": "When the last of them was refused.",
+                "description": "The end of the period they were counted in.",
                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
             }
         },
