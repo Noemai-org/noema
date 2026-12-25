@@ -89,6 +89,7 @@ class TheSchema(unittest.TestCase):
         for scope in ({"kind": "TENANT"}, {"kind": "TENANT", "key": "fin.cap.beta"}):
             got = mutate(lambda d, scope=scope: d["rules"][1].__setitem__("scope", scope))
             self.assertIn(("tripwires", "rules/1/scope/kind: a rule never stops the whole tenant"), got, scope)
+            self.assertIn(("tripwires", "rules/1/scope/kind: 'CAPABILITY' was expected"), got, "the schema alone must refuse it too")
 
     def test_a_capability_scope_has_a_key(self):
         self.assertTrue(mutate(lambda d: d["rules"][0]["scope"].pop("key")))
