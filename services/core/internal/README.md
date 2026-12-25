@@ -1,6 +1,6 @@
 # services/core/internal
 
-Date: 2026-12-06 · Status: container folder of 7 Go packages that only the core module may import
+Date: 2026-12-06 · Status: container folder of 8 Go packages that only the core module may import
 
 ## What this is for
 
@@ -22,6 +22,7 @@ Go's `internal/` rule means these packages cannot be imported from outside `serv
 | vectors | Test-only runner of the cross-language golden vectors | tests only | [vectors](vectors/) |
 | testpg | Test-only throwaway PostgreSQL and test logins | 117 test files | [testpg](testpg/) |
 | recordsig | Test-only synthetic Record signers | 43 files | [recordsig](recordsig/) |
+| packpin | Test-only: the mapping identity a pack's manifest expects | tests only | [packpin](packpin/) |
 | sigfixture | Test-only signed receipt fixtures | 6 files | [sigfixture](sigfixture/) |
 
 ## What is not done
