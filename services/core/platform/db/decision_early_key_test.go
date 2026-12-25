@@ -38,6 +38,30 @@ func TestAnEarlyEscalateRejectOrClarifyMayNameATurnAndAPrincipal(t *testing.T) {
 	}
 }
 
+// A2161 (Interim; migration 0129): an UNKNOWN names a turn only when the kill switch is its one reason. Every other UNKNOWN, and that reason on any other outcome, is refused as before.
+func TestA2161OnlyTheKillSwitchsUnknownMayNameATurn(t *testing.T) {
+	pool := basisWorld(t)
+	for i, c := range []struct {
+		outcome, reasons string
+		stored           bool
+	}{
+		{"UNKNOWN", `["WRITES_DISABLED"]`, true}, {"UNKNOWN", `["INTERNAL_ERROR"]`, false}, {"UNKNOWN", `["WRITES_DISABLED","INTERNAL_ERROR"]`, false}, {"UNKNOWN", `[]`, false}, {"UNKNOWN", `null`, false},
+		{"UNKNOWN", `"WRITES_DISABLED"`, false}, {"WAIT", `["WRITES_DISABLED"]`, false}, {"ALLOW", `["WRITES_DISABLED"]`, false}, {"CONFIRM", `["WRITES_DISABLED"]`, false},
+	} {
+		basis := allKeys("null")
+		id := "dec_u" + string(rune('a'+i))
+		_, err := pool.Exec(ctx(t), `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value, turn_id, principal_id)
+			VALUES ($1, 'ten_a', $2::jsonb || jsonb_build_object('reason_codes', $3::jsonb), $4, $5, '[]', 'k1', 'aa', $6, 'usr_88213')`,
+			id, basisDoc(id, "ten_a", c.outcome, "int_u"+string(rune('a'+i)), basis), c.reasons, c.outcome, testpg.FixtureIntentHash, dbTurnA)
+		if c.stored != (err == nil) {
+			t.Errorf("%s %s: %v; want stored %v", c.outcome, c.reasons, err, c.stored)
+		}
+		if code, _ := constraintOf(err); err != nil && code != "23514" {
+			t.Errorf("%s %s: %v, want a check violation", c.outcome, c.reasons, err)
+		}
+	}
+}
+
 // A795 item 1: only an ESCALATE, a REJECT or a CLARIFY names a turn and a principal. WAIT and UNKNOWN with a turn are refused by the database, as an ALLOW or a CONFIRM already is.
 func TestOnlyAnEscalateRejectOrClarifyMayNameATurnAndAPrincipal(t *testing.T) {
 	pool := basisWorld(t)

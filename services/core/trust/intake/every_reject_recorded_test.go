@@ -2,7 +2,7 @@ package intake_test
 
 // TRU-14, A1955 (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; INV-16, INV-25, EC-E16): every way a Trust evaluation can end in REJECT asks the Recorder for exactly one record, before the REJECT is
 // returned, and the Recorder writes one TRUST_REFUSED beside its DECISION_MADE (trust/recorder, trust_refused_test.go holds the same reasons on PostgreSQL). An UNKNOWN is never recorded as a
-// REJECT: the tenant's kill switch is UNKNOWN WRITES_DISABLED at T3. Every value is SYNTHETIC.
+// REJECT: the tenant's kill switch is UNKNOWN WRITES_DISABLED at T3 (A2161). Every value is SYNTHETIC.
 
 import (
 	"context"
@@ -287,11 +287,51 @@ func TestARejectThatCannotBeRecordedIsUnknownWhateverRefusedIt(t *testing.T) {
 	}
 }
 
+// A2161 (Interim; it changes what this test held, that the kill switch records nothing): an UNKNOWN is never recorded as a REJECT, and one that the kill switch made has its own Decision Record, once, naming the switch.
 func TestTheKillSwitchIsUnknownAndIsNeverRecordedAsAReject(t *testing.T) {
-	res, p := evalReject(t, func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }, false, false, nil)
-	want(t, "the kill switch", res, decide.Unknown, "WRITES_DISABLED", decide.T3WritesEnabled)
-	if len(p.recorded) != 0 {
-		t.Errorf("an UNKNOWN was recorded: %+v", p.recorded)
+	off := func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }
+	keys := map[string]string{}
+	for name, step := range map[string]bool{"a first evaluation": false, "a later step": true} {
+		for range 2 {
+			res, p := evalReject(t, off, false, step, nil)
+			want(t, name, res, decide.Unknown, "WRITES_DISABLED", decide.T3WritesEnabled)
+			if len(p.recorded) != 1 || res.DecisionID != "dec_synth0001" || len(res.GrantIDs) != 0 {
+				t.Fatalf("%s: recorded %d times, decision %q, grants %v; want one record, its ID and no grant", name, len(p.recorded), res.DecisionID, res.GrantIDs)
+			}
+			r := p.recorded[0]
+			if r.Decision.Outcome() != decide.Unknown || !reflect.DeepEqual(reasons(r.Decision), []string{"WRITES_DISABLED"}) || len(r.Steps) != 0 || r.PlanHash != "" || r.ConfirmationRequest != nil {
+				t.Errorf("%s: recorded %s %v with %d steps", name, r.Decision.Outcome(), reasons(r.Decision), len(r.Steps))
+			}
+			// The key is not the turn: the turn's own decision, once the switch is off, is another decision.
+			if !recKey.MatchString(r.TurnID) || r.TurnID == rejTurn || keys[name] != "" && keys[name] != r.TurnID {
+				t.Errorf("%s: the key %q after %q", name, r.TurnID, keys[name])
+			}
+			keys[name] = r.TurnID
+		}
+	}
+	if keys["a first evaluation"] == keys["a later step"] {
+		t.Error("a turn and its step share a key")
+	}
+}
+
+func TestA2161AnUnknownThatTheKillSwitchDidNotMakeIsNotRecorded(t *testing.T) {
+	for name, set := range map[string]func(*spy, *rejPorts, *intake.Request){"the switch cannot be read": func(s *spy, _ *rejPorts, _ *intake.Request) { s.failAt = "Writes.Enabled" },
+		"the intent store is down": func(s *spy, _ *rejPorts, _ *intake.Request) { s.getErr = errFault }} {
+		res, p := evalReject(t, set, false, false, nil)
+		if res.Decision.Outcome() != decide.Unknown || len(p.recorded) != 0 || res.DecisionID != "" {
+			t.Errorf("%s: %s, recorded %+v", name, res.Decision.Outcome(), p.recorded)
+		}
+	}
+	// With no turn there is no key: it is returned as before.
+	if res, p := evalReject(t, func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }, true, false, nil); len(p.recorded) != 0 || res.DecisionID != "" || res.Decision.Outcome() != decide.Unknown {
+		t.Errorf("no turn: %s, recorded %+v", res.Decision.Outcome(), p.recorded)
+	}
+}
+
+func TestA2161AKillSwitchDecisionThatIsNotOnTheRecordSaysSo(t *testing.T) { // EC-E16
+	res, _ := evalReject(t, func(s *spy, _ *rejPorts, _ *intake.Request) { s.enabled = false }, false, false, errFault)
+	if res.Decision.Outcome() != decide.Unknown || !reflect.DeepEqual(reasons(res.Decision), []string{"INTERNAL_ERROR"}) || res.DecisionID != "" || res.FailedBecause != "RECORD" || res.FailedError == nil {
+		t.Errorf("%s %v, decision %q, because %q (%v)", res.Decision.Outcome(), reasons(res.Decision), res.DecisionID, res.FailedBecause, res.FailedError)
 	}
 }
 
