@@ -49,6 +49,7 @@ func handoffs(t *testing.T, w *us18World, adm *pgxpool.Pool) []list.Row {
 }
 
 func TestA2037AMatterEvaluatedAgainIsStillOneHandoff(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		run       func(w *us18World, trust *handoffTrust)
 		escalates int // on the Record: none is dropped
@@ -106,6 +107,7 @@ func TestA2037AMatterEvaluatedAgainIsStillOneHandoff(t *testing.T) {
 
 // Another reason is another handoff, and an operator who opened one still sees the other wait.
 func TestA2037AnotherReasonIsAnotherHandoff(t *testing.T) {
+	t.Parallel()
 	w, trust, adm := newHandoffWorld(t)
 	w.seal("AA1", us18Pack.Before)
 	w.seal("BB2", us18Pack.Before)
@@ -135,6 +137,7 @@ func (w *us18World) openRef(adm *pgxpool.Pool, ref string) (o openstore.Opening,
 // The whole path: the process stops after the decision and before the investigation moves, the run starts again over newer evidence, and an operator opens the handoff by either decision's reference. It is opened once,
 // verified once, and the investigation ends ESCALATED.
 func TestA2037AMatterDecidedTwiceIsOpenedAndVerifiedOnce(t *testing.T) {
+	t.Parallel()
 	for name, byLater := range map[string]bool{"by the first decision's reference": false, "by the later one's": true} {
 		t.Run(name, func(t *testing.T) {
 			w, _, adm := newHandoffWorld(t)

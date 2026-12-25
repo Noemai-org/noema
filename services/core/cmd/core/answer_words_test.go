@@ -91,6 +91,7 @@ func (w *fupWorld) settledOn(name, id string) {
 
 // US-02: a plain message that names one of the offered transactions is the choice of it. It is recorded as an input, nothing is compiled, and the version says which input made it.
 func TestAMB03APlainMessageThatNamesOneOptionChoosesIt(t *testing.T) {
+	t.Parallel()
 	for text, id := range map[string]string{wrdFirst: "TX0001", wrdSecond: "TX0002", "8372": "TX0002", "the ONE ending: 8372.": "TX0002", "the 09:10 one": "TX0002"} {
 		w, q := newWordsWorld(t)
 		if q.Mode == nil || *q.Mode != contracts.ClarificationV1ModeATTRIBUTE || q.Attribute == nil || *q.Attribute != "occurred_at" {
@@ -113,6 +114,7 @@ func TestAMB03APlainMessageThatNamesOneOptionChoosesIt(t *testing.T) {
 
 // REQ-AMB-005: the same words with the question's id are the same choice, on the answer's own path.
 func TestAMB03WordsWithTheQuestionsIDChooseTheOption(t *testing.T) {
+	t.Parallel()
 	w, q := newWordsWorld(t)
 	n := len(w.events())
 	if rec := w.tell(clzTenant, clzUser, q.ClarificationId, wrdSecond); rec.Code != http.StatusAccepted || strings.TrimSpace(rec.Body.String()) != `{"schema_version":"1.0","state":"received"}` {
@@ -131,6 +133,7 @@ func TestAMB03WordsWithTheQuestionsIDChooseTheOption(t *testing.T) {
 
 // INV-06: words that do not name exactly one offered transaction choose nothing. They are a message like any other (INP-01): the model reads it, and only what it says is saved.
 func TestAMB03WordsThatNameNoSingleOptionAreAMessage(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"not the one ending 8372", "the one ending 9999", "the one ending", "the one ending 8372 or 1746", "the 10:30 one ending 8372"} {
 		for _, byID := range []bool{false, true} {
 			w, q := newWordsWorld(t)
@@ -156,6 +159,7 @@ func TestAMB03WordsThatNameNoSingleOptionAreAMessage(t *testing.T) {
 
 // AGENT-16: with no filler words in the pack only the words of the labels are read.
 func TestAMB03APackWithNoFillerWordsReadsOnlyTheLabels(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t, packWords(t))
 	w.source.rows[clzUser][1]["account_ref"] = "acct_00008372"
 	w.ask()
@@ -169,6 +173,7 @@ func TestAMB03APackWithNoFillerWordsReadsOnlyTheLabels(t *testing.T) {
 
 // INV-12: another person or tenant finds nothing in words either, and nothing is read or decided for them.
 func TestAMB03AnotherPersonsWordsChooseNothing(t *testing.T) {
+	t.Parallel()
 	w, q := newWordsWorld(t)
 	for name, rec := range map[string]*httptest.ResponseRecorder{
 		"a person by id":  w.tell(clzTenant, "usr_bob", q.ClarificationId, wrdSecond),
@@ -188,6 +193,7 @@ func TestAMB03AnotherPersonsWordsChooseNothing(t *testing.T) {
 // PUS-02, REQ-AMB-006: words for options that expired choose nothing. The options are resolved again and the person is asked anew. The same request sent again never answers the new question, which the
 // person had not seen; a new message does.
 func TestAMB03WordsForExpiredOptionsAskAnew(t *testing.T) {
+	t.Parallel()
 	for name, after := range map[string]time.Duration{"options": 11 * time.Minute, "dormant": 2 * time.Hour} {
 		w, first := newWordsWorld(t)
 		w.clk.Advance(after)
@@ -211,6 +217,7 @@ func TestAMB03WordsForExpiredOptionsAskAnew(t *testing.T) {
 
 // INV-06: when one of the offered transactions is gone, what the person was shown no longer stands and their words choose nothing.
 func TestAMB03WordsAfterAnOfferedTransactionWentChooseNothing(t *testing.T) {
+	t.Parallel()
 	w, _ := newWordsWorld(t)
 	w.source.rows[clzUser] = w.source.rows[clzUser][1:]
 	w.says(func(doc map[string]any) { delete(docSlots(doc), "when") })
@@ -224,6 +231,7 @@ func TestAMB03WordsAfterAnOfferedTransactionWentChooseNothing(t *testing.T) {
 
 // REQ-INP-003, REQ-STM-001: of two answers sent at once, by message, by id or by option, one is saved, and the other never becomes a version over it.
 func TestAMB03TwoAnswersInWordsAtOnceSaveOne(t *testing.T) {
+	t.Parallel()
 	w, q := newWordsWorld(t)
 	first, second, third := w.nextTurn(), w.nextTurn(), w.nextTurn()
 	codes := make([]int, 3)
@@ -275,6 +283,7 @@ func (r *wrdStops) ContinueAfterAnswer(ctx context.Context, s orchestrator.Sessi
 
 // A806, EC-E16: the answer was saved and the process stopped before it ran. Another message does not get in between; the same request sent again runs it, once, and answers nothing twice.
 func TestAMB03AMessageSentAgainAfterACrashOnlyRunsTheSavedAnswer(t *testing.T) {
+	t.Parallel()
 	w, _ := newWordsWorld(t)
 	w.starter.follow.runner = &wrdStops{followRunner: w.starter.follow.runner}
 	request := w.nextTurn()
@@ -310,6 +319,7 @@ func (w *fupWorld) later(user string) string {
 // US-11, EC-T06, REQ-AMB-006: the person comes back in another session and answers. The resume is on the Record in the answer's own transaction, before it, and all evidence of the decision is read after
 // it. The session that asked leaves none (the tests above).
 func TestAMB03AnAnswerFromAnotherSessionRecordsTheResume(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]func(q contracts.ClarificationV1) map[string]string{
 		"a plain message": func(contracts.ClarificationV1) map[string]string { return map[string]string{"text": wrdSecond} },
 		"words by id": func(q contracts.ClarificationV1) map[string]string {

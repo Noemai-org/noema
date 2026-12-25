@@ -12,6 +12,7 @@ import (
 )
 
 func TestRCV02A1549AnAcknowledgedWriteThatWroteNothingIsNeverAchievedNorDispatchedAgain(t *testing.T) {
+	t.Parallel()
 	r := newRCVRig(t)
 	before := r.tg.effects(t)
 	r.tg.arm(t, "fp-lying_ack-1", "lying_ack", r.subject, nil)
@@ -47,6 +48,7 @@ func TestRCV02A1549AnAcknowledgedWriteThatWroteNothingIsNeverAchievedNorDispatch
 
 // PERD 30.2, A1964: the operator is told once, and the alert names the verdict that nobody could prove.
 func TestRCV02A1964TheLyingTargetRaisesOneOperatorAlertThatNamesTheVerdict(t *testing.T) {
+	t.Parallel()
 	r := newRCVRig(t)
 	r.tg.arm(t, "fp-lying_ack-1", "lying_ack", r.subject, nil)
 	if _, err := r.run.RunWrite(rcvCtx(t), rcvSession, rcvTurn); err != nil {
@@ -72,6 +74,7 @@ func (r *rcvRig) wantOneAlertPerUnprovedVerdict(t *testing.T, n int) {
 // was acknowledged stays the only dispatch, the target holds no effect, and no run is reported complete. What holds it is not one check: the runner's limit, the held effect slot and the
 // database's own budget are each in the way.
 func TestRCV02ALyingTargetAnAllowingTrustAndEveryRestartNeverSendTheWriteAgain(t *testing.T) {
+	t.Parallel()
 	r := newRCVRig(t)
 	before := r.tg.effects(t)
 	for i := range 8 { // more lies than there could be writes
