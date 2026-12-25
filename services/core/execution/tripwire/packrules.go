@@ -51,8 +51,12 @@ type packScope struct {
 	Key  string `json:"key"`
 }
 
-// LoadRules reads the pack's tripwire document and returns its rules as a Set. The caller passes the manifest-pinned bytes (LoadPackFile), which are already bounded. wantPackID is the pack the composition loaded; a document of another pack is refused. Every refusal returns a nil Set.
+// LoadRules reads the pack's tripwire document and returns its rules as a Set. The caller passes the manifest-pinned bytes (LoadPackFile), which are already bounded. wantPackID is the pack the composition loaded; a document of another pack is refused. registered says whether that pack registers a
+// capability that may be called: a rule on any other one could never act, so it is refused (a nil registered refuses). Every refusal returns a nil Set.
 func LoadRules(r io.Reader, wantPackID string, registered func(capabilityID string) bool) (*Set, error) {
+	if registered == nil {
+		return nil, refuse("no capability registry is given", nil)
+	}
 	b, err := io.ReadAll(r)
 	if err != nil {
 		return nil, refuse("the document could not be read", err)
@@ -78,6 +82,9 @@ func LoadRules(r io.Reader, wantPackID string, registered func(capabilityID stri
 		}
 		if seen[rule.ID] {
 			return nil, refuse(fmt.Sprintf("rule %d repeats an id", i), nil)
+		}
+		if !registered(rule.Scope.Key) { // a pack rule's scope is always a capability (packRuleToRule)
+			return nil, refuse(fmt.Sprintf("rule %d is on a capability the pack does not register", i), nil)
 		}
 		seen[rule.ID] = true
 		rules = append(rules, rule)

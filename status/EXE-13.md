@@ -296,3 +296,17 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - What changed (PR noema#1168): `tripwire.New` refuses a rule on the whole tenant when the set is loaded (A1529). Before, such a rule loaded and nothing could engage it. Red `f2da0ed0a`.
 - Tests changed: the synthetic rules of `tripwire_test.go` name a capability instead of the tenant; no assertion is weaker.
 - Regression cases added: the line "the whole tenant" of `TestARuleThatIsNotWholeIsRefused`. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 · EXE-13 · G2 (noema#1555: SR2's conditions 5, 6 and 7)
+
+## Session summary
+- What changed (PR noema#1555): a rule on a capability the pack does not register, or registers as prohibited, is refused by packcheck (`check_tripwires` gets the pack's own list) and by the core's loader (`LoadRules`, `LoadPackFile` and `LoadAtStart` take the pack's registry from the composition; with none they refuse). Red `e465632a9`.
+- Why: SR2's condition 5; REQ-EXE-008, AGENT-16. A typing error in `scope.key` gave a rule that could never act, with nothing said. The refusal names the rule by its position and never quotes the document. A refused document blocks that tenant's writes (A1960), so a typing error is now loud.
+- Already done before this session: condition 6 (the loader reads to `io.EOF` in `bounds.go`, `strictDocument`; two lines, a lone `}` and one after a newline, are added to its test) and condition 7 (`dbengage.go` names 0075 since `c3f1d8d48`).
+- Tests added (REQ-EXE-008, AGENT-16): `TestARuleOnACapabilityThePackDoesNotRegisterIsRefused`; packcheck `test_a_rule_on_a_capability_the_pack_does_not_register_fails` and `test_the_run_reads_the_packs_own_registry` (the shipped pack's copy). Regression cases added: the same.
+- QA: 9 hand mutants (5 Go, 4 Python), each killed. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the composition (noema#1771) passes each pack's own registry.
+- Files to read first: `execution/tripwire/packrules.go`.
+- Do not touch: the pack schema in a core pull request (A1053).
