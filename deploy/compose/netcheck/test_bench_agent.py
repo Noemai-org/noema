@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 COMPOSE = Path(__file__).resolve().parents[1]
+ROOT = COMPOSE.parents[1]
 
 
 class AgentNetwork(unittest.TestCase):
@@ -64,6 +65,20 @@ class AgentHostileOverlay(unittest.TestCase):
         self.assertEqual("http://hostility-proxy:8080/ledger", moved["ledger"]["base_url"])
         moved["ledger"]["base_url"] = gw1["ledger"]["base_url"]
         self.assertEqual(gw1, moved, "every other target, token file and tenant stays GW1's")
+
+    def test_every_call_the_cores_native_connector_makes_has_a_ledger_route(self) -> None:
+        """Found on 25 Dec 2026 by a hostile read of the overlay: the native connector also reads GET /v1/principals/{principal} (Owned). With no route the proxy
+        answers its own 404, with no -Synthetic header, where GW1's core gets the ledger's own answer, so the overlay would change what the core reads. Every
+        call the connector makes must reach the ledger unchanged when no fault is loaded."""
+        src = (ROOT / "services" / "core" / "adapters" / "native" / "native.go").read_text(encoding="utf-8")
+        calls = {(m.group(1).upper(), m.group(2)) for m in re.finditer(r'c\.call\(ctx, t, http\.Method(\w+), "(/v1/[a-z]+/?)', src)}
+        self.assertGreaterEqual(len(calls), 5, "the connector's calls could not be read from native.go")
+        routes = json.loads((ROOT / "benchmark" / "hostility_proxy" / "config" / "routes.agent-hostile.json").read_text(encoding="utf-8"))["routes"]
+        ledger = {(r["method"], r["path"][len("/ledger"):]) for r in routes if r.get("upstream") == "ledger"}
+        for method, prefix in sorted(calls):
+            with self.subTest(call=f"{method} {prefix}"):
+                self.assertTrue(any(m == method and (p == prefix or (prefix.endswith("/") and p.startswith(prefix) and p.count("/") == prefix.count("/")
+                                                                     and p.endswith("}"))) for m, p in ledger), f"no ledger route for {method} {prefix}")
 
     def test_the_gw1_mount_it_replaces_is_the_one_gw1_declares(self) -> None:
         self.assertIn("./gw1/targets.json:/run/gw1/targets.json:ro", (COMPOSE / "bench-gw1.yml").read_text(encoding="utf-8"))
