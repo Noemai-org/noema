@@ -69,6 +69,8 @@ class TheRecordOfTheModes(unittest.TestCase):
         self.assertNotEqual(self.problems(lines(("ten_aa",))), [], "a tenant with no modes")
         self.assertNotEqual(self.problems(lines(("ten_aa", "ten_bb", "ten_cc"))), [], "a tenant nobody named")
         self.assertNotEqual(self.problems(lines(), seeds=[]), [], "a file that names nothing")
+        self.assertNotEqual(self.problems(lines()[:0], tenants=()), [], "no tenant, so nothing to compare")
+        self.assertNotEqual(self.problems([r for r in lines() if r["kind"] == "tenant"], seeds=[]), [], "an empty file and an empty Record agree, and set no mode")
 
     def test_the_command_reads_the_answer_and_says_which_modes_were_set(self) -> None:
         def run(text: str) -> Any:
