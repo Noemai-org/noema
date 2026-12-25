@@ -18,7 +18,7 @@ The core's metric registry: counters, counters with enum labels, histograms with
 ## What is not done
 
 - `Handler` is not mounted: composition in `cmd/core` is EL's, and the exposition must be served on the internal network only.
-- No gauge (PERD 44.1 lists `noema_ops_alert_open`, `noema_kill_switch_enabled{tenant}`, which needs a ruling on the `tenant` label: status/OBS-04.md, CONFLICT 3), no exemplars, no push or exporter loop.
+- No gauge (PERD 44.1 lists `noema_ops_alert_open`, `noema_kill_switch_enabled`; both are OBS-01's to build. The second counts the tenants with the switch on, with one label, the scope kind (`TENANT`, `CAPABILITY`, `PRINCIPAL`); no metric has a tenant label, A2154), no exemplars, no push or exporter loop.
 - Instruments are not attached to the production call sites of Trust, Execution, Outcome or the model-service client (those are P0 paths and the composition's).
 
 ## Blockers and constraints
