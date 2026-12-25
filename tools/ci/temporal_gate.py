@@ -26,7 +26,7 @@ PINNED = re.compile(r"temporalio/auto-setup:[0-9.]+@sha256:[0-9a-f]{64}")
 
 
 def image(compose: str) -> str:
-    found = set(IMAGE.findall(compose))
+    found: set[str] = set(IMAGE.findall(compose))
     if len(found) != 1 or not PINNED.fullmatch(next(iter(found))):
         raise ValueError("the Compose file does not name exactly one Temporal image with a digest")
     return found.pop()
