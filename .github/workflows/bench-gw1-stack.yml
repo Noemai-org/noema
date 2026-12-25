@@ -13,7 +13,7 @@ on:
         type: string
         default: ""
       mode:
-        description: "full: the ten gw1-v1 cases, scored. stack-check: bring the stack up and check that every service is running and healthy; it runs no suite and is NOT EVIDENCE. lease-probe: twenty minutes on the synthetic clock with no stack, with and without the lease keeper (runs 89 to 92); NOT EVIDENCE. agent-positive: BEN-39 case 35 alone (A2106, A2108, A2109), one permitted agent proposal on the stack with Mode 2 mounted, proved from the Record and the ledger target's own log; no gw1-v1 case runs."
+        description: "full: the ten gw1-v1 cases, scored. stack-check: bring the stack up and check that every service is running and healthy; it runs no suite and is NOT EVIDENCE. lease-probe: twenty minutes on the synthetic clock with no stack, with and without the lease keeper (runs 89 to 92); NOT EVIDENCE. agent-positive: BEN-39 case 35 alone (A2106, A2108, A2109), one permitted agent proposal on the stack with Mode 2 mounted, proved from the Record and the ledger target's own log; then BEN-39's hostile set (cases 1 to 33) on its own records through the hostility proxy (A2173, A2180), with its own verdict; no gw1-v1 case runs."
         type: choice
         options:
           - full
