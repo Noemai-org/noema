@@ -628,3 +628,21 @@ Note of 25 Dec 2026 (G2): this section describes the branch as it was on 22 Dec.
 ## Pre-work for the next agent
 - Exact next step: SR's read of noema#1830.
 - Files to read first: the green commits above.
+
+# Session 2026-12-25 15:54 WAT · EXE-13 (A2209, EL's second finding on noema#1771)
+
+## Session summary
+- What changed: a refused rule set always has a reason. With an empty one the tenant got no tripwire and no block, so its writes went on.
+- Why: a refused rule set stops that tenant's writes (A1960). No loader error has an empty reason today; the gap was one edit away.
+- Risks, and how they are contained: none known; the change only refuses more.
+- Tests added: `TestARefusalWithNoReasonStillBlocksTheTenantsWrites` (INV-03). Before the fix the write reached the target.
+- Regression cases added: the same test.
+- Debt entries: none.
+- Conflicts raised: none.
+- Red: `83ee3c717`, seen failing locally only; green: `3195230d0`.
+
+## Pre-work for the next agent
+- Exact next step: SR reads `cmd/core/compose_tripwire.go` again.
+- Open questions (owner): none.
+- Files to read first: `cmd/core/compose_tripwire.go`.
+- Do not touch: the fixed reasons; the Record holds them.

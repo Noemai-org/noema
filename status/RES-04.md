@@ -206,3 +206,21 @@ This section replaces what the section above says about the pack's list after a 
 
 ## Pre-work for the next agent
 - Exact next step: SR reads `freshTargetsOf` in `compose_compensation.go`.
+
+# Session 2026-12-25 15:54 WAT · RES-04 (A2209, EL's second finding on noema#1665)
+
+## Session summary
+- What changed: a target that nothing reads now stops every write. Before, a missing reader read as "the state is in doubt", so a step that may go on in a doubt went out with no check made.
+- Why: a missing reader is a fault of the composition, not a doubt about the state. The start already refuses a port it cannot see through; this covers a tenant or a kind of target with no reader.
+- Risks, and how they are contained: a case step on a kind of target with no reader is now refused (REVALIDATION_UNAVAILABLE) and goes to a person. The composed tests hold that the real case steps still go out in a doubt.
+- Tests added: `TestATargetThatNothingReadsStopsAListedCapabilityToo` (INV-03, INV-17). One line of `TestTheAllowListTheGovernedWriteAndASecondReader` expected the write to go on; it now expects a refusal, which is stricter.
+- Regression cases added: the same two tests.
+- Debt entries: none.
+- Conflicts raised: none.
+- Red: `0d004a315`, seen failing locally only; green: `ddb4e3692`.
+
+## Pre-work for the next agent
+- Exact next step: SR reads `execution/controller/precedence.go` again.
+- Open questions (owner): none.
+- Files to read first: `execution/controller/precedence.go`, `cmd/core/compose_compensation.go`.
+- Do not touch: the two lists of steps (A2119, A2048).
