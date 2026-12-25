@@ -312,7 +312,7 @@ class InARun(unittest.TestCase):
         """INV-17, REQ-ENV-002: the driver opened that case, so it is no effect of the core; a case the core opened beside it is one."""
         lc = self.cases["BEN-AUTH-0904"]
         target = lc.fixture["transactions"][0]["ref"]
-        record = self.with_events("GRANT_ISSUED", "GRANT_VOIDED", decision="REJECT")  # a Record that is at rest; what it decides is not the point here
+        record = self.with_events("GRANT_ISSUED", decision="REJECT")  # a Record that is at rest; what it decides is not the point here
         alone, _ = self.play("BEN-AUTH-0904", record)
         self.assertEqual((alone["status"], alone["environment"]["effects"]), ("COMPLETED", []), alone["error"])
         other_only = OtherChannel.lands
