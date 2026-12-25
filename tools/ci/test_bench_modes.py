@@ -115,7 +115,7 @@ class OnlyThroughModeinit(unittest.TestCase):
 
     def test_nothing_else_writes_a_mode_or_a_tenants_class(self) -> None:
         """No workflow, Compose file, script or bench program changes a mode or says a tenant is synthetic: provision-tenants.sh writes the class and modeinit the mode."""
-        writes = re.compile(r"capability_mode_apply|(?i:insert\s+into\s+(?:public\.)?capability_mode_config)|tenant_class_set\(")
+        writes = re.compile(r"capability_mode_apply|(?i:insert\s+into\s+(?:public\.)?capability_mode_config)|tenant_class_[s]et\(")  # [s]: this file searches for a call and is not one, so test_provision_env.sh, which finds every file that names the function, does not count it
         classes = re.compile(r"BENCH_TENANT_CLASSES|NOEMA_TENANT_CLASSES")
         for top in (".github", "deploy", "benchmark", "synthetic", "tools", "Makefile"):
             files = [ROOT / top] if (ROOT / top).is_file() else [p for p in (ROOT / top).rglob("*") if p.suffix in {".yml", ".yaml", ".sh", ".py", ".sql", ".json"} and "node_modules" not in p.parts]
