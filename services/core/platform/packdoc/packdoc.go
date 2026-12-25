@@ -49,15 +49,41 @@ func strict(raw []byte, v any) error {
 	return nil
 }
 
-// Decode reads a pack of major version 1 or 3 into the view. Any other version is refused.
-func Decode(raw []byte) (contracts.PackV1, error) {
+// errVersion is the refusal of a pack at a major version the core does not read.
+var errVersion = refusal{"the pack's schema_version is not one the core reads"}
+
+func majorOf(raw []byte) (string, error) {
 	var head struct {
 		SchemaVersion string `json:"schema_version"`
 	}
 	if err := strict(raw, &head); err != nil {
-		return contracts.PackV1{}, err
+		return "", err
 	}
 	major, _, _ := strings.Cut(head.SchemaVersion, ".")
+	return major, nil
+}
+
+// strictV3 decodes a pack through the generated pack.v3 type and holds its handoff to the load rules (handoff.go).
+func strictV3(raw []byte) (contracts.PackV3, error) {
+	var pack contracts.PackV3
+	if err := strict(raw, &pack); err != nil {
+		return contracts.PackV3{}, err
+	}
+	if err := checkMinor(pack.SchemaVersion); err != nil {
+		return contracts.PackV3{}, err
+	}
+	if err := checkHandoff(pack); err != nil {
+		return contracts.PackV3{}, err
+	}
+	return pack, nil
+}
+
+// Decode reads a pack of major version 1 or 3 into the view. Any other version is refused.
+func Decode(raw []byte) (contracts.PackV1, error) {
+	major, err := majorOf(raw)
+	if err != nil {
+		return contracts.PackV1{}, err
+	}
 	switch major {
 	case "1":
 		var doc contracts.PackV1
@@ -68,7 +94,7 @@ func Decode(raw []byte) (contracts.PackV1, error) {
 	case "3":
 		return decodeV3(raw)
 	}
-	return contracts.PackV1{}, refusal{"the pack's schema_version is not one the core reads"}
+	return contracts.PackV1{}, errVersion
 }
 
 type object = map[string]json.RawMessage
@@ -78,18 +104,16 @@ type object = map[string]json.RawMessage
 // of that list as a governed write (an effect slot, finality, a connector tier) and never as a plain one, so the declaration is read again from the pack's own bytes (trustpack.DescriptorsV3).
 // Decode keeps refusing such a pack, so a caller that has not opted in fails closed.
 func DecodeGoverned(raw []byte) (contracts.PackV1, []string, error) {
-	var head struct {
-		SchemaVersion string `json:"schema_version"`
-	}
-	if err := strict(raw, &head); err != nil {
+	major, err := majorOf(raw)
+	if err != nil {
 		return contracts.PackV1{}, nil, err
 	}
-	if major, _, _ := strings.Cut(head.SchemaVersion, "."); major != "3" {
+	if major != "3" {
 		doc, err := Decode(raw)
 		return doc, nil, err
 	}
-	var pack contracts.PackV3
-	if err := strict(raw, &pack); err != nil {
+	pack, err := strictV3(raw)
+	if err != nil {
 		return contracts.PackV1{}, nil, err
 	}
 	var ids []string
@@ -105,17 +129,15 @@ func DecodeGoverned(raw []byte) (contracts.PackV1, []string, error) {
 // AdapterBindings returns the adapter binding of each capability of a pack of major version 3 that declares one, by capability id (A1230, A869). A pack of another version has none. The pack is
 // held to the contract first, so a binding the contract does not allow is a refusal, never a binding.
 func AdapterBindings(raw []byte) (map[string]contracts.CapabilityDescriptorV3AdapterBinding, error) {
-	var head struct {
-		SchemaVersion string `json:"schema_version"`
-	}
-	if err := strict(raw, &head); err != nil {
+	major, err := majorOf(raw)
+	if err != nil {
 		return nil, err
 	}
-	if major, _, _ := strings.Cut(head.SchemaVersion, "."); major != "3" {
+	if major != "3" {
 		return map[string]contracts.CapabilityDescriptorV3AdapterBinding{}, nil
 	}
-	var pack contracts.PackV3
-	if err := strict(raw, &pack); err != nil {
+	pack, err := strictV3(raw)
+	if err != nil {
 		return nil, err
 	}
 	out := map[string]contracts.CapabilityDescriptorV3AdapterBinding{}
@@ -132,16 +154,15 @@ func decodeV3(raw []byte) (contracts.PackV1, error) { return decodeV3With(raw, f
 func decodeV3Governed(raw []byte) (contracts.PackV1, error) { return decodeV3With(raw, true) }
 
 func decodeV3With(raw []byte, governed bool) (contracts.PackV1, error) {
-	var checked contracts.PackV3
-	if err := strict(raw, &checked); err != nil {
+	if _, err := strictV3(raw); err != nil {
 		return contracts.PackV1{}, err
 	}
 	var top object
 	if err := strict(raw, &top); err != nil {
 		return contracts.PackV1{}, err
 	}
-	// `archetype_bindings`, `resource_kinds` (read by cmd/core's candidate nodes) and an outcome binding's `subject_variable` (A1087) are read from the pack's own bytes by whoever uses them; the view has neither.
-	for _, name := range []string{"understanding", "candidate_features", "units", "locale_formats", "archetype_bindings", "resource_kinds"} {
+	// `archetype_bindings`, `handoff` (HandoffOf), `resource_kinds` (read by cmd/core's candidate nodes) and an outcome binding's `subject_variable` (A1087) are read from the pack's own bytes by whoever uses them; the view has neither.
+	for _, name := range []string{"understanding", "candidate_features", "units", "locale_formats", "archetype_bindings", "handoff", "resource_kinds"} {
 		delete(top, name)
 	}
 	if _, ok := top["outcome_bindings"]; ok {

@@ -148,6 +148,9 @@ type PlanRequest struct {
 	Facts map[string]string
 	// EvidencePacket is the evidence packet for a graph `evidence_packet` param; set only by a continuation evaluation.
 	EvidencePacket string
+	// Continuation is true only for a continuation evaluation (EvaluateStep, A1258): the steps before this one have run, so they are not in this plan. A first evaluation leaves it false, and
+	// the planner then refuses a step whose dependency is not planned with it (PLN-03, REQ-AG-003).
+	Continuation bool
 }
 
 // PlanStep is one step of a plan as plain values: the capability, the target and the hash of the parameters. Its index in Plan.Steps is its plan step number.
@@ -239,6 +242,11 @@ type RecordRequest struct {
 	// and always for that step, which is the one of ReservationStep. nil for every other decision.
 	Reservation     *RecordReservation
 	ReservationStep int
+	// HandoffCapabilityID and HandoffStepOf are set only for an ESCALATE (EXE-18; REQ-TRU-010): the capability it is about, when the intent or the step names one, and the ESCALATE disposition whose step it was
+	// reached on, when it was reached on one. The first picks the tenant's handoff setting; the second says that this ESCALATE is no handoff of its own.
+	HandoffCapabilityID string
+	HandoffStepOf       string
+	HandoffMatter       HandoffMatter
 }
 
 // RecordResolution is the candidate ranking of T7: the candidate set the Candidates adapter named (empty: the Recorder mints one) and the ranking itself.

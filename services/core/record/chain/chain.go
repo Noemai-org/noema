@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,7 +31,7 @@ var (
 	tenantRe      = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
 	correlationRe = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
 	objectRefRe   = regexp.MustCompile(`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`)
-	personRe      = regexp.MustCompile(`^([a-z]+):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$`)
+	personRe      = regexp.MustCompile(`^([a-z_]+):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$`)
 	eventTypeRe   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
 
@@ -227,11 +228,13 @@ func validate(ev Event) error {
 		return Invalid("event_type", fmt.Errorf("%sevent_type %q does not match the contract", errPrefix, ev.EventType))
 	case ev.Actor == "":
 		return Invalid("actor", errors.New(errPrefix+"actor is required"))
-	case !validActor(ev.Actor, ev.WrittenBy):
+	case !validActor(ev.Actor, ev.WrittenBy) && !validActorFor(ev.Actor, ev.WrittenBy, SchemaVersionV6):
 		return Invalid("actor", fmt.Errorf("%sactor %q is neither <kind>:<id> with a principal kind nor the emitter's own identity %q (PERD v1.17 section 32.1)", errPrefix, ev.Actor, ev.WrittenBy))
-	case !eventTypesV4[ev.EventType]:
+	case !eventTypesV6[ev.EventType]:
 		return Invalid("event_type", fmt.Errorf("%sevent_type %q is not a Record event type (PERD 32.2)", errPrefix, ev.EventType))
-	case ev.Kind != "" && !securityKinds[ev.Kind]:
+	case ev.EventType == "HANDOFF_OPENED" && (ev.WrittenBy != "admin" || !strings.HasPrefix(ev.Actor, "operator:")):
+		return Invalid("actor", errors.New(errPrefix+"HANDOFF_OPENED is written by admin for an authenticated operator and for nobody else (A1891, INV-12)"))
+	case ev.Kind != "" && !securityKindsV6[ev.Kind]:
 		return Invalid("kind", fmt.Errorf("%skind %q is not a security kind", errPrefix, ev.Kind))
 	case ev.EventType == "GRANT_VOIDED" && !grantVoidReasons[ev.Reason]:
 		return Invalid("reason", fmt.Errorf("%sreason %q is not a grant-void reason: an unknown reason is rejected", errPrefix, ev.Reason))

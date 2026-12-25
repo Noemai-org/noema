@@ -266,7 +266,7 @@ class Exemptions(unittest.TestCase):
 
     def test_the_committed_list_is_the_four_of_a1148_and_the_one_of_a1177(self) -> None:
         listed = json.loads((Path(__file__).resolve().parent / "core_frozen_exemptions.json").read_text(encoding="utf-8"))
-        self.assertEqual({n: e["ruling"] for n, e in listed.items()}, {"1185": "A1177", "1292": "A1148", "1464": "A1148", "1466": "A1148", "1467": "A1148", "1511": "A1271", "1516": "A1322"})
+        self.assertEqual({n: e["ruling"] for n, e in listed.items()}, {"1185": "A1177", "1292": "A1148", "1464": "A1148", "1466": "A1148", "1467": "A1148", "1511": "A1271", "1516": "A1322", "1625": "A1785"})
         for number, entry in listed.items():
             self.assertTrue(entry["reason"].strip(), number)
 

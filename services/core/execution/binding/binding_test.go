@@ -3,6 +3,7 @@ package binding_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/binding"
@@ -115,5 +116,22 @@ func TestTwoParametersMappedToOneTargetBindNothing(t *testing.T) { // REQ-EXE-01
 	// a map that sends each parameter to a target of its own is still accepted, and a renamed target may equal another parameter's source name
 	if _, err := binding.New([]binding.Descriptor{{CapabilityID: "x.cap.alpha", Operation: "op_alpha", ParamMap: map[string]string{"p1": "p2", "p2": "p1"}}}); err != nil {
 		t.Fatalf("a swap of two names was refused: %v", err)
+	}
+}
+
+// REQ-EXE-003 (EXE-16): the table gives a capability's declared reads in the pack's order, as a copy, and none for a capability it does not hold.
+func TestTheTableGivesTheDeclaredReads(t *testing.T) {
+	want := []binding.Read{{Fact: "b", Comparison: binding.EqualsGrant}, {Fact: "a", Comparison: binding.InSet}}
+	table, err := binding.New([]binding.Descriptor{{CapabilityID: "x.cap.make", Operation: "make", Reads: slices.Clone(want)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := table.Reads("x.cap.make")
+	if !slices.Equal(got, want) || table.Reads("x.cap.other") != nil {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	got[0].Fact = "changed by the caller"
+	if !slices.Equal(table.Reads("x.cap.make"), want) {
+		t.Fatal("a caller can change the table")
 	}
 }

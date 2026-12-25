@@ -139,7 +139,7 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 	now := s.Clock.Now().UTC().Truncate(time.Microsecond) // the database keeps microseconds: what is stored is what was judged
 	if op.TokenID != "" && op.PrincipalID != "" {
 		// Spent first, in this transaction: a replay is a replay whatever else is wrong with the request, and a refusal below rolls the spend back with everything else.
-		if err := spendToken(ctx, tx, op, now); err != nil {
+		if err := SpendToken(ctx, tx, op, now); err != nil {
 			return Result{}, err
 		}
 	}
@@ -171,8 +171,8 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 	return Result{Config: n, Prior: prior, Direction: out.Direction, Effective: out.Effective, CappedBy: out.CappedBy}, nil
 }
 
-// spendToken records the operator token's once-only id. A second use is the primary key's unique violation, read as a replay.
-func spendToken(ctx context.Context, tx pgx.Tx, op modes.Operator, now time.Time) error {
+// SpendToken records the operator token's once-only id in the caller's transaction, which is the one of the action the token is for. A second use is the primary key's unique violation, read as a replay.
+func SpendToken(ctx context.Context, tx pgx.Tx, op modes.Operator, now time.Time) error {
 	_, err := tx.Exec(ctx, `SELECT operator_token_spend_t($1, $2, $3)`, op.TokenID, op.PrincipalID, now)
 	var pg *pgconn.PgError
 	switch {
