@@ -4,6 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
 // ReasonIntentInvalid is the reason of every refusal at T1 (PERD 23.1).
@@ -28,4 +32,43 @@ type RefusalRequest struct {
 func NewRefusal(s Session, correlationID, rawReference, key string) RefusalRequest {
 	sum := sha256.Sum256([]byte(rawReference))
 	return RefusalRequest{TenantID: s.TenantID, PrincipalID: s.PrincipalID, CorrelationID: correlationID, ReasonCodes: []string{ReasonIntentInvalid}, ReferenceHash: "sha256:" + hex.EncodeToString(sum[:]), Key: key}
+}
+
+// refuseWithoutIntent records the refusal of r at T1 and returns the error of a Record that failed. With no port nothing is recorded, as before A2156; the composition always sets it. A session with no tenant or no
+// principal has no Record to write to and nobody to name.
+func (s *Service) refuseWithoutIntent(ctx context.Context, r Request, step *stepScope) error {
+	if s.Refusals == nil || r.Session.TenantID == "" || r.Session.PrincipalID == "" {
+		return nil
+	}
+	refusal := NewRefusal(r.Session, r.CorrelationID, r.IntentRef, r.TurnID)
+	if step != nil {
+		key, err := stepRefusalKey(refusal, *step)
+		if err != nil {
+			return err
+		}
+		refusal.Key = key
+	}
+	return s.Refusals.RecordRefusal(ctx, refusal)
+}
+
+// stepRefusalKey is earlyKey for a later step that has no intent: the UUID of what the request holds, so that a step asked again is the same refusal. The reference enters it by its hash.
+func stepRefusalKey(r RefusalRequest, step stepScope) (string, error) {
+	facts := map[string]any{}
+	for name, value := range step.facts {
+		facts[name] = value
+	}
+	canon, err := crypto.CanonicalJSON(map[string]any{"tenant": r.TenantID, "principal": r.PrincipalID, "correlation": r.CorrelationID, "reference": r.ReferenceHash, "capability": step.capabilityID,
+		"facts": facts, "follows": step.disposition})
+	if err != nil {
+		return "", err
+	}
+	return ids.NameUUID(canon), nil
+}
+
+// unproven is the answer when the Record of a refusal failed: UNKNOWN INTERNAL_ERROR, never a REJECT nobody can prove and never an acceptance.
+func unproven(version int, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
+	if n := len(trace); n > 0 {
+		trace[n-1].Result = decide.StepFailed
+	}
+	return decide.InternalError(version), trace
 }

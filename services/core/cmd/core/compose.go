@@ -62,7 +62,7 @@ type Components struct {
 	TrustLogins map[string]*pgxpool.Pool
 	// trustRecordSigner is the core-trust Record ring the Trust wiring built, kept for the exposure sweep (GW1). Nil when the wiring built none.
 	trustRecordSigner chain.Signer
-	// refusals records the refusals with no admitted intent (A2156). Not set yet.
+	// refusals records the refusals with no admitted intent (A2156), kept so the Outcome watch's round closes their periods. Nil when the wiring built none.
 	refusals *trustport.RefusalAdapter
 	// PackSets is the pack set of each tenant (A1174), read for its bound locale; nil without a pack set.
 	PackSets map[string]packset.Set
@@ -517,7 +517,13 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			c.eventQuestions = newEventQuestions(eventQuestionsIn{Clock: clk, Logins: logins, Sets: wired.PackSets, Texts: d.Explainer.TemplatesOfSets, Clar: clar, Logger: c.AccessLog}) // EDG-02
-			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger))                                                                                                   // OBS-06: the Trust decision stage; the Bindings face is kept
+
+			// A2156: where a refusal at T1 with no admitted intent is recorded.
+			if c.refusals, parts.Trust, err = composeRefusals(refusalsIn{Clock: clk, IDs: ids, Signer: c.trustRecordSigner, Logins: logins, TxTimeout: timeout, Obs: d.Obs, Logger: logger}, parts.Service, parts.Trust); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger)) // OBS-06: the Trust decision stage; the Bindings face is kept
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, err
@@ -860,7 +866,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	orch, _ := c.Ports.Recorder.(*orchestratorRecorder)
-	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, orch, deliverersOfServed(env, d.Pack, c.PackSets), logger) // A1191, A1323: the Outcome watch from its seven settings
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins, Refusals: c.refusals}, orch, deliverersOfServed(env, d.Pack, c.PackSets), logger) // A1191, A1323: the Outcome watch from its seven settings
 	if err != nil {
 		closeExec()
 		closeComponents()
