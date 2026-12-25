@@ -86,12 +86,20 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 		if err := json.Unmarshal(signed, &head); err != nil {
 			return Result{}, false, fmt.Errorf("%sa stored grant is not a document: %w", errPrefix, err)
 		}
-		if major, _, _ := strings.Cut(head.SchemaVersion, "."); major == "2" { // a governed step's grant (A1116); the version the document names decides how it is read, never the column
+		switch major, _, _ := strings.Cut(head.SchemaVersion, "."); major { // the version the document names decides how it is read, never the column
+		case "2": // a governed step's grant (A1116)
 			var g contracts.DecisionGrantV2
 			if err := g.UnmarshalJSON(signed); err != nil {
 				return Result{}, false, fmt.Errorf("%sa stored grant is not a decision-grant.v2 document: %w", errPrefix, err)
 			}
 			res.GrantsV2 = append(res.GrantsV2, g)
+			continue
+		case "3": // a grant signed in the fixed-size digest form (A2130)
+			var g contracts.DecisionGrantV3
+			if err := g.UnmarshalJSON(signed); err != nil {
+				return Result{}, false, fmt.Errorf("%sa stored grant is not a decision-grant.v3 document: %w", errPrefix, err)
+			}
+			res.GrantsV3 = append(res.GrantsV3, g)
 			continue
 		}
 		var g contracts.DecisionGrantV1
@@ -150,25 +158,20 @@ func sameGrants(res Result, r Request) bool {
 		paramsHash, planHash    contracts.CommonV1Hash
 		planStep                int64
 		v2, slot                bool
-		delegation              string // the agent's delegation a v2 grant signs (actor kind AGENT); "" for a person's grant
+		delegation              string // the agent's delegation a v2 or v3 grant signs (actor kind AGENT); "" for a person's grant
+		anyStep                 bool   // a v3 grant (A2130) is issued for every kind of step, so its form says nothing of whether the step is governed or an agent's
 	}
 	var all []stored
 	for _, g := range res.Grants {
-		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, false, false, ""})
+		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, false, false, "", false})
 	}
 	for _, g := range res.GrantsV2 {
-		dlg := ""
-		isAgent := g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT
-		switch {
-		case isAgent && g.DelegationRef != nil:
-			dlg = string(*g.DelegationRef)
-		case isAgent:
-			dlg = "\x00an agent grant with no delegation" // matches no step: every agent step names its delegation (grants.Step validation)
-		case g.DelegationRef != nil:
-			// EL on #1586 (A1677: missing means refuse, not human): a delegation with no AGENT kind is never read as a person's grant; it matches no step.
-			dlg = "\x00a delegation with no agent kind"
-		}
-		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, true, g.SlotKey != nil, dlg})
+		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, true, g.SlotKey != nil,
+			delegationOf(g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT, g.DelegationRef), false})
+	}
+	for _, g := range res.GrantsV3 {
+		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), contracts.CommonV1Hash(g.ParamsHash), contracts.CommonV1Hash(g.PlanHash), g.PlanStep, false, g.SlotKey != nil,
+			delegationOf(g.ActorKind != nil && *g.ActorKind == contracts.EnumsV3ActorKindAGENT, g.DelegationRef), true})
 	}
 	if len(all) != len(r.Steps) {
 		return false
@@ -186,19 +189,33 @@ func sameGrants(res Result, r Request) bool {
 			return false
 		}
 		s := r.Steps[i]
-		// issue's rule (issue.go): a governed step or an agent's step was issued a v2 grant, any other step a v1 grant. A retry that changes whether the step is
-		// governed, whose agent it is, or under which delegation (BEN-39 P5b, A1677) is not the same input.
+		// issue's rule (issue.go): a governed step or an agent's step was issued a v2 grant, any other step a v1 grant, and under a signer that needs the digest form every step a v3 grant. A retry that
+		// changes whether the step is governed, whose agent it is, or under which delegation (BEN-39 P5b, A1677) is not the same input.
 		stepDlg := ""
 		if s.Agent != nil {
 			stepDlg = s.Agent.DelegationRef
 		}
 		if g.capabilityID != s.CapabilityID || g.targetRef != s.TargetRef || g.paramsHash != s.ParamsHash || g.planHash != s.PlanHash ||
-			g.v2 != (s.Slot != nil || s.Agent != nil) || g.slot != (s.Slot != nil) || g.delegation != stepDlg {
+			(!g.anyStep && g.v2 != (s.Slot != nil || s.Agent != nil)) || g.slot != (s.Slot != nil) || g.delegation != stepDlg {
 			return false
 		}
 		delete(want, g.planStep)
 	}
 	return len(want) == 0
+}
+
+// delegationOf is the delegation a stored grant signs for the comparison with a step: the agent's delegation, "" for a person's grant, and a text that matches no step for a grant that is neither (A1677: missing means refuse, not human).
+func delegationOf(isAgent bool, ref *contracts.CommonV2DelegationId) string {
+	switch {
+	case isAgent && ref != nil:
+		return string(*ref)
+	case isAgent:
+		return "\x00an agent grant with no delegation" // matches no step: every agent step names its delegation (grants.Step validation)
+	case ref != nil:
+		// EL on #1586 (A1677): a delegation with no AGENT kind is never read as a person's grant; it matches no step.
+		return "\x00a delegation with no agent kind"
+	}
+	return ""
 }
 
 // errUnresolved is resolveState's answer for an ALLOW that names a confirmation that is not recorded for the tenant. It is internal: the writer turns it into ErrConfirmationNotValid,

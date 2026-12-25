@@ -192,12 +192,15 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 	for _, g := range res.GrantsV2 {
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
 	}
+	for _, g := range res.GrantsV3 {
+		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
+	}
 	return out, nil
 }
 
 // answerShape: a decision ID, and one grant for each write step and none for a read (the intake checks the same; a wrong shape is never committed).
 func answerShape(res recorder.Result, steps int) error {
-	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants)+len(res.GrantsV2) != steps {
+	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants)+len(res.GrantsV2)+len(res.GrantsV3) != steps {
 		return ErrBadAnswer
 	}
 	return nil

@@ -208,6 +208,9 @@ type Result struct {
 	Grants []contracts.DecisionGrantV1
 	// GrantsV2 are the decision-grant.v2 grants of the governed steps (A1116, A1086): a step carrying a Slot is issued one and no v1 grant. A write's grants are Grants and GrantsV2 together, one per step.
 	GrantsV2 []contracts.DecisionGrantV2
+	// GrantsV3 are the decision-grant.v3 grants of a writer whose active signer needs the fixed-size digest form (A2130, A2016): then every step, a person's, a governed one and an agent's, is issued
+	// one, and Grants and GrantsV2 are empty. A decision stored under another signer is returned as stored, in its own form.
+	GrantsV3 []contracts.DecisionGrantV3
 	// ConfirmationRequestID is the cfr_ ID the writer minted for Request.ConfirmationRequest; empty when none was asked for, and empty when a stored decision of the same input was
 	// returned (A186): that decision's request, if it created one, is in the Record.
 	ConfirmationRequestID string
@@ -547,9 +550,12 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			Payload: grantIssued(g, decisionID, r.ConfirmationEventID)}); err != nil {
 			return Result{}, fmt.Errorf("%sappend GRANT_ISSUED %d: %w", errPrefix, i, err)
 		}
-		if g.v2 != nil {
+		switch {
+		case g.v3 != nil:
+			res.GrantsV3 = append(res.GrantsV3, *g.v3)
+		case g.v2 != nil:
 			res.GrantsV2 = append(res.GrantsV2, *g.v2)
-		} else {
+		default:
 			res.Grants = append(res.Grants, *g.v1)
 		}
 	}
