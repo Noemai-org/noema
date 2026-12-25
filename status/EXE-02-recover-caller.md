@@ -80,3 +80,12 @@ Overlap (AGENTS 3b): open PRs touching `cmd/core/compose.go` and `execution_side
 ## Pre-work for the next agent
 - Exact next step: the IO adds the two settings to the bench files; SR reads the Tier 1 diff; after #1617 merges, its runbook line is updated.
 - Do not touch: the order in `RecoveryLoop.one` (written count reported before the error).
+
+# Session 2026-12-25 · EXE-02-recover-caller (IO: the bench values, A2128, A2147)
+
+## Session summary
+- What changed: the Founder approved the bench values (A2147; the Architect's text for #1748, A2128). `deploy/compose/bench-stack.yml` now carries `NOEMA_EXECUTION_RECOVER_INTERVAL_MS=60000` and `NOEMA_EXECUTION_RECOVER_TIMEOUT_MS=5000`, labelled SYNTHETIC, in the bench core's environment only. `deploy/compose/netcheck/profiles.py` pins both (BENCH_CORE_SETTINGS) with four mutant rows (each setting removed; each value changed). The minimum age is the existing Execute timeout; no number was added.
+- Red first: commit `3f88ace98` pinned the values in profiles.py and test_profiles.py while the bench file lacked them: `python3 -I deploy/compose/netcheck/profiles.py` listed the core as missing both ("the core's NOEMA_EXECUTION_RECOVER_INTERVAL_MS is '', the Architect's bench value is '60000'") and `test_the_execution_sweeper_settings_are_pinned_and_only_in_the_bench_setup` failed. The green commit adds the two lines to bench-stack.yml.
+- Placeholder: `fullEnv`'s SYNTHETIC stand-in for the two settings is removed, only because a new test (`TestTheBenchComposeFileSuppliesTheSweeperSettingsAndTheBaseFileDoesNot`) proves bench-stack.yml supplies them and that `fullEnv` takes them from it (it fails with the bench file at the previous head: "is "", want "60000"").
+- A real tenant has no default: `docker-compose.yml` (the base, used by dev, ci and demo) and every other compose file carry neither name (the netcheck test and the Go test both assert it); the existing tests `TestTheWholeCoreWithoutASweeperSettingIsNotReadyAndNamesIt` and `compose_execrecovery_test.go` ("both missing", "interval missing", "timeout missing") show the core is NOT READY (/readyz 503 naming the setting, no loop) without them. Stated exactly: the core with a side built reports a gap in /readyz; it does not exit at start (the design of #1748).
+- Risks: `deploy/` is Tier 1 (SR reads). Files in deploy/: `deploy/compose/bench-stack.yml`, `deploy/compose/netcheck/profiles.py`, `deploy/compose/netcheck/test_profiles.py`.

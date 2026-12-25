@@ -6,6 +6,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,26 @@ func TestTheWholeCoreWithoutASweeperSettingIsNotReadyAndNamesIt(t *testing.T) {
 		p, body, code := wholeCoreWith(t, func(e envMap) { delete(e, name) })
 		if code != http.StatusServiceUnavailable || !strings.Contains(body, "execution recovery: "+name+" missing") || p.ExecutionRecovery != nil {
 			t.Errorf("without %s: /readyz %d (%s), loop %v; want 503 naming it and no loop", name, code, body, p.ExecutionRecovery)
+		}
+	}
+}
+
+// A2128, A2147 (REQ-OPS-003; AGENT-16): the bench Compose file carries the sweeper's two settings, SYNTHETIC, and the base file does not (a real tenant has no default). The whole-core tests take their
+// values from the bench file alone.
+func TestTheBenchComposeFileSuppliesTheSweeperSettingsAndTheBaseFileDoesNot(t *testing.T) {
+	root := filepath.Join("..", "..", "..", "..", "deploy", "compose")
+	bench, base := map[string]string{}, map[string]string{}
+	coreSettingsOf(t, filepath.Join(root, "bench-stack.yml"), bench)
+	coreSettingsOf(t, filepath.Join(root, "docker-compose.yml"), base)
+	for name, want := range map[string]string{EnvExecutionRecoverIntervalMS: "60000", EnvExecutionRecoverTimeoutMS: "5000"} {
+		if bench[name] != want {
+			t.Errorf("bench-stack.yml: %s is %q, want %q", name, bench[name], want)
+		}
+		if _, ok := base[name]; ok {
+			t.Errorf("docker-compose.yml carries %s; a real tenant has no default", name)
+		}
+		if got := fullEnv(t)[name]; got != want {
+			t.Errorf("fullEnv: %s is %q, want the bench file's %q", name, got, want)
 		}
 	}
 }
