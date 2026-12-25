@@ -331,3 +331,9 @@ func TestAFiringOnAPrincipalsScopeNamesThePrincipal(t *testing.T) {
 		t.Fatalf("recorded %+v; want the principal named", got)
 	}
 }
+
+// A1960, INV-03 (EL on noema#1771): a refusal that gives no reason is a refusal. The tenant gets a tripwire that blocks its writes, never none.
+func TestARefusalWithNoReasonStillBlocksTheTenantsWrites(t *testing.T) {
+	w := newTwWorld(t, map[string]tripwireRules{twA: refusedRules("")})
+	w.wantVoid(t, "a refused set with no reason", twA, w.issue(t, twA, "usr_p1", twCap))
+}
