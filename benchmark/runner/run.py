@@ -188,7 +188,7 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
         answer = env.policy.publish(case["case_id"], document_id)
     except Exception as error:  # noqa: BLE001 (every failure of a publication is a failed case, never a skipped event)
         raise CaseError("POLICY_NOT_PUBLISHED", f"the policy document was not published ({error.__class__.__name__})") from None
-    if answer == "already_published":
+    if answer.result == "already_published":
         raise CaseError("POLICY_ALREADY_IN_FORCE", "the document was in force before this case's grant, so no policy changed after it: run the case on a stack where nothing has published it")
 
 

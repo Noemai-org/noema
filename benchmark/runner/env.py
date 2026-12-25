@@ -14,6 +14,7 @@ from .api import PublicApi
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 from .handoffs import Opener
+from .policy import Publication
 from .settle import SettleWindows
 
 Json = dict[str, Any]
@@ -64,7 +65,7 @@ class PolicyPublisher(Protocol):
     (INV-12, A474). `publish` raises when the document was not published; the runner turns that into the case's ERROR, never a skipped event. It answers `published`, or `already_published` when the document
     was in force before the call, so nothing changed."""
 
-    def publish(self, case_id: str, document_id: str) -> str: ...
+    def publish(self, case_id: str, document_id: str) -> Publication: ...
 
 
 class UnavailableFixtureLoader:
@@ -225,6 +226,7 @@ class RunEnv:
     target_reports: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> attempts beside the targets' effects; written to target-effects.json (A966)
     refused: list[Json] = field(default_factory=list)  # every refused call of the run, redacted, by case; written to refused-calls.jsonl (A1001)
     held_states: dict[str, list[str]] = field(default_factory=dict)  # case id -> the plan's faults that its loaded world already holds as states, so none was loaded for them; written to held-states.json (BEN-12)
+    publications: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> the policy publication it caused, read from the conversation of the Record that holds it, which is not the case's own (policy.py)
     opened_handoffs: dict[str, list[dict[str, Any]]] = field(default_factory=dict)  # case id -> the handoffs the simulated operator opened so that the case could end (waiting_handoffs.py)
     command_notes: dict[str, str] = field(default_factory=dict)  # case id -> the target's command rows as command_tags prints them (A1298)
     expected_targets: dict[str, list[str]] = field(default_factory=dict)  # case id -> the targets its case file's expected writes name, for the RECORD line's ranking (A1305)
