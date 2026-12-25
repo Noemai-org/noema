@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/lattice"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
@@ -43,20 +45,26 @@ func TestA2125EveryRowOfThePacksEffectTableIsFoundByTheCoresName(t *testing.T) {
 	}
 }
 
-// Two rows that A1067 gives one name leave no answer to which of them counts: no gate is built.
-func TestA2125TwoRowsOfOneNameAreRefused(t *testing.T) {
-	g := govGate(t, fakeMeter{})
-	for path, raw := range g.pack.LimitsFiles() {
-		if filepath.Base(path) != "effect_lattice.json" {
-			continue
+// Two rows that A1067 gives one name leave no answer to which of them counts: no gate is built. A row the core has no name for is never asked for, and stops nothing.
+func TestA2125TwoRowsOfOneNameAreRefusedAndAnUnknownRowIsNot(t *testing.T) {
+	v, err := packload.Load(psrcCopy(t), psrcManifest, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		to    string
+		built bool
+	}{"one name twice": {"COMPENSATION_CONFIRMED", false}, "a name the core does not know": {"SYNTHETIC_ONE", true}, "as committed": {"INSUFFICIENT_EVIDENCE", true}} {
+		limits := map[string][]byte{}
+		for path, raw := range v.Limits {
+			limits[path] = bytes.Replace(raw, []byte(`"classification": "INSUFFICIENT_EVIDENCE"`), []byte(`"classification": "`+c.to+`"`), 1)
 		}
-		both := bytes.Replace(raw, []byte(`"INSUFFICIENT_EVIDENCE"`), []byte(`"COMPENSATION_CONFIRMED"`), 1)
-		table, err := lattice.Load(both)
-		if err != nil || bytes.Equal(both, raw) {
-			t.Fatalf("the two names are different texts, so the table loads: %v", err)
+		p, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, limits)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if names, ok := rowsByCoreName(table); ok {
-			t.Errorf("%v; want a refusal", names)
+		if g, err := newGovernedGate(p, fakeMeter{}); (err == nil) != c.built || (g != nil) != c.built {
+			t.Errorf("%s: %v, %v; want it built: %v", name, g != nil, err, c.built)
 		}
 	}
 }
