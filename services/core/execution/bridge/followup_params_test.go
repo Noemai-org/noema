@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
 
@@ -17,7 +16,7 @@ func TestEvidenceWithTheReasonCodeDispatchesAndTheTargetIsNotSentIt(t *testing.T
 	rec := &recordsRecorder{write: ack}
 	req := evidenceReq()
 	req.Params["reason_code"] = "REASON_ONE"
-	got := bridge.CaseDispatcher{Case: &recorder{}, Records: rec}.Dispatch(context.Background(), req)
+	got := caseDispatcher{Case: &recorder{}, Records: rec}.Dispatch(context.Background(), req)
 	if got.Class != controller.TransportAck2xx || len(rec.evidence) != 1 {
 		t.Fatalf("result %+v, %d calls; want one dispatched append", got, len(rec.evidence))
 	}
@@ -29,7 +28,7 @@ func TestEvidenceWithTheReasonCodeDispatchesAndTheTargetIsNotSentIt(t *testing.T
 
 func TestARouteWithItsCaseAndTheReasonCodeDispatches(t *testing.T) {
 	r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "x", RawCode: "200"}}
-	got := bridge.CaseDispatcher{Case: r}.Dispatch(context.Background(), routeReq())
+	got := caseDispatcher{Case: r}.Dispatch(context.Background(), routeReq())
 	if got.Class != controller.TransportAck2xx || len(r.routes) != 1 {
 		t.Fatalf("result %+v, %d calls; want one dispatched route", got, len(r.routes))
 	}
@@ -42,7 +41,7 @@ func TestARouteWithNoCaseInItsPlanIsMissingAParameterAndMakesNoCall(t *testing.T
 	r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx}}
 	req := routeReq()
 	delete(req.Params, "case_id")
-	got := bridge.CaseDispatcher{Case: r}.Dispatch(context.Background(), req)
+	got := caseDispatcher{Case: r}.Dispatch(context.Background(), req)
 	if got.Class != controller.TransportDefect || got.RawCode != "MISSING_PARAMETER" || len(r.routes) != 0 {
 		t.Errorf("result %+v, %d calls; want MISSING_PARAMETER and no call", got, len(r.routes))
 	}
@@ -54,11 +53,11 @@ func TestFollowUpsOfTheLiveGrantShapeDispatchToThePlansCase(t *testing.T) {
 		t.Fatal("the fixtures are not of the live shape")
 	}
 	rec := &recordsRecorder{write: ack}
-	if got := (bridge.CaseDispatcher{Case: &recorder{}, Records: rec}).Dispatch(context.Background(), evidenceReq()); got.Class != controller.TransportAck2xx || len(rec.evidence) != 1 || rec.evidence[0].CaseID != "case_01" {
+	if got := (caseDispatcher{Case: &recorder{}, Records: rec}).Dispatch(context.Background(), evidenceReq()); got.Class != controller.TransportAck2xx || len(rec.evidence) != 1 || rec.evidence[0].CaseID != "case_01" {
 		t.Errorf("evidence: %+v, %+v", got, rec.evidence)
 	}
 	r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "x"}}
-	if got := (bridge.CaseDispatcher{Case: r}).Dispatch(context.Background(), routeReq()); got.Class != controller.TransportAck2xx || len(r.routes) != 1 || r.routes[0].CaseID != "case_01" || r.routes[0].ExpectedVersionToken != "v7" {
+	if got := (caseDispatcher{Case: r}).Dispatch(context.Background(), routeReq()); got.Class != controller.TransportAck2xx || len(r.routes) != 1 || r.routes[0].CaseID != "case_01" || r.routes[0].ExpectedVersionToken != "v7" {
 		t.Errorf("route: %+v, %+v", got, r.routes)
 	}
 }
@@ -66,8 +65,8 @@ func TestFollowUpsOfTheLiveGrantShapeDispatchToThePlansCase(t *testing.T) {
 // A1315: the complaints are read for the case, not for the grant's target.
 func TestTheComplaintsReadAreThoseOfThePlansCase(t *testing.T) {
 	rec := &recordsRecorder{cpage: adapters.ComplaintPage{Complete: true}}
-	got, err := bridge.CaseRevalidator{Case: &recorder{get: ownCase("OPEN", "v1")}, Records: rec}.Revalidate(context.Background(), grant(),
-		controller.PlanStep{CapabilityID: bridge.CapLogComplaintReference, Params: complaintReq().Params})
+	got, err := caseRevalidator{Case: &recorder{get: ownCase("OPEN", "v1")}, Records: rec}.Revalidate(context.Background(), grant(),
+		controller.PlanStep{CapabilityID: capComplaint, Params: complaintReq().Params})
 	if err != nil || !got.Passed || len(rec.cfinds) != 1 || rec.cfinds[0].CaseID != "case_01" || rec.cfinds[0].TenantID != "ten_aa" {
 		t.Errorf("%+v, %v, finds %+v", got, err, rec.cfinds)
 	}
@@ -77,7 +76,7 @@ func TestARouteWithAnUnknownParameterIsStillRefused(t *testing.T) {
 	r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx}}
 	req := routeReq()
 	req.Params["priority"] = "HIGH"
-	got := bridge.CaseDispatcher{Case: r}.Dispatch(context.Background(), req)
+	got := caseDispatcher{Case: r}.Dispatch(context.Background(), req)
 	if got.Class != controller.TransportDefect || got.RawCode != "UNKNOWN_PARAMETER" || len(r.routes) != 0 {
 		t.Errorf("result %+v, %d calls; want UNKNOWN_PARAMETER and no call", got, len(r.routes))
 	}

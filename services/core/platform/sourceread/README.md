@@ -1,6 +1,6 @@
 # platform/sourceread
 
-Date: 2026-12-23 · Status: slice 1 of EVD-07 built (the port's types and its checks); no connector implements `Reader` yet
+Date: 2026-12-24 · Status: slices 1 to 3 of EVD-07 built; `adapters/synthetic_tushe.TransactionSource` implements `Reader` and `cmd/core` reads through it; no connector implements `Searcher` yet
 
 ## What this is for
 
@@ -15,13 +15,15 @@ The port names no industry, source, field, case, complaint, escalation or route 
 ## What is done
 
 - `port.go`: the types; `Scope.Validate` and `Request.Validate` (INVALID); `Provenance.Validate` and `Check` (MALFORMED: a source missing, extra or repeated, another subject's record, a payload that is not one JSON object, a provenance without a wire hash or the synthetic label). An empty `Answer` never passes `Check`.
+- `search.go`: a `SearchRequest` with one bound per `SourceRole` and a `SearchAnswer` whose values are keyed by role. `CheckSearch` refuses an answer that is not whole, that is whole and also names a next page, or that is over the limit (INV-19).
 - `ReadFailure` is a closed set of seven; `Known` says whether a value is one of them. `ErrorOf` finds the port's `ReadError` in an error chain through `Carrier`, which is how `adapters.ReadError` crosses today (`adapters/sourceread_bridge.go`).
 - `evidence/layer.ClassifyError` and `evidence/readseal` use the port.
 
 ## What is not done
 
-- Slice 2: `evidence/portread` onto `Reader` (the destination read fills two sources, A1250). Slice 3: the role-keyed candidate-search signature (A1800 answer 3). The subject record lists and the epoch stay on the adapter-typed ports until NEU-08 reports (A1800 answer 1).
-- `Final` and `Complete` are carried, not judged: `Final` is the connector's own judgement (A1800 answer 5); the status function reads both.
+- No connector implements `Searcher`: the candidate search still runs on the adapters' typed port (A1800 answer 3 asks for the signature only).
+- The subject's record lists and the epoch stay on the adapters' typed case port (slice 4).
+- `Final` and `Complete` are carried, not judged: `Final` is the connector's own judgement (A1800 answer 5); `evidence/portread` makes an item determinate only when both are true.
 
 ## How to run its tests
 

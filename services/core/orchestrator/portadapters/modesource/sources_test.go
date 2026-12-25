@@ -6,6 +6,7 @@ package modesource_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 )
@@ -27,7 +29,7 @@ func (w *world) sources(t *testing.T, files fstest.MapFS, policy modes.Mode) *mo
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := modesource.New(modesource.Config{Logins: w.admins, Pack: fakePack{}, Evidence: ev, PolicyCap: policy, Clock: w.clk, Timeout: 5 * time.Second})
+	s, err := modesource.New(modesource.Config{Logins: w.admins, Pack: fakePack{toTheConsole()}, Evidence: ev, PolicyCap: policy, Clock: w.clk, Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +133,7 @@ func TestATierBCapsAtAssisted(t *testing.T) { // REQ-EXE-010
 func TestGovernedOnARealTenantNeedsACommittedEvidenceRecord(t *testing.T) { // SoT §39 "No silent downgrade"; D-25; REQ-TRU-017: the source, end to end through the real store
 	w := newWorld(t)
 	w.qualify(tenantA, "A", 24*time.Hour)
+	w.choose(t, tenantA, "", 0)
 	store := func(s *modesource.Sources) *modestore.Store {
 		return &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: s, Clock: w.clk, Timeout: 5 * time.Second}
 	}
@@ -172,6 +175,7 @@ func TestGovernedOnARealTenantNeedsACommittedEvidenceRecord(t *testing.T) { // S
 func TestASyntheticTenantMayBeGovernedWithoutARecordAndARealOneMayBeAssisted(t *testing.T) { // SoT §39: the evidence is for a real tenant only
 	w := newWorld(t)
 	w.classify(tenantA, "SYNTHETIC")
+	w.choose(t, tenantA, "", 0)
 	st := &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, nil, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
 	op := func(tenant string) modes.Operator {
 		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
@@ -271,6 +275,9 @@ func TestThePackFactsAreTheLoadedPacks(t *testing.T) {
 	if pack.Ref() != p.Ref() || pack.Ref() == "" {
 		t.Errorf("ref %q", pack.Ref())
 	}
+	if h, err := packdoc.HandoffOf(p.PackBytes()); err != nil || !reflect.DeepEqual(pack.Handoff(), h) {
+		t.Errorf("handoff %+v, want the pack's %+v (%v)", pack.Handoff(), h, err)
+	}
 	descs, _ := p.DescriptorsV3()
 	governed := 0
 	for _, d := range descs {
@@ -302,6 +309,8 @@ func TestThePackFactsAreTheLoadedPacks(t *testing.T) {
 func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	w := newWorld(t)
 	w.classify(tenantB, "SYNTHETIC")
+	w.choose(t, tenantA, "", 0)
+	w.choose(t, tenantB, "", 0)
 	rec := replace(replace(validRecord, `"founder_waiver":null`, `"founder_waiver":"DEC-2026-12-22-synthetic-waiver"`), `tst@1.0.0`, `tst@9.9.9`)
 	files := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(rec)}}
 	st := &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, files, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
@@ -347,6 +356,8 @@ func TestATenantBoundToSeveralPacksIsRefusedGoverned(t *testing.T) {
 	w.bindPack(tenantA, "va@1")
 	w.bindPack(tenantA, "vb@1")
 	w.bindPack(tenantB, "va@1")
+	w.choose(t, tenantA, "", 0)
+	w.choose(t, tenantB, "", 0)
 	src := w.sources(t, nil, modes.Governed)
 	b, err := src.Governed(ctx(t), tenantA, capPlain)
 	if err != nil || b.PacksBound != 2 {

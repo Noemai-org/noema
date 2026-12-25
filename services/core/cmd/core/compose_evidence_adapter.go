@@ -16,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -49,7 +50,7 @@ type evidenceAdapterIn struct {
 	// The four bounds come from settings that have no default (AGENT-16): the Trust login read, the stand-in read, the seal and the evidence record.
 	DBTimeout, ReadTimeout, SealTimeout, RecordTimeout time.Duration
 	// Versions is the target's own version token of a governed write's subject (A1425); nil when no governed settings are given.
-	Versions portread.Versions
+	Versions sourceread.Versions
 	// Circuits are the limits of the pack's circuits (CAP-01, A1580). With them and the three read capability settings, each role's read is guarded by its read capability's circuit for
 	// the session's tenant, and each change is recorded as core-evidence over the tenant's evidence login.
 	Circuits *circuitLimits

@@ -9,7 +9,6 @@ import (
 
 	"go.temporal.io/sdk/workflow"
 
-	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -17,14 +16,6 @@ import (
 // wire_worker.go: the worker's lane of the composition (STM-04; REQ-VER-004, REQ-EXE-006, REQ-EXE-005; INV-30, INV-07, AGENT-08, AGENT-16). The activity gate and the bounded ports
 // put every activity of the live worker (buildComposedWorkerWith) behind one deadline, one drain and one refusal after Stop (EXE-19). It builds no port: the Controller behind the Executor, the case adapter behind the Reader and Trust behind
 // the Issuer are made elsewhere and handed in. The workflows do no I/O (INV-30): every effect is one of these three ports, and a write activity is never retried by Temporal (D8).
-
-// workerPorts are the real ports of the activities of `workflows` (EscalateActivities). All three are required: a worker with part of them would stop a case half way.
-type workerPorts struct {
-	Executor workflows.GrantExecutor
-	Reader   workflows.CaseReader
-	Issuer   workflows.RouteGrantIssuer
-	Metrics  *controller.Metrics // A1734, A2053: the worker Controller's counters (noema_agent_key_list_spend_refusals_total), readable by the composition
-}
 
 // activityGate is the door of a worker's activities (REQ-EXE-006, INV-07, AGENT-08): every call enters and leaves it, no call enters once it is shut (ErrWorkerStopping), and shut
 // waits for the calls inside for at most the drain bound (NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS, no default, AGENT-16). The live worker (buildComposedWorkerWith) holds it.

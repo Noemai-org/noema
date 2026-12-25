@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
 
@@ -81,7 +80,7 @@ func TestEvidenceIsAppendedOnceThroughTheControllerToTheRealMockCase(t *testing.
 	mc := startMockCase(t)
 	st := newStack(t, mc)
 	caseID := escalatedCase(t, st)
-	g, err := st.trust.IssueRecord(bg(t), bridge.CapRecordInvestigationEvidence, caseID, "RECORD_EVIDENCE", map[string]any{"payload": evidencePayload})
+	g, err := st.trust.IssueRecord(bg(t), capEvidence, caseID, "RECORD_EVIDENCE", map[string]any{"payload": evidencePayload})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +119,7 @@ func TestAComplaintIsLoggedOnceThroughTheControllerToTheRealMockCase(t *testing.
 	mc := startMockCase(t)
 	st := newStack(t, mc)
 	caseID := escalatedCase(t, st)
-	g, err := st.trust.IssueRecord(bg(t), bridge.CapLogComplaintReference, caseID, "LOG_COMPLAINT", nil)
+	g, err := st.trust.IssueRecord(bg(t), capComplaint, caseID, "LOG_COMPLAINT", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +222,7 @@ func complaintGrants(t *testing.T, st *stack, caseID string, n int) []string {
 	t.Helper()
 	grants := make([]string, n)
 	for i := range grants {
-		g, err := st.trust.IssueRecord(bg(t), bridge.CapLogComplaintReference, caseID, fmt.Sprintf("LOG_COMPLAINT_%d", i), nil)
+		g, err := st.trust.IssueRecord(bg(t), capComplaint, caseID, fmt.Sprintf("LOG_COMPLAINT_%d", i), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -286,7 +285,7 @@ func TestAGrantWhoseCaseIsNotOfItsTransactionIsVoidedAtRevalidationAndAttachesNo
 	mc := startMockCase(t)
 	st := newStack(t, mc)
 	caseID := escalatedCase(t, st)
-	g, err := st.trust.issue(bg(t), bridge.CapRecordInvestigationEvidence, "OTHER_TX", map[string]any{"case_id": caseID, "payload": evidencePayload},
+	g, err := st.trust.issue(bg(t), capEvidence, "OTHER_TX", map[string]any{"case_id": caseID, "payload": evidencePayload},
 		controller.KeyFields{SubjectRef: txRef, LogicalAction: "RECORD_EVIDENCE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 	if err != nil {
 		t.Fatal(err)

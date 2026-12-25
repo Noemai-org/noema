@@ -51,7 +51,7 @@ const (
 	capDest    = "pk.cap.read_c"
 )
 
-func guarded(p *ports, rec *recorder, c *circuits) *portread.Reader {
+func guarded(p *ports, rec *recorder, c *circuits) *portread.TransactionReader {
 	r := reader(p, rec)
 	r.Sources.Primary.ReadCapability, r.Sources.Switch.ReadCapability, r.Sources.Destination.ReadCapability = capPrimary, capSwitch, capDest
 	r.Circuits = c
@@ -143,7 +143,7 @@ func TestTheReadTimeoutIsStillTheConfiguredOne(t *testing.T) { // A1548: NOEMA_R
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	parent, _ := ctx.Deadline()
-	if _, err := r.ReadTransaction(ctx, scope, "corr_synthetic", "TX1"); err != nil {
+	if _, err := r.ReadTransaction(ctx, portScope, "corr_synthetic", "TX1"); err != nil {
 		t.Fatal(err)
 	}
 	if len(p.budgets) != 3 {

@@ -26,7 +26,7 @@ type Intents interface {
 	Get(ctx context.Context, intentID string, version int) (intentstore.Admitted, error)
 }
 
-// Transactions reads one transaction through the read ports and records the evidence; portread.Reader is the real one.
+// Transactions reads one transaction through the read ports and records the evidence; portread.TransactionReader is the real one.
 type Transactions interface {
 	ReadTransaction(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error)
 }

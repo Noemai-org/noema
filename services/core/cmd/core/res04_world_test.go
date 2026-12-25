@@ -360,21 +360,13 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 	_, qv := rcvQualKeys(t)
 	governedModes(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin"), packCapabilities(t)...)
 	w.trust = &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: clk, plans: map[string]controller.PlanStep{}}
-	envm := envMap{casesource.EnvURL: w.tg.URL, casesource.EnvExecutionTokenFile: w.tg.TokenFile, EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3"}
+	envm := envMap{casesource.EnvURL: w.tg.URL, EnvEvidenceSourceCase: packCaseSource(t), casesource.EnvExecutionTokenFile: w.tg.TokenFile, EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3"}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
-	site, gaps, err := casesource.Build(env.Getenv)
-	if err != nil || site == nil || len(gaps) > 0 {
-		t.Fatalf("case site %v %v", gaps, err)
+	seams, gaps, err := completeCaseSeams(env, referenceBound(t), nil, clk, writePathSeams{}) // over the bindings of the served pack, as the composition builds them
+	if err != nil || len(gaps) > 0 {
+		t.Fatalf("case seams %v %v", gaps, err)
 	}
-	disp, err := site.Dispatcher()
-	if err != nil {
-		t.Fatal(err)
-	}
-	inner, err := site.Revalidator()
-	if err != nil {
-		t.Fatal(err)
-	}
-	reval, err := writePathRevalidatorOf(inner, evidence, []*trustpack.Pack{pack})
+	reval, err := writePathRevalidatorOf(seams.Revalidator, evidence, []*trustpack.Pack{pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +375,7 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 		t.Fatal(err)
 	}
 	parts := &executionParts{Receipts: ring, ExecutionPools: map[string]*pgxpool.Pool{g2pTenant: pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{g2pTenant: pools["outcome_rw"]}}
-	side, err := buildExecutionSide(env, parts, executionSeams{Clock: clk, IDs: gen, Keys: keys.Authoriser(), QualKeys: qv, Dispatcher: disp, Revalidator: reval, Intents: w.trust, Plans: w.trust, StepParams: params})
+	side, err := buildExecutionSide(env, parts, executionSeams{Clock: clk, IDs: gen, Keys: keys.Authoriser(), QualKeys: qv, Dispatcher: seams.Dispatcher, Revalidator: reval, Intents: w.trust, Plans: w.trust, StepParams: params})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
 	}

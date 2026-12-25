@@ -7,10 +7,12 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // Parts are what Adapter is built from besides the Source itself. Every field is required.
@@ -29,7 +31,7 @@ type Parts struct {
 	ReadTimeout  time.Duration // the deadline of each port call
 	SealTimeout  time.Duration // the deadline of the seal transaction
 	// Versions is optional (A1425): the target's own version token for the primary payload. Nil leaves the payload as it was.
-	Versions portread.Versions
+	Versions sourceread.Versions
 	// Circuits is optional (CAP-01, A1580): the circuits that guard the three roles' reads, each by the read capability its role names. Nil consults no circuit.
 	Circuits portread.Circuits
 }
@@ -50,16 +52,20 @@ func (s *Source) Adapter(p Parts) (*readseal.Adapter, error) {
 	if err != nil {
 		return nil, err
 	}
-	reader := &portread.Reader{
-		Primary: s.Client, Switch: s.Client, Destination: s.Client, Sources: sources, Rec: p.Rec, Clock: p.Clock,
-		ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true,
-		Cases: p.Cases, CaseRecords: p.Cases, CaseSources: caseSources, MaxPayloadBytes: p.MaxListBytes, SubjectKind: p.Roles.ResourceKind, Versions: p.Versions,
+	transactions := &portread.TransactionReader{
+		Source: synthetic_tushe.TransactionSource{Primary: s.Client, Switch: s.Client, Destination: s.Client, PrimaryID: sources.Primary.ID, SwitchID: sources.Switch.ID,
+			DestinationID: sources.Destination.ID, FinalityID: sources.Finality.ID},
+		Sources: sources, Rec: p.Rec, Clock: p.Clock, ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true, SubjectKind: p.Roles.ResourceKind, Versions: p.Versions,
 		Circuits: p.Circuits,
+	}
+	lists := &portread.Reader{
+		Rec: p.Rec, Clock: p.Clock, ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true,
+		Cases: p.Cases, CaseRecords: p.Cases, CaseSources: caseSources, MaxPayloadBytes: p.MaxListBytes, SubjectKind: p.Roles.ResourceKind,
 	}
 	a := &readseal.Adapter{
 		TenantID: s.TenantID, TransactionSlot: p.Roles.TransactionSlot, ResourceKind: p.Roles.ResourceKind,
 		Intents:      p.Intents,
-		Transactions: portread.PortScoped{Reader: reader}, Cases: portread.PortScoped{Reader: reader}, // the port's Scope over the adapter-typed reader (EVD-07 slice 1)
+		Transactions: transactions, Cases: portread.PortScoped{Reader: lists}, // the lists stay on the adapter-typed reader until slice 4 of EVD-07
 		Reconciler: p.Reconciler, Sealer: p.Sealer, Tx: p.Tx, Timeout: p.SealTimeout,
 	}
 	return a, nil

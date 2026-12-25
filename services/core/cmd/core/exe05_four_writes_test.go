@@ -42,6 +42,19 @@ var fourWrites = []fourWrite{
 
 func theReference() fourWrite { return fourWrites[3] }
 
+// referenceBound is the shipped pack with a SYNTHETIC binding for its reference capability, in these tests only. The shipped pack binds none (HO's ruling, status/EXE-16.md), so the composed core refuses that
+// write (TestTheComplaintIsRefusedByTheComposedCoreAndNothingIsSent); with a binding, the write, its reads and its verdict must be right.
+func referenceBound(t *testing.T) PackSource {
+	t.Helper()
+	return packOf(t, variant(t, func(doc map[string]any) {
+		c := capabilityIn(t, doc, tstComplaint)
+		if c["adapter_binding"] != nil {
+			t.Fatal("the shipped pack binds the reference capability now: this test must use that binding")
+		}
+		c["adapter_binding"] = map[string]any{"connector_ref": capabilityIn(t, doc, tstEvidence)["adapter_binding"].(map[string]any)["connector_ref"], "command": "log_complaint", "param_map": map[string]any{"case_id": "case_id"}}
+	}))
+}
+
 // send executes one write once and returns its grant and the run.
 func (w *g2pWorld) send(t *testing.T, wr fourWrite, target string) (string, workflows.GrantRun) {
 	t.Helper()
@@ -148,7 +161,7 @@ func TestEachOfTheFourWritesIsAchievedWhenCleanAndNotAchievedWhenTheTargetFails(
 	for _, wr := range fourWrites {
 		for _, r := range runs[wr.kind] {
 			t.Run(string(wr.kind)+"/"+r.name, func(t *testing.T) {
-				w := newG2PWorld(t)
+				w := newG2PWorldOver(t, referenceBound(t), nil)
 				if r.effect != "" {
 					w.planted(t, wr.operation, wr.operation, r.effect, 1, r.params)
 				}
@@ -229,7 +242,7 @@ func TestAReferenceOfAnotherEpochNeitherCountsNorStandsInForOurs(t *testing.T) {
 		verdict string
 	}{"ours is there": {false, "ACHIEVED"}, "ours never landed": {true, "NOT_ACHIEVED"}} {
 		t.Run(name, func(t *testing.T) {
-			w := newG2PWorld(t)
+			w := newG2PWorldOver(t, referenceBound(t), nil)
 			target := w.opened(t, theReference())
 			other := w.otherClient(t, "/v1/cases", "idk_other_epoch", map[string]any{"tenant_id": g2pTenant, "principal_id": g2pPrincipal, "transaction_ref": g2pSubject(), "reason_code": packReasons[0],
 				"created_by_intent": g2pIntent, "epoch": 2})
@@ -253,7 +266,7 @@ func TestASecondReferenceIsNotAchievedAndAPartialListIsUnknown(t *testing.T) {
 		verdict, reason string
 	}{"both are read": {false, "NOT_ACHIEVED", "POSTCONDITION_UNVERIFIED"}, "the list is split": {true, "UNKNOWN", "INCOMPLETE_READ"}} {
 		t.Run(name, func(t *testing.T) {
-			w := newG2PWorld(t)
+			w := newG2PWorldOver(t, referenceBound(t), nil)
 			target := w.opened(t, theReference())
 			grant, run := w.send(t, theReference(), target)
 			w.otherClient(t, "/v1/cases/"+target+"/complaints", "idk_another_client", map[string]any{"tenant_id": g2pTenant})

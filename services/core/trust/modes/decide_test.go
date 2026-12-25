@@ -26,8 +26,10 @@ func req(expected int64, read bool, w modes.WriteMode) modes.Request {
 	return modes.Request{CapabilityID: "tst.cap.example_write", ExpectedVersion: expected, ReadEnabled: read, WriteMode: w}
 }
 
-// ctx is a real tenant with no evidence, caps all open, the kill switch off.
-func ctx() modes.Context { return modes.Context{Now: t0, Caps: open, RealStanding: true} }
+// ctx is a real tenant with no evidence, caps all open, the kill switch off, whose pack has a handoff step and which has chosen where its handoffs go: what every other rule is tested over.
+func ctx() modes.Context {
+	return modes.Context{Now: t0, Caps: open, RealStanding: true, Governed: modes.GovernedBasis{HandoffDeclared: true, HandoffDestination: true}}
+}
 
 func decideOK(t *testing.T, op modes.Operator, r modes.Request, p *modes.Config, c modes.Context) modes.Outcome {
 	t.Helper()

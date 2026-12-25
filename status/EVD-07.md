@@ -187,3 +187,67 @@ Overlap (section 3b): #1548 (CAP-01) edits `evidence/layer/classify.go`, `eviden
 - Open questions (owner): merge order with #1548 (the Founder); whether `Provenance.Validate`'s synthetic-label rule (carried from `adapters.Provenance` on `main`) should live in the port or stay a connector rule (the Architect; carried as on `main` meanwhile).
 - Files to read first: `platform/sourceread/port.go`, `adapters/sourceread_bridge.go`, `evidence/layer/classify.go`, `evidence/portread/reader.go`.
 - Do not touch: `evidence/epochport`, `evidence/portread/cases.go`, `evidence/portread/epoch.go`, `evidence/caseread` (A1800 answer 1, until NEU-08 reports); migration files.
+
+# Session 2026-12-24 15:50 WAT · EVD-07 (slices 2 and 3, Final and Complete enforced, the composed proof; noema#1744, noema#1756, noema#1757)
+
+## Audit (AGENTS section 3a)
+
+| done_when item | Before | Now |
+|---|---|---|
+| The generic evidence port, transaction reads (A1766, A1800) | the port and its checks (slice 1, noema#1635); `portread.Reader` still read the three adapter-typed ports | `evidence/portread/transaction.go` (`TransactionReader`) over `sourceread.Reader`; `adapters/synthetic_tushe/transaction_source.go` implements it; `evidence/standinsource/adapter.go` wires it |
+| The generic evidence port, version token and record lists | `Versions` (A1425) typed on the adapters; the lists on the adapters' case port | the version read is `sourceread.Versions` (`portread/versions.go`, `cmd/core/compose_versions.go`). The case lists and the epoch are slice 4: **not moved** (A1800 answer 1) |
+| US-01 through the composed core | orchestrator tests with doubles; the bench stack | `cmd/core/evd07_us01_composed_test.go`: `composeEvidenceAdapters` from the bench Compose settings, the real pack, PostgreSQL, the stand-in's and the case target's own binaries; every source KNOWN and sealed. The interpretation before it and Trust's decision after it are **not** in this test: only the bench stack runs the whole turn |
+| US-06 through the composed core | `adapters/outcome_e2e/us06_test.go` (its own case reader) | `cmd/core/evd07_us06_composed_test.go`: `buildExecutionSide` and `completeVerifierSeam`, the target's own binary, the shared fault plan (its hold cut from 3500 ms to 200 ms, because the workflow test environment stops a 3 s block). Receipt OUTCOME_UNKNOWN, verdict ACHIEVED by the key, one create, one case |
+| `/readyz` 200 | `cmd/core/compose_full_test.go` | the same test also requires that the tenant's evidence is read through the generic reader |
+| Slice 3, the search signature | nothing | `platform/sourceread/search.go`; no connector implements it (A1800 answer 3) |
+
+**The release order holds.** The two composed test files are in noema#1744, so the same assertions run at every step. They pass on the release branch `03665efbd` without this work, on noema#1744 alone (the old connector and the old reader), on noema#1744 with noema#1756 (the new connector side, not yet wired), and on noema#1757 (the generic reader). Only noema#1757 also asserts that the generic reader is the one that answers.
+
+Overlap (section 3b): noema#1548 (CAP-01) edits `portread/reader.go` and `standinsource/adapter.go`; noema#1742 edits `portread/epoch.go`, `epochport` and `execution/bridge/revalidate.go` (this work changes two conditions there); `cmd/core/rcv04_g2_partial_test.go` is left as the base has it: US-06 binds its own grant to its mode setting in its own file, and does nothing where the stack already did.
+
+**An ambiguity in the item itself.** `done_when` says "the generic N2 and N3". The plan (v1.55) defines N2 only as approval evidence (TRU-15) and N3 only as delegation fields (CON-09); neither is an evidence port. A1766 and A1800 order this task as the evidence port, and that is what is built. Whether the row means the port, or also those two, is for HO and the Architect; nothing here claims TRU-15 or CON-09.
+
+## Who uses a reading, and what each does with one that is not final or not whole
+
+| Consumer | Behaviour |
+|---|---|
+| `evidence/portread/transaction.go` | KNOWN needs Final, Complete and the source's own time. A `complete` member that is not a boolean, or that disagrees with the answer, is MALFORMED |
+| `outcome/verifier/read.go` | **fixed**: a page both whole and with a next page was read as VERIFIED_ABSENT or ACHIEVED; now UNKNOWN |
+| `execution/bridge` (`revalidate.go` twice, `orchestration.go`) | **fixed**: the same page was a whole list; now the read is not usable |
+| `evidence/effectread` | **fixed**: FOUND with no record, or ABSENT with one, is malformed |
+| `cmd/core/compose_original.go`, `compose_sealedfacts.go` | **fixed**: an item that is not KNOWN gives no magnitude and no sealed fact |
+| `evidence/caseread` | hands the page on; the verifier judges it |
+| `evidence/portread/cases.go`, `epoch.go`, `evidence/candidates_api`, `evidence/reconciler`, `trust/reconcile/mapping`, `intakesources/lists.go`, `explanation/factsource`, `effectsource.FindEffect`, `evidence/layer.AssignStatus` | already refuse it; not changed |
+| `evidence/readseal` | seals the item with its status; UNKNOWN is Trust's to handle (T9) |
+| `evidence/entityread` | **open**: its reading carries neither flag; KNOWN when exactly one row answers. A change alters GW1, so it is listed, not made |
+| `effectsource` `Owned()` | **open**: a list with no completeness flag. An empty one refuses; one held row is taken as the only one |
+| `outcome/effectverify/decide.go` | absence rests on `AsOf` and `InFlightUntil`, not on a flag; not changed |
+
+Final stays the connector's own judgement (A1254, A1800 answer 5). A switch timeout is final by A1254 (the timeout is the observation).
+
+## Session summary
+- What changed (PR links): noema#1744 (the reader, the search signature, the fixes above), noema#1756 (the connector side; apart because `core-frozen-diff` refuses a connector and the core in one pull request), noema#1757 (the wiring, the composed tests, this file).
+- Why: `done_when`; and a target that contradicts itself could prove an absence that was not true (INV-19).
+- Risks, and how they are contained: a changed payload would change digests. The connector's tests pin the literal bytes, the recorded hostility exchanges replay unchanged, no golden or recording was edited, and a one-off run (not committed) of 40,000 random answers gave the same payload bytes, hashes, labels and statuses from the old and the new reader, except the one below.
+- One deliberate difference: a switch record that says it is terminal and still pending is no longer final.
+- Tests added (REQ-CTX-001, REQ-CTX-002, REQ-CTX-004, REQ-VER-001, REQ-EXE-005, REQ-EXE-006; INV-04, INV-07, INV-12, INV-19; US-01, US-06, EC-E01): `transaction_test.go`, `search_test.go`, `transaction_source_test.go`, the contradiction tests of the verifier, the bridge and `effectread`, `compose_notknown_test.go`, the two composed files.
+- Regression cases added: the contradictory page (verifier, bridge). Debt entries: none. Conflicts raised: none.
+- Neutrality baseline: `portread/doc.go` 1 and `portread/reader.go` 20 term entries removed; none raised. The `adapters` import of `reader.go`, `cases.go`, `epoch.go` and `epochport` stays until slice 4, so no exemption was deleted.
+
+## Adversarial QA (AGENTS section 12)
+- Red, noema#1744 `0ea84020e`, read in CI (run 51602420039): `tests (0)` fails ten tests of `evidence/portread` and `TestAPageThatIsWholeAndNamesANextOneIsUnknown` (`outcome/verifier`); `tests (1)` fails `evidence/effectread` and `TestAWholeListThatNamesANextPageProvesNothing` (`execution/bridge`); `tests (2)` fails two tests of `platform/sourceread` and two of `cmd/core`, and the three release tests named below.
+- Red, noema#1756 `8df8cce85` and noema#1757 `f5333742f`: seen failing locally; their CI test jobs were still queued when this was written.
+- Hand mutants: 33, all built and killed: 4 of the wiring (one of them, two sources swapped, only by the builder's own test in `standinsource`, not by the composed one), 10 of the reader, 8 of the connector, 4 of the search, 1 of the bridge, 1 of the verifier, 2 of `effectread`, 2 of `cmd/core`, 1 of the version read.
+- Boundary and fault cases: an empty ledger, a cut list, a missing time, a clock that jumps back, a fraction and a number over 2^53-1, a target that stops answering in the middle of a read, a refused record, a repeated, missing or extra fill, another subject's record, a request for a source this connector does not have.
+- Try to break it: a source that calls a pending value final; whole with a next page; another principal's intent, another tenant's session and another principal's transaction give nothing KNOWN (composed test).
+- Not run here: the G1 and GW1 stack jobs (dispatched by hand only).
+
+## Found on the way, not changed
+- A source that cannot answer has no effective time, and `evidence/reconciler` refuses such an item, so `readseal` returns an error and seals nothing. Its own comment says the snapshot is sealed with the source marked unavailable. The base does the same (the composed test was run on it). It is the safe direction, but the turn ends in an error.
+- `TestRCV04AG2Partial…`, `TestSTM04A5xx…` and `TestEXE10TheRunning…` in `cmd/core` fail on the release branch `03665efbd` itself. They are fixed on `feat/EXE-18-console-handoff` (`d46b10e90`, `5dd9f5803`) and are not fixed again here (a local merge of `5dd9f5803` into this branch passes all three and the EVD-07 tests): `tests (2)` of these pull requests stays red on those three until that branch is in the release.
+
+## Pre-work for the next agent
+- Exact next step: after noema#1744, #1756 and #1757 merge in that order, slice 4: the case lists and the epoch as pack-declared list roles (NEU-08 rows 28 and 29), then delete the exemptions with their imports.
+- Open questions (owner): what "N2 and N3" means in this task's row (HO, the Architect); whether `entityread` and `Owned()` get a completeness flag (HO); the unavailable-source item above (HO).
+- Files to read first: `platform/sourceread/port.go`, `evidence/portread/transaction.go`, `adapters/synthetic_tushe/transaction_source.go`.
+- Do not touch: `evidence/portread/epoch.go`, `cases.go` and `evidence/epochport` until noema#1742 merges.

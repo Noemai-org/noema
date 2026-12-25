@@ -26,7 +26,7 @@ type readPermit struct {
 
 // circuitAllow asks the circuit of the source's read capability for the session's tenant (INV-12). A refusal, or no circuit for that tenant and capability, is an error that wraps
 // layer.ErrCircuitOpen: the read is not made, and the observation is CIRCUIT_OPEN (fail closed).
-func (r *Reader) circuitAllow(tenantID string, s Source) (*readPermit, error) {
+func (r *TransactionReader) circuitAllow(tenantID string, s Source) (*readPermit, error) {
 	if r.Circuits == nil {
 		return &readPermit{}, nil
 	}
@@ -37,13 +37,13 @@ func (r *Reader) circuitAllow(tenantID string, s Source) (*readPermit, error) {
 	return &readPermit{p: p}, nil
 }
 
-// settle reports what the read said about the source (layer.HealthOf decides it). A state change the circuit cannot record is the circuit's to report; the read's evidence stands either way.
-func (g *readPermit) settle(err error, unavailable bool) {
+// settle reports what the read said about the source (layer.HealthOf decides it); the generic port says "unavailable" as an error, never as an answer. A state change the circuit cannot record is the circuit's to report; the read's evidence stands either way.
+func (g *readPermit) settle(err error) {
 	if g.p == nil || g.settled {
 		return
 	}
 	g.settled = true
-	switch layer.HealthOf(err, unavailable) {
+	switch layer.HealthOf(err, false) {
 	case layer.Healthy:
 		_ = g.p.Done(true)
 	case layer.Unhealthy:

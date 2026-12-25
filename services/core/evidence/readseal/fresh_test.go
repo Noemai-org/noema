@@ -152,7 +152,7 @@ func TestAFreshReadThatCannotBeRecordedOrClassifiedIsAnError(t *testing.T) {
 	if got, err := r.a.Fresh(deadline(t), session, corr, freshTarget); err == nil || got.Items != nil {
 		t.Errorf("not classified: %+v, %v; want an error", got, err)
 	}
-	for name, tr := range map[string]readseal.Transactions{"another reader": &reads{items: known()}, "a nil port reader": portread.PortScoped{}, "an empty entity reader": readseal.EntityReads{}} {
+	for name, tr := range map[string]readseal.Transactions{"another reader": &reads{items: known()}, "a nil port reader": (*portread.TransactionReader)(nil), "an empty entity reader": readseal.EntityReads{}} {
 		r = newRig()
 		r.a.Transactions = tr
 		if _, err := r.a.Fresh(deadline(t), session, corr, freshTarget); !errors.Is(err, readseal.ErrNotFreshReader) {
@@ -164,8 +164,8 @@ func TestAFreshReadThatCannotBeRecordedOrClassifiedIsAnError(t *testing.T) {
 // The three-port reader is copied too: a read for a revalidation, here one that cannot run because no port is given, leaves the label of the adapter's own reader as it was.
 func TestAFreshReadDoesNotChangeTheAdaptersPortReader(t *testing.T) {
 	r, rec := newRig(), &freshRec{}
-	reader := &portread.Reader{Rec: rec, ReadBy: "TRUST"}
-	r.a.Transactions = portread.PortScoped{Reader: reader}
+	reader := &portread.TransactionReader{Rec: rec, ReadBy: "TRUST"}
+	r.a.Transactions = reader
 	if got, err := r.a.Fresh(deadline(t), session, corr, freshTarget); err == nil || got.Items != nil {
 		t.Errorf("no port: %+v, %v; want an error", got, err)
 	}

@@ -100,7 +100,7 @@ func memEnv(t *testing.T, trustKeys string, tg g2pTarget) Env {
 		EnvTrustDBTimeout: "10000", EnvTrustReconcileTimeout: "10000", EnvPayloadMaxBytes: "1048576", EnvPlanTextMaxBytes: "256", EnvTrustEscalationGraph: firstPackID("graph.escalate"),
 		"NOEMA_TRUST_GRANT_LIFETIME_MS": "600000", "NOEMA_TRUST_RECORD_LIFETIME_MS": "600000", "NOEMA_TRUST_TX_TIMEOUT_MS": "10000", EnvTrustKeyDir: trustKeys, EnvTrustKeyMaxActive: "1",
 		EnvGrantSigningKeyDir: "/synthetic/grant-signing-keys", EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "1",
-		casesource.EnvURL: tg.URL, casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
+		casesource.EnvURL: tg.URL, EnvEvidenceSourceCase: packCaseSource(t), casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
 	}
 	return Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
@@ -162,7 +162,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	comps.Ports.Recorder, comps.Ports.Evidence, comps.Ports.Trust = rec, memSealedEvidence{}, w.trust.Trust
 	memNoErr(t, "escalation plan", plugEscalationPlan(deps, env, comps, w.trust))
 
-	seams, gaps, err := completeCaseSeams(env, writePathSeams{})
+	seams, gaps, err := completeCaseSeams(env, packs, nil, clk, writePathSeams{})
 	if err != nil || len(gaps) > 0 {
 		t.Fatalf("case seams: %v %v", gaps, err)
 	}
@@ -174,8 +174,10 @@ func newMemWorld(t *testing.T) *memWorld {
 	if wp.side == nil || len(wp.side.Controllers) != 1 {
 		t.Fatalf("the Execution side is not complete: %v", wp.gaps)
 	}
-	w.acts, w.steps, err = composeWorkerActivities(env, deps, comps, w.trust, wp.side)
-	if err != nil || w.acts == nil || w.steps == nil {
+	var planned plannedSteps
+	w.acts, planned, err = composeWorkerActivities(env, deps, comps, w.trust, wp.side)
+	w.steps = planned.trust
+	if err != nil || w.acts == nil || w.steps == nil || planned.create == "" {
 		t.Fatalf("worker activities %v, steps %v: %v", w.acts, w.steps, err)
 	}
 	return w

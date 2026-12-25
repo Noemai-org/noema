@@ -26,10 +26,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
+	handoffs "github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
@@ -52,6 +54,10 @@ var mEpoch = time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
 var mPolicy = operator.Policy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}}
 
 type mFakePack struct{}
+
+func (mFakePack) Handoff() *packdoc.Handoff {
+	return &packdoc.Handoff{Console: true}
+}
 
 func (mFakePack) Registered(id string) bool              { return id == mCap }
 func (mFakePack) IsProhibited(string) bool               { return false }
@@ -375,8 +381,29 @@ func TestGovernedOnARealTenantWithNoEvidenceIsRefusedAndThePriorModeStays(t *tes
 		t.Fatalf("%d events: a refusal wrote one", w.events(mTenantB))
 	}
 	ga := mReq(0, true, "GOVERNED")
+	_, err = w.change(mTenantA, w.token(mTenantA, ga, nil), ga)
+	refusedWith(t, err, modes.CodeHandoffDestination) // REQ-TRU-017 (A1855): nowhere to hand over to
+	w.setUpHandoffs(mTenantA)
 	if res, err := w.change(mTenantA, w.token(mTenantA, ga, nil), ga); err != nil || res.EffectiveMode != "GOVERNED" {
 		t.Fatalf("a synthetic tenant: %+v %v", res, err)
+	}
+}
+
+// setUpHandoffs gives the tenant the console-only setting its set-up gives it (cmd/modeinit; A2046).
+func (w *mWorld) setUpHandoffs(tenant string) {
+	w.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tx, err := w.logins[tenant].Begin(ctx)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a commit makes it a no-op
+	if _, made, err := (&handoffs.Store{Appender: w.changer.store.Appender}).Provision(ctx, tx, tenant, "operator:op_synthetic_1", mCorr); err != nil || !made {
+		w.t.Fatal(made, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		w.t.Fatal(err)
 	}
 }
 

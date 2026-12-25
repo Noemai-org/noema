@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -53,7 +52,7 @@ func packAt(t *testing.T, version string) ([]byte, string) {
 	}
 	p := m["policy"].(map[string]any)
 	p["version"] = version
-	p["rules"] = append(p["rules"].([]any), map[string]any{"rule_id": admittedRule, "class": "TENANT_SECURITY", "evaluation_time": "AT_ADMISSION", "applies_to": []any{bridge.CapCreateEscalationCase},
+	p["rules"] = append(p["rules"].([]any), map[string]any{"rule_id": admittedRule, "class": "TENANT_SECURITY", "evaluation_time": "AT_ADMISSION", "applies_to": []any{capCreate},
 		"condition": "true", "effect": "PERMIT", "reason_code": "fin.reason.permitted"})
 	doc, err := json.Marshal(p)
 	if err != nil {
@@ -122,7 +121,7 @@ func (w *policyWorld) decide(t *testing.T, snapshot string) (decisionID, grantID
 	t.Helper()
 	now := w.clk.Now().Unix()
 	got, err := w.policies.Evaluate(bg(t), intake.PolicyQuery{TenantID: tenant, IntentID: "int_realgrant", IntentVersion: 2, IntentNode: "fin.payments.exception.investigate",
-		CapabilityID: bridge.CapCreateEscalationCase, SnapshotID: snapshot, Now: now})
+		CapabilityID: capCreate, SnapshotID: snapshot, Now: now})
 	if err != nil || got.Effect != policy.Permit {
 		t.Fatalf("the policy answered %+v, %v; want PERMIT", got, err)
 	}

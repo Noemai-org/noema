@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // movingTarget changes as soon as its facts have been read: its version is v1 before the first read and v2 after it.
 type movingTarget struct{ reads *ports }
 
-func (m movingTarget) VersionToken(context.Context, adapters.Scope, string) (string, error) {
+func (m movingTarget) VersionToken(context.Context, sourceread.Scope, sourceread.Target, string) (string, error) {
 	if len(m.reads.calls) == 0 {
 		return "v1", nil
 	}

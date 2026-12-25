@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/list"
@@ -39,22 +38,22 @@ type handoffTrust struct {
 }
 
 func (handoffTrust) Authorized(context.Context, intake.AdmittedIntent) ([]string, error) {
-	return []string{bridge.CapCreateEscalationCase}, nil
+	return []string{tstCreate}, nil
 }
 
 func (h *handoffTrust) Requested(ctx context.Context, a intake.AdmittedIntent) (intake.Capability, bool, error) {
 	if h.direct {
-		return intake.Capability{ID: bridge.CapCreateEscalationCase, Registered: true}, true, nil
+		return intake.Capability{ID: tstCreate, Registered: true}, true, nil
 	}
 	return h.us18Trust.Requested(ctx, a)
 }
 
 func (h *handoffTrust) Runnable(context.Context, intake.RunnableQuery) ([]string, error) {
-	return []string{bridge.CapCreateEscalationCase}, nil
+	return []string{tstCreate}, nil
 }
 
 func (h *handoffTrust) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
-	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: bridge.CapCreateEscalationCase, TargetRef: us18Pack.Target, ParamsHash: us18Hash("params")}}}, nil
+	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: tstCreate, TargetRef: us18Pack.Target, ParamsHash: us18Hash("params")}}}, nil
 }
 
 func (h *handoffTrust) Reconcile(ctx context.Context, tenant, snapshot string) (intake.Reconciliation, error) {
@@ -86,7 +85,7 @@ func newHandoffWorld(t *testing.T) (w *us18World, trust *handoffTrust, adm *pgxp
 	w = newUS18World(t, noConfirmation{})
 	trust = &handoffTrust{us18Trust: w.svc.Ports.Intents.(*us18Trust), reason: "zz.reason.handed_off"}
 	w.svc.Ports.Policies, w.svc.Ports.Capabilities, w.svc.Ports.Reconciler, w.svc.Ports.Planner = trust, trust, trust, trust
-	w.svc.Runnable, w.svc.Escalation = trust, trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase)
+	w.svc.Runnable, w.svc.Escalation = trust, trustrecorder.NewEscalationSet(tstCreate)
 	adm = testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), confTenant, "admin")
 	if _, err := adm.Exec(deadline(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, $2, now())`, us18Pack.Capability, endOperator); err != nil {
 		t.Fatal(err)
@@ -111,7 +110,7 @@ func (w *us18World) caseGrants(n int) {
 		}
 		if _, err := w.admin.Exec(deadline(w.t), fmt.Sprintf(`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
 			VALUES ('grt_RATE%[1]d', '%[2]s', 'dec_RATE%[1]d', 'n_RATE%[1]d', jsonb_build_object('decision_id', 'dec_RATE%[1]d', 'tenant_id', '%[2]s', 'principal_id', '%[3]s', 'capability_id', '%[4]s') || `+testpg.GrantBoundSQL+`,
-			'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`, i, confTenant, us18User, bridge.CapCreateEscalationCase)); err != nil {
+			'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`, i, confTenant, us18User, tstCreate)); err != nil {
 			w.t.Fatal(err)
 		}
 	}
@@ -137,7 +136,7 @@ func (w *us18World) rowsOfEveryTable() map[string]int {
 
 func TestA2037AHandoffIsNeitherBlockedByAnHourlyLimitNorCountedByOne(t *testing.T) {
 	w, _, adm := newHandoffWorld(t)
-	limit, declared := decPack(t).RatePerPrincipalPerHour(bridge.CapCreateEscalationCase)
+	limit, declared := decPack(t).RatePerPrincipalPerHour(tstCreate)
 	if !declared || limit < 1 {
 		t.Fatalf("the pack declares no hourly limit of the case write: %d, %v", limit, declared)
 	}
@@ -151,7 +150,7 @@ func TestA2037AHandoffIsNeitherBlockedByAnHourlyLimitNorCountedByOne(t *testing.
 	}
 	over := func(limit int) bool {
 		t.Helper()
-		got, err := rates(limit).Exceeded(deadline(t), intake.RateQuery{TenantID: confTenant, PrincipalID: us18User, CapabilityID: bridge.CapCreateEscalationCase})
+		got, err := rates(limit).Exceeded(deadline(t), intake.RateQuery{TenantID: confTenant, PrincipalID: us18User, CapabilityID: tstCreate})
 		if err != nil {
 			t.Fatal(err)
 		}

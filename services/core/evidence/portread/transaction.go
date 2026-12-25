@@ -22,7 +22,7 @@ const (
 	memberVersion  = "version_token"
 )
 
-// TransactionReader reads one subject through the generic port (EVD-07 slice 2; A1766, A1800) and records the evidence. Every field is required, except Versions and Sources.Finality.
+// TransactionReader reads one subject through the generic port (EVD-07 slice 2; A1766, A1800) and records the evidence. Every field is required, except Versions, Circuits and Sources.Finality.
 type TransactionReader struct {
 	Source      sourceread.Reader
 	Sources     Sources
@@ -35,6 +35,8 @@ type TransactionReader struct {
 	Synthetic   bool
 	SubjectKind string              // the kind the version read names the subject by; empty: the primary source's
 	Versions    sourceread.Versions // the target's own version token (A1425); nil leaves the payload as the connector gave it
+	// Circuits, when set, guards each read with the circuit of the asked source's read capability for the session's tenant (CAP-01, A1548). Unset, no circuit is consulted (the composition sets it).
+	Circuits Circuits
 }
 
 func (r *TransactionReader) configured() error {
@@ -51,6 +53,9 @@ func (r *TransactionReader) configured() error {
 	for _, s := range []Source{r.Sources.Primary, r.Sources.Switch, r.Sources.Destination} {
 		if err := s.check(); err != nil {
 			return err
+		}
+		if r.Circuits != nil && !packIDRe.MatchString(s.ReadCapability) {
+			return fmt.Errorf("%ssource %s names no read capability for its circuit", prefix, s.ID)
 		}
 	}
 	if r.Sources.Finality.ID != "" {
@@ -104,19 +109,31 @@ func (r *TransactionReader) ReadTransaction(ctx context.Context, scope sourcerea
 }
 
 // read makes one request, named by the first source it fills, and returns one observation for each, in order. A failure, and an answer that does not fit the request, is said by all of them.
+// The read is guarded by the circuit of the source it is named by (CAP-01): a read the circuit refuses is never made, and one that was made is settled once by what it says about the source.
 func (r *TransactionReader) read(ctx context.Context, scope sourceread.Scope, ref string, fills []Source, base []layer.Observation, versioned bool) []layer.Observation {
+	permit, err := r.circuitAllow(scope.TenantID, fills[0])
+	if err != nil {
+		return r.unusable(base, layer.ClassifyError(err), "", true)
+	}
 	cctx, cancel := context.WithTimeout(ctx, r.ReadTimeout)
 	defer cancel()
+	versioned = versioned && r.Versions != nil
+	token := ""
+	if versioned {
+		token = r.version(cctx, scope, ref) // before the facts (INV-17): a change in between leaves the older token, which makes a grant stale, never the newer one, which would hide the change
+	}
 	req := sourceread.Request{Target: sourceread.Target{Source: fills[0].ID, ResourceKind: fills[0].ResourceKind}, SubjectRef: fills[0].ResourceKind + ":" + ref}
 	for _, s := range fills {
 		req.Fills = append(req.Fills, s.ID)
 	}
 	ans, err := r.Source.Read(cctx, scope, req)
 	if err != nil {
+		permit.settle(err)
 		hash, noBytes := layer.BodyOf(err)
 		return r.unusable(base, layer.ClassifyError(err), hash, noBytes)
 	}
 	malformed := func() []layer.Observation {
+		permit.settle(&sourceread.ReadError{Failure: sourceread.FailureMalformed}) // an answer that cannot be read counts against the source, as the same failure from the connector does
 		if ans.Provenance.Validate() != nil {
 			return r.unusable(base, layer.ReadMalformed, "", true) // the label is the configured one: the connector's cannot back an item
 		}
@@ -140,8 +157,9 @@ func (r *TransactionReader) read(ctx context.Context, scope sourceread.Scope, re
 		}
 		payloads[i] = p
 	}
-	if versioned && r.Versions != nil {
-		r.version(cctx, scope, ref, got[fills[0].ID].Complete, payloads[0])
+	permit.settle(nil)
+	if versioned {
+		putVersion(payloads[0], token, got[fills[0].ID].Complete)
 	}
 	now := r.Clock.Now()
 	for i, s := range fills {
@@ -186,18 +204,26 @@ func payloadOf(o sourceread.Observation) (map[string]any, bool) {
 	return m, true
 }
 
-// version puts the target's own token in the primary payload (A1425), asked under the deadline of the read it belongs to. A list that was cut, a failure, an empty token and one with a control
-// character leave no token and a payload that is not complete, so no grant can be issued from it (INV-19). The core assumes nothing else about the token.
-func (r *TransactionReader) version(ctx context.Context, scope sourceread.Scope, ref string, whole bool, payload map[string]any) {
+// version asks for the target's own token of the subject (A1425), under the deadline of the read it belongs to. A failure, an empty token and one with a control character are no token. The core
+// assumes nothing else about the token.
+func (r *TransactionReader) version(ctx context.Context, scope sourceread.Scope, ref string) string {
 	kind := r.SubjectKind
 	if kind == "" {
 		kind = r.Sources.Primary.ResourceKind
 	}
 	tok, err := r.Versions.VersionToken(ctx, scope, sourceread.Target{Source: r.Sources.Primary.ID, ResourceKind: kind}, kind+":"+ref)
-	if err != nil || !whole || tok == "" || strings.ContainsFunc(tok, unicode.IsControl) {
+	if err != nil || strings.ContainsFunc(tok, unicode.IsControl) {
+		return ""
+	}
+	return tok
+}
+
+// putVersion puts the token in the primary payload. No token, or a list that was cut, leaves no token and a payload that is not complete, so no grant can be issued from it (INV-19).
+func putVersion(payload map[string]any, token string, whole bool) {
+	if token == "" || !whole {
 		payload[memberComplete] = false
 		delete(payload, memberVersion)
 		return
 	}
-	payload[memberVersion] = tok
+	payload[memberVersion] = token
 }

@@ -69,11 +69,11 @@ func (a *Adapter) Fresh(ctx context.Context, s orchestrator.Session, correlation
 // forRevalidation is the adapter's own reader, copied, with its items labelled as read for a revalidation and its version tokens kept. The reader the adapter holds is not changed.
 func forRevalidation(t Transactions, tap *versionTap) (Transactions, error) {
 	switch r := t.(type) {
-	case portread.PortScoped:
-		if r.Reader != nil {
-			c := *r.Reader
-			tap.next, c.Rec, c.ReadBy = r.Reader.Rec, tap, readByRevalidation
-			return portread.PortScoped{Reader: &c}, nil
+	case *portread.TransactionReader:
+		if r != nil {
+			c := *r
+			tap.next, c.Rec, c.ReadBy = r.Rec, tap, readByRevalidation
+			return &c, nil
 		}
 	case EntityReads:
 		if r.Reader != nil {

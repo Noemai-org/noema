@@ -94,7 +94,7 @@ func Load(dir string, maxActive int) (*Ring, error) {
 		}
 		text := strings.TrimSuffix(string(raw), "\n")
 		if !secretRe.MatchString(text) {
-			return nil, fmt.Errorf("%w: %q does not hold one secret of 64 lower-case hex characters", ErrKeys, name)
+			return nil, fmt.Errorf("%w: %q does not hold one secret of 64 lowercase hex characters", ErrKeys, name)
 		}
 		secret, err := hex.DecodeString(text)
 		if err != nil {

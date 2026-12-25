@@ -52,6 +52,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -166,18 +167,18 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 }
 
 func (s *g2pTrust) issueCreate(ctx context.Context) (string, error) {
-	return s.issue(ctx, bridge.CapCreateEscalationCase, "ESCALATE_CASE",
+	return s.issue(ctx, tstCreate, "ESCALATE_CASE",
 		map[string]any{"transaction_ref": g2pSubject(), "reason_code": packReasons[0], "created_by_intent": g2pIntent, "epoch": int64(1)}, false)
 }
 
 // IssueEvidenceGrant implements workflows.EvidenceGrantIssuer.
 func (s *g2pTrust) IssueEvidenceGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
-	return s.issue(ctx, bridge.CapRecordInvestigationEvidence, "RECORD_EVIDENCE", map[string]any{"case_id": req.CaseID, "payload": g2pPayload}, false)
+	return s.issue(ctx, tstEvidence, "RECORD_EVIDENCE", map[string]any{"case_id": req.CaseID, "payload": g2pPayload}, false)
 }
 
 // IssueRouteGrant implements workflows.RouteGrantIssuer: the case is the plan's, and the version the write is conditional on is read at revalidation (A1315).
 func (s *g2pTrust) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
-	return s.issue(ctx, bridge.CapRouteToInternalOwner, "ROUTE_CASE", map[string]any{"owner_queue": req.PlannedQueue, "case_id": req.CaseID}, true)
+	return s.issue(ctx, tstRoute, "ROUTE_CASE", map[string]any{"owner_queue": req.PlannedQueue, "case_id": req.CaseID}, true)
 }
 
 // g2pWorld is the stack of one run.
@@ -200,6 +201,12 @@ func g2pCtx(t *testing.T) context.Context {
 }
 
 func newG2PWorld(t *testing.T) *g2pWorld {
+	t.Helper()
+	return newG2PWorldOver(t, nil, map[string]packset.Set{g2pTenant: realSet(t)})
+}
+
+// newG2PWorldOver is newG2PWorld over the packs that bind the case system's writes.
+func newG2PWorldOver(t *testing.T, src PackSource, sets map[string]packset.Set) *g2pWorld {
 	t.Helper()
 	ctx := g2pCtx(t)
 	tg := g2pStartTarget(t)
@@ -268,7 +275,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	}
 
 	envm := envMap{
-		casesource.EnvURL: tg.URL, casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
+		casesource.EnvURL: tg.URL, EnvEvidenceSourceCase: packCaseSource(t), casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
 		EnvOutcomeKeyDir: outDir, EnvOutcomeKeyMaxActive: "1", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
@@ -277,25 +284,17 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	governedModes(t, adminLogin, packCapabilities(t)...)
 	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
 
-	// The Execution side, as the composition builds it, over the case Site casesource builds.
-	site, gaps, err := casesource.Build(env.Getenv)
-	if err != nil || site == nil || len(gaps) > 0 {
-		t.Fatalf("case site %v %v", gaps, err)
-	}
-	disp, err := site.Dispatcher()
-	if err != nil {
-		t.Fatal(err)
-	}
-	reval, err := site.Revalidator()
-	if err != nil {
-		t.Fatal(err)
+	// The Execution side, as the composition builds it, over the seams completeCaseSeams builds from the pack the tenant serves.
+	caseSeams, gaps, err := completeCaseSeams(env, src, sets, execClk, writePathSeams{})
+	if err != nil || len(gaps) > 0 {
+		t.Fatalf("case seams %v %v", gaps, err)
 	}
 	stepParams, err := stepParamPolicyFromPack(packRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{g2pTenant: pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{g2pTenant: pools["outcome_rw"]}}
-	side, err := buildExecutionSide(env, parts, executionSeams{Clock: execClk, IDs: execGen, Keys: keys.Authoriser(), QualKeys: qv, Dispatcher: disp, Revalidator: reval, Intents: trust, Plans: trust, StepParams: stepParams})
+	side, err := buildExecutionSide(env, parts, executionSeams{Clock: execClk, IDs: execGen, Keys: keys.Authoriser(), QualKeys: qv, Dispatcher: caseSeams.Dispatcher, Revalidator: caseSeams.Revalidator, Intents: trust, Plans: trust, StepParams: stepParams})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
 	}
@@ -331,7 +330,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		g2pDisposition, g2pTenant, testpg.DecisionDocJSON(g2pDisposition, g2pTenant, g2pHash(1), g2pPolicy+"@1.0", g2pCorr), g2pHash(1)); err != nil {
 		t.Fatalf("store the disposition: %v", err)
 	}
-	arrivals, err := newHandoffArrivals(rec, parts.OutcomePools, &chain.Appender{Clock: outClk, IDs: outGen, Signers: signers}, 5*time.Second)
+	arrivals, err := newHandoffArrivals(rec, parts.OutcomePools, &chain.Appender{Clock: outClk, IDs: outGen, Signers: signers}, tstDeliverers(t), 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

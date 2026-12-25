@@ -40,7 +40,7 @@ TRIGGER_DELAY_MS = 1500
 # GW1 (A1395): a fault of the ledger's apply that the plan names TIMEOUT_AFTER_COMMIT is made true by the target's own bench control, as its `commit_then_drop` fault (synthetic/mock_ledger): the apply is made in full and
 # the connection then ends with no reply, so the caller's answer is lost after the commit. The core carries no branch for it (AGENT-12, REQ-TST-006). A hold that only delays the apply BEFORE its commit does not stand in.
 LEDGER_DROP = ("mock-ledger", "apply", "TIMEOUT_AFTER_COMMIT")
-REVALIDATION_READS = ("find_cases", "get_case")  # the Execution Controller's revalidation reads the case adapter (services/core/execution/bridge/revalidate.go), which is mock-case, not the hostility proxy
+REVALIDATION_READS = ("find_cases", "get_case")  # the Execution Controller's revalidation reads the case adapter (services/core/execution/bridge/connector_revalidate.go), which is mock-case, not the hostility proxy
 
 
 @dataclass

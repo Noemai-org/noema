@@ -13,14 +13,14 @@ import (
 )
 
 func TestAWholeListThatNamesANextPageProvesNothing(t *testing.T) {
-	create := controller.PlanStep{CapabilityID: bridge.CapCreateEscalationCase, Params: map[string]any{"transaction_ref": "TX1", "epoch": int64(1)}}
+	create := controller.PlanStep{CapabilityID: capCreate, Params: map[string]any{"transaction_ref": "TX1", "epoch": int64(1)}}
 	src := &recorder{page: adapters.CasePage{Complete: true, NextCursor: "p2"}}
-	if got, err := (bridge.CaseRevalidator{Case: src}).Revalidate(context.Background(), grant(), create); err == nil || got.Passed {
+	if got, err := (caseRevalidator{Case: src}).Revalidate(context.Background(), grant(), create); err == nil || got.Passed {
 		t.Errorf("the create: %+v, %v; want an error", got, err)
 	}
-	record := controller.PlanStep{CapabilityID: bridge.CapLogComplaintReference, Params: complaintReq().Params}
+	record := controller.PlanStep{CapabilityID: capComplaint, Params: complaintReq().Params}
 	recs := &recordsRecorder{cpage: adapters.ComplaintPage{Complete: true, NextCursor: "p2"}}
-	if got, err := (bridge.CaseRevalidator{Case: &recorder{get: openCase()}, Records: recs}).Revalidate(context.Background(), recordGrant(), record); err == nil || got.Passed {
+	if got, err := (caseRevalidator{Case: &recorder{get: openCase()}, Records: recs}).Revalidate(context.Background(), recordGrant(), record); err == nil || got.Passed {
 		t.Errorf("the second record: %+v, %v; want an error", got, err)
 	}
 	one := adapters.CaseRecord{CaseID: "case_1", Status: "OPEN", VersionToken: "v3", IdempotencyKey: "idk_v1_k", TenantID: "ten_aa"}

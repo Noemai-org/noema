@@ -32,7 +32,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/breaker"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
@@ -45,6 +44,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 const (
@@ -120,7 +120,7 @@ func (s *e08Trust) issue(ctx context.Context, t *testing.T, i int) string {
 	}
 	now := s.clk.Now()
 	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_e08%04d", i), DecisionID: fmt.Sprintf("dec_e08%04d", i), PrincipalID: e08Principal, IntentHash: e08Hash(1000 + i),
-		CapabilityID: bridge.CapCreateEscalationCase, TargetRef: subject, ParamsHash: paramsHash, EvidenceSetHash: e08Hash(2), PlanHash: e08Hash(3000 + i), PlanStep: 1,
+		CapabilityID: tstCreate, TargetRef: subject, ParamsHash: paramsHash, EvidenceSetHash: e08Hash(2), PlanHash: e08Hash(3000 + i), PlanStep: 1,
 		PolicyVersion: e08Policy + "@1.0", PackVersion: "synthetic@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
 		Nonce: fmt.Sprintf("n_e08%04d", i), SingleUse: true, TenantID: e08Tenant, CorrelationID: e08Corr(i)}
 	canon, err := crypto.CanonicalJSON(g)
@@ -200,20 +200,12 @@ func newE08World(t *testing.T) *e08World {
 	if err := json.Unmarshal(packRaw, &head); err != nil || len(head.IntentNodes) == 0 {
 		t.Fatalf("pack head: %v", err)
 	}
-	envm := envMap{casesource.EnvURL: tg.URL, casesource.EnvExecutionTokenFile: tg.TokenFile,
+	envm := envMap{casesource.EnvURL: tg.URL, EnvEvidenceSourceCase: packCaseSource(t), casesource.EnvExecutionTokenFile: tg.TokenFile,
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3"}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
-	site, gaps, err := casesource.Build(env.Getenv)
-	if err != nil || site == nil || len(gaps) > 0 {
-		t.Fatalf("case site %v %v", gaps, err)
-	}
-	disp, err := site.Dispatcher()
-	if err != nil {
-		t.Fatal(err)
-	}
-	reval, err := site.Revalidator()
-	if err != nil {
-		t.Fatal(err)
+	seams, gaps, err := completeCaseSeams(env, nil, map[string]packset.Set{e08Tenant: realSet(t)}, clk, writePathSeams{}) // as the composition builds them, from the served pack's own bindings
+	if err != nil || len(gaps) > 0 {
+		t.Fatalf("case seams %v %v", gaps, err)
 	}
 	stepParams, err := stepParamPolicyFromPack(packRaw)
 	if err != nil {
@@ -224,10 +216,10 @@ func newE08World(t *testing.T) *e08World {
 	if err != nil {
 		t.Fatalf("circuit limits: %v", err)
 	}
-	governedModes(t, testpg.EmitterLogin(t, admin, dsn, e08Tenant, "admin"), bridge.CapCreateEscalationCase)
+	governedModes(t, testpg.EmitterLogin(t, admin, dsn, e08Tenant, "admin"), tstCreate)
 	trust := &e08Trust{admin: admin, pool: pools["trust_rw"], keys: keys, clk: clk, node: head.IntentNodes[0].NodeID, plans: map[string]controller.PlanStep{}}
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{e08Tenant: pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{e08Tenant: pools["outcome_rw"]}}
-	side, err := buildExecutionSide(env, parts, executionSeams{Clock: clk, IDs: ids.New(clk, nil), Keys: keys.Authoriser(), QualKeys: sideQuals{}, Dispatcher: disp, Revalidator: reval, Intents: trust,
+	side, err := buildExecutionSide(env, parts, executionSeams{Clock: clk, IDs: ids.New(clk, nil), Keys: keys.Authoriser(), QualKeys: sideQuals{}, Dispatcher: seams.Dispatcher, Revalidator: seams.Revalidator, Intents: trust,
 		Plans: trust, StepParams: stepParams, Circuits: limit})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
@@ -294,7 +286,7 @@ func TestCAP01ECE08TheCaseSystemIsDownSoTheCircuitOpensAndNothingIsDispatched(t 
 		if err := json.Unmarshal([]byte(raw), &p); err != nil {
 			t.Fatalf("the payload is not a CircuitStateChangedPayload: %v", err)
 		}
-		if writtenBy != executionWriter || minor != want || string(p.CapabilityId) != bridge.CapCreateEscalationCase || p.FromState != "CLOSED" || p.ToState != "OPEN" ||
+		if writtenBy != executionWriter || minor != want || string(p.CapabilityId) != tstCreate || p.FromState != "CLOSED" || p.ToState != "OPEN" ||
 			p.Reason != contracts.RecordEventV4CircuitChangeReasonERRORRATEREACHED || p.WindowCalls != int64(n) || p.WindowFailures != int64(n) {
 			t.Errorf("event by %s at %s, payload %+v; want core-execution at %s, CLOSED to OPEN for the error rate over %d calls, all failed", writtenBy, minor, p, want, n)
 		}

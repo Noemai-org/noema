@@ -382,14 +382,14 @@ func packReading(t *testing.T, pack []byte, reads map[string]string) []byte {
 }
 
 // capReader is the stand-in tenant's reader inside its adapter.
-func capReader(t *testing.T, router tenantEvidence) (*portread.Reader, bool) {
+func capReader(t *testing.T, router tenantEvidence) (*portread.TransactionReader, bool) {
 	t.Helper()
 	a, ok := router["ten_aa"].(*readseal.Adapter)
 	if !ok {
 		return nil, false
 	}
-	r, ok := a.Transactions.(portread.PortScoped) // the port's Scope over the reader (EVD-07 slice 1)
-	return r.Reader, ok
+	r, ok := a.Transactions.(*portread.TransactionReader) // the generic transaction reader (EVD-07 slice 2)
+	return r, ok
 }
 
 // A1949: no evidence setting of the deployment names a capability; which read capability guards a source is the pack's to say. The verifier's and the explainer's settings go with noema#1764.
