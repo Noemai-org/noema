@@ -91,7 +91,7 @@ def findings(cfg):
         if forbidden in cmd:
             bad.append(f"{forbidden} is not an argument of the command")
     deps = svc.get("depends_on") or {}
-    for dep, cond in (("postgres", "service_healthy"), ("tenants-provision", "service_completed_successfully"), ("ops-dsn-init", "service_completed_successfully"), ("ops-keys-init", "service_completed_successfully")):
+    for dep, cond in (("postgres", "service_healthy"), ("tenants-provision", "service_completed_successfully"), ("ops-dsn-init", "service_completed_successfully"), ("ops-keys-init", "service_completed_successfully"), ("tenant-init-admin", "service_completed_successfully")):
         if deps.get(dep, {}).get("condition") != cond:
             bad.append(f"it must wait for {dep} ({cond})")
     for other, o in cfg["services"].items():
