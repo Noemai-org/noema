@@ -57,6 +57,8 @@ type Event struct {
 	Advice *AdviceText
 	// Answer is the same render in the parts the overlay shows (A1957); nil when the pack does not word one.
 	Answer *Answer
+	// RefusalOf is the decision an unread refusal states (A2157): the event then makes no claim. Empty for every other text, which keeps its claims. The Explainer alone sets it.
+	RefusalOf string
 }
 
 // AdviceText is the advice part of a rendered answer: its text, the pack template it came from and the facts that filled it. The template's version is the event's.
@@ -80,6 +82,8 @@ type Explanation struct {
 	TemplateVersion string
 	// NoAnswer says why a rendered explanation was recorded without a structured answer: a fixed code for the log, never for a person. Empty when it has one or none was asked for.
 	NoAnswer string
+	// KeptClaim says why a text without a slot kept its claim although it may be an unread refusal: a fixed code for the log. Empty otherwise.
+	KeptClaim string
 }
 
 // Config is everything an Explainer needs. Timeout bounds each call; it comes from configuration and is not defaulted.
