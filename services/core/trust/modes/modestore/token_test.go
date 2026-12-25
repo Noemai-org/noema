@@ -205,3 +205,20 @@ func TestSeedKeepsEveryRuleOfTheOneAction(t *testing.T) { // the same Decide: no
 		t.Errorf("rows %+v", got)
 	}
 }
+
+// A2209 (INV-12): a seed is a change as any other, so it is made by an operator whose token was verified, and it spends that token.
+func TestASeedNeedsAnOperatorTokenAndSpendsIt(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.store.Seed(ctx(t), corr, strong(tenantA), req(capID, 0, true, modes.WriteShadow)); modes.CodeOf(err) != modes.CodeNotPermitted {
+		t.Errorf("a seed by an operator no token shows: %v, want NOT_PERMITTED", err)
+	}
+	if got := w.rows(tenantA, capID); len(got) != 0 {
+		t.Fatalf("it was written: %+v", got)
+	}
+	if _, err := w.store.Seed(ctx(t), corr, withToken(strong(tenantA), "jti_seed_1"), req(capID, 0, true, modes.WriteShadow)); err != nil {
+		t.Fatalf("a seed with a verified token: %v", err)
+	}
+	if got := w.spent(t, tenantA); len(got) != 1 || got[0] != "jti_seed_1" {
+		t.Errorf("spent %v", got)
+	}
+}
