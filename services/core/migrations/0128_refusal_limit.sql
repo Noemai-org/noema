@@ -27,7 +27,7 @@ CREATE TABLE public.refusal_limit_setting (
 
 CREATE TABLE public.refusal_window (
   tenant_id     text        NOT NULL REFERENCES public.tenant (tenant_id),
-  principal_id  text        NOT NULL CHECK (principal_id ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'),   -- the one principal id format (platform/principalid, migration 0103)
+  principal_id  text        NOT NULL CHECK (principal_id ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'),   -- the one principal id format (platform/principalid, migration 0119)
   window_start  timestamptz NOT NULL,
   refused_count bigint      NOT NULL CHECK (refused_count >= 1),
   -- the primary key is the index of the count: one open window for each principal
@@ -77,13 +77,18 @@ ALTER FUNCTION public.refusal_limit_set_t(integer, integer) OWNER TO record_appe
 REVOKE ALL ON FUNCTION public.refusal_limit_set_t(integer, integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.refusal_limit_set_t(integer, integer) TO record_emitter;
 
--- The limit and the end of a window that started at p_start: internal, no login may call it.
+-- The limit and the end of a window that started at p_start: internal, no login may call it. A window is made only under a setting that has both values, and a setting is never changed or deleted; should one be
+-- missing, this refuses (fail closed), or the window would have no end and stay open without a word.
 CREATE FUNCTION public.refusal_window_bounds(p_tenant text, p_start timestamptz, OUT o_max integer, OUT o_end timestamptz)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT s.max_refusals, LEAST(p_start + make_interval(secs => s.window_seconds),
-           (SELECT min(n.set_at) FROM public.refusal_limit_setting n WHERE n.tenant_id = p_tenant AND n.set_at > p_start))
-    FROM public.refusal_limit_setting s WHERE s.tenant_id = p_tenant AND s.set_at <= p_start ORDER BY s.config_version DESC LIMIT 1
-$$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  SELECT s.max_refusals, p_start + make_interval(secs => s.window_seconds) INTO o_max, o_end
+    FROM public.refusal_limit_setting s WHERE s.tenant_id = p_tenant AND s.set_at <= p_start ORDER BY s.config_version DESC LIMIT 1;
+  IF o_max IS NULL OR o_end IS NULL THEN
+    RAISE EXCEPTION 'refusal window: no setting was in force when it started' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  SELECT LEAST(o_end, min(n.set_at)) INTO o_end FROM public.refusal_limit_setting n WHERE n.tenant_id = p_tenant AND n.set_at > p_start;
+END $$;
 ALTER FUNCTION public.refusal_window_bounds(text, timestamptz) OWNER TO record_append;
 REVOKE ALL ON FUNCTION public.refusal_window_bounds(text, timestamptz) FROM PUBLIC;
 

@@ -6,6 +6,9 @@
 -- also admits UNKNOWN when the stored decision's reason codes are exactly ["WRITES_DISABLED"]. An UNKNOWN for any other reason, or for that reason and another, still cannot name a turn; nor can WAIT, ALLOW or
 -- CONFIRM. A NULL in any term refuses (coalesce, fail closed).
 --
+-- The principal keeps the form it has had since 0040, usr_<id>, which is narrower than the one principal id format (0119): the turn's principal is the end user of the session, and Trust's writer refuses any other
+-- form before it writes (trust/recorder). Widening it would be a change of its own, in both places, for every early outcome.
+--
 -- Only the CHECK is replaced: no index changes, no row is written and no trigger fires. It is wider than the one before, so every stored row passes. The runner applies each file in one transaction, so there is no
 -- moment without the CHECK.
 
