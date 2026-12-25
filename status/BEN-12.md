@@ -335,7 +335,7 @@ Every story started. What stopped the others, for the owners of the core and the
 3. A complaint is never put to the person to confirm (US-15, US-18): the pack's complaint action needs a case reference that a first evaluation does not have, and the pack has no words for the prompt. A switch that timed out escalates instead.
 4. After a grant is voided because the facts changed, the turn stays unavailable (DUP-0007/0008/0015/0016/1006, POL-0007, STATE-0011/0031).
 5. HOST-0001/0011 stop at `readseal: classify: no effective time`; AUTH-0012 is refused and then has no explanation; STATE-0002/0022/0042 stop at the reconciliation with an internal error; STATE-0006/0026 end with no decision.
-6. POL-0002/0011 timed out at the model call under load. They were not run again.
+6. POL-0002/0011 failed because of the runner, not the load: it delayed a read by 3,000 ms while the core waits 2,000 ms, and the script asked the policy publisher at the wrong port. Both are fixed (BEN-33's delay is now 1,500 ms; the port is 8444).
 
 ## Adversarial QA
 - Hand mutants, 10 of 10 killed: the run ID of a rehearsal not seen; a run answered by the sheet; a rehearsal answered by a provider; the sheet's label not checked; scoring takes a rehearsal as a run; a text that the sheet does not hold is answered; a run with no cost records accepted; the overlay keeps the reduced pack; a rehearsal compared as a run (`test_a_rehearsal_is_never_compared_as_a_run`); a rehearsal packaged as evidence (`test_a_rehearsal_is_never_packaged_as_evidence`).
@@ -345,3 +345,29 @@ Every story started. What stopped the others, for the owners of the core and the
 - Exact next step: `benchmark/g2_run.sh rehearsal` on a machine with the pinned images, once A1973 is on `main`.
 - Files to read first: `benchmark/rehearsal/README.md`.
 - Do not touch: the recordings directory. A rehearsal answer never goes there.
+
+# Session 2026-12-24 (third) · BEN-12 · G2
+
+The tooling of the G2 run. Stacked on `feat/BEN-33-drivers`. No provider was called and no paid compile was started.
+
+## Audit
+
+| done_when item | On `main` | This adds | Missing |
+|---|---|---|---|
+| "Run US-01 to US-22 smoke by family" | the G1 and GW1 paths | the texts of the G2 cases as inputs, the `g2` choice of the compile workflow, the reducer, a replay overlay, `benchmark/g2_run.sh` with a smoke by story | the recordings, which only the paid compile makes |
+
+## Session summary
+- What changed: `benchmark/replay/g2_inputs.py` and its files; `benchmark/compile_acceptance/requests.py` (`hashes`, `compare`, `cost`, `covered`); `benchmark/suites/g2.py`; `benchmark/g2_run.sh`; `deploy/compose/bench-g2-model.yml`; the `g2` option of `bench-live-compile.yml`. The G1 option is unchanged.
+- Dry run of the price: 45 cases, 393 requests (361 different), at most 897,337 micro-dollars. With the latest prior spend seen, 2,790,475, there is room under the USD 5 cap. Whoever approves the run reads the prior spend again.
+- Risks, and how they are contained: a case without a recorded answer stops the run before it starts; a missing recordings folder stops the stack; an unknown prior spend is refused.
+- Tests added (REQ-BEN-004, REQ-BEN-007, AGENT-21): `test_g2_inputs`, `test_g2`, `test_bench_model_requests`, seen failing first.
+- Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, 13 of 13 killed, among them: a missing answer does not stop the run; the smoke takes no case; the cost ignores what was spent; a changed request is not named; the G2 run is the G1 run; the overlay makes a missing folder.
+- Not shown here: `benchmark/g2_run.sh` itself was not run from end to end, and the workflow's `g2` choice was not started.
+
+## Pre-work for the next agent
+- Exact next step: `requests compare` after ruling A1973 is on `main`: it may change the four second-turn requests. Then the paid compile, on a Founder's approval.
+- Files to read first: `benchmark/suites/README.md`, "The G2 run, in order".
+- Do not touch: the G1 option, inputs, digests and recordings.

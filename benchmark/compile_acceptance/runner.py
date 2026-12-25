@@ -39,6 +39,7 @@ class RunResult:
     spent_micros: int = 0
     stopped: bool = False
     calls: int = 0
+    name: str = "G1"  # which recorded suite `g1` stands for in the record and the summary: G1, or G2 (--g2)
     g1: bool = False  # A1233: the g1 suite runs no golden, and a case that was not recorded fails it (a replay with a case missing refuses that case's request)
 
     @property
@@ -114,7 +115,7 @@ def write_run_record(out: Path, run_id: str, result: RunResult, limits: Mapping[
     """`run.json`: what was run and what came of it. It holds no utterance and no proposal, only ids, statuses and the problems' fixed texts. The record-only pass (A361, A372) is listed apart from the goldens."""
     out.mkdir(parents=True, exist_ok=True)
     doc = {
-        "run_id": run_id, "label": LABEL, "suite": "g1" if result.g1 else "goldens", "exit_code": result.exit_code, "calls": result.calls, "spent_micros": result.spent_micros, "stopped": result.stopped, "limits": dict(limits),
+        "run_id": run_id, "label": LABEL, "suite": result.name.lower() if result.g1 else "goldens", "exit_code": result.exit_code, "calls": result.calls, "spent_micros": result.spent_micros, "stopped": result.stopped, "limits": dict(limits),
         "cases": [{"case_id": c.case_id, "status": c.status, "problems": list(c.problems)} for c in result.cases],
         "record_only_count": len(result.record_only),
         "record_only": [{"case_id": r.case_id, "status": r.status, "detail": r.detail} for r in result.record_only],
@@ -142,7 +143,7 @@ def render_summary(result: RunResult) -> str:
     if shown:
         lines += ["", "## Model choices (option ids and probabilities only)", "", "```", *shown, "```"]
     if result.record_only:
-        lines += ["", "## G1 cases (every one must be recorded)" if result.g1 else "## Record-only inputs (recorded, not judged: no expectation)", "", "| case | status | detail |", "|---|---|---|"]
+        lines += ["", f"## {result.name} cases (every one must be recorded)" if result.g1 else "## Record-only inputs (recorded, not judged: no expectation)", "", "| case | status | detail |", "|---|---|---|"]
         lines += [f"| {_cell(r.case_id)} | {_cell(r.status)} | {_cell(r.detail)} |" for r in result.record_only]
     lines += ["", f"Exit code {result.exit_code}; provider calls {result.calls}; stopped {str(result.stopped).lower()}."]
     return "\n".join(lines) + "\n"

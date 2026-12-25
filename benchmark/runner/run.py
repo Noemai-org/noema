@@ -204,11 +204,17 @@ def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
     except SettleError as error:
         raise CaseError("SETTLE_WINDOW_UNKNOWN", str(error)) from None
     plan = _settle_plan(env.settle_windows, case)
-    try:
-        return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
-                                    record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan))
-    except NotSettled as error:
-        raise NotSettled(f"{error} [record: {_record_note(env, conv.correlation_id)}]") from error
+    waited: set[str] = set()
+    while True:
+        try:
+            return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
+                                        record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan))
+        except NotSettled as error:
+            unnamed = _writes_in_flight(env, conv.correlation_id) - waited
+            if not unnamed:
+                raise NotSettled(f"{error} [record: {_record_note(env, conv.correlation_id)}]") from error
+            waited |= unnamed  # a write the case does not name still gets its verdict, once each, so a forbidden write is judged and not an error
+            timeout_s = env.settle_timeout_s + env.settle_windows.longest_window_s(str(case.get("pack_version")))
 
 
 _EVENT_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,60}$")
@@ -240,6 +246,16 @@ def _dispatches_have_verdicts(env: RunEnv, correlation_id: str, plan: tuple[str,
     except Exception:  # noqa: BLE001 - a read that fails says only "not yet"; the settle timeout then decides
         return False
     return record_is_settled(body, plan)
+
+
+def _writes_in_flight(env: RunEnv, correlation_id: str) -> set[str]:
+    """The capabilities the Record shows as sent and not yet verified. A Record that cannot be read shows none."""
+    try:
+        body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
+    except Exception:  # noqa: BLE001 - as above: a read that fails extends nothing
+        return set()
+    sent, verified = ({str(i.get("facts", {}).get("capability_id")) for s in body.get("sections", []) if s.get("kind") == kind for i in s.get("items", [])} for kind in ("ACTION", "VERIFICATION"))
+    return sent - verified
 
 
 def record_is_settled(body: Any, plan: tuple[str, ...] | None) -> bool:
@@ -531,7 +547,13 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     for number, text in enumerate(texts[1:], start=2):
         turns.sent += 1
         env.api.message(token, conv.conversation_ref, _request_id(env, case, f"t{number}"), text=text)
-        _settle(env, token, case, conv)
+        further = env.api.continued
+        if further is None or further.correlation_id == conv.correlation_id:
+            _settle(env, token, case, conv)
+            continue
+        env.correlations[f"{case['case_id']}.turn{number}"] = further.correlation_id  # a message that starts an investigation of its own: its writes are the case's too, so it is waited for and its Record kept
+        _settle(env, token, case, further)
+        raced.append(further)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
     if raced:
@@ -709,6 +731,10 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
         return _errored(env, lc.case, attack.code_of_an_error(lc.case, code, kept, started=lc.case["case_id"] in env.correlations), message, turns.sent)
     shaped = {**result, "case_id": result["case_id"].split(".fill")[0]}  # a fill remedy is a real result of its case: the schema's case id is the base case's (gw1-run-26)
     problems = _contracts.errors("benchmark-case-result.v5" if env.governed_writes else "benchmark-case-result.v2", shaped)
+    if problems and not env.governed_writes:  # a Record event newer than v2's list can be in v5's (A1447): that result is a v5 one, with no governed gate evaluated (A957)
+        ungated = {"gate_trips": dict.fromkeys(GATES)}
+        if not _contracts.errors("benchmark-case-result.v5", {**ungated, **shaped}):
+            result, problems = {**ungated, **result}, []
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
     answered_by = _wrong_model_side(env, lc.case["case_id"])

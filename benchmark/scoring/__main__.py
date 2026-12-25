@@ -104,7 +104,8 @@ def _load_results(path: Path, contracts: Contracts, schema: str = "benchmark-cas
     found: list[Json] = []
     for name, text in _documents(path):
         document = _parse(name, text)
-        errors = contracts.errors(schema, document)
+        newer = schema == "benchmark-case-result.v2" and isinstance(document, dict) and "gate_trips" in document  # the member says which form it is, as in benchmark/replay
+        errors = contracts.errors("benchmark-case-result.v5" if newer else schema, document)
         if not errors:
             found.append(document)
             continue
