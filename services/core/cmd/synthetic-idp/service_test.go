@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math/big"
 	"net/http"
 	"net/url"
 	"os"
@@ -422,4 +423,19 @@ func get(t *testing.T, u string) int {
 	}
 	res.Body.Close()
 	return res.StatusCode
+}
+
+func TestEveryTokenTheServiceSignsCarriesTheLowSFormTheCoresOwnVerifierRequires(t *testing.T) { // A2138 (4): the issuer's tokens stay strict low-S
+	r := newRig(t, rigOptions{})
+	half := new(big.Int).Rsh(elliptic.P256().Params().N, 1)
+	for i := 0; i < 64; i++ { // a high-S signature is as likely as not, so a signer that forgot the rule is caught with certainty for all practical purposes
+		tok, err := r.issue()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig, err := base64.RawURLEncoding.DecodeString(strings.Split(tok, ".")[2])
+		if err != nil || len(sig) != 64 || new(big.Int).SetBytes(sig[32:]).Cmp(half) > 0 {
+			t.Fatalf("token %d: %v, len %d, high S", i, err, len(sig))
+		}
+	}
 }

@@ -349,8 +349,8 @@ func TestOnlyTheRegisteredClientMayExchangeACode(t *testing.T) { // REQ-SEC-001
 	r := newRig(t, rigOptions{})
 	for name, mod := range map[string]func(*http.Request){
 		"no credentials":  func(q *http.Request) { q.Header.Del("Authorization") },
-		"a wrong secret":  func(q *http.Request) { q.SetBasicAuth(clientID, clientSecret+"x") },
-		"another client":  func(q *http.Request) { q.SetBasicAuth("someone-else", clientSecret) },
+		"a wrong secret":  func(q *http.Request) { q.SetBasicAuth(url.QueryEscape(clientID), url.QueryEscape(clientSecret+"x")) },
+		"another client":  func(q *http.Request) { q.SetBasicAuth(url.QueryEscape("someone-else"), url.QueryEscape(clientSecret)) }, // the right secret: only the client is wrong
 		"a bearer header": func(q *http.Request) { q.Header.Set("Authorization", "Bearer "+clientSecret) },
 		"the secret in a form": func(q *http.Request) {
 			q.Header.Del("Authorization")
@@ -530,7 +530,7 @@ func TestACodeIsSpentByExactlyOneOfManyConcurrentExchanges(t *testing.T) { // co
 
 func TestBodiesAreBoundedAndEveryAnswerIsNotStored(t *testing.T) { // INV-16
 	r := newRig(t, rigOptions{})
-	req, _ := http.NewRequest(http.MethodPost, r.console.URL+"/token", strings.NewReader("grant_type=authorization_code&code="+strings.Repeat("a", 1<<20)))
+	req, _ := http.NewRequest(http.MethodPost, r.console.URL+"/token", strings.NewReader(url.Values{"grant_type": {"authorization_code"}, "redirect_uri": {redirectOne}, "code_verifier": {newPKCE(t).verifier}, "code": {strings.Repeat("a", 1<<20)}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.SetBasicAuth(url.QueryEscape(clientID), url.QueryEscape(clientSecret))
 	if rep := r.do(req); (rep.status != 400 && rep.status != 413) || !strings.Contains(rep.body, "invalid_request") { // refused for its size, not read as a code that is merely wrong

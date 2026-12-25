@@ -301,6 +301,13 @@ func sameJSONDoc(a, b []byte) bool {
 	return bytes.Equal(xa, ya)
 }
 
+// startsAnyway says whether serve, given these flags, started listening (it then ends only when its context does, which is soon) instead of refusing at once.
+func startsAnyway(args []string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	return serve(ctx, args, io.Discard, clock.System{}) == nil
+}
+
 func TestServeRefusesToStartIncompletelyOrOutsideTheTestAndBenchProfiles(t *testing.T) { // AGENT-16, A2222
 	dir := filepath.Join(t.TempDir(), "idp")
 	if _, err := runPrepare(t, dir, "-person", "ten_synthA:usr_ops1:ops"); err != nil {
@@ -320,7 +327,7 @@ func TestServeRefusesToStartIncompletelyOrOutsideTheTestAndBenchProfiles(t *test
 		return out
 	}
 	for _, f := range []string{"-profile", "-dir", "-kid", "-issuer", "-client-id", "-redirect", "-groups-claim", "-id-token-ttl", "-code-ttl", "-max-pending"} {
-		if err := serve(context.Background(), drop(f)[1:], io.Discard, clock.System{}); err == nil {
+		if startsAnyway(drop(f)[1:]) {
 			t.Errorf("serve started without %s", f)
 		}
 	}
@@ -337,15 +344,27 @@ func TestServeRefusesToStartIncompletelyOrOutsideTheTestAndBenchProfiles(t *test
 		"a redirect with a wildcard":            append(drop("-redirect"), "-redirect", "https://x.invalid/*", "-directory-listen", "127.0.0.1:0"),
 		"an unknown flag":                       serveArgs(dir, "-directory-listen", "127.0.0.1:0", "-insecure"),
 	} {
-		if err := serve(context.Background(), a[1:], io.Discard, clock.System{}); err == nil {
+		if startsAnyway(a[1:]) {
 			t.Errorf("%s: serve started", name)
 		}
 	}
 	if err := os.Chmod(filepath.Join(dir, "private.pem"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := serve(context.Background(), serveArgs(dir, listen...)[1:], io.Discard, clock.System{}); err == nil {
+	if startsAnyway(serveArgs(dir, listen...)[1:]) {
 		t.Error("serve used a private key that others can read")
+	}
+	if err := os.Chmod(filepath.Join(dir, "private.pem"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !startsAnyway(serveArgs(dir, listen...)[1:]) {
+		t.Fatal("the control: serve does not start with a private key only its owner can read")
+	}
+	if err := os.Chmod(filepath.Join(dir, "client.secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if startsAnyway(serveArgs(dir, listen...)[1:]) {
+		t.Error("serve used a client secret that others can read")
 	}
 }
 
@@ -358,7 +377,9 @@ func TestServeRefusesRegistriesThatAreNotSyntheticBeforeItListens(t *testing.T) 
 		t.Fatal(err)
 	}
 	out := &lockedBuffer{}
-	if err := serve(context.Background(), serveArgs(dir, "-directory-listen", "127.0.0.1:0")[1:], out, clock.System{}); err == nil || strings.Contains(out.String(), "directory ") {
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if err := serve(ctx, serveArgs(dir, "-directory-listen", "127.0.0.1:0")[1:], out, clock.System{}); err == nil || strings.Contains(out.String(), "directory ") {
 		t.Fatalf("%v %q", err, out.String())
 	}
 }
