@@ -30,6 +30,7 @@ var want = map[orchestrator.State]contracts.InvestigationResponseV1PublicStage{
 	"AWAITING_EXTERNAL_OUTCOME": working, "RECOVERING": working, "EXPLAINING": working, "EXPLAINING_BLOCKED": working,
 	"BLOCKED_UNKNOWN": unavailable, "ESCALATING": unavailable, "ESCALATED": unavailable,
 	"COMPLETED": answered, "REJECTED": answered, "EXPIRED": answered,
+	"SHADOWED": unavailable, // A2137: a SHADOW case; no stage or text of its own
 }
 
 // Total: every state of the machine's own table has a stage, and the table here names no state the machine does not have.

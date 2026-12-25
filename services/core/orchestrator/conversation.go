@@ -126,6 +126,12 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 	if err != nil {
 		return u.result(""), fmt.Errorf("orchestrator: decide: %w", err)
 	}
+	if d.Shadow { // A2137: the end of a SHADOW case; nothing is explained, escalated or sent
+		if !d.validShadow() {
+			return u.result(""), fmt.Errorf("%w: a SHADOW mark on a decision that is not a held-back one", ErrBadPortAnswer)
+		}
+		return u.finish("SHADOWED")
+	}
 	if d.Outcome == contracts.EnumsV1DecisionOutcomeREJECT {
 		if res, done, err := u.explainReject(d); done {
 			return res, err

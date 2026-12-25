@@ -216,11 +216,17 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 	if d.IntentRef == "" {
 		d.IntentRef = intentRef
 	}
+	if d.Shadow && !d.validShadow() {
+		return u.result(""), fmt.Errorf("%w: a SHADOW mark on a decision that is not a held-back one", ErrBadPortAnswer)
+	}
 	if u.holdOnly && !holdOnlyArrow[d.Outcome] {
 		// A1432 with REQ-STM-002 and AGENT-08 (the safer reading, AGENT-20): after an UNKNOWN verdict, or on a resume from RECOVERING or EVALUATING, the earlier write may have taken effect. The runner takes only a handoff or a hold;
 		// a new write, a read that would complete, a confirmation or a rejection would apply the write twice or close an unknown outcome. It stops here, with the decision's grant
 		// never handed to the Executor (it expires by TTL), and the unknown outcome stays for a person.
 		return u.result(""), ErrOutcomeUnknown
+	}
+	if d.Shadow && !u.holdOnly { // A2137: the end of a SHADOW case; after an UNKNOWN verdict the earlier write may have taken effect, so there it stays the hold below and is never closed as an end
+		return u.finish("SHADOWED")
 	}
 	if d.Outcome == contracts.EnumsV1DecisionOutcomeREJECT {
 		if res, done, err := u.run.explainReject(d); done {

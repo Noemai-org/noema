@@ -20,7 +20,7 @@ func TestAShadowDecisionCarriesTheMarkAndAnOrdinaryOneNever(t *testing.T) {
 			t.Fatalf("%s: %+v %v", out, d, err)
 		}
 	}
-	for _, out := range []decide.Outcome{decide.Reject, decide.Clarify, decide.Wait} {
+	for _, out := range []decide.Outcome{decide.Reject, decide.Wait, decide.Escalate} {
 		d, err := port(&evalSpy{res: intake.Result{Decision: decisionOf(t, out), DecisionID: "dec_9"}}, i, &recordsStub{}).Decide(ctx(t), sess, "int_ab@1", orchestrator.EvidenceRef{})
 		if err != nil || d.Shadow {
 			t.Fatalf("%s: %+v %v", out, d, err)

@@ -70,6 +70,11 @@ type Decision struct {
 	Shadow bool
 }
 
+// validShadow is whether a decision that carries the SHADOW mark is the held-back one and nothing else: a recorded decision with the outcome UNKNOWN, no grant and not a read (A2137). The Trust port gives no other.
+func (d Decision) validShadow() bool {
+	return d.Outcome == contracts.EnumsV1DecisionOutcomeUNKNOWN && d.ID != "" && len(d.GrantIDs) == 0 && !d.Read
+}
+
 // Explanation is the rendered answer, or a block by the validator (REQ-EXP-002).
 type Explanation struct {
 	Text    string
