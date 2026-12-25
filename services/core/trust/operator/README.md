@@ -12,7 +12,7 @@ REQ-TRU-017, REQ-SEC-001; INV-12, INV-25; SoT v1.18 §39; `docs/design/operator-
 
 ## What it does
 
-- ES256, low-S only, strict base64, header members `alg`, `kid`, `typ` only; issuer, audience `operator` and every claim exact. A session token, an approval token (`approver`) and an agent credential are all refused as one. One error for every refusal (`ErrInvalid`).
+- ES256, either signature form (low-S or high-S, A2138 (4); the once-only id `jti` is what makes a token single-use, never its bytes), strict base64, header members `alg`, `kid`, `typ` only; issuer, audience `operator` and every claim exact. A session token, an approval token (`approver`) and an agent credential are all refused as one. One error for every refusal (`ErrInvalid`).
 - `Verify(token, tenant, request)` also checks the token is for this tenant and this exact request: its `action_hash` is the SHA-256 of the RFC 8785 text of the tenant and every member of the `mode-change-request.v1` (`ActionHash`). An authentic token for another tenant or another change is `ErrNotForThisRequest`.
 - The strength of the login is `STEP_UP` only when the deployment's `Policy` (age, allowed factors, at least one possession factor) holds; otherwise `SESSION`. With no policy no login is `STEP_UP`, so every raise is refused and a lowering is not. A partly set policy does not start.
 - It does not remember a token. The `jti` is spent by `modestore` in the change's own transaction (migration 0082).

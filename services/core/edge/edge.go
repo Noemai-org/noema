@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
 // Route is one endpoint of the public API and the roles that may call it.
@@ -24,6 +25,10 @@ type Options struct {
 	IDs      session.IDs
 	MaxBody  int64 // the largest request body read, in bytes
 	Routes   []Route
+	// Refusals records the refusal of a verified principal whose id holds a colon (A2135, record-event.v4 minor 4.16); with Clock it wraps Verifier. A nil sink records nothing, and the principal is refused all the same.
+	Refusals session.PrincipalRefusalSink
+	// Clock is read by the refusal record's once-for-each-session memory. Required with Refusals.
+	Clock clock.Clock
 }
 
 // apiPrefix is the only path space the edge serves; health endpoints stay outside it and public.
@@ -41,7 +46,16 @@ func Protected(o Options) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("edge: %w", err)
 	}
-	authenticate := session.Middleware(o.Verifier, o.IDs)
+	auth := o.Verifier
+	if o.Refusals != nil {
+		if o.Clock == nil {
+			return nil, errors.New("edge: a clock is required with a refusal sink")
+		}
+	}
+	if o.Clock != nil {
+		auth = session.WithPrincipalRefusals(o.Verifier, o.Refusals, o.Clock) // refuses and, with a sink, records any principal whose id holds a colon, whatever Authenticator it is
+	}
+	authenticate := session.Middleware(auth, o.IDs)
 	mux := http.NewServeMux()
 	seen := make(map[string]bool, len(o.Routes))
 	for _, r := range o.Routes {
@@ -111,4 +125,12 @@ func mount(mux *http.ServeMux, r Route, authenticate, guard func(http.Handler) h
 	}()
 	mux.Handle(r.Pattern, authenticate(session.RequireRole(ids, r.Roles...)(guard(r.Handler))))
 	return nil
+}
+
+// LoadOption changes the Options that Load and LoadWith build.
+type LoadOption func(*Options)
+
+// WithPrincipalRefusals gives the edge the Record's sink for the refusal of a principal whose id holds a colon (A2135, record-event.v4 minor 4.16), and the clock its once-for-each-session memory reads.
+func WithPrincipalRefusals(sink session.PrincipalRefusalSink, clk clock.Clock) LoadOption {
+	return func(o *Options) { o.Refusals, o.Clock = sink, clk }
 }

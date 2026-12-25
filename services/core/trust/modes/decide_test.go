@@ -238,8 +238,8 @@ func TestGovernedNeedsEvidenceOnlyOnARealTenant(t *testing.T) {
 	if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); err != nil || o.Effective != modes.Governed {
 		t.Errorf("with evidence: %+v %v", o, err)
 	}
-	c.Governed = waiverBasis()
-	if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); modes.CodeOf(err) != modes.CodeGovernedEvidence || o.Next != (modes.Config{}) { // A1792 (d): no waiver path on a real tenant
+	c.Governed = movedBasis()
+	if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); modes.CodeOf(err) != modes.CodeGovernedEvidence || o.Next != (modes.Config{}) { // a record for another pack and connector with its values unset meets nothing (A1895: the record is the only route)
 		t.Errorf("with a waiver: %+v %v", o, err)
 	}
 }

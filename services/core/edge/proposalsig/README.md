@@ -19,7 +19,7 @@ The proposal signature of a Mode 2 agent request (BEN-39 P2).
   `{aud, body_sha256, created, expires, kid, method, nonce, path, tenant_id, token_sha256}`.
   - `body_sha256` is the hash of the exact body bytes. For a read, it is the hash of the empty body.
   - `token_sha256` is the hash of the exact bearer token, so a stolen token alone signs nothing, and a signature cannot be paired with another token.
-- **The signature** is ES256: r‖s, 64 bytes, low-S only.
+- **The signature** is ES256: r‖s, 64 bytes, low-S only (A2138 (4): this stays strict; only the identity provider's tokens may carry either form).
 - **Freshness (A1518)**, on the injected clock:
   - `expires` is after `created`;
   - `expires − created` is at most the window;

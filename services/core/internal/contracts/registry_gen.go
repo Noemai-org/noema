@@ -100,6 +100,7 @@ var Types = map[string]func() any{
 	"capability-descriptor.v3#GovernedWrite/properties/min_connector_tier":                 func() any { return new(CapabilityDescriptorV3GovernedWriteMinConnectorTier) },
 	"capability-descriptor.v3#GovernedWrite/properties/slot_key":                           func() any { return new(CapabilityDescriptorV3GovernedWriteSlotKey) },
 	"capability-evidence-record.v1":                                                        func() any { return new(CapabilityEvidenceRecordV1) },
+	"capability-evidence-record.v2":                                                        func() any { return new(CapabilityEvidenceRecordV2) },
 	"clarification-answer.v1":                                                              func() any { return new(ClarificationAnswerV1) },
 	"clarification-view.v1":                                                                func() any { return new(ClarificationViewV1) },
 	"clarification.v1":                                                                     func() any { return new(ClarificationV1) },

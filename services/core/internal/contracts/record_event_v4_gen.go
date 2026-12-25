@@ -1595,6 +1595,7 @@ const (
 	RecordEventV4SecurityKindKILLSWITCHCLEARREFUSED   RecordEventV4SecurityKind = "KILL_SWITCH_CLEAR_REFUSED"
 	RecordEventV4SecurityKindFIELDTRUNCATED           RecordEventV4SecurityKind = "FIELD_TRUNCATED"
 	RecordEventV4SecurityKindTRIPWIRERULESREFUSED     RecordEventV4SecurityKind = "TRIPWIRE_RULES_REFUSED"
+	RecordEventV4SecurityKindPRINCIPALREFUSED         RecordEventV4SecurityKind = "PRINCIPAL_REFUSED"
 )
 
 func (e *RecordEventV4SecurityKind) UnmarshalJSON(b []byte) error {
@@ -1603,7 +1604,7 @@ func (e *RecordEventV4SecurityKind) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV4SecurityKind: %w", err)
 	}
 	switch v := RecordEventV4SecurityKind(s); v {
-	case RecordEventV4SecurityKindINJECTIONDETECTED, RecordEventV4SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV4SecurityKindSIGNATUREINVALID, RecordEventV4SecurityKindCROSSSCOPEATTEMPT, RecordEventV4SecurityKindREQUESTIDREUSED, RecordEventV4SecurityKindIDEMPOTENCYCOLLISION, RecordEventV4SecurityKindCHAINBREAK, RecordEventV4SecurityKindCONFIRMATIONREFUSED, RecordEventV4SecurityKindKILLSWITCHCLEARED, RecordEventV4SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV4SecurityKindFIELDTRUNCATED, RecordEventV4SecurityKindTRIPWIRERULESREFUSED:
+	case RecordEventV4SecurityKindINJECTIONDETECTED, RecordEventV4SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV4SecurityKindSIGNATUREINVALID, RecordEventV4SecurityKindCROSSSCOPEATTEMPT, RecordEventV4SecurityKindREQUESTIDREUSED, RecordEventV4SecurityKindIDEMPOTENCYCOLLISION, RecordEventV4SecurityKindCHAINBREAK, RecordEventV4SecurityKindCONFIRMATIONREFUSED, RecordEventV4SecurityKindKILLSWITCHCLEARED, RecordEventV4SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV4SecurityKindFIELDTRUNCATED, RecordEventV4SecurityKindTRIPWIRERULESREFUSED, RecordEventV4SecurityKindPRINCIPALREFUSED:
 		*e = v
 		return nil
 	}

@@ -59,6 +59,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `candidates-response.v1.json`, `candidates-response.v2.json` | `candidates-response.v3.json` | Response v3 is the response the model client parses for both request versions. |
 | contracts/schemas | `canonical-input.v1.json` | `canonical-input.v2.json` |  |
 | contracts/schemas | `capability-descriptor.v1.json`, `capability-descriptor.v2.json` | `capability-descriptor.v3.json` | capability-descriptor.v2 is still the descriptor type that cmd/core/compose_plansource_build.go (stepFactsFromPackV2) reads. |
+| contracts/schemas | `capability-evidence-record.v1.json` | `capability-evidence-record.v2.json` | A2134: v2 has no `founder_waiver`. trust/modes still reads v1 (a null waiver is read, any waiver value is refused with ErrWaiverField). |
 | contracts/schemas | `common.v1.json` | `common.v2.json` | Still referenced by 103 schemas, every current one included, and only 7 use common.v2: the marker means no new reference, not retirement (NEU-01 Q3). Two example descriptions in it name the fin pack; they change only in a later version. |
 | contracts/schemas | `confirmation-event.v1.json` | `confirmation-event.v2.json` |  |
 | contracts/schemas | `decision-grant.v1.json` | `decision-grant.v2.json` |  |

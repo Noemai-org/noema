@@ -256,7 +256,8 @@ func (v *Verifier) assurance(auth time.Time, amr []string, now time.Time) modes.
 	return modes.AssuranceStepUp
 }
 
-// signatureValid checks the raw r||s ES256 signature over header.claims. Only the low-S spelling is accepted: ECDSA verifies s and N-s alike, and one token has one spelling.
+// signatureValid checks the raw r||s ES256 signature over header.claims. Either spelling of the signature is accepted, low-S or high-S (A2138 (4)): the token is from the identity provider, ECDSA verifies s and N-s alike, and
+// replay protection is keyed on the token's once-only id (`jti`) and never on signature bytes, so the two spellings are one token and one replay.
 func signatureValid(key *ecdsa.PublicKey, parts []string) bool {
 	sig, err := b64.DecodeString(parts[len(parts)-1])
 	if err != nil {
@@ -268,9 +269,6 @@ func signatureValid(key *ecdsa.PublicKey, parts []string) bool {
 		return false
 	}
 	r, s := new(big.Int).SetBytes(sig[:half]), new(big.Int).SetBytes(sig[half:])
-	if s.Cmp(new(big.Int).Rsh(n, 1)) > 0 {
-		return false
-	}
 	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	return ecdsa.Verify(key, sum[:], r, s)
 }

@@ -381,9 +381,10 @@ func TestEachOfTheFourRolesIsAcceptedAlone(t *testing.T) {
 	}
 }
 
-// Codex review of noema#198 (P2), INV-12: ECDSA verifies both s and N-s, so a high-S respelling of a valid token would be a second bearer string for the
-// same claims (a cache or deny-list keyed on the string would miss it). The verifier accepts only the low form. REQ-SEC-002.
-func TestAHighSRespellingOfAValidTokenIsRefused(t *testing.T) {
+// Codex review of noema#198 (P2), INV-12, reversed for the provider's tokens by A2138 (4): ECDSA verifies both s and N-s, so a high-S respelling of a valid token is a second bearer string for the same
+// claims. A session token from the identity provider may carry either form, and both are the same session (provider_highs_test.go); nothing here may key a cache, a deny-list or a replay check on the
+// string. What stays refused is a respelling of a token that is not valid: the signature must verify, so a changed claim under either form is refused. REQ-SEC-002.
+func TestAHighSRespellingOfAChangedTokenIsRefused(t *testing.T) {
 	k := newKeys(t)
 	now := epoch
 	tok := mint(t, k.priv, goodHeader(), goodClaims(now))
@@ -400,8 +401,13 @@ func TestAHighSRespellingOfAValidTokenIsRefused(t *testing.T) {
 	if _, err := v.Verify(tok); err != nil {
 		t.Fatalf("the genuine token: %v", err)
 	}
-	if _, err := v.Verify(respelled); err == nil {
-		t.Fatal("the high-S respelling of a valid token was accepted: one token has two spellings")
+	if _, err := v.Verify(respelled); err != nil {
+		t.Fatalf("the high-S respelling of a valid provider token was refused: %v", err)
+	}
+	cb, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	changed := parts[0] + "." + b64([]byte(strings.Replace(string(cb), "cust_1", "cust_9", 1))) + "." + b64(sig)
+	if _, err := v.Verify(changed); err == nil {
+		t.Fatal("a changed claim verified under the high-S form")
 	}
 }
 
