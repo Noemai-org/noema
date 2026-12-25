@@ -320,7 +320,7 @@ func TestNewRefusesAnIncompleteConfiguration(t *testing.T) {
 		})
 	}
 	other := mustRead(t, packDir, "recon_rules", "rules.v1.json")
-	other = []byte(strings.Replace(string(other), `"version": 3`, `"version": 4`, 1))
+	other = regexp.MustCompile(`"version": [0-9]+`).ReplaceAll(other, []byte(`"version": 9001`)) // whatever version the pack is at now
 	rs2, err := reconcile.ParseRuleSet(other)
 	if err != nil {
 		t.Skip("the rule set cannot be rewritten to another version in this fixture")
