@@ -116,5 +116,33 @@ class DriftGuard(unittest.TestCase):
                 sets[values] = name
 
 
+class NewestEnums(unittest.TestCase):
+    """GOV-22, A2228: the guard compares the registry with the newest enums.vN.json present (N found by scanning, never written into the guard).
+    enums.v1 and enums.v2 stay frozen: the pins of test_ben39_p1a and the v2 = v1 + section 11 check keep holding them."""
+
+    def newest_name(self):
+        return "enums.v%d.json" % max(int(k[len("enums.v"):-len(".json")]) for k in SCHEMAS if k.startswith("enums.v") and k.endswith(".json"))
+
+    def test_the_newest_version_is_found_by_scanning(self):
+        self.assertEqual(drift.newest_enums_name(SCHEMAS), self.newest_name())
+        later = dict(SCHEMAS)
+        later["enums.v99.json"] = {"$defs": {}}
+        self.assertEqual(drift.newest_enums_name(later), "enums.v99.json")
+
+    def test_the_a1067_names_pass_against_the_newest_version(self):
+        self.assertIn("`COMPENSATION_CONFIRMED`", REGISTRY)
+        self.assertEqual([p for p in drift.check(SCHEMAS, None) if "TransactionClassification" in p], [])
+
+    def test_a_changed_v1_still_fails(self):
+        changed = copy.deepcopy(SCHEMAS)
+        changed["enums.v1.json"]["$defs"]["Verdict"]["enum"][0] = "ACHEIVED"
+        self.assertTrue(any("enums.v2.json Verdict differs from enums.v1.json" in p for p in drift.check(changed, None)))
+
+    def test_a_registry_value_missing_from_the_newest_version_still_fails(self):
+        changed = copy.deepcopy(SCHEMAS)
+        changed[self.newest_name()]["$defs"]["TransactionClassification"]["enum"].remove("COMPENSATION_CONFIRMED")
+        self.assertTrue(any(self.newest_name() in p and "TransactionClassification" in p and "COMPENSATION_CONFIRMED" in p for p in drift.check(changed, None)))
+
+
 if __name__ == "__main__":
     unittest.main()
