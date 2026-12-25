@@ -1,0 +1,10 @@
+{
+  "outage_id": "sgo_01HZZZZZZZZZZZZZZZZZZZZZZZ",
+  "started_at": "2026-12-25T10:00:00.000Z",
+  "ended_at": "2026-12-25T10:07:30.000Z",
+  "refused": {
+    "GRANT_ISSUANCE": 4,
+    "RECORD_APPEND_SIGNING": 11
+  },
+  "provider_text": "the key service said no"
+}

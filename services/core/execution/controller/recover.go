@@ -24,7 +24,7 @@ func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) 
 		if err != nil {
 			return written, fmt.Errorf("%smint receipt ID: %w: %v", errPrefix, ErrIDSource, err)
 		}
-		rc, err := c.sign(Receipt{ReceiptID: receiptID, GrantID: p.GrantID, TenantID: p.TenantID, CorrelationID: p.CorrelationID, IdempotencyKey: p.IdempotencyKey,
+		rc, err := c.sign(ctx, Receipt{ReceiptID: receiptID, GrantID: p.GrantID, TenantID: p.TenantID, CorrelationID: p.CorrelationID, IdempotencyKey: p.IdempotencyKey,
 			LogicalAction: p.CapabilityID, Attempt: p.Attempt, DispatchedAt: p.SpentAt.UTC().Format(time.RFC3339Nano),
 			TransportResult: transportSweeperNoReceipt, State: StateOutcomeUnknown})
 		if err != nil {
@@ -36,6 +36,12 @@ func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) 
 		}
 		if ok {
 			written++
+		}
+	}
+	// SEC-24 (A2133): once the pass is done the sweeper settles the tenant's ended signing outages, one summary Record event for each. A failure leaves them to the next pass; it never undoes a receipt written above.
+	if c.Outage != nil {
+		if _, err := c.Outage.Settle(ctx, tenantID); err != nil {
+			return written, fmt.Errorf("%ssettle signing outages: %w", errPrefix, err)
 		}
 	}
 	return written, nil

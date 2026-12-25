@@ -14,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/signoutage"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -126,6 +127,9 @@ type Writer struct {
 	// Modes is the mode gate of grant issuance (TRU-21): asked for each write step before the first statement that writes, and told to bind each grant it issues. The composition always sets it; a
 	// Writer built without one issues grants with no mode check, which only a test of another rule does (cmd/core refuses to build one).
 	Modes ModeGate
+	// Outage is told when Trust cannot sign a Decision Record or a grant, and when it can again (SEC-24, A2133). Optional: nil reports nothing. Its failure is joined to the signing failure and never
+	// changes what the writer did: the decision or the step is refused either way.
+	Outage signoutage.Port
 }
 
 // Reserver takes room in the exposure meter inside the caller's transaction and appends EXPOSURE_RESERVED there (A1130). *exposure.Meter is the implementation.
@@ -430,7 +434,14 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	}
 	rec.Clarification = clarification // nil for every outcome but CLARIFY
 	if rec.Sig, err = grants.SignRecordV2(w.Signer, rec); err != nil {
-		return Result{}, fmt.Errorf("%ssign: %w", errPrefix, err)
+		err = fmt.Errorf("%ssign: %w", errPrefix, err)
+		if w.Outage != nil {
+			err = signoutage.Join(err, w.Outage.Refused(ctx, r.TenantID, signoutage.DecisionRecordSigning))
+		}
+		return Result{}, err
+	}
+	if w.Outage != nil {
+		_ = w.Outage.Recovered(ctx, r.TenantID, signoutage.DecisionRecordSigning) // the port records its own failure; it costs the accuracy of an end time, never a decision
 	}
 	raw, err := json.Marshal(rec)
 	if err != nil {
@@ -601,7 +612,14 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		s.ConfirmationEventID = r.ConfirmationEventID // the grant follows the confirmation the decision spent; the caller's own claim on the step is not used
 		g, err := w.issue(d, s)
 		if err != nil {
-			return Result{}, fmt.Errorf("%sgrant %d: %w", errPrefix, i, err)
+			err = fmt.Errorf("%sgrant %d: %w", errPrefix, i, err)
+			if w.Outage != nil && errors.Is(err, grants.ErrSign) {
+				err = signoutage.Join(err, w.Outage.Refused(ctx, r.TenantID, signoutage.GrantIssuance))
+			}
+			return Result{}, err
+		}
+		if w.Outage != nil {
+			_ = w.Outage.Recovered(ctx, r.TenantID, signoutage.GrantIssuance) // the port records its own failure; it costs the accuracy of an end time, never a grant
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
 			VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)`,

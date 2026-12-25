@@ -394,6 +394,7 @@ class RecordEventV4RecordEventType(StrEnum):
     TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
     TRUST_REFUSED = 'TRUST_REFUSED'
     HANDOFF_OPENED = 'HANDOFF_OPENED'
+    SIGNING_OUTAGE_RECOVERED = 'SIGNING_OUTAGE_RECOVERED'
 
 
 class RecordEventV4RevalidationFailedPayload(ContractModel):
@@ -427,6 +428,21 @@ class RecordEventV4SecurityKind(StrEnum):
 
 # RecordEventV4ShownText. Source: record-event.v4.json#$defs/ShownText
 RecordEventV4ShownText: TypeAlias = str
+
+
+# RecordEventV4SigningOutageId. Source: record-event.v4.json#$defs/SigningOutageId
+RecordEventV4SigningOutageId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Asgo_[0-7][0-9A-HJKMNP-TV-Z]{25}\\Z')]
+
+
+class RecordEventV4SigningRefusedCounts(ContractModel):
+    """A closed map from the classes of work that signing refused to how many were refused: GRANT_ISSUANCE, DECISION_RECORD_SIGNING, RECEIPT_SIGNING and RECORD_APPEND_SIGNING (the classes the core has; a new class is a new m... Source: record-event.v4.json#$defs/SigningRefusedCounts"""
+
+    model_config = ConfigDict(extra="forbid")
+    grant_issuance_: Annotated[int, Field(ge=1)] | None = Field(alias='GRANT_ISSUANCE', default=None)
+    decision_record_signing_: Annotated[int, Field(ge=1)] | None = Field(alias='DECISION_RECORD_SIGNING', default=None)
+    receipt_signing_: Annotated[int, Field(ge=1)] | None = Field(alias='RECEIPT_SIGNING', default=None)
+    record_append_signing_: Annotated[int, Field(ge=1)] | None = Field(alias='RECORD_APPEND_SIGNING', default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['DECISION_RECORD_SIGNING', 'GRANT_ISSUANCE', 'RECEIPT_SIGNING', 'RECORD_APPEND_SIGNING', 'decision_record_signing_', 'grant_issuance_', 'receipt_signing_', 'record_append_signing_'])
 
 
 class RecordEventV4SlaEvaluatedPayloadLabel(StrEnum):
@@ -758,6 +774,16 @@ class RecordEventV4RecoveryRequestedServedPayload(ContractModel):
     reason: RecordEventV4VerifierReason
 
 
+class RecordEventV4SigningOutageRecoveredPayload(ContractModel):
+    """The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.17 of record-event.v4 (AGENT-15). A signing outage is ... Source: record-event.v4.json#$defs/SigningOutageRecoveredPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    outage_id: RecordEventV4SigningOutageId
+    started_at: CommonV1Timestamp
+    ended_at: CommonV1Timestamp
+    refused: RecordEventV4SigningRefusedCounts
+
+
 class RecordEventV4SlaEvaluatedPayload(ContractModel):
     """The payload of an SLA_EVALUATED event: one evaluation of one clock (TRU-06; REQ-TRU-006, REQ-AUD-001; INV-16; A1862, A1887, Interim). Minor 4.12 of record-event.v4 (AGENT-15): the payload is not part of the hashed eve... Source: record-event.v4.json#$defs/SlaEvaluatedPayload"""
 
@@ -878,6 +904,8 @@ RecordEventV4ReceiptServedPayload.model_rebuild()
 RecordEventV4RecordEvent.model_rebuild()
 RecordEventV4RecoveryRequestedServedPayload.model_rebuild()
 RecordEventV4RevalidationFailedPayload.model_rebuild()
+RecordEventV4SigningOutageRecoveredPayload.model_rebuild()
+RecordEventV4SigningRefusedCounts.model_rebuild()
 RecordEventV4SlaEvaluatedPayload.model_rebuild()
 RecordEventV4TripwireFiredPayload.model_rebuild()
 RecordEventV4TrustRefusedPayload.model_rebuild()

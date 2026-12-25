@@ -14,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/signoutage"
 	"github.com/Noemai-org/noema/services/core/record/payloadguard"
 )
 
@@ -74,6 +75,9 @@ type Appender struct {
 	// Signers holds one signer per emitter identity (DEC-2026-11-01 D2): the key lives outside PostgreSQL and the database verifies the signature
 	// before an event is stored (REC-08). An emitter with no signer cannot append: Append fails before it touches the database.
 	Signers map[string]Signer
+	// Outage is told when a signing failure refuses an append, and when signing works again (SEC-24, A2133). Optional: nil reports nothing. It must not be the Tracker that appends the summary with this
+	// same Appender: that one is given an Appender with none (record/outage), so that its own retries are not counted as refused work.
+	Outage signoutage.Port
 }
 
 // Signer signs a Record event body under the newest key of one identity. The body is the event without hash and without sig; signedJCS are the exact
@@ -144,7 +148,14 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	}
 	keyID, sig, signed, err := signer.SignRecordEvent(body)
 	if err != nil {
-		return Stored{}, fmt.Errorf("%ssign %s: %w", errPrefix, ev.EventType, err)
+		err = fmt.Errorf("%ssign %s: %w", errPrefix, ev.EventType, err)
+		if a.Outage != nil {
+			err = signoutage.Join(err, a.Outage.Refused(ctx, ev.TenantID, signoutage.RecordAppendSigning))
+		}
+		return Stored{}, err
+	}
+	if a.Outage != nil {
+		_ = a.Outage.Recovered(ctx, ev.TenantID, signoutage.RecordAppendSigning) // the port records its own failure: it costs the accuracy of an end time, never this append
 	}
 	if _, err := tx.Exec(ctx, `SELECT record_insert_t($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15, $16, $17)`,
 		id, seq+1, prev, hash, ev.WrittenBy, ev.EventType, ev.ObjectRef, payloadHash, ev.CorrelationID, at,

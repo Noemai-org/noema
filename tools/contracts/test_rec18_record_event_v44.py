@@ -71,6 +71,7 @@ ALL_NEW |= {"SlaEvaluatedPayload"}  # joined at 4.12 (A1862; test_tru06_record_e
 ALL_NEW |= {"HandoffOpenedPayload", "HandoffRef"}  # joined at 4.13 (A1891; test_exe18_record_event_v413.py); names only
 ALL_NEW |= {"PlanCreatedPayload", "ConfirmationReceivedPayload", "ExplanationRenderedPayload", "ConfirmationApproval", "ApprovalSignature", "ShownText"}  # joined at 4.14 (test_g2_record_event_v414.py); names only
 ALL_NEW |= {"DecisionMadePayload"}  # joined at 4.15 (A2026; test_tru_record_event_v415.py); names only
+ALL_NEW |= {"SigningOutageRecoveredPayload", "SigningOutageId", "SigningRefusedCounts"}  # joined at 4.17 (A2133; test_sec24_record_event_v417.py); names only
 # What the writers store and the view must never serve: a single-use secret, target data, a signature, a logical-action text, the watch's trigger list.
 NEVER_SERVED = {"nonce", "logical_action", "query", "items", "receipt_signature", "sig", "triggers"}
 REASONS = ["PREDICATE_TRUE", "VERIFIED_ABSENT", "PREDICATE_FALSE", "POSTCONDITION_UNVERIFIED", "PENDING_CONDITION", "READS_EXHAUSTED", "INCOMPLETE_READ", "MALFORMED_READ", "READ_REFUSED",
@@ -109,8 +110,8 @@ class TheEarlierContentIsUnchanged(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_the_event_type_list_is_not_touched(self):  # no event type is added by a payload minor; 4.9 (A1768) adds one new type, TRIPWIRE_FIRED, and 4.11 (A205) one, TRUST_REFUSED; 4.13 (A1891) one, HANDOFF_OPENED, last
-        self.assertEqual(len(defs()["RecordEventType"]["enum"]), 76)
-        self.assertEqual(defs()["RecordEventType"]["enum"][73:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"])
+        self.assertEqual(len(defs()["RecordEventType"]["enum"]), 77)
+        self.assertEqual(defs()["RecordEventType"]["enum"][73:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "SIGNING_OUTAGE_RECOVERED"])  # 4.17 (A2133) appends the last
         self.assertEqual(defs("v5")["RecordEventType"]["enum"], defs()["RecordEventType"]["enum"])
 
 

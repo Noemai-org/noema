@@ -11,6 +11,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/signoutage"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
@@ -40,6 +41,9 @@ type Controller struct {
 	Boundary func(Point) error
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
 	Metrics *Metrics
+	// Outage is told when a receipt cannot be signed and when signing works again (SEC-24, A2133); the sweeper settles it after each pass. Optional: nil reports nothing. Its failure is joined to the signing
+	// failure and never changes what the controller did.
+	Outage signoutage.Port
 }
 
 func (c *Controller) at(p Point) error {
@@ -288,7 +292,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	}
 
 	// E11: the signed receipt, the idempotency record and the Record event in one transaction.
-	rc, err := c.receipt(g, receiptID, tenantID, key, g.CapabilityID, spend.Attempt, dispatchedAt, result, state, stepParams) // logical_action of the receipt is a pack ID (execution-receipt.v1), not the key's action
+	rc, err := c.receipt(ctx, g, receiptID, tenantID, key, g.CapabilityID, spend.Attempt, dispatchedAt, result, state, stepParams) // logical_action of the receipt is a pack ID (execution-receipt.v1), not the key's action
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -423,14 +427,14 @@ func (c *Controller) voidWith(ctx context.Context, g Grant, reason VoidReason, r
 }
 
 // receipt builds and signs the Execution Receipt. The receipt never says succeeded.
-func (c *Controller) receipt(g Grant, receiptID, tenantID, key, action string, attempt int64, at time.Time, r TransportResult, state ExecutionState, stepParams map[string]any) (Receipt, error) {
+func (c *Controller) receipt(ctx context.Context, g Grant, receiptID, tenantID, key, action string, attempt int64, at time.Time, r TransportResult, state ExecutionState, stepParams map[string]any) (Receipt, error) {
 	rc := Receipt{ReceiptID: receiptID, GrantID: g.GrantID, TenantID: tenantID, CorrelationID: g.CorrelationID, IdempotencyKey: key,
 		LogicalAction: action, Attempt: attempt, DispatchedAt: at.UTC().Format(time.RFC3339Nano), TransportResult: string(r.Class), RawCode: r.RawCode, State: state, StepParams: stepParams}
 	if state == StateAcknowledged {
 		ack := r.ExternalAck
 		rc.ExternalAck = &ack
 	}
-	return c.sign(rc)
+	return c.sign(ctx, rc)
 }
 
 // Document is the receipt as it is signed and stored, without the signature (contracts/schemas/execution-receipt.v1.json).
@@ -460,13 +464,20 @@ func (c *Controller) stepParams(step PlanStep) (map[string]any, error) {
 	return DiscloseParams(step.Params, bound)
 }
 
-func (c *Controller) sign(rc Receipt) (Receipt, error) {
+func (c *Controller) sign(ctx context.Context, rc Receipt) (Receipt, error) {
 	if c.Receipts == nil {
 		return rc, fmt.Errorf("%sno receipt signer", errPrefix)
 	}
 	keyID, sig, signed, err := c.Receipts.SignReceipt(rc.Document())
 	if err != nil {
-		return rc, fmt.Errorf("%ssign receipt: %w", errPrefix, err)
+		err = fmt.Errorf("%ssign receipt: %w", errPrefix, err)
+		if c.Outage != nil {
+			err = signoutage.Join(err, c.Outage.Refused(ctx, rc.TenantID, signoutage.ReceiptSigning))
+		}
+		return rc, err
+	}
+	if c.Outage != nil {
+		_ = c.Outage.Recovered(ctx, rc.TenantID, signoutage.ReceiptSigning) // the port records its own failure; it costs the accuracy of an end time, never a receipt
 	}
 	rc.Sig = Sig{KeyID: keyID, Value: sig}
 	rc.SignedJCS = signed

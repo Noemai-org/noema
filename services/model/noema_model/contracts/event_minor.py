@@ -74,6 +74,7 @@ EVENT_SCHEMA_VERSIONS: dict[str, tuple[str, ...]] = {
     "REVALIDATION_PASSED": ("3.0",),
     "SECURITY_EVENT": ("3.0", "4.14", "4.16"),
     "SESSION_VALIDATED": ("3.0",),
+    "SIGNING_OUTAGE_RECOVERED": ("4.17",),
     "SLA_EVALUATED": ("4.12",),
     "STATE_RECONCILED": ("3.0",),
     "TRIPWIRE_FIRED": ("4.9",),
