@@ -112,9 +112,13 @@ func (o *Observer) Observe(e Event) error {
 		// A1721: a rule counts only signals from verified sessions; an event with no verified principal is not one, so it is not held and moves no count.
 		return nil
 	}
+	now := o.clk.Now()
+	if e.At.After(now) { // dated ahead of the clock (INV-21): it counts from now, so never beyond its window
+		e.At = now
+	}
 	o.seq++
 	o.events[e.Signal] = append(o.events[e.Signal], held{Event: e, seq: o.seq})
-	o.pruneLocked(o.clk.Now())
+	o.pruneLocked(now)
 	return nil
 }
 

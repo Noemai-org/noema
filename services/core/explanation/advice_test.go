@@ -7,8 +7,10 @@ package explanation_test
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -117,5 +119,22 @@ func TestRESAdviceFilledFromAFactNamesTheFact(t *testing.T) {
 	}
 	if len(events) != 1 || events[0].Advice == nil || !reflect.DeepEqual(events[0].Advice.FactIDs, []string{"f1"}) || len(events[0].FactIDs) != 0 {
 		t.Fatalf("events %+v; want the fact on the advice and none on the summary", events)
+	}
+}
+
+// Each part passes on its own and the two together claim what the pack forbids: the text a person reads is the one that is checked, so the answer is blocked.
+func TestRESTheJoinedTextIsCheckedForAClaimThatOnlyTheTwoPartsMake(t *testing.T) {
+	doc := map[string]string{advKey: "Synthetic summary text. It is", advKey + "/advice_do_not": "certain. Synthetic advice text."}
+	rec := &fakeRecorder{}
+	e, err := explanation.NewExplainer(explanation.Config{Templates: partTemplates(t, doc), Forbidden: map[string][]string{"en-NG": {`(?i)\bis certain\b`}}, Facts: &fakeFacts{f: advFacts("SYN_ADVICE")}, Recorder: rec, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Explain(context.Background(), subject, "dec_01J9X3")
+	if err != nil || !got.Blocked || got.Text != "" || !slices.Contains(got.Rules, "FORBIDDEN_CLAIM") {
+		t.Errorf("%+v, %v; want a block by FORBIDDEN_CLAIM and no text", got, err)
+	}
+	if len(rec.events) != 1 || rec.events[0].Rendered || rec.events[0].Text != "" || rec.events[0].Advice != nil {
+		t.Errorf("events %+v; want one EXPLANATION_BLOCKED with no text", rec.events)
 	}
 }

@@ -1,5 +1,5 @@
--- 0080: the mode config of a capability (TRU-21, P1; REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12, INV-17; SoT v1.18 §39, PLAT-FR-18, BD-17). Forward-only: never edited after merge. No CREATE ROLE here
--- (TestNoMigrationAfter0001CreatesARole). Number 0080 is the block the Integration Owner gave the modes slice (0080 to 0089); the later pull request to merge renumbers (A34), and `Migrate` accepts a gap.
+-- 0103: the mode config of a capability (TRU-21, P1; REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12, INV-17; SoT v1.18 §39, PLAT-FR-18, BD-17). Forward-only: never edited after merge. No CREATE ROLE here
+-- (TestNoMigrationAfter0001CreatesARole). Number 0103 was given just before the merge, above main's highest (A2151).
 --
 -- capability_mode_config: one row for each version of the setting of one capability of one tenant: `read_enabled` and `write_mode`, the segment and an optional time window. Versioned data, never
 -- code: a change is a new row with the next config_version, and no row is edited, deleted or truncated by any role (the trigger below, as for policy_publication in 0015). A capability with no row is

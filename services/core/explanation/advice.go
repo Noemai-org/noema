@@ -25,5 +25,11 @@ func (e *Explainer) advice(f contracts.ExplanationFactsV3, summary Rendered, for
 	if problems := Validate(e.c.Templates, r, f, forbidden); len(problems) > 0 {
 		return nil, ruleCodes(problems)
 	}
+	if problems := validateJoined(e.c.Templates, joined(summary.Text, r.Text), []Rendered{summary, r}, f, forbidden); len(problems) > 0 {
+		return nil, ruleCodes(problems)
+	}
 	return &AdviceText{Text: r.Text, TemplateID: r.TemplateID, FactIDs: r.FactIDs}, nil
 }
+
+// joined is the text a person reads: the summary and then the advice.
+func joined(summary, advice string) string { return summary + " " + advice }

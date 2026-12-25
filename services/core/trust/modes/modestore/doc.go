@@ -1,6 +1,6 @@
 // Package modestore writes a mode change and its Record event in one transaction (TRU-21, P1; REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12; SoT v1.18 §39, PLAT-FR-18, BD-17).
 //
-// A change runs as the tenant's own admin emitter login (migration 0011, the ops process's database identity, A699) through two definer functions (migration 0080): the first takes a lock on the
+// A change runs as the tenant's own admin emitter login (migration 0011, the ops process's database identity, A699) through two definer functions (migration 0103): the first takes a lock on the
 // capability and returns its current version, the second inserts the next version. In between, trust/modes.Decide judges the change, and after it the CONFIG_CHANGED Record event is appended, all in
 // one transaction: if the append fails the change fails (PERD §32.4, EC-E16), and a refusal rolls back, so the prior setting stays the one in force and nothing ever lowers a mode by itself.
 //

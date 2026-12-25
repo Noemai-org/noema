@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/recovery"
 )
@@ -240,5 +241,56 @@ func TestABatchThatEndsWithTheListIsFinished(t *testing.T) {
 	})
 	if rep, err := a.Recover(tctx(), tenantA); err != nil || rep.Unfinished || len(rep.Items) != 3 {
 		t.Errorf("%+v, %v", rep, err)
+	}
+}
+
+// silent is a verifier whose source gives the first ask no answer before its time is up.
+type silent struct {
+	*world
+	asked int
+}
+
+func (v *silent) Verify(ctx context.Context, s orchestrator.Session, a, b string) (contracts.EnumsV1Verdict, error) {
+	if v.asked++; v.asked == 1 {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	return v.world.Verify(ctx, s, a, b)
+}
+
+// INV-07, AGENT-07: a resume that the end of the tenant's share cuts short, after its write was sent, is Failed and never skipped or finished: the row stays where it was and has no verdict. The next pass
+// takes it up again and looks at the write; neither pass sends one.
+func TestAResumeCutShortByTheShareIsTakenUpByTheNextPass(t *testing.T) {
+	w := empty()
+	w.stored(tenantA, "A", 1)
+	w.stored(tenantA, "Z", 1)
+	w.rows["inv_A01"].inv.State = "PLANNED" // its grant is not spent: it rests with a person, on the first page
+	w.spent["grt_Z01"] = true
+	tab, err := orchestrator.LoadTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &silent{world: w}
+	run, err := orchestrator.NewWriteRunner(&orchestrator.Machine{Table: tab}, orchestrator.Ports{Interpreter: w, Evidence: w, Trust: w, Explainer: w, Recorder: w, Admissions: w},
+		orchestrator.WritePorts{Executor: w, Verifier: v, Journal: w, Bindings: w}, orchestrator.WriteConfig{MaxDispatchesPerKey: orchestrator.PERDMaxDispatchesPerKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := recovery.New(recovery.Config{IdleMS: 60000, Batch: 1, RunTimeoutMS: 2000}, &pages{w: w}, w, w, w, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct {
+		outcome    recovery.Outcome
+		state      orchestrator.State
+		unfinished bool
+	}{{recovery.Failed, "AWAITING_VERIFICATION", true}, {recovery.Resumed, "COMPLETED", true}} {
+		rep, err := a.Recover(tctx(), tenantA)
+		if got := w.rows["inv_Z01"].inv.State; err != nil || outcomeOf(rep, "inv_Z01") != want.outcome || got != want.state || rep.Unfinished != want.unfinished {
+			t.Fatalf("%+v, %v, the row %s; want %+v", rep, err, got, want)
+		}
+	}
+	if decide, execute, _ := w.counts(); v.asked != 2 || decide != 0 || execute != 0 {
+		t.Errorf("%d looks, %d decisions, %d writes; want the write looked at twice and none sent", v.asked, decide, execute)
 	}
 }

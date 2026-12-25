@@ -173,3 +173,15 @@ Overlap: `runwrite.go` and `steps_t10_t12.go` are changed by other open branches
 - Tests added (REQ-RES-003, A1974, A663): `TestDBAHandoffDecidedOnTheReconciliationIsExplainedByTheSnapshotOfItsTurn`, on PostgreSQL.
 - Hand mutants, 3 of 3 killed: any handoff counts as T10's; later evidence counts; the oldest snapshot is taken.
 - Regression cases added: the test above. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 15:02 WAT · RES-03 · G2 · EL's findings on noema#1672
+
+## Session summary
+- What changed (noema#1830): the joined answer is checked, not only its two parts (`2d9b20af8`, `136a8c207`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.

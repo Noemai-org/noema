@@ -131,6 +131,54 @@ func TestCAP01TheCircuitLimitsAreThePacksDescriptorLimitsAndItsBreakerPolicy(t *
 	}
 }
 
+// REQ-CAP-003, AGENT-16: an execution-limits file that is there and does not load is refused, never read as a pack with none; another kind of limits file, broken or not, is its own reader's.
+func TestCAP01ABrokenExecutionLimitsFileIsRefusedAndAnotherKindIsNot(t *testing.T) {
+	v := tiVerified(t)
+	var doc map[string]any
+	for _, raw := range v.Limits {
+		if _, err := limits.Load(bytes.NewReader(raw)); err == nil {
+			if err := json.Unmarshal(raw, &doc); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	without := func(member string) []byte {
+		c := map[string]any{}
+		for k, x := range doc {
+			if k != member {
+				c[k] = x
+			}
+		}
+		raw, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	const own, renamed = "synthetic/limits/execution_limits.json", "synthetic/limits/other.json"
+	for name, c := range map[string]struct {
+		path    string
+		raw     []byte
+		refused bool
+	}{
+		"no breaker policy":             {own, without("circuit_breaker"), true},
+		"no dispatch budget":            {own, without("dispatch_budget"), true},
+		"neither, under its own name":   {own, []byte(`{}`), true},
+		"not JSON, under its own name":  {own, []byte(`{"circuit_breaker":`), true},
+		"a broken one of another name":  {renamed, without("pack_id"), true},
+		"another kind":                  {renamed, []byte(`{}`), false},
+		"another kind that is not JSON": {renamed, []byte(``), false},
+	} {
+		p, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, map[string][]byte{c.path: c.raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l, err := circuitLimitsOf([]*trustpack.Pack{p}); l != nil || errors.Is(err, errCircuitLimits) != c.refused || (err != nil) != c.refused {
+			t.Errorf("%s: %v, %v; want refused %v", name, l, err, c.refused)
+		}
+	}
+}
+
 // Every Controller of the side is gated by the circuits when the served packs give their limits, and by none when they do not (as before).
 func TestCAP01EveryControllerIsGatedByTheCircuitsOfTheServedPacks(t *testing.T) {
 	d, parts := sideParts(t, "ten_aa", "ten_bb")
