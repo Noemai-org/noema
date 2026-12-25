@@ -1,0 +1,323 @@
+// Package idptest is a SYNTHETIC OpenID Connect provider for tests and the browser stack of the console (UI-08 slice 1; REQ-SEC-001; the bench "uses the synthetic provider", A1905).
+// It is a development tool: no production process imports it (the boundary test of cmd/console lists the build's imports and refuses it). It serves an authorisation endpoint with a
+// page of synthetic people to pick from, and a token endpoint that checks PKCE and the client's secret, and signs an ID token with ES256 or RS256 as configured. Keys are generated
+// when the provider starts and are never written anywhere; the client secret is a fixed SYNTHETIC string. Every person, group and tenant is SYNTHETIC.
+package idptest
+
+import (
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+)
+
+// Person is a SYNTHETIC person the provider can sign in.
+type Person struct {
+	Subject string
+	Groups  []string
+	Tenant  string
+	// AuthAgo is how long before the token's issue time the person is said to have logged in (the signed auth_time).
+	AuthAgo time.Duration
+}
+
+// Options configure a provider. Alg is ES256 or RS256.
+type Options struct {
+	Alg         string
+	ClientID    string
+	GroupsClaim string
+	Tenant      string
+	Lifetime    time.Duration
+	Now         func() time.Time
+}
+
+// Provider is a running SYNTHETIC provider.
+type Provider struct {
+	Server       *httptest.Server
+	ClientID     string
+	ClientSecret string
+	Alg          string
+	Kid          string
+
+	opts   Options
+	ec     *ecdsa.PrivateKey
+	rsaKey *rsa.PrivateKey
+
+	mu       sync.Mutex
+	people   map[string]Person
+	tickets  map[string]authRequest
+	codes    map[string]authRequest
+	tokens   int
+	mutate   func(claims map[string]any)
+	failNext int
+	huge     bool
+}
+
+type authRequest struct {
+	redirect, state, nonce, challenge, client, subject string
+}
+
+// ClientSecretValue is the SYNTHETIC client secret of every provider.
+const ClientSecretValue = "synthetic-client-secret-not-a-real-secret"
+
+// New starts a provider over TLS. The caller closes it.
+func New(o Options) *Provider {
+	if o.Alg == "" {
+		o.Alg = "ES256"
+	}
+	if o.ClientID == "" {
+		o.ClientID = "console-synthetic"
+	}
+	if o.GroupsClaim == "" {
+		o.GroupsClaim = "groups"
+	}
+	if o.Lifetime == 0 {
+		o.Lifetime = 10 * time.Minute
+	}
+	if o.Now == nil {
+		o.Now = clock.System{}.Now
+	}
+	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
+	var err error
+	switch o.Alg {
+	case "ES256":
+		p.ec, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	case "RS256":
+		p.rsaKey, err = rsa.GenerateKey(rand.Reader, 2048)
+	default:
+		panic("idptest: the algorithm is ES256 or RS256")
+	}
+	if err != nil {
+		panic(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/authorize", p.authorize)
+	mux.HandleFunc("/authorize/pick", p.pick)
+	mux.HandleFunc("/token", p.token)
+	p.Server = httptest.NewTLSServer(mux)
+	return p
+}
+
+// Close stops the provider.
+func (p *Provider) Close() { p.Server.Close() }
+
+// Issuer, AuthorizeURL and TokenURL are the provider's own addresses.
+func (p *Provider) Issuer() string       { return p.Server.URL }
+func (p *Provider) AuthorizeURL() string { return p.Server.URL + "/authorize" }
+func (p *Provider) TokenURL() string     { return p.Server.URL + "/token" }
+
+// HTTPClient trusts this provider's certificate and nothing else.
+func (p *Provider) HTTPClient() *http.Client { return p.Server.Client() }
+
+// AddPerson registers a SYNTHETIC person by a short name that the picker page shows.
+func (p *Provider) AddPerson(name string, person Person) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if person.Tenant == "" {
+		person.Tenant = p.opts.Tenant
+	}
+	p.people[name] = person
+}
+
+// Mutate sets a function that edits the claims of each ID token before it is signed (nil clears it): how a test makes a wrong issuer, audience, nonce or time.
+func (p *Provider) Mutate(f func(claims map[string]any)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.mutate = f
+}
+
+// FailNextTokenCalls makes the next n calls of the token endpoint answer 500.
+func (p *Provider) FailNextTokenCalls(n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.failNext = n
+}
+
+// HugeTokenBody makes the token endpoint answer with a body far over any sane limit.
+func (p *Provider) HugeTokenBody(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.huge = on
+}
+
+// TokenCalls is how many successful exchanges the provider has made.
+func (p *Provider) TokenCalls() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.tokens
+}
+
+func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
+
+// KeysJSON is the provider's public key set (a JWKS document), the file the console mounts.
+func (p *Provider) KeysJSON() []byte {
+	var k map[string]any
+	if p.ec != nil {
+		k = map[string]any{"kty": "EC", "crv": "P-256", "kid": p.Kid, "use": "sig", "alg": "ES256", "x": b64(p.ec.X.FillBytes(make([]byte, 32))), "y": b64(p.ec.Y.FillBytes(make([]byte, 32)))}
+	} else {
+		e := p.rsaKey.E
+		k = map[string]any{"kty": "RSA", "kid": p.Kid, "use": "sig", "alg": "RS256", "n": b64(p.rsaKey.N.Bytes()), "e": b64([]byte{byte(e >> 16), byte(e >> 8), byte(e)})}
+	}
+	out, _ := json.Marshal(map[string]any{"keys": []any{k}})
+	return out
+}
+
+// SignRaw signs header.claims with this provider's key under the given algorithm name written in the header; used to make tokens the console must refuse. For ES256 or RS256 the
+// signature is a real one; any other name is signed with the provider's key in the shape of its own algorithm (so a header that lies about its algorithm still carries a signature).
+func (p *Provider) SignRaw(header, claims map[string]any) string {
+	hb, _ := json.Marshal(header)
+	cb, _ := json.Marshal(claims)
+	signing := b64(hb) + "." + b64(cb)
+	sum := sha256.Sum256([]byte(signing))
+	var sig []byte
+	if p.ec != nil {
+		r, s, err := ecdsa.Sign(rand.Reader, p.ec, sum[:])
+		if err != nil {
+			panic(err)
+		}
+		sig = append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
+	} else {
+		var err error
+		sig, err = rsa.SignPKCS1v15(rand.Reader, p.rsaKey, crypto.SHA256, sum[:])
+		if err != nil {
+			panic(err)
+		}
+	}
+	return signing + "." + b64(sig)
+}
+
+// Sign is SignRaw with the provider's own algorithm and key id in the header.
+func (p *Provider) Sign(claims map[string]any) string {
+	return p.SignRaw(map[string]any{"alg": p.Alg, "kid": p.Kid, "typ": "JWT"}, claims)
+}
+
+// Claims is a valid set of claims for a person at the provider's clock, the starting point of a test that changes one.
+func (p *Provider) Claims(person Person, nonce string) map[string]any {
+	now := p.opts.Now()
+	c := map[string]any{
+		"iss": p.Issuer(), "sub": person.Subject, "aud": p.ClientID, "exp": now.Add(p.opts.Lifetime).Unix(), "iat": now.Unix(),
+		"auth_time": now.Add(-person.AuthAgo).Unix(), "nonce": nonce, "tenant_id": person.Tenant,
+	}
+	if person.Groups != nil {
+		c[p.opts.GroupsClaim] = person.Groups
+	}
+	return c
+}
+
+func rnd() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if q.Get("response_type") != "code" || q.Get("client_id") != p.ClientID || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") == "" || q.Get("nonce") == "" || q.Get("redirect_uri") == "" || !strings.Contains(" "+q.Get("scope")+" ", " openid ") {
+		http.Error(w, "synthetic provider: the authorisation request is not valid", http.StatusBadRequest)
+		return
+	}
+	ticket := rnd()
+	p.mu.Lock()
+	p.tickets[ticket] = authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id")}
+	names := make([]string, 0, len(p.people))
+	for n := range p.people {
+		names = append(names, n)
+	}
+	p.mu.Unlock()
+	sort.Strings(names)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	var b strings.Builder
+	b.WriteString(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Synthetic identity provider</title></head><body><main><h1>Synthetic identity provider</h1><p>SYNTHETIC. Pick a synthetic person.</p><ul>`)
+	for _, n := range names {
+		fmt.Fprintf(&b, `<li><a href="/authorize/pick?ticket=%s&amp;person=%s">%s</a></li>`, ticket, url.QueryEscape(n), html.EscapeString(n))
+	}
+	b.WriteString(`</ul></main></body></html>`)
+	_, _ = w.Write([]byte(b.String()))
+}
+
+func (p *Provider) pick(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	p.mu.Lock()
+	req, ok := p.tickets[q.Get("ticket")]
+	delete(p.tickets, q.Get("ticket"))
+	_, known := p.people[q.Get("person")]
+	if !ok || !known {
+		p.mu.Unlock()
+		http.Error(w, "synthetic provider: unknown", http.StatusBadRequest)
+		return
+	}
+	req.subject = q.Get("person")
+	code := rnd()
+	p.codes[code] = req
+	p.mu.Unlock()
+	u, _ := url.Parse(req.redirect)
+	v := u.Query()
+	v.Set("code", code)
+	v.Set("state", req.state)
+	u.RawQuery = v.Encode()
+	http.Redirect(w, r, u.String(), http.StatusFound)
+}
+
+func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method", http.StatusMethodNotAllowed)
+		return
+	}
+	id, secret, ok := r.BasicAuth()
+	if !ok || id != p.ClientID || subtle.ConstantTimeCompare([]byte(secret), []byte(p.ClientSecret)) != 1 {
+		http.Error(w, `{"error":"invalid_client"}`, http.StatusUnauthorized)
+		return
+	}
+	_ = r.ParseForm()
+	p.mu.Lock()
+	if p.failNext > 0 {
+		p.failNext--
+		p.mu.Unlock()
+		http.Error(w, `{"error":"server_error"}`, http.StatusInternalServerError)
+		return
+	}
+	req, found := p.codes[r.PostForm.Get("code")]
+	delete(p.codes, r.PostForm.Get("code")) // a code is spent by its first use, right or wrong
+	if !found || r.PostForm.Get("grant_type") != "authorization_code" || r.PostForm.Get("redirect_uri") != req.redirect {
+		p.mu.Unlock()
+		http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+		return
+	}
+	sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+	if subtle.ConstantTimeCompare([]byte(b64(sum[:])), []byte(req.challenge)) != 1 {
+		p.mu.Unlock()
+		http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+		return
+	}
+	person := p.people[req.subject]
+	claims := p.Claims(person, req.nonce)
+	if p.mutate != nil {
+		p.mutate(claims)
+	}
+	huge := p.huge
+	p.tokens++
+	p.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if huge {
+		_, _ = w.Write([]byte(`{"id_token":"` + strings.Repeat("A", 1<<20) + `"}`))
+		return
+	}
+	out, _ := json.Marshal(map[string]any{"access_token": "synthetic-access-token", "token_type": "Bearer", "expires_in": 600, "id_token": p.Sign(claims)})
+	_, _ = w.Write(out)
+}

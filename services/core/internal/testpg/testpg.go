@@ -258,7 +258,7 @@ func bootstrapSigning(t testing.TB, pool *pgxpool.Pool, dbName string) {
 
 // clusterRoles are the NOLOGIN group roles that deploy/compose/postgres/init.sh creates. A migration never creates a role (the
 // migrating role cannot), so the test cluster creates them once, as init.sh does, before any database is migrated.
-var clusterRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_emitter", "noema_migrator"}
+var clusterRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append", "record_read", "record_verify", "record_emitter", "noema_migrator", "console_read"}
 
 // clusterLoginRoles are the LOGIN roles that init.sh creates and that belong to no group: the nightly evidence recompute's read-only login
 // (EVD-03, D9). They are created here with no password because the test cluster authenticates by trust, as it does for VerifierLogin.
@@ -298,7 +298,7 @@ func ensureRoles(url string) error {
 // powerOf is the tenant_login power of each group role that logs in per tenant.
 var powerOf = map[string]string{
 	"trust_rw": "trust", "execution_rw": "execution", "outcome_rw": "outcome", "evidence_rw": "evidence",
-	"orchestrator_rw": "orchestrator", "record_read": "record_read", "record_emitter": "record_emitter",
+	"orchestrator_rw": "orchestrator", "record_read": "record_read", "record_emitter": "record_emitter", "console_read": "console_read",
 }
 
 // VerifierLogin creates the all-tenant verification login of REC-05 (noema_verify in Compose): a LOGIN role that is a member of

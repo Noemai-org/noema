@@ -107,6 +107,16 @@ SELECT CASE
 SQL
   done
 fi
+# The console's login (UI-08, A2028, bench and any tenant that has a console): console_read__<tenant>, mapped to the tenant with the power console_read (migration 0100).
+if [ -n "${NOEMA_CONSOLE_LOGINS:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    psql -v ON_ERROR_STOP=1 -v role="console_read__${tenant}" -v tenant="$tenant" <<'SQL'
+SELECT CASE
+  WHEN EXISTS (SELECT 1 FROM tenant_login WHERE login_role = :'role' AND tenant_id = :'tenant' AND power = 'console_read') THEN NULL
+  ELSE provision_tenant_login(:'role', 'console_read', :'tenant') END;
+SQL
+  done
+fi
 # The logins of emitters that are not powers (DEBT-07): record_emitter__<tenant>__<emitter>, bound with provision_emitter_login.
 for tenant in ${NOEMA_TENANTS:-}; do
   for emitter in ${NOEMA_EMITTERS:-core-edge}; do
