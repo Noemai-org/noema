@@ -97,3 +97,38 @@ Ready-to-paste block for `docs/open-decisions.md` (the Steward registers it; thi
 ## Addendum 2026-12-06 · Codex P2s on noema#1205 (the governed-write limits file is mandatory)
 - Changed in this PR (this addendum replaces an earlier one that said it was not): `packcheck` requires `governed_write_limits.json` of any pack that has a `limits` folder, whether or not `trust_limits.json` is there, so deleting both files and their manifest entries no longer passes. A pack with no limits folder (a conformance pack, A544) is not asked for it. No industry term is named in the checker. Tests: `test_a_pack_with_limits_and_no_governed_write_file_fails` and `test_a_pack_with_a_limits_folder_and_neither_trust_limits_nor_the_governed_write_file_fails`.
 - Open point (Architect, TRU-16): whether a pack should declare that it makes governed writes, so the file could be required by declaration and not by folder. Not decided here.
+
+# Session 2026-12-25 10:00 WAT · PCK-08 (A2158, OD-P-313: the reason in the key of a logged reference)
+
+## Session summary
+- What changed (PR links): branch `feat/EXE-16-logged-reference-reason`, cut from `release/G2-core` (noema#1830), not pushed. The core only; no pack file changes (A1053).
+  - Trust, before it plans a step that logs a reference, reads the reason of the case from the case's own row of the sealed case list (`trust/intake/ports_matterreason.go`, `cmd/core/compose_matterreasons.go`, `evidence/portread/matterreason.go`) and stores it with the plan's inputs (`decision_plan_inputs.facts.matter_reason`, no migration).
+  - Execution puts that reason in the key (`planSource.keyReasonParams`). For this capability the step's own `reason_code` is never read.
+- Why: A2158. The refusal was `formKeyFields` in `cmd/core/compose_plansource.go`: the capability's one parameter is `case_id`, so the key had no reason. PERD §27.2 calls that field the case reason.
+- Part (a), what happens today: a person who asks for a logged reference is already answered by the handoff. Trust decides ESCALATE with no grant, nobody is asked to confirm and nothing is logged, with a case open or not. A new test holds this with the shipped pack; it passed at once, so it is no red-then-green proof. It covers a target whose outcome is unknown (T10); the stop with nothing runnable (T12) is held by `trust/intake/handoff_matter_test.go`.
+- Risks, and how they are contained: no reason means no grant. The case is absent, listed twice or has no reason; the list is not whole, not KNOWN, altered or unreadable; the pack has no such list or two; the snapshot is another tenant's: each gives no plan and no grant. With the port not wired, Execution refuses for want of a reason, as before.
+- Tests added (REQ-EXE-005, REQ-CAP-001, INV-02, INV-03, INV-07, INV-12, INV-16, INV-19, AGENT-08): `cmd/core/logged_reference_reason_test.go` (PostgreSQL 17, the whole Trust service, the Recorder, the Execution Controller and the case target; the pack is changed in the test so that the step can run), `trust/intake/matter_reason_test.go`, `evidence/portread/matterreason_test.go`. Record events asserted: DECISION_MADE, GRANT_ISSUED, GRANT_SPENT, DISPATCH_ATTEMPTED, and the chain verifies.
+- Retry: the same case and reason give the same key. The second grant is void at the revalidation (STATE_CHANGED), so one reference is written; that stops it before the key is used a second time.
+- Hand mutants, 19 of 19 caught: a read failure lets the plan go on; a forged fact is kept; the reason is not stored; an incomplete list; a case listed twice; any case of the list; an empty reason; the step's own reason; every capability; the plan source not told; the reader answers no capability, or every one; an item that is not KNOWN; any list of the source; the port not wired; one of two lists picked; packs that disagree start; a pack with no list is let through; the sets' packs not read.
+- Local runs with `-race` on PostgreSQL 17: `trust/intake`, `evidence/portread`, `orchestrator/portadapters/trust` and the whole of `cmd/core` pass.
+- Regression cases added: the above. No benchmark case changed.
+- Debt entries: none.
+- Conflicts raised: one, below.
+
+```
+CONFLICT DETECTED
+Affected IDs: BD-08, INV-19, REQ-EXE-005, REQ-CAP-001, OD-P-313, DEBT-UND-15-1, BEN-AUTH-0903
+Statements in conflict: "A logged reference is only a step of the handoff" (A2158, OD-P-313) vs "The complaint capability has no `adapter_binding` and gets none in any release" (HO's ruling of 24 Dec 2026, status/EXE-16.md)
+Evidence: packs/fintech_v1.json binds no adapter to the capability and its `handoff.steps` is empty; `TestTheComplaintIsRefusedByTheComposedCoreAndNothingIsSent` holds the refusal; no core code runs such a step (`cmd/core/compose_steps.go` knows create, route and evidence)
+Proposed alternatives: (1) keep the refusal; the handoff answers and nobody logs a reference automatically; blast radius: BEN-AUTH-0903 has no control that writes. (2) let the pack bind it as a step of the handoff, and build the step in the escalation workflow; blast radius: the pack and its version, the workflow, Outcome's read-back (DEBT-UND-15-1), and the confirm rule `fin.pol.regulatory.complaint_confirm`
+Safer reading applied meanwhile (AGENT-20): (1). The core can now form the key; the shipped pack still refuses the write
+Decision required from: the Architect, with HO
+```
+
+- BEN-AUTH-0903: its control cannot write yet. The key is no longer what stops it. What still does: no node of the pack plans the capability, it has no `adapter_binding`, and no workflow step asks for it. The case also needs an approval to replay, and as a step of the handoff the reference has no approval of its own; its expectation needs the Architect's reading.
+
+## Pre-work for the next agent
+- Exact next step: the decision above. If it is (2), the pack lines are prepared as two patches outside the repository (named in the report to G2), for a pack change of its own.
+- Open questions (owner): does the confirm rule stay for a step of the handoff (Architect)? May the step go out on a frozen target (`allowed_under_freeze`; INV-20, A2119)? Neither was assumed.
+- Files to read first: `services/core/cmd/core/compose_matterreasons.go`, `services/core/cmd/core/logged_reference_reason_test.go`.
+- Do not touch: `status/EXE-16.md` (HO's).
