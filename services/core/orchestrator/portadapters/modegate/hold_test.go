@@ -151,7 +151,9 @@ func TestADestinationThatCannotBeReadIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	broken := errors.New("synthetic: unreadable")
-	tier := func(context.Context, string, string) (string, time.Time, bool, error) { return "A", w.clk.Now().Add(time.Hour), true, nil }
+	tier := func(context.Context, string, string) (string, time.Time, bool, error) {
+		return "A", w.clk.Now().Add(time.Hour), true, nil
+	}
 	c, err := p.CapsWith(ctx(t), capID, tier, func(context.Context, string) (settings.Destination, error) { return settings.ConsoleOnly, broken })
 	if !errors.Is(err, broken) || c != (modes.Caps{}) {
 		t.Errorf("%+v, %v; want the error and no caps", c, err)
