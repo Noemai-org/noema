@@ -287,3 +287,26 @@ test("REQ-UI-002 PUS-08: text names the conversation the core answers with, and 
     assert.deepEqual(bodies, [{ request_id: cardRequestId, text: "Should I send it again?" }]);
   }
 });
+
+for (const [part, answer] of [["no answer", () => {}], ["an answer that never ends", (response) => { response.writeHead(202, { "Content-Type": "application/json" }); response.write("{"); }]]) {
+  test(`REQ-UI-002: a reply with ${part} is given up at the page's own ceiling and keeps its request ID for the next try`, async (t) => {
+    const seen = [];
+    await withServer((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", () => { seen.push(JSON.parse(body).request_id); answer(response); });
+    }, async (baseUrl) => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const sent = sendText({ baseUrl, sessionToken: bearer, conversationRef: conversation, text: "Synthetic words", requestId: cardRequestId });
+      while (seen.length === 0) await new Promise((resolve) => setImmediate(resolve));
+      for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve));
+      t.mock.timers.tick(59_999);
+      const early = await Promise.race([sent, new Promise((resolve) => setImmediate(() => resolve("still waiting")))]);
+      assert.equal(early, "still waiting");
+      t.mock.timers.tick(1);
+      const end = await Promise.race([sent, (async () => { for (let i = 0; i < 200; i += 1) await new Promise((resolve) => setImmediate(resolve)); return "never given up"; })()]);
+      assert.deepEqual(end, { result: "unavailable" });
+      assert.deepEqual(seen, [cardRequestId]);
+    });
+  });
+}
