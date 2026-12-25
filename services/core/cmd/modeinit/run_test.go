@@ -185,6 +185,21 @@ func TestARunThatCannotSetTheConsoleSetsNoMode(t *testing.T) {
 	}
 }
 
+type brokenLogins struct{}
+
+func (brokenLogins) For(string) (modestore.Beginner, error) { return nil, errors.New("SECRET-VALUE") }
+
+func TestASetUpThatFailsNamesNothingOfTheCause(t *testing.T) { // fail closed, AGENT-13; kept from noema#1728 (A2185)
+	w := newWorld(t, true)
+	broken := *w.store
+	broken.Logins = brokenLogins{}
+	open := func(context.Context, settings) (*modestore.Store, func(), error) { return &broken, func() {}, nil }
+	code, out, errOut := w.runWith(`[`+seedA+`]`, goodArgs(), open)
+	if code != exitFailure || out != "" || !strings.Contains(errOut, "no mode was set") || strings.Contains(errOut, "SECRET-VALUE") {
+		t.Errorf("exit %d out %q err %q", code, out, errOut)
+	}
+}
+
 func TestNothingIsSetForACapabilityTheFileDoesNotName(t *testing.T) { // never a default of GOVERNED
 	w := newWorld(t, true)
 	if code, out, _ := w.runWith(`[]`, goodArgs(), opens(w)); code != exitDone || out != `{"seeded":0,"already_set":0}`+"\n" {
