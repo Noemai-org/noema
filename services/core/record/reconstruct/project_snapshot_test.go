@@ -5,6 +5,9 @@ package reconstruct
 // carry stays absent (never filled in). SYNTHETIC data only.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -30,14 +33,19 @@ func factsOf(t *testing.T, evs []stored) map[string]any {
 	return items[0].value["facts"].(map[string]any)
 }
 
-// REQ-AUD-001: the snapshot ID and the hash of its evidence set are served, exactly as written.
+// REQ-AUD-001: the snapshot ID is served as written, and the hash of its evidence set as the contract admits a fact: reconstruction.v3 and v4 refuse a string with five digits in a row (A278), so
+// a run of digits in a digest is masked like that of any other string (A331). Served as written, the whole body would break its contract.
 func TestTheSealedSnapshotShowsItsIDAndItsEvidenceSetHash(t *testing.T) {
 	f := factsOf(t, sealed(map[string]any{"snapshot_id": snapID, "evidence_set_hash": snapHash, "evidence_ids": []any{"evd_a", "evd_b"}}))
 	if f["snapshot_id"] != snapID {
 		t.Errorf("snapshot_id %v, want %s", f["snapshot_id"], snapID)
 	}
-	if f["evidence_set_hash"] != snapHash {
-		t.Errorf("evidence_set_hash %v, want %s (a digest is served as written, never masked)", f["evidence_set_hash"], snapHash)
+	if want := mask(snapHash); f["evidence_set_hash"] != want || want == snapHash {
+		t.Errorf("evidence_set_hash %v, want %s", f["evidence_set_hash"], want)
+	}
+	short := "sha256:" + strings.Repeat("abc1", 16)
+	if f := factsOf(t, sealed(map[string]any{"evidence_set_hash": short})); f["evidence_set_hash"] != short {
+		t.Errorf("a digest with no long run of digits: %v, want it as written", f["evidence_set_hash"])
 	}
 }
 
@@ -79,5 +87,23 @@ func TestASnapshotIDTheRecordDoesNotCiteIsMasked(t *testing.T) {
 	got, _ := f["snapshot_id"].(string)
 	if got == "evs_00000000000000000000009876" || !strings.HasSuffix(got, "9876") {
 		t.Errorf("an uncited snapshot ID with a long run of digits was served as %q", got)
+	}
+}
+
+// REQ-AUD-003, A278: whatever the digest, no fact of any event that carries one holds a run of digits the contract refuses.
+func TestNoDigestFactHoldsARunOfDigitsTheContractRefuses(t *testing.T) {
+	five := regexp.MustCompile(`[0-9](?:[:]*[0-9]){4}`)
+	for i := range 200 {
+		sum := sha256.Sum256([]byte{byte(i)})
+		digest := "sha256:" + hex.EncodeToString(sum[:])
+		for event, key := range map[string]string{"CONTEXT_SNAPSHOT_SEALED": "evidence_set_hash", "APPROVAL_PACKET_ISSUED": "approval_packet_hash", "APPROVAL_GRANTED": "approval_packet_hash",
+			"APPROVAL_EXPIRED": "approval_packet_hash", "CONNECTOR_QUALIFIED": "qualification_hash"} {
+			evs := sealed(map[string]any{key: digest})
+			evs[0].eventType = event
+			got, _ := factsOf(t, evs)[key].(string)
+			if got == "" || five.MatchString(got) {
+				t.Fatalf("%s %s = %q for %s; want it shown, with no five digits in a row", event, key, got, digest)
+			}
+		}
 	}
 }
