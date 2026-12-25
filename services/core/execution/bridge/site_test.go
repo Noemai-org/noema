@@ -86,3 +86,12 @@ func (siteWithoutAdapters) Dispatcher() (controller.Dispatcher, error)   { retur
 func (siteWithoutAdapters) Revalidator() (controller.Revalidator, error) { return nil, nil }
 
 var _ bridge.Site = siteWithoutAdapters{}
+
+// A2209 (INV-03, INV-19, A2035): the packs say which statuses mean that a case is over. A site that was never told them does not read "not finished" into every status: it builds no revalidator.
+func TestASiteThatWasNeverToldTheFinishedStatusesRevalidatesNothing(t *testing.T) {
+	c := &recorder{write: ack, get: ownCase("Closed", "v7")}
+	r, err := casesource.Over(caseconnector.System{Case: c, Clock: caseClock}, casesource.Served{Bindings: shippedBindings}).Revalidator()
+	if !errors.Is(err, casesource.ErrNoFinished) || r != nil {
+		t.Errorf("revalidator %v, %v; want ErrNoFinished and none", r, err)
+	}
+}
