@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -28,7 +27,7 @@ func createAgain() workflows.RouteGrantRequest {
 func TestTheCreateIsAskedOfTrustAgainAsItWasTheFirstTime(t *testing.T) {
 	second := &stepStub{res: allow()}
 	acts := &workflows.EscalateActivities{}
-	plugCreateGrants(acts, second)
+	plugCreateGrants(acts, plannedSteps{trust: second, create: tstCreate})
 	if acts.Create == nil {
 		t.Fatal("the activities have no issuer for the create")
 	}
@@ -36,7 +35,7 @@ func TestTheCreateIsAskedOfTrustAgainAsItWasTheFirstTime(t *testing.T) {
 	if err != nil || got != "grt_create" {
 		t.Fatalf("grant %q, %v", got, err)
 	}
-	want := trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: "ten_a", CorrelationID: "corr_abc123", CapabilityID: bridge.CapCreateEscalationCase}, DispositionDecisionID: "dec_disp"}
+	want := trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: "ten_a", CorrelationID: "corr_abc123", CapabilityID: tstCreate}, DispositionDecisionID: "dec_disp"}
 	if len(second.reqs) != 1 || second.reqs[0] != want { // the request of escalationStart.Start
 		t.Errorf("Trust was asked %+v; want %+v", second.reqs, want)
 	}
@@ -54,7 +53,7 @@ func TestNoCreateGrantWithoutTrustsAllow(t *testing.T) {
 		"not a grant": {res: trustport.RouteResult{Outcome: "ALLOW", DecisionID: "dec_x", GrantIDs: []string{"x"}}},
 		"bare prefix": {res: trustport.RouteResult{Outcome: "ALLOW", DecisionID: "dec_x", GrantIDs: []string{"grt_"}}},
 	} {
-		if got, err := (createGrantIssuer{trust: tr}).IssueCreateGrant(escCtx(t), createAgain()); err == nil || got != "" || len(tr.reqs) != 1 {
+		if got, err := (createGrantIssuer{trust: tr, capability: tstCreate}).IssueCreateGrant(escCtx(t), createAgain()); err == nil || got != "" || len(tr.reqs) != 1 {
 			t.Errorf("%s: grant %q, %v, Trust asked %d times", name, got, err, len(tr.reqs))
 		}
 	}
@@ -64,13 +63,13 @@ func TestNoCreateGrantWithoutTrustsAllow(t *testing.T) {
 	} {
 		tr, req := &stepStub{res: ok}, createAgain()
 		cut(&req)
-		if got, err := (createGrantIssuer{trust: tr}).IssueCreateGrant(escCtx(t), req); err == nil || got != "" || len(tr.reqs) != 0 {
+		if got, err := (createGrantIssuer{trust: tr, capability: tstCreate}).IssueCreateGrant(escCtx(t), req); err == nil || got != "" || len(tr.reqs) != 0 {
 			t.Errorf("no %s: grant %q, %v, Trust asked %d times; want a refusal before Trust", name, got, err, len(tr.reqs))
 		}
 	}
 	acts := &workflows.EscalateActivities{}
-	plugCreateGrants(acts, nil)
-	plugCreateGrants(nil, &stepStub{})
+	plugCreateGrants(acts, plannedSteps{})
+	plugCreateGrants(nil, plannedSteps{trust: &stepStub{}})
 	if acts.Create != nil {
 		t.Error("an issuer without Trust was plugged in")
 	}
@@ -97,7 +96,7 @@ type g2pSteps struct {
 
 func (s *g2pSteps) DecideStep(ctx context.Context, r trustport.StepRequest) (trustport.RouteResult, error) {
 	s.asked++
-	if r.CapabilityID != bridge.CapCreateEscalationCase || r.TenantID != g2pTenant || r.CorrelationID != g2pCorr || r.DispositionDecisionID != g2pDisposition {
+	if r.CapabilityID != tstCreate || r.TenantID != g2pTenant || r.CorrelationID != g2pCorr || r.DispositionDecisionID != g2pDisposition {
 		return trustport.RouteResult{}, errors.New("not the create of this case")
 	}
 	id, err := s.trust.issueCreate(ctx)
@@ -119,7 +118,7 @@ func voidedCase(t *testing.T) (*g2pWorld, *g2pSteps, string) {
 		t.Fatal(err)
 	}
 	steps := &g2pSteps{trust: w.trust}
-	plugCreateGrants(w.acts, steps)
+	plugCreateGrants(w.acts, plannedSteps{trust: steps, create: tstCreate})
 	return w, steps, grant
 }
 

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/workflows"
@@ -16,18 +15,21 @@ import (
 
 // createGrantIssuer asks Trust for the step escalationStart asked for: the same capability after the same disposition. Trust reads and seals a fresh snapshot first (A1258) and decides under the
 // policy in force, so the answer is a new decision with a new grant and never the voided one.
-type createGrantIssuer struct{ trust stepDecider }
+type createGrantIssuer struct {
+	trust      stepDecider
+	capability string // the pack's, by the step binding
+}
 
 var _ workflows.CreateGrantIssuer = createGrantIssuer{}
 
 // IssueCreateGrant implements workflows.CreateGrantIssuer. Anything but an ALLOW with a decision and exactly one grant is no grant (INV-01).
 func (i createGrantIssuer) IssueCreateGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
-	for name, v := range map[string]string{"tenant": req.TenantID, "correlation": req.CorrelationID, "disposition": req.DispositionDecisionID} {
+	for name, v := range map[string]string{"tenant": req.TenantID, "correlation": req.CorrelationID, "disposition": req.DispositionDecisionID, "capability": i.capability} {
 		if v == "" {
 			return "", fmt.Errorf("%w: the request does not name its %s", ErrRouteGrantRefused, name)
 		}
 	}
-	res, err := i.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: req.TenantID, CorrelationID: req.CorrelationID, CapabilityID: bridge.CapCreateEscalationCase},
+	res, err := i.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: req.TenantID, CorrelationID: req.CorrelationID, CapabilityID: i.capability},
 		DispositionDecisionID: req.DispositionDecisionID})
 	if err != nil {
 		return "", fmt.Errorf("worker: Trust's second decision on the create: %w", err)
@@ -42,8 +44,8 @@ func (i createGrantIssuer) IssueCreateGrant(ctx context.Context, req workflows.R
 }
 
 // plugCreateGrants gives the worker's activities the issuer. Without activities or without Trust it changes nothing: a case whose first grant is voided then stops, as it did.
-func plugCreateGrants(acts *workflows.EscalateActivities, trust stepDecider) {
-	if acts != nil && trust != nil {
-		acts.Create = createGrantIssuer{trust: trust}
+func plugCreateGrants(acts *workflows.EscalateActivities, steps plannedSteps) {
+	if acts != nil && steps.trust != nil {
+		acts.Create = createGrantIssuer{trust: steps.trust, capability: steps.create}
 	}
 }

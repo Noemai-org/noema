@@ -104,12 +104,12 @@ type g2pTrust struct {
 	n     int
 	// version is the policy version the stand-in decides under ("" is 1.0, the one the world publishes); publish changes it.
 	version string
+	admin   *pgxpool.Pool
 }
 
 // publish publishes a version of the policy as the policy publisher would, and the stand-in decides under it from then on.
 func (s *g2pTrust) publish(t testing.TB, version string) error {
-	if _, err := s.pool.Exec(t.Context(), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash) VALUES ($1, $2, $3, policy_version_key($3), 'adm_g2p', 'sha256:' || repeat('5', 64))`,
-		g2pTenant, g2pPolicy, version); err != nil {
+	if err := testpg.PublishPolicy(t, s.admin, g2pTenant, g2pPolicy, version, "sha256:"+strings.Repeat("5", 64)); err != nil {
 		return fmt.Errorf("publish %s: %w", version, err)
 	}
 	s.mu.Lock()
@@ -299,7 +299,7 @@ func newG2PWorldOver(t *testing.T, src PackSource, sets map[string]packset.Set) 
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	adminLogin := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
 	governedModes(t, adminLogin, packCapabilities(t)...)
-	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
+	trust := &g2pTrust{admin: admin, pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
 
 	// The Execution side, as the composition builds it, over the seams completeCaseSeams builds from the pack the tenant serves.
 	caseSeams, gaps, err := completeCaseSeams(env, src, sets, execClk, writePathSeams{})
