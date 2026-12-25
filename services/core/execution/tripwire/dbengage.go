@@ -20,7 +20,7 @@ type Querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// ErrTenantScope: the engager does not engage the whole tenant.
+// ErrTenantScope: the engager does not engage the whole tenant, and the pack load refuses a rule that asks for it (A2155).
 var ErrTenantScope = errors.New("tripwire: the whole tenant is not engaged by the execution login")
 
 // ErrEngagerConfig: the engager has no querier or no timeout.

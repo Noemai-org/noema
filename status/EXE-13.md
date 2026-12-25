@@ -167,14 +167,15 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Alternatives: (a) extend the Record writer to the v4 set (Tier 1, `record/`, `contracts/`: a schema_version question for both Founders); (b) record the firing as an existing v3 type (`KILL_SWITCH_CHANGED` with the rule in its payload, as `controlplane.Engage` already does, or `OPS_ALERT_RAISED`).
 - Blast radius: the Record writer and every verifier of it. Decision required: the Architect, which of (a) and (b).
 
-## CONFLICT DETECTED 2 (a tenant-wide pack rule has no engage path)
+## CONFLICT DETECTED 2 (a tenant-wide pack rule has no engage path): ANSWERED by A2155 (25 Dec 2026): the pack load refuses a tripwire rule scoped to a whole tenant
 - Affected: A828.5, A835, A1002; INV-03.
 - Evidence: `kill_switch_scope.scope_kind` is `CAPABILITY` or `PRINCIPAL` only (migration 0055 line 20); `kill_switch_scope_engage_t` is granted to `execution_rw` for those two; the tenant switch is set only by `record_verify` and the admin login (`kill_switch_apply_t`, 0042; `record/verify/verify.go:271-282`, unconditional, Founder decision D5).
 - Safer reading applied: the pack accepts a TENANT rule for the chain-verification signal only (A828.5), `PGEngager` refuses it (`ErrTenantScope`), and the verifier's unconditional halt is untouched. A pack rule can therefore never weaken D5. Until the Architect rules, the TENANT rule is data with no executor.
+- Answer (A2155): the alternative below. The TENANT form left the schema and the loader at A1529 (`3bc072cbb`); since A2155 the refusal says that the scope is why. Stopping a whole tenant stays with the Record verifier (D5).
 - Alternative: drop the TENANT form from the schema until an engage path exists. Decision required: the Architect.
 
 ## Open questions (owner)
-1. (Architect) CONFLICT 1 and 2 above.
+1. (Architect) CONFLICT 1 above. CONFLICT 2 is answered (A2155).
 2. (Architect) Distinct principals: which Record field names the end principal of an injection or a stale-version rejection? If none, the observer needs a contract member (AGENT-15), or A833 must be read as "distinct sessions".
 3. (Architect) A principal-scoped pack rule needs the observation to carry the principal to engage; refused for now.
 4. (EL / C1) `kill_switch_scope_engage_t` (0057) must set `last_engaged_at` on a false-to-true change and leave it on a repeat once noema#1541 (EXE-12, 0072) lands; the comment is on #1168. Whoever merges second adds the line.
@@ -588,3 +589,30 @@ Note of 25 Dec 2026 (G2): this section describes the branch as it was on 22 Dec.
 ## Pre-work for the next agent
 - Exact next step: when noema#1168 merges, retarget noema#1555 and noema#1554 to `main`; when noema#1555 merges, retarget noema#1571.
 - Do not touch: migration 0055, the verifier's halt, the Founders' values.
+
+# Session 2026-12-25 WAT · EXE-13 (builder for G2, noema#1555: ruling A2155)
+
+## Audit (AGENTS 3a) against A2155
+| Part of the ruling | Already on this branch | Missing, built here |
+|---|---|---|
+| The core loader refuses a rule with the TENANT scope | yes, since A1529: `packRuleToRule` takes a capability scope only, `New` refuses the whole tenant | the refusal said "not well formed" and no test showed that the scope is the cause: other faults of the test's rule (no `distinct_principals`, no key) hid it |
+| packcheck refuses it | yes: the schema's `scope.kind` is the constant `CAPABILITY` | the same: a message of its own, and a test on a rule that is whole in every other way |
+| Stopping a whole tenant stays with the Record verifier (D5) | yes, `record/verify` is untouched | nothing |
+
+## Session summary
+- What changed (PR link): noema#1555. `packrules.go`: a rule with the TENANT scope is refused first, with `ErrTenantScope` and the reason "rule N is on the whole tenant, which no pack rule may stop"; `LoadAtStart` records that reason. `checks.py`: "rules/N/scope/kind: a rule never stops the whole tenant", beside the schema's own refusal. No pack data and no schema changed.
+- Why: A2155. A rule with nothing to carry it out is a false promise; the person who reads the refusal must see that this is the cause.
+- Risks, and how they are contained: nothing that loaded before is refused now, and nothing refused before loads; only the reason differs. One bad rule still refuses the whole document.
+- Tests added (REQ-EXE-008; A2155): `TestThePackLoadRefusesATenantScopedRuleBecauseOfItsScope` (three keys, two signals, three positions), packcheck `test_a_tenant_scoped_rule_is_refused_because_of_its_scope`.
+- Regression cases added: none (no defect let such a rule in). Debt entries: none. Conflicts raised: none; CONFLICT 2 is answered.
+
+## QA
+- Red: the commit "EXE-13: red, the pack load refuses a rule on the whole tenant ...", seen failing locally on assertions in both languages (`recorded ["rule 0 is not well formed"]`). CI: not observed, the branch is not pushed.
+- Hand mutants, 7 of 7 killed: the loader's tenant check removed; that and the capability-only check removed; the reason not told apart; the bad rule skipped and the others loaded; `New` accepting the whole tenant; packcheck's message removed; the schema admitting TENANT with no key (it survived the first form of the packcheck test, which now also asks for the schema's own refusal).
+- Boundary cases: the scope with no key, an empty key and a capability's key; on a signal that can fire and on one that cannot; alone, before and after a good rule. Not exercised: a stored pack that carries such a rule (the shipped pack has no tripwire file).
+
+## Pre-work for the next agent
+- Exact next step: merge this branch into `release/G2-core` (noema#1830).
+- Open questions (owner): CONFLICT 1 as before.
+- Files to read first: `execution/tripwire/packrules.go`.
+- Do not touch: `record/verify/verify.go` (D5).

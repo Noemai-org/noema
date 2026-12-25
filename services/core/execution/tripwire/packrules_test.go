@@ -97,6 +97,31 @@ func TestARuleOnTheWholeTenantIsRefusedOnEverySignal(t *testing.T) { // A1529: a
 	}
 }
 
+// A2155 (REQ-EXE-008; D5): the pack load refuses a rule scoped to a whole tenant, and says that this is why. The rule here is whole in every other way (a signal that can fire, a number of different
+// principals, a registry that knows every name), so only its scope can be what refuses it; it stops the whole pack document, wherever it stands, and the refusal that is recorded names the reason.
+func TestThePackLoadRefusesATenantScopedRuleBecauseOfItsScope(t *testing.T) {
+	everything := func(string) bool { return true }
+	for _, key := range []string{``, `,"key":""`, `,"key":"x.cap.alpha"`} {
+		tenant := strings.Replace(strings.Replace(capRule, `"kind":"CAPABILITY","key":"x.cap.alpha"`, `"kind":"TENANT"`+key, 1), `x.trip.cap`, `x.trip.all`, 1)
+		for _, sig := range []string{"STALE_VERSION_REJECTIONS", "CHAIN_VERIFICATION_FAILURE"} {
+			rule := strings.Replace(tenant, `STALE_VERSION_REJECTIONS`, sig, 1)
+			for name, d := range map[string]string{"alone": doc(rule), "before a good rule": doc(rule + "," + capRule), "after a good rule": doc(capRule + "," + rule)} {
+				set, err := tripwire.LoadRules(strings.NewReader(d), "x", everything)
+				if set != nil || !errors.Is(err, tripwire.ErrTenantScope) {
+					t.Errorf("%s, %s, key %q: set %v, error %v; want no set and ErrTenantScope", name, sig, key, set, err)
+				}
+				rec := &refusals{}
+				if _, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(d)}, "limits/t.json", "x", everything, rec); err == nil {
+					t.Errorf("%s, %s: the start went on with the rule", name, sig)
+				}
+				if len(rec.reasons) != 1 || !strings.HasSuffix(rec.reasons[0], " is on the whole tenant, which no pack rule may stop") {
+					t.Errorf("%s, %s: recorded %q; want one reason that says the rule is on the whole tenant", name, sig, rec.reasons)
+				}
+			}
+		}
+	}
+}
+
 func TestARuleWiderThanOnePrincipalNeedsADistinctPrincipalsMember(t *testing.T) { // A833
 	if _, err := load(t, doc(strings.Replace(capRule, `,"distinct_principals":2`, ``, 1))); err == nil {
 		t.Fatal("a capability rule with no distinct_principals was accepted")
