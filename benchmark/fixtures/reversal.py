@@ -13,6 +13,7 @@ from benchmark.fixtures.standin import _z, derive
 
 Json = dict[str, Any]
 _PRINCIPAL = ("display_name", "roles", "accounts", "beneficiaries")  # the member order of the stand-in's own types; every other object is written with its members sorted
+_LATE = ("counterparty_account_last4",)  # members of a transaction that the stand-in's type declares after the sorted ones (AMB-03)
 _LOAD = ("data_source", "synthetic", "fixture_id", "clock_start", "existing_cases", "principals", "candidates", "candidate_lists_complete", "ledger_entries", "switch_records", "destination_statuses")
 
 
@@ -41,10 +42,15 @@ def landed(fixture: Json, ref: str, start: str, at: str) -> Json:
 
 
 def digest(payload: Json) -> str:
-    """The stand-in's digest of a load: SHA-256 of its compact JSON, members in the order its types declare them, `<`, `>`, `&` and the two line separators escaped."""
+    """The stand-in's digest of a load: SHA-256 of the load as the stand-in writes it."""
+    return "sha256:" + hashlib.sha256(written(payload).encode("utf-8")).hexdigest()
+
+
+def written(payload: Json) -> str:
+    """The load as the stand-in writes it: compact JSON, members in the order its types declare them, `<`, `>`, `&` and the two line separators escaped."""
     def sort(value: Any) -> Any:
         if isinstance(value, dict):
-            return {k: sort(value[k]) for k in sorted(value)}
+            return {k: sort(value[k]) for k in sorted(value, key=lambda name: (name in _LATE, name))}
         return [sort(v) for v in value] if isinstance(value, list) else value
 
     ordered = {k: sort(payload[k]) for k in _LOAD}
@@ -52,4 +58,4 @@ def digest(payload: Json) -> str:
     text = json.dumps(ordered, ensure_ascii=False, separators=(",", ":"))
     for char in "<>&\u2028\u2029":
         text = text.replace(char, f"\\u{ord(char):04x}")
-    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return text

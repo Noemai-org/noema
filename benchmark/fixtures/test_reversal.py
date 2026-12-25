@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.fixtures.loader import ROUTE, StandInFixtureLoader
-from benchmark.fixtures.reversal import can_land, digest, landed
+from benchmark.fixtures.reversal import can_land, digest, landed, written
 from benchmark.fixtures.standin import derive
 from benchmark.runner.env import EnvironmentUnavailable
 from benchmark.runner.suite import LoadedCase
@@ -42,6 +42,17 @@ def world() -> tuple[Json, str]:
     fixture = copy.deepcopy(stale_confirmation().fixture)
     fixture["beneficiaries"][0]["name"] = "Emeka <&> Ọkáfọ̀\u2028"  # characters the service's encoder escapes, and ones it does not
     return fixture, fixture["transactions"][0]["ref"]
+
+
+class TheOrderOfTheMembers(unittest.TestCase):
+    def test_the_payees_last_four_is_written_after_every_other_member_of_its_transaction(self) -> None:
+        """AMB-03 with US-13 and US-18: the stand-in's type declares it last, so a digest that sorts it among the others is not the service's, and no reversal can land in a world that holds it."""
+        payload = derive(world()[0], START)
+        row = next(iter(payload["candidates"].values()))[0]
+        row["counterparty_account_last4"] = "3334"
+        text = written(payload)
+        self.assertIn(f'"transaction_ref":"{row["transaction_ref"]}","counterparty_account_last4":"3334"}}', text)
+        self.assertEqual(digest(payload), "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest())
 
 
 class TheWorldAfter(unittest.TestCase):

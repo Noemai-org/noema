@@ -92,13 +92,17 @@ class PublicApi:
         return self._call(token, "GET", "/v1/investigations/{investigation_id}", f"/v1/investigations/{investigation_id}")[0]
 
     def wait_settled(self, token: str, investigation_id: str, *, timeout_s: float, poll_s: float, sleep: Callable[[float], None] = time.sleep,
-                     now: Callable[[], float] = time.monotonic, record_settled: Callable[[], bool] | None = None) -> str:
+                     now: Callable[[], float] = time.monotonic, record_settled: Callable[[], bool] | None = None,
+                     waiting: Callable[[], bool] | None = None) -> str:
         """Poll the investigation until its stage is at rest. A wait that outlasts `timeout_s` is NotSettled, never a guess. With `record_settled`, a stage that is not in flight is at rest only once
-        that check says so (A1261, A1293: an escalation's plan can still be running while the stage reads `unavailable` or `answered`); the same timeout bounds it."""
+        that check says so (A1261, A1293: an escalation's plan can still be running while the stage reads `unavailable` or `answered`); the same timeout bounds it. With `waiting`, a stage in flight is
+        at rest too while that check says that only news can end it."""
         started = now()
         while True:
             state = str(self.investigation(token, investigation_id)["state"])
             if state not in IN_FLIGHT and (record_settled is None or record_settled()):
+                return state
+            if state in IN_FLIGHT and waiting is not None and waiting():
                 return state
             if now() - started >= timeout_s:
                 raise NotSettled(f"still {state} after {timeout_s:g}s")
