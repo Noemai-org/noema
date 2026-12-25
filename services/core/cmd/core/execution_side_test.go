@@ -48,7 +48,7 @@ func (sideStub) Progress(context.Context, orchestrator.Session, string, string) 
 // sideQuals is the qualification verifier seam: it verifies nothing (a stand-in for the key ring, SYNTHETIC).
 type sideQuals struct{}
 
-func (sideQuals) Verify(*contracts.ConnectorQualificationRecordV1) error {
+func (sideQuals) Verify(string, *contracts.ConnectorQualificationRecordV1) error {
 	return errors.New("synthetic: verifies nothing")
 }
 

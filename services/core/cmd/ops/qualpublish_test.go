@@ -93,3 +93,49 @@ func TestOpsRefusesToStartWithAKeyTheCoreWouldNotTrust(t *testing.T) { // A2010,
 	}
 	_ = context.Background
 }
+
+// The probe is its own line of defence: with two keys mounted and the NEWEST one archived, the directory still loads (the older key is active), so only a probe signature under the newest key
+// shows that the core would refuse what ops is about to sign.
+func TestOpsRefusesANewestKeyThatIsArchivedWhileAnOlderOneIsActive(t *testing.T) { // A2010, INV-03
+	priv := t.TempDir()
+	for _, v := range []string{"1", "2"} {
+		seed := strings.Repeat("a1", 32)
+		if v == "2" {
+			seed = strings.Repeat("b2", 32)
+		}
+		if err := os.WriteFile(filepath.Join(priv, "qualification.ed25519."+v+".key"), []byte(seed+"\n"), 0o400); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ring, err := signing.LoadRing(qualsig.Identity, priv, signing.Options{MaxActive: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := t.TempDir()
+	line := fmt.Sprintf(`{"key_id":"qualification.ed25519.2","public_key":"%s","status":"RETIRED","retired_at":"2026-12-05T07:00:00Z"}`+"\n", hex.EncodeToString(ring.PublicKeys()["qualification.ed25519.2"]))
+	if err := os.WriteFile(filepath.Join(pub, "archive.jsonl"), []byte(line), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := loadQualificationSigner(priv, pub, 2); err == nil || s != nil {
+		t.Fatalf("ops started with its newest key archived (%v)", err)
+	}
+}
+
+func TestAPublishedKeyIsNeverOverwrittenByAnotherUnderTheSameName(t *testing.T) { // A2010
+	dir := t.TempDir()
+	a, b := make([]byte, 32), make([]byte, 32)
+	b[0] = 1
+	if err := publishPublicKey(dir, "qualification.ed25519.1", a); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishPublicKey(dir, "qualification.ed25519.1", a); err != nil {
+		t.Errorf("the same key twice: %v", err)
+	}
+	if err := publishPublicKey(dir, "qualification.ed25519.1", b); err == nil {
+		t.Error("another key was published under the same name")
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, "qualification.ed25519.1.pub"))
+	if string(got) != hex.EncodeToString(a)+"\n" {
+		t.Errorf("the file now holds %q", got)
+	}
+}

@@ -368,14 +368,19 @@ func TestAClockJumpBetweenTwoPostsIsJudgedEachTime(t *testing.T) { // A2010 cloc
 // A2010 wrong tenant: the signature is for the tenant of the call; a different tenant's login cannot reuse the bytes (the reader checks).
 func TestTheBytesAreSignedForTheCallsTenantOnly(t *testing.T) { // REQ-SEC-004, A2010
 	p, logins, v := provisioner(t)
-	logins2 := &fakeLoginsFor{fakeLogins: logins, ok: map[string]bool{"ten_aa": true, "ten_bb": true}}
-	p.Logins = logins2
-	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err != nil {
-		t.Fatal(err)
-	}
-	raw := logins.tx.args[0].([]byte)
-	if q, err := connector.FromSigned(v, "ten_bb", raw, "x-conn", "x.cmd"); err == nil || q != nil {
-		t.Fatalf("bytes signed for ten_aa verified for ten_bb: %+v", q)
+	p.Logins = &fakeLoginsFor{fakeLogins: logins, ok: map[string]bool{"ten_aa": true, "ten_bb": true}}
+	for _, call := range []struct{ signedFor, other string }{{"ten_aa", "ten_bb"}, {"ten_bb", "ten_aa"}} {
+		logins.tx = &fakeTx{}
+		if err := p.Provision(context.Background(), call.signedFor, provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err != nil {
+			t.Fatal(err)
+		}
+		raw := logins.tx.args[0].([]byte)
+		if q, err := connector.FromSigned(v, call.signedFor, raw, "x-conn", "x.cmd"); err != nil || q == nil {
+			t.Fatalf("bytes signed for %s did not verify for it: %v", call.signedFor, err)
+		}
+		if q, err := connector.FromSigned(v, call.other, raw, "x-conn", "x.cmd"); err == nil || q != nil {
+			t.Fatalf("bytes signed for %s verified for %s: %+v", call.signedFor, call.other, q)
+		}
 	}
 }
 

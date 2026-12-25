@@ -107,6 +107,7 @@ var mayNameQualificationKeys = map[string]string{
 	"deploy/compose/bench-ops.yml":        "the operator process's overlay: the ops path holds the signing ring (A1024)",
 	"deploy/compose/bench-stack.yml":      "the core's verifying half and the one-shot that writes the ring (A1024, A1046); the core never signs",
 	"deploy/compose/secrets_local.sh":     "the SYNTHETIC local secret of the ring, made beside the other key secrets (A1024)",
+	"contracts/README.md":                 "the migration note of the qualification record's signature (documentation only, A2010)",
 	"deploy/compose/netcheck/profiles.py": "the pins of the ring's settings and volume, and the mutation cases that keep the model and every other service out of it (A1024)",
 }
 

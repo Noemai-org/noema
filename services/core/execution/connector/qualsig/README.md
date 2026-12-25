@@ -1,33 +1,36 @@
 # services/core/execution/connector/qualsig
 
-Date: 2026-12-08 · Status: built: the signature of a connector qualification record, verify and sign halves (EXE-15; A1024)
+Date: 2026-12-25 · Status: built: the signature of a connector qualification record, Ed25519 (EXE-15; A1024; SEC-21 qualsig, A2010)
 
 ## What this is for
 
-A connector qualification record places one connector command in tier A, B or C. The tier gate may act on a record only if its signature verifies, so the caller verifies it before `connector.FromRecord` reads the tier (`connector.FromSigned` does both). This package holds the key ring and the signed message. The signature is HMAC-SHA-256 over the label `noema/connector-qualification/v1`, one 0x00 byte and the RFC 8785 form of the record without its `sig` member (A1040); the stored bytes (`Seal`) include `sig`, the signature does not cover it.
+A connector qualification record places one connector command in tier A, B or C. The tier gate may act on a record only if its signature verifies, so the caller verifies it before `connector.FromRecord` reads the tier (`connector.FromSigned` does both). Since A2010 the signature is **Ed25519**, not HMAC: the identity `qualification` signs, under key IDs `qualification.ed25519.<N>`, through `execution/signing.SignWith` and the one `platform/signer.Signer` interface; the core holds the **public** keys only.
+
+The signed bytes are the tag `noema/connector-qualification/v2\n` (`signing.QualificationTag`, its own label; the verifier's kind is `sigverify.ConnectorQualificationV2`) and the RFC 8785 form of the record **without its `sig` member and with `tenant_id`**, the tenant the record is stored for (`Canonical`). The tenant is signed and not stored, so the stored bytes (`Seal`, which include `sig`, A1040) verify for that tenant and no other. The contract does not change: `sig` is still `{key_id, value}`; the algorithm belongs to the key ID (the registry pins it), as it does for grants.
 
 ## Tasks and requirements
 
-- EXE-15 – connector runtime and tier gate – in progress (tasks.csv is the Steward's)
-- PERD: REQ-EXE-010, REQ-OPS-006, REQ-SEC-005. SoT: INV-33, INV-34, INV-29. Rulings A953, A1024.
+- EXE-15 – connector runtime and tier gate; SEC-21 qualsig (A2010). tasks.csv is the Steward's.
+- PERD: REQ-EXE-010, REQ-OPS-006, REQ-SEC-005. SoT: INV-33, INV-34, INV-29, §47.4. Rulings A953, A1024, A2010, A2011, A2012, A2013, A2014.
 
 ## What is done
 
-- `qualsig` (this package): `Load`, `FromEnv`, `Verifier.Verify`. It can verify and cannot sign.
-- `qualsig/sign`: `Signer.Sign` and `Signer.Seal` (the bytes the table stores). Only the ops/admin path may import it; `boundary_test.go` pins the importers (only `cmd/ops`: `qualifications.go`), that this package declares no `Sign*` or `Seal*` function, and that no file outside `services/core`, `docs` and `status` names the key settings, except the four listed in the test with their reasons (the ops overlay that signs; the bench stack, its local secret and the netcheck pins, which give the core its verifying half), so the bench runner and the model service never hold them.
-- `qualsig/internal/ring`: the key files and the message, shared by both halves and by nothing else.
-- Key ring: files `qualification.hmac.<version>.key` (64 lower-case hex characters, mode 0400, owned by the process user, not a link) in `NOEMA_QUALIFICATION_KEY_DIR`, at most `NOEMA_QUALIFICATION_KEY_MAX_ACTIVE` of them. Neither setting has a default; with either missing nothing loads. The highest version signs; any verifies; a retired key is absent.
-- The database stores the sealed bytes and their hash and ties its columns to them (migration 0050).
+- `qualsig` (this package, the core's half): `Load`, `FromEnv`, `NewVerifier`, `Verifier.Verify(tenant, record)`, `Canonical`. It holds public keys, can verify and cannot sign; no file of it imports `execution/signing` or `platform/signer` (a test pins that).
+- `qualsig/sign` (the ops half; only `cmd/ops` may import it, `boundary_test.go` pins it): `New(signer, publicKey)`, `Signer.Sign`, `Signer.Seal`. Each signature is checked against the key's own public half before it is returned, so a signer that errors, is slow past the caller's deadline or lies gives no record.
+- `Replayer` (`LoadReplay`, `NewReplayer`, `Replay`): read-only, for replay and audit. It verifies an Ed25519 record under any key of the identity (a retired one too) and an old HMAC record (`qualification.hmac.<N>`, label `noema/connector-qualification/v1`) under the old ring. It has no `Verify` method, so it cannot stand where the gate's verifier stands, and it returns no tier. **An HMAC-signed record authorises nothing**: the live `Verifier` refuses it whatever keys it holds; the command has no qualification until the kit's record is posted again and sealed with Ed25519.
+- `qualsig/internal/ring`: reads the old HMAC key files (`qualification.hmac.<version>.key`, 64 lower-case hex, mode 0400, owned by the process user, not a link) for the Replayer only. It has no signing function.
+- Settings, none with a default: the core reads `NOEMA_QUALIFICATION_PUBLIC_KEY_DIR` (`qualification.ed25519.<N>.pub` files and `archive.jsonl`, as `platform/sigverify/keydir` reads them) and `NOEMA_QUALIFICATION_KEY_MAX_ACTIVE`; the ops process reads `NOEMA_QUALIFICATION_KEY_DIR` (the seeds, `qualification.ed25519.<N>.key`) and the same overlap. The core refuses to start if it is given `NOEMA_QUALIFICATION_KEY_DIR`.
+- The database stores the sealed bytes and their hash and ties its columns to them (migration 0050). It holds no key and verifies no signature of this record; migration 0013 is for receipts and Record events and is unchanged (A2014).
 
 ## What is not done
 
-- No process loads the ring yet: the ops route that signs and provisions a record, and the core's start-up that verifies, wait for the composed core (G1, A859).
-- The key-file reader repeats the one in `trust/grants/keyfiles` and `execution/signing`, because Execution may not import Trust. A shared reader in `platform` would be a refactor of its own.
+- No digest form: the file-key signer has no size limit. The managed key service refuses an oversize message until A2130's slice gives each signed type a fixed-size form; whether a qualification record can exceed the service's limit is that slice's question (the ops route accepts a body of up to 8192 bytes).
+- The bench deploy files (`deploy/compose/…`) still name the old HMAC ring: they need the change described in `status/SEC-21-qualsig.md`.
 
-## Blockers and constraints
+## How a record is re-posted
 
-- Tier 1 (keys, signing). The label, the algorithm and the setting names are A1024's; nothing here chooses a threshold, TTL or default.
+The table is insert-only and the newest row (by `qualified_at`) is read. An old HMAC row stays; it is no qualification. Run the kit again and post the new record through `POST /v1/ops/tenants/{tenant}/connector-qualifications`: the new record must carry a `qualified_at` later than the old row's (the same `qualified_at` is refused as already stored).
 
 ## How to run its tests
 
-`cd services/core && go test ./execution/connector/...`
+`cd services/core && go test -race ./execution/connector/... ./platform/sigverify/... ./execution/signing/...`

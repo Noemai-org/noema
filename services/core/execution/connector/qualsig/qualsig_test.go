@@ -71,9 +71,11 @@ func TestARecordSignedForATenantVerifiesForThatTenantOnly(t *testing.T) { // INV
 		t.Errorf("no tenant: %v", err)
 	}
 	forged := map[string]func(*contracts.ConnectorQualificationRecordV1){
-		"tier raised C to A": func(x *contracts.ConnectorQualificationRecordV1) { x.Tier = contracts.ConnectorQualificationRecordV1TierC },
-		"another connector":  func(x *contracts.ConnectorQualificationRecordV1) { x.ConnectorId = "conn-b" },
-		"another command":    func(x *contracts.ConnectorQualificationRecordV1) { x.Command = "y.cmd" },
+		"tier raised C to A": func(x *contracts.ConnectorQualificationRecordV1) {
+			x.Tier = contracts.ConnectorQualificationRecordV1TierC
+		},
+		"another connector": func(x *contracts.ConnectorQualificationRecordV1) { x.ConnectorId = "conn-b" },
+		"another command":   func(x *contracts.ConnectorQualificationRecordV1) { x.Command = "y.cmd" },
 		"a later valid_until": func(x *contracts.ConnectorQualificationRecordV1) {
 			x.ValidUntil = "2027-12-05T10:00:00Z"
 		},
@@ -253,6 +255,20 @@ func TestTheReplayerLoadsTheOldRingOnlyAsAMode0400RegularFile(t *testing.T) { //
 	if _, err := qualsig.LoadReplay(pub, good, 1); err != nil {
 		t.Fatal(err)
 	}
+	two := hmacDir(t, secret[:])
+	s2 := sha256.Sum256([]byte("SYNTHETIC second qualification hmac secret (AGENT-25)"))
+	_ = os.WriteFile(filepath.Join(two, "qualification.hmac.2.key"), []byte(hex.EncodeToString(s2[:])+"\n"), 0o400)
+	if _, err := qualsig.LoadReplay(pub, two, 2); err != nil {
+		t.Errorf("two old keys within the overlap were refused: %v", err)
+	}
+	if _, err := qualsig.LoadReplay(pub, two, 1); err == nil {
+		t.Error("more old keys than the overlap were accepted")
+	}
+	dup := hmacDir(t, secret[:])
+	_ = os.WriteFile(filepath.Join(dup, "qualification.hmac.2.key"), []byte(hex.EncodeToString(secret[:])+"\n"), 0o400)
+	if _, err := qualsig.LoadReplay(pub, dup, 2); err == nil {
+		t.Error("two old keys with one secret were accepted")
+	}
 	if _, err := qualsig.LoadReplay(pub, "", 1); err != nil {
 		t.Errorf("a replayer with no old ring was refused: %v", err)
 	}
@@ -295,11 +311,11 @@ func TestTheVerifyingKeysHaveNoDefaultAndAreAPublicDirectory(t *testing.T) { // 
 		t.Fatalf("a complete setting was refused: %v", err)
 	}
 	for name, m := range map[string]map[string]string{
-		"nothing set":     {},
-		"no directory":    {qualsig.EnvKeyMaxActive: "1"},
-		"no overlap":      {qualsig.EnvPublicKeyDir: good},
-		"overlap zero":    {qualsig.EnvPublicKeyDir: good, qualsig.EnvKeyMaxActive: "0"},
-		"overlap not int": {qualsig.EnvPublicKeyDir: good, qualsig.EnvKeyMaxActive: "two"},
+		"nothing set":                      {},
+		"no directory":                     {qualsig.EnvKeyMaxActive: "1"},
+		"no overlap":                       {qualsig.EnvPublicKeyDir: good},
+		"overlap zero":                     {qualsig.EnvPublicKeyDir: good, qualsig.EnvKeyMaxActive: "0"},
+		"overlap not int":                  {qualsig.EnvPublicKeyDir: good, qualsig.EnvKeyMaxActive: "two"},
 		"only the old private-key setting": {"NOEMA_QUALIFICATION_KEY_DIR": good, qualsig.EnvKeyMaxActive: "1"},
 	} {
 		if v, err := qualsig.FromEnv(env(m)); err == nil || v != nil {

@@ -140,7 +140,19 @@ func writePathKeys(in writePathIn) (controller.KeyVerifier, error) {
 	return v, nil
 }
 
-// QualKeyLoader loads the connector qualification key ring from a directory and returns its verifying half (qualsig.Load). Its errors never hold key material.
+// envQualificationSigningDir is the directory of the ops process's qualification signing keys (A1024, A2010). The core never names it in a read: it is refused when it is given, so a stack that still
+// hands the core the signing ring (the old shared HMAC secret, or the Ed25519 seeds) fails loudly and the core holds public keys only (SoT §47.4).
+const envQualificationSigningDir = "NOEMA_QUALIFICATION_KEY_DIR"
+
+// refuseQualificationSigningDirectory is the error of a process that is given envQualificationSigningDir. It names the setting and never a value.
+func refuseQualificationSigningDirectory(env Env) error {
+	if env.Getenv(envQualificationSigningDir) != "" {
+		return errors.New("cmd/core: " + envQualificationSigningDir + " is not a core setting: the core verifies connector qualifications with public keys only (" + qualsig.EnvPublicKeyDir + "); the signing keys are the ops process's (A2010)")
+	}
+	return nil
+}
+
+// QualKeyLoader loads the connector qualification PUBLIC keys from a directory and returns the verifier over them (qualsig.Load, A2010). Its errors never hold key material.
 type QualKeyLoader func(dir string, maxActive int) (connector.SignatureVerifier, error)
 
 // loadQualificationKeys is the production QualKeyLoader (A1024, INV-29). A nil *qualsig.Verifier is never returned as a verifier: a failed load is an error and no ring.
@@ -155,7 +167,10 @@ func loadQualificationKeys(dir string, maxActive int) (connector.SignatureVerifi
 // writePathQualKeys loads the qualification ring through the loader when both settings are given; an absent one is a gap, and a present one that is invalid is the error (A1024; no default,
 // AGENT-16). The error names the setting and never a value, a path or a key.
 func writePathQualKeys(in writePathIn) (connector.SignatureVerifier, error) {
-	dir, overlap := in.Env.Getenv(qualsig.EnvKeyDir), in.Env.Getenv(qualsig.EnvKeyMaxActive)
+	if err := refuseQualificationSigningDirectory(in.Env); err != nil {
+		return nil, err
+	}
+	dir, overlap := in.Env.Getenv(qualsig.EnvPublicKeyDir), in.Env.Getenv(qualsig.EnvKeyMaxActive)
 	if dir == "" || overlap == "" || in.QualKeys == nil {
 		return nil, nil
 	}
@@ -165,7 +180,7 @@ func writePathQualKeys(in writePathIn) (connector.SignatureVerifier, error) {
 	}
 	v, err := in.QualKeys(dir, n)
 	if err != nil || v == nil {
-		return nil, errors.New("cmd/core: " + qualsig.EnvKeyDir + ": the qualification keys cannot be loaded")
+		return nil, errors.New("cmd/core: " + qualsig.EnvPublicKeyDir + ": the qualification keys cannot be loaded")
 	}
 	return v, nil
 }

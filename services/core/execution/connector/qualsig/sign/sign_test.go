@@ -156,8 +156,10 @@ func TestOnlyAQualificationKeyBuildsASigner(t *testing.T) { // A2010 per-identit
 	if _, err := sign.New(ring, nil); err == nil {
 		t.Error("a signer with no public key to check its own signature against was accepted")
 	}
-	if _, err := sign.New(ring, ring.Public("trust.ed25519.1")); err == nil {
-		t.Error("a signer whose public key is not its key's was accepted")
+	if w, err := sign.New(ring, ring.Public("trust.ed25519.1")); err != nil {
+		t.Errorf("a public key is checked at every seal, not at construction: %v", err)
+	} else if raw, err := w.Seal(context.Background(), tenant, record()); err == nil || raw != nil {
+		t.Error("a signer sealed under a public key that is not its key's")
 	}
 	var none *sign.Signer
 	if _, err := none.Seal(context.Background(), tenant, record()); !errors.Is(err, sign.ErrRecord) {
@@ -173,8 +175,10 @@ func TestALyingOrFailingSignerSealsNothing(t *testing.T) { // A2010 lying signer
 	cases := map[string]func(context.Context, []byte) (string, error){
 		"a signature by another key under this key ID": func(ctx context.Context, m []byte) (string, error) { return other.Sign(ctx, m) },
 		"a valid signature over another message":       func(ctx context.Context, m []byte) (string, error) { return ring.Sign(ctx, append([]byte("x"), m...)) },
-		"the signature of another kind":                func(ctx context.Context, m []byte) (string, error) { return ring.Sign(ctx, append([]byte("noema/receipt/v1\n"), m[len("noema/connector-qualification/v2\n"):]...)) },
-		"a malformed value":                            func(context.Context, []byte) (string, error) { return strings.Repeat("g", 128), nil },
+		"the signature of another kind": func(ctx context.Context, m []byte) (string, error) {
+			return ring.Sign(ctx, append([]byte("noema/receipt/v1\n"), m[len("noema/connector-qualification/v2\n"):]...))
+		},
+		"a malformed value": func(context.Context, []byte) (string, error) { return strings.Repeat("g", 128), nil },
 		"an upper-case value": func(ctx context.Context, m []byte) (string, error) {
 			v, err := good(ctx, m)
 			return strings.ToUpper(v), err
