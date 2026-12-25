@@ -92,7 +92,7 @@ func benchRun(t *testing.T, root, raw string, seeds []contracts.ModeChangeReques
 		set(`SELECT key_register($1, 1, $2)`, adminIdentity, []byte(public))
 	}
 	var out, said strings.Builder
-	provider := newIDP(t, time.Now())
+	provider := newIDP(t, clock.System{}.Now())
 	if code := runWith(with(goodArgs(), "--operator-key-dir", provider.dir), strings.NewReader(provider.tokens("ten_aa", raw)), &out, &said, outside{clock: clock.System{},
 		open:      func(ctx context.Context, _ settings) (*modestore.Store, func(), error) { return openStore(ctx, s) },
 		readSeeds: func(string) ([]byte, error) { return []byte(raw), nil }}); code != exitDone || out.String() != fmt.Sprintf("{\"seeded\":%d,\"already_set\":0}\n", len(seeds)) {
