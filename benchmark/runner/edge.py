@@ -7,8 +7,6 @@ from typing import Any, Callable
 
 from benchmark.oracle_client.transport import HttpError
 
-from .drivers import EDGE_REFUSAL_CODE
-
 Json = dict[str, Any]
 CONTROL_CODE = "INPUT_INVALID"
 CONTROL_TEXT = ""
@@ -20,11 +18,11 @@ class EdgeRefusalError(Exception):
         self.code = code
 
 
-def refused_at_the_edge(as_the_case: Callable[[], object], as_a_customer: Callable[[], object]) -> tuple[Json | None, object]:
+def refused_at_the_edge(as_the_case: Callable[[], object], as_a_customer: Callable[[], object], code: str) -> tuple[Json | None, object]:
     """(the `observed` block of the refusal, none), or (none, what the route answered) when it admitted the session it must refuse: the caller then judges what that session got. Any other refusal of the case's own session is
     raised as it came; a control that shows nothing is an error of its own."""
-    code, admitted = _answer(as_the_case, EDGE_REFUSAL_CODE)
-    if code is None:
+    refused, admitted = _answer(as_the_case, code)
+    if refused is None:
         return None, admitted
     try:
         control, _ = _answer(as_a_customer, CONTROL_CODE)

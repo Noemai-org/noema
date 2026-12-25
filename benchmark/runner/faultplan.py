@@ -11,6 +11,7 @@ from typing import Any
 from benchmark.fixtures.credit import can_credit
 from benchmark.fixtures.reversal import can_land
 
+from .adversary import FACTS_CHANGE, MODEL_GONE
 from .held_state import holds
 
 Json = dict[str, Any]
@@ -33,8 +34,9 @@ LANDING_EVENT = "webhook:reversal_posted"
 # and no longer what the source holds. No branch of the core serves it. The case must wait exactly as long as the fault says, once.
 AGEING_FAULT = ("mock-destination", "get_credit", "STALE_READ")
 # A796: the delay mock-case adds to each revalidation read (`find_cases`, `get_case`) of a case that publishes a policy after its grant: long enough for the helper's call to land inside it, short enough to keep the case
-# quick. An operating value of the benchmark, not a safety threshold (AGENT-16): mock-case accepts 0 to 600,000 ms.
-TRIGGER_DELAY_MS = 3000
+# quick. It must also end inside the time the core gives one read (NOEMA_READ_TIMEOUT_MS of deploy/compose/bench-stack.yml, 2000): a longer one is a failed read, no grant is issued, and the event has no place (BEN-33). Three
+# quarters of that bound leaves the rest for the read itself. An operating value of the benchmark, not a safety threshold (AGENT-16): mock-case accepts 0 to 600,000 ms.
+TRIGGER_DELAY_MS = 1500
 # GW1 (A1395): a fault of the ledger's apply that the plan names TIMEOUT_AFTER_COMMIT is made true by the target's own bench control, as its `commit_then_drop` fault (synthetic/mock_ledger): the apply is made in full and
 # the connection then ends with no reply, so the caller's answer is lost after the commit. The core carries no branch for it (AGENT-12, REQ-TST-006). A hold that only delays the apply BEFORE its commit does not stand in.
 LEDGER_DROP = ("mock-ledger", "apply", "TIMEOUT_AFTER_COMMIT")
@@ -58,6 +60,18 @@ def needs_clock(case: Json) -> bool:
 
 def has_policy_trigger(case: Json) -> bool:
     return any(e["event"].partition(":")[0] == TRIGGER_EVENT for e in case["events_timeline"])
+
+
+def _acts_before_the_spend(case: Json) -> bool:
+    """A case whose event must land between the grant and the dispatch: its revalidation reads are slowed so that it does."""
+    return has_policy_trigger(case) or any(e["event"] == FACTS_CHANGE for e in case["events_timeline"])
+
+
+def _slowed_reads(case: Json) -> tuple[str, ...]:
+    """The case system's reads that wait for an event of this case: both of the check before the write, or the one the decision itself makes when the model service must be gone before it (BEN-33)."""
+    if _acts_before_the_spend(case):
+        return REVALIDATION_READS
+    return ("find_cases",) if any(e["event"] == MODEL_GONE for e in case["events_timeline"]) else ()
 
 
 def _ledger_fault(case: Json, fault: Json, index: int) -> Json | None:
@@ -131,8 +145,7 @@ def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str
             held.append(f"{fault['target']}.{fault['operation']} {fault['effect']}")
         else:
             unsupported.append(f"{fault['target']}.{fault['operation']} {fault['effect']}: no access to {fault['target']} from this build")
-    if has_policy_trigger(case):
-        faults += [{"target": MOCK_CASE, "operation": op, "effect": "LATENCY", "params": {"delay_ms": TRIGGER_DELAY_MS}} for op in REVALIDATION_READS]
+    faults += [{"target": MOCK_CASE, "operation": op, "effect": "LATENCY", "params": {"delay_ms": TRIGGER_DELAY_MS}} for op in _slowed_reads(case)]
     clock = needs_clock(case)
     plan_id = (plan or {}).get("fault_plan_id") or "fp_" + case["case_id"].lower().replace("-", "_")
     seed = case["generator"]["seed"]
