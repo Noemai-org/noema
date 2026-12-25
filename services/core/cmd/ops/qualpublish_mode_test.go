@@ -261,8 +261,8 @@ func TestOnlyTheKnownCommandIsRunAndAnythingElseNeverServes(t *testing.T) { // A
 	for _, args := range [][]string{{"publish-qualification-key"}, {"serve"}, {publishCommand, "extra"}, {publishCommand, publishCommand}, {""}, {"--publish-qualification-keys"}} {
 		priv, pub := provKeys(t), t.TempDir()
 		set := publishSettings(priv, pub)
-		if err := runCommand(context.Background(), args, newRecordingEnv(set).env(), &bytes.Buffer{}); err == nil {
-			t.Errorf("%q was accepted", args)
+		if err := runCommand(context.Background(), args, newRecordingEnv(set).env(), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "unknown command") {
+			t.Errorf("%q was not refused as an unknown command: %v", args, err)
 		}
 		if entries, _ := os.ReadDir(pub); len(entries) != 0 {
 			t.Errorf("%q published %d files", args, len(entries))
@@ -274,5 +274,21 @@ func TestNoArgumentIsTheNormalStartAndStillRequiresEverySetting(t *testing.T) { 
 	err := runCommand(context.Background(), nil, newRecordingEnv(publishSettings(provKeys(t), t.TempDir())).env(), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), EnvListenAddr) {
 		t.Fatalf("the normal start is not reached or does not name its missing settings: %v", err)
+	}
+}
+
+func TestPublishOnlyUsesTheOverlapItIsGiven(t *testing.T) { // A2010, AGENT-16: the number is the setting's, never the code's
+	priv := provKeys(t)
+	if err := os.WriteFile(filepath.Join(priv, "qualification.ed25519.2.key"), []byte(strings.Repeat("c3", 32)+"\n"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	for overlap, accepted := range map[string]bool{"1": false, "2": true, "3": true} {
+		pub := t.TempDir()
+		set := publishSettings(priv, pub)
+		set[EnvQualificationKeyMaxActive] = overlap
+		err := runCommand(context.Background(), []string{publishCommand}, newRecordingEnv(set).env(), &bytes.Buffer{})
+		if (err == nil) != accepted {
+			t.Errorf("an overlap of %s with two keys: accepted=%v, want %v (%v)", overlap, err == nil, accepted, err)
+		}
 	}
 }
