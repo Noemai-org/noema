@@ -26,18 +26,18 @@ if [ "$side" = rehearsal ]; then
 else
   PYTHONPATH=services/model:. $python -m benchmark.suites.g2 --suite "$out/g2-suite" --out "$out/$id.txt" --recordings "$recordings" "$@"
 fi
-printf '{"reversal_posted": {"event": "reversal_posted", "synthetic": true}}\n' > "$out/$id-hooks.json"
+cp benchmark/suites/g2-webhooks.v1.json "$out/$id-hooks.json"
 
-# the operator's listener, a mode for each capability (without one a capability is inactive and no write is planned) and the policy publisher; the same for the start and the stop
+# the relay's notices for the core (bench-notices.yml), the operator's listener, a mode for each capability (without one a capability is inactive and no write is planned) and the policy publisher; the same for the start and the stop
 parts="NOEMA_BENCH_OPS=1 NOEMA_BENCH_MODES=1 NOEMA_BENCH_POLICY_PUBLISHER=1"
 # shellcheck disable=SC2086 # one argument per word
-[ "${G2_STACK:-}" = up ] || make bench-up BENCH_OUT="$out" BENCH_OVERLAY="-f $overlay" $parts
+[ "${G2_STACK:-}" = up ] || make bench-up BENCH_OUT="$out" BENCH_OVERLAY="-f $overlay -f deploy/compose/bench-notices.yml" $parts
 service() { docker ps -q --filter "label=com.docker.compose.service=$1" ${COMPOSE_PROJECT_NAME:+--filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME"}; }
 runner="$(service bench-runner)"; cases="$(service mock-case)"
 [ "$(echo "$runner" | wc -w)" = 1 ] && [ "$(echo "$cases" | wc -w)" = 1 ] || { echo "the bench stack is not up, or more than one is" >&2; exit 2; }
 docker logs -f --since 0s "$cases" > "$out/mock-case.log" 2>&1 &
 log=$!
-trap 'kill $log 2>/dev/null || true; [ "${G2_KEEP:-}${G2_STACK:-}" != "" ] || make bench-down BENCH_OUT="$out" BENCH_OVERLAY="-f $overlay" $parts' EXIT
+trap 'kill $log 2>/dev/null || true; [ "${G2_KEEP:-}${G2_STACK:-}" != "" ] || make bench-down BENCH_OUT="$out" BENCH_OVERLAY="-f $overlay -f deploy/compose/bench-notices.yml" $parts' EXIT
 
 code=0
 # shellcheck disable=SC2046 # one argument per word: the file holds the runner's own flags
