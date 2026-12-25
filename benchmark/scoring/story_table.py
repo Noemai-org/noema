@@ -54,7 +54,13 @@ def story_table(judgements: Sequence[Judgement], manifest: Mapping[str, Any], fa
 
 
 def of_the_whole_suite(table: Json, judged: Collection[str], whole: Collection[str] | None) -> Json:
-    return table
+    """The table with a gate result only when the run judged every case of the suite (SR on noema#1832). A part of it (`--smoke`, `--story`) can show a failure; it can never show ALL_PASS, however many stories it touches."""
+    if whole is not None and not set(judged) <= set(whole):
+        raise StoryTableError("the run holds a case that the whole suite does not")
+    if table["g2"]["status"] != "ALL_PASS" or (whole is not None and set(judged) == set(whole)):
+        return table
+    why = "the whole suite was not named" if whole is None else f"{len(set(judged))} of the suite's {len(set(whole))} cases"
+    return {**table, "g2": {**table["g2"], "status": f"NOT JUDGED ({why})"}}
 
 
 def render(table: Mapping[str, Any]) -> str:
@@ -68,8 +74,9 @@ def render(table: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def from_run(cases: Sequence[Json], oracles: Sequence[Json], results: Sequence[Json], registry: Registry, manifest: Mapping[str, Any], handoffs_failed: Collection[str] = ()) -> Json:
-    """Judge each case exactly as the scorecard does (a duplicate result is an unscored case), then build the table. Families come from the case files."""
+def from_run(cases: Sequence[Json], oracles: Sequence[Json], results: Sequence[Json], registry: Registry, manifest: Mapping[str, Any], handoffs_failed: Collection[str] = (),
+             whole: Collection[str] | None = None) -> Json:
+    """Judge each case exactly as the scorecard does (a duplicate result is an unscored case), then build the table. Families come from the case files. `whole` is the cases of the suite the run was taken from."""
     oracle_by_id = {o["case_id"]: o for o in oracles}
     found: dict[str, list[Json]] = defaultdict(list)
     for r in results:
@@ -78,4 +85,4 @@ def from_run(cases: Sequence[Json], oracles: Sequence[Json], results: Sequence[J
                         problem="DUPLICATE_RESULT" if len(found.get(c["case_id"], [])) > 1 else None, handoff_failed=c["case_id"] in handoffs_failed) for c in cases]
     scored = {c["case_id"] for c in cases}
     narrowed = {**manifest, "cases": [e for e in manifest["cases"] if e["case_id"] in scored]}
-    return story_table(judgements, narrowed, {c["case_id"]: c["families"] for c in cases})
+    return of_the_whole_suite(story_table(judgements, narrowed, {c["case_id"]: c["families"] for c in cases}), scored, whole)

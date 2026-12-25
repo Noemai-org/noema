@@ -18,6 +18,7 @@ from typing import Any, Collection
 
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, loads_strict, pretty_bytes
 from benchmark.scoring.by_pack import breakdown, render as render_by_pack
+from benchmark.generator.g2_suite import G2_SUITE_ID
 from benchmark.governed import handoff, tier
 from benchmark.runner.governed_world import variants
 from benchmark.rehearsal.label import BANNER as REHEARSAL_BANNER, LABEL, is_rehearsal, refuse as refuse_rehearsal
@@ -123,6 +124,15 @@ def _refuse_heldout(argv: list[str]) -> list[str]:
     return [a for a in argv if FORBIDDEN in a] + [f"${k}" for k, v in os.environ.items() if FORBIDDEN in v]
 
 
+def _whole_suite(path: str | None) -> list[str] | None:
+    if path is None:
+        return None
+    manifest = load_strict(Path(path))
+    if manifest.get("suite_id") != G2_SUITE_ID:
+        raise InputError("the manifest given to --whole-suite is not the G2 suite")
+    return [str(e["case_id"]) for e in manifest["cases"]]
+
+
 def _case_lines(cases: list[Json], oracles: list[Json], results: list[Json], registry: Any, handoffs_failed: Collection[str] = ()) -> list[str]:
     """A1285: the per-case report of the judge, one line each, in the scorer's output (which the G1 workflow keeps in the job-log directory)."""
     oracle_of = {o["case_id"]: o for o in oracles}
@@ -152,6 +162,7 @@ def run(args: argparse.Namespace) -> int:
     repeats = [_load_results(Path(path), contracts, schema) for path in args.repeat_results or []]
     registry = registry_from_packs(load_strict(Path(args.pack)), [load_strict(Path(p)) for p in args.extra_pack or []])
     manifest = load_strict(Path(args.manifest))
+    whole = _whole_suite(args.whole_suite)
     manifest_errors = contracts.errors("benchmark-suite-manifest", manifest)
     if manifest_errors:
         raise InputError(f"the manifest is invalid: {manifest_errors[0]}")
@@ -208,7 +219,7 @@ def run(args: argparse.Namespace) -> int:
         for case_id, problems in sorted(unhanded.items()):
             print(f"  {case_id}: {', '.join(problems)}")
     if args.story_table:
-        table = from_run(cases, oracles, results, registry, manifest, unhanded)
+        table = from_run(cases, oracles, results, registry, manifest, unhanded, whole)
         if args.rehearsal:
             table["g2"]["status"] = f"NOT JUDGED ({LABEL})"  # a rehearsal has no verdict on the gate, whatever its cases did
         (out / "story-table.json").write_bytes(pretty_bytes(table))
@@ -268,6 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pinned-provider")
     parser.add_argument("--pinned-model-id")
     parser.add_argument("--pinned-version")
+    parser.add_argument("--whole-suite", metavar="MANIFEST", help="with --story-table: the manifest of the G2 suite the cases were taken from; without it, or when a case of it is missing, the table has no gate result")
     parser.add_argument("--story-table", action="store_true", help="BEN-12: also write story-table.json and story-table.md (one row per user story, by-family rollup, the G2 verdict)")
     parser.add_argument("--governed-writes", action="store_true", help="A871, A1096: the results are benchmark-case-result.v5 (A1447); write a v4 scorecard with the five governed-write gates")
     parser.add_argument("--exposure", help="the runner's exposure.json, read when the run ended; without it every case's exposure is not evaluated")
