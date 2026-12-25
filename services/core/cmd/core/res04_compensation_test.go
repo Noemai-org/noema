@@ -36,6 +36,9 @@ func (w *r4World) issue(t *testing.T, capability, action string, params map[stri
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := testpg.AdmitIntent(ctx, s.admin, g2pTenant, g.CorrelationID, g.IntentHash); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', $4, '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`,
 		g.DecisionID, g2pTenant, testpg.DecisionDocJSON(g.DecisionID, g2pTenant, g.IntentHash, g.PolicyVersion, g.CorrelationID), g.IntentHash); err != nil {
 		t.Fatal(err)
