@@ -34,6 +34,8 @@ func (m modeLogins) For(tenantID string) (modestore.Beginner, error) {
 type modeChanger struct {
 	verifier *operator.Verifier
 	store    *modestore.Store
+	clock    clock.Clock
+	lister   modesource.Lister // the capabilities the pack declares, for the facts route; nil when the pack facts cannot list them
 }
 
 var _ opslistener.ModeChanger = (*modeChanger)(nil)
@@ -89,7 +91,10 @@ func buildModes(env Env, clk clock.Clock, s *modeSettings, ps pools, app *chain.
 	if err != nil {
 		return nil, fmt.Errorf("ops: the mode sources are not usable: %w", err)
 	}
-	return newModeChanger(ver, &modestore.Store{Logins: logins, Appender: app, Sources: src, Clock: clk, Timeout: timeout}), nil
+	mc := newModeChanger(ver, &modestore.Store{Logins: logins, Appender: app, Sources: src, Clock: clk, Timeout: timeout})
+	mc.clock = clk
+	mc.lister, _ = facts.(modesource.Lister)
+	return mc, nil
 }
 
 // modeRouteOf is the mode route of the process: none without the mode settings. It returns a nil interface then, never an interface that holds a nil pointer, because the listener serves the route exactly when
