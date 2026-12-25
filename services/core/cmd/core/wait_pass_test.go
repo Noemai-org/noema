@@ -55,7 +55,8 @@ func TestOUT04APassLeavesAnEvaluationThatMayStillRun(t *testing.T) {
 	}
 	w.clk.Advance(w.cont.run + time.Second)
 	held, entered := make(chan struct{}), make(chan struct{}, 2)
-	w.runner.then = func(wtCall) error { entered <- struct{}{}; <-held; return nil }
+	ends := w.runner.then // a run that ends moves its investigation
+	w.runner.then = func(c wtCall) error { entered <- struct{}{}; <-held; return ends(c) }
 	w.cont.pass(clzCtx(t))
 	select {
 	case <-entered:
