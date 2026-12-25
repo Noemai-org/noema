@@ -41,7 +41,7 @@ func explainUnread(t *testing.T, tpl explanation.Templates, src explanation.Fact
 }
 
 func TestOUT04OnlyAnUnreadRefusalWithNoSlotMakesNoClaim(t *testing.T) {
-	const bare, slot = "This service cannot do that.", "Your transfer of {fact:payment.amount} has settled."
+	const bare, slot = "This service cannot do that.", "Your transfer of {fact:syn.amount} has settled."
 	down := errors.New("synthetic: private words of a driver")
 	for name, c := range map[string]struct {
 		text, shown, refusalOf, kept string
@@ -51,7 +51,7 @@ func TestOUT04OnlyAnUnreadRefusalWithNoSlotMakesNoClaim(t *testing.T) {
 	}{
 		"an unread refusal":                 {text: bare, shown: bare, facts: withFacts(), yes: true, refusalOf: "dec_01J9X3"},
 		"not shown to be one":               {text: bare, shown: bare, facts: withFacts()},
-		"a template with a slot":            {text: slot, shown: "Your transfer of XTA 5,000 has settled.", facts: slotFacts(), yes: true},
+		"a template with a slot":            {text: slot, shown: "Your transfer of XTA 5,000 has settled.", facts: withFacts(fact("f1", "syn.amount", known, "XTA 5,000")), yes: true},
 		"the source fails":                  {text: bare, shown: bare, facts: withFacts(), err: down, kept: explanation.KeptReadsUnknown},
 		"the source fails and says yes too": {text: bare, shown: bare, facts: withFacts(), yes: true, err: down, kept: explanation.KeptReadsUnknown},
 	} {

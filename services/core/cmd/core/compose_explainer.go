@@ -98,6 +98,7 @@ func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, dec
 	out, err := ex.Explain(ctx, s, decisionID)
 	logBlocked(out)
 	logNoAnswer(out)
+	logKeptClaim(out)
 	return out, err
 }
 

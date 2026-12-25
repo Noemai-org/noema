@@ -5,8 +5,10 @@ package main
 // does not exist. und07_decline_test.go and named_reference_test.go say what is real and what is a double. The sentences are SYNTHETIC.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -239,4 +241,20 @@ type unreadSource struct {
 
 func (u unreadSource) RefusedUnread(_ context.Context, _ explanation.Subject, _ string) (bool, error) {
 	return u.yes, nil
+}
+
+// AGENT-13: a text that kept its claim because the rows could not be read leaves a fixed code in the log, and never its words.
+func TestOUT04AKeptClaimIsLoggedByItsCodeOnly(t *testing.T) {
+	var buf bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	logKeptClaim(explanation.Explanation{Text: "private words"})
+	if buf.Len() != 0 {
+		t.Errorf("logged %q for a text that kept nothing", buf.String())
+	}
+	logKeptClaim(explanation.Explanation{Text: "private words", KeptClaim: explanation.KeptReadsUnknown})
+	if out := buf.String(); !strings.Contains(out, explanation.KeptReadsUnknown) || strings.Contains(out, "private") {
+		t.Errorf("logged %q; want the code and no words", out)
+	}
 }

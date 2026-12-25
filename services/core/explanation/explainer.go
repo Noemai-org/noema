@@ -163,7 +163,8 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 		return e.block(ctx, s, corr, rules...)
 	}
 	structured, noAnswer := e.structured(f, r, verdicts, forbidden)
-	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, Advice: advice, Answer: structured}
+	refusal, kept := e.refusalOf(ctx, s, decisionID, r, advice)
+	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, Advice: advice, Answer: structured, RefusalOf: refusal}
 	if err := e.c.Recorder.AppendExplanation(ctx, s, ev); err != nil {
 		return Explanation{}, fmt.Errorf("%w: %v", ErrRecord, err)
 	}
@@ -171,7 +172,7 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	if advice != nil {
 		text += " " + advice.Text
 	}
-	return Explanation{Text: text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, NoAnswer: noAnswer}, nil
+	return Explanation{Text: text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, NoAnswer: noAnswer, KeptClaim: kept}, nil
 }
 
 // ExplainsReject reports whether the decision is a REJECT whose reason the pack declares explainable. A facts source that cannot say gives false and no error: the REJECT is then not explained.

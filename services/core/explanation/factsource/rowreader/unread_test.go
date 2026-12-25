@@ -91,7 +91,7 @@ func (w *dbWorld) evidenceOf(t *testing.T, tenant, correlation, tag string) {
 	}
 	if _, err := w.evidence[tenant].Exec(ctx(t), `INSERT INTO evidence_item (evidence_id, tenant_id, correlation_id, source, source_record_id, read_by, read_at, effective_at, freshness_sla_seconds, authority_class,
 		resource_scope, principal_scope, sensitivity, fact_status, payload_hash, payload_ref, created_at)
-		VALUES ('evr_' || $1::text, $2, $3, 'syn.src.ledger', 'rec-1', 'TRUST', $4, $4, 300, 'NONE', 'res_synthetic', 'prn_synthetic', 'S2_internal', 'KNOWN', $5, 'pay_' || $1::text, $4)`, tag, tenant, correlation, sealedAt, hash); err != nil {
+		VALUES ('evr_' || $1::text, $2, $3, 'syn.src.one', 'rec-1', 'TRUST', $4, $4, 300, 'NONE', 'res_synthetic', 'prn_synthetic', 'S2_internal', 'KNOWN', $5, 'pay_' || $1::text, $4)`, tag, tenant, correlation, sealedAt, hash); err != nil {
 		t.Fatal(err)
 	}
 }

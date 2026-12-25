@@ -178,6 +178,11 @@ func (r *Reader) read(ctx context.Context, tx pgx.Tx, tenantID, decisionID strin
 	if err := r.classification(ctx, tx, tenantID, snapshotID, &out); err != nil {
 		return Rows{}, err
 	}
+	if snapshotID == nil || *snapshotID == "" {
+		if err := tx.QueryRow(ctx, nothingReadSQL, tenantID, out.CorrelationID).Scan(&out.NothingRead); err != nil {
+			return Rows{}, wrapped(ErrStore, err)
+		}
+	}
 	intent, err := r.intent(ctx, tx, tenantID, intentID, intentHash, out.CorrelationID)
 	if err != nil {
 		return Rows{}, err

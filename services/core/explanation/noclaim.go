@@ -13,3 +13,20 @@ type UnreadRefusal interface {
 
 // KeptReadsUnknown is the code of a text that kept its claim because the source failed to say whether anything was read. It goes to the log, never to a person.
 const KeptReadsUnknown = "READS_NOT_KNOWN"
+
+// refusalOf is the decision a rendered text may name in place of a claim: the text has no slot and no advice, and the source shows that the decision is an unread refusal. Anything else, a source that
+// cannot say and one that fails included, is "": the claim stays. kept is the code of a failure.
+func (e *Explainer) refusalOf(ctx context.Context, s Subject, decisionID string, r Rendered, advice *AdviceText) (id, kept string) {
+	src, ok := e.c.Facts.(UnreadRefusal)
+	if !ok || len(r.FactIDs) != 0 || advice != nil {
+		return "", ""
+	}
+	unread, err := src.RefusedUnread(ctx, s, decisionID)
+	switch {
+	case err != nil:
+		return "", KeptReadsUnknown
+	case !unread:
+		return "", ""
+	}
+	return decisionID, ""
+}
