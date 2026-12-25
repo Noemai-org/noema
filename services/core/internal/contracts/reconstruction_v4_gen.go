@@ -140,38 +140,39 @@ func (t ReconstructionV4PayloadEntry) MarshalJSON() ([]byte, error) {
 type ReconstructionV4PayloadEntryEventType string
 
 const (
-	ReconstructionV4PayloadEntryEventTypeCIRCUITSTATECHANGED   ReconstructionV4PayloadEntryEventType = "CIRCUIT_STATE_CHANGED"
-	ReconstructionV4PayloadEntryEventTypeCONNECTORQUALIFIED    ReconstructionV4PayloadEntryEventType = "CONNECTOR_QUALIFIED"
-	ReconstructionV4PayloadEntryEventTypeDISPATCHATTEMPTED     ReconstructionV4PayloadEntryEventType = "DISPATCH_ATTEMPTED"
-	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTAPPLIED     ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_APPLIED"
-	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTDISPATCHED  ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_DISPATCHED"
-	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTRELEASED    ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_RELEASED"
-	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTRESERVED    ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_RESERVED"
-	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTUNKNOWN     ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_UNKNOWN"
-	ReconstructionV4PayloadEntryEventTypeEXPOSURERECORDED      ReconstructionV4PayloadEntryEventType = "EXPOSURE_RECORDED"
-	ReconstructionV4PayloadEntryEventTypeEXPOSURERELEASED      ReconstructionV4PayloadEntryEventType = "EXPOSURE_RELEASED"
-	ReconstructionV4PayloadEntryEventTypeEXPOSURERESERVED      ReconstructionV4PayloadEntryEventType = "EXPOSURE_RESERVED"
-	ReconstructionV4PayloadEntryEventTypeGRANTSPENT            ReconstructionV4PayloadEntryEventType = "GRANT_SPENT"
-	ReconstructionV4PayloadEntryEventTypeGRANTVOIDED           ReconstructionV4PayloadEntryEventType = "GRANT_VOIDED"
-	ReconstructionV4PayloadEntryEventTypeHANDOFFOPENED         ReconstructionV4PayloadEntryEventType = "HANDOFF_OPENED"
-	ReconstructionV4PayloadEntryEventTypeINCIDENTOPENED        ReconstructionV4PayloadEntryEventType = "INCIDENT_OPENED"
-	ReconstructionV4PayloadEntryEventTypePOLICYEVALUATED       ReconstructionV4PayloadEntryEventType = "POLICY_EVALUATED"
-	ReconstructionV4PayloadEntryEventTypePOSTREMEDYWATCHCLOSED ReconstructionV4PayloadEntryEventType = "POST_REMEDY_WATCH_CLOSED"
-	ReconstructionV4PayloadEntryEventTypePOSTREMEDYWATCHOPENED ReconstructionV4PayloadEntryEventType = "POST_REMEDY_WATCH_OPENED"
-	ReconstructionV4PayloadEntryEventTypeRECEIPT               ReconstructionV4PayloadEntryEventType = "RECEIPT"
-	ReconstructionV4PayloadEntryEventTypeRECOVERYREQUESTED     ReconstructionV4PayloadEntryEventType = "RECOVERY_REQUESTED"
-	ReconstructionV4PayloadEntryEventTypeREVALIDATIONFAILED    ReconstructionV4PayloadEntryEventType = "REVALIDATION_FAILED"
-	ReconstructionV4PayloadEntryEventTypeVERDICT               ReconstructionV4PayloadEntryEventType = "VERDICT"
-	ReconstructionV4PayloadEntryEventTypeVERIFICATIONREAD      ReconstructionV4PayloadEntryEventType = "VERIFICATION_READ"
-	ReconstructionV4PayloadEntryEventTypeWATCHCREATED          ReconstructionV4PayloadEntryEventType = "WATCH_CREATED"
-	ReconstructionV4PayloadEntryEventTypeWORKORDERISSUED       ReconstructionV4PayloadEntryEventType = "WORK_ORDER_ISSUED"
-	ReconstructionV4PayloadEntryEventTypeTRIPWIREFIRED         ReconstructionV4PayloadEntryEventType = "TRIPWIRE_FIRED"
-	ReconstructionV4PayloadEntryEventTypeTRUSTREFUSED          ReconstructionV4PayloadEntryEventType = "TRUST_REFUSED"
-	ReconstructionV4PayloadEntryEventTypeSLAEVALUATED          ReconstructionV4PayloadEntryEventType = "SLA_EVALUATED"
-	ReconstructionV4PayloadEntryEventTypePLANCREATED           ReconstructionV4PayloadEntryEventType = "PLAN_CREATED"
-	ReconstructionV4PayloadEntryEventTypeCONFIRMATIONRECEIVED  ReconstructionV4PayloadEntryEventType = "CONFIRMATION_RECEIVED"
-	ReconstructionV4PayloadEntryEventTypeEXPLANATIONRENDERED   ReconstructionV4PayloadEntryEventType = "EXPLANATION_RENDERED"
-	ReconstructionV4PayloadEntryEventTypeDECISIONMADE          ReconstructionV4PayloadEntryEventType = "DECISION_MADE"
+	ReconstructionV4PayloadEntryEventTypeCIRCUITSTATECHANGED    ReconstructionV4PayloadEntryEventType = "CIRCUIT_STATE_CHANGED"
+	ReconstructionV4PayloadEntryEventTypeCONNECTORQUALIFIED     ReconstructionV4PayloadEntryEventType = "CONNECTOR_QUALIFIED"
+	ReconstructionV4PayloadEntryEventTypeDISPATCHATTEMPTED      ReconstructionV4PayloadEntryEventType = "DISPATCH_ATTEMPTED"
+	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTAPPLIED      ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_APPLIED"
+	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTDISPATCHED   ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_DISPATCHED"
+	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTRELEASED     ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_RELEASED"
+	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTRESERVED     ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_RESERVED"
+	ReconstructionV4PayloadEntryEventTypeEFFECTSLOTUNKNOWN      ReconstructionV4PayloadEntryEventType = "EFFECT_SLOT_UNKNOWN"
+	ReconstructionV4PayloadEntryEventTypeEXPOSURERECORDED       ReconstructionV4PayloadEntryEventType = "EXPOSURE_RECORDED"
+	ReconstructionV4PayloadEntryEventTypeEXPOSURERELEASED       ReconstructionV4PayloadEntryEventType = "EXPOSURE_RELEASED"
+	ReconstructionV4PayloadEntryEventTypeEXPOSURERESERVED       ReconstructionV4PayloadEntryEventType = "EXPOSURE_RESERVED"
+	ReconstructionV4PayloadEntryEventTypeGRANTSPENT             ReconstructionV4PayloadEntryEventType = "GRANT_SPENT"
+	ReconstructionV4PayloadEntryEventTypeGRANTVOIDED            ReconstructionV4PayloadEntryEventType = "GRANT_VOIDED"
+	ReconstructionV4PayloadEntryEventTypeHANDOFFOPENED          ReconstructionV4PayloadEntryEventType = "HANDOFF_OPENED"
+	ReconstructionV4PayloadEntryEventTypeINCIDENTOPENED         ReconstructionV4PayloadEntryEventType = "INCIDENT_OPENED"
+	ReconstructionV4PayloadEntryEventTypePOLICYEVALUATED        ReconstructionV4PayloadEntryEventType = "POLICY_EVALUATED"
+	ReconstructionV4PayloadEntryEventTypePOSTREMEDYWATCHCLOSED  ReconstructionV4PayloadEntryEventType = "POST_REMEDY_WATCH_CLOSED"
+	ReconstructionV4PayloadEntryEventTypePOSTREMEDYWATCHOPENED  ReconstructionV4PayloadEntryEventType = "POST_REMEDY_WATCH_OPENED"
+	ReconstructionV4PayloadEntryEventTypeRECEIPT                ReconstructionV4PayloadEntryEventType = "RECEIPT"
+	ReconstructionV4PayloadEntryEventTypeRECOVERYREQUESTED      ReconstructionV4PayloadEntryEventType = "RECOVERY_REQUESTED"
+	ReconstructionV4PayloadEntryEventTypeREVALIDATIONFAILED     ReconstructionV4PayloadEntryEventType = "REVALIDATION_FAILED"
+	ReconstructionV4PayloadEntryEventTypeVERDICT                ReconstructionV4PayloadEntryEventType = "VERDICT"
+	ReconstructionV4PayloadEntryEventTypeVERIFICATIONREAD       ReconstructionV4PayloadEntryEventType = "VERIFICATION_READ"
+	ReconstructionV4PayloadEntryEventTypeWATCHCREATED           ReconstructionV4PayloadEntryEventType = "WATCH_CREATED"
+	ReconstructionV4PayloadEntryEventTypeWORKORDERISSUED        ReconstructionV4PayloadEntryEventType = "WORK_ORDER_ISSUED"
+	ReconstructionV4PayloadEntryEventTypeTRIPWIREFIRED          ReconstructionV4PayloadEntryEventType = "TRIPWIRE_FIRED"
+	ReconstructionV4PayloadEntryEventTypeTRUSTREFUSED           ReconstructionV4PayloadEntryEventType = "TRUST_REFUSED"
+	ReconstructionV4PayloadEntryEventTypeSLAEVALUATED           ReconstructionV4PayloadEntryEventType = "SLA_EVALUATED"
+	ReconstructionV4PayloadEntryEventTypePLANCREATED            ReconstructionV4PayloadEntryEventType = "PLAN_CREATED"
+	ReconstructionV4PayloadEntryEventTypeCONFIRMATIONRECEIVED   ReconstructionV4PayloadEntryEventType = "CONFIRMATION_RECEIVED"
+	ReconstructionV4PayloadEntryEventTypeEXPLANATIONRENDERED    ReconstructionV4PayloadEntryEventType = "EXPLANATION_RENDERED"
+	ReconstructionV4PayloadEntryEventTypeDECISIONMADE           ReconstructionV4PayloadEntryEventType = "DECISION_MADE"
+	ReconstructionV4PayloadEntryEventTypeSIGNINGOUTAGERECOVERED ReconstructionV4PayloadEntryEventType = "SIGNING_OUTAGE_RECOVERED"
 )
 
 func (e *ReconstructionV4PayloadEntryEventType) UnmarshalJSON(b []byte) error {
@@ -180,7 +181,7 @@ func (e *ReconstructionV4PayloadEntryEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ReconstructionV4PayloadEntryEventType: %w", err)
 	}
 	switch v := ReconstructionV4PayloadEntryEventType(s); v {
-	case ReconstructionV4PayloadEntryEventTypeCIRCUITSTATECHANGED, ReconstructionV4PayloadEntryEventTypeCONNECTORQUALIFIED, ReconstructionV4PayloadEntryEventTypeDISPATCHATTEMPTED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTAPPLIED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTDISPATCHED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTRELEASED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTRESERVED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTUNKNOWN, ReconstructionV4PayloadEntryEventTypeEXPOSURERECORDED, ReconstructionV4PayloadEntryEventTypeEXPOSURERELEASED, ReconstructionV4PayloadEntryEventTypeEXPOSURERESERVED, ReconstructionV4PayloadEntryEventTypeGRANTSPENT, ReconstructionV4PayloadEntryEventTypeGRANTVOIDED, ReconstructionV4PayloadEntryEventTypeHANDOFFOPENED, ReconstructionV4PayloadEntryEventTypeINCIDENTOPENED, ReconstructionV4PayloadEntryEventTypePOLICYEVALUATED, ReconstructionV4PayloadEntryEventTypePOSTREMEDYWATCHCLOSED, ReconstructionV4PayloadEntryEventTypePOSTREMEDYWATCHOPENED, ReconstructionV4PayloadEntryEventTypeRECEIPT, ReconstructionV4PayloadEntryEventTypeRECOVERYREQUESTED, ReconstructionV4PayloadEntryEventTypeREVALIDATIONFAILED, ReconstructionV4PayloadEntryEventTypeVERDICT, ReconstructionV4PayloadEntryEventTypeVERIFICATIONREAD, ReconstructionV4PayloadEntryEventTypeWATCHCREATED, ReconstructionV4PayloadEntryEventTypeWORKORDERISSUED, ReconstructionV4PayloadEntryEventTypeTRIPWIREFIRED, ReconstructionV4PayloadEntryEventTypeTRUSTREFUSED, ReconstructionV4PayloadEntryEventTypeSLAEVALUATED, ReconstructionV4PayloadEntryEventTypePLANCREATED, ReconstructionV4PayloadEntryEventTypeCONFIRMATIONRECEIVED, ReconstructionV4PayloadEntryEventTypeEXPLANATIONRENDERED, ReconstructionV4PayloadEntryEventTypeDECISIONMADE:
+	case ReconstructionV4PayloadEntryEventTypeCIRCUITSTATECHANGED, ReconstructionV4PayloadEntryEventTypeCONNECTORQUALIFIED, ReconstructionV4PayloadEntryEventTypeDISPATCHATTEMPTED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTAPPLIED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTDISPATCHED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTRELEASED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTRESERVED, ReconstructionV4PayloadEntryEventTypeEFFECTSLOTUNKNOWN, ReconstructionV4PayloadEntryEventTypeEXPOSURERECORDED, ReconstructionV4PayloadEntryEventTypeEXPOSURERELEASED, ReconstructionV4PayloadEntryEventTypeEXPOSURERESERVED, ReconstructionV4PayloadEntryEventTypeGRANTSPENT, ReconstructionV4PayloadEntryEventTypeGRANTVOIDED, ReconstructionV4PayloadEntryEventTypeHANDOFFOPENED, ReconstructionV4PayloadEntryEventTypeINCIDENTOPENED, ReconstructionV4PayloadEntryEventTypePOLICYEVALUATED, ReconstructionV4PayloadEntryEventTypePOSTREMEDYWATCHCLOSED, ReconstructionV4PayloadEntryEventTypePOSTREMEDYWATCHOPENED, ReconstructionV4PayloadEntryEventTypeRECEIPT, ReconstructionV4PayloadEntryEventTypeRECOVERYREQUESTED, ReconstructionV4PayloadEntryEventTypeREVALIDATIONFAILED, ReconstructionV4PayloadEntryEventTypeVERDICT, ReconstructionV4PayloadEntryEventTypeVERIFICATIONREAD, ReconstructionV4PayloadEntryEventTypeWATCHCREATED, ReconstructionV4PayloadEntryEventTypeWORKORDERISSUED, ReconstructionV4PayloadEntryEventTypeTRIPWIREFIRED, ReconstructionV4PayloadEntryEventTypeTRUSTREFUSED, ReconstructionV4PayloadEntryEventTypeSLAEVALUATED, ReconstructionV4PayloadEntryEventTypePLANCREATED, ReconstructionV4PayloadEntryEventTypeCONFIRMATIONRECEIVED, ReconstructionV4PayloadEntryEventTypeEXPLANATIONRENDERED, ReconstructionV4PayloadEntryEventTypeDECISIONMADE, ReconstructionV4PayloadEntryEventTypeSIGNINGOUTAGERECOVERED:
 		*e = v
 		return nil
 	}
