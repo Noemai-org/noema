@@ -30,6 +30,10 @@ class TaskPrefixes(unittest.TestCase):
                 self.assertEqual(trace.missing(body(f"ING-{n:02d}")), [])
         self.assertEqual(len(trace.missing(body("ING-1"))), 1)
         self.assertEqual(len(trace.missing(body("ING-001"))), 1)
+        # A2176 (SR on #1753): a longer word that ends in ING is not the ING prefix. Without the leading word boundary, KING-01 and XING-01 would pass as ING-01.
+        for word in ("KING-01", "XING-01"):
+            with self.subTest(refused=word):
+                self.assertEqual(len(trace.missing(body(word))), 1, f"{word} must not count as a task ID")
 
     def test_an_existing_prefix_still_passes(self):
         self.assertEqual(trace.missing(body("PCK-07")), [])
