@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -27,7 +28,7 @@ const factTargetVersion = "target_version"
 // The errors carry no tenant, reference, status or payload (AGENT-13).
 var (
 	errCompensationPack   = errors.New("cmd/core: the grant's pack is not one the write path serves")
-	errCompensationSource = errors.New("cmd/core: nothing reads the grant's target for a revalidation")
+	errCompensationSource = fmt.Errorf("cmd/core: a revalidation: %w", controller.ErrNoTargetReader)
 	errCompensationPort   = errors.New("cmd/core: the check before a write cannot see the readers behind this evidence port")
 	errCompensationState  = errors.New("cmd/core: the state of the grant's target is not settled by a fresh read")
 )
