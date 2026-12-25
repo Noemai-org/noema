@@ -20,7 +20,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -163,32 +164,35 @@ func TestRouteIssuerSourceNeverMintsAGrant(t *testing.T) {
 
 // ---- the keys and the real ports ----
 
-func putGrantKey(t *testing.T, dir, name string, secret []byte) {
+// workerRing is the synthetic ring whose public half the worker's directory holds.
+func workerRing() *sigtest.Ring { return sigtest.Synthetic("worker", "trust.ed25519.1") }
+
+// putPublicKey writes the public key of trust.ed25519.<n> of the worker ring as the public directory holds it (SEC-20): 64 hex characters, mode 0444. The worker is given no private key.
+func putPublicKey(t *testing.T, dir string) {
 	t.Helper()
-	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, []byte(hex.EncodeToString(secret)+"\n"), 0o400); err != nil {
+	putPublicKeyOf(t, dir, "trust.ed25519.1")
+}
+
+// putPublicKeyOf writes the public half of one synthetic key; every key ID has its own key.
+func putPublicKeyOf(t *testing.T, dir, id string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, id+".pub"), []byte(hex.EncodeToString(sigtest.Synthetic("worker", id).Public(id))+"\n"), 0o444); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func keyEnv(dir, maxActive string) Env {
-	set := map[string]string{"NOEMA_GRANT_KEY_DIR": dir, "NOEMA_GRANT_KEY_MAX_ACTIVE": maxActive}
+	set := map[string]string{"NOEMA_GRANT_PUBLIC_KEY_DIR": dir, "NOEMA_GRANT_KEY_MAX_ACTIVE": maxActive}
 	return workerEnv(set)
 }
 
-func syntheticSecret(b byte) []byte {
-	s := make([]byte, 32)
-	for i := range s {
-		s[i] = b
-	}
-	return s
-}
-
-// SEC-09, AGENT-16: the key ring comes from NOEMA_GRANT_KEY_DIR and NOEMA_GRANT_KEY_MAX_ACTIVE, both required, no default.
+// SEC-09, SEC-20, AGENT-16: Trust's public keys come from NOEMA_GRANT_PUBLIC_KEY_DIR and NOEMA_GRANT_KEY_MAX_ACTIVE, both required, no default.
 func TestGrantKeysComeFromTheKeyDirWithNoDefaults(t *testing.T) {
 	dir := t.TempDir()
-	putGrantKey(t, dir, "grant.hmac.1.key", syntheticSecret(1))
-	load := func(env Env) (*grants.Keys, error) { return writePathKeys(writePathIn{Env: env, Keys: loadGrantKeys}) } // the write path's own load
+	putPublicKey(t, dir)
+	load := func(env Env) (controller.KeyVerifier, error) {
+		return writePathKeys(writePathIn{Env: env, Verifier: loadGrantVerifier})
+	} // the write path's own load
 	if k, err := load(keyEnv(dir, "2")); err != nil || k == nil {
 		t.Fatalf("keys %v, err %v", k, err)
 	}
@@ -198,12 +202,13 @@ func TestGrantKeysComeFromTheKeyDirWithNoDefaults(t *testing.T) {
 		}
 	}
 	threeKeys := t.TempDir()
-	for i := byte(1); i <= 3; i++ {
-		putGrantKey(t, threeKeys, fmt.Sprintf("grant.hmac.%d.key", i), syntheticSecret(i))
+	for i := 1; i <= 3; i++ {
+		putPublicKeyOf(t, threeKeys, fmt.Sprintf("trust.ed25519.%d", i))
 	}
 	for name, env := range map[string]Env{
 		"max zero":    keyEnv(dir, "0"),
 		"max text":    keyEnv(dir, "two"),
+		"max too big": keyEnv(dir, "3"),
 		"three keys":  keyEnv(threeKeys, "3"), // a ring holds one key, or two during a rotation
 		"missing dir": keyEnv(filepath.Join(dir, "nope"), "2"),
 		"empty dir":   keyEnv(t.TempDir(), "2"),
@@ -213,7 +218,7 @@ func TestGrantKeysComeFromTheKeyDirWithNoDefaults(t *testing.T) {
 			t.Errorf("%s: keys %v, err %v; want a refusal", name, k, err)
 		}
 	}
-	if _, err := load(keyEnv(t.TempDir(), "2")); err == nil || !strings.Contains(err.Error(), "NOEMA_GRANT_KEY_DIR") {
+	if _, err := load(keyEnv(t.TempDir(), "2")); err == nil || !strings.Contains(err.Error(), "NOEMA_GRANT_PUBLIC_KEY_DIR") {
 		t.Errorf("a refused dir must name the setting, got %v", err)
 	}
 }
@@ -222,11 +227,11 @@ type readerFake struct{ workflows.CaseReader }
 
 func goodStepParts(t *testing.T, dir string) stepParts {
 	t.Helper()
-	keys, err := writePathKeys(writePathIn{Env: keyEnv(dir, "2"), Keys: loadGrantKeys})
+	keys, err := writePathKeys(writePathIn{Env: keyEnv(dir, "2"), Verifier: loadGrantVerifier})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return stepParts{Controllers: map[string]*controller.Controller{"ten_a": {Keys: grantKeyVerifier{keys: keys}}}, Reader: readerFake{}, Trust: &stepStub{res: allow()}, Capabilities: tstSteps,
+	return stepParts{Controllers: map[string]*controller.Controller{"ten_a": {Keys: keys}}, Reader: readerFake{}, Trust: &stepStub{res: allow()}, Capabilities: tstSteps,
 		Ends: &escalationEnds{}, Sessions: tenantSessions{}, Verifier: verifierNamed{}}
 }
 
@@ -235,8 +240,7 @@ type verifierNamed struct{ orchestrator.Verifier }
 // REQ-EXE-006, INV-03: the executor is the bridge's over a Controller that verifies grants under the loaded ring; the reader is the supplied read-back; the issuers are Trust's.
 func TestTheStepActivitiesAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 	dir := t.TempDir()
-	secret := syntheticSecret(7)
-	putGrantKey(t, dir, "grant.hmac.1.key", secret)
+	putPublicKey(t, dir)
 	acts, err := stepActivities(goodStepParts(t, dir))
 	if err != nil {
 		t.Fatal(err)
@@ -251,15 +255,20 @@ func TestTheStepActivitiesAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 	if acts.Issuer == nil || acts.Evidence == nil || acts.Ends == nil || acts.Verifier == nil {
 		t.Fatalf("activities %+v: a port is missing", acts)
 	}
-	msg := crypto.GrantSigningMessage([]byte(`{"synthetic":"grant"}`))
-	good := crypto.Sign(secret, msg)
-	if !ex.Controller.Keys.VerifyWith("grant.hmac.1", msg, good) {
-		t.Fatal("a signature under the loaded key was refused")
+	canon := []byte(`{"synthetic":"grant","tenant_id":"ten_aa"}`)
+	msg := crypto.GrantSigningMessage(canon)
+	good, _ := workerRing().Sign(msg)
+	other, _ := sigtest.Synthetic("another", "trust.ed25519.1").Sign(msg)
+	verify := func(keyID, sig string) error {
+		return ex.Controller.Keys.Authorise(sigverify.Signed{Kind: sigverify.GrantV1, Tenant: "ten_aa", KeyID: keyID, Value: sig, Canon: canon})
 	}
-	if ex.Controller.Keys.VerifyWith("grant.hmac.1", msg, crypto.Sign(syntheticSecret(8), msg)) {
-		t.Fatal("a signature under another secret was accepted")
+	if err := verify("trust.ed25519.1", good); err != nil {
+		t.Fatalf("a signature under the loaded key was refused: %v", err)
 	}
-	if ex.Controller.Keys.VerifyWith("grant.hmac.9", msg, good) {
+	if verify("trust.ed25519.1", other) == nil {
+		t.Fatal("a signature under another key was accepted")
+	}
+	if verify("trust.ed25519.9", good) == nil {
 		t.Fatal("a signature under an unknown key id was accepted")
 	}
 }
@@ -268,7 +277,7 @@ func TestTheStepActivitiesAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 // side (execution_side_test.go), which builds no Controller without all of them.
 func TestTheStepActivitiesRefuseAMissingPiece(t *testing.T) {
 	dir := t.TempDir()
-	putGrantKey(t, dir, "grant.hmac.1.key", syntheticSecret(1))
+	putPublicKey(t, dir)
 	for name, cut := range map[string]func(*stepParts){
 		"Controllers": func(p *stepParts) { p.Controllers = nil },
 		"Reader":      func(p *stepParts) { p.Reader = nil },

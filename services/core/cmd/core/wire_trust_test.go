@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -69,24 +70,22 @@ var _ reconstruct.TenantDBs = emptyRecord{}
 
 type loaded struct {
 	dir       string
+	pubDir    string
 	maxActive int
 	calls     int
 }
 
-func (l *loaded) load(dir string, maxActive int) (*grants.Keys, error) {
-	l.dir, l.maxActive = dir, maxActive
+// load is the KeyLoader of a test: Trust's synthetic signer (trust.ed25519.1), and the directories it was asked to open.
+func (l *loaded) load(dir, pubDir string, maxActive int) (grants.Signer, error) {
+	l.dir, l.pubDir, l.maxActive = dir, pubDir, maxActive
 	l.calls++
-	secret := make([]byte, 32)
-	for i := range secret {
-		secret[i] = byte(i + 7)
-	}
-	return grants.NewKeys([]grants.Key{{ID: "grant.hmac.1", Secret: secret}})
+	return sigtest.Synthetic("cmd-core", "trust.ed25519.1"), nil
 }
 
 func trustEnv(t *testing.T) envMap {
 	t.Helper()
 	dsn, _ := dsnDir(t, map[string]string{"ten_aa": synthDSN("trust_aa") + "\n"})
-	return envMap{EnvTrustDSNDir: dsn, EnvTrustDBTimeout: "5000", EnvGrantKeyDir: "/synthetic/grant-keys", EnvGrantKeyMaxActive: "2"}
+	return envMap{EnvTrustDSNDir: dsn, EnvTrustDBTimeout: "5000", EnvGrantSigningKeyDir: "/synthetic/grant-signing-keys", EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "2"}
 }
 
 func buildT(t *testing.T, e envMap, rec reconstruct.TenantDBs, ad TrustAdapters, l *loaded) (TrustParts, func(), error) {
@@ -108,12 +107,12 @@ func TestWithEverythingGivenBuildTrustReturnsTheRealTrustAndBindings(t *testing.
 	if _, ok := p.Bindings.(trustport.Port); !ok {
 		t.Fatalf("Bindings is %T, want the Trust adapter of noema#710", p.Bindings)
 	}
-	if p.Dispatches == nil || p.Keys == nil || p.Service == nil {
-		t.Fatalf("dispatches %v, keys %v, service %v; want all", p.Dispatches != nil, p.Keys != nil, p.Service != nil)
+	if p.Dispatches == nil || p.Signer == nil || p.Service == nil {
+		t.Fatalf("dispatches %v, signer %v, service %v; want all", p.Dispatches != nil, p.Signer != nil, p.Service != nil)
 	}
 	// INV-29, REQ-SEC-005: the keys come from the directory the setting names, with the rotation overlap the setting gives, once.
-	if l.dir != "/synthetic/grant-keys" || l.maxActive != 2 || l.calls != 1 {
-		t.Fatalf("loader called %d times with %q and %d", l.calls, l.dir, l.maxActive)
+	if l.dir != "/synthetic/grant-signing-keys" || l.pubDir != "/synthetic/grant-public-keys" || l.maxActive != 2 || l.calls != 1 {
+		t.Fatalf("loader called %d times with %q, %q and %d", l.calls, l.dir, l.pubDir, l.maxActive)
 	}
 }
 
@@ -162,7 +161,9 @@ func TestEachMissingItemIsAStartupErrorThatNamesIt(t *testing.T) {
 		{name: "a Go duration is not milliseconds", mut: func(e envMap) { e[EnvTrustDBTimeout] = "5s" }, want: EnvTrustDBTimeout},
 		{name: "a negative timeout", mut: func(e envMap) { e[EnvTrustDBTimeout] = "-5" }, want: EnvTrustDBTimeout},
 		{name: "a timeout of zero", mut: func(e envMap) { e[EnvTrustDBTimeout] = "0" }, want: EnvTrustDBTimeout},
-		{name: "no grant key directory", mut: func(e envMap) { delete(e, EnvGrantKeyDir) }, want: EnvGrantKeyDir},
+		{name: "no signing key directory", mut: func(e envMap) { delete(e, EnvGrantSigningKeyDir) }, want: EnvGrantSigningKeyDir},
+		{name: "no public key directory", mut: func(e envMap) { delete(e, EnvGrantPublicKeyDir) }, want: EnvGrantPublicKeyDir},
+		{name: "the retired HMAC key directory is still given", mut: func(e envMap) { e[EnvRetiredGrantKeyDir] = "/synthetic/grant-keys" }, want: EnvRetiredGrantKeyDir},
 		{name: "no rotation overlap", mut: func(e envMap) { delete(e, EnvGrantKeyMaxActive) }, want: EnvGrantKeyMaxActive},
 		{name: "a rotation overlap of zero", mut: func(e envMap) { e[EnvGrantKeyMaxActive] = "0" }, want: EnvGrantKeyMaxActive},
 		{name: "no Record reader", mut: func(envMap) {}, noRec: true, want: EnvRecordReadDSNDir},
@@ -189,7 +190,7 @@ func TestEachMissingItemIsAStartupErrorThatNamesIt(t *testing.T) {
 			if !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("error %q does not name %q", err, c.want)
 			}
-			if p.Trust != nil || p.Bindings != nil || p.Dispatches != nil || p.Keys != nil || p.Service != nil {
+			if p.Trust != nil || p.Bindings != nil || p.Dispatches != nil || p.Signer != nil || p.Service != nil {
 				t.Fatalf("parts built despite the error: %+v", p)
 			}
 			if closer == nil {
@@ -204,14 +205,14 @@ func TestEachMissingItemIsAStartupErrorThatNamesIt(t *testing.T) {
 func TestAKeyLoaderThatFailsStopsTheStartup(t *testing.T) {
 	e := trustEnv(t)
 	p, closer, err := buildTrust(t.Context(), Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, emptyRecord{}, fullAdapters(),
-		func(string, int) (*grants.Keys, error) { return nil, errors.New("no key") })
-	if err == nil || !strings.Contains(err.Error(), EnvGrantKeyDir) {
-		t.Fatalf("error %v, want one that names %s", err, EnvGrantKeyDir)
+		func(string, string, int) (grants.Signer, error) { return nil, errors.New("no key") })
+	if err == nil || !strings.Contains(err.Error(), EnvGrantSigningKeyDir) {
+		t.Fatalf("error %v, want one that names %s", err, EnvGrantSigningKeyDir)
 	}
 	if strings.Contains(err.Error(), synthPassword) {
 		t.Fatal("the error carries the DSN password")
 	}
-	if p.Keys != nil || p.Trust != nil {
+	if p.Signer != nil || p.Trust != nil {
 		t.Fatal("parts built despite the error")
 	}
 	closer()
@@ -227,7 +228,7 @@ func TestNoKeyIsReadFromTheEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closer()
-	if l.dir != "/synthetic/grant-keys" {
+	if l.dir != "/synthetic/grant-signing-keys" {
 		t.Fatalf("loader got %q", l.dir)
 	}
 }
@@ -236,9 +237,9 @@ func TestNoKeyIsReadFromTheEnvironment(t *testing.T) {
 func TestALoaderThatReturnsNoKeysStopsTheStartup(t *testing.T) {
 	e := trustEnv(t)
 	p, closer, err := buildTrust(t.Context(), Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, emptyRecord{}, fullAdapters(),
-		func(string, int) (*grants.Keys, error) { return nil, nil })
-	if err == nil || !strings.Contains(err.Error(), EnvGrantKeyDir) || p.Trust != nil {
-		t.Fatalf("error %v, trust %v; want an error that names %s and no Trust", err, p.Trust, EnvGrantKeyDir)
+		func(string, string, int) (grants.Signer, error) { return nil, nil })
+	if err == nil || !strings.Contains(err.Error(), EnvGrantSigningKeyDir) || p.Trust != nil {
+		t.Fatalf("error %v, trust %v; want an error that names %s and no Trust", err, p.Trust, EnvGrantSigningKeyDir)
 	}
 	closer()
 }
@@ -306,7 +307,7 @@ func TestEachMissingAdapterIsAStartupErrorThatNamesThePort(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), name) {
 				t.Fatalf("error %v, want one that names %s", err, name)
 			}
-			if p.Trust != nil || p.Service != nil || p.Keys != nil || l.calls != 0 {
+			if p.Trust != nil || p.Service != nil || p.Signer != nil || l.calls != 0 {
 				t.Fatalf("built despite the error (keys loaded %d times)", l.calls)
 			}
 		})
@@ -332,14 +333,16 @@ func (*typedNilRecorder) Record(context.Context, intake.RecordRequest) (intake.R
 	return intake.RecordResult{}, errors.New("not called")
 }
 
-// INV-29, SEC-09: the production key loader is keyfiles.Load: a directory that is not there is an error that names the setting and holds no key material.
-func TestTheGrantKeyLoaderIsKeyfilesLoad(t *testing.T) {
-	_, err := loadGrantKeys(t.TempDir()+"/absent", 2)
-	if err == nil {
+// INV-29, SEC-09, SEC-20: the production key loader is custody.Open: a directory that is not there is an error and holds no key material.
+func TestTheGrantKeyLoaderIsCustodyOpen(t *testing.T) {
+	if _, err := loadGrantSigner(t.TempDir()+"/absent", t.TempDir(), 2); err == nil {
 		t.Fatal("no error for a directory that is not there")
 	}
-	if _, err := loadGrantKeys(t.TempDir(), 0); err == nil {
+	if _, err := loadGrantSigner(t.TempDir(), t.TempDir(), 0); err == nil {
 		t.Fatal("no error for a rotation overlap of zero")
+	}
+	if _, err := loadGrantSigner(t.TempDir(), t.TempDir(), 1); err == nil {
+		t.Fatal("no error for a signing directory with no key")
 	}
 }
 
@@ -362,18 +365,36 @@ func TestAMissingClockOrPackVersionIsAStartupError(t *testing.T) {
 	}
 }
 
-// SEC-09, REQ-SEC-005: loadGrantKeys passes the rotation overlap to keyfiles.Load: two SYNTHETIC key files load with an overlap of 2 and are refused with 1.
+// SEC-09, REQ-SEC-005: loadGrantSigner passes the rotation overlap to custody.Open: two SYNTHETIC key files load with an overlap of 2 and are refused with 1, and the newest signs.
 func TestTheRotationOverlapReachesTheKeyLoader(t *testing.T) {
 	dir := t.TempDir()
 	for _, v := range []string{"1", "2"} {
-		if err := os.WriteFile(dir+"/grant.hmac."+v+".key", []byte(strings.Repeat(v+"a", 32)+"\n"), 0o400); err != nil {
+		if err := os.WriteFile(dir+"/trust.ed25519."+v+".key", []byte(strings.Repeat(v+"a", 32)+"\n"), 0o400); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if k, err := loadGrantKeys(dir, 2); err != nil || k == nil {
-		t.Fatalf("overlap 2: keys %v, error %v", k != nil, err)
+	s, err := loadGrantSigner(dir, t.TempDir(), 2)
+	if err != nil || s == nil || s.KeyID() != "trust.ed25519.2" {
+		t.Fatalf("overlap 2: signer %v, error %v", s, err)
 	}
-	if _, err := loadGrantKeys(dir, 1); err == nil {
+	if _, err := loadGrantSigner(dir, t.TempDir(), 1); err == nil {
 		t.Fatal("overlap 1 accepted two keys")
+	}
+}
+
+// SoT §47.4: the HMAC grant-key setting is removed, never read. A process that is still given it refuses to start, on every path that read it, and the error names the setting and no value.
+func TestTheRetiredHMACGrantKeySettingIsRefusedOnEveryPath(t *testing.T) {
+	e := trustEnv(t)
+	e[EnvRetiredGrantKeyDir] = "/run/grant-keys/SYNTHETIC-DO-NOT-LEAK"
+	env := Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
+	_, _, e1 := trustSettings(env, emptyRecord{}, (&loaded{}).load)
+	_, e2 := writePathKeys(writePathIn{Env: env, Verifier: loadGrantVerifier})
+	for name, err := range map[string]error{"Trust": e1, "the write path, which the worker's Controllers come from": e2} {
+		if err == nil || !strings.Contains(err.Error(), EnvRetiredGrantKeyDir) || strings.Contains(err.Error(), "SYNTHETIC-DO-NOT-LEAK") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if !trustRequested(env) {
+		t.Error("a stack that still names the retired setting is not read as asking for Trust, so nothing would refuse it")
 	}
 }

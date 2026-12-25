@@ -27,7 +27,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
@@ -95,11 +94,8 @@ func newSwtWorld(t *testing.T) *swtWorld {
 	if w.writes, err = buildWritesInput(in); err != nil || w.writes == nil {
 		t.Fatalf("T3's Writes: %v %v", w.writes, err)
 	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: g2pKeyID, Secret: []byte("synthetic-rcv04-grant-key-not-a-secret")}}) // the key newG2PWorld's Execution side verifies with
-	if err != nil {
-		t.Fatal(err)
-	}
-	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Keys: keys,
+	keys := w.trust.keys // Trust's Ed25519 stand-in, the key newG2PWorld's Execution side authorises (SEC-20)
+	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
 		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(tstCreate), TxTimeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)

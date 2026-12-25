@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
 // compose_writepath.go composes the write path of the Input Gateway (STM-01; A788, A696, A707, interim, relayed; REQ-STM-001, REQ-EXE-001; INV-03, INV-12, INV-14, INV-29, AGENT-16): one
@@ -38,9 +38,9 @@ type writePathIn struct {
 	IDs        chain.IDSource
 	Parts      *executionParts // nil: the Execution side is not configured
 	Components Components
-	Keys       KeyLoader     // the grant key loader (INV-29); nil is a gap
-	QualKeys   QualKeyLoader // the connector qualification key loader (A1024): the verifying ring; nil is a gap
-	Pack       PackSource    // the one source of the verified pack (A548)
+	Verifier   VerifierLoader // the loader of Trust's public keys (SEC-20; INV-29): all Execution holds of Trust's identity; nil is a gap
+	QualKeys   QualKeyLoader  // the connector qualification key loader (A1024): the verifying ring; nil is a gap
+	Pack       PackSource     // the one source of the verified pack (A548)
 	Seams      writePathSeams
 	Log        *slog.Logger // optional; the redacted process logger: the Execution side's own and the Execute reports' lines (A1405)
 }
@@ -78,7 +78,7 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 		return nil, err
 	}
 	if keys != nil {
-		s.Keys = grantKeyVerifier{keys: keys}
+		s.Keys = keys
 	}
 	qv, err := writePathQualKeys(in)
 	if err != nil {
@@ -120,21 +120,31 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 	return &writePath{side: side, gaps: gaps}, nil
 }
 
-// writePathKeys loads the grant keys through the loader when both settings are given; an absent one is a gap, and a present one that is invalid is the error (A469, A486).
-func writePathKeys(in writePathIn) (*grants.Keys, error) {
-	dir, overlap := in.Env.Getenv(EnvGrantKeyDir), in.Env.Getenv(EnvGrantKeyMaxActive)
-	if dir == "" || overlap == "" || in.Keys == nil {
+// grantKeysCeiling is the most of Trust's keys that may be active at once: one, or two during a rotation (REQ-SEC-005).
+const grantKeysCeiling = 2
+
+// writePathKeys loads Trust's public keys through the loader when both settings are given; an absent one is a gap, and a present one that is invalid is the error (A469, A486). It reads the
+// public key directory and never the signing directory: Execution is given no way to name a private key (SEC-20). The retired HMAC setting is refused whatever else is given.
+func writePathKeys(in writePathIn) (controller.KeyVerifier, error) {
+	if err := refuseRetiredGrantSetting(in.Env); err != nil {
+		return nil, err
+	}
+	dir, overlap := in.Env.Getenv(EnvGrantPublicKeyDir), in.Env.Getenv(EnvGrantKeyMaxActive)
+	if dir == "" || overlap == "" || in.Verifier == nil {
 		return nil, nil
 	}
 	n, err := parseKeyOverlap(EnvGrantKeyMaxActive, overlap)
 	if err != nil {
 		return nil, err
 	}
-	k, err := in.Keys(dir, n)
-	if err != nil {
-		return nil, errors.New("cmd/core: " + EnvGrantKeyDir + ": the grant keys cannot be loaded")
+	if n > grantKeysCeiling {
+		return nil, fmt.Errorf("cmd/core: %s must be 1 or %d", EnvGrantKeyMaxActive, grantKeysCeiling)
 	}
-	return k, nil
+	v, err := in.Verifier(dir, n)
+	if err != nil || absent(v) {
+		return nil, errors.New("cmd/core: " + EnvGrantPublicKeyDir + ": Trust's public keys cannot be loaded")
+	}
+	return v, nil
 }
 
 // QualKeyLoader loads the connector qualification key ring from a directory and returns its verifying half (qualsig.Load). Its errors never hold key material.
