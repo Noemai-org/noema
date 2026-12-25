@@ -219,8 +219,8 @@ func (h *handler) sendHandoffResult(w http.ResponseWriter, a opsclient.HandoffAn
 		by = "You opened"
 	}
 	if a.First {
-		h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "handoff.open", "result": "APPLIED", "text": by + " this handoff at " + a.At.UTC().Format("15:04:05") + " UTC.", "refused": nil}, &contracts.ConsoleActionResultV1{})
+		h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "handoff.open", "result": "APPLIED", "text": by + " this handoff at " + a.At.UTC().Format("15:04") + " UTC.", "refused": nil}, &contracts.ConsoleActionResultV1{})
 		return
 	}
-	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "handoff.open", "result": "UNCHANGED", "text": by + " it at " + a.At.UTC().Format("15:04:05") + " UTC. Nothing was changed.", "refused": nil}, &contracts.ConsoleActionResultV1{})
+	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "handoff.open", "result": "UNCHANGED", "text": by + " it at " + a.At.UTC().Format("15:04") + " UTC. Nothing was changed.", "refused": nil}, &contracts.ConsoleActionResultV1{})
 }

@@ -3,10 +3,10 @@
 // Waiting to be opened or Opened with its age and its reason; a target that is not confirmed says so and holds no reference; there is no member for a channel, a queue, an assignee or a priority.
 //
 // DEBT: written by hand because tools/codegen/ts.json has no `console` audience yet (see session.ts). The contracts' own fixtures hold these parsers to the contracts (test/console-handoffs.test.mjs).
+import { hasDigitRun } from "./digitrun.js";
 import { closed, label, stamp } from "./session.js";
 
 const MAX_SAFE = 9007199254740991;
-const DIGIT_RUN = /[0-9]{5}/u;
 const MODES = ["OFF", "READ", "SHADOW", "ASSISTED", "GOVERNED"] as const;
 const STATES = ["WAITING_TO_BE_OPENED", "OPENED", "HANDED_OVER", "WOULD_HAVE_SHADOW", "NOT_HANDED_OFF"] as const;
 const NOT_CONFIRMED = "not confirmed";
@@ -42,10 +42,10 @@ function whole(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_SAFE;
 }
 function plain(v: unknown): v is string {
-  return typeof v === "string" && v.length >= 1 && v.length <= 200 && !DIGIT_RUN.test(v);
+  return typeof v === "string" && v.length >= 1 && v.length <= 200 && !hasDigitRun(v);
 }
 function masked(v: unknown): v is string {
-  return typeof v === "string" && v.length >= 1 && v.length <= 60 && !DIGIT_RUN.test(v);
+  return typeof v === "string" && v.length >= 1 && v.length <= 60 && !hasDigitRun(v);
 }
 const REF = /^hof_[0-9A-Za-z]{2,32}$/u;
 const INV = /^inv_[0-9A-Za-z]{2,32}$/u;
