@@ -24,6 +24,11 @@ class TheStack(unittest.TestCase):
         scoring = SCRIPT[SCRIPT.index("python -m benchmark.scoring"):]
         self.assertIn("--whole-suite /bench-out/g2-suite/manifest.json", scoring)
 
+    def test_the_scorer_gets_the_runs_own_correlations(self) -> None:
+        """REQ-BEN-002, A2209: rule 2 takes a Record only under a correlation that this run noted, and refuses to judge without the list."""
+        scoring = SCRIPT[SCRIPT.index("python -m benchmark.scoring"):]
+        self.assertIn('--correlations "/bench-out/$id/correlations.json"', scoring)
+
     def test_the_capabilities_get_a_mode_before_a_case_runs(self) -> None:
         """A capability with no mode is inactive and the core plans no write for it, so every case that needs a write would fail."""
         settings = dict(re.findall(r'^(\w+)="(NOEMA_BENCH_\w+=1(?: NOEMA_BENCH_\w+=1)*)"$', SCRIPT, re.M))
