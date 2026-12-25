@@ -395,7 +395,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		case errors.As(err, &unbuilt) && len(unbuilt.Names) > 0:
 			// A named, expected gap (interim, relayed, not yet committed: EL's decision of 20 Nov, with A445): the process starts, Trust is not plugged (the orchestrator's Trust
 			// stays the one that refuses) and /readyz names it. The settings are still checked: an invalid one stops the process whether or not Trust can be plugged yet.
-			timeout, keys, err := trustSettings(env, records, d.LoadKeys)
+			timeout, signer, err := trustSettings(env, records, d.LoadKeys)
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
@@ -412,7 +412,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeLogins)
 			c.TrustLogins = logins // the one shared set, kept for recovery's reader (A696)
-			if err := buildConfirmationRoute(env, clk, ids, logins, logger, &c); err != nil {
+			if err := buildConfirmationRoute(ctx, env, clk, ids, logins, logger, d.StandingStart, &c); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
@@ -433,7 +433,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps,
+			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Signer: signer, Understanding: c.Understanding, Screen: screen.Deps,
 				Read: firstRead(reads), MoreReads: moreReads(reads), ReadMissing: readMissing, ReadReport: reportCandidateReads(logger)})
 			if err != nil {
 				closeAll()
@@ -470,7 +470,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			if parts, err = buildTrustOver(records, adapters, timeout, keys, logins); err != nil {
+			if parts, err = buildTrustOver(records, adapters, timeout, signer, logins); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
@@ -494,11 +494,23 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
 			c.TrustLogins = parts.Logins
 			if len(parts.Logins) > 0 {
-				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
+				if cerr := buildConfirmationRoute(ctx, env, clk, ids, parts.Logins, logger, d.StandingStart, &c); cerr != nil {
 					closeAll()
 					return Components{}, TrustParts{}, closeAll, cerr
 				}
 			}
+		}
+	}
+	if c.Confirmations != nil && d.Verified != nil {
+		// TRU-15, A1810: the approval-evidence gate is composed over the tenants' pack sets, or over the one verified pack when there are none. No gate (the settings unset) leaves the route refusing every approver approval.
+		verified, verr := d.Verified(env)
+		if verr != nil && !errors.Is(verr, errPackNotConfigured) {
+			closeAll()
+			return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", verr)
+		}
+		if c.Confirmations.Evidence, err = buildApprovalEvidence(env, clk, verified, c.PackSets); err != nil {
+			closeAll()
+			return Components{}, TrustParts{}, closeAll, err
 		}
 	}
 	if err := composeEvidenceAdapters(env, clk, ids, evRec, ev, &c); err != nil {
@@ -510,7 +522,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 
 // trustRequested says whether any setting that only Trust uses is given. NOEMA_TRUST_DSN_DIR is not one: the payload reader reads it too, so it alone does not ask for Trust.
 func trustRequested(env Env) bool {
-	for _, n := range []string{EnvTrustDBTimeout, EnvGrantKeyDir, EnvGrantKeyMaxActive} {
+	for _, n := range []string{EnvTrustDBTimeout, EnvGrantSigningKeyDir, EnvGrantPublicKeyDir, EnvGrantKeyMaxActive, EnvRetiredGrantKeyDir} { // the retired setting counts: a stack that still names it must be refused, not ignored
 		if env.Getenv(n) != "" {
 			return true
 		}
@@ -520,7 +532,12 @@ func trustRequested(env Env) bool {
 
 // composeDeps are the seams of the process composition (STM-01 main): what the production build gets from adapter packages and the real loaders, and what a test replaces.
 type composeDeps struct {
-	LoadKeys KeyLoader
+	// StandingStart is the start-up check of A1787 (a real tenant in ASSISTED or GOVERNED and no real standing source stops the core). nil is the real check, checkStandingAtStart; only a test whose pools
+	// cannot answer replaces it.
+	StandingStart standingStartCheck
+	// LoadKeys opens Trust's signing keys (trust/custody); LoadVerifier loads what Execution holds of them, the public key directory (SEC-20). Neither is given the other's directory.
+	LoadKeys     KeyLoader
+	LoadVerifier VerifierLoader
 	// LoadQualKeys loads the connector qualification key ring's verifying half (A1024); nil is the write path's named gap.
 	LoadQualKeys     QualKeyLoader
 	TrustAdapters    func(env Env, records reconstruct.TenantDBs, clk clock.Clock) (TrustAdapters, error)
@@ -540,14 +557,15 @@ type composeDeps struct {
 	Explainer explainerSeams
 }
 
-// productionDeps is the real build: the grant keys through keyfiles.Load (INV-29) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
+// productionDeps is the real build: Trust's signing keys through custody.Open and Execution's verifier through keydir.Load (INV-29, SEC-20) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
 // activities, are added here as each merges and never from a fake; until then the Trust adapter source gives only the clock, so a process asked for Trust starts without it and /readyz names each adapter
 // it lacks (UnbuiltAdaptersError), and a configured worker without activities is not started (A442). Nothing is dialled here.
 func productionDeps() composeDeps {
 	verified := memoVerified(loadVerified) // loaded and verified once: the adapter source, the wiring and the injection screen share the one answer (A548, A722, INV-16)
 	pack := memoPackSource(packFromVerified(verified))
 	return composeDeps{
-		LoadKeys:         loadGrantKeys,
+		LoadKeys:         loadGrantSigner,
+		LoadVerifier:     loadGrantVerifier,
 		LoadQualKeys:     loadQualificationKeys,
 		TrustAdapters:    trustAdaptersSource(pack),
 		WorkerDial:       dialTemporal,
@@ -811,7 +829,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog})
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Verifier: d.LoadVerifier, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog})
 	if err != nil {
 		closeExec()
 		closeComponents()

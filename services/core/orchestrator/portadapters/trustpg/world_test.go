@@ -22,6 +22,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -182,14 +183,7 @@ func newWorld(t *testing.T) *world {
 			t.Fatal(err)
 		}
 	}
-	secret := make([]byte, 32)
-	for i := range secret {
-		secret[i] = byte(i + 1)
-	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: secret}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "trustpg")
 	clk := clock.NewManual(epoch)
 	idg := ids.New(clk, rand.New(rand.NewSource(1)))
 	issuer, err := grants.NewIssuer(keys, idg, rand.New(rand.NewSource(2)), 10*time.Minute)
@@ -205,7 +199,7 @@ func newWorld(t *testing.T) *world {
 		readerA:  testpg.TenantLogin(t, admin, dsn, "record_read", tenantA),
 		readerB:  testpg.TenantLogin(t, admin, dsn, "record_read", tenantB),
 		appender: app,
-		writer:   &recorder.Writer{Keys: keys, Issuer: issuer, Appender: app, Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute, Escalation: recorder.NewEscalationSet(capability)},
+		writer:   &recorder.Writer{Signer: keys, Issuer: issuer, Appender: app, Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute, Escalation: recorder.NewEscalationSet(capability)},
 	}
 	w.pools, err = trustpg.NewPools(map[string]*pgxpool.Pool{tenantA: w.trustA, tenantB: w.trustB})
 	if err != nil {

@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "kind": "brake.engage",
+  "result": "PENDING",
+  "text": "Noema is stopped.",
+  "refused": null
+}

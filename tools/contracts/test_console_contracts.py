@@ -25,7 +25,7 @@ from validate import FIXTURES, keywords, load_schemas, load_strict, make_registr
 SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 ID_BASE = "https://contracts.noema.invalid/"
-NAMES = ["console-common", "console-session", "console-handoff-list", "console-capabilities", "console-mode-preview", "console-mode-change-result", "console-approvals-list", "console-cases-list",
+NAMES = ["console-common", "console-session", "console-handoff-list", "console-capabilities", "console-mode-preview", "console-mode-change-result", "console-action-start", "console-action-result", "console-approvals-list", "console-cases-list",
          "console-case"]
 RESPONSES = [n for n in NAMES if n != "console-common"]
 FILES = {n: f"{n}.v1.json" for n in NAMES}

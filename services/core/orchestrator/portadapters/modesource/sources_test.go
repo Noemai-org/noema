@@ -132,7 +132,7 @@ func TestGovernedOnARealTenantNeedsACommittedEvidenceRecord(t *testing.T) { // S
 	w := newWorld(t)
 	w.qualify(tenantA, "A", 24*time.Hour)
 	store := func(s *modesource.Sources) *modestore.Store {
-		return &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: s, Clock: w.clk, Timeout: 5 * time.Second}
+		return &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: s, Clock: w.clk, Timeout: 5 * time.Second}
 	}
 	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenantA, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	raise := modes.Request{CapabilityID: capGov, ExpectedVersion: 0, ReadEnabled: true, WriteMode: modes.WriteGoverned}
@@ -172,7 +172,7 @@ func TestGovernedOnARealTenantNeedsACommittedEvidenceRecord(t *testing.T) { // S
 func TestASyntheticTenantMayBeGovernedWithoutARecordAndARealOneMayBeAssisted(t *testing.T) { // SoT §39: the evidence is for a real tenant only
 	w := newWorld(t)
 	w.classify(tenantA, "SYNTHETIC")
-	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, nil, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
+	st := &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, nil, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
 	op := func(tenant string) modes.Operator {
 		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	}
@@ -304,7 +304,7 @@ func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	w.classify(tenantB, "SYNTHETIC")
 	rec := replace(replace(validRecord, `"founder_waiver":null`, `"founder_waiver":"DEC-2026-12-22-synthetic-waiver"`), `tst@1.0.0`, `tst@9.9.9`)
 	files := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(rec)}}
-	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, files, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
+	st := &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, files, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
 	op := func(tenant string) modes.Operator {
 		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	}
@@ -319,7 +319,7 @@ func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	if _, err := st.Set(ctx(t), corr, op(tenantB), raise); err != nil {
 		t.Fatalf("a synthetic tenant needs no evidence: %v", err)
 	}
-	good := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
+	good := &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
 	if _, err := good.Set(ctx(t), corr, op(tenantA), raise); err != nil {
 		t.Fatalf("the committed evidence record on a real tenant: %v", err)
 	}
@@ -355,7 +355,7 @@ func TestATenantBoundToSeveralPacksIsRefusedGoverned(t *testing.T) {
 	if b, err := src.Governed(ctx(t), tenantB, capPlain); err != nil || b.PacksBound != 1 {
 		t.Fatalf("the basis of the tenant with one pack: %+v %v", b, err)
 	}
-	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: src, Clock: w.clk, Timeout: 5 * time.Second}
+	st := &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: src, Clock: w.clk, Timeout: 5 * time.Second}
 	op := func(tenant string) modes.Operator {
 		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	}
@@ -399,6 +399,88 @@ func TestThePackIsLoadedThroughItsManifestAndNothingIsActivatedByLoadingIt(t *te
 			t.Errorf("%s: loaded", name)
 		} else if strings.Contains(err.Error(), dir) {
 			t.Errorf("%s: the error names the path: %v", name, err)
+		}
+	}
+}
+
+// A1787, REQ-TRU-017: through the real store, a tenant of the REAL class cannot be raised to ASSISTED or GOVERNED while no real standing source is composed (the store's zero value), and a SYNTHETIC
+// tenant can. Nothing is written by the refusal.
+func TestARealTenantIsNotRaisedToAssistedWithoutARealStandingSource(t *testing.T) {
+	w := newWorld(t)
+	w.classify(tenantB, "SYNTHETIC")
+	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, nil, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second} // RealStanding: false
+	op := func(tenant string) modes.Operator {
+		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+	}
+	for _, m := range []modes.WriteMode{modes.WriteAssisted, modes.WriteGoverned} {
+		if _, err := st.Set(ctx(t), corr, op(tenantA), modes.Request{CapabilityID: capPlain, ReadEnabled: true, WriteMode: m}); modes.CodeOf(err) != modes.CodeInvalid {
+			t.Errorf("a real tenant, %s: %v", m, err)
+		}
+	}
+	if rows := w.versions(t, tenantA); rows != 0 {
+		t.Fatalf("%d versions written by refusals", rows)
+	}
+	if _, err := st.Set(ctx(t), corr, op(tenantA), modes.Request{CapabilityID: capPlain, ReadEnabled: true, WriteMode: modes.WriteShadow}); err != nil {
+		t.Errorf("SHADOW needs no approver: %v", err)
+	}
+	if _, err := st.Set(ctx(t), corr, op(tenantB), modes.Request{CapabilityID: capPlain, ReadEnabled: true, WriteMode: modes.WriteAssisted}); err != nil {
+		t.Errorf("a synthetic tenant: %v", err)
+	}
+}
+
+// UI-08 slice 2 (REQ-UI-003, REQ-EXE-010, INV-34): what the capabilities screen shows of a connector is what the decision reads: the signed qualification's tier and end, found or not, expired or not.
+func TestTheQualificationOfAConnectorIsFoundExpiredOrMissingAsTheTierCapReadsIt(t *testing.T) {
+	w := newWorld(t)
+	s := w.sources(t, nil, modes.Governed)
+	q := func(tenant, capability string) modestore.Qualification {
+		t.Helper()
+		got, err := s.Qualification(ctx(t), tenant, capability)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := q(tenantA, capPlain); got.ConnectorID != "" || got.Found { // not a governed write: no connector
+		t.Errorf("a capability with no connector: %+v", got)
+	}
+	if got := q(tenantA, capGov); got.ConnectorID != connector || got.Found {
+		t.Errorf("a governed write with no record: %+v", got)
+	}
+	w.qualify(tenantA, "B", time.Hour)
+	got := q(tenantA, capGov)
+	if !got.Found || got.Tier != "B" || !got.ValidUntil.After(w.clk.Now()) {
+		t.Errorf("a record in force: %+v", got)
+	}
+	if other := q(tenantB, capGov); other.Found {
+		t.Errorf("another tenant's record leaked: %+v", other)
+	}
+	w.clk.Advance(2 * time.Hour)
+	if got := q(tenantA, capGov); !got.Found || got.ValidUntil.After(w.clk.Now()) { // found, and over: the caller says EXPIRED
+		t.Errorf("a record that ended: %+v", got)
+	}
+}
+
+// UI-08 slice 2 (REQ-UI-003): the capabilities screen lists the capabilities the loaded pack declares, with the pack's own words, never a prohibited one, in a fixed order.
+func TestThePackListsItsCapabilitiesWithItsOwnWordsAndNeverAProhibitedOne(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "..", "..", "packs")
+	pack, err := modesource.LoadPackFacts(dir, "fintech/manifest.v3.json", 1<<22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, ok := pack.(modesource.Lister)
+	if !ok {
+		t.Fatal("the pack facts cannot list the capabilities")
+	}
+	list := l.Capabilities()
+	if len(list) == 0 {
+		t.Fatal("no capability listed")
+	}
+	for i, c := range list {
+		if c.ID == "" || c.Label == "" || pack.IsProhibited(c.ID) || !pack.Registered(c.ID) {
+			t.Errorf("%d: %+v is empty, prohibited or not registered", i, c)
+		}
+		if i > 0 && list[i-1].ID >= c.ID {
+			t.Errorf("the list is not in order and unique at %d", i)
 		}
 	}
 }

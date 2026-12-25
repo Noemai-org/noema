@@ -7,7 +7,7 @@
 //
 // May import: the standard library and the pgx driver.
 //
-// Must never: take a tenant from an argument or a request; write; call a function other than console_shell_t(); put a driver message in an error.
+// Must never: take a tenant from an argument or a request; write; call a function other than console_shell_t(), console_capability_settings_t() and console_capability_pending_t(); put a driver message in an error.
 package read
 
 import (
@@ -83,4 +83,74 @@ func (d *DB) Shell(ctx context.Context) (Shell, error) {
 	}
 	s.Synthetic = class == "SYNTHETIC"
 	return s, nil
+}
+
+// Version is one stored version of a capability's setting (migration 0080), as the console's login reads it.
+type Version struct {
+	Capability  string
+	Version     int64
+	ReadEnabled bool
+	WriteMode   string
+	NotBefore   *time.Time
+	NotAfter    *time.Time
+	ChangedBy   string // operator:<id>; the page never receives it as such (the console says You or a masked reference)
+	ChangedAt   time.Time
+}
+
+// Pending is the work a change to a capability would touch: approvals waiting and grants unspent.
+type Pending struct{ Approvals, Grants int64 }
+
+// SettingsSource is where the capabilities screen reads the versions of the settings and the pending work. The database implements it; a test supplies another.
+type SettingsSource interface {
+	Settings(ctx context.Context, perCapability int) ([]Version, error)
+	Pending(ctx context.Context, capability string) (Pending, error)
+}
+
+var _ SettingsSource = (*DB)(nil)
+
+// Settings reads the versions of every capability's default setting of the login's own tenant, newest first, at most perCapability of each (migration 0103).
+func (d *DB) Settings(ctx context.Context, perCapability int) ([]Version, error) {
+	if perCapability < 1 {
+		return nil, ErrUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, d.timeout)
+	defer cancel()
+	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	rows, err := tx.Query(ctx, `SELECT o_capability, o_version, o_read_enabled, o_write_mode, o_not_before, o_not_after, o_changed_by, o_changed_at FROM console_capability_settings_t($1)`, perCapability)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	defer rows.Close()
+	var out []Version
+	for rows.Next() {
+		var v Version
+		if err := rows.Scan(&v.Capability, &v.Version, &v.ReadEnabled, &v.WriteMode, &v.NotBefore, &v.NotAfter, &v.ChangedBy, &v.ChangedAt); err != nil {
+			return nil, ErrUnavailable
+		}
+		out = append(out, v)
+	}
+	if rows.Err() != nil {
+		return nil, ErrUnavailable
+	}
+	return out, nil
+}
+
+// Pending reads what a change to one capability would touch (migration 0103).
+func (d *DB) Pending(ctx context.Context, capability string) (Pending, error) {
+	ctx, cancel := context.WithTimeout(ctx, d.timeout)
+	defer cancel()
+	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return Pending{}, ErrUnavailable
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	var p Pending
+	if err := tx.QueryRow(ctx, `SELECT o_approvals, o_grants FROM console_capability_pending_t($1)`, capability).Scan(&p.Approvals, &p.Grants); err != nil {
+		return Pending{}, ErrUnavailable
+	}
+	return p, nil
 }

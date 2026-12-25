@@ -13,11 +13,14 @@ const complete = {
   NOEMA_CONSOLE_OIDC_ISSUER: "https://idp.example.invalid", NOEMA_CONSOLE_OIDC_CLIENT_ID: "c", NOEMA_CONSOLE_OIDC_CLIENT_SECRET_FILE: "/nonexistent/e",
   NOEMA_CONSOLE_OIDC_REDIRECT_URI: "https://console.example.invalid/console/v1/login/callback", NOEMA_CONSOLE_OIDC_AUTHORIZE_URL: "https://idp.example.invalid/authorize",
   NOEMA_CONSOLE_OIDC_TOKEN_URL: "https://idp.example.invalid/token", NOEMA_CONSOLE_OIDC_KEYS_FILE: "/nonexistent/f", NOEMA_CONSOLE_OIDC_ALG: "ES256", NOEMA_CONSOLE_OIDC_GROUPS_CLAIM: "groups",
-  NOEMA_CONSOLE_OIDC_GROUP_MAP_FILE: "/nonexistent/g", NOEMA_CONSOLE_SESSION_ABSOLUTE_SECONDS: "3600", NOEMA_CONSOLE_SESSION_IDLE_SECONDS: "600", NOEMA_CONSOLE_FRESH_LOGIN_MAX_AGE_SECONDS: "300",
-  NOEMA_CONSOLE_PENDING_LOGIN_SECONDS: "120", NOEMA_CONSOLE_CREDENTIAL_MAX_LIFETIME_SECONDS: "900", NOEMA_CONSOLE_CLOCK_SKEW_SECONDS: "30", NOEMA_CONSOLE_IDP_TIMEOUT_MS: "5000",
+  NOEMA_CONSOLE_OIDC_GROUP_MAP_FILE: "/nonexistent/g", NOEMA_CONSOLE_SESSION_ABSOLUTE_SECONDS: "3600", NOEMA_CONSOLE_SESSION_IDLE_SECONDS: "600", NOEMA_CONSOLE_FRESH_LOGIN_MAX_AGE_SECONDS: "300", NOEMA_CONSOLE_FRESH_LOGIN_ALLOWED_AMR: "pwd,hwk", NOEMA_CONSOLE_FRESH_LOGIN_POSSESSION_AMR: "hwk",
+  NOEMA_CONSOLE_PENDING_LOGIN_SECONDS: "120", NOEMA_CONSOLE_CREDENTIAL_MAX_LIFETIME_SECONDS: "300", NOEMA_CONSOLE_CLOCK_SKEW_SECONDS: "60", NOEMA_CONSOLE_IDP_TIMEOUT_MS: "10000",
   NOEMA_CONSOLE_DB_TIMEOUT_MS: "5000", NOEMA_CONSOLE_MAX_SESSIONS: "100", NOEMA_CONSOLE_MAX_SESSIONS_PER_PRINCIPAL: "3", NOEMA_CONSOLE_PAGE_SIZE: "25", NOEMA_CONSOLE_PAGE_SIZE_MAX: "50",
   NOEMA_CONSOLE_HEARTBEAT_SECONDS: "15", NOEMA_CONSOLE_REFRESH_SECONDS: "10", NOEMA_CONSOLE_HEADER_TIMEOUT_MS: "5000", NOEMA_CONSOLE_READ_TIMEOUT_MS: "10000",
   NOEMA_CONSOLE_WRITE_TIMEOUT_MS: "10000", NOEMA_CONSOLE_IDLE_TIMEOUT_MS: "60000", NOEMA_CONSOLE_MAX_HEADER_BYTES: "16384",
+  NOEMA_CONSOLE_OIDC_ACTION_REDIRECT_URI: "https://console.example.invalid/console/v1/actions/callback", NOEMA_CONSOLE_OPS_URL: "https://ops.example.invalid:9443",
+  NOEMA_CONSOLE_OPS_CA_FILE: "/nonexistent/h", NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE: "/nonexistent/i", NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE: "/nonexistent/j", NOEMA_CONSOLE_OPS_TIMEOUT_MS: "5000",
+  NOEMA_CONSOLE_ACTION_PENDING_SECONDS: "300",
 };
 
 test("a real tenant with the idle length missing does not start, and the message names the setting and no value", () => {
@@ -26,6 +29,14 @@ test("a real tenant with the idle length missing does not start, and the message
   expect(r.status).toBe(1);
   expect(r.stderr).toContain("NOEMA_CONSOLE_SESSION_IDLE_SECONDS");
   expect(r.stderr).not.toContain("ten_realx");
+  expect(r.stdout).toBe("");
+});
+
+test("a real tenant with the address of the ops process missing does not start: the console has no other way to write", () => {
+  const { NOEMA_CONSOLE_OPS_URL: _omitted, ...env } = complete;
+  const r = run(env);
+  expect(r.status).toBe(1);
+  expect(r.stderr).toContain("NOEMA_CONSOLE_OPS_URL");
   expect(r.stdout).toBe("");
 });
 

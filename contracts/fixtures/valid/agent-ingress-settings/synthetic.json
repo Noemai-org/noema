@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "label": "SYNTHETIC",
+  "agent_token_lifetime_max_s": 240,
+  "proposal_signature_freshness_window_s": 40,
+  "proposal_signature_skew_s": 10,
+  "key_file_size_cap_bytes": 65536,
+  "max_keys": 7,
+  "max_delegations": 9,
+  "max_delegation_depth": 1,
+  "replay_retention_s": 61
+}

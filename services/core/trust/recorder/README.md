@@ -20,6 +20,7 @@ Record-first: before any grant exists, the decision that justifies it must be in
 ## What is done
 
 - `recorder.go` (`Write`), `clarification.go`, `confirmrequest.go`, `confirmation.go`, `inputkey.go` (one decision per input and confirmation state), `sla_event.go`.
+- An agent's step (BEN-39 P5b): a step with `Agent` is issued a decision-grant.v2 through `Issuer.IssueStepV2`, signed with the actor kind AGENT and the delegation, governed or not (`slot_grant_test.go`).
 - Disposition linkage: an ALLOW with steps must name an ESCALATE decision, and its steps must be in the pack's escalation set injected as `Writer.Escalation`.
 - Kill switch read inside the write: a request with steps is refused while the switch is on.
 - The reservation (A1130): `Request.StepReservations` (index-aligned with `Steps`, nil entries reserve nothing) and `Writer.Reserver` (`*exposure.Meter`). The room is taken in the decision's own READ COMMITTED transaction, once per decision, at the first step that carries a reservation and right before that step's grant, so the Record reads DECISION_MADE, the earlier grants, EXPOSURE_RESERVED, the later grants. A meter that refuses (over the envelope, no envelope, not READ COMMITTED) fails the whole decision closed: `ErrReservation`, wrapping the meter's own typed error. A reservation with no meter wired is `ErrReservationNotWired`. A second reservation in one request, a list that does not line up with the steps and a malformed unit or magnitude are `ErrRequest`. A stored decision (a replay) reserves nothing again. The recorder holds no unit and no number; the caller builds the reservation from the finality table's `Reserve` and the pack's unit (`reservation_test.go`). No caller passes one yet.
@@ -27,6 +28,7 @@ Record-first: before any grant exists, the decision that justifies it must be in
 
 ## What is not done
 
+- TRU-23: `Request.RefusalReason` (empty is CONFIRMATION_BINDING_MISMATCH, as before; or APPROVER_NOT_ELIGIBLE) is the `refusal_reason` of SECURITY_EVENT CONFIRMATION_REFUSED; any other value, or one with no `RefusedRequestID`, is `ErrRequest` (`refusal_reason_test.go`).
 - `doc.go`: a refusal before any evidence is read cannot be written (decision-record.v2 needs a snapshot); the display and signature of confirmation-request.v1, expiry and the answer events are not built here.
 - `doc.go`: no KILL_SWITCH_* event is emitted here; the control plane is `execution/controlplane` (EXE-06).
 - Building the escalation set from the pack's escalation plan is the production adapter's job (`orchestrator/portadapters`).

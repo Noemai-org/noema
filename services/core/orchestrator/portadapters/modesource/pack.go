@@ -3,6 +3,7 @@ package modesource
 import (
 	"errors"
 	"fmt"
+	"sort"
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -28,6 +29,18 @@ type trustPack struct {
 	reg   *registry.Registry
 	bound map[string][2]string
 	ref   string
+	caps  []Capability
+}
+
+// Capability is one capability the pack declares, with the pack's own words for it (its business meaning). A prohibited capability is never listed.
+type Capability struct {
+	ID    string
+	Label string
+}
+
+// Lister is the optional part of a Pack that lists the capabilities it declares (the capabilities screen, UI-08 slice 2). FromTrustPack's pack implements it.
+type Lister interface {
+	Capabilities() []Capability
 }
 
 // FromTrustPack builds the Pack from the loaded Trust pack, the way the grant path builds its own caps (cmd/core). A pack that cannot give its registry is an error: nothing is composed without it
@@ -47,10 +60,17 @@ func FromTrustPack(p *trustpack.Pack) (Pack, error) {
 			if d.GovernedWrite != nil && d.AdapterBinding != nil {
 				t.bound[string(d.CapabilityId)] = [2]string{d.AdapterBinding.ConnectorRef, d.AdapterBinding.Command}
 			}
+			if !d.Prohibited && reg.Registered(string(d.CapabilityId)) {
+				t.caps = append(t.caps, Capability{ID: string(d.CapabilityId), Label: d.BusinessMeaning})
+			}
 		}
+		sort.Slice(t.caps, func(i, j int) bool { return t.caps[i].ID < t.caps[j].ID })
 	}
 	return t, nil
 }
+
+// Capabilities implements Lister: a copy, in the order of the capability IDs.
+func (t *trustPack) Capabilities() []Capability { return append([]Capability(nil), t.caps...) }
 
 func (t *trustPack) Registered(id string) bool   { return t.reg.Registered(id) }
 func (t *trustPack) IsProhibited(id string) bool { return t.reg.IsProhibited(id) }
