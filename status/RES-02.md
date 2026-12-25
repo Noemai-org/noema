@@ -88,6 +88,8 @@ Each with its own test. Also (C1 note 1): the freeze row is appended in the deci
 - Debt entries: none new; DEBT-60 stands.
 - Conflicts raised: none.
 
+- Found by the free rehearsal of US-13 (SYNTHETIC) and fixed (red `9f115a037`): the freeze row held its evidence as `<evidence ID>/<entity>`. The Record refuses a string with five digits in a row unless the whole string is one of its IDs, and about three in a hundred minted IDs have such a run, so such a freeze failed with the decision it belonged to. It failed closed (no write), and the person got no answer. The ID and the entity are now two members (`freeze_guard_test.go`). A stored row keeps its form; nothing reads this member back.
+
 ## Readings taken (to confirm)
 1. "No second row when an open SET exists" is applied per target and cause. An open CONTRADICTION row does not stand in for a REVERSAL one: a Trust escalation may clear the first and must never lift the second (A794, A831).
 2. An intent with no target writes no freeze row: there is nothing to freeze, and T14 gives such an intent no step.
