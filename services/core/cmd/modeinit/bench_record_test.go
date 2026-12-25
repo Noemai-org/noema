@@ -92,10 +92,10 @@ func benchRun(t *testing.T, root, raw string, seeds []contracts.ModeChangeReques
 		set(`SELECT key_register($1, 1, $2)`, adminIdentity, []byte(public))
 	}
 	var out, said strings.Builder
-	idp := newIDP(t, clock.System{}.Now())
-	world := outside{open: func(ctx context.Context, _ settings) (*modestore.Store, func(), error) { return openStore(ctx, s) },
-		readSeeds: func(string) ([]byte, error) { return []byte(raw), nil }, clock: clock.System{}}
-	if code := runWith(with(goodArgs(), "--operator-key-dir", idp.dir), strings.NewReader(idp.tokens("ten_aa", raw)), &out, &said, world); code != exitDone || out.String() != fmt.Sprintf("{\"seeded\":%d,\"already_set\":0}\n", len(seeds)) {
+	provider := newIDP(t, clock.System{}.Now())
+	if code := runWith(with(goodArgs(), "--operator-key-dir", provider.dir), strings.NewReader(provider.tokens("ten_aa", raw)), &out, &said, outside{clock: clock.System{},
+		open:      func(ctx context.Context, _ settings) (*modestore.Store, func(), error) { return openStore(ctx, s) },
+		readSeeds: func(string) ([]byte, error) { return []byte(raw), nil }}); code != exitDone || out.String() != fmt.Sprintf("{\"seeded\":%d,\"already_set\":0}\n", len(seeds)) {
 		t.Fatalf("exit %d, %q, %q", code, out.String(), said.String())
 	}
 	rows, err := admin.Query(ctx, query)
