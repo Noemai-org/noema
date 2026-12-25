@@ -76,22 +76,3 @@ func (e *evaluation) t7KeySlot(ctx context.Context, u decide.UnresolvedIntent) d
 	}
 	return e.askSlot(ctx, u, "")
 }
-
-// askSlot is the CLARIFY of SLOT mode for one slot, or the handoff when there is no slot to name or the pack has no text to ask for it with.
-func (e *evaluation) askSlot(ctx context.Context, u decide.UnresolvedIntent, slot string) decide.StepResult {
-	reason, err := decide.Core("MISSING_SLOT")
-	if err != nil {
-		return decide.FailStep(err)
-	}
-	key := ""
-	if slot != "" {
-		if key, err = e.svc.Questions.SlotQuestion(ctx, e.req.Session.TenantID, e.intent.IntentNode, slot); err != nil {
-			return decide.FailStep(errors.Join(errNoQuestions, err))
-		}
-	}
-	if key == "" {
-		return stopWith(u.Escalate(reason))
-	}
-	e.askedSlot = slot
-	return stopWith(u.Clarify(decide.Clarification{Mode: decide.ModeSlot, QuestionKey: key}, reason))
-}

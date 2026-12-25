@@ -231,9 +231,9 @@ func (s *Store) Settle(ctx context.Context, tenantID, subject, latest string, at
 
 // settle writes the disposition given, or, when none is, whether an investigation left its wait for one of the events.
 func settle(ctx context.Context, tx pgx.Tx, tenantID, subject, latest, disposition string, at time.Time) error {
-	if _, err := tx.Exec(ctx, `UPDATE inbound_event e SET settled_at = $4, disposition = CASE WHEN $5 <> '' THEN $5
-		WHEN EXISTS (SELECT 1 FROM wait_trigger t JOIN inbound_event o ON o.tenant_id = t.tenant_id AND o.inbound_event_id = t.inbound_event_id
-			WHERE t.tenant_id = e.tenant_id AND o.subject_ref = e.subject_ref AND o.seq >= e.seq) THEN 'TRIGGERED' ELSE 'NOT_WAITING' END
+	if _, err := tx.Exec(ctx, `UPDATE inbound_event e SET settled_at = $4, disposition = COALESCE(NULLIF($5, ''),
+		(SELECT 'TRIGGERED' WHERE EXISTS (SELECT 1 FROM wait_trigger t JOIN inbound_event o ON o.tenant_id = t.tenant_id AND o.inbound_event_id = t.inbound_event_id
+			WHERE t.tenant_id = e.tenant_id AND o.subject_ref = e.subject_ref AND o.seq >= e.seq)), 'NOT_WAITING')
 		WHERE e.tenant_id = $1 AND e.subject_ref = $2 AND e.seq <= (SELECT m.seq FROM inbound_event m WHERE m.tenant_id = $1 AND m.inbound_event_id = $3) AND e.disposition IS NULL`, tenantID, subject, latest, at, disposition); err != nil {
 		return fmt.Errorf("%ssettle the events: %w", errPrefix, err)
 	}

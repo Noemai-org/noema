@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
@@ -52,10 +51,6 @@ func archetypesOf(raw []byte) (packArchetypes, error) {
 type targetReaders []struct {
 	kind   archetype
 	reader outcomeverifier.TargetReader
-}
-
-func targetReadersOf(targets outcomeverifier.TargetReader, records caseread.Lists) targetReaders {
-	return targetReaders{{opensTarget, targets}, {addsEvidence, caseread.AttachmentReader{Records: records}}, {logsReference, caseread.ReferenceReader{Records: records}}}
 }
 
 // archetypeReaders is the reader of each evidence entity the pack's verifier serves: for each archetype the pack binds, the one entity its capability's bound outcome reads, beside the entities of the
