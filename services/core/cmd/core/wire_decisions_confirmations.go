@@ -146,7 +146,7 @@ func decisionConfirmations(in decisionInputs, stores map[string]*trustpg2.Reques
 	if err != nil {
 		return nil, nil, err
 	}
-	return path, nil, nil
+	return routeGuardedConfirmations{inner: path, routeBuildable: confirmationRouteBuildable(in.Env)}, nil, nil // A2136: no route, no confirmation asked for
 }
 
 // decisionStanding is the standing source of the grant path (A1787): the same router the route has, over the same Trust logins and the same bound. Without the bound or the logins it is nil, and the path

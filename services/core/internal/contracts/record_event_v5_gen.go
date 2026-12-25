@@ -1591,6 +1591,7 @@ const (
 	RecordEventV5SecurityKindKILLSWITCHCLEARREFUSED   RecordEventV5SecurityKind = "KILL_SWITCH_CLEAR_REFUSED"
 	RecordEventV5SecurityKindFIELDTRUNCATED           RecordEventV5SecurityKind = "FIELD_TRUNCATED"
 	RecordEventV5SecurityKindTRIPWIRERULESREFUSED     RecordEventV5SecurityKind = "TRIPWIRE_RULES_REFUSED"
+	RecordEventV5SecurityKindPRINCIPALREFUSED         RecordEventV5SecurityKind = "PRINCIPAL_REFUSED"
 )
 
 func (e *RecordEventV5SecurityKind) UnmarshalJSON(b []byte) error {
@@ -1599,7 +1600,7 @@ func (e *RecordEventV5SecurityKind) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV5SecurityKind: %w", err)
 	}
 	switch v := RecordEventV5SecurityKind(s); v {
-	case RecordEventV5SecurityKindINJECTIONDETECTED, RecordEventV5SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV5SecurityKindSIGNATUREINVALID, RecordEventV5SecurityKindCROSSSCOPEATTEMPT, RecordEventV5SecurityKindREQUESTIDREUSED, RecordEventV5SecurityKindIDEMPOTENCYCOLLISION, RecordEventV5SecurityKindCHAINBREAK, RecordEventV5SecurityKindCONFIRMATIONREFUSED, RecordEventV5SecurityKindKILLSWITCHCLEARED, RecordEventV5SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV5SecurityKindFIELDTRUNCATED, RecordEventV5SecurityKindTRIPWIRERULESREFUSED:
+	case RecordEventV5SecurityKindINJECTIONDETECTED, RecordEventV5SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV5SecurityKindSIGNATUREINVALID, RecordEventV5SecurityKindCROSSSCOPEATTEMPT, RecordEventV5SecurityKindREQUESTIDREUSED, RecordEventV5SecurityKindIDEMPOTENCYCOLLISION, RecordEventV5SecurityKindCHAINBREAK, RecordEventV5SecurityKindCONFIRMATIONREFUSED, RecordEventV5SecurityKindKILLSWITCHCLEARED, RecordEventV5SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV5SecurityKindFIELDTRUNCATED, RecordEventV5SecurityKindTRIPWIRERULESREFUSED, RecordEventV5SecurityKindPRINCIPALREFUSED:
 		*e = v
 		return nil
 	}
@@ -1615,7 +1616,7 @@ type RecordEventV5ShownText string
 type RecordEventV5SigningOutageId string
 
 // RecordEventV5SigningOutageRecoveredPayload is generated from record-event.v5.json#$defs/SigningOutageRecoveredPayload.
-// The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.16 of record-event.v4 (AGENT-15). A signing outage is...
+// The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.17 of record-event.v4 (AGENT-15). A signing outage is...
 type RecordEventV5SigningOutageRecoveredPayload struct {
 	OutageId  RecordEventV5SigningOutageId      `json:"outage_id"`
 	StartedAt CommonV1Timestamp                 `json:"started_at"`

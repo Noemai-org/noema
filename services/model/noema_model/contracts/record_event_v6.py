@@ -477,6 +477,7 @@ class RecordEventV6SecurityKind(StrEnum):
     CREDENTIAL_REVOKED = 'CREDENTIAL_REVOKED'
     PROPOSAL_REPLAYED = 'PROPOSAL_REPLAYED'
     TRIPWIRE_RULES_REFUSED = 'TRIPWIRE_RULES_REFUSED'
+    PRINCIPAL_REFUSED = 'PRINCIPAL_REFUSED'
 
 
 # RecordEventV6ShownText. Source: record-event.v6.json#$defs/ShownText
@@ -851,7 +852,7 @@ class RecordEventV6RecoveryRequestedServedPayload(ContractModel):
 
 
 class RecordEventV6SigningOutageRecoveredPayload(ContractModel):
-    """The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.16 of record-event.v4 (AGENT-15). A signing outage is ... Source: record-event.v6.json#$defs/SigningOutageRecoveredPayload"""
+    """The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.17 of record-event.v4 (AGENT-15). A signing outage is ... Source: record-event.v6.json#$defs/SigningOutageRecoveredPayload"""
 
     model_config = ConfigDict(extra="forbid")
     outage_id: RecordEventV6SigningOutageId

@@ -30,7 +30,7 @@ type Evidence struct {
 func (e Evidence) Len() int { return len(e.raw) }
 
 // For is the record of a capability, or nil. Each call decodes the stored file again, so the caller owns the answer and cannot change what the next caller reads.
-func (e Evidence) For(capabilityID string) *contracts.CapabilityEvidenceRecordV1 {
+func (e Evidence) For(capabilityID string) *contracts.CapabilityEvidenceRecordV2 {
 	b, ok := e.raw[capabilityID]
 	if !ok {
 		return nil
@@ -73,6 +73,9 @@ func LoadEvidence(fsys fs.FS) (Evidence, error) {
 			return Evidence{}, fmt.Errorf("modesource: %q cannot be read within the bound", name)
 		}
 		rec, err := modes.ParseEvidenceRecord(b)
+		if errors.Is(err, modes.ErrWaiverField) { // A2134: the file is named, the value never
+			return Evidence{}, fmt.Errorf("modesource: %q is refused: %w", name, modes.ErrWaiverField)
+		}
 		if err != nil {
 			return Evidence{}, fmt.Errorf("modesource: %q is not a capability evidence record", name)
 		}

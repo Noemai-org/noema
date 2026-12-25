@@ -300,7 +300,7 @@ var payloadTable = map[string][]payloadForm{
 				"started_at": {kind: "string", pats: []string{`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`}},
 				"ended_at":   {kind: "string", pats: []string{`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`}},
 				"refused": {kind: "object", members: map[string]shape{
-					"GRANT_ISSUANCE": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true}, "DECISION_RECORD_SIGNING": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true}, "RECEIPT_SIGNING": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true}, "RECORD_APPEND_SIGNING": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true},
+					"GRANT_ISSUANCE": {kind: "integer", lo: 1}, "DECISION_RECORD_SIGNING": {kind: "integer", lo: 1}, "RECEIPT_SIGNING": {kind: "integer", lo: 1}, "RECORD_APPEND_SIGNING": {kind: "integer", lo: 1},
 				}},
 			},
 			required: []string{"ended_at", "outage_id", "refused", "started_at"},

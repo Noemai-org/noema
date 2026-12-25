@@ -83,8 +83,8 @@ func TestTheTableIsTheFile(t *testing.T) {
 	}
 	exits := m.Table.Exits("EVALUATING")
 	sort.Slice(exits, func(i, j int) bool { return exits[i] < exits[j] })
-	if len(exits) != 8 {
-		t.Errorf("EVALUATING has %d exits %v, want the 8 of PERD 28.2", len(exits), exits)
+	if len(exits) != 9 { // the 8 of PERD 28.2 and SHADOWED, the end of a SHADOW case (A2137, TRU-RELEASE-2c; test_transitions.py names it as the one ruled addition)
+		t.Errorf("EVALUATING has %d exits %v, want the 8 of PERD 28.2 and SHADOWED", len(exits), exits)
 	}
 }
 

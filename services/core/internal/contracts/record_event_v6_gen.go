@@ -1775,6 +1775,7 @@ const (
 	RecordEventV6SecurityKindCREDENTIALREVOKED        RecordEventV6SecurityKind = "CREDENTIAL_REVOKED"
 	RecordEventV6SecurityKindPROPOSALREPLAYED         RecordEventV6SecurityKind = "PROPOSAL_REPLAYED"
 	RecordEventV6SecurityKindTRIPWIRERULESREFUSED     RecordEventV6SecurityKind = "TRIPWIRE_RULES_REFUSED"
+	RecordEventV6SecurityKindPRINCIPALREFUSED         RecordEventV6SecurityKind = "PRINCIPAL_REFUSED"
 )
 
 func (e *RecordEventV6SecurityKind) UnmarshalJSON(b []byte) error {
@@ -1783,7 +1784,7 @@ func (e *RecordEventV6SecurityKind) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV6SecurityKind: %w", err)
 	}
 	switch v := RecordEventV6SecurityKind(s); v {
-	case RecordEventV6SecurityKindINJECTIONDETECTED, RecordEventV6SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV6SecurityKindSIGNATUREINVALID, RecordEventV6SecurityKindCROSSSCOPEATTEMPT, RecordEventV6SecurityKindREQUESTIDREUSED, RecordEventV6SecurityKindIDEMPOTENCYCOLLISION, RecordEventV6SecurityKindCHAINBREAK, RecordEventV6SecurityKindCONFIRMATIONREFUSED, RecordEventV6SecurityKindKILLSWITCHCLEARED, RecordEventV6SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV6SecurityKindFIELDTRUNCATED, RecordEventV6SecurityKindDELEGATIONINVALID, RecordEventV6SecurityKindCREDENTIALREVOKED, RecordEventV6SecurityKindPROPOSALREPLAYED, RecordEventV6SecurityKindTRIPWIRERULESREFUSED:
+	case RecordEventV6SecurityKindINJECTIONDETECTED, RecordEventV6SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV6SecurityKindSIGNATUREINVALID, RecordEventV6SecurityKindCROSSSCOPEATTEMPT, RecordEventV6SecurityKindREQUESTIDREUSED, RecordEventV6SecurityKindIDEMPOTENCYCOLLISION, RecordEventV6SecurityKindCHAINBREAK, RecordEventV6SecurityKindCONFIRMATIONREFUSED, RecordEventV6SecurityKindKILLSWITCHCLEARED, RecordEventV6SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV6SecurityKindFIELDTRUNCATED, RecordEventV6SecurityKindDELEGATIONINVALID, RecordEventV6SecurityKindCREDENTIALREVOKED, RecordEventV6SecurityKindPROPOSALREPLAYED, RecordEventV6SecurityKindTRIPWIRERULESREFUSED, RecordEventV6SecurityKindPRINCIPALREFUSED:
 		*e = v
 		return nil
 	}
@@ -1799,7 +1800,7 @@ type RecordEventV6ShownText string
 type RecordEventV6SigningOutageId string
 
 // RecordEventV6SigningOutageRecoveredPayload is generated from record-event.v6.json#$defs/SigningOutageRecoveredPayload.
-// The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.16 of record-event.v4 (AGENT-15). A signing outage is...
+// The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.17 of record-event.v4 (AGENT-15). A signing outage is...
 type RecordEventV6SigningOutageRecoveredPayload struct {
 	OutageId  RecordEventV6SigningOutageId      `json:"outage_id"`
 	StartedAt CommonV3Timestamp                 `json:"started_at"`

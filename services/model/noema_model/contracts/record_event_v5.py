@@ -417,6 +417,7 @@ class RecordEventV5SecurityKind(StrEnum):
     KILL_SWITCH_CLEAR_REFUSED = 'KILL_SWITCH_CLEAR_REFUSED'
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
     TRIPWIRE_RULES_REFUSED = 'TRIPWIRE_RULES_REFUSED'
+    PRINCIPAL_REFUSED = 'PRINCIPAL_REFUSED'
 
 
 # RecordEventV5ShownText. Source: record-event.v5.json#$defs/ShownText
@@ -769,7 +770,7 @@ class RecordEventV5RecoveryRequestedServedPayload(ContractModel):
 
 
 class RecordEventV5SigningOutageRecoveredPayload(ContractModel):
-    """The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.16 of record-event.v4 (AGENT-15). A signing outage is ... Source: record-event.v5.json#$defs/SigningOutageRecoveredPayload"""
+    """The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.17 of record-event.v4 (AGENT-15). A signing outage is ... Source: record-event.v5.json#$defs/SigningOutageRecoveredPayload"""
 
     model_config = ConfigDict(extra="forbid")
     outage_id: RecordEventV5SigningOutageId

@@ -141,6 +141,7 @@ func TestAnApprovalEvidencePathListThatIsNotOneDocumentAPackStopsTheProcess(t *t
 func TestTheComposedGateReadsThePacksOfTheTenantsSets(t *testing.T) {
 	e, d := fullEnv(t), productionDeps()
 	d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer (as compose_full_test.go)
+	d = withNoRouteStart(d)
 	approvalEnv := aaEnv(t, map[string]string{EnvApprovalKeyFile: writeApprovalKey(t), EnvApprovalEvidencePath: apPath("packlong")})
 	for _, n := range approvalSettingNames {
 		e[n] = approvalEnv.Getenv(n)

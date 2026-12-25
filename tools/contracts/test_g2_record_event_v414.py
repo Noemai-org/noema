@@ -49,7 +49,7 @@ class TheMinor(unittest.TestCase):
         self.assertEqual(TABLE["PLAN_CREATED"], {"schema_version": "4.14", "payload": "PlanCreatedPayload"})
         for event_type in ("CONFIRMATION_RECEIVED", "EXPLANATION_RENDERED"):
             self.assertEqual(TABLE[event_type], {"schema_version": "4.14", "payload": PAYLOADS[event_type], "also_written_as": ["3.0"]})
-        self.assertEqual(TABLE["SECURITY_EVENT"], {"schema_version": "3.0", "also_written_as": ["4.14"]})
+        self.assertEqual(TABLE["SECURITY_EVENT"], {"schema_version": "3.0", "also_written_as": ["4.14", "4.16"]})  # minor 4.16 (A2135) adds the kind PRINCIPAL_REFUSED to the same writer list
         self.assertEqual(TABLE["GRANT_VOIDED"], {"schema_version": "4.14", "payload": "GrantVoidedPayload"})
         for definition in [*PAYLOADS.values(), "GrantVoidedPayload"]:
             self.assertEqual(drift.PAYLOAD_MINOR[definition], "4.14")
@@ -61,7 +61,7 @@ class TheMinor(unittest.TestCase):
                 self.assertIn(needle, text, version)
 
     def test_it_adds_no_event_type(self):
-        self.assertEqual(drift.MINOR_EVENT_TYPES[:3], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"])  # minor 4.16 (A2133) appends SIGNING_OUTAGE_RECOVERED after these
+        self.assertEqual(drift.MINOR_EVENT_TYPES[:3], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"])  # minor 4.17 (A2133) appends SIGNING_OUTAGE_RECOVERED after these
         for event_type in PAYLOADS:
             self.assertIn(event_type, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
 
@@ -85,8 +85,8 @@ class TheTwoValues(unittest.TestCase):
     def test_the_kind(self):
         v3 = SCHEMAS["record-event.v3.json"]["$defs"]["SecurityKind"]["enum"]
         self.assertNotIn(KIND, v3)
-        self.assertEqual(defs("v4")["SecurityKind"]["enum"], v3 + [KIND])
-        self.assertEqual(defs("v5")["SecurityKind"]["enum"], v3 + [KIND])
+        self.assertEqual(defs("v4")["SecurityKind"]["enum"], v3 + [KIND, "PRINCIPAL_REFUSED"])  # minor 4.16 (A2135) appends one kind after this one
+        self.assertEqual(defs("v5")["SecurityKind"]["enum"], v3 + [KIND, "PRINCIPAL_REFUSED"])
         self.assertIn(KIND, defs("v6")["SecurityKind"]["enum"])
 
     def test_the_reason(self):

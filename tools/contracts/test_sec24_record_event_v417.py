@@ -1,4 +1,4 @@
-"""SEC-24, record-event.v4 minor 4.16 (rulings A2133, A2139, A2141, A2018, A2127; PERD REQ-AUD-001, REQ-SEC-001, REQ-EXE-006; SoT §43.6, INV-07; AGENT-15): SIGNING_OUTAGE_RECOVERED, the
+"""SEC-24, record-event.v4 minor 4.17 (rulings A2133, A2139, A2141, A2018, A2127; PERD REQ-AUD-001, REQ-SEC-001, REQ-EXE-006; SoT §43.6, INV-07; AGENT-15): SIGNING_OUTAGE_RECOVERED, the
 one summary Record event written after a signing outage, giving its start, its end and what was refused.
 
 A2133: one summary event after recovery, giving start, end and what was refused, an additive minor numbered after G2's chain (noema#1745, 4.8 to 4.14) and after the minors of the open
@@ -45,9 +45,9 @@ class Outage(unittest.TestCase):
 
 
 class TheMinor(Outage):
-    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts 4.16 on it
-        self.assertEqual(TABLE[TYPE], {"schema_version": "4.16", "payload": PAYLOAD})
-        self.assertEqual(drift.PAYLOAD_MINOR[PAYLOAD], "4.16")
+    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts 4.17 on it
+        self.assertEqual(TABLE[TYPE], {"schema_version": "4.17", "payload": PAYLOAD})
+        self.assertEqual(drift.PAYLOAD_MINOR[PAYLOAD], "4.17")
 
     def test_it_is_a_new_type_and_the_last_of_v4(self):  # AGENT-15: additive; a v3 event of the type never existed
         self.assertNotIn(TYPE, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
@@ -57,7 +57,7 @@ class TheMinor(Outage):
     def test_each_description_names_the_minor_and_the_rules(self):
         for version in VERSIONS:
             text = SCHEMAS[f"record-event.{version}.json"]["description"]
-            for needle in ("Minor 4.16", "A2133", TYPE, PAYLOAD):
+            for needle in ("Minor 4.17", "A2133", TYPE, PAYLOAD):
                 with self.subTest(version=version, needle=needle):
                     self.assertIn(needle, text)
             for needle in ("one event for each outage", "no provider text", "ended_at is not before started_at"):

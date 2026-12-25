@@ -58,7 +58,7 @@ DEFINED = {
     "POLICY_EVALUATED": ("4.14", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines; 4.14 admits an empty rule_ids (TRU-08)
     "SLA_EVALUATED": ("4.12", "SlaEvaluatedPayload"),  # A1862, A1887: a v3 type whose payload 4.12 defines
     "HANDOFF_OPENED": ("4.13", "HandoffOpenedPayload"),  # A1891, a new type of minor 4.13
-    "SIGNING_OUTAGE_RECOVERED": ("4.16", "SigningOutageRecoveredPayload"),  # A2133, a new type of minor 4.16
+    "SIGNING_OUTAGE_RECOVERED": ("4.17", "SigningOutageRecoveredPayload"),  # A2133, a new type of minor 4.17
     "TRUST_REFUSED": ("4.11", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
@@ -72,7 +72,7 @@ SERVED = {  # Part B of 4.4: the served subset, by event
 }
 ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0"],  # 4.14 defines the payload their writers store at 3.0
         "POLICY_EVALUATED": ["4.10"],  # TRU-08: 4.14 admits an empty rule_ids; an event of 4.10 has at least one
-        "SECURITY_EVENT": ["4.14"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14
+        "SECURITY_EVENT": ["4.14", "4.16"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14; A2135: PRINCIPAL_REFUSED, 4.16
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 
 
@@ -94,7 +94,7 @@ class TheTableIsOneContractFile(unittest.TestCase):
 
     def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type; A1680: and the three types only v6 has
         self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES + V6_ONLY))
-        self.assertEqual(len(table()["versions"]), 77 + 3)  # 76 to 77: SIGNING_OUTAGE_RECOVERED at 4.16 (A2133); 73 to 74: TRIPWIRE_FIRED at 4.9 (A1768); 74 to 75: TRUST_REFUSED at 4.11 (A205); 75 to 76: HANDOFF_OPENED at 4.13 (A1891); + the three types only v6 has (A1680)
+        self.assertEqual(len(table()["versions"]), 77 + 3)  # 76 to 77: SIGNING_OUTAGE_RECOVERED at 4.17 (A2133); 73 to 74: TRIPWIRE_FIRED at 4.9 (A1768); 74 to 75: TRUST_REFUSED at 4.11 (A205); 75 to 76: HANDOFF_OPENED at 4.13 (A1891); + the three types only v6 has (A1680)
         self.assertEqual(V6_ONLY, ["AGENT_KEY_LIST_STATE_CHANGED", "PROPOSAL_DEDUPLICATED", "PROPOSAL_RECEIVED"])
         for event_type in V6_ONLY:
             self.assertEqual(table()["versions"][event_type], {"schema_version": "6.0"}, event_type)

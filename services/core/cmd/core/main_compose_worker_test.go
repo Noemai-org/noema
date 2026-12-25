@@ -104,7 +104,7 @@ func TestAConfiguredWorkerThatCannotStartIsAnErrorAndDialsNothing(t *testing.T) 
 func mcProcess(t *testing.T, e envMap, d composeDeps, sink *strings.Builder) (*Process, error) {
 	t.Helper()
 	clk := clock.NewManual(time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC))
-	return newProcess(t.Context(), mcEnvOf(e), clk, ids.New(clk, nil), sink, d)
+	return newProcess(t.Context(), mcEnvOf(e), clk, ids.New(clk, nil), sink, withNoRouteStart(d))
 }
 
 func mcReadyz(p *Process) (int, string) {

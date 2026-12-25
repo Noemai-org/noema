@@ -4,7 +4,7 @@ Date: 2026-12-25 · Status: built, tested (SEC-24, A2133)
 
 ## What this is for
 
-The port through which work that a signing failure refused is reported: a tenant and a class of work, nothing else (no secret, no key, no provider text). The Record appender, Trust's writer, Execution's controller and sweeper call it where a signing failure already refuses their work; `record/outage` implements it over the database and writes the one `SIGNING_OUTAGE_RECOVERED` Record event after recovery (record-event.v4 minor 4.16).
+The port through which work that a signing failure refused is reported: a tenant and a class of work, nothing else (no secret, no key, no provider text). The Record appender, Trust's writer, Execution's controller and sweeper call it where a signing failure already refuses their work; `record/outage` implements it over the database and writes the one `SIGNING_OUTAGE_RECOVERED` Record event after recovery (record-event.v4 minor 4.17).
 
 ## Tasks and requirements
 

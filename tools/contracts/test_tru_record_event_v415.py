@@ -85,7 +85,7 @@ class TheMinor(DecisionMade):
 
     def test_no_event_type_is_added(self):  # AGENT-15: additive; DECISION_MADE is a type of record-event.v3
         self.assertIn(TYPE, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
-        self.assertEqual(len(defs("v4")["RecordEventType"]["enum"]), 77)  # 76 to 77: SIGNING_OUTAGE_RECOVERED at 4.16 (A2133); this minor adds no type
+        self.assertEqual(len(defs("v4")["RecordEventType"]["enum"]), 77)  # 76 to 77: SIGNING_OUTAGE_RECOVERED at 4.17 (A2133); this minor adds no type
 
     def test_each_description_names_the_minor_and_the_ruling(self):
         for version in VERSIONS:

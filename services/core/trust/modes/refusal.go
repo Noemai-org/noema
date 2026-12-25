@@ -59,3 +59,6 @@ func CodeOf(err error) Code {
 	}
 	return ""
 }
+
+// ErrWaiverField is the typed reason of a capability evidence record that carries any value in `founder_waiver` (A2134; A1895: there is no waiver route). It names no value.
+var ErrWaiverField = errors.New("modes: the capability evidence record carries a founder_waiver; there is no waiver route and the field is refused")

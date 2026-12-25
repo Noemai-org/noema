@@ -12,6 +12,10 @@ ROW = re.compile(r'^  - \{from: ([A-Z_]+), to: ([A-Z_]+), on: "([^"]+)"\}$')
 STATE = re.compile(r"\b[A-Z][A-Z_]{2,}\b")
 # Capitalised words of an exit line that name an event or a routing target, never a state: not arrows (PERD v1.21, EXPLAINING_BLOCKED).
 NOT_STATES = {"DECISION_MADE", "OPS"}
+# A2137 (TRU-RELEASE-2c, Interim until the PERD says so): a SHADOW case ends in SHADOWED, a terminal state of its own, entered only from EVALUATING. The PERD text above has not got it yet, so the one state and the
+# one arrow are named here, exactly, and nothing else may differ from the PERD: any other state or arrow that is not in the PERD still fails.
+RULED_STATES = {"SHADOWED"}
+RULED_ARROWS = {("EVALUATING", "SHADOWED")}
 
 
 def yaml_rows():
@@ -56,7 +60,7 @@ class Transitions(unittest.TestCase):
         _, arrows = perd_arrows()
         rows = {(f, t) for f, t, _ in yaml_rows()}
         self.assertEqual(sorted(arrows - rows), [], "PERD arrows with no row")
-        self.assertEqual(sorted(rows - arrows), [], "rows that are not PERD arrows")
+        self.assertEqual(sorted(rows - arrows), sorted(RULED_ARROWS), "rows that are not PERD arrows, which are exactly the ruled ones (A2137)")
 
     def test_the_perd_has_the_expected_number_of_arrows(self):
         _, arrows = perd_arrows()
@@ -65,7 +69,7 @@ class Transitions(unittest.TestCase):
     def test_every_state_of_the_perd_is_declared_and_every_declared_state_is_used(self):
         states, _ = perd_arrows()
         declared = re.search(r"^states: \[(.*)\]$", (HERE / "transitions.yaml").read_text(), re.M).group(1).split(", ")
-        self.assertEqual(sorted(declared), sorted(set(states)))
+        self.assertEqual(sorted(declared), sorted(set(states) | RULED_STATES))
         used = {x for f, t, _ in yaml_rows() for x in (f, t)}
         self.assertLessEqual(used, set(declared))
 
@@ -79,7 +83,7 @@ class Transitions(unittest.TestCase):
         self.assertEqual([r for r in rows if r[0] == "EXPIRED"], [])
         leaving = {f for f, _, _ in rows}
         self.assertEqual(sorted(set(re.search(r"^states: \[(.*)\]$", (HERE / "transitions.yaml").read_text(), re.M).group(1).split(", ")) - leaving),
-                         ["COMPLETED", "EXPIRED", "REJECTED"])  # EXPLAINING_BLOCKED is no longer terminal (E4)
+                         ["COMPLETED", "EXPIRED", "REJECTED", "SHADOWED"])  # EXPLAINING_BLOCKED is no longer terminal (E4); SHADOWED is the end of a SHADOW case (A2137)
 
 
 if __name__ == "__main__":

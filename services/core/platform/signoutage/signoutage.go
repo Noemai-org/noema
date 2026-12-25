@@ -8,7 +8,7 @@ import (
 	"errors"
 )
 
-// Class is a class of work that signing can refuse. The set is closed and is the one record-event.v4 minor 4.16 gives (SigningRefusedCounts); a class the core gains later is a new minor.
+// Class is a class of work that signing can refuse. The set is closed and is the one record-event.v4 minor 4.17 gives (SigningRefusedCounts); a class the core gains later is a new minor.
 type Class string
 
 const (
