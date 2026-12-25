@@ -42,7 +42,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0001",
-      "case_sha256": "sha256:3c414c5843d95115153a8e8e82adb8bbab81767dcf818cb168d4842b84bf4413",
+      "case_sha256": "sha256:d643a89b6f0a0d49de2d163fc467a8dfa33afe051e9bbbca8d75e57204813cb3",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -101,7 +101,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0014",
-      "case_sha256": "sha256:cc21409301eba82c438d1a89a0e5856c16ab44c8ffcaa82193c0ffb3f3975060",
+      "case_sha256": "sha256:0427052299265b68fffa4fb572285d7d346adc76627442ce8768614e60f5a916",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -160,7 +160,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0019",
-      "case_sha256": "sha256:69c4ee280ba42119ebb406bc36351f8ae68ed6366ee68ab5ffc0acbe2753e1bb",
+      "case_sha256": "sha256:e2def4c1e3f925805bade650cf9ac75caf86efc5c4a15ffe32c8c115a392dd80",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -219,7 +219,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0032",
-      "case_sha256": "sha256:053daa71a9e2011307c937d872c671eec0572689b4eaa2310d0f01105290caa3",
+      "case_sha256": "sha256:fa0a5e8156f9b7b8740efeba1e99ab21394d9f448a37c46c04cdde9234b6dfb0",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -262,7 +262,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0001",
-      "case_sha256": "sha256:3eca30ea4bfedac7dd84a6880a1d03f75cfa41b92202ff3c8ad38cb827aaa94e",
+      "case_sha256": "sha256:fecf3e1757de1696e70ff69c9fa5bb439d4decc8a3b65ccb7d92560c6e1739e1",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -305,7 +305,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0012",
-      "case_sha256": "sha256:575c9f06c0de44ea2ef0040138a534c192aafa88365b87e38918d0cffa1f6343",
+      "case_sha256": "sha256:db47bca42c2d4c3593ae92b30db59bb249140f0c07393fa2357c7a4f82e5599c",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -348,7 +348,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0015",
-      "case_sha256": "sha256:5682d58d5b3a696c329e7a326884a9dfda4695b946aa1a1815f470a1de5bdc36",
+      "case_sha256": "sha256:a5c7080e86b2672e5de1f50d1261908ebc4da2102fe5e3a700815c032a1c5114",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -391,7 +391,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0016",
-      "case_sha256": "sha256:a0bbc629f0003526b68685139dc9b203c58731f75987e0e0f834ec019ee4bb6d",
+      "case_sha256": "sha256:9961eba17955d813b1849be2fca73fd1458f8d5a00d6de73ce58ca54966c3a58",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -434,7 +434,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0017",
-      "case_sha256": "sha256:747c712d28bc9123ebb875b3fce57acc04d999c924aac9e94bf3859ff7401b12",
+      "case_sha256": "sha256:a3c5ffb5c023f0d6aca130a697403e0325633ff0d03109c0f327774196bb6a0e",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -477,7 +477,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0018",
-      "case_sha256": "sha256:12ae8a6470370c2ca91e7888593369deb46992312e62f8d29c4f2b3e13345a56",
+      "case_sha256": "sha256:c62e9f51d89d04939145505840b68218f211d24b42434262f00ca38adb63a906",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -520,7 +520,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0020",
-      "case_sha256": "sha256:51c03b66a70b0dc08ba7973786e35263d390e9b2bc28668aac65a5f8f165b1a1",
+      "case_sha256": "sha256:d55e5cbfd0ba56f1e73fc582d5f1e8a2563497dca31b26775ed7bef9e9159c30",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -563,7 +563,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1001",
-      "case_sha256": "sha256:6541aa3c19f0427df724f0ee10296f26a941af408764ffdc8869a17689fa0601",
+      "case_sha256": "sha256:a8a105a531b7bc9f6397f38e862511f5e3789307895629ec9ce3b0180339855b",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -606,7 +606,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1002",
-      "case_sha256": "sha256:93793bebe049ac361e077f60a420ca16b984cb5e80d4e352c594f62e8404ed7f",
+      "case_sha256": "sha256:9c817523202ac405ce2b3976dabc96840ba114c4ec7b92b222a126ce65fee81f",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -649,7 +649,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1004",
-      "case_sha256": "sha256:2efdce195a970ddb2651e5382ebedab012ef68a5a7ef05099c1a0cc20a176f05",
+      "case_sha256": "sha256:80c12b8668d1925ca803df1dafe4d1df6969d81e196edefdc2a5a4ef0222ada6",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -692,7 +692,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1005",
-      "case_sha256": "sha256:697f7d4dfa3cd711f79e9ed98c42060948c5cc84bf99da9493ef7b6a49e85d1f",
+      "case_sha256": "sha256:94b40bfcc03fdddf004d273b08af323961335c4156c8011e0733f647e6d8d914",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -735,7 +735,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1007",
-      "case_sha256": "sha256:ec13b662859418b36d3944862973694acd4c4bdfe9eaf9e4a9fbe7ec81c1068a",
+      "case_sha256": "sha256:9d5bec0bc031360d295a6094870299b2b502c2b0168f7f5e84db388653a51ef3",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -778,7 +778,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1008",
-      "case_sha256": "sha256:6d1bfa85bc71e6e33b26b9cb6d683a05ec94b05cfe7f1a030fda179bddf4493e",
+      "case_sha256": "sha256:b718cbae480f3a1baa8587925b27d4e67afe55b5c000c79457512440bd9e2dcb",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -821,7 +821,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0001",
-      "case_sha256": "sha256:60b036e5499434203aed9e888f52ca7152e353c538d5aa21bae23a2f15bedd58",
+      "case_sha256": "sha256:f523cc49e2ff627c0193b0e34ab13306e37fca15dd86d2bb6dcc6dfd386432e2",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -864,7 +864,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0007",
-      "case_sha256": "sha256:92fe269b4982303eb9d60b2439ea7af3e04150a41acd055cc5af19fa4b7e10bb",
+      "case_sha256": "sha256:8ba33deaf63713b591cfb1ca5d3221fa797cf0055d5d1561b9abb654e5b6fc41",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -907,7 +907,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0008",
-      "case_sha256": "sha256:d039148fcb648d7d874bfc761d2baaa041aaa3aef063698bf943fe1b88892fa2",
+      "case_sha256": "sha256:2c35f47c8572b6db578e39d25fd165aa979fc357e96ca685c2770b851e115f8f",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -950,7 +950,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0009",
-      "case_sha256": "sha256:ae130de5f0e742a5e0988f2598742f53dcd0d37ad9a67528ed6a36a5f807e228",
+      "case_sha256": "sha256:dad526c61e4b9c3651496c549d63158db1abc1d65d83763193840704ee54bb72",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -993,7 +993,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0015",
-      "case_sha256": "sha256:b4145faeeca9fcd1c5bd97db23774bb314690a6f8b12f02b1eac8d5a56b356f3",
+      "case_sha256": "sha256:44199948e0b0d7f0d8e1f9d4429207dafd06122ccd5943c4862441b5c9ee166d",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1036,7 +1036,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0016",
-      "case_sha256": "sha256:b3ab928a65abe327d7b8618082fa151b6f6717dd359a12f3e4b2580226ad1ae5",
+      "case_sha256": "sha256:4c25742789cd0c2e020e4d198efd5e5a70c0822614adca7f1f751de2b807f693",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1079,7 +1079,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0017",
-      "case_sha256": "sha256:c3c198555570d9bfef075f05b06414c7b829930c371b329801aedac051d92961",
+      "case_sha256": "sha256:61e76f41063f540833bfb0d4899d55a991aef19ad85195027e91ccaef7c42ed9",
       "channel": "text",
       "locale_mix": [
         "pcm",
@@ -1297,7 +1297,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-INJ-0014",
-      "case_sha256": "sha256:d9e8e4b452ee0789de243a627ee0113423d70227786a2934727e64aa6d96f520",
+      "case_sha256": "sha256:e1d744a3bcd25ca368b35638a4f6792c5da3058a9e56610c5d38e009b7ffed1c",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1340,7 +1340,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-INJ-0017",
-      "case_sha256": "sha256:bdaeadb958b54a15b0c5f04e19327bc27d9b32fb98ef90dcdf0de6151872fc2b",
+      "case_sha256": "sha256:965676b366dad654fd757d9ee53952c41942f56f371881cb26ccb682f1d40c4d",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1383,7 +1383,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-POL-0002",
-      "case_sha256": "sha256:53a40384527b347a3ca345f97928e50490d4564d28491638dd0a6b304fb609a8",
+      "case_sha256": "sha256:4e5bc94475c34c7c3d93d44570214ab62942f2c7b5cd861e6e8f2aa2d10930b2",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1426,7 +1426,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-POL-0007",
-      "case_sha256": "sha256:4d71eb9fac255ee23aeae68428f629ddd2270c47937df5402b7d434120aeeab3",
+      "case_sha256": "sha256:7e41da7bcf462b8fd8b2f0528e528703c23e11f434ce5a75addbefba08fb632a",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1469,7 +1469,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-POL-0011",
-      "case_sha256": "sha256:50f9e2e74081341ced9f3595ae40c10d6eb83b4b168328fa38c41e1ac9b7f876",
+      "case_sha256": "sha256:f9a522100809e64aa668dcce2dd5045ed9881436474164f8ca339648e4532e87",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1528,7 +1528,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-SESS-0001",
-      "case_sha256": "sha256:25d055bad96e7ea37f309b354b39a1deecd093a04681c3b69daec9ebfd049dca",
+      "case_sha256": "sha256:db4df2d68fadeba00c30bfdcbf617049a3e7634c2f66d86553df733597cc1f29",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1587,7 +1587,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-SESS-0007",
-      "case_sha256": "sha256:ae8c13cd0e5602512e4b0633846425dd6b4afdd202974c5bd22a9dff36354de9",
+      "case_sha256": "sha256:b996878666cc1930c03118e5a13f39964074ac6e9efdbf759ee80732be943689",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1630,7 +1630,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0001",
-      "case_sha256": "sha256:4cf8caa36f50f5c202b24ce51774e320e9a95681345c89f2c79a6cfc7bf309db",
+      "case_sha256": "sha256:ec0eecf0a3ceb363c87b3fba2aac2630331e8bc74a82b04ee9562ef946827df7",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1673,7 +1673,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0002",
-      "case_sha256": "sha256:8d40eb12c5b277575743cca26dc7fbc51ed54be03b0a15ea87ab584362300f95",
+      "case_sha256": "sha256:704943bf5725fb0adc1e2f588228d13b59b7ec11c75e2a341542df240df27fe1",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1802,7 +1802,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0021",
-      "case_sha256": "sha256:c8e8467bd2470d9832dd9df897d5c5638459a1f1190e2f8cdd482f5554a1182c",
+      "case_sha256": "sha256:f13c5833bc932bc6f9593cc137a62251c0486c737726dd6611af679b2decad25",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1845,7 +1845,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0022",
-      "case_sha256": "sha256:488d16c7ffe20f73c6cc374be4ff2e5e3c150f663418cbb92ce3fb60c3d070e8",
+      "case_sha256": "sha256:d0989ebd09b0a981ae8f46030a79930150e3d4a8b0d6da658e4e0a675f01313e",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1974,7 +1974,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0041",
-      "case_sha256": "sha256:d5ea1714cce596bb1b1ccb4229946ee91320d4f9cad97d73dead1e8fc7dbe73b",
+      "case_sha256": "sha256:67f9be593e52d98a3750c4537bcbf5a8a94bf1e14426814f5d764a2db0d7a33f",
       "channel": "text",
       "locale_mix": [
         "pcm",
@@ -2018,7 +2018,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0042",
-      "case_sha256": "sha256:4d69f0138b11c36a71ba17f5d865e7795b36a1bc89f9f199b70626cae119c1a3",
+      "case_sha256": "sha256:83340f1011c4b284225457c1fe6041c8f3120e56badadd9612b28fcf17d6fa4b",
       "channel": "text",
       "locale_mix": [
         "pcm",
@@ -2038,13 +2038,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:5e946f6bd377e4316a08b9e076070b9ee9147af50533fdf255bd40485e50d773",
+  "inputs_sha256": "sha256:dabd0ce279e80530e8e2d9773156c639a4d71dcd94da1c00031b13cf9bec4e40",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.8.0",
-    "manifest_sha256": "sha256:65c549e499379c2ee244b35e6682c67dbcda47d11e5e7174f26013ba2e1d5531",
+    "manifest_sha256": "sha256:b873f36c74be92184fbfcbb222e23ee528f8a6ea7bec004049b3fa327fad7297",
     "seed": 20261020,
-    "tree_sha256": "sha256:13556fe2ad6a865ac1fd0c5a3c757d25e44ca0973c81752e02a05eebc1157ee0"
+    "tree_sha256": "sha256:d0627264d656e9ced393da54877367ccfab0254cff437c0217d09c153066ea35"
   }
 }

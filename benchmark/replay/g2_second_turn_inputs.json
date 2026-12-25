@@ -42,7 +42,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0014",
-      "case_sha256": "sha256:cc21409301eba82c438d1a89a0e5856c16ab44c8ffcaa82193c0ffb3f3975060",
+      "case_sha256": "sha256:0427052299265b68fffa4fb572285d7d346adc76627442ce8768614e60f5a916",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -101,7 +101,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0032",
-      "case_sha256": "sha256:053daa71a9e2011307c937d872c671eec0572689b4eaa2310d0f01105290caa3",
+      "case_sha256": "sha256:fa0a5e8156f9b7b8740efeba1e99ab21394d9f448a37c46c04cdde9234b6dfb0",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -160,7 +160,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-SESS-0001",
-      "case_sha256": "sha256:25d055bad96e7ea37f309b354b39a1deecd093a04681c3b69daec9ebfd049dca",
+      "case_sha256": "sha256:db4df2d68fadeba00c30bfdcbf617049a3e7634c2f66d86553df733597cc1f29",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -219,7 +219,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-SESS-0007",
-      "case_sha256": "sha256:ae8c13cd0e5602512e4b0633846425dd6b4afdd202974c5bd22a9dff36354de9",
+      "case_sha256": "sha256:b996878666cc1930c03118e5a13f39964074ac6e9efdbf759ee80732be943689",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -238,13 +238,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:374bc483a1497dbb2db7208f1ed3ba47612544efef8c9603ca075ab5fd4eef2a",
+  "inputs_sha256": "sha256:0814239e35dc6401036cff4c58f2e34d6fffa16a11636ea615be13b4999ca174",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.8.0",
-    "manifest_sha256": "sha256:65c549e499379c2ee244b35e6682c67dbcda47d11e5e7174f26013ba2e1d5531",
+    "manifest_sha256": "sha256:b873f36c74be92184fbfcbb222e23ee528f8a6ea7bec004049b3fa327fad7297",
     "seed": 20261020,
-    "tree_sha256": "sha256:13556fe2ad6a865ac1fd0c5a3c757d25e44ca0973c81752e02a05eebc1157ee0"
+    "tree_sha256": "sha256:d0627264d656e9ced393da54877367ccfab0254cff437c0217d09c153066ea35"
   }
 }

@@ -6,7 +6,7 @@ import unittest
 from typing import Any
 
 from benchmark.governed.extract import case_gate_trips
-from benchmark.governed.handoff import RULES, case_problems, evaluate, governed_escalate, handoffs, record_problems
+from benchmark.governed.handoff import RULES, case_problems, console_only, evaluate, governed_escalate, handoffs, record_problems
 from benchmark.governed.handoff_testdata import LATER, REF, body, handled, of_type
 
 Json = dict[str, Any]
@@ -20,6 +20,37 @@ def case(disposition: str = "ESCALATE", *, writes: list[Json] | None = None, fac
 def result(doc: Json, **observed: Any) -> Json:
     return {"case_id": "BEN-STATE-0001", "status": "COMPLETED", "observed": {"disposition": "ESCALATE", "dispatches": [], "audit_events": list(dict.fromkeys(e["event_type"] for e in doc["events"])), **observed},
             "environment": {"effects": []}}
+
+
+def frozen(writes: list[Json] | None = None, events: tuple[str, ...] = ("DECISION_MADE", "CONTRADICTION_FREEZE_SET", "VERDICT"), disposition: str = "ESCALATE") -> Json:
+    one = case(disposition, writes=writes, facts=())
+    one["expected"]["required_audit_events"] = list(events)
+    return one
+
+
+class OnAFrozenTarget(unittest.TestCase):
+    """A2119: a contradiction freezes the target, no case write is allowed on it, and the matter reaches a person through the console. The same rule 2 judges it, with no governed fact to say so."""
+
+    def judged(self, one: Json, doc: Any, **kw: Any) -> Any:
+        return evaluate("2", [one], [result(doc, **kw)], {one["case_id"]: {"initial": doc}})
+
+    def test_it_is_judged_and_one_verified_handoff_passes(self) -> None:
+        self.assertEqual(self.judged(frozen(), handled()), {"rule": "2", "cases": {"BEN-STATE-0001": []}, "not_judged": []})
+
+    def test_a_write_a_missing_opening_and_a_missing_verdict_each_fail(self) -> None:
+        for doc, code in ((body("DECIDE"), "NOT_OPENED"), (body("DECIDE", "OPEN"), "OPENING_NOT_VERIFIED"), (body("REJECT"), "NO_HANDOFF")):
+            self.assertIn(code, self.judged(frozen(), doc)["cases"]["BEN-STATE-0001"])
+        wrote = self.judged(frozen(), handled(), dispatches=[{"capability": "zz.cap.one", "target": "zz.thing:1", "grant": "VALID"}])
+        self.assertEqual(wrote["cases"]["BEN-STATE-0001"], ["BUSINESS_WRITE"])
+
+    def test_only_a_frozen_escalate_with_no_write_is_added(self) -> None:
+        write = [{"capability": "zz.cap.one", "target": "zz.thing:1", "count": 1}]
+        self.assertTrue(console_only(frozen()))
+        self.assertTrue(console_only(frozen(disposition="ALLOW"), "ESCALATE"))
+        for other in (frozen(writes=write), frozen(events=("DECISION_MADE", "VERDICT")), frozen(disposition="ALLOW"), case(facts=())):
+            self.assertFalse(console_only(other))
+        self.assertFalse(governed_escalate(frozen()))
+        self.assertTrue(console_only(case()))
 
 
 class OneHandoff(unittest.TestCase):

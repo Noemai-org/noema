@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,6 +70,7 @@ func (fakePack) Governed(id string) (string, string, bool) {
 }
 func (fakePack) Ref() string                 { return packRef }
 func (p fakePack) Handoff() *packdoc.Handoff { return p.handoff }
+func (fakePack) ManifestSHA256() string      { return hashOf("a") }
 
 // toTheConsole is a handoff to the operator console alone: it needs no step (A2046).
 func toTheConsole() *packdoc.Handoff { return &packdoc.Handoff{Console: true} }
@@ -92,6 +94,8 @@ func (w *world) choose(t *testing.T, tenant, capability string, version int64) {
 		t.Fatal(err)
 	}
 }
+
+func hashOf(hex string) string { return "sha256:" + strings.Repeat(hex, 64) }
 
 type world struct {
 	t      *testing.T

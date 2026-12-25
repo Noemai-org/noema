@@ -35,6 +35,9 @@ const (
 	EnvPackDir      = "NOEMA_PACK_DIR"
 	EnvPackManifest = "NOEMA_PACK_MANIFEST"
 	EnvPackMaxBytes = "NOEMA_PACK_MAX_BYTES"
+	// The packs of the tenants' sets (A2116), the core's own settings too: both or neither. With neither, a tenant bound to another pack than the one above is refused GOVERNED.
+	EnvPackSetRoot      = "NOEMA_PACK_SET_ROOT"
+	EnvPackSetManifests = "NOEMA_PACK_SET_MANIFESTS"
 
 	keyFileMaxBytes = 4096
 )
@@ -48,15 +51,13 @@ var (
 
 // modeSettings is every setting of the mode route once all are given and valid.
 type modeSettings struct {
-	keyDir       string
-	issuer       string
-	maxLifetime  time.Duration
-	skew         time.Duration
-	policy       operator.Policy
-	evidenceDir  string
-	packDir      string
-	packManifest string
-	packMaxBytes int64
+	keyDir      string
+	issuer      string
+	maxLifetime time.Duration
+	skew        time.Duration
+	policy      operator.Policy
+	evidenceDir string
+	packs       modesource.PackSettings
 }
 
 // loadModeSettings reads the settings of the mode route. It returns nil and no error when none of them is set. A setting that is missing while others are set is named (all of them, in order); one that is present
@@ -107,8 +108,11 @@ func loadModeSettings(env Env) (*modeSettings, error) {
 	if !wholeRe.MatchString(env.Getenv(EnvPackMaxBytes)) || err != nil {
 		return nil, fmt.Errorf("ops: %s must be a whole positive number of bytes", EnvPackMaxBytes)
 	}
-	s.packMaxBytes = maxBytes
-	s.keyDir, s.evidenceDir, s.packDir, s.packManifest = env.Getenv(EnvOperatorKeyDir), env.Getenv(EnvModeEvidenceDir), env.Getenv(EnvPackDir), env.Getenv(EnvPackManifest)
+	s.packs = modesource.PackSettings{Dir: env.Getenv(EnvPackDir), Manifest: env.Getenv(EnvPackManifest), MaxBytes: maxBytes, SetRoot: env.Getenv(EnvPackSetRoot), SetManifests: env.Getenv(EnvPackSetManifests)}
+	if (s.packs.SetRoot == "") != (s.packs.SetManifests == "") {
+		return nil, fmt.Errorf("ops: %s and %s are both given or neither is", EnvPackSetRoot, EnvPackSetManifests)
+	}
+	s.keyDir, s.evidenceDir = env.Getenv(EnvOperatorKeyDir), env.Getenv(EnvModeEvidenceDir)
 	if anyPolicy {
 		age, err := strconv.Atoi(env.Getenv(EnvOperatorStepUpMaxAgeSeconds))
 		if !wholeRe.MatchString(env.Getenv(EnvOperatorStepUpMaxAgeSeconds)) || err != nil {
@@ -171,11 +175,11 @@ func loadOperatorKeys(env Env, dir string) (map[string]*ecdsa.PublicKey, error) 
 	return keys, nil
 }
 
-// loadPackFacts reads the facts the caps need from the pack the settings name.
-func loadPackFacts(s *modeSettings) (modesource.Pack, error) {
-	facts, err := modesource.LoadPackFacts(s.packDir, s.packManifest, s.packMaxBytes)
+// loadPackFacts reads the facts the caps need from the packs the settings name.
+func loadPackFacts(s *modeSettings) ([]modesource.Pack, error) {
+	facts, err := modesource.LoadPacks(s.packs)
 	if err != nil {
-		return nil, fmt.Errorf("ops: %s: the pack cannot be used", EnvPackDir)
+		return nil, fmt.Errorf("ops: %s, %s: a pack cannot be used", EnvPackDir, EnvPackSetRoot)
 	}
 	return facts, nil
 }

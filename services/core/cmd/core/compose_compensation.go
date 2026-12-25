@@ -2,8 +2,8 @@ package main
 
 // compose_compensation.go puts compensation precedence in front of E7's revalidator (RES-04; A794, A1965; REQ-RES-004, US-13; INV-03, INV-12, INV-16, INV-17, INV-19). The grant's
 // target is read again and reconciled just before the spend, through the tenant's own Evidence adapter: never the sealed snapshot, never a model. An observed compensation voids the grant as a changed
-// state, whatever the pack lists. Anything that leaves the state in doubt is an error, and the Controller then voids the grant as a revalidation that could not be made, except for a step the pack
-// lists for a frozen target.
+// state, whatever the pack lists. Anything that leaves the state in doubt is an error, and the Controller then voids the grant as a revalidation that could not be made. On a target that a contradiction
+// freezes, only a step the pack lists for a frozen target goes on (INV-20, A2119); in any other doubt the pack's own case steps go on too, as they did before (A2048).
 
 import (
 	"context"
@@ -46,33 +46,66 @@ type kindReads struct {
 type compensationRevalidator struct {
 	inner   controller.Revalidator
 	targets map[string][]kindReads // by tenant
-	allowed map[string][]string    // by pack reference
+	allowed map[string]doubtSteps  // by pack reference
+}
+
+// doubtSteps is the steps of one pack that may go on while the state of their target is in doubt, each list in order.
+type doubtSteps struct {
+	frozen  []string // on a target that a contradiction freezes: the pack's `allowed_under_freeze`
+	unknown []string // in any other doubt: that list and the pack's case steps
+}
+
+func (d doubtSteps) equal(o doubtSteps) bool {
+	return slices.Equal(d.frozen, o.frozen) && slices.Equal(d.unknown, o.unknown)
 }
 
 var _ controller.Revalidator = compensationRevalidator{}
 
 // writePathRevalidatorOf puts the compensation read in front of next. An absent revalidator stays the named gap it is, and with no served pack there is no write path to protect. A tenant whose
-// target nothing can read keeps the check: its writes are refused at E7, except the steps its pack lists.
+// target nothing can read keeps the check: its writes are refused at E7, except the pack's steps for a state that is not known.
 func writePathRevalidatorOf(next controller.Revalidator, evidence orchestrator.Evidence, packs []*trustpack.Pack) (controller.Revalidator, error) {
 	if absent(next) || len(packs) == 0 {
 		return next, nil
 	}
-	allowed := map[string][]string{}
+	allowed := map[string]doubtSteps{}
 	for _, p := range packs {
-		list, err := allowedInDoubt(p)
+		steps, err := doubtStepsOf(p)
 		if err != nil {
 			return nil, err
 		}
-		if prev, ok := allowed[p.Ref()]; ok && !slices.Equal(prev, list) {
+		if prev, ok := allowed[p.Ref()]; ok && !prev.equal(steps) {
 			return nil, errWritePackConflict
 		}
-		allowed[p.Ref()] = list
+		allowed[p.Ref()] = steps
 	}
 	return compensationRevalidator{inner: next, targets: freshTargetsOf(evidence), allowed: allowed}, nil
 }
 
-// allowedInDoubt is the pack's one list of steps for a frozen target (`allowed_under_freeze`, A794); the same list holds while the state is not known (A1965). A pack with no limits files, or whose limits name no list, allows nothing.
-func allowedInDoubt(p *trustpack.Pack) ([]string, error) {
+// doubtStepsOf reads both lists from the pack. The case steps are the capabilities it binds to opening, routing and adding evidence to a case (A1949): internal writes that move no money and that a person needs
+// most when the state is not known. LOG_REFERENCE is not one of them: it goes out in a doubt only when the pack lists it (A1965).
+func doubtStepsOf(p *trustpack.Pack) (doubtSteps, error) {
+	frozen, err := allowedOnFrozen(p)
+	if err != nil {
+		return doubtSteps{}, err
+	}
+	bound, err := archetypesOf(p.PackBytes())
+	if err != nil {
+		return doubtSteps{}, err
+	}
+	slices.Sort(frozen)
+	d := doubtSteps{frozen: frozen, unknown: slices.Clone(frozen)}
+	for _, kind := range []archetype{opensTarget, routesTarget, addsEvidence} {
+		if id, ok := bound[kind]; ok {
+			d.unknown = append(d.unknown, id)
+		}
+	}
+	slices.Sort(d.unknown)
+	d.unknown = slices.Compact(d.unknown)
+	return d, nil
+}
+
+// allowedOnFrozen is the pack's one list of steps for a frozen target (`allowed_under_freeze`, A794, A2119). A pack with no limits files, or whose limits name no list, allows nothing.
+func allowedOnFrozen(p *trustpack.Pack) ([]string, error) {
 	files := p.LimitsFiles()
 	if len(files) == 0 {
 		return nil, nil
@@ -123,7 +156,7 @@ func (r compensationRevalidator) Revalidate(ctx context.Context, g controller.Gr
 		return controller.Revalidation{}, errCompensationPack
 	}
 	read := &targetRead{grant: g, from: r.targets[g.TenantID]}
-	return controller.Precedence{Inner: movedTarget{read: read, listed: slices.Contains(allowed, step.CapabilityID), inner: r.inner}, Compensations: read, AllowedInDoubt: allowed}.Revalidate(ctx, g, step)
+	return controller.Precedence{Inner: movedTarget{read: read, goesOn: slices.Contains(allowed.unknown, step.CapabilityID), inner: r.inner}, Compensations: read, AllowedFrozen: allowed.frozen, AllowedInDoubt: allowed.unknown}.Revalidate(ctx, g, step)
 }
 
 // targetRead is the fresh read of one grant's target.
@@ -172,6 +205,9 @@ func (t *targetRead) judge(got readseal.FreshRead) (bool, error) {
 	if ok && class == reconcile.CompensationConfirmed {
 		return true, nil
 	}
+	if ok && class == reconcile.ContradictoryState {
+		return false, errors.Join(errCompensationState, controller.ErrTargetFrozen)
+	}
 	if !ok || got.Class.WaitUntil != 0 || !settledState(class) {
 		return false, errCompensationState
 	}
@@ -213,15 +249,15 @@ func settledState(c reconcile.Classification) bool {
 }
 
 // movedTarget refuses a write whose target has moved since the seal, and asks the inner revalidator otherwise. A governed write's own revalidator compares that version itself and names the
-// pack's facts for it, so it is left to answer; a step the pack lists for a frozen target does not rest on the target's state, so a move does not stop it.
+// pack's facts for it, so it is left to answer; a step that may go on in a doubt does not rest on the target's state, so a move does not stop it.
 type movedTarget struct {
 	read   *targetRead
-	listed bool
+	goesOn bool
 	inner  controller.Revalidator
 }
 
 func (m movedTarget) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
-	if m.read.moved && !m.listed && !step.GovernedWrite {
+	if m.read.moved && !m.goesOn && !step.GovernedWrite {
 		return controller.Revalidation{ChangedFacts: []string{factTargetVersion}}, nil
 	}
 	return m.inner.Revalidate(ctx, g, step)

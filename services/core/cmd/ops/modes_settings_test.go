@@ -60,7 +60,7 @@ func TestAllTheOperatorSettingsAreGivenOrNoneAndEachMissingOneIsNamed(t *testing
 	if err != nil || got == nil {
 		t.Fatalf("complete settings: %+v %v", got, err)
 	}
-	if got.maxLifetime != 10*time.Minute || got.skew != 30*time.Second || got.issuer != "x-operator-idp" || got.packMaxBytes != 1048576 {
+	if got.maxLifetime != 10*time.Minute || got.skew != 30*time.Second || got.issuer != "x-operator-idp" || got.packs.MaxBytes != 1048576 {
 		t.Errorf("%+v", got)
 	}
 	for name := range good {
@@ -208,5 +208,21 @@ func TestTheOperatorTokenLifetimeIsHeldToTheSessionCeiling(t *testing.T) { // de
 	e[EnvOperatorMaxLifetimeSeconds] = strconv.Itoa(int(session.CeilingLifetime / time.Second))
 	if _, err := loadModeSettings(Env{Getenv: e.get}); err != nil {
 		t.Fatalf("the ceiling itself is allowed: %v", err)
+	}
+}
+
+// A2116: the pack set is given whole or not at all, and half of it is named.
+func TestThePackSetIsGivenWholeOrNotAtAll(t *testing.T) {
+	both := modeEnv(t)
+	both[EnvPackSetRoot], both[EnvPackSetManifests] = "/run/pack-set", "va@1=va/manifest.v3.json"
+	if got, err := loadModeSettings(Env{Getenv: both.get}); err != nil || got.packs.SetRoot != "/run/pack-set" || got.packs.SetManifests != "va@1=va/manifest.v3.json" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, name := range []string{EnvPackSetRoot, EnvPackSetManifests} {
+		e := modeEnv(t)
+		e[name] = both[name]
+		if _, err := loadModeSettings(Env{Getenv: e.get}); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("only %s: %v", name, err)
+		}
 	}
 }

@@ -43,7 +43,7 @@ from benchmark.fixtures.standin import host_start
 
 from .faultplan import LANDING_EVENT, TRIGGER_DELAY_MS, TRIGGER_EVENT, Split, split_plan
 from .handoffs import NotOpened, open_one, verified
-from benchmark.governed.handoff import governed_escalate
+from benchmark.governed.handoff import console_only
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
@@ -225,8 +225,9 @@ def _count_publications(env: RunEnv, case: Json, published: list[tuple[str, Publ
 
 
 def _settle_plan(windows: Any, case: Json) -> tuple[str, ...] | None:
-    """The escalation plan an ESCALATE is settled by (A1293). A case with a governed fact is a governed ESCALATE, a Record-only handoff that starts no plan (A1405): there is none to wait for."""
-    if any(str(e.get("event", "")).startswith(governed_world.KIND + ":") for e in case.get("events_timeline") or []):
+    """The escalation plan an ESCALATE is settled by (A1293). A case with a governed fact is a governed ESCALATE, a Record-only handoff that starts no plan (A1405): there is none to wait for.
+    Nor is there one on a frozen target, where no case write is allowed (A2119)."""
+    if console_only(case) or any(str(e.get("event", "")).startswith(governed_world.KIND + ":") for e in case.get("events_timeline") or []):
         return ()
     try:
         return windows.escalation_plan(str(case.get("pack_version")))  # type: ignore[no-any-return]
@@ -470,7 +471,7 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
 
 def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
     """BEN-42: a governed case that was handed off, whether or not it expected to be, has its handoff opened by an operator, as a person would after it settled, and its Record is read only after that."""
-    if env.handoffs is not None and governed_escalate(case, "ESCALATE"):
+    if env.handoffs is not None and console_only(case, "ESCALATE"):
         _operator_opens(env, correlation_id)
 
 

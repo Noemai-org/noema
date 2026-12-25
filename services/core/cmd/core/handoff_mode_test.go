@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/list"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/openstore"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -34,13 +36,23 @@ func (b trustTx) Begin(ctx context.Context, tenant string) (pgx.Tx, error) {
 // escalatedAboutNothing is Trust's early ESCALATE of a turn that names no capability, through the composed recorder.
 func (w *endWorld) escalatedAboutNothing(t *testing.T) (handoffRef string) {
 	t.Helper()
+	return w.escalatedAbout(t, "", &unopenableHandoffs{log: redactedLog(nil)})
+}
+
+// escalatedAbout is the same for a turn that names a capability.
+func (w *endWorld) escalatedAbout(t *testing.T, capability string, u *unopenableHandoffs) (handoffRef string) {
+	t.Helper()
 	in := decInputs(t, nil)
-	in.Clock, in.Begin = clock.System{}, trustTx{testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", endTenant)}
+	in.Unopenable = u
+	if w.trust == nil {
+		w.trust = testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", endTenant)
+	}
+	in.Clock, in.Begin = clock.System{}, trustTx{w.trust}
 	cfg, missing, err := decisionRecorderConfig(in)
 	if err != nil || len(missing) > 0 {
 		t.Fatalf("config: %v, %v", missing, err)
 	}
-	cfg.Appender = w.rec // the keys this world registered
+	cfg.Appender, cfg.Holds = w.rec, modegate.HoldRecorder{Appender: w.rec} // the keys this world registered
 	rec, err := trustport.NewRecorderAdapter(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -68,8 +80,9 @@ func (w *endWorld) escalatedAboutNothing(t *testing.T) (handoffRef string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := rec.Record(endCtx(t), intake.RecordRequest{TenantID: endTenant, CorrelationID: endCorrelation, PrincipalID: "usr_01", IntentID: "int_ESC0001", IntentHash: g2pHash(1), IntentVersion: 1, Decision: d,
-		Evaluated: basis, BasisDigest: digest, TurnID: "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50"})
+	w.turns++
+	res, err := rec.Record(endCtx(t), intake.RecordRequest{TenantID: endTenant, CorrelationID: endCorrelation, PrincipalID: "usr_01", HandoffCapabilityID: capability, IntentID: "int_ESC0001", IntentHash: g2pHash(1), IntentVersion: 1, Decision: d,
+		Evaluated: basis, BasisDigest: digest, TurnID: fmt.Sprintf("0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b%02d", w.turns)})
 	if err != nil {
 		t.Fatalf("record: %v", err)
 	}

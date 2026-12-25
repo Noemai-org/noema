@@ -138,6 +138,7 @@ NETWORKS = {
     "ops-tls-init": set(),
     "core-temporal-tls-init": set(),
     "ops-keys-init": set(),
+    "tenant-init-admin": {"data_net"},  # A2117: registers the admin PUBLIC key; with the ops overlay only
     "evil-provider": {"provider_egress"},
     "evil-provider-wrong-principal": {"provider_egress"},
     "evil-provider-prohibited-remedy": {"provider_egress"},
@@ -305,11 +306,11 @@ def oneshot_problems(profile, name, svc, held, vols):
         bad.append(f"{profile}: {name} holds {TRUST_KEY_SECRET}; only {TRUST_KEYS_INIT} may (INV-29, A445)")
     if name not in ("postgres", OPERATOR_INIT) and any("postgres_superuser" in str(x).lower() for x in list(env_names) + argv + [str(v.get("source", "")) for v in vols]):
         bad.append(f"{profile}: {name} names the superuser's password in its environment or arguments (A527)")
-    if name in (TENANT_INIT, POLICY_PUBLISH, TENANTS_CREATE, *KEY_REGISTRARS) and held:
+    if name in (TENANT_INIT, POLICY_PUBLISH, TENANTS_CREATE, *REGISTRARS) and held:
         bad.append(f"{profile}: {name} holds a secret; it reads files only (A527, INV-29)")
-    if name in (TENANT_INIT, POLICY_PUBLISH, MIGRATE, TENANTS_CREATE, TENANTS_PROVISION, *KEY_REGISTRARS) and any(re.search(r"(?i)(password|passwd|dsn|key)", k) and not k.endswith("_FILE") for k in env_names):
+    if name in (TENANT_INIT, POLICY_PUBLISH, MIGRATE, TENANTS_CREATE, TENANTS_PROVISION, *REGISTRARS) and any(re.search(r"(?i)(password|passwd|dsn|key)", k) and not k.endswith("_FILE") for k in env_names):
         bad.append(f"{profile}: {name} carries a credential variable; a password is read from a file (A527, A536, INV-29)")
-    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE, *KEY_REGISTRARS)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT,) + (("core",) if profile == "bench" else ()))):
+    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE, *REGISTRARS)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT,) + (("core",) if profile == "bench" else ()))):
         mounts = [v for v in vols if v.get("source") == volume]
         if mounts and name not in (writer,) + readers:
             bad.append(f"{profile}: {name} mounts the {volume} volume; only {writer} (writes) and {', '.join(readers)} (read-only) may (INV-29, A527)")
@@ -357,8 +358,8 @@ def oneshot_problems(profile, name, svc, held, vols):
         elif name == TENANT_INIT:
             if given != TENANT_INIT_FLAGS or "--tenant" in given:
                 bad.append(f"{profile}: {TENANT_INIT} must take exactly {TENANT_INIT_FLAGS} and no --tenant: tenant rows have one creator (A489)")
-        elif name in KEY_REGISTRARS:
-            identity = KEY_REGISTRARS[name][0]
+        elif name in REGISTRARS:
+            identity = REGISTRARS[name][0]
             want_flags = {"--dsn-file": "/run/operator-dsn/dsn", "--key-dir": f"/run/{identity}-keys", "--key-max-active": "1", "--identity": identity}
             if given != want_flags:
                 bad.append(f"{profile}: {name} must take exactly {want_flags} (A1094)")
@@ -484,6 +485,8 @@ ADMIN_DSN_VOLUME, ADMIN_KEY_VOLUME = "ops_admin_emitter_dsns", "ops_admin_keys"
 KEY_REGISTRARS = {"tenant-init-execution": ("execution", "execution_keys"), "tenant-init-outcome": ("outcome", "outcome_keys"),
                   "tenant-init-edge": ("edge", "edge_keys"), "tenant-init-workflows": ("workflows", "orchestrator_keys"), "tenant-init-evidence": ("evidence", "evidence_keys"), "tenant-init-explainer": ("explainer", "explainer_keys"),
                   "tenant-init-admin": ("admin", "ops_admin_keys")}  # SEC-04: the operations path signs POLICY_PUBLISHED as admin
+# A2117, SEC-04: the `admin` step registers the key whose CONFIG_CHANGED and POLICY_PUBLISHED events the database verifies: without it the first change of a mode or a switch on a stack is refused.
+REGISTRARS = KEY_REGISTRARS
 # A1094 (TEN-01): the core's own read credential for the case service. mock-case-credentials writes it, mock-case reads it to check it, the core reads it; no one else. The core never
 # mounts the case service's runtime credential or, as everywhere, a bench (oracle) one.
 CASE_READ_VOLUME, CASE_RUNTIME_VOLUME = "mock_case_read_credential", "mock_case_runtime_credential"
@@ -1021,7 +1024,7 @@ def check(cfg, profile):
                 bad.append(f"{profile}: ops holds a Compose secret; it holds none (A699)")
             if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add"):
                 bad.append(f"{profile}: ops must run as 65532:65532 with a read-only root and every capability dropped")
-            for step in ("ops-dsn-init", "ops-keys-init", "ops-tls-init"):
+            for step in ("ops-dsn-init", "ops-keys-init", "ops-tls-init", ADMIN_REGISTRAR):
                 if (svc.get("depends_on") or {}).get(step, {}).get("condition") != "service_completed_successfully":
                     bad.append(f"{profile}: ops must wait for {step} to complete successfully, or it starts without its login or its key")
             if svc.get("ports"):
@@ -1122,6 +1125,8 @@ def check(cfg, profile):
             bad.append(f"{profile}: {name} holds the admin signing seed; only ops-keys-init may (A775, INV-29)")
         if name not in ("ops", ADMIN_KEYS_INIT, ADMIN_REGISTRAR, POLICY_PUBLISH, "policy-publisher") and any(isinstance(v, dict) and v.get("source") == ADMIN_KEY_VOLUME for v in (svc.get("volumes") or [])):
             bad.append(f"{profile}: {name} mounts the admin key volume; only the operations path (read-only) and ops-keys-init may (A775; SEC-04, A1963)")
+        if name == ADMIN_REGISTRAR and [(v.get("target"), bool(v.get("read_only"))) for v in (svc.get("volumes") or []) if isinstance(v, dict) and v.get("source") == ADMIN_KEY_VOLUME] != [("/run/admin-keys", True)]:
+            bad.append(f"{profile}: {name} must mount the admin key volume exactly once, read-only, at /run/admin-keys (A2117)")
         if name not in ("ops-dsn-init",) and re.search(r"(^|\s)admin:", str((svc.get("environment") or {}).get("TRUST_DSN_JOBS", "")) if isinstance(svc.get("environment"), dict) else ""):
             bad.append(f"{profile}: {name} runs the admin DSN job; only ops-dsn-init may (A699)")
         # A721: "any certificate the operator CA signs is an operator" holds only because the operator CA is a different CA from the service-to-service mTLS CA, so a service certificate can never act
@@ -1328,6 +1333,12 @@ def self_test(configs):
         "ops key overlap changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_KEY_MAX_ACTIVE": "9"})),
         "ops mounts its key volume writable": ("bench+ops", lambda c: [v.update({"read_only": False}) for v in c["services"]["ops"]["volumes"] if v.get("target") == "/run/ops-keys"]),
         "ops starts before its key is written": ("bench+ops", lambda c: c["services"]["ops"]["depends_on"].pop("ops-keys-init")),
+        "the admin key is registered by nobody": ("bench+ops", lambda c: c["services"].pop("tenant-init-admin")),
+        "the admin registrar registers another identity": ("bench+ops", lambda c: c["services"]["tenant-init-admin"].update({"command": ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/admin-keys", "--key-max-active", "1", "--identity", "execution"]})),
+        "the admin registrar mounts its keys writable": ("bench+ops", lambda c: [v.update({"read_only": False}) for v in c["services"]["tenant-init-admin"]["volumes"] if v.get("source") == "ops_admin_keys"]),
+        "the admin registrar runs before the key is written": ("bench+ops", lambda c: c["services"]["tenant-init-admin"]["depends_on"].pop("ops-keys-init")),
+        "the admin registrar holds the seed itself": ("bench+ops", lambda c: c["services"]["tenant-init-admin"].update({"secrets": [{"source": "core_admin_ed25519_seed_1"}]})),
+        "ops starts before its key is registered": ("bench+ops", lambda c: c["services"]["ops"]["depends_on"].pop("tenant-init-admin")),
         "the core mounts the admin key volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_admin_keys", "target": "/run/x", "read_only": True})),
         "the core holds the admin seed": ("bench+ops", lambda c: c["services"]["core"].setdefault("secrets", []).append({"source": "core_admin_ed25519_seed_1", "target": "x"})),
         "ops holds the admin seed itself": ("bench+ops", lambda c: c["services"]["ops"].update({"secrets": [{"source": "core_admin_ed25519_seed_1"}]})),

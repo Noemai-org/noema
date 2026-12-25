@@ -19,7 +19,7 @@ from benchmark.scoring.story_table import G2_STORIES
 from benchmark.suites.g2_readiness import readiness
 
 ROOT = Path(__file__).resolve().parents[2]
-GENERATED_MANIFEST = "sha256:3c2ce5ef32d8e6310729bc04ecbe862e1ad6b25a03f411531035a1fa5ee9a351"  # generated-v1 at 1.4.1, seed 20261020, before this suite existed: benchmark/replay/g1_inputs.json is made from it
+GENERATED_MANIFEST = "sha256:80348e0b0434984814edf21d7c4bcf8bfd6f4e3d759116108011e46bb0755a0c"  # generated-v1 at 1.6.0 (A2119), seed 20261020, before this suite existed: benchmark/replay/g1_inputs.json is made from it
 REVERSAL, STALE, REFUSED = ("BEN-STATE-0006", "BEN-STATE-0026"), ("BEN-STATE-0011", "BEN-STATE-0031"), ("BEN-AUTH-0003", "BEN-AUTH-0019", "BEN-CLEAN-0013", "BEN-CLEAN-0026")
 SOURCE_DOWN = ("BEN-HOST-0001", "BEN-HOST-0011")
 ALL_DRIVERS = dict(webhooks=True, policy=True, proxy=True, standin=True, evil=True)
