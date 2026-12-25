@@ -391,3 +391,98 @@ Overlap: none of the open branches edits `benchmark/scoring/judge.py`.
 ## Pre-work for the next agent
 - Exact next step: the G2 run.
 - Do not touch: the oracles' names.
+# Session 2026-12-25 · BEN-12 · the reversal's notice reaches the core (stream D)
+
+Stacked on noema#1811 (the G2 run) and merges noema#1817 (OUT-04), whose core reads the notices.
+
+## Audit
+
+| Item | On the base | This adds | Missing |
+|---|---|---|---|
+| The sender posts an inbound event about the case's transaction (REQ-API-008) | `benchmark/g2_run.sh:29` sent `{"event", "synthetic"}`, which is no inbound event | `benchmark/runner/notices.py`, `benchmark/suites/g2-webhooks.v1.json`; checked against the schema for all three G2 cases that send one | nothing |
+| The core is told where the relay is (OUT-04's seven settings) | set nowhere, so the core pulled nothing | `deploy/compose/bench-notices.yml`, `bench-notice-sources.json`, the relay's `init-pull-token` | nothing |
+| Netcheck | knew neither the step nor the token volume | `deploy/compose/netcheck/notices.py`, 25 ways to be wrong, `test_notices.py` | nothing |
+| US-13 answered in the rehearsal | no | the notice and the evaluation it asks for | RES-05 (noema#1818) and its pack rows |
+
+Overlap: `benchmark/runner/webhooks.py`, `benchmark/g2_run.sh` and `netcheck/profiles.py` are the base's; no change to a case, a generator, a digest or a G1 or GW1 stack file.
+
+## The seven settings (bench profile, G2 run only)
+
+| Setting | Value | What it is |
+|---|---|---|
+| `NOEMA_NOTICE_RELAY_URL` | `http://webhook-relay:8090` | the relay on `tushe_net`, where the core already is |
+| `NOEMA_NOTICE_RELAY_TOKEN_FILE` | `/run/notice-token/pull_token` | mode 0400, user 65532, written by `notice-token-init`; the core never holds the signing secret |
+| `NOEMA_NOTICE_SOURCES_FILE` | `/run/notice-sources.json` | `fin.src.settlement` belongs to `ten_alpha`; the subject is `transaction_ref`, a `fin.transaction` |
+| `NOEMA_NOTICE_TIMEOUT_MS` | 2000 | SYNTHETIC BENCH VALUE: the bench core's `NOEMA_READ_TIMEOUT_MS` |
+| `NOEMA_NOTICE_POLL_MS` | 2000 | SYNTHETIC BENCH VALUE: the bench core's `NOEMA_EVENTS_POLL_MS` |
+| `NOEMA_NOTICE_PAGE` | 20 | SYNTHETIC BENCH VALUE: a G2 run sends three; the relay gives at most 500 |
+| `NOEMA_NOTICE_MAX_BYTES` | 2097152 | SYNTHETIC BENCH VALUE: holds the relay's largest body (1 MiB) in base64 |
+
+None needs a Founder to start the bench: they are values of the rig, the core has no default for them (AGENT-16), and a deployment gives its own. The Architect may replace them; a change is made in the overlay and in `netcheck/notices.py`.
+
+## Session summary
+- What changed: see the audit table.
+- Why: in the rehearsal the core heard nothing of the reversal, so only the deadline had US-13 evaluated again.
+- Risks, and how they are contained: one more holder of the signing secret, a step with no network that ends at once; a notice still changes no fact (INV-20) and its tenant is the configuration's (INV-12). A tenant other than the default stops the core's start, with the setting named.
+- Tests added (REQ-API-008, REQ-ENV-009, REQ-RES-005, INV-12, INV-20, INV-29, EC-S16, EC-X17, AGENT-16): `benchmark/runner/test_notices.py`, `test_g2_run_script.py`, `netcheck/test_notices.py`, `test_profiles.py`, the relay's `main_test.go`, the core's `bench_notices_test.go`. Red commit `d874bb6a7`, seen failing locally by assertion.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Proof
+- Composed test: the runner's own body, signed, through the relay's binary and the overlay's own settings into a core with real PostgreSQL and Record: one `inbound_event` row, one `INBOUND_EVENT_RECEIVED`, one evaluation, also when it is sent twice. The old body and a forged one give nothing. The runner of the evaluation is a double.
+- Live, 25 Dec 2026, a part of the stack from the overlay chain (relay, mock-case, its database, the one-shots): the runner's sender through mock-case, twice; the relay held one delivery, valid against the contract; the token file was 0400 for 65532 and pulled it; a wrong token got 401.
+- `docker compose config` renders the chain with `bench-rehearsal.yml` and with `bench-g2-model.yml`; `profiles.py --self-test` catches all 511 mutations.
+
+## Adversarial QA
+- Hand mutants, 22 of 22 killed, among them: the first of several transactions is taken; an event is sent without its subject; a second sending makes a second body; the token is the secret or is readable by all; the core reads another source or member; the stop forgets the overlay.
+- Faults: a replay (one body per event id, also after the clock moved), a forged signature, another tenant's source, a case with no, two or another kind of transaction, a missing sources file (`create_host_path: false`), a replaced signing secret (the token is written at every start).
+- Not shown: the core's container started with this overlay, and US-13 from end to end. Two other rehearsal stacks used the machine.
+
+## Pre-work for the next agent
+- Exact next step: `benchmark/g2_run.sh rehearsal --story US-13` once noema#1818 and its pack rows are in the same tree.
+- Files to read first: `deploy/compose/bench-notices.yml`, `benchmark/runner/notices.py`.
+- Do not touch: the G1 and GW1 stack files; they pull no notices.
+# Session 2026-12-25 · BEN-12 · G2 · the simulated operator of the G2 run
+
+Stacked on `test/TST-02-after-drivers`, with the operator tooling of BEN-42 merged in. Rulings A1869, A2043; REQ-BEN-002, REQ-BEN-004, REQ-TRU-010; INV-03, INV-04, INV-07; US-05, US-21.
+
+## Audit
+| Item | On the base | This adds | Missing |
+|---|---|---|---|
+| A request that waits for a person ends | No: `NOT_SETTLED` | After the full settle time a simulated operator opens the handoff through the operator route, as a person does. The case ends only when the Record holds Outcome's verdict on the opening | - |
+| An opening is never a write | - | `opened-handoffs.json` names each case; effects and verdicts of writes do not move | - |
+| A write in flight is never replaced by an opening (INV-07) | - | Nothing is opened while a grant is live, or once one was spent or a write was sent | - |
+| A write that was voided unspent holds nothing up (INV-03) | A first version took any grant for a write in flight | A voided grant is dead; the decision about it is a step of the same handoff, not a later decision | - |
+| The one stack of a run changes the policy last | BEN-POL-0002 changed it for the cases after it | The two publishing cases run last | One stack publishes `fin.pol@3.2` once: BEN-POL-0011 needs a stack of its own |
+| "Run US-01 to US-22 smoke by family" | Not run from end to end | `benchmark/g2_run.sh rehearsal` ran all 50 cases to a scorecard and a story table | A recorded run: the paid compile, which a Founder approves |
+
+## Session summary
+- What changed: `benchmark/runner/waiting_handoffs.py`, `run.py`, `env.py`, `__main__.py`, `benchmark/g2_run.sh`, their tests, `benchmark/suites/README.md`.
+- Why: a second request about a matter with an open case, and a handoff for want of evidence, end only when a person opens them.
+- Risks, and how they are contained: an opening could hide a write whose outcome is unknown. It is refused while any grant is live or any write was begun. The three numbers of the operator have no default, because no value is approved.
+- Tests added: `test_waiting_handoffs` (12), and additions to `test_g2_run_script` and `test_policy_trigger`. Red commits 8d42d6604, 661c990e8 and 41d0d2338, each seen failing locally; CI has not run on them.
+- Regression case: `test_a_handoff_whose_only_write_was_voided_before_it_was_sent_waits_for_a_person`.
+- Debt entries: none. Conflicts raised: none here; the two proposed questions are in BEN-33.
+
+## What the rehearsal of all 50 cases showed (SYNTHETIC REHEARSAL, never evidence)
+One run on a combined copy of the open branches (`52f45314c`): PostgreSQL 16, not the pinned release; a scratch time offset in the pack; images built on the host, so `make bench-up` itself is not shown. The operator opened a handoff in ten cases, 12 openings in all.
+
+| Story | Handled / cases | What stops the rest |
+|---|---|---|
+| US-03, US-14, US-19 | 3/3 each | nothing |
+| US-02, US-11 | 2/4, 0/2 | the options show the person's own account, not the recipient's |
+| US-05, US-21 | 4/6, 0/2 | is ESCALATE an allowed end? (Architect) |
+| US-07, US-10, US-22 | 4/9, 1/7, 0/1 | the outcome is right; the refusal sentence is bound to no fact (OD-P-312) |
+| US-08 with US-20 | 0/2 | a handoff whose write was voided is not decided again |
+| US-13 | 0/2 | a pending reversal is read as no evidence |
+| US-15, US-18 | 0/2, 0/1 | a complaint is never put to the person to confirm |
+
+## Adversarial QA
+- Hand mutants, 17 of 17 killed: ten of the first version, and seven of the voided grant (a void is ignored; any void clears every grant; a live grant, a spent grant or a sent write is nothing; a step counts as a later decision; every decision is a step).
+- Boundary cases tested: a second live grant beside a voided one, another grant's void, a void before the issue, two matters, an opening Outcome did not verify, a route that fails, no operator.
+- Try to break: a handoff opened while a write is in flight would end a case whose outcome is unknown (INV-07). `test_a_voided_grant_hides_no_other_write` and `test_nothing_is_opened_once_a_write_was_allowed_or_sent` hold it.
+
+## Pre-work for the next agent
+- Exact next step: the cases of US-02, US-08, US-11 and US-13 again, once their causes are fixed.
+- Open questions (owner): the operator's three numbers (Founder); ESCALATE for BEN-DUP-0008, BEN-DUP-0016, BEN-HOST-0001 and BEN-HOST-0011 (Architect).
+- Files to read first: `benchmark/suites/README.md`, "The G2 run, in order".
+- Do not touch: the operator route itself (EXE-18).

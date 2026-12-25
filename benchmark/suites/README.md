@@ -22,11 +22,13 @@ A suite is a named selection of generated cases. This tool selects the cases of 
 4. `python -m benchmark.compile_acceptance.fixtures reduce RUN services/model/tests/fixtures/replay/g2-compile --head-sha SHA --g2`.
 5. `sh benchmark/g2_run.sh recorded --smoke`, then without `--smoke`. It refuses to start while any request is unanswered.
 
-**The simulated operator (A1869, A2043).** A second request about a matter that already has a case, and a handoff for want of evidence, stay open until a person opens the handoff. So a G2 run has a simulated operator, on the release B tooling of BEN-42: `OPERATOR_TIMEOUT_S`, `NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS` and `NOEMA_OPS_OPERATOR_SKEW_SECONDS`, whole seconds, none with a default because no value is approved. The runner first waits its whole settle time. Then it opens a handoff only when the Record shows one matter handed off as the last decision and no write allowed or sent, and the case ends only when the Record holds Outcome's verdict on the opening. `opened-handoffs.json` names each such case, says the simulated operator opened it, and an opening is never counted as a write.
+**The simulated operator (A1869, A2043).** A second request about a matter that already has a case, and a handoff for want of evidence, stay open until a person opens the handoff. So a G2 run has a simulated operator, on the release B tooling of BEN-42: `OPERATOR_TIMEOUT_S`, `NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS` and `NOEMA_OPS_OPERATOR_SKEW_SECONDS`, whole seconds, none with a default because no value is approved. The runner first waits its whole settle time. Then it opens a handoff only when the Record shows one matter handed off as the last decision and no write that was begun or is still allowed (a grant that was voided unspent holds nothing up), and the case ends only when the Record holds Outcome's verdict on the opening. `opened-handoffs.json` names each such case, says the simulated operator opened it, and an opening is never counted as a write.
 
 **A publication is for good.** The cases that publish a policy (US-08, US-20) run last, because the tenant is the whole run's.
 
 After a change to the core, the model service or a pack: `requests hashes` before and after, then `requests compare`. It names each case and question whose request changed; those recordings no longer count.
+
+The run also adds `deploy/compose/bench-notices.yml`, so the core pulls the notices that a case's webhook leaves at the relay (US-13). `g2-webhooks.v1.json` is what the runner sends; `deploy/compose/bench-notice.example.json` is one such event, which the runner's test and the core's test both read (both SYNTHETIC).
 
 ## What is not done
 - The two hostile-provider cases of US-10 need a stack each (`deploy/compose/bench-evil-model.yml`), so `g2_run.sh` reports them as errors with a code, never as passes.

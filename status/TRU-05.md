@@ -115,3 +115,32 @@ State: In progress (slice 1 built). Needs REC-01: merged (noema#122, 4 Nov 2026 
 - Open questions (owner): whether a WAIT re-evaluation of an unchanged snapshot should be a new decision (Architect: it would put the clock reading in the key).
 - Files to read first: `trust/recorder/inputkey.go`, `migrations/0027_decision_input_key.sql`.
 - Do not touch: `Write`'s order (Record first on a miss; nothing appended on a hit).
+
+# Session 2026-12-25 01:30 WAT · TRU-05, a voided grant of the handoff goes back to Trust (US-08, US-20)
+
+## Audit (AGENTS section 3a)
+
+| Item | On `main` before | Missing |
+|---|---|---|
+| A superseded grant is void at execution (REQ-TRU-005) | `execution/controller/controller.go` step E4; `VoidPolicySuperseded` | nothing |
+| After the void Trust decides again under the version in force (US-08), ordinary write | `orchestrator/runwrite.go`, `ReceiptVoided` | nothing |
+| The same for the handoff's writes | no: `workflows/escalate.go` stopped with `CREATE_GRANT_VOID`, `EVIDENCE_GRANT_VOID` or `ROUTE_GRANT_VOID` | this change |
+
+Overlap: `origin/release/EXE-18-governed-and-retire` edits `escalate.go`, `activities.go`, `retry.go`, `compose.go` and `compose_escalation.go`. The new behaviour is in new files.
+
+## Session summary
+- What changed (branch `fix/TRU-05-handoff-redecided`, no pull request yet): `workflows/redecide.go` presents a step's grant and, after a void that a new decision can answer, asks Trust for the same step and presents the new grant. `cmd/core/compose_redecide.go` asks Trust for the first write's second decision through the same `DecideStep` as the first. The workflow's input carries the recovery budget (`orchestrator.PERDMaxDispatchesPerKey`, the one number the composition holds; no new number).
+- Why: the rehearsal's Record showed GRANT_ISSUED, POLICY_PUBLISHED, GRANT_VOIDED POLICY_SUPERSEDED and then nothing.
+- Which voids are decided again: POLICY_SUPERSEDED (US-08, US-20), EXPIRED (EC-T07), STATE_CHANGED (REQ-RCV-001), REVALIDATION_UNAVAILABLE (REQ-EXE-003, "Trust decides next"). Which are not: SIGNATURE_INVALID and BINDING_MISMATCH (a defect or tampering, which a new grant would hide), WRITES_DISABLED (the kill switch), INTENT_SUPERSEDED (the disposition was made for the earlier intent), REJECTED_STALE_VERSION (the grant was spent and the target refused it, US-19), and any reason the code does not know.
+- Risks, and how they are contained: a loop, by the budget (two grants per step today); a write made twice, by refusing anything that shows a spend (a replay, a race, a receipt, a state, an attempt); a running case, by the budget being in the input, so an earlier history has none and replays its stop; two starts, by the workflow ID, which is one per disposition decision.
+- Tests added (US-08, US-20, US-19, EC-T04, EC-T07; REQ-TRU-005, REQ-RCV-001, REQ-EXE-006; INV-01, INV-03, INV-07, INV-26, INV-30): `workflows/escalate_redecide_test.go` (10), `cmd/core/compose_redecide_test.go` (5, two of them on the real Execution side over PostgreSQL and the synthetic target's own binary). Seen failing first.
+- Regression cases added: `TestAHandoffWhosePolicyChangedIsWrittenUnderTheNewPolicy` is the rehearsal's sequence.
+- Hand mutants: 40, 39 killed; the one left (Trust's error not checked) is equivalent, because an activity that failed gives no grant ID and that is checked too.
+- Debt entries: none. Conflicts raised: none.
+- Not done: in the composed runs a stand-in signs the grants, so Trust's own second evaluation is proved only by its own tests (`trust/recorder/input_key_test.go`: a new snapshot or policy version is a new decision). At the budget's end the case stops for a person; Trust is not asked once more.
+
+## Pre-work for the next agent
+- Exact next step: a rehearsal with a publication between the grant and its check; then, when `EXE-18-governed-and-retire` merges, pass the pack's own capability of the first step to `createGrantIssuer` in place of the constant (`plugCreateGrants` does not compile there until that is done).
+- Open questions (owner): none.
+- Files to read first: `services/core/workflows/redecide.go`, `services/core/cmd/core/compose_redecide.go`.
+- Do not touch: the list of reasons without a source for the change.

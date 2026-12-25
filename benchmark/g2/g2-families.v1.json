@@ -2,7 +2,7 @@
   "generator": {
     "name": "noema-casegen",
     "seed": 20261020,
-    "version": "1.7.0"
+    "version": "1.8.0"
   },
   "label": "SYNTHETIC generated cases for the fifteen G2 user stories: what a run loads for each, no expectation and no oracle (INV-22, AGENT-25)",
   "materialise": "python -m benchmark.generator g2 --seed 20261020 --out DIR",

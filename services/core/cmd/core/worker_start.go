@@ -77,7 +77,8 @@ func (s *EscalationStarter) Start(ctx context.Context, r EscalationStart) (Start
 		}
 	}
 	in := workflows.EscalateInput{TenantID: r.Session.TenantID, CorrelationID: r.CorrelationID, CreateGrantID: r.CreateGrantID, PlannedQueue: r.PlannedQueue,
-		DispositionDecisionID: r.DispositionDecisionID, RecordEvidence: true, ActivityTimeout: s.w.ActivityTimeout, InvestigationID: r.InvestigationID}
+		DispositionDecisionID: r.DispositionDecisionID, RecordEvidence: true, ActivityTimeout: s.w.ActivityTimeout, InvestigationID: r.InvestigationID,
+		MaxDispatchesPerKey: orchestrator.PERDMaxDispatchesPerKey} // the budget of an ordinary write (REQ-RCV-003): the one number the composition holds
 	run, err := s.c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: escalationWorkflowID(r.Session.TenantID, r.DispositionDecisionID), TaskQueue: s.w.TaskQueue,
 		WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE},
 		workflows.EscalateWorkflowName, in)
