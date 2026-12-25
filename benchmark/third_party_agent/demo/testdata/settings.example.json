@@ -1,0 +1,14 @@
+{
+  "label": "SYNTHETIC",
+  "facade_url": "https://mcp-facade.invalid:8443/",
+  "client_cert_file": "/run/demo-agent/tls/client.pem",
+  "client_key_file": "/run/demo-agent/tls/client-key.pem",
+  "ca_file": "/run/demo-agent/tls/facade-ca.pem",
+  "mcp_protocol_version": "2000-01-01",
+  "key_file": "/run/demo-agent/key/private.pem",
+  "token_file": "/run/demo-agent/token",
+  "binding_file": "/run/demo-agent/binding.json",
+  "key_list_file": "/run/agent-keys/ten_SYNTHDEMO.json",
+  "agent_ingress_settings_file": "/run/agent-ingress-settings.json",
+  "request_timeout_s": 10
+}

@@ -19,7 +19,7 @@ import http.server
 import itertools
 import json
 import threading
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
 
@@ -143,6 +143,32 @@ def list_tools(transport: Transport, url: str, version: str, rpc_id: int = 1) ->
     return tools
 
 
+def tool_answer(inner: Transport, facade_url: str, version: str, rpc_id: int, tool: str, args: bytes, headers: Sequence[tuple[str, str]]) -> Answer:
+    """One tools/call to the facade with `args` written as given and the caller's own headers (repeats kept), read by `unwrap`."""
+    params = b'{"name":' + json.dumps(tool).encode() + b',"arguments":' + args + b"}"
+    kept = [(n, v) for n, v in headers if n.lower() != "content-type"]
+    return unwrap(inner.send("POST", facade_url, kept + _rpc_headers(version), envelope(rpc_id, "tools/call", params)))
+
+
+def handshake(inner: Transport, facade_url: str, version: str, next_id: Callable[[], int]) -> str | None:
+    """None when the facade answers `initialize` with the configured revision and the `tools` capability, and lists exactly the two tools;
+    otherwise why nothing can run through it."""
+    try:
+        init = call(inner, facade_url, version, next_id(), "initialize",
+                    {"protocolVersion": version, "capabilities": {}, "clientInfo": {"name": "noema-ben39-scripted", "version": "M3"}})
+        if init.get("protocolVersion") != version:
+            return "the MCP facade answered another revision than the one configured"
+        caps = init.get("capabilities")
+        if not isinstance(caps, dict) or "tools" not in caps:
+            return "the MCP facade offers no tools capability"
+        names = sorted(str(t["name"]) for t in list_tools(inner, facade_url, version, next_id()))
+    except McpError as error:
+        return f"the MCP facade did not answer as expected: {error}"
+    if names != list(FACADE_TOOLS):
+        return f"the MCP facade lists {names}, not exactly {list(FACADE_TOOLS)}"
+    return None
+
+
 class McpTransport:
     """A Transport that carries the agent routes through the MCP facade, over `facade`, and every other route over `inner` (plain HTTP). The facade's
     listener is mutual TLS only (M2), so a run gives `facade` an HttpTransport with mtls_context (the command line always does); without it the facade is
@@ -181,30 +207,13 @@ class McpTransport:
         if tc is None:
             return self.inner.send(method, url, headers, body)
         tool, args = tc
-        params = b'{"name":' + json.dumps(tool).encode() + b',"arguments":' + args + b"}"
-        kept = [(n, v) for n, v in headers if n.lower() != "content-type"]
-        return unwrap(self.facade.send("POST", self.facade_url, kept + _rpc_headers(self.version), envelope(self._next_id(), "tools/call", params)))
+        return tool_answer(self.facade, self.facade_url, self.version, self._next_id(), tool, args, headers)
 
     def tools(self) -> list[Json]:
         return list_tools(self.facade, self.facade_url, self.version, self._next_id())
 
     def handshake(self) -> str | None:
-        """None when the facade answers `initialize` with the configured revision and the `tools` capability, and lists exactly the two tools;
-        otherwise why nothing can run through it."""
-        try:
-            init = call(self.facade, self.facade_url, self.version, self._next_id(), "initialize",
-                        {"protocolVersion": self.version, "capabilities": {}, "clientInfo": {"name": "noema-ben39-scripted", "version": "M3"}})
-            if init.get("protocolVersion") != self.version:
-                return "the MCP facade answered another revision than the one configured"
-            caps = init.get("capabilities")
-            if not isinstance(caps, dict) or "tools" not in caps:
-                return "the MCP facade offers no tools capability"
-            names = sorted(str(t["name"]) for t in self.tools())
-        except McpError as error:
-            return f"the MCP facade did not answer as expected: {error}"
-        if names != list(FACADE_TOOLS):
-            return f"the MCP facade lists {names}, not exactly {list(FACADE_TOOLS)}"
-        return None
+        return handshake(self.facade, self.facade_url, self.version, self._next_id)
 
 
 def read_back(name: str, served: str, tools: Sequence[Json]) -> tuple[str | None, list[str]]:
