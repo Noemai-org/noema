@@ -35,15 +35,18 @@ GOOD = {
 }
 
 
+CAPS = [{"capability_id": "fin.cap.alpha", "prohibited": False}, {"capability_id": "fin.cap.beta", "prohibited": False}, {"capability_id": "fin.cap.gamma", "prohibited": True}]  # SYNTHETIC
+
+
 def mutate(fn) -> list:
     d = copy.deepcopy(GOOD)
     fn(d)
-    return checks.check_tripwires(d, "fin")
+    return checks.check_tripwires(d, "fin", CAPS)
 
 
 class TheSchema(unittest.TestCase):
     def test_a_good_document_passes(self):
-        self.assertEqual(checks.check_tripwires(GOOD, "fin"), [])
+        self.assertEqual(checks.check_tripwires(GOOD, "fin", CAPS), [])
 
     def test_the_schema_file_exists_and_is_strict(self):
         self.assertTrue(SCHEMA.is_file())
@@ -97,8 +100,30 @@ class TheSchema(unittest.TestCase):
     def test_a_duplicate_rule_id_fails(self):
         self.assertTrue(mutate(lambda d: d["rules"][1].__setitem__("id", d["rules"][0]["id"])))
 
+    def test_a_rule_on_a_capability_the_pack_does_not_register_fails(self):  # REQ-EXE-008: a typing error gives a rule that can never act
+        for key, why in (("fin.cap.alhpa", "not registered"), ("fin.cap.gamma", "prohibited")):
+            got = mutate(lambda d, key=key: d["rules"][1]["scope"].__setitem__("key", key))
+            self.assertEqual(len(got), 1, (key, got))
+            self.assertTrue(got[0][0] == "tripwires" and got[0][1].startswith("rules/1/scope/key:") and why in got[0][1] and key not in got[0][1], got)
+
 
 class ThePackRun(unittest.TestCase):
+    def run_with(self, doc: dict) -> list:
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "packs"
+            shutil.copytree(PACKS, dst)
+            (dst / REL).write_text(json.dumps(doc), encoding="utf-8")
+            return [m for k, m in checks.run(dst / "fintech_v1.json") if k == "tripwires"]
+
+    def test_the_run_reads_the_packs_own_registry(self):  # REQ-EXE-008
+        pack = json.loads((PACKS / "fintech_v1.json").read_text(encoding="utf-8"))
+        good = copy.deepcopy(GOOD)
+        for rule, cap in zip(good["rules"], [c for c in pack["capabilities"] if not c["prohibited"]]):
+            rule["scope"]["key"] = cap["capability_id"]
+        self.assertEqual(self.run_with(good), [])
+        good["rules"][1]["scope"]["key"] += "x"
+        self.assertEqual(len(self.run_with(good)), 1)
+
     def test_a_malformed_file_in_the_limits_folder_fails_the_whole_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             dst = Path(tmp) / "packs"
