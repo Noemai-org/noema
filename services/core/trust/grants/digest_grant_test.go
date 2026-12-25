@@ -423,3 +423,53 @@ func TestTheV3VerifierIsSafeUnderConcurrentUse(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// Added after hand mutant M4 survived: a version guard whose only test changed the version after signing was caught by the signature, not by the guard. Here the document is SIGNED with its odd version, in
+// the digest form, by a genuine Trust key; the verifier must still refuse it, because no kind reads that version.
+func TestADocumentSignedByTrustUnderAVersionNoKindReadsIsRefused(t *testing.T) {
+	k := keys(t)
+	ctx := context.Background()
+	g, err := issuer(t, k).IssueV3(ctx, decision(t, decide.Allow), step())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"4.0", "30.0", "3", "3.", ".0", "03.0", "3.0.1", " 3.0", "2.0", "1.0", ""} {
+		x := g
+		x.SchemaVersion = v
+		sig, err := k.Ring.Sign(ctx, crypto.DigestSigningMessage(crypto.GrantLabelV2, canonOfV3(t, x)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		x.Sig = contracts.CommonV3Sig{KeyId: g.Sig.KeyId, Value: sig}
+		if err := k.V.VerifyGrantV3(x); !errors.Is(err, grants.ErrSignature) {
+			t.Errorf("a v3 grant signed by Trust under the version %q verifies: %v", v, err)
+		}
+	}
+	// the same for a confirmation request and a Decision Record
+	r := requestV2(t)
+	for _, v := range []string{"3.0", "20.0", "2", "1.0", ""} {
+		x := r
+		x.SchemaVersion = v
+		sig, err := k.Ring.Sign(ctx, crypto.DigestSigningMessage(crypto.ConfirmationRequestLabel, canonOfRequestV2(t, x)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		x.Sig = contracts.CommonV3Sig{KeyId: "trust.ed25519.2", Value: sig}
+		if err := k.V.VerifyConfirmationRequestV2(x); !errors.Is(err, grants.ErrSignature) {
+			t.Errorf("a v2 request signed by Trust under the version %q verifies: %v", v, err)
+		}
+	}
+	rec := recordV4(t, "allow_all_nine_members.json")
+	for _, v := range []string{"3.0", "40.0", "4", "2.0", ""} {
+		x := rec
+		x.SchemaVersion = v
+		sig, err := k.Ring.Sign(ctx, crypto.DigestSigningMessage(crypto.DecisionRecordLabelV3, signedBody(t, x, "trust.ed25519.2")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		x.Sig = contracts.CommonV3Sig{KeyId: "trust.ed25519.2", Value: sig}
+		if err := k.V.VerifyRecordV4(x); err == nil {
+			t.Errorf("a v4 record signed by Trust under the version %q verifies", v)
+		}
+	}
+}
