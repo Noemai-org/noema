@@ -93,6 +93,9 @@ func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, erro
 	if req.Segment != "" {
 		return Outcome{}, refuse(CodeSegmentUnsupported, "a setting for a segment is not kept until the segment of an action can be told")
 	}
+	if next.WriteMode == WriteAssisted && !ctx.AssistedOpen {
+		return Outcome{}, refuse(CodeAssistedNotOpen, "ASSISTED cannot be set yet: nothing here stops a person from approving their own action. SHADOW and OFF can be set")
+	}
 	if prior != nil && (prior.TenantID != op.TenantID) {
 		return Outcome{}, refuse(CodeCrossTenant, "the prior setting is not this tenant's")
 	}

@@ -168,8 +168,29 @@ func declaring(set []capped, capabilityID string) (by []capped) {
 
 // setOf is the tenant's packs: the loaded ones whose manifest is the one a binding of the tenant names, read through the control plane's one function (migration 0095). whole is false when a bound pack is not among
 // them. A tenant with no binding has the process's own pack.
-func (s *Sources) setOf(context.Context, string) (set []capped, whole bool, err error) {
-	return s.packs[:1], true, nil
+func (s *Sources) setOf(ctx context.Context, tenantID string) (set []capped, whole bool, err error) {
+	var bound []string
+	if err := s.read(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT o_manifest_sha256 FROM capability_mode_pack_set_t()`)
+		if err != nil {
+			return err
+		}
+		bound, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	}); err != nil {
+		return nil, false, fmt.Errorf("modesource: the tenant's pack bindings could not be read: %w", err)
+	}
+	if len(bound) == 0 {
+		return s.packs[:1], true, nil
+	}
+	for _, hash := range bound {
+		for _, p := range s.packs {
+			if p.ManifestSHA256() == hash {
+				set = append(set, p)
+			}
+		}
+	}
+	return set, len(set) == len(bound), nil
 }
 
 // SyntheticTenant implements modestore.Sources: true only for a tenant provisioned as synthetic. A tenant with no row is real.

@@ -50,7 +50,17 @@ func ParseEvidenceRecord(raw []byte) (contracts.CapabilityEvidenceRecordV1, erro
 }
 
 // CheckDeclaring is the rule that says whose evidence counts (A2116; docs/design/operator-role.md, section 6), for every tenant, synthetic or real: the capability is declared by exactly one pack of the tenant's set.
-func CheckDeclaring(GovernedBasis) error { return nil }
+func CheckDeclaring(b GovernedBasis) error {
+	switch {
+	case b.SetUnread:
+		return refuse(CodeGovernedEvidence, "GOVERNED needs every pack the tenant is bound to, and one of them cannot be read here")
+	case b.Declaring < 1:
+		return refuse(CodeGovernedEvidence, "GOVERNED needs a pack of the tenant's set that declares the capability, and none does")
+	case b.Declaring > 1:
+		return refuse(CodeGovernedEvidence, "GOVERNED is refused: two packs of the tenant's set declare the capability, so nobody can say whose evidence counts")
+	}
+	return nil
+}
 
 // CheckGoverned is the rule "No silent downgrade" of SoT §39 and D-25: setting GOVERNED on a real tenant needs a committed capability evidence record for the capability (the only route, A1895; no waiver, A1792 (d)). synthetic is true only for a tenant provisioned as synthetic; every other tenant is real. It returns nil, or a refusal with CodeGovernedEvidence whose reason says which part is
 // missing and never carries a value.

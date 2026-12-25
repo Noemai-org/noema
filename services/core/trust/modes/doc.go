@@ -9,7 +9,8 @@
 //
 //   - Effective: the mode in force is the minimum of the request and the pack, connector qualification tier and Trust policy caps. An absent cap is OFF.
 //   - Decide: the one authenticated operator action. It refuses a change without the operator's own permission, a stale or forged version (a raise), a raise without STEP_UP assurance or while the
-//     kill switch is on, a segment nobody can enforce yet, and GOVERNED on a real tenant without a committed evidence record (CheckGoverned; no waiver path, A1792 (d)), and GOVERNED for a tenant bound to several packs (A1792 (e)). A refusal returns no
+//     kill switch is on, a segment nobody can enforce yet, and GOVERNED on a real tenant without a committed evidence record (CheckGoverned; no waiver path, A1792 (d)), GOVERNED for a capability that not exactly
+//     one pack of the tenant's set declares (CheckDeclaring; A2116), and any ASSISTED setting until nobody can approve their own action (A2126). A refusal returns no
 //     setting, so the prior setting stays the one in force: nothing ever falls to a lower mode by itself. A strict lowering is always accepted.
 //   - AuthorizeStep and RevalidateDispatch: what Trust asks before it issues a grant and what Execution asks before it spends one. The grant is bound to the config version; a later version, a
 //     missing setting or a closed window refuses dispatch (fail closed).
