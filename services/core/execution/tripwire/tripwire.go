@@ -32,6 +32,8 @@ type Observation struct {
 
 // Firing is a rule that fired: the Record event names the rule, its signal, the document it is from and the scope engaged.
 type Firing struct {
+	// TenantID is the observer's tenant; empty for a firing of a hand-run Evaluate, which no engager and no recorder of a tenant takes.
+	TenantID  string
 	RuleID    string
 	Scope     brake.Scope
 	Signal    string

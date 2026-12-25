@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -29,13 +30,35 @@ import (
 
 const (
 	twA, twB  = "ten_twa", "ten_twb"
-	twCap     = "syn.cap.alpha"
-	twOther   = "syn.cap.beta"
 	twPolicy  = "pol_tw"
 	twKey     = "k_tw"
 	twDocPath = "synthetic/limits/tripwires.json"
 	twPoll    = 20 * time.Millisecond
 )
+
+// twCap and twOther are two capabilities the tests' pack registers and may call, whichever pack it is.
+var twCap, twOther = twTwoCapabilities()
+
+func twTwoCapabilities() (string, string) {
+	p, err := trustpack.LoadPack(os.DirFS(tiRoot()), "fintech_v1.json")
+	if err != nil {
+		return "", ""
+	}
+	reg, err := p.Registry()
+	if err != nil {
+		return "", ""
+	}
+	var ids []string
+	for _, id := range reg.IDs() {
+		if _, err := reg.Callable(id); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) < 2 {
+		return "", ""
+	}
+	return ids[0], ids[1]
+}
 
 // twClock is real time; a retry wait is short.
 type twClock struct{ clock.System }

@@ -59,7 +59,7 @@ func TestAFiringTheEventCannotNameIsRefusedBeforeTheRecordIsAsked(t *testing.T) 
 
 func TestAFiringCarriesItsSignalAndTheHashOfItsOwnDocument(t *testing.T) {
 	body := doc(capRule)
-	set, err := tripwire.LoadRules(strings.NewReader(body), "x")
+	set, err := tripwire.LoadRules(strings.NewReader(body), "x", registeredCaps)
 	if err != nil {
 		t.Fatal(err)
 	}

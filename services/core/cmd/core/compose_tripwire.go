@@ -86,7 +86,7 @@ func tripwireRulesOf(ctx context.Context, packs []*trustpack.Pack) tripwireRules
 		}
 		packID, _, _ := strings.Cut(p.Ref(), "@")
 		note := &refusalNote{}
-		set, err := tripwire.LoadAtStart(ctx, files, pinned[0], packID, note)
+		set, err := tripwire.LoadAtStart(ctx, files, pinned[0], packID, func(string) bool { return true }, note) // the merge keeps today's answer; the pack's registry follows in its own commit
 		if err != nil {
 			return tripwireRules{refused: note.reason}
 		}
@@ -130,7 +130,7 @@ func newTenantTripwire(tenant string, r tripwireRules, db tripwireDB, rec *tripw
 	}
 	w := &tenantTripwire{tenant: tenant, refused: r.refused, recorder: rec, refusals: rec, engager: &tripwire.PGEngager{Q: db, Timeout: bound}, clock: clk, retry: bound, log: log, wake: make(chan struct{}, 1)}
 	if w.refused == "" {
-		o, err := tripwire.NewObserver(r.set, clk)
+		o, err := tripwire.NewObserver(tenant, r.set, clk)
 		if err != nil {
 			w.refused = "the rules cannot be watched"
 		} else {
@@ -147,11 +147,14 @@ type tripwireDB interface {
 }
 
 // ObserveStaleVersion is the VoidObserver of the grant store: it holds the event and wakes the sweep. It never waits (A1590): the event is held before the wake, so a wake that is already pending is enough.
-func (w *tenantTripwire) ObserveStaleVersion(principal string, at time.Time) {
+func (w *tenantTripwire) ObserveStaleVersion(v controller.StaleVersion) {
 	if w.observer == nil {
 		return
 	}
-	w.observer.Observe(tripwire.Event{Signal: tripwire.SignalStaleVersionRejections, Principal: principal, At: at})
+	if err := w.observer.Observe(tripwire.Event{TenantID: v.TenantID, Signal: tripwire.SignalStaleVersionRejections, Capability: v.CapabilityID, Principal: v.Principal, At: v.At}); err != nil {
+		w.report(err)
+		return
+	}
 	select {
 	case w.wake <- struct{}{}:
 	default:

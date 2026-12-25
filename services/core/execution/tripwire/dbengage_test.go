@@ -45,10 +45,10 @@ func TestThePGEngagerEngagesACapabilityScopeAndLearnsThePreviousState(t *testing
 	q, read := scopeWorld(t)
 	e := &tripwire.PGEngager{Q: q, Timeout: 5 * time.Second}
 	sc := brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}
-	if prev, err := e.Engage(context.Background(), sc); err != nil || prev {
+	if prev, err := e.Engage(context.Background(), "ten_a", sc); err != nil || prev {
 		t.Fatalf("first engage: previous %v, %v; want false", prev, err)
 	}
-	if prev, err := e.Engage(context.Background(), sc); err != nil || !prev {
+	if prev, err := e.Engage(context.Background(), "ten_a", sc); err != nil || !prev {
 		t.Fatalf("second engage: previous %v, %v; want true", prev, err)
 	}
 	engaged, by, err := read("CAPABILITY", "x.cap.alpha")
@@ -59,21 +59,21 @@ func TestThePGEngagerEngagesACapabilityScopeAndLearnsThePreviousState(t *testing
 
 func TestThePGEngagerRefusesTheWholeTenantAndABadScopeBeforeTheDatabase(t *testing.T) { // A828.5, INV-03
 	e := &tripwire.PGEngager{Q: nil, Timeout: time.Second}
-	if _, err := e.Engage(context.Background(), brake.Scope{Kind: brake.Tenant}); !errors.Is(err, tripwire.ErrTenantScope) {
+	if _, err := e.Engage(context.Background(), "ten_a", brake.Scope{Kind: brake.Tenant}); !errors.Is(err, tripwire.ErrTenantScope) {
 		t.Fatalf("tenant scope: %v", err)
 	}
-	if _, err := e.Engage(context.Background(), brake.Scope{Kind: brake.Capability, Key: "Not A Key"}); !errors.Is(err, brake.ErrScope) {
+	if _, err := e.Engage(context.Background(), "ten_a", brake.Scope{Kind: brake.Capability, Key: "Not A Key"}); !errors.Is(err, brake.ErrScope) {
 		t.Fatalf("bad scope: %v", err)
 	}
 }
 
 func TestThePGEngagerNeedsItsQuerierAndATimeout(t *testing.T) { // AGENTS section 7: a deadline on every call
 	sc := brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}
-	if _, err := (&tripwire.PGEngager{Timeout: time.Second}).Engage(context.Background(), sc); !errors.Is(err, tripwire.ErrEngagerConfig) {
+	if _, err := (&tripwire.PGEngager{Timeout: time.Second}).Engage(context.Background(), "ten_a", sc); !errors.Is(err, tripwire.ErrEngagerConfig) {
 		t.Fatalf("no querier: %v", err)
 	}
 	q, _ := scopeWorld(t)
-	if _, err := (&tripwire.PGEngager{Q: q}).Engage(context.Background(), sc); !errors.Is(err, tripwire.ErrEngagerConfig) {
+	if _, err := (&tripwire.PGEngager{Q: q}).Engage(context.Background(), "ten_a", sc); !errors.Is(err, tripwire.ErrEngagerConfig) {
 		t.Fatalf("no timeout: %v", err)
 	}
 }
@@ -81,10 +81,26 @@ func TestThePGEngagerNeedsItsQuerierAndATimeout(t *testing.T) { // AGENTS sectio
 func TestAnEngageThroughTheEngagerLeavesTheOtherTenantAlone(t *testing.T) { // REQ-SEC-004
 	q, read := scopeWorld(t)
 	e := &tripwire.PGEngager{Q: q, Timeout: 5 * time.Second}
-	if _, err := e.Engage(context.Background(), brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}); err != nil {
+	if _, err := e.Engage(context.Background(), "ten_a", brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := read("CAPABILITY", "x.cap.beta"); err == nil {
 		t.Fatal("a scope that was not engaged has a row")
+	}
+}
+
+// REQ-SEC-004, INV-11: the login says whose scope is engaged, and the call says whose firing it is. When they are not one tenant (an engager composed over another tenant's login), or no tenant is
+// named, nothing is engaged.
+func TestAnEngageThroughAnotherTenantsLoginIsRefusedAndEngagesNothing(t *testing.T) {
+	q, read := scopeWorld(t) // the login of ten_a
+	e := &tripwire.PGEngager{Q: q, Timeout: 5 * time.Second}
+	sc := brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}
+	for _, tenant := range []string{"ten_b", ""} {
+		if _, err := e.Engage(context.Background(), tenant, sc); !errors.Is(err, tripwire.ErrTenant) {
+			t.Errorf("an engage for %q over the login of ten_a: %v; want ErrTenant", tenant, err)
+		}
+	}
+	if engaged, _, err := read("CAPABILITY", "x.cap.alpha"); err == nil {
+		t.Fatalf("the login's own tenant has a row (engaged %v)", engaged)
 	}
 }

@@ -449,3 +449,41 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - What changed (PR noema#1168): `tripwire.New` refuses a rule on the whole tenant when the set is loaded (A1529). Before, such a rule loaded and nothing could engage it. Red `f2da0ed0a`.
 - Tests changed: the synthetic rules of `tripwire_test.go` name a capability instead of the tenant; no assertion is weaker.
 - Regression cases added: the line "the whole tenant" of `TestARuleThatIsNotWholeIsRefused`. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 · EXE-13 · G2 (noema#1555: SR2's conditions 5, 6 and 7)
+
+## Session summary
+- What changed (PR noema#1555): a rule on a capability the pack does not register, or registers as prohibited, is refused by packcheck (`check_tripwires` gets the pack's own list) and by the core's loader (`LoadRules`, `LoadPackFile` and `LoadAtStart` take the pack's registry from the composition; with none they refuse). Red `e465632a9`.
+- Why: SR2's condition 5; REQ-EXE-008, AGENT-16. A typing error in `scope.key` gave a rule that could never act, with nothing said. The refusal names the rule by its position and never quotes the document. A refused document blocks that tenant's writes (A1960), so a typing error is now loud.
+- Already done before this session: condition 6 (the loader reads to `io.EOF` in `bounds.go`, `strictDocument`; two lines, a lone `}` and one after a newline, are added to its test) and condition 7 (`dbengage.go` names 0075 since `c3f1d8d48`).
+- Tests added (REQ-EXE-008, AGENT-16): `TestARuleOnACapabilityThePackDoesNotRegisterIsRefused`; packcheck `test_a_rule_on_a_capability_the_pack_does_not_register_fails` and `test_the_run_reads_the_packs_own_registry` (the shipped pack's copy). Regression cases added: the same.
+- QA: 9 hand mutants (5 Go, 4 Python), each killed. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the composition (noema#1771) passes each pack's own registry.
+- Files to read first: `execution/tripwire/packrules.go`.
+- Do not touch: the pack schema in a core pull request (A1053).
+
+# Session 2026-12-25 · EXE-13 · G2 (noema#1571: a rule counts its own capability's voids; an observer is of one tenant)
+
+## Session summary
+- What changed (PR noema#1571): noema#1555 merged in. An event carries its tenant and the capability of the voided grant. A rule on a capability counts only the events of that capability, a rule on a principal only that principal's; an event that names no capability counts for no rule on a capability. The grant store reads the capability from the grant's own row, in the read that already gave the principal (`execution/ledger/complete.go`, `grantSubject`). Red `36e4056ac`.
+- Why: SR2's condition 1; `DEC-2026-12-22-rulings-a1717-a1723` (a rule "engages only the scope its signal justifies, per capability or per principal"); REQ-EXE-008, REQ-OPS-002, INV-03. Before, voids of one capability's grants also engaged the brake of another capability that a rule named.
+- Condition 4: `NewObserver` takes the tenant; an event of another tenant or of none is refused (`ErrTenant`) and never held; a firing names its tenant; the engage statement does nothing unless the login is that tenant's own (`WHERE decision_login_tenant() = $3`), so an engager composed over another tenant's login engages nothing. No migration changed.
+- Condition 5 (a sweep that fails halfway): already done before this session, in `sweep.go` (`ca517be30`, tests of `3a4edac75`); read again and confirmed.
+- The Record: no contract change. `TRIPWIRE_FIRED` already names the capability as its `scope_ref`. `GRANT_VOIDED` has an optional `capability_id`; `FromGrantVoided` reads it when it is there. A stale-version void does not write it, so its event read back from the Record counts for no rule on a capability. Nothing in production reads the signal from the Record.
+- The two comments that said minor 4.6 for `principal_ref` say 4.7.
+- Tests changed, none weaker: the helper `stale` names a capability; the partial sweep's test sends one void for each of its three capabilities, where one void used to fire all three rules (the defect itself).
+- Tests added (REQ-EXE-008, REQ-SEC-004; INV-03, INV-11): the seven of `attribution_test.go`, `TestAnEngageThroughAnotherTenantsLoginIsRefusedAndEngagesNothing`, and the tenant and the capability in the grant store's tests. Regression cases added: the same. Debt entries: none. Conflicts raised: none new.
+
+## CONFLICT 3 of the pull request (what feeds the observer)
+Closed by the composition (noema#1771): `buildExecutionSide` sets the tenant's own tripwire as the grant store's `Observe`. The event is the core's own stale-version void, after its commit. Nothing else calls `Observe` (A1530).
+
+## Adversarial QA
+- Hand mutants, 18, each killed by a named test. Two survived first (the tenant not handed to the engager, from the sweep and from `Act`): `TestTheEngagerIsToldWhoseFiringItIs` was added.
+- Fault cases: the grant cannot be read, no timeout, a read cut at its bound: the event has no capability and no principal and moves no count, and the failure is counted.
+
+## Pre-work for the next agent
+- Exact next step: noema#1771 follows this branch.
+- Files to read first: `execution/tripwire/observer.go` (`justifies`), `attribution_test.go`.
+- Do not touch: nothing may feed `Observe` but the core's own stale-version void (A1530).

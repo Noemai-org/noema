@@ -29,7 +29,7 @@ func newPartial() *partial {
 	return &partial{failEngage: map[string]bool{}, failRecord: map[string]bool{}, held: map[string]bool{}, already: map[string]bool{}}
 }
 
-func (p *partial) Engage(_ context.Context, s brake.Scope) (bool, error) {
+func (p *partial) Engage(_ context.Context, _ string, s brake.Scope) (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.failEngage[s.Key] {
@@ -60,7 +60,9 @@ func scoped(id, key string) tripwire.Rule {
 
 func TestAPartialSweepNeverRecordsARuleTwice(t *testing.T) { // REQ-OPS-002: each firing is one Record event
 	o, clk := newObserver(t, scoped("x.a", "syn.cap.alpha"), scoped("x.b", "syn.cap.beta"), scoped("x.c", "syn.cap.gamma"))
-	stale(o, clk, "usr_synth0001")
+	for _, c := range []string{"syn.cap.alpha", "syn.cap.beta", "syn.cap.gamma"} {
+		staleOn(o, clk, c, "usr_synth0001")
+	}
 	p := newPartial()
 	p.failEngage["syn.cap.beta"] = true
 	if err := o.Sweep(context.Background(), p, p); err == nil {

@@ -134,8 +134,13 @@ func TestAFiringTheRecordCouldNotTakeIsRecordedLaterAndOnce(t *testing.T) {
 	if w.engaged(t, twA) == "" || !strings.Contains(w.log.String(), "an act is still owed") {
 		t.Fatalf("engaged %q, log %s", w.engaged(t, twA), w.log)
 	}
-	w.staleVoid(t, twA, "usr_p1", twOther) // a later void sweeps again; it is a new event, so the rule fires again and the first firing is not repeated
-	eventually(t, "the second firing", func() bool { return len(w.events(t, twA, "TRIPWIRE_FIRED")) >= 2 })
+	w.staleVoid(t, twA, "usr_p1", twOther) // a void of another capability sweeps again: it is no event of this rule, and the firing that was recorded late is not recorded twice
+	if err := w.only(t).step(twCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(w.events(t, twA, "TRIPWIRE_FIRED")); n != 1 {
+		t.Fatalf("%d firings after a void of another capability; want one", n)
+	}
 }
 
 // A void that commits as the core stops is not lost: the last step of the stop sweeps it.
