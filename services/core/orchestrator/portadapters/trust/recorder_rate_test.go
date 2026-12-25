@@ -116,7 +116,7 @@ func TestA1968AHandoffStepIsNeitherLockedNorCounted(t *testing.T) {
 		var log []string
 		tx := &rateTx{recTx: &recTx{}, log: &log, count: 9}
 		w := &recWriter{res: recGrants(1), do: func() { log = append(log, "write") }}
-		a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: tc.rate, escalation: tc.plan}
+		a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: tc.rate, handoffs: tc.plan}
 		r := recRequest(t, 1)
 		if !tc.plan.Contains(recCap) {
 			r.DispositionDecisionID = ""

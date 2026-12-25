@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/metrics"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -26,7 +27,7 @@ type Kind string
 const (
 	CorrelationAbsent      Kind = "CORRELATION_ABSENT"
 	CorrelationMalformed   Kind = "CORRELATION_MALFORMED"
-	CorrelationOtherCase   Kind = "CORRELATION_OTHER_CASE"
+	CorrelationOther       Kind = "CORRELATION_OTHER"
 	BodyCorrelationDiffers Kind = "BODY_CORRELATION_DIFFERS"
 	EventIDAbsent          Kind = "EVENT_ID_ABSENT"
 	LinkAbsent             Kind = "LINK_ABSENT"
@@ -58,8 +59,8 @@ func finding(r chain.Row, k Kind, detail string) Finding {
 	return Finding{Kind: k, Seq: r.Seq, EventID: r.EventID, EventType: r.EventType, Detail: detail}
 }
 
-// CheckCase checks the rows of one case, all the rows of the correlation, in any order. With completed set, the case must hold a verdict and every read's verdict must be one of the case's.
-func CheckCase(rows []chain.Row, correlationID string, completed bool) []Finding {
+// CheckCorrelation checks the rows of one case, all the rows of the correlation, in any order. With completed set, the case must hold a verdict and every read's verdict must be one of the case's.
+func CheckCorrelation(rows []chain.Row, correlationID string, completed bool) []Finding {
 	var out []Finding
 	docs := make([]map[string]any, len(rows)) // the parsed payloads
 	issued, receipts, verdicts := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -90,7 +91,7 @@ func CheckCase(rows []chain.Row, correlationID string, completed bool) []Finding
 		out = append(out, checkLinks(r, docs[i], correlationID, issued, receipts, verdicts, completed)...)
 	}
 	if completed && len(verdicts) == 0 {
-		out = append(out, Finding{Kind: LinkAbsent, Detail: "a completed case holds a VERDICT event"})
+		out = append(out, Finding{Kind: LinkAbsent, Detail: "a completed correlation holds a VERDICT event"})
 	}
 	return out
 }
@@ -103,7 +104,7 @@ func checkRow(r chain.Row, correlationID string) []Finding {
 	case !correlationShape.MatchString(r.CorrelationID):
 		out = append(out, finding(r, CorrelationMalformed, "the correlation ID does not have the contract's shape"))
 	case r.CorrelationID != correlationID:
-		out = append(out, finding(r, CorrelationOtherCase, "the row belongs to another case"))
+		out = append(out, finding(r, CorrelationOther, "the row belongs to another correlation"))
 	}
 	if r.EventID == "" {
 		out = append(out, finding(r, EventIDAbsent, "the row has no event ID"))
@@ -131,7 +132,7 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 		out = append(out, finding(r, LinkConflict, "the payload names another correlation"))
 	}
 	if grantEvent[r.EventType] && strings.HasPrefix(r.ObjectRef, "grt_") && len(issued) > 0 && !issued[r.ObjectRef] {
-		out = append(out, finding(r, LinkDangling, "the grant was not issued in this case"))
+		out = append(out, finding(r, LinkDangling, "the grant was not issued in this correlation"))
 	}
 	switch r.EventType {
 	case "GRANT_SPENT", "RECEIPT":
@@ -156,10 +157,10 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 			break
 		}
 		if !receipts[rc] {
-			out = append(out, finding(r, LinkDangling, "the read's receipt is not in this case"))
+			out = append(out, finding(r, LinkDangling, "the read's receipt is not in this correlation"))
 		}
 		if completed && !verdicts[vd] {
-			out = append(out, finding(r, LinkDangling, "the read's verdict is not in this case"))
+			out = append(out, finding(r, LinkDangling, "the read's verdict is not in this correlation"))
 		}
 	case "VERDICT":
 		if r.AboutHandoff() { // A1891: it names the handoff that was opened, and no receipt
@@ -177,7 +178,7 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 		case vd != r.ObjectRef:
 			out = append(out, finding(r, LinkConflict, "the verdict's ID is not the event's object"))
 		case !receipts[rc]:
-			out = append(out, finding(r, LinkDangling, "the verdict's receipt is not in this case"))
+			out = append(out, finding(r, LinkDangling, "the verdict's receipt is not in this correlation"))
 		}
 		if c, ok := str(v, "correlation_id"); ok && c != correlationID {
 			out = append(out, finding(r, LinkConflict, "the verdict names another correlation"))
@@ -192,7 +193,7 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 var grantEvent = map[string]bool{"REVALIDATION_PASSED": true, "GRANT_SPENT": true, "DISPATCH_ATTEMPTED": true, "RECEIPT": true}
 var payloadRequired = map[string]bool{"RECEIPT": true, "VERIFICATION_READ": true, "VERDICT": true, "GRANT_SPENT": true}
 
-// CheckChain groups a tenant's rows by correlation and checks each case (as not completed: whether a case is completed is the caller's to say, CheckCase). A row with no correlation ID cannot be
+// CheckChain groups a tenant's rows by correlation and checks each case (as not completed: whether a case is completed is the caller's to say, CheckCorrelation). A row with no correlation ID cannot be
 // grouped and is reported on its own.
 func CheckChain(rows []chain.Row) []Finding {
 	var out []Finding
@@ -210,7 +211,7 @@ func CheckChain(rows []chain.Row) []Finding {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		out = append(out, CheckCase(by[k], k, false)...)
+		out = append(out, CheckCorrelation(by[k], k, false)...)
 	}
 	return out
 }
@@ -236,8 +237,8 @@ var (
 	enumWord  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 	digitRun  = regexp.MustCompile(`[0-9]{5}`)
 	longRun   = regexp.MustCompile(`[0-9A-Za-z]{10,}`)
-	idPrefix  = []string{"corr_", "ten_", "usr_", "ses_", "req_", "int_", "dec_", "grt_", "rcp_", "ver_", "cas_", "case_", "recev_", "evr_", "obx_", "inv_"}
-	idLabel   = map[string]bool{"tenant": true, "principal": true, "session": true, "user": true, "account": true, "case": true, "request": true, "intent": true, "decision": true, "grant": true, "receipt": true, "verdict": true}
+	idPrefix  = []string{"corr_", "ten_", "usr_", "ses_", "req_", "int_", "dec_", "grt_", "rcp_", "ver_", "cas_", ids.WorkItem + "_", "recev_", "evr_", "obx_", "inv_"}
+	idLabel   = map[string]bool{"tenant": true, "principal": true, "session": true, "user": true, "account": true, ids.WorkItem: true, "request": true, "intent": true, "decision": true, "grant": true, "receipt": true, "verdict": true}
 	spanLabel = map[string]bool{"trace_id": true, "span_id": true}
 )
 
