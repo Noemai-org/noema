@@ -31,8 +31,14 @@ All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), be
 - Try to break it: forged, stale or misfit delivery and wrong tenant (`TestOUT04ADeliveryThatDoesNotFitChangesNothing`; the signature and the age are the relay's to check, and its tests hold them); a notice that lies (`...DoesNotBearOutLeavesTheWait`); a thousand, out of order (`...AThousandNoticesAreOneEvaluation`); another body under one id (`...WithAnotherBodyIsNotTaken`); a stop after the inbox row (`...KeptBeforeACrashIsActedOnAfterIt`) and during the evaluation (`...ThatDidNotEndIsRunAfterARestart`); the relay down or answering too much (`...ARelayThatFailsLosesNothing`, `...AnAnswerOverTheBoundIsNotRead`); triggers and a message at once (`...OneOfManyMovesTheRow`); the Record failing (`...WithoutItsRecordEventNothingMoves`).
 - Hand mutants: 36. 34 are killed by a named test; one (a place never given back) makes the suite hang until its time limit; one survives and is equivalent (`waittrigger.go`, the state check: the version check and the state table refuse the same rows).
 
+- Found by an adversarial read of 25 Dec 2026 and fixed (red `15a52a4a5`): a question asked after a long wait counted as lapsed before it was asked (`askedlate_test.go`; a question that came late in the person's own silence is judged as before, AMB-05); one failed evaluation left the investigation in EVALUATING until a restart; a timer that met only full places for all its rounds was never started again; a notice counted as a sign of life of a run that had died, so the person was refused (`wait_pass_test.go`).
+
+- Hand mutants of that change: 8, each killed by a named test (one first survived and one hung; a test was added and one changed). They also showed a fault of the first version of the fix: it kept one mark for an investigation, so a wait that ended at once could find the mark of the evaluation before it.
+
+- Found on the combined tree and fixed (red `96b738a34`): an evaluation that waited for a free place could run after another had already ended it, so Trust was asked once more for a case that was over. The stored version is now compared first (`TestOUT04AnEvaluationThatEndedMeanwhileIsNotRunAgain`; without the comparison it fails with 3 evaluations). One older test had a stand-in run that ended without moving its investigation, which a real run never does; it now moves it.
+
 ## Limits
-- A failed evaluation is run again at the next start of a process, or by the person's message, not sooner.
+- A failed evaluation is run again by the same process, once the Record has been still for one run's time (`waitContinuation.pass`), and again for as long as the fault lasts: no ID gives a limit, so none is set. Each round is logged; nothing is written to a target by it.
 - If only the relay restarts, its numbering starts again and a running core asks past it until the core starts again. No notice is needed for the wait to end: its time still ends it.
 - One INBOUND_EVENT_RECEIVED is recorded for each open conversation about the subject.
 
