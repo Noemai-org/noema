@@ -510,6 +510,7 @@ services:
       PGUSER: postgres
       PGPASSFILE: /run/operator-dsn/pgpass
       NOEMA_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
+      NOEMA_TENANT_TIMEZONE: "Africa/Lagos" # GOV-08 (A2172): the synthetic demo tenants' time zone, the same as the pack's tenant_zone and NOEMA_EXPLAINER_ZONE. Tenant data: the core holds no zone.
     depends_on:
       postgres:
         condition: service_healthy
