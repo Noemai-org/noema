@@ -155,6 +155,17 @@ class TheHandoffRow(unittest.TestCase):
     def item(self):
         return SCHEMAS[FILES["console-handoff-list"]]["properties"]["items"]["items"]
 
+    def test_handed_over_and_confirmed_is_never_said_without_a_delivery_verification(self):
+        """A2138 (5): the words 'Handed over and confirmed' need a recorded delivery verification; no handoff record carries one, so no fixture says them, and a step verified by Outcome that nobody opened is 'Closed by the system, not opened'."""
+        import glob, json
+        said = []
+        for f in glob.glob(str(FIXTURES / "valid" / "console-handoff-list" / "*.json")):
+            for it in json.load(open(f))["items"]:
+                if it["state"] == "HANDED_OVER" and it["state_text"] != "Closed by the system, not opened":
+                    said.append((f, it["state_text"]))
+                self.assertNotEqual(it["state_text"], "Handed over and confirmed", f)
+        self.assertEqual(said, [])
+
     def test_the_row_has_an_age_a_reason_a_state_and_an_opened_member_and_no_channel_member(self):
         item = self.item()
         for member in ("age", "reason", "state", "state_text", "target", "opened", "can_open"):

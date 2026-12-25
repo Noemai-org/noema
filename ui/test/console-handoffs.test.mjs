@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { parseHandoffList, waitingText } from "../build/console/handoffs.js";
+import { filterText, parseHandoffList, waitingText } from "../build/console/handoffs.js";
 import { parseResult } from "../build/console/capabilities.js";
 
 // UI-08 slice 3 (REQ-UI-003, AGENT-13, AGENT-15; A2043 to A2050): the page's view of console-handoff-list.v1 and the action responses. The page shows only what the backend verified, in its words. The hand
@@ -101,4 +101,16 @@ test("a result that says refused with no reason, or applied with one, is no answ
   assert.equal(parseResult({ ...r, result: "REFUSED" }), undefined);
   assert.equal(parseResult({ ...r, refused: { code: "NOT_FOUND", text: "No such handoff." } }), undefined);
   assert.equal(parseResult({ ...r, refused: { code: "NOT_A_CODE", text: "x" }, result: "REFUSED" }), undefined);
+});
+
+test("the two lists are named for what they hold: not opened yet, and all; only the count says waiting", () => {
+  assert.equal(filterText("UNOPENED"), "Not opened yet");
+  assert.equal(filterText("ALL"), "All handoffs");
+});
+
+test("a step Outcome verified that nobody opened is closed by the system, never handed over and confirmed", () => {
+  const doc = JSON.parse(readFileSync(new URL("../../contracts/fixtures/valid/console-handoff-list/handed_over.json", import.meta.url), "utf8"));
+  const it = parseHandoffList(doc).items[0];
+  assert.equal(it.state, "HANDED_OVER");
+  assert.equal(it.stateText, "Closed by the system, not opened");
 });

@@ -197,7 +197,7 @@ func TestAShadowHandoffWouldHaveBeenHandedOffAndCannotBeOpened(t *testing.T) {
 	if got["hof_none"].Mode != nil {
 		t.Errorf("a decision that named no mode: %v", *got["hof_none"].Mode)
 	}
-	if it := got["hof_done"]; it.State != contracts.ConsoleHandoffListV1ItemsItemStateHANDEDOVER || string(it.StateText) != "Handed over and confirmed" {
+	if it := got["hof_done"]; it.State != contracts.ConsoleHandoffListV1ItemsItemStateHANDEDOVER || string(it.StateText) != "Closed by the system, not opened" {
 		t.Errorf("handed over: %+v", it)
 	}
 }
