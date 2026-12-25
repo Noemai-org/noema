@@ -33,13 +33,17 @@ type Refusal struct {
 	Code    Code
 	Reason  string
 	InForce Mode
+	// Cause is a typed reason a caller may test with errors.Is (A2134: ErrWaiverField); nil for the others.
+	Cause error
 }
 
 // Error is the reason, in words that name no tenant, person or value.
 func (r *Refusal) Error() string { return "modes: " + string(r.Code) + ": " + r.Reason }
 
 // Is makes every Refusal match ErrRefused.
-func (r *Refusal) Is(target error) bool { return target == ErrRefused }
+func (r *Refusal) Is(target error) bool {
+	return target == ErrRefused || (r.Cause != nil && target == r.Cause)
+}
 
 func refuse(c Code, reason string) error { return &Refusal{Code: c, Reason: reason} }
 

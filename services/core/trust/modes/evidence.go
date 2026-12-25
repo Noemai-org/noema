@@ -1,6 +1,7 @@
 package modes
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -21,7 +22,6 @@ type GovernedBasis struct {
 }
 
 var (
-	waiverRe    = regexp.MustCompile(`^DEC-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]{0,120}$`)
 	committedRe = regexp.MustCompile(`^([0-9a-f]{7,40}|DEC-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]{0,120})$`)
 	packRe      = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`)
 	connectorRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{1,63}$`)
@@ -30,6 +30,9 @@ var (
 // ParseEvidenceRecord reads a capability evidence record (contracts/schemas/capability-evidence-record.v1.json) strictly: an unknown or repeated member, a missing member, a null where the
 // contract has none, an enum value outside its set, a pattern that does not match and any text after the document are refused. The empty template parses; it never counts (CheckGoverned).
 func ParseEvidenceRecord(raw []byte) (contracts.CapabilityEvidenceRecordV1, error) {
+	if hasWaiverValue(raw) {
+		return contracts.CapabilityEvidenceRecordV1{}, ErrWaiverField
+	}
 	var r contracts.CapabilityEvidenceRecordV1
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return contracts.CapabilityEvidenceRecordV1{}, fmt.Errorf("modes: the evidence record: %w", err)
@@ -38,12 +41,24 @@ func ParseEvidenceRecord(raw []byte) (contracts.CapabilityEvidenceRecordV1, erro
 		name string
 		re   *regexp.Regexp
 		v    *string
-	}{{"pack_version", packRe, r.PackVersion}, {"connector_id", connectorRe, r.ConnectorId}, {"founder_waiver", waiverRe, r.FounderWaiver}, {"record_committed_in", committedRe, r.RecordCommittedIn}} {
+	}{{"pack_version", packRe, r.PackVersion}, {"connector_id", connectorRe, r.ConnectorId}, {"record_committed_in", committedRe, r.RecordCommittedIn}} {
 		if c.v != nil && !c.re.MatchString(*c.v) {
 			return contracts.CapabilityEvidenceRecordV1{}, fmt.Errorf("modes: the evidence record: %s is not in the contract's form", c.name)
 		}
 	}
 	return r, nil
+}
+
+// hasWaiverValue reports that the document has a `founder_waiver` member with any value but null (A2134): a decision id, free text, the empty string, a number, a boolean, an object or a list. A document
+// that is not an object has none; the strict reader refuses it for its own reason.
+func hasWaiverValue(raw []byte) bool {
+	var probe struct {
+		W json.RawMessage `json:"founder_waiver"`
+	}
+	if json.Unmarshal(raw, &probe) != nil || probe.W == nil {
+		return false
+	}
+	return string(bytes.TrimSpace(probe.W)) != "null"
 }
 
 // CheckGoverned is the rule "No silent downgrade" of SoT §39 and D-25: setting GOVERNED on a real tenant needs a committed capability evidence record for the capability (the only route, A1895; no waiver, A1792 (d)). synthetic is true only for a tenant provisioned as synthetic; every other tenant is real. It returns nil, or a refusal with CodeGovernedEvidence whose reason says which part is
@@ -54,6 +69,10 @@ func ParseEvidenceRecord(raw []byte) (contracts.CapabilityEvidenceRecordV1, erro
 //   - evidence: the record's pack version, connector and tier are the ones the capability runs under now, and every value of `evidence_to_enter_governed` is set. The values are the Founder's: this
 //     function checks that they are present and positive or non-blank, and compares no number with any other.
 func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
+	if b.Evidence != nil && b.Evidence.FounderWaiver != nil {
+		// A2134, A1895: there is no waiver route for any tenant. The record is refused before the class is looked at: a synthetic tenant needs no evidence, but it does not take a waiver either.
+		return &Refusal{Code: CodeGovernedEvidence, Reason: "the capability evidence record carries a founder_waiver; there is no waiver route", Cause: ErrWaiverField}
+	}
 	if synthetic {
 		return nil
 	}
@@ -69,10 +88,6 @@ func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
 		return refuse(CodeGovernedEvidence, "the capability evidence record is for another capability")
 	case r.RecordCommittedIn == nil || !committedRe.MatchString(*r.RecordCommittedIn):
 		return refuse(CodeGovernedEvidence, "the capability evidence record is not committed")
-	}
-	if r.FounderWaiver != nil {
-		// A1792 (d), A1895: the committed D-25 capability evidence record is the only route to GOVERNED on a real tenant, and a record that carries a `founder_waiver` is not one.
-		return refuse(CodeGovernedEvidence, "GOVERNED on a real tenant needs the committed capability evidence record; there is no waiver route")
 	}
 	if r.PackVersion == nil || *r.PackVersion != b.PackVersion || b.PackVersion == "" {
 		return refuse(CodeGovernedEvidence, "the capability evidence record was gathered under another pack version")

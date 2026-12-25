@@ -73,6 +73,9 @@ func LoadEvidence(fsys fs.FS) (Evidence, error) {
 			return Evidence{}, fmt.Errorf("modesource: %q cannot be read within the bound", name)
 		}
 		rec, err := modes.ParseEvidenceRecord(b)
+		if errors.Is(err, modes.ErrWaiverField) { // A2134: the file is named, the value never
+			return Evidence{}, fmt.Errorf("modesource: %q is refused: %w", name, modes.ErrWaiverField)
+		}
 		if err != nil {
 			return Evidence{}, fmt.Errorf("modesource: %q is not a capability evidence record", name)
 		}
