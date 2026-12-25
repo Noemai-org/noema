@@ -17,7 +17,7 @@ import (
 
 func TestTheSiteBuildsTheDispatcherAndTheRevalidatorOverOneClient(t *testing.T) {
 	c := &recorder{write: ack, get: ownCase("OPEN", "v7")}
-	var s bridge.Site = casesource.Over(caseconnector.System{Case: c, Clock: caseClock}, casesource.Served{Bindings: shippedBindings})
+	var s bridge.Site = casesource.Over(caseconnector.System{Case: c, Clock: caseClock}, casesource.Served{Bindings: shippedBindings, Finished: noneDeclared})
 	d, err := s.Dispatcher()
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestWithNoRecordsTheAppendOnlyCapabilitiesHaveNoMapping(t *testing.T) {
 // With nothing served there is no binding, so nothing is written and nothing is revalidated (REQ-CAP-002, INV-03).
 func TestASiteThatServesNoPackSendsAndPassesNothing(t *testing.T) {
 	c := &recorder{write: ack, get: ownCase("OPEN", "v7"), page: adapters.CasePage{Complete: true}}
-	s := casesource.Over(caseconnector.System{Case: c, Records: &recordsRecorder{write: ack}, Clock: caseClock}, casesource.Served{})
+	s := casesource.Over(caseconnector.System{Case: c, Records: &recordsRecorder{write: ack}, Clock: caseClock}, casesource.Served{Finished: noneDeclared})
 	d, _ := s.Dispatcher()
 	r, _ := s.Revalidator()
 	for _, req := range []controller.DispatchRequest{createReq(), routeReq(), evidenceReq(), complaintReq()} {
@@ -86,3 +86,12 @@ func (siteWithoutAdapters) Dispatcher() (controller.Dispatcher, error)   { retur
 func (siteWithoutAdapters) Revalidator() (controller.Revalidator, error) { return nil, nil }
 
 var _ bridge.Site = siteWithoutAdapters{}
+
+// A2209 (INV-03, INV-19, A2035): the packs say which statuses mean that a case is over. A site that was never told them does not read "not finished" into every status: it builds no revalidator.
+func TestASiteThatWasNeverToldTheFinishedStatusesRevalidatesNothing(t *testing.T) {
+	c := &recorder{write: ack, get: ownCase("Closed", "v7")}
+	r, err := casesource.Over(caseconnector.System{Case: c, Clock: caseClock}, casesource.Served{Bindings: shippedBindings}).Revalidator()
+	if !errors.Is(err, casesource.ErrNoFinished) || r != nil {
+		t.Errorf("revalidator %v, %v; want ErrNoFinished and none", r, err)
+	}
+}
