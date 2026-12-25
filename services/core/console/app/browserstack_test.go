@@ -37,7 +37,7 @@ func TestBrowserStack(t *testing.T) {
 	}
 	w := newWorld(t)
 	w.env["NOEMA_CONSOLE_BUNDLE_DIR"] = bundle
-	w.idp.AddPerson("no-amr-person", idptest.Person{Subject: "usr_noamr01", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second}) // a token that names no factor
+	w.idp.AddPerson("no-amr-person", idptest.Person{Subject: "usr_noamr01", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})                                                 // a token that names no factor
 	w.idp.AddPerson("stale-person", idptest.Person{Subject: "usr_stale01", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Minute, IgnoresFresh: true, AMR: []string{"pwd", "hwk"}}) // a provider that does not log this person in again
 	w.startOps(t)
 	second, third := map[string]string{}, map[string]string{}
