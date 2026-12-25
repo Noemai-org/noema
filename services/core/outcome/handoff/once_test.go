@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/list"
 	"github.com/Noemai-org/noema/services/core/outcome/handoff"
 )
 
@@ -61,5 +63,49 @@ func TestAnOpeningOfADecisionAnotherStandsForProvesNothing(t *testing.T) {
 	w.opened(tenantA, old) // its reference opens the handoff of the matter
 	if rep := w.sweep(tenantA, 10); rep != (handoff.Report{Opened: 1}) || w.verified()[later].basis != "OPENED" {
 		t.Errorf("%+v, %v; want %s verified", rep, w.verified(), later)
+	}
+}
+
+// A handoff that arrived stands for its matter for good (G2's read of noema#1787). Its step was verified while the tenant had chosen no destination; a setting is made and the matter is decided once more, bound to it. The
+// later decision must not take the place of the handoff that arrived: the one proof is used, so the matter would wait in the console, and its investigation would stay ESCALATING, for ever.
+func TestAHandoffThatArrivedIsNotReplacedByALaterDecision(t *testing.T) {
+	w := newWorld(t)
+	orch := testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "orchestrator_rw", tenantA)
+	said := func(reason string) map[string]any {
+		return map[string]any{"mode": "GOVERNED", "reason_codes": []string{reason}}
+	}
+	stands := func() (ref string) {
+		t.Helper()
+		if err := orch.QueryRow(ctx(t), `SELECT public.correlation_handoff_t($1)`, corr).Scan(&ref); err != nil {
+			t.Fatal(err)
+		}
+		return ref
+	}
+	arrived := w.escalatedAs(tenantA, "arr1", noChoice, said("zz.reason.a"))
+	w.delivered(tenantA, arrived, delivers, "ACHIEVED")
+	if rep := w.sweep(tenantA, 10); rep != (handoff.Report{StepVerified: 1}) {
+		t.Fatalf("%+v, want the handoff verified by its step", rep)
+	}
+	v := w.setting(tenantA, console, 0)
+	later := w.escalatedAs(tenantA, "arr2", v, said("zz.reason.a"))
+	if got := stands(); got != arrived {
+		t.Errorf("%s stands for the matter, want %s, which arrived", got, arrived)
+	}
+	page, err := list.Read(ctx(t), w.adm[tenantA], w.clk, false, 0, 10)
+	if err != nil || len(page.Rows) != 1 || page.Rows[0].Ref != arrived || page.Rows[0].Waiting {
+		t.Errorf("the console: %+v, %v; want %s alone, waiting for nobody", page.Rows, err, arrived)
+	}
+	if n, err := list.Waiting(ctx(t), w.adm[tenantA]); err != nil || n != 0 {
+		t.Errorf("%d waiting, %v; want none", n, err)
+	}
+	w.opened(tenantA, later) // the later reference names the handoff that arrived, and opening it verifies nothing twice
+	if rep := w.sweep(tenantA, 10); rep != (handoff.Report{}) || len(w.verified()) != 1 {
+		t.Errorf("%+v, %v; want nothing more verified", rep, w.verified())
+	}
+
+	// A handoff that arrived for one reason says nothing for another.
+	other := w.escalatedAs(tenantA, "arr3", v, said("zz.reason.b"))
+	if got := stands(); got != other {
+		t.Errorf("%s stands for the other reason, want %s", got, other)
 	}
 }
