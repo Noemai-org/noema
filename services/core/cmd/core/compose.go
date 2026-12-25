@@ -857,6 +857,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	plugCreateGrants(workerActs, steps) // TRU-05: a case whose first grant was voided asks Trust again
 	rw, err := buildComposedWorkerWith(ctx, env, d, workerActs)
 	if err != nil {
 		closeSurfaces()
