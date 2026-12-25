@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 // Everything below is a port: the controller owns the order of the protocol and the rules about what may
@@ -17,15 +18,14 @@ type GrantSource interface {
 	Load(ctx context.Context, tenantID, grantID string) (SignedGrant, error)
 }
 
-// KeyVerifier verifies a signature against any active key ID (E1). platform/crypto.KeyRing satisfies it
-// through VerifyGrantSignature.
-type KeyVerifier interface {
-	VerifyWith(keyID string, msg []byte, sigHex string) bool
-}
+// KeyVerifier is what Execution holds of Trust's signing identity at E1: a verifier that can authorise and nothing else, over Trust's public keys (SEC-20; SoT §47.4, F-5). It pins the
+// algorithm and the identity per key ID, applies the domain label of the grant's own major, binds the signed body to the tenant the caller names, and refuses a retired, revoked or
+// unregistered key. It has no signing function and no path to a private key; the type does not offer one, so Execution cannot be handed a Signer by mistake.
+type KeyVerifier = sigverify.Authoriser
 
 // ReceiptSigner signs an Execution Receipt document (without sig) with Ed25519 under the newest ACTIVE key of core-execution and returns the key
 // ID, the 128-hex signature and the exact bytes signed, which the Ledger stores (DEC-2026-11-01 D6, D8). The private key is never in PostgreSQL.
-// execution/signing.Ring satisfies it through SignReceipt. Grants stay HMAC and are verified through KeyVerifier.
+// execution/signing.Ring satisfies it through SignReceipt. Grants are Ed25519, signed by Trust alone and verified here through KeyVerifier with its public keys.
 type ReceiptSigner interface {
 	SignReceipt(doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error)
 }
@@ -128,6 +128,19 @@ type SpendResult struct {
 	BudgetSpent      bool   // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
 	Attempt          int64  // the attempt number of this dispatch for the key
 	SlotAnswer       string // the slot of a governed write was not free (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED, or SLOT_EPOCH_STALE when the grant's epoch is not the one reserved, A1005): nothing was written (A888, INV-37)
+	// AgentKeysInvalid: the grant's actor is an agent and the tenant's agent key list was INVALID (or held back, or not wired) at the last read before the commit (BEN-39 P4; OD-P-228 point 4;
+	// S4). Nothing was written; the grant stays ISSUED and nothing is retried (Q7).
+	AgentKeysInvalid bool
+	// AgentCredentialRevoked: the list was VALID and the grant's delegation, or its one key, is absent, expired or out of scope (revocation is the absence of the entry). Nothing was written; the
+	// Controller voids the grant, as a brake hit does.
+	AgentCredentialRevoked bool
+}
+
+// AgentKeys is the agent key list's check at the E8 spend (BEN-39 P4; A1509 as amended; S4). The spend calls it as the last read inside the spend transaction, for a grant whose actor_kind is
+// AGENT only: listValid is false while the tenant's list is INVALID; authorized is true only when the delegation is present, is the grant's principal's (principalID, A1831), unexpired at now, covers the capability and its key is present. A
+// file read cannot join the serialisable snapshot: a key removed between this read and the commit is not seen by that one spend (the residual window of D13); the principal brake is the atomic layer.
+type AgentKeys interface {
+	DelegationStatus(ctx context.Context, tenant, delegationRef, principalID, capability string, now time.Time) (listValid, authorized bool)
 }
 
 // Event is a Record event (PERD section 32.2). The Record never acts.

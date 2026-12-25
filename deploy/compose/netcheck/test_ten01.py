@@ -61,7 +61,7 @@ class Ten01(unittest.TestCase):
         # SEC-09, INV-29: the two grant keys are held by the one-shot grant-keys-init step only (it sets the mode and owner the loader needs); the core reads the files it wrote.
         for svc in ("core", "model", "ui"):
             bad = copy.deepcopy(CLEAN_CONFIG)
-            bad["services"][svc]["secrets"] = ["grant_hmac_key_a"]
+            bad["services"][svc]["secrets"] = ["grant_signing_seed_a"]
             self.assertTrue(matrix.ten01_findings(CLEAN_OBSERVED, bad), svc)
 
 if __name__ == "__main__":
