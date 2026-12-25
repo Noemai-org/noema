@@ -101,6 +101,7 @@ func scrapeOver(t *testing.T, c *http.Client, url string) string {
 // reads NO SOURCE. Said plainly: the database's refusal of a forged signature needs pgsodium, which a sandbox may lack, so the event is appended by the same call and not provoked by a forged
 // receipt here; that refusal is proved where the extension exists (execution/controller and adapters/outcome_e2e tests). What this proves is everything after the event: the Record, the read, the count, the scrape.
 func TestOBS06ASignatureInvalidEventOnTheRecordReachesTheMetricAndTheScrape(t *testing.T) {
+	t.Parallel()
 	r := newRCVRig(t)
 	gid, _, err := r.rcvIssue(rcvCtx(t), time.Hour)
 	if err != nil {
@@ -145,6 +146,7 @@ func TestOBS06ASignatureInvalidEventOnTheRecordReachesTheMetricAndTheScrape(t *t
 // REQ-OBS-002, SoT 48, REQ-OBS-001, PERD 44.1 (noema_grant_reuse_total): a real Execute of a real grant through the composition's own decorator is timed on the Execution stage; a second Execute of the
 // same, spent grant is the Controller's own "already spent" answer and counts noema_grant_reuse_total once; the scrape over mutual TLS shows both series.
 func TestOBS06ARealExecuteIsTimedAndASecondSpendOfTheSameGrantIsCountedAndScraped(t *testing.T) {
+	t.Parallel()
 	r := newRCVRig(t)
 	o, err := newObsMetrics(clock.System{})
 	if err != nil {

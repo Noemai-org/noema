@@ -36,6 +36,7 @@ func (s shortTerms) Terms(ctx context.Context, a intake.AdmittedIntent) (trustpo
 
 // A pack that holds no sentence for the refusal tells the person nothing it did not approve: the run still ends REJECTED and the machine reasons are on the Record (A1967, fail closed).
 func TestUS18ARefusedAcceptWithNoPackTextShowsNothingAndRecordsItsReasons(t *testing.T) {
+	t.Parallel()
 	w := newUS18WorldWith(t, us18Terms{}, true)
 	id := w.ask()
 	w.seal("BB2", us18Pack.After)
@@ -57,6 +58,7 @@ func TestUS18ARefusedAcceptWithNoPackTextShowsNothingAndRecordsItsReasons(t *tes
 
 // The packet of the pack's own confirmation shows the exact action: the capability, what it means, the target (masked) and what follows, with no amount; and the ACCEPT given for it acts once.
 func TestUS18ThePacksOwnConfirmationShowsTheExactActionAndActsOnce(t *testing.T) {
+	t.Parallel()
 	w := newUS18World(t, us18PackTerms(t))
 	id := w.ask()
 	var capability, summary, target, approve string
@@ -82,6 +84,7 @@ func TestUS18ThePacksOwnConfirmationShowsTheExactActionAndActsOnce(t *testing.T)
 
 // A late ACCEPT of the pack's own confirmation is refused like any other and the person is told why.
 func TestUS18ALateAcceptOfThePacksOwnConfirmationIsRefusedAndExplained(t *testing.T) {
+	t.Parallel()
 	w := newUS18World(t, us18PackTerms(t))
 	id := w.ask()
 	w.seal("BB2", us18Pack.After)
@@ -101,6 +104,7 @@ func (w *us18World) post(user, id string) int {
 }
 
 func TestUS18AnotherPersonsAcceptIsRefusedAndLeavesTheRequestOpen(t *testing.T) {
+	t.Parallel()
 	w := newUS18World(t, us18PackTerms(t))
 	id := w.ask()
 	if code := w.post("usr_US18BB", id); code != http.StatusForbidden {
@@ -119,6 +123,7 @@ func TestUS18AnotherPersonsAcceptIsRefusedAndLeavesTheRequestOpen(t *testing.T) 
 }
 
 func TestUS18AnExpiredRequestTakesNoAccept(t *testing.T) {
+	t.Parallel()
 	w := newUS18World(t, shortTerms{})
 	id := w.ask()
 	expired := false
@@ -143,6 +148,7 @@ func TestUS18AnExpiredRequestTakesNoAccept(t *testing.T) {
 
 // Two ACCEPTs of one request at once, over facts that did not change: one answer, one grant, one execution.
 func TestUS18TwoAcceptsAtOnceActOnce(t *testing.T) {
+	t.Parallel()
 	w := newUS18World(t, us18PackTerms(t))
 	id := w.ask()
 	w.seal("BB2", us18Pack.Before)

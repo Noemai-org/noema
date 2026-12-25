@@ -320,12 +320,12 @@ bench-up:
 	$(BENCH_ENV) $(BENCH_COMPOSE) up -d --build --wait
 	$(if $(NOEMA_BENCH_MODES),$(MAKE) bench-modes-seed && $(MAKE) bench-modes-check)
 
-# TRU-22: give each bench tenant its initial capability modes with the provisioning command (modeinit), once for each tenant. It needs the stack up and the ops overlay; it refuses without them.
+# TRU-22: give each bench tenant its initial capability modes with the provisioning command (modeinit), once for each tenant, as the stack's synthetic operator: one token for each setting on its standard input (A2209); with none, it refuses. It needs the stack up and the ops overlay; it refuses without them.
 bench-modes-seed:
 	@test -n "$(NOEMA_BENCH_MODES)" || { echo "bench-modes-seed: set NOEMA_BENCH_MODES so the overlay is part of the composition" >&2; exit 2; }
 	@test -n "$(NOEMA_BENCH_OPS)" || { echo "bench-modes-seed: the modes are set through the tenants' admin logins, which the ops overlay holds: set NOEMA_BENCH_OPS" >&2; exit 2; }
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-seed: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
-	for tenant in $(BENCH_TENANTS); do $(BENCH_ENV) NOEMA_BENCH_MODE_TENANT=$$tenant $(BENCH_COMPOSE) --profile modes-seed run --rm mode-init || exit 1; done
+	for tenant in $(BENCH_TENANTS); do $(abspath $(BENCH_OUT))/idp/operator-token -action=mode.change -tenant=$$tenant -modes-file=synthetic/modes/bench_modes.synthetic.json | $(BENCH_ENV) NOEMA_BENCH_MODE_TENANT=$$tenant $(BENCH_COMPOSE) --profile modes-seed run --rm -T mode-init || exit 1; done
 
 # A2117: reads the modes back from the Record, right after they were set and before a case runs, and fails unless they are exactly those of the file, on SYNTHETIC tenants. It reads and changes nothing. An answer that is cut short fails the check too.
 bench-modes-check:

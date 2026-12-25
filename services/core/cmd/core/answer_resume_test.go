@@ -38,6 +38,7 @@ func (w *resWorld) evidenceAfter(before int) {
 // US-11: thirty minutes without an answer and the investigation is DORMANT; the person comes back in a new session within the 72 hours. The old options do not stand: the investigation is resumed on
 // the Record, all evidence is read again, the candidate set is version 2 and the person is asked from it. The answer to that question makes intent version 2, decided on evidence read after the resume.
 func TestAMB05US11AResumeReadsAllEvidenceAgainAndCountsANewCandidateSet(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	q := w.ask()
 	n := len(w.events())
@@ -71,6 +72,7 @@ func TestAMB05US11AResumeReadsAllEvidenceAgainAndCountsANewCandidateSet(t *testi
 
 // REQ-AMB-006, A790: 72 hours after the last activity the investigation is EXPIRED by its timer, and a later answer is refused with nothing read, decided or written.
 func TestAMB05After72HoursTheInvestigationIsExpiredAndAnAnswerRunsNothing(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	q := w.ask()
 	if res := w.timer(6); res.Status != workflows.LapseStatusExpired || w.clk.Now().Sub(clzNow) != 72*time.Hour || w.state() != "EXPIRED" {
@@ -85,6 +87,7 @@ func TestAMB05After72HoursTheInvestigationIsExpiredAndAnAnswerRunsNothing(t *tes
 
 // INV-30: no timer ever ran (its start was lost, or Temporal was). The answer applies what is due before it is taken, so the result is the one the timer would have led to.
 func TestAMB05AnAnswerFindsTheSameInvestigationWhenTheTimerWasLost(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		after        time.Duration
 		status       int
@@ -110,6 +113,7 @@ func TestAMB05AnAnswerFindsTheSameInvestigationWhenTheTimerWasLost(t *testing.T)
 
 // An answer in time moves its investigation: the next version, fresh evidence, Trust, and the arrow of its decision.
 func TestAMB05AnAnswerInTimeContinuesItsInvestigation(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	q := w.ask()
 	n := len(w.events())
@@ -128,6 +132,7 @@ func TestAMB05AnAnswerInTimeContinuesItsInvestigation(t *testing.T) {
 
 // INV-12, EC-T06: another person's session, or another tenant's, finds no question. Nothing is resumed, and not even a due lapse is applied for it.
 func TestAMB05AnotherPersonCannotResumeAnInvestigation(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	q := w.ask()
 	w.clk.Advance(40 * time.Minute)
@@ -143,6 +148,7 @@ func TestAMB05AnotherPersonCannotResumeAnInvestigation(t *testing.T) {
 // EC-E16, REQ-AMB-006: the evaluation after the resume died. The resume stands and is not made twice: while that evaluation could still run the answer is told to wait, and after that it runs the
 // evaluation again from where the row stands.
 func TestAMB05AResumeWhoseEvaluationDiedIsFinishedByTheNextAnswer(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	q := w.ask()
 	w.clk.Advance(time.Hour)
@@ -166,6 +172,7 @@ func TestAMB05AResumeWhoseEvaluationDiedIsFinishedByTheNextAnswer(t *testing.T) 
 
 // A806: the answer was saved and its evaluation died. The same answer again saves nothing and finishes the evaluation.
 func TestAMB05ASavedAnswerWhoseEvaluationDiedIsFinishedByTheSameAnswer(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	q := w.ask()
 	w.ev.err = errors.New("synthetic: the evidence cannot be read")
@@ -183,6 +190,7 @@ func TestAMB05ASavedAnswerWhoseEvaluationDiedIsFinishedByTheSameAnswer(t *testin
 
 // INV-07, AGENT-08: an investigation in evaluation that has spent a grant is recovery's, however old the run: no answer evaluates it again.
 func TestAMB05AnAnswerNeverRestartsAnEvaluationThatSpentAGrant(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	q := w.ask()
 	w.move("AWAITING_CLARIFICATION", "INTERPRETING", 3)
@@ -198,6 +206,7 @@ func TestAMB05AnAnswerNeverRestartsAnEvaluationThatSpentAGrant(t *testing.T) {
 
 // INV-17's rule for a resume: two answers at the same moment to a dormant investigation make one resume and one new question.
 func TestAMB05TwoAnswersAtOnceResumeOnce(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	q := w.ask()
 	w.clk.Advance(time.Hour)
@@ -219,6 +228,7 @@ func TestAMB05TwoAnswersAtOnceResumeOnce(t *testing.T) {
 
 // REQ-AMB-006: a question that came late still has its options open when the investigation goes DORMANT. They do not stand after it: the person chooses from the set that was read again.
 func TestAMB05OptionsStillOpenAtDormancyDoNotStandAfterTheResume(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	w.clk.Advance(25 * time.Minute)
 	q := w.ask()
@@ -232,6 +242,7 @@ func TestAMB05OptionsStillOpenAtDormancyDoNotStandAfterTheResume(t *testing.T) {
 
 // INV-16: with a part missing the route keeps the handlers it had and the gap is named; with no route there is nothing to say.
 func TestAMB05AMissingPartOfTheContinuationIsANamedGap(t *testing.T) {
+	t.Parallel()
 	w := newResWorld(t)
 	m := *w.c.Messages
 	full, ok := m.Options.(*answerContinuation)

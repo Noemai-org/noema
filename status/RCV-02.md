@@ -284,3 +284,21 @@ Known and unchanged: `execution/recovery`'s `Handler`, which nothing composes in
 - Tests added (REQ-RCV-001, REQ-AUD-004; INV-04): `TestTheVerdictOnAHandoffIsNoVerdictOnAWrite`, `TestTheVerdictOnAHandoffIsNoBrokenLinkAndNoVerdictOnAWrite`; both seen failing first, locally. They hold too that a handoff's verdict hides no unverified write, and that the same payload under another reference still counts.
 - Also fixed: since the RES-04 test of A2153, the US-18 rig and one EDG-02 test each made a login of the same name, so that test failed. The rig now has one login that reads the Record.
 - Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 16:04 WAT · RCV-02 (A2209, EL's first finding on noema#1659; A1954)
+
+## Session summary
+- What changed: what Trust is told about a write (how often it was sent, and whether the target acknowledged it and never made it) comes from one reading of the Record, for every conversation.
+- Why: EL found that the whole Record is read twice for one answer. While fixing that, G2 found a defect of its own: the reader looked in every conversation, but the adapter in front of it asked only when this conversation had already sent the write. So a new conversation was not told, and could send again a write that A1954 says is never sent again. The session of 24 December said this was closed; it was not.
+- Risks, and how they are contained: a new conversation about such a target and capability now always goes to a person. That is what A1954 asks for.
+- Tests added: `TestA1954ANewConversationIsToldOfTheWriteThatWasNeverMade` (REQ-RCV-001, INV-07, AGENT-08), through the real adapter and the real Record. `TestA1549AFailedReadIsAnErrorAndAKeyNeverDispatchedCarriesAnEarlierWrite` was `…IsNotAsked`: it stated the gap as the rule, and now states the rule.
+- Regression cases added: the same tests.
+- Debt entries: DEBT-60 stays: each decision still reads the tenant's whole chain once, and no time was measured against the PERD 47 budget.
+- Conflicts raised: none.
+- Red: `ced97b8cb`, seen failing locally only; green: `cd6423f20`.
+
+## Pre-work for the next agent
+- Exact next step: SR reads `orchestrator/portadapters/trust/dispatches.go` and `trustpg/dispatches.go` again.
+- Open questions (owner): the reason on the decision is the generic INSUFFICIENT_EVIDENCE; a code of its own is a contract change (Architect).
+- Files to read first: `orchestrator/portadapters/trustpg/postcondition.go`.
+- Do not touch: the dispatch budget (A153).
