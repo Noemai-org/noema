@@ -91,6 +91,35 @@ func personCall(t *testing.T) controlplane.Caller {
 	return controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: "synthetic.alice", Person: &controlplane.Person{TokenID: oneTime}}
 }
 
+func sameCaller(a, b controlplane.Caller) bool {
+	if a.Role != b.Role || a.PrincipalID != b.PrincipalID || (a.Person == nil) != (b.Person == nil) {
+		return false
+	}
+	return a.Person == nil || *a.Person == *b.Person
+}
+
+func sameCall(a, b call) bool {
+	return a.op == b.op && a.tenant == b.tenant && a.corr == b.corr && sameCaller(a.caller, b.caller)
+}
+
+func sameBrake(a, b brakeCall) bool {
+	return a.tenant == b.tenant && a.corr == b.corr && a.scope == b.scope && sameCaller(a.caller, b.caller)
+}
+
+func TestATokenWithNoOneTimeIDIsNotAPersonsActAndTheCertificateKeepsItsStop(t *testing.T) { // INV-12: a stray header changes nothing
+	w := newWorld(t)
+	fa := &fakeActions{}
+	w.cfg.Actions = fa
+	w.start()
+	code, _, err := w.doModes(setPath, "", http.Header{"Authorization": {"Bearer " + tok}}, http.MethodPost, true)
+	if err != nil || code != http.StatusOK || len(fa.got()) != 0 {
+		t.Fatalf("status %d err %v, verifier calls %d", code, err, len(fa.got()))
+	}
+	if calls := w.sw.got(); len(calls) != 1 || calls[0].caller != (controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: operator}) {
+		t.Fatalf("calls %+v: the stop is the certificate's", calls)
+	}
+}
+
 func TestAPersonStopsTheTenantWithTheirTokenAndTheRecordedIdentityIsTheTokens(t *testing.T) { // A2021, INV-12
 	w := newWorld(t)
 	fa := &fakeActions{}
@@ -107,7 +136,7 @@ func TestAPersonStopsTheTenantWithTheirTokenAndTheRecordedIdentityIsTheTokens(t 
 	if v, _ := got[0].action.Param("scope_kind"); v != "tenant" {
 		t.Fatalf("the action's scope is %v", v)
 	}
-	if calls := w.sw.got(); len(calls) != 1 || calls[0] != (call{"set", tenant, corrID, personCall(t)}) {
+	if calls := w.sw.got(); len(calls) != 1 || !sameCall(calls[0], call{"set", tenant, corrID, personCall(t)}) {
 		t.Fatalf("the switch was called with %+v; the person is the token's, not the certificate's (%s)", calls, operator)
 	}
 }
@@ -120,7 +149,6 @@ func TestAStopWithATokenNeverFallsBackToTheCertificate(t *testing.T) { // INV-12
 	}{
 		"no verifier composed":      {nil, personHeaders(tok), http.StatusUnauthorized},
 		"token refused":             {&fakeActions{err: trustop.ErrInvalid}, personHeaders(tok), http.StatusUnauthorized},
-		"no id header":              {&fakeActions{}, http.Header{"Authorization": {"Bearer " + tok}}, http.StatusBadRequest},
 		"a bad id":                  {&fakeActions{}, http.Header{"Authorization": {"Bearer " + tok}, opsview.ActionIDHeader: {"x y"}}, http.StatusBadRequest},
 		"two ids":                   {&fakeActions{}, http.Header{"Authorization": {"Bearer " + tok}, opsview.ActionIDHeader: {oneTime, oneTime}}, http.StatusBadRequest},
 		"an id with no token":       {&fakeActions{}, http.Header{opsview.ActionIDHeader: {oneTime}}, http.StatusBadRequest},
@@ -157,7 +185,7 @@ func TestAPersonReleasesTheTenantOnlyWithAFreshSignInAndTheirOwnToken(t *testing
 	if got := fa.got(); len(got) != 1 || got[0].action.Kind != operatoraction.BrakeClear {
 		t.Fatalf("verified %+v", got)
 	}
-	if calls := w.sw.got(); len(calls) != 1 || calls[0] != (call{"clear", tenant, corrID, personCall(t)}) {
+	if calls := w.sw.got(); len(calls) != 1 || !sameCall(calls[0], call{"clear", tenant, corrID, personCall(t)}) {
 		t.Fatalf("the switch was called with %+v", calls)
 	}
 	// a login that is not fresh: refused, recorded, and nothing is called
@@ -212,7 +240,8 @@ func TestAScopedBrakeIsEngagedAndReleasedByAPersonWithTheScopeInTheAction(t *tes
 		}
 	}
 	scope := brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}
-	if e, c := w.br.got(), w.br.gotCleared(); len(e) != 1 || e[0] != (brakeCall{tenant, corrID, scope, personCall(t)}) || len(c) != 1 || c[0] != (brakeCall{tenant, corrID, scope, personCall(t)}) {
+	want := brakeCall{tenant, corrID, scope, personCall(t)}
+	if e, c := w.br.got(), w.br.gotCleared(); len(e) != 1 || !sameBrake(e[0], want) || len(c) != 1 || !sameBrake(c[0], want) {
 		t.Fatalf("engaged %+v cleared %+v", e, c)
 	}
 }
@@ -260,7 +289,7 @@ func TestAModeChangeWithAnActionIDIsVerifiedAsTheNewFormAndTheLegacyTokenPathIsL
 		t.Fatalf("changer calls %+v / legacy %+v", fm.vcalls, fm.fakeModes.got())
 	}
 	// no action id: the legacy path, with the legacy token, exactly as before
-	code, _, err = w.doModes("/v1/ops/tenants/"+tenant+"/modes", modeBody, bearer("aaa.bbb.ccc"), http.MethodPost, true)
+	code, _, err = w.doModes("/v1/ops/tenants/"+tenant+"/modes", modeBody, bearer("Bearer aaa.bbb.ccc"), http.MethodPost, true)
 	if err != nil || code != http.StatusOK || len(fm.fakeModes.got()) != 1 || len(fa.got()) != 1 {
 		t.Fatalf("legacy: %d %v; legacy calls %d, verifier calls %d", code, err, len(fm.fakeModes.got()), len(fa.got()))
 	}

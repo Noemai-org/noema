@@ -152,9 +152,15 @@ func TestAnEngageAnswersFromAClosedSetAndNamesNothing(t *testing.T) { // AGENT-1
 	} {
 		w := newWorld(t)
 		w.br.err = c.err
+		w.cfg.Actions = &fakeActions{}
 		w.start()
+		// the stop by the certificate alone, and the release by a person's own token (a release by a certificate alone is refused: A2023)
 		for _, path := range []string{principalPath, strings.Replace(principalPath, ":engage", ":clear", 1)} {
-			code, body, err := w.do(w.client(w.operator), http.MethodPost, path, "")
+			var hdr http.Header
+			if strings.HasSuffix(path, ":clear") {
+				hdr = personHeaders(tok)
+			}
+			code, body, err := w.doModes(path, "", hdr, http.MethodPost, true)
 			if err != nil || code != c.code || body != c.body || strings.Contains(body, "10.0.0.1") {
 				t.Errorf("%s, %s: status %d body %q err %v", name, path, code, body, err)
 			}

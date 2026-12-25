@@ -10,6 +10,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
 )
 
 const (
@@ -49,11 +50,16 @@ func (l *Listener) changeScope(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 		return
 	}
-	act, state := l.cfg.Brakes.Disengage, "false"
+	act, state, kind := l.cfg.Brakes.Disengage, "false", operatoraction.BrakeClear
 	if engage {
-		act, state = l.cfg.Brakes.Engage, "true"
+		act, state, kind = l.cfg.Brakes.Engage, "true", operatoraction.BrakeEngage
+	}
+	caller, ok = l.actor(w, r, tenantID, corr, kind, operatoraction.BrakeParams(r.PathValue("kind"), scope.Key), caller)
+	if !ok {
+		return
 	}
 	switch err := act(r.Context(), tenantID, corr, scope, caller); {
+	case personErr(w, err):
 	case err == nil:
 		reply(w, http.StatusOK, `{"kill_switch":`+state+`,"scope":"`+string(scope.Kind)+`"}`)
 	case errors.Is(err, controlplane.ErrForbidden):

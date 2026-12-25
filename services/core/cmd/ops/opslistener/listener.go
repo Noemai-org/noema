@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
 )
 
 // The settings of the ops listener. Every one is required and none has a default (AGENT-16, A330). The composition that builds the listener reads them and passes the file
@@ -103,6 +104,13 @@ type Config struct {
 	// Modes verifies an operator's token and changes a capability's mode (TRU-22). OPTIONAL: a process with no operator settings serves no mode route (AGENT-16: nothing is guessed), and the mode of every
 	// capability then stays what provisioning set.
 	Modes ModeChanger
+	// Actions verifies a person's own standard sign-in token for one exact action (UI-08 slice 2). OPTIONAL: without it no person's act is accepted, a stop still works with the certificate alone and a
+	// release is refused for every caller (A2023).
+	Actions ActionVerifier
+	// ClearRefusals records a refused release in the Record. OPTIONAL.
+	ClearRefusals ClearRefusalRecorder
+	// Views serves the read-only mode preview and the facts of the capabilities. OPTIONAL: without it neither route is served.
+	Views ModeViews
 }
 
 var (
@@ -174,6 +182,10 @@ func (l *Listener) Handler() http.Handler {
 	if l.cfg.Modes != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes", l.changeMode)
 	}
+	if l.cfg.Views != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes:preview", l.previewRoute)
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/capabilities:facts", l.factsRoute)
+	}
 	return mux
 }
 
@@ -240,12 +252,21 @@ func (l *Listener) serve(on bool) http.HandlerFunc {
 			reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 			return
 		}
+		kind := operatoraction.BrakeClear
+		if on {
+			kind = operatoraction.BrakeEngage
+		}
+		caller, ok = l.actor(w, r, tenantID, corr, kind, operatoraction.BrakeParams("tenant", ""), caller)
+		if !ok {
+			return
+		}
 		if on {
 			err = l.cfg.Switch.Set(r.Context(), tenantID, corr, caller)
 		} else {
 			err = l.cfg.Switch.Clear(r.Context(), tenantID, corr, caller)
 		}
 		switch {
+		case personErr(w, err):
 		case err == nil && on:
 			reply(w, http.StatusOK, `{"kill_switch":true}`)
 		case err == nil:
@@ -391,6 +412,16 @@ func hasBody(r *http.Request) bool {
 	var one [1]byte
 	n, _ := r.Body.Read(one[:])
 	return n > 0
+}
+
+// replyJSON answers 200 with the JSON of v.
+func replyJSON(w http.ResponseWriter, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+		return
+	}
+	reply(w, http.StatusOK, string(b))
 }
 
 func reply(w http.ResponseWriter, code int, body string) {
