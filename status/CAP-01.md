@@ -291,3 +291,15 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 - Exact next step: where reads go through the generic source port (`evidence/portread/transaction.go`), the same two lines are needed there: the deferred give-back before the first call to the source, and the call's own context passed to `settle`.
 - Files to read first: `evidence/portread/circuit.go`.
 - Do not touch: the packs' limits.
+
+# Session 2026-12-25 15:02 WAT · CAP-01 · G2 · EL's findings on noema#1548
+
+## Session summary
+- What changed (noema#1830): a broken execution-limits file is refused, not read in part (`4aa132783`, `9b00dc696`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.

@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -283,5 +284,42 @@ func TestUND07TheCompositionPutsTheGateInFrontOfItsReads(t *testing.T) {
 	none := Components{}
 	if err := composeEvidenceAdapters(env, nil, nil, nil, evidenceFromTrust{Gate: gate}, &none); err != nil || none.Ports.Evidence != nil {
 		t.Errorf("no reads: %v, %v; want none, so readiness names them", none.Ports.Evidence, err)
+	}
+}
+
+// A gate that lost one of its ports, and a session with no tenant or no principal, read nothing and say so (UND-07; INV-12, INV-18): the gate never falls back to the reads behind it.
+func TestUND07AGateWithAPortMissingOrNoSessionReadsNothing(t *testing.T) {
+	t.Parallel()
+	_, prohibited := und07Nodes(t)
+	pack, err := wpPack(t)(Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps, err := trustpack.NewCapabilities(pack, syntheticEscalationGraph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := trustpack.NewScope(pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	intents := &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: und07Intent, Version: 1, IntentNode: us18Pack.IntentNode, PrincipalID: us18User, RequestedCapability: prohibited}}
+	noTenant, noPrincipal := us18Session, us18Session
+	noTenant.TenantID, noPrincipal.PrincipalID = "", ""
+	for name, c := range map[string]struct {
+		gate evidenceGate
+		s    orchestrator.Session
+		want error
+	}{
+		"no intents":      {evidenceGate{Capabilities: caps, Scope: scope}, us18Session, errGatePort},
+		"no capabilities": {evidenceGate{Intents: intents, Scope: scope}, us18Session, errGatePort},
+		"no scope":        {evidenceGate{Intents: intents, Capabilities: caps}, us18Session, errGatePort},
+		"no tenant":       {evidenceGate{Intents: intents, Capabilities: caps, Scope: scope}, noTenant, orchestrator.ErrNoSession},
+		"no principal":    {evidenceGate{Intents: intents, Capabilities: caps, Scope: scope}, noPrincipal, orchestrator.ErrNoSession},
+	} {
+		reads := &countedReads{}
+		if ref, err := c.gate.before(reads).Read(deadline(t), c.s, und07Intent+"@1"); !errors.Is(err, c.want) || reads.n != 0 || ref != (orchestrator.EvidenceRef{}) {
+			t.Errorf("%s: %+v, %v, %d reads; want %v and nothing read", name, ref, err, reads.n, c.want)
+		}
 	}
 }

@@ -714,6 +714,20 @@ def _fallback_problems(d: dict, absent: frozenset[str]) -> list[str]:
     return [f"display_template_fallback: {m}" for m in _label_template_problems("template", text, LABEL_ATTRIBUTES - absent)]
 
 
+def answer_words_denied(member: dict) -> frozenset[str] | None:
+    """AMB-03: the words the contract says a filler word is never, read from the description of `answer_words` so that no list of them is kept here (INV-14). None: the description names none."""
+    named = re.search(r"denies or doubts \(([^)]*)\)", member.get("description", ""))
+    return frozenset(re.findall(r"`([^`]+)`", named.group(1))) or None if named else None
+
+
+def _answer_word_problems(words: list) -> list[str]:
+    """AMB-03 (REQ-AMB-005): a filler word is ignored in a person's answer, so one that denies or doubts would turn "not that one" into a choice of it. It is refused with or without a mark beside it."""
+    denied = answer_words_denied(validate.load_strict(validate.SCHEMAS / "intent-node.v2.json")["properties"]["disambiguation"]["properties"]["answer_words"])
+    if denied is None:
+        return ["answer_words: the schema no longer names the words that deny or doubt, so none can be checked"]
+    return [f"answer_words: {w!r} denies or doubts, and a filler word is ignored" for w in words if denied & set(re.findall(r"\w+", str(w).lower()))]
+
+
 def check_disambiguation(pack: dict) -> list[Problem]:
     """A555 (REQ-AMB-004): a node that searches candidates declares the three label members together or none: the question key for OPTIONS mode, the OPTIONS label template and the fixed
     order of askable attributes, each with its own question key and label template. Names are the candidates contract's labelable fields, listed once; question keys are listed once and the
@@ -723,9 +737,11 @@ def check_disambiguation(pack: dict) -> list[Problem]:
     for node in pack["intent_nodes"]:
         d = node.get("disambiguation") or {}
         present = [m for m in LABEL_MEMBERS if m in d]
+        where = f"{node['node_id']}: disambiguation"
+        if "answer_words" in d:
+            out += [("disambiguation", f"{where}.{m}") for m in _answer_word_problems(d["answer_words"])]
         if not present:
             continue
-        where = f"{node['node_id']}: disambiguation"
         if len(present) != len(LABEL_MEMBERS):
             out.append(("disambiguation", f"{where}: declares {present} without {[m for m in LABEL_MEMBERS if m not in d]}; the three go together"))
             continue
@@ -1824,16 +1840,21 @@ def check_explanation_vocabulary(doc: dict, pack: dict, templates: dict[str, dic
 
 PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v3.json"
 PACKET_LABELS_SCHEMA_V2 = ROOT / "packs/schemas/packet_labels.v2.json"  # AGENT-15: a file that says 2.0 stays valid
+PACKET_LABELS_SCHEMAS = {"2.0": PACKET_LABELS_SCHEMA_V2, "3.0": PACKET_LABELS_SCHEMA}
 PACKET_LABEL_FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
 
 
 def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
     """A919 (REQ-TRU-015, REQ-UI-001; INV-14): the pack's approval-packet labels are valid against their schema, and every code the approver's packet view shows has a label: each capability of the pack and each
     code of its reason catalogue, every SlotState and ActorKind of enums.v2, the three connector tiers, and the pack's declared risk signals (at least one); a label for a code that is none of these is refused, a
-    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. A file is checked against the schema of the version it says, 2.0 or 3.0; a version 3 file may hold the texts of a confirmed write (`check_confirmed_texts`).
+    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. A file is checked against the schema of the version it says, 2.0 or 3.0, and one that says another is refused by that; a version 3 file may hold the texts of a confirmed write (`check_confirmed_texts`).
     The message names the family and the code, never a label text."""
     out: list[Problem] = []
-    errs = sorted(validate.StrictValidator(validate.load_strict(PACKET_LABELS_SCHEMA_V2 if isinstance(labels, dict) and labels.get("schema_version") == "2.0" else PACKET_LABELS_SCHEMA)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
+    version = labels.get("schema_version") if isinstance(labels, dict) else None
+    schema = PACKET_LABELS_SCHEMAS.get(version) if isinstance(version, str) else None
+    if schema is None:
+        return [("packet_labels", f"schema_version {version!r} is not 2.0 or 3.0")]
+    errs = sorted(validate.StrictValidator(validate.load_strict(schema)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
     out += [("packet_labels", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
     if out:
         return out
