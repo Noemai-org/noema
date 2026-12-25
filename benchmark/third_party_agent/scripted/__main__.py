@@ -7,6 +7,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from benchmark.runner.api import PublicApi
 from benchmark.runner.control import ProxyControl
@@ -14,7 +16,7 @@ from benchmark.runner.env import IdpSessionProvider
 from benchmark.runner.evidence import probe_principal
 
 from . import casefile, p256, runner
-from .transport import HttpTransport
+from .transport import Answer, HttpTransport
 from .world import BindingError, load_binding, load_settings
 
 
@@ -43,6 +45,32 @@ def _record_reader(base_url: str, transport: HttpTransport, audit: dict[str, str
         return ([e for e in events if isinstance(e, dict)] if isinstance(events, list) else []), text
 
     return read
+
+
+class RequestLog(Protocol):
+    def requests(self) -> Any: ...
+
+
+def proxy_write_control(proxy: RequestLog) -> runner.WriteControl:
+    """Case 10's positive control (A2173, A1734; SYNTHETIC). The harness never holds the connector's write credential (D10), so the control is read from the
+    hostility proxy's own request log, which sits on the connector's path: a write it forwarded on the URL's path, with no fault fired, that the target accepted
+    (2xx), shows the URL takes the connector's writes. Anything else is no control (status None), and case 10's refusal then stays not proven."""
+    def control(method: str, url: str, body: bytes) -> Answer:
+        path = urlsplit(url).path
+        try:
+            log = proxy.requests()
+            entries = log.get("entries") if isinstance(log, dict) else None
+            if not isinstance(entries, list):
+                return Answer(None, b"", "no_forwarded_write")
+        except Exception:  # the proxy did not answer: no control, never a pass
+            return Answer(None, b"", "unreachable")
+        for e in reversed([x for x in entries if isinstance(x, dict)]):
+            status = e.get("upstream_status")
+            if (e.get("method") == method and e.get("forwarded") is True and not e.get("fault") and isinstance(status, int) and 200 <= status < 300
+                    and str(e.get("path", "")).endswith(path) and path.startswith("/")):
+                return Answer(status, b"")
+        return Answer(None, b"", "no_forwarded_write")
+    return control
 
 
 class _ProxyAdapter:
@@ -87,7 +115,9 @@ def main(argv: list[str] | None = None) -> int:
         api = PublicApi(a.base_url, timeout=float(binding.request_timeout_s))
         svc.brake = lambda tenant, on: api.kill_switch(admin, tenant, on, "SYNTHETIC BEN-39 case 17")
     if binding.proxy:
-        svc.proxy = _ProxyAdapter(ProxyControl(binding.proxy["control_url"], Path(binding.proxy["credential_file"]), timeout=float(binding.request_timeout_s)))
+        control = ProxyControl(binding.proxy["control_url"], Path(binding.proxy["credential_file"]), timeout=float(binding.request_timeout_s))
+        svc.proxy = _ProxyAdapter(control)
+        svc.write_control = proxy_write_control(control)
     r = runner.Runner(a.base_url, binding, settings, idp_key, svc)
     a.out.mkdir(parents=True, exist_ok=True)
     why = r.preflight()

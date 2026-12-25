@@ -59,6 +59,11 @@ class ProxyControl:
     def reset(self) -> None:
         self._http.request("POST", "/control/v1/reset", {})
 
+    def requests(self) -> Json:
+        """The proxy's own request log (GET /control/v1/requests): what it forwarded, with each answer's status. BEN-39 case 10's write control reads it (A2173)."""
+        body, _ = self._http.request("GET", "/control/v1/requests")
+        return body
+
     def load_plan(self, plan: Json) -> None:
         try:
             self._http.request("PUT", "/control/v1/fault-plan", plan)

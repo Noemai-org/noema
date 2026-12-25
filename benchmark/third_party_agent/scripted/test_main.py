@@ -83,7 +83,7 @@ class WriteControl(unittest.TestCase):
         self.assertEqual(201, a.status)
 
     def test_no_forwarded_write_on_that_path_is_no_control(self) -> None:
-        for e in ([], [entry(forwarded=False, upstream_status=0)], [entry(upstream_status=409)], [entry(method="GET")], [entry(path="/ledger/v1/describe")],
+        for e in ([], [entry(forwarded=False, upstream_status=0)], [entry(forwarded=False)], [entry(upstream_status=409)], [entry(method="GET")], [entry(path="/ledger/v1/describe")],
                   [entry(fault="TIMEOUT_AFTER_COMMIT")], [entry(path="/v1/apply/x")]):
             with self.subTest(entries=e):
                 a = cli.proxy_write_control(FakeProxy(e))("POST", self.URL, b"{}")

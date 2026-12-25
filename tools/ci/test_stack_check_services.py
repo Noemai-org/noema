@@ -1228,7 +1228,7 @@ class Gw1LeaseKeeper(unittest.TestCase):
         run = next(st["run"] for st in wf["jobs"]["agent-positive"]["steps"] if "positive_world prepare" in st.get("run", ""))
         self.assertIn("h=/repo/benchmark/third_party_agent/scripted/gw1/hostile_binding.json", run)
         prepare = run[run.index("positive_world prepare"):]
-        self.assertIn('--hostile-binding "$h"', prepare[:prepare.index("\n          world=$?")])
+        self.assertIn('--hostile-binding "$h"', prepare[:prepare.index("\nworld=$?")])
         verify, hostile = run.index("positive_world verify"), run.index('--binding "$h" --base-url http://core:8080 --out /bench-out/c35/hostile')
         self.assertLess(verify, hostile, "the hostile set runs only after case 35 is read from the target")
         cmd = run[hostile:run.index("hostile=$?")]

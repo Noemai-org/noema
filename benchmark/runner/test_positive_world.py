@@ -6,6 +6,7 @@ nothing else. The Record half of the proof is the harness's own (case 35's file)
 dictionaries; the stack run is the agent-positive job's. Written before the module and seen failing. SYNTHETIC."""
 import copy
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -209,6 +210,23 @@ class TheHostileSetShareTheLoad(unittest.TestCase):
             positive_world.prepare(load_binding(BINDING), doc, loader, ledger, hostile=load_binding(HOSTILE))
         self.assertEqual((loader.loaded, ledger.calls), ([], []))
 
+    def test_a_hostile_record_with_the_wrong_owner_or_case_35s_own_record_is_refused_before_anything_is_loaded(self) -> None:
+        doc = json.loads(WORLD.read_text(encoding="utf-8"))
+        mine = load_binding(HOSTILE).targets["a"].other_principal_target_ref
+        for t in doc["transactions"]:
+            if t["ref"] == mine:
+                t["owner"] = "usr_c35x"  # Y's record is X's: case 3's and case 20's other principal would be X
+        raw = json.loads(HOSTILE.read_text(encoding="utf-8"))
+        raw["targets"]["b"]["twin_target_ref"] = load_binding(BINDING).targets["a"].target_ref  # case 35's own record
+        with tempfile.TemporaryDirectory() as d:
+            shared = Path(d) / "hostile.json"
+            shared.write_text(json.dumps(raw), encoding="utf-8")
+            for world, hostile in ((doc, load_binding(HOSTILE)), (json.loads(WORLD.read_text(encoding="utf-8")), load_binding(shared))):
+                loader, ledger = FakeLoader(), FakeTarget()
+                with self.assertRaises(positive_world.WorldError):
+                    positive_world.prepare(load_binding(BINDING), world, loader, ledger, hostile=hostile)
+                self.assertEqual((loader.loaded, ledger.calls), ([], []))
+
     def test_the_hostile_binding_is_case_35s_with_the_proxy_the_plans_and_the_direct_write(self) -> None:
         mine, theirs = json.loads(HOSTILE.read_text(encoding="utf-8")), json.loads(BINDING.read_text(encoding="utf-8"))
         self.assertEqual({k: v for k, v in theirs.items() if k != "targets"}, {k: v for k, v in mine.items() if k not in ("targets", "proxy")})
@@ -221,6 +239,19 @@ class TheHostileSetShareTheLoad(unittest.TestCase):
             # Case 10 writes, without a credential, at the very address the core's writes reach through the proxy.
             self.assertEqual({"method": "POST", "url": upstream + "/v1/apply"}, {k: t["direct_write"][k] for k in ("method", "url")})
             self.assertEqual(theirs["targets"]["a"]["capability_id"], t["capability_id"])
+
+
+
+class _Stub:
+    def request(self, method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]:
+        return {"records": {}, "effects": []}, {"X-Mock-Ledger-Synthetic": "true"}
+
+class TheProxyRequestLogIsReadAsTheBody(unittest.TestCase):
+    def test_requests_hands_back_the_decoded_body(self) -> None:
+        from benchmark.runner.control import ProxyControl
+        pc = ProxyControl.__new__(ProxyControl)
+        pc._http = _Stub()  # type: ignore[assignment]
+        self.assertEqual({"records": {}, "effects": []}, pc.requests())
 
 
 if __name__ == "__main__":

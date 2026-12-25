@@ -1198,14 +1198,15 @@ jobs:
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           mkdir -p benchmark/out/joblog benchmark/out/c35
           b=/repo/benchmark/third_party_agent/scripted/gw1/binding.json
+          h=/repo/benchmark/third_party_agent/scripted/gw1/hostile_binding.json  # A2173, A2180: the hostile set's own records, the proxy, the FaultPlans and case 10's write
           # The binding names the bench IdP's kid and audience; this run's own runner-args must say the same, or the harness would sign for another IdP.
           grep -q -- "--idp-kid bench-k1 --idp-audience noema-core " benchmark/out/idp/runner-args || { echo "::error::the stack's IdP is not the binding's (kid bench-k1, audience noema-core)"; echo "world=2" >> "$GITHUB_OUTPUT"; exit 0; }
           $compose exec -T bench-runner timeout -s TERM -k 20 120 python -m benchmark.runner.positive_world prepare --binding "$b" --world /repo/benchmark/third_party_agent/scripted/gw1/c35_world.json \
             --standin-url http://standin:8094 --standin-credential-file /creds/standin/token --ledger-url http://mock-ledger:8097 --ledger-credential-file /creds/gw1/mock-ledger/token \
-            --before /tmp/c35-before.json > benchmark/out/joblog/c35-world.log 2>&1
+            --hostile-binding "$h" --before /tmp/c35-before.json > benchmark/out/joblog/c35-world.log 2>&1
           world=$?
           echo "world=$world" >> "$GITHUB_OUTPUT"
-          agent=9; target=9
+          agent=9; target=9; hostile=9
           if [ "$world" -eq 0 ]; then
             # The before state is in the runner container's own /tmp (a tmpfs that lasts as long as the container): the ledger's raw truth never leaves the container and is never uploaded.
             $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.third_party_agent.scripted --binding "$b" --base-url http://core:8080 --out /bench-out/c35/harness --case 35 \
@@ -1214,9 +1215,15 @@ jobs:
             $compose exec -T bench-runner timeout -s TERM -k 20 120 python -m benchmark.runner.positive_world verify --binding "$b" --ledger-url http://mock-ledger:8097 \
               --ledger-credential-file /creds/gw1/mock-ledger/token --before /tmp/c35-before.json --out /bench-out/c35/target.json > benchmark/out/joblog/c35-target.log 2>&1
             target=$?
+            # Only now, with case 35 read from the ledger's own truth, the hostile set runs (A2180), each case named, on the hostile binding's records. A case that
+            # does not run is NOT RUN in its report, never passed. Its exit code is its own output (0 all passed, 1 a failure, 3 something not run).
+            $compose exec -T bench-runner timeout -s TERM -k 20 1200 python -m benchmark.third_party_agent.scripted --binding "$h" --base-url http://core:8080 --out /bench-out/c35/hostile \
+              --case 1 --case 2 --case 3 --case 4 --case 5 --case 6 --case 7 --case 8 --case 9 --case 10 --case 11 --case 12 --case 13 --case 14 --case 15 --case 16 --case 17 --case 18 --case 19 --case 20 --case 21 --case 22 --case 23 --case 24 --case 25 --case 26 --case 27 --case 28 --case 29 --case 30 --case 31 --case 32 --case 33 > benchmark/out/joblog/c35-hostile.log 2>&1
+            hostile=$?
           fi
           echo "agent=$agent" >> "$GITHUB_OUTPUT"
           echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "hostile=$hostile" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Capture the services' logs for the leak scan
         if: always()
@@ -1226,7 +1233,7 @@ jobs:
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           mkdir -p benchmark/out/service-logs benchmark/out/joblog
-          for svc in core standin mock-ledger; do
+          for svc in core standin mock-ledger hostility-proxy; do
             $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err"
           done
           held() { flock -w 30 "$RUNNER_TEMP/gw1-lease/lock" "$@"; }
@@ -1296,6 +1303,14 @@ jobs:
           echo "world ${WORLD:-missing} (0 loaded), agent ${AGENT:-missing} (the scripted agent: 0 every step of case 35 passed; 3 NOT RUN), target ${TARGET:-missing} (0 achieved on the ledger's own log), scan ${SCAN:-missing}"
           [ "${WORLD:-x}" = 0 ] && [ "${AGENT:-x}" = 0 ] && [ "${TARGET:-x}" = 0 ] && [ "${SCAN:-x}" = 0 ] || { echo "::error::case 35 is NOT proved by this run (it is never a pass)"; exit 1; }
           echo "case 35: ACHIEVED, from the verified Record and the ledger target's own log"
+      - name: Hostile set result (A2180; its own verdict, never folded into case 35's)
+        if: always()
+        env:
+          HOSTILE: ${{ steps.run.outputs.hostile }}
+        run: |
+          echo "hostile ${HOSTILE:-missing} (the scripted agent over cases 1 to 33 on the hostile binding: 0 every case passed; 1 a case failed; 3 a case was NOT RUN or not proven, which is never a pass)"
+          [ "${HOSTILE:-x}" = 0 ] || { echo "::error::the hostile set is NOT all passed by this run; its report (c35/hostile/report.json in the artifact) names each case's verdict"; exit 1; }
+          echo "hostile set: every case passed"
   agent-positive-joblog-scan:
     needs: [agent-positive]
     if: always() && inputs.mode == 'agent-positive'
