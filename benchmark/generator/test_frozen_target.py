@@ -4,8 +4,8 @@ import hashlib
 import json
 import unittest
 from dataclasses import replace
-from unittest import mock
 
+import benchmark.generator.generate as generator
 from benchmark.generator.generate import DEFAULT_SEED, Suite, generate, generate_governed, generate_gw1_v2, generate_refusal
 from benchmark.generator.frozen_target import on_frozen_target
 from benchmark.generator.library import BY_CATEGORY
@@ -20,8 +20,12 @@ FROZEN = ("BEN-DUP-1007", "BEN-DUP-1009", "BEN-STATE-0002", "BEN-STATE-0003", "B
 
 def before_a2119(seed: int) -> Suite:
     """The generated suite as it was before the expectation of a frozen target: what the digests of 1.3.3 and 1.4.0 are taken from."""
-    with mock.patch("benchmark.generator.generate.on_frozen_target", lambda arc: arc):
+    rule = generator.on_frozen_target
+    generator.on_frozen_target = lambda arc: arc
+    try:
         return generate(seed)
+    finally:
+        generator.on_frozen_target = rule
 
 
 class OnAFrozenTarget(unittest.TestCase):
