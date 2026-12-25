@@ -225,6 +225,10 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("evidence mapping", err)
 	}
+	speech, err := speechThresholdOf(pack.Pack, pack.Limits)
+	if err != nil {
+		return UnderstandingParts{}, refused("speech threshold", err)
+	}
 	instances := make(map[string]*interpreter.Interpreter, len(recorder.stores))
 	resolvers := make(map[string]resume.Resolver, len(recorder.stores))
 	table, err := orchestrator.LoadTable()
@@ -243,6 +247,8 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 			Subject:  subject,
 			Epochs:   epochs,
+
+			KeySlotThresholdBP: speech,
 
 			// PUS-04 (A790, A798): the provider failovers of a turn are on the Record, through the tenant's own login.
 			Failovers: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
@@ -281,8 +287,13 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			if !ok || !isPool || pool == nil || store.Appender == nil {
 				return tenantPack{}, refused("Interpreter", ErrNoInterpreterForTenant)
 			}
+			speech, err := speechThresholdOf(p.Pack, p.Limits)
+			if err != nil {
+				return tenantPack{}, refused("speech threshold", err)
+			}
 			cfg := interpreter.Config{
-				Compiler: boundedCompiler{inner: client, timeout: compileTimeout}, Gate: p.Gate,
+				KeySlotThresholdBP: speech,
+				Compiler:           boundedCompiler{inner: client, timeout: compileTimeout}, Gate: p.Gate,
 				Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject, Epochs: p.Epochs,
 			}
