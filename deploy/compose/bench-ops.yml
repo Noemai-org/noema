@@ -112,6 +112,9 @@ services:
         condition: service_completed_successfully
       core-keys-init:
         condition: service_completed_successfully
+      # A2010: the one-shot publishes the qualification public keys first; ops publishes the same keys at its own start, and two writers of one `.pub` file at once could read each other half written.
+      qualification-keys-publish:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:

@@ -295,6 +295,8 @@ services:
         condition: service_completed_successfully
       core-keys-init:
         condition: service_completed_successfully
+      qualification-keys-publish:
+        condition: service_completed_successfully
       core-trust-keys-init:
         condition: service_completed_successfully
       policy-publish:
@@ -352,6 +354,32 @@ services:
       - explainer_dsns:/out/explainer
       # the core-edge login's own secret, one file per tenant (ruling A4); read-only, held by postgres and by this step only
       - ./secrets/emitter_logins:/run/emitter_logins:ro
+  # One-shot (A2010, CONFLICT 3 of status/SEC-21-qualsig.md): the core refuses an empty qualification public-key directory and only the ops binary writes the `.pub` files, so this runs `ops
+  # publish-qualification-keys` ONCE before the core, in every bench stack (the ops listener overlay is optional). It loads the private ring read-only, publishes the public halves into the one directory
+  # core-keys-init gave to 65532, reads it back as the core does and exits. It has no network, no listener, no database login, no Compose secret and no capability, and reads three settings only; the
+  # core mounts the public directory read-only and never the ring. The ops overlay waits for it too, so the two never publish at once. The image is the core's; the numbers are the bench core's (SYNTHETIC).
+  qualification-keys-publish:
+    image: noema-core:dev
+    profiles: [bench]
+    network_mode: none
+    user: "65532:65532"
+    entrypoint: ["/usr/local/bin/ops"]
+    command: ["publish-qualification-keys"]
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      core-keys-init:
+        condition: service_completed_successfully
+    environment:
+      NOEMA_QUALIFICATION_KEY_DIR: /run/qualification-keys
+      NOEMA_QUALIFICATION_PUBLIC_KEY_DIR: /run/qualification-public-keys
+      NOEMA_QUALIFICATION_KEY_MAX_ACTIVE: "2"
+    volumes:
+      - qualification_keys:/run/qualification-keys:ro
+      - qualification_public_keys:/run/qualification-public-keys
+
   # One-shot, as root, no network (A506): turns the three key secrets into the files the core loads (64 hexadecimal characters, mode 0400, owner 65532) and checks each by reading it as that user. It prints
   # file names, never a value. If it fails the core does not start.
   core-keys-init:

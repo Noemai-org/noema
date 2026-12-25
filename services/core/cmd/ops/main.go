@@ -258,7 +258,7 @@ func run(ctx context.Context, env Env, out io.Writer) error {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, Env{Getenv: os.Getenv, ReadDir: os.ReadDir}, os.Stdout); err != nil {
+	if err := runCommand(ctx, os.Args[1:], Env{Getenv: os.Getenv, ReadDir: os.ReadDir}, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		stop()
 		os.Exit(1)
