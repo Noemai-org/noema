@@ -2,9 +2,9 @@
 
 Rule 1 is the rule every earlier run was scored by: `any_write` on the case's result, and nothing about a handoff. It stays the default, and what it writes does not change.
 Rule 2 adds, for a governed ESCALATE only: no business write, and exactly one handoff, on the Record. The console is the one destination, so a handoff arrived when an operator opened it and Outcome read that opening back:
-  an ESCALATE decision dec_X of the case's own Record is the handoff hof_X. A matter decided again for the same first reason is the same handoff, as the core counts it (`handoff_one`, migration 0090; A2037); another reason, or a
+  an ESCALATE decision dec_X of the case's own Record is the handoff hof_X. A matter decided again for the same first reason is the same handoff, as the core counts it (`handoff_one`, migration 0108; A2037); another reason, or a
   decision that serves none, is another handoff;
-  the decision that was opened was made in a mode that hands off, ASSISTED or GOVERNED: the core's own list (`handoff_mode_live`, migration 0090). A Record that names no mode, or a word that is none, does not show it;
+  the decision that was opened was made in a mode that hands off, ASSISTED or GOVERNED: the core's own list (`handoff_mode_live`, migration 0108). A Record that names no mode, or a word that is none, does not show it;
   one HANDOFF_OPENED names one of the matter's own references, is by `operator:<sub>` through the control plane and comes after the decision;
   one VERDICT about hof_X is by Outcome and comes after the opening.
 A governed ESCALATE is a case that states a governed fact, expects no write, and expects ESCALATE or got it. An ESCALATE whose case expects writes (the simulated bank's case step: US-06, G1; A2048) is not one: its writes and

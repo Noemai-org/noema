@@ -11,5 +11,5 @@
 //   - Router: picks the source by the tenant's class, read from the database, and never falls back: a real tenant with no real source and a synthetic tenant with no synthetic source are not shown in force.
 //
 // Suspender is the one operator action inside Noema: suspend a principal at once (one operator, no second approver, one Record event written in the same transaction). Pg reads the database through the
-// Trust login of each tenant (migration 0100). Nothing here holds a list, a default or a clock of its own.
+// Trust login of each tenant (migration 0117). Nothing here holds a list, a default or a clock of its own.
 package standing

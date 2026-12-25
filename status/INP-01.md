@@ -169,3 +169,15 @@ Migrations: none here (0085 is in noema#1666). Overlap: `runwrite.go` and `activ
 # Session 2026-12-25 01:20 WAT · INP-01
 
 - Found by an adversarial read and fixed, failing test first: a tenant whose packs state no clarification times got a permanent 503 for every follow-up. It is now taken; a question that waits there all the same is still refused (`cmd/core/followups_notimes_test.go`).
+
+# Session 2026-12-25 15:02 WAT · INP-01 · G2 · EL's findings on noema#1789
+
+## Session summary
+- What changed (noema#1830): an answer reads its own tenant's investigation, by name as well as by row security (`2f35cc466`, `ff6d6d399`). The spend's own refusal of a grant with no stored intent was built and taken out again (`c94ed6bc0`): it needs four connector test files, which may not travel with the core (A1053). E3 already refuses such a grant before the spend.
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.

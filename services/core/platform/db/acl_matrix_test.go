@@ -62,7 +62,7 @@ func assertFunctionACL(t *testing.T, w *cfWorld, sig string, executors ...string
 	}
 }
 
-// REQ-TRU-017, REQ-SEC-004, REQ-AUD-001 (A1794, mutant D4c): operator_token_spent (0082) is insert-only. record_append, the owner of the one function that writes it, may SELECT and INSERT; no role may
+// REQ-TRU-017, REQ-SEC-004, REQ-AUD-001 (A1794, mutant D4c): operator_token_spent (0105) is insert-only. record_append, the owner of the one function that writes it, may SELECT and INSERT; no role may
 // UPDATE, DELETE, TRUNCATE, REFERENCE or TRIGGER; PUBLIC holds nothing; and operator_token_spend_t is executable by record_emitter and its owner record_append only.
 func TestOperatorTokenSpentHasTheExactPrivilegesAndIsInsertOnly(t *testing.T) {
 	w := newCfWorld(t)
@@ -79,7 +79,7 @@ func TestOperatorTokenSpentHasTheExactPrivilegesAndIsInsertOnly(t *testing.T) {
 	}
 }
 
-// REQ-TRU-017, REQ-SEC-004, REQ-AUD-001 (A1794, mutants G1 and G3; TRU-24, migration 0100): principal_suspension is insert-only (record_append SELECT and INSERT, nobody UPDATE, DELETE or TRUNCATE). The four
+// REQ-TRU-017, REQ-SEC-004, REQ-AUD-001 (A1794, mutants G1 and G3; TRU-24, migration 0117): principal_suspension is insert-only (record_append SELECT and INSERT, nobody UPDATE, DELETE or TRUNCATE). The four
 // functions: who suspends (the tenant's admin emitter login through record_emitter, never the Trust login), and who reads (Trust only). The owner record_append executes its own functions.
 func TestPrincipalSuspensionHasTheExactPrivilegesAndItsFunctionsTheExactExecutors(t *testing.T) {
 	w := newCfWorld(t)
@@ -98,7 +98,7 @@ func TestPrincipalSuspensionHasTheExactPrivilegesAndItsFunctionsTheExactExecutor
 	}
 }
 
-// REQ-TRU-017, REQ-AUD-001 (A1794, mutant G4; TRU-24, migration 0101): confirmation_refusal_noted is insert-only: Trust's group reads and inserts under row security; no role may UPDATE, DELETE or TRUNCATE it.
+// REQ-TRU-017, REQ-AUD-001 (A1794, mutant G4; TRU-24, migration 0118): confirmation_refusal_noted is insert-only: Trust's group reads and inserts under row security; no role may UPDATE, DELETE or TRUNCATE it.
 func TestConfirmationRefusalNotedHasTheExactPrivilegesAndIsInsertOnly(t *testing.T) {
 	w := newCfWorld(t)
 	assertTableACL(t, w, "confirmation_refusal_noted", map[string][]string{"trust_rw": {"SELECT", "INSERT"}})

@@ -43,7 +43,7 @@ type Firing struct {
 // ErrNoRules: a set that is present but holds no rule is refused. Absent rules are not a Set at all (no auto-engage, A1721); a present, empty set is malformed and fails closed.
 var ErrNoRules = errors.New("tripwire: no rules declared")
 
-// ErrRule: a rule that is not whole (no id, no signal, a threshold below one, a negative or overflowing window, a negative number of principals, or an unparsed scope).
+// ErrRule: a rule that is not whole (no id, no signal, a threshold below one, a negative or overflowing window, a negative number of principals, or an unparsed scope), or one whose id another rule of the set has.
 var ErrRule = errors.New("tripwire: rule is not well formed")
 
 // ErrObservation: an observation whose numbers cannot be a count (a negative number, or more principals than events). It moves no count.
@@ -57,7 +57,12 @@ func New(rules []Rule) (*Set, error) {
 	if len(rules) == 0 {
 		return nil, ErrNoRules
 	}
+	seen := make(map[string]bool, len(rules))
 	for _, r := range rules {
+		if seen[r.ID] {
+			return nil, fmt.Errorf("%w: %q is the id of two rules", ErrRule, r.ID)
+		}
+		seen[r.ID] = true
 		if r.ID == "" || r.Signal == "" || r.Threshold < 1 || !windowFits(r.WindowMS) || r.DistinctPrincipals < 0 {
 			return nil, fmt.Errorf("%w: %q", ErrRule, r.ID)
 		}

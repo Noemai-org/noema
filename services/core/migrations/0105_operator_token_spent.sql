@@ -1,6 +1,5 @@
--- 0082: the once-only ids of operator tokens (TRU-22, P1; REQ-TRU-017, REQ-SEC-004, REQ-AUD-001; INV-12; SoT v1.18 §39; docs/design/operator-role.md section 4 "Once only"). Forward-only: never edited after merge.
--- No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0082 is in the block the Integration Owner gave the modes slice (0080 to 0089); the later pull request to merge renumbers (A34), and
--- `Migrate` accepts a gap.
+-- 0105: the once-only ids of operator tokens (TRU-22, P1; REQ-TRU-017, REQ-SEC-004, REQ-AUD-001; INV-12; SoT v1.18 §39; docs/design/operator-role.md section 4 "Once only"). Forward-only: never edited after merge.
+-- No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0105 was given just before the merge, above main's highest (A2151).
 --
 -- operator_token_spent: one row for each operator token whose change was made, keyed by (tenant, token id). The token's `jti` is single-use: a second change with the same token finds the row and is refused
 -- (the primary key). The row is written by operator_token_spend_t() in the SAME transaction as the mode change and its Record event (the store calls it first, so a replay is a replay whatever else is wrong with

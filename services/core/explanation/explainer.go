@@ -165,7 +165,7 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	}
 	text := r.Text
 	if advice != nil {
-		text += " " + advice.Text
+		text = joined(text, advice.Text)
 	}
 	return Explanation{Text: text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, NoAnswer: noAnswer}, nil
 }

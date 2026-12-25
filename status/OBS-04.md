@@ -286,3 +286,15 @@ Not built here, because it needs a contract and a migration. Exactly this is nee
 - Open questions (owner): the ten names (SR2); point 4 above (Architect).
 - Files to read first: `benchmark/oracle_client/access_metric.py`, `platform/alerting/gates.go`.
 - Do not touch: `rules/*.yml` of the core by hand.
+
+# Session 2026-12-25 15:02 WAT · OBS-04 · G2 · EL's findings on noema#1615
+
+## Session summary
+- What changed (noema#1830): a gap in the rows is an error, and the missing event is still counted (`c9ab03d19`, `c1abb7efd`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.

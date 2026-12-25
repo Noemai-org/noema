@@ -172,3 +172,15 @@ Overlap: `contracts/INVENTORY.md`, `cmd/core/README.md`, `cmd/core/compose_messa
 # Session 2026-12-25 01:20 WAT · AMB-03
 
 - Found by an adversarial read and fixed, failing test first: a bare number that could be a place in the list ("2" for the second) chose the candidate dated the 2nd. It now names nothing alone (`trust/decide/optiontext_position_test.go`).
+
+# Session 2026-12-25 15:02 WAT · AMB-03 · G2 · EL's findings on noema#1806
+
+## Session summary
+- What changed (noema#1830): packcheck refuses a filler word that denies or doubts (`163dd6891`, `7744e67f0`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.

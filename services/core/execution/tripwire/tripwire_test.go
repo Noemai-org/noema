@@ -37,6 +37,14 @@ func TestARuleThatIsNotWholeIsRefused(t *testing.T) { // REQ-EXE-008
 	}
 }
 
+func TestTwoRulesWithOneIDAreRefused(t *testing.T) { // REQ-EXE-008: a firing is recorded by the rule's id
+	second := rules[1]
+	second.ID = rules[0].ID
+	if s, err := tripwire.New([]tripwire.Rule{rules[0], second}); s != nil || !errors.Is(err, tripwire.ErrRule) {
+		t.Fatalf("%v, %v; want ErrRule", s, err)
+	}
+}
+
 func TestARuleFiresAtItsThresholdAndNotBefore(t *testing.T) { // REQ-OPS-002
 	s, err := tripwire.New(rules)
 	if err != nil {

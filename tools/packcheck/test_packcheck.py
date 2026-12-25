@@ -7,6 +7,7 @@ a fragment of the message, so a fixture that fails for the wrong reason fails th
 import copy
 import json
 import random
+import re
 import string
 import sys
 import tempfile
@@ -1014,6 +1015,18 @@ class CandidateLabels(unittest.TestCase):
         out = next(n for n in base["intent_nodes"] if n["node_id"] == "fin.meta.out_of_scope")
         self.assertNotIn("disambiguation", out)
 
+    def test_the_real_packs_wording_for_a_set_without_the_account_may_not_show_it(self):
+        """AMB-03 (AGENT-13; EL on noema#1819): the shipped shape itself, both wordings together; the mutation cases below run without the optional field."""
+        for name, wording in (("it shows the account too", "to the one ending {attr:recipient_last4}"), ("there is none", None)):
+            with self.subTest(name):
+                base, graphs = real()
+                d = next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)["disambiguation"]
+                if wording is None:
+                    del d["display_template_fallback"]
+                else:
+                    d["display_template_fallback"] = wording
+                self.assertTrue([m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if c == "disambiguation" and "display_template_fallback" in m])
+
     def test_a_good_change_is_accepted(self):
         self.assertEqual(self.problems(lambda d: None), [])
 
@@ -1099,6 +1112,23 @@ class CandidateLabels(unittest.TestCase):
     def test_the_three_members_go_together(self):
         for member in ("options_key", "display_template", "attribute_order"):
             self.assertTrue(self.problems(lambda d, m=member: d.pop(m)), member)
+
+    def test_a_filler_word_that_denies_or_doubts_is_refused(self):
+        """AMB-03 (REQ-AMB-005; AGENT-20): a filler word is ignored in a person's answer, so "not the one ending 8372" would select that one. The refused words are those the schema's own description names."""
+        denied = re.search(r"denies or doubts \(([^)]*)\)", json.loads((ROOT / "contracts/schemas/intent-node.v2.json").read_text())["properties"]["disambiguation"]["properties"]["answer_words"]["description"]).group(1)
+        for word in re.findall(r"`([^`]+)`", denied):
+            for said in (word, word + ".", "'" + word):
+                found = self.problems(lambda d, w=said: d.__setitem__("answer_words", ["the", w]))
+                self.assertTrue(any("answer_words" in m and self.NODE in m for m in found), (said, found))
+        self.assertEqual(self.problems(lambda d: d.__setitem__("answer_words", ["the", "one", "ending", "note"])), [])
+        self.assertEqual(checks.answer_words_denied({"description": "The filler words."}), None)  # a schema that names none refuses the member, it does not allow every word
+
+    def test_a_node_that_names_only_its_filler_words_has_them_checked(self):
+        def only(d):
+            for member in checks.LABEL_MEMBERS:
+                d.pop(member)
+            d["answer_words"] = ["not"]
+        self.assertTrue(any("answer_words" in m for m in self.problems(only)))
 
     def test_a_node_that_does_not_search_candidates_declares_none(self):
         base, graphs = real()
