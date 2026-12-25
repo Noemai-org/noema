@@ -81,6 +81,13 @@ type journal struct {
 	progress *Progress
 	held     map[string]bool
 	holds    []string
+	// audit sees every SECURITY_EVENT the gateway asks the Journal for, and answers first (P7b's tests: security_test.go, security_matrix_test.go).
+	audit *audit
+	// The agent's signed class of SECURITY_EVENTs as the Record holds it (BO2 merge decision 4, security_limit_test.go): over its limit, the read's failure,
+	// and the agents it was read for.
+	signedOver bool
+	overErr    error
+	overAsked  []string
 	// The agent's rate check of A1725 (p7_rate_test.go): what it answers (nil: below the limit) and what it was asked.
 	rate      func() error
 	rateAsked []rateAsk
@@ -161,6 +168,7 @@ type world struct {
 	a      *admitter
 	r      *runner
 	g      *Gateway
+	audit  *audit
 	agent  session.AgentPrincipal
 	gen    int
 }
@@ -207,7 +215,7 @@ func newWorld(t *testing.T, enabled bool) *world {
 	t.Helper()
 	k1, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	k2, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	w := &world{t: t, tenant: tTenant, token: tToken, key: k1, other: k2, dir: t.TempDir(), clk: clock.NewManual(t0), j: &journal{found: map[string]Receipt{}}, a: &admitter{},
+	w := &world{t: t, tenant: tTenant, token: tToken, key: k1, other: k2, dir: t.TempDir(), clk: clock.NewManual(t0), j: &journal{found: map[string]Receipt{}}, a: &admitter{}, audit: &audit{},
 		r: &runner{view: View{Progress: contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED, DecisionID: "dec_SYNTH01", Outcome: contracts.EnumsV4DecisionOutcomeALLOW}}}
 	w.list(nil)
 	rl, err := agentkeys.NewReloader(w.dir, []string{tTenant}, bounds, noChanges{})
@@ -219,6 +227,7 @@ func newWorld(t *testing.T, enabled bool) *world {
 		t.Fatal(err)
 	}
 	w.g, err = New(Config{Enabled: enabled, Audience: tAudience, Keys: rl, Signatures: ch, Journal: w.j, Admit: w.a, Run: w.r, IDs: &ids{}, Now: w.clk.Now})
+	w.j.audit = w.audit // the Journal is the one SECURITY_EVENT writer (BO2 merge of P6 and P7b); P7b's tests read what it was given through audit
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +273,7 @@ func TestModeTwoOffRefusesEverything(t *testing.T) {
 	if _, r := w.propose(w.good()); r == nil || r.Code != "MODE_NOT_ENABLED" || r.Class != contracts.ErrorsV5AgentReasonClassNOTPERMITTED {
 		t.Fatalf("refusal %+v; want MODE_NOT_ENABLED as NOT_PERMITTED", r)
 	}
-	if _, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_SYNTH01", nil), "prp_SYNTH01"); r == nil || r.Code != "MODE_NOT_ENABLED" {
+	if _, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_SYNTH01", nil), "prp_SYNTH01", "corr_SYNTH01"); r == nil || r.Code != "MODE_NOT_ENABLED" {
 		t.Fatalf("status refusal %+v", r)
 	}
 	if len(w.j.got) != 0 || w.a.calls != 0 {
@@ -509,7 +518,7 @@ func TestAStatusIsTheSameAgentsOnlyAndNotFoundReadsTheSame(t *testing.T) {
 	w := newWorld(t, true)
 	w.j.found[tTenant+"|usr_SYNTH01|agt_SYNTH01|prp_MINE01"] = Receipt{ProposalID: "prp_MINE01", CorrelationID: "corr_MINE01", EventID: "evt_MINE01", DelegationRef: "dlg_SYNTH01"}
 	read := func(id string) (contracts.ProposalReplyV1, *Refusal) {
-		return w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/"+id, nil), id)
+		return w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/"+id, nil), id, "corr_SYNTH01")
 	}
 	got, r := read("prp_MINE01")
 	if r != nil || got.ProposalId != "prp_MINE01" || got.Deduplicated || w.r.states != 1 {
@@ -534,12 +543,12 @@ func TestAStatusIsTheSameAgentsOnlyAndNotFoundReadsTheSame(t *testing.T) {
 		first = r
 	}
 	in := w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_MINE01", []byte(`{}`))
-	if _, r := w.g.Status(context.Background(), in, "prp_MINE01"); r == nil {
+	if _, r := w.g.Status(context.Background(), in, "prp_MINE01", "corr_SYNTH01"); r == nil {
 		t.Fatal("a status read with a body was answered")
 	}
 	in = w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_MINE01", nil)
 	in.Header.Del(proposalsig.Header)
-	if _, r := w.g.Status(context.Background(), in, "prp_MINE01"); r == nil || r.Class != contracts.ErrorsV5AgentReasonClassCREDENTIALSREFUSED {
+	if _, r := w.g.Status(context.Background(), in, "prp_MINE01", "corr_SYNTH01"); r == nil || r.Class != contracts.ErrorsV5AgentReasonClassCREDENTIALSREFUSED {
 		t.Fatalf("an unsigned status read: %+v; a token alone reads nothing", r)
 	}
 }

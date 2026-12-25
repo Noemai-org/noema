@@ -20,12 +20,12 @@ func TestARefusalIsRecordedAndItsSignatureAnsweredFromTheRecord(t *testing.T) {
 	w := newDBWorld(t)
 	ctx := context.Background()
 	e := SecurityEvent{TenantID: "ten_aa", CorrelationID: "corr_SECURITY1", PrincipalKind: "end_user", PrincipalID: "usr_SYNTH01", Kind: "DELEGATION_INVALID", AgentID: "agt_SYNTH01",
-		SignatureSHA256: s1, Code: "OUT_OF_SCOPE"}
+		SignatureSHA256: s1, Code: "OUT_OF_SCOPE", At: w.clk.Now()}
 	if err := w.j.Security(ctx, e); err != nil {
 		t.Fatalf("the Record refused the security event: %v", err)
 	}
 	if err := w.j.Security(ctx, SecurityEvent{TenantID: "ten_aa", CorrelationID: "corr_SECURITY3", PrincipalKind: "end_user", PrincipalID: "usr_SYNTH01",
-		Kind: "SIGNATURE_INVALID", AgentID: "agt_SYNTH01", Code: "SESSION_INVALID"}); err != nil {
+		Kind: "SIGNATURE_INVALID", AgentID: "agt_SYNTH01", Code: "SESSION_INVALID", At: w.clk.Now()}); err != nil {
 		t.Fatalf("the Record refused a v3 kind naming no signature: %v", err)
 	}
 	// The signed body's version: a v6-only kind at major 6, a v3 kind at the contract table's version (the declared writer, record/chain writer_versions_test).
@@ -44,7 +44,7 @@ func TestARefusalIsRecordedAndItsSignatureAnsweredFromTheRecord(t *testing.T) {
 		}
 	}
 	if err := w.j.Security(ctx, SecurityEvent{TenantID: "ten_zz", CorrelationID: "corr_SECURITY2", PrincipalKind: "end_user", PrincipalID: "usr_SYNTH01", Kind: "SIGNATURE_INVALID",
-		AgentID: "agt_SYNTH01", SignatureSHA256: s2, Code: "SESSION_INVALID"}); err == nil {
+		AgentID: "agt_SYNTH01", SignatureSHA256: s2, Code: "SESSION_INVALID", At: w.clk.Now()}); err == nil {
 		t.Fatal("a tenant with no Record login recorded a refusal")
 	}
 }

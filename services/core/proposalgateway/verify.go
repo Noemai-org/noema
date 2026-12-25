@@ -1,8 +1,8 @@
 // Package proposalgateway is the Mode 2 proposal path of the core (BEN-39 P6; A1490 D1 to D4, D7, D8, D13 to D15; A1499; POC-FR-16): POST /v1/proposals and
 // GET /v1/proposals/{proposal_id}. It runs after the edge has verified the agent session (edge/session AgentMiddleware: the token, the role, one
 // Authorization header) and after the edge's body bound and identity guard. It checks, in this order and before any evidence is read: the deployment
-// enables Mode 2; one signature header; the closed body; the tenant's VALID key list, the key, its agent and the token's key binding, the delegation,
-// its principal, its expiry and its ceiling; the proposal signature and its freshness. Only then does it append PROPOSAL_RECEIVED (Record first), and
+// enables Mode 2; one signature header; the tenant's VALID key list, the key, its agent and the token's key binding; the proposal signature and its
+// freshness; the delegation, its principal and its expiry; the closed body; the delegation's ceiling. Only then does it append PROPOSAL_RECEIVED (Record first), and
 // only then does a proposal reach the deterministic builder, the gate, the intent store and Trust. Every refusal an agent sees is one coarse class
 // (errors.v5 AgentReasonClass); the internal code stays in the Record and the metrics.
 package proposalgateway
@@ -81,8 +81,6 @@ type Inbound struct {
 	Path   string
 	Header http.Header
 	Body   []byte
-	// CorrelationID is the one the edge minted for this request: the correlation a status read's refusal is recorded on.
-	CorrelationID string
 }
 
 // Verified is what the gateway established for one request, never read from the request: the agent session with all nine facts, the VALID list that
@@ -174,15 +172,41 @@ func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verifi
 	// The body is read only once the signature over its exact bytes holds: an unsigned or mis-signed request learns nothing of the contract's rules.
 	if proposal {
 		if out.Proposal, err = parseProposal(in.Body); err != nil {
-			return out, &failure{r: refusedRequest("SCHEMA_INVALID"), shape: true}
+			return out, bodyFault(refusedRequest("SCHEMA_INVALID"), in.Body)
 		}
-	} else if len(in.Body) != 0 {
-		return out, &failure{r: refusedRequest("INPUT_INVALID"), shape: true}
+	} else if len(in.Body) != 0 { // a status read has no body: one that names an identity is still the body-identity refusal (A1497 item 1, A1683)
+		return out, bodyFault(refusedRequest("INPUT_INVALID"), in.Body)
 	}
 	if out.Proposal != nil && !d.Covers(string(out.Proposal.CapabilityId)) {
 		return out, &failure{r: refusedScope, kind: kindDelegationInvalid, code: codeOutOfScope}
 	}
 	return out, nil
+}
+
+// bodyFault is a body refused after its signature verified: the gate's refusal (SHAPE, A1679), and also the body-identity refusal when the body names an
+// identity (PRINCIPAL_OVERRIDE_ATTEMPT, A1497 item 1 as A1510 narrows it, A1683). Any other body fault has no SecurityKind ([OPEN] P7b-2).
+func bodyFault(r *Refusal, body []byte) *failure {
+	f := &failure{r: r, shape: true}
+	if bodyNamesIdentity(body) {
+		f.kind = kindPrincipalOverride
+	}
+	return f
+}
+
+// bodyNamesIdentity reports whether any JSON document of b, read in order until one does not decode, names an identity as the edge's body guard reads names
+// (session.NamesIdentity). Data after a document that names an identity, or an identity in a document after the first, is still the body-identity refusal
+// (A1497 item 1 as A1510 narrows it; A1683, SR's finding). It decides no refusal: the body is refused whatever this says.
+func bodyNamesIdentity(b []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	for {
+		var doc json.RawMessage
+		if dec.Decode(&doc) != nil {
+			return false
+		}
+		if session.NamesIdentity(doc) {
+			return true
+		}
+	}
 }
 
 func firstOf(v []string) string {

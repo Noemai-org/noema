@@ -87,6 +87,22 @@ func plainJSON(raw []byte) bool {
 	return !namesIdentity(doc)
 }
 
+// NamesIdentity reports whether raw is exactly one JSON document in which some object, at any depth, has a member named like an identity: the names and the
+// folding RefuseBodyIdentity refuses. A body that is not one JSON document names nothing here. The agent route reads it to audit its body-identity refusal
+// (BEN-39 P7b, A1497 item 1 as A1510 narrows it); it decides no refusal itself.
+func NamesIdentity(raw []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var doc any
+	if err := dec.Decode(&doc); err != nil {
+		return false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return false
+	}
+	return namesIdentity(doc)
+}
+
 // namesIdentityKey compares with Unicode simple case folding, the folding encoding/json uses to match a member name to a struct field, so a
 // spelling such as U+017F (long s) for "s" cannot reach a handler field the guard did not see.
 func namesIdentityKey(k string) bool {

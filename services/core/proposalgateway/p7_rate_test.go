@@ -92,7 +92,7 @@ func TestA1725AtTheLimitNothingOfTheAgentIsEvaluatedOrAppended(t *testing.T) {
 			t.Fatalf("%s at the limit: %+v; want REQUEST_RATE_LIMITED", name, r)
 		}
 	}
-	if _, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_SYNTH01", []byte(`{}`)), "prp_SYNTH01"); r == nil ||
+	if _, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_SYNTH01", []byte(`{}`)), "prp_SYNTH01", "corr_SYNTH01"); r == nil ||
 		r.Code != "REQUEST_RATE_LIMITED" {
 		t.Fatalf("a status read at the limit: %+v; want REQUEST_RATE_LIMITED", r)
 	}
