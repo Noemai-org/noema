@@ -354,7 +354,6 @@ func evidenceSources(pack []byte) ([]string, error) {
 	return out, nil
 }
 
-// boundedCompiler gives every compile call a deadline of NOEMA_COMPILE_TIMEOUT_MS: the earlier of that and the caller's own (the compile client sends nothing without one).
 // wrapCompiler applies the wrappers the composition gives (the model-service hop timing, OBS-06) in order; a nil wrapper is skipped, and with none the compiler is returned as it was.
 func wrapCompiler(c interpreter.Compiler, wraps []compilerWrap) interpreter.Compiler {
 	for _, w := range wraps {
@@ -365,6 +364,7 @@ func wrapCompiler(c interpreter.Compiler, wraps []compilerWrap) interpreter.Comp
 	return c
 }
 
+// boundedCompiler gives every compile call a deadline of NOEMA_COMPILE_TIMEOUT_MS: the earlier of that and the caller's own (the compile client sends nothing without one).
 type boundedCompiler struct {
 	inner   interpreter.Compiler
 	timeout time.Duration
