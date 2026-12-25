@@ -1,7 +1,7 @@
 package orchestrator_test
 
 // TRU-RELEASE-2c, A2137 (REQ-STM-001, REQ-TRU-017, REQ-AUD-001; INV-03, INV-16; AGENT-07; SoT v1.18 §39): a SHADOW case ends in a defined state, SHADOWED: Trust recorded the decision it would have made,
-// nothing was sent, no customer message was made, and the Record says so. It never ends as an unknown outcome (BLOCKED_UNKNOWN, which re-evaluates and then hands the case to a person). Every identifier
+// nothing was sent, no message to the person was made, and the Record says so. It never ends as an unknown outcome (BLOCKED_UNKNOWN, which re-evaluates and then hands the case to a person). Every identifier
 // is SYNTHETIC.
 
 import (
@@ -43,7 +43,7 @@ func TestTheTableHasTheShadowEndAndNothingLeavesIt(t *testing.T) {
 	}
 }
 
-// A read run that Trust decides in SHADOW ends in SHADOWED: no explanation is asked, no customer text, no escalation, and the end is recorded before the run returns.
+// A read run that Trust decides in SHADOW ends in SHADOWED: no explanation is asked, no text for the person, no escalation, and the end is recorded before the run returns.
 func TestAShadowCaseEndsInShadowedAndNotInAnUnknownOutcome(t *testing.T) {
 	f := happy()
 	f.decision = shadowDecision()
