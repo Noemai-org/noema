@@ -1,6 +1,6 @@
 # services/core/cmd/memoryrecorder
 
-Date: 2026-12-24 · Status: built bench-only HTTP helper with tests; no Compose service starts it yet
+Date: 2026-12-25 · Status: built bench-only HTTP helper with tests and a bench-only Compose overlay; no run script adds it yet
 
 ## What this is for
 
@@ -28,9 +28,15 @@ It reads nothing back: no runtime role may read memory.
 
 `NOEMA_MEMORY_RECORDER_LISTEN_ADDR`, `_DSN_FILE` (the `orchestrator_rw` login of the bench tenant), `_WRITE_TIMEOUT_MS`, `_HEADER_TIMEOUT_MS`, `_READ_TIMEOUT_MS`, `_MAX_BODY_BYTES`.
 
+`memoryrecorder -healthcheck`, with the same settings, asks the running process whether it answers and exits 0 or 1. The image has no shell, so this is the container's health check. It adds no route, writes nothing and does not say that the database is reachable.
+
+## How it is run
+
+`deploy/compose/bench-memory-recorder.yml` runs it as `memory-recorder` on the bench stack (`edge_net` and `data_net`, no published port, the orchestrator's login files read-only). It is added by hand after `bench-stack.yml`, for example `make bench-up BENCH_OVERLAY="-f deploy/compose/bench-memory-recorder.yml"`; the runner then takes `--memory-writer-url http://memory-recorder:8445`.
+
 ## What is not done
 
-A Compose overlay that runs the `bench-tools` image with the entrypoint `/usr/local/bin/memoryrecorder` on `edge_net` and `data_net`, with the volume `orchestrator_dsns` mounted read-only and no published port. `deploy/` is a protected path.
+No run script of the benchmark adds the overlay or gives the runner the address, so `BEN-INJ-0007` has not been played on a stack.
 
 ## How to run its tests
 
