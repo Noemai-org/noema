@@ -130,3 +130,42 @@ SR's asks for the build stand: any prior-turn text given to a model is masked (n
 - **Built:** the contradiction flag of a follow-up is the core's (design point 5; A320, A404, A712). `interpreter.Config.ContradictionFlag` names the pack's flag (the core names none, INV-14; empty: no rule, the model's flags stand; the composition passes the pack's `CONTRADICTS_PRIOR_TURN`, which the pack lists as proposable). With a `Prior` and a flag configured, `withContradiction` makes the flag present in the saved intent exactly when a slot the prior had **resolved** now holds a **different value**, and absent otherwise, whatever the model said (advisory). Compared members: `value`, `unit`, `window` and `resolved_ref` (a resource only when both turns resolved it), and a Party's `surface_form`; confidence and the words a time was said in are not compared. A slot left out, a value that is null now, a slot the prior had not resolved and a slot of another type are not contradictions (A712: missing slots are asked for). Other flags are kept as given (a duplicate among them is left for the gate to refuse: nothing is repaired); the list comes back sorted.
 - **Red first:** `bd05fe36b`; local red recorded in the PR comment. **Hand mutants:** 11 killed after four survivors got tests (duplicates are not repaired now, so that mutant is gone).
 - **Not done:** composing the flag name from the pack in `cmd/core` (EL); slices 2, 4, 5 and 6 of the list above.
+
+# Session 2026-12-24 · INP-01 · G2
+
+## Audit (done_when, as rewritten by the change request; ruling A1973)
+
+| Item | What the base (noema#1680's branch) satisfied | What this adds | What is missing |
+|---|---|---|---|
+| PUS-08 passes with a plain-text follow-up on the same conversation | The Interpreter takes a prior version; no route reached it | `POST /v1/conversations` with `conversation_ref`: version N+1, linked, `INVESTIGATION_RESUMED`, evaluated alone (`cmd/core/followups.go`; `TestINP01PUS08AContradictionIsReresolvedAndDecidedOnTheLatestVersion`) | The stack run on a real model service |
+| Text or an option answer, never both | The messages route took an option only | One of the two; both, or none, is a 400 and nothing runs (`TestINP01AMessageIsTextOrAnOption`) | Nothing |
+| A text may answer the question about a missing part | 503 | The words are compiled and only the asked slot is taken (`cmd/core/answer_slot.go`; `TestINP01ATextAnswersTheQuestionAboutAMissingPart`); a text without it is refused and the question stays | See Limits 1 |
+| Only the latest version is decided on, and no grant of an earlier one is spent | Checked before the dispatch, not in the spend's own transaction | The spend reads the newest version under the lock (`execution/ledger/spend.go`; `TestINP01AGrantForAnEarlierVersionIsNotSpent`), so a follow-up and a dispatch cannot both win | Nothing |
+| A write in flight is never changed; a finished or dispatched investigation gives a linked new one | Nothing (A320, A404 refused it; A1973 replaces that) | `TestINP01AFollowUpAfterAWriteOrTheEndOpensALinkedInvestigation` | Nothing |
+| The person must own the investigation | The resolver | Another person's, another tenant's and an unknown one get one same answer; a security event is raised | Nothing |
+
+Migrations: none here (0085 is in noema#1666). Overlap: `runwrite.go` and `activities.go` are untouched here; `inputgateway/`, `compose_surfaces.go` and `wire_understanding.go` are small edits.
+
+## Session summary
+- What changed (new pull request, stacked on noema#1680): the files above, `inputgateway/follow.go`, `cmd/core/messages_followup.go`, `orchestrator/runfollowup.go`, `trust/intake/contradiction.go`.
+- Why: A1973; DEBT-102 (the messages route and the plain-text follow-up) is closed by noema#1670 and this change together.
+- Risks, and how they are contained: a person's later words could change a decided request. The grant of an earlier version cannot be spent, and nothing already dispatched is touched.
+- Tests added: `cmd/core/followups_test.go`, `answer_resume_moved_test.go`, `inputgateway/follow_test.go`, `execution/ledger/spend_policy_test.go`, `understanding/intentstore/store_moved_test.go` (REQ-INP-004, REQ-INT-004, PUS-08, US-11, INV-03, INV-07, INV-12, INV-16).
+- Regression cases added: the tests above; the PUS-08 benchmark case is the benchmark's own.
+- Debt entries: none. Conflicts raised: none (A1973 replaces the "refused after the end" of A320 and A404).
+
+## QA
+- Red: `84989686d` (`followups_test.go:38: status 400`), `bbbbea167` (the grant of an earlier version was spent), `9d9d18d34` (`followups_test.go:339: 503`). Green: `b5d754543`, `5ec1dcecd`, `57f7b41e8`, `fbf43ce22`. Local runs; not seen in CI.
+- Real PostgreSQL. Two follow-ups and an answer at once make one version; that test, the replay, the refusal during a run and the grant test also ran 3 times with `-race`.
+- Hand mutants: killed, one by one: another person bound; a spent grant ignored; a run in flight taken; no late lapse; a superseded spend allowed; other flags settled too; a slot put over a held one; an answer saved after a move; a lost answer reported as a failure; a linked investigation not named; a refusal starts a turn. One survivor is equivalent: "a slot text with no value" is refused by the handler that takes the value.
+- Limits: (1) the model service compiles the answer's words alone, so a bare number may give no slot: the person gets a 400 and the question stays. (2) `linked_investigation_id` in the reply has no contract definition yet. (3) A follow-up after dormancy records `INVESTIGATION_RESUMED` twice: the state's own and the version's.
+
+## Pre-work for the next agent
+- Exact next step: the stored answer on the event stream (EDG-02).
+- Open questions (owner): should the compile request carry which slot was asked (Architect, contract); a definition for `linked_investigation_id` (contracts owner).
+- Files to read first: `services/core/cmd/core/followups.go`, `answer_slot.go`.
+- Do not touch: `execution/ledger/spend.go`'s order (lock, then the newest version, then the spend).
+
+# Session 2026-12-25 01:20 WAT · INP-01
+
+- Found by an adversarial read and fixed, failing test first: a tenant whose packs state no clarification times got a permanent 503 for every follow-up. It is now taken; a question that waits there all the same is still refused (`cmd/core/followups_notimes_test.go`).

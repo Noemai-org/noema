@@ -232,6 +232,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidWritesDisabled)
 	case spend.PolicySuperseded:
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
+	case spend.IntentSuperseded:
+		return c.void(ctx, g, VoidIntentSuperseded) // the person said something else between E3 and the spend (INP-01, A404)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
 	case spend.SlotAnswer != "":

@@ -32,6 +32,7 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 ## What is not done
 
 - `ErrNotBuilt` still exists in `intake.go` for a step that is not wired; whether any step is unwired in production is not recorded here.
+- `contradiction.go` (A1973, PUS-08): a flag that only says the message contradicts the earlier one does not stop the run when the newer version names every part: the newer version is what is decided on.
 - tasks.csv shows TRU-04, TRU-06, TRU-07, TRU-10, TRU-12 In progress and TRU-14 Backlog, while the code for their steps is present; the gap is not explained in the source.
 
 ## Blockers and constraints

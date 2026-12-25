@@ -43,6 +43,9 @@ func (e *evaluation) t7(ctx context.Context) decide.StepResult {
 	if e.svc.Questions != nil && slices.Contains(e.intent.View.MaterialFlags, lowKeySlotSpeech) {
 		return e.t7KeySlot(ctx, u) // what was not heard well is asked about before anything is searched for with it
 	}
+	if res, done := e.reresolved(ctx); done {
+		return res
+	}
 	s := e.req.Session
 	tc, err := e.svc.Ports.Candidates.ScopedCandidates(ctx, s.TenantID, s.PrincipalID, *e.intent)
 	if err != nil {
@@ -63,11 +66,25 @@ func (e *evaluation) t7Resolved(ctx context.Context) decide.StepResult {
 	if !ok {
 		return decide.Continue()
 	}
+	res, ranked := e.t7Ranked(ctx, rr)
+	if !ranked {
+		return decide.Continue()
+	}
+	return res
+}
+
+// t7Ranked is t7Resolved with the ranker in hand. ranked is false when the intent has nothing to rank.
+func (e *evaluation) t7Ranked(ctx context.Context, rr ResolvedRanker) (res decide.StepResult, ranked bool) {
 	s := e.req.Session
 	tc, err := rr.RankResolved(ctx, s.TenantID, s.PrincipalID, *e.intent)
 	if errors.Is(err, ErrCandidatesNotNeeded) {
-		return decide.Continue()
+		return decide.StepResult{}, false
 	}
+	return e.t7Stands(ctx, tc, err), true
+}
+
+// t7Stands says whether the reference stands against the ranking read for it.
+func (e *evaluation) t7Stands(ctx context.Context, tc TargetCandidates, err error) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}

@@ -114,6 +114,11 @@ func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answere
 			ObjectRef: ans.ClarificationID, Payload: map[string]any{"clarification_id": ans.ClarificationID}}); err != nil {
 			return fail(err)
 		}
+		if ans.StateVersion > 0 {
+			if err := stillAt(ctx, tx, a.CorrelationID, ans.StateVersion); err != nil {
+				return fail(err)
+			}
+		}
 	}
 	if res != nil {
 		if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventResumed,
@@ -151,6 +156,24 @@ func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answere
 // Answered is what an answer to a clarification adds to a save: the clarification it answers (A795 item 3, interim, relayed; A563, A743).
 type Answered struct {
 	ClarificationID string // `clr_<id>`, common.v1 ClarificationId
+	// StateVersion, when above zero, is the version of the investigation's row the answer was accepted at: if the investigation has moved since, for a message or a lapse, nothing is saved (ErrMoved).
+	StateVersion int64
+}
+
+// ErrMoved is an answer whose investigation moved between its reading and its saving. Neither the events nor the row stand.
+var ErrMoved = errors.New(prefix + "the investigation moved before the answer was saved")
+
+// stillAt says whether the investigation is at the version, inside the save's transaction. It is asked after the first append, which holds the tenant's Record head: every move appends too, so none can
+// come between this read and the commit.
+func stillAt(ctx context.Context, tx pgx.Tx, correlationID string, version int64) error {
+	var at int64
+	if err := tx.QueryRow(ctx, `SELECT state_version FROM investigation WHERE correlation_id = $1`, correlationID).Scan(&at); err != nil {
+		return fmt.Errorf("%sread the investigation: %w", prefix, err)
+	}
+	if at != version {
+		return ErrMoved
+	}
+	return nil
 }
 
 const eventAnswered = "CLARIFICATION_ANSWERED"

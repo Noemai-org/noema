@@ -113,6 +113,12 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if superseded {
 		return controller.SpendResult{PolicySuperseded: true}, nil
 	}
+	if superseded, err = intentSuperseded(ctx, tx, g); err != nil {
+		return controller.SpendResult{}, fixed("the latest intent could not be read", err)
+	}
+	if superseded {
+		return controller.SpendResult{IntentSuperseded: true}, nil
+	}
 	now := l.Clock.Now()
 	var attempt int64
 	err = tx.QueryRow(ctx, `INSERT INTO idempotency_record AS ir (tenant_id, idempotency_key, logical_action, params_hash, attempt, status, last_grant_id, created_at, updated_at)
@@ -261,6 +267,21 @@ func policySuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool,
 		return false, err
 	}
 	return id+"@"+newest != g.PolicyVersion, nil
+}
+
+// intentSuperseded reads, inside the spend transaction, the latest intent of the grant's investigation and reports that it is not the grant's (INP-01, A404; REQ-INT-004, INV-03). E3 read the same row
+// before the spend; reading it here makes the check and the spend one decision: a new version and the spend both append to the tenant's Record, so one of the two waits for the other and a spend that
+// read an older chain is tried again. An investigation with no stored intent is left to E3, which has already refused it.
+func intentSuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool, error) {
+	var latest string
+	err := tx.QueryRow(ctx, `SELECT intent_hash FROM admitted_intent WHERE tenant_id = $1 AND correlation_id = $2 ORDER BY version DESC LIMIT 1`, g.TenantID, g.CorrelationID).Scan(&latest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return latest != g.IntentHash, nil
 }
 
 // scopeMarks reads the tenant's scopes that are engaged, or were engaged at some time, capability scopes before principal scopes (the lock order of A835).

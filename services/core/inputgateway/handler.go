@@ -39,6 +39,10 @@ func (g *Gateway) Handler(resolve func(*http.Request) (Identity, bool)) http.Han
 			g.fail(w, http.StatusConflict, contracts.ErrorsV3ErrorCodeREQUESTIDREUSED, "This request id was used before with another body.", false)
 		case errors.Is(err, ErrInvalidInput):
 			g.fail(w, http.StatusBadRequest, contracts.ErrorsV3ErrorCodeINPUTINVALID, "The request body is not valid.", false)
+		case errors.Is(err, ErrNoConversation):
+			g.fail(w, http.StatusNotFound, contracts.ErrorsV3ErrorCodeNOTFOUNDORNOTAUTHORIZED, "Not found.", false)
+		case errors.Is(err, ErrConversationMoved):
+			g.fail(w, http.StatusConflict, contracts.ErrorsV3ErrorCodeIDEMPOTENCYCONFLICT, "The conversation went on without this message. Send it again as a new message.", false)
 		case errors.Is(err, ErrNoIdentity):
 			g.fail(w, http.StatusUnauthorized, contracts.ErrorsV3ErrorCodeSESSIONINVALID, "The session is not valid.", false)
 		case errors.Is(err, ErrRecord), errors.Is(err, ErrStart):
