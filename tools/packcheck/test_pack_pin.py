@@ -4,7 +4,10 @@ with a Founder-approved `.github` edit; that pull request changes the label and,
 
 Both pins moved once under the unchanged label, on 24 Dec 2026, by ruling A2047 (Interim, relayed, not yet committed): "The finance pack keeps its label and policy version. Its pin accepts this one
 reviewed content change." The change is the `handoff` object (console only, A2043, A2046) and the minor it needs, `schema_version` 3.1 (EXE-18). No model request carries either: every request of the
-recorded G1 and GW1 cases is byte-identical before and after, and nothing was re-recorded (status/EXE-18-fintech-handoff.md). A second change under this label still fails here."""
+recorded G1 and GW1 cases is byte-identical before and after, and nothing was re-recorded (status/EXE-18-fintech-handoff.md).
+
+The manifest's pin moved a second time on 25 Dec 2026, by ruling A2119 (Interim, relayed, not yet committed): the freeze allowance of `limits/trust_limits.json` lists only steps of the pack's own handoff, which
+has none, so the member is gone. Only that file's hash moved in the manifest; the pack's own pin did not. No request carries the limits. Any other change under this label still fails here."""
 import hashlib
 import json
 import unittest
@@ -12,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "44b5c02d14d054b4ca9378eb7a760798b6e1dc4e0ba6199e1325f40743aefb20"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+MANIFEST_SHA256 = "6ec21823cfbc1fc046f1a21f6cdb7463593e2d8c690a7081386e564108eb94c5"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
 PACK_SHA256 = "eea713f0455a2694b4ca9fbcfce22b3fbadd9e36da328aaf3763a20a87b508bf"  # packs/fintech_v1.json: the pack the compile request carries
 
 

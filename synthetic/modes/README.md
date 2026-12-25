@@ -24,3 +24,13 @@ A capability is inactive until an operator sets a mode for it (SoT v1.18 §39, T
 ## How it is checked
 
 `cd services/core && go test ./cmd/modeinit` reads this file through the command's own parser, and checks that it names exactly the capabilities of the pack's WRITE nodes (a write the pack gains and this file lacks fails the test).
+
+## How the bench proves the modes were set this way (A2117, 2026-12-25)
+
+Every G1 and GW1 stack job sets `NOEMA_BENCH_MODES=1`, so `make bench-up` runs `modeinit` once for each tenant of the stack, and then `make bench-modes-check`. The check reads the Record and the settings (`tools/ci/bench_modes.sql`, which changes nothing) and compares them with this file (`tools/ci/bench_modes.py`). The job stops before a case runs unless, for each tenant and no other:
+
+- the class is SYNTHETIC;
+- each capability of the file has exactly one `CONFIG_CHANGED` event, written by the `admin` identity for `operator:bench_provisioner`, with no earlier setting and the file's mode;
+- the settings are those and no more.
+
+No workflow writes a mode in any other way (`tools/ci/test_bench_modes.py`, `OnlyThroughModeinit`).

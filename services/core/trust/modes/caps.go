@@ -11,7 +11,13 @@ const (
 )
 
 // Caps are the highest mode each source allows for one capability. The zero value of each is OFF, so a cap nobody gave allows nothing (fail closed): no source is ever read as "no limit".
-type Caps struct{ Pack, Tier, Policy Mode }
+//
+// Hold says why the pack's cap is ASSISTED when that is because nobody can be handed a matter, and PackVersion which pack is loaded (`<pack id>@<version>`).
+type Caps struct {
+	Pack, Tier, Policy Mode
+	Hold               HoldReason
+	PackVersion        string
+}
 
 // Effective is the mode in force: the lowest of the request and the three caps. The second result names every cap that is below the request, in the order pack, tier, policy, so a cap is never
 // silent. A request that is not one of the five modes is OFF.

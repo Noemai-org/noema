@@ -24,8 +24,13 @@ services:
       NOEMA_PACK_DIR: /run/packs
       NOEMA_PACK_MANIFEST: fintech/manifest.v3.json
       NOEMA_PACK_MAX_BYTES: "1048576"
+      # The tenant is bound to two packs (A2116): the route reads both, one read-only mount for each ref, as the core and bench-modes.yml do.
+      NOEMA_PACK_SET_ROOT: /run/pack-set
+      NOEMA_PACK_SET_MANIFESTS: "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
     volumes:
       - ../../packs:/run/packs:ro
+      - ../../packs:/run/pack-set/fin@1:ro
+      - ../../packs:/run/pack-set/acct@1:ro
       - type: bind
         source: ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/operator-keys
         target: /run/operator-keys

@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -244,33 +243,27 @@ func TestTheFreshReadersAreEachTenantsOwn(t *testing.T) {
 // A794, INV-16: the allow-list is the served pack's own; an absent revalidator stays absent, so the gap that names it stays; a limits file that cannot be read stops the process.
 func TestTheAllowListIsThePacksOwn(t *testing.T) {
 	v := tiVerified(t)
+	want := []string{r4Capability(t, "APPEND_EVIDENCE"), r4Capability(t, "LOG_REFERENCE")} // the shipped pack allows nothing (A2119), so a copy of it gets a list, and the handoff steps the list must name
+	slices.Sort(want)
+	steps := r4Steps(t, v.Pack, want...)
 	load := func(limits map[string][]byte) *trustpack.Pack {
-		p, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, limits)
+		p, err := trustpack.LoadVerifiedWithLimits(steps, v.ActionGraphs, limits)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return p
 	}
-	full, none := load(v.Limits), load(nil)
+	full, none, shipped := load(r4Listed(t, v.Limits, want...)), load(nil), load(v.Limits)
 	calls := 0
 	r, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{full})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var file struct {
-		Allowed []string `json:"allowed_under_freeze"`
-	}
-	for _, raw := range v.Limits { // read from the served file, so the test holds for each version of the pack (A2040)
-		if err := json.Unmarshal(raw, &file); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want := slices.Sorted(slices.Values(file.Allowed))
-	if len(want) == 0 {
-		t.Fatal("the served pack names no step for a frozen target")
-	}
 	if got := r.(compensationRevalidator).allowed[full.Ref()]; !slices.Equal(got, want) {
 		t.Errorf("allowed %v; want the pack's own %v", got, want)
+	}
+	if r, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{shipped}); err != nil || !slices.Equal(slices.Sorted(slices.Values(r.(compensationRevalidator).allowed[shipped.Ref()])), slices.Sorted(slices.Values(allowedOf(t, v)))) {
+		t.Errorf("the shipped pack: %+v, %v; want the pack's own list", r, err)
 	}
 	if r, err = writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{none}); err != nil || len(r.(compensationRevalidator).allowed[none.Ref()]) != 0 {
 		t.Errorf("a pack with no limits: %+v, %v; want nothing allowed", r, err)

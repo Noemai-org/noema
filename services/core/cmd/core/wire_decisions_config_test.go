@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 )
@@ -81,5 +82,16 @@ func TestTheRecorderBindsHandoffsToTheTenantsSetting(t *testing.T) {
 	}
 	if cfg.Handoffs == nil {
 		t.Fatal("the Recorder is composed without the handoff binder")
+	}
+	if cfg.Holds != (modegate.HoldRecorder{Appender: cfg.Appender}) { // A2121: a stored GOVERNED held at ASSISTED is on the Record before the decision, and without this every such decision is refused
+		t.Error("nobody records that a mode is held")
+	}
+	if cfg.Unopenable == nil { // A2121: a matter nobody can open is counted, and raised on a live tenant
+		t.Error("the Recorder is composed without the counter of the handoffs nobody can open")
+	}
+	in := decInputs(t, nil)
+	in.Unopenable = nil
+	if _, _, err := decisionRecorderConfig(in); err == nil {
+		t.Error("a Recorder is configured with nothing to tell of a handoff nobody can open")
 	}
 }

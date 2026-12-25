@@ -67,8 +67,9 @@ jobs:
       RUNNER_BOUND: ${{ inputs.runner_bound_seconds }}
       SUITE: ${{ inputs.suite }}
       BENCH_OVERLAY: ${{ inputs.suite == 'gw1-v2' && '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-gw1-handoffs.yml' || '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml' }}
-      # gw1-v2 (BEN-42): `make bench-up` then runs the provisioning command once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and its modes.
-      NOEMA_BENCH_MODES: ${{ inputs.suite == 'gw1-v2' && '1' || '' }}
+      # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
+      # that synthetic/modes/bench_modes.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
+      NOEMA_BENCH_MODES: "1"
       OPERATOR_TIMEOUT_S: ${{ inputs.operator_timeout_seconds }}
       NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: ${{ inputs.operator_token_max_lifetime_seconds }}
       NOEMA_OPS_OPERATOR_SKEW_SECONDS: ${{ inputs.operator_token_skew_seconds }}
@@ -644,8 +645,9 @@ jobs:
       RUNNER_BOUND: ${{ inputs.runner_bound_seconds }}
       SUITE: ${{ inputs.suite }}
       BENCH_OVERLAY: ${{ inputs.suite == 'gw1-v2' && '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-gw1-handoffs.yml' || '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml' }}
-      # gw1-v2 (BEN-42): `make bench-up` then runs the provisioning command once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and its modes.
-      NOEMA_BENCH_MODES: ${{ inputs.suite == 'gw1-v2' && '1' || '' }}
+      # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
+      # that synthetic/modes/bench_modes.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
+      NOEMA_BENCH_MODES: "1"
       OPERATOR_TIMEOUT_S: ${{ inputs.operator_timeout_seconds }}
       NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: ${{ inputs.operator_token_max_lifetime_seconds }}
       NOEMA_OPS_OPERATOR_SKEW_SECONDS: ${{ inputs.operator_token_skew_seconds }}

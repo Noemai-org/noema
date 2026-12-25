@@ -51,6 +51,7 @@ var modeRefusals = map[modes.Code]int{
 	modes.CodeGovernedEvidence:   http.StatusConflict,
 	modes.CodeHandoffUndeclared:  http.StatusConflict,
 	modes.CodeHandoffDestination: http.StatusConflict,
+	modes.CodeAssistedNotOpen:    http.StatusConflict,
 	modes.CodeTokenReplayed:      http.StatusConflict,
 	modes.CodeUnchanged:          http.StatusConflict,
 	modes.CodeInvalid:            http.StatusUnprocessableEntity,

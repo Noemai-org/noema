@@ -28,6 +28,8 @@ services:
         condition: service_completed_successfully
       ops-keys-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
     command:
       - --tenant
       - "${NOEMA_BENCH_MODE_TENANT:-}"
@@ -45,6 +47,11 @@ services:
       - fintech/manifest.v3.json
       - --pack-max-bytes
       - "1048576"
+      # The packs a bench tenant can be bound to (A2116), one read-only mount for each ref as the core has them. Which of them a tenant holds is the database's to say; a pack nobody is bound to counts for nothing.
+      - --pack-set-root
+      - /run/pack-set
+      - --pack-set-manifests
+      - "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
       - --evidence-dir
       - /run/mode-evidence
       - --modes-file
@@ -53,6 +60,8 @@ services:
       - ops_admin_emitter_dsns:/run/ops-dsn:ro
       - ops_admin_keys:/run/ops-keys:ro
       - ../../packs:/run/packs:ro
+      - ../../packs:/run/pack-set/fin@1:ro
+      - ../../packs:/run/pack-set/acct@1:ro
       - ../../synthetic/modes:/run/modes:ro
     tmpfs:
       - /run/mode-evidence:mode=0555

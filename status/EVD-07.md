@@ -251,3 +251,26 @@ Final stays the connector's own judgement (A1254, A1800 answer 5). A switch time
 - Open questions (owner): what "N2 and N3" means in this task's row (HO, the Architect); whether `entityread` and `Owned()` get a completeness flag (HO); the unavailable-source item above (HO).
 - Files to read first: `platform/sourceread/port.go`, `evidence/portread/transaction.go`, `adapters/synthetic_tushe/transaction_source.go`.
 - Do not touch: `evidence/portread/epoch.go`, `cases.go` and `evidence/epochport` until noema#1742 merges.
+
+# Session 2026-12-25 10:00 WAT · EVD-07 (what this task claims, A2120)
+
+## Audit
+| `done_when`, as A2120 reads it | On `main` | On noema#1794 | Missing |
+|---|---|---|---|
+| US-01 and US-06 run through the composed core with A1766's generic evidence port | no | yes: the two composed tests of slice 3 | the merge |
+| `/readyz` answers 200 | yes | yes, with the port wired | the merge |
+
+## Session summary
+- What changed: this note only. The row in the plan names "N2 and N3". N2 is approval evidence (TRU-15) and N3 is delegation fields (CON-09). **EVD-07 claims neither.** The Steward corrects the row by the change request `CR-2026-12-25-a2120` (docs#433).
+- Why: ruling A2120, which answers the first open question of the session before.
+- Risks, and how they are contained: none. The task claims less.
+- Tests added (REQ, INV, US or EC IDs): none.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: **the last slice, after noema#1794 merges; its owner is HO (A2120).** The case lists (`evidence/portread/cases.go`, `evidence/caseread`) and the epoch (`evidence/portread/epoch.go`, `evidence/epochport`) move from the adapter-typed ports onto the generic port, as list roles the pack declares (NEU-08 rows 28 and 29). Then the `adapters` import exemptions go, with the imports they excuse. It is no part of this task's `done_when`.
+- Open questions (owner): whether `entityread` and `Owned()` get a completeness flag (HO); a source that cannot answer ends the turn in an error instead of a sealed "unavailable" item (HO).
+- Files to read first: `platform/sourceread/port.go`, `evidence/portread/transaction.go`.
+- Do not touch: the four files above before noema#1794 merges.

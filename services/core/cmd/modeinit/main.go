@@ -160,7 +160,7 @@ func openStore(ctx context.Context, s settings) (*modestore.Store, func(), error
 	if err != nil {
 		return nil, nil, errors.New("the admin signing keys cannot be loaded")
 	}
-	facts, err := modesource.LoadPackFacts(s.packDir, s.packManifest, s.packMaxBytes)
+	facts, err := modesource.LoadPacks(s.packs)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -174,7 +174,7 @@ func openStore(ctx context.Context, s settings) (*modestore.Store, func(), error
 	}
 	clk := clock.System{}
 	logins := oneTenant{tenant: s.tenant, pool: pool}
-	src, err := modesource.New(modesource.Config{Logins: logins, Pack: facts, Evidence: ev, PolicyCap: modegate.PolicyModeCap, Clock: clk, Timeout: opTimeout})
+	src, err := modesource.New(modesource.Config{Logins: logins, Packs: facts, Evidence: ev, PolicyCap: modegate.PolicyModeCap, Clock: clk, Timeout: opTimeout})
 	if err != nil {
 		pool.Close()
 		return nil, nil, err

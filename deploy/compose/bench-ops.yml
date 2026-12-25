@@ -56,6 +56,8 @@ services:
         condition: service_completed_successfully
       ops-tls-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
       core-keys-init:
         condition: service_completed_successfully
       postgres:

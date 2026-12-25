@@ -46,7 +46,7 @@ func TestTheModeInForceIsTheSettingUnderItsCaps(t *testing.T) {
 	}
 }
 
-// HO's safer reading of A1891, for the Architect to confirm: a handoff about no capability is ASSISTED when at least one of the tenant's capabilities is in force at ASSISTED or GOVERNED, and SHADOW otherwise. It
+// A1891, A2121: a handoff about no capability is ASSISTED when at least one of the tenant's capabilities is in force at ASSISTED or GOVERNED, and SHADOW otherwise. It
 // is never GOVERNED.
 func TestAHandoffAboutNoCapabilityIsAssistedOnlyForATenantThatIsLive(t *testing.T) {
 	w := newWorld(t)

@@ -189,7 +189,8 @@ func r4Capability(t *testing.T, archetype string) string {
 	return found[0]
 }
 
-// r4Listed adds capabilities to the steps the pack allows on a frozen target, in a copy of its limits in memory: the list is the pack's own data, and the shipped one does not hold LOG_REFERENCE yet (A1965).
+// r4Listed adds capabilities to the steps the pack allows on a frozen target, in a copy of its limits in memory: the list is the pack's own data, and the shipped one is empty, because its handoff has no step (A2119).
+// r4Steps makes a listed capability the step of the handoff that it must be (A1965).
 func r4Listed(t *testing.T, limits map[string][]byte, capabilities ...string) map[string][]byte {
 	t.Helper()
 	const member = "allowed_under_freeze"
@@ -199,14 +200,17 @@ func r4Listed(t *testing.T, limits map[string][]byte, capabilities ...string) ma
 		if err := json.Unmarshal(raw, &doc); err != nil {
 			t.Fatal(err)
 		}
-		if list, ok := doc[member].([]any); ok {
+		if _, ok := doc["escalation_reasons"]; ok { // the limits file that carries the list; the shipped pack leaves the list out, which allows nothing (A2119)
+			list, _ := doc[member].([]any)
 			list = slices.DeleteFunc(list, func(c any) bool { return c == r4Capability(t, "LOG_REFERENCE") }) // each case states whether the reference is listed (A1965)
 			for _, c := range capabilities {
 				if !slices.Contains(list, any(c)) { // the shipped pack may list it itself
 					list = append(list, c)
 				}
 			}
-			doc[member] = list
+			if doc[member] = list; len(list) == 0 {
+				delete(doc, member)
+			}
 			var err error
 			if raw, err = json.Marshal(doc); err != nil {
 				t.Fatal(err)
@@ -215,6 +219,21 @@ func r4Listed(t *testing.T, limits map[string][]byte, capabilities ...string) ma
 		out[path] = raw
 	}
 	return out
+}
+
+// r4Steps makes capabilities steps of the handoff in a copy of the pack in memory: a step is all that may be allowed on a frozen target (INV-20; A2119).
+func r4Steps(t *testing.T, pack []byte, capabilities ...string) []byte {
+	t.Helper()
+	if len(capabilities) == 0 {
+		return pack
+	}
+	return ckEdit(t, pack, func(d map[string]any) {
+		steps := []any{}
+		for _, c := range capabilities {
+			steps = append(steps, map[string]any{"capability_id": c})
+		}
+		d["handoff"].(map[string]any)["steps"] = steps
+	})
 }
 
 func r4Load(t *testing.T) r4Words {
@@ -342,7 +361,7 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 	// The Evidence adapter, over the stand-in and the pack's own rule set.
 	v := tiVerified(t)
 	v.EvidenceMapping = r4Mapping(t, v.EvidenceMapping, readsCompensation)
-	v.Limits = r4Listed(t, v.Limits, listed...)
+	v.Pack, v.Limits = r4Steps(t, v.Pack, listed...), r4Listed(t, v.Limits, listed...)
 	pack, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, v.Limits)
 	if err != nil {
 		t.Fatal(err)

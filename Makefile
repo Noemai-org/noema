@@ -281,7 +281,7 @@ BENCH_TENANT_PACKS ?= $(foreach t,$(BENCH_TENANTS),$(t)=fin@1)
 BENCH_PACK_SET_ROOT ?= /run/pack-set
 BENCH_PACK_SET_MANIFESTS ?= fin@1=fintech/manifest.v3.json
 BENCH_ENV = NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_CLASSES="$(BENCH_TENANT_CLASSES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
-.PHONY: bench-up bench-down bench-images bench-modes-seed
+.PHONY: bench-up bench-down bench-images bench-modes-seed bench-modes-check
 # bench-images (A1248): everything bench-up needs from the network, done first: the secrets and the IdP key (so Compose can read its own configuration), then pull and build. The workflow then
 # sets the host clock to the synthetic start, removes the TLS material and runs bench-up, which makes the certificates again at that time (a certificate made later than the synthetic date is not yet valid).
 bench-images:
@@ -302,7 +302,7 @@ bench-up:
 	mkdir -p $(BENCH_OUT)/cost
 	BENCH_TENANT="$(BENCH_TENANT)" BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" $(MAKE) bench-tokens
 	$(BENCH_ENV) $(BENCH_COMPOSE) up -d --build --wait
-	$(if $(NOEMA_BENCH_MODES),$(MAKE) bench-modes-seed)
+	$(if $(NOEMA_BENCH_MODES),$(MAKE) bench-modes-seed && $(MAKE) bench-modes-check)
 
 # TRU-22: give each bench tenant its initial capability modes with the provisioning command (modeinit), once for each tenant. It needs the stack up and the ops overlay; it refuses without them.
 bench-modes-seed:
@@ -310,6 +310,11 @@ bench-modes-seed:
 	@test -n "$(NOEMA_BENCH_OPS)" || { echo "bench-modes-seed: the modes are set through the tenants' admin logins, which the ops overlay holds: set NOEMA_BENCH_OPS" >&2; exit 2; }
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-seed: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
 	for tenant in $(BENCH_TENANTS); do $(BENCH_ENV) NOEMA_BENCH_MODE_TENANT=$$tenant $(BENCH_COMPOSE) --profile modes-seed run --rm mode-init || exit 1; done
+
+# A2117: reads the modes back from the Record, right after they were set and before a case runs, and fails unless they are exactly those of the file, on SYNTHETIC tenants. It reads and changes nothing. An answer that is cut short fails the check too.
+bench-modes-check:
+	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-check: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
+	$(BENCH_ENV) $(BENCH_COMPOSE) exec -T postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres -d noema < tools/ci/bench_modes.sql | python3 -I tools/ci/bench_modes.py --seeds synthetic/modes/bench_modes.synthetic.json --tenants "$(BENCH_TENANTS)"
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down

@@ -124,6 +124,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	signingtest.Register(t, admin, execRing)
 	signers := recordsig.All(t, admin, "mem01", map[string]chain.Signer{executionWriter: execRing, trustRecordIdentity: trustRing})
 	in := twIn(t)
+	in.Unopenable = &unopenableHandoffs{log: redactedLog(nil)}                              // EXE-18: the Recorder counts the handoffs nobody can open
 	packs := packFromVerified(func(Env) (packload.Pack, error) { return in.Verified, nil }) // the production pack source over the one verified load, with its limits files
 	in.Pack, err = packs(Env{})
 	memNoErr(t, "pack", err)
