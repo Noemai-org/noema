@@ -6,22 +6,13 @@ package app
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
-	"math/big"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -31,8 +22,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/console/settings"
-	"github.com/Noemai-org/noema/services/core/execution/brake"
-	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -43,56 +32,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
-	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
-
-// pki is a SYNTHETIC operator CA: it signs the control plane's certificate and the console's client certificate.
-type pki struct {
-	ca    *x509.Certificate
-	caKey *ecdsa.PrivateKey
-	pem   []byte
-}
-
-func newPKI(t *testing.T) *pki {
-	t.Helper()
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "synthetic operator ca"}, NotBefore: clock.System{}.Now().Add(-time.Hour), NotAfter: clock.System{}.Now().Add(time.Hour),
-		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, BasicConstraintsValid: true, IsCA: true}
-	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ca, _ := x509.ParseCertificate(der)
-	return &pki{ca: ca, caKey: k, pem: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})}
-}
-
-// issue writes a certificate and its key (0400) for a common name, for server or client use, and returns the two paths.
-func (p *pki) issue(t *testing.T, dir, name string, server bool, validity time.Duration) (crt, key string) {
-	t.Helper()
-	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(clock.System{}.Now().UnixNano()), Subject: pkix.Name{CommonName: name}, NotBefore: clock.System{}.Now().Add(-time.Minute), NotAfter: clock.System{}.Now().Add(validity),
-		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
-	if server {
-		tpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-		tpl.IPAddresses = []net.IP{net.ParseIP("127.0.0.1")}
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tpl, p.ca, &k.PublicKey, p.caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kd, _ := x509.MarshalECPrivateKey(k)
-	crt, key = filepath.Join(dir, name+".crt"), filepath.Join(dir, name+".key")
-	if err := os.WriteFile(crt, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o444); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kd}), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	return crt, key
-}
 
 // A pack with one reason the page can put in words. SYNTHETIC; the smallest the loader accepts (manifest version 1).
 const packDoc = `{"pack_id":"demo","pack_version":"1.0.0","reason_catalogue":[{"code":"demo.reason.stale","meaning":"The evidence was too old to act on.","produced_by":"POLICY_RULE"}]}`
@@ -126,62 +66,27 @@ func writePack(t *testing.T, dir string) (root, manifest string) {
 	return root, "demo/manifest.v1.json"
 }
 
-// opsFiles writes what the console needs to reach the control plane and the pack its words come from, and puts their settings in the world's environment. The control plane is not started yet.
-func (w *world) opsFiles(t *testing.T) {
+// packFiles writes the pack the page's reason words come from and puts its settings in the world's environment.
+func (w *world) packFiles(t *testing.T) {
 	t.Helper()
-	w.pki = newPKI(t)
-	w.opsPort = freePort(t)
-	srvCrt, srvKey := w.pki.issue(t, w.dir, "ops-server", true, time.Hour)
-	cliCrt, cliKey := w.pki.issue(t, w.dir, "console-synthetic", false, time.Hour)
-	caFile := filepath.Join(w.dir, "ops_ca.pem")
-	if err := os.WriteFile(caFile, w.pki.pem, 0o444); err != nil {
-		t.Fatal(err)
-	}
-	w.opsServer = [2]string{srvCrt, srvKey}
-	w.opsCA = caFile
 	root, manifest := writePack(t, w.dir)
-	for k, v := range map[string]string{
-		settings.EnvOpsURL: "https://127.0.0.1:" + strconv.Itoa(w.opsPort), settings.EnvOpsCAFile: caFile, settings.EnvOpsClientCertFile: cliCrt, settings.EnvOpsClientKeyFile: cliKey, settings.EnvOpsTimeoutMS: "5000",
-		settings.EnvPackDir: root, settings.EnvPackManifest: manifest, settings.EnvPackMaxBytes: "1048576",
-	} {
+	for k, v := range map[string]string{settings.EnvPackDir: root, settings.EnvPackManifest: manifest, settings.EnvPackMaxBytes: "1048576"} {
 		w.env[k] = v
 	}
 }
 
-// refusing is a route of the listener the console never calls. It refuses, so a call to it is a visible failure.
-type refusing struct{}
-
-var errNotHere = errors.New("this route is not part of the handoff tests")
-
-func (refusing) Set(context.Context, string, string, controlplane.Caller) error   { return errNotHere }
-func (refusing) Clear(context.Context, string, string, controlplane.Caller) error { return errNotHere }
-func (refusing) Engage(context.Context, string, string, brake.Scope, controlplane.Caller) error {
-	return errNotHere
-}
-func (refusing) Resolve(context.Context, string, string, string, string, controlplane.Caller) error {
-	return errNotHere
-}
-func (refusing) Provision(context.Context, string, contracts.ConnectorQualificationRecordV1, controlplane.Caller) error {
-	return errNotHere
+// handoffOpener is the control plane's open route as cmd/ops composes it (cmd/ops/handoffs.go): the listener has verified the person's own token for this tenant, this handoff and this one-time ID; the one-time
+// ID is spent in the transaction that opens the handoff, and the opening is the handoff builder's store. It is written out here because that composition is in package main.
+type handoffOpener struct {
+	logins map[string]*pgxpool.Pool
+	app    *chain.Appender
+	clock  clock.Clock
 }
 
-// opener is the control plane's open route as cmd/ops composes it (cmd/ops/handoffs.go): the token is verified against this tenant and this handoff, its once-only id is spent in the transaction that
-// opens the handoff, and the opening is the handoff builder's store. It is written out here because that composition is in package main.
-type opener struct {
-	verifier *operator.Verifier
-	logins   map[string]*pgxpool.Pool
-	app      *chain.Appender
-	clock    clock.Clock
-}
-
-func (o *opener) Open(ctx context.Context, tenantID, bearer, ref string) (opslistener.HandoffOpening, error) {
+func (o *handoffOpener) Open(ctx context.Context, tenantID string, op modes.Operator, ref string) (opslistener.HandoffOpening, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	v, err := o.verifier.VerifyOpen(bearer, tenantID, ref)
-	if err != nil {
-		return opslistener.HandoffOpening{}, err
-	}
-	if !slices.Contains(v.Operator.Permissions, operator.PermissionOpen) {
+	if op.TenantID != tenantID || op.TokenID == "" || !slices.Contains(op.Permissions, "handoff.open") {
 		return opslistener.HandoffOpening{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "the operator may not open a handoff"}
 	}
 	login, ok := o.logins[tenantID]
@@ -193,10 +98,10 @@ func (o *opener) Open(ctx context.Context, tenantID, bearer, ref string) (opslis
 		return opslistener.HandoffOpening{}, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := modestore.SpendToken(ctx, tx, v.Operator, o.clock.Now().UTC()); err != nil {
+	if err := modestore.SpendToken(ctx, tx, op, o.clock.Now().UTC()); err != nil {
 		return opslistener.HandoffOpening{}, err
 	}
-	op, first, err := (&openstore.Store{Appender: o.app}).Open(ctx, tx, v.Operator.TenantID, v.Operator.PrincipalID, ref)
+	opened, first, err := (&openstore.Store{Appender: o.app}).Open(ctx, tx, op.TenantID, op.PrincipalID, ref)
 	switch {
 	case errors.Is(err, openstore.ErrNotFound):
 		return opslistener.HandoffOpening{}, opslistener.ErrHandoffNotFound
@@ -210,67 +115,44 @@ func (o *opener) Open(ctx context.Context, tenantID, bearer, ref string) (opslis
 	if err := tx.Commit(ctx); err != nil {
 		return opslistener.HandoffOpening{}, err
 	}
-	return opslistener.HandoffOpening{HandoffRef: op.HandoffRef, OpenedBy: op.OpenedBy, OpenedAt: op.OpenedAt, First: first}, nil
+	return opslistener.HandoffOpening{HandoffRef: opened.HandoffRef, OpenedBy: opened.OpenedBy, OpenedAt: opened.OpenedAt, First: first}, nil
 }
 
-// ops is a running control plane.
-type ops struct {
-	stop   func()
-	opener *opener
-}
-
-// startOps runs the real listener on the port the console's settings name, trusting the tokens the SYNTHETIC provider issues.
-func (w *world) startOps(t *testing.T) *ops {
+func (w *world) handoffOpener(t *testing.T) *handoffOpener {
 	t.Helper()
-	ver, err := operator.NewVerifier(operator.Config{Keys: map[string]*ecdsa.PublicKey{w.idp.Kid: w.idp.ECPublicKey()}, Issuer: w.idp.Issuer(), MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second, Clock: clock.System{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	clk := clock.System{}
-	op := &opener{verifier: ver, logins: map[string]*pgxpool.Pool{"ten_aa": w.adminLogin(t, "ten_aa"), "ten_bb": w.adminLogin(t, "ten_bb")}, app: w.appender(t), clock: clk}
-	idsGen := ids.New(clk, nil)
-	l, err := opslistener.New(opslistener.Config{
-		ServerCertFile: w.opsServer[0], ServerKeyFile: w.opsServer[1], ClientCAFile: w.opsCA, ReadFile: os.ReadFile, ReadSecret: os.ReadFile, Clock: clk, Switch: refusing{},
-		CorrelationIDs: func() (string, error) { return idsGen.ID("corr") }, HeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384,
-		WriteTimeout: 10 * time.Second, MaxCertValidity: 2 * time.Hour, Freezes: refusing{}, Brakes: refusing{}, Qualifications: refusing{}, Handoffs: op,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(w.opsPort))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = l.Serve(ctx, ln) }()
-	o := &ops{opener: op}
-	var once sync.Once
-	o.stop = func() { once.Do(func() { cancel(); <-done }) }
-	t.Cleanup(o.stop)
-	return o
+	return &handoffOpener{logins: map[string]*pgxpool.Pool{"ten_aa": w.adminLogin(t, "ten_aa"), "ten_bb": w.adminLogin(t, "ten_bb")}, app: w.appender(t), clock: clock.System{}}
 }
 
-// adminLogin is the tenant's admin emitter login, made once: the control plane opens with it and the seeds say where handoffs go with it.
+var (
+	adminMu     sync.Mutex
+	adminLogins = map[string]*pgxpool.Pool{}
+	appenders   = map[string]*chain.Appender{} // one Record signer set a database: the keys register once
+)
+
 func (w *world) adminLogin(t *testing.T, tenant string) *pgxpool.Pool {
 	t.Helper()
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.admins == nil {
-		w.admins = map[string]*pgxpool.Pool{}
-	}
-	if p, ok := w.admins[tenant]; ok {
+	adminMu.Lock()
+	defer adminMu.Unlock()
+	k := w.baseDSN + "|" + tenant
+	if p, ok := adminLogins[k]; ok {
 		return p
 	}
 	p := testpg.EmitterLogin(t, w.admin, w.baseDSN, tenant, "admin")
-	w.admins[tenant] = p
+	adminLogins[k] = p
 	return p
 }
 
 func (w *world) appender(t *testing.T) *chain.Appender {
 	t.Helper()
+	adminMu.Lock()
+	defer adminMu.Unlock()
+	if a, ok := appenders[w.baseDSN]; ok {
+		return a
+	}
 	clk := clock.System{}
-	return &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, w.admin, "console-handoffs", nil)}
+	a := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, w.admin, "console", nil)}
+	appenders[w.baseDSN] = a
+	return a
 }
 
 // seeds puts handoffs on the Record the way Trust does: an ESCALATE decision in a mode, bound to the tenant's setting.

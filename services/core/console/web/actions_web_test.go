@@ -33,6 +33,8 @@ type fakeOps struct {
 	brakeCal []fbrakeCall
 	mode     opsclient.ModeAnswer
 	brake    opsclient.BrakeAnswer
+	handoff  opsclient.HandoffAnswer
+	openCall []fbrakeCall
 	err      error
 }
 
@@ -64,10 +66,16 @@ func (f *fakeOps) Brake(_ context.Context, tok, id string, k operatoraction.Kind
 	f.brakeCal = append(f.brakeCal, fbrakeCall{tok, id, string(k), sk, key})
 	return f.brake, f.err
 }
+func (f *fakeOps) OpenHandoff(_ context.Context, tok, id, ref string) (opsclient.HandoffAnswer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.openCall = append(f.openCall, fbrakeCall{tok, id, "handoff.open", ref, ""})
+	return f.handoff, f.err
+}
 func (f *fakeOps) sends() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.modeCall) + len(f.brakeCal)
+	return len(f.modeCall) + len(f.brakeCal) + len(f.openCall)
 }
 
 type fakeReads struct {

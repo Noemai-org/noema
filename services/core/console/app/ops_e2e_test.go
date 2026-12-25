@@ -36,13 +36,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/console/oidc/idptest"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
-	"github.com/Noemai-org/noema/services/core/internal/recordsig"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
-	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 	"github.com/Noemai-org/noema/services/core/trust/operator"
@@ -158,9 +155,9 @@ type opsStack struct {
 func (w *world) startOps(t *testing.T) *opsStack {
 	t.Helper()
 	clk := clock.System{}
-	admin := testpg.EmitterLogin(t, w.admin, w.baseDSN, "ten_aa", "admin")
+	admin := w.adminLogin(t, "ten_aa")
 	gen := ids.New(clk, nil)
-	app := &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.All(t, w.admin, "ops", nil)}
+	app := w.appender(t)
 	sw := &controlplane.Switch{Logins: cpLogins{"ten_aa": admin}, Appender: app, Timeout: 10 * time.Second, Clock: clk}
 	src, err := modesource.New(modesource.Config{Logins: msLogins{"ten_aa": admin}, Pack: examplePack{}, Evidence: modesource.Evidence{}, PolicyCap: modes.Governed, Clock: clk, Timeout: 10 * time.Second})
 	if err != nil {
@@ -185,7 +182,7 @@ func (w *world) startOps(t *testing.T) *opsStack {
 		ServerCertFile: w.pki.serverCrt, ServerKeyFile: w.pki.serverKey, ClientCAFile: w.pki.opCA, ReadFile: os.ReadFile, ReadSecret: os.ReadFile, Clock: clk, Switch: sw, Brakes: sw,
 		Freezes: noFreezes{}, Qualifications: noQualifications{}, CorrelationIDs: func() (string, error) { return gen.ID("corr") }, HeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 16384, MaxCertValidity: 24 * time.Hour,
-		Modes: legacyOff{views}, Actions: std, ClearRefusals: sw, Views: views,
+		Modes: legacyOff{views}, Actions: std, ClearRefusals: sw, Views: views, Handoffs: w.handoffOpener(t),
 	})
 	if err != nil {
 		t.Fatal(err)

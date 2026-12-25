@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"slices"
@@ -49,14 +50,6 @@ func hasScreen(r access.Role, want contracts.ConsoleCommonV1Screen) bool {
 
 func hasAction(r access.Role, want contracts.ConsoleCommonV1ActionKind) bool {
 	return slices.Contains(r.Actions(), want)
-}
-
-func (h *handler) notFound(w http.ResponseWriter) {
-	h.problem(w, http.StatusNotFound, contracts.ErrorsV3ErrorCodeNOTFOUNDORNOTAUTHORIZED, "This is unavailable.", false)
-}
-
-func (h *handler) unavailable(w http.ResponseWriter) {
-	h.problem(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "This is unavailable right now.", true)
 }
 
 // waiting is the number every page shows: how many handoffs wait to be opened, from the same count the list reads (A2050). It is nil, never zero, for a role that has no handoffs screen and when
@@ -133,13 +126,13 @@ func (h *handler) handoffs(w http.ResponseWriter, r *http.Request) {
 	pg, err := h.c.Handoffs.Handoffs(r.Context(), h.c.Clock, unopened, before, size)
 	if err != nil || pg.Waiting < 0 {
 		h.c.Log.Warn("the handoffs could not be read", "reason", "handoffs")
-		h.unavailable(w)
+		h.unavailable(w, "handoffs")
 		return
 	}
 	sh, err := h.c.Shell.Shell(r.Context())
 	if err != nil {
 		h.c.Log.Warn("the shell could not be read", "reason", "shell")
-		h.unavailable(w)
+		h.unavailable(w, "handoffs")
 		return
 	}
 	canOpen := hasAction(s.Role, contracts.ConsoleCommonV1ActionKindHandoffOpen)
@@ -148,7 +141,7 @@ func (h *handler) handoffs(w http.ResponseWriter, r *http.Request) {
 		it, ok := h.item(row, s, canOpen)
 		if !ok { // a handoff the page cannot show is never dropped: the whole list is unavailable, and the operator's log says why
 			h.c.Log.Warn("a handoff cannot be shown", "reason", "row")
-			h.unavailable(w)
+			h.unavailable(w, "handoffs")
 			return
 		}
 		items = append(items, it)
@@ -163,7 +156,7 @@ func (h *handler) handoffs(w http.ResponseWriter, r *http.Request) {
 		filter = contracts.ConsoleHandoffListV1FilterUNOPENED
 	}
 	out := contracts.ConsoleHandoffListV1{
-		SchemaVersion: contracts.ConsoleHandoffListV1SchemaVersion10, AsOf: stamp(pg.AsOf), ListVersion: contracts.ConsoleCommonV1ListVersion(listVersion(items, int64(pg.Waiting))),
+		SchemaVersion: contracts.ConsoleHandoffListV1SchemaVersion10, AsOf: stamp(pg.AsOf), ListVersion: contracts.ConsoleCommonV1ListVersion(handoffVersion(items, int64(pg.Waiting))),
 		KillSwitch: contracts.ConsoleCommonV1KillSwitchView{On: sh.KillSwitchOn, Since: since, ScopedBrakes: sh.ScopedBrakes},
 		Filter:     filter, Waiting: int64(pg.Waiting), Items: items, Page: contracts.ConsoleCommonV1Page{Returned: int64(len(items))},
 	}
@@ -195,7 +188,7 @@ func plural(n int, unit string) string {
 }
 
 // operatorLabel says who, as the backend says it: `You` for the person whose session this is, otherwise a reference masked to its last four characters. The Record keeps the verified subject.
-func operatorLabel(openedBy, subject string) string {
+func handoffOperator(openedBy, subject string) string {
 	if openedBy == "operator:"+subject {
 		return "You"
 	}
@@ -245,7 +238,7 @@ func (h *handler) item(r list.Row, s session.Session, canOpen bool) (contracts.C
 		it.State, it.StateText, it.WouldHave = contracts.ConsoleHandoffListV1ItemsItemStateWOULDHAVESHADOW, wordsShadow, true
 	case !r.OpenedAt.IsZero():
 		it.State, it.StateText = contracts.ConsoleHandoffListV1ItemsItemStateOPENED, wordsOpened
-		it.Opened = &contracts.ConsoleHandoffListV1ItemsItemOpened{At: stamp(r.OpenedAt), By: contracts.ConsoleCommonV1OperatorLabel(operatorLabel(r.OpenedBy, s.Subject))}
+		it.Opened = &contracts.ConsoleHandoffListV1ItemsItemOpened{At: stamp(r.OpenedAt), By: contracts.ConsoleCommonV1OperatorLabel(handoffOperator(r.OpenedBy, s.Subject))}
 	case r.Waiting:
 		it.State, it.StateText, it.CanOpen = contracts.ConsoleHandoffListV1ItemsItemStateWAITINGTOBEOPENED, wordsWaiting, canOpen
 	case r.Status == list.Delivered:
@@ -270,7 +263,7 @@ func plainText(s string) bool {
 }
 
 // listVersion is an opaque version of the list as read: it changes when a handoff, its state or the count does.
-func listVersion(items []contracts.ConsoleHandoffListV1ItemsItem, waiting int64) string {
+func handoffVersion(items []contracts.ConsoleHandoffListV1ItemsItem, waiting int64) string {
 	var b strings.Builder
 	for _, it := range items {
 		b.WriteString(it.HandoffRef + ":" + string(it.State))
@@ -282,4 +275,15 @@ func listVersion(items []contracts.ConsoleHandoffListV1ItemsItem, waiting int64)
 	b.WriteString("|" + strconv.FormatInt(waiting, 10))
 	sum := sha256.Sum256([]byte(b.String()))
 	return "lv_" + hex.EncodeToString(sum[:8])
+}
+
+// json writes a response contract. A value that cannot be encoded is one unavailable, never a partial body.
+func (h *handler) json(w http.ResponseWriter, v any) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		h.unavailable(w, "encode")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }

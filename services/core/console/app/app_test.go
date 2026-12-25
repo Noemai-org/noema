@@ -23,7 +23,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -107,8 +106,8 @@ func newWorld(t *testing.T) *world {
 	crt, key, cert := selfSigned(t, dir)
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_aa"})
 	t.Cleanup(idp.Close)
-	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, Permissions: []string{"handoff.open"}})
-	idp.AddPerson("ops-other", idptest.Person{Subject: "usr_opstwo", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, Permissions: []string{"handoff.open"}})
+	idp.AddPerson("ops-other", idptest.Person{Subject: "usr_opstwo", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
+	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
 	idp.AddPerson("ops-no-permission", idptest.Person{Subject: "usr_opsnop", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
 	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second})
 	idp.AddPerson("approver-person", idptest.Person{Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 20 * time.Second})
@@ -123,7 +122,7 @@ func newWorld(t *testing.T) *world {
 	keys := filepath.Join(dir, "idp_keys.json")
 	_ = os.WriteFile(keys, idp.KeysJSON(), 0o444)
 	groups := filepath.Join(dir, "groups.json")
-	_ = os.WriteFile(groups, []byte(`{"groups":{"noema-ops":"ops","noema-approvers":"approver","noema-audit":"audit"},"permissions":{"noema-ops":["mode.change","brake.engage","brake.clear"]}}`), 0o444)
+	_ = os.WriteFile(groups, []byte(`{"groups":{"noema-ops":"ops","noema-approvers":"approver","noema-audit":"audit"},"permissions":{"noema-ops":["mode.change","brake.engage","brake.clear","handoff.open"]}}`), 0o444)
 	pki := newOpsPKI(t, dir)
 	w := &world{dir: dir, idp: idp, cert: cert, port: port, pool: login, dsn: login.Config().ConnString(), admin: admin, baseDSN: dsn, pki: pki, groups: groups}
 	w.env = map[string]string{
@@ -140,7 +139,7 @@ func newWorld(t *testing.T) *world {
 		settings.EnvOIDCActionRedirectURI: "https://127.0.0.1:" + strconv.Itoa(port) + "/console/v1/actions/callback", settings.EnvOpsURL: "https://127.0.0.1:" + strconv.Itoa(pki.port), settings.EnvOpsCAFile: pki.serverCA,
 		settings.EnvOpsClientCertFile: pki.clientCrt, settings.EnvOpsClientKeyFile: pki.clientKey, settings.EnvOpsTimeoutMS: "5000", settings.EnvActionPendingSeconds: "300",
 	}
-	w.opsFiles(t)
+	w.packFiles(t)
 	return w
 }
 

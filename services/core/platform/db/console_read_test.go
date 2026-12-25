@@ -130,8 +130,8 @@ func TestTheConsoleRoleHoldsNoPrivilegeOnAnyTableExceptTheListed(t *testing.T) {
 	}
 }
 
-// Every function of the public schema: console_read executes only the two named, and a login's membership brings no other.
-func TestTheConsoleRoleMayExecuteExactlyItsFourReviewedFunctions(t *testing.T) {
+// Every function of the public schema: console_read executes only the six named, and a login's membership brings no other.
+func TestTheConsoleRoleMayExecuteExactlyItsSixReviewedFunctions(t *testing.T) {
 	w := newConsoleWorld(t)
 	rows, err := w.admin.Query(ctx(t), `SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p') AND p.prorettype <> 'trigger'::regtype AND has_function_privilege('console_read', p.oid, 'EXECUTE') ORDER BY 1`)
 	if err != nil {
@@ -144,10 +144,10 @@ func TestTheConsoleRoleMayExecuteExactlyItsFourReviewedFunctions(t *testing.T) {
 		_ = rows.Scan(&s)
 		got = append(got, s)
 	}
-	if strings.Join(got, ",") != "console_capability_pending_t(text),console_capability_settings_t(integer),console_login_tenant(),console_shell_t()" {
-		t.Fatalf("console_read may execute %v, want exactly the four functions of its reviewed list", got)
+	if strings.Join(got, ",") != "console_capability_pending_t(text),console_capability_settings_t(integer),console_login_tenant(),console_shell_t(),handoff_list_t(boolean,bigint,integer),handoff_waiting_t()" {
+		t.Fatalf("console_read may execute %v, want exactly the six functions of its reviewed list", got)
 	}
-	for _, fn := range []string{"console_login_tenant()", "console_shell_t()", "console_capability_settings_t(integer)", "console_capability_pending_t(text)"} {
+	for _, fn := range []string{"console_login_tenant()", "console_shell_t()", "console_capability_settings_t(integer)", "console_capability_pending_t(text)", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()"} {
 		var pub, trust bool
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE'), has_function_privilege('trust_rw', $1::regprocedure, 'EXECUTE')`, fn).Scan(&pub, &trust); err != nil {
 			t.Fatal(err)

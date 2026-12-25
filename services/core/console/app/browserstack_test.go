@@ -56,8 +56,7 @@ func TestBrowserStack(t *testing.T) {
 	third["NOEMA_CONSOLE_ACTION_PENDING_SECONDS"] = "1" // SYNTHETIC: a begun action lives one second, so a spec can let one expire
 	w.port = base
 	s := w.seeds(t)
-	w.startOps(t)
-	control(t, w, s, base+2)
+	control(t, w, s, base+3)
 	w.start(t)
 	w2 := *w
 	w2.env, w2.port = second, base+1
@@ -105,20 +104,28 @@ func control(t *testing.T, w *world, s *seeds, port int) {
 	mux.HandleFunc("POST /issue", func(rw http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("kind") {
 		case "expired":
-			w.idp.MutateOperator(func(c map[string]any) {
+			w.idp.Mutate(func(c map[string]any) {
 				c["exp"] = clock.System{}.Now().Add(-time.Hour).Unix()
 				c["iat"] = clock.System{}.Now().Add(-2 * time.Hour).Unix()
 				c["auth_time"] = clock.System{}.Now().Add(-2 * time.Hour).Unix()
 			})
 		case "other_handoff":
-			w.idp.MutateOperator(func(c map[string]any) { c["action_hash"] = "sha256:" + strings.Repeat("0", 64) })
+			w.idp.Mutate(func(c map[string]any) { c["nonce"] = "sha256:" + strings.Repeat("0", 64) })
 		default:
-			w.idp.MutateOperator(nil)
+			w.idp.Mutate(nil)
 		}
 		answer(rw, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /provider-signout", func(rw http.ResponseWriter, _ *http.Request) {
-		w.idp.SignOut()
+		w.idp.ForgetSession()
+		answer(rw, map[string]bool{"ok": true})
+	})
+	// POST /provider-session?person=ops-other makes the provider's own login that of the person named (the provider holds one at a time)
+	mux.HandleFunc("POST /provider-session", func(rw http.ResponseWriter, r *http.Request) {
+		if !w.idp.SetSession(r.URL.Query().Get("person")) {
+			http.Error(rw, "no", http.StatusBadRequest)
+			return
+		}
 		answer(rw, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /killswitch", func(rw http.ResponseWriter, r *http.Request) {

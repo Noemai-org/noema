@@ -1,24 +1,19 @@
 package app
 
-// UI-08 slice 3 (REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-TRU-010; INV-03, INV-04, INV-12, INV-17, AGENT-21; A1891, A1905, A2021, A2024, A2043 to A2050): a person opens a handoff in the console, end to end. The list
-// is read through the real console_read login; the token is issued by the SYNTHETIC provider for that one handoff; the opening is made by the control plane's real listener, with its real verifier and the
-// handoff builder's once-only store, in one transaction with the spending of the token. The tests count what the database holds, because a page that says "Opened" proves nothing (AGENT-21). SYNTHETIC.
+// UI-08 slice 3 (REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-TRU-010; INV-03, INV-04, INV-12, INV-17, AGENT-21; A1891, A1905, A2021, A2024, A2043 to A2050): a person opens a handoff in the console, end to end, by
+// the ONE mechanism of slice 2. The list is read through the real console_read login; the person's own sign-in token is bound to that exact action and a one-time ID; the control plane's real listener
+// verifies it (operator.Standard) and spends the ID in the transaction of HO's once-only store. The tests count what the database holds, because a page that says "Opened" proves nothing (AGENT-21). SYNTHETIC.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
-	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
 )
 
 type e2e struct {
@@ -26,116 +21,58 @@ type e2e struct {
 	t    *testing.T
 	w    *world
 	seed *seeds
-	ops  *ops
-	base string
+	ops  *opsStack
 }
 
 func newE2E(t *testing.T) *e2e {
 	t.Helper()
 	w := newWorld(t)
-	e := &e2e{t: t, w: w, seed: w.seeds(t), base: "https://127.0.0.1:" + strconv.Itoa(w.port)}
+	e := &e2e{t: t, w: w, seed: w.seeds(t)}
 	e.ops = w.startOps(t)
 	e.startConsole()
 	return e
 }
 
-type person struct {
-	e    *e2e
-	c    *http.Client
-	csrf string
-}
+func openBody(ref string) string { return `{"kind":"handoff.open","handoff_ref":"` + ref + `"}` }
 
-func (e *e2e) signedIn(name string) *person {
-	e.t.Helper()
-	c := e.w.browser(e.t)
-	if res := e.w.signIn(e.t, c, name); res.StatusCode != 303 {
-		e.t.Fatalf("sign-in of %s: %d", name, res.StatusCode)
+// open walks the whole way a person's page does and returns the confirmation's answer.
+func (b *consoleBrowser) open(ref, person string) (int, contracts.ConsoleActionResultV1, string) {
+	b.t.Helper()
+	_, cb, status, raw := b.through(openBody(ref), person)
+	if !strings.HasPrefix(cb, "/handoffs?action=ready&kind=handoff.open") {
+		b.t.Fatalf("the callback sent the browser to %q", cb)
 	}
-	s := &person{e: e, c: c}
-	res, _ := get(e.t, c, e.base+"/console/v1/session")
-	s.csrf = res.Header.Get("X-Noema-CSRF")
-	if s.csrf == "" {
-		e.t.Fatal("no CSRF value")
-	}
-	return s
-}
-
-func (s *person) post(path, body string) (int, string) {
-	s.e.t.Helper()
-	req, _ := http.NewRequest("POST", s.e.base+path, strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Noema-CSRF", s.csrf)
-	req.Header.Set("Origin", s.e.base)
-	res, err := s.c.Do(req)
-	if err != nil {
-		s.e.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	return res.StatusCode, string(b)
-}
-
-func (s *person) get(path string) (int, string) {
-	s.e.t.Helper()
-	res, b := get(s.e.t, s.c, s.e.base+path)
-	return res.StatusCode, b
-}
-
-// open walks the whole way a person's page does: start, the silent request to the provider, the return, and the completion.
-func (s *person) open(ref string) contracts.ConsoleActionResultV1 {
-	s.e.t.Helper()
-	status, body := s.post("/console/v1/actions", `{"schema_version":"1.0","kind":"handoff.open","handoff_ref":"`+ref+`"}`)
-	if status != 200 {
-		s.e.t.Fatalf("start: %d %s", status, body)
-	}
-	var begin contracts.ConsoleActionBeginV1
-	if err := json.Unmarshal([]byte(body), &begin); err != nil {
-		s.e.t.Fatal(err)
-	}
-	res, err := s.c.Get(begin.AuthorizeUrl)
-	if err != nil {
-		s.e.t.Fatal(err)
-	}
-	res.Body.Close()
-	back, err := url.Parse(res.Header.Get("Location"))
-	if err != nil || res.StatusCode != 302 {
-		s.e.t.Fatalf("the provider answered %d", res.StatusCode)
-	}
-	q := back.Query()
-	status, body = s.post("/console/v1/actions/complete", `{"schema_version":"1.0","state":"`+q.Get("state")+`","code":"`+q.Get("code")+`"}`)
-	if status != 200 {
-		s.e.t.Fatalf("complete: %d %s", status, body)
-	}
-	dec := json.NewDecoder(bytes.NewReader([]byte(body)))
-	dec.DisallowUnknownFields()
 	var out contracts.ConsoleActionResultV1
-	if err := dec.Decode(&out); err != nil {
-		s.e.t.Fatalf("%v: %s", err, body)
-	}
-	return out
+	_ = json.Unmarshal([]byte(raw), &out)
+	return status, out, raw
 }
 
-func (s *person) list(filter string) contracts.ConsoleHandoffListV1 {
-	s.e.t.Helper()
-	status, body := s.get("/console/v1/handoffs?filter=" + filter)
+func (b *consoleBrowser) get(path string) (int, string) {
+	res, body := get(b.t, b.c, b.base+path)
+	return res.StatusCode, body
+}
+
+func (b *consoleBrowser) list(filter string) contracts.ConsoleHandoffListV1 {
+	b.t.Helper()
+	status, body := b.get("/console/v1/handoffs?filter=" + filter)
 	if status != 200 {
-		s.e.t.Fatalf("list: %d %s", status, body)
+		b.t.Fatalf("list: %d %s", status, body)
 	}
 	dec := json.NewDecoder(strings.NewReader(body))
 	dec.DisallowUnknownFields()
 	var out contracts.ConsoleHandoffListV1
 	if err := dec.Decode(&out); err != nil {
-		s.e.t.Fatalf("%v: %s", err, body)
+		b.t.Fatalf("%v: %s", err, body)
 	}
 	return out
 }
 
-func (s *person) waiting() *int64 {
-	s.e.t.Helper()
-	_, body := s.get("/console/v1/session")
+func (b *consoleBrowser) waiting() *int64 {
+	b.t.Helper()
+	_, body := b.get("/console/v1/session")
 	var out contracts.ConsoleSessionV1
 	if err := json.Unmarshal([]byte(body), &out); err != nil {
-		s.e.t.Fatal(err)
+		b.t.Fatal(err)
 	}
 	return out.HandoffsWaiting
 }
@@ -145,17 +82,24 @@ func (e *e2e) counts(tenant string) (events, rows, spent int) {
 	return e.w.recorded(e.t, tenant)
 }
 
-func refused(t *testing.T, res contracts.ConsoleActionResultV1, code contracts.ConsoleActionResultV1RefusalCode) {
+func applied(t *testing.T, status int, out contracts.ConsoleActionResultV1, raw string) {
 	t.Helper()
-	if res.Result != contracts.ConsoleActionResultV1ResultREFUSED || res.Refusal == nil || res.Refusal.Code != code || res.Opened != nil {
-		t.Errorf("want a refusal %s, got %+v", code, res)
+	if status != 200 || out.Result != contracts.ConsoleActionResultV1ResultAPPLIED || out.Refused != nil {
+		t.Fatalf("%d %s", status, raw)
+	}
+}
+
+func refusedWith(t *testing.T, status int, out contracts.ConsoleActionResultV1, raw string, code contracts.ConsoleActionResultV1RefusedCode) {
+	t.Helper()
+	if status != 200 || out.Result != contracts.ConsoleActionResultV1ResultREFUSED || out.Refused == nil || out.Refused.Code != code {
+		t.Errorf("want a refusal %s, got %d %s", code, status, raw)
 	}
 }
 
 func TestAPersonOpensAHandoffAndTheRecordHoldsExactlyOneOpening(t *testing.T) {
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
-	p := e.signedIn("ops-person")
+	p := e.w.consoleBrowser(t, "ops-person")
 	if n := p.waiting(); n == nil || *n != 1 {
 		t.Fatalf("the number waiting on the session: %v", n)
 	}
@@ -167,9 +111,10 @@ func TestAPersonOpensAHandoffAndTheRecordHoldsExactlyOneOpening(t *testing.T) {
 	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
 		t.Fatalf("before: events %d rows %d spent %d: reading and listing opened something", ev, rows, spent)
 	}
-	res := p.open(ref)
-	if res.Result != contracts.ConsoleActionResultV1ResultOPENED || res.Opened == nil || string(res.Opened.By) != "You" || res.Refusal != nil {
-		t.Fatalf("%+v", res)
+	status, out, raw := p.open(ref, "ops-person")
+	applied(t, status, out, raw)
+	if string(out.Kind) != "handoff.open" || !strings.HasPrefix(string(out.Text), "You opened this handoff at ") {
+		t.Fatalf("%s", raw)
 	}
 	if ev, rows, spent := e.counts("ten_aa"); ev != 1 || rows != 1 || spent != 1 {
 		t.Errorf("after: events %d rows %d spent %d, want 1, 1, 1", ev, rows, spent)
@@ -194,13 +139,14 @@ func TestAPersonOpensAHandoffAndTheRecordHoldsExactlyOneOpening(t *testing.T) {
 func TestOpeningTwiceIsANoOpThatReturnsTheFirstOpening(t *testing.T) {
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "w1", "ASSISTED", true)
-	first := e.signedIn("ops-person").open(ref)
-	second := e.signedIn("ops-other").open(ref)
-	if first.Result != contracts.ConsoleActionResultV1ResultOPENED || second.Result != contracts.ConsoleActionResultV1ResultALREADYOPENED || second.Opened == nil || first.Opened == nil {
-		t.Fatalf("%+v %+v", first, second)
-	}
-	if second.Opened.At != first.Opened.At || string(second.Opened.By) != "Operator ****sone" {
-		t.Errorf("the second person is told %+v of the first opening %+v", second.Opened, first.Opened)
+	// the synthetic provider holds one login at a time (the last person who signed in), so each person signs in just before opening
+	a := e.w.consoleBrowser(t, "ops-person")
+	s1, o1, r1 := a.open(ref, "ops-person")
+	applied(t, s1, o1, r1)
+	b := e.w.consoleBrowser(t, "ops-other")
+	s2, o2, r2 := b.open(ref, "ops-other")
+	if s2 != 200 || o2.Result != contracts.ConsoleActionResultV1ResultUNCHANGED || o2.Refused != nil || !strings.Contains(string(o2.Text), "Operator ****sone opened it at ") || !strings.HasSuffix(string(o2.Text), "Nothing was changed.") {
+		t.Fatalf("%s", r2)
 	}
 	if ev, rows, _ := e.counts("ten_aa"); ev != 1 || rows != 1 {
 		t.Errorf("events %d rows %d: a second record was made", ev, rows)
@@ -212,19 +158,19 @@ func TestOpeningTwiceIsANoOpThatReturnsTheFirstOpening(t *testing.T) {
 	}
 }
 
-// A2024: a SHADOW item is refused with a reason a person can read, and nothing is written, not even the spending of the token.
+// A2024: a SHADOW item is refused with a reason a person can read, and nothing is written, not even the spending of the one-time ID.
 func TestOpeningAShadowHandoffIsRefusedAndWritesNothing(t *testing.T) {
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "s1", "SHADOW", true)
-	p := e.signedIn("ops-person")
+	p := e.w.consoleBrowser(t, "ops-person")
 	l := p.list("ALL")
 	if len(l.Items) != 1 || l.Items[0].State != contracts.ConsoleHandoffListV1ItemsItemStateWOULDHAVESHADOW || l.Items[0].CanOpen || l.Waiting != 0 {
 		t.Fatalf("%+v", l)
 	}
-	res := p.open(ref) // a crafted request: the page never offers it
-	refused(t, res, contracts.ConsoleActionResultV1RefusalCodeINSHADOW)
-	if res.Refusal != nil && !strings.Contains(string(res.Refusal.Text), "SHADOW") {
-		t.Errorf("the reason is not plain: %q", res.Refusal.Text)
+	status, out, raw := p.open(ref, "ops-person") // a crafted request: the page never offers it
+	refusedWith(t, status, out, raw, contracts.ConsoleActionResultV1RefusedCodeHANDOFFINSHADOW)
+	if out.Refused != nil && !strings.Contains(string(out.Refused.Text), "SHADOW") {
+		t.Errorf("the reason is not plain: %q", out.Refused.Text)
 	}
 	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
 		t.Errorf("events %d rows %d spent %d: a refused opening wrote something", ev, rows, spent)
@@ -234,8 +180,9 @@ func TestOpeningAShadowHandoffIsRefusedAndWritesNothing(t *testing.T) {
 func TestAHandoffOfNoModeInWhichAMatterIsHandedOffCannotBeOpened(t *testing.T) {
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "r1", "READ", true)
-	p := e.signedIn("ops-person")
-	refused(t, p.open(ref), contracts.ConsoleActionResultV1RefusalCodeNOTOPENABLE)
+	p := e.w.consoleBrowser(t, "ops-person")
+	status, out, raw := p.open(ref, "ops-person")
+	refusedWith(t, status, out, raw, contracts.ConsoleActionResultV1RefusedCodeHANDOFFNOTOPENABLE)
 	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
 		t.Errorf("events %d rows %d spent %d", ev, rows, spent)
 	}
@@ -244,72 +191,17 @@ func TestAHandoffOfNoModeInWhichAMatterIsHandedOffCannotBeOpened(t *testing.T) {
 	}
 }
 
-// Wrong role at the enterprise's provider: the groups there give this person no permission to open, so the token says so and the control plane refuses.
-func TestAPersonWhoseTokenHoldsNoPermissionToOpenIsRefused(t *testing.T) {
-	e := newE2E(t)
-	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
-	res := e.signedIn("ops-no-permission").open(ref)
-	refused(t, res, contracts.ConsoleActionResultV1RefusalCodeNOTPERMITTED)
-	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
-		t.Errorf("events %d rows %d spent %d", ev, rows, spent)
-	}
-}
-
-// A token the provider binds to a different action, tenant or time is no token for this one (A2021).
-func TestATokenForAnotherActionTenantOrTimeOpensNothing(t *testing.T) {
-	cases := map[string]struct {
-		mutate func(map[string]any)
-		want   contracts.ConsoleActionResultV1RefusalCode
-	}{
-		"another handoff": {func(c map[string]any) { c["action_hash"] = "sha256:" + strings.Repeat("0", 64) }, contracts.ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS},
-		"another tenant":  {func(c map[string]any) { c["tenant_id"] = "ten_bb" }, contracts.ConsoleActionResultV1RefusalCodeSIGNINNOTFORTHIS},
-		"expired": {func(c map[string]any) {
-			c["exp"] = clock.System{}.Now().Add(-time.Hour).Unix()
-			c["iat"] = clock.System{}.Now().Add(-2 * time.Hour).Unix()
-			c["auth_time"] = clock.System{}.Now().Add(-2 * time.Hour).Unix()
-		}, contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED},
-		"another audience": {func(c map[string]any) { c["aud"] = "approver" }, contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED},
-		"too long a life":  {func(c map[string]any) { c["exp"] = clock.System{}.Now().Add(48 * time.Hour).Unix() }, contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED},
-		"no once-only id":  {func(c map[string]any) { c["jti"] = "" }, contracts.ConsoleActionResultV1RefusalCodeSIGNINENDED},
-	}
-	for name, c := range cases {
-		e := newE2E(t)
-		ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
-		e.w.idp.MutateOperator(c.mutate)
-		refused(t, e.signedIn("ops-person").open(ref), c.want)
-		if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
-			t.Errorf("%s: events %d rows %d spent %d", name, ev, rows, spent)
-		}
-	}
-}
-
-// Replay: a token's once-only id is spent in the transaction that opens the handoff, so a second request with the same token is refused, and a handoff is not opened twice by it.
-func TestAReplayedTokenIsRefusedAndOpensNothingMore(t *testing.T) {
-	e := newE2E(t)
-	a := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
-	b := e.seed.escalated("ten_aa", "w2", "GOVERNED", true)
-	e.w.idp.MutateOperator(func(c map[string]any) { c["jti"] = "jti_fixed_for_the_replay_test" })
-	p := e.signedIn("ops-person")
-	if res := p.open(a); res.Result != contracts.ConsoleActionResultV1ResultOPENED {
-		t.Fatalf("%+v", res)
-	}
-	refused(t, p.open(b), contracts.ConsoleActionResultV1RefusalCodeSIGNINUSED)
-	if ev, rows, spent := e.counts("ten_aa"); ev != 1 || rows != 1 || spent != 1 {
-		t.Errorf("events %d rows %d spent %d, want 1, 1, 1", ev, rows, spent)
-	}
-}
-
-// REQ-SEC-004: another tenant's handoff, a handoff that does not exist and a role that has no action all fail without telling which.
+// REQ-SEC-004: another tenant's handoff and a missing one are one answer, and nothing is written for either tenant.
 func TestAnotherTenantsHandoffAndAMissingOneAreOneAnswerAndNothingIsWritten(t *testing.T) {
 	e := newE2E(t)
 	e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
 	other := e.seed.escalated("ten_bb", "x1", "GOVERNED", true)
-	p := e.signedIn("ops-person")
-	foreign := p.open(other)
-	missing := p.open("hof_nothere")
-	refused(t, foreign, contracts.ConsoleActionResultV1RefusalCodeNOTAVAILABLE)
-	refused(t, missing, contracts.ConsoleActionResultV1RefusalCodeNOTAVAILABLE)
-	if foreign.Refusal.Text != missing.Refusal.Text {
+	p := e.w.consoleBrowser(t, "ops-person")
+	s1, foreign, r1 := p.open(other, "ops-person")
+	s2, missing, r2 := p.open("hof_nothere", "ops-person")
+	refusedWith(t, s1, foreign, r1, contracts.ConsoleActionResultV1RefusedCodeNOTFOUND)
+	refusedWith(t, s2, missing, r2, contracts.ConsoleActionResultV1RefusedCodeNOTFOUND)
+	if foreign.Refused != nil && missing.Refused != nil && foreign.Refused.Text != missing.Refused.Text {
 		t.Error("a foreign handoff and a missing one are told apart")
 	}
 	for _, tenant := range []string{"ten_aa", "ten_bb"} {
@@ -325,11 +217,11 @@ func TestAnotherTenantsHandoffAndAMissingOneAreOneAnswerAndNothingIsWritten(t *t
 func TestAnAuditorSeesTheListAndCannotStartAnAction(t *testing.T) {
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
-	a := e.signedIn("audit-person")
+	a := e.w.consoleBrowser(t, "audit-person")
 	if l := a.list("UNOPENED"); len(l.Items) != 1 || l.Items[0].CanOpen {
 		t.Errorf("%+v", l)
 	}
-	if status, _ := a.post("/console/v1/actions", `{"schema_version":"1.0","kind":"handoff.open","handoff_ref":"`+ref+`"}`); status != 404 {
+	if status, _ := a.post("/console/v1/actions", openBody(ref)); status != 404 {
 		t.Errorf("an auditor started an action: %d", status)
 	}
 	if ev, _, spent := e.counts("ten_aa"); ev != 0 || spent != 0 {
@@ -340,110 +232,193 @@ func TestAnAuditorSeesTheListAndCannotStartAnAction(t *testing.T) {
 	}
 }
 
-// Crash at each step: the control plane is down; nothing is recorded, the person is told to try again, and when it is back the same handoff opens once.
-func TestAControlPlaneThatIsDownOpensNothingAndTheNextTryOpensItOnce(t *testing.T) {
+// handoffToken is the person's own sign-in token for opening one handoff, as the provider issues it: the nonce is the hash of the exact action.
+func (w *world) handoffToken(t *testing.T, person, tenant, ref string, mutate func(map[string]any)) (token, oneTime string) {
+	t.Helper()
+	id, err := newOneTimeID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := operatoraction.New(operatoraction.HandoffOpen, tenant, id, operatoraction.HandoffOpenParams(ref))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := w.idp.Person(person)
+	if !ok {
+		t.Fatalf("no person %s", person)
+	}
+	claims := w.idp.Claims(p, a.Hash())
+	if mutate != nil {
+		mutate(claims)
+	}
+	return w.idp.Sign(claims), id
+}
+
+func (s *opsStack) openDirect(tenant, ref, token, id string) (int, string) {
+	return s.direct("POST", "/v1/ops/tenants/"+tenant+"/handoffs/"+ref+"/open", "", map[string]string{"Authorization": "Bearer " + token, "Noema-Action-Id": id})
+}
+
+// What the control plane refuses whatever the console does: a token for another handoff, another tenant, another audience, a time that has gone, a person whose groups give no permission, a replay, and a
+// certificate alone. Each writes nothing; a replay writes nothing more.
+func TestTheControlPlaneRefusesATokenThatIsNotThisPersonsForThisHandoffAndWritesNothing(t *testing.T) {
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
-	p := e.signedIn("ops-person")
+	other := e.seed.escalated("ten_aa", "w2", "GOVERNED", true)
+	e.w.idp.AddPerson("stranger2", idptest2("usr_strang", []string{"everyone"}, 5e9))
+	for name, c := range map[string]struct {
+		person string
+		ref    string // the handoff the token is for
+		mut    func(map[string]any)
+		want   int
+		code   string
+	}{
+		"a token for another handoff": {"ops-person", other, nil, 403, "TOKEN_NOT_FOR_REQUEST"},
+		"a person of no mapped group": {"stranger2", ref, nil, 403, "NOT_PERMITTED"},
+		"another tenant's token":      {"ops-person", ref, func(c map[string]any) { c["tenant_id"] = "ten_bb" }, 401, "not_authenticated"},
+		"another audience":            {"ops-person", ref, func(c map[string]any) { c["aud"] = "approver" }, 401, "not_authenticated"},
+		"a time that has gone":        {"ops-person", ref, func(c map[string]any) { c["exp"] = int64(1) }, 401, "not_authenticated"},
+	} {
+		tok, id := e.w.handoffToken(t, c.person, "ten_aa", c.ref, c.mut)
+		code, body := e.ops.openDirect("ten_aa", ref, tok, id)
+		if code != c.want || !strings.Contains(body, c.code) {
+			t.Errorf("%s: %d %s, want %d %s", name, code, body, c.want, c.code)
+		}
+	}
+	if code, body := e.ops.direct("POST", "/v1/ops/tenants/ten_aa/handoffs/"+ref+"/open", "", nil); code != 401 {
+		t.Errorf("a certificate alone: %d %s", code, body)
+	}
+	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
+		t.Fatalf("after the refusals: events %d rows %d spent %d", ev, rows, spent)
+	}
+	tok, id := e.w.handoffToken(t, "ops-person", "ten_aa", ref, nil)
+	if code, body := e.ops.openDirect("ten_aa", ref, tok, id); code != 200 {
+		t.Fatalf("the good one: %d %s", code, body)
+	}
+	code, body := e.ops.openDirect("ten_aa", ref, tok, id)
+	if code != 409 || !strings.Contains(body, "TOKEN_REPLAYED") {
+		t.Errorf("the replay: %d %s", code, body)
+	}
+	if ev, rows, spent := e.counts("ten_aa"); ev != 1 || rows != 1 || spent != 1 {
+		t.Errorf("after the replay: events %d rows %d spent %d, want 1, 1, 1", ev, rows, spent)
+	}
+}
+
+// Crash at each step: the control plane is down at the confirmation; nothing is recorded, the person is told it could not be confirmed, nothing is resent, and a new action opens the handoff once.
+func TestAControlPlaneThatIsDownOpensNothingAndANewActionOpensItOnce(t *testing.T) {
+	e := newE2E(t)
+	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
+	p := e.w.consoleBrowser(t, "ops-person")
 	e.ops.stop()
-	res := p.open(ref)
-	refused(t, res, contracts.ConsoleActionResultV1RefusalCodeTRYAGAIN)
+	_, cb, status, _ := p.through(openBody(ref), "ops-person")
+	if !strings.Contains(cb, "action=ready") || status != 503 {
+		t.Fatalf("callback %q, confirmation %d", cb, status)
+	}
 	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
 		t.Fatalf("events %d rows %d spent %d while the control plane was down", ev, rows, spent)
 	}
-	e.w.startOps(t)
-	if res := p.open(ref); res.Result != contracts.ConsoleActionResultV1ResultOPENED {
-		t.Errorf("after: %+v", res)
+	if status, _ := p.post("/console/v1/actions/confirm", ""); status != 404 {
+		t.Errorf("a second confirmation: %d", status)
 	}
+	e.ops = e.w.startOps(t)
+	s, out, raw := p.open(ref, "ops-person")
+	applied(t, s, out, raw)
 	if ev, rows, _ := e.counts("ten_aa"); ev != 1 || rows != 1 {
 		t.Errorf("events %d rows %d", ev, rows)
 	}
 }
 
-// Concurrency: two people open the same handoff at the same moment; the Record holds one opening and both are told the same facts.
-func TestTwoPeopleOpeningTheSameHandoffAtOnceMakeOneOpening(t *testing.T) {
+// Concurrency: four people open the same handoff at the same moment; the Record holds one opening and exactly one is told they opened it.
+func TestFourPeopleOpeningTheSameHandoffAtOnceMakeOneOpening(t *testing.T) {
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
-	people := []*person{e.signedIn("ops-person"), e.signedIn("ops-other"), e.signedIn("ops-person"), e.signedIn("ops-other")}
-	var wg sync.WaitGroup
-	out := make([]contracts.ConsoleActionResultV1, len(people))
-	for i, p := range people {
-		wg.Add(1)
-		go func() { defer wg.Done(); out[i] = p.open(ref) }()
-	}
-	wg.Wait()
-	opened := 0
-	for _, r := range out {
-		switch r.Result {
-		case contracts.ConsoleActionResultV1ResultOPENED:
-			opened++
-		case contracts.ConsoleActionResultV1ResultALREADYOPENED:
-		default:
-			t.Errorf("%+v", r)
+	people := []string{"ops-person", "ops-other", "ops-person", "ops-other"}
+	browsers := make([]*consoleBrowser, len(people))
+	for i, who := range people {
+		browsers[i] = e.w.consoleBrowser(t, who)
+		code, out := browsers[i].post("/console/v1/actions", openBody(ref))
+		if code != 200 {
+			t.Fatal(out)
+		}
+		var start map[string]any
+		_ = json.Unmarshal([]byte(out), &start)
+		res, _ := get(t, browsers[i].c, start["redirect_to"].(string))
+		cb, _ := get(t, browsers[i].c, res.Header.Get("Location"))
+		if !strings.Contains(cb.Header.Get("Location"), "action=ready") {
+			t.Fatalf("callback %q", cb.Header.Get("Location"))
 		}
 	}
-	if opened != 1 {
-		t.Errorf("%d people were told they opened it", opened)
+	var wg sync.WaitGroup
+	raws := make([]string, len(people))
+	for i := range browsers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, raws[i] = browsers[i].post("/console/v1/actions/confirm", "")
+		}()
+	}
+	wg.Wait()
+	first, unchanged := 0, 0
+	for _, raw := range raws {
+		var out contracts.ConsoleActionResultV1
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("%v %s", err, raw)
+		}
+		switch out.Result {
+		case contracts.ConsoleActionResultV1ResultAPPLIED:
+			first++
+		case contracts.ConsoleActionResultV1ResultUNCHANGED:
+			unchanged++
+		default:
+			t.Errorf("%s", raw)
+		}
+	}
+	if first != 1 || unchanged != len(people)-1 {
+		t.Errorf("%d people were told they opened it, %d that it was already open", first, unchanged)
 	}
 	if ev, rows, _ := e.counts("ten_aa"); ev != 1 || rows != 1 {
 		t.Errorf("events %d rows %d, want 1, 1", ev, rows)
 	}
-	times := map[string]bool{}
-	for _, r := range out {
-		if r.Opened != nil {
-			times[string(r.Opened.At)] = true
-		}
-	}
-	if len(times) != 1 {
-		t.Errorf("the people were told %d different times", len(times))
-	}
 }
 
-// The kill switch stops writes to a target; a person may always take a matter over, so opening a handoff still works with it on (HO's route does not read it), and the list says so.
+// The kill switch stops writes to a target; a person may always take a matter over, so opening still works with it on.
 func TestOpeningStillWorksWithTheKillSwitchOn(t *testing.T) {
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
 	if _, err := e.w.admin.Exec(context.Background(), `UPDATE tenant SET kill_switch = true WHERE tenant_id = 'ten_aa'`); err != nil {
 		t.Fatal(err)
 	}
-	p := e.signedIn("ops-person")
+	p := e.w.consoleBrowser(t, "ops-person")
 	if l := p.list("UNOPENED"); !l.KillSwitch.On || len(l.Items) != 1 {
 		t.Errorf("%+v", l)
 	}
-	if res := p.open(ref); res.Result != contracts.ConsoleActionResultV1ResultOPENED {
-		t.Errorf("%+v", res)
-	}
+	s, out, raw := p.open(ref, "ops-person")
+	applied(t, s, out, raw)
 }
 
-// The restart of the console between the start and the completion ends the pending action with the session: the person signs in again, and the token that was never forwarded opens nothing.
-func TestARestartOfTheConsoleBetweenStartAndCompleteOpensNothing(t *testing.T) {
+// The restart of the console between the provider's return and the confirmation ends the pending action with the session: the person signs in again, and the token that was never sent opens nothing.
+func TestARestartOfTheConsoleBetweenTheReturnAndTheConfirmationOpensNothing(t *testing.T) {
 	e := newE2E(t)
 	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
-	p := e.signedIn("ops-person")
-	status, body := p.post("/console/v1/actions", `{"schema_version":"1.0","kind":"handoff.open","handoff_ref":"`+ref+`"}`)
-	if status != 200 {
-		t.Fatal(body)
+	p := e.w.consoleBrowser(t, "ops-person")
+	code, out := p.post("/console/v1/actions", openBody(ref))
+	if code != 200 {
+		t.Fatal(out)
 	}
-	var begin contracts.ConsoleActionBeginV1
-	_ = json.Unmarshal([]byte(body), &begin)
-	res, _ := p.c.Get(begin.AuthorizeUrl)
-	res.Body.Close()
-	back, _ := url.Parse(res.Header.Get("Location"))
-	// a second console process on the same port replaces the first
-	e.stopConsole()
+	var start map[string]any
+	_ = json.Unmarshal([]byte(out), &start)
+	res, _ := get(t, p.c, start["redirect_to"].(string))
+	get(t, p.c, res.Header.Get("Location"))
+	e.stop()
 	e.startConsole()
-	status, _ = p.post("/console/v1/actions/complete", `{"schema_version":"1.0","state":"`+back.Query().Get("state")+`","code":"`+back.Query().Get("code")+`"}`)
-	if status != 401 && status != 404 {
-		t.Errorf("a completion after a restart: %d", status)
+	if status, _ := p.post("/console/v1/actions/confirm", ""); status != 401 && status != 404 {
+		t.Errorf("a confirmation after a restart: %d", status)
 	}
 	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
 		t.Errorf("events %d rows %d spent %d", ev, rows, spent)
 	}
 }
 
-// stopConsole stops the console the test started; startConsole starts another on the same address, with no session in it.
-func (e *e2e) stopConsole() { e.stop() }
-
+// startConsole starts the console the test is about; stop stops it.
 func (e *e2e) startConsole() {
 	e.t.Helper()
 	a, err := Build(context.Background(), e.w.getenv, clock.System{}, e.w.idp.HTTPClient())

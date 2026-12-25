@@ -64,29 +64,6 @@ func (f *fakeHandoffs) set(p read.HandoffPage, waiting int) {
 	f.mu.Unlock()
 }
 
-// fakeOps is the control plane as the console reaches it: it records what it was asked and answers as told. Its tests (and the real route's) are in console/forward and cmd/ops.
-type fakeOps struct {
-	mu    sync.Mutex
-	calls []opsCall
-	open  forward.Opening
-	err   error
-}
-
-type opsCall struct{ tenant, ref, token string }
-
-func (f *fakeOps) OpenHandoff(_ context.Context, tenantID, ref, bearer string) (forward.Opening, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, opsCall{tenantID, ref, bearer})
-	return f.open, f.err
-}
-
-func (f *fakeOps) seen() []opsCall {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]opsCall(nil), f.calls...)
-}
-
 type fakeWords map[string]string
 
 func (w fakeWords) Reason(code string) (string, bool) { s, ok := w[code]; return s, ok }
@@ -142,9 +119,6 @@ type rig struct {
 	sessions *session.Store
 	shell    *fakeShell
 	handoffs *fakeHandoffs
-	ops      *fakeOps
-	pending  *actions.Store
-	login    *oidc.Client
 	logs     *logBuf
 	pool     *x509.CertPool
 }
@@ -170,8 +144,8 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: tenant, Now: clk.Now})
 	t.Cleanup(idp.Close)
 	for name, p := range map[string]idptest.Person{
-		"ops-person":      {Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second, Permissions: []string{"handoff.open"}},
-		"ops-other":       {Subject: "usr_opstwo", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second, Permissions: []string{"handoff.open"}},
+		"ops-person":      {Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second},
+		"ops-other":       {Subject: "usr_opstwo", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second},
 		"approver-person": {Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 30 * time.Second},
 		"audit-person":    {Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 30 * time.Second},
 		"wrong-group":     {Subject: "usr_nogrp1", Groups: []string{"everyone"}, AuthAgo: 30 * time.Second},
@@ -205,9 +179,10 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	}
 	sh := &fakeShell{val: read.Shell{TenantName: "Synthetic bench tenant", Synthetic: true}}
 	logs := &logBuf{}
+	hs := &fakeHandoffs{}
 	cfg := web.Config{
 		Origin: srv.URL, TenantID: tenant, Clock: clk, Sessions: store, Login: cl, Access: am, Shell: sh,
-		Handoffs: hs, Reasons: fakeWords{"demo.reason.stale": "The evidence was too old to act on."}, Actions: pend, ActionLogin: cl, Ops: ops, PageSize: 25, PageSizeMax: 50,
+		Handoffs: hs, Reasons: fakeWords{"demo.reason.stale": "The evidence was too old to act on."}, PageSize: 25, PageSizeMax: 50,
 		Bundle:    fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Noema console</title>")}, "app.js": {Data: []byte("export {}")}, "tokens.css": {Data: []byte(":root{}")}},
 		Heartbeat: 15, Refresh: 10, SessionAbsolute: absolute, PendingLogin: 2 * time.Minute,
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
@@ -230,7 +205,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
 	pool.AddCert(idp.Server.Certificate())
-	return &rig{t: t, srv: srv, idp: idp, clk: clk, sessions: store, shell: sh, handoffs: hs, ops: ops, pending: pend, login: cl, logs: logs, pool: pool}
+	return &rig{t: t, srv: srv, idp: idp, clk: clk, sessions: store, shell: sh, handoffs: hs, logs: logs, pool: pool}
 }
 
 // browser is one person's browser: its own cookie jar, no automatic redirect.
@@ -320,12 +295,4 @@ func headerText(r *resp) string {
 		b.WriteString(k + ": " + strings.Join(v, ",") + "\n")
 	}
 	return b.String()
-}
-
-func mustURL(s string) *url.URL {
-	u, err := url.Parse(s)
-	if err != nil {
-		panic(err)
-	}
-	return u
 }
