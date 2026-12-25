@@ -44,7 +44,7 @@ func (i createGrantIssuer) IssueCreateGrant(ctx context.Context, req workflows.R
 }
 
 // plugCreateGrants gives the worker's activities the issuer. Without activities or without Trust it changes nothing: a case whose first grant is voided then stops, as it did.
-func plugCreateGrants(acts *workflows.EscalateActivities, steps plannedSteps) {
+func plugCreateGrants(acts *workflows.HandoffActivities, steps plannedSteps) {
 	if acts != nil && steps.trust != nil {
 		acts.Create = createGrantIssuer{trust: steps.trust, capability: steps.create}
 	}

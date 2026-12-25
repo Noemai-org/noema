@@ -38,6 +38,9 @@ type InvestigationEnds interface {
 	EndEscalation(ctx context.Context, req EndRequest) (moved bool, err error)
 }
 
+// HandoffActivities is EscalateActivities under the word the code uses since A1950; Temporal knows the activities by their methods' names, which stay (A1859).
+type HandoffActivities = EscalateActivities
+
 // EscalateActivities holds the ports the activities call. Register it with a Temporal worker: its methods are the
 // activities named in the Activities table.
 type EscalateActivities struct {
@@ -86,7 +89,7 @@ func (a *EscalateActivities) IssueEvidenceGrant(ctx context.Context, req RouteGr
 }
 
 // VerifyRead is the read activity that asks Outcome for the verdict of a write by its key. It changes nothing in the enterprise.
-func (a *EscalateActivities) VerifyRead(ctx context.Context, req VerifyRequest) (string, error) {
+func (a *HandoffActivities) VerifyRead(ctx context.Context, req VerifyRequest) (string, error) {
 	if a.Verifier == nil {
 		return "", errors.New("workflows: no verifier")
 	}

@@ -94,7 +94,7 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if given == 0 {
 		return s, nil, nil
 	}
-	reader, caseGaps, err := caseread.Build(env.Getenv)
+	reader, unset, err := caseread.Build(env.Getenv)
 	if err != nil {
 		return s, nil, err
 	}
@@ -102,10 +102,10 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if err != nil {
 		return s, nil, err
 	}
-	if reader == nil && len(caseGaps) == 0 {
-		caseGaps = []string{caseread.EnvURL, caseread.EnvReadTokenFile}
+	if reader == nil && len(unset) == 0 {
+		unset = []string{caseread.EnvURL, caseread.EnvReadTokenFile}
 	}
-	for _, n := range caseGaps {
+	for _, n := range unset {
 		gaps = append(gaps, "execution: "+n+" missing")
 	}
 	packs, err := servedPacks(env, in.Pack, in.Sets)
@@ -130,8 +130,13 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	return s, nil, nil
 }
 
+// targetReadersOf is the reader of each kind of action whose record the case system holds.
+func targetReadersOf(targets outcomeverifier.TargetReader, records caseread.Lists) targetReaders {
+	return targetReaders{{opensTarget, targets}, {addsEvidence, caseread.AttachmentReader{Records: records}}, {logsReference, caseread.ReferenceReader{Records: records}}}
+}
+
 // buildVerifier builds the port. Every setting is read and checked here; its errors name the setting and never its value.
-func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetReader, records caseread.Lists, raws [][]byte) (orchestrator.Verifier, error) {
+func buildVerifier(env Env, in verifierIn, reader outcomeverifier.TargetReader, records caseread.Lists, raws [][]byte) (orchestrator.Verifier, error) {
 	// governed is built below from the pack's outcomes and the connectors the composition gives (in.Effects).
 	maxActive, err := parseKeyOverlap(EnvOutcomeKeyMaxActive, env.Getenv(EnvOutcomeKeyMaxActive))
 	if err != nil {
@@ -173,7 +178,7 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 	if !served.bindsArchetype(logsReference) && in.Log != nil {
 		in.Log.Warn("outcome verifier: no served pack has an action of this archetype, so no reader of logged references is built", "archetype", string(logsReference))
 	}
-	byKind := targetReadersOf(caseReader, records)
+	byKind := targetReadersOf(reader, records)
 	var perPack []packVerifier
 	for _, outcomes := range served.packs {
 		governed, err := outcomes.effectReaders(effectsOfPack(in.Effects, outcomes))
