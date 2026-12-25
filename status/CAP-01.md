@@ -271,3 +271,23 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 ## Pre-work for the next agent
 - Exact next step: merge noema#1745 and noema#1548 first.
 - Do not touch: the contract files; they come from noema#1745.
+# Session 2026-12-25 · CAP-01 · G2 (noema#1548: SR2's conditions 4 to 7)
+
+## Session summary
+- What changed (PR noema#1548): `evidence/portread/circuit.go` and `reader.go`, `execution/controller/circuit.go` and one line of `controller.go`; the README of `execution/breaker`. Red `c42bc301b` (conditions 4 to 6); `4bf723862` and `3d8443cf5` (condition 7; the first one's composed test failed on its own set-up, the second corrects it).
+
+| Condition | State before | What this adds |
+|---|---|---|
+| 4: a test for `if pm.gen != b.gen` | the line was right and had no test | `TestACallAllowedBeforeAChangeAndSettledAfterItChangesNothing`: late failures neither lengthen the cooldown nor open a recovered circuit |
+| 5: a call the caller cancels | counted as a failure of the source | given back, on reads and on dispatches. The receipt of such a dispatch is still OUTCOME_UNKNOWN (INV-07). A call that met its own timeout, or the caller's own deadline, still counts (A1548) |
+| 6: a panic in a read adapter | the probe slot stayed taken. `release.go` frees a slot, but only the write side called it on every way out; `probe_storm_test.go` does not cover a panic | the read side gives its call back when it unwinds. The write side already did: a test now holds it |
+| 7: a visible gap when no circuit is configured | done for missing limits (`compose_circuits_report.go`), but a pack that names no read capability left its reads without a circuit and nothing said so. The void reason is on `feat/CAP-01-void-reason` (noema#1745 first) | a start-up warning with `part=evidence_sources_read_capability`. The operator's runbook belongs in the `docs` repository and is not written |
+
+- Risks, and how they are contained: a user who cancels every call hides failures from the circuit, but only that user's own calls, and only one probe is in flight at a time. No limit, window, cooldown or timeout changed.
+- Tests added (REQ-CAP-003; INV-07, INV-13): `TestACallAllowedBeforeAChangeAndSettledAfterItChangesNothing`, `TestAReadTheCallerCancelsDoesNotCountAgainstTheSource`, `TestAReadThatPanicsGivesItsCallBack`, `TestADispatchTheCallerCancelsDoesNotCountAgainstTheTarget`, `TestADispatchThatPanicsGivesItsCallBack`, `TestCAP01TheComposedReadsSayThatThePackNamesNoReadCapability`, and two checks in `TestCAP01TheStandInReaderIsGuardedByTheNamedReadCapabilities`. Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+- QA: 15 hand mutants, each killed by a named test. One survived first (any ended context taken for a hang-up on the write side); the test of the step's own timeout now waits for it.
+
+## Pre-work for the next agent
+- Exact next step: where reads go through the generic source port (`evidence/portread/transaction.go`), the same two lines are needed there: the deferred give-back before the first call to the source, and the call's own context passed to `settle`.
+- Files to read first: `evidence/portread/circuit.go`.
+- Do not touch: the packs' limits.

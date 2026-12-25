@@ -265,10 +265,11 @@ func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o
 	if cerr != nil {
 		return r.failed(o, cerr)
 	}
+	defer permit.giveBack()
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Primary.LedgerEntries(cctx, scope, ref)
-	permit.settle(err, err == nil && got.IsUnavailable())
+	permit.settle(cctx, err, err == nil && got.IsUnavailable())
 	switch {
 	case err != nil:
 		return r.failed(o, err)
@@ -331,10 +332,11 @@ func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref strin
 	if cerr != nil {
 		return r.failed(o, cerr)
 	}
+	defer permit.giveBack()
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Switch.SwitchStatus(cctx, scope, ref)
-	permit.settle(err, err == nil && got.Unavailable)
+	permit.settle(cctx, err, err == nil && got.Unavailable)
 	switch {
 	case err != nil:
 		return r.failed(o, err)
@@ -359,10 +361,11 @@ func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref stri
 	if cerr != nil {
 		return r.failed(o, cerr), r.failed(fo, cerr)
 	}
+	defer permit.giveBack()
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Destination.DestinationStatus(cctx, scope, ref)
-	permit.settle(err, err == nil && got.Unavailable)
+	permit.settle(cctx, err, err == nil && got.Unavailable)
 	switch {
 	case err != nil:
 		return r.failed(o, err), r.failed(fo, err)

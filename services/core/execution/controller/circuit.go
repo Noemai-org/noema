@@ -47,13 +47,18 @@ func (c *Controller) circuitAllow(tenantID, capabilityID string) (*gatePermit, V
 // response, or a 2xx with no acknowledgement) is a failure of the target; an acknowledgement or a refusal by the target is a response. A failed-terminal result is a defect of our own
 // adapter and says nothing about the target, so the call is given back unsettled. The breaker records any state change itself, failing closed if the record cannot be written; that
 // failure is the recorder's to report, and the receipt of this dispatch is written either way.
-func (g *gatePermit) settle(r TransportResult) {
+// A dispatch the caller cut (callerLeft) and that has no answer says nothing about the target either: it is given back, and its receipt is OUTCOME_UNKNOWN all the same (INV-07).
+func (g *gatePermit) settle(r TransportResult, callerLeft bool) {
 	if g.p == nil || g.settled {
 		return
 	}
 	g.settled = true
 	switch Classify(r) {
 	case StateOutcomeUnknown:
+		if callerLeft {
+			g.p.Release()
+			return
+		}
 		_ = g.p.Done(false)
 	case StateFailedTerminal:
 		g.p.Release()
@@ -62,7 +67,7 @@ func (g *gatePermit) settle(r TransportResult) {
 	}
 }
 
-// release gives back a call that was never dispatched.
+// release gives back a call that was never dispatched, or whose dispatch panicked.
 func (g *gatePermit) release() {
 	if g.p == nil || g.settled {
 		return

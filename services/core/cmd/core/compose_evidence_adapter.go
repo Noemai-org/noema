@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -53,6 +54,8 @@ type evidenceAdapterIn struct {
 	// Circuits are the limits of the pack's circuits (CAP-01, A1580). With them and the three read capability settings, each role's read is guarded by its read capability's circuit for
 	// the session's tenant, and each change is recorded as core-evidence over the tenant's evidence login.
 	Circuits *circuitLimits
+	// Log takes the start-up line that says the reads have no circuit; nil writes none.
+	Log *slog.Logger
 }
 
 // buildEvidenceAdapters returns the router of the tenant the stand-in serves, or the names of the settings whose parts are absent. With no adapter settings it returns neither: that gap is
@@ -96,6 +99,9 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	circuits, reads, readGaps := in.readCircuits()
 	if len(readGaps) > 0 {
 		return nil, readGaps
+	}
+	if circuits == nil { // the pack names no read capability: the reads are made, and the process says that nothing guards them (SR2 on noema#1548)
+		warnNoCircuit(in.Log, circuitSideReads, circuitPartReads)
 	}
 	trustRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
 	out := tenantEvidence{}
@@ -202,7 +208,7 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 	if err != nil {
 		return err
 	}
-	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout, Circuits: ev.Circuits}
+	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout, Circuits: ev.Circuits, Log: c.AccessLog}
 	if caseClient != nil {
 		in.Cases = caseClient
 	}
