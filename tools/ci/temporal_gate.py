@@ -55,6 +55,7 @@ def gated(core: Path) -> set[tuple[str, str]]:
 
 
 def problems(log: str, tests: set[tuple[str, str]]) -> list[str]:
+    """`log` is the standard output of `go test -json` and nothing else (the workflow writes only that stream to the file): any other line is a problem, so a truncated or edited log never passes."""
     if not tests:
         return ["no gated test is known"]
     out: list[str] = []
