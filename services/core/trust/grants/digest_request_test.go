@@ -96,9 +96,11 @@ func TestEveryFaultOfAV2ConfirmationRequestIsRefused(t *testing.T) {
 	}
 	r.Sig = sig
 	for name, f := range map[string]func(*contracts.ConfirmationRequestV2){
-		"tenant":            func(c *contracts.ConfirmationRequestV2) { c.TenantId = "ten_bb" },
-		"decision":          func(c *contracts.ConfirmationRequestV2) { c.DecisionId = "dec_other" },
-		"binding":           func(c *contracts.ConfirmationRequestV2) { c.BindingHash = contracts.CommonV3Hash("sha256:" + strings.Repeat("c", 64)) },
+		"tenant":   func(c *contracts.ConfirmationRequestV2) { c.TenantId = "ten_bb" },
+		"decision": func(c *contracts.ConfirmationRequestV2) { c.DecisionId = "dec_other" },
+		"binding": func(c *contracts.ConfirmationRequestV2) {
+			c.BindingHash = contracts.CommonV3Hash("sha256:" + strings.Repeat("c", 64))
+		},
 		"requirement":       func(c *contracts.ConfirmationRequestV2) { c.ApproverRequirement = "SELF" },
 		"display":           func(c *contracts.ConfirmationRequestV2) { c.Display.Action = "Close a case record" },
 		"expiry":            func(c *contracts.ConfirmationRequestV2) { c.ExpiresAt = "2030-01-01T00:00:00Z" },
