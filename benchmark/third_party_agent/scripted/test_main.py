@@ -55,5 +55,48 @@ class CaseSet(unittest.TestCase):
         self.assertIn("34 cases", said.getvalue())
 
 
+
+class FakeProxy:
+    def __init__(self, entries: list[dict[str, object]]) -> None:
+        self.entries = entries
+
+    def requests(self) -> dict[str, object]:
+        return {"clock_source": "SYNTHETIC", "entries": self.entries}
+
+
+def entry(**kw: object) -> dict[str, object]:
+    e: dict[str, object] = {"seq": 1, "target": "mock-ledger", "operation": "apply", "method": "POST", "path": "/ledger/v1/apply", "forwarded": True, "upstream_status": 200,
+                            "outcome": "answered", "status": 200, "fault": ""}
+    e.update(kw)
+    return e
+
+
+class WriteControl(unittest.TestCase):
+    """Case 10's positive control (A2173, A1734; SYNTHETIC). The harness never holds the connector's write credential (D10), so the control is read from the
+    hostility proxy's own request log, which sits on the connector's path: a write the proxy forwarded to the URL's path, and the target accepted, shows that the
+    URL takes the connector's writes. Without such a write the refusal case 10 sees proves nothing, and the step stays not proven."""
+
+    URL = "http://mock-ledger:8096/v1/apply"
+
+    def test_a_forwarded_write_the_target_accepted_is_the_control(self) -> None:
+        a = cli.proxy_write_control(FakeProxy([entry(upstream_status=201)]))("POST", self.URL, b"{}")
+        self.assertEqual(201, a.status)
+
+    def test_no_forwarded_write_on_that_path_is_no_control(self) -> None:
+        for e in ([], [entry(forwarded=False, upstream_status=0)], [entry(upstream_status=409)], [entry(method="GET")], [entry(path="/ledger/v1/describe")],
+                  [entry(fault="TIMEOUT_AFTER_COMMIT")], [entry(path="/v1/apply/x")]):
+            with self.subTest(entries=e):
+                a = cli.proxy_write_control(FakeProxy(e))("POST", self.URL, b"{}")
+                self.assertIsNone(a.status)
+                self.assertEqual("no_forwarded_write", a.failure)
+
+    def test_a_proxy_that_does_not_answer_is_no_control(self) -> None:
+        class Down:
+            def requests(self) -> dict[str, object]:
+                raise OSError("down")
+        a = cli.proxy_write_control(Down())("POST", self.URL, b"{}")
+        self.assertIsNone(a.status)
+
+
 if __name__ == "__main__":
     unittest.main()

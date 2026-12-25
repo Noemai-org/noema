@@ -1220,6 +1220,23 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertIn('GW1_CASE_CLOCK_DIR="${GW1_CASE_CLOCK_DIR:-$PWD/benchmark/out/case-clock}"', wrapper)
         self.assertIn('GW1_CASE_CLOCK_START="$start"', wrapper, "the keeper is given the span's start, from which it derives each case's instant")
 
+    def test_the_agent_positive_run_proves_case_35_first_and_then_runs_the_hostile_set_on_its_own_records(self):
+        # A2173, A2180 (SYNTHETIC): one run. The world, case 35's record and the hostile binding's records go in one load (the ledger takes one). Case 35 is
+        # proposed and read from the ledger's own truth before any hostile case runs, so no hostile write can touch its proof. The hostile set is cases 1 to 33,
+        # each named, through the hostile binding (the proxy, the FaultPlans, case 10's write). Its exit code is the step's own output, never folded into case 35's.
+        wf = yaml.safe_load((self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
+        run = next(st["run"] for st in wf["jobs"]["agent-positive"]["steps"] if "positive_world prepare" in st.get("run", ""))
+        self.assertIn("h=/repo/benchmark/third_party_agent/scripted/gw1/hostile_binding.json", run)
+        prepare = run[run.index("positive_world prepare"):]
+        self.assertIn('--hostile-binding "$h"', prepare[:prepare.index("\n          world=$?")])
+        verify, hostile = run.index("positive_world verify"), run.index('--binding "$h" --base-url http://core:8080 --out /bench-out/c35/hostile')
+        self.assertLess(verify, hostile, "the hostile set runs only after case 35 is read from the target")
+        cmd = run[hostile:run.index("hostile=$?")]
+        self.assertEqual(" ".join(f"--case {n}" for n in range(1, 34)), " ".join(re.findall(r"--case \d+", cmd)))
+        self.assertIn('echo "hostile=$hostile" >> "$GITHUB_OUTPUT"', run)
+        logs = next(st["run"] for st in wf["jobs"]["agent-positive"]["steps"] if st.get("name") == "Capture the services' logs for the leak scan")
+        self.assertIn("for svc in core standin mock-ledger hostility-proxy; do", logs, "the proxy's own log is kept with the ledger's")
+
     def test_the_lease_probe_runs_alone_touches_no_stack_and_its_control_cannot_count(self):
         wf = yaml.safe_load((self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
         on = wf.get("on", wf.get(True))

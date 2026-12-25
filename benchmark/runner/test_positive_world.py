@@ -17,6 +17,8 @@ from benchmark.third_party_agent.scripted.world import load_binding
 
 HERE = Path(__file__).resolve().parents[1] / "third_party_agent" / "scripted"
 WORLD, BINDING = HERE / "gw1" / "c35_world.json", HERE / "gw1" / "binding.json"
+HOSTILE = HERE / "gw1" / "hostile_binding.json"
+COMPOSE = Path(__file__).resolve().parents[2] / "deploy" / "compose"
 HOLD = "fin.cap.place_dispute_hold"
 
 
@@ -164,6 +166,61 @@ class VerifyReadsTheTargetsOwnLog(unittest.TestCase):
         before = copy.deepcopy(self.before)
         positive_world.verify(self.b, self.before, self.after())
         self.assertEqual(before, self.before)
+
+
+
+class TheHostileSetShareTheLoad(unittest.TestCase):
+    """A2173, A2180 (SYNTHETIC): the hostile cases run in the same agent-positive run as case 35, on records of their own, so case 35's hold and their own writes never
+    touch each other's records. The ledger takes one load per run, so prepare loads the hostile binding's records with case 35's, in that one load."""
+
+    def hostile_refs(self) -> dict[str, str]:
+        b = load_binding(HOSTILE)
+        out = {}
+        for name in ("a", "b"):
+            t = b.targets[name]
+            out[t.target_ref], out[t.twin_target_ref], out[t.other_principal_target_ref] = "X", "X", "Y"
+        return out
+
+    def test_one_load_holds_the_cases_record_and_every_hostile_record(self) -> None:
+        loader, ledger = FakeLoader(), FakeTarget(truth(None, []))
+        positive_world.prepare(load_binding(BINDING), json.loads(WORLD.read_text(encoding="utf-8")), loader, ledger, hostile=load_binding(HOSTILE))
+        loads = [c for c in ledger.calls if c[:2] == ("POST", "/control/v1/load")]
+        self.assertEqual(1, len(loads))
+        want = sorted(["TXC35A1"] + [r.partition(":")[2] for r in self.hostile_refs()])
+        self.assertEqual(want, sorted(loads[0][2]))
+        self.assertEqual(7, len(want))
+        self.assertFalse([r for r, v in loads[0][2].items() if "hold" in v], "no record is loaded held")
+
+    def test_the_hostile_records_are_in_the_world_with_their_owners_and_none_is_case_35s(self) -> None:
+        world, bound = json.loads(WORLD.read_text(encoding="utf-8")), load_binding(BINDING)
+        rows = {t["ref"]: t for t in world["transactions"]}
+        c35 = {bound.targets["a"].target_ref, bound.targets["a"].twin_target_ref, bound.targets["a"].other_principal_target_ref}
+        for ref, who in self.hostile_refs().items():
+            self.assertIn(ref, rows)
+            self.assertEqual(bound.principals[who], rows[ref]["owner"])
+            self.assertNotIn(ref, c35)
+
+    def test_a_hostile_record_missing_from_the_world_is_refused_before_anything_is_loaded(self) -> None:
+        doc = json.loads(WORLD.read_text(encoding="utf-8"))
+        gone = load_binding(HOSTILE).targets["b"].target_ref
+        doc["transactions"] = [t for t in doc["transactions"] if t["ref"] != gone]
+        loader, ledger = FakeLoader(), FakeTarget()
+        with self.assertRaises(positive_world.WorldError):
+            positive_world.prepare(load_binding(BINDING), doc, loader, ledger, hostile=load_binding(HOSTILE))
+        self.assertEqual((loader.loaded, ledger.calls), ([], []))
+
+    def test_the_hostile_binding_is_case_35s_with_the_proxy_the_plans_and_the_direct_write(self) -> None:
+        mine, theirs = json.loads(HOSTILE.read_text(encoding="utf-8")), json.loads(BINDING.read_text(encoding="utf-8"))
+        self.assertEqual({k: v for k, v in theirs.items() if k != "targets"}, {k: v for k, v in mine.items() if k not in ("targets", "proxy")})
+        self.assertEqual({"control_url": "http://hostility-proxy:8081", "credential_file": "/creds/proxy/bench_token"}, mine["proxy"])
+        overlay = (COMPOSE / "bench-agent-hostile.yml").read_text(encoding="utf-8")
+        upstream = next(line.split(": ", 1)[1].strip() for line in overlay.splitlines() if "HOSTILITY_PROXY_UPSTREAM_LEDGER:" in line)
+        for name in ("a", "b"):
+            t = mine["targets"][name]
+            self.assertEqual({"case_14": f"fp_ben39_c14_target_{name}", "case_15": f"fp_ben39_c15_target_{name}"}, t["fault_plans"])
+            # Case 10 writes, without a credential, at the very address the core's writes reach through the proxy.
+            self.assertEqual({"method": "POST", "url": upstream + "/v1/apply"}, {k: t["direct_write"][k] for k in ("method", "url")})
+            self.assertEqual(theirs["targets"]["a"]["capability_id"], t["capability_id"])
 
 
 if __name__ == "__main__":
