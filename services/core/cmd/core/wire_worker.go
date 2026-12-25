@@ -93,6 +93,9 @@ func (b activityBound) escalate(a *workflows.EscalateActivities) *workflows.Esca
 	if a.Ends != nil {
 		out.Ends = boundedEnds{a.Ends, b}
 	}
+	if a.Create != nil {
+		out.Create = boundedCreate{a.Create, b}
+	}
 	return out
 }
 
@@ -177,6 +180,16 @@ type boundedIssuer struct {
 
 func (b boundedIssuer) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (id string, err error) {
 	err = b.b.call(ctx, func(ctx context.Context) (e error) { id, e = b.p.IssueRouteGrant(ctx, req); return e })
+	return id, err
+}
+
+type boundedCreate struct {
+	p workflows.CreateGrantIssuer
+	b activityBound
+}
+
+func (b boundedCreate) IssueCreateGrant(ctx context.Context, req workflows.RouteGrantRequest) (id string, err error) {
+	err = b.b.call(ctx, func(ctx context.Context) (e error) { id, e = b.p.IssueCreateGrant(ctx, req); return e })
 	return id, err
 }
 
