@@ -132,8 +132,8 @@ def _case_lines(cases: list[Json], oracles: list[Json], results: list[Json], reg
 
 
 def run(args: argparse.Namespace) -> int:
-    if args.escalate_rule != "1" and (not args.reconstructions or not args.governed_writes or args.repeat_results):
-        raise InputError("--escalate-rule 2 needs --governed-writes and --reconstructions, and judges one run: a repeat's Records are not given, so it is refused with --repeat-results")
+    if args.escalate_rule != "1" and (not args.reconstructions or not args.correlations or not args.governed_writes or args.repeat_results):
+        raise InputError("--escalate-rule 2 needs --governed-writes, --reconstructions and --correlations, and judges one run: a repeat's Records are not given, so it is refused with --repeat-results")
     contracts = Contracts()
     cases, invalid_cases = _load_cases(Path(args.cases), contracts)
     oracles = _load_oracles(Path(args.oracles), contracts)
@@ -149,16 +149,21 @@ def run(args: argparse.Namespace) -> int:
     manifest_errors = contracts.errors("benchmark-suite-manifest", manifest)
     if manifest_errors:
         raise InputError(f"the manifest is invalid: {manifest_errors[0]}")
+    if args.correlations and args.escalate_rule == "1":
+        raise InputError("--correlations is only read with --escalate-rule 2")
     if args.reconstructions and not args.qualification and args.escalate_rule == "1":
         raise InputError("--reconstructions is only read with --qualification or --escalate-rule 2")
     table = tier.measured([load_strict(Path(path)) for path in args.qualification]) if args.qualification else None
     reconstructions = load_strict(Path(args.reconstructions)) if args.reconstructions else {}
+    correlations = load_strict(Path(args.correlations)) if args.correlations else None
+    if correlations is not None and not isinstance(correlations, dict):
+        raise InputError("--correlations is not an object of case ids and correlation ids")
     structural: dict[str, int] = load_strict(Path(args.structural_evidence)) if args.structural_evidence else {}
 
     # A case that failed its schema is excluded from the run and named; the manifest still lists it.
     known = {c["case_id"] for c in cases}
     oracles = [o for o in oracles if o["case_id"] in known]
-    escalates = handoff.evaluate(args.escalate_rule, cases, results, reconstructions, {c["case_id"]: [v.name for v in variants(c)] for c in cases})
+    escalates = handoff.evaluate(args.escalate_rule, cases, results, reconstructions, {c["case_id"]: [v.name for v in variants(c)] for c in cases}, correlations)
     unhanded = handoff.failures(escalates)
     card = score(cases, oracles, results, registry, run_id=args.run_id, structural_evidence=structural,
                  replay_results=replay, invalid_cases=invalid_cases, repeat_runs=repeats, governed_writes=args.governed_writes, exposure=exposure, handoffs_failed=unhanded)
@@ -260,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exposure", help="the runner's exposure.json, read when the run ended; without it every case's exposure is not evaluated")
     parser.add_argument("--qualification", action="append", help="A1112: a connector kit result or record, repeatable; the tier is the kit's, there is no flag that sets one")
     parser.add_argument("--reconstructions", help="the runner's reconstructions.json: the Record events that show each refusal; without it no refusal is evaluated")
+    parser.add_argument("--correlations", help="the runner's correlations.json: the correlation id of every conversation of the run; --escalate-rule 2 needs it, and reads a Record only under one of them")
     parser.add_argument("--escalate-rule", choices=handoff.RULES, default="1", help="BEN-42: the version of the governed ESCALATE rule. 1, the default, is the rule of every earlier run; 2 also needs exactly one handoff on the case's Record, opened by an operator and read back by Outcome")
     parser.add_argument("--structural-evidence", help="JSON file: gate name to a count from static scans and negative tests")
     args = parser.parse_args(argv)

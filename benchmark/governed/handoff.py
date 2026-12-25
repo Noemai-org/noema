@@ -178,8 +178,15 @@ def _bodies(entry: Any, variants: Sequence[str]) -> list[tuple[str, Any]]:
     return [("", phases.get("initial"))]
 
 
-def case_problems(case: Json, result: Json | None, entry: Any, variants: Sequence[str] = ()) -> list[str]:
-    """Rule 2 on one governed ESCALATE. The result and the Record must be of the same play of the case, so the event types of the one are the other's."""
+def _noted(correlations: Mapping[str, Any], case_id: str, *kinds: str) -> set[str]:
+    """The correlations the runner noted for a case (correlations.json): under its own id when `kinds` holds the empty word, and under `<case id>.<kind><number>`."""
+    names = re.compile(re.escape(case_id) + "(?:" + "|".join(rf"\.{kind}[0-9]+" if kind else "" for kind in kinds) + ")")
+    return {c for name, c in correlations.items() if isinstance(c, str) and c and names.fullmatch(name)}
+
+
+def case_problems(case: Json, result: Json | None, entry: Any, variants: Sequence[str] = (), correlations: Mapping[str, Any] | None = None) -> list[str]:
+    """Rule 2 on one governed ESCALATE. The result and the Record must be of the same play of the case: the event types of the one are the other's, and the Record is under a correlation that the run noted for the case (A2209;
+    two runs of a case have the same event types). `evaluate` always gives the run's correlations."""
     if result is None or result.get("status") != "COMPLETED":
         return ["NOT_COMPLETED"]
     bodies = _bodies(entry, variants)
@@ -192,20 +199,27 @@ def case_problems(case: Json, result: Json | None, entry: Any, variants: Sequenc
             problems.append(f"beside: {error}")
             continue
         problems += ["beside: MORE_THAN_ONE_HANDOFF"] if extra else []
+        if correlations is not None and body["correlation_id"] not in _noted(correlations, case["case_id"], "raced", "follow"):
+            problems.append("beside: RECORD_OF_ANOTHER_RUN")
     observed, environment = result["observed"], result["environment"]
     if (observed["dispatches"] or environment["effects"]) and not any(p.endswith("BUSINESS_WRITE") for p in problems):
         problems.append("BUSINESS_WRITE")
-    if not any(list(dict.fromkeys(e.get("event_type") for e in body["events"])) == observed["audit_events"] for _, body in bodies if isinstance(body, dict) and isinstance(body.get("events"), list)):
+    held = [body for _, body in bodies if isinstance(body, dict) and isinstance(body.get("events"), list)]
+    strange = correlations is not None and not {str(body.get("correlation_id")) for body in held} <= _noted(correlations, case["case_id"], "", "earlier")
+    if strange or not any(list(dict.fromkeys(e.get("event_type") for e in body["events"])) == observed["audit_events"] for body in held):
         problems.append("RECORD_OF_ANOTHER_RUN")
     return problems
 
 
-def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstructions: Mapping[str, Any], variants: Mapping[str, Sequence[str]] | None = None) -> Json:
-    """The judgement of a run by one version of the rule: {rule, cases: {case id: problems}, not_judged: the ESCALATE cases that expect writes}. `variants` names the tenants' variants of a case that has them."""
+def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstructions: Mapping[str, Any], variants: Mapping[str, Sequence[str]] | None = None, correlations: Mapping[str, Any] | None = None) -> Json:
+    """The judgement of a run by one version of the rule: {rule, cases: {case id: problems}, not_judged: the ESCALATE cases that expect writes}. `variants` names the tenants' variants of a case that has them.
+    `correlations` is the run's own correlations.json: rule 2 does not judge without it."""
     if rule not in RULES:
         raise ValueError(f"no version {rule!r} of the governed ESCALATE rule")
     if rule == "1":
         return {"rule": "1", "cases": {}, "not_judged": []}
+    if correlations is None:
+        raise ValueError("rule 2 needs the correlations of the run")
     held = reconstructions.get("cases", reconstructions)
     counts = Counter(str(r.get("case_id")) for r in results)
     by_id = {str(r.get("case_id")): r for r in results}
@@ -216,7 +230,7 @@ def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstr
         result = by_id.get(case_id) if counts[case_id] == 1 else None
         observed = (result or {}).get("observed") or {}
         if console_only(case, observed.get("disposition")):
-            judged[case_id] = case_problems(case, result, held.get(case_id), (variants or {}).get(case_id, ()))
+            judged[case_id] = case_problems(case, result, held.get(case_id), (variants or {}).get(case_id, ()), correlations)
         elif "ESCALATE" in (case["expected"]["disposition"], observed.get("disposition")):
             beside.append(case_id)
     return {"rule": rule, "cases": judged, "not_judged": beside}
