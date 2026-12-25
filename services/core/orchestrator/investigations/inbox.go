@@ -119,6 +119,8 @@ type About struct {
 	WaitUntil time.Time
 	// Triggered is when the wait that led to this evaluation ended (as WaitUntil, read by the same lists); the zero time for an evaluation no trigger began.
 	Triggered time.Time
+	// IntentNode is the node of that intent, which says whose pack applies (read by the same lists); empty with no admitted intent.
+	IntentNode string
 }
 
 // aboutSubject lists the investigations whose latest intent names the subject and that wait or are under way; when there is none, the latest one of the subject alone.

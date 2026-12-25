@@ -178,10 +178,11 @@ func TestOUT04ANoticeDoesNotMakeADeadRunLookAlive(t *testing.T) {
 	}
 }
 
-// AGENT-16: no ID says how often an evaluation that fails is run again, so it is run for as long as the fault lasts, and each repeat is said to the operator with the time the wait ended, which shows how long
-// the person has been without an answer. Neither the fault's text nor the tenant is said (AGENT-13).
+// A2160, AGENT-16: the pack says how often an evaluation that fails is run again, and each repeat is said to the operator with the time the wait ended, which shows how long the person has been without an
+// answer. Neither the fault's text nor the tenant is said (AGENT-13).
 func TestOUT04AnEvaluationThatKeepsFailingIsSaidAtEveryRepeat(t *testing.T) {
 	w := failedOnce(t)
+	w.cont.repeats = func(string, string) int { return 4 } // more than this test makes
 	w.runner.then = func(wtCall) error { return errors.New("synthetic: fails the same way each time") }
 	log := &bytes.Buffer{}
 	w.cont.log = slog.New(slog.NewTextHandler(log, nil))
@@ -190,7 +191,7 @@ func TestOUT04AnEvaluationThatKeepsFailingIsSaidAtEveryRepeat(t *testing.T) {
 		w.clk.Advance(w.cont.run + time.Second)
 		w.cont.pass(clzCtx(t))
 		w.cont.wg.Wait()
-		if got := strings.Count(log.String(), "investigation_id="+resInv+" since="+ended.Format(time.RFC3339)); got != n+1 {
+		if got := strings.Count(log.String(), "investigation_id="+resInv+" since="+ended.Format(time.RFC3339)+" repeat="); got != n+1 {
 			t.Fatalf("%d repeats, said %d times: %s", n+1, got, log)
 		}
 	}

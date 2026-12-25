@@ -76,5 +76,11 @@
   "speech_threshold_fractional.json": "type",
   "speech_threshold_string.json": "type",
   "speech_threshold_boolean.json": "type",
-  "speech_threshold_null.json": "type"
+  "speech_threshold_null.json": "type",
+  "failed_evaluation_repeats_zero.json": "minimum",
+  "failed_evaluation_repeats_negative.json": "minimum",
+  "failed_evaluation_repeats_fractional.json": "type",
+  "failed_evaluation_repeats_string.json": "type",
+  "failed_evaluation_repeats_boolean.json": "type",
+  "failed_evaluation_repeats_null.json": "type"
 }

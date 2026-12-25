@@ -355,6 +355,16 @@ Date: 2026-12-24.
 - **Migration note.** Nothing to migrate: every v3 document stays valid and its meaning is unchanged. No shipped pack holds the member: the value is pack data, set by the pack owner in a pull request of its own (A1053). A loader built before this change refuses a pack that holds the member, so the core with this change is deployed first.
 - **Tests.** Fixtures `{valid,invalid}/trust-limits.v3/speech_threshold_*.json`; `platform/trustlimits/speech_test.go`.
 
+## trust-limits.v3 gains `failed_evaluation_repeats` (OUT-04; A2160, Interim; OD-P-315; REQ-RES-005, REQ-STM-001; AGENT-15)
+
+Date: 2026-12-25.
+
+- **What changed.** An additive change in place: one optional member, an integer of at least 1. A wait ends, by its time or by a notice, and the evaluation that follows fails because a source or a store cannot be read or the move cannot be recorded. The member says how many times that evaluation is run again before the investigation goes to ESCALATING with an operator alert. Example: `"failed_evaluation_repeats": 3`.
+- **Absent.** The pack states no number: the first repeat that fails is the last. `platform/trustlimits` says "not set" and never a number.
+- **The bounds.** 0 and a negative number are refused, because A2160 has at least one repeat before a person is asked. No upper bound is ruled, so none is set. PERD 28.2's "at most 2 times" is for an evaluation Trust answered with UNKNOWN and is not this number.
+- **Migration note.** Nothing to migrate: every v3 document stays valid. No shipped pack holds the member: the value is the enterprise's, set by the pack owner in a pull request of its own (A1053). A loader built before this change refuses a pack that holds the member, so the core with this change is deployed first.
+- **Tests.** Fixtures `{valid,invalid}/trust-limits.v3/failed_evaluation_repeats_*.json`; `platform/trustlimits/repeats_test.go`; `cmd/core/wait_repeats_test.go`.
+
 ## evidence-source.v1 gains `read_capability` (CAP-01; A1949, Interim; REQ-CAP-003; INV-14; AGENT-15)
 
 Date: 2026-12-24.
