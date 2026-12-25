@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/console/access"
+	"github.com/Noemai-org/noema/services/core/console/actions"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/oidc/idptest"
 	"github.com/Noemai-org/noema/services/core/console/read"
@@ -68,7 +69,7 @@ type logBuf struct {
 func (l *logBuf) Write(p []byte) (int, error) { l.mu.Lock(); defer l.mu.Unlock(); return l.b.Write(p) }
 func (l *logBuf) String() string              { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
 
-const groupMap = `{"groups":{"noema-ops":"ops","noema-approvers":"approver","noema-audit":"audit"}}`
+const groupMap = `{"groups":{"noema-ops":"ops","noema-stoppers":"ops","noema-approvers":"approver","noema-audit":"audit"},"permissions":{"noema-ops":["mode.change","brake.engage","brake.clear","handoff.open"],"noema-stoppers":["brake.engage"]}}`
 
 type rig struct {
 	t        *testing.T
@@ -86,7 +87,17 @@ const (
 	idle     = 10 * time.Minute
 )
 
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T) *rig { return newRigWith(t, rigOpts{}) }
+
+// rigOpts add the write side of slice 2: the actions, the ops process and the settings the capabilities screen reads. All SYNTHETIC fakes; the real ones are tested in their own packages.
+type rigOpts struct {
+	actions bool
+	ops     *fakeOps
+	reads   *fakeReads
+	mutate  func(*web.Config)
+}
+
+func newRigWith(t *testing.T, o rigOpts) *rig {
 	t.Helper()
 	clk := &tclock{t: t0}
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: tenant, Now: clk.Now})
@@ -98,6 +109,7 @@ func newRig(t *testing.T) *rig {
 		"wrong-group":     {Subject: "usr_nogrp1", Groups: []string{"everyone"}, AuthAgo: 30 * time.Second},
 		"no-groups":       {Subject: "usr_nogrp2", AuthAgo: 30 * time.Second},
 		"two-roles":       {Subject: "usr_tworol", Groups: []string{"noema-ops", "noema-audit"}, AuthAgo: 30 * time.Second},
+		"stop-person":     {Subject: "usr_stoppe", Groups: []string{"noema-stoppers"}, AuthAgo: 30 * time.Second},
 		"wrong-tenant":    {Subject: "usr_wrongt", Groups: []string{"noema-ops"}, Tenant: "ten_other1", AuthAgo: 30 * time.Second},
 	} {
 		idp.AddPerson(name, p)
@@ -107,7 +119,8 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(srv.Close)
 	cb := srv.URL + "/console/v1/login/callback"
 	cl, err := oidc.New(oidc.Config{
-		Issuer: idp.Issuer(), ClientID: idp.ClientID, ClientSecret: idp.ClientSecret, RedirectURI: cb, AuthorizeURL: idp.AuthorizeURL(), TokenURL: idp.TokenURL(),
+		ActionRedirectURI: srv.URL + "/console/v1/actions/callback",
+		Issuer:            idp.Issuer(), ClientID: idp.ClientID, ClientSecret: idp.ClientSecret, RedirectURI: cb, AuthorizeURL: idp.AuthorizeURL(), TokenURL: idp.TokenURL(),
 		Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: idp.KeysJSON(), MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second,
 		PendingTTL: 2 * time.Minute, MaxPending: 50, Timeout: 5 * time.Second, HTTP: idp.HTTPClient(), Clock: clk,
 	})
@@ -124,12 +137,23 @@ func newRig(t *testing.T) *rig {
 	}
 	sh := &fakeShell{val: read.Shell{TenantName: "Synthetic bench tenant", Synthetic: true}}
 	logs := &logBuf{}
-	h, err := web.New(web.Config{
+	cfg := web.Config{
 		Origin: srv.URL, TenantID: tenant, Clock: clk, Sessions: store, Login: cl, Access: am, Shell: sh,
 		Bundle:    fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Noema console</title>")}, "app.js": {Data: []byte("export {}")}, "tokens.css": {Data: []byte(":root{}")}},
 		Heartbeat: 15, Refresh: 10, SessionAbsolute: absolute, PendingLogin: 2 * time.Minute,
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-	})
+	}
+	if o.actions {
+		mgr, err := actions.New(actions.Config{Clock: clk, SignIn: cl, Ops: o.ops, TenantID: tenant, Pending: 5 * time.Minute, FreshAge: 5 * time.Minute, MaxPending: 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Actions, cfg.Ops, cfg.Settings, cfg.HistoryPerCapability = mgr, o.ops, o.reads, 10
+	}
+	if o.mutate != nil {
+		o.mutate(&cfg)
+	}
+	h, err := web.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
