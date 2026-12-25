@@ -7,13 +7,18 @@ package controller_test
 // the one it always was. Old majors keep running unchanged.
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/signer/keyservicetest"
+	"github.com/Noemai-org/noema/services/core/platform/signer/managed"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 const fixtureV3 = "../../../../contracts/fixtures/valid/decision-grant.v3/delegated_governed_write.json"
@@ -196,5 +201,60 @@ func TestAStoredV3GrantLoadsWithEveryMemberAndIsWhatTheSignatureCovers(t *testin
 	doc["schema_version"] = "3"
 	if _, err := controller.DecodeGrant(rawOf(t, doc), "k1", "ab"); err == nil {
 		t.Fatal("a grant with a version of no minor loaded")
+	}
+}
+
+type fileCreds struct{ c managed.Credentials }
+
+func (f fileCreds) Credentials(context.Context) (managed.Credentials, error) { return f.c, nil }
+
+// A2016, A2130: a grant whose full-form message is over the limit of the key service is signed through the managed signer (the in-process double of a key service) in the digest form, and Execution
+// runs it: the registry it holds is of public keys only, the key is the managed one, and the key service never saw more than the fixed-size message. The full form of the same grant is refused by the
+// managed signer as oversize and never sent. (The padding is in pack_version, which Execution reads and does not compare; the Trust side of an oversize grant by the contract's own bound is in trust/grants.)
+func TestAnOversizeV3GrantSignedThroughTheManagedSignerRunsInExecution(t *testing.T) {
+	const ref = "<provider-key-reference-trust-3>"
+	const keyID = "trust.ed25519.3"
+	svc := keyservicetest.New(t, "execution oversize", ref)
+	ms, err := managed.NewForTest(managed.Config{KeyID: keyID, ProviderKey: ref, Public: svc.Public(ref), Region: "eu-west-1",
+		Settings: managed.Settings{Label: "SYNTHETIC", CallTimeout: 5 * time.Second, Attempts: 1, Backoff: time.Millisecond, MaxMessageBytes: keyservicetest.MessageLimit, CredentialMaxAge: time.Minute},
+		Creds:    fileCreds{managed.Credentials{AccessKeyID: svc.AccessKeyID(), SecretAccessKey: svc.SecretAccessKey()}}, Clock: clock.NewManual(time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)),
+		HTTP: svc.Client(), Sleep: func(context.Context, time.Duration) error { return nil }}, svc.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, c, _ := setup(t)
+	reg, err := sigverify.NewRegistry([]sigverify.Key{{ID: keyID, Algorithm: sigverify.Ed25519, Public: svc.Public(ref), Status: sigverify.StatusActive}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Keys = reg
+	now := w.Clock.Now()
+	g := w.IssueGrant(1, now.Add(-time.Minute), now.Add(10*time.Minute))
+	g.Grant.SchemaVersion = "3.0"
+	g.Grant.PackVersion = "sim@1.0.0" + strings.Repeat("0", 6000)
+	canon, err := crypto.CanonicalJSON(g.Grant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if full := crypto.GrantV2SigningMessage(canon); len(full) <= keyservicetest.MessageLimit {
+		t.Fatalf("the full message is %d bytes: the grant is not over the limit", len(full))
+	} else if _, err := ms.Sign(ctx(t), full); err == nil {
+		t.Fatal("the managed signer signed the full form of an oversize grant")
+	}
+	if n := len(svc.Requests()); n != 0 {
+		t.Fatalf("the oversize message reached the key service (%d requests)", n)
+	}
+	sig, err := ms.Sign(ctx(t), crypto.DigestSigningMessage(crypto.GrantLabelV2, canon))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Sig = controller.Sig{KeyID: keyID, Value: sig}
+	w.Store(g)
+	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
+	if err != nil || out.Receipt == nil || out.Receipt.State != controller.StateAcknowledged {
+		t.Fatalf("an oversize v3 grant signed by the managed signer did not run: %+v %v", out, err)
+	}
+	if svc.LargestMessage() > keyservicetest.MessageLimit {
+		t.Fatalf("the key service saw a message of %d bytes", svc.LargestMessage())
 	}
 }
