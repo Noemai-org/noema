@@ -102,8 +102,13 @@ func tripwireRulesOf(ctx context.Context, packs []*trustpack.Pack) tripwireRules
 	return tripwireRules{set: set}
 }
 
-// refusedRules is a tenant's refused rule set with the reason that the loader gave.
-func refusedRules(reason string) tripwireRules { return tripwireRules{refused: reason} }
+// refusedRules is a tenant's refused rule set with the reason that the loader gave. It always has a reason: a set with neither rules nor a reason is a tenant with no rules, and its writes would go on.
+func refusedRules(reason string) tripwireRules {
+	if reason == "" {
+		reason = "the document was refused with no reason"
+	}
+	return tripwireRules{refused: reason}
+}
 
 // registeredIn says whether the pack's own registry has the capability and does not prohibit it. A registry that cannot be read has none, so every rule is refused.
 func registeredIn(p *trustpack.Pack) func(capabilityID string) bool {
