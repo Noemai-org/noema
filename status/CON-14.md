@@ -37,3 +37,48 @@ Every path is new: `synthetic/mock_channel/**` and this file. No open pull reque
 - Open questions: none for the simulator.
 - Files to read first: `synthetic/mock_channel/README.md`.
 - Do not touch: the log format, which the connector tests read.
+
+# Session 2026-12-24 · CON-14 · part 2, the connector (`services/core/adapters/slack`)
+
+## Audit (AGENTS §3a)
+
+| Part of the brief | What `main` or the base already satisfies | Built here |
+|---|---|---|
+| Safe order, idempotency, read-back | `platform/connectorsdk` (noema#1624) | a `Target` for it |
+| Post once with an opaque reference, read back in the one channel | nothing | `target.go`, `message.go` |
+| Closed parameters, fixed wording (A1873) | nothing | `message.go` |
+| Bounded client, no redirect, file credentials | `adapters/fineract` has its own; adapters may not import each other | `client.go` |
+| Conformance run | the suite (noema#1624) | `harness_test.go`, `conformance_test.go` |
+
+Overlap: all paths are new. noema#1689 refuses the product name in core paths except below an adapter directory that holds it; these paths pass (its guard was run on this tree, see QA). No file of `services/core` outside `adapters/slack` is changed, and no allowlist had to be extended.
+
+## Session summary
+- What changed: the connector, its tests and its README. Nothing is wired.
+- Risks, and how they are contained: a message that is not visible after a restart cannot be known; the connector says unknown and the caller must not apply again (README, "Nothing is resent"). The simulator may differ from the real service (CON-16).
+- Tests added: REQ-EXE-010, REQ-OPS-006, INV-07, INV-37, INV-38, AGENT-07, AGENT-08, AGENT-13, AGENT-21, US-06.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Red, green and QA
+- Red: `045720ea9`, the tests with a stub. Seen failing in CI (job `tests (0)`): `config_test.go:36: slack: not built`, in `TestBindRefusesACredentialThatIsNotTheConfiguredAuthor`, and the same in the others. The connector had been drafted before the tests were committed.
+- Conformance, tested against a simulator: all 23 safety checks pass, tier C. Missing: NO_ATOMIC_APPLY, NO_DEDUP_WINDOW, NO_PER_ORIGINAL_RULE, UNFENCED_OTHER_WRITERS, NO_AUTHORITATIVE_ABSENCE, FINALITY_UNKNOWN.
+- Hand mutants: 29, all compiled, all killed at the end. Four survived the first pass and gave new assertions: links unfurled, the reader's workspace, an over-long answer, a missing parameter.
+
+| Case | Test |
+|---|---|
+| Lost reply, timeout after the commit, restart: found, never a second message | `TestALostReplyOrARestartNeverMakesASecondMessage` |
+| Not found stays unknown, nothing resent; a false success is not a delivery | `TestWhatCannotBeFoundStaysUnknownAndIsNotResent` |
+| Copied metadata by another author | `TestACopyOfOurMetadataByAnotherAuthorIsNotADelivery` |
+| Lost page, limited history, read errors, rate limit | `TestALookupThatIsCutShortIsUnknownAndSendsNothing` |
+| More than one page, more pages than allowed, older than the lookback | `TestAHistoryLongerThanOnePageIsReadToItsEndOrIsUnknown` |
+| Wrong tenant, subject, channel, prose, mention, control character, huge, empty | `TestNothingIsSentForARequestOutsideTheClosedSet` |
+| Concurrent, two keys | `TestTheSameHandoffSentAtOnceIsOneMessage` |
+| Wrong identity, swapped or shared credentials | `TestBindRefusesACredentialThatIsNotTheConfiguredAuthor` |
+| Redirect, over-long answer | `TestNoRedirectIsFollowedAndNoLongAnswerIsRead` |
+
+- Try to break: two processes that apply one handoff at the same instant can post twice, because the channel has no deduplication; the connector cannot close this. `evidence_refs` admits a long run of digits, so the caller must mask what it puts there (AGENT-13).
+
+## Pre-work for the next agent
+- Exact next step: decide the five limits, then wire the connector.
+- Open questions (HO): the values of Timeout, MaxAnswerBytes, PageLimit, MaxPages and Lookback; two apps for the two credentials.
+- Files to read first: `services/core/adapters/slack/README.md`.
+- Do not touch: the format of the reference in the metadata, which finds messages already posted.
