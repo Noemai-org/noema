@@ -6,7 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 // TRU-21: a grant is dispatched only under a mode setting of its tenant's capability. These two give a test that is not about modes a SYNTHETIC setting and the binding Trust writes with a grant.
@@ -42,4 +46,21 @@ func packCapabilities(t *testing.T) []string {
 		}
 	}
 	return out
+}
+
+// consoleHandoffs chooses the operator console for every handoff of the tenant, as a tenant's own operator does: without a choice a stored GOVERNED is held at ASSISTED (A2121). SYNTHETIC.
+func consoleHandoffs(t *testing.T, login *pgxpool.Pool, appender *chain.Appender, tenant, correlation string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	r, err := settings.Parse([]byte(`{"schema_version":"1.0","capability_id":"","expected_version":0,"destination":"CONSOLE_ONLY","label":"SYNTHETIC"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(ctx, login, func(tx pgx.Tx) error {
+		_, err := (&settings.Store{Appender: appender}).Set(ctx, tx, tenant, "operator:op_synthetic", correlation, r)
+		return err
+	}); err != nil {
+		t.Fatalf("the console as the destination: %v", err)
+	}
 }

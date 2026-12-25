@@ -130,7 +130,7 @@ func TestWhatAFreshReadMeansForTheWrite(t *testing.T) {
 		if tc.grant != nil {
 			tc.grant(&g)
 		}
-		r := compensationRevalidator{inner: passRevalidator{&calls}, allowed: map[string][]string{"acme@1.0.0": {"acme.cap.ok"}},
+		r := compensationRevalidator{inner: passRevalidator{&calls}, allowed: map[string]doubtSteps{"acme@1.0.0": {frozen: []string{"acme.cap.ok"}, unknown: []string{"acme.cap.ok"}}},
 			targets: map[string][]kindReads{"ten_aa": {{kind: "acme.thing", reads: fakeTarget{got: settledRead(tc.read), err: tc.err, asked: &asked}}}}}
 		rev, err := r.Revalidate(context.Background(), g, controller.PlanStep{CapabilityID: "acme.cap.write"})
 		got := pass
@@ -165,7 +165,7 @@ func TestTheAllowListTheGovernedWriteAndASecondReader(t *testing.T) {
 	doubtful := func(r *readseal.FreshRead) { r.Class.Classification = "PARTIAL" }
 	with := func(reads ...kindReads) compensationRevalidator {
 		calls, asked = 0, nil
-		return compensationRevalidator{inner: passRevalidator{&calls}, allowed: map[string][]string{"acme@1.0.0": {"acme.cap.ok"}}, targets: map[string][]kindReads{"ten_aa": reads}}
+		return compensationRevalidator{inner: passRevalidator{&calls}, allowed: map[string]doubtSteps{"acme@1.0.0": {frozen: []string{"acme.cap.ok"}, unknown: []string{"acme.cap.ok"}}}, targets: map[string][]kindReads{"ten_aa": reads}}
 	}
 	ctx, g, write := context.Background(), compGrant(), controller.PlanStep{CapabilityID: "acme.cap.write"}
 
@@ -259,14 +259,19 @@ func TestTheAllowListIsThePacksOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := r.(compensationRevalidator).allowed[full.Ref()]; !slices.Equal(got, want) {
+	if got := r.(compensationRevalidator).allowed[full.Ref()].frozen; !slices.Equal(got, want) {
 		t.Errorf("allowed %v; want the pack's own %v", got, want)
 	}
-	if r, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{shipped}); err != nil || !slices.Equal(slices.Sorted(slices.Values(r.(compensationRevalidator).allowed[shipped.Ref()])), slices.Sorted(slices.Values(allowedOf(t, v)))) {
+	if r, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{shipped}); err != nil || !slices.Equal(slices.Sorted(slices.Values(r.(compensationRevalidator).allowed[shipped.Ref()].frozen)), slices.Sorted(slices.Values(allowedOf(t, v)))) {
 		t.Errorf("the shipped pack: %+v, %v; want the pack's own list", r, err)
 	}
-	if r, err = writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{none}); err != nil || len(r.(compensationRevalidator).allowed[none.Ref()]) != 0 {
+	if r, err = writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{none}); err != nil || len(r.(compensationRevalidator).allowed[none.Ref()].frozen) != 0 {
 		t.Errorf("a pack with no limits: %+v, %v; want nothing allowed", r, err)
+	}
+	caseSteps := []string{r4Capability(t, "CREATE_WORK_ITEM"), r4Capability(t, "ROUTE_WORK_ITEM"), r4Capability(t, "APPEND_EVIDENCE")} // A2048: they go on in a doubt that freezes nothing, listed or not
+	slices.Sort(caseSteps)
+	if got := r.(compensationRevalidator).allowed[none.Ref()].unknown; !slices.Equal(got, caseSteps) {
+		t.Errorf("steps in a doubt that freezes nothing %v; want the case steps %v and no other", got, caseSteps)
 	}
 	if _, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{full, none}); !errors.Is(err, errWritePackConflict) {
 		t.Errorf("one reference with two lists: %v; want a conflict", err)
