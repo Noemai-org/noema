@@ -40,6 +40,8 @@ Each check below has a Python test beside it (`test_*.py`) and, where marked, a 
 | No added file over 1 MB (A1106) | `check_added_file_size.py` | any commit of the change brings in (adds, renames, copies or grows) a new file over 1,000,000 bytes, even one a later commit removes (A1144); or the base cannot be read |
 | No committed `rapid` counterexamples (A798) | `check_no_rapid_files.py` | a tracked file sits under `testdata/rapid/` and is not in the script's reviewed `BASELINE` |
 | Docs-only skip (A770) | `docs_only.py` | not a failure check: prints `run=false` so heavy jobs skip when a pull request changes only `.md` or `status/` notes; safe by default |
+| Component gate (A2207, A2208) | `changed_gate.py <event> <base> <regex>` | not a failure check: prints `run=false` for a pull request that changes only documentation (the `docs_only.py` rule) or nothing of the component's tree; every later step of the component workflow reads it, so a skipped job reports success. Tests: `test_ci_capacity_gates.py` |
+| Cancel superseded runs (A2183, A2208) | `cancel_superseded.py [--dry-run] [PR \| all]` | not a failure check: run by `cancel-superseded.yml`; cancels the queued and running runs of a pull request's older heads unless the head's commit message says red, fail or `: test`. Tests: `test_cancel_superseded.py` |
 | Go test shards | `go_shards.py`, `go_shard_weights.json` | not a failure check: splits the core's Go packages into balanced shards for `core.yml` |
 | YAML parser (OD-P-95) | `yamlload.py`, `requirements.lock` | PyYAML 6.0.3, hash-pinned, `safe_load` semantics, refuses a repeated key; the two workflow checks fail when it is missing |
 | SBOM | syft (CycloneDX JSON) | uploaded per image as an artifact by `safeguards.yml` |
@@ -80,6 +82,8 @@ Data-only folder: `sec07/` holds `registry.synthetic.json` (a synthetic scope re
 | `bench-g1-stack.yml` | Runs the G1 leak scan and Record access check | [bench-g1-stack.yml](../../.github/workflows/bench-g1-stack.yml) |
 | `core.yml` | Uses `go_shards.py` | [core.yml](../../.github/workflows/core.yml) |
 | `arch-lint.yml`, `contracts.yml`, `compose.yml` | Use `docs_only.py` | [arch-lint.yml](../../.github/workflows/arch-lint.yml) |
+| `benchmark`, `compose-scripts`, `core`, `hostility-proxy`, `mock-case`, `model`, `standin`, `toolfacade`, `ui`, `webhook-relay` | Use `changed_gate.py` (one regex each) | [core.yml](../../.github/workflows/core.yml) |
+| `cancel-superseded.yml` | The only workflow with `actions: write` (reviewed in `check_workflow_permissions.py`) | [cancel-superseded.yml](../../.github/workflows/cancel-superseded.yml) |
 | Gitleaks config | Used by the secret scan | [.gitleaks.toml](../../.gitleaks.toml) |
 | Pull request template | Read by the trace check's tests | [pull_request_template.md](../../.github/pull_request_template.md) |
 | CODEOWNERS | Protection of this path | [CODEOWNERS](../../.github/CODEOWNERS) |

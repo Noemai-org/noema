@@ -32,10 +32,7 @@ def run(run_id: int, sha: str, status: str = "queued", event: str = "pull_reques
     return {"id": run_id, "name": name, "head_sha": sha, "head_branch": "feat/x", "status": status, "event": event, "pull_requests": [{"number": pr}]}
 
 
-class ApiError(Exception):
-    def __init__(self, status: int) -> None:
-        super().__init__(f"HTTP {status}")
-        self.status = status
+ApiError = cs.ApiError
 
 
 class FakeApi:
@@ -181,6 +178,12 @@ class Entry(unittest.TestCase):
         self.assertEqual(self.go(api, ["cancel_superseded.py", "all"])[0], 0)
         self.assertEqual(sorted(api.cancelled), [1, 2])
 
+    def test_a_dry_run_names_the_runs_and_cancels_none(self) -> None:
+        api = FakeApi([run(1, OLD), run(2, RED)], {OLD: "x: plain", RED: "x: red"})
+        code, out = self.go(api, ["cancel_superseded.py", "--dry-run", "7"])
+        self.assertEqual((code, api.cancelled), (0, []))
+        self.assertIn("would cancel 1", out)
+
     def test_a_refused_cancel_on_a_read_only_token_is_a_warning_not_a_failure(self) -> None:  # a pull request from a fork gets a read-only token
         api = FakeApi([run(1, OLD)], {OLD: "x: plain"}, cancel_status=403)
         code, out = self.go(api, ["cancel_superseded.py"], {"pull_request": {"number": 7}})
@@ -231,14 +234,14 @@ class Workflow(unittest.TestCase):
         self.assertEqual(len(script), 1)
         self.assertTrue(script[0]["run"].startswith("python3 -I tools/ci/cancel_superseded.py"))
         self.assertEqual(script[0]["env"]["GITHUB_TOKEN"], "${{ secrets.GITHUB_TOKEN }}")
+        self.assertEqual(script[0]["env"]["PR_NUMBER"], "${{ github.event.pull_request.number || inputs.pr_number || 'all' }}")
         self.assertNotIn("secrets.", script[0]["run"])
         self.assertNotIn("secrets.", json.dumps([s for s in steps if s is not script[0]]))
 
-    def test_two_runs_for_one_pull_request_do_not_pile_up(self) -> None:
+    def test_its_group_is_the_one_every_pull_request_workflow_has(self) -> None:  # A1179: the head commit is in the group; tools/ci/test_workflow_concurrency.py holds the rest
         group = self.doc["concurrency"]
-        self.assertIn("github.event.pull_request.number", group["group"])
-        self.assertIn("github.run_id", group["group"])  # a dispatch has no pull request number: its group is its own
-        self.assertIs(group["cancel-in-progress"], True)
+        self.assertEqual(group["group"], "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}")
+        self.assertEqual(group["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
 
     def test_it_is_not_a_required_check_and_never_runs_on_main(self) -> None:
         self.assertNotIn("push", self.on)

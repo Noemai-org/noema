@@ -7,7 +7,7 @@ every later step reads), never a workflow-level `paths:` filter on a required ch
 
 The workflow files are read as parsed YAML. The tests prove: (1) the decision, with the kinds of change the rulings name; (2) that every component workflow asks the gate with its own regex and
 that every step after the gate waits for it, so `run=false` skips ALL the work; (3) that no required check can be left pending by a path filter; (4) that no inline path filter is left over.
-Synthetic data only. Usage: python3 -I tools/ci/test_changed_gate.py"""
+Synthetic data only. Usage: python3 -I tools/ci/test_ci_capacity_gates.py"""
 import os
 import re
 import shlex

@@ -100,7 +100,7 @@ jobs:
         run: python3 -I tools/ci/test_cancel_superseded.py
       - name: A docs-only push skips the heavy jobs and no required check can stay pending (A2207, A2208)
         if: github.event.action != 'edited'
-        run: python3 -I tools/ci/test_changed_gate.py
+        run: python3 -I tools/ci/test_ci_capacity_gates.py
       - name: Every TEN_RESULT line is checked by a workflow (A274)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_ten_result_grep.py

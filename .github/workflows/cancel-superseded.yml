@@ -1,0 +1,40 @@
+# Cancel the runs a newer commit made useless (A2183, A2208 item 1; PLT-02).
+#
+# The organization is on GitHub's Free plan: 20 jobs run at once. The concurrency group of every pull-request workflow holds the head commit (A1179, tools/ci/test_workflow_concurrency.py), so a
+# new push never makes GitHub cancel the run of the commit before it, and the queue grows with every push. This workflow cancels, for the pull request that just got a commit, every older run
+# that is still queued, waiting or running, except the run of a red commit (a message with the word red, `fail` or `: test`): that run is the evidence that the commit failed (A1737, A770).
+# The decision is tools/ci/cancel_superseded.py (tested: tools/ci/test_cancel_superseded.py). It reads the live head of the pull request, not the head of this event.
+#
+# The one write permission is `actions: write`, to cancel a run of this repository (reviewed in tools/ci/check_workflow_permissions.py, REQ-SEC-007). No secret but the workflow's own token is used.
+# A manual run (workflow_dispatch) with a pull request number cancels that pull request's superseded runs; with the number left empty it does it for every open pull request, which clears a backlog.
+# It is not a required check and never runs on main. A pull request from a fork gets a read-only token: the script reports a warning and the job passes.
+name: cancel-superseded
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number; empty means every open pull request"
+        required: false
+        type: string
+# The group is the one of every pull-request workflow (A1179, tools/ci/test_workflow_concurrency.py): per pull request and head commit. Two quick pushes run two cancellers; both are the same
+# idempotent decision on the live head, and a cancel of a run that has finished meanwhile is answered 409 and skipped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cancel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number || 'all' }}
+        run: python3 -I tools/ci/cancel_superseded.py "$PR_NUMBER"

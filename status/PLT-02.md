@@ -137,3 +137,34 @@ None sent or accepted for this task.
 ## Pre-work for the next agent
 - Exact next step: SR reads `AGENTS.md`, then a non-author Founder merges; `docs-drift` goes green.
 - Do not touch: the copies by hand; the docs original wins.
+
+# Session 2026-12-25 14:30 WAT · PLT-02 (CI capacity: A2183, A2205, A2207, A2208)
+
+## Audit (AGENTS 3a, 3b)
+
+| Done when (A2208) | What `main` already satisfies | Missing |
+|---|---|---|
+| 1. Cancel superseded runs, spare red commits | Nothing cancels across heads: every group holds the head SHA (A1179, `tools/ci/test_workflow_concurrency.py`), and a concurrency group cannot read a commit message | `tools/ci/cancel_superseded.py`, `.github/workflows/cancel-superseded.yml`, the reviewed `actions: write` grant |
+| 2. Skip heavy jobs on a docs-only push | `docs_only.py` (A770) gates `arch-lint`, `compose`, `contracts` and the safeguards images; ten component workflows used an inline `git diff \| grep` that skips on docs outside their tree but runs for a module README inside it, and `core` did not run for `contracts/`, `packs/`, `deploy/` or `.github/` | `tools/ci/changed_gate.py`, used by the ten, with the docs-only rule first and the core regex widened |
+| 3. Job-level skip, never a workflow-level `paths:` filter on a required check | The seven required checks (read from branch protection on 25 Dec 2026) all start on every pull request | A test that holds it. Eight non-required workflows keep a workflow-level filter (see Deviations) |
+| 4. A change only under `benchmark/fault_plans/` runs the hostility proxy | Its regex did not name `fault_plans/` | The regex, and `docs_only.py` treats `.md` under `benchmark/fault_plans/` as checked content |
+
+Overlap (3b): `.github/workflows/*` and `tools/ci/*` are touched by no other open pull request that I found; `safeguards.yml` gets two test steps at the end of the docs-only block.
+
+## Deviations the Architect or SR may overrule
+
+1. **"Contains red".** A plain substring would protect `Authored`, `wired`, `required`, `reduced`, `ordered` and `stored`, which is most commits, and nothing would be cancelled. `red` is matched as a word; `fail` and `: test` as substrings; the `Co-Authored-By`, `Claude-Session` and `Signed-off-by` trailers are not part of the message. To change it: `RED` in `cancel_superseded.py`.
+2. **Eight workflows keep a workflow-level `paths:` filter** (anchor-aws, anchor-store-spike, audit-tests, mock-race, pgsodium-spike, vellum-pin, vellum-profile, vellum-stack). None produces a required check. Turning them into job-level skips would start eight more runners on every push, against the purpose of A2207. A test pins the list, so a new one fails it.
+3. **The core filter now also runs for `contracts/`, `packs/`, `deploy/` and `.github/`** (it did not), as A2207 says never to skip on them. This makes core run on more pull requests than before, never fewer, except docs-only ones.
+4. **The canceller itself needs a runner**, so under a deep queue it may wait. After merge, one `workflow_dispatch` with an empty `pr_number` clears the backlog; I ask before doing that.
+
+## QA (AGENTS 12)
+
+- Hand mutants (11), each caught by a test: gate ignores docs-only; gate runs on non-PR events never; empty list not run; regex ignored; canceller cancels the live head; unreadable message not spared; `red` as a substring; trailers counted; closed PR not skipped; 403 not a warning; `fault_plans/` not a code tree.
+- Boundaries: empty and blank change list runs; rename of code to `.md` runs (diff read with `--no-renames`); invalid regex exits 2; two quick pushes cancel only the older head (live head read from the API); a head whose message 404s is spared; a cancel answered 409 is skipped; closed PR cancels nothing; fork token (403) warns and passes.
+- Try to break: a commit message can say "red" to dodge cancellation, which only costs the committer's own runs; a pull request that edits `cancel_superseded.py` runs the edited copy with `actions: write` (same trust class as any `.github` edit; SR reads it; a follow-up can pin the script to the base ref).
+- `git diff --stat` is inside `.github/workflows`, `tools/ci`, `status/PLT-02.md`. gitleaks and the CI run are in the PR.
+
+## Pre-work for the next agent
+- Exact next step: after merge, read the queue (`gh api "repos/Noemai-org/noema/actions/runs?status=queued&per_page=1" --jq .total_count`), compare it with 1133 queued and 13 in progress (25 Dec 2026, 13:44Z).
+- Do not touch: the concurrency groups (A1179).
