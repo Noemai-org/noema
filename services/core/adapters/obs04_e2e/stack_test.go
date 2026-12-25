@@ -79,6 +79,7 @@ func (w waiter) Wait(_ context.Context, d time.Duration) error { w.clk.jump(d); 
 type trustStandIn struct {
 	mu    sync.Mutex
 	pool  *pgxpool.Pool // trust_rw
+	admin *pgxpool.Pool // stores the intent a grant is for
 	keys  *sigtest.Ring
 	clk   *tickClock
 	led   *ledger.Ledger
@@ -146,6 +147,9 @@ func (s *trustStandIn) issueCreateAt(ctx context.Context, version string) (strin
 	sig, err := s.keys.SignWith(execKeyID, crypto.GrantSigningMessage(canon))
 	if err != nil {
 		return "", err
+	}
+	if err := testpg.AdmitIntent(ctx, s.admin, tenant, correlation, g.IntentHash); err != nil {
+		return "", fmt.Errorf("store intent: %w", err)
 	}
 	// A grant exists only for a recorded ALLOW decision of its tenant (migration 0012): record the decision first.
 	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`, g.DecisionID, tenant, testpg.DecisionDocJSON(g.DecisionID, tenant, g.IntentHash, g.PolicyVersion, g.CorrelationID)); err != nil {
@@ -254,7 +258,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	trust := &trustStandIn{pool: pool["trust_rw"], keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
+	trust := &trustStandIn{admin: admin, pool: pool["trust_rw"], keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
 	out, reval := casePath(t, cases, clk)
 	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: reval,
 		Ledger: led, Out: out, IDs: gen}
