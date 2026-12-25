@@ -32,6 +32,8 @@ type Controller struct {
 	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
 	StepParams StepParamPolicy
+	// Circuits is the E6 circuit gate (CAP-01). Nil: no circuit is consulted; the composition sets it for every tenant (cmd/core).
+	Circuits Circuits
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
 }
@@ -148,6 +150,11 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if on, err := c.Bind.WritesEnabled(ctx, tenantID); err != nil || !on {
 		return c.void(ctx, g, VoidWritesDisabled)
 	}
+	permit, open := c.circuitAllow(tenantID, step.CapabilityID)
+	if open {
+		return c.void(ctx, g, VoidWritesDisabled)
+	}
+	defer permit.release() // a grant voided before the dispatch gives its call back unsettled; after the dispatch this does nothing
 	if err := c.at(PointAfterE6); err != nil {
 		return Outcome{}, err
 	}
@@ -252,7 +259,9 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	dispatchedAt := c.Clock.Now()
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
 	result := c.Out.Dispatch(dctx, req)
+	callerLeft := errors.Is(dctx.Err(), context.Canceled) // read before our own cancel: only the caller's context can have ended it this way, the step's own timeout ends it otherwise
 	cancel()
+	permit.settle(result, callerLeft)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
 	}

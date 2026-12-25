@@ -30,6 +30,8 @@ type Parts struct {
 	SealTimeout  time.Duration // the deadline of the seal transaction
 	// Versions is optional (A1425): the target's own version token for the primary payload. Nil leaves the payload as it was.
 	Versions portread.Versions
+	// Circuits is optional (CAP-01, A1580): the circuits that guard the three roles' reads, each by the read capability its role names. Nil consults no circuit.
+	Circuits portread.Circuits
 }
 
 // Adapter builds the tenant's Evidence adapter. A missing part, a timeout that is not positive or a source the pack does not give is an error, and nothing is built.
@@ -52,11 +54,12 @@ func (s *Source) Adapter(p Parts) (*readseal.Adapter, error) {
 		Primary: s.Client, Switch: s.Client, Destination: s.Client, Sources: sources, Rec: p.Rec, Clock: p.Clock,
 		ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true,
 		Cases: p.Cases, CaseRecords: p.Cases, CaseSources: caseSources, MaxPayloadBytes: p.MaxListBytes, SubjectKind: p.Roles.ResourceKind, Versions: p.Versions,
+		Circuits: p.Circuits,
 	}
 	a := &readseal.Adapter{
 		TenantID: s.TenantID, TransactionSlot: p.Roles.TransactionSlot, ResourceKind: p.Roles.ResourceKind,
 		Intents:      p.Intents,
-		Transactions: reader, Cases: reader,
+		Transactions: portread.PortScoped{Reader: reader}, Cases: portread.PortScoped{Reader: reader}, // the port's Scope over the adapter-typed reader (EVD-07 slice 1)
 		Reconciler: p.Reconciler, Sealer: p.Sealer, Tx: p.Tx, Timeout: p.SealTimeout,
 	}
 	return a, nil

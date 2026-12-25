@@ -21,6 +21,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/inputgateway"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	admissionsport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/admissions"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/redaction"
@@ -448,6 +449,11 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			c.trustRecordSigner = wired.TrustSigner()
 			if pack != nil {
 				ev.Pack = pack.PackBytes()
+				if ev.Circuits, err = circuitLimitsOf([]*trustpack.Pack{pack}); err != nil { // CAP-01, A1580: the read circuits' limits
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, err
+				}
+				reportCircuitLimits(logger, circuitSideReads, []*trustpack.Pack{pack}, ev.Circuits)
 			}
 			c.PolicyFacts = wired.Inputs.PolicyFacts
 			if wired.RoutedInputs != nil {

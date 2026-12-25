@@ -20,9 +20,12 @@ This package protects a target system from Noema. For each capability it can ope
 
 ## What is not done
 
-- Not wired from non-test code: the only importer is `execution/limits`, which itself has no importer.
-- Per-tenant keying, recording `CIRCUIT_STATE_CHANGED`, and the controller wiring (an open circuit gives UNAVAILABLE evidence), as in the earlier README; not re-verified beyond the import grep.
-- tasks.csv: CAP-01 In progress (blocked true); CAP-03 (Retry-After, backoff) Backlog.
+- Wired (24 Dec 2026, CAP-01): `cmd/core` builds one circuit for each tenant and capability from the served packs, for the four write capabilities (`execution/controller`) and for the evidence reads. An open circuit voids a write before it is dispatched, and gives UNAVAILABLE evidence on a read. Each change of state is a `CIRCUIT_STATE_CHANGED` event.
+- **The state lives in one process, in memory.** Two core processes each have their own circuits: one can refuse while the other still calls, so a target that is down is called up to `MinSamples` times by each. A restart starts every circuit CLOSED with an empty window, even when it was OPEN a moment before. The Record keeps the changes; nothing reads them back into a circuit. To see the state of a running fleet, read each process's latest `CIRCUIT_STATE_CHANGED` event, not one of them.
+- When a served pack lacks its limits, that side runs with no circuit and the core says so once at start-up: `no circuit guards some or all calls`, with `side` (writes or reads) and `part` (served_pack, descriptor_limits or execution_limits_file).
+- What counts (25 Dec 2026): a call that met its own timeout counts against the target; a call the caller cancelled is given back and counts neither way, so a user who hangs up cannot open the tenant's circuit; a call that panicked is given back, so a probe that panicked leaves the probe slot free. Example: a probe is in flight, the caller closes the page, and the next call is the new probe.
+- Not guarded: the case reads, the read of a target's version and the reads of held nodes.
+- CAP-03 (Retry-After, backoff) is another task.
 
 ## Blockers and constraints
 
@@ -32,7 +35,7 @@ This package protects a target system from Noema. For each capability it can ope
 
 ## What it needs
 
-- Pack numbers for `MinSamples`, `Cooldown` and the window; a wiring task into the controller.
+- Nothing in code. The numbers are the packs' (`MinSamples`, `Cooldown` and the window are the Architect's: AGENT-16).
 
 ## Works with
 
@@ -40,7 +43,7 @@ This package protects a target system from Noema. For each capability it can ope
 |---|---|---|
 | execution/limits | loads the policy that feeds it | [services/core/execution/limits/README.md](../limits/README.md) |
 | execution/registry | holds descriptors with the limits | [services/core/execution/registry/README.md](../registry/README.md) |
-| execution/controller | intended caller | [services/core/execution/controller/README.md](../controller/README.md) |
+| execution/controller | caller on the write side | [services/core/execution/controller/README.md](../controller/README.md) |
 | Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
 | Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../../.github/workflows/arch-lint.yml) |
 | CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../.github/CODEOWNERS) |
@@ -53,4 +56,3 @@ From `services/core/`: `go test -race ./execution/breaker/` (the command in the 
 ## Sources and gaps
 
 - Read: earlier README, `doc.go`, function list, importer grep, tasks.csv.
-- Not recorded: whether the controller wiring is planned under CAP-01 or another task.

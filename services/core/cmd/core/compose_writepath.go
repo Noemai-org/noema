@@ -109,6 +109,10 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 			s.Plans = plans
 		}
 	}
+	if s.Circuits, err = circuitLimitsOf(packs); err != nil { // CAP-01, A1580: the write circuits, from the served packs' descriptors and execution-limits files
+		return nil, err
+	}
+	reportCircuitLimits(in.Log, circuitSideWrites, packs, s.Circuits)
 	if s.Dispatcher, err = writePathDispatcherOf(s.Dispatcher, packs); err != nil {
 		return nil, err
 	}

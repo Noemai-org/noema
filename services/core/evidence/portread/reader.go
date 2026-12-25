@@ -14,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 const prefix = "portread: "
@@ -35,6 +36,8 @@ type Source struct {
 	Limit        time.Duration   // freshness_sla_seconds
 	Sensitivity  string          // from the descriptor, for example S3_financial_pii
 	ResourceKind string          // the pack's resource kind for the thing read, <vertical>.<kind>
+	// ReadCapability is the pack's read capability this source is read through, whose circuit guards the read (CAP-01, A1548). Required when the reader has Circuits.
+	ReadCapability string
 }
 
 // Sources are the sources one transaction is read from. Finality is the source of the item made from the destination's answer, with no port of its own (A1250); with none the reader records
@@ -93,6 +96,8 @@ type Reader struct {
 	MaxPayloadBytes int
 	// Versions, when set, gives the primary payload's version token from the target itself instead of the maximum entry version (A1425). Unset, the payload is as before.
 	Versions Versions
+	// Circuits, when set, guards each read with the circuit of the source's read capability for the session's tenant (CAP-01, A1548). Unset, no circuit is consulted (the composition sets it).
+	Circuits Circuits
 }
 
 func (s Source) check() error {
@@ -130,6 +135,9 @@ func (r *Reader) configured() error {
 	for _, s := range []Source{r.Sources.Primary, r.Sources.Switch, r.Sources.Destination} {
 		if err := s.check(); err != nil {
 			return err
+		}
+		if r.Circuits != nil && !packIDRe.MatchString(s.ReadCapability) {
+			return fmt.Errorf("%ssource %s names no read capability for its circuit", prefix, s.ID)
 		}
 	}
 	if r.Sources.Finality.ID != "" {
@@ -253,9 +261,15 @@ func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective 
 }
 
 func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+	permit, cerr := r.circuitAllow(scope.TenantID, r.Sources.Primary)
+	if cerr != nil {
+		return r.failed(o, cerr)
+	}
+	defer permit.giveBack()
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Primary.LedgerEntries(cctx, scope, ref)
+	permit.settle(cctx, err, err == nil && got.IsUnavailable())
 	switch {
 	case err != nil:
 		return r.failed(o, err)
@@ -314,9 +328,15 @@ func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o
 }
 
 func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+	permit, cerr := r.circuitAllow(scope.TenantID, r.Sources.Switch)
+	if cerr != nil {
+		return r.failed(o, cerr)
+	}
+	defer permit.giveBack()
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Switch.SwitchStatus(cctx, scope, ref)
+	permit.settle(cctx, err, err == nil && got.Unavailable)
 	switch {
 	case err != nil:
 		return r.failed(o, err)
@@ -337,9 +357,15 @@ func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref strin
 // destination reads the destination once and returns two observations from the one answer: the destination's own and the finality item's (A1250). The finality item is KNOWN only when the
 // state the answer gives is terminal (the adapters' own IsTerminal, A148), and it fails exactly as the destination read does.
 func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref string, o, fo layer.Observation) (dest, fin layer.Observation) {
+	permit, cerr := r.circuitAllow(scope.TenantID, r.Sources.Destination)
+	if cerr != nil {
+		return r.failed(o, cerr), r.failed(fo, cerr)
+	}
+	defer permit.giveBack()
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Destination.DestinationStatus(cctx, scope, ref)
+	permit.settle(cctx, err, err == nil && got.Unavailable)
 	switch {
 	case err != nil:
 		return r.failed(o, err), r.failed(fo, err)
@@ -389,4 +415,18 @@ func (o observedVersions) VersionToken(ctx context.Context, scope adapters.Scope
 	tok, err := o.inner.VersionToken(ctx, scope, subjectRef)
 	o.observe(scope.TenantID, tok, err)
 	return tok, err
+}
+
+// PortScoped gives the Reader's transaction and case-list reads the generic port's Scope (EVD-07 slice 1; A1766, A1800): readseal takes sourceread.Scope and imports nothing from the
+// connector layer, while this Reader stays adapter-typed until slice 2 (and its case lists until NEU-08 reports, A1800 answer 1). It copies the two members and changes nothing else.
+type PortScoped struct{ Reader *Reader }
+
+// ReadTransaction is Reader.ReadTransaction with the port's Scope.
+func (p PortScoped) ReadTransaction(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+	return p.Reader.ReadTransaction(ctx, adapters.Scope{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID}, correlationID, transactionRef)
+}
+
+// ReadCases is Reader.ReadCases with the port's Scope.
+func (p PortScoped) ReadCases(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+	return p.Reader.ReadCases(ctx, adapters.Scope{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID}, correlationID, transactionRef)
 }

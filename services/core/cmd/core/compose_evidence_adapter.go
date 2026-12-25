@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -49,6 +51,11 @@ type evidenceAdapterIn struct {
 	DBTimeout, ReadTimeout, SealTimeout, RecordTimeout time.Duration
 	// Versions is the target's own version token of a governed write's subject (A1425); nil when no governed settings are given.
 	Versions portread.Versions
+	// Circuits are the limits of the pack's circuits (CAP-01, A1580). With them and the three read capability settings, each role's read is guarded by its read capability's circuit for
+	// the session's tenant, and each change is recorded as core-evidence over the tenant's evidence login.
+	Circuits *circuitLimits
+	// Log takes the start-up line that says the reads have no circuit; nil writes none.
+	Log *slog.Logger
 }
 
 // buildEvidenceAdapters returns the router of the tenant the stand-in serves, or the names of the settings whose parts are absent. With no adapter settings it returns neither: that gap is
@@ -89,6 +96,13 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	if len(gaps) > 0 {
 		return nil, gaps
 	}
+	circuits, reads, readGaps := in.readCircuits()
+	if len(readGaps) > 0 {
+		return nil, readGaps
+	}
+	if circuits == nil { // the pack names no read capability: the reads are made, and the process says that nothing guards them (SR2 on noema#1548)
+		warnNoCircuit(in.Log, circuitSideReads, circuitPartReads)
+	}
 	trustRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
 	out := tenantEvidence{}
 	for _, src := range sources {
@@ -96,8 +110,10 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 		login, _ := in.Evidence.Login(src.TenantID)
 		adapter, err := src.Adapter(standinsource.Parts{
 			Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Primary: in.Settings.PrimarySource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource,
-				Finality: in.Settings.FinalitySource, Case: in.Settings.CaseSource, Complaint: in.Settings.ComplaintSource, CaseKind: in.Settings.CaseKind, ComplaintKind: in.Settings.ComplaintKind},
-			Cases: in.Cases, MaxListBytes: in.Settings.MaxListBytes,
+				Finality: in.Settings.FinalitySource, Case: in.Settings.CaseSource, Complaint: in.Settings.ComplaintSource, CaseKind: in.Settings.CaseKind, ComplaintKind: in.Settings.ComplaintKind,
+				PrimaryRead: reads.Primary, SwitchRead: reads.Switch, DestinationRead: reads.Destination},
+			Circuits: circuits,
+			Cases:    in.Cases, MaxListBytes: in.Settings.MaxListBytes,
 			Pack: in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
 			Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
 			Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
@@ -111,12 +127,59 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	return out, nil
 }
 
+// gapReadCapability names, on /readyz, the pack member that says which read capability's circuit guards an evidence source.
+const gapReadCapability = "the pack's evidence_sources read_capability"
+
+// roleReads is the read capability of each of the three roles whose reads a circuit guards; all empty when the pack names none.
+type roleReads struct{ Primary, Switch, Destination string }
+
+// packReads reads, from the pack's `evidence_sources`, the read capability each source names (CAP-01, A1580; A1949: the pack says it, never a setting). ok is false when the member cannot be read
+// or a source is listed twice.
+func packReads(pack []byte, s *evidenceAdapterSettings) (reads roleReads, ok bool) {
+	var doc struct {
+		Sources []struct {
+			ID   string `json:"source_id"`
+			Read string `json:"read_capability"`
+		} `json:"evidence_sources"`
+	}
+	if json.Unmarshal(pack, &doc) != nil {
+		return roleReads{}, false
+	}
+	of := map[string]string{}
+	for _, src := range doc.Sources {
+		if _, twice := of[src.ID]; twice {
+			return roleReads{}, false
+		}
+		of[src.ID] = src.Read
+	}
+	return roleReads{Primary: of[s.PrimarySource], Switch: of[s.SwitchSource], Destination: of[s.DestinationSource]}, true
+}
+
+// readCircuits is the circuits of the three roles' reads, or nil when the pack names no read capability for them. A capability the pack gives no circuit limits for, or a role with none beside a
+// role with one, is a gap naming the pack's member: a read is never guarded by a default circuit (AGENT-16).
+func (in evidenceAdapterIn) readCircuits() (portread.Circuits, roleReads, []string) {
+	reads, ok := packReads(in.Pack, in.Settings)
+	if ok && reads == (roleReads{}) {
+		return nil, reads, nil
+	}
+	if !ok || !in.Circuits.has(reads.Primary) || !in.Circuits.has(reads.Switch) || !in.Circuits.has(reads.Destination) {
+		return nil, roleReads{}, []string{gapReadCapability}
+	}
+	set, err := newCircuitSet(in.Clock, in.Circuits, circuitRecorder{login: in.Evidence.Login, app: in.Evidence.Appender(), writer: evidenceIdentity, timeout: in.RecordTimeout})
+	if err != nil {
+		return nil, roleReads{}, []string{gapReadCapability}
+	}
+	return readCircuits{set: set}, reads, nil
+}
+
 // evidenceFromTrust is what the Trust wiring leaves for the Evidence adapter: the core-trust ring, the Evidence reconciler, the one set of Trust logins and the verified pack's bytes.
 type evidenceFromTrust struct {
 	Signer     chain.Signer
 	Classifier readseal.Reconciler
 	Logins     map[string]*pgxpool.Pool
 	Pack       []byte
+	// Circuits are the limits of the verified pack's circuits (CAP-01, A1580); nil when the pack gives none.
+	Circuits *circuitLimits
 	// Held is what the read of a held node needs (A1396): the connector, the pack router and registry, and the classifier of each pack. Its Src is nil when there is no held node to read.
 	Held heldEvidenceIn
 }
@@ -145,7 +208,7 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 	if err != nil {
 		return err
 	}
-	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout}
+	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout, Circuits: ev.Circuits, Log: c.AccessLog}
 	if caseClient != nil {
 		in.Cases = caseClient
 	}
