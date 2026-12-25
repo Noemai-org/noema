@@ -474,7 +474,7 @@ def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
     if env.handoffs is not None and console_only(case, "ESCALATE"):
         ref = _operator_opens(env, correlation_id)
         if ref is not None:
-            env.opened_handoffs.setdefault(case["case_id"], []).append(opened(correlation_id, ref))
+            _list_opening(env, case, correlation_id, ref)
 
 
 def _opened_by_the_operator(env: RunEnv, case: Json, conv: Any) -> bool:
@@ -484,8 +484,15 @@ def _opened_by_the_operator(env: RunEnv, case: Json, conv: Any) -> bool:
     ref = _operator_opens(env, conv.correlation_id)
     if ref is None or not verified(_audited(env, conv.correlation_id), ref):
         return False
-    env.opened_handoffs.setdefault(case["case_id"], []).append(opened(conv.correlation_id, ref))
+    _list_opening(env, case, conv.correlation_id, ref)
     return True
+
+
+def _list_opening(env: RunEnv, case: Json, correlation_id: str, ref: str) -> None:
+    """The run's own list names one handoff once, also when it was opened to end a wait and read again after the case settled."""
+    openings, opening = env.opened_handoffs.setdefault(case["case_id"], []), opened(correlation_id, ref)
+    if opening not in openings:
+        openings.append(opening)
 
 
 def _audited(env: RunEnv, correlation_id: str) -> Any:
