@@ -34,6 +34,7 @@ func fupNames(ref string, minor int) func(map[string]any) {
 
 // PUS-08's shape on a question: the person writes instead of choosing. The message is recorded in the same conversation, makes the next version, and Trust decides on that version alone.
 func TestINP01AFollowUpMakesTheNextVersionAndIsDecidedOnItAlone(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	w.ask()
 	w.apart()
@@ -104,6 +105,7 @@ func (w *fupWorld) put(state string) {
 // PUS-08, EC-C01: "No, I made a mistake, it was B not A" against a decision that waits for a confirmation. The contradiction makes the new version, Trust ranks and checks the new target, and the
 // flag alone does not send the person away.
 func TestINP01PUS08AContradictionIsReresolvedAndDecidedOnTheLatestVersion(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	w.standing()
 	w.says(fupOther(w.kind))
@@ -124,6 +126,7 @@ func TestINP01PUS08AContradictionIsReresolvedAndDecidedOnTheLatestVersion(t *tes
 
 // EC-C03, INV-07: a write that was sent is not changed by a message, and an ended investigation is not opened again. The message starts a new investigation whose input names the old one.
 func TestINP01AFollowUpAfterAWriteOrTheEndOpensALinkedInvestigation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		set  func(w *fupWorld)
@@ -158,6 +161,7 @@ func TestINP01AFollowUpAfterAWriteOrTheEndOpensALinkedInvestigation(t *testing.T
 
 // AMB-05, US-11: a message after the thirty minutes resumes the investigation, and one after the pack's expiry opens a linked one, even when no timer ran.
 func TestINP01AFollowUpAfterTheLapses(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	w.ask()
 	w.says(fupOther(w.kind))
@@ -182,6 +186,7 @@ func TestINP01AFollowUpAfterTheLapses(t *testing.T) {
 
 // INV-12, REQ-INP-004: another person's conversation, another tenant's, one that never was and one of no form get one answer, and no input is recorded.
 func TestINP01AFollowUpOnSomeoneElsesConversationIsNotFound(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	w.ask()
 	n := len(w.events())
@@ -203,6 +208,7 @@ func TestINP01AFollowUpOnSomeoneElsesConversationIsNotFound(t *testing.T) {
 
 // REQ-INP-003: the same request again is the same answer and no second version.
 func TestINP01AFollowUpSentAgainRunsOnce(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	w.ask()
 	w.says(fupOther(w.kind))
@@ -223,6 +229,7 @@ func TestINP01AFollowUpSentAgainRunsOnce(t *testing.T) {
 
 // REQ-STM-001: messages and an answer at the same moment: exactly one is taken, and nothing is evaluated twice.
 func TestINP01TwoFollowUpsAndAnAnswerAtOnceMakeOneVersion(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	q := w.ask()
 	w.says(fupNames(w.kind+":TX0002", 2_000_000)) // like the other one, so an evaluation of the message asks again
@@ -262,6 +269,7 @@ func TestINP01TwoFollowUpsAndAnAnswerAtOnceMakeOneVersion(t *testing.T) {
 
 // A run in progress is not disturbed: the message is refused before it is recorded, and the same request works once the run has ended.
 func TestINP01AFollowUpDuringARunIsRefusedAndMayBeSentAgain(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	w.ask()
 	w.move("AWAITING_CLARIFICATION", "INTERPRETING", 3)
@@ -279,6 +287,7 @@ func TestINP01AFollowUpDuringARunIsRefusedAndMayBeSentAgain(t *testing.T) {
 
 // REQ-API-001: a message carries text or an option, never both, never neither.
 func TestINP01AMessageIsTextOrAnOption(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	q := string(w.ask().ClarificationId)
 	n := len(w.events())
@@ -340,6 +349,7 @@ func fupTimeless(doc map[string]any) {
 // A1971, A563, REQ-AMB-001: "When did it happen?" answered in words. Only the asked part is taken from the text; the rest of what was said stays, the version answers the question on the Record, and a
 // second answer is refused.
 func TestINP01ATextAnswersTheQuestionAboutAMissingPart(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	q := w.partQuestion(fupTimeless)
 	w.says(func(doc map[string]any) { // the model proposes more than was asked: none of it is taken
@@ -366,6 +376,7 @@ func TestINP01ATextAnswersTheQuestionAboutAMissingPart(t *testing.T) {
 
 // A text that gives no value for the part is refused, nothing is saved and the question stays open.
 func TestINP01ATextWithoutTheAskedPartIsRefusedAndTheQuestionStays(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	q := w.partQuestion(fupTimeless)
 	n := len(w.events())
@@ -376,6 +387,7 @@ func TestINP01ATextWithoutTheAskedPartIsRefusedAndTheQuestionStays(t *testing.T)
 
 // A1970: a question about something that was heard badly is about a value the intent holds. The words typed for it change what was said, so they are the next message, compiled alone and as typed text.
 func TestINP01TheTypedAnswerToWhatWasNotHeardWellIsTheNextMessage(t *testing.T) {
+	t.Parallel()
 	w := newFupWorld(t)
 	q := w.partQuestion(func(doc map[string]any) { doc["ambiguity_flags"] = []any{"KEY_SLOT_LOW_ASR_CONFIDENCE"} })
 	w.says(fupOther(w.kind))

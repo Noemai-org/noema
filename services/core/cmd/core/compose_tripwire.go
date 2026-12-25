@@ -88,7 +88,7 @@ func tripwireRulesOf(ctx context.Context, packs []*trustpack.Pack) tripwireRules
 		note := &refusalNote{}
 		set, err := tripwire.LoadAtStart(ctx, files, pinned[0], packID, registeredIn(p), note)
 		if err != nil {
-			return tripwireRules{refused: note.reason}
+			return refusedRules(note.reason)
 		}
 		sets = append(sets, set)
 	}
@@ -100,6 +100,14 @@ func tripwireRulesOf(ctx context.Context, packs []*trustpack.Pack) tripwireRules
 		return tripwireRules{refused: "two packs of the tenant declare one rule id"}
 	}
 	return tripwireRules{set: set}
+}
+
+// refusedRules is a tenant's refused rule set with the reason that the loader gave. It always has a reason: a set with neither rules nor a reason is a tenant with no rules, and its writes would go on.
+func refusedRules(reason string) tripwireRules {
+	if reason == "" {
+		reason = "the document was refused with no reason"
+	}
+	return tripwireRules{refused: reason}
 }
 
 // registeredIn says whether the pack's own registry has the capability and does not prohibit it. A registry that cannot be read has none, so every rule is refused.

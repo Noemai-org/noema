@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -183,8 +184,15 @@ func TestTheAllowListTheGovernedWriteAndASecondReader(t *testing.T) {
 			t.Errorf("listed, %s: %+v, %v, %d inner calls, %d reads; want one read and the inner answer", name, rev, err, calls, len(asked))
 		}
 	}
-	if rev, err := with().Revalidate(ctx, g, listed); err != nil || !rev.Passed || calls != 1 {
-		t.Errorf("listed, nothing reads the target: %+v, %v; want the inner answer", rev, err)
+	if rev, err := with().Revalidate(ctx, g, listed); !errors.Is(err, controller.ErrNoTargetReader) || rev.Passed || calls != 0 {
+		t.Errorf("listed, nothing reads the target: %+v, %v, %d inner calls; want it refused (EL on noema#1665)", rev, err, calls)
+	}
+	for _, unwired := range []error{readseal.ErrNotWired, readseal.ErrNotFreshReader} { // a reader that is not one is the same gap, and no doubt about the state
+		calls = 0
+		r := with(kindReads{kind: "acme.thing", reads: fakeTarget{err: fmt.Errorf("SYNTHETIC: %w", unwired), asked: &asked}})
+		if rev, err := r.Revalidate(ctx, g, listed); !errors.Is(err, controller.ErrNoTargetReader) || rev.Passed || calls != 0 {
+			t.Errorf("listed, %v: %+v, %v, %d inner calls; want it refused", unwired, rev, err, calls)
+		}
 	}
 	governed := controller.PlanStep{CapabilityID: "acme.cap.write", GovernedWrite: true}
 	if rev, err := with(target(moved)).Revalidate(ctx, g, governed); err != nil || !rev.Passed || calls != 1 {

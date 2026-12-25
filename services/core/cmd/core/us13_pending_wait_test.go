@@ -75,6 +75,7 @@ func (w *us13World) waiting() time.Time {
 }
 
 func TestUS13TheAnswerWaitsAndEndsOnWhatTheSourceThenSays(t *testing.T) {
+	t.Parallel()
 	w := newUS13World(t, true)
 	w.waiting()
 	w.advance(10 * time.Second)
@@ -94,6 +95,7 @@ func TestUS13TheAnswerWaitsAndEndsOnWhatTheSourceThenSays(t *testing.T) {
 
 // INV-19, INV-20: a notice that lies is read against the source and changes nothing a person is told: the wait goes on, to the same time.
 func TestUS13ANoticeAheadOfItsSourceProvesNothing(t *testing.T) {
+	t.Parallel()
 	w := newUS13World(t, true)
 	until := w.waiting()
 	w.advance(10 * time.Second)
@@ -113,6 +115,7 @@ func TestUS13ANoticeAheadOfItsSourceProvesNothing(t *testing.T) {
 
 // REQ-RES-005 "a deadline": nothing lands and no notice comes. At the time and not before it, Trust answers as it does today when the pack names no time.
 func TestUS13WithNothingLandedTheTimeEndsTheWaitInAnEscalation(t *testing.T) {
+	t.Parallel()
 	w := newUS13World(t, true)
 	until := w.waiting()
 	w.advance(until.Sub(w.clk.Now()) - time.Second)
@@ -134,6 +137,7 @@ func TestUS13WithNothingLandedTheTimeEndsTheWaitInAnEscalation(t *testing.T) {
 
 // With the shipped rules, which name no time, the first answer is the one of today.
 func TestUS13WithNoTimeInThePackTheFirstAnswerEscalates(t *testing.T) {
+	t.Parallel()
 	w := newUS13World(t, false)
 	w.ask()
 	w.escalated()

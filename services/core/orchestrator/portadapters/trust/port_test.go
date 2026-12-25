@@ -312,13 +312,9 @@ type usedStub struct {
 	got  []intake.DispatchKey
 }
 
-func (u *usedStub) Used(_ context.Context, k intake.DispatchKey) (int, error) {
+func (u *usedStub) Read(_ context.Context, k intake.DispatchKey) (trustport.KeyUse, error) {
 	u.got = append(u.got, k)
-	return u.used, u.err
-}
-
-func (*usedStub) PostconditionUnverified(context.Context, intake.DispatchKey) (bool, error) {
-	return false, nil
+	return trustport.KeyUse{Used: u.used}, u.err
 }
 
 // A306: the ledger answers a limit of at least 1 for every capability, a read included (the intake fails closed on less); the limit is the one number the composition

@@ -299,6 +299,7 @@ func (a *ansWorld) refOf(label string) string {
 // US-02, REQ-AMB-005: each option, chosen through the route, becomes the next version that names exactly the transaction the option's label described, with the question it answers on the Record and the
 // subject and epoch a new subject has; Trust then runs again over that version under the answer's own turn.
 func TestAMB03AChosenOptionBecomesTheNextVersionThatNamesItsOwnTransaction(t *testing.T) {
+	t.Parallel()
 	for i := range 2 {
 		a := newAnsWorld(t)
 		q := a.question(1)
@@ -325,6 +326,7 @@ func TestAMB03AChosenOptionBecomesTheNextVersionThatNamesItsOwnTransaction(t *te
 
 // PUS-01, EC-A14: "none of these" names no transaction in any version; it uses the question up, and after the second round Trust hands off. An option is never picked.
 func TestAMB03NoneOfTheseResolvesNothingAndHandsOffAfterTheRoundLimit(t *testing.T) {
+	t.Parallel()
 	a := newAnsWorld(t)
 	q := a.question(1)
 	if rec := a.post(q.ClarificationId, *q.NoneOptionId); rec.Code != http.StatusAccepted {
@@ -381,6 +383,7 @@ func (a *ansWorld) refused(name string, rec *httptest.ResponseRecorder, status i
 // PUS-02, EC-A15, REQ-AMB-006: options chosen at the pack's ten minutes or later are STALE_CANDIDATE_SET and select nothing; resolution runs again, so a new question over a new set is on the Record. Just
 // before, they stand.
 func TestAMB03AnAnswerToExpiredOptionsIsStaleAndResolutionRunsAgain(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		after time.Duration
 		stale bool
@@ -408,6 +411,7 @@ func TestAMB03AnAnswerToExpiredOptionsIsStaleAndResolutionRunsAgain(t *testing.T
 
 // REQ-AMB-005: an answer to a set that is no longer the current one is refused, and nothing more is asked for it.
 func TestAMB03AnAnswerToAnOlderSetIsStaleAndRunsNothing(t *testing.T) {
+	t.Parallel()
 	a := newAnsWorld(t)
 	first := a.question(1)
 	a.question(1)
@@ -420,6 +424,7 @@ func TestAMB03AnAnswerToAnOlderSetIsStaleAndRunsNothing(t *testing.T) {
 
 // INV-06, INV-12: what the option described is read again. When the transaction is gone, or another now carries what the person saw, the answer selects nothing.
 func TestAMB03AnOptionWhoseTransactionChangedIsStale(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(rows []map[string]any){
 		"moved to another time": func(rows []map[string]any) {
 			rows[0]["occurred_at"], rows[1]["occurred_at"] = "2026-11-18T09:45:00Z", "2026-11-18T08:40:00Z"
@@ -438,6 +443,7 @@ func TestAMB03AnOptionWhoseTransactionChangedIsStale(t *testing.T) {
 
 // INV-12, REQ-TRU-003: another principal, another tenant and an unknown question get the same not-found answer, and nothing is written or run for them.
 func TestAMB03AnotherPersonsQuestionDoesNotExist(t *testing.T) {
+	t.Parallel()
 	a := newAnsWorld(t)
 	q := a.question(1)
 	n := len(a.events())
@@ -462,6 +468,7 @@ func TestAMB03AnotherPersonsQuestionDoesNotExist(t *testing.T) {
 
 // A591, A806, INV-12: an answer is used once. Sent again after Trust decided, with the same option or another, it is refused and changes nothing. A made-up option is refused.
 func TestAMB03AReplayedOrMadeUpAnswerChangesNothing(t *testing.T) {
+	t.Parallel()
 	a := newAnsWorld(t)
 	q := a.question(1)
 	for _, option := range []string{"opt_3", "opt_01", "none", "cand_x"} {
@@ -481,6 +488,7 @@ func TestAMB03AReplayedOrMadeUpAnswerChangesNothing(t *testing.T) {
 
 // A806, EC-E16: the answer was saved and Evidence failed. The answer reads as "not available"; sent again it is not applied a second time and only the evaluation runs.
 func TestAMB03AfterAFailureBetweenTheSaveAndTrustTheRetryOnlyRunsTrust(t *testing.T) {
+	t.Parallel()
 	a := newAnsWorld(t)
 	q := a.question(1)
 	n := len(a.events())
@@ -501,6 +509,7 @@ func TestAMB03AfterAFailureBetweenTheSaveAndTrustTheRetryOnlyRunsTrust(t *testin
 
 // REQ-INP-003, INV-17's rule for answers: two different answers sent at once give one next version and one answer on the Record.
 func TestAMB03TwoAnswersAtOnceGiveOneNextVersion(t *testing.T) {
+	t.Parallel()
 	a := newAnsWorld(t)
 	q := a.question(1)
 	turns := []string{a.nextTurn(), a.nextTurn()}
@@ -521,6 +530,7 @@ func TestAMB03TwoAnswersAtOnceGiveOneNextVersion(t *testing.T) {
 
 // A SLOT answer needs the model service's typed value, which nothing gives yet: the route says it is not available and calls nothing.
 func TestAMB03ATextAnswerIsNotAvailableWhileNoInterpreterIsBuilt(t *testing.T) {
+	t.Parallel()
 	a := newAnsWorld(t)
 	q := a.question(1)
 	rec := confPost(a.api, a.token(clzTenant, clzUser), msgPath, `{"request_id":"`+a.nextTurn()+`","clarification_id":"`+string(q.ClarificationId)+`","text":"the first"}`)
@@ -529,6 +539,7 @@ func TestAMB03ATextAnswerIsNotAvailableWhileNoInterpreterIsBuilt(t *testing.T) {
 
 // INV-16: with any one part missing there is no route, never one over a part that is not there; a bad setting stops the start; a tenant with no store of its own is refused and never answered by another's.
 func TestAMB03TheRouteIsBuiltOnlyWithEveryPart(t *testing.T) {
+	t.Parallel()
 	a := newAnsWorld(t)
 	for name, mut := range map[string]func(*ansParts, *Components){
 		"no Record reader": func(p *ansParts, _ *Components) { p.clar.Records = nil }, "no Trust service": func(p *ansParts, _ *Components) { p.parts.Service = nil },
