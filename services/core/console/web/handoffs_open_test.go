@@ -44,7 +44,7 @@ func TestOpeningAHandoffAsksForAFreshLoginSendsThePersonsOwnTokenOnceAndSaysWhoO
 		t.Fatalf("the callback answered %d %q", cb.StatusCode, cb.Header.Get("Location"))
 	}
 	out := resultOf(t, b.post("/console/v1/actions/confirm", ""))
-	if out.Kind != "handoff.open" || out.Result != "APPLIED" || string(out.Text) != "You opened this handoff at 09:00:01 UTC." || out.Refused != nil {
+	if out.Kind != "handoff.open" || out.Result != "APPLIED" || string(out.Text) != "You opened this handoff at 09:00 UTC." || out.Refused != nil {
 		t.Fatalf("%+v", out)
 	}
 	if len(ops.openCall) != 1 || ops.openCall[0].scope != "hof_w1" || strings.Count(ops.openCall[0].token, ".") != 2 || !strings.HasPrefix(ops.openCall[0].id, "ota_") {
@@ -71,7 +71,7 @@ func TestASecondOpeningIsUnchangedAndSaysWhoOpenedItFirst(t *testing.T) { // A18
 	_, cb := b.act(openW1, "ops-person")
 	ready(t, cb)
 	out := resultOf(t, b.post("/console/v1/actions/confirm", ""))
-	if out.Result != "UNCHANGED" || string(out.Text) != "Operator ****stwo opened it at 08:00:00 UTC. Nothing was changed." || out.Refused != nil {
+	if out.Result != "UNCHANGED" || string(out.Text) != "Operator ****stwo opened it at 08:00 UTC. Nothing was changed." || out.Refused != nil {
 		t.Fatalf("%+v", out)
 	}
 }
@@ -173,5 +173,20 @@ func (b *browser) signInAtTheProviderOnly(person string) {
 	q.Set("person", person)
 	if pick := b.get(b.r.idp.Server.URL + pu.Path + "?" + q.Encode()); pick.StatusCode != 302 {
 		b.t.Fatalf("the provider answered %d", pick.StatusCode)
+	}
+}
+
+// AGENT-13, console-common PlainText (the shared digit-run rule): a time in the words is hours and minutes, whatever the seconds are. Hours, minutes and seconds ("23:59:59") are six digits joined by
+// colons, a run the contract refuses.
+func TestTheTimeInTheWordsOfAnOpeningHasNoSeconds(t *testing.T) {
+	r, ops, _ := opsRig(t)
+	ops.handoff = opsclient.HandoffAnswer{Opened: true, Ref: "hof_w1", By: "operator:usr_opstwo", At: time.Date(2026, 12, 25, 23, 59, 59, 0, time.UTC), First: false}
+	b := r.browser()
+	b.signIn("ops-person")
+	_, cb := b.act(openW1, "ops-person")
+	ready(t, cb)
+	out := resultOf(t, b.post("/console/v1/actions/confirm", ""))
+	if string(out.Text) != "Operator ****stwo opened it at 23:59 UTC. Nothing was changed." {
+		t.Errorf("%q", out.Text)
 	}
 }

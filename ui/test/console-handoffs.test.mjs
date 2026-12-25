@@ -114,3 +114,20 @@ test("a step Outcome verified that nobody opened is closed by the system, never 
   assert.equal(it.state, "HANDED_OVER");
   assert.equal(it.stateText, "Closed by the system, not opened");
 });
+
+// EL on noema#1685 (AGENT-13): the page's text guard is the shared digit-run rule; a grouped card number is no reason, no state text, no target text and no age text. SYNTHETIC.
+test("a grouped card number is no text of a handoff", () => {
+  for (const grouped of ["4111 1111 1111 1111", "4111-1111-1111-1111", "Paid 4111_1111_1111_1111"]) {
+    for (const f of [
+      (l) => { l.items[0].reason.text = grouped; },
+      (l) => { l.items[0].state_text = grouped; },
+      (l) => { l.items[0].target.text = grouped; },
+      (l) => { l.items[0].age.text = grouped; },
+      (l) => { l.items[0].target.reference_masked = grouped; },
+    ]) {
+      const l = waiting();
+      f(l);
+      assert.equal(parseHandoffList(l), undefined, grouped);
+    }
+  }
+});
