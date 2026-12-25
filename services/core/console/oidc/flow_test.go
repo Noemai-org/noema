@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -20,7 +21,8 @@ import (
 // browse plays the browser: it opens the authorisation URL, picks the named SYNTHETIC person and returns the code and the state of the redirect.
 func (r *rig) browse(t *testing.T, authURL, person string) (code, state string) {
 	t.Helper()
-	c := r.browser
+	c := r.p.HTTPClient()
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := c.Get(authURL)
 	if err != nil {
 		t.Fatal(err)
@@ -293,8 +295,7 @@ func TestTheConfigurationIsCheckedAtNew(t *testing.T) {
 	r := newRig(t, "ES256", nil)
 	base := oidc.Config{
 		Issuer: r.p.Issuer(), ClientID: r.p.ClientID, ClientSecret: r.p.ClientSecret, RedirectURI: "https://console.example.invalid/console/v1/login/callback",
-		ActionRedirectURI: "https://console.example.invalid/console/v1/actions/callback",
-		AuthorizeURL:      r.p.AuthorizeURL(), TokenURL: r.p.TokenURL(), Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: r.p.KeysJSON(),
+		AuthorizeURL: r.p.AuthorizeURL(), TokenURL: r.p.TokenURL(), Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: r.p.KeysJSON(),
 		MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second, PendingTTL: 2 * time.Minute, MaxPending: 8, Timeout: 5 * time.Second, HTTP: r.p.HTTPClient(), Clock: r.clk,
 	}
 	if _, err := oidc.New(base); err != nil {
@@ -302,7 +303,6 @@ func TestTheConfigurationIsCheckedAtNew(t *testing.T) {
 	}
 	for name, mod := range map[string]func(*oidc.Config){
 		"no issuer":             func(c *oidc.Config) { c.Issuer = "" },
-		"no action redirect":    func(c *oidc.Config) { c.ActionRedirectURI = "" },
 		"no client id":          func(c *oidc.Config) { c.ClientID = "" },
 		"no secret":             func(c *oidc.Config) { c.ClientSecret = "" },
 		"alg none":              func(c *oidc.Config) { c.Alg = "none" },

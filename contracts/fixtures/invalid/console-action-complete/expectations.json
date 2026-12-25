@@ -1,7 +1,0 @@
-{
-  "state_spaces.json": "pattern",
-  "state_empty.json": "pattern",
-  "code_with_quote.json": "pattern",
-  "person_member.json": "additionalProperties",
-  "no_code.json": "required"
-}

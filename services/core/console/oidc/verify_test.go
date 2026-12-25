@@ -8,8 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/cookiejar"
 	"strings"
 	"sync"
 	"testing"
@@ -47,10 +45,9 @@ var _ clock.Clock = (*testClock)(nil)
 const tenant = "ten_bench1"
 
 type rig struct {
-	p       *idptest.Provider
-	clk     *testClock
-	cl      *oidc.Client
-	browser *http.Client // one person's browser: it keeps the provider's own session cookie, and follows no redirect
+	p   *idptest.Provider
+	clk *testClock
+	cl  *oidc.Client
 }
 
 func newRig(t *testing.T, alg string, mod func(*oidc.Config)) *rig {
@@ -59,7 +56,7 @@ func newRig(t *testing.T, alg string, mod func(*oidc.Config)) *rig {
 	p := idptest.New(idptest.Options{Alg: alg, Tenant: tenant, Now: clk.Now})
 	t.Cleanup(p.Close)
 	cfg := oidc.Config{
-		Issuer: p.Issuer(), ClientID: p.ClientID, ClientSecret: p.ClientSecret, RedirectURI: "https://console.example.invalid/console/v1/login/callback", ActionRedirectURI: "https://console.example.invalid/console/v1/actions/callback",
+		Issuer: p.Issuer(), ClientID: p.ClientID, ClientSecret: p.ClientSecret, RedirectURI: "https://console.example.invalid/console/v1/login/callback",
 		AuthorizeURL: p.AuthorizeURL(), TokenURL: p.TokenURL(), Alg: alg, GroupsClaim: "groups", TenantID: tenant, Keys: p.KeysJSON(),
 		MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second, PendingTTL: 2 * time.Minute, MaxPending: 8, Timeout: 5 * time.Second, HTTP: p.HTTPClient(), Clock: clk,
 	}
@@ -70,11 +67,7 @@ func newRig(t *testing.T, alg string, mod func(*oidc.Config)) *rig {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	jar, _ := cookiejar.New(nil)
-	b := *p.HTTPClient()
-	b.Jar = jar
-	b.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &rig{p: p, clk: clk, cl: cl, browser: &b}
+	return &rig{p: p, clk: clk, cl: cl}
 }
 
 var alice = idptest.Person{Subject: "usr_alice1", Groups: []string{"noema-ops"}, Tenant: tenant, AuthAgo: 20 * time.Second}

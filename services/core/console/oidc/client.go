@@ -80,7 +80,7 @@ type Client struct {
 // New refuses a configuration with a value missing or out of relation, and keys that do not fit the algorithm.
 func New(c Config) (*Client, error) {
 	switch {
-	case c.Issuer == "" || c.ClientID == "" || c.ClientSecret == "" || c.RedirectURI == "" || c.ActionRedirectURI == "" || c.AuthorizeURL == "" || c.TokenURL == "" || c.GroupsClaim == "" || c.TenantID == "":
+	case c.Issuer == "" || c.ClientID == "" || c.ClientSecret == "" || c.RedirectURI == "" || c.AuthorizeURL == "" || c.TokenURL == "" || c.GroupsClaim == "" || c.TenantID == "":
 		return nil, errors.New("oidc: the issuer, the client, its secret, the three addresses, the groups claim and the tenant are all required")
 	case c.Alg != "ES256" && c.Alg != "RS256":
 		return nil, errors.New("oidc: the algorithm is ES256 or RS256")
@@ -110,26 +110,6 @@ func New(c Config) (*Client, error) {
 	hc.Timeout = c.Timeout
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{cfg: c, v: v, hc: &hc, p: map[string]*pending{}}, nil
-}
-
-// sweepLocked ends the pending items that have run out or began after the clock now reads, and makes room for one more: at the bound the oldest ends.
-func (c *Client) sweepLocked() {
-	now := c.cfg.Clock.Now()
-	for k, p := range c.p {
-		if now.Before(p.created) || now.Sub(p.created) > c.cfg.PendingTTL {
-			delete(c.p, k)
-		}
-	}
-	for len(c.p) >= c.cfg.MaxPending {
-		var oldest string
-		var at time.Time
-		for k, p := range c.p {
-			if oldest == "" || p.created.Before(at) {
-				oldest, at = k, p.created
-			}
-		}
-		delete(c.p, oldest)
-	}
 }
 
 func random() (string, error) {
@@ -287,29 +267,28 @@ func (c *Client) exchange(ctx context.Context, code, verifier, redirectURI strin
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", "", refuse(ReasonExchange)
+		return "", refuse(ReasonExchange)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	req.SetBasicAuth(url.QueryEscape(c.cfg.ClientID), url.QueryEscape(c.cfg.ClientSecret))
 	res, err := c.hc.Do(req)
 	if err != nil {
-		return "", "", refuse(ReasonExchange)
+		return "", refuse(ReasonExchange)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return "", "", refuse(ReasonExchange)
+		return "", refuse(ReasonExchange)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxTokenResponse+1))
 	if err != nil || len(body) > maxTokenResponse {
-		return "", "", refuse(ReasonExchange)
+		return "", refuse(ReasonExchange)
 	}
 	var out struct {
-		IDToken     string `json:"id_token"`
-		AccessToken string `json:"access_token"`
+		IDToken string `json:"id_token"`
 	}
 	if json.Unmarshal(body, &out) != nil || out.IDToken == "" {
-		return "", "", refuse(ReasonExchange)
+		return "", refuse(ReasonExchange)
 	}
-	return out.IDToken, out.AccessToken, nil
+	return out.IDToken, nil
 }

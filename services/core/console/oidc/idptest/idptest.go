@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -101,7 +100,7 @@ func New(o Options) *Provider {
 	if o.Now == nil {
 		o.Now = clock.System{}.Now
 	}
-	p := &Provider{sessions: map[string]string{}, ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
+	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
 	var err error
 	switch o.Alg {
 	case "ES256":
@@ -120,14 +119,6 @@ func New(o Options) *Provider {
 	mux.HandleFunc("/token", p.token)
 	p.Server = httptest.NewTLSServer(mux)
 	return p
-}
-
-// ECPublicKey is the public half of the provider's ES256 key, as the control plane trusts it for the tokens the provider issues for an action; nil for an RS256 provider. The private half never leaves.
-func (p *Provider) ECPublicKey() *ecdsa.PublicKey {
-	if p.ec == nil {
-		return nil
-	}
-	return &p.ec.PublicKey
 }
 
 // Close stops the provider.
@@ -230,10 +221,6 @@ func (p *Provider) SignRaw(header, claims map[string]any) string {
 		if err != nil {
 			panic(err)
 		}
-		// the control plane's operator verifier accepts only the low-S form of a signature (a signature has one spelling); the one value is the same signature to every verifier
-		if n := elliptic.P256().Params().N; s.Cmp(new(big.Int).Rsh(n, 1)) > 0 {
-			s = new(big.Int).Sub(n, s)
-		}
 		sig = append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
 	} else {
 		var err error
@@ -276,10 +263,6 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if q.Get("response_type") != "code" || q.Get("client_id") != p.ClientID || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") == "" || q.Get("nonce") == "" || q.Get("redirect_uri") == "" || !strings.Contains(" "+q.Get("scope")+" ", " openid ") {
 		http.Error(w, "synthetic provider: the authorisation request is not valid", http.StatusBadRequest)
-		return
-	}
-	if q.Get("prompt") == "none" {
-		p.silent(w, r)
 		return
 	}
 	ticket := rnd()
@@ -349,82 +332,6 @@ func (p *Provider) redirectBack(w http.ResponseWriter, r *http.Request, req auth
 	http.Redirect(w, r, u.String(), http.StatusFound)
 }
 
-// silent answers a request with prompt=none for the person who signed in last, as a provider with a session does, or with login_required when nobody has.
-func (p *Provider) silent(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	p.mu.Lock()
-	who := ""
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		who = p.sessions[c.Value]
-	}
-	_, known := p.people[who]
-	var code string
-	req := authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id"), details: q.Get("authorization_details"), subject: who}
-	if known {
-		code = rnd()
-		p.codes[code] = req
-	}
-	p.mu.Unlock()
-	u, err := url.Parse(req.redirect)
-	if err != nil {
-		http.Error(w, "synthetic provider: the redirect is not valid", http.StatusBadRequest)
-		return
-	}
-	v := u.Query()
-	v.Set("state", req.state)
-	if known {
-		v.Set("code", code)
-	} else {
-		v.Set("error", "login_required")
-	}
-	u.RawQuery = v.Encode()
-	http.Redirect(w, r, u.String(), http.StatusFound)
-}
-
-// sessionCookie is the provider's own session cookie: a browser that signed in through the picker holds one, and a silent request is answered for the person it names.
-const sessionCookie = "synthetic_idp_session"
-
-// SignOut ends every session of the provider: a silent request is then answered with login_required.
-func (p *Provider) SignOut() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.sessions = map[string]string{}
-}
-
-// OmitAccessToken makes the token endpoint answer with no access token; OversizeAccessToken makes it far too large.
-func (p *Provider) OmitAccessToken(on bool) { p.mu.Lock(); p.noAccess = on; p.mu.Unlock() }
-
-// OversizeAccessToken makes the access token the token endpoint gives far larger than any token.
-func (p *Provider) OversizeAccessToken(on bool) { p.mu.Lock(); p.bigAccess = on; p.mu.Unlock() }
-
-// MutateOperator sets a function that edits the claims of each operator token before it is signed (nil clears it): how a test makes a token for another tenant, action, permission or time.
-func (p *Provider) MutateOperator(f func(claims map[string]any)) {
-	p.mu.Lock()
-	p.mutateOp = f
-	p.mu.Unlock()
-}
-
-// OperatorTokens is how many operator tokens the provider has issued.
-func (p *Provider) OperatorTokens() int { p.mu.Lock(); defer p.mu.Unlock(); return p.operatorFor }
-
-// operatorToken is the token the provider issues for an action: audience `operator`, the person's permissions, and the action hash the console asked it to bind (RFC 9396 authorization_details).
-// A provider cannot compute the hash itself, so it passes it through; the control plane that verifies the token checks it against the action. Only an ES256 provider issues one.
-func (p *Provider) operatorToken(person Person, details string) (string, bool) {
-	var arr []map[string]any
-	if p.ec == nil || json.Unmarshal([]byte(details), &arr) != nil || len(arr) != 1 {
-		return "", false
-	}
-	hash, _ := arr[0]["action_hash"].(string)
-	now := p.opts.Now()
-	claims := map[string]any{"iss": p.Issuer(), "aud": "operator", "sub": person.Subject, "tenant_id": person.Tenant, "jti": "jti_" + rnd(), "iat": now.Unix(), "exp": now.Add(p.opts.Lifetime).Unix(),
-		"auth_time": now.Add(-person.AuthAgo).Unix(), "amr": []string{"pwd"}, "permissions": person.Permissions, "action_hash": hash}
-	if p.mutateOp != nil {
-		p.mutateOp(claims)
-	}
-	p.operatorFor++
-	return p.Sign(claims), true
-}
-
 func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method", http.StatusMethodNotAllowed)
@@ -466,26 +373,12 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	}
 	huge := p.huge
 	p.tokens++
-	access := "synthetic-access-token"
-	if req.details != "" {
-		if t, ok := p.operatorToken(person, req.details); ok {
-			access = t
-		}
-	}
-	noAccess, bigAccess := p.noAccess, p.bigAccess
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	if huge {
 		_, _ = w.Write([]byte(`{"id_token":"` + strings.Repeat("A", 1<<20) + `"}`))
 		return
 	}
-	body := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 600, "id_token": p.Sign(claims)}
-	if noAccess {
-		delete(body, "access_token")
-	}
-	if bigAccess {
-		body["access_token"] = strings.Repeat("A", 1<<16)
-	}
-	out, _ := json.Marshal(body)
+	out, _ := json.Marshal(map[string]any{"access_token": "synthetic-access-token", "token_type": "Bearer", "expires_in": 600, "id_token": p.Sign(claims)})
 	_, _ = w.Write(out)
 }
