@@ -122,7 +122,7 @@ func DecodeGoverned(raw []byte) (contracts.PackV1, []string, error) {
 			ids = append(ids, string(c.CapabilityId))
 		}
 	}
-	doc, err := decodeV3Governed(raw)
+	doc, err := viewV3(raw, true)
 	return doc, ids, err
 }
 
@@ -149,14 +149,15 @@ func AdapterBindings(raw []byte) (map[string]contracts.CapabilityDescriptorV3Ada
 	return out, nil
 }
 
-func decodeV3(raw []byte) (contracts.PackV1, error) { return decodeV3With(raw, false) }
-
-func decodeV3Governed(raw []byte) (contracts.PackV1, error) { return decodeV3With(raw, true) }
-
-func decodeV3With(raw []byte, governed bool) (contracts.PackV1, error) {
+func decodeV3(raw []byte) (contracts.PackV1, error) {
 	if _, err := strictV3(raw); err != nil {
 		return contracts.PackV1{}, err
 	}
+	return viewV3(raw, false)
+}
+
+// viewV3 is the view of a pack that strictV3 has accepted: both callers ask that first, and once.
+func viewV3(raw []byte, governed bool) (contracts.PackV1, error) {
 	var top object
 	if err := strict(raw, &top); err != nil {
 		return contracts.PackV1{}, err
