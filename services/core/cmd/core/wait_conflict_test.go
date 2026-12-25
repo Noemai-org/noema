@@ -53,17 +53,23 @@ func TestOUT04ARepeatedEvaluationTakesTheDecisionTheRecordHolds(t *testing.T) {
 	}
 }
 
-// Another pack was loaded meanwhile: Trust's answer does not agree with the one the Record holds for this evaluation, and no repeat of it ever will. The investigation goes to a person at once.
-func TestOUT04AnEvaluationThatContradictsItsRecordedDecisionGoesToAPersonAtOnce(t *testing.T) {
+// Another pack was loaded meanwhile: Trust's answer does not agree with the one the Record holds for this evaluation, and no repeat of it ever will. The investigation rests where every
+// UNKNOWN does, the operator is told once, and nothing on the Record says that a person has it (A1850, A1964).
+func TestOUT04AnEvaluationThatContradictsItsRecordedDecisionRestsAndTheOperatorIsToldOnce(t *testing.T) {
 	w := refusedOnce(t)
 	w.svc.PackVersion = "synthetic.pack@1.0.1"
 	w.round()
-	if w.state() != "ESCALATED" {
-		t.Errorf("state %s, events %v; want a handoff", w.state(), w.events())
-	}
 	at := len(w.events())
 	w.round()
-	if len(w.events()) != at || w.count("DECISION_MADE") != 1 || wtHas(w.events(), "GRANT") {
-		t.Errorf("events %v: nothing is evaluated after the handoff", w.events())
+	w.round()
+	if w.state() != "BLOCKED_UNKNOWN" || w.count("OPS_ALERT_RAISED") != 1 || len(w.events()) != at {
+		t.Errorf("state %s, events %v; want it at rest with one alert", w.state(), w.events())
+	}
+	var escalated int
+	if err := w.admin.QueryRow(clzCtx(t), `SELECT count(*) FROM record_event WHERE payload->>'to' LIKE 'ESCALAT%'`).Scan(&escalated); err != nil || escalated != 0 {
+		t.Errorf("%d moves to a handoff, %v: nobody has it", escalated, err)
+	}
+	if w.count("DECISION_MADE") != 1 || wtHas(w.events(), "GRANT") {
+		t.Errorf("events %v", w.events())
 	}
 }
