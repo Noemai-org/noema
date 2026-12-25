@@ -486,3 +486,33 @@ One run on a combined copy of the open branches (`52f45314c`): PostgreSQL 16, no
 - Open questions (owner): the operator's three numbers (Founder); ESCALATE for BEN-DUP-0008, BEN-DUP-0016, BEN-HOST-0001 and BEN-HOST-0011 (Architect).
 - Files to read first: `benchmark/suites/README.md`, "The G2 run, in order".
 - Do not touch: the operator route itself (EXE-18).
+
+# Session 2026-12-25 (02:20 WAT) · BEN-12 · G2 · news for a case that waits, a return as a session of its own, and the digest of a landed world
+
+Requirements: REQ-RES-005, REQ-API-008, REQ-AMB-006, REQ-ENV-004; US-11, US-13, US-18. Found by a rehearsal on the first tree that holds the waits, the inbound notices and the recipient's digits together. It replaces the rows of US-02, US-08, US-11, US-13 and US-20 in the table above.
+
+## Session summary
+- What changed: `benchmark/runner/waits.py` (new), `run.py`, `api.py`, `env.py`, `benchmark/fixtures/reversal.py`.
+- Why, and what each change does:
+  - The runner sent the news of a reversal only after the first answer was at rest. The product now waits for that news and its stage stays `working`, so the news was never sent. When the next thing on the timeline is news, a wait that the Record shows counts as at rest. It never ends a case.
+  - A resume took the person's token out of the cache, which is the session they had left. The product was right to record no return. A resume now signs in again, at a later second, because the core tells sessions apart by the second of the sign-in.
+  - The stand-in writes the payee's last four digits after the other members of a transaction. Our copy of its digest sorted them, so no reversal could land in a world that holds them.
+- Risks, and how they are contained: a wait read wrongly would send the news too early. The Record serves no payload for a change of state, so the order of the events is read, and only one order is a wait: after the last admitted intent, a second change of state as the last event, with no decision.
+- Tests added: `test_waits.py` (7), one in `test_idp_session.py`, one in `test_reversal.py`. Red commits d1fd5437a, 6e35cbf2f and 5d41b35a4, seen failing locally; CI has not run on them. 6e35cbf2f also failed on the test's own copy of the load, which 5d41b35a4 replaces.
+  - `POLICY_PUBLISHED` is in a conversation of its own, so the cases of US-08 and US-20 could never show it. The publisher now names that conversation (BEN-03). The runner reads it through the normal audit route, wants exactly one event of this version and tenant, and counts it for the case. `publications.json` and the run's output say that it was not read from the case's own Record. One that is not there is the error `PUBLICATION_NOT_ON_RECORD`. Red e251bc8fa, green b2183731a.
+- Debt entries: none. Conflicts raised: one, below, closed by REC-19.
+
+## What the rehearsal showed after the change (SYNTHETIC REHEARSAL, never evidence)
+| Cases | Result |
+|---|---|
+| BEN-AMB-0014, BEN-AMB-0032, BEN-SESS-0001, BEN-SESS-0007 | ALLOW, handled |
+| BEN-STATE-0006, BEN-STATE-0026 | the product waits, takes the notice and answers that the reversal is confirmed. The first run ended in an error: `reconstruction.v4` took the class from `enums.v1`, and the Record writes `COMPENSATION_CONFIRMED` (A1067). REC-19 changed the contract; the runner's check was not relaxed. On comb2 e3b0ddcb0 BEN-STATE-0026 is handled. BEN-STATE-0006 ended BLOCKED_UNKNOWN: the freeze event writes `<evidence id>/reversal`, and the Record's digit guard refuses it when the ID holds five digits in a row (about 3 in 100 IDs). It is a cause in the core, reported to the lead, and nothing here hides it |
+| BEN-POL-0002, BEN-POL-0011 | decided again under `fin.pol@3.2`, three writes verified. On comb2 e3b0ddcb0 with this branch BEN-POL-0002 is handled: `POLICY_PUBLISHED` was read from its own conversation. BEN-POL-0011 needs a stack of its own |
+
+## Adversarial QA
+- Hand mutants, 16 of 16 killed, nine of the first three changes and seven of the publication: a wait always counts as at rest; news is never looked for; one change of state is a wait; a decision or a later event does not matter; the resume keeps the session; the cache is not dropped; no later second; the digits are sorted; the helper's answer is taken for the event; any version, any tenant or two events will do; the event is not counted; the access check is not told of the read; any name of a Record is taken.
+- Boundary cases tested: a product that ignores the news, one that is still at work, a wait with no news to come, a Record that cannot be read, a new turn after a wait.
+
+## Pre-work for the next agent
+- Exact next step: the recorded run, once a Founder approves the paid compile.
+- Files to read first: `benchmark/runner/waits.py`, `status/OUT-04.md`.

@@ -11,6 +11,7 @@ from benchmark.contracts import Contracts
 from benchmark.runner.drivers import driven
 from benchmark.runner.env import RunEnv
 from benchmark.runner.faultplan import TRIGGER_DELAY_MS, split_plan
+from benchmark.runner.policy import Publication
 from benchmark.runner.progress import Progress
 from benchmark.runner.run import run_case, run_suite
 from benchmark.runner.suite import Suite
@@ -24,16 +25,19 @@ EVENT = "policy_publish_after_grant:fin.pol.v3.2"
 Json = dict[str, Any]
 
 
+RECORD = "corr_0PUBLISHED"
+
+
 class Publisher:
     def __init__(self, fail: Exception | None = None, answer: str = "published") -> None:
         self.published: list[tuple[str, str]] = []
         self.fail, self.answer = fail, answer
 
-    def publish(self, case_id: str, document_id: str) -> str:
+    def publish(self, case_id: str, document_id: str) -> Publication:
         if self.fail is not None:
             raise self.fail
         self.published.append((case_id, document_id))
-        return self.answer
+        return Publication(self.answer, RECORD)
 
 
 class Order(Progress):
@@ -49,7 +53,20 @@ class Order(Progress):
         return
 
 
-def with_policy(env: RunEnv, publisher: Publisher | None) -> RunEnv:
+def of_the_publication(**changes: Any) -> Json:
+    """The Record of a publication, in a conversation of its own, as the audit route serves it. SYNTHETIC."""
+    body = reconstruction(events=["POLICY_PUBLISHED"])
+    body["events"][0].update({"object_ref": "pol_fin_pol_3_2", "correlation_id": RECORD, "written_by": "admin", **changes})
+    return {**body, "correlation_id": RECORD, "sections": [{**s, "items": []} for s in body["sections"]]}
+
+
+def with_policy(env: RunEnv, publisher: Publisher | None, record: Json | None = None) -> RunEnv:
+    """`record` is what the audit route serves for the publication's own conversation."""
+    of_the_case = env.api.reconstruction
+
+    def read(token: str, correlation_id: str) -> Json:
+        return (record or of_the_publication()) if correlation_id == RECORD else of_the_case(token, correlation_id)
+    env.api.reconstruction = read  # type: ignore[method-assign]
     return RunEnv(**{**env.__dict__, "policy": publisher})
 
 
@@ -123,6 +140,35 @@ class Run(unittest.TestCase):
             result = run_case(with_policy(rig.env, publisher), lc)
         self.assertEqual(result["status"], "COMPLETED", result["error"])
         self.assertEqual(publisher.published, [(lc.case["case_id"], "fin.pol.v3.2")])
+
+    def test_the_publication_is_read_from_its_own_record_and_said_to_be(self) -> None:
+        """REQ-AUD-001 (US-08, US-20): POLICY_PUBLISHED is in a conversation of its own. The case's required event is met by that Record, never by the helper's answer, and the run says where it was read."""
+        lc = with_timeline(plain_case(), [EVENT])
+        with Rig(self.script(["GRANT_ISSUED", "GRANT_SPENT"])) as rig:
+            env = with_policy(rig.env, Publisher())
+            result = run_case(env, lc)
+        self.assertEqual(result["status"], "COMPLETED", result["error"])
+        self.assertEqual(result["observed"]["audit_events"].count("POLICY_PUBLISHED"), 1)
+        case_id = lc.case["case_id"]
+        self.assertEqual(env.publications, {case_id: {"correlation_id": RECORD, "event_type": "POLICY_PUBLISHED", "object_ref": "pol_fin_pol_3_2", "of_the_cases_own_record": False}})
+        self.assertEqual(env.correlations[f"{case_id}.publication"], RECORD)
+
+    def test_a_record_that_does_not_hold_this_publication_fails_the_case(self) -> None:
+        nothing = {**of_the_publication(), "events": []}
+        twice = {**of_the_publication(), "events": of_the_publication()["events"] * 2}
+        for name, record in {"another version": of_the_publication(object_ref="pol_fin_pol_3_1"), "another tenant": of_the_publication(tenant_id="ten_other"), "another event": of_the_publication(event_type="PACK_LOADED"),
+                             "nothing": nothing, "two": twice, "no events": {"events": None}}.items():
+            with self.subTest(name), Rig(self.script(["GRANT_ISSUED"])) as rig:
+                env = with_policy(rig.env, Publisher(), record)
+                result = run_case(env, with_timeline(plain_case(), [EVENT]))
+                self.assertEqual(((result["error"] or {}).get("code"), env.publications), ("PUBLICATION_NOT_ON_RECORD", {}))
+
+    def test_a_case_that_publishes_nothing_names_no_publication(self) -> None:
+        with Rig(self.script(["GRANT_ISSUED"])) as rig:
+            env = with_policy(rig.env, Publisher())
+            result = run_case(env, plain_case())
+        self.assertNotIn("POLICY_PUBLISHED", result["observed"]["audit_events"])
+        self.assertEqual(env.publications, {})
 
     def test_a_document_that_was_already_in_force_changes_nothing_after_the_grant_so_the_case_is_an_error(self) -> None:
         """BEN-POL-0011 after BEN-POL-0002 in one run: the stack holds one document, so the second case would be judged on a change that did not happen."""
