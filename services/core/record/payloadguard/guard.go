@@ -297,6 +297,9 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return ErrDigitRun }
 
+// CheckEvent is Check for the payload of an event of the named type.
+func CheckEvent(_ string, payload []byte) error { return Check(payload) }
+
 // Check refuses a payload (JSON) that holds a string with a digit run over Limit, unless the string as a whole is exempt. A payload that is not JSON is an error.
 func Check(payload []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(payload))
