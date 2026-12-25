@@ -19,7 +19,7 @@ Every schema in `contracts/schemas/` has exactly one row, and every row names an
 | `capability-descriptor.v1.json` | §43.8 | §25 | REQ-CAP-001, REQ-CAP-002 | Prohibited capabilities carry no executable fields |
 | `capability-descriptor.v2.json` | §43.8 | §25 | REQ-CAP-001, REQ-CAP-002, REQ-CAP-004 | Compensation is NONE_REQUIRED, INVERSE_CAPABILITY or ESCALATE_ONLY; an inverse names its capability and parameter mapping (A631, A647) |
 | `capability-descriptor.v3.json` | §43.8 | §25.1 | REQ-CAP-006, REQ-CAP-001 | v2 plus an optional `governed_write` (archetype, slot key, magnitude bound for a COMPENSATING write, minimum connector tier, blind spot); a prohibited capability carries none; A869 completes it with `adapter_binding` {connector_ref, command, param_map} and `revalidation_reads` entries {name, comparison} (CON-10, PERD v1.32) |
-| `recon-rule-set.v1.json` | §22 | §22.3 | REQ-RES-001, REQ-RES-005 | The pack's reconciliation rule set; from rule-set version 2 each compared pair and single-valued field declares `convergence_window_seconds` (A659) |
+| `recon-rule-set.v1.json` | §22 | §22.3 | REQ-RES-001, REQ-RES-005 | The pack's reconciliation rule set; from rule-set version 2 each compared pair and single-valued field declares `convergence_window_seconds` (A659); a pending marker may declare `wait_seconds` (RES-05) |
 | `evidence-source.v1.json` | §15.5, §43.5 | §21.4 | REQ-CTX-001, REQ-CTX-003 | |
 | `policy-rule.v1.json` | §15.3 | §23.4 | REQ-TRU-001 | |
 | `policy-rule.v2.json` | §15.3 | §23.4 | REQ-TRU-001, REQ-AUD-003 | PCK-06 (N9, A863 to A877): adds the optional `control_refs` (opaque tags; a reference, not a claim; 1 to 16 strings of 1 to 120 characters, ruling A896: bounds on a tag, not safety thresholds). The old file is untouched |
