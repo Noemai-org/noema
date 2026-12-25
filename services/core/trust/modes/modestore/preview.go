@@ -124,6 +124,10 @@ type Facts struct {
 	KillSwitchOn    bool
 	Connector       *Qualification // nil when the sources cannot say
 	AsOf            time.Time
+	// Current is the setting in force (nil when the capability has none and is inactive), Effective the mode it gives now after the caps and CappedBy every cap below the setting.
+	Current   *modes.Config
+	Effective modes.Mode
+	CappedBy  []modes.Cap
 }
 
 // Facts reads the inputs of the decision for one capability. A fault in any source is an error: nothing is guessed.
@@ -161,13 +165,22 @@ func (s *Store) Facts(ctx context.Context, tenantID, capabilityID string) (Facts
 	}
 	if err := readTx(ctx, b, s.Timeout, func(tx pgx.Tx) error {
 		var kerr error
-		f.KillSwitchOn, kerr = killSwitch(ctx, tx)
+		if f.KillSwitchOn, kerr = killSwitch(ctx, tx); kerr != nil {
+			return kerr
+		}
+		f.Current, kerr = lockAndRead(ctx, tx, tenantID, Request(capabilityID))
 		return kerr
 	}); err != nil {
 		return Facts{}, err
 	}
+	if f.Current != nil {
+		f.Effective, f.CappedBy = modes.Effective(f.Current.Active(f.AsOf), k.caps)
+	}
 	return f, nil
 }
+
+// Request is the one capability's default setting (the segment the store keeps): what lockAndRead needs to find it.
+func Request(capabilityID string) modes.Request { return modes.Request{CapabilityID: capabilityID} }
 
 func killSwitch(ctx context.Context, tx pgx.Tx) (bool, error) {
 	var killed bool

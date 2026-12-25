@@ -194,6 +194,17 @@ func TestThePreviewAndTheFactsAreWhatTheStoreSaidInTheWireWordsAndNoMore(t *test
 	if f.CapabilityID != "fin.reverse_payment" || f.Label != "Reverse a payment" || f.CapTier != "ASSISTED" || !f.EvidenceNeeded || f.EvidenceMet || !f.ConnectorKnown || !f.ConnectorFound || !f.ConnectorExpiry || f.ConnectorUntil != "2026-12-25T09:00:00Z" || !f.KillSwitchOn {
 		t.Fatalf("%+v", f)
 	}
+	cur := modes.Config{TenantID: "ten_aa", CapabilityID: "fin.reverse_payment", Version: 5, ReadEnabled: true, WriteMode: modes.WriteAssisted, ChangedBy: "operator:synthetic.alice", ChangedAt: actNow.Add(-time.Hour),
+		Window: modes.Window{NotAfter: actNow.Add(24 * time.Hour)}}
+	h := factsOf("x", modestore.Facts{CapabilityID: "fin.reverse_payment", Current: &cur, Effective: modes.Shadow, CappedBy: []modes.Cap{modes.CapTier}}, actNow)
+	if h.SettingVersion != 5 || h.SettingMode != "ASSISTED" || h.Effective != "SHADOW" || len(h.CappedBy) != 1 || h.CappedBy[0] != "TIER" || h.ChangedBy != "operator:synthetic.alice" || h.ChangedAt != "2026-12-25T09:00:00Z" ||
+		h.NotBefore != "" || h.NotAfter != "2026-12-26T10:00:00Z" {
+		t.Fatalf("the setting in force: %+v", h)
+	}
+	none := factsOf("x", modestore.Facts{CapabilityID: "fin.x_y"}, actNow)
+	if none.SettingVersion != 0 || none.SettingMode != "OFF" || none.Effective != "OFF" || none.ChangedBy != "" || none.CappedBy == nil {
+		t.Fatalf("no setting: %+v", none)
+	}
 	g := factsOf("x", modestore.Facts{CapabilityID: "fin.x_y", Synthetic: true}, actNow)
 	if g.EvidenceNeeded || !g.EvidenceMet || g.ConnectorKnown {
 		t.Fatalf("a synthetic tenant, no connector facts: %+v", g)
