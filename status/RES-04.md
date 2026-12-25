@@ -179,5 +179,5 @@ This section replaces what the section above says about the pack's list after a 
 ## Session summary
 - What changed: a test, `services/core/cmd/core/res04_handoff_test.go`. After a reversal that Outcome confirmed, no further write is made for the matter, and the handoff to a person is still delivered.
 - Why: ruling A2153. The code already did this; nothing proved it from end to end.
-- Tests added (INV-04, INV-07): `TestA2153AfterAConfirmedReversalNothingIsWrittenAndTheHandoffIsStillDelivered`. Mutant: with the ordinary reconciler in place of the one that stops the writes, it fails.
+- Tests added (INV-04, INV-07): `TestA2153AfterAConfirmedCorrectionNothingIsWrittenAndTheHandoffIsStillDelivered`. Mutant: with the ordinary reconciler in place of the one that stops the writes, it fails.
 - Conflicts raised: none.
