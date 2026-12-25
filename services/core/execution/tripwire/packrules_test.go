@@ -20,9 +20,12 @@ func doc(rules string) string {
 const capRule = `{"id":"x.trip.cap","signal":"STALE_VERSION_REJECTIONS","threshold":5,"window_ms":60000,"scope":{"kind":"CAPABILITY","key":"x.cap.alpha"},"distinct_principals":2}`
 const tenantWideRule = `{"id":"x.trip.chain","signal":"CHAIN_VERIFICATION_FAILURE","threshold":1,"window_ms":60000,"scope":{"kind":"TENANT"}}`
 
+// registeredCaps is the test's capability registry (SYNTHETIC).
+func registeredCaps(id string) bool { return id == "x.cap.alpha" || id == "x.cap.beta" }
+
 func load(t *testing.T, s string) (*tripwire.Set, error) {
 	t.Helper()
-	return tripwire.LoadRules(strings.NewReader(s), "x")
+	return tripwire.LoadRules(strings.NewReader(s), "x", registeredCaps)
 }
 
 func TestARulesDocumentWithTheRulesLoadsAndTheThresholdComesFromTheDocument(t *testing.T) { // AGENT-16
@@ -121,13 +124,13 @@ func TestADistinctPrincipalsRuleDoesNotFireOnOnePrincipalAlone(t *testing.T) { /
 
 func TestAPackFileMustBeNamedAndPinned(t *testing.T) { // A612 pattern, INV-14: the core names no pack file
 	files := map[string][]byte{"limits/t.json": []byte(doc(capRule))}
-	if _, err := tripwire.LoadPackFile(files, "", "x"); err == nil {
+	if _, err := tripwire.LoadPackFile(files, "", "x", registeredCaps); err == nil {
 		t.Fatal("an empty path was accepted")
 	}
-	if _, err := tripwire.LoadPackFile(files, "limits/other.json", "x"); err == nil {
+	if _, err := tripwire.LoadPackFile(files, "limits/other.json", "x", registeredCaps); err == nil {
 		t.Fatal("a path the manifest does not pin was accepted")
 	}
-	if set, err := tripwire.LoadPackFile(files, "limits/t.json", "x"); err != nil || len(set.Rules()) != 1 {
+	if set, err := tripwire.LoadPackFile(files, "limits/t.json", "x", registeredCaps); err != nil || len(set.Rules()) != 1 {
 		t.Fatalf("%v", err)
 	}
 }
@@ -168,7 +171,7 @@ func (r *refusals) RulesRefused(_ context.Context, reason string) error {
 // A1721: absent rules mean no auto-engage, the only silent outcome: no Set, no error, nothing recorded.
 func TestAbsentRulesStartNoTripwireAndRecordNothing(t *testing.T) {
 	rec := &refusals{}
-	set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/other.json": []byte(`{}`)}, "limits/t.json", "x", rec)
+	set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/other.json": []byte(`{}`)}, "limits/t.json", "x", registeredCaps, rec)
 	if err != nil || set != nil || len(rec.reasons) != 0 {
 		t.Fatalf("absent rules: set %v, err %v, recorded %v; want nothing", set, err, rec.reasons)
 	}
@@ -188,7 +191,7 @@ func TestPresentRulesThatCannotLoadRefuseAndRecordAnErrorEvent(t *testing.T) {
 	for name, body := range bad {
 		t.Run(name, func(t *testing.T) {
 			rec := &refusals{}
-			set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(body)}, "limits/t.json", "x", rec)
+			set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(body)}, "limits/t.json", "x", registeredCaps, rec)
 			if err == nil || set != nil {
 				t.Fatalf("loaded: %v, %v", set, err)
 			}
@@ -198,7 +201,7 @@ func TestPresentRulesThatCannotLoadRefuseAndRecordAnErrorEvent(t *testing.T) {
 		})
 	}
 	rec := &refusals{}
-	if set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(doc(capRule))}, "", "x", rec); err == nil || set != nil || len(rec.reasons) != 1 {
+	if set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(doc(capRule))}, "", "x", registeredCaps, rec); err == nil || set != nil || len(rec.reasons) != 1 {
 		t.Fatalf("an unnamed file: %v, %v, recorded %v; want a refusal and one error event", set, err, rec.reasons)
 	}
 }
@@ -207,7 +210,7 @@ func TestPresentRulesThatCannotLoadRefuseAndRecordAnErrorEvent(t *testing.T) {
 func TestARefusalWhoseEventFailsIsStillARefusal(t *testing.T) {
 	boom := errors.New("synthetic: the Record is unavailable")
 	rec := &refusals{err: boom}
-	set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(`{`)}, "limits/t.json", "x", rec)
+	set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(`{`)}, "limits/t.json", "x", registeredCaps, rec)
 	var pe *tripwire.PackError
 	if set != nil || !errors.Is(err, boom) || !errors.As(err, &pe) {
 		t.Fatalf("set %v, err %v; want no set and both the refusal and the record failure", set, err)
@@ -217,8 +220,27 @@ func TestARefusalWhoseEventFailsIsStillARefusal(t *testing.T) {
 // A1721: present, good rules load and record no error event.
 func TestPresentGoodRulesLoadAndRecordNoError(t *testing.T) {
 	rec := &refusals{}
-	set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(doc(capRule))}, "limits/t.json", "x", rec)
+	set, err := tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(doc(capRule))}, "limits/t.json", "x", registeredCaps, rec)
 	if err != nil || set == nil || len(set.Rules()) != 1 || len(rec.reasons) != 0 {
 		t.Fatalf("set %v, err %v, recorded %v", set, err, rec.reasons)
+	}
+}
+
+// REQ-EXE-008, AGENT-16: a rule on a capability the pack does not register could never act, so it is a refusal and never a quiet rule. A typing error in scope.key is one. The loader takes the
+// registry from its caller; a caller that names none is refused too, so the check cannot be left out.
+func TestARuleOnACapabilityThePackDoesNotRegisterIsRefused(t *testing.T) {
+	typo := doc(capRule + "," + strings.Replace(strings.Replace(capRule, `x.trip.cap`, `x.trip.other`, 1), `x.cap.alpha`, `x.cap.alhpa`, 1))
+	set, err := load(t, typo)
+	var pe *tripwire.PackError
+	if set != nil || !errors.As(err, &pe) || pe.Reason != "rule 1 is on a capability the pack does not register" {
+		t.Errorf("a mistyped capability: %v, %v", set, err)
+	}
+	if set, err := tripwire.LoadRules(strings.NewReader(doc(capRule)), "x", nil); set != nil || !errors.As(err, &pe) {
+		t.Errorf("no registry: %v, %v; want a refusal", set, err)
+	}
+	rec := &refusals{}
+	set, err = tripwire.LoadAtStart(context.Background(), map[string][]byte{"limits/t.json": []byte(typo)}, "limits/t.json", "x", registeredCaps, rec)
+	if set != nil || err == nil || len(rec.reasons) != 1 || strings.Contains(rec.reasons[0], "alhpa") {
+		t.Errorf("at start: %v, %v, recorded %q; want one reason that does not quote the document", set, err, rec.reasons)
 	}
 }

@@ -1475,7 +1475,7 @@ def check_governed_write_limits(limits: dict) -> list[Problem]:
 TRIPWIRES_SCHEMA = ROOT / "packs/schemas/tripwires.v1.json"
 
 
-def check_tripwires(doc: dict, pack_id: str | None = None) -> list[Problem]:
+def check_tripwires(doc: dict, pack_id: str | None = None, capabilities: list[dict] | None = None) -> list[Problem]:
     """EXE-13 (AGENT-16; A833, A1529): the pack's tripwire rules are valid against their schema (closed signal list, a capability scope and nothing wider, distinct_principals on a capability rule, nothing unknown)
     and no two rules share an id. The message names the member, never a value."""
     errs = sorted(validate.StrictValidator(validate.load_strict(TRIPWIRES_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
