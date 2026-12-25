@@ -91,7 +91,7 @@ func TestCAP01TheComposedReadsSayThatThePackNamesNoReadCapability(t *testing.T) 
 		EnvTrustDBTimeout: "1000", EnvReadTimeoutMS: "1000", EnvEvidenceRecordTimeout: "1000"}
 	for _, name := range []string{standinsource.EnvRuntimeTokenFile, standinsource.EnvPrincipalKeyFile, caseread.EnvReadTokenFile} {
 		set[name] = filepath.Join(dir, name)
-		if err := os.WriteFile(set[name], []byte("synthetic-value\n"), 0o400); err != nil {
+		if err := os.WriteFile(set[name], []byte("synthetic-"+name+"\n"), 0o400); err != nil {
 			t.Fatal(err)
 		}
 	}
