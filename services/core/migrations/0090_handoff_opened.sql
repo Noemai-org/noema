@@ -45,6 +45,7 @@ REVOKE ALL ON public.handoff_decision FROM PUBLIC;
 -- rewritten: the decisions of one correlation with the same first reason are one handoff, and this function alone says which of them stands for it. It is the first one that can arrive: decided in a live mode
 -- before any that was not, bound to a setting before any that was not (opening one with no setting proves nothing), and then the oldest. So a later decision takes the place of an earlier one only when that one
 -- could never arrive. A decision that gives no reason is one of its own. NULL: the reference names no handoff of the tenant.
+-- 0092 puts one rule before these, once there is a verification to ask about: a handoff that arrived stands for its matter for good.
 -- The list, the count, the opening, the verification and the move of the investigation all ask here (0092 to 0094). Index: record_event_correlation_idx (0001). No login may call it.
 CREATE FUNCTION public.handoff_one(p_tenant text, p_handoff_ref text) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
