@@ -288,3 +288,47 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The replay lookup from the Record (A1518 "replay and idempotency") is P6, keyed by `signature_sha256` on `PROPOSAL_RECEIVED` (added to record-event.v6 in P1d).
   - The A1518 measurement of the replay lookup against PERD §47 is P6.
   - "The first build task measures real entry size and reports" (A1518, `max_keys` and `max_delegations`): measured with compact JSON and ids of the longest contract length (30 characters): one P-256 key entry is 300 bytes, and one delegation with one capability of 24 characters is 217 bytes. Each further capability adds its length plus 3. Only the Founders change the bounds.
+
+# Session 2026-12-25 · BEN-39 · A1781, migration 0103 (BO2)
+
+## Session summary
+- What changed (PR links): migration `0103_record_proposal_signature_lookup.sql` and `platform/db/proposal_signature_lookup_test.go`, on `claude/ben-39-a1781-replay-lookup`, cut from `origin/main` (A1781, A2106 item 8). Its own pull request.
+- Why: A1518 makes a second arrival of a signed proposal's signature inside `replay_retention` a replay. Until now the lookup could only read the tenant's whole chain through `record_read_chain_t()`. A1781 makes the retention-bounded lookup its own migration.
+- Risks, and how they are contained:
+  - The number 0103 is the next free one on main today. If main moves first, the file is renumbered at merge (A113, A1952), and the renumber needs no fresh read.
+  - The Go caller (`services/core/proposalgateway/journal.go`, BEN-39 P6, release 2) still uses `record_read_chain_t()`. It moves to the new function in its own change, after this merges.
+  - The function holds no retention value. The caller passes the span's start, computed from the enterprise's `replay_retention_s`, so no value is invented here.
+- Tests added: `TestTheReplayLookupIsBoundedByTheRetentionSpanAndTheTenant`, `TestTheReplayLookupRefusesAMissingSpanStartAndAnEmptySignature`, `TestExactlyRecordReadCallsTheReplayLookup`, `TestTheReplayLookupHasItsNamedPartialIndex` (REQ-AUD-001, REQ-SEC-004, REQ-DATA-001, INV-12).
+- Regression cases added: the planner check, which fails if the lookup is served from `(tenant_id, seq)`. That was the first design's defect, caught locally.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Adversarial QA (this PR)
+- Red first: `9f48d7ab6`. All four tests fail locally because neither the function nor the index exists. The CI red is to be read on the PR.
+- Hand mutants of 0103, run locally, 9 in all, each caught by at least one test except where marked:
+  - no span bound: caught;
+  - no event-type filter: caught;
+  - latest acceptance first instead of the first: caught;
+  - no NULL refusal: caught;
+  - PUBLIC keeps EXECUTE: caught;
+  - `search_path` not pinned: caught;
+  - index keyed by `at`: caught;
+  - no `LIMIT`: caught;
+  - **no tenant filter: not caught, and equivalent.** Row security on `record_event` (migration 0018, forced, policy for `record_append`, the function's owner) already holds the read to the login's tenant. The cross-tenant case stays in the test.
+- Boundary and fault cases:
+  - an empty or NULL signature and a NULL start are refused (22004);
+  - a span that starts after every acceptance returns nothing;
+  - another tenant's signature returns nothing;
+  - another event type carrying the same hash returns nothing;
+  - the non-superuser migration login applies it (the first green failed here, "permission denied for schema public", fixed with the 0010 hand-over rule).
+- Try to break it:
+  - a caller passes a start far in the past, which only widens the span to what `record_read_chain_t()` already allowed;
+  - a caller passes a start in the future, which finds nothing and admits a replay. The caller must compute the start from the clock interface minus `replay_retention_s`, and P6's own tests prove that (release 2).
+  - Clock skew does not move `at`: it is the appender's clock at acceptance.
+- Locally: the whole `platform/db` package, `TestEveryTenantTable`, `record/...`. Gitleaks and `git diff --stat` are checked by safepush. Full CI at the head is to be read on the PR.
+
+## Pre-work for the next agent
+- Exact next step: C1 reads 0103 (A2106 item 8; A1781 named V). After it merges, P6's journal calls `record_find_proposal_signature_t(signature, now - replay_retention)` in release 2.
+- Open questions (owner): A1781 names V as the reader and the 25 Dec prompt names C1. The Architect says which (BO2 asks in the PR).
+- Files to read first: `services/core/migrations/0010_record_tables_to_migrator.sql`, `0018_row_security.sql`, `0067_post_remedy_watch_closes_at.sql`.
+- Do not touch: the pinned contracts.
