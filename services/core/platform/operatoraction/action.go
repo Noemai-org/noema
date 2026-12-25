@@ -1,0 +1,260 @@
+// Package operatoraction is the versioned form of one operator action, and its hash (UI-08 slice 2; REQ-TRU-017, REQ-SEC-001; INV-12, INV-21; A2021, A2022, A1905).
+//
+// An action is what a person's standard sign-in token is bound to: the token's nonce is the action's hash (the token is for this exact action, nothing else), and the hash includes a random
+// one-time ID, which the owner of the action spends in the same transaction as the action itself. This is the NEW form. The mode-change hash that tokens minted before it carry
+// (trust/operator.ActionHash) is unchanged byte for byte and has its own pinned test; nothing here replaces it.
+//
+// The form is `{"form":"noema.operator-action/2","kind":…,"one_time_id":…,"params":{…},"tenant_id":…}` in the RFC 8785 order, hashed with SHA-256 and written `sha256:` and 64 lower-case hex
+// digits. Every value is a short printable ASCII string, a whole number within 2^53-1 or a boolean, so the canonical text is plain JSON with sorted keys and no escaping beyond the quote and
+// the backslash; the test cross-checks it with platform/crypto.CanonicalJSON.
+//
+// May import: the standard library only (the console links this package and may link no signer and no Trust code).
+//
+// Must never: sign; read a clock; accept a parameter the kind does not name; accept a value that is not printable ASCII.
+package operatoraction
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Kind is one action a person can start. Its name is the permission it needs (A2022).
+type Kind string
+
+// The three kinds of this slice.
+const (
+	ModeChange  Kind = "mode.change"
+	BrakeEngage Kind = "brake.engage"
+	BrakeClear  Kind = "brake.clear"
+)
+
+// Form is the version of the canonical form. A change to the form is a new value.
+const Form = "noema.operator-action/2"
+
+const maxSafeInt = 9007199254740991
+
+var (
+	tenantRe     = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
+	oneTimeRe    = regexp.MustCompile(`\Aota_[A-Za-z0-9_-]{22,64}\z`)
+	capabilityRe = regexp.MustCompile(`\A[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+\z`)
+	segmentRe    = regexp.MustCompile(`\A([a-z][a-z0-9_]{0,31})?\z`)
+	writeModes   = map[string]bool{"OFF": true, "SHADOW": true, "ASSISTED": true, "GOVERNED": true}
+	timeRe       = regexp.MustCompile(`\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z\z`)
+	principalKey = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
+)
+
+// Action is a checked action. Build one with New.
+type Action struct {
+	Kind      Kind
+	TenantID  string
+	OneTimeID string
+	params    map[string]any
+}
+
+// ModeChangeParams are the parameters of a mode change: the members of mode-change-request.v1 that name the change (the tenant is the action's own). A window bound that is "" is absent.
+func ModeChangeParams(capabilityID, segment string, expectedVersion int64, readEnabled bool, writeMode, notBefore, notAfter string) map[string]any {
+	p := map[string]any{"capability_id": capabilityID, "segment": segment, "expected_version": expectedVersion, "read_enabled": readEnabled, "write_mode": writeMode}
+	if notBefore != "" {
+		p["not_before"] = notBefore
+	}
+	if notAfter != "" {
+		p["not_after"] = notAfter
+	}
+	return p
+}
+
+// BrakeParams are the parameters of a brake: the scope's kind (`tenant`, `capability` or `principal`) and its key, which is empty for the tenant and nothing else.
+func BrakeParams(scopeKind, scopeKey string) map[string]any {
+	return map[string]any{"scope_kind": scopeKind, "scope_key": scopeKey}
+}
+
+// NewOneTimeID reads 128 bits from r and returns the one-time ID: `ota_` and 22 base64url characters. A short read is an error and gives no ID.
+func NewOneTimeID(r io.Reader) (string, error) {
+	b := make([]byte, 16)
+	if _, err := io.ReadFull(r, b); err != nil {
+		return "", errors.New("operatoraction: no randomness")
+	}
+	return "ota_" + base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// New checks an action: a known kind, a tenant ID, a one-time ID of the stored shape and exactly the parameters of the kind, each of its own type and shape. The parameters are copied.
+func New(kind Kind, tenantID, oneTimeID string, params map[string]any) (Action, error) {
+	if !tenantRe.MatchString(tenantID) {
+		return Action{}, errors.New("operatoraction: the tenant is not an ID")
+	}
+	if !oneTimeRe.MatchString(oneTimeID) {
+		return Action{}, errors.New("operatoraction: the one-time ID is not of its shape")
+	}
+	var err error
+	switch kind {
+	case ModeChange:
+		err = checkMode(params)
+	case BrakeEngage, BrakeClear:
+		err = checkBrake(params)
+	default:
+		err = errors.New("operatoraction: the kind is not one of this form")
+	}
+	if err != nil {
+		return Action{}, err
+	}
+	cp := make(map[string]any, len(params))
+	for k, v := range params {
+		cp[k] = v
+	}
+	return Action{Kind: kind, TenantID: tenantID, OneTimeID: oneTimeID, params: cp}, nil
+}
+
+func exact(params map[string]any, required []string, optional ...string) error {
+	allowed := map[string]bool{}
+	for _, r := range required {
+		allowed[r] = true
+		if _, ok := params[r]; !ok {
+			return errors.New("operatoraction: a parameter is missing")
+		}
+	}
+	for _, o := range optional {
+		allowed[o] = true
+	}
+	for k := range params {
+		if !allowed[k] {
+			return errors.New("operatoraction: a parameter is not one of the kind's")
+		}
+	}
+	return nil
+}
+
+func str(params map[string]any, name string) (string, bool) {
+	s, ok := params[name].(string)
+	if !ok {
+		return "", false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] > 0x7e {
+			return "", false
+		}
+	}
+	return s, len(s) <= 256
+}
+
+func checkMode(p map[string]any) error {
+	if err := exact(p, []string{"capability_id", "segment", "expected_version", "read_enabled", "write_mode"}, "not_before", "not_after"); err != nil {
+		return err
+	}
+	c, ok1 := str(p, "capability_id")
+	sg, ok2 := str(p, "segment")
+	wm, ok3 := str(p, "write_mode")
+	v, ok4 := p["expected_version"].(int64)
+	_, ok5 := p["read_enabled"].(bool)
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !capabilityRe.MatchString(c) || !segmentRe.MatchString(sg) || !writeModes[wm] || v < 0 || v > maxSafeInt {
+		return errors.New("operatoraction: a parameter of the mode change is not of its type or shape")
+	}
+	for _, name := range []string{"not_before", "not_after"} {
+		if _, present := p[name]; present {
+			if t, ok := str(p, name); !ok || !timeRe.MatchString(t) {
+				return errors.New("operatoraction: a window bound is not an RFC 3339 UTC time")
+			}
+		}
+	}
+	return nil
+}
+
+func checkBrake(p map[string]any) error {
+	if err := exact(p, []string{"scope_kind", "scope_key"}); err != nil {
+		return err
+	}
+	kind, ok1 := str(p, "scope_kind")
+	key, ok2 := str(p, "scope_key")
+	if !ok1 || !ok2 {
+		return errors.New("operatoraction: a parameter of the brake is not of its type")
+	}
+	switch kind {
+	case "tenant":
+		if key != "" {
+			return errors.New("operatoraction: the tenant's own brake has no key")
+		}
+	case "capability":
+		if !capabilityRe.MatchString(key) {
+			return errors.New("operatoraction: the capability scope's key is not a capability ID")
+		}
+	case "principal":
+		if !principalKey.MatchString(key) {
+			return errors.New("operatoraction: the principal scope's key is not a principal name")
+		}
+	default:
+		return errors.New("operatoraction: the scope is not tenant, capability or principal")
+	}
+	return nil
+}
+
+// Permission is the permission the action needs: the kind's own name (A2022).
+func (a Action) Permission() string { return string(a.Kind) }
+
+// Param returns a copy-safe view of one parameter and whether it exists.
+func (a Action) Param(name string) (any, bool) { v, ok := a.params[name]; return v, ok }
+
+// Canonical is the RFC 8785 text of the action's form.
+func (a Action) Canonical() []byte {
+	var b strings.Builder
+	b.WriteString(`{"form":`)
+	writeString(&b, Form)
+	b.WriteString(`,"kind":`)
+	writeString(&b, string(a.Kind))
+	b.WriteString(`,"one_time_id":`)
+	writeString(&b, a.OneTimeID)
+	b.WriteString(`,"params":{`)
+	names := make([]string, 0, len(a.params))
+	for k := range a.params {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for i, k := range names {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		writeString(&b, k)
+		b.WriteByte(':')
+		switch v := a.params[k].(type) {
+		case string:
+			writeString(&b, v)
+		case int64:
+			b.WriteString(strconv.FormatInt(v, 10))
+		case bool:
+			b.WriteString(strconv.FormatBool(v))
+		default:
+			panic(fmt.Sprintf("operatoraction: a checked action holds a %T", v)) // unreachable: New admits three types
+		}
+	}
+	b.WriteString(`},"tenant_id":`)
+	writeString(&b, a.TenantID)
+	b.WriteByte('}')
+	return []byte(b.String())
+}
+
+// writeString writes s as a JSON string. Every value is printable ASCII (New refuses the rest), so the only escapes are the two RFC 8785 gives.
+func writeString(b *strings.Builder, s string) {
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; c {
+		case '"', '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+}
+
+// Hash is `sha256:` and the lower-case hex SHA-256 of the canonical text.
+func (a Action) Hash() string {
+	sum := sha256.Sum256(a.Canonical())
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
