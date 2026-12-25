@@ -6,6 +6,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
 // deadlineSpy records whether it was called and the time limit its context carried.
@@ -17,7 +19,7 @@ type deadlineSpy struct {
 func (d *deadlineSpy) Dispatch(ctx context.Context, _ DispatchRequest) TransportResult {
 	d.calls++
 	if dl, ok := ctx.Deadline(); ok {
-		d.limit = time.Until(dl)
+		d.limit = dl.Sub(clock.System{}.Now())
 	}
 	return TransportResult{Class: TransportAck2xx, ExternalAck: "SYNTHETIC"}
 }
