@@ -45,11 +45,10 @@ func tiVerified(t *testing.T) packload.Pack {
 	return p
 }
 
-// The real pack is read and checked once for this package in each of the three ways the tests ask for it: hundreds of tests want it, and under the race detector each load takes a good part
+// The verified pack is read and checked once for this package in each of the two ways the tests ask for it (loadedPack is the plain one): hundreds of tests want it, and under the race detector each load takes a good part
 // of a second. ownPack gives a caller a pack of its own, because WithPacketLabels sets a field.
 var (
 	loadTiVerified = sync.OnceValues(func() (packload.Pack, error) { return packload.Load(tiRoot(), tiManifest, 1<<20) })
-	loadTiPack     = sync.OnceValues(func() (*trustpack.Pack, error) { return trustpack.LoadPack(os.DirFS(tiRoot()), "fintech_v1.json") })
 	loadTiTrust    = sync.OnceValues(func() (*trustpack.Pack, error) {
 		v, err := loadTiVerified()
 		if err != nil {
@@ -83,7 +82,7 @@ func tiUnit() string {
 
 func tiPack(t *testing.T) *trustpack.Pack {
 	t.Helper()
-	p, err := ownPack(loadTiPack)
+	p, err := fixturePack(Env{})
 	if err != nil {
 		t.Fatalf("the real pack does not load: %v", err)
 	}
