@@ -226,9 +226,14 @@ func TestA2160TheEscalationIsRecordedOnceTheStoreAnswers(t *testing.T) {
 	for name, how := range map[string]func(*investigations.Store){"the Record takes nothing": noRecord, "the login is refused": noLogin} {
 		t.Run(name, func(t *testing.T) {
 			w := keepsFailing(t, 1)
-			mend := func() {}
-			w.runner.then = func(wtCall) error { mend = w.breaks(clzTenant, how); return errors.New(rpFault) }
-			w.round()
+			entered, held := make(chan struct{}), make(chan struct{})
+			w.runner.then = func(wtCall) error { close(entered); <-held; return errors.New(rpFault) }
+			w.clk.Advance(w.cont.run + time.Second)
+			w.cont.pass(clzCtx(t))
+			<-entered
+			mend := w.breaks(clzTenant, how)
+			close(held)
+			w.cont.wg.Wait()
 			w.check("the store went away during the last repeat", "EVALUATING", 2, 1, 0)
 			said := strings.Count(w.failed.all(), "synthetic") + strings.Count(w.failed.all(), "closed pipe")
 			for range 2 {
@@ -277,6 +282,27 @@ func TestA2160AMoveDuringTheLastRepeatWins(t *testing.T) {
 	w.runner.then = func(c wtCall) error { w.waitAgain(c.inv.Version, time.Time{}); return errors.New(rpFault) }
 	w.round()
 	w.check("the row moved", "WAITING", 2, 1, 0)
+}
+
+// REQ-STM-001: what a round read a moment ago may be over. The row that is locked decides: an evaluation of an earlier version, and an investigation that waits, get no repeat and no escalation.
+func TestA2160OnlyTheEvaluationThatStandsIsRepeated(t *testing.T) {
+	asks := func(w *wtWorld, a investigations.About) {
+		w.clk.Advance(w.cont.run + time.Second)
+		for _, how := range []claimKind{claimOwed, claimStill, claimEnded} {
+			if run, err := w.cont.claim(clzCtx(t), clzTenant, a, how); run || err != nil {
+				t.Errorf("claim %v: %v, %v", how, run, err)
+			}
+		}
+	}
+	w := keepsFailing(t, 1)
+	earlier := w.about()
+	earlier.Investigation.Version--
+	asks(w, earlier)
+	w.check("an earlier version", "EVALUATING", 1, 0, 0)
+	w = newWtWorld(t)
+	w.waits()
+	asks(w, w.about())
+	w.check("it waits", "WAITING", 0, 0, 0)
 }
 
 // The core that is stopping leaves the escalation to the next start's rounds, so a stop is never held longer than a run.
