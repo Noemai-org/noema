@@ -7,7 +7,6 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from benchmark.oracle_client import testdata as td
 from benchmark.oracle_client.access_metric import FILE, METRIC, AccessCounter
@@ -164,11 +163,14 @@ class TheRunnerWritesIt(unittest.TestCase):
         source, out = folder / "m.log", folder / "o"
         source.write_text(td.refusal_line() + "\n", encoding="utf-8")
         argv = ["--suite", str(suite_dir()), "--out", str(out), "--tokens-dir", str(folder), *(["--mock-case-log", str(source)] if log else [])]
-        with mock.patch.object(cli, "run_suite", side_effect=during):
-            try:
-                cli.main(argv)
-            except RuntimeError:
-                pass
+        real = cli.run_suite
+        setattr(cli, "run_suite", during)  # a run with no stack: what is under test is the file the command writes around it
+        try:
+            cli.main(argv)
+        except RuntimeError:
+            pass
+        finally:
+            setattr(cli, "run_suite", real)
         return out / FILE
 
     def access(self, folder: Path) -> None:
