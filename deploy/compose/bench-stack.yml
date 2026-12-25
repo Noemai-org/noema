@@ -261,13 +261,11 @@ services:
       # A1047: the core-trust Record ring, read-only, synthetic keys only (A527 is lifted for the core in this profile): the Evidence seal and the freeze row append under it; written by core-trust-keys-init (A445).
       NOEMA_TRUST_KEY_DIR: /run/core-trust-keys
       NOEMA_TRUST_KEY_MAX_ACTIVE: "1"
-      # A1046, A1047: the explainer's bench values (SYNTHETIC; the zone is the pack's tenant_zone and the capability is the one whose receipt acknowledges a case). The bound is a read bound of this run, not a safety threshold.
+      # A1046, A1047: the explainer's bench values (SYNTHETIC; the zone is the pack's tenant_zone). The bound is a read bound of this run, not a safety threshold.
       NOEMA_EXPLAINER_TIMEOUT_MS: "2000"
       NOEMA_EXPLAINER_SOURCE_LABEL: "Synthetic core ledger"
       NOEMA_EXPLAINER_ZONE: "Africa/Lagos"
       NOEMA_EXPLAINER_LOOKBACK_HOURS: "720" # SYNTHETIC bench value: how far back the explainer searches for the resolved transaction (A1047)
-      NOEMA_EXPLAINER_CASE_CAPABILITY: "fin.cap.create_escalation_case"
-      NOEMA_VERIFIER_RECORD_CAPABILITY: "fin.cap.record_investigation_evidence"
       NOEMA_EXPLAINER_QUEUE_PARAM: "owner_queue"
       NOEMA_EXPLAINER_NO_WRITE_OUTCOME: "fin.outcome.exception.status_explained"
     volumes:

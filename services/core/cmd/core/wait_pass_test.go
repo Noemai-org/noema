@@ -32,6 +32,7 @@ func failedOnce(t *testing.T) *wtWorld {
 
 // REQ-RES-005, REQ-RCV-001: the same process runs a failed evaluation again, under the same key, and one that ended is not run once more.
 func TestOUT04OneFailedEvaluationDoesNotLoseTheWait(t *testing.T) {
+	t.Parallel()
 	w := failedOnce(t)
 	w.clk.Advance(w.cont.run + time.Second)
 	for range 2 {
@@ -46,6 +47,7 @@ func TestOUT04OneFailedEvaluationDoesNotLoseTheWait(t *testing.T) {
 
 // AGENT-08: an evaluation that may still run is not run beside itself, by the Record's times or by what this process knows.
 func TestOUT04APassLeavesAnEvaluationThatMayStillRun(t *testing.T) {
+	t.Parallel()
 	w := failedOnce(t)
 	w.cont.pass(clzCtx(t)) // the Record moved less than a run ago: another process may have it
 	w.cont.wg.Wait()
@@ -78,6 +80,7 @@ func TestOUT04APassLeavesAnEvaluationThatMayStillRun(t *testing.T) {
 
 // AGENT-08, INV-30: an evaluation that waited for a place until another had ended it finds the row moved, and does nothing: Trust is not asked for an evaluation that is over.
 func TestOUT04AnEvaluationThatEndedMeanwhileIsNotRunAgain(t *testing.T) {
+	t.Parallel()
 	w := failedOnce(t)
 	before := w.about()
 	w.clk.Advance(w.cont.run + time.Second)
@@ -95,6 +98,7 @@ func TestOUT04AnEvaluationThatEndedMeanwhileIsNotRunAgain(t *testing.T) {
 
 // INV-07: an evaluation whose conversation spent a grant is a person's or recovery's, never the pass's.
 func TestOUT04APassLeavesAnEvaluationThatSpentAGrant(t *testing.T) {
+	t.Parallel()
 	w := failedOnce(t)
 	w.append("GRANT_SPENT", "grt_synth01", nil)
 	w.clk.Advance(w.cont.run + time.Second)
@@ -114,6 +118,7 @@ func (unreadableRecord) Chain(context.Context, string) ([]chain.Row, error) {
 
 // INV-07: with no Record to say whether a grant was spent, nothing is run; the round says so and the next one asks again.
 func TestOUT04APassRunsNothingWhenTheRecordCannotBeRead(t *testing.T) {
+	t.Parallel()
 	w := failedOnce(t)
 	w.clk.Advance(w.cont.run + time.Second)
 	w.cont.rows = unreadableRecord{}
@@ -126,6 +131,7 @@ func TestOUT04APassRunsNothingWhenTheRecordCannotBeRead(t *testing.T) {
 
 // REQ-RES-005: the timer of a wait gives up when every place stays taken for all its rounds. A pass starts it again, for the wait whose time has come and no other.
 func TestOUT04ABusyHourDoesNotLoseTheWait(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waitsUntil(w.clk.Now().Add(time.Hour))
 	var started []string
@@ -154,6 +160,7 @@ func TestOUT04ABusyHourDoesNotLoseTheWait(t *testing.T) {
 
 // REQ-INP-004, REQ-RCV-004: a notice is nothing the run did, so it does not make a run that died look alive to the person.
 func TestOUT04ANoticeDoesNotMakeADeadRunLookAlive(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.move("RECEIVED", "INTERPRETING", 0)
 	w.move("INTERPRETING", "EVALUATING", 1) // the process died here
@@ -181,6 +188,7 @@ func TestOUT04ANoticeDoesNotMakeADeadRunLookAlive(t *testing.T) {
 // AGENT-16: no ID says how often an evaluation that fails is run again, so it is run for as long as the fault lasts, and each repeat is said to the operator with the time the wait ended, which shows how long
 // the person has been without an answer. Neither the fault's text nor the tenant is said (AGENT-13).
 func TestOUT04AnEvaluationThatKeepsFailingIsSaidAtEveryRepeat(t *testing.T) {
+	t.Parallel()
 	w := failedOnce(t)
 	w.runner.then = func(wtCall) error { return errors.New("synthetic: fails the same way each time") }
 	log := &bytes.Buffer{}

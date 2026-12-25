@@ -82,6 +82,7 @@ func (w *us18World) approve(id, sub string, role session.Role, token string) int
 }
 
 func TestARemedyAboveThePacksThresholdIsGrantedOnlyOnTheApproversToken(t *testing.T) {
+	t.Parallel()
 	w := newThresholdWorld(t, 1)
 	id := w.ask()
 	var decision, binding, packet, requirement string
@@ -127,6 +128,7 @@ func (w *us18World) grantedOnce(what string, failures ...error) {
 }
 
 func TestARemedyAtOrBelowThePacksThresholdNeedsNoApproval(t *testing.T) {
+	t.Parallel()
 	for name, over := range map[string]int64{"at the threshold": 0, "below it": -1} {
 		w := newThresholdWorld(t, over)
 		w.seal("AA1", us18Pack.Before)

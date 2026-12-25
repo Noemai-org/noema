@@ -34,7 +34,7 @@ func files(t *testing.T) settings {
 	if err := os.Mkdir(evidence, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return settings{tenant: "ten_aa", operator: "operator:provisioner_1", dsnFile: dsn, keyDir: keys, keyMaxActive: 2,
+	return settings{tenant: "ten_aa", dsnFile: dsn, keyDir: keys, keyMaxActive: 2,
 		packs: modesource.PackSettings{Dir: filepath.Join("..", "..", "..", "..", "packs"), Manifest: "fintech/manifest.v3.json", MaxBytes: 1 << 22}, evidenceDir: evidence}
 }
 

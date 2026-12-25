@@ -19,11 +19,9 @@ type unverifiedStub struct {
 	asked      []intake.DispatchKey
 }
 
-func (s *unverifiedStub) Used(context.Context, intake.DispatchKey) (int, error) { return s.used, nil }
-
-func (s *unverifiedStub) PostconditionUnverified(_ context.Context, k intake.DispatchKey) (bool, error) {
+func (s *unverifiedStub) Read(_ context.Context, k intake.DispatchKey) (trustport.KeyUse, error) {
 	s.asked = append(s.asked, k)
-	return s.unverified, s.err
+	return trustport.KeyUse{Used: s.used, PostconditionUnverified: s.unverified}, s.err
 }
 
 func TestA1549TheCountCarriesTheUnverifiedPostconditionOfTheKey(t *testing.T) {
@@ -44,8 +42,8 @@ func TestA1549TheCountCarriesTheUnverifiedPostconditionOfTheKey(t *testing.T) {
 	}
 }
 
-// Fail closed: a Record that cannot answer is an error, never "verified". A key that was never dispatched has nothing to verify and costs no second read of the chain.
-func TestA1549AFailedReadIsAnErrorAndAKeyNeverDispatchedIsNotAsked(t *testing.T) {
+// Fail closed: a Record that cannot answer is an error, never "verified". A key this conversation never dispatched carries what an earlier one showed (A1954), from one read.
+func TestA1549AFailedReadIsAnErrorAndAKeyNeverDispatchedCarriesAnEarlierWrite(t *testing.T) {
 	k := intake.DispatchKey{TenantID: "ten_1", CorrelationID: "corr_1", CapabilityID: "cap", TargetRef: "tgt"}
 	d, _ := trustport.NewDispatches(&unverifiedStub{used: 1, err: errors.New("down")}, 2)
 	if c, err := d.Count(ctx(t), k); err == nil {
@@ -53,7 +51,7 @@ func TestA1549AFailedReadIsAnErrorAndAKeyNeverDispatchedIsNotAsked(t *testing.T)
 	}
 	s := &unverifiedStub{unverified: true}
 	d, _ = trustport.NewDispatches(s, 2)
-	if c, err := d.Count(ctx(t), k); err != nil || c.PostconditionUnverified || len(s.asked) != 0 {
+	if c, err := d.Count(ctx(t), k); err != nil || !c.PostconditionUnverified || c.Used != 0 || len(s.asked) != 1 {
 		t.Fatalf("a key never dispatched: %+v %v, asked %d times", c, err, len(s.asked))
 	}
 }

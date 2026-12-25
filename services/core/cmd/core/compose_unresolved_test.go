@@ -22,6 +22,7 @@ const unrAsked = "INTENT_ADMITTED CANDIDATES_RESOLVED DECISION_MADE CLARIFICATIO
 // US-02, from the message to the question and to the answer: Trust asks, the question is on the Record before the investigation waits for its answer, and the person's choice takes the next version to
 // a decision on evidence that names what they chose.
 func TestAMB02AMessageWithAnOpenSubjectIsAskedAboutOnTheRecordAndItsAnswerIsTaken(t *testing.T) {
+	t.Parallel()
 	w := newUnrWorld(t, nil)
 	n := len(w.events())
 	res, err := w.say(unrSession)
@@ -56,6 +57,7 @@ func TestAMB02AMessageWithAnOpenSubjectIsAskedAboutOnTheRecordAndItsAnswerIsTake
 
 // PUS-01, US-11, REQ-AMB-006: "none of these" leaves the subject open. Trust asks again on no evidence, and after the second round it hands off. No read is made for a subject nobody named.
 func TestAMB02AnAnswerThatLeavesTheSubjectOpenIsAskedAgainAndHandedOffAfterTheRoundLimit(t *testing.T) {
+	t.Parallel()
 	w := newUnrWorld(t, nil)
 	if _, err := w.say(unrSession); err != nil {
 		t.Fatal(err)
@@ -81,6 +83,7 @@ func TestAMB02AnAnswerThatLeavesTheSubjectOpenIsAskedAgainAndHandedOffAfterTheRo
 
 // US-02, US-11: ten minutes later the options have lapsed and the subject is still open. The late answer selects nothing and a new question is asked, on no evidence.
 func TestAMB02LapsedOptionsOfAnOpenSubjectAreAskedAboutAgain(t *testing.T) {
+	t.Parallel()
 	w := newUnrWorld(t, nil)
 	if _, err := w.say(unrSession); err != nil {
 		t.Fatal(err)
@@ -96,6 +99,7 @@ func TestAMB02LapsedOptionsOfAnOpenSubjectAreAskedAboutAgain(t *testing.T) {
 
 // A1971: what Trust answers for each other way an intent can be open. What the pack has a question for is asked; everything else is a recorded handoff, and nobody is said to have been asked.
 func TestAMB02WhatTrustAnswersForEveryOpenIntent(t *testing.T) {
+	t.Parallel()
 	const handoff = "INTENT_ADMITTED CANDIDATES_RESOLVED DECISION_MADE INVESTIGATION_STATE_CHANGED INVESTIGATION_STATE_CHANGED"
 	const handedOff = "INTENT_ADMITTED DECISION_MADE INVESTIGATION_STATE_CHANGED INVESTIGATION_STATE_CHANGED"
 	const askedSlot = "INTENT_ADMITTED DECISION_MADE CLARIFICATION_REQUESTED INVESTIGATION_STATE_CHANGED"
@@ -140,6 +144,7 @@ func TestAMB02WhatTrustAnswersForEveryOpenIntent(t *testing.T) {
 
 // INV-12: another person's session, or another tenant's, runs nothing of this message; and asked directly about the open intent, Trust reads no candidate for either.
 func TestAMB02AnotherPersonsOpenIntentIsNeverAskedAbout(t *testing.T) {
+	t.Parallel()
 	w := newUnrWorld(t, nil)
 	n := len(w.events())
 	bob, other := unrSession, unrSession
@@ -169,6 +174,7 @@ func TestAMB02AnotherPersonsOpenIntentIsNeverAskedAbout(t *testing.T) {
 
 // REQ-INP-003, INV-21: the same message run again moves nothing and asks nothing, and Trust asked again under the same turn gives the question it already recorded.
 func TestAMB02TheSameMessageRunAgainAsksOnce(t *testing.T) {
+	t.Parallel()
 	w := newUnrWorld(t, nil)
 	if _, err := w.say(unrSession); err != nil {
 		t.Fatal(err)
@@ -189,6 +195,7 @@ func TestAMB02TheSameMessageRunAgainAsksOnce(t *testing.T) {
 // EC-E16: the process stops between the decision and the move (here the database refuses the move). The question is on the Record and the investigation does not say it waits. The person's answer to that
 // question finishes it, once the run can no longer be alive.
 func TestAMB02AStopBetweenTheQuestionAndTheMoveIsFinishedByTheAnswer(t *testing.T) {
+	t.Parallel()
 	w := newUnrWorld(t, nil)
 	exec := func(sql string) {
 		t.Helper()
@@ -228,6 +235,7 @@ func (a unrAnswer) Read(context.Context, orchestrator.Session, string) (orchestr
 
 // INV-06, INV-19: only the adapter's own refusal of an intent with no target is said to be one. It stays in the error, any other failure and any answer pass unchanged, and a missing port stays missing.
 func TestAMB02OnlyTheAdaptersRefusalSaysThereIsNoTarget(t *testing.T) {
+	t.Parallel()
 	down := errors.New("synthetic: a source is down")
 	refused := fmt.Errorf("synthetic: %w", readseal.ErrNoTransaction)
 	if _, err := namesNoTarget(unrAnswer{err: refused}).Read(clzCtx(t), unrSession, "int_x@1"); !errors.Is(err, orchestrator.ErrNoTarget) || !errors.Is(err, readseal.ErrNoTransaction) || runSentinelName(err) != "ErrNoTarget" {
@@ -247,6 +255,7 @@ func TestAMB02OnlyTheAdaptersRefusalSaysThereIsNoTarget(t *testing.T) {
 
 // A1971: when the pack has no words for a question about candidates the message is handed off (the test takes any such words out); and a pack that has a question for the missing part has it asked.
 func TestAMB02TheTenantsWordsDecideBetweenAQuestionAndAHandoff(t *testing.T) {
+	t.Parallel()
 	w := newUnrWorld(t, nil)
 	words, err := questionWordsOf(clzTenant, evqSet(t, packWithoutTexts(t, membersOf(w.pack), questionKeysOf(t, string(w.pack.Pack))...), "en-NG"), templatesFromSets)
 	if err != nil {
@@ -275,6 +284,7 @@ func TestAMB02TheTenantsWordsDecideBetweenAQuestionAndAHandoff(t *testing.T) {
 // A1970 (REQ-AMB-007, REQ-VOI-003, INV-02): the same message, with every part resolved. Heard at or above the pack's threshold, it runs exactly as when it is typed; below it, the person is asked and
 // nothing is read or granted.
 func TestAMB04AClearSpokenMessageRunsAsATypedOneAndAnUnclearOneIsAskedAbout(t *testing.T) {
+	t.Parallel()
 	_, kind := tiOwnedNode(t)
 	say := func(heard int) (*unrWorld, string) {
 		w := newUnrWorldHeard(t, func(d map[string]any) {
@@ -308,6 +318,7 @@ func TestAMB04AClearSpokenMessageRunsAsATypedOneAndAnUnclearOneIsAskedAbout(t *t
 
 // Two processes run one received message at the same moment: one question is on the Record, once, and the investigation waits for its answer. The run that lost says so with an error.
 func TestAMB02TwoRunsOfOneMessageAskOnce(t *testing.T) {
+	t.Parallel()
 	for range 3 {
 		w := newUnrWorld(t, nil)
 		errs := make(chan error, 2)
