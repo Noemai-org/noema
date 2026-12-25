@@ -302,6 +302,10 @@ func (u *usedStub) Used(_ context.Context, k intake.DispatchKey) (int, error) {
 	return u.used, u.err
 }
 
+func (*usedStub) PostconditionUnverified(context.Context, intake.DispatchKey) (bool, error) {
+	return false, nil
+}
+
 // A306: the ledger answers a limit of at least 1 for every capability, a read included (the intake fails closed on less); the limit is the one number the composition
 // holds (PERD 2) and the adapter has no number of its own.
 func TestDispatchesAnswerALimitOfAtLeastOneForEveryCapability(t *testing.T) {

@@ -328,6 +328,9 @@ type DispatchKey struct {
 type DispatchCount struct {
 	Used  int
 	Limit int
+	// PostconditionUnverified is whether the Record holds, for a dispatch of the key, a verdict whose reason is POSTCONDITION_UNVERIFIED: the target acknowledged the write and shows no
+	// effect (PERD 29.1). The key is then never dispatched again, whatever is left of the budget (PERD 30.2, A1549 D-2).
+	PostconditionUnverified bool
 }
 
 // Dispatches answers the question after T14: has this plan step used its dispatch budget. The adapter reads the Record's dispatch events through the ledger; the intake
