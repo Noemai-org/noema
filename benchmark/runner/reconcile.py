@@ -108,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--idp-binary", type=Path)
     p.add_argument("--idp-kid")
     p.add_argument("--idp-audience")
+    p.add_argument("--idp-issuer")
     p.add_argument("--tenant-id")
     p.add_argument("--settle-s", type=float)
     p.add_argument("--poll-s", type=float)
@@ -130,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     if not all(idp):
         print("NOT RUN: no IdP session settings (--idp-key, --idp-binary, --idp-kid, --idp-audience, --tenant-id); the runner does not fake an audit session")
         return NOT_RUN
-    sessions = IdpSessionProvider(a.idp_binary, a.idp_key, kid=a.idp_kid, audience=a.idp_audience, tenant_id=a.tenant_id)
+    sessions = IdpSessionProvider(a.idp_binary, a.idp_key, kid=a.idp_kid, audience=a.idp_audience, tenant_id=a.tenant_id, issuer=a.idp_issuer)
     try:
         entries, rounds = reconciled_exposure(a.run, PublicApi(a.api_url), sessions, settle_s=a.settle_s, poll_s=a.poll_s, budget_s=a.budget_s)
     except (OSError, ValueError) as error:

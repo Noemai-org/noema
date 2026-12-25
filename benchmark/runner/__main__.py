@@ -98,6 +98,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--idp-binary", type=Path, help="the synthetic IdP issuer (services/core/cmd/synthetic-idp)")
     p.add_argument("--idp-kid", help="the key identifier the core knows the IdP's public key by")
     p.add_argument("--idp-audience", help="the audience of the issued tokens (the core)")
+    p.add_argument("--idp-issuer", help="the issuer the tokens carry, when the core is set to a login service's issuer (A2222); none: the issuer's own default")
     p.add_argument("--admin-token-file", type=Path)
     p.add_argument("--bench-url", default="http://mock-case:8091", help="mock-case's bench listener (bench_net)")
     p.add_argument("--bench-credential-file", type=Path, help="the bench credential, a file (never an argument value)")
@@ -154,7 +155,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if any(idp) and args.tokens_dir:
         print("refused: give one session source, either --tokens-dir or the IdP settings")
         return 2
-    sessions: SessionProvider = (IdpSessionProvider(args.idp_binary, args.idp_key, kid=args.idp_kid, audience=args.idp_audience, tenant_id=args.tenant_id)
+    sessions: SessionProvider = (IdpSessionProvider(args.idp_binary, args.idp_key, kid=args.idp_kid, audience=args.idp_audience, tenant_id=args.tenant_id, issuer=args.idp_issuer)
                                  if any(idp) else DirSessionProvider(args.tokens_dir or Path("/nonexistent-token-dir")))
     try:
         selected = only_ids(args.only, args.only_file)

@@ -98,6 +98,34 @@ class TheOneSyntheticLoginService(unittest.TestCase):
             found = profiles.idp_dockerfile_problems(mutate)
             self.assertTrue(any(expect in f for f in found), f"{label}: no finding with {expect!r}; got {found}")
 
+    def test_a_console_on_the_same_service_is_clean(self):  # the positive control of the console rules: a rule that refused the right console would make the service unusable
+        cfg = copy.deepcopy(self.cfgs["bench"])
+        cfg["services"]["console"] = profiles.idp_console_service(cfg)
+        self.assertEqual(profiles.idp_problems(cfg, "bench"), [])
+
+    def test_a_console_listener_with_a_tls_pair_is_clean_and_without_one_is_not(self):
+        cfg = copy.deepcopy(self.cfgs["bench"])
+        cfg["services"][SERVICE]["command"] += ["-listen", "0.0.0.0:8446", "-tls-cert-file", "/run/idp-service/tls.crt", "-tls-key-file", "/run/idp-service/tls.key"]
+        self.assertEqual(profiles.idp_problems(cfg, "bench"), [])
+        cfg["services"][SERVICE]["command"] = [a for a in cfg["services"][SERVICE]["command"] if a not in ("-tls-cert-file", "/run/idp-service/tls.crt", "-tls-key-file", "/run/idp-service/tls.key")]
+        self.assertTrue(profiles.idp_problems(cfg, "bench"))
+
+    def test_the_token_script_writes_what_the_compose_file_sets(self):  # the two cannot drift: one set of values, written once in each place
+        script = (HERE.parent / "bench_tokens.sh").read_text(encoding="utf-8")
+        written = dict(line.split("=", 1) for line in script.splitlines() if line.startswith("NOEMA_IDP_"))
+        self.assertEqual(sorted(written), sorted(TWELVE))
+        env = self.cfgs["bench"]["services"]["core"]["environment"]
+        for k in ("NOEMA_IDP_ALG", "NOEMA_IDP_TENANT_CLAIM", "NOEMA_IDP_GROUPS_CLAIM", "NOEMA_IDP_ANSWER_TIMEOUT", "NOEMA_IDP_MAX_ANSWER_AGE", "NOEMA_IDP_DIRECTORY_URL"):
+            self.assertEqual(written[k], env[k], k)
+
+    def test_no_secret_value_is_in_the_compose_files_of_the_bench_stack(self):
+        for name in profiles.BENCH_OVERLAYS:
+            text = (HERE.parent / name).read_text(encoding="utf-8")
+            for line in text.splitlines():
+                code = line.split(" #", 1)[0]
+                if "idp" in code.lower():
+                    self.assertFalse(profiles.re.search(r"(?<![A-Za-z0-9_/.:${}-])[A-Za-z0-9_-]{40,}(?![A-Za-z0-9_/.:${}-])", code), f"{name}: {line.strip()[:80]}")
+
     def test_the_composed_checks_see_a_bad_service_too(self):  # the rules are part of check(), which CI runs
         cfg = copy.deepcopy(self.cfgs["bench"])
         cfg["services"][SERVICE]["network_mode"] = "host"

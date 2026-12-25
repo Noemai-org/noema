@@ -121,7 +121,7 @@ bench: bench-venv
 	  --pack packs/fintech_v1.json --manifest $(BENCH_OUT)/suite/manifest.json --run-id $(BENCH_RUN_ID) --out $(BENCH_OUT)/score
 
 # make bench-tokens (EDG-01): the synthetic IdP for a run. Needs BENCH_TENANT and BENCH_MAX_BODY_BYTES (no defaults). Writes $(BENCH_OUT)/idp/core.env (the core's
-# NOEMA_SESSION_* settings) and $(BENCH_OUT)/idp/runner-args (pass them in BENCH_RUNNER_ARGS). Tokens are issued on demand and last at most 15 minutes.
+# NOEMA_IDP_* settings, A2222) and $(BENCH_OUT)/idp/runner-args (pass them in BENCH_RUNNER_ARGS). Tokens are issued on demand and last at most 15 minutes.
 bench-tokens:
 	BENCH_OUT="$(abspath $(BENCH_OUT))" deploy/compose/bench_tokens.sh
 
@@ -142,7 +142,7 @@ bench-audit-token:
 	test -n "$(BENCH_TENANT)" || { echo "bench-audit-token: BENCH_TENANT is required" >&2; exit 2; }; \
 	test -x "$$idp/synthetic-idp" && test -s "$$idp/key/private.pem" || { echo "bench-audit-token: no issuer or key under $$idp; run make bench-up first" >&2; exit 2; }; \
 	mkdir -p "$$idp/tokens" && chmod 700 "$$idp/tokens" && \
-	( umask 077; "$$idp/synthetic-idp" issue -key "$$idp/key/private.pem" -kid "$${BENCH_KID:-bench-k1}" -aud "$${BENCH_AUDIENCE:-noema-core}" -tenant "$(BENCH_TENANT)" -principal "$(BENCH_AUDIT_PRINCIPAL)" -role audit -ttl 15m > "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" ) && \
+	( umask 077; "$$idp/synthetic-idp" issue -key "$$idp/key/private.pem" -kid "$${BENCH_KID:-bench-k1}" -aud "$${BENCH_AUDIENCE:-noema-core}" -iss "$${BENCH_IDP_ISSUER:-https://idp.synthetic.invalid/bench}" -tenant "$(BENCH_TENANT)" -principal "$(BENCH_AUDIT_PRINCIPAL)" -role audit -ttl 15m > "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" ) && \
 	chmod 400 "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" && mv -f "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL)"
 
 bench-tokens-test:

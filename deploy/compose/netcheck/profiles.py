@@ -158,6 +158,7 @@ NETWORKS = {
     "tenant-init-explainer": {"data_net"},
     "policy-publish": {"data_net"},
     "webhook-relay-credentials": set(),
+    "synthetic-idp": set(),  # A2222: no network of its own: it runs in the core's network namespace (network_mode service:core), so the directory is a loopback address
 }
 SIDECARS = {"ops-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
 ORACLE_SIDE = {"mock-case", "mock-case-db", "hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
@@ -183,13 +184,13 @@ EXPECTED_SERVICES = {
     "ci": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
            "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "standin", "standin-anchor", "standin-credentials"},
     "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
-              "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "policy-publish"},
+              "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "policy-publish", "synthetic-idp"},
     "demo": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials"},
 }
 ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "hostility-proxy-anchor": {"ci", "bench"},
            "hostility-proxy-credentials": {"ci", "bench"}, "webhook-relay": {"ci", "bench"}, "webhook-relay-credentials": {"ci", "bench"},
            "standin": {"ci", "bench"}, "standin-anchor": {"ci", "bench"}, "standin-credentials": {"ci", "bench"}, "bench-runner": {"bench"},
-           "operator-dsn-init": {"bench"}, "core-trust-keys-init": {"bench"}, "migrate": {"bench"}, "tenants-create": {"bench"}, "tenants-provision": {"bench"}, "tenant-init": {"bench"}, "tenant-init-execution": {"bench"}, "tenant-init-outcome": {"bench"}, "tenant-init-edge": {"bench"}, "tenant-init-workflows": {"bench"}, "tenant-init-evidence": {"bench"}, "tenant-init-explainer": {"bench"}, "policy-publish": {"bench"}}
+           "operator-dsn-init": {"bench"}, "core-trust-keys-init": {"bench"}, "migrate": {"bench"}, "tenants-create": {"bench"}, "tenants-provision": {"bench"}, "tenant-init": {"bench"}, "tenant-init-execution": {"bench"}, "tenant-init-outcome": {"bench"}, "tenant-init-edge": {"bench"}, "tenant-init-workflows": {"bench"}, "tenant-init-evidence": {"bench"}, "tenant-init-explainer": {"bench"}, "synthetic-idp": {"bench"}, "policy-publish": {"bench"}}
 
 
 # The bench stack is started with these overlays (make bench-up). Their placeholder variables are set here only so `config` can resolve them.
@@ -633,6 +634,332 @@ def have_publisher(cfg):
     return bool(set(cfg["services"]) & PUB_SERVICES)
 
 
+# A2222 (REQ-SEC-001, REQ-OPS-001, INV-12; A2029, A2022, A2113): the one synthetic login service of the bench stack. `idp_problems` reads one resolved profile and says what must not be true of it (see
+# test_synthetic_idp.py for the list); `idp_dockerfile_problems` reads the core image's Dockerfile. Names, paths and shapes only: no value of a secret is ever read, and none exists in the files.
+IDP_SERVICE = "synthetic-idp"
+IDP_COMMAND = "/usr/local/bin/synthetic-idp"
+IDP_SETTINGS = ("NOEMA_IDP_ISSUER", "NOEMA_IDP_AUDIENCE", "NOEMA_IDP_ALG", "NOEMA_IDP_TENANTS", "NOEMA_IDP_KEYS_FILE", "NOEMA_IDP_DIRECTORY_URL", "NOEMA_IDP_CREDENTIAL_FILE", "NOEMA_IDP_TENANT_CLAIM",
+                "NOEMA_IDP_GROUPS_CLAIM", "NOEMA_IDP_GROUP_ROLES_FILE", "NOEMA_IDP_ANSWER_TIMEOUT", "NOEMA_IDP_MAX_ANSWER_AGE")
+# The synthetic verifier's own settings: they cannot stand beside an identity provider (the core refuses two sign-in sources). The session limits file, the clock difference, is not one of them: the pack's.
+IDP_SESSION_GONE = ("NOEMA_SESSION_PUBLIC_KEY_FILE", "NOEMA_SESSION_KID", "NOEMA_SESSION_AUDIENCE", "NOEMA_SESSION_TENANTS")
+IDP_SESSION_KEPT = "NOEMA_SESSION_LIMITS_FILE"
+# The SYNTHETIC bench values (A2128, A2147, Founder-approved; bench setup only): the bound on reusing a directory answer and the bound on one question; the rest are fixed names of the bench.
+IDP_VALUES = {"NOEMA_IDP_ALG": "ES256", "NOEMA_IDP_TENANT_CLAIM": "tenant_id", "NOEMA_IDP_GROUPS_CLAIM": "roles", "NOEMA_IDP_ANSWER_TIMEOUT": "2s", "NOEMA_IDP_MAX_ANSWER_AGE": "5s"}
+IDP_CORE_FILES = {"NOEMA_IDP_KEYS_FILE": ("/run/idp/jwks.json", "jwks.json"), "NOEMA_IDP_CREDENTIAL_FILE": ("/run/idp/directory.credential", "directory.credential"),
+                  "NOEMA_IDP_GROUP_ROLES_FILE": ("/run/idp/group_roles.json", "group_roles.json")}
+IDP_KEY_DIR = "/idp/key"
+SECRETISH = re.compile(r"[A-Za-z0-9_-]{32,}")  # a word that could be a key or a credential: URLs, paths, durations and names are not this
+SECRET_NAME = re.compile(r"(?i)(secret|password|credential|token|private|_key)$")
+
+
+def _flags(argv):
+    """The `-name value` pairs of a launch command, as {name: [values]} (a flag with no value has None)."""
+    out, toks, i = {}, [str(a) for a in (argv or [])], 0
+    while i < len(toks):
+        if toks[i].startswith("-"):
+            if i + 1 < len(toks) and not toks[i + 1].startswith("-"):
+                out.setdefault(toks[i], []).append(toks[i + 1])
+                i += 2
+                continue
+            out.setdefault(toks[i], []).append(None)
+        i += 1
+    return out
+
+
+def _is_console(svc):
+    return any(str(k).startswith("NOEMA_CONSOLE_OIDC_") for k in (svc.get("environment") or {}))
+
+
+def _mounts(svc):
+    return [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
+
+
+def _norm(p):
+    return str(p).replace("\\", "/")
+
+
+def idp_problems(cfg, profile):
+    """What is wrong with the sign-in source of one resolved profile (A2222). The service exists in the bench profile and nowhere else; it is the only login service; the core is set to it with all twelve
+    settings and no session setting beside them; the credential, the keys and the group-role file are read-only file mounts; no secret is in a Compose file; a console, if there is one, signs in with it."""
+    bad = []
+    svcs = cfg["services"]
+    core = svcs.get("core", {})
+    core_env = core.get("environment") or {}
+    runs = sorted(n for n, sv in svcs.items() if IDP_SERVICE in json.dumps({k: sv.get(k) for k in ("entrypoint", "command", "image", "build")}))
+    if profile != "bench":
+        if IDP_SERVICE in svcs or runs:
+            bad.append(f"{profile}: the synthetic login service runs as {runs or [IDP_SERVICE]}; it is in the bench profile only (A2222)")
+        bad += [f"{profile}: the core sets {k} outside the bench: the synthetic login service is the bench's only (A2222)" for k in sorted(core_env) if k.startswith("NOEMA_IDP_")]
+        return bad
+    svc = svcs.get(IDP_SERVICE)
+    if svc is None:
+        return [f"{profile}: the service {IDP_SERVICE} is missing: the bench stack's one sign-in source (A2222)"]
+    if runs != [IDP_SERVICE]:
+        bad.append(f"{profile}: the login command runs in {runs}; only {IDP_SERVICE} may run it: there is never a second login service or adapter (A2113)")
+    for name, other in sorted(svcs.items()):
+        if name != "core" and not _is_console(other) and [k for k in (other.get("environment") or {}) if str(k).startswith("NOEMA_IDP_")]:
+            bad.append(f"{profile}: {name} sets a NOEMA_IDP_ setting: only the core is a reader of the identity provider settings and the console has its own (A2222)")
+    # the service's shape
+    if svc.get("network_mode") != "service:core" or svc.get("networks"):
+        bad.append(f"{profile}: {IDP_SERVICE} must run in the core's network namespace (network_mode service:core) with no network of its own: its directory is a loopback address")
+    if svc.get("ports"):
+        bad.append(f"{profile}: {IDP_SERVICE} publishes a port")
+    if str(svc.get("user", "")).split(":")[0] in ("", "0", "root"):
+        bad.append(f"{profile}: {IDP_SERVICE} must run as the invoking user, never root: it reads a private key")
+    if not svc.get("read_only"):
+        bad.append(f"{profile}: {IDP_SERVICE} must have a read-only root filesystem")
+    if [str(c).upper() for c in (svc.get("cap_drop") or [])] != ["ALL"] or svc.get("cap_add") or svc.get("privileged"):
+        bad.append(f"{profile}: {IDP_SERVICE} must drop ALL capabilities, add none and not be privileged")
+    if "no-new-privileges:true" not in [str(o) for o in (svc.get("security_opt") or [])]:
+        bad.append(f"{profile}: {IDP_SERVICE} must set no-new-privileges")
+    if svc.get("entrypoint") != [IDP_COMMAND]:
+        bad.append(f"{profile}: {IDP_SERVICE}'s entrypoint must be {IDP_COMMAND}")
+    cmd = svc.get("command") or []
+    flags = _flags(cmd[1:] if cmd[:1] == ["serve"] else cmd)
+    if cmd[:1] != ["serve"]:
+        bad.append(f"{profile}: {IDP_SERVICE} must run `serve`")
+    if flags.get("-profile") != ["bench"]:
+        bad.append(f"{profile}: {IDP_SERVICE} must run with -profile bench: the service builds in the test and bench profiles only")
+    dirs = flags.get("-directory-listen") or []
+    if len(dirs) != 1 or not str(dirs[0]).startswith("127.0.0.1:"):
+        bad.append(f"{profile}: {IDP_SERVICE}'s -directory-listen must be one loopback address (127.0.0.1:PORT): the directory is plain http")
+    if "-listen" in flags and not (flags.get("-tls-cert-file") and flags.get("-tls-key-file")) and not all(str(v).startswith("127.0.0.1:") for v in flags["-listen"]):
+        bad.append(f"{profile}: {IDP_SERVICE}'s console listener off loopback needs -tls-cert-file and -tls-key-file")
+    for k, vals in flags.items():
+        for v in vals:
+            if v is not None and SECRETISH.fullmatch(str(v)):
+                bad.append(f"{profile}: {IDP_SERVICE}'s command has a word that looks like a secret ({k}): a credential is a file, never a value in a Compose file")
+    if svc.get("environment") or svc.get("secrets"):
+        bad.append(f"{profile}: {IDP_SERVICE} has an environment or a Compose secret: it is configured by its command and the files of its directory, and nothing secret is in a Compose file")
+    mounts = _mounts(svc)
+    key_dir = _flags(cmd).get("-dir", [None])[0]
+    if len(mounts) != 1 or mounts[0].get("type") != "bind" or not _norm(mounts[0].get("source", "")).endswith(IDP_KEY_DIR) or mounts[0].get("target") != key_dir:
+        bad.append(f"{profile}: {IDP_SERVICE} must mount exactly one thing: the bench output's {IDP_KEY_DIR} directory, at its -dir")
+    elif not mounts[0].get("read_only"):
+        bad.append(f"{profile}: {IDP_SERVICE} must mount its key directory read-only")
+    # the core is set to it
+    for k in IDP_SETTINGS:
+        if not str(core_env.get(k, "")).strip():
+            bad.append(f"{profile}: the core does not set {k}: its identity provider settings are all twelve or none (A2222)")
+    for k in sorted(core_env):
+        if k in IDP_SESSION_GONE or (k.startswith("NOEMA_SESSION_") and k != IDP_SESSION_KEPT):
+            bad.append(f"{profile}: the core sets {k} beside the identity provider settings: one sign-in source per deployment, and the core refuses two (A2222)")
+    for k, want in IDP_VALUES.items():
+        if k in core_env and str(core_env[k]) != want:
+            bad.append(f"{profile}: the core's {k} must be {want} (SYNTHETIC bench value, A2128, A2147)")
+    if flags.get("-issuer") and str(core_env.get("NOEMA_IDP_ISSUER", "")) not in flags["-issuer"]:
+        bad.append(f"{profile}: the core's issuer is not the one the service puts in its tokens (-issuer)")
+    port = str(dirs[0]).split(":", 1)[1] if len(dirs) == 1 and ":" in str(dirs[0]) else None
+    if str(core_env.get("NOEMA_IDP_DIRECTORY_URL", "")) != f"http://127.0.0.1:{port}/directory":
+        bad.append(f"{profile}: the core's NOEMA_IDP_DIRECTORY_URL must be http://127.0.0.1:{port}/directory, the service's loopback listener (plain http is for loopback only)")
+    cmounts = _mounts(core)
+    for setting, (target, name) in IDP_CORE_FILES.items():
+        if str(core_env.get(setting, "")) != target:
+            bad.append(f"{profile}: the core's {setting} must be {target}: a file the core mounts read-only")
+        there = [v for v in cmounts if v.get("target") == target]
+        if len(there) != 1 or there[0].get("type") != "bind" or not there[0].get("read_only") or not _norm(there[0].get("source", "")).endswith(f"{IDP_KEY_DIR}/{name}"):
+            bad.append(f"{profile}: the core must mount {target} exactly once, read-only, from the service's {IDP_KEY_DIR}/{name}")
+    allowed = {f"{IDP_KEY_DIR}/{name}" for _, name in IDP_CORE_FILES.values()}
+    for v in cmounts:
+        src = _norm(v.get("source", ""))
+        if "/idp" in src and not any(src.endswith(a) for a in allowed):
+            bad.append(f"{profile}: the core mounts {src} of the login service's directory; it may mount only {sorted(allowed)} (never the private key, the client secret or the registry)")
+    for k in sorted(core_env):
+        if str(k).startswith("NOEMA_IDP_") and SECRETISH.fullmatch(str(core_env[k])):
+            bad.append(f"{profile}: the core's {k} looks like a secret: a credential is a file, never a value in a Compose file")
+        if str(k).startswith("NOEMA_IDP_") and SECRET_NAME.search(str(k)) and not str(k).endswith("_FILE"):
+            bad.append(f"{profile}: the core's {k} is named like a secret and is not a file setting")
+    # a console, if there is one, signs in with the same service
+    for name, other in sorted(svcs.items()):
+        if not _is_console(other):
+            continue
+        env, cm = other.get("environment") or {}, _mounts(other)
+        if [k for k in env if k.startswith("NOEMA_SESSION_") or k.startswith("NOEMA_IDP_")]:
+            bad.append(f"{profile}: {name} sets a NOEMA_SESSION_ or NOEMA_IDP_ setting: the console has its own settings and nothing is mixed (A2222)")
+        for key, want, why in (("NOEMA_CONSOLE_OIDC_ISSUER", core_env.get("NOEMA_IDP_ISSUER"), "the issuer of the core's identity provider"), ("NOEMA_CONSOLE_OIDC_ALG", "ES256", "ES256, the service's one algorithm"),
+                               ("NOEMA_CONSOLE_OIDC_GROUPS_CLAIM", core_env.get("NOEMA_IDP_GROUPS_CLAIM"), "the claim the core reads groups from")):
+            if str(env.get(key, "")) != str(want):
+                bad.append(f"{profile}: {name}'s {key} must be {why}: one sign-in source per deployment (A2222)")
+        if str(env.get("NOEMA_CONSOLE_OIDC_CLIENT_ID", "")) not in (flags.get("-client-id") or []):
+            bad.append(f"{profile}: {name}'s NOEMA_CONSOLE_OIDC_CLIENT_ID is not the client the service registered (-client-id)")
+        if str(env.get("NOEMA_CONSOLE_OIDC_REDIRECT_URI", "")) not in (flags.get("-redirect") or []):
+            bad.append(f"{profile}: {name}'s NOEMA_CONSOLE_OIDC_REDIRECT_URI is not a redirect address the service registered (-redirect): it must equal one exactly")
+        for key, file in (("NOEMA_CONSOLE_OIDC_KEYS_FILE", "jwks.json"), ("NOEMA_CONSOLE_OIDC_CLIENT_SECRET_FILE", "client.secret")):
+            target = str(env.get(key, ""))
+            there = [v for v in cm if v.get("target") == target]
+            if not target or len(there) != 1 or not there[0].get("read_only") or not _norm(there[0].get("source", "")).endswith(f"{IDP_KEY_DIR}/{file}"):
+                bad.append(f"{profile}: {name}'s {key} must be a read-only file mount of the service's {IDP_KEY_DIR}/{file}")
+        for v in cm:
+            src = _norm(v.get("source", ""))
+            if "/idp" in src and not (src.endswith(f"{IDP_KEY_DIR}/jwks.json") or src.endswith(f"{IDP_KEY_DIR}/client.secret")):
+                bad.append(f"{profile}: {name} mounts {src} of the login service's directory; it may mount only the key set and its own client secret")
+        for k in env:
+            if SECRETISH.fullmatch(str(env[k])):
+                bad.append(f"{profile}: {name}'s {k} looks like a secret: a credential is a file")
+    return bad
+
+
+def _dockerfile_stages(text):
+    out = []
+    for chunk in re.split(r"(?m)^(?=FROM )", text):
+        if not chunk.startswith("FROM "):
+            continue
+        lines = [ln for ln in chunk.replace("\\\n", " ").splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+        m = re.search(r"\sAS\s+(\S+)", lines[0], re.I)
+        out.append((m.group(1) if m else "", "\n".join(lines)))
+    return out
+
+
+def idp_dockerfile_problems(text):
+    """The login service is built into a stage of its own that is not the last, and the core image (the last stage) holds none of it (A2222: not in the core image)."""
+    bad = []
+    st = _dockerfile_stages(text)
+    names = [n for n, _ in st]
+    if "./cmd/synthetic-idp" not in text.replace("\\\n", " "):
+        bad.append("the Dockerfile does not build ./cmd/synthetic-idp")
+    if "bench-idp" not in names:
+        return bad + ["the Dockerfile has no bench-idp stage for the synthetic login service"]
+    if names[-1] == "bench-idp":
+        bad.append("the bench-idp stage is the last: a plain docker build would produce the login service as the core image")
+    body = dict(st)["bench-idp"]
+    if "/out/synthetic-idp" not in body or 'ENTRYPOINT ["/usr/local/bin/synthetic-idp"]' not in body or "USER nonroot:nonroot" not in body:
+        bad.append("the bench-idp stage must copy /out/synthetic-idp, run as nonroot and have it as its entrypoint")
+    for n, b in st:
+        if n != "bench-idp" and "synthetic-idp" in b.split("\n", 1)[-1] and "go build" not in b:
+            bad.append(f"the stage {n or '(last)'} holds the synthetic login service: only the bench-idp stage may (A2222)")
+    if "bench-idp" in st[-1][1].replace("AS bench-idp", ""):
+        bad.append("the core image's last stage uses the bench-idp stage")
+    return bad
+
+
+def IDP_DOCKERFILE_MUTANTS(text):
+    """(label, mutated Dockerfile text, expected finding) for each rule of idp_dockerfile_problems."""
+    last = text.rindex("FROM ")
+    return [
+        ("the build forgets the command", text.replace(" ./cmd/synthetic-idp", "", 1), "does not build"),
+        ("the stage is renamed", text.replace("AS bench-idp", "AS other-idp"), "no bench-idp stage"),
+        ("the bench-idp stage is last", text[:text.index("FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS bench-idp")] + text[last:] + "\n" + text[text.index("FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS bench-idp"):text.index("FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab\nLABEL noema.service=\"core\"")], "is the last"),
+        ("the core image copies the service", text[:last] + text[last:].replace("COPY --from=build /out/core", "COPY --from=build /out/synthetic-idp /out/core"), "holds the synthetic login service"),
+        ("the stage runs as root", text.replace("USER nonroot:nonroot\nENTRYPOINT [\"/usr/local/bin/synthetic-idp\"]", "ENTRYPOINT [\"/usr/local/bin/synthetic-idp\"]"), "nonroot"),
+        ("the stage has another entrypoint", text.replace('ENTRYPOINT ["/usr/local/bin/synthetic-idp"]', 'ENTRYPOINT ["/usr/local/bin/core"]'), "entrypoint"),
+        ("the core image's last stage uses the stage", text[:last] + text[last:].replace("COPY --from=build /out/core", "COPY --from=bench-idp /usr/local/bin/synthetic-idp /usr/local/bin/x\nCOPY --from=build /out/core"), "uses the bench-idp stage"),
+    ]
+
+
+def idp_console_service(cfg):
+    """A console service that signs in with the login service as the rules require: the positive control of the console rules and the base of their mutants."""
+    core_env = cfg["services"]["core"]["environment"]
+    cmd = cfg["services"][IDP_SERVICE]["command"]
+    fl = _flags(cmd[1:])
+    return {"profiles": ["bench"], "image": "x", "networks": {"edge_net": None}, "environment": {
+        "NOEMA_CONSOLE_OIDC_ISSUER": core_env["NOEMA_IDP_ISSUER"], "NOEMA_CONSOLE_OIDC_ALG": "ES256", "NOEMA_CONSOLE_OIDC_GROUPS_CLAIM": core_env["NOEMA_IDP_GROUPS_CLAIM"],
+        "NOEMA_CONSOLE_OIDC_CLIENT_ID": fl["-client-id"][0], "NOEMA_CONSOLE_OIDC_REDIRECT_URI": fl["-redirect"][0], "NOEMA_CONSOLE_OIDC_KEYS_FILE": "/run/oidc/jwks.json",
+        "NOEMA_CONSOLE_OIDC_CLIENT_SECRET_FILE": "/run/oidc/client.secret"},
+        "volumes": [{"type": "bind", "source": "/tmp/noema-bench-out/idp/key/jwks.json", "target": "/run/oidc/jwks.json", "read_only": True},
+                    {"type": "bind", "source": "/tmp/noema-bench-out/idp/key/client.secret", "target": "/run/oidc/client.secret", "read_only": True}]}
+
+
+def _on_core_env(**kv):
+    def f(c):
+        c["services"]["core"]["environment"].update(kv)
+    return f
+
+
+def _drop_core_env(k):
+    return lambda c: c["services"]["core"]["environment"].pop(k)
+
+
+def _on_idp(fn):
+    return lambda c: fn(c["services"][IDP_SERVICE])
+
+
+def _with_console(fn):
+    def f(c):
+        c["services"]["console"] = idp_console_service(c)
+        fn(c["services"]["console"])
+    return f
+
+
+def _replace_arg(old, new):
+    def f(sv):
+        sv["command"] = [new if a == old else a for a in sv["command"]]
+    return f
+
+
+def _core_vol(target, **kv):
+    def f(c):
+        for v in c["services"]["core"]["volumes"]:
+            if isinstance(v, dict) and v.get("target") == target:
+                v.update(kv)
+    return f
+
+
+# label -> (profile, mutation applied to a copy of the resolved configuration, text the finding must contain). Each must make idp_problems say it.
+IDP_MUTANTS = {
+    "the login service is dropped": ("bench", lambda c: c["services"].pop(IDP_SERVICE), "is missing"),
+    "a second service runs the login command": ("bench", lambda c: c["services"].update({"login2": {"entrypoint": [IDP_COMMAND], "networks": {"edge_net": None}}}), "never a second login service"),
+    "a second service names the login image": ("bench", lambda c: c["services"].update({"login2": {"image": "noema-synthetic-idp:dev", "networks": {"edge_net": None}}}), "never a second login service"),
+    "the login service is in the ci profile": ("ci", lambda c: c["services"].update({IDP_SERVICE: {"network_mode": "service:core"}}), "bench profile only"),
+    "the login service is in the dev profile": ("dev", lambda c: c["services"].update({IDP_SERVICE: {"network_mode": "service:core"}}), "bench profile only"),
+    "the dev core is set to an identity provider": ("dev", _on_core_env(NOEMA_IDP_ISSUER="https://idp.invalid"), "outside the bench"),
+    "another service reads a NOEMA_IDP_ setting": ("bench", lambda c: c["services"]["ui"].setdefault("environment", {}).update({"NOEMA_IDP_ISSUER": "x"}), "only the core is a reader"),
+    "the core sets the synthetic key file beside the provider": ("bench", _on_core_env(NOEMA_SESSION_PUBLIC_KEY_FILE="/run/idp/public.pem"), "one sign-in source"),
+    "the core sets the synthetic key id beside the provider": ("bench", _on_core_env(NOEMA_SESSION_KID="bench-k1"), "one sign-in source"),
+    "the core sets the synthetic audience beside the provider": ("bench", _on_core_env(NOEMA_SESSION_AUDIENCE="noema-core"), "one sign-in source"),
+    "the core sets the synthetic tenants beside the provider": ("bench", _on_core_env(NOEMA_SESSION_TENANTS="ten_alpha"), "one sign-in source"),
+    "the core sets another session setting": ("bench", _on_core_env(NOEMA_SESSION_NEW="x"), "one sign-in source"),
+    "the core's answer timeout is changed": ("bench", _on_core_env(NOEMA_IDP_ANSWER_TIMEOUT="10s"), "NOEMA_IDP_ANSWER_TIMEOUT must be"),
+    "the core's reuse bound is changed": ("bench", _on_core_env(NOEMA_IDP_MAX_ANSWER_AGE="60s"), "NOEMA_IDP_MAX_ANSWER_AGE must be"),
+    "the core's algorithm is RS256": ("bench", _on_core_env(NOEMA_IDP_ALG="RS256"), "NOEMA_IDP_ALG must be"),
+    "the core's groups claim is changed": ("bench", _on_core_env(NOEMA_IDP_GROUPS_CLAIM="groups"), "NOEMA_IDP_GROUPS_CLAIM must be"),
+    "the core's directory is on the network": ("bench", _on_core_env(NOEMA_IDP_DIRECTORY_URL="http://synthetic-idp:8445/directory"), "must be http://127.0.0.1"),
+    "the core's directory is on another port": ("bench", _on_core_env(NOEMA_IDP_DIRECTORY_URL="http://127.0.0.1:9999/directory"), "must be http://127.0.0.1"),
+    "the core's issuer is not the service's": ("bench", _on_core_env(NOEMA_IDP_ISSUER="https://other.invalid"), "not the one the service puts"),
+    "the credential setting names another file": ("bench", _on_core_env(NOEMA_IDP_CREDENTIAL_FILE="/run/other"), "NOEMA_IDP_CREDENTIAL_FILE must be"),
+    "the credential is a value in the environment": ("bench", _on_core_env(NOEMA_IDP_CREDENTIAL_FILE="AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCd"), "looks like a secret"),
+    "the core mounts the credential writable": ("bench", _core_vol("/run/idp/directory.credential", read_only=False), "exactly once, read-only"),
+    "the core mounts the key set from elsewhere": ("bench", _core_vol("/run/idp/jwks.json", source="/tmp/noema-bench-out/idp/key/private.pem"), "exactly once, read-only"),
+    "the core mounts the private key": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/tmp/noema-bench-out/idp/key/private.pem", "target": "/run/x", "read_only": True}), "may mount only"),
+    "the core mounts the registry": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/tmp/noema-bench-out/idp/key/users.json", "target": "/run/x", "read_only": True}), "may mount only"),
+    "the core mounts the whole directory": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/tmp/noema-bench-out/idp/key", "target": "/run/x", "read_only": True}), "may mount only"),
+    "the service has a network of its own": ("bench", _on_idp(lambda s: s.update({"networks": {"edge_net": None}})), "network namespace"),
+    "the service is in another namespace": ("bench", _on_idp(lambda s: s.update({"network_mode": "host"})), "network namespace"),
+    "the service publishes a port": ("bench", _on_idp(lambda s: s.update({"ports": [{"host_ip": "127.0.0.1", "published": "8445"}]})), "publishes a port"),
+    "the service runs as root": ("bench", _on_idp(lambda s: s.update({"user": "0:0"})), "never root"),
+    "the service has no user": ("bench", _on_idp(lambda s: s.pop("user")), "never root"),
+    "the service has a writable root": ("bench", _on_idp(lambda s: s.update({"read_only": False})), "read-only root"),
+    "the service adds a capability": ("bench", _on_idp(lambda s: s.update({"cap_add": ["NET_ADMIN"]})), "drop ALL"),
+    "the service keeps its capabilities": ("bench", _on_idp(lambda s: s.pop("cap_drop")), "drop ALL"),
+    "the service is privileged": ("bench", _on_idp(lambda s: s.update({"privileged": True})), "drop ALL"),
+    "the service may gain privileges": ("bench", _on_idp(lambda s: s.pop("security_opt")), "no-new-privileges"),
+    "the service has another entrypoint": ("bench", _on_idp(lambda s: s.update({"entrypoint": ["/bin/sh"]})), "entrypoint must be"),
+    "the service runs another command": ("bench", _on_idp(lambda s: s.update({"command": ["keygen"] + s["command"][1:]})), "must run `serve`"),
+    "the service runs in the test profile": ("bench", _on_idp(_replace_arg("bench", "test")), "-profile bench"),
+    "the service runs in no profile": ("bench", _on_idp(lambda s: s.update({"command": [a for a in s["command"] if a not in ("-profile", "bench")]})), "-profile bench"),
+    "the directory listens on every interface": ("bench", _on_idp(_replace_arg("127.0.0.1:8445", "0.0.0.0:8445")), "loopback"),
+    "the directory has two listeners": ("bench", _on_idp(lambda s: s.update({"command": s["command"] + ["-directory-listen", "127.0.0.1:8446"]})), "loopback"),
+    "the console listens on every interface in plain http": ("bench", _on_idp(lambda s: s.update({"command": s["command"] + ["-listen", "0.0.0.0:8446"]})), "needs -tls-cert-file"),
+    "the service has a secret in its command": ("bench", _on_idp(lambda s: s.update({"command": s["command"] + ["-client-secret", "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCd"]})), "looks like a secret"),
+    "the service has an environment value": ("bench", _on_idp(lambda s: s.update({"environment": {"IDP_CREDENTIAL": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCd"}})), "environment or a Compose secret"),
+    "the service holds a Compose secret": ("bench", _on_idp(lambda s: s.update({"secrets": [{"source": "noema_core_password"}]})), "environment or a Compose secret"),
+    "the service mounts a second thing": ("bench", _on_idp(lambda s: s["volumes"].append({"type": "bind", "source": "/tmp/noema-bench-out/idp/tokens", "target": "/run/t", "read_only": True})), "exactly one thing"),
+    "the service mounts the bench output": ("bench", _on_idp(lambda s: s["volumes"][0].update({"source": "/tmp/noema-bench-out"})), "exactly one thing"),
+    "the service mounts its directory writable": ("bench", _on_idp(lambda s: s["volumes"][0].update({"read_only": False})), "read-only"),
+    "the service's -dir is not its mount": ("bench", _on_idp(_replace_arg("/run/idp-service", "/run/other")), "exactly one thing"),
+    "a console has its own issuer": ("bench", _with_console(lambda s: s["environment"].update({"NOEMA_CONSOLE_OIDC_ISSUER": "https://other.invalid"})), "NOEMA_CONSOLE_OIDC_ISSUER must be"),
+    "a console uses RS256": ("bench", _with_console(lambda s: s["environment"].update({"NOEMA_CONSOLE_OIDC_ALG": "RS256"})), "NOEMA_CONSOLE_OIDC_ALG must be"),
+    "a console reads another groups claim": ("bench", _with_console(lambda s: s["environment"].update({"NOEMA_CONSOLE_OIDC_GROUPS_CLAIM": "groups"})), "NOEMA_CONSOLE_OIDC_GROUPS_CLAIM must be"),
+    "a console is not the registered client": ("bench", _with_console(lambda s: s["environment"].update({"NOEMA_CONSOLE_OIDC_CLIENT_ID": "other"})), "registered"),
+    "a console's redirect is not registered": ("bench", _with_console(lambda s: s["environment"].update({"NOEMA_CONSOLE_OIDC_REDIRECT_URI": "https://127.0.0.1:8443/console/v1/login/callback/"})), "equal one exactly"),
+    "a console reads keys from elsewhere": ("bench", _with_console(lambda s: s["volumes"][0].update({"source": "/tmp/other/jwks.json"})), "NOEMA_CONSOLE_OIDC_KEYS_FILE must be"),
+    "a console's secret mount is writable": ("bench", _with_console(lambda s: s["volumes"][1].update({"read_only": False})), "NOEMA_CONSOLE_OIDC_CLIENT_SECRET_FILE must be"),
+    "a console mounts the private key": ("bench", _with_console(lambda s: s["volumes"].append({"type": "bind", "source": "/tmp/noema-bench-out/idp/key/private.pem", "target": "/run/p", "read_only": True})), "may mount only the key set"),
+    "a console keeps a session setting": ("bench", _with_console(lambda s: s["environment"].update({"NOEMA_SESSION_KID": "bench-k1"})), "nothing is mixed"),
+    "a console is given the core's settings": ("bench", _with_console(lambda s: s["environment"].update({"NOEMA_IDP_ISSUER": "x"})), "nothing is mixed"),
+    "a console holds a secret value": ("bench", _with_console(lambda s: s["environment"].update({"NOEMA_CONSOLE_X": "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCd"})), "looks like a secret"),
+}
+
+
 def check(cfg, profile):
     """Returns the list of violations for one resolved profile configuration."""
     bad = []
@@ -650,7 +977,7 @@ def check(cfg, profile):
             bad.append(f"{profile}: {name} is on {sorted(nets)}, PERD 65.1 says {sorted(NETWORKS[name])}")
         if name in SIDECARS and svc.get("network_mode") != "none":
             bad.append(f"{profile}: {name} must have network_mode none, has {svc.get('network_mode')!r}")
-        if name not in SIDECARS and svc.get("network_mode"):
+        if name not in SIDECARS and svc.get("network_mode") and not (name == IDP_SERVICE and svc.get("network_mode") == "service:core"):  # A2222: the login service shares the core's namespace; idp_problems says how
             bad.append(f"{profile}: {name} sets network_mode {svc['network_mode']!r}")
         if name not in ORACLE_SIDE and "bench_net" in nets:
             bad.append(f"{profile}: {name} is on bench_net (oracle side)")
@@ -687,8 +1014,9 @@ def check(cfg, profile):
             out_roots = [str(v.get("source", "")).replace("\\", "/") for sv in cfg["services"].values() for v in (sv.get("volumes") or []) if v.get("target") == "/bench-out"]
             holds_idp = any(root and (idp_src == root or root.startswith(idp_src.rstrip("/") + "/")) for root in out_roots) and bool(idp_src) and vol.get("type") == "bind"
             if "/idp/" in idp_src or idp_src.endswith("/idp") or holds_idp:
-                if not (name == "core" and idp_src.endswith("/idp/key/public.pem")) and name != "bench-runner":
-                    bad.append(f"{profile}: {name} mounts {idp_src} from the synthetic IdP's directory; only the core's public key and the runner may (the private key and the issuer stay with the runner)")
+                inside = "/idp/" in idp_src or idp_src.endswith("/idp")
+                if (name not in ("core", IDP_SERVICE, "bench-runner") and not _is_console(svc)) or (name != "bench-runner" and holds_idp and not inside):  # A2222: the core (three files), the login service (its directory) and a console (two files) are held to finer rules by idp_problems
+                    bad.append(f"{profile}: {name} mounts {idp_src} from the synthetic IdP's directory; only the login service, the runner, the core's three public files and a console's two may (the private key and the issuer stay with the runner)")
             src_norm = str(vol.get("source", "")).replace("\\", "/")
             if "/secrets/tls/" in src_norm and src_norm.rsplit("/", 1)[-1] not in TLS_MOUNTS.get(name, set()):
                 bad.append(f"{profile}: {name} mounts {src_norm.rsplit('/', 1)[-1]} from the mTLS folder; it may mount only {sorted(TLS_MOUNTS.get(name, set()))} (the core never holds the model's key, the model never holds the core's)")
@@ -1036,6 +1364,7 @@ def check(cfg, profile):
                 bad.append(f"{profile}: {name}'s operator CA and the service CA are the same file (A721)")
         if name in ONLY_IN and profile not in ONLY_IN[name]:
             bad.append(f"{profile}: {name} is present but is allowed only in {sorted(ONLY_IN[name])}")
+    bad += idp_problems(cfg, profile)
     for net, spec in cfg.get("networks", {}).items():
         internal = bool(spec.get("internal"))
         if (net in EXTERNAL) == internal:
@@ -1556,6 +1885,7 @@ def self_test(configs):
         "the core's model URL is empty": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_MODEL_URL": ""})),
         "the stand-in leaves bench_net": ("ci", lambda c: c["services"]["standin"]["networks"].pop("bench_net")),
     }
+    cases.update({f"A2222: {label}": (profile, mutate) for label, (profile, mutate, _) in IDP_MUTANTS.items()})  # the sign-in source rules (A2222)
     missed = []
     overlay_text = (COMPOSE_FILE.parent / INTRON_OVERLAY).read_text(encoding="utf-8")
     if intron_overlay_text_problems("") == [] or intron_overlay_text_problems("services: {}") == []:
@@ -1627,6 +1957,19 @@ def main():
             print(f"ok   the core's model client reads exactly the {len(names)} settings Compose gives it")
     else:
         print("note the core's model client (services/core/cmd/core/modelclient.go) is not in this tree: only the Compose side of its five settings is checked")
+    core_dockerfile = COMPOSE_FILE.parent.parent.parent / "services" / "core" / "Dockerfile"
+    if core_dockerfile.is_file():  # A2222: the login service is its own stage and not in the core image
+        text = core_dockerfile.read_text(encoding="utf-8")
+        found = idp_dockerfile_problems(text)
+        failures += found
+        if not found:
+            print("ok   the core image's Dockerfile builds the synthetic login service into a stage of its own, not the last")
+        if "--self-test" in sys.argv:
+            missed = [label for label, mutant, expect in IDP_DOCKERFILE_MUTANTS(text) if mutant == text or not any(expect in f for f in idp_dockerfile_problems(mutant))]
+            failures += [f"self-test: the login service's Dockerfile rule did not fire for: {m}" for m in missed]
+            print(f"self-test: {len(IDP_DOCKERFILE_MUTANTS(text))} login-service Dockerfile mutations;", "every one is caught" if not missed else "NOT CAUGHT: " + "; ".join(missed))
+    else:
+        failures.append(f"{core_dockerfile} is missing: the login service's stage cannot be checked")
     if MODEL_DOCKERFILE.is_file():
         text = MODEL_DOCKERFILE.read_text(encoding="utf-8")
         found = dockerfile_problems(text)
