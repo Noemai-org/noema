@@ -148,3 +148,17 @@ Rulings A1951 (the hold of A1775 on this job is lifted for G2), A1485, A1454.
 ## Pre-work for the next agent
 - Exact next step: put this commit on the branch that merges second.
 - Do not touch: `benchmark/replay/g1_inputs.json`.
+
+# Session 2026-12-25 16:16 WAT · TST-02 (G2, EL's review of noema#1566, A2209)
+
+## Session summary
+- What changed (noema#1832): the header of `bench-smoke-pr.yml` says what a cancelled run does with the SYNTHETIC clock. The other findings were fixed before.
+- **The job cannot be green yet.** Since noema#1794 the modes of a stack are set by a verified operator, and a raise needs a step-up login. The step-up policy is a Founder's value with no default (OD-P-321), so Compose stops with the name of the missing setting. That is a failure, never a pass. No value is invented here.
+- Risks, and how they are contained: a red smoke job until the values are given.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when the values are approved, give the five `NOEMA_OPS_OPERATOR_*` settings in `bench-smoke-pr.yml`, as in the two stack workflows.
+- Open questions (Founder): the longest age and the factors of a step-up login on the synthetic benchmark; whether A2186's token lifetime and leeway also hold for this job.
+- Files to read first: `status/EXE-18.md`, `deploy/compose/bench-modes.yml`.
+- Do not touch: the required settings of `bench-modes.yml`.
