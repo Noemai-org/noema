@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -420,7 +421,7 @@ var (
 	e08Bin       string
 	e08BuildErr  error
 	e08DBMu      sync.Mutex
-	e08DBCount   int
+	e08DBCount   atomic.Int64
 )
 
 const e08RolePassword = "test-only-not-a-secret" // SYNTHETIC: the roles exist only on the throwaway test server
@@ -458,8 +459,7 @@ func e08StartTarget(t *testing.T) e08Target {
 	}
 	defer conn.Close(ctx)
 	e08DBMu.Lock()
-	e08DBCount++
-	name := fmt.Sprintf("mock_case_cap01_%d_%d", os.Getpid(), e08DBCount)
+	name := fmt.Sprintf("mock_case_cap01_%d_%d", os.Getpid(), e08DBCount.Add(1))
 	_, err = conn.Exec(ctx, `
 DO $$ BEGIN
   PERFORM pg_advisory_lock(7200310001);
