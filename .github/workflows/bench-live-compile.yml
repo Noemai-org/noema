@@ -55,6 +55,8 @@ on:
         default: ""
 permissions:
   contents: read
+env:
+  G2_RUN_CAP_MICROS: 900000 # A2166, A2172: the one recording of the G2 texts costs at most USD 0.90, whatever room is left under the shared cap
 concurrency:
   group: bench-live-compile
   cancel-in-progress: false
@@ -94,7 +96,7 @@ jobs:
           [ "$PRIOR" -ge 326693 ] || { echo "prior_spent_micros must be at least 326693 (already spent, noema#338): a run may not start with an unknown spend"; exit 2; }
           case "$HARD_STOP_USD" in 1|2|3|4|5) ;; *) echo "hard_stop_usd must be a whole number from 1 to 5"; exit 2;; esac
           flag=()
-          case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;; g2) flag=(--g2) ;; *) echo "suite must be goldens, probe, g1, gw1, gw1-acct or g2"; exit 2;; esac
+          case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;; g2) flag=(--g2 --run-cap-micros "$G2_RUN_CAP_MICROS") ;; *) echo "suite must be goldens, probe, g1, gw1, gw1-acct or g2"; exit 2;; esac
           [ "${SUITE:-goldens}" != gw1-acct ] || [ "$PACK_REF" = acct@1.0.0 ] || { echo "suite gw1-acct is recorded with acct@1.0.0"; exit 2; }
           mkdir -p out
           # A dry run calls no provider, so the runner exits 3 (NOT RUN, A285). Here that is "dry run complete"; any other code, including 0, fails the job, so the paid job never starts without a cost.
@@ -112,7 +114,7 @@ jobs:
           set -euo pipefail
           /tmp/venv/bin/python -m benchmark.replay.g2_inputs --check
           /tmp/venv/bin/python -m benchmark.compile_acceptance.requests hashes --suite g2 --out out/g2-requests.json
-          /tmp/venv/bin/python -m benchmark.compile_acceptance.requests cost out/g2-requests.json --prior-spent-micros "$PRIOR" --cap-usd "$HARD_STOP_USD" | tee out/g2-cost.txt
+          /tmp/venv/bin/python -m benchmark.compile_acceptance.requests cost out/g2-requests.json --prior-spent-micros "$PRIOR" --cap-usd "$HARD_STOP_USD" --run-cap-micros "$G2_RUN_CAP_MICROS" | tee out/g2-cost.txt
           { echo "## The whole g2 run, priced before approval"; echo; echo '```'; cat out/g2-cost.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   run:
     needs: dry-run
@@ -154,8 +156,9 @@ jobs:
           case "$PRIOR" in ''|*[!0-9]*) valid=0 ;; *) [ "${#PRIOR}" -le 15 ] && [ "$PRIOR" -ge 326693 ] || valid=0 ;; esac
           case "$HARD_STOP_USD" in 1|2|3|4|5) ;; *) valid=0 ;; esac
           flag=()
-          case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;; g2) flag=(--g2) ;; *) valid=0 ;; esac
+          case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;; g2) flag=(--g2 --run-cap-micros "$G2_RUN_CAP_MICROS") ;; *) valid=0 ;; esac
           [ "${SUITE:-goldens}" != gw1-acct ] || [ "$PACK_REF" = acct@1.0.0 ] || valid=0
+          [ "${SUITE:-goldens}" != g2 ] || [ "$GITHUB_REF" = refs/heads/main ] || valid=0 # A2172: the G2 texts are recorded from main only
           code=2
           if [ "$valid" = 1 ]; then
             mkdir -p out

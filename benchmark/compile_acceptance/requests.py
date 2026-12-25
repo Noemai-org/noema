@@ -2,7 +2,7 @@
 
     python -m benchmark.compile_acceptance.requests hashes  --suite g1|gw1|g2 --out FILE                      every request of every case: its digest, the question it asks and the most it can cost
     python -m benchmark.compile_acceptance.requests compare OLD NEW                                           which requests differ between two trees (run `hashes` in each); exit 1 when any does
-    python -m benchmark.compile_acceptance.requests cost    FILE --prior-spent-micros N [--cap-usd 1..5]      the most a recorded run can cost, what was spent and the room; exit 1 when it does not fit
+    python -m benchmark.compile_acceptance.requests cost    FILE --prior-spent-micros N [--cap-usd 1..5] [--run-cap-micros N]      the most a recorded run can cost, what was spent and the room; exit 1 when it does not fit
     python -m benchmark.compile_acceptance.requests covered --suite g1|gw1|g2 --recordings DIR [DIR ...]      whether recordings answer every request of every case; exit 1 when one is not answered
 
 The real compile service runs in this process. `hashes` answers its calls from the SYNTHETIC REHEARSAL sheet (benchmark/rehearsal), `covered` from recordings. Neither opens a connection or reads a key. A recording answers a request
@@ -158,6 +158,9 @@ def _cost(args: argparse.Namespace) -> int:
     print("dry run: no provider was called and no key was read (SYNTHETIC inputs)")
     print(f"the most this run can cost: {worst} micro-dollars ({calls} calls over {len(cases)} cases, each priced at its longest possible reply)")
     print(f"already spent against the cap: {args.prior_spent_micros} micro-dollars\nroom under the cap of USD {args.cap_usd}: {room} micro-dollars")
+    if args.run_cap_micros is not None:
+        room = min(room, args.run_cap_micros)
+        print(f"the most this one run may spend: {args.run_cap_micros} micro-dollars")
     print("it fits" if worst <= room else "DOES NOT FIT: the hard stop would end the run before its last case")
     return 0 if worst <= room else 1
 
@@ -196,6 +199,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("file", type=Path)
     p.add_argument("--prior-spent-micros", type=int, required=True)
     p.add_argument("--cap-usd", type=int, default=5, choices=(1, 2, 3, 4, 5))
+    p.add_argument("--run-cap-micros", type=cli.run_cap, help="the most this one run may spend; it only tightens the room under the cap (A2166)")
     try:
         args = parser.parse_args(argv)
         return {"hashes": _hashes, "compare": _compare, "cost": _cost, "covered": _covered}[args.command](args)

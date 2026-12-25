@@ -164,7 +164,7 @@ class OneApprovedRun(unittest.TestCase):
     def test_a_price_over_the_runs_own_cap_does_not_fit_even_with_room_under_the_shared_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             priced = Path(tmp) / "requests.json"
-            priced.write_text(json.dumps({"cases": {"BEN-SYN-0001": [{"asks": "a", "request_sha256": "x", "projected_micros": 900_000}]}}))
+            priced.write_text(json.dumps({"label": "SYNTHETIC REHEARSAL", "cases": {"BEN-SYN-0001": [{"asks": "a", "request_sha256": "x", "projected_micros": 900_000}]}}))
             for own, code in (("900000", 0), ("899999", 1)):
                 with contextlib.redirect_stdout(io.StringIO()) as out:
                     self.assertEqual(requests.main(["cost", str(priced), "--prior-spent-micros", "2790475", "--run-cap-micros", own]), code, out.getvalue())

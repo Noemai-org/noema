@@ -517,3 +517,21 @@ Requirements: REQ-RES-005, REQ-API-008, REQ-AMB-006, REQ-ENV-004; US-11, US-13, 
 ## Pre-work for the next agent
 - Exact next step: the recorded run, once a Founder approves the paid compile.
 - Files to read first: `benchmark/runner/waits.py`, `status/OUT-04.md`.
+
+# Session 2026-12-25 09:30 · BEN-12 · G2 · the one paid recording is prepared and not started (A2166, A2172)
+
+## Session summary
+- What changed: the compile workflow holds a G2 run to USD 0.90 (900,000 micro-dollars), whatever room is left under the USD 5 that all runs share. The dry run fails when the price is above it, and the paid step stops at it. A G2 run gets a call from `main` only; from any other branch the step refuses.
+- Price now: 45 cases, 393 requests, at most 897,337 micro-dollars. Spent before: 2,790,475. It fits, with 2,663 micro-dollars to spare, so any longer request text needs a new price first.
+- **Nothing was called and nothing was spent.**
+- Tests: `OneApprovedRun` (three) and `test_a_paid_g2_run_costs_at_most_its_own_cap_and_starts_from_main_only`, seen failing first. Hand mutants, 4 of 4 caught: the cap widens the stop; the cap widens the room; ten times the cap; no check of the branch.
+- Conflicts raised: none.
+
+## Pre-work for the next agent: how the run is started
+All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the builds for OD-P-312 and OD-P-313 are on `main`; docs#434, which holds the Founder's decision (A2172), is on `main` of `docs`.
+1. A free rehearsal on that `main`: `benchmark/g2_run.sh rehearsal`. Every one of the fifteen stories reaches an expected end.
+2. Read the spend again: `spent_micros_total` of the last paid run.
+3. Start `bench-live-compile` from `main` with `mode: dry-run`, `suite: g2`, `pack_ref: fin@1.0.0`, `prior_spent_micros:` that number, `hard_stop_usd: 5`, `run_id: g2-compile`. Read the price in the summary.
+4. The same with `mode: run`. The Founder approves it in the `bench-live` environment. One run only. Never `suite: g1`: `g1-compile` is not recorded again.
+5. Post the run ID and the spend in `status/GOV-11.md`.
+- Do not touch: the G1 recordings.

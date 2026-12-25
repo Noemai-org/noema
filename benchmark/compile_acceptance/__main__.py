@@ -52,11 +52,19 @@ def _prior(value: str) -> int:
     return int(value)
 
 
+def run_cap(value: str) -> int:
+    """The most one run may spend: whole micro-dollars, more than none."""
+    if not re.fullmatch(r"[1-9][0-9]{0,14}", value):
+        raise argparse.ArgumentTypeError("must be a positive whole number of micro-dollars")
+    return int(value)
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m benchmark.compile_acceptance", description=__doc__, allow_abbrev=False)
     p.add_argument("--dry-run", action="store_true", help="price the first request of each example; call no provider")
     p.add_argument("--pack-ref", required=True, type=_pattern(_PACK_REF))
     p.add_argument("--provider", required=True, choices=("openai",))
+    p.add_argument("--run-cap-micros", type=run_cap, help="the most this one run may spend, in micro-dollars; it only tightens the hard stop (A2166)")
     p.add_argument("--hard-stop-usd", required=True, type=int, choices=(1, 2, 3, 4, 5), help="whole dollars, counted with the prior spending")
     p.add_argument("--prior-spent-micros", required=True, type=_prior, help="spending already made against the same cap by earlier runs")
     p.add_argument("--out", required=True, type=Path)
@@ -97,6 +105,8 @@ def main(argv: list[str], environ: Mapping[str, str], factory: Factory | None = 
         sys.stderr.write(f"not run: no access: {KEY_VARIABLE} is not set in the environment\n")
         return NOT_RUN
     limit = args.hard_stop_usd * MICRO
+    if args.run_cap_micros is not None:
+        limit = min(limit, args.prior_spent_micros + args.run_cap_micros)
     guard = BudgetGuard(limit_micros=limit, spent_micros=args.prior_spent_micros)
     recorder = Recorder(args.out, args.run_id, args.provider, "unpinned", lambda: datetime.now(UTC))
     backend = (factory or default_factory)(args.dry_run, environ, guard, recorder, args)
