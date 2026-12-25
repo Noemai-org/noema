@@ -160,3 +160,28 @@ func TestTheRouteIsBuildableOnlyWithItsBoundAndTheTrustKeySettings(t *testing.T)
 		}
 	}
 }
+
+// A2136 in the decision wiring: the Confirmations the Trust path gets is the guarded one, and it knows whether the route's settings are given. Without them the guard refuses a write that needs a
+// confirmation; with them it passes it on.
+func TestTheDecisionWiringGuardsConfirmationsByTheRoutesSettings(t *testing.T) {
+	keys := t.TempDir()
+	writeKey(t, keys, "core-trust.ed25519.1.key", aSeed, 0o400)
+	for name, tc := range map[string]struct {
+		over      map[string]string
+		buildable bool
+	}{
+		"no route settings":   {nil, false},
+		"every route setting": {map[string]string{EnvConfirmationTimeout: "1000", EnvTrustKeyDir: keys, EnvTrustKeyMaxActive: "2"}, true},
+	} {
+		in := decInputsWithStores(t, tc.over)
+		in.ConfirmationTTLCeiling, in.PlanTextMaxBytes = 7*time.Minute, 256
+		p, err := buildDecisions(in)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		g, ok := p.Confirmations.(routeGuardedConfirmations)
+		if !ok || g.routeBuildable != tc.buildable {
+			t.Errorf("%s: %T %+v, want a guard with routeBuildable %v", name, p.Confirmations, g, tc.buildable)
+		}
+	}
+}

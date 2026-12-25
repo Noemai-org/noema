@@ -161,8 +161,19 @@ func TestAHostileAuthenticatorAndAFailingSinkNeverLetAColonPrincipalIn(t *testin
 	} else if strings.Contains(err.Error(), "Record is down") || strings.Contains(err.Error(), "usr:1") {
 		t.Errorf("the error tells more than one refusal: %v", err)
 	}
-	if n := len(sink.events()); n != 1 || sink.events()[0].Reason != session.PrincipalRefusalColon {
+	if n := len(sink.events()); n != 1 || sink.events()[0].Reason != session.PrincipalRefusalColon || sink.events()[0].IDDigest != principalid.Digest("usr:1") || sink.events()[0].TenantID != tenantA {
 		t.Fatalf("events %+v", sink.events())
+	}
+	// the Record did not take it: the next request of the same session tries again (it is not marked as recorded)
+	if _, err := session.WithPrincipalRefusals(hostile{bad}, sink, clk).Authenticate(context.Background(), "x"); err == nil {
+		t.Fatal("signed in")
+	}
+	two := session.WithPrincipalRefusals(hostile{bad}, sink, clk)
+	for i := 0; i < 2; i++ {
+		_, _ = two.Authenticate(context.Background(), "x")
+	}
+	if n := len(sink.events()); n != 4 { // 1 + 1 (a new wrapper) + 2 (the same wrapper tried twice, because the first was not taken)
+		t.Fatalf("%d events, want 4", n)
 	}
 	if p, err := session.WithPrincipalRefusals(hostile{good}, sink, clk).Authenticate(context.Background(), "x"); err != nil || p != good {
 		t.Fatalf("a valid principal: %+v %v", p, err)
