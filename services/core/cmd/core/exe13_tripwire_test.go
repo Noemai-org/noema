@@ -73,6 +73,63 @@ func TestAFiringEngagesTheTenantsOwnScopeAndIsRecordedByTheTenantsOwnRule(t *tes
 	}
 }
 
+// Two rules of one tenant, one on each capability (SR2 on noema#1571; DEC-2026-12-22-rulings-a1717-a1723): the voids of the second capability's grants engage the second scope only, and a grant of
+// the first capability is still spent. The capability is the grant's own, read from its row.
+func TestTheVoidsOfOneCapabilityNeverEngageAnothers(t *testing.T) {
+	w := newTwWorld(t, map[string]tripwireRules{twA: twRules(t, func(id string) string {
+		first := twDoc(id, "syn.trip.first")
+		rule := first[strings.Index(first, `"rules":[`)+len(`"rules":[`) : strings.LastIndex(first, `]`)]
+		second := strings.NewReplacer("syn.trip.first", "syn.trip.second", twCap, twOther).Replace(rule)
+		return strings.Replace(first, rule, rule+","+second, 1)
+	})})
+	w.staleVoid(t, twA, "usr_p1", twOther)
+	w.staleVoid(t, twA, "usr_p2", twOther)
+	eventually(t, "the second rule's firing", func() bool { return len(w.events(t, twA, "TRIPWIRE_FIRED")) == 1 })
+	if got := w.events(t, twA, "TRIPWIRE_FIRED")[0].Payload; got["rule_id"] != "syn.trip.second" || got["scope_ref"] != twOther || w.engaged(t, twA) != "CAPABILITY:"+twOther {
+		t.Fatalf("recorded %v, engaged %q; want the second rule and its scope only", got, w.engaged(t, twA))
+	}
+	w.wantWritten(t, "the capability with no void", twA, w.issue(t, twA, "usr_p1", twCap))
+	w.wantVoid(t, "the capability of the voids", twA, w.issue(t, twA, "usr_p1", twOther))
+}
+
+// REQ-SEC-004, INV-11 (SR2 on noema#1571, condition 4): a tripwire handed another tenant's void, login or recorder does nothing with it, and says so in the log.
+func TestATripwireComposedOverAnotherTenantsPartsEngagesAndRecordsNothing(t *testing.T) {
+	w := newTwWorld(t, nil)
+	w.seams.Tripwires = map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first")), twB: twRules(t, twRule("syn.trip.first"))}
+	w.build(t)
+	a, b := w.side.Tripwires[0], w.side.Tripwires[1]
+	void := func(tenant, principal string) controller.StaleVersion {
+		return controller.StaleVersion{TenantID: tenant, CapabilityID: twCap, Principal: principal, At: twClock{}.Now()}
+	}
+	a.ObserveStaleVersion(void(b.tenant, "usr_p1"))
+	a.ObserveStaleVersion(void(b.tenant, "usr_p2"))
+	if err := a.step(twCtx(t)); err != nil || a.observer.Held() != 0 || !strings.Contains(w.log.String(), "another tenant") {
+		t.Fatalf("another tenant's voids: %v, %d held, log %s", err, a.observer.Held(), w.log)
+	}
+	a.ObserveStaleVersion(void(a.tenant, "usr_p1"))
+	a.ObserveStaleVersion(void(a.tenant, "usr_p2"))
+	own := a.engager
+	a.engager = b.engager // the wrong login
+	if err := a.step(twCtx(t)); !errors.Is(err, tripwire.ErrTenant) {
+		t.Errorf("the other tenant's login: %v; want ErrTenant", err)
+	}
+	if x, y := w.engaged(t, twA), w.engaged(t, twB); x != "" || y != "" {
+		t.Errorf("engaged %q and %q; want nothing", x, y)
+	}
+	ownRecorder := a.recorder
+	a.engager, a.recorder = own, b.recorder // the wrong Record
+	if err := a.step(twCtx(t)); !errors.Is(err, tripwire.ErrTenant) {
+		t.Errorf("the other tenant's recorder: %v; want ErrTenant", err)
+	}
+	a.recorder = ownRecorder
+	if err := a.step(twCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if n, m := len(w.events(t, a.tenant, "TRIPWIRE_FIRED")), len(w.events(t, b.tenant, "TRIPWIRE_FIRED")); n != 1 || m != 0 {
+		t.Fatalf("%d firings of the tenant and %d of the other; want one and none", n, m)
+	}
+}
+
 // The execution login cannot clear what the tripwire engaged; the operator's login can. The grant of before the firing stays dead, a new one is spent, and the old voids do not fire the rule again.
 func TestOnlyTheOperatorClearsWhatTheTripwireEngaged(t *testing.T) {
 	w := newTwWorld(t, map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first"))})
@@ -265,7 +322,7 @@ func TestATamperedChainStopsTheTenantsWritesWithNoRule(t *testing.T) {
 // A firing on one person's scope names that person as its principal, so that a sweep of the Record by principal finds it.
 func TestAFiringOnAPrincipalsScopeNamesThePrincipal(t *testing.T) {
 	w := newTwWorld(t, map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first"))})
-	f := tripwire.Firing{RuleID: "syn.trip.first", Signal: tripwire.SignalStaleVersionRejections, RulesHash: twHash(t, "syn.trip.first"), Scope: brake.Scope{Kind: brake.Principal, Key: "usr_p1"}}
+	f := tripwire.Firing{TenantID: twA, RuleID: "syn.trip.first", Signal: tripwire.SignalStaleVersionRejections, RulesHash: twHash(t, "syn.trip.first"), Scope: brake.Scope{Kind: brake.Principal, Key: "usr_p1"}}
 	if err := w.only(t).recorder.Incident(twCtx(t), f, false); err != nil {
 		t.Fatal(err)
 	}
