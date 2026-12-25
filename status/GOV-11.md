@@ -2,7 +2,7 @@
 
 Date: 2026-12-25 · Owner: G2 (A1947) · Status: prepared evidence, not a gate decision · Tier 2 (status only)
 
-The deciders are the Engineering lead and the benchmark owner. This file does not judge the gate and does not fill the gate record (`docs/poc/execution/gates/G2.md` in `docs`). It is an agent's claim for the reviewers to check. An open pull request is not evidence for the gate until it has merged and is green on `main`. Rulings A1947 to A2002 and A2116 to A2191 are committed in `docs` (merged on 25 December 2026).
+The deciders are the Engineering lead and the benchmark owner. This file does not judge the gate and does not fill the gate record (`docs/poc/execution/gates/G2.md` in `docs`). It is an agent's claim for the reviewers to check. An open pull request is not evidence for the gate until it has merged and is green on `main`. The rulings this file cites are committed in `docs` (the decision records of 24 and 25 December 2026).
 
 ## Where it stands
 
