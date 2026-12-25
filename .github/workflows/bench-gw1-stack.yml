@@ -35,18 +35,6 @@ on:
           - gw1-v1
           - gw1-v2
         default: gw1-v1
-      operator_timeout_seconds:
-        description: "gw1-v2 only: how long the runner waits for the ops route's answer. No default: no value is approved in the repository, so the person who dispatches gives it."
-        type: string
-        default: ""
-      operator_token_max_lifetime_seconds:
-        description: "gw1-v2 only: the longest an operator token may live (NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS). No default, as above."
-        type: string
-        default: ""
-      operator_token_skew_seconds:
-        description: "gw1-v2 only: the leeway on an operator token's times (NOEMA_OPS_OPERATOR_SKEW_SECONDS; 0 allows none). No default, as above."
-        type: string
-        default: ""
 permissions:
   contents: read
 concurrency:
@@ -70,9 +58,10 @@ jobs:
       # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
       # that synthetic/modes/bench_modes.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
       NOEMA_BENCH_MODES: "1"
-      OPERATOR_TIMEOUT_S: ${{ inputs.operator_timeout_seconds }}
-      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: ${{ inputs.operator_token_max_lifetime_seconds }}
-      NOEMA_OPS_OPERATOR_SKEW_SECONDS: ${{ inputs.operator_token_skew_seconds }}
+      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186): seconds. They stand here alone: a real tenant has no default, and its ops listener does not start without its own.
+      OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: ${{ inputs.suite == 'gw1-v2' && '300' || '' }}
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: ${{ inputs.suite == 'gw1-v2' && '60' || '' }}
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
@@ -648,9 +637,10 @@ jobs:
       # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
       # that synthetic/modes/bench_modes.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
       NOEMA_BENCH_MODES: "1"
-      OPERATOR_TIMEOUT_S: ${{ inputs.operator_timeout_seconds }}
-      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: ${{ inputs.operator_token_max_lifetime_seconds }}
-      NOEMA_OPS_OPERATOR_SKEW_SECONDS: ${{ inputs.operator_token_skew_seconds }}
+      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186): seconds. They stand here alone: a real tenant has no default, and its ops listener does not start without its own.
+      OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: ${{ inputs.suite == 'gw1-v2' && '300' || '' }}
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: ${{ inputs.suite == 'gw1-v2' && '60' || '' }}
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
