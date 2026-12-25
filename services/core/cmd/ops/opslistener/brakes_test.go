@@ -69,20 +69,17 @@ func TestAnEngageWithABodyOrABadScopeCallsNothing(t *testing.T) { // A866: no bo
 	}
 }
 
-func TestAnOperatorClearsAScopeThroughTheSameDoor(t *testing.T) { // A1959, A866, INV-12: the identity is the certificate's, the scope is the path's
-	for path, want := range map[string]brake.Scope{
-		"/v1/ops/tenants/" + tenant + "/brakes/principal/usr_p1:clear":       {Kind: brake.Principal, Key: "usr_p1"},
-		"/v1/ops/tenants/" + tenant + "/brakes/capability/x.cap.alpha:clear": {Kind: brake.Capability, Key: "x.cap.alpha"},
-	} {
+// A2165 (it replaces the test that a certificate alone clears a scope, A1959): the scoped brake's release is a person's own act. A certificate alone may stop Noema and never restart it.
+func TestACertificateAloneNeverClearsAScope(t *testing.T) { // A1959, A2023, A2165, INV-12
+	for _, path := range []string{"/v1/ops/tenants/" + tenant + "/brakes/principal/usr_p1:clear", "/v1/ops/tenants/" + tenant + "/brakes/capability/x.cap.alpha:clear"} {
 		w := newWorld(t)
 		w.start()
 		code, body, err := w.do(w.client(w.operator), http.MethodPost, path, "")
-		if err != nil || code != http.StatusOK || body != `{"kill_switch":false,"scope":"`+string(want.Kind)+`"}` {
+		if err != nil || code != http.StatusForbidden || !strings.Contains(body, "PERSON_REQUIRED") {
 			t.Fatalf("%s: status %d body %q err %v", path, code, body, err)
 		}
-		call := brakeCall{tenant, corrID, want, controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: operator}}
-		if got := w.br.gotCleared(); len(got) != 1 || got[0] != call || len(w.br.got()) != 0 {
-			t.Fatalf("%s: cleared %+v, engaged %+v; want the one clear %+v", path, got, w.br.got(), call)
+		if n := len(w.br.gotCleared()) + len(w.br.got()); n != 0 {
+			t.Fatalf("%s: %d calls, want none", path, n)
 		}
 	}
 }
@@ -156,11 +153,9 @@ func TestAnEngageAnswersFromAClosedSetAndNamesNothing(t *testing.T) { // AGENT-1
 		w := newWorld(t)
 		w.br.err = c.err
 		w.start()
-		for _, path := range []string{principalPath, strings.Replace(principalPath, ":engage", ":clear", 1)} {
-			code, body, err := w.do(w.client(w.operator), http.MethodPost, path, "")
-			if err != nil || code != c.code || body != c.body || strings.Contains(body, "10.0.0.1") {
-				t.Errorf("%s, %s: status %d body %q err %v", name, path, code, body, err)
-			}
+		code, body, err := w.do(w.client(w.operator), http.MethodPost, principalPath, "") // the clear asks nothing of the control plane (A2165), so it has no answer of its to map
+		if err != nil || code != c.code || body != c.body || strings.Contains(body, "10.0.0.1") {
+			t.Errorf("%s: status %d body %q err %v", name, code, body, err)
 		}
 	}
 }
