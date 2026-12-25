@@ -20,15 +20,18 @@ FROZEN = ("BEN-DUP-1007", "BEN-DUP-1009", "BEN-STATE-0002", "BEN-STATE-0003", "B
 
 def before_a2119(seed: int) -> Suite:
     """The generated suite as it was before the expectation of a frozen target: what the digests of 1.3.3 and 1.4.0 are taken from."""
-    rule = generator.on_frozen_target
-    generator.on_frozen_target = lambda arc: arc
+    names = vars(generator)
+    rule = names["on_frozen_target"]
+    names["on_frozen_target"] = lambda arc: arc
     try:
         return generate(seed)
     finally:
-        generator.on_frozen_target = rule
+        names["on_frozen_target"] = rule
 
 
 class OnAFrozenTarget(unittest.TestCase):
+    suite: Suite
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.suite = generate(DEFAULT_SEED)
