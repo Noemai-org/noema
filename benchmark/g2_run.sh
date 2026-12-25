@@ -96,6 +96,6 @@ $python -m benchmark.suites.passes join --suite "$out/g2-suite" --cases "$out/$i
 docker exec "$runner" python -c "import sys; from pathlib import Path; from benchmark.suites.subset import subset_suite; o = Path('/bench-out'); subset_suite(o / 'g2-suite', (o / f'{sys.argv[1]}.txt').read_text().split(), o / f'{sys.argv[1]}-cases', 'g2')" "$id"
 docker exec "$runner" python -m benchmark.scoring --cases "/bench-out/$id-cases/cases" --oracles "/bench-out/$id-cases/oracles" --results "/bench-out/$id/results" --pack packs/fintech_v1.json \
   --manifest "/bench-out/$id-cases/manifest.json" --run-id "$id" --out "/bench-out/$id-score" --story-table --whole-suite /bench-out/g2-suite/manifest.json \
-  --escalate-rule 2 --reconstructions "/bench-out/$id/reconstructions.json" $mark || code=$?
+  --escalate-rule 2 --reconstructions "/bench-out/$id/reconstructions.json" --correlations "/bench-out/$id/correlations.json" $mark || code=$?
 echo "results: $out/$id-score/report.md and story-table.md"
 exit "$code"

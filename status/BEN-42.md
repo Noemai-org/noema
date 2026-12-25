@@ -141,3 +141,20 @@ Built from noema#1738 at `0f1053a6a` with the new issuer's own program, in a scr
 - **G1:** `bench-g1-stack.yml` has no operator token route (no case opens a handoff), so it reads none of the three and holds none.
 - Red: `04f729102`, four tests; first failing assertion: `Tuples differ: (0, '') != (2, 'operator_timeout_seconds must be a wh...`.
 - Next: the two GW1 runs in replay (A2191), once this release is green.
+
+# Session 2026-12-25 18:30 WAT · BEN-42 (EL's review of noema#1792, A2209)
+
+## Session summary
+- What changed (noema#1792): `--escalate-rule 2` needs `--correlations`, the runner's own list of the correlations of its run, and a Record counts only under one that the run noted for that case. The scorer and the core count the handoffs of one matter on one shared file of cases.
+- Why: two runs of a case have the same event types, so a Record of another run passed (REQ-BEN-002); and nothing held the scorer to the core's `handoff_one` (A2037).
+- Risks, and how they are contained: a run directory without `correlations.json` is refused by the scorer, never judged. Rule 1 is unchanged: its three pinned scorecards are the same.
+- Tests added (REQ-BEN-002, REQ-TRU-010): `test_handoff.py` (another run, no note, another case's note, a conversation beside the case, three variants), `test_handoff_one.py`, `test_escalate_rule.py`, `test_gw1_suite.py`.
+- Mutants: ten, all killed, with an unchanged control that passes. The first run had no such control and its result was void: a file was missing, so every copy failed. Two mutants then survived, and the test of the three variants was added for them.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the two GW1 replay runs (A2191), once the step-up values are given (OD-P-321).
+- Open questions (owner): none of its own.
+- Files to read first: `benchmark/governed/handoff.py`.
+- Do not touch: the shared cases (`services/core/orchestrator/handoff/openstore/handoff_one.synthetic.json`) without both tests.
