@@ -2,7 +2,7 @@
 // REQ-UI-003, REQ-TRU-017; INV-12; A2025). The ops process writes them and the console reads them, and neither may link the other's code (the console links no Trust or Execution package), so the
 // shapes live here: standard library only, no behaviour.
 //
-// These are an internal wire between two processes of the core, not a contract of a customer or a page: what a page sees is the console-*.v1 contracts, which the console builds from these.
+// These are an internal wire between two processes of the core, not a contract of an end user or a page: what a page sees is the console-*.v1 contracts, which the console builds from these.
 package opsview
 
 // ModePreview is what a mode change would do, as the decision itself answered it (trust/modes.Decide, through the store's preview). The modes are the five words of the operator states.

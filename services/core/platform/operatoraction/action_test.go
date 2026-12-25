@@ -16,7 +16,7 @@ import (
 const tenant = "ten_SYNTH01"
 
 func mode() map[string]any {
-	return operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "SHADOW", "", "")
+	return operatoraction.ModeChangeParams("tst.cap.example_write", "", 3, true, "SHADOW", "", "")
 }
 
 func mustNew(t *testing.T, k operatoraction.Kind, id string, p map[string]any) operatoraction.Action {
@@ -41,7 +41,7 @@ func TestTheCanonicalFormIsTheRFC8785FormOfTheVersionedObject(t *testing.T) { //
 	id := newID(t)
 	a := mustNew(t, operatoraction.ModeChange, id, mode())
 	want, err := crypto.CanonicalJSON(map[string]any{"form": "noema.operator-action/2", "kind": "mode.change", "tenant_id": tenant, "one_time_id": id,
-		"params": map[string]any{"capability_id": "fin.reverse_payment", "segment": "", "expected_version": int64(3), "read_enabled": true, "write_mode": "SHADOW"}})
+		"params": map[string]any{"capability_id": "tst.cap.example_write", "segment": "", "expected_version": int64(3), "read_enabled": true, "write_mode": "SHADOW"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestTheCanonicalFormIsTheRFC8785FormOfTheVersionedObject(t *testing.T) { //
 		t.Fatalf("canonical form\n got %s\nwant %s", a.Canonical(), want)
 	}
 	h, _ := crypto.HashOf(map[string]any{"form": "noema.operator-action/2", "kind": "mode.change", "tenant_id": tenant, "one_time_id": id,
-		"params": map[string]any{"capability_id": "fin.reverse_payment", "segment": "", "expected_version": int64(3), "read_enabled": true, "write_mode": "SHADOW"}})
+		"params": map[string]any{"capability_id": "tst.cap.example_write", "segment": "", "expected_version": int64(3), "read_enabled": true, "write_mode": "SHADOW"}})
 	if a.Hash() != h || !strings.HasPrefix(a.Hash(), "sha256:") {
 		t.Fatalf("hash %s, want %s", a.Hash(), h)
 	}
@@ -70,25 +70,25 @@ func TestTheOneTimeIDTheTenantTheKindAndEveryParameterChangeTheHash(t *testing.T
 	other, _ := operatoraction.New(operatoraction.ModeChange, "ten_SYNTH02", id, mode())
 	check("other tenant", other)
 	for name, p := range map[string]map[string]any{
-		"capability": operatoraction.ModeChangeParams("fin.other_thing", "", 3, true, "SHADOW", "", ""),
-		"version":    operatoraction.ModeChangeParams("fin.reverse_payment", "", 4, true, "SHADOW", "", ""),
-		"read":       operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, false, "OFF", "", ""),
-		"write":      operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "ASSISTED", "", ""),
-		"not_before": operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "SHADOW", "2026-12-25T00:00:00Z", ""),
-		"not_after":  operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "SHADOW", "", "2026-12-26T00:00:00Z"),
-		"segment":    operatoraction.ModeChangeParams("fin.reverse_payment", "alpha", 3, true, "SHADOW", "", ""),
+		"capability": operatoraction.ModeChangeParams("tst.cap.other_write", "", 3, true, "SHADOW", "", ""),
+		"version":    operatoraction.ModeChangeParams("tst.cap.example_write", "", 4, true, "SHADOW", "", ""),
+		"read":       operatoraction.ModeChangeParams("tst.cap.example_write", "", 3, false, "OFF", "", ""),
+		"write":      operatoraction.ModeChangeParams("tst.cap.example_write", "", 3, true, "ASSISTED", "", ""),
+		"not_before": operatoraction.ModeChangeParams("tst.cap.example_write", "", 3, true, "SHADOW", "2026-12-25T00:00:00Z", ""),
+		"not_after":  operatoraction.ModeChangeParams("tst.cap.example_write", "", 3, true, "SHADOW", "", "2026-12-26T00:00:00Z"),
+		"segment":    operatoraction.ModeChangeParams("tst.cap.example_write", "alpha", 3, true, "SHADOW", "", ""),
 	} {
 		check(name, mustNew(t, operatoraction.ModeChange, id, p))
 	}
 	check("engage", mustNew(t, operatoraction.BrakeEngage, id, operatoraction.BrakeParams("tenant", "")))
 	check("clear", mustNew(t, operatoraction.BrakeClear, id, operatoraction.BrakeParams("tenant", "")))
-	check("clear capability", mustNew(t, operatoraction.BrakeClear, id, operatoraction.BrakeParams("capability", "fin.reverse_payment")))
+	check("clear capability", mustNew(t, operatoraction.BrakeClear, id, operatoraction.BrakeParams("capability", "tst.cap.example_write")))
 }
 
 func TestTheHashIsTheSameWhateverTheOrderOfTheParameters(t *testing.T) { // determinism, INV-21
 	id := newID(t)
 	a := mustNew(t, operatoraction.ModeChange, id, mode())
-	b := mustNew(t, operatoraction.ModeChange, id, map[string]any{"write_mode": "SHADOW", "read_enabled": true, "expected_version": int64(3), "segment": "", "capability_id": "fin.reverse_payment"})
+	b := mustNew(t, operatoraction.ModeChange, id, map[string]any{"write_mode": "SHADOW", "read_enabled": true, "expected_version": int64(3), "segment": "", "capability_id": "tst.cap.example_write"})
 	if a.Hash() != b.Hash() {
 		t.Fatal("the same action gave two hashes")
 	}
@@ -121,7 +121,7 @@ func TestAnActionThatIsNotOneIsRefused(t *testing.T) { // refusals: no value is 
 			return e
 		},
 		"missing param": func() error {
-			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, map[string]any{"capability_id": "fin.x"})
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, map[string]any{"capability_id": "tst.cap.x_y"})
 			return e
 		},
 		"extra param": func() error {
@@ -171,7 +171,7 @@ func TestAnActionThatIsNotOneIsRefused(t *testing.T) { // refusals: no value is 
 			return e
 		},
 		"tenant with key": func() error {
-			_, e := operatoraction.New(operatoraction.BrakeEngage, tenant, id, operatoraction.BrakeParams("tenant", "fin.x"))
+			_, e := operatoraction.New(operatoraction.BrakeEngage, tenant, id, operatoraction.BrakeParams("tenant", "tst.cap.x_y"))
 			return e
 		},
 		"capability no key": func() error {

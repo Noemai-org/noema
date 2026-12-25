@@ -61,7 +61,7 @@ func action(t *testing.T, kind operatoraction.Kind) operatoraction.Action {
 	}
 	p := operatoraction.BrakeParams("tenant", "")
 	if kind == operatoraction.ModeChange {
-		p = operatoraction.ModeChangeParams("fin.reverse_payment", "", 1, true, "SHADOW", "", "")
+		p = operatoraction.ModeChangeParams("tst.cap.example_write", "", 1, true, "SHADOW", "", "")
 	}
 	a, err := operatoraction.New(kind, "ten_SYNTH01", id, p)
 	if err != nil {

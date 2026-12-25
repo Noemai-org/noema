@@ -92,7 +92,7 @@ func newOps() *fakeOps {
 	return &fakeOps{
 		preview: opsview.ModePreview{Seen: 3, Before: "SHADOW", BeforeEffective: "SHADOW", Change: "RAISE", After: "ASSISTED", AfterEffective: "SHADOW", CappedBy: []string{"TIER"}, FreshLoginRequired: true},
 		facts: opsview.FactsAnswer{AsOf: "2026-12-24T09:00:00Z", Capabilities: []opsview.Facts{{
-			CapabilityID: "fin.reverse_payment", Label: "Reverse a payment", Synthetic: true, CapPack: "GOVERNED", CapTier: "ASSISTED", CapPolicy: "GOVERNED", EvidenceMet: true, RealStanding: true,
+			CapabilityID: "tst.cap.example_write", Label: "Example write", Synthetic: true, CapPack: "GOVERNED", CapTier: "ASSISTED", CapPolicy: "GOVERNED", EvidenceMet: true, RealStanding: true,
 			ConnectorKnown: true, ConnectorID: "synthetic-conn", ConnectorFound: true, ConnectorTier: "B", ConnectorUntil: "2027-01-01T00:00:00Z", SettingVersion: 3, SettingMode: "SHADOW", ChangedBy: "operator:usr_opsone",
 			ChangedAt: "2026-12-23T09:00:00Z", Effective: "SHADOW", CappedBy: []string{}}}},
 		mode:  opsclient.ModeAnswer{Applied: true, Version: 4, Change: "RAISE", EffectiveMode: "SHADOW", CappedBy: []string{"TIER"}},
@@ -102,9 +102,9 @@ func newOps() *fakeOps {
 
 func newReads() *fakeReads {
 	return &fakeReads{versions: []read.Version{
-		{Capability: "fin.reverse_payment", Version: 3, ReadEnabled: true, WriteMode: "SHADOW", ChangedBy: "operator:usr_opsone", ChangedAt: t0.Add(-time.Hour)},
-		{Capability: "fin.reverse_payment", Version: 2, ReadEnabled: true, WriteMode: "OFF", ChangedBy: "operator:usr_other1", ChangedAt: t0.Add(-2 * time.Hour)},
-		{Capability: "fin.reverse_payment", Version: 1, ReadEnabled: false, WriteMode: "OFF", ChangedBy: "operator:usr_opsone", ChangedAt: t0.Add(-3 * time.Hour)},
+		{Capability: "tst.cap.example_write", Version: 3, ReadEnabled: true, WriteMode: "SHADOW", ChangedBy: "operator:usr_opsone", ChangedAt: t0.Add(-time.Hour)},
+		{Capability: "tst.cap.example_write", Version: 2, ReadEnabled: true, WriteMode: "OFF", ChangedBy: "operator:usr_other1", ChangedAt: t0.Add(-2 * time.Hour)},
+		{Capability: "tst.cap.example_write", Version: 1, ReadEnabled: false, WriteMode: "OFF", ChangedBy: "operator:usr_opsone", ChangedAt: t0.Add(-3 * time.Hour)},
 	}, pending: read.Pending{Approvals: 2, Grants: 1}}
 }
 
@@ -203,8 +203,8 @@ func failed(t *testing.T, r *resp) {
 
 const stop = `{"kind":"brake.engage"}`
 const release = `{"kind":"brake.clear"}`
-const raise = `{"kind":"mode.change","capability_id":"fin.reverse_payment","mode":"ASSISTED"}`
-const lower = `{"kind":"mode.change","capability_id":"fin.reverse_payment","mode":"OFF"}`
+const raise = `{"kind":"mode.change","capability_id":"tst.cap.example_write","mode":"ASSISTED"}`
+const lower = `{"kind":"mode.change","capability_id":"tst.cap.example_write","mode":"OFF"}`
 
 func opsRig(t *testing.T) (*rig, *fakeOps, *fakeReads) {
 	t.Helper()
@@ -228,7 +228,7 @@ func TestTheCapabilitiesScreenIsTheCoresFactsAndTheDatabasesVersionsInPlainWords
 		t.Fatalf("%d items", len(c.Items))
 	}
 	it := c.Items[0]
-	if string(it.CapabilityId) != "fin.reverse_payment" || string(it.Label) != "Reverse a payment" || it.Setting.ConfigVersion != 3 || string(it.Setting.Mode) != "SHADOW" || string(it.EffectiveMode) != "SHADOW" {
+	if string(it.CapabilityId) != "tst.cap.example_write" || string(it.Label) != "Example write" || it.Setting.ConfigVersion != 3 || string(it.Setting.Mode) != "SHADOW" || string(it.EffectiveMode) != "SHADOW" {
 		t.Fatalf("%+v", it)
 	}
 	if len(it.History) != 2 || it.History[0].ConfigVersion != 2 || it.History[1].ConfigVersion != 1 {
@@ -271,7 +271,7 @@ func TestTheScreenSaysSoWhenTheCoreOrTheDatabaseDoesNotAnswerAndShowsNoGuess(t *
 	b := r.browser()
 	b.signIn("ops-person")
 	ops.fErr = errors.New("x")
-	if res := b.get("/console/v1/capabilities"); res.StatusCode != 503 || !strings.Contains(res.Body, "DEPENDENCY_UNAVAILABLE") || strings.Contains(res.Body, "fin.reverse_payment") {
+	if res := b.get("/console/v1/capabilities"); res.StatusCode != 503 || !strings.Contains(res.Body, "DEPENDENCY_UNAVAILABLE") || strings.Contains(res.Body, "tst.cap.example_write") {
 		t.Errorf("ops down: %d %s", res.StatusCode, res.Body)
 	}
 	ops.fErr, rd.err = nil, errors.New("x")
@@ -284,7 +284,7 @@ func TestThePreviewIsTheCoresAnswerWithTheWorkItWouldTouch(t *testing.T) { // A2
 	r, ops, _ := opsRig(t)
 	b := r.browser()
 	b.signIn("ops-person")
-	res := b.get("/console/v1/capabilities/fin.reverse_payment/preview?mode=ASSISTED")
+	res := b.get("/console/v1/capabilities/tst.cap.example_write/preview?mode=ASSISTED")
 	if res.StatusCode != 200 {
 		t.Fatalf("%d %s", res.StatusCode, res.Body)
 	}
@@ -296,12 +296,12 @@ func TestThePreviewIsTheCoresAnswerWithTheWorkItWouldTouch(t *testing.T) { // A2
 		t.Fatalf("%+v", p)
 	}
 	ops.preview.Refusal = &opsview.Refusal{Code: "KILL_SWITCH_ON"}
-	res = b.get("/console/v1/capabilities/fin.reverse_payment/preview?mode=ASSISTED")
+	res = b.get("/console/v1/capabilities/tst.cap.example_write/preview?mode=ASSISTED")
 	if res.StatusCode != 200 || !strings.Contains(res.Body, `"code":"KILL_SWITCH_ON"`) || !strings.Contains(res.Body, "kill switch is on") {
 		t.Fatalf("a refusal in plain words: %d %s", res.StatusCode, res.Body)
 	}
-	for _, bad := range []string{"/console/v1/capabilities/fin.reverse_payment/preview", "/console/v1/capabilities/fin.reverse_payment/preview?mode=TURBO", "/console/v1/capabilities/NOT%20A%20CAP/preview?mode=OFF",
-		"/console/v1/capabilities/fin.reverse_payment/preview?mode=OFF&mode=READ", "/console/v1/capabilities/fin.reverse_payment/preview?mode=OFF&tenant=ten_x"} {
+	for _, bad := range []string{"/console/v1/capabilities/tst.cap.example_write/preview", "/console/v1/capabilities/tst.cap.example_write/preview?mode=TURBO", "/console/v1/capabilities/NOT%20A%20CAP/preview?mode=OFF",
+		"/console/v1/capabilities/tst.cap.example_write/preview?mode=OFF&mode=READ", "/console/v1/capabilities/tst.cap.example_write/preview?mode=OFF&tenant=ten_x"} {
 		if res := b.get(bad); res.StatusCode != 404 && res.StatusCode != 400 {
 			t.Errorf("%s: %d", bad, res.StatusCode)
 		}
@@ -309,7 +309,7 @@ func TestThePreviewIsTheCoresAnswerWithTheWorkItWouldTouch(t *testing.T) { // A2
 	for _, person := range []string{"audit-person", "approver-person"} {
 		o := r.browser()
 		o.signIn(person)
-		if res := o.get("/console/v1/capabilities/fin.reverse_payment/preview?mode=OFF"); res.StatusCode != 404 {
+		if res := o.get("/console/v1/capabilities/tst.cap.example_write/preview?mode=OFF"); res.StatusCode != 404 {
 			t.Errorf("%s may preview: %d", person, res.StatusCode)
 		}
 	}
@@ -424,7 +424,7 @@ func TestAWrongRoleAWrongPermissionAndABadBodyStartNothing(t *testing.T) { // A2
 	b.signIn("ops-person")
 	for name, body := range map[string]string{
 		"unknown member": `{"kind":"brake.engage","tenant_id":"ten_other1"}`, "a person": `{"kind":"brake.engage","principal":"usr_boss"}`, "unknown kind": `{"kind":"handoff.open"}`,
-		"approval kind": `{"kind":"approval.answer"}`, "mode without capability": `{"kind":"mode.change","mode":"OFF"}`, "bad mode": `{"kind":"mode.change","capability_id":"fin.reverse_payment","mode":"TURBO"}`,
+		"approval kind": `{"kind":"approval.answer"}`, "mode without capability": `{"kind":"mode.change","mode":"OFF"}`, "bad mode": `{"kind":"mode.change","capability_id":"tst.cap.example_write","mode":"TURBO"}`,
 		"two objects": stop + stop, "empty": ``, "not json": `kind=brake.engage`, "scope smuggled": `{"kind":"brake.engage","scope_kind":"capability","scope_key":"x"}`,
 	} {
 		if res := b.post("/console/v1/actions", body); res.StatusCode == 200 {
@@ -614,7 +614,7 @@ func TestWithNoActionsComposedTheRoutesAreTheOneNotFound(t *testing.T) { // AGEN
 	b := r.browser()
 	b.signIn("ops-person")
 	ref := b.get("/console/v1/nothing-here")
-	for _, c := range []struct{ m, p string }{{"GET", "/console/v1/capabilities"}, {"GET", "/console/v1/capabilities/fin.reverse_payment/preview?mode=OFF"}, {"GET", "/console/v1/actions/callback"}} {
+	for _, c := range []struct{ m, p string }{{"GET", "/console/v1/capabilities"}, {"GET", "/console/v1/capabilities/tst.cap.example_write/preview?mode=OFF"}, {"GET", "/console/v1/actions/callback"}} {
 		if res := b.do(c.m, c.p, nil, ""); res.StatusCode != 404 || norm(res.Body) != norm(ref.Body) {
 			t.Errorf("%s %s: %d", c.m, c.p, res.StatusCode)
 		}

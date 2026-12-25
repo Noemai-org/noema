@@ -23,11 +23,14 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
 )
 
 const tenant = "ten_bench1"
 const oneTime = "ota_AAAAAAAAAAAAAAAAAAAAAA"
+
+var fixedNow = time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC) // SYNTHETIC: every certificate here is valid around it, and both ends check at it
 
 type seen struct {
 	method, path, auth, id, ctype, body string
@@ -52,7 +55,7 @@ func (f *fakeOps) got() []seen {
 func ca(t *testing.T, name string) (*x509.Certificate, *ecdsa.PrivateKey) {
 	t.Helper()
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, NotBefore: fixedNow.Add(-time.Hour), NotAfter: fixedNow.Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
 	der, _ := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
 	c, _ := x509.ParseCertificate(der)
 	return c, k
@@ -61,7 +64,7 @@ func ca(t *testing.T, name string) (*x509.Certificate, *ecdsa.PrivateKey) {
 func leaf(t *testing.T, issuer *x509.Certificate, ik *ecdsa.PrivateKey, cn string, usage x509.ExtKeyUsage) tls.Certificate {
 	t.Helper()
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: cn}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{usage}, DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: cn}, NotBefore: fixedNow.Add(-time.Minute), NotAfter: fixedNow.Add(time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{usage}, DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
 	der, _ := x509.CreateCertificate(rand.Reader, tpl, issuer, &k.PublicKey, ik)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: k}
 }
@@ -92,12 +95,12 @@ func newWorld(t *testing.T) *world {
 		w.WriteHeader(st)
 		_, _ = w.Write([]byte(body))
 	}))
-	f.srv.TLS = &tls.Config{ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clients, Certificates: []tls.Certificate{leaf(t, srvCA, srvKey, "ops", x509.ExtKeyUsageServerAuth)}}
+	f.srv.TLS = &tls.Config{Time: func() time.Time { return fixedNow }, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: clients, Certificates: []tls.Certificate{leaf(t, srvCA, srvKey, "ops", x509.ExtKeyUsageServerAuth)}}
 	f.srv.StartTLS()
 	t.Cleanup(f.srv.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(srvCA)
-	cl, err := opsclient.New(opsclient.Config{BaseURL: f.srv.URL, TenantID: tenant, Roots: roots, Cert: leaf(t, opCA, opKey, "console-synthetic", x509.ExtKeyUsageClientAuth), Timeout: 5 * time.Second})
+	cl, err := opsclient.New(opsclient.Config{BaseURL: f.srv.URL, TenantID: tenant, Roots: roots, Cert: leaf(t, opCA, opKey, "console-synthetic", x509.ExtKeyUsageClientAuth), Timeout: 5 * time.Second, Clock: clock.NewManual(fixedNow)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +108,7 @@ func newWorld(t *testing.T) *world {
 }
 
 func modeReq() contracts.ModeChangeRequestV1 {
-	return contracts.ModeChangeRequestV1{SchemaVersion: "1.0", CapabilityId: "fin.reverse_payment", ExpectedVersion: 3, ReadEnabled: true, WriteMode: "SHADOW"}
+	return contracts.ModeChangeRequestV1{SchemaVersion: "1.0", CapabilityId: "tst.cap.example_write", ExpectedVersion: 3, ReadEnabled: true, WriteMode: "SHADOW"}
 }
 
 func TestAModeChangeCarriesThePersonsTokenTheOneTimeIDAndTheRequestAndNothingMore(t *testing.T) { // A2021, INV-12
@@ -120,7 +123,7 @@ func TestAModeChangeCarriesThePersonsTokenTheOneTimeIDAndTheRequestAndNothingMor
 		t.Fatalf("%+v", got)
 	}
 	var body map[string]any
-	if json.Unmarshal([]byte(got[0].body), &body) != nil || len(body) != 6 || body["capability_id"] != "fin.reverse_payment" || body["expected_version"] != float64(3) {
+	if json.Unmarshal([]byte(got[0].body), &body) != nil || len(body) != 6 || body["capability_id"] != "tst.cap.example_write" || body["expected_version"] != float64(3) {
 		t.Fatalf("body %s", got[0].body)
 	}
 	for _, leak := range []string{"tenant", "principal", "token", "ota_"} {
@@ -182,7 +185,7 @@ func TestTheBrakeRoutesAreTheTenantsAndTheScopesAndAReleaseIsTheClearRoute(t *te
 	}{
 		"stop":              {operatoraction.BrakeEngage, "tenant", "", "/kill-switch:set", `{"kill_switch":true}`},
 		"release":           {operatoraction.BrakeClear, "tenant", "", "/kill-switch:clear", `{"kill_switch":false}`},
-		"stop capability":   {operatoraction.BrakeEngage, "capability", "fin.reverse_payment", "/brakes/capability/fin.reverse_payment:engage", `{"kill_switch":true,"scope":"CAPABILITY"}`},
+		"stop capability":   {operatoraction.BrakeEngage, "capability", "tst.cap.example_write", "/brakes/capability/tst.cap.example_write:engage", `{"kill_switch":true,"scope":"CAPABILITY"}`},
 		"release principal": {operatoraction.BrakeClear, "principal", "usr_p1", "/brakes/principal/usr_p1:clear", `{"kill_switch":false,"scope":"PRINCIPAL"}`},
 	} {
 		w := newWorld(t)
@@ -209,7 +212,7 @@ func TestThePreviewAndTheFactsAreReadsWithTheCertificateAloneAndNoToken(t *testi
 	if err != nil || p.Seen != 3 || p.Change != "RAISE" || !p.FreshLoginRequired || p.Refusal != nil {
 		t.Fatalf("%+v %v", p, err)
 	}
-	w.f.body = `{"as_of":"2026-12-25T10:00:00Z","capabilities":[{"capability_id":"fin.reverse_payment","label":"Reverse a payment"}]}`
+	w.f.body = `{"as_of":"2026-12-25T10:00:00Z","capabilities":[{"capability_id":"tst.cap.example_write","label":"Example write"}]}`
 	f, err := w.client.Facts(t.Context())
 	if err != nil || len(f.Capabilities) != 1 {
 		t.Fatalf("%+v %v", f, err)
@@ -230,13 +233,13 @@ func TestTheClientRefusesToBeBuiltWithoutItsPartsAndAnOpsServerThatIsNotTheCAsIs
 	other := x509.NewCertPool()
 	oc, _ := ca(t, "another CA")
 	other.AddCert(oc)
-	if _, err := opsclient.New(opsclient.Config{BaseURL: "http://insecure.invalid", TenantID: tenant, Roots: other, Timeout: time.Second}); err == nil {
+	if _, err := opsclient.New(opsclient.Config{BaseURL: "http://insecure.invalid", TenantID: tenant, Roots: other, Timeout: time.Second, Clock: clock.NewManual(fixedNow)}); err == nil {
 		t.Fatal("a plain http address was accepted")
 	}
-	if _, err := opsclient.New(opsclient.Config{BaseURL: w.f.srv.URL, TenantID: "bad", Roots: other, Timeout: time.Second, Cert: tls.Certificate{Certificate: [][]byte{{1}}}}); err == nil {
+	if _, err := opsclient.New(opsclient.Config{BaseURL: w.f.srv.URL, TenantID: "bad", Roots: other, Timeout: time.Second, Clock: clock.NewManual(fixedNow), Cert: tls.Certificate{Certificate: [][]byte{{1}}}}); err == nil {
 		t.Fatal("a tenant that is not an ID was accepted")
 	}
-	cl, err := opsclient.New(opsclient.Config{BaseURL: w.f.srv.URL, TenantID: tenant, Roots: other, Cert: leafFor(t), Timeout: 2 * time.Second})
+	cl, err := opsclient.New(opsclient.Config{BaseURL: w.f.srv.URL, TenantID: tenant, Roots: other, Cert: leafFor(t), Timeout: 2 * time.Second, Clock: clock.NewManual(fixedNow)})
 	if err != nil {
 		t.Fatal(err)
 	}

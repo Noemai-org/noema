@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
 	"github.com/Noemai-org/noema/services/core/platform/opsview"
 )
@@ -36,6 +37,7 @@ type Config struct {
 	Roots    *x509.CertPool
 	Cert     tls.Certificate // the console's client certificate: the backend's transport identity, not a person's
 	Timeout  time.Duration
+	Clock    clock.Clock // the time certificates are checked at (INV-21); never the wall clock
 }
 
 // Client calls the ops process.
@@ -64,10 +66,10 @@ func New(c Config) (*Client, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return nil, errors.New("opsclient: the address is https://host:port")
 	}
-	if !tenantRe.MatchString(c.TenantID) || c.Roots == nil || len(c.Cert.Certificate) == 0 || c.Timeout <= 0 {
-		return nil, errors.New("opsclient: a tenant, the ops CA, the console's certificate and a timeout are all required")
+	if !tenantRe.MatchString(c.TenantID) || c.Roots == nil || len(c.Cert.Certificate) == 0 || c.Timeout <= 0 || c.Clock == nil {
+		return nil, errors.New("opsclient: a tenant, the ops CA, the console's certificate, a timeout and a clock are all required")
 	}
-	tr := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: c.Roots, Certificates: []tls.Certificate{c.Cert}}, DisableKeepAlives: true}
+	tr := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: c.Roots, Certificates: []tls.Certificate{c.Cert}, Time: c.Clock.Now}, DisableKeepAlives: true}
 	hc := &http.Client{Transport: tr, Timeout: c.Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return &Client{base: &url.URL{Scheme: u.Scheme, Host: u.Host}, tenant: c.TenantID, hc: hc}, nil
 }

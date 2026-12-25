@@ -43,11 +43,11 @@ func (w *consoleWorld) readSettings(t *testing.T, which string, per int) []setti
 func (w *consoleWorld) seedModes(t *testing.T) {
 	t.Helper()
 	for _, s := range []string{
-		`('ten_a','fin.reverse_payment','',1,false,'OFF',NULL,NULL,'operator:alice',now() - interval '3 hour')`,
-		`('ten_a','fin.reverse_payment','',2,true,'SHADOW',NULL,NULL,'operator:bob',now() - interval '2 hour')`,
-		`('ten_a','fin.reverse_payment','',3,true,'ASSISTED',NULL,NULL,'operator:alice',now() - interval '1 hour')`,
-		`('ten_a','fin.other_thing','',1,true,'SHADOW',NULL,NULL,'operator:alice',now())`,
-		`('ten_b','fin.reverse_payment','',1,true,'GOVERNED',NULL,NULL,'operator:carol',now())`,
+		`('ten_a','tst.cap.example_write','',1,false,'OFF',NULL,NULL,'operator:alice',now() - interval '3 hour')`,
+		`('ten_a','tst.cap.example_write','',2,true,'SHADOW',NULL,NULL,'operator:bob',now() - interval '2 hour')`,
+		`('ten_a','tst.cap.example_write','',3,true,'ASSISTED',NULL,NULL,'operator:alice',now() - interval '1 hour')`,
+		`('ten_a','tst.cap.other_write','',1,true,'SHADOW',NULL,NULL,'operator:alice',now())`,
+		`('ten_b','tst.cap.example_write','',1,true,'GOVERNED',NULL,NULL,'operator:carol',now())`,
 	} {
 		if _, err := w.admin.Exec(ctx(t), `INSERT INTO capability_mode_config (tenant_id, capability_id, segment, config_version, read_enabled, write_mode, not_before, not_after, changed_by, changed_at) VALUES `+s); err != nil {
 			t.Fatal(err)
@@ -59,7 +59,7 @@ func TestTheConsoleReadsTheVersionsOfItsOwnTenantNewestFirstAndBounded(t *testin
 	w := newConsoleWorld(t)
 	w.seedModes(t)
 	got := w.readSettings(t, "A", 10)
-	want := []settingRow{{"fin.other_thing", 1, "SHADOW", "operator:alice"}, {"fin.reverse_payment", 3, "ASSISTED", "operator:alice"}, {"fin.reverse_payment", 2, "SHADOW", "operator:bob"}, {"fin.reverse_payment", 1, "OFF", "operator:alice"}}
+	want := []settingRow{{"tst.cap.example_write", 3, "ASSISTED", "operator:alice"}, {"tst.cap.example_write", 2, "SHADOW", "operator:bob"}, {"tst.cap.example_write", 1, "OFF", "operator:alice"}, {"tst.cap.other_write", 1, "SHADOW", "operator:alice"}}
 	if len(got) != len(want) {
 		t.Fatalf("A reads %+v", got)
 	}
@@ -71,7 +71,7 @@ func TestTheConsoleReadsTheVersionsOfItsOwnTenantNewestFirstAndBounded(t *testin
 	if b := w.readSettings(t, "B", 10); len(b) != 1 || b[0].ChangedBy != "operator:carol" {
 		t.Fatalf("B reads %+v: another tenant's versions leaked or B's are missing", b)
 	}
-	if two := w.readSettings(t, "A", 2); len(two) != 3 || two[1].Version != 3 || two[2].Version != 2 { // at most two newest versions of each capability
+	if two := w.readSettings(t, "A", 2); len(two) != 3 || two[0].Version != 3 || two[1].Version != 2 || two[2].Capability != "tst.cap.other_write" { // at most two newest versions of each capability
 		t.Fatalf("a bound of two gives %+v", two)
 	}
 	for _, bad := range []int{0, -1, 100001} {
@@ -103,11 +103,11 @@ func TestWhatAChangeWouldDoToWorkInFlightIsCountedForTheLoginsTenantOnly(t *test
 			  'SELF', 'prn_1', now() - interval '1 minute', now() + v.ex::interval, v.sup
 			  FROM (VALUES ($1::text, $2::text, $3::text, $4::text, $5::text)) v(t, id, cap, ex, sup)`, tenant, id, capability, expires, supersedes)
 	}
-	cap := "fin.reverse_payment"
+	cap := "tst.cap.example_write"
 	req("ten_a", "cfr_W1", cap, "1 hour", nil)   // waiting
 	req("ten_a", "cfr_W2", cap, "1 hour", nil)   // waiting
 	req("ten_a", "cfr_X1", cap, "1 second", nil) // expires below
-	req("ten_a", "cfr_O1", "fin.other_thing", "1 hour", nil)
+	req("ten_a", "cfr_O1", "tst.cap.other_write", "1 hour", nil)
 	req("ten_a", "cfr_A1", cap, "1 hour", nil) // answered below
 	sup := "cfr_W2"
 	req("ten_a", "cfr_S2", cap, "1 hour", &sup) // supersedes W2: W2 no longer waits, S2 does
@@ -122,7 +122,7 @@ func TestWhatAChangeWouldDoToWorkInFlightIsCountedForTheLoginsTenantOnly(t *test
 	grant("ten_a", "grt_2", "ISSUED", "1 hour", cap)
 	grant("ten_a", "grt_3", "SPENT", "1 hour", cap)
 	grant("ten_a", "grt_4", "ISSUED", "-1 hour", cap)
-	grant("ten_a", "grt_5", "ISSUED", "1 hour", "fin.other_thing")
+	grant("ten_a", "grt_5", "ISSUED", "1 hour", "tst.cap.other_write")
 	grant("ten_b", "grt_6", "ISSUED", "1 hour", cap)
 	run(`SET session_replication_role = origin`)
 	var approvals, grants int64
@@ -135,7 +135,7 @@ func TestWhatAChangeWouldDoToWorkInFlightIsCountedForTheLoginsTenantOnly(t *test
 	if err := w.b.QueryRow(ctx(t), `SELECT o_approvals, o_grants FROM console_capability_pending_t($1)`, cap).Scan(&approvals, &grants); err != nil || approvals != 1 || grants != 1 {
 		t.Fatalf("B: %d %d %v", approvals, grants, err)
 	}
-	if err := w.a.QueryRow(ctx(t), `SELECT o_approvals, o_grants FROM console_capability_pending_t('fin.nothing_here')`).Scan(&approvals, &grants); err != nil || approvals != 0 || grants != 0 {
+	if err := w.a.QueryRow(ctx(t), `SELECT o_approvals, o_grants FROM console_capability_pending_t('tst.cap.nothing_here')`).Scan(&approvals, &grants); err != nil || approvals != 0 || grants != 0 {
 		t.Fatalf("a capability with no work: %d %d %v", approvals, grants, err)
 	}
 	if _, err := w.a.Exec(ctx(t), `SELECT * FROM console_capability_pending_t('NOT A CAPABILITY')`); err == nil {
@@ -148,7 +148,7 @@ func TestOnlyAConsoleLoginMayCallTheCapabilityReads(t *testing.T) { // INV-25
 	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_capability_settings_t(5)`); sqlState(err) != "42501" {
 		t.Errorf("trust reads the console's settings: %v", err)
 	}
-	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_capability_pending_t('fin.x_y')`); sqlState(err) != "42501" {
+	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_capability_pending_t('tst.cap.x_y')`); sqlState(err) != "42501" {
 		t.Errorf("trust reads the console's pending work: %v", err)
 	}
 }

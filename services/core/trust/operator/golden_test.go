@@ -19,12 +19,12 @@ func TestTheOldModeChangeHashIsPinnedByteForByte(t *testing.T) { // REQ-TRU-017,
 		canon string
 		hash  string
 	}{
-		{"plain", contracts.ModeChangeRequestV1{SchemaVersion: "1.0", CapabilityId: "fin.reverse_payment", ExpectedVersion: 3, ReadEnabled: true, WriteMode: "SHADOW"},
-			`{"capability_id":"fin.reverse_payment","expected_version":3,"read_enabled":true,"schema_version":"1.0","segment":"","tenant_id":"ten_SYNTH01","write_mode":"SHADOW"}`,
-			"sha256:4037b9cc66ed14b545c7b112cb3fef9fed533181945ffc7178abf4eb6494330f"},
-		{"window", contracts.ModeChangeRequestV1{SchemaVersion: "1.0", CapabilityId: "fin.reverse_payment", ReadEnabled: false, WriteMode: "OFF", NotBefore: &nb, NotAfter: &na},
-			`{"capability_id":"fin.reverse_payment","expected_version":0,"not_after":"2026-12-26T08:00:00Z","not_before":"2026-12-25T08:00:00Z","read_enabled":false,"schema_version":"1.0","segment":"","tenant_id":"ten_SYNTH01","write_mode":"OFF"}`,
-			"sha256:8881fd04a00640c96b2995421915e0829da7f1cc99a482c09f2ba69702cc4afa"},
+		{"plain", contracts.ModeChangeRequestV1{SchemaVersion: "1.0", CapabilityId: "tst.cap.example_write", ExpectedVersion: 3, ReadEnabled: true, WriteMode: "SHADOW"},
+			`{"capability_id":"tst.cap.example_write","expected_version":3,"read_enabled":true,"schema_version":"1.0","segment":"","tenant_id":"ten_SYNTH01","write_mode":"SHADOW"}`,
+			"sha256:c7558e4002a35e843fed78160c2fd19521abc9f053b0dfdb484f4f9a9db14938"},
+		{"window", contracts.ModeChangeRequestV1{SchemaVersion: "1.0", CapabilityId: "tst.cap.example_write", ReadEnabled: false, WriteMode: "OFF", NotBefore: &nb, NotAfter: &na},
+			`{"capability_id":"tst.cap.example_write","expected_version":0,"not_after":"2026-12-26T08:00:00Z","not_before":"2026-12-25T08:00:00Z","read_enabled":false,"schema_version":"1.0","segment":"","tenant_id":"ten_SYNTH01","write_mode":"OFF"}`,
+			"sha256:24779fabf0360d34ee4e9b7567490bd449ff9906c0365dc7da81c6a2d52f223d"},
 	} {
 		got, err := operator.ActionHash("ten_SYNTH01", c.req)
 		if err != nil || got != c.hash {

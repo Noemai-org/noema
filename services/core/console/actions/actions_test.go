@@ -134,7 +134,7 @@ func newWorld(t *testing.T) *world {
 }
 
 func raise() actions.Start {
-	return actions.Start{Kind: operatoraction.ModeChange, CapabilityID: "fin.reverse_payment", Mode: "ASSISTED"}
+	return actions.Start{Kind: operatoraction.ModeChange, CapabilityID: "tst.cap.example_write", Mode: "ASSISTED"}
 }
 
 func TestAnActionIsBoundToItsHashAndTheSignInAsksForAFreshLoginOnlyWhereTheActionNeedsOne(t *testing.T) { // A2021, A1905
@@ -144,7 +144,7 @@ func TestAnActionIsBoundToItsHashAndTheSignInAsksForAFreshLoginOnlyWhereTheActio
 		prep  func(*fakeOps)
 	}{
 		"raise":   {raise(), true, nil},
-		"lower":   {actions.Start{Kind: operatoraction.ModeChange, CapabilityID: "fin.reverse_payment", Mode: "OFF"}, false, func(o *fakeOps) { o.preview.Change, o.preview.FreshLoginRequired = "LOWER", false }},
+		"lower":   {actions.Start{Kind: operatoraction.ModeChange, CapabilityID: "tst.cap.example_write", Mode: "OFF"}, false, func(o *fakeOps) { o.preview.Change, o.preview.FreshLoginRequired = "LOWER", false }},
 		"stop":    {actions.Start{Kind: operatoraction.BrakeEngage, ScopeKind: "tenant"}, false, nil},
 		"release": {actions.Start{Kind: operatoraction.BrakeClear, ScopeKind: "tenant"}, true, nil},
 	} {
@@ -176,10 +176,10 @@ func TestTheHashTheSignInCarriesIsTheHashOfTheActionThatIsSent(t *testing.T) { /
 		t.Fatalf("%+v %v", out, err)
 	}
 	got := w.ops.modeCall
-	if len(got) != 1 || got[0].token != "aaa.bbb.ccc" || got[0].req.ExpectedVersion != 3 || got[0].req.WriteMode != "ASSISTED" || !got[0].req.ReadEnabled || string(got[0].req.CapabilityId) != "fin.reverse_payment" {
+	if len(got) != 1 || got[0].token != "aaa.bbb.ccc" || got[0].req.ExpectedVersion != 3 || got[0].req.WriteMode != "ASSISTED" || !got[0].req.ReadEnabled || string(got[0].req.CapabilityId) != "tst.cap.example_write" {
 		t.Fatalf("sent %+v", got)
 	}
-	a, err := operatoraction.New(operatoraction.ModeChange, tenant, got[0].id, operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "ASSISTED", "", ""))
+	a, err := operatoraction.New(operatoraction.ModeChange, tenant, got[0].id, operatoraction.ModeChangeParams("tst.cap.example_write", "", 3, true, "ASSISTED", "", ""))
 	if err != nil || a.Hash() != w.si.begun[0].hash {
 		t.Fatalf("the nonce the provider was given (%s) is not the hash of what was sent (%v %v)", w.si.begun[0].hash, a.Hash(), err)
 	}
@@ -197,7 +197,7 @@ func TestAnActionTheCoreWouldRefuseIsRefusedBeforeAnySignInIsAsked(t *testing.T)
 		t.Fatalf("ops unreachable: %+v %v", s, err)
 	}
 	for name, in := range map[string]actions.Start{
-		"unknown mode":   {Kind: operatoraction.ModeChange, CapabilityID: "fin.reverse_payment", Mode: "TURBO"},
+		"unknown mode":   {Kind: operatoraction.ModeChange, CapabilityID: "tst.cap.example_write", Mode: "TURBO"},
 		"bad capability": {Kind: operatoraction.ModeChange, CapabilityID: "NOT A CAP", Mode: "OFF"},
 		"unknown kind":   {Kind: "handoff.open"},
 		"bad scope":      {Kind: operatoraction.BrakeEngage, ScopeKind: "galaxy"},
@@ -337,7 +337,7 @@ func TestAStopAndAReleaseGoToTheBrakeRouteWithTheirScope(t *testing.T) { // A202
 	for name, in := range map[string]actions.Start{
 		"stop":       {Kind: operatoraction.BrakeEngage, ScopeKind: "tenant"},
 		"release":    {Kind: operatoraction.BrakeClear, ScopeKind: "tenant"},
-		"stop scope": {Kind: operatoraction.BrakeEngage, ScopeKind: "capability", ScopeKey: "fin.reverse_payment"},
+		"stop scope": {Kind: operatoraction.BrakeEngage, ScopeKind: "capability", ScopeKey: "tst.cap.example_write"},
 	} {
 		w := newWorld(t)
 		s, err := w.m.Start(t.Context(), "usr_opsone", "sess1", in)

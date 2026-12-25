@@ -16,7 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/console/oidc/idptest"
 )
 
-const actionNonce = "sha256:4037b9cc66ed14b545c7b112cb3fef9fed533181945ffc7178abf4eb6494330f"
+const actionNonce = "sha256:c7558e4002a35e843fed78160c2fd19521abc9f053b0dfdb484f4f9a9db14938"
 
 func (r *rig) beginAction(t *testing.T, nonce string, fresh bool) (string, *url.URL) {
 	t.Helper()

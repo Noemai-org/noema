@@ -110,7 +110,7 @@ func act(t *testing.T, k operatoraction.Kind) operatoraction.Action {
 	id, _ := operatoraction.NewOneTimeID(strings.NewReader(strings.Repeat("x", 16)))
 	params := operatoraction.BrakeParams("tenant", "")
 	if k == operatoraction.ModeChange {
-		params = operatoraction.ModeChangeParams("fin.reverse_payment", "", 1, true, "SHADOW", "", "")
+		params = operatoraction.ModeChangeParams("tst.cap.example_write", "", 1, true, "SHADOW", "", "")
 	}
 	a, err := operatoraction.New(k, "ten_aa", id, params)
 	if err != nil {
@@ -188,24 +188,24 @@ func TestThePreviewAndTheFactsAreWhatTheStoreSaidInTheWireWordsAndNoMore(t *test
 	if r.Refusal == nil || r.Refusal.Code != "KILL_SWITCH_ON" || strings.Contains(r.Refusal.Code, "ten_") {
 		t.Fatalf("%+v", r)
 	}
-	f := factsOf("Reverse a payment", modestore.Facts{CapabilityID: "fin.reverse_payment", Synthetic: false, Caps: modes.Caps{Pack: modes.Governed, Tier: modes.Assisted, Policy: modes.Governed},
+	f := factsOf("Example write", modestore.Facts{CapabilityID: "tst.cap.example_write", Synthetic: false, Caps: modes.Caps{Pack: modes.Governed, Tier: modes.Assisted, Policy: modes.Governed},
 		GovernedRefusal: &modes.Refusal{Code: modes.CodeGovernedEvidence}, RealStanding: true, KillSwitchOn: true,
 		Connector: &modestore.Qualification{ConnectorID: "synthetic-conn", Found: true, Tier: "B", ValidUntil: actNow.Add(-time.Hour)}}, actNow)
-	if f.CapabilityID != "fin.reverse_payment" || f.Label != "Reverse a payment" || f.CapTier != "ASSISTED" || !f.EvidenceNeeded || f.EvidenceMet || !f.ConnectorKnown || !f.ConnectorFound || !f.ConnectorExpiry || f.ConnectorUntil != "2026-12-25T09:00:00Z" || !f.KillSwitchOn {
+	if f.CapabilityID != "tst.cap.example_write" || f.Label != "Example write" || f.CapTier != "ASSISTED" || !f.EvidenceNeeded || f.EvidenceMet || !f.ConnectorKnown || !f.ConnectorFound || !f.ConnectorExpiry || f.ConnectorUntil != "2026-12-25T09:00:00Z" || !f.KillSwitchOn {
 		t.Fatalf("%+v", f)
 	}
-	cur := modes.Config{TenantID: "ten_aa", CapabilityID: "fin.reverse_payment", Version: 5, ReadEnabled: true, WriteMode: modes.WriteAssisted, ChangedBy: "operator:synthetic.alice", ChangedAt: actNow.Add(-time.Hour),
+	cur := modes.Config{TenantID: "ten_aa", CapabilityID: "tst.cap.example_write", Version: 5, ReadEnabled: true, WriteMode: modes.WriteAssisted, ChangedBy: "operator:synthetic.alice", ChangedAt: actNow.Add(-time.Hour),
 		Window: modes.Window{NotAfter: actNow.Add(24 * time.Hour)}}
-	h := factsOf("x", modestore.Facts{CapabilityID: "fin.reverse_payment", Current: &cur, Effective: modes.Shadow, CappedBy: []modes.Cap{modes.CapTier}}, actNow)
+	h := factsOf("x", modestore.Facts{CapabilityID: "tst.cap.example_write", Current: &cur, Effective: modes.Shadow, CappedBy: []modes.Cap{modes.CapTier}}, actNow)
 	if h.SettingVersion != 5 || h.SettingMode != "ASSISTED" || h.Effective != "SHADOW" || len(h.CappedBy) != 1 || h.CappedBy[0] != "TIER" || h.ChangedBy != "operator:synthetic.alice" || h.ChangedAt != "2026-12-25T09:00:00Z" ||
 		h.NotBefore != "" || h.NotAfter != "2026-12-26T10:00:00Z" {
 		t.Fatalf("the setting in force: %+v", h)
 	}
-	none := factsOf("x", modestore.Facts{CapabilityID: "fin.x_y"}, actNow)
+	none := factsOf("x", modestore.Facts{CapabilityID: "tst.cap.x_y"}, actNow)
 	if none.SettingVersion != 0 || none.SettingMode != "OFF" || none.Effective != "OFF" || none.ChangedBy != "" || none.CappedBy == nil {
 		t.Fatalf("no setting: %+v", none)
 	}
-	g := factsOf("x", modestore.Facts{CapabilityID: "fin.x_y", Synthetic: true}, actNow)
+	g := factsOf("x", modestore.Facts{CapabilityID: "tst.cap.x_y", Synthetic: true}, actNow)
 	if g.EvidenceNeeded || !g.EvidenceMet || g.ConnectorKnown {
 		t.Fatalf("a synthetic tenant, no connector facts: %+v", g)
 	}

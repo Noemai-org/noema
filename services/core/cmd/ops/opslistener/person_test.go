@@ -263,7 +263,7 @@ func (f *fakeVerifiedModes) ChangeVerified(_ context.Context, corr, tenant strin
 	return f.res, f.err
 }
 
-const modeBody = `{"schema_version":"1.0","capability_id":"fin.reverse_payment","segment":"","expected_version":3,"read_enabled":true,"write_mode":"SHADOW"}`
+const modeBody = `{"schema_version":"1.0","capability_id":"tst.cap.example_write","segment":"","expected_version":3,"read_enabled":true,"write_mode":"SHADOW"}`
 
 func TestAModeChangeWithAnActionIDIsVerifiedAsTheNewFormAndTheLegacyTokenPathIsLeftAlone(t *testing.T) { // A2021, byte-for-byte legacy
 	w := newWorld(t)
@@ -279,7 +279,7 @@ func TestAModeChangeWithAnActionIDIsVerifiedAsTheNewFormAndTheLegacyTokenPathIsL
 	if len(got) != 1 || got[0].action.Kind != operatoraction.ModeChange {
 		t.Fatalf("verified %+v", got)
 	}
-	want := operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "SHADOW", "", "")
+	want := operatoraction.ModeChangeParams("tst.cap.example_write", "", 3, true, "SHADOW", "", "")
 	for k, v := range want {
 		if g, _ := got[0].action.Param(k); g != v {
 			t.Errorf("param %s = %v, want %v", k, g, v)
@@ -321,7 +321,7 @@ func (f *fakeViews) Preview(_ context.Context, tenant string, req contracts.Mode
 }
 
 func (f *fakeViews) Facts(_ context.Context, tenant string) (opsview.FactsAnswer, error) {
-	return opsview.FactsAnswer{AsOf: "2026-12-25T10:00:00Z", Capabilities: []opsview.Facts{{CapabilityID: "fin.reverse_payment", Label: "Reverse a payment"}}}, f.err
+	return opsview.FactsAnswer{AsOf: "2026-12-25T10:00:00Z", Capabilities: []opsview.Facts{{CapabilityID: "tst.cap.example_write", Label: "Example write"}}}, f.err
 }
 
 func TestThePreviewAndFactsRoutesAreReadOnlyAndNeedTheCertificate(t *testing.T) { // A2025
@@ -335,7 +335,7 @@ func TestThePreviewAndFactsRoutesAreReadOnlyAndNeedTheCertificate(t *testing.T) 
 		t.Fatalf("preview: %d %q %v", code, body, err)
 	}
 	code, body, err = w.doModes("/v1/ops/tenants/"+tenant+"/capabilities:facts", "", nil, http.MethodPost, true)
-	if err != nil || code != http.StatusOK || !strings.Contains(body, `"fin.reverse_payment"`) {
+	if err != nil || code != http.StatusOK || !strings.Contains(body, `"tst.cap.example_write"`) {
 		t.Fatalf("facts: %d %q %v", code, body, err)
 	}
 	if n := len(w.sw.got()) + len(w.br.got()) + len(w.br.gotCleared()); n != 0 {
@@ -344,8 +344,8 @@ func TestThePreviewAndFactsRoutesAreReadOnlyAndNeedTheCertificate(t *testing.T) 
 	if c, _, _ := w.doModes(pv, modeBody, nil, http.MethodPost, false); c == http.StatusOK {
 		t.Error("a preview without the certificate")
 	}
-	for name, c := range map[string]struct{ method, body string }{"get": {http.MethodGet, modeBody}, "unknown member": {http.MethodPost, `{"schema_version":"1.0","capability_id":"fin.reverse_payment","segment":"","expected_version":3,"read_enabled":true,"write_mode":"SHADOW","tenant_id":"ten_zz"}`},
-		"two values": {http.MethodPost, modeBody + modeBody}, "empty": {http.MethodPost, ""}, "write needs read": {http.MethodPost, `{"schema_version":"1.0","capability_id":"fin.reverse_payment","segment":"","expected_version":0,"read_enabled":false,"write_mode":"ASSISTED"}`}} {
+	for name, c := range map[string]struct{ method, body string }{"get": {http.MethodGet, modeBody}, "unknown member": {http.MethodPost, `{"schema_version":"1.0","capability_id":"tst.cap.example_write","segment":"","expected_version":3,"read_enabled":true,"write_mode":"SHADOW","tenant_id":"ten_zz"}`},
+		"two values": {http.MethodPost, modeBody + modeBody}, "empty": {http.MethodPost, ""}, "write needs read": {http.MethodPost, `{"schema_version":"1.0","capability_id":"tst.cap.example_write","segment":"","expected_version":0,"read_enabled":false,"write_mode":"ASSISTED"}`}} {
 		if c2, _, _ := w.doModes(pv, c.body, nil, c.method, true); c2 == http.StatusOK {
 			t.Errorf("%s: accepted", name)
 		}

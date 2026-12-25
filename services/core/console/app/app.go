@@ -140,7 +140,7 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 	if err != nil {
 		return nil, errors.New("the ops client certificate and key are not a pair")
 	}
-	ops, err := opsclient.New(opsclient.Config{BaseURL: s.OpsURL, TenantID: s.TenantID, Roots: opsRoots, Cert: opsPair, Timeout: s.OpsTimeout})
+	ops, err := opsclient.New(opsclient.Config{BaseURL: s.OpsURL, TenantID: s.TenantID, Roots: opsRoots, Cert: opsPair, Timeout: s.OpsTimeout, Clock: clk})
 	if err != nil {
 		return nil, err
 	}
