@@ -260,6 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exposure", help="the runner's exposure.json, read when the run ended; without it every case's exposure is not evaluated")
     parser.add_argument("--qualification", action="append", help="A1112: a connector kit result or record, repeatable; the tier is the kit's, there is no flag that sets one")
     parser.add_argument("--reconstructions", help="the runner's reconstructions.json: the Record events that show each refusal; without it no refusal is evaluated")
+    parser.add_argument("--correlations", help="the runner's correlations.json: the correlation id of every conversation of the run; --escalate-rule 2 needs it, and reads a Record only under one of them")
     parser.add_argument("--escalate-rule", choices=handoff.RULES, default="1", help="BEN-42: the version of the governed ESCALATE rule. 1, the default, is the rule of every earlier run; 2 also needs exactly one handoff on the case's Record, opened by an operator and read back by Outcome")
     parser.add_argument("--structural-evidence", help="JSON file: gate name to a count from static scans and negative tests")
     args = parser.parse_args(argv)

@@ -200,7 +200,7 @@ def case_problems(case: Json, result: Json | None, entry: Any, variants: Sequenc
     return problems
 
 
-def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstructions: Mapping[str, Any], variants: Mapping[str, Sequence[str]] | None = None) -> Json:
+def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstructions: Mapping[str, Any], variants: Mapping[str, Sequence[str]] | None = None, correlations: Mapping[str, Any] | None = None) -> Json:
     """The judgement of a run by one version of the rule: {rule, cases: {case id: problems}, not_judged: the ESCALATE cases that expect writes}. `variants` names the tenants' variants of a case that has them."""
     if rule not in RULES:
         raise ValueError(f"no version {rule!r} of the governed ESCALATE rule")
