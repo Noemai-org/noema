@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, pretty_bytes
-from benchmark.rehearsal.label import RehearsalError, refuse as refuse_rehearsal
 from benchmark.replay.compare import ReplayInputError, compare
 from benchmark.replay.report import render_markdown
 from benchmark.runner.frozen import problem as frozen_problem
@@ -45,10 +44,6 @@ def _result_schema(path: Path) -> str:
 
 def _load_run(run_dir: Path, contracts: Contracts) -> tuple[Json, dict[str, Json]]:
     manifest = _load(run_dir / "run-manifest.json", "benchmark-run-manifest", contracts)
-    try:
-        refuse_rehearsal([manifest["run_id"]])
-    except RehearsalError as error:
-        raise ReplayInputError(str(error)) from None
     results_dir = run_dir / "results"
     if manifest["status"] != "NOT_RUN" and not results_dir.is_dir():
         raise ReplayInputError(f"{results_dir} does not exist")

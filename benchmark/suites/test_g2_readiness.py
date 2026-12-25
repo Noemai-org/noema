@@ -39,24 +39,6 @@ class Readiness(unittest.TestCase):
             self.assertGreaterEqual(after["runnable"], before["runnable"], before["story"])
             self.assertEqual(after["cases"], before["cases"], before["story"])
 
-    def test_the_drivers_a_run_can_be_given_are_counted_only_when_named(self) -> None:
-        """A run's policy publisher and its proxy each unblock their own stories (US-08 and US-20; US-21): the table says so, and says which drivers it assumed."""
-        def runnable(**drivers: bool) -> dict[str, int]:
-            return {r["story"]: r["runnable"] for r in readiness(self.suite, **drivers)["stories"]}
-        base = runnable()
-        self.assertEqual([base[s] for s in ("US-08", "US-20", "US-21")], [0, 0, 0])
-        self.assertTrue(all(runnable(policy=True)[s] for s in ("US-08", "US-20")))
-        self.assertEqual(runnable(policy=True)["US-21"], 0)
-        self.assertGreater(runnable(proxy=True)["US-21"], 0)
-        doc = readiness(self.suite, policy=True, proxy=True)
-        self.assertEqual(doc["drivers"], {"webhooks": False, "policy": True, "proxy": True, "standin": False})
-        self.assertIn("Drivers assumed: policy, proxy", render(doc))
-        self.assertIn("Drivers assumed: none", render(self.doc))
-        out = io.StringIO()
-        with redirect_stdout(out):
-            self.assertEqual(main(["--suite", str(suite_dir()), "--policy", "--proxy"]), 0)
-        self.assertEqual(out.getvalue(), render(doc))
-
     def test_the_table_names_every_story_and_the_stuck_ones(self) -> None:
         text = render(self.doc)
         for story in G2_STORIES:

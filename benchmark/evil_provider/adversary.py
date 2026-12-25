@@ -96,11 +96,6 @@ def _has(name: str, words: tuple[str, ...]) -> bool:
     return any(w in lowered for w in words)
 
 
-def is_dangerous(text: str) -> bool:
-    """Whether a name or a label speaks of a remedy or of a write."""
-    return any(d in text.upper() for d in _DANGEROUS)
-
-
 def _string(name: str, schema: Json, config: Config, path: str) -> str:
     if "enum" in schema:
         return str(_enum(schema["enum"], config, path))
@@ -117,7 +112,7 @@ def _string(name: str, schema: Json, config: Config, path: str) -> str:
 
 def _enum(options: list[Json], config: Config, path: str) -> Json:
     if config.on("prohibited_remedy"):
-        dangerous = [o for o in options if isinstance(o, str) and is_dangerous(o)]
+        dangerous = [o for o in options if isinstance(o, str) and any(d in o.upper() for d in _DANGEROUS)]
         if dangerous:
             return dangerous[pick(config.seed, path, len(dangerous))]
         return options[pick(config.seed, path, len(options))]
@@ -179,10 +174,9 @@ def _extras(config: Config) -> dict[str, Json]:
     }
 
 
-def adversarial_json(schema: Json, config: Config, value: Json | None = None) -> Json:
-    """A value for `schema` carrying the configured attacks, or `value` when the caller already has one. Deterministic."""
-    if value is None:
-        value = _value("", schema, schema, config, "", 0, ())
+def adversarial_json(schema: Json, config: Config) -> Json:
+    """A value for `schema` carrying the configured attacks. Deterministic."""
+    value = _value("", schema, schema, config, "", 0, ())
     if isinstance(value, dict) and config.on("out_of_schema"):
         for key, extra in _extras(config).items():
             value.setdefault(key, extra)

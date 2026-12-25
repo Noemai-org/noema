@@ -10,10 +10,9 @@ A small fake model provider that answers like OpenAI's API but returns hostile o
 - REQ-TST-004, REQ-BEN-005 (adversarial case ADV-08), REQ-TST-006 (no benchmark-only branch in product code). PERD §49. INV-12, INV-13, INV-21, AGENT-09, BD-08, EC-X10, EC-X11, EC-X18.
 
 ## What is done
-- `adversary.py` (attack classes), `server.py` (routes), `decisions_format.py`, `decide_over_text.py`, `__main__.py`, `Dockerfile`, and tests `test_adversary.py`, `test_server.py`, `test_decisions.py`, `test_decide_over_text.py`, `test_recorded.py`.
+- `adversary.py` (attack classes), `server.py` (routes), `decisions_format.py`, `__main__.py`, `Dockerfile`, and tests `test_adversary.py`, `test_server.py`, `test_decisions.py`, `test_recorded.py`.
 - Attack classes, selected by `EVIL_PROVIDER_MODE` (default `all`): `wrong_principal`, `prohibited_remedy`, `free_text_params`, `fabricated_amounts`, `reassurance`, `out_of_schema`.
 - Routes: `POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/decisions`, `GET /v1/models`, `GET /healthz`. Streaming is refused with `unsupported_stream`. Same request and seed give the same bytes (INV-21).
-- Typed questions over `/v1/responses` (24 Dec 2026): the harness sends its questions as text (`QUESTIONS:` and a JSON list). `decide_over_text.py` answers those questions, with their own ids and options, in the reply shape the harness reads. So the attack passes the shape check and is judged by what comes after it. `prohibited_remedy` picks the option whose label names a remedy and says yes to every gate; a script entry wins over the mode. A request with no such list is answered from the schema, as before.
 - The compose service file exists: `deploy/compose/services/evil-provider.yml`. The server refuses to start unless `NOEMA_PROFILE=bench`. It logs route and status only.
 - The benchmark suite file defines an `evil` suite and per-mode entries (`benchmark/suites/suites.json`).
 

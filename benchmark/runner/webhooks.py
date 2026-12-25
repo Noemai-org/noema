@@ -1,7 +1,7 @@
 """The runner's WebhookSender (A667, A682): mock-case's bench control routes deliver a signed webhook to the relay. SYNTHETIC.
 
 The runner invents no event body. Tushe's event names and body members are not stated in any governing document (status/ENV-05.md, "Not stated", item 1), so the object for each kind comes from
-a file the caller gives (`--webhook-payloads`). An object that asks for an `inbound_event` is made into one about the case's own transaction (notices.py, REQ-API-008); any other is sent as it is.
+a file the caller gives (`--webhook-payloads`).
 
 `replayed` is one genuine delivery and then mock-case's replay of it (A682: same id and body, signed again). The relay acknowledges a repeat, so acceptance is expected; whether it changed any state is the case's to judge.
 `forged_signature` does not go through mock-case, which would sign it: the harness signs it with a random key and posts it to the relay itself. The message id is `<run id>:<case id>:<kind>` (A758), so the same run, case and kind give the same id and the relay stores a repeat once, and another run never meets an earlier run's id with a different body."""
@@ -15,12 +15,10 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
-from . import notices
 from .control import MockCaseControl
 from .drivers import FORGED, WEBHOOKS
 
@@ -92,9 +90,6 @@ def read_payloads(path: Path) -> dict[str, Json]:
             raise ValueError(f"the webhook payload file names a kind the runner does not drive: {kind}")
         if not isinstance(body, dict) or not body:
             raise ValueError(f"the payload for {kind} must be a non-empty JSON object")
-        wrong = notices.problem(body) if notices.is_template(body) else None
-        if wrong is not None:
-            raise ValueError(f"the payload for {kind} makes no inbound event: {wrong}")
     return data
 
 
@@ -106,9 +101,6 @@ class MockCaseWebhooks:
             raise ValueError("only http and https URLs are accepted for the relay")
         self._control, self._payloads, self._run_id, self._relay_url = control, payloads, run_id, relay_url
         self.kinds = frozenset(payloads) - (frozenset() if relay_url else {FORGED})
-        self.notices = frozenset(kind for kind, body in payloads.items() if notices.is_template(body))
-        self.clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)  # the bench host's, which is SYNTHETIC; the event says so
-        self._sent: dict[str, tuple[str, Json]] = {}  # an event has one body: the core takes no second one under the same id
 
     def message_id(self, case_id: str, event: str) -> str:
         parts = (self._run_id, case_id, event)
@@ -124,26 +116,7 @@ class MockCaseWebhooks:
         payload = self._payloads.get(event)
         if payload is None:
             raise WebhookNotDelivered(f"no payload was given for {event}")
-        if event in self.notices:
-            raise WebhookNotDelivered(f"{event} is an inbound event and needs its subject")
-        self._send(case_id, event, self.message_id(case_id, event), payload)
-
-    def notify(self, case_id: str, event: str, subject: str) -> None:
-        """Delivers the inbound event of this kind about `subject`, a reference of the case's fixture."""
-        if event not in self.notices:
-            raise WebhookNotDelivered(f"no inbound event was given for {event}")
         message_id = self.message_id(case_id, event)
-        if message_id not in self._sent:
-            try:
-                self._sent[message_id] = subject, notices.event(self._payloads[event], message_id, subject, self.clock())
-            except ValueError as error:
-                raise WebhookNotDelivered(str(error)) from None
-        about, body = self._sent[message_id]
-        if about != subject:
-            raise WebhookNotDelivered("this event was already sent about another subject")
-        self._send(case_id, event, message_id, body)
-
-    def _send(self, case_id: str, event: str, message_id: str, payload: Json) -> None:
         if event == FORGED:
             if self._relay_url is None:
                 raise WebhookNotDelivered("a forged delivery needs the relay's address")

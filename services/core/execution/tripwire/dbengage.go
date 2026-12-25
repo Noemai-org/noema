@@ -1,7 +1,7 @@
 package tripwire
 
 // The database Engager (EXE-13; REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A828.5, A835, A866, A1002, interim): it engages a CAPABILITY or PRINCIPAL scope of the tenant of the execution login
-// it holds, through kill_switch_scope_engage_t (migration 0075), which has no "off" argument. It cannot clear and it never engages the whole tenant: the whole tenant is the Record verifier's
+// it holds, through kill_switch_scope_engage_t (migration 0074), which has no "off" argument. It cannot clear and it never engages the whole tenant: the whole tenant is the Record verifier's
 // (record/verify), and the execution login has no path to it.
 
 import (

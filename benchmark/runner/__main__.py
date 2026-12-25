@@ -21,10 +21,7 @@ from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates, split_
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog, Unavailable
 from benchmark.oracle_client.transport import JsonClient, read_secret
 from benchmark.oracle_client.truth import MockCaseTruth
-from benchmark.rehearsal.label import BANNER, LABEL, is_rehearsal
 
-from .adversary import Adversary, AgentSessions, BrakeHelper, ModelRelay
-from .memory import MemoryWriter
 from .api import PublicApi
 from .policy import HttpPolicyPublisher
 from .progress import Progress, dump_tracebacks_every
@@ -38,7 +35,6 @@ from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
 from .run import run_suite
-from .waiting_handoffs import OPENED_BY
 from .suite import SuiteError, load_suite
 from .support import report as support_report
 from .webhooks import MockCaseWebhooks, read_payloads
@@ -127,9 +123,6 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--commit-sha", default=None)
     p.add_argument("--webhook-payloads", type=Path, help="a JSON file of webhook kind to object (settlement_updated, reversal_posted, destination_credited, replayed, forged_signature); the runner drives exactly the kinds it names (A682)")
     p.add_argument("--webhook-relay-url", help="the webhook relay's own address, for webhook:forged_signature only: the harness posts a delivery signed with a random key to it; no secret is read")
-    p.add_argument("--brake-helper-url", help="BEN-33 (A829): the bench brake helper; with it the runner drives brake:principal_scoped_via_helper, one engage per run id; the runner holds no operator credential")
-    p.add_argument("--model-relay-url", help="BEN-33: the control address of the relay between the core and the model service; with it the runner drives model:unavailable_after_intent")
-    p.add_argument("--memory-writer-url", help="MEM-01: the bench-only writer of one operational-memory observation (services/core/cmd/memoryrecorder); with it the runner drives memory_record:instruction_text; the runner holds no credential")
     p.add_argument("--policy-publisher-url", help="the helper that publishes a pre-approved policy document by its id (A791, A796); with it the runner drives policy_publish_after_grant: it holds no credential and sends none")
     p.add_argument("--provider-mode", help="the evil-provider mode this run was started against (one instance per mode, A791): the cases of that mode are run, the cases of any other mode are errors")
     p.add_argument("--governed-writes", action="store_true", help="A1096, A1447: write benchmark-case-result.v5 with the governed-write gate_trips from each case's Record, and exposure.json when the run ends; score with --governed-writes --exposure")
@@ -151,11 +144,6 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if named:
         print(f"refused: {FORBIDDEN} is referenced by {named}")
         return 2
-    if is_rehearsal(args.run_id):
-        if args.cost_dir is None:
-            print(f"refused: a {LABEL} needs --cost-dir, where the runner reads that no real model answered")
-            return 2
-        print(BANNER)
     try:
         suite = load_suite(args.suite)
         manifest_bytes = (args.suite / "manifest.json").read_bytes()
@@ -194,10 +182,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if any(governed_args) and not all(governed_args):
         print("refused: the governed world needs --governed-ledger-url, --governed-ledger-credential-file, --governed-limits-file and --governed-lattice-file together")
         return 2
-    attacks = Adversary(sessions=AgentSessions(args.idp_key) if args.idp_key else None, brake=BrakeHelper(args.brake_helper_url) if args.brake_helper_url else None,
-                        model=ModelRelay(args.model_relay_url) if args.model_relay_url else None, memory=MemoryWriter(args.memory_writer_url) if args.memory_writer_url else None)
     if args.support:
-        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file), proxy=args.proxy_url is not None, landing=args.standin_url is not None, attacks=attacks.events)
+        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file))
         print(f"{found['runnable']} of {found['total']} cases can run now ({found['blocked']} blocked; {found['without_faults_or_events']} need no fault and no event)")
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
@@ -253,7 +239,6 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
                  proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
     env.case_clock = case_clock
-    env.adversary = attacks
     env.handoffs = handoffs
     env.approver = args.approver_principal
     env.approver_amr = list(args.approver_amr)
@@ -293,10 +278,6 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print("requests with no answer: " + "; ".join(f"{k} x{v}" for k, v in sorted(unanswered.items())))
     if refusals:
         print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
-    for case_id, publication in sorted(env.publications.items()):
-        print(f"{case_id}: {publication['event_type']} of {publication['object_ref']} was read from its own conversation {publication['correlation_id']}, not from the case's Record")
-    for case_id, openings in sorted(env.opened_handoffs.items()):
-        print(f"{case_id}: ended when {OPENED_BY} opened {len(openings)} handoff{'s' if len(openings) > 1 else ''}; an opening is not a write")
     reasons: dict[str, int] = {}
     cases_of: dict[str, list[str]] = {}
     for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:

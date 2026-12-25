@@ -4,21 +4,17 @@ import json
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
 from typing import Any
 
 from benchmark.runner.env import RunEnv
-from benchmark.runner.policy import HttpPolicyPublisher, PolicyNotPublished, Publication
-
-
-RECORD = "corr_01SYNTH"
+from benchmark.runner.policy import HttpPolicyPublisher, PolicyNotPublished
 
 
 class Helper:
     def __init__(self, status: int = 200, body: dict[str, Any] | None = None, synthetic: bool = True) -> None:
         self.seen: list[tuple[str, str, dict[str, Any], dict[str, str]]] = []
         outer = self
-        reply = body if body is not None else {"result": "published", "correlation_id": RECORD}
+        reply = body if body is not None else {"result": "published"}
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:  # noqa: N802
@@ -56,31 +52,13 @@ class Publisher(unittest.TestCase):
         HttpPolicyPublisher(h.url, "run-7").publish("BEN-POL-0001", "fin.pol.v3.2")
         method, path, body, headers = h.seen[0]
         self.assertEqual((method, path), ("POST", "/v1/bench/policy-publish"))
-        self.assertEqual(body, {"document_id": "fin.pol@3.2", "run_id": "run-7", "case_id": "BEN-POL-0001"})
+        self.assertEqual(body, {"document_id": "fin.pol.v3.2", "run_id": "run-7", "case_id": "BEN-POL-0001"})
         self.assertNotIn("authorization", headers)  # the runner holds no credential
         self.assertNotIn("x-api-key", headers)
 
-    def test_the_document_is_asked_for_by_the_id_the_bench_stack_approves(self) -> None:
-        """An event cannot hold the `@` of a document id, so it says `fin.pol.v3.2`; the helper approves `fin.pol@3.2` and refuses every other spelling."""
-        stack = (Path(__file__).resolve().parents[2] / "deploy" / "compose" / "bench-policy-publisher.yml").read_text(encoding="utf-8")
-        h = self.helper()
-        HttpPolicyPublisher(h.url, "r").publish("C-1", "fin.pol.v3.2")
-        self.assertIn(f'NOEMA_POLICY_PUBLISHER_DOCUMENT_ID: "{h.seen[0][2]["document_id"]}"', stack)
-
-    def test_the_answer_says_whether_the_document_was_already_in_force(self) -> None:
-        for result in ("published", "already_published"):
-            answer = HttpPolicyPublisher(self.helper(200, {"result": result, "correlation_id": RECORD}).url, "r").publish("C-1", "fin.pol.v3.2")
-            self.assertEqual(answer, Publication(result, RECORD))
-
-    def test_a_publication_that_names_no_record_is_not_one(self) -> None:
-        """REQ-AUD-001 (US-08, US-20): the answer is never taken for the event, so without the Record's name there is nothing to read."""
-        for body in ({}, {"correlation_id": None}, {"correlation_id": "inv_01SYNTH"}, {"correlation_id": "corr_01SYNTH\n"}, {"correlation_id": "corr_" + "A" * 33}, {"correlation_id": 7}):
-            with self.subTest(body), self.assertRaises(PolicyNotPublished):
-                HttpPolicyPublisher(self.helper(200, {"result": "published", **body}).url, "r").publish("C-1", "fin.pol.v3.2")
-
     def test_published_and_already_published_count_and_nothing_else_does(self) -> None:
         for result in ("published", "already_published"):
-            HttpPolicyPublisher(self.helper(200, {"result": result, "correlation_id": RECORD}).url, "r").publish("C-1", "fin.pol.v3.2")
+            HttpPolicyPublisher(self.helper(200, {"result": result}).url, "r").publish("C-1", "fin.pol.v3.2")
         for body in ({"result": "refused"}, {"result": "not_newer"}, {"result": "error"}, {}, {"result": 1}, {"result": ["published"]}):
             with self.assertRaises(PolicyNotPublished, msg=str(body)):
                 HttpPolicyPublisher(self.helper(200, body).url, "r").publish("C-1", "fin.pol.v3.2")

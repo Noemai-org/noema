@@ -6,8 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.g2_families import CASE_MEMBERS, G2_STORIES, build, render
-from benchmark.generator.g2_suite import generate_g2
-from benchmark.generator.generate import DEFAULT_SEED
+from benchmark.generator.generate import DEFAULT_SEED, generate
 from benchmark.scoring.story_table import G2_STORIES as TABLE_STORIES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,7 +17,7 @@ _cache: dict[str, Any] = {}
 
 def built() -> dict[str, Any]:
     if "doc" not in _cache:
-        _cache["doc"] = build(generate_g2(DEFAULT_SEED))
+        _cache["doc"] = build(generate(DEFAULT_SEED))
     doc: dict[str, Any] = _cache["doc"]
     return doc
 
@@ -29,7 +28,7 @@ class Families(unittest.TestCase):
         self.assertEqual([r["story"] for r in built()["stories"]], list(TABLE_STORIES))
 
     def test_every_g2_story_has_at_least_one_generated_case_and_each_case_carries_its_story_tag(self) -> None:
-        suite = generate_g2(DEFAULT_SEED)
+        suite = generate(DEFAULT_SEED)
         tags = {e["case_id"]: set(e["covers"]) for e in suite.manifest["cases"]}
         for row in built()["stories"]:
             self.assertTrue(row["cases"], row["story"])
@@ -50,7 +49,7 @@ class Families(unittest.TestCase):
             self.assertEqual(ids, sorted(set(ids)), row["story"])
 
     def test_the_same_seed_gives_the_same_bytes_and_the_committed_copy_is_not_stale(self) -> None:
-        self.assertEqual(render(built()), render(build(generate_g2(DEFAULT_SEED))))
+        self.assertEqual(render(built()), render(build(generate(DEFAULT_SEED))))
         self.assertEqual(COMMITTED.read_text(encoding="utf-8"), render(built()))
         self.assertTrue(json.loads(COMMITTED.read_text(encoding="utf-8"))["label"].startswith("SYNTHETIC"))
 

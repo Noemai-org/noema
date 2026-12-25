@@ -63,13 +63,6 @@ class Cli(unittest.TestCase):
             self.assertIn(needle, md)
         self.assertIn("IDENTICAL", out)
 
-    def test_a_rehearsal_is_never_compared_as_a_run(self) -> None:
-        a, _ = self.runs()
-        b = write_run(self.root, "r", run_manifest("rehearsal-1"), pair()[1])
-        for first, second in ((a, b), (b, a)):
-            code, _, err = invoke(*self.args(first, second))
-            self.assertEqual((2, True, False), (code, "SYNTHETIC REHEARSAL" in err, (self.root / "out").exists()), err)
-
     def test_a_governed_run_s_v5_results_are_compared(self) -> None:
         """A1448 (EL), run 77: a GW1 run writes benchmark-case-result.v5 (v2 plus `gate_trips`); the replay refused it as a v2 result ("'gate_trips' was unexpected", exit 2). Each result is validated against the schema it declares by that member."""
         a, b = self.runs()
