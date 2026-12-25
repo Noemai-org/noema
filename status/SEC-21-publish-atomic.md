@@ -17,3 +17,10 @@ Built, draft, stacked on #1853 (the branch that holds `publishPublicKey`).
 ## Pre-work for the next agent
 - Exact next step: SR reads (Tier 1: `cmd/ops`); merge after #1853.
 - Do not touch: the key ring loader, `loadQualificationSigner`.
+
+## 2026-12-25 · CI red at `fd539e1f` (tests (2)), fixed
+- **What CI found:** the crash test failed in CI at the temp-created, temp-written and temp-synced steps ("the next start after a crash ... is refused"). The temporary file a crash leaves is mode 0444; the next start opened it with `O_TRUNC|O_WRONLY`, which a non-root owner cannot do. My local run passed because this sandbox runs as root, which ignores the mode. That is a gap in my own pre-push check, not in the test.
+- **Reproduced before fixing:** the old and new test binaries were compiled and run as uid 65534 (`setpriv`, TMPDIR on `/dev/shm`): the old code fails the three steps exactly as CI did, the fix passes.
+- **Fix:** the next start removes a stale temporary file (a link there is removed, never followed) and creates it afresh with `O_EXCL|O_NOFOLLOW`. The red is the CI run of `fd539e1f` ("red observed in CI"); the green is a separate commit.
+- **Try-to-break added:** a stale 0444 temporary file; a symlink at the temporary name (removed, not followed).
+- **Lesson for the next agent:** run permission-sensitive tests as a non-root user; root hides mode errors.

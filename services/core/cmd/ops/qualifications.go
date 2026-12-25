@@ -75,7 +75,7 @@ var publishStep = func(step string) {}
 //
 // The file appears whole or not at all (A2225): the key is written to a temporary file in the same directory, flushed, and then linked to its name, which fails if the name is taken. A crash
 // at any step leaves either no `.pub` file or the whole one, and at most a temporary file whose name ends in neither `.pub` nor `.key`, so the core's reader (which refuses a malformed `.pub`)
-// never sees a partial key and the next start publishes again. A temporary file left by a crash is replaced by the next start.
+// never sees a partial key and the next start publishes again. A temporary file left by a crash is removed and made again by the next start.
 func publishPublicKey(dir, keyID string, pub []byte) error {
 	want := []byte(hex.EncodeToString(pub) + "\n")
 	path := filepath.Join(dir, keyID+".pub")
@@ -85,7 +85,11 @@ func publishPublicKey(dir, keyID string, pub []byte) error {
 		return err
 	}
 	tmp := filepath.Join(dir, "."+keyID+".publishing")
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o444)
+	// A temporary file left by a crash is mode 0444, which its owner cannot open for writing: it is removed (a link there is removed, never followed) and created afresh.
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("ops: the public key of %s cannot be published", keyID)
+	}
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o444)
 	if err != nil {
 		return fmt.Errorf("ops: the public key of %s cannot be published", keyID)
 	}
