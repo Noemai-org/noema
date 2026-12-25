@@ -46,6 +46,8 @@ type waitContinuation struct {
 	log     *slog.Logger                                                               // says which evaluations are run again; nil says nothing
 	rearm   func(ctx context.Context, tenantID, investigationID string, version int64) // starts the timer of a wait; nil starts none
 
+	repeats func(tenantID, intentNode string) int // how often the pack has a failed evaluation run again; 0, or nil, when it states no number (wait_repeats.go)
+
 	slots chan struct{}
 	base  context.Context
 	mu    sync.Mutex

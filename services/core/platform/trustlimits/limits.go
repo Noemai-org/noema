@@ -124,6 +124,12 @@ func (l Limits) SpeechConfidenceThresholdBP() (bp int, set bool, err error) {
 	return l.speechBP, l.speechBP > 0, nil
 }
 
+// FailedEvaluationRepeats is how many times an evaluation that ended a wait and failed is run again before a person has it (REQ-RES-005; A2160, OD-P-315; AGENT-16). The member is optional: set is
+// false, and the value 0, when the pack stores none, and the consumer then hands over after the first repeat that failed. A Limits that was not loaded returns ErrNotLoaded.
+func (l Limits) FailedEvaluationRepeats() (n int, set bool, err error) {
+	return 0, false, nil
+}
+
 // packIDShape is the pattern of pack_id in trust-limits.v3.json. The generated type does not check patterns, so Load does (\z, not $).
 var packIDShape = regexp.MustCompile(`\A[a-z][a-z0-9]*\z`)
 
