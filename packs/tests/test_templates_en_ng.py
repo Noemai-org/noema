@@ -181,6 +181,13 @@ class EnNgTemplates(unittest.TestCase):
                 self.assertIn("reversal", text.lower())
                 self.assertIn("confirmed", text.lower())
 
+    def test_the_words_a_reviewer_found_unclear_are_not_used(self) -> None:  # A2171 (SR2 on noema#1831)
+        for key, text in texts().items():
+            self.assertNotRegex(text, r"\b(I|me|my)\b", f"{key}: every other sentence speaks as we")
+            self.assertNotRegex(text, r"as settled|has gone\.|which came first", key)
+        labels = (ROOT / "packs/fintech/labels/packet_labels.json").read_text(encoding="utf-8")
+        self.assertNotIn("is recorded once for the item shown", labels)
+
     def test_text_is_plain_english_for_a_customer_and_carries_no_internal_code(self) -> None:
         for key, text in texts().items():
             self.assertNotRegex(text, r"[A-Z]{2,}_[A-Z_]+", f"{key}: an internal code in customer text")
