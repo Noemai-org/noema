@@ -10,6 +10,9 @@ type RateQuery struct {
 	TenantID     string
 	PrincipalID  string
 	CapabilityID string
+	// ProposedByAgent is true for an intent a third-party agent proposed (Mode 2, BEN-39 P5b): the admitted intent's Agent, read by the intents adapter from the stored
+	// document, never from the request (AGENT-09). The adapter may limit by it (A1726: the composed port limits Mode 2 writes only).
+	ProposedByAgent bool
 }
 
 // Rates answers the rate question for a write (the optional field Service.Rates). A capability that declares no limit is not limited. An error is an error, never "not exceeded": T11 fails closed on it.

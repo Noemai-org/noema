@@ -194,7 +194,7 @@ func (w *recWriter) Write(ctx context.Context, _ pgx.Tx, r recorder.Request) (re
 
 func recAdapter(t *testing.T, b *recBegin, f *recFacts, w RecordWriter) *RecorderAdapter {
 	t.Helper()
-	return &RecorderAdapter{begin: b, facts: f, writer: w, txTimeout: recTxTimeout}
+	return &RecorderAdapter{begin: b, facts: f, writer: w, txTimeout: recTxTimeout, rates: noRateLimits}
 }
 
 // recAdapterWith is recAdapter over an escalation plan, as the composition injects it (A534).
@@ -527,7 +527,7 @@ func TestAnAdapterWithoutATxTimeoutIsNotBuilt(t *testing.T) {
 	}
 	clk := clock.NewManual(recEpoch)
 	cfg := RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Keys: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
-		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute}
+		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, RateLimits: noRateLimits}
 	for _, d := range []time.Duration{0, -time.Second} {
 		cfg.TxTimeout = d
 		if _, err := NewRecorderAdapter(cfg); !errors.Is(err, ErrConfig) {
@@ -597,6 +597,12 @@ func newRecWorld(t *testing.T) *recWorld {
 // newRecWorldWith is newRecWorld with the escalation plan the composition root would inject (A335): a decision that names a disposition carries only its capabilities.
 func newRecWorldWith(t *testing.T, escalation recorder.EscalationSet) *recWorld {
 	t.Helper()
+	return newRecWorldLimits(t, escalation, noRateLimits)
+}
+
+// newRecWorldLimits is newRecWorldWith over the rates the pack would declare (BEN-39 P7, A1675).
+func newRecWorldLimits(t *testing.T, escalation recorder.EscalationSet, limits TenantRateLimits) *recWorld {
+	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(recCtx(t), admin, migrations.FS); err != nil {
 		t.Fatal(err)
@@ -617,7 +623,7 @@ func newRecWorldWith(t *testing.T, escalation recorder.EscalationSet) *recWorld 
 	trust := testpg.TenantLogin(t, admin, dsn, "trust_rw", recTenant)
 	a, err := NewRecorderAdapter(RecorderConfig{Begin: recPool{trust}, Facts: newRecFacts(), Keys: keys, Escalation: escalation,
 		Appender: &chain.Appender{Clock: clk, IDs: idg, Signers: recordsig.For(t, admin, "recorder", nil, "core-trust")},
-		Clock:    clk, IDs: idg, Entropy: &recLockedReader{r: rand.New(rand.NewSource(2))}, GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: recTxTimeout})
+		Clock:    clk, IDs: idg, Entropy: &recLockedReader{r: rand.New(rand.NewSource(2))}, GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: recTxTimeout, RateLimits: limits})
 	if err != nil {
 		t.Fatal(err)
 	}

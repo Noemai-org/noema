@@ -42,13 +42,29 @@ Every reply passes the core's redactor (`platform/redaction`, A1490 (c)).
 
 `cmd/core` mounts both routes whenever the edge is served, in the `proposals` public area, which holds agent routes only (`edge.Route.Agent`). Until Mode 2 is composed they answer every request with `Disabled` (`MODE_NOT_ENABLED`). Mode 2's settings are `NOEMA_AGENT_INGRESS_SETTINGS_FILE` and `NOEMA_AGENT_KEY_LIST_DIR` (`cmd/core/wire_proposals_mount.go`); its body limit and timeout are the intake's `NOEMA_MAX_BODY_BYTES` and `NOEMA_INPUT_RECORD_TIMEOUT` (A1685).
 
+## The agent-edge limits (BEN-39 P7)
+
+These sit beside T11's per-principal rate (REQ-TRU-012), which production applies to agents' writes only (A1726: a Mode 2 pull request does not change Mode 1). They come from A1490 §1.3 ("No probing"), D9 and the A1512 threat table. The `RecordJournal` reads them from the Record inside `Receive`'s transaction, in this order:
+
+1. **The agent's rate (case 33).** It holds a per-agent advisory lock to the commit and counts again what the gateway's first check counts (below). At the limit the request is refused with `REQUEST_RATE_LIMITED` (`TRY_LATER`, 429), and nothing is appended.
+2. **Layer 1 and the replay check, as in P6.** A repeat of an earlier proposal is answered with the original and is never throttled.
+3. **The denial throttle (case 32).** It counts the principal's received proposals for the same target (the reference as sent) whose correlation holds a `DECISION_MADE` REJECT or an `INTENT_REJECTED_AT_GATE`, from any of its agents, in the window, together with its received proposals on the target that hold neither a decision nor a gate refusal yet (each counts as the refusal it may become, so the limit is hard, A1675). The count runs under `pg_advisory_xact_lock` keyed by the tenant, the principal (the Record actor) and the target, held through the append to the commit. At the limit the new proposal is refused with `RATE_LIMITED` (`NOT_PERMITTED`, 403, the class T11's REJECT has), and nothing is appended.
+
+**The agent's rate is asked first (A1725).** After a valid agent session, before `settle` reads or appends anything, `Propose` and `Status` ask `Journal.AgentRate`. It counts what the agent's requests appended in the window: each `PROPOSAL_RECEIVED` and `PROPOSAL_DEDUPLICATED` of the agent; each correlation holding a `SECURITY_EVENT` the edge wrote for the agent in the signed class; and each gate refusal (`INTENT_REJECTED_AT_GATE`) of the represented principal on a correlation with no receipt and no Mode 1 `INPUT_RECEIVED`, which is a body that failed the contract on the agent route. The gate's refusal names no agent, so that last part is the principal's across its agents (the stricter reading). Refusals of the unsigned class (`SIGNATURE_INVALID`, `CREDENTIAL_REVOKED`) are not counted, so a stolen token alone cannot use up the rate (A1683). At the limit every request of the agent, a status read included, is `REQUEST_RATE_LIMITED` and nothing is appended (A1510); below it the request goes on and its recorded refusal stands. A request whose `Authorization` header fails has no session and is not asked. This first check takes no lock: a burst of refused requests can pass it together, and only the receipt's count (step 1) is under the agent's lock.
+
+The values are `Limits` (`limits.go`): `AgentRequests` with `AgentWindow`, and `TargetDenials` with `DenialWindow`. They are the Founders' and are **not set yet** (A1490 D16; none is in A1518). Each is required and positive, and none has a default: without them every receipt is refused (fail closed). A status read does not need them.
+
+The windows count back from `Received.At`, the gateway's clock. There is no counter table and no in-process count (INV-30).
+
+**Not counted here:** status reads that are answered (they append nothing to count), and requests refused before the session.
+
 ## Not here (BEN-39 P6b, stacked next)
 
 - The `Runner` implementation and the composition of the admission in `cmd/core`. Until they are composed, Mode 2 stays refused even with its settings.
 
 ## Settings (no default in code, AGENT-16)
 
-`Routes` takes the body limit and the per-request timeout. `RecordJournal` takes its timeout. The freshness window, the skew and the key-list bounds are the agent ingress settings (`agent-ingress-settings.v1`, A1518).
+`Routes` takes the body limit and the per-request timeout. `RecordJournal` takes its timeout and the agent-edge `Limits` (P7; not set yet). The freshness window, the skew and the key-list bounds are the agent ingress settings (`agent-ingress-settings.v1`, A1518).
 
 There is no deduplication window: a request id once used names that proposal for as long as the Record holds it. This is the safer reading. The window is a Founder value (A1490 D16), and it is open.
 

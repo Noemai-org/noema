@@ -534,6 +534,106 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - T13's `CheckRequirementFor` with the actor kind (`services/core/trust/intake/gates_t13_t15.go`), and the confirmation route's `ResolveFor` and `CheckAssurance` (`services/core/cmd/core/confirmations_route.go`), both from P8.
 - **Values not chosen here.** The body limit, the request timeout and the journal timeout come from configuration. There is no deduplication window: the safer reading, because D16 leaves the window to the Founders.
 
+## P7: T11's per-principal rate wired in production; the agent-edge rate and denial throttle (Tier 1: trust adapter, identity edge; stacked on P6; branch `claude/ben-39-p7-rates`; 20 Dec 2026)
+
+- **Task card (short).**
+  - P7 row: "Wire T11 rates; the tenant limit and the repeated-denial throttle, keyed by principal and tenant (values from pack or configuration)".
+  - REQs: REQ-TRU-012, REQ-TRU-002, REQ-TRU-011 and REQ-SEC-004.
+  - SoT: INV-12, INV-14, INV-21, INV-30, AGENT-16 and §47.3.
+  - Decisions: A1497 item 2, A648 (OD-P-104), A1490 §1.3, D9 and D16, and A1512's threat table.
+  - Allowlist: `orchestrator/portadapters/trust/rates.go`, `trust/intake/**` (unchanged here), `cmd/core/**`, `proposalgateway/**`, their tests and READMEs, and this file. The pack's limits are not touched: no decider has set a P7 value.
+- **Plan (written before the code).**
+  1. Give Trust the T11 adapter in production, over the tenant's own pack's declared rate and the tenant's own Trust login. Make it a required adapter, so Trust never starts without it.
+  2. Put the per-agent rate (case 33) and the denial throttle (case 32) in the Record journal's receipt transaction. Count both from the Record and take every value from configuration, with no default.
+  3. Build no tenant-wide limit (A648; CONFLICT below).
+- **Commits.**
+  - Red `26259cc3`: tests only. The packages do not compile without the green.
+  - Green `24b02fc6`.
+  - Tests `e84acea1`: two tests added after the first mutant pass, where both of their mutants survived.
+- **What changed.**
+  - `services/core/orchestrator/portadapters/trust/rates.go`:
+    - `TenantRateLimits` (`:20`), `OnePackLimits` (`:25-37`) and `NewTenantRates` (`:57`). `NewRates` (`:49`) now wraps the one pack.
+    - `Exceeded` (`:69`) asks `RateOf(tenant, capability)` (`:76`). A read error is an error, so T11 is UNKNOWN; it is never "not over the rate". The count is unchanged: grants by `principal_id` and `capability_id` in the last hour, on the database clock (A630, A648).
+  - `services/core/cmd/core/wire_trust.go`:
+    - `TrustAdapters.RateLimits` (`:77`) is required. `checkTrustAdapters` names it, and a typed nil counts as missing.
+    - `buildTrustOver` builds `NewTenantRates` over `PoolsOf(loginPool)` (`:141`) and sets `intake.Service.Rates` (`:151`). This is A1497 item 2: the per-principal rate is connected in production before any agent route exists.
+  - `wire_trust_adapters.go:99`: the single-pack source gives `OnePackLimits{p}`.
+  - `compose_trust_wiring.go:265`: the routed wiring gives the pack router (`packRouter.RateOf`, A1161), never the single pack.
+  - `services/core/proposalgateway/limits.go` (new):
+    - `Limits` has `AgentRequests`, `AgentWindow`, `TargetDenials` and `DenialWindow` (`:17`).
+    - `Valid` (`:38`) requires each to be positive, with no default.
+    - The comparisons are at the limit (`:46`, `:49`).
+    - The window starts are counted back from the receipt's time (`:53-54`).
+  - `journal.go`:
+    - `RecordJournal.Limits` (`:42`). `Receive` refuses without valid limits or a receipt time (`:63-71`).
+    - After the per-key try-lock comes `underAgentRate` (`:95`, `:140-156`). It holds a per-agent `pg_advisory_xact_lock` to the commit and counts the agent's `PROPOSAL_RECEIVED` and `PROPOSAL_DEDUPLICATED` events whose `body.at` is inside the window.
+    - Then layer 1 and the replay check run, unchanged.
+    - Then `underDenialThrottle` (`:126`, `:158-173`). It counts the principal's (actor's) received proposals for the same `target_ref` whose correlation holds a `DECISION_MADE` with `decision_outcome` REJECT or an `INTENT_REJECTED_AT_GATE`, inside the window, across agents.
+    - A refused receipt appends nothing. `Find` (a status read) does not need the limits.
+  - `gateway.go`:
+    - `Received.At` is the gateway's clock (`:223`).
+    - `ErrRateLimited` is `REQUEST_RATE_LIMITED` (TRY_LATER, 429; `:129`).
+    - `ErrThrottled` is `RATE_LIMITED` (NOT_PERMITTED, 403, the class of T11's REJECT; `:131`).
+  - READMEs: `orchestrator/portadapters/trust/README.md` (Rates) and `proposalgateway/README.md` (the agent-edge limits).
+  - Existing tests changed by adding the new required part, never by weakening:
+    - `main_compose_adapters_test.go`: the unset count goes from 15 to 16, and the no-pack list gains `RateLimits`;
+    - `wire_trust_test.go`: `fullAdapters` gains a stub;
+    - `journal_db_test.go`: roomy SYNTHETIC limits, and `At` on the receipts.
+  - No contract, migration, pack value, threshold or dependency changes.
+- **Tests (every value SYNTHETIC).**
+  - `orchestrator/portadapters/trust/rates_tenant_test.go`: 5 tests, no database.
+  - `cmd/core/wire_trust_rates_test.go`: 5 tests.
+  - `proposalgateway/limits_test.go`: 7 tests.
+  - `proposalgateway/journal_limits_db_test.go`: 3 tests.
+    - Case 33: `TestAnAgentOverItsRateIsRefusedBeforeAnythingIsAppended`.
+    - Case 32: `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents`. It covers two agents, the gate refusal and REJECT, an ALLOW that does not count, another target and another principal, a repeat answered with its original, and the window.
+    - The two tests above append, so they run in CI only.
+    - `TestTheAgentsRateIsCountedUnderTheAgentsLock` appends nothing and runs locally.
+- **Local results.**
+  - `trust/intake`: ok.
+  - `orchestrator/portadapters/trust`: the rate tests, the existing PostgreSQL ones included, pass.
+  - `proposalgateway`: every test passes but the four that append (two from P6, two from P7). Each fails only on `schema "pgsodium" does not exist` at the insert, after the new count queries ran against PostgreSQL.
+  - `cmd/core`: the same 22 failures as the P6 head `84be1814`, all Record or pgsodium setups. No new failure.
+- **Hand mutants (`scratchpad/gen/mut_p7.py`): 36 run, 36 killed.**
+  - The five rates-adapter checks.
+  - The four wiring checks: Rates set, the tenant's logins, the single pack, the router.
+  - The four `Valid` conditions, both comparisons and both windows.
+  - The receipt's limits and time checks.
+  - The agent check in `Receive` and its lock.
+  - Every SQL predicate: repeats, the agent filter, the agent window, the principal, the target, the denial window, the correlation join, REJECT-only, and the gate refusal.
+  - The gateway's two mappings, the 429 status, the throttle code, and the receipt time.
+  - The first pass left two survivors (the tenant's logins and the lock). The tests commit kills both.
+  - Thirteen of the SQL and `Receive` mutants are killed locally by a test that is **not committed** (`scratchpad/gen/p7_local_sql_test.go.txt`). It inserts Record rows directly with the signature trigger disabled in its throwaway database, because appending needs pgsodium. In CI the committed database tests cover the same predicates.
+- **Checks run.**
+  - `neutrality_guard` rc 0. A first run flagged a `fin.` test string, now `work.`.
+  - `tools/lint/run.py` OK.
+  - `packcheck` hard_code OK.
+  - gofmt and vet clean.
+  - gitleaks clean over `84be1814..HEAD`.
+  - No file over 1 MB, and no `testdata/rapid`.
+- **[OPEN] values and readings (for the Steward to record; no number is stated anywhere).**
+  - **P7-1, the agent-edge values.** `AgentRequests` and `AgentWindow` (case 33), and `TargetDenials` and `DenialWindow` (case 32), are the Founders' (A1490 D16). They are not in A1518 or any committed record.
+    - Smallest safe default: none. Without them the journal refuses every receipt (`ErrLimitsNotSet`, UNDETERMINED), so the agent route admits nothing.
+    - Their configuration source (setting names, or a later `agent-ingress-settings` version under AGENT-15) belongs to P6b's composition and is not chosen here.
+    - Owner: the Founders.
+  - **P7-2, what counts as a denial.** Only a REJECT decision or a gate refusal counts. ESCALATE, NEED_INFO, CLARIFY and CONFIRM do not, and neither do refusals before the receipt (credentials, scope, body), which append nothing.
+    - Evidence that would invalidate it: probing that uses non-REJECT outcomes as an oracle.
+    - Owner: the Architect.
+  - **P7-3, the throttle's key.** The key is the principal (the Record actor) and the target reference as sent, across all of the principal's agents. That is stricter than "per agent and per target" (A1512), so it is the safer reading. The target is the reference string, not the resolved subject, so two spellings of one target count apart.
+    - Evidence that would invalidate it: a case that reaches one target under two references.
+    - Owner: the Architect.
+  - **P7-4, status reads are not rate limited.** They append nothing to count, and an in-process counter is not allowed (INV-30) unless a committed record allows one.
+    - Evidence that would invalidate it: case 33 flooding the status route.
+    - Owner: the Architect.
+  - **P7-5, T11 and GW1.** Trust now applies the packs' declared `rate_per_principal_per_hour` in production. `packs/benchmark/gwsyn_v1.json` declares it for five capabilities. A GW1 or G1 replay that writes more than the declared rate for one principal and capability within an hour of database time will be REJECT `RATE_LIMITED`.
+    - P7 merges only after GW1 (A1618), and no value is changed here.
+    - Owner: the Architect, with IL for the benchmark.
+- **CONFLICT (in the PR body).** The P7 row's "tenant limit" and D9's "a tenant-wide limit ... new", read with A1490 (e), conflict with A648 ("The tenant-wide limit is not built in the POC") and OD-P-104 (OPEN). Safer reading applied: A648; no tenant-wide limit is built and no value is invented.
+- **Not done here.**
+  - The gateway's composition in `cmd/core` and its `Limits` settings (P6b): `proposalgateway.RecordJournal` is not constructed outside tests.
+  - A `SECURITY_EVENT` for a limited request after a valid session (A1510). P6 writes none for any refusal (`proposalgateway/gateway.go:120-134`), and neither does P7.
+  - `intake.Service.Rates` stays optional inside `trust/intake` (`trust/intake/intake.go:30-33`; a nil port limits nothing for a library caller). Only the composition makes it required.
+  - The PROPOSAL path's Trust request must carry the delegating principal as `Session.PrincipalID` for T11 to count it (`trust/intake/steps_t10_t12.go:496`). That is the Runner's job (P6b). P5b's grants already carry the principal (`principal_id` in decision-grant.v2), and that is what T11 counts.
 ### P6, 2026-12-20: the middleware's refusals answer the agent envelope (P10's finding (a))
 
 - **Found by** P10's harness: `session.AgentMiddleware` answered its own refusals (no token, two `Authorization` headers, not a token, not `Bearer`) with errors.v2's body (`SESSION_INVALID` / `UNAUTHENTICATED`), not errors.v5's `AgentErrorEnvelope` the design requires on every agent route.
@@ -633,3 +733,25 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Green** `1b07167e5`: `actorOf` uses `chain.StoredKind`, as `cmd/core/gatewayidentity.go` does for Mode 1. The two admission tests that asserted the v6 spelling now assert the stored one.
 - **Mutant:** `chain.KindOfStored` in place of `chain.StoredKind` (the build holds) is killed by the new test and both admission tests. The unmutated selection passes.
 - **Lesson for the mutant runs:** a mutant that breaks the build is not a kill. An audit of every earlier mutant script for this is running; its result goes in the final report.
+
+# Session 2026-12-20 07:45 WAT · BEN-39 (P7: the pull request)
+
+## Session summary
+- What changed:
+  - P7's pull request: https://github.com/Noemai-org/noema/pull/1590 (draft, stacked on #1588). The red `ffb16c23a` is pushed alone, before the green; its CI result and the head's are in the PR body.
+  - P6's later changes are merged in: the stored-kind actor, the envelope of the middleware's refusals and the gate's SESSION_INVALID test. The `journal_limits_db_test.go` actor is now `chain.StoredKind(kind)+":"+id`, a CI-only test fixed to the chain's rule.
+  - The hand-mutant audit: 36 of 36 killed. Two of the counted kills had been build failures; written to build, both are killed.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new (the tenant-wide limit stays a CONFLICT, as above).
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 08:25 WAT · BEN-39 (P7: the head's CI)
+
+## Session summary
+- What changed: head `e0c87f05b` failed one CI-only database test, `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents` (tests (0), job 156085073139): `testpg: create record_emitter__ten_aa_e…: role "…" already exists`. The test's `decide` helper made a new emitter login on each call, and testpg makes one database role per login, so the second decision for the same tenant and emitter was refused. The fix is in the test only: `dbWorld.logins` keeps one login per tenant and emitter. No product code changed. `core` failed only as the aggregate of the shards; `pr-base-guard` is red as expected on a stacked pull request.
+- Tests added: none. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: read the CI result of this push in the PR body.
+- Do not touch: integ/gw1, noema#1516.

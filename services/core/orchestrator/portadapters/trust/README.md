@@ -62,6 +62,17 @@ From `services/core/`: `go test ./orchestrator/portadapters/trust/`. Also `make 
 
 The adapters between the orchestrator and Trust (package `trustport`). Each adapter of the Trust intake (T7 to T15) is its own pull request in this package (ruling A329, interim). Add a section for yours below; do not rewrite another's.
 
+### Rates: T11's per-principal rate, per tenant (BEN-39 P7, 20 Dec 2026; REQ-TRU-012; A648, A1497 item 2)
+
+- `Rates.Exceeded` counts the grants Trust issued to the principal for the capability in the last hour, on the database clock, as the tenant's own `trust_rw` login, and compares the count with the limit the capability's descriptor declares (`limits.rate_per_principal_per_hour`, pack data).
+- The limit is read from the pack of the session's tenant (`TenantRateLimits.RateOf(tenant, capability)`, A1161). `cmd/core` passes its pack router; `OnePackLimits` gives the one pack of a single-pack composition, and `NewRates` wraps it.
+- A limit that cannot be read is an error, so T11 ends UNKNOWN; it is never "not over the rate".
+- The hard limit (A1675): `RecorderAdapter.Record` takes `pg_advisory_xact_lock` keyed by the tenant, the principal and each rate-limited capability of the request (`rateLockName`) in the transaction that issues the grants, before the Writer runs, and counts the principal's grants again in that transaction after the Writer issued its own (`holdRates`, `withinRates`, the same count as `Exceeded`). More than the declared limit rolls everything back with `ErrRateLimited`. A stored decision returned again issues nothing, so a retry at the limit is not refused. `RecorderConfig.RateLimits` is required; `cmd/core` gives each decisions instance its own pack's rates. Tests: `recorder_rate_test.go` (no database) and `recorder_rate_db_test.go` (PostgreSQL; k parallel agents of one principal).
+- An agent session's principal is the delegating principal, so splitting work across agents or keys does not multiply the limit (case 19).
+- **Mode 2 only (A1726, 22 Dec 2026).** A Mode 2 pull request does not change Mode 1: before P7 production composed no `Rates` port, so T11's rate never ran. `cmd/core` composes `AgentRates{Rates}`, which asks `Rates` only when `intake.RateQuery.ProposedByAgent` is true (the stored intent's `Agent`), and answers "not over the rate" for a person's write with nothing read. `RecorderAdapter.holdRates` takes no lock and counts nothing for a request with no `Agent`. Turning T11 on for Mode 1 writes is its own pull request with a free GW1 replay (A1726), not this one. Tests: `TestA1726AgentRatesAsksOnlyForAnAgentsWrite`, `TestA1726APersonsRecordTakesNoRateLockAndIsNotRefused`, `cmd/core` `TestA1726APersonsWriteIsNotRateCheckedByTheComposedPort`, `trust/intake` `TestA1726TheRateQueryNamesAnAgentsIntent`.
+- There is no tenant-wide limit (A648; OD-P-104 is open).
+- Tests: `rates_tenant_test.go` (no database) and `rates_test.go` (PostgreSQL).
+
 ### PackProfiles (the `SourceProfiles` of the Evidence adapter; TRU-07, C2)
 
 `PackProfiles` implements `SourceProfiles` over the pack's data. REQ-TRU-001, REQ-CTX-003, REQ-NFR-002; INV-14, INV-16, INV-23; AGENT-13, AGENT-16.
