@@ -276,6 +276,8 @@ var Types = map[string]func() any{
 	"connector-mapping.v1#ReadState/properties/status_map/items":                        func() any { return new(ConnectorMappingV1ReadStateStatusMapItem) },
 	"connector-mapping.v1#ReadState/properties/status_map/items/properties/result":      func() any { return new(ConnectorMappingV1ReadStateStatusMapItemResult) },
 	"connector-qualification-record.v1":                                                 func() any { return new(ConnectorQualificationRecordV1) },
+	"console-action-result.v1":                                                          func() any { return new(ConsoleActionResultV1) },
+	"console-action-start.v1":                                                           func() any { return new(ConsoleActionStartV1) },
 	"console-approvals-list.v1":                                                         func() any { return new(ConsoleApprovalsListV1) },
 	"console-capabilities.v1":                                                           func() any { return new(ConsoleCapabilitiesV1) },
 	"console-case.v1":                                                                   func() any { return new(ConsoleCaseV1) },

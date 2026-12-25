@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-action-start.v1.json",
+  "title": "Console action start (v1)",
+  "description": "UI-08 console slice 2 (REQ-UI-003, REQ-TRU-017; SoT v1.18 \u00a739, INV-12; A2021 to A2025). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them. It carries no token, tenant, person or one-time ID (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The answer to starting one action (a mode change, a stop or a release): either the address of the enterprise's identity provider to send the browser to (the sign-in is for this one exact action, and asks for a fresh login only for a raise or a release), or a refusal in plain words before any sign-in is asked for, from the same core check that will decide the action.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "result": {
+      "type": "string",
+      "enum": [
+        "REDIRECT",
+        "REFUSED"
+      ]
+    },
+    "redirect_to": {
+      "description": "Where to send the browser: the identity provider's authorisation address for this action. Null when refused.",
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^https?://[^\\s]{1,2000}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fresh_login": {
+      "description": "True when the sign-in asked for will be a fresh login (a raise, or a release): the page says so before it leaves.",
+      "type": "boolean"
+    },
+    "refused": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "NOT_PERMITTED",
+                "STEP_UP_REQUIRED",
+                "STALE_VERSION",
+                "KILL_SWITCH_ON",
+                "GOVERNED_EVIDENCE_REQUIRED",
+                "SEGMENT_UNSUPPORTED",
+                "UNCHANGED",
+                "INVALID_CONFIG",
+                "UNAVAILABLE"
+              ]
+            },
+            "text": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            }
+          },
+          "required": [
+            "code",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "result",
+    "redirect_to",
+    "fresh_login",
+    "refused"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "result": {
+        "const": "REDIRECT"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "then": {
+    "properties": {
+      "redirect_to": {
+        "not": {
+          "type": "null"
+        }
+      },
+      "refused": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "redirect_to": {
+        "type": "null"
+      },
+      "refused": {
+        "not": {
+          "type": "null"
+        }
+      }
+    }
+  }
+}

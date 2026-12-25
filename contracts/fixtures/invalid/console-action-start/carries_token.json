@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "result": "REDIRECT",
+  "redirect_to": "https://idp.example.invalid/a",
+  "fresh_login": true,
+  "refused": null,
+  "token": "abc"
+}
