@@ -11,6 +11,7 @@ package app
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -25,7 +26,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/console/access"
+	"github.com/Noemai-org/noema/services/core/console/actions"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
+	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/console/read"
 	"github.com/Noemai-org/noema/services/core/console/secretfile"
 	"github.com/Noemai-org/noema/services/core/console/session"
@@ -116,6 +119,31 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 	if err != nil {
 		return nil, errors.New("the TLS certificate and key are not a pair")
 	}
+	// The write side: the ops process over mutual TLS. The client certificate is the console's transport identity (it names the backend, never a person); it is not a Noema signing key.
+	opsCA, err := secretfile.ReadPublic(s.OpsCAFile, maxPublicDoc)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", settings.EnvOpsCAFile, err)
+	}
+	opsRoots := x509.NewCertPool()
+	if !opsRoots.AppendCertsFromPEM(opsCA) {
+		return nil, fmt.Errorf("%s holds no PEM certificate", settings.EnvOpsCAFile)
+	}
+	opsCrt, err := secretfile.ReadPublic(s.OpsClientCertFile, maxPublicDoc)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", settings.EnvOpsClientCertFile, err)
+	}
+	opsKey, err := secretfile.ReadSecret(s.OpsClientKeyFile, maxPublicDoc)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", settings.EnvOpsClientKeyFile, err)
+	}
+	opsPair, err := tls.X509KeyPair(opsCrt, opsKey)
+	if err != nil {
+		return nil, errors.New("the ops client certificate and key are not a pair")
+	}
+	ops, err := opsclient.New(opsclient.Config{BaseURL: s.OpsURL, TenantID: s.TenantID, Roots: opsRoots, Cert: opsPair, Timeout: s.OpsTimeout})
+	if err != nil {
+		return nil, err
+	}
 	info, err := os.Stat(s.BundleDir)
 	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("%s must name a directory", settings.EnvBundleDir)
@@ -126,7 +154,7 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 		idp = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
 	}
 	login, err := oidc.New(oidc.Config{
-		Issuer: s.OIDC.Issuer, ClientID: s.OIDC.ClientID, ClientSecret: text(clientSecret), RedirectURI: s.OIDC.RedirectURI, AuthorizeURL: s.OIDC.AuthorizeURL, TokenURL: s.OIDC.TokenURL,
+		Issuer: s.OIDC.Issuer, ClientID: s.OIDC.ClientID, ClientSecret: text(clientSecret), RedirectURI: s.OIDC.RedirectURI, ActionRedirectURI: s.OIDC.ActionRedirectURI, AuthorizeURL: s.OIDC.AuthorizeURL, TokenURL: s.OIDC.TokenURL,
 		Alg: s.OIDC.Alg, GroupsClaim: s.OIDC.GroupsClaim, TenantID: s.TenantID, Keys: keys, MaxLifetime: s.CredentialMaxLifetime, Skew: s.ClockSkew,
 		PendingTTL: s.PendingLogin, MaxPending: s.MaxSessions, Timeout: s.IdPTimeout, HTTP: idp, Clock: clk,
 	})
@@ -164,11 +192,16 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 		return nil, fmt.Errorf("%s does not match the class the database holds for the tenant", settings.EnvTenantClass)
 	}
 
+	mgr, err := actions.New(actions.Config{Clock: clk, SignIn: login, Ops: ops, TenantID: s.TenantID, Pending: s.ActionPending, FreshAge: s.FreshLoginMaxAge, MaxPending: s.MaxSessions})
+	if err != nil {
+		return nil, err
+	}
 	ru, _ := url.Parse(s.OIDC.RedirectURI)
 	log := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	h, err := web.New(web.Config{
 		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Bundle: bundle,
 		Heartbeat: s.HeartbeatSeconds, Refresh: s.RefreshSeconds, SessionAbsolute: s.SessionAbsolute, PendingLogin: s.PendingLogin, Log: log,
+		Actions: mgr, Ops: ops, Settings: src, HistoryPerCapability: s.PageSizeMax,
 	})
 	if err != nil {
 		return nil, err

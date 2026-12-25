@@ -179,7 +179,9 @@ func TestTheVerifierTakesTheTenantOfTheCallAndTheAuthenticationMethods(t *testin
 }
 
 func TestAnActionSignInReturnsToItsOwnAddressWhenOneIsConfigured(t *testing.T) { // an action's callback is not the login's: the cookie of each is its own
-	r := newRig(t, "ES256", func(c *oidc.Config) { c.ActionRedirectURI = "https://console.example.invalid/console/v1/actions/callback" })
+	r := newRig(t, "ES256", func(c *oidc.Config) {
+		c.ActionRedirectURI = "https://console.example.invalid/console/v1/actions/callback"
+	})
 	r.p.AddPerson("alice", alice)
 	_, lu := r.begin(t)
 	if lu.Query().Get("redirect_uri") != "https://console.example.invalid/console/v1/login/callback" {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -483,7 +484,7 @@ func TestAnActionOfAnotherPersonAndAnExpiredOneAreNotConfirmed(t *testing.T) { /
 	r, ops, _ := opsRig(t)
 	b := r.browser()
 	b.signIn("ops-person")
-	_, cb := b.act(stop, "stop-person") // the session's person is not the person who signed in at the provider
+	_, cb := b.act(release, "stop-person") // a fresh sign-in: the session's person is not the person who signed in at the provider
 	failed(t, cb)
 	if res := b.post("/console/v1/actions/confirm", ""); res.StatusCode != 404 {
 		t.Fatalf("%d", res.StatusCode)
@@ -527,7 +528,7 @@ func TestARefusalOfTheOpsProcessIsPlainWordsAndTheReplayOfATokenIsNamedAsSuch(t 
 	ready(t, cb)
 	res := b.post("/console/v1/actions/confirm", "")
 	var out contracts.ConsoleActionResultV1
-	if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &out) != nil || string(out.Result) != "REFUSED" || out.Refused == nil || string(out.Refused.Code) != "TOKEN_REPLAYED" || !strings.Contains(out.Refused.Text, "already used") {
+	if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &out) != nil || string(out.Result) != "REFUSED" || out.Refused == nil || string(out.Refused.Code) != "TOKEN_REPLAYED" || !strings.Contains(string(out.Refused.Text), "already used") {
 		t.Fatalf("%d %s", res.StatusCode, res.Body)
 	}
 	ops.mode = opsclient.ModeAnswer{RefusedCode: "STALE_VERSION"}
@@ -535,7 +536,7 @@ func TestARefusalOfTheOpsProcessIsPlainWordsAndTheReplayOfATokenIsNamedAsSuch(t 
 	ready(t, cb)
 	res = b.post("/console/v1/actions/confirm", "")
 	var m contracts.ConsoleModeChangeResultV1
-	if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &m) != nil || string(m.Result) != "REFUSED" || m.Refused == nil || string(m.Refused.Code) != "STALE_VERSION" || strings.Contains(m.Refused.Text, "STALE_VERSION") {
+	if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &m) != nil || string(m.Result) != "REFUSED" || m.Refused == nil || string(m.Refused.Code) != "STALE_VERSION" || strings.Contains(string(m.Refused.Text), "STALE_VERSION") {
 		t.Fatalf("%d %s", res.StatusCode, res.Body)
 	}
 }
@@ -579,7 +580,7 @@ func TestTheActionCookieIsHostPrefixedHttpOnlyAndLaxAndTheSessionIsStillStrict(t
 	for _, c := range res.Cookies() {
 		if c.Name == "__Host-noema_action" {
 			found = true
-			if !c.Secure || !c.HttpOnly || c.SameSite.String() != "Lax" || c.Path != "/" || c.Domain != "" || c.MaxAge <= 0 {
+			if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Domain != "" || c.MaxAge <= 0 {
 				t.Errorf("%+v", c)
 			}
 		}

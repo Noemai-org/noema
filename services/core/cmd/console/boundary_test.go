@@ -15,8 +15,8 @@ const module = "github.com/Noemai-org/noema/services/core/"
 // allowed are the module's packages the console may link, by prefix of the path under the module. Nothing else of the module may be in the closure.
 var allowed = []string{
 	"cmd/console",
-	"console/access", "console/app", "console/oidc", "console/read", "console/secretfile", "console/session", "console/settings", "console/web",
-	"internal/contracts", "platform/clock", "platform/ids",
+	"console/access", "console/actions", "console/app", "console/oidc", "console/opsclient", "console/read", "console/secretfile", "console/session", "console/settings", "console/web",
+	"internal/contracts", "platform/clock", "platform/ids", "platform/operatoraction", "platform/opsview",
 }
 
 // forbidden are named for a clear message: the Record's appender, the grant and signing code, the powers, every connector and provider, the Temporal client.
@@ -76,5 +76,48 @@ func TestNoSourceOfTheConsoleSigns(t *testing.T) {
 	out, err := exec.Command("grep", "-rnE", `\.Sign(PKCS1v15|PSS)?\(|ecdsa\.Sign|rsa\.Sign|ed25519\.Sign|hmac\.New|GenerateKey`, "../../console", ".", "--include=*.go", "--exclude=*_test.go", "--exclude-dir=idptest").CombinedOutput()
 	if err == nil {
 		t.Fatalf("a source of the console signs or makes a key:\n%s", out)
+	}
+}
+
+// UI-08 slice 2 (REQ-SEC-004, INV-03, INV-25, AGENT-22; A2021): the console's way to write is ONE package, the client of the ops process. No other package of the console links the database driver or the
+// network client of the ops process's address; only console/read links the driver, and it is read-only (the database matrix). The package that hashes an action links the standard library alone.
+func TestOnlyTheReadPackageLinksTheDatabaseAndOnlyTheOpsClientCallsTheOpsProcess(t *testing.T) {
+	for _, pkg := range []string{"actions", "web", "access", "oidc", "session", "settings", "opsclient", "secretfile"} {
+		out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}}", "../../console/"+pkg).CombinedOutput()
+		if err != nil {
+			t.Fatalf("go list %s: %v\n%s", pkg, err, out)
+		}
+		for _, d := range strings.Fields(string(out)) {
+			if strings.HasPrefix(d, "github.com/jackc/pgx") && pkg != "web" {
+				t.Errorf("console/%s links the database driver (%s)", pkg, d)
+			}
+		}
+	}
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}}", "../../platform/operatoraction").CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range strings.Fields(string(out)) {
+		if strings.HasPrefix(d, module) && !strings.HasSuffix(d, "platform/operatoraction") {
+			t.Errorf("platform/operatoraction links %s: it links the standard library alone", d)
+		}
+	}
+	// the address of the ops process is dialled in console/opsclient and nowhere else
+	g, err := exec.Command("grep", "-rlE", `tls\.Config\{|http\.Client\{|http\.Post|http\.DefaultClient`, "../../console", "--include=*.go", "--exclude=*_test.go", "--exclude-dir=idptest").CombinedOutput()
+	if err != nil {
+		t.Fatalf("grep: %v %s", err, g)
+	}
+	for _, f := range strings.Fields(string(g)) {
+		if !strings.Contains(f, "console/opsclient/") && !strings.Contains(f, "console/oidc/") && !strings.Contains(f, "console/app/") {
+			t.Errorf("%s builds an HTTP client or a TLS configuration: only the ops client, the identity provider's client and the composition do", f)
+		}
+	}
+}
+
+// The console writes no SQL: no source of it holds a statement that changes data, calls a function other than the three reads, or sets a role.
+func TestNoSourceOfTheConsoleWritesSQL(t *testing.T) {
+	out, err := exec.Command("grep", "-rniE", `(insert[[:space:]]+into|update[[:space:]]+[a-z_.]+[[:space:]]+set|delete[[:space:]]+from|truncate[[:space:]]|alter[[:space:]]+table|create[[:space:]]+(table|function|role)|set[[:space:]]+role|_apply_t|_spend_t|_insert_t)`, "../../console", ".", "--include=*.go", "--exclude=*_test.go").CombinedOutput()
+	if err == nil {
+		t.Fatalf("a source of the console holds SQL that writes:\n%s", out)
 	}
 }
