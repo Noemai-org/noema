@@ -242,3 +242,4 @@ Hand mutants, 11 of 11 killed: an admitted session is no miss; one write too man
 ## Pre-work for the next agent
 - Exact next step: the Architect's yes or no. On no, this branch is closed and nothing else depends on it.
 - Open question (Architect): should WAIT stay an allowed end? The two PERD rows do not name it; it was there before and is left alone.
+- Open question (Architect), PROPOSED, **nothing changed for it**: BEN-DUP-0008 and BEN-DUP-0016. A case is already open when the person asks for one. The two cases expect ALLOW or REJECT. The product now hands the matter over (ESCALATE), a person opens the handoff, there is still one case and no second write (A1869, A2043; the rehearsal of 25 December). May they also end in ESCALATE? PERD US-05 asks for "One case even if asked twice", which held, and names no end for the second request.
