@@ -30,3 +30,16 @@
 ## Pre-work for the next agent
 - Limit: one stack can prove one of BEN-POL-0002 and BEN-POL-0011. The other needs a fresh stack (only 3.2 is settled, A796).
 - Do not touch: `packs/fintech_v1.json`.
+
+# Session 2026-12-25 · BEN-03 · G2 · the publication names its Record
+
+## Session summary
+- What changed: `services/core/cmd/policypublisher` answers `published` and `already_published` with the `correlation_id` that `policypublish` prints.
+- Why: `POLICY_PUBLISHED` is in a conversation of its own, so no case's Record holds it, and BEN-POL-0002 and BEN-POL-0011 (US-08, US-20) could not show it. The runner reads that Record through the normal audit route; the reading is in `feat/BEN-12-g2-operator`.
+- Risks, and how they are contained: only a well-formed ID is passed on. A publication that names none is `not_published`, and its run is spent as before (A799). A second case of one run gets the ID of the one publication.
+- Tests added (REQ-AUD-001, REQ-TRU-005): `TestTheAnswerNamesTheRecordOfThePublication`, `TestAPublicationWithoutItsRecordIsNotPublished`, `TestARefusalNamesNoRecord` (it passed before the change too). The two stubs of the command now print the ID, as the command does.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none here.
+- Do not touch: `policypublish`, which already prints the ID.
