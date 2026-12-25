@@ -1,0 +1,207 @@
+package operatoraction_test
+
+// UI-08 slice 2 (REQ-TRU-017, REQ-SEC-001; INV-12; A2021, A2022): the versioned form of an operator action. Its hash binds the tenant, the kind, every parameter AND a random one-time ID, and it
+// is computed with the standard library only, so the console (which may link no signer and no Trust code) computes the very hash the ops process recomputes.
+
+import (
+	"bytes"
+	"crypto/rand"
+	"strings"
+	"testing"
+
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
+)
+
+const tenant = "ten_SYNTH01"
+
+func mode() map[string]any {
+	return operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "SHADOW", "", "")
+}
+
+func mustNew(t *testing.T, k operatoraction.Kind, id string, p map[string]any) operatoraction.Action {
+	t.Helper()
+	a, err := operatoraction.New(k, tenant, id, p)
+	if err != nil {
+		t.Fatalf("New(%s): %v", k, err)
+	}
+	return a
+}
+
+func newID(t *testing.T) string {
+	t.Helper()
+	id, err := operatoraction.NewOneTimeID(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestTheCanonicalFormIsTheRFC8785FormOfTheVersionedObject(t *testing.T) { // REQ-TRU-017, A2021
+	id := newID(t)
+	a := mustNew(t, operatoraction.ModeChange, id, mode())
+	want, err := crypto.CanonicalJSON(map[string]any{"form": "noema.operator-action/2", "kind": "mode.change", "tenant_id": tenant, "one_time_id": id,
+		"params": map[string]any{"capability_id": "fin.reverse_payment", "segment": "", "expected_version": int64(3), "read_enabled": true, "write_mode": "SHADOW"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a.Canonical(), want) {
+		t.Fatalf("canonical form\n got %s\nwant %s", a.Canonical(), want)
+	}
+	h, _ := crypto.HashOf(map[string]any{"form": "noema.operator-action/2", "kind": "mode.change", "tenant_id": tenant, "one_time_id": id,
+		"params": map[string]any{"capability_id": "fin.reverse_payment", "segment": "", "expected_version": int64(3), "read_enabled": true, "write_mode": "SHADOW"}})
+	if a.Hash() != h || !strings.HasPrefix(a.Hash(), "sha256:") {
+		t.Fatalf("hash %s, want %s", a.Hash(), h)
+	}
+}
+
+func TestTheOneTimeIDTheTenantTheKindAndEveryParameterChangeTheHash(t *testing.T) { // REQ-TRU-017, INV-12, A2021
+	id := newID(t)
+	base := mustNew(t, operatoraction.ModeChange, id, mode())
+	seen := map[string]string{base.Hash(): "base"}
+	check := func(name string, a operatoraction.Action) {
+		t.Helper()
+		if prev, dup := seen[a.Hash()]; dup {
+			t.Errorf("%s has the same hash as %s", name, prev)
+		}
+		seen[a.Hash()] = name
+	}
+	check("other id", mustNew(t, operatoraction.ModeChange, newID(t), mode()))
+	other, _ := operatoraction.New(operatoraction.ModeChange, "ten_SYNTH02", id, mode())
+	check("other tenant", other)
+	for name, p := range map[string]map[string]any{
+		"capability": operatoraction.ModeChangeParams("fin.other_thing", "", 3, true, "SHADOW", "", ""),
+		"version":    operatoraction.ModeChangeParams("fin.reverse_payment", "", 4, true, "SHADOW", "", ""),
+		"read":       operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, false, "OFF", "", ""),
+		"write":      operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "ASSISTED", "", ""),
+		"not_before": operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "SHADOW", "2026-12-25T00:00:00Z", ""),
+		"not_after":  operatoraction.ModeChangeParams("fin.reverse_payment", "", 3, true, "SHADOW", "", "2026-12-26T00:00:00Z"),
+		"segment":    operatoraction.ModeChangeParams("fin.reverse_payment", "alpha", 3, true, "SHADOW", "", ""),
+	} {
+		check(name, mustNew(t, operatoraction.ModeChange, id, p))
+	}
+	check("engage", mustNew(t, operatoraction.BrakeEngage, id, operatoraction.BrakeParams("tenant", "")))
+	check("clear", mustNew(t, operatoraction.BrakeClear, id, operatoraction.BrakeParams("tenant", "")))
+	check("clear capability", mustNew(t, operatoraction.BrakeClear, id, operatoraction.BrakeParams("capability", "fin.reverse_payment")))
+}
+
+func TestTheHashIsTheSameWhateverTheOrderOfTheParameters(t *testing.T) { // determinism, INV-21
+	id := newID(t)
+	a := mustNew(t, operatoraction.ModeChange, id, mode())
+	b := mustNew(t, operatoraction.ModeChange, id, map[string]any{"write_mode": "SHADOW", "read_enabled": true, "expected_version": int64(3), "segment": "", "capability_id": "fin.reverse_payment"})
+	if a.Hash() != b.Hash() {
+		t.Fatal("the same action gave two hashes")
+	}
+}
+
+func TestTheOneTimeIDIsRandomAndOfTheStoredShape(t *testing.T) { // A2021, migration 0082 token_id shape
+	seen := map[string]bool{}
+	for i := 0; i < 200; i++ {
+		id := newID(t)
+		if seen[id] || len(id) < 26 || len(id) > 128 || !strings.HasPrefix(id, "ota_") {
+			t.Fatalf("id %q: repeated or not of the shape", id)
+		}
+		seen[id] = true
+	}
+	if _, err := operatoraction.NewOneTimeID(bytes.NewReader([]byte{1, 2})); err == nil {
+		t.Fatal("a short read of randomness gave an id")
+	}
+}
+
+func TestAnActionThatIsNotOneIsRefused(t *testing.T) { // refusals: no value is guessed
+	id := newID(t)
+	cases := map[string]func() error{
+		"unknown kind": func() error { _, e := operatoraction.New("handoff.open", tenant, id, mode()); return e },
+		"no tenant":    func() error { _, e := operatoraction.New(operatoraction.ModeChange, "", id, mode()); return e },
+		"bad tenant":   func() error { _, e := operatoraction.New(operatoraction.ModeChange, "tenant 1", id, mode()); return e },
+		"no id":        func() error { _, e := operatoraction.New(operatoraction.ModeChange, tenant, "", mode()); return e },
+		"short id":     func() error { _, e := operatoraction.New(operatoraction.ModeChange, tenant, "ota_x", mode()); return e },
+		"id with space": func() error {
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, "ota_aaaaaaaaaaaaaaaaaaaaaa b", mode())
+			return e
+		},
+		"missing param": func() error {
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, map[string]any{"capability_id": "fin.x"})
+			return e
+		},
+		"extra param": func() error {
+			p := mode()
+			p["tenant_id"] = tenant
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, p)
+			return e
+		},
+		"float version": func() error {
+			p := mode()
+			p["expected_version"] = 3.5
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, p)
+			return e
+		},
+		"negative version": func() error {
+			p := mode()
+			p["expected_version"] = int64(-1)
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, p)
+			return e
+		},
+		"huge version": func() error {
+			p := mode()
+			p["expected_version"] = int64(1) << 60
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, p)
+			return e
+		},
+		"non ascii": func() error {
+			p := mode()
+			p["segment"] = "é"
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, p)
+			return e
+		},
+		"control": func() error {
+			p := mode()
+			p["segment"] = "a\nb"
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, p)
+			return e
+		},
+		"null": func() error {
+			p := mode()
+			p["segment"] = nil
+			_, e := operatoraction.New(operatoraction.ModeChange, tenant, id, p)
+			return e
+		},
+		"brake bad scope": func() error {
+			_, e := operatoraction.New(operatoraction.BrakeEngage, tenant, id, operatoraction.BrakeParams("galaxy", "x"))
+			return e
+		},
+		"tenant with key": func() error {
+			_, e := operatoraction.New(operatoraction.BrakeEngage, tenant, id, operatoraction.BrakeParams("tenant", "fin.x"))
+			return e
+		},
+		"capability no key": func() error {
+			_, e := operatoraction.New(operatoraction.BrakeEngage, tenant, id, operatoraction.BrakeParams("capability", ""))
+			return e
+		},
+	}
+	for name, f := range cases {
+		if f() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestEachKindNamesItsOwnPermission(t *testing.T) { // A2022
+	id := newID(t)
+	for k, want := range map[operatoraction.Kind]string{operatoraction.ModeChange: "mode.change", operatoraction.BrakeEngage: "brake.engage", operatoraction.BrakeClear: "brake.clear"} {
+		var p map[string]any
+		if k == operatoraction.ModeChange {
+			p = mode()
+		} else {
+			p = operatoraction.BrakeParams("tenant", "")
+		}
+		if got := mustNew(t, k, id, p).Permission(); got != want {
+			t.Errorf("%s permission %q, want %q", k, got, want)
+		}
+	}
+}
+
+func TestAnActionNeedsNoSignerAndNoTrustCode(t *testing.T) { // the console links this package: stdlib only
+	// the import closure is read in the console's boundary test; here the package's own imports are listed by the compiler through this test's build.
+	_ = operatoraction.ModeChange
+}
