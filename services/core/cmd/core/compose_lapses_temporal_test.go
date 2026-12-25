@@ -14,8 +14,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
-// envTestTemporal is the address of a Temporal server a person started for a local run (`temporal server start-dev --headless`). CI has none, so this test is opt-in: it is reported as skipped there
-// and is no evidence there; the time-skipping environment proves the workflow's rule in every run (workflows/lapse_test.go).
+// envTestTemporal is the address of a Temporal server. The CI job core-temporal starts one and fails if this test did not pass on it (tools/ci/temporal_gate.py); core.yml has none, so there the test is
+// reported as skipped and is no evidence. For a local run: `temporal server start-dev --headless`. The time-skipping environment proves the workflow's rule in every run (workflows/lapse_test.go).
 const envTestTemporal = "NOEMA_TEST_TEMPORAL_ADDRESS"
 
 // REQ-AMB-006, REQ-EXE-006, INV-30, A1962: on a real Temporal server the timer the core starts expires the question, survives a worker that dies, and ends the investigation at 72 hours. The core's clock

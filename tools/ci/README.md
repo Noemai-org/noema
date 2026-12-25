@@ -41,6 +41,7 @@ Each check below has a Python test beside it (`test_*.py`) and, where marked, a 
 | No committed `rapid` counterexamples (A798) | `check_no_rapid_files.py` | a tracked file sits under `testdata/rapid/` and is not in the script's reviewed `BASELINE` |
 | Docs-only skip (A770) | `docs_only.py` | not a failure check: prints `run=false` so heavy jobs skip when a pull request changes only `.md` or `status/` notes; safe by default |
 | Go test shards | `go_shards.py`, `go_shard_weights.json` | not a failure check: splits the core's Go packages into balanced shards for `core.yml` |
+| Tests on a real Temporal server (STM-04, A2164) | `temporal_gate.py` | in `core-temporal.yml`: a core test that names `NOEMA_TEST_TEMPORAL_ADDRESS` is absent from the log, skipped or failed; or `deploy/compose/docker-compose.yml` does not pin exactly one Temporal image |
 | YAML parser (OD-P-95) | `yamlload.py`, `requirements.lock` | PyYAML 6.0.3, hash-pinned, `safe_load` semantics, refuses a repeated key; the two workflow checks fail when it is missing |
 | SBOM | syft (CycloneDX JSON) | uploaded per image as an artifact by `safeguards.yml` |
 
@@ -79,6 +80,7 @@ Data-only folder: `sec07/` holds `registry.synthetic.json` (a synthetic scope re
 | `sec07-nightly.yml` | Runs `sec07_nightly.py` every night | [sec07-nightly.yml](../../.github/workflows/sec07-nightly.yml) |
 | `bench-g1-stack.yml` | Runs the G1 leak scan and Record access check | [bench-g1-stack.yml](../../.github/workflows/bench-g1-stack.yml) |
 | `core.yml` | Uses `go_shards.py` | [core.yml](../../.github/workflows/core.yml) |
+| `core-temporal.yml` | Uses `temporal_gate.py` | [core-temporal.yml](../../.github/workflows/core-temporal.yml) |
 | `arch-lint.yml`, `contracts.yml`, `compose.yml` | Use `docs_only.py` | [arch-lint.yml](../../.github/workflows/arch-lint.yml) |
 | Gitleaks config | Used by the secret scan | [.gitleaks.toml](../../.gitleaks.toml) |
 | Pull request template | Read by the trace check's tests | [pull_request_template.md](../../.github/pull_request_template.md) |
