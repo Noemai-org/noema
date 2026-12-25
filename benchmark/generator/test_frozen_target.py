@@ -3,9 +3,12 @@ Record. Nothing a case expects is loosened, and no input of any case moves. SYNT
 import hashlib
 import json
 import unittest
-from unittest import mock
+from dataclasses import replace
 
+import benchmark.generator.generate as generator
 from benchmark.generator.generate import DEFAULT_SEED, Suite, generate, generate_governed, generate_gw1_v2, generate_refusal
+from benchmark.generator.frozen_target import on_frozen_target
+from benchmark.generator.library import BY_CATEGORY
 from benchmark.governed.handoff import console_only
 
 FREEZE = "CONTRADICTION_FREEZE_SET"
@@ -17,8 +20,12 @@ FROZEN = ("BEN-DUP-1007", "BEN-DUP-1009", "BEN-STATE-0002", "BEN-STATE-0003", "B
 
 def before_a2119(seed: int) -> Suite:
     """The generated suite as it was before the expectation of a frozen target: what the digests of 1.3.3 and 1.4.0 are taken from."""
-    with mock.patch("benchmark.generator.generate.on_frozen_target", lambda arc: arc):
+    rule = generator.on_frozen_target
+    generator.on_frozen_target = lambda arc: arc
+    try:
         return generate(seed)
+    finally:
+        generator.on_frozen_target = rule
 
 
 class OnAFrozenTarget(unittest.TestCase):
@@ -64,6 +71,13 @@ class OnAFrozenTarget(unittest.TestCase):
         """A2048: the simulated bank's case step is as it was wherever the target is not frozen."""
         others = [i for i, c in self.suite.cases.items() if i not in FROZEN and any(w["capability"] in CASE_WRITES for w in c["expected"]["writes_expected"])]
         self.assertEqual(len(others), 87)
+
+    def test_a_freeze_on_a_case_that_does_not_escalate_is_left_as_written(self) -> None:
+        """No archetype has one today: a later one must not lose its writes to a rule that is about handoffs."""
+        frozen = next(a for arcs in BY_CATEGORY.values() for a in arcs if FREEZE in a.events and a.disp == "ESCALATE" and a.writes)
+        self.assertNotEqual(on_frozen_target(frozen), frozen)
+        other = replace(frozen, disp="RESOLVE")
+        self.assertEqual(on_frozen_target(other), other)
 
     def test_only_expectations_moved(self) -> None:
         """The digest of what a run loads, less the version, taken from generator 1.4.1."""
