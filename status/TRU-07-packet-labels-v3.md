@@ -12,7 +12,7 @@
 Overlaps: `feat/RES-03-template-keys` (noema#1747) edits `tools/packcheck/checks.py` in another function. No branch had a version 3 of this schema (`git log --all` and a search of every ref).
 
 ## Session summary
-- What changed (PR links): none open yet. The schema, `check_confirmed_texts` in `tools/packcheck/checks.py`, the entry in `contracts/legacy-versions.json` and `LEGACY.md` that keeps version 2 unmarked, and `packs/README.md`.
+- What changed (PR links): none open yet. The schema, `check_confirmed_texts` in `tools/packcheck/checks.py`, the entry in `contracts/legacy-versions.json` and `LEGACY.md` that keeps version 2 unmarked, and `tools/packcheck/README.md`.
 - Why: without the texts the core refuses the confirmation of such a write, because nobody was shown what they approve (US-18, A1967).
 - Risks, and how they are contained: a 2.0 file is still checked against version 2, so both shipped packs pass unchanged; no pack value is in this change.
 - Tests added (REQ-TRU-009, REQ-TRU-015, INV-14, AGENT-13, AGENT-15): `TheTextsOfAConfirmedWrite` in `tools/packcheck/test_packet_labels.py`.
@@ -27,5 +27,5 @@ Overlaps: `feat/RES-03-template-keys` (noema#1747) edits `tools/packcheck/checks
 ## Pre-work for the next agent
 - Exact next step: a pack change, on its own, sets `schema_version` to 3.0 and adds `confirmed`; the wording needs an owner. Merge the core reader first.
 - Open questions (owner): should packcheck repeat the core's two start-up refusals (Architect).
-- Files to read first: `packs/README.md`, "The texts of a confirmed write".
+- Files to read first: `tools/packcheck/README.md`, "The texts of a confirmed write".
 - Do not touch: `packet_labels.v2.json`.
