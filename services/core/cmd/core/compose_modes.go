@@ -33,7 +33,7 @@ func modeGateOf(pack *trustpack.Pack, clk clock.Clock) (*modegate.TrustGate, err
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the mode gate needs the pack's handoff: %w", err)
 	}
-	caps, err := modegate.NewPackCaps(reg, func(id string) (string, string, bool) {
+	caps, err := modegate.NewPackCaps(pack.Ref(), reg, func(id string) (string, string, bool) {
 		b, ok := bound[id]
 		return b.connector, b.command, ok
 	}, handoff, policyModeCap, clk)

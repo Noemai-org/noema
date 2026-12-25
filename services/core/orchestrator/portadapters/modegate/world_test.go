@@ -6,6 +6,7 @@ package modegate_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
@@ -32,6 +34,7 @@ const (
 	tenantB = "ten_bb"
 	corr    = "corr_gate0001"
 	capID   = "tst.cap.example_write"
+	packRef = "tst@1.0.0"
 )
 
 func ctx(t testing.TB) context.Context {
@@ -186,4 +189,25 @@ func (w *world) bind(tenant, grantID string, b modes.Binding) error {
 		return err
 	}
 	return tx.Commit(ctx(w.t))
+}
+
+// choose records where the tenant's handoffs go, for one capability or, with none, for all of them.
+func (w *world) choose(tenant, capability string, version int64) {
+	w.t.Helper()
+	r, err := settings.Parse(fmt.Appendf(nil, `{"schema_version":"1.0","capability_id":%q,"expected_version":%d,"destination":"CONSOLE_ONLY","label":"SYNTHETIC"}`, capability, version))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.inTx(w.admins[tenant], func(tx pgx.Tx) error {
+		_, err := (&settings.Store{Appender: w.store.Appender}).Set(ctx(w.t), tx, tenant, "operator:op_synthetic_1", corr, r)
+		return err
+	})
+}
+
+// inTx commits what f does on the login.
+func (w *world) inTx(p *pgxpool.Pool, f func(pgx.Tx) error) {
+	w.t.Helper()
+	if err := pgx.BeginFunc(ctx(w.t), p, f); err != nil {
+		w.t.Fatal(err)
+	}
 }

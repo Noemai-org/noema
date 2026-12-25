@@ -954,3 +954,9 @@ Four new schemas; no existing file is edited.
 - **One destination.** `destination` is `CONSOLE_ONLY` and nothing else. No connector, channel, address or credential is a member.
 - **Migration note.** Nothing published reads or writes these contracts before this release, so there is nothing to migrate. A tenant set up earlier has no setting until `modeinit` runs for it again; until then its handoffs wait in the console and an opening verifies none of them.
 - **When a destination is added.** It is minor 1.1 of all three: the new value, the members it needs, and a rule that ties them together. A 1.0 reader refuses the new value rather than guess.
+
+## mode-held-payload.v1: a stored GOVERNED that runs in ASSISTED (EXE-18; A2121; REQ-TRU-017, REQ-AUD-001; AGENT-15; 25 Dec 2026)
+
+- **What it is.** The payload of the existing `OPS_ALERT_RAISED` event when a capability set to GOVERNED has nobody to hand over to: the loaded pack does not hand over to the console, or the tenant chose no destination. A new file, so no existing contract changes and no event type is added.
+- **When it is written.** By Trust, before the first decision it applies to, once for each config version, reason and pack version. The setting is not changed: when a destination is chosen, GOVERNED is in force again.
+- **Migration note.** Nothing published reads or writes it before this release, so there is nothing to migrate.

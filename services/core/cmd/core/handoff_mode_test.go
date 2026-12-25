@@ -16,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/list"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/openstore"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -51,7 +52,7 @@ func (w *endWorld) escalatedAbout(t *testing.T, capability string, u *unopenable
 	if err != nil || len(missing) > 0 {
 		t.Fatalf("config: %v, %v", missing, err)
 	}
-	cfg.Appender = w.rec // the keys this world registered
+	cfg.Appender, cfg.Holds = w.rec, modegate.HoldRecorder{Appender: w.rec} // the keys this world registered
 	rec, err := trustport.NewRecorderAdapter(cfg)
 	if err != nil {
 		t.Fatal(err)

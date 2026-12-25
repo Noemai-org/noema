@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -56,7 +57,7 @@ func TestA2121AStoredGovernedWithNoDestinationRunsInAssistedAndTheRecordSaysSoOn
 			t.Errorf("decided in %s; nobody can be handed anything, so want ASSISTED", got)
 		}
 	}
-	want := map[string]any{"written_by": "core-trust", "alert": "GOVERNED_HELD_AT_ASSISTED", "capability_id": tstCreate, "config_version": 1.0, "requested_mode": "GOVERNED", "effective_mode": "ASSISTED",
+	want := map[string]any{"written_by": "core-trust", "schema_version": "1.0", "alert": "GOVERNED_HELD_AT_ASSISTED", "capability_id": tstCreate, "config_version": 1.0, "requested_mode": "GOVERNED", "effective_mode": "ASSISTED",
 		"reason": "NO_HANDOFF_DESTINATION"}
 	got := w.holds(t)
 	if len(got) != 1 {
@@ -87,14 +88,21 @@ func TestTheHandoffOfAReferenceIsFoundThroughTheIndexOfTypeAndObject(t *testing.
 		t.Fatal(err)
 	}
 	defer tx.Rollback(endCtx(t)) //nolint:errcheck // a read
+	// a copy of the Record's table and indexes with rows in it: the plan of an empty table shows nothing, and the Record itself takes only signed events
+	for _, q := range []string{`CREATE TABLE public.synthetic_event (LIKE public.record_event INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES)`,
+		`INSERT INTO public.synthetic_event (event_id, tenant_id, seq, prev_hash, hash, written_by, event_type, object_ref, payload_hash, correlation_id, at, schema_version, actor, body, payload, sig_key_id, sig_value, signed_jcs)
+		 SELECT 'evt_' || n, '` + endTenant + `', n, 'p' || n, 'h' || n, 'core-trust', CASE n % 5 WHEN 0 THEN 'DECISION_MADE' ELSE 'GRANT_ISSUED' END, 'dec_' || (n - n % 5), 'x', 'corr_' || (n / 10), now(), '3.0', 'core-trust', '{}',
+		        '{}', 'k', 's', '' FROM generate_series(1, 5000) n`,
+		`ANALYZE public.synthetic_event`} {
+		if _, err := tx.Exec(endCtx(t), q); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var body string
 	if err := tx.QueryRow(endCtx(t), `SELECT prosrc FROM pg_proc WHERE proname = 'handoff_one'`).Scan(&body); err != nil {
 		t.Fatal(err)
 	}
-	body = strings.NewReplacer("p_tenant", "'"+endTenant+"'", "p_handoff_ref", "'hof_syn0001'").Replace(body)
-	if _, err := tx.Exec(endCtx(t), `SET LOCAL enable_seqscan = off`); err != nil {
-		t.Fatal(err)
-	}
+	body = strings.NewReplacer("p_tenant", "'"+endTenant+"'", "p_handoff_ref", "'hof_2500'", "public.record_event e", "public.synthetic_event e").Replace(body)
 	rows, err := tx.Query(endCtx(t), `EXPLAIN (COSTS OFF) `+body)
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +118,8 @@ func TestTheHandoffOfAReferenceIsFoundThroughTheIndexOfTypeAndObject(t *testing.
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(plan, "\n"), "record_event_type_object_idx on record_event e") {
-		t.Errorf("the reference is not looked up through the index:\n%s", strings.Join(plan, "\n"))
+	said := strings.Join(plan, "\n")
+	if !regexp.MustCompile(`on synthetic_event e\n\s+Index Cond: .*event_type = 'DECISION_MADE'.*object_ref = 'dec_2500'`).MatchString(said) {
+		t.Errorf("the reference is not looked up through the index:\n%s", said)
 	}
 }

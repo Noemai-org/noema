@@ -70,7 +70,7 @@ func New(c Config) (*Sources, error) {
 		if p == nil {
 			return nil, ErrConfig
 		}
-		caps, err := modegate.NewPackCaps(p, p.Governed, p.Handoff(), c.PolicyCap, c.Clock)
+		caps, err := modegate.NewPackCaps(p.Ref(), p, p.Governed, p.Handoff(), c.PolicyCap, c.Clock)
 		if err != nil {
 			return nil, ErrConfig
 		}
@@ -124,10 +124,10 @@ func (s *Sources) Caps(ctx context.Context, tenantID, capabilityID string) (mode
 		return modes.Caps{}, err
 	}
 	if by := declaring(set, capabilityID); len(by) == 1 {
-		return by[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID))
+		return by[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID), s.chosen(tenantID))
 	}
-	caps, err := s.packs[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID))
-	caps.Pack = modes.Off
+	caps, err := s.packs[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID), s.chosen(tenantID))
+	caps.Pack, caps.Hold, caps.PackVersion = modes.Off, "", ""
 	return caps, err
 }
 
@@ -166,6 +166,12 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 		b.Tier = tier
 	}
 	return b, nil
+}
+
+func (s *Sources) chosen(tenantID string) modegate.DestinationReader {
+	return func(ctx context.Context, capabilityID string) (settings.Destination, error) {
+		return s.destination(ctx, tenantID, capabilityID)
+	}
 }
 
 // destination is where the tenant's handoffs of the capability go: the capability's own setting, or else the tenant's default (settings.InForce, read here through the control plane's one function). It is empty

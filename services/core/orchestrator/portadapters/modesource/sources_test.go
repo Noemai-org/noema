@@ -87,6 +87,7 @@ func TestTheClassIsProvisioningDataNoRuntimeLoginCanSetOrChange(t *testing.T) { 
 
 func TestTheCapsAreThePacksTheQualificationsAndThePolicys(t *testing.T) { // REQ-TRU-017, REQ-EXE-010, INV-34
 	w := newWorld(t)
+	w.choose(t, tenantA, "", 0)
 	s := w.sources(t, nil, modes.Assisted)
 	caps := func(tenant, id string) modes.Caps {
 		t.Helper()
@@ -96,7 +97,7 @@ func TestTheCapsAreThePacksTheQualificationsAndThePolicys(t *testing.T) { // REQ
 		}
 		return c
 	}
-	if c := caps(tenantA, capPlain); c != (modes.Caps{Pack: modes.Governed, Tier: modes.Governed, Policy: modes.Assisted}) {
+	if c := caps(tenantA, capPlain); c != (modes.Caps{Pack: modes.Governed, Tier: modes.Governed, Policy: modes.Assisted, PackVersion: packRef}) {
 		t.Errorf("a plain capability: %+v", c)
 	}
 	if c := caps(tenantA, capBanned); c.Pack != modes.Off {

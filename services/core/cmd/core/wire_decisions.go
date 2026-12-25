@@ -12,6 +12,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/handoffbind"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
@@ -311,7 +312,8 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	if err != nil { // TRU-21: no Recorder is built without the mode gate
 		return trustport.RecorderConfig{}, nil, err
 	}
-	cfg.Modes, cfg.HandoffModes = gate, gate // EXE-18: an ESCALATE names the mode in force, by the same rules
+	cfg.Modes, cfg.HandoffModes = gate, gate                  // EXE-18: an ESCALATE names the mode in force, by the same rules
+	cfg.Holds = modegate.HoldRecorder{Appender: cfg.Appender} // A2121: a stored GOVERNED held at ASSISTED is on the Record before the decision
 	return cfg, nil, nil
 }
 

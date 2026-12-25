@@ -162,6 +162,7 @@ func TestTheCapsAreThoseOfTheDeclaringPack(t *testing.T) {
 	w.bind(tenantA, "va@1", declaring.hash)
 	w.bind(tenantA, "vb@1", other.hash)
 	w.bind(tenantB, "va@1", other.hash)
+	w.choose(t, tenantA, "", 0)
 	src, _ := w.storeOf(nil, other, declaring)
 	if c, err := src.Caps(ctx(t), tenantA, capGov); err != nil || c.Pack != modes.Governed || c.Tier != modes.Governed {
 		t.Errorf("the declaring pack: %+v %v", c, err)
