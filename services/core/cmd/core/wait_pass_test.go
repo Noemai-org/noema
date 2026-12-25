@@ -64,7 +64,7 @@ func TestOUT04APassLeavesAnEvaluationThatMayStillRun(t *testing.T) {
 	w.clk.Advance(w.cont.run + time.Second) // the clock jumps while it runs
 	w.cont.pass(clzCtx(t))
 	w.cont.wg.Add(1)
-	w.cont.evaluate(clzTenant, w.about(), w.cont.wg.Done) // nor by one that found a place at the same moment
+	go w.cont.evaluate(clzTenant, w.about(), w.cont.wg.Done) // nor by one that found a place at the same moment
 	close(held)
 	w.cont.wg.Wait()
 	if n := len(w.runner.made()); n != 2 {
