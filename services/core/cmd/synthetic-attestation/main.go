@@ -175,7 +175,15 @@ var forms = map[string]*regexp.Regexp{
 	"deployment-key": regexp.MustCompile(`\Aagk_[0-9A-Za-z]{2,32}\z`),
 }
 
-var kinds = map[string]bool{"HUMAN": true, "ORGANISATION": true, "SERVICE_IDENTITY": true}
+// validKind is true when kind is one of the contract's principal kinds; the generated type holds the list, so none is written here.
+func validKind(kind string) bool {
+	raw, err := json.Marshal(kind)
+	if err != nil {
+		return false
+	}
+	var k contracts.AgentAccessCommonV1PrincipalKind
+	return json.Unmarshal(raw, &k) == nil
+}
 
 func (f issueFlags) check() error {
 	vals := map[string]string{"issuer": f.issuer, "tenant": f.tenant, "principal": f.principal, "interaction": f.interaction, "channel": f.channel,
@@ -195,7 +203,7 @@ func (f issueFlags) check() error {
 		return errors.New("issue: -key and a -key-id of the form <identity>.ed25519.<N> are required")
 	case f.aud == "":
 		return errors.New("issue: -aud is required")
-	case !kinds[f.kind]:
+	case !validKind(f.kind):
 		return errors.New("issue: -kind is HUMAN, ORGANISATION or SERVICE_IDENTITY")
 	case f.signedInAgo < 0:
 		return errors.New("issue: -signed-in-ago is required, zero or more")
