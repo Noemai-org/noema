@@ -144,6 +144,12 @@ class NeverEvidence(unittest.TestCase):
         code, said = self.quiet(run_suite_command, "--suite", "/absent", "--out", "/absent", "--run-id", "rehearsal-1")
         self.assertEqual((code, "needs --cost-dir" in said), (2, True), said)
 
+    def test_a_run_without_the_cost_records_says_that_nothing_checks_which_model_answered(self) -> None:
+        """F-8: the sheet's answers are recognised by the cost records alone, so a run without them must not read as checked."""
+        for extra, said_so in (((), True), (("--cost-dir", "/absent"), False)):
+            _, said = self.quiet(run_suite_command, "--suite", "/absent", "--out", "/absent", "--run-id", "g2-1", *extra)
+            self.assertEqual(said_so, "NOT CHECKED (no --cost-dir)" in said, said)
+
     def test_the_rehearsal_asks_the_questions_of_the_whole_pack_as_the_g2_run_will(self) -> None:
         overlay = (ROOT / "deploy" / "compose" / "bench-rehearsal.yml").read_text(encoding="utf-8")
         self.assertIn("source: ./bench-g2-model-compile.json\n        target: /run/compile/compile.json\n        read_only: true", overlay)
