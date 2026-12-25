@@ -145,7 +145,7 @@ func TestEveryRefusalIsOneErrorSoACallerLearnsNothingAboutWhichCheckFailed(t *te
 	}
 }
 
-func TestATamperedOrRespelledTokenIsRefused(t *testing.T) { // one token has one spelling
+func TestATamperedOrTruncatedTokenIsRefused(t *testing.T) { // A2138 (4): the high-S spelling of a valid signature is accepted (provider_highs_test.go); a changed claim and a short signature are not
 	key := newKey(t)
 	v := verifier(t, key)
 	tok := mint(t, key, goodHeader(), goodClaims())
@@ -156,14 +156,14 @@ func TestATamperedOrRespelledTokenIsRefused(t *testing.T) { // one token has one
 		t.Fatalf("a changed claim verified: %v", err)
 	}
 	sig, _ := b64d(parts[2])
-	// the high-S spelling of the same signature
+	// the high-S spelling of the same signature, under a changed claim
 	n := elliptic.P256().Params().N
 	s := new(big.Int).SetBytes(sig[32:])
 	high := make([]byte, 64)
 	copy(high[:32], sig[:32])
 	new(big.Int).Sub(n, s).FillBytes(high[32:])
-	if _, err := v.Verify(parts[0] + "." + parts[1] + "." + b64(high)); !errors.Is(err, approval.ErrInvalid) {
-		t.Fatalf("the high-S spelling verified: %v", err)
+	if _, err := v.Verify(parts[0] + "." + b64(cb) + "." + b64(high)); !errors.Is(err, approval.ErrInvalid) {
+		t.Fatalf("a changed claim verified under the high-S spelling: %v", err)
 	}
 	if _, err := v.Verify(parts[0] + "." + parts[1] + "." + b64(sig[:63])); !errors.Is(err, approval.ErrInvalid) {
 		t.Fatalf("a short signature verified: %v", err)
