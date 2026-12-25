@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
+	"github.com/Noemai-org/noema/services/core/cmd/ops/opsmodes"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/opsview"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
@@ -34,8 +36,27 @@ func (m modeLogins) For(tenantID string) (modestore.Beginner, error) {
 type modeChanger struct {
 	verifier *operator.Verifier
 	store    *modestore.Store
-	clock    clock.Clock
-	lister   modesource.Lister // the capabilities the pack declares, for the facts route; nil when the pack facts cannot list them
+	views    opsmodes.Views // the person's token path, the preview and the facts (UI-08 slice 2)
+}
+
+var (
+	_ opslistener.VerifiedModeChanger = (*modeChanger)(nil)
+	_ opslistener.ModeViews           = (*modeChanger)(nil)
+)
+
+// ChangeVerified implements opslistener.VerifiedModeChanger.
+func (m *modeChanger) ChangeVerified(ctx context.Context, correlationID, tenantID string, op modes.Operator, req contracts.ModeChangeRequestV1) (opslistener.ModeChange, error) {
+	return m.views.ChangeVerified(ctx, correlationID, tenantID, op, req)
+}
+
+// Preview implements opslistener.ModeViews.
+func (m *modeChanger) Preview(ctx context.Context, tenantID string, req contracts.ModeChangeRequestV1) (opsview.ModePreview, error) {
+	return m.views.Preview(ctx, tenantID, req)
+}
+
+// Facts implements opslistener.ModeViews.
+func (m *modeChanger) Facts(ctx context.Context, tenantID string) (opsview.FactsAnswer, error) {
+	return m.views.Facts(ctx, tenantID)
 }
 
 var _ opslistener.ModeChanger = (*modeChanger)(nil)
@@ -92,8 +113,8 @@ func buildModes(env Env, clk clock.Clock, s *modeSettings, ps pools, app *chain.
 		return nil, fmt.Errorf("ops: the mode sources are not usable: %w", err)
 	}
 	mc := newModeChanger(ver, &modestore.Store{Logins: logins, Appender: app, Sources: src, Clock: clk, Timeout: timeout})
-	mc.clock = clk
-	mc.lister, _ = facts.(modesource.Lister)
+	lister, _ := facts.(modesource.Lister)
+	mc.views = opsmodes.Views{Store: mc.store, Clock: clk, Lister: lister}
 	return mc, nil
 }
 
