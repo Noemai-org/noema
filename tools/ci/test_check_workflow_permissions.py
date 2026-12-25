@@ -263,7 +263,7 @@ class ThisRepository(unittest.TestCase):
         self.assertEqual(check.violations(self.workflows), [])
 
     def test_the_reviewed_writes_are_exactly_the_two_issue_filers_and_the_fixture_branch_push(self) -> None:  # A784
-        self.assertEqual(sorted(check.ALLOW_WRITE), [("bench-nightly.yml", "issues"), ("main-merge-audit.yml", "issues"), ("reduce-compile-recordings.yml", "contents")])
+        self.assertEqual(sorted(check.ALLOW_WRITE), [("bench-nightly.yml", "issues"), ("cancel-superseded.yml", "actions"), ("main-merge-audit.yml", "issues"), ("reduce-compile-recordings.yml", "contents")])
 
 
 if __name__ == "__main__":

@@ -95,6 +95,12 @@ jobs:
       - name: The docs-only skip of the heavy jobs is safe by default (A770)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_docs_only.py
+      - name: A superseded run is cancelled and a red commit's run is not (A2183, A2208)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_cancel_superseded.py
+      - name: A docs-only push skips the heavy jobs and no required check can stay pending (A2207, A2208)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_changed_gate.py
       - name: Every TEN_RESULT line is checked by a workflow (A274)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_ten_result_grep.py
