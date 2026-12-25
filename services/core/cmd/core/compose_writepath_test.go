@@ -24,8 +24,7 @@ import (
 
 func wpPack(t *testing.T) PackSource {
 	t.Helper()
-	v := tiVerified(t)
-	p, err := trustpack.LoadVerified(v.Pack, v.ActionGraphs)
+	p, err := ownPack(loadTiTrust)
 	if err != nil {
 		t.Fatal(err)
 	}

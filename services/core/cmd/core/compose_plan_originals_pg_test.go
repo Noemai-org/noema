@@ -11,18 +11,13 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
 func TestThePlanInputsCarryTheOriginalWriteToTheWrapperOnTheTenantsOwnLogin(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ('ten_a', 'A'), ('ten_b', 'B')`); err != nil {
 		t.Fatal(err)
 	}

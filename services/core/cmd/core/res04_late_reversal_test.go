@@ -18,6 +18,7 @@ import (
 
 // A1965: with the state in doubt a LOG_REFERENCE write goes out when the pack lists it, and is stopped as a state that is not known when it does not. The compensation then stops the next one.
 func TestAReferenceGoesOutWhileTheStateIsInDoubtOnlyWhenThePackListsIt(t *testing.T) {
+	t.Parallel()
 	for state, doubt := range r4Load(t).Doubts {
 		t.Run(state, func(t *testing.T) {
 			listed := newR4World(t, true, r4Capability(t, "LOG_REFERENCE"))
@@ -76,6 +77,7 @@ func (w *r4World) admit(t *testing.T) {
 // US-13: the compensation posts after the write was dispatched and before Outcome verifies it. The verdict is still what the target system holds, the compensation neither fails nor repeats the
 // write, and every grant that was already issued for the target is void.
 func TestACompensationBetweenTheDispatchAndTheVerificationStopsEveryLaterWrite(t *testing.T) {
+	t.Parallel()
 	w := newR4World(t, true, r4Capability(t, "LOG_REFERENCE"))
 	w.admit(t)
 	first := w.opening(t)

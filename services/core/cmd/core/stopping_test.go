@@ -20,6 +20,7 @@ import (
 // A1984, REQ-EXE-006, AGENT-13: the drain passed its limit with an activity still running. One structured line says so, however often the process is closed. It names the setting
 // and holds no address, tenant or grant. The worker is stopped all the same.
 func TestADrainThatEndsByItsTimeLimitIsLoggedOnce(t *testing.T) {
+	t.Parallel()
 	p := &ptProbe{block: make(chan struct{}), started: make(chan string, 1)}
 	clk := newSpClock()
 	proc, conn, sink, log := spProcess(t, t.Context(), p, clk, spDial)
@@ -66,6 +67,7 @@ func TestADrainThatEndsByItsTimeLimitIsLoggedOnce(t *testing.T) {
 
 // A1984, INV-07: a drain that ends because the work finished, or that had nothing to wait for, reports no error and logs nothing.
 func TestADrainThatFinishesInTimeLogsNothing(t *testing.T) {
+	t.Parallel()
 	for _, busy := range []bool{true, false} {
 		p := &ptProbe{block: make(chan struct{}), started: make(chan string, 1)}
 		clk := newSpClock()
@@ -93,6 +95,7 @@ func TestADrainThatFinishesInTimeLogsNothing(t *testing.T) {
 
 // REQ-OPS-003, INV-16: /readyz is not ready while the drain runs, before the worker is stopped, and stays so after the process has closed.
 func TestReadyzRefusesWhileTheDrainRunsAndAfterIt(t *testing.T) {
+	t.Parallel()
 	p := &ptProbe{block: make(chan struct{}), started: make(chan string, 1)}
 	clk := newSpClock()
 	proc, conn, _, log := spProcess(t, t.Context(), p, clk, spDial)
@@ -120,6 +123,7 @@ func TestReadyzRefusesWhileTheDrainRunsAndAfterIt(t *testing.T) {
 
 // REQ-OPS-003: the signal ends the process's context, and the very next /readyz refuses: nothing has to run first.
 func TestReadyzRefusesFromTheSignalOn(t *testing.T) {
+	t.Parallel()
 	ctx, signal := context.WithCancel(t.Context())
 	defer signal()
 	proc, _, _, _ := spProcess(t, ctx, &ptProbe{}, newSpClock(), spDial)
@@ -132,6 +136,7 @@ func TestReadyzRefusesFromTheSignalOn(t *testing.T) {
 
 // REQ-OPS-003: a signal that arrives while the process starts (here, during the worker's dial) leaves a process that is never ready.
 func TestAProcessStoppedDuringItsStartIsNeverReady(t *testing.T) {
+	t.Parallel()
 	ctx, signal := context.WithCancel(t.Context())
 	defer signal()
 	proc, _, sink, _ := spProcess(t, ctx, &ptProbe{}, newSpClock(), func(l *[]string, c *ptConn) (Connection, error) {
@@ -148,6 +153,7 @@ func TestAProcessStoppedDuringItsStartIsNeverReady(t *testing.T) {
 // A1984, A442, REQ-OPS-003: a worker that dies on its own still ends the process with code 1, and so does a listener that fails. No signal was sent, and /readyz refuses before the server
 // is shut down.
 func TestAFatalErrorStillExitsNonZeroAndReadyzRefusesBeforeTheServerStops(t *testing.T) {
+	t.Parallel()
 	for _, dies := range []string{"worker", "listener"} {
 		ch := make(chan error, 1)
 		proc, _, _, _ := spProcess(t, t.Context(), &ptProbe{}, newSpClock(), func(_ *[]string, c *ptConn) (Connection, error) { return spFatalConn{c, ch}, nil })
@@ -171,6 +177,7 @@ func TestAFatalErrorStillExitsNonZeroAndReadyzRefusesBeforeTheServerStops(t *tes
 
 // REQ-OPS-003, INV-16 (run with -race): many readers, several closers and a signal at once. No reader sees ready again after it saw not ready, and the worker stops once.
 func TestReadyzNeverComesBackUnderConcurrentStops(t *testing.T) {
+	t.Parallel()
 	ctx, signal := context.WithCancel(t.Context())
 	defer signal()
 	proc, _, _, log := spProcess(t, ctx, &ptProbe{}, newSpClock(), spDial)
@@ -213,6 +220,7 @@ func TestReadyzNeverComesBackUnderConcurrentStops(t *testing.T) {
 // EXE-19's audit: buildWorker's TestEveryActivityPortIsBoundedByTheConfiguredTimeout also proved that a port's error reaches the caller. On the live path, for every port (AGENT-07: a
 // failure is never read as success).
 func TestEveryLiveActivityPassesItsPortsErrorOn(t *testing.T) {
+	t.Parallel()
 	b := activityBound{&activityGate{drain: spDrain}, time.Minute}
 	want := errors.New("synthetic port failure")
 	f := spFailing{want}
@@ -235,6 +243,7 @@ func TestEveryLiveActivityPassesItsPortsErrorOn(t *testing.T) {
 // INV-16: a check that was already running when the stop began does not report ready, whether the stop is the process's or the signal's. A process that is not stopping gives the inner
 // answer unchanged, and one that is does not ask the inner check at all (its pools may be closed).
 func TestACheckInFlightWhenTheStopBeginsDoesNotReportReady(t *testing.T) {
+	t.Parallel()
 	for _, by := range []string{"close", "signal"} {
 		ctx, signal := context.WithCancel(t.Context())
 		defer signal()
@@ -259,6 +268,7 @@ func TestACheckInFlightWhenTheStopBeginsDoesNotReportReady(t *testing.T) {
 
 // REQ-OPS-003: the server main runs is the one that begins the stop: shut down with no signal and no close, /readyz refuses.
 func TestTheProcessesOwnServerBeginsTheStop(t *testing.T) {
+	t.Parallel()
 	proc, _, _, _ := spProcess(t, t.Context(), &ptProbe{}, newSpClock(), spDial)
 	spWantReady(t, proc)
 	if err := proc.server("127.0.0.1:0").Shutdown(t.Context()); err != nil {

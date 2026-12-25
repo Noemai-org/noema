@@ -50,6 +50,7 @@ func wholeCoreWith(t *testing.T, mutate func(envMap)) (*Process, string, int) {
 
 // With both settings the loop is built and started, /readyz is green, and its failure channel is among the process's.
 func TestTheWholeCoreStartsTheExecutionSweeperWhenBothSettingsAreGiven(t *testing.T) {
+	t.Parallel()
 	p, body, code := wholeCoreWith(t, func(envMap) {})
 	if code != http.StatusOK || p.ExecutionRecovery == nil {
 		t.Fatalf("/readyz %d (%s), loop %v; want 200 and a running loop", code, body, p.ExecutionRecovery)
@@ -73,6 +74,7 @@ func TestTheWholeCoreStartsTheExecutionSweeperWhenBothSettingsAreGiven(t *testin
 
 // AGENT-16: with one setting gone, /readyz names it (and only it), and no loop runs.
 func TestTheWholeCoreWithoutASweeperSettingIsNotReadyAndNamesIt(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{EnvExecutionRecoverIntervalMS, EnvExecutionRecoverTimeoutMS} {
 		p, body, code := wholeCoreWith(t, func(e envMap) { delete(e, name) })
 		if code != http.StatusServiceUnavailable || !strings.Contains(body, "execution recovery: "+name+" missing") || p.ExecutionRecovery != nil {

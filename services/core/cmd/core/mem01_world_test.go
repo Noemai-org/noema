@@ -26,12 +26,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -111,11 +109,9 @@ func newMemWorld(t *testing.T) *memWorld {
 	ctx := g2pCtx(t)
 	w := &memWorld{target: g2pStartTarget(t), pools: map[string]*pgxpool.Pool{},
 		session: orchestrator.Session{TenantID: memTenant, PrincipalID: memPrincipal, Role: string(session.RoleEndUser), AuthnRef: memSession, PrincipalType: "end_user", AssertedBy: "enterprise_idp"}}
-	admin, dsn := testpg.NewDatabase(t)
+	admin, dsn := migratedDatabase(t)
 	w.admin = admin
-	_, err := db.Migrate(ctx, admin, migrations.FS)
-	memNoErr(t, "migrate", err)
-	_, err = admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant MEM-01')`, memTenant)
+	_, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant MEM-01')`, memTenant)
 	memNoErr(t, "tenant", err)
 	for _, role := range []string{"execution_rw", "trust_rw", "outcome_rw", "orchestrator_rw", "evidence_rw", "record_read"} {
 		w.pools[role] = testpg.TenantLogin(t, admin, dsn, role, memTenant)

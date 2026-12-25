@@ -143,6 +143,7 @@ var before503 = map[string]any{"status": 503, "after_commit": false}
 // The matrix of the done_when. A verdict is stored once with its two reads on the Record; one that is not ACHIEVED raises one recovery request and an ACHIEVED one raises none; nothing is dispatched
 // twice; the Record's chain verifies.
 func TestEachOfTheFourWritesIsAchievedWhenCleanAndNotAchievedWhenTheTargetFails(t *testing.T) {
+	t.Parallel()
 	type run struct {
 		name, effect string // the target's own fault, "" for a clean case
 		params       map[string]any
@@ -237,6 +238,7 @@ func (w *g2pWorld) otherClient(t *testing.T, path, key string, body map[string]a
 
 // INV-04, AGENT-21: a reference logged under another epoch of the same subject is neither counted against ours nor taken for it.
 func TestAReferenceOfAnotherEpochNeitherCountsNorStandsInForOurs(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		lost    bool
 		verdict string
@@ -261,6 +263,7 @@ func TestAReferenceOfAnotherEpochNeitherCountsNorStandsInForOurs(t *testing.T) {
 // The outcome is exactly one reference of the subject and epoch: with a second one, made by another client, an acknowledged write is NOT_ACHIEVED. When the target splits the list (its own PAGINATE
 // fault) the rest is unknown, so the verdict is UNKNOWN and never a count of the part that was read (INV-19).
 func TestASecondReferenceIsNotAchievedAndAPartialListIsUnknown(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		split           bool
 		verdict, reason string

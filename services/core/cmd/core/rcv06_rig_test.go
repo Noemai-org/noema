@@ -37,7 +37,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	journalport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/journal"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -50,7 +49,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/outcome/store"
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/slotkey"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -177,10 +175,7 @@ func rcvBindingFile(t *testing.T, command string) ([]byte, string, string) {
 func newRCVRig(t *testing.T) *rcvRig {
 	t.Helper()
 	ctx := rcvCtx(t)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant RCV')`, rcvTenant); err != nil {
 		t.Fatal(err)
 	}

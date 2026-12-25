@@ -39,7 +39,7 @@ func twKeys(t *testing.T) grants.Signer {
 func twIn(t *testing.T) trustWiringIn {
 	t.Helper()
 	v := tiVerified(t)
-	pack, err := trustpack.LoadVerified(v.Pack, v.ActionGraphs)
+	pack, err := ownPack(loadTiTrust)
 	if err != nil {
 		t.Fatal(err)
 	}
