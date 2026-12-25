@@ -117,6 +117,9 @@ func (d caseDispatcher) Dispatch(ctx context.Context, req controller.DispatchReq
 	return out.Dispatch(ctx, req)
 }
 
+// noneDeclared is a pack that declares no finished status.
+func noneDeclared(string) packdoc.FinishedStatuses { return packdoc.FinishedStatuses{} }
+
 type caseRevalidator struct {
 	Case     adapters.Case
 	Records  adapters.CaseRecords
@@ -128,6 +131,9 @@ func (r caseRevalidator) Revalidate(ctx context.Context, g controller.Grant, ste
 	table := r.Table
 	if table == nil {
 		table = syntheticBindings
+	}
+	if r.Finished == nil {
+		r.Finished = noneDeclared
 	}
 	out, err := casesource.Over(caseconnector.System{Case: r.Case, Records: r.Records, Clock: caseClock}, casesource.Served{Bindings: table, Finished: r.Finished}).Revalidator()
 	if err != nil {

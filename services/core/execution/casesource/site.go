@@ -17,12 +17,15 @@ import (
 type Served struct {
 	// Bindings is the packs' own bindings to this system. A capability that is not in it is never sent and never revalidated; with none, nothing is.
 	Bindings *binding.Table
-	// Finished is the finished statuses of this system for a capability, by the pack that declares it (A2035). Every other status counts as open (A2036).
+	// Finished is the finished statuses of this system for a capability, by the pack that declares it (A2035). Every other status counts as open (A2036). With none there is no Revalidator (ErrNoFinished).
 	Finished func(capabilityID string) packdoc.FinishedStatuses
 }
 
 // ErrNoClient is returned by a Site with no client of the case system, or no clock: the Dispatcher and the Revalidator are never built half (INV-03: no client, no call).
 var ErrNoClient = errors.New("casesource: the site has no client of the case system")
+
+// ErrNoFinished is returned for a Revalidator by a Site that was never told the packs' finished statuses: read without them, a finished one would look open (INV-03, INV-19).
+var ErrNoFinished = errors.New("the site was not told which statuses are finished")
 
 // Site is the generic dispatcher and revalidator over one case system.
 type Site struct {
@@ -51,6 +54,9 @@ func (s Site) Revalidator() (controller.Revalidator, error) {
 	if s.system.Case == nil || s.system.Clock == nil {
 		return nil, ErrNoClient
 	}
+	if s.finished == nil {
+		return nil, ErrNoFinished
+	}
 	return revalidator{site: s}, nil
 }
 
@@ -59,9 +65,7 @@ type revalidator struct{ site Site }
 
 func (r revalidator) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
 	system := r.site.system
-	if r.site.finished != nil {
-		system.Finished = r.site.finished(step.CapabilityID)
-	}
+	system.Finished = r.site.finished(step.CapabilityID)
 	return bridge.ConnectorRevalidator{Table: r.site.bindings, Scope: scopeOf(system), Unread: caseconnector.Unread()}.Revalidate(ctx, g, step)
 }
 
