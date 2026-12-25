@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"sync"
@@ -42,6 +43,7 @@ type waitContinuation struct {
 	clock   clock.Clock
 	run     time.Duration
 	failed  func(investigationID string, err error)
+	log     *slog.Logger                                                               // says which evaluations are run again; nil says nothing
 	rearm   func(ctx context.Context, tenantID, investigationID string, version int64) // starts the timer of a wait; nil starts none
 
 	slots chan struct{}
