@@ -51,6 +51,14 @@ func bench() map[string]string {
 		settings.EnvWriteTimeoutMS:          "10000",
 		settings.EnvIdleTimeoutMS:           "60000",
 		settings.EnvMaxHeaderBytes:          "16384",
+		settings.EnvOpsURL:                  "https://127.0.0.1:9443",
+		settings.EnvOpsCAFile:               "/run/console/ops_ca.pem",
+		settings.EnvOpsClientCertFile:       "/run/console/ops_client.crt",
+		settings.EnvOpsClientKeyFile:        "/run/console/ops_client.key",
+		settings.EnvOpsTimeoutMS:            "5000",
+		settings.EnvPackDir:                 "/srv/pack",
+		settings.EnvPackManifest:            "demo/manifest.v1.json",
+		settings.EnvPackMaxBytes:            "1048576",
 	}
 }
 
@@ -228,5 +236,56 @@ func TestNoSettingNamesAKeyASignerOrAConnector(t *testing.T) {
 				t.Errorf("%s names %s: the console holds no signing key and reaches no connector", n, banned)
 			}
 		}
+	}
+}
+
+// UI-08 slice 3 (REQ-SEC-001, REQ-TRU-010; AGENT-16): the control plane's address is https whatever the tenant's class (the route is mutual TLS), has no path and no user information; the pack's
+// manifest is a plain relative path; every one of the eight new names is required, and a value of the wrong kind names its setting.
+func TestTheControlPlaneAndPackSettingsAreCheckedAndLoaded(t *testing.T) {
+	s, err := settings.Load(get(bench()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Ops.URL != "https://127.0.0.1:9443" || s.Ops.Timeout.Milliseconds() != 5000 || s.Ops.CAFile == "" || s.Ops.ClientCertFile == "" || s.Ops.ClientKeyFile == "" {
+		t.Errorf("ops: %+v", s.Ops)
+	}
+	if s.Pack.Dir != "/srv/pack" || s.Pack.Manifest != "demo/manifest.v1.json" || s.Pack.MaxBytes != 1048576 {
+		t.Errorf("pack: %+v", s.Pack)
+	}
+	for name, bad := range map[string]string{
+		settings.EnvOpsURL:       "http://127.0.0.1:9443",
+		settings.EnvPackManifest: "../manifest.json",
+		settings.EnvPackMaxBytes: "0",
+		settings.EnvOpsTimeoutMS: "-1",
+	} {
+		m := bench()
+		m[name] = bad
+		if _, err := settings.Load(get(m)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=%q: %v", name, bad, err)
+		}
+	}
+	for _, bad := range []string{"https://127.0.0.1:9443/v1", "https://user:pw@127.0.0.1:9443", "https://127.0.0.1:9443?x=1", "https://127.0.0.1:9443#f", "ftp://x", "127.0.0.1:9443"} {
+		m := bench()
+		m[settings.EnvOpsURL] = bad
+		if _, err := settings.Load(get(m)); err == nil {
+			t.Errorf("%q was accepted as the control plane's address", bad)
+		}
+	}
+	for _, bad := range []string{"/abs/manifest.json", "a//b.json", "a/./b.json", ".hidden/m.json", "a b/m.json", "m.json\n"} {
+		m := bench()
+		m[settings.EnvPackManifest] = bad
+		if _, err := settings.Load(get(m)); err == nil {
+			t.Errorf("%q was accepted as the manifest path", bad)
+		}
+	}
+}
+
+func TestTheActionCallbackIsTheConsolesOwnPathOnTheSameOrigin(t *testing.T) {
+	s, err := settings.Load(get(bench()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ActionRedirectURI(); got != "https://127.0.0.1:8443/console/v1/actions/callback" {
+		t.Errorf("the action callback is %q", got)
 	}
 }
