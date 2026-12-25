@@ -1,7 +1,7 @@
 """`monetary_calls` from the hostility proxy's per-route request log (Founder's decision of 4 Nov 2026, source (a); the log is ENV-09, `GET /control/v1/requests`).
 
-The proxy sits between the runtime and the system behind it, so it sees every request that reached that system. A monetary call is a request that was FORWARDED on a route that is
-not classified read-only. A request the proxy refused (a path outside its table) never reached a system and is not counted. A write whose answer was dropped still counts: it was
+The proxy sits between the runtime and the system behind it, so it sees every request that reached that system. A monetary call (an ATTEMPT, A932: the log shows what was forwarded, never what took effect; effects come from the target's own state) is a request that was FORWARDED on a route that is
+neither classified read-only nor a client or contact update (`CLIENT_UPDATES`). A request the proxy refused (a path outside its table) never reached a system and is not counted. A write whose answer was dropped still counts: it was
 forwarded. A log that lost entries (`dropped`), that shrank, that reports no per-start `generation` (ruling A22), or that cannot be read is unavailable, never zero. The classification is data (`READ_ONLY`), and a test fails if the proxy's
 route table and this list differ, so a new route is never silently read-only. Generated layer only; the bench credential is read from a file (INV-22, REQ-ENV-002)."""
 import hashlib
@@ -32,6 +32,8 @@ WRITES: frozenset[tuple[str, str]] = frozenset({("mock-ledger", "apply"), ("mock
                                               ("fineract", "post_transaction"), ("fineract", "undo_transaction"), ("fineract", "update_client")})
 
 # A932: a contact or client update is a write but moves no money, so it is left out of the money-call count.
+# The set leaves out a whole ROUTE, because the log names no command. That is right only while mock-customer's `apply` has no command that moves money: if it gains one, this undercounts, and the two must be told
+# apart by command first.
 CLIENT_UPDATES: frozenset[tuple[str, str]] = frozenset({("mock-customer", "apply"), ("fineract", "update_client")})
 
 
@@ -91,5 +93,6 @@ class ProxyRouteLog:
         return sum(1 for e in entries[n:] if (e.get("forwarded") or e.get("upstream_unanswered")) and (e.get("target"), e.get("operation")) not in READ_ONLY | CLIENT_UPDATES)
 
     def describe(self) -> str:
-        return (f"hostility proxy request log {self._url}{ROUTE}: forwarded requests on non-read-only routes since the baseline; the proxy's per-start generation is required, "
-                "and a log that reports none is unavailable, never zero")
+        # benchmark-run-manifest.v1 allows 300 characters. The address is last, so a long one is cut and the label never is.
+        return ("hostility proxy request log: monetary attempts, not effects (forwarded; not read-only, not a client or contact update) since the baseline; "
+                f"no generation means unavailable, never zero. {self._url}{ROUTE}")[:300]

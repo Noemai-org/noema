@@ -203,6 +203,19 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Session summary
 - The GRANT_ISSUED poll reads the audit-only reconstruction route with an audit session of the runner, never the customer token. 1 test, seen failing first.
 
+# Session 2026-12-06 · BEN-03 · A932
+
+## Session summary
+- What changed: `monetary_calls` (`benchmark/oracle_client/proxy_log.py`) counts only monetary commands: forwarded requests on routes that are neither read-only nor in the new `NON_MONETARY_WRITES` (`update_client`, `update_contact` on mock-customer). The counter's `describe()`, the run manifest source and the README label the number as attempts, not effects. Effects are, as before, read from the target's own state (`effects.py`, truth listener); a test pins that a forwarded payout in the log adds no effect.
+- Why: A932 (A903 applied).
+- Tests added (REQ-BEN-002, INV-22): 4 in `test_proxy_log.py`, red first in CI (draft PR), 5 hand mutants killed.
+- Not done: the result key stays `monetary_calls` (renaming needs a benchmark-case-result.v2 change); the two operation names are the contract's wording and no proxy route table lists them yet, so an unlisted write still counts as a monetary attempt (the safe side).
+
+# Session 2026-12-07 · BEN-03 · A932 route names
+
+- The first A932 change excluded `update_client` and `update_contact` on mock-customer, which no route table has, so it excluded nothing real. This replaces that text above: the excluded pairs are `CLIENT_UPDATES` (`mock-customer` `apply`, `fineract` `update_client`), and a test derives them from `config/routes*.json`. noema#1307 now stacks on noema#1211, which holds those routes.
+- mock-customer's one command is `acct.cap.update_contact_channel` (noema#1198, not merged). If it gains a monetary command, excluding its `apply` by route is wrong.
+
 # Session 2026-12-06 · BEN-03 · request IDs
 
 - The runner sent `<case>-t1` as request_id; message-request.v1 requires a lower-case UUID, so a live run would be refused at its first request. Now a UUIDv5 of run, case and turn. 2 tests, red first. Not run against a live core.
@@ -245,3 +258,8 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Open question (core): an open case of an earlier epoch cannot exist by PERD 28.2, and `execution/bridge/revalidate.go` ignores one. Whether it should refuse is for the owner of that code.
 - Do not touch: the stored epochs of cases that a create made.
+# Session 2026-12-24 · BEN-03 · A932 · SR's conditions on noema#1307
+
+- `main` is merged; the one conflict was in this file and keeps both sides.
+- The limit SR asked for now stands beside `CLIENT_UPDATES`: the set leaves out a route, not a command. A comment only; no behaviour changes, so no test is new.
+- Exact next step: CI at the new head, then the Founder.
