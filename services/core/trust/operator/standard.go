@@ -109,8 +109,8 @@ func (s *Standard) VerifyAction(token, tenantID string, a operatoraction.Action)
 	}, nil
 }
 
-// assurance is STEP_UP only when the signed login is no older than the policy's age (a login exactly that old counts) and not in the future; and, when the policy names factors, every factor the
-// token names is allowed and at least one is a possession factor. Otherwise it is SESSION. A clock behind the login is not trusted.
+// assurance is STEP_UP only when the signed login is no older than the policy's age (a login exactly that old counts) and not in the future; and every factor the
+// token names is allowed and at least one is a possession factor (a token with no amr has none). Otherwise it is SESSION. A clock behind the login is not trusted.
 func (s *Standard) assurance(auth time.Time, amr []string) modes.Assurance {
 	now := s.clock.Now()
 	if auth.After(now) || now.Sub(auth) > s.policy.MaxAge {
