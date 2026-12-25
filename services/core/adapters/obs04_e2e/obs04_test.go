@@ -342,7 +342,7 @@ func signatureRule(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?m)^\s+expr: (sum\(noema_signature_invalid_total\) > 0)$`).FindStringSubmatch(string(raw))
+	m := regexp.MustCompile(`(?m)^\s+expr: (sum\(noema_signature_invalid_total\) > 0 or sum\(ALERTS\{alertname="NoemaSignatureInvalid",alertstate="firing"\}\) > 0)$`).FindStringSubmatch(string(raw))
 	if m == nil {
 		t.Fatal("the committed rules file has no rule on noema_signature_invalid_total")
 	}

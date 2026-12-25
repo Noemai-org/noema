@@ -4,7 +4,7 @@ package alerting_test
 // REQ-AUD-005 (the chain-break metric), DEBT-02 criterion 2 (the receipt-signature fixture; the delivery path is NOT built: OD-P-71).
 //
 // The standard here is OBS-01's: each alert fires on its fixture. The rules are evaluated by the small evaluator of this package (alerting.Evaluate, one fixed expression form,
-// `sum(<metric>) > 0`); it is not PromQL. A real Prometheus evaluating the same rule file is a CI-composition step that is not built here (status/OBS-04.md). All data is SYNTHETIC.
+// `sum(<metric>) > 0`, with or without the hold of hold_test.go); it is not PromQL. A real Prometheus evaluating the same rule file is a CI-composition step that is not built here (status/OBS-04.md). All data is SYNTHETIC.
 
 import (
 	"errors"
@@ -156,8 +156,8 @@ func TestEveryGateHasAnAlertRule(t *testing.T) {
 			byExpr[r.expr]++
 		}
 		for _, g := range alerting.All() {
-			if byExpr["sum("+g.Metric+") > 0"] != 1 {
-				t.Errorf("%s: %s has %d rules, want 1", name, g.Metric, byExpr["sum("+g.Metric+") > 0"])
+			if byExpr[ruleFor(g.Metric)] != 1 {
+				t.Errorf("%s: %s has %d rules, want 1", name, g.Metric, byExpr[ruleFor(g.Metric)])
 			}
 		}
 	}
@@ -204,7 +204,7 @@ func TestEachAlertFiresOnItsFixtureAndOnlyOnIt(t *testing.T) {
 				fires = append(fires, r.expr)
 			}
 		}
-		if len(fires) != 1 || fires[0] != "sum("+g.Metric+") > 0" {
+		if len(fires) != 1 || fires[0] != ruleFor(g.Metric) {
 			t.Errorf("after one increment of %s the rules that fire are %v, want exactly its own", g.Metric, fires)
 		}
 	}
