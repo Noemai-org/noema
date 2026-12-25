@@ -11,7 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 )
 
-// Engager engages one scope of the tenant of the execution login it holds and says whether the scope was already engaged. It has no way to clear.
+// Engager engages one scope of the named tenant, which must be the tenant of the execution login it holds, and says whether the scope was already engaged. It has no way to clear.
 type Engager interface {
 	Engage(ctx context.Context, tenantID string, scope brake.Scope) (previous bool, err error)
 }

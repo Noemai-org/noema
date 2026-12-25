@@ -4,6 +4,7 @@ package tripwire_test
 // counts the voids of that capability's grants, a rule on one principal counts that principal's, and an observer holds the events of its own tenant only. SYNTHETIC values (AGENT-25).
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -98,5 +99,27 @@ func TestAVoidOfTheRecordNamesItsTenantAndItsCapabilityWhenItHasOne(t *testing.T
 	}
 	if _, ok, err := tripwire.FromGrantVoided(synTenant, []byte(`{"reason":"REJECTED_STALE_VERSION","capability_id":7}`), time.Time{}); ok || err == nil {
 		t.Errorf("a capability that is not text: ok=%v err=%v", ok, err)
+	}
+}
+
+// tenantOf is a brake that keeps whose scope it was asked to engage, and a Record that takes everything.
+type tenantOf struct{ asked []string }
+
+func (b *tenantOf) Engage(_ context.Context, tenantID string, _ brake.Scope) (bool, error) {
+	b.asked = append(b.asked, tenantID)
+	return false, nil
+}
+
+func (b *tenantOf) Incident(context.Context, tripwire.Firing, bool) error { return nil }
+
+func TestTheEngagerIsToldWhoseFiringItIs(t *testing.T) { // REQ-SEC-004: so that an engager over another tenant's login can refuse it
+	o, clk := newObserver(t, scoped("x.a", "syn.cap.alpha"))
+	stale(o, clk, "usr_synth0001")
+	b := &tenantOf{}
+	if err := errors.Join(tripwire.Act(t.Context(), b, b, o.Firings()), o.Sweep(t.Context(), b, b)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(b.asked, []string{synTenant, synTenant}) {
+		t.Fatalf("engaged for %q; want the observer's tenant from the act and from the sweep", b.asked)
 	}
 }

@@ -32,7 +32,7 @@ type PGEngager struct {
 	Timeout time.Duration
 }
 
-// Engage engages the scope and returns the state it was in before.
+// Engage engages the scope and returns the state it was in before. The statement does nothing unless the login is the named tenant's own: an engager composed over another tenant's login gives ErrTenant.
 func (e *PGEngager) Engage(ctx context.Context, tenantID string, scope brake.Scope) (bool, error) {
 	if scope.Kind == brake.Tenant {
 		return false, ErrTenantScope
@@ -46,7 +46,9 @@ func (e *PGEngager) Engage(ctx context.Context, tenantID string, scope brake.Sco
 	ctx, cancel := context.WithTimeout(ctx, e.Timeout)
 	defer cancel()
 	var previous bool
-	if err := e.Q.QueryRow(ctx, `SELECT kill_switch_scope_engage_t($1, $2)`, string(scope.Kind), scope.Key).Scan(&previous); err != nil {
+	if err := e.Q.QueryRow(ctx, `SELECT kill_switch_scope_engage_t($1, $2) WHERE decision_login_tenant() = $3`, string(scope.Kind), scope.Key, tenantID).Scan(&previous); errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrTenant
+	} else if err != nil {
 		return false, fmt.Errorf("tripwire: the scope could not be engaged: %w", err)
 	}
 	return previous, nil
