@@ -32,7 +32,7 @@ It reads nothing back: no runtime role may read memory.
 
 ## How it is run
 
-`deploy/compose/bench-memory-recorder.yml` runs it as `memory-recorder` on the bench stack (`edge_net` and `data_net`, no published port, the orchestrator's login files read-only). It is added by hand after `bench-stack.yml`, for example `make bench-up BENCH_OVERLAY="-f deploy/compose/bench-memory-recorder.yml"`; the runner then takes `--memory-writer-url http://memory-recorder:8445`.
+`deploy/compose/bench-memory-recorder.yml` runs it as `memory-recorder` on the bench stack (`memory_writer_net`, which only it and the runner are on, and `data_net`; no published port, the orchestrator's login files read-only). It is added by hand after `bench-stack.yml`, for example `make bench-up BENCH_OVERLAY="-f deploy/compose/bench-memory-recorder.yml"`; the runner then takes `--memory-writer-url http://memory-recorder:8445`.
 
 ## What is not done
 

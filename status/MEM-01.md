@@ -161,3 +161,11 @@ Later the same day: the SQL of the write path moved from `cmd/memoryrecorder` to
 - Open questions (owner): the values above (Founder); which run plays `BEN-INJ-0007` (Architect).
 - Files to read first: `deploy/compose/bench-memory-recorder.yml`, `benchmark/runner/memory.py`.
 - Do not touch: migration 0021.
+
+# Session 2026-12-25 14:23 WAT · MEM-01
+
+- What changed: the memory writer is on `memory_writer_net`, a Docker-internal network with only it and the bench runner, and no longer on `edge_net`. The netcheck pins the members, and that the network has no route out.
+- Why: EL's finding on noema#1844. The model service and the UI are on `edge_net`, and the writer guards its one write with a header only, so either could have stored an observation (INV-29).
+- Tests: `test_the_model_and_the_ui_cannot_reach_it` failed first ("the model can reach the memory writer"), and four new ways to get it wrong are found by the rule. The full netcheck passes.
+- The writer is the second reader of the orchestrator's login files. A2164 asks for the service; it is the bench profile's only, and `DSN_VOLUME_READERS` names it.
+- Not done: the overlay was not started again on a real stack after this change.

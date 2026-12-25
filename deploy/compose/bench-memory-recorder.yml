@@ -3,7 +3,14 @@
 #
 # Who holds what: the runner holds no credential and asks this service; the service reads the orchestrator's login files (the volume the core reads too, read-only), uses the one of the bench tenant, and calls the
 # product's own write path (services/core/cmd/memoryrecorder). It holds no key, no Compose secret and no other volume, publishes no port, and no service waits for it. The volume holds one login for each bench tenant.
+networks:
+  # The runner and the writer, and nothing else: the writer holds a login and asks its caller for no credential, so the model and the UI (edge_net) must not reach it (INV-29).
+  memory_writer_net:
+    internal: true
+
 services:
+  bench-runner:
+    networks: [memory_writer_net]
   memory-recorder:
     # The bench-only image of the policy publisher (the `bench-tools` stage of services/core/Dockerfile) holds this program too; the core's image does not (A813).
     image: noema-policy-publisher:dev
@@ -11,7 +18,7 @@ services:
       context: ../../services/core
       target: bench-tools
     profiles: [bench]
-    networks: [edge_net, data_net]
+    networks: [memory_writer_net, data_net]
     user: "65532:65532"
     entrypoint: ["/usr/local/bin/memoryrecorder"]
     restart: "no"
