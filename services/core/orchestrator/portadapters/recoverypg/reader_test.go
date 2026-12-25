@@ -131,7 +131,7 @@ func TestIdleListsOnlyTheTenantsIdleRowsInTheConfiguredStatesOldestFirst(t *test
 	w.seed(t, tenantA, "inv_A04", "AWAITING_CLARIFICATION", 900)
 	w.seed(t, tenantA, "inv_A05", "EXECUTING", 1200)
 	w.seed(t, tenantB, "inv_B01", "PLANNED", 5000)
-	got, err := w.reader.Idle(ctx(t), tenantA, 300000, 10)
+	got, err := w.reader.Idle(ctx(t), tenantA, 300000, 10, recovery.Place{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestIdleListsOnlyTheTenantsIdleRowsInTheConfiguredStatesOldestFirst(t *test
 		c.Investigation.State != "PLANNED" || c.Investigation.Version != 1 {
 		t.Fatalf("candidate %+v: not the stored row", c)
 	}
-	gotB, err := w.reader.Idle(ctx(t), tenantB, 300000, 10)
+	gotB, err := w.reader.Idle(ctx(t), tenantB, 300000, 10, recovery.Place{})
 	if err != nil || !equal(ids(gotB), []string{"inv_B01"}) {
 		t.Fatalf("tenant B: got %v, %v; want only its own row", ids(gotB), err)
 	}
@@ -155,15 +155,15 @@ func TestTheBatchIsABoundAndTheIdleAgeIsTheArgumentOnTheDatabaseClock(t *testing
 	w.seed(t, tenantA, "inv_A01", "PLANNED", 100)
 	w.seed(t, tenantA, "inv_A02", "PLANNED", 200)
 	w.seed(t, tenantA, "inv_A03", "PLANNED", 300)
-	got, err := w.reader.Idle(ctx(t), tenantA, 50000, 2)
+	got, err := w.reader.Idle(ctx(t), tenantA, 50000, 2, recovery.Place{})
 	if err != nil || !equal(ids(got), []string{"inv_A03", "inv_A02"}) {
 		t.Fatalf("limit 2: got %v, %v; want the two oldest", ids(got), err)
 	}
-	got, err = w.reader.Idle(ctx(t), tenantA, 250000, 10)
+	got, err = w.reader.Idle(ctx(t), tenantA, 250000, 10, recovery.Place{})
 	if err != nil || !equal(ids(got), []string{"inv_A03"}) {
 		t.Fatalf("idle 250 s: got %v, %v; want only the 300 s row", ids(got), err)
 	}
-	got, err = w.reader.Idle(ctx(t), tenantA, 1000000, 10)
+	got, err = w.reader.Idle(ctx(t), tenantA, 1000000, 10, recovery.Place{})
 	if err != nil || len(got) != 0 {
 		t.Fatalf("idle 1000 s: got %v, %v; want nothing", ids(got), err)
 	}
@@ -177,7 +177,7 @@ func TestACandidateCarriesTheRecordedDecisionOrNone(t *testing.T) {
 	w.seed(t, tenantA, "inv_A02", "PLANNED", 700)
 	want := orchestrator.Decision{ID: "dec_01ABC", Outcome: contracts.EnumsV1DecisionOutcomeALLOW, GrantIDs: []string{"grt_01ABC"}, IntentRef: "int_01J9X3@2"}
 	w.dec.by[tenantA+"|corr_A01"] = want
-	got, err := w.reader.Idle(ctx(t), tenantA, 300000, 10)
+	got, err := w.reader.Idle(ctx(t), tenantA, 300000, 10, recovery.Place{})
 	if err != nil || len(got) != 2 {
 		t.Fatalf("got %v, %v", ids(got), err)
 	}
@@ -200,12 +200,12 @@ func TestAReadThatFailsIsAnErrorAndNeverNone(t *testing.T) {
 	w := newWorld(t)
 	w.seed(t, tenantA, "inv_A01", "PLANNED", 600)
 	w.dec.err = errors.New("synthetic: the Trust side cannot answer")
-	if got, err := w.reader.Idle(ctx(t), tenantA, 300000, 10); err == nil || len(got) != 0 {
+	if got, err := w.reader.Idle(ctx(t), tenantA, 300000, 10, recovery.Place{}); err == nil || len(got) != 0 {
 		t.Fatalf("a failing Trust read: got %v, %v; want an error and no candidates", ids(got), err)
 	}
 	w.dec.err = nil
 	w.orchA.Close()
-	got, err := w.reader.Idle(ctx(t), tenantA, 300000, 10)
+	got, err := w.reader.Idle(ctx(t), tenantA, 300000, 10, recovery.Place{})
 	if err == nil || len(got) != 0 {
 		t.Fatalf("a closed pool: got %v, %v; want an error and no candidates", ids(got), err)
 	}
@@ -218,7 +218,7 @@ func TestAReadThatFailsIsAnErrorAndNeverNone(t *testing.T) {
 func TestATenantWithNoLoginIsRefusedAndNeverFallsBack(t *testing.T) {
 	w := newWorld(t)
 	w.seed(t, tenantA, "inv_A01", "PLANNED", 600)
-	got, err := w.reader.Idle(ctx(t), "ten_zz", 300000, 10)
+	got, err := w.reader.Idle(ctx(t), "ten_zz", 300000, 10, recovery.Place{})
 	if !errors.Is(err, recoverypg.ErrNoPool) || len(got) != 0 {
 		t.Fatalf("got %v, %v; want ErrNoPool", ids(got), err)
 	}
@@ -229,11 +229,17 @@ func TestAnIncompleteQuestionIsRefusedBeforeAnyQuery(t *testing.T) {
 	w := newWorld(t)
 	w.seed(t, tenantA, "inv_A01", "PLANNED", 600)
 	for name, f := range map[string]func() ([]recovery.Candidate, error){
-		"no deadline":  func() ([]recovery.Candidate, error) { return w.reader.Idle(context.Background(), tenantA, 300000, 10) },
-		"bad tenant":   func() ([]recovery.Candidate, error) { return w.reader.Idle(ctx(t), "tenant A", 300000, 10) },
-		"zero idle":    func() ([]recovery.Candidate, error) { return w.reader.Idle(ctx(t), tenantA, 0, 10) },
-		"negative age": func() ([]recovery.Candidate, error) { return w.reader.Idle(ctx(t), tenantA, -1, 10) },
-		"zero limit":   func() ([]recovery.Candidate, error) { return w.reader.Idle(ctx(t), tenantA, 300000, 0) },
+		"no deadline": func() ([]recovery.Candidate, error) {
+			return w.reader.Idle(context.Background(), tenantA, 300000, 10, recovery.Place{})
+		},
+		"bad tenant": func() ([]recovery.Candidate, error) {
+			return w.reader.Idle(ctx(t), "tenant A", 300000, 10, recovery.Place{})
+		},
+		"zero idle":    func() ([]recovery.Candidate, error) { return w.reader.Idle(ctx(t), tenantA, 0, 10, recovery.Place{}) },
+		"negative age": func() ([]recovery.Candidate, error) { return w.reader.Idle(ctx(t), tenantA, -1, 10, recovery.Place{}) },
+		"zero limit": func() ([]recovery.Candidate, error) {
+			return w.reader.Idle(ctx(t), tenantA, 300000, 0, recovery.Place{})
+		},
 	} {
 		if got, err := f(); err == nil || len(got) != 0 {
 			t.Errorf("%s: got %v, %v; want an error", name, ids(got), err)
