@@ -296,10 +296,13 @@ func policySuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool,
 
 // intentSuperseded reads, inside the spend transaction, the latest intent of the grant's investigation and reports that it is not the grant's (INP-01, A404; REQ-INT-004, INV-03). E3 read the same row
 // before the spend; reading it here makes the check and the spend one decision: a new version and the spend both append to the tenant's Record, so one of the two waits for the other and a spend that
-// read an older chain is tried again. An investigation with no stored intent is an error, as it is for E3: a grant cannot stand on an intent nobody stored, so nothing is spent.
+// read an older chain is tried again. An investigation with no stored intent is left to E3, which has already refused it.
 func intentSuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool, error) {
 	var latest string
 	err := tx.QueryRow(ctx, `SELECT intent_hash FROM admitted_intent WHERE tenant_id = $1 AND correlation_id = $2 ORDER BY version DESC LIMIT 1`, g.TenantID, g.CorrelationID).Scan(&latest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}

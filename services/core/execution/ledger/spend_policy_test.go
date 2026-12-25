@@ -248,16 +248,3 @@ func TestINP01AFollowUpDuringASpendLetsExactlyOneWin(t *testing.T) {
 		}
 	}
 }
-
-// INV-03, AGENT-08: a grant whose investigation has no stored intent has nothing to be spent for. The spend refuses it on its own, whatever E3 said before, and writes nothing.
-func TestINP01AGrantWithNoStoredIntentIsNotSpent(t *testing.T) {
-	w := newWorld(t)
-	w.publish(t, "1.0")
-	g := w.issue(t, 1, onIntent(1, said(1), "1.0"))
-	if res, err := w.led.Spend(ctx(t), spendOf(g)); err == nil || res != (controller.SpendResult{}) {
-		t.Errorf("result %+v, %v; want an error and nothing spent", res, err)
-	}
-	if n := w.countOf(t, `SELECT count(*) FROM grant_spend`) + w.countOf(t, `SELECT count(*) FROM idempotency_record`) + w.countOf(t, `SELECT count(*) FROM record_event WHERE event_type IN ('GRANT_SPENT','DISPATCH_ATTEMPTED')`); n != 0 {
-		t.Errorf("%d rows of a spend, want none", n)
-	}
-}

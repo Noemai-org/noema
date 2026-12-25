@@ -15,7 +15,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -120,9 +119,6 @@ func newRealGrantWorldWith(t *testing.T, rules ...decide.PolicyRuleVersion) *rea
 		t.Fatal(err)
 	}
 	if escalate, err = dsp.Attach(escalate); err != nil {
-		t.Fatal(err)
-	}
-	if err := testpg.AdmitIntent(bg(t), s.admin, tenant, correlation, hash(1)); err != nil { // the intent that the decision is on
 		t.Fatal(err)
 	}
 	rw := &realGrantWorld{stack: s, w: w, steps: []grants.Step{step}}

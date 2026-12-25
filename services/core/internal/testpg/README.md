@@ -14,7 +14,7 @@ Starts a throwaway PostgreSQL server for tests that need a real database (no in-
 
 ## What is done
 
-`testpg.go`: `Main` (call from `TestMain`), `ServerURL`, `NewDatabase`, `VerifierLogin`, `EvidenceVerifyLogin`, `TenantLogin`, `EmitterLogin`, `DecisionDocJSON`. `intent.go`: `AdmitIntent` stores the SYNTHETIC intent a stand-in's grant is for, because a spend refuses a grant with none (INP-01). `scan.go`: after every test database, `ScanRecord` fails the test if a stored Record event holds a payload string with a digit run over four (A184, A154); `AllowUnguardedRecord` exempts a test that does it on purpose. `bootstrap_test.go` checks many databases can be made at once on a fresh server.
+`testpg.go`: `Main` (call from `TestMain`), `ServerURL`, `NewDatabase`, `VerifierLogin`, `EvidenceVerifyLogin`, `TenantLogin`, `EmitterLogin`, `DecisionDocJSON`. `scan.go`: after every test database, `ScanRecord` fails the test if a stored Record event holds a payload string with a digit run over four (A184, A154); `AllowUnguardedRecord` exempts a test that does it on purpose. `bootstrap_test.go` checks many databases can be made at once on a fresh server.
 
 ## What is not done
 
