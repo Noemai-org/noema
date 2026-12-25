@@ -13,7 +13,7 @@ import (
 
 // Engager engages one scope of the tenant of the execution login it holds and says whether the scope was already engaged. It has no way to clear.
 type Engager interface {
-	Engage(ctx context.Context, scope brake.Scope) (previous bool, err error)
+	Engage(ctx context.Context, tenantID string, scope brake.Scope) (previous bool, err error)
 }
 
 // Recorder appends TRIPWIRE_FIRED, written by core-execution (A1002, A1768), naming the rule and the scope. alreadyEngaged is what the scope was before; the event has no member for it.
@@ -26,7 +26,7 @@ type Recorder interface {
 func Act(ctx context.Context, e Engager, r Recorder, firings []Firing) error {
 	var errs []error
 	for _, f := range firings {
-		previous, err := e.Engage(ctx, f.Scope)
+		previous, err := e.Engage(ctx, f.TenantID, f.Scope)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("tripwire: rule %s: the scope could not be engaged: %w", f.RuleID, err))
 			continue

@@ -179,7 +179,10 @@ func (l *Ledger) Complete(ctx context.Context, r controller.Receipt) (bool, erro
 	}
 	if written && r.State == controller.StateRejectedStaleVersion { // the transaction above has committed: the observer is told after it, never inside it (A1590)
 		noteStaleVersion(ctx, staleNote{observer: l.Observe, timeout: l.ObserveTimeout, now: l.Clock.Now, log: l.Log, failed: l.OnObserveFailure,
-			principal: func(c context.Context) (string, error) { return grantPrincipal(c, l.Pool, r.TenantID, r.GrantID) }})
+			tenant: r.TenantID, grant: func(c context.Context) (string, string, error) {
+				p, err := grantPrincipal(c, l.Pool, r.TenantID, r.GrantID)
+				return p, "", err
+			}})
 	}
 	return written, nil
 }
@@ -187,17 +190,18 @@ func (l *Ledger) Complete(ctx context.Context, r controller.Receipt) (bool, erro
 // VoidObserver is told of a stale-version void: the verified principal the grant was issued for (empty when it could not be read) and the instant (EXE-13; A1530, A1590). The tripwire observer
 // implements it; the composition root joins the two.
 type VoidObserver interface {
-	ObserveStaleVersion(principal string, at time.Time)
+	ObserveStaleVersion(v controller.StaleVersion)
 }
 
 // staleNote is what noteStaleVersion needs: the observer, the bound of the principal read, the clock, the log and the failure counter (both optional), and the read itself.
 type staleNote struct {
-	observer  VoidObserver
-	timeout   time.Duration
-	now       func() time.Time
-	log       *slog.Logger
-	failed    func()
-	principal func(context.Context) (string, error)
+	observer VoidObserver
+	timeout  time.Duration
+	now      func() time.Time
+	log      *slog.Logger
+	failed   func()
+	tenant   string
+	grant    func(context.Context) (principal, capability string, err error)
 }
 
 // noteStaleVersion tells the observer of a void that has already committed. It reads the grant's principal on a context of its own, bounded by the timeout and not ended by the caller's context (the
@@ -217,7 +221,7 @@ func noteStaleVersion(ctx context.Context, n staleNote) {
 		n.fail("no timeout for the read of the principal")
 	} else {
 		read, cancel := context.WithTimeout(context.WithoutCancel(ctx), n.timeout)
-		p, err := n.principal(read)
+		p, _, err := n.grant(read)
 		cancel()
 		if err != nil {
 			n.fail("the principal could not be read")
@@ -225,7 +229,7 @@ func noteStaleVersion(ctx context.Context, n staleNote) {
 			principal = p
 		}
 	}
-	n.observer.ObserveStaleVersion(principal, n.now())
+	n.observer.ObserveStaleVersion(controller.StaleVersion{Principal: principal, At: n.now()})
 }
 
 func (n staleNote) fail(why string) {

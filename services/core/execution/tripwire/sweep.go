@@ -59,7 +59,7 @@ func (o *Observer) engageOwed(ruleID string) bool {
 
 func (w *owed) act(ctx context.Context, e Engager, r Recorder) error {
 	if !w.engaged {
-		previous, err := e.Engage(ctx, w.firing.Scope)
+		previous, err := e.Engage(ctx, w.firing.TenantID, w.firing.Scope)
 		if err != nil {
 			return fmt.Errorf("tripwire: rule %s: the scope could not be engaged: %w", w.firing.RuleID, err)
 		}

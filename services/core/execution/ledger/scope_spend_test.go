@@ -176,7 +176,7 @@ func TestAnEpochOfAnotherTenantStopsNothing(t *testing.T) { // INV-12
 // execEngager is the tripwire's engage over the execution login: the one statement that login may run on the scoped brake.
 type execEngager struct{ pool *pgxpool.Pool }
 
-func (e execEngager) Engage(ctx context.Context, s brake.Scope) (bool, error) {
+func (e execEngager) Engage(ctx context.Context, _ string, s brake.Scope) (bool, error) {
 	var previous bool
 	err := e.pool.QueryRow(ctx, `SELECT kill_switch_scope_engage_t($1, $2)`, string(s.Kind), s.Key).Scan(&previous)
 	return previous, err

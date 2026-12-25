@@ -33,7 +33,7 @@ type PGEngager struct {
 }
 
 // Engage engages the scope and returns the state it was in before.
-func (e *PGEngager) Engage(ctx context.Context, scope brake.Scope) (bool, error) {
+func (e *PGEngager) Engage(ctx context.Context, tenantID string, scope brake.Scope) (bool, error) {
 	if scope.Kind == brake.Tenant {
 		return false, ErrTenantScope
 	}

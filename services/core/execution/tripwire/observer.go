@@ -19,10 +19,15 @@ type Clock interface{ Now() time.Time }
 
 // Event is one occurrence of a signal: what it was, the verified principal behind it (empty when the event has none), and when it was written to the Record.
 type Event struct {
-	Signal    string
-	Principal string
-	At        time.Time
+	TenantID   string
+	Signal     string
+	Capability string
+	Principal  string
+	At         time.Time
 }
+
+// ErrTenant: an event, or an act, of a tenant that is not the observer's.
+var ErrTenant = errors.New("tripwire: another tenant's event or login")
 
 // ErrNoWindow: a rule with no window cannot be counted over time, so the observer refuses it.
 var ErrNoWindow = errors.New("tripwire: a rule has no window")
@@ -62,7 +67,7 @@ type Observer struct {
 }
 
 // NewObserver watches the rules of the set. A rule with no window is refused.
-func NewObserver(set *Set, clk Clock) (*Observer, error) {
+func NewObserver(tenantID string, set *Set, clk Clock) (*Observer, error) {
 	if set == nil || clk == nil {
 		return nil, fmt.Errorf("%w: no rule set or no clock", ErrRule)
 	}
@@ -85,19 +90,20 @@ func NewObserver(set *Set, clk Clock) (*Observer, error) {
 }
 
 // Observe holds an event of a signal some rule watches from a verified principal. An event of any other signal, or with no principal or one that is not a PrincipalId, is not held (A1530, A1721).
-func (o *Observer) Observe(e Event) {
+func (o *Observer) Observe(e Event) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if _, ok := o.longest[e.Signal]; !ok {
-		return
+		return nil
 	}
 	if !principalID.MatchString(e.Principal) {
 		// A1721: a rule counts only signals from verified sessions; an event with no verified principal is not one, so it is not held and moves no count.
-		return
+		return nil
 	}
 	o.seq++
 	o.events[e.Signal] = append(o.events[e.Signal], held{Event: e, seq: o.seq})
 	o.pruneLocked(o.clk.Now())
+	return nil
 }
 
 // Held is the number of events the observer keeps.
@@ -166,7 +172,7 @@ func (o *Observer) pruneLocked(now time.Time) {
 // FromGrantVoided reads the payload of a GRANT_VOIDED event of the Record (GrantVoidedPayload of record-event.v4). A void for any reason but a stale version is not an event of a signal (ok is
 // false). The principal is the payload's `principal_ref` (minor 4.6), never the event's actor, which is a service; a payload with none, or with one that is not a PrincipalId, gives an event
 // with no principal. A payload that is not a JSON object, or whose reason or principal_ref is not a string, is an error and never an event.
-func FromGrantVoided(payload []byte, at time.Time) (Event, bool, error) {
+func FromGrantVoided(tenantID string, payload []byte, at time.Time) (Event, bool, error) {
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal(payload, &members); err != nil || members == nil {
 		return Event{}, false, fmt.Errorf("%w", ErrPayload)

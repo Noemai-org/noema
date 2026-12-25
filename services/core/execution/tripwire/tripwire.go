@@ -30,8 +30,9 @@ type Observation struct {
 
 // Firing is a rule that fired: the Record event names the rule and the scope engaged.
 type Firing struct {
-	RuleID string
-	Scope  brake.Scope
+	TenantID string
+	RuleID   string
+	Scope    brake.Scope
 }
 
 // ErrNoRules: a set that is present but holds no rule is refused. Absent rules are not a Set at all (no auto-engage, A1721); a present, empty set is malformed and fails closed.
