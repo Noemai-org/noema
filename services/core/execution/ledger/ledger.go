@@ -62,8 +62,8 @@ type Ledger struct {
 	// Observe is told of a stale-version void once its receipt has committed (EXE-13, A1590), never inside a transaction. Optional: nil observes nothing. Its failure or panic never changes the
 	// result of Complete: it is logged as fixed text and counted through OnObserveFailure.
 	Observe VoidObserver
-	// ObserveTimeout bounds the one read of the grant's principal that goes with the call. It comes from configuration and has no default (AGENT-16): with none, no read is made and the observer is told
-	// with no principal.
+	// ObserveTimeout bounds the one read of the grant's principal and capability that goes with the call. It comes from configuration and has no default (AGENT-16): with none, no read is made and the observer is told
+	// with neither.
 	ObserveTimeout time.Duration
 	// OnObserveFailure is called once for each failure of the call to Observe. Optional.
 	OnObserveFailure func()

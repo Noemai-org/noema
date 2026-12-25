@@ -152,6 +152,47 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Files to read first: `execution/tripwire/{packrules.go,dbengage.go,act.go}`, `packs/schemas/tripwires.v1.json`, `record/chain/types.go`.
 - Do not touch: `record/verify/verify.go` (the unconditional halt, D5), the Founder's values.
 
+# Session 2026-12-19 WAT · EXE-13 (C1, the observer; stacked on noema#1555; draft)
+
+## Session summary
+- What changed: `execution/tripwire/observer.go` (the observer) and `observer_test.go`. The observer holds the events of the signals the pack rules watch, counts each rule's signal over the rule's OWN window on the injected clock, counts the distinct VERIFIED principals behind it, and hands the rules that fired to `Act`. `FromGrantVoided` reads a GRANT_VOIDED payload: a void whose reason is `REJECTED_STALE_VERSION` is one STALE_VERSION_REJECTIONS event, and its principal is the payload's `principal_ref` (record-event.v4 minor 4.6, noema#1570), never the event's actor, which is a service. A missing or malformed `principal_ref` gives an event with no principal; with no principal, a rule that needs one does not fire (A1530, A1586).
+- Why: A1586 (observer against the principal_ref contract), A1530 (distinct verified principals, never sessions).
+- Behaviour fixed by tests: the window is (now − window, now]; each rule keeps its own window on one signal; an event for a signal no rule watches is dropped; memory is bounded by the longest window; a rule that fired and was acted on fires again only on an event observed after it; a failed engage is retried on the next sweep (INV-03); `-race` clean.
+- Tests added (REQ-EXE-008, REQ-OPS-002; INV-12, INV-21; A833, A1530): 16 in `observer_test.go`. Red commit `a8004bc5b` (did not compile: `undefined: tripwire.Observer`). Red not observed in CI: queue (A770).
+- Debt entries: none. Conflicts raised: CONFLICT 3 below.
+
+## Not done (and why)
+| Item | State |
+|---|---|
+| `cmd/core` composition (one small commit) | Not done: CONFLICT 3 and the A1528 recorder. There is nothing honest to compose yet: no source feeds `Observe`, and no `Recorder` exists. |
+| The A1528 recorder (INCIDENT_OPENED as v4) | Waits for EL's merge of main into `feat/EXE-13-tripwires` (asked on #1555). |
+| INJECTION_SURGE and CHAIN_VERIFICATION_FAILURE principals | No principal source: the injection event has no payload definition and no principal on its subject; the chain verifier has none. Rules on them do not fire (A1530). Each needs its own contract change if the Founders want it to fire. |
+| A drift test between the parser and `GrantVoidedPayload` | Waits for noema#1570 to merge: this branch's base predates `principal_ref`. |
+
+## CONFLICT DETECTED 3 (what feeds the observer) — RULED A1590: option (a); option (b) refused. Built in noema#1573
+- Affected: REQ-EXE-008, REQ-OPS-002; INV-03 (the four powers), A1530.
+- Evidence: the observer needs GRANT_VOIDED events. The execution login holds INSERT on `record_event` (migration 0010, `record_append`) and no SELECT; SELECT is held by `record_verify` (0006). Execution reading the Record would give a power a read it does not have today.
+- Alternatives: (a) the ledger calls `Observer.Observe` with the event it has just appended (`execution/ledger/complete.go`, the REJECTED_STALE_VERSION void; the writer already holds the grant's principal): no new database privilege, but a change to a Tier 1 hot path outside this card's allowlist; (b) a read-only role that selects only GRANT_VOIDED and its payload for the tenant: a migration and a new privilege. 
+- Blast radius: (a) the ledger's void path; (b) migrations and roles.
+- Safer reading applied meanwhile: nothing feeds the observer, so no rule fires and no scope is engaged. The observer is inert, never wrong.
+- Decision required (Architect): (a) or (b), and the task that owns it.
+
+## Adversarial QA (A1477 item 4)
+- Hand mutants, each killed: window edge inclusive (1 test), any principal text accepted (1), no re-fire gate (1), the fired mark never kept (1), an event with no principal counted as one (2), every void read as stale (1), never prune (1), the count never counted (6).
+- Boundaries: window edge to the millisecond for the longest and for a shorter rule; a service, a session, a prefix only, upper case, trailing space and a bare id are not principals; payloads that are not objects, a non-string reason and a non-string `principal_ref` are errors; null is an error.
+- Faults: a failed engage is returned and retried on the next sweep. No mocked failure modes beyond the engager's own error (it is the port's fault, `Act` already tests the rest).
+- `go test -race -count=3 ./execution/tripwire/` OK; `go vet`, `gofmt`, lint, hard_code and the neutrality guard clean.
+
+## Pre-work for the next agent
+- Exact next step: when the Architect rules CONFLICT 3 and EL has merged main into `feat/EXE-13-tripwires`: build the recorder (A1528), then the source (a or b), then one small `cmd/core` commit that builds the set with `LoadRules`, the observer, the `PGEngager`, the recorder, and calls `Sweep` on a tick.
+- Files to read first: `execution/tripwire/observer.go`, `packrules.go`, `act.go`, `dbengage.go`.
+- Do not touch: `kill_switch_scope_engage_t` (EL's 0057), the five frozen model-pipeline files.
+
+## Update 2026-12-19 (A1590, A1591)
+- CONFLICT 3 is ruled: the writer (`execution/ledger`) calls the observer after the receipt's transaction commits, with a bounded context, and its failure or panic never changes the result. Built as a draft in noema#1573 (base main): `VoidObserver.ObserveStaleVersion(principal, at)`, optional fields `Observe`, `ObserveTimeout`, `OnObserveFailure` on the writer.
+- The first version fires only on the stale-version signal (A1591). INJECTION_SURGE and CHAIN_VERIFICATION_FAILURE have no payload definition, so a rule on them cannot fire; the Steward files the debt entry.
+- Next, after EL's merge of main into `feat/EXE-13-tripwires`: the A1528 recorder, then one `cmd/core` commit that builds the set (`LoadRules`), the observer, the `PGEngager` and the recorder, adapts `Observer` to `VoidObserver` (`Observe(Event{Signal: SignalStaleVersionRejections, Principal, At})`), sets `Observe`, `ObserveTimeout` and `OnObserveFailure` on the writer, and calls `Sweep` on a tick.
+
 # Session 2026-12-22 WAT · EXE-13 (EL worker, noema#1168: merge main, renumber, the OD-P-153 default)
 
 ## Session summary
@@ -205,6 +246,29 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 ## Pre-work for the next agent
 - Exact next step: the composition commit (C1) calls `LoadAtStart` with a writer of the error event; the A1528 recorder waits on CONFLICT 4.
 - Do not touch: the Founders' values; migration 0055; the verifier's halt.
+
+# Session 2026-12-22 WAT · EXE-13 (EL worker with C1, noema#1571: the observer counts only verified principals)
+
+## Session summary
+- What changed (PR links): noema#1571 (`feat/EXE-13-observer`, stacked on noema#1555). Merged `feat/EXE-13-pack-rules` (no rebase). One red-then-green pair for A1721 ("a rule counts only signals from verified sessions"):
+  - red `32e61b2b2`: `TestAnEventWithNoVerifiedPrincipalIsNotCountedTowardTheThreshold` (two verified and three unverified events fired a threshold of three);
+  - green `8e3383b2c`: `Observe` neither holds nor counts an event whose principal is not a PrincipalId. Before, such an event counted toward the threshold and toward no principal, so it could top up a count that verified principals alone had not reached.
+- Why: A1705, A1721; A1530 (verified principals, never sessions).
+- Risks, and how they are contained: nothing is composed; the observer is fed only by noema#1573 once composed.
+- Tests added: the one above (REQ-EXE-008, REQ-OPS-002; INV-12; A1530, A1721). No existing assertion changed.
+- Debt entries: none. Conflicts raised: none new (CONFLICT 4 is in the audit, noema#1554).
+
+## Dependency (not duplicated here)
+- noema#1570 (`principal_ref` on GRANT_VOIDED, record-event.v4 minor): another worker is moving it to the next minor. `FromGrantVoided` reads `principal_ref` by name and builds against the contract as the plan specifies it; the drift test against the generated `GrantVoidedPayload` waits for noema#1570 to merge. This branch changes no contract.
+
+## Adversarial QA
+- Hand mutant: `Observe` keeping an unverified event (the old behaviour) is the red itself and is killed by the new test. The principal check left in the counting loop is a second guard; removing it alone is not caught, because no unverified event is held any more.
+- Boundaries: the empty principal, a service name and a session id beside two verified principals; the threshold reached only after one more verified event.
+- Local runs: `go test -race ./execution/tripwire` passes; `go vet`, `gofmt` clean. gitleaks over `origin/main..HEAD`: no leaks.
+- `git diff --stat` against `feat/EXE-13-pack-rules`: `execution/tripwire/observer.go`, `observer_test.go`, `status/EXE-13.md`.
+
+## Pre-work for the next agent
+- Exact next step: after noema#1570 and noema#1573 merge, C1's composition commit.
 
 # Session 2026-12-23 06:35 WAT · EXE-13 (noema#1168, renumber)
 
@@ -290,6 +354,21 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Files to read first: `execution/tripwire/signals.go`, `bounds.go`.
 - Do not touch: the pack schema in a core pull request (A1053).
 
+# Session 2026-12-24 · EXE-13 · G2 (noema#1571: a partial sweep never records a rule twice)
+
+## Session summary
+- What changed (PR noema#1571): noema#1555 merged in. New `execution/tripwire/sweep.go` (the sweep, moved out of `observer.go`) and `sweep_test.go`; `act.go`'s comments name TRIPWIRE_FIRED, not INCIDENT_OPENED (A1768).
+- Why: the review's condition 3 (A1586). A firing is now owed two acts, the engage and then the record, and each is done once. Three defects the tests found: a rule that had already fired was engaged and recorded again when another rule failed; a record that failed made the next sweep engage the scope again, over an operator's clear; a firing that could not engage was lost when its window passed.
+- Risks: the owed list lives in the process, like the counts (A1590: an Execution login has no read of the Record). A restart loses an owed record; the brake it engaged stays engaged.
+- Red: `3a4edac75`: "engaged [syn.cap.alpha syn.cap.gamma syn.cap.alpha syn.cap.beta syn.cap.gamma], recorded [x.a x.c x.a x.b x.c]; want each rule once".
+- Tests added: the six of `sweep_test.go`. Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+- QA: hand mutants, 8, each killed by a named test of `sweep_test.go` (the sweep lock, the kept act, the remembered events, the double add, both halves of the engaged mark). 16 sweeps at once under `-race` act once.
+- Condition 1 of the review (one observer, engager and recorder for each tenant, with a test) and condition 2 (no other feeder) are met in the composition's pull request, which stacks on this one.
+
+## Pre-work for the next agent
+- Exact next step: the composition in `cmd/core`.
+- Files to read first: `execution/tripwire/sweep.go`.
+- Do not touch: nothing may feed `Observe` but the core's own stale-version void (A1530).
 # Session 2026-12-24 19:10 WAT · EXE-13 (SR2's condition 5)
 
 ## Session summary
@@ -310,3 +389,27 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Exact next step: the composition (noema#1771) passes each pack's own registry.
 - Files to read first: `execution/tripwire/packrules.go`.
 - Do not touch: the pack schema in a core pull request (A1053).
+
+# Session 2026-12-25 · EXE-13 · G2 (noema#1571: a rule counts its own capability's voids; an observer is of one tenant)
+
+## Session summary
+- What changed (PR noema#1571): noema#1555 merged in. An event carries its tenant and the capability of the voided grant. A rule on a capability counts only the events of that capability, a rule on a principal only that principal's; an event that names no capability counts for no rule on a capability. The grant store reads the capability from the grant's own row, in the read that already gave the principal (`execution/ledger/complete.go`, `grantSubject`). Red `36e4056ac`.
+- Why: SR2's condition 1; `DEC-2026-12-22-rulings-a1717-a1723` (a rule "engages only the scope its signal justifies, per capability or per principal"); REQ-EXE-008, REQ-OPS-002, INV-03. Before, voids of one capability's grants also engaged the brake of another capability that a rule named.
+- Condition 4: `NewObserver` takes the tenant; an event of another tenant or of none is refused (`ErrTenant`) and never held; a firing names its tenant; the engage statement does nothing unless the login is that tenant's own (`WHERE decision_login_tenant() = $3`), so an engager composed over another tenant's login engages nothing. No migration changed.
+- Condition 5 (a sweep that fails halfway): already done before this session, in `sweep.go` (`ca517be30`, tests of `3a4edac75`); read again and confirmed.
+- The Record: no contract change. `TRIPWIRE_FIRED` already names the capability as its `scope_ref`. `GRANT_VOIDED` has an optional `capability_id`; `FromGrantVoided` reads it when it is there. A stale-version void does not write it, so its event read back from the Record counts for no rule on a capability. Nothing in production reads the signal from the Record.
+- The two comments that said minor 4.6 for `principal_ref` say 4.7.
+- Tests changed, none weaker: the helper `stale` names a capability; the partial sweep's test sends one void for each of its three capabilities, where one void used to fire all three rules (the defect itself).
+- Tests added (REQ-EXE-008, REQ-SEC-004; INV-03, INV-11): the seven of `attribution_test.go`, `TestAnEngageThroughAnotherTenantsLoginIsRefusedAndEngagesNothing`, and the tenant and the capability in the grant store's tests. Regression cases added: the same. Debt entries: none. Conflicts raised: none new.
+
+## CONFLICT 3 of the pull request (what feeds the observer)
+Closed by the composition (noema#1771): `buildExecutionSide` sets the tenant's own tripwire as the grant store's `Observe`. The event is the core's own stale-version void, after its commit. Nothing else calls `Observe` (A1530).
+
+## Adversarial QA
+- Hand mutants, 18, each killed by a named test. Two survived first (the tenant not handed to the engager, from the sweep and from `Act`): `TestTheEngagerIsToldWhoseFiringItIs` was added.
+- Fault cases: the grant cannot be read, no timeout, a read cut at its bound: the event has no capability and no principal and moves no count, and the failure is counted.
+
+## Pre-work for the next agent
+- Exact next step: noema#1771 follows this branch.
+- Files to read first: `execution/tripwire/observer.go` (`justifies`), `attribution_test.go`.
+- Do not touch: nothing may feed `Observe` but the core's own stale-version void (A1530).
