@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/recoverypg"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/orchestrator/recovery"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 )
 
@@ -69,7 +70,7 @@ func TestRCV06A1434TheRecoveryPassTakesUpRunsInRecoveringAndEvaluating(t *testin
 	if err != nil {
 		t.Fatalf("the reader over the composition's recovery states: %v", err)
 	}
-	got, err := reader.Idle(ctx, tenant, 60000, 50)
+	got, err := reader.Idle(ctx, tenant, 60000, 50, recovery.Place{})
 	if err != nil {
 		t.Fatal(err)
 	}
