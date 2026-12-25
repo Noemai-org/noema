@@ -289,7 +289,7 @@ func issue(args []string, out, notice io.Writer, clk clock.Clock) error {
 	if err != nil {
 		return fmt.Errorf("issue: %w", err)
 	}
-	if _, err := fmt.Fprintln(notice, "SYNTHETIC attestation pass", id, "(test and benchmark setups only; A2105)"); err != nil {
+	if _, err := fmt.Fprintln(notice, "SYNTHETIC attestation pass", id, "(test equipment only, never the product; A2105)"); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, base64.RawURLEncoding.EncodeToString(canon))
