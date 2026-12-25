@@ -463,7 +463,7 @@ func TestTheRecorderTreatsAFrozenStepAsNotPermitted(t *testing.T) {
 		t.Fatalf("facts %+v, err %v; want no facts and ErrStepPermission", facts, err)
 	}
 	w, b := &recWriter{res: recGrants(1)}, &recBegin{tx: &recTx{}}
-	a := &RecorderAdapter{begin: b, facts: sealed, writer: w, txTimeout: recTxTimeout}
+	a := &RecorderAdapter{begin: b, facts: sealed, writer: w, txTimeout: recTxTimeout, rates: noRateLimits}
 	if _, err := a.Record(recCtx(t), recRequest(t, 1)); !errors.Is(err, ErrStepPermission) {
 		t.Errorf("Record err %v, want ErrStepPermission", err)
 	}
