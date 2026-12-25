@@ -63,7 +63,7 @@ func TestTheServedMuxIsAliveAndNotReadyNamingTheUnbuiltTrust(t *testing.T) {
 	if h.Code != http.StatusOK || r.Code != http.StatusServiceUnavailable || !strings.Contains(body, "trust.Pack") {
 		t.Fatalf("healthz %d, readyz %d %q; want 200, 503 naming trust.Pack", h.Code, r.Code, body)
 	}
-	for _, secret := range []string{e[EnvGrantKeyDir], e[EnvTrustDSNDir], e[EnvRecordReadDSNDir], "postgres://"} {
+	for _, secret := range []string{e[EnvGrantSigningKeyDir], e[EnvTrustDSNDir], e[EnvRecordReadDSNDir], "postgres://"} {
 		if secret != "" && strings.Contains(body, secret) {
 			t.Errorf("/readyz carries %q", secret)
 		}
@@ -75,14 +75,16 @@ func TestTheServedMuxIsAliveAndNotReadyNamingTheUnbuiltTrust(t *testing.T) {
 func TestAnInvalidTrustSettingIsStillAStartupErrorWhileTheAdaptersAreUnbuilt(t *testing.T) {
 	cases := map[string]struct {
 		mut  func(envMap)
-		load func(string, int) (*grants.Keys, error)
+		load func(string, string, int) (grants.Signer, error)
 		want string
 	}{
 		"timeout not a number": {func(e envMap) { e[EnvTrustDBTimeout] = "soon" }, nil, EnvTrustDBTimeout},
 		"timeout zero":         {func(e envMap) { e[EnvTrustDBTimeout] = "0" }, nil, EnvTrustDBTimeout},
 		"max active zero":      {func(e envMap) { e[EnvGrantKeyMaxActive] = "0" }, nil, EnvGrantKeyMaxActive},
-		"keys unreadable":      {func(envMap) {}, func(string, int) (*grants.Keys, error) { return nil, errors.New("synthetic unreadable key directory") }, EnvGrantKeyDir},
-		"keys nil":             {func(envMap) {}, func(string, int) (*grants.Keys, error) { return nil, nil }, EnvGrantKeyDir},
+		"keys unreadable": {func(envMap) {}, func(string, string, int) (grants.Signer, error) {
+			return nil, errors.New("synthetic unreadable key directory")
+		}, EnvGrantSigningKeyDir},
+		"keys nil": {func(envMap) {}, func(string, string, int) (grants.Signer, error) { return nil, nil }, EnvGrantSigningKeyDir},
 	}
 	for name, c := range cases {
 		l := &loaded{}
@@ -104,7 +106,7 @@ func TestAnInvalidTrustSettingIsStillAStartupErrorWhileTheAdaptersAreUnbuilt(t *
 
 // A Trust setting is still required once any is given, with the adapters unbuilt: the missing one is named (AGENT-16).
 func TestAMissingTrustSettingIsStillAnErrorWhileTheAdaptersAreUnbuilt(t *testing.T) {
-	for _, missing := range []string{EnvTrustDBTimeout, EnvGrantKeyDir, EnvGrantKeyMaxActive, EnvTrustDSNDir, EnvRecordReadDSNDir} {
+	for _, missing := range []string{EnvTrustDBTimeout, EnvGrantSigningKeyDir, EnvGrantPublicKeyDir, EnvGrantKeyMaxActive, EnvTrustDSNDir, EnvRecordReadDSNDir} {
 		_, _, closer, err := unbuiltBuild(t, mcEnv(t, missing), &loaded{})
 		if err == nil || !strings.Contains(err.Error(), missing) {
 			t.Errorf("%s missing: error %v; want one naming it", missing, err)
