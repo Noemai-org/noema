@@ -23,12 +23,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -65,14 +67,17 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
         "options_key": "fin.clarify.options",
-        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
+        "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
           {
             "name": "occurred_at",
             "question_key": "fin.clarify.by_time",
             "label_template": "{attr:occurred_at}"
           },
+          { "name": "recipient_last4", "question_key": "fin.clarify.by_recipient_account", "label_template": "account ending {attr:recipient_last4}" },
           {
             "name": "counterparty_ordinal",
             "question_key": "fin.clarify.by_recipient",
@@ -143,12 +148,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -165,14 +172,17 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
         "options_key": "fin.clarify.options",
-        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
+        "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
           {
             "name": "occurred_at",
             "question_key": "fin.clarify.by_time",
             "label_template": "{attr:occurred_at}"
           },
+          { "name": "recipient_last4", "question_key": "fin.clarify.by_recipient_account", "label_template": "account ending {attr:recipient_last4}" },
           {
             "name": "counterparty_ordinal",
             "question_key": "fin.clarify.by_recipient",
@@ -218,12 +228,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -240,14 +252,17 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
         "options_key": "fin.clarify.options",
-        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
+        "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
           {
             "name": "occurred_at",
             "question_key": "fin.clarify.by_time",
             "label_template": "{attr:occurred_at}"
           },
+          { "name": "recipient_last4", "question_key": "fin.clarify.by_recipient_account", "label_template": "account ending {attr:recipient_last4}" },
           {
             "name": "counterparty_ordinal",
             "question_key": "fin.clarify.by_recipient",
@@ -293,12 +308,14 @@
         {
           "name": "amount",
           "type": "Quantity",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.amount"
         },
         {
           "name": "counterparty",
           "type": "Party",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.counterparty"
         },
         {
           "name": "when",
@@ -315,14 +332,17 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
         "options_key": "fin.clarify.options",
-        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
+        "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
           {
             "name": "occurred_at",
             "question_key": "fin.clarify.by_time",
             "label_template": "{attr:occurred_at}"
           },
+          { "name": "recipient_last4", "question_key": "fin.clarify.by_recipient_account", "label_template": "account ending {attr:recipient_last4}" },
           {
             "name": "counterparty_ordinal",
             "question_key": "fin.clarify.by_recipient",
@@ -352,6 +372,11 @@
       "action_graph": "fin.graph.hold"
     }
   ],
+  "resource_kinds": {
+    "fin.transaction": {
+      "reference_format": { "prefix": "TX", "min_digits": 4, "max_digits": 10 }
+    }
+  },
   "trust_profiles": [
     {
       "profile_id": "fin.trust.exception.read_and_case",
@@ -2513,6 +2538,7 @@
   "evidence_sources": [
     {
       "source_id": "fin.src.core_ledger",
+      "read_capability": "fin.cap.lookup_transaction",
       "display_name": "Core banking ledger",
       "freshness_sla_seconds": 300,
       "authoritative_for": [
@@ -2527,6 +2553,7 @@
     },
     {
       "source_id": "fin.src.switch",
+      "read_capability": "fin.cap.query_switch_status",
       "display_name": "Payment switch",
       "freshness_sla_seconds": 300,
       "authoritative_for": [
@@ -2543,6 +2570,7 @@
     },
     {
       "source_id": "fin.src.destination",
+      "read_capability": "fin.cap.lookup_beneficiary",
       "display_name": "Receiving institution",
       "freshness_sla_seconds": 300,
       "authoritative_for": [
@@ -3405,6 +3433,7 @@
       "source_role": "CONTAINER_SUFFIX",
       "value_type": "STRING"
     },
+    { "key": "recipient_last4", "source_role": "PARTY_CONTAINER_SUFFIX", "value_type": "STRING" },
     {
       "key": "counterparty_ordinal",
       "source_role": "PARTY_ORDINAL",
