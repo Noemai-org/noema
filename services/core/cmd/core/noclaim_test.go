@@ -20,7 +20,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	explainerport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/explainer"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -127,7 +126,7 @@ func TestOUT04ARefusalThatReadNothingMakesNoClaimOnTheRecord(t *testing.T) {
 			if err != nil || res.Investigation.State != "REJECTED" || res.Answer != refusalText || reads.n != 0 {
 				t.Fatalf("state %s, answer %q, %d reads, %v; want REJECTED, the pack's sentence and none", res.Investigation.State, res.Answer, reads.n, err)
 			}
-			record := testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "record_read", confTenant)
+			record := w.reads
 			wantNoClaim(t, w.admin, record, und07Corr, "en-NG/"+s.key)
 			w.chainVerifies()
 		})
