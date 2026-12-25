@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/recovery"
@@ -55,7 +56,7 @@ func TestReadingOnFromTheLastRowGivesEveryRowOnce(t *testing.T) {
 type parts struct{ resumed []string }
 
 func (*parts) SessionOf(context.Context, orchestrator.Session, string) (investigations.RecordedSession, error) {
-	return investigations.RecordedSession{PrincipalID: "usr_01", PrincipalRole: "customer", AuthnRef: "ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", AssertedBy: "synthetic_idp"}, nil
+	return investigations.RecordedSession{PrincipalID: "usr_01", PrincipalRole: string(session.RoleEndUser), AuthnRef: "ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", AssertedBy: "synthetic_idp"}, nil
 }
 func (*parts) Progress(context.Context, orchestrator.Session, string, string) (orchestrator.Progress, error) {
 	return orchestrator.Progress{}, nil

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/recovery"
 )
@@ -58,7 +59,7 @@ func (f resumes) RecoverWrite(ctx context.Context, _ orchestrator.Session, _ orc
 func (w *world) stored(tenant, name string, n int) {
 	for i := 1; i <= n; i++ {
 		id := fmt.Sprintf("%s%02d", name, i)
-		w.rows["inv_"+id] = &row{tenant: tenant, principal: principal, role: "customer", authn: authnRef, issuer: issuer, corr: "corr_" + id, recev: "recev_" + id,
+		w.rows["inv_"+id] = &row{tenant: tenant, principal: principal, role: string(session.RoleEndUser), authn: authnRef, issuer: issuer, corr: "corr_" + id, recev: "recev_" + id,
 			inv: orchestrator.Investigation{ID: "inv_" + id, State: "AWAITING_VERIFICATION", Version: 6}, decision: orchestrator.Decision{ID: decisionID, Outcome: "ALLOW", GrantIDs: []string{"grt_" + id}, IntentRef: intentRef}}
 	}
 }
@@ -195,15 +196,15 @@ func TestAReaderThatDoesNotReadOnEndsThePass(t *testing.T) {
 	seenOnce(t, rep, 2)
 }
 
-// deadlines keeps how long each read of the list was given.
+// deadlines keeps until when each read of the list has.
 type deadlines struct {
 	recovery.Reader
-	left []time.Duration
+	at []time.Time
 }
 
 func (d *deadlines) Idle(ctx context.Context, tenant string, idle int64, limit int, after recovery.Place) ([]recovery.Candidate, error) {
 	at, _ := ctx.Deadline()
-	d.left = append(d.left, time.Until(at))
+	d.at = append(d.at, at)
 	return d.Reader.Idle(ctx, tenant, idle, limit, after)
 }
 
@@ -219,8 +220,9 @@ func TestAPassReadsOnForTheTimeOfABatchOfRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 		cancel()
-		if len(r.left) != 2 || r.left[1] > c.want || r.left[1] < c.want-20*time.Second {
-			t.Errorf("caller %v: the reads had %v; want about %v for the second", c.caller, r.left, c.want)
+		end, _ := ctx.Deadline()
+		if len(r.at) != 2 || !r.at[0].Equal(end) || end.Sub(r.at[1]) > c.caller-c.want || end.Sub(r.at[1]) < c.caller-c.want-20*time.Second {
+			t.Errorf("caller %v, until %v: the reads had until %v; want about %v for the second", c.caller, end, r.at, c.want)
 		}
 	}
 }
