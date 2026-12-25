@@ -86,6 +86,7 @@ const (
 	eventRevalidationFailed   = "REVALIDATION_FAILED"
 	eventSecurity             = "SECURITY_EVENT"
 	receiptSchemaVersion      = "1.0"
+	receiptDigestVersion      = "2.0" // execution-receipt.v2: signed in the fixed-size digest form (A2130, A2016)
 	kindIdempotencyCollision  = "IDEMPOTENCY_COLLISION"
 	kindSignatureInvalid      = "SIGNATURE_INVALID"
 	kindCredentialRevoked     = "CREDENTIAL_REVOKED" // record-event.v6 (BEN-39 P4): an agent key or delegation revoked at the spend
@@ -156,6 +157,8 @@ type TransportResult struct {
 
 // Receipt is the Execution Receipt (contracts/schemas/execution-receipt.v1.json).
 type Receipt struct {
+	// SchemaVersion is the version the receipt is written as: empty is "1.0"; the Controller sets "2.0" when ReceiptDigestForm is on.
+	SchemaVersion   string
 	ReceiptID       string
 	GrantID         string
 	TenantID        string

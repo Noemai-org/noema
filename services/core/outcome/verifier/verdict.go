@@ -21,7 +21,11 @@ func (r *run) store(d decision) (Result, error) {
 	if d.verdict != Achieved {
 		w.RecoveryRequestID = r.newID(idRecovery)
 	}
-	doc := map[string]any{"schema_version": schemaVersion, "tenant_id": r.req.TenantID, "correlation_id": r.rc.CorrelationID, "verdict_id": verdictID,
+	version := schemaVersion
+	if r.v.cfg.VerdictDigestForm {
+		version = digestSchemaVersion
+	}
+	doc := map[string]any{"schema_version": version, "tenant_id": r.req.TenantID, "correlation_id": r.rc.CorrelationID, "verdict_id": verdictID,
 		"receipt_id": r.rc.ReceiptID, "outcome_definition": r.req.Definition.OutcomeID, "evidence_reads": reads, "verdict": string(d.verdict),
 		"verified_at": now.Format(TimestampLayout), "predicate_result": nil}
 	if d.predicate != nil {

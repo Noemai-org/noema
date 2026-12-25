@@ -12,6 +12,8 @@ import (
 
 const (
 	schemaVersion = "1.0"
+	// digestSchemaVersion is outcome-verdict.v2: signed in the fixed-size digest form (A2130, A2016).
+	digestSchemaVersion = "2.0"
 
 	idVerdict  = "ver"
 	idEvidence = "evr"

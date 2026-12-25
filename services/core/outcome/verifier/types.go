@@ -318,4 +318,7 @@ type Config struct {
 	Budget       ReadBudget
 	// Boundary is called at each step boundary (Points). Production leaves it nil; the crash harness returns ErrCrash (TST-05).
 	Boundary func(Point) error
+	// VerdictDigestForm makes every verdict this Verifier writes outcome-verdict.v2, signed in the fixed-size digest form (A2130, A2016). The composition sets it when Outcome's signer is a managed one,
+	// whose message limit a v1 verdict can exceed. False writes v1 as before.
+	VerdictDigestForm bool
 }

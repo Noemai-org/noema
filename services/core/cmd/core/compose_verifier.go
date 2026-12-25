@@ -283,7 +283,12 @@ type verdictSigner struct{ ring *signing.Ring }
 var _ outcomeverifier.Signer = verdictSigner{}
 
 func (v verdictSigner) Sign(ctx context.Context, canonical []byte) (outcomeverifier.Sig, error) {
-	s, err := v.ring.SignJCS(ctx, signing.OutcomeVerdictTag, canonical)
+	// A2130: the form follows the verdict's own schema_version (major 2 is the fixed-size digest form).
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	_ = json.Unmarshal(canonical, &head) // a document that does not parse is refused by SignJCS below
+	s, err := v.ring.SignJCS(ctx, signing.OutcomeVerdictTagFor(head.SchemaVersion), canonical)
 	if err != nil {
 		return outcomeverifier.Sig{}, err
 	}

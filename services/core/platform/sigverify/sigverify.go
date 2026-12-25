@@ -473,3 +473,14 @@ func plainNumber(s string) bool {
 	}
 	return true
 }
+
+// SigningMessageForVersion is the message a document of the family signed in its version's form covers, when that form is a digest form (the family's new major): found is false for every other version,
+// whose message is the one its own kind has always had. It is the one place a reader takes the digest form from, next to KindForVersion.
+func SigningMessageForVersion(f Family, schemaVersion string, canon []byte) ([]byte, bool) {
+	k, ok := KindForVersion(f, schemaVersion)
+	if !ok || !strings.HasSuffix(string(k), "+sha256") {
+		return nil, false
+	}
+	m, err := SigningMessage(k, canon)
+	return m, err == nil
+}

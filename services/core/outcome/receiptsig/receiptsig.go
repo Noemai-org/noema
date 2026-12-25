@@ -14,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 const (
@@ -87,7 +88,13 @@ func (c Checker) Check(ctx context.Context, r verifier.Receipt) (verifier.Authen
 		return verifier.AuthInvalid, nil
 	}
 	sig, err := hex.DecodeString(r.SigValue)
-	if err != nil || !ed25519.Verify(pk.Key, append([]byte(receiptTag), jcs...), sig) {
+	// A2130: the form the signature is checked in is the signed document's own schema_version: major 2 is the fixed-size digest form, every other version the full form.
+	version, _ := doc["schema_version"].(string)
+	msg := append([]byte(receiptTag), jcs...)
+	if m, found := sigverify.SigningMessageForVersion(sigverify.FamilyReceipt, version, jcs); found {
+		msg = m
+	}
+	if err != nil || !ed25519.Verify(pk.Key, msg, sig) {
 		return verifier.AuthInvalid, nil
 	}
 	return verifier.AuthValid, nil

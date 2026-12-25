@@ -57,6 +57,26 @@ func RecordEventTagFor(schemaVersion string) Tag {
 	return RecordEventTag
 }
 
+// digestMajorRe is a schema_version of major 2: the fixed-size digest form of a receipt and of a verdict (execution-receipt.v2, outcome-verdict.v2; A2130, A2016). Migration 0105 makes the same choice
+// for a receipt in the database.
+var digestMajorRe = regexp.MustCompile(`^2\.[0-9]+$`)
+
+// ReceiptTagFor is the tag a receipt is signed and verified under, chosen by the schema_version inside its signed document: major 2 is ReceiptDigestTag, every other version, or none, ReceiptTag.
+func ReceiptTagFor(schemaVersion string) Tag {
+	if digestMajorRe.MatchString(schemaVersion) {
+		return ReceiptDigestTag
+	}
+	return ReceiptTag
+}
+
+// OutcomeVerdictTagFor is the same choice for a verdict: major 2 is OutcomeVerdictDigestTag, every other version OutcomeVerdictTag.
+func OutcomeVerdictTagFor(schemaVersion string) Tag {
+	if digestMajorRe.MatchString(schemaVersion) {
+		return OutcomeVerdictDigestTag
+	}
+	return OutcomeVerdictTag
+}
+
 var (
 	identityRe = regexp.MustCompile(`^[a-z][a-z-]*$`)
 	keyIDRe    = regexp.MustCompile(`^([a-z][a-z-]*)\.ed25519\.([1-9][0-9]{0,5})$`)
@@ -283,7 +303,8 @@ func (r *Ring) SignRecordEvent(ctx context.Context, doc map[string]any) (keyID, 
 // SignReceipt is the Controller's port (controller.ReceiptSigner): it signs an Execution Receipt document under the receipt tag and returns
 // the key ID, the signature and the exact bytes signed, which the ledger stores (D8).
 func (r *Ring) SignReceipt(ctx context.Context, doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error) {
-	s, err := r.Sign(ctx, ReceiptTag, doc)
+	version, _ := doc["schema_version"].(string)
+	s, err := r.Sign(ctx, ReceiptTagFor(version), doc)
 	if err != nil {
 		return "", "", nil, err
 	}

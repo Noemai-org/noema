@@ -37,6 +37,9 @@ type Controller struct {
 	Boundary func(Point) error
 	// Alerts is told when the recovery sweeper closed an attempt that had no receipt (a process died, or the receipt could not be signed because the key service was down: SEC-24, A2018). Nil: no alert.
 	Alerts RecoveryAlerter
+	// ReceiptDigestForm makes every receipt this Controller writes execution-receipt.v2, signed in the fixed-size digest form (A2130, A2016). The composition sets it when the receipt signer is a managed
+	// one, whose message limit a v1 receipt can exceed. False writes v1 as before.
+	ReceiptDigestForm bool
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
 	Metrics *Metrics
 }
@@ -433,7 +436,11 @@ func (c *Controller) receipt(ctx context.Context, g Grant, receiptID, tenantID, 
 
 // Document is the receipt as it is signed and stored, without the signature (contracts/schemas/execution-receipt.v1.json).
 func (rc Receipt) Document() map[string]any {
-	doc := map[string]any{"schema_version": receiptSchemaVersion, "correlation_id": rc.CorrelationID,
+	version := receiptSchemaVersion
+	if rc.SchemaVersion != "" {
+		version = rc.SchemaVersion
+	}
+	doc := map[string]any{"schema_version": version, "correlation_id": rc.CorrelationID,
 		"receipt_id": rc.ReceiptID, "grant_id": rc.GrantID, "tenant_id": rc.TenantID, "idempotency_key": rc.IdempotencyKey,
 		"logical_action": rc.LogicalAction, "attempt": rc.Attempt, "dispatched_at": rc.DispatchedAt, "transport_result": rc.TransportResult,
 		"execution_state": string(rc.State), "external_ack": nil}
@@ -461,6 +468,9 @@ func (c *Controller) stepParams(step PlanStep) (map[string]any, error) {
 func (c *Controller) sign(ctx context.Context, rc Receipt) (Receipt, error) {
 	if c.Receipts == nil {
 		return rc, fmt.Errorf("%sno receipt signer", errPrefix)
+	}
+	if c.ReceiptDigestForm {
+		rc.SchemaVersion = receiptDigestVersion
 	}
 	keyID, sig, signed, err := c.Receipts.SignReceipt(ctx, rc.Document())
 	if err != nil {

@@ -21,9 +21,10 @@ func (a ServiceSigner) SignRecordEvent(ctx context.Context, doc map[string]any) 
 	return s.KeyID, s.Value, s.SignedJCS, nil
 }
 
-// SignReceipt signs an Execution Receipt document under the receipt tag.
+// SignReceipt signs an Execution Receipt document under the tag of its schema_version (ReceiptTagFor).
 func (a ServiceSigner) SignReceipt(ctx context.Context, doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error) {
-	s, err := SignWith(ctx, a.S, ReceiptTag, doc)
+	version, _ := doc["schema_version"].(string)
+	s, err := SignWith(ctx, a.S, ReceiptTagFor(version), doc)
 	if err != nil {
 		return "", "", nil, err
 	}
