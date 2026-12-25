@@ -303,6 +303,11 @@ func (s *Signer) call(ctx context.Context, target string, body []byte) outcome {
 	if err != nil {
 		return classifyTransport(ctx, cctx)
 	}
+	if cctx.Err() != nil {
+		// The call's own deadline (or the caller's cancellation) ended before the answer was complete: whatever arrived with it is not an answer to this call. The race is real: the transport can hand
+		// back a response that the other side wrote as the connection closed.
+		return classifyTransport(ctx, cctx)
+	}
 	if len(data) > maxAnswerBytes {
 		return outcome{kind: signer.FailureBadSignature}
 	}
