@@ -189,3 +189,13 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - What changed (PR noema#1168): `tripwire.New` refuses a rule on the whole tenant when the set is loaded (A1529). Before, such a rule loaded and nothing could engage it. Red `f2da0ed0a`.
 - Tests changed: the synthetic rules of `tripwire_test.go` name a capability instead of the tenant; no assertion is weaker.
 - Regression cases added: the line "the whole tenant" of `TestARuleThatIsNotWholeIsRefused`. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 05:00 WAT · EXE-13 · G2 (the migration takes number 0074, A1983)
+
+## Session summary
+- What changed (PR noema#1168): `0075_kill_switch_scope_engage.sql` is now `0074_kill_switch_scope_engage.sql`, and the comments that name it follow. noema#1177 withdrew its own 0074, so the number is free. No SQL statement changed: a renumber needs no second read (A1226).
+- Why: ruling A1983. The older sections of this file keep the number the file had then.
+- Tests: `platform/db`, `execution/tripwire` and `execution/ledger` pass. Regression cases added: none, because no behaviour changed.
+
+## Pre-work for the next agent
+- Exact next step: the independent read of 0074, then the release pull request noema#1830.
