@@ -1,7 +1,7 @@
 package main
 
-// TRU-22 (REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12; SoT v1.18 §39): the provisioning command sets a tenant's initial modes through the same store and the same Record event as an operator, as a named
-// operator, and never overrides a setting that is there. The database is a real PostgreSQL with every migration; the store is the real one. SYNTHETIC.
+// TRU-22 (REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12; SoT v1.18 §39): the provisioning command sets a tenant's initial modes through the same store and the same Record event as an operator, by
+// the operator the token shows, and never overrides a setting that is there. The database is a real PostgreSQL with every migration; the store is the real one. SYNTHETIC.
 
 import (
 	"context"
@@ -49,6 +49,7 @@ type world struct {
 	t     *testing.T
 	admin *pgxpool.Pool
 	store *modestore.Store
+	idp   *idp
 }
 
 func newWorld(t *testing.T, synthetic bool) *world {
@@ -68,7 +69,7 @@ func newWorld(t *testing.T, synthetic bool) *world {
 		l[id] = testpg.EmitterLogin(t, admin, dsn, id, "admin")
 	}
 	st := &modestore.Store{Logins: l, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modeinit", nil)}, Sources: fixedSources{synthetic}, Clock: clk, Timeout: 5 * time.Second, AssistedOpen: true}
-	return &world{t: t, admin: admin, store: st}
+	return &world{t: t, admin: admin, store: st, idp: newIDP(t, clk.Now())}
 }
 
 func (w *world) count(q string, args ...any) int {
@@ -84,14 +85,21 @@ func opens(w *world) openFunc {
 	return func(context.Context, settings) (*modestore.Store, func(), error) { return w.store, func() {}, nil }
 }
 
+// runWith runs with a good token for each setting, for the tenant the arguments name.
 func (w *world) runWith(seedJSON string, args []string, open openFunc) (code int, out, errOut string) {
+	w.t.Helper()
+	s, _ := parseArgs(args)
+	return w.runWithTokens(seedJSON, w.idp.tokens(s.tenant, seedJSON), args, open)
+}
+
+func (w *world) runWithTokens(seedJSON, tokens string, args []string, open openFunc) (code int, out, errOut string) {
 	var o, e strings.Builder
 	read := func(string) ([]byte, error) { return []byte(seedJSON), nil }
-	code = runWith(args, &o, &e, open, read)
+	code = runWith(with(args, "--operator-key-dir", w.idp.dir), strings.NewReader(tokens), &o, &e, outside{open: open, readSeeds: read, clock: w.store.Clock})
 	return code, o.String(), e.String()
 }
 
-func TestTheInitialModesAreSetAsTheNamedOperatorAndAreOnTheRecord(t *testing.T) { // REQ-TRU-017, REQ-AUD-001
+func TestTheInitialModesAreSetByTheVerifiedOperatorAndAreOnTheRecord(t *testing.T) { // REQ-TRU-017, REQ-AUD-001
 	w := newWorld(t, true)
 	code, out, errOut := w.runWith(`[`+seedA+`,`+seedB+`]`, goodArgs(), opens(w))
 	if code != exitDone || out != `{"seeded":2,"already_set":0}`+"\n" || errOut != "" {
@@ -145,7 +153,7 @@ func TestARunAgainChangesNothingAndNeverOverridesAnOperator(t *testing.T) { // R
 	}
 }
 
-// A2046: the same run records that the tenant's handoffs stay in the console, once, as the same named operator; a refused mode does not undo it, and a later run leaves what an operator chose.
+// A2046: the same run records that the tenant's handoffs stay in the console, once, as the verified operator; a refused mode does not undo it, and a later run leaves what an operator chose.
 func TestTheRunSetsTheTenantUpForTheConsole(t *testing.T) { // REQ-TRU-010, REQ-AUD-001
 	w := newWorld(t, false)
 	governed := `{"schema_version":"1.0","capability_id":"tst.cap.example_write","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"}`
@@ -153,7 +161,7 @@ func TestTheRunSetsTheTenantUpForTheConsole(t *testing.T) { // REQ-TRU-010, REQ-
 		t.Fatalf("exit %d; want a refused mode", code)
 	}
 	for i := 0; i < 2; i++ {
-		if code, _, e := w.runWith(`[]`, goodArgs(), opens(w)); code != exitDone {
+		if code, _, e := w.runWith(`[`+seedB+`]`, goodArgs(), opens(w)); code != exitDone {
 			t.Fatalf("exit %d %q", code, e)
 		}
 	}
@@ -205,8 +213,8 @@ func TestNothingIsSetForACapabilityTheFileDoesNotName(t *testing.T) { // never a
 	if code, out, _ := w.runWith(`[]`, goodArgs(), opens(w)); code != exitDone || out != `{"seeded":0,"already_set":0}`+"\n" {
 		t.Fatalf("%d %q", code, out)
 	}
-	if n := w.count(`SELECT count(*) FROM capability_mode_config`); n != 0 {
-		t.Fatalf("%d settings from an empty file", n)
+	if n := w.count(`SELECT (SELECT count(*) FROM capability_mode_config) + (SELECT count(*) FROM handoff_setting)`); n != 0 {
+		t.Fatalf("%d settings from an empty file, which nobody signed", n)
 	}
 	if code, _, _ := w.runWith(`[`+seedA+`]`, goodArgs(), opens(w)); code != exitDone {
 		t.Fatal(code)

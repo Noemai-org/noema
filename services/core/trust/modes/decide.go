@@ -26,8 +26,8 @@ type Operator struct {
 	TenantID    string
 	Permissions []string
 	Assurance   Assurance
-	// TokenID is the once-only id (`jti`) of the operator token the change was made with, spent in the same transaction as the change (TRU-22). Empty for a change that was not made with a token
-	// (the provisioning command's, which is a named operator run by whoever holds the tenant's admin login); the store spends none then.
+	// TokenID is the once-only id (`jti`) of the operator token the change was made with, spent in the same transaction as the change (TRU-22). Every caller verifies a token first,
+	// the mode route and the provisioning command alike (INV-12, A2209).
 	TokenID string
 }
 
