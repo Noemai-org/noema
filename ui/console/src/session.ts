@@ -23,7 +23,10 @@ export type Session = {
 };
 
 const STAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/u;
-const DIGIT_RUN = /[0-9]{5}/u;
+// The shared digit-run rule (ui/src/privacy.ts, the Record guard's `separators`, contracts/fixtures/digit_run_vectors.json): five digits of any script joined by any number of separators, so a grouped
+// card number is a run. Copied here because the console is built from its own source root; test/console-session.test.mjs holds it to the shared vectors.
+const SEPARATORS = String.raw`\t\n\f\r \x0b\x1c-\x1f\x85\p{Z}\p{Cf}\p{M}\p{Pd}\p{Ps}\p{Pe}.\-/_:\u2212\u00b7\u30fb\uff0e\uff0f\uff1a\uff3f`;
+const DIGIT_RUN = new RegExp(String.raw`\p{Nd}(?:[${SEPARATORS}]*\p{Nd}){4}`, "u");
 const MAX_SAFE = 9007199254740991;
 
 function isObject(v: unknown): v is Record<string, unknown> {

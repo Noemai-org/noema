@@ -82,7 +82,7 @@ func (t *ConsoleCommonV1KillSwitchView) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleCommonV1Label is generated from console-common.v1.json#$defs/Label.
-// A short label the pack or the tenant gave a code or a destination, 1 to 80 characters, with no run of five or more digits.
+// A short label the pack or the tenant gave a code or a destination, 1 to 80 characters, with no run of five or more digits (the shared digit-run rule).
 type ConsoleCommonV1Label string
 
 // ConsoleCommonV1ListVersion is generated from console-common.v1.json#$defs/ListVersion.
@@ -114,7 +114,7 @@ func (t *ConsoleCommonV1LiveIntervals) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleCommonV1MaskedReference is generated from console-common.v1.json#$defs/MaskedReference.
-// A reference masked by the backend to its last four characters (for example a run of bullets and `1234`). No run of five or more digits. The page never masks or unmasks.
+// A reference masked by the backend to its last four characters (for example a run of bullets and `1234`). No run of five or more digits (the shared digit-run rule). The page never masks or unmasks.
 type ConsoleCommonV1MaskedReference string
 
 // ConsoleCommonV1Mode is generated from console-common.v1.json#$defs/Mode.
@@ -150,7 +150,7 @@ func (t *ConsoleCommonV1Page) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleCommonV1PlainText is generated from console-common.v1.json#$defs/PlainText.
-// Plain words for a person, 1 to 200 characters, with no run of five or more digits (AGENT-13: nothing unmasked reaches a page). Never an internal code.
+// Plain words for a person, 1 to 200 characters, with no run of five or more digits, separators between digits counting as part of the run (the shared digit-run rule of tools/contracts/digit_run.py, so a grouped card nu...
 type ConsoleCommonV1PlainText string
 
 // ConsoleCommonV1Role is generated from console-common.v1.json#$defs/Role.
@@ -204,5 +204,5 @@ func (e *ConsoleCommonV1Screen) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleCommonV1 is generated from console-common.v1.json.
-// Definitions the operator console's responses share (UI-08, A1901 to A1906). No response is defined here, only the pieces: plain text with no run of five digits, a masked reference, the kill switch view, the role and s...
+// Definitions the operator console's responses share (UI-08, A1901 to A1906). No response is defined here, only the pieces: plain text with no run of five digits (the shared digit-run rule: separators between digits cou...
 type ConsoleCommonV1 = json.RawMessage
