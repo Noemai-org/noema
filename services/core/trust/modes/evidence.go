@@ -19,7 +19,7 @@ type GovernedBasis struct {
 }
 
 var (
-	waiverRe    = regexp.MustCompile(`^DEC-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]{0,120}$`)
+	waiverRe    = regexp.MustCompile(`^DEC-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]{0,120}$`) // the contract's form, kept for the strict parse only; CheckGoverned refuses any value (A2134)
 	committedRe = regexp.MustCompile(`^([0-9a-f]{7,40}|DEC-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]{0,120})$`)
 	packRe      = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`)
 	connectorRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{1,63}$`)
@@ -47,10 +47,7 @@ func ParseEvidenceRecord(raw []byte) (contracts.CapabilityEvidenceRecordV1, erro
 // CheckGoverned is the rule "No silent downgrade" of SoT §39 and D-25: setting GOVERNED on a real tenant needs the committed capability evidence record for the capability (A1895: it is the only route to GOVERNED on a real tenant). synthetic is true only for a tenant provisioned as synthetic; every other tenant is real. It returns nil, or a refusal with CodeGovernedEvidence whose reason says which part is
 // missing and never carries a value.
 //
-// A record counts only when it is committed, its label is VALIDATED (a SYNTHETIC record satisfies nothing on a real tenant), and it is for this capability. Then one of two holds (the first is a field of the record that A1895 removes as a route; this code still honours it, which the Architect must rule on before it merges):
-//   - the record's `founder_waiver` field is the id of a committed decision record (the record is the Founder's, so no agent can supply it; it names a capability and nothing else);
-//   - evidence: the record's pack version, connector and tier are the ones the capability runs under now, and every value of `evidence_to_enter_governed` is set. The values are the Founder's: this
-//     function checks that they are present and positive or non-blank, and compares no number with any other.
+// A record counts only when it is committed, its label is VALIDATED (a SYNTHETIC record satisfies nothing on a real tenant), and it is for this capability. Then the evidence must hold (A1895, A2134: the record's `founder_waiver` field is no route, and any value in it is refused until a version bump removes the field): the record's pack version, connector and tier are the ones the capability runs under now, and every value of `evidence_to_enter_governed` is set. The values are the Founder's: this function checks that they are present and positive or non-blank, and compares no number with any other.
 func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
 	if synthetic {
 		return nil
@@ -69,10 +66,7 @@ func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
 		return refuse(CodeGovernedEvidence, "the capability evidence record is not committed")
 	}
 	if r.FounderWaiver != nil {
-		if !waiverRe.MatchString(*r.FounderWaiver) {
-			return refuse(CodeGovernedEvidence, "the capability evidence record's founder_waiver field is not the id of a committed decision record")
-		}
-		return nil
+		return refuse(CodeGovernedEvidence, "the capability evidence record carries a founder_waiver value, which is not a route to GOVERNED")
 	}
 	if r.PackVersion == nil || *r.PackVersion != b.PackVersion || b.PackVersion == "" {
 		return refuse(CodeGovernedEvidence, "the capability evidence record was gathered under another pack version")
