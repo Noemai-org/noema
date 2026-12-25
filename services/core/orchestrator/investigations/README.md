@@ -22,7 +22,7 @@ The store of the investigation projection (PERD 28.2). It keeps one row per inve
 - `repeat.go` (A2160): `Store.Repeat` records the next repeat of an evaluation of an ended wait that failed, or takes the investigation to ESCALATING when the last one failed, with one `OPS_ALERT_RAISED` (`{"reason": "EVALUATION_REPEATS_FAILED", "repeats": n}`) in the transaction of the move. A repeat is one `INVESTIGATION_RESUMED` event whose object is the investigation (`{"investigation_id", "state_version", "repeat"}`); a person's resume names the intent. `RepeatsOf` counts them for one evaluation, so the count is the Record's and outlives a process (INV-30). Example: a pack that states 3 leaves three such events and then the move and the alert.
 - Migrations 0025, 0029, 0036, 0039 hold the table and its columns (see `../../migrations/README.md`).
 - `store.go`: `Store.Start` (idempotent per recorded input, confirmed against the Record), `Store.AppendChange` (the orchestrator `Recorder`, compare-and-swap on version), `Store.PrincipalOf`, `Store.Read`, `Store.SessionOf`; `bycorrelation.go`.
-- Migrations 0025, 0029, 0036, 0039 and 0093 hold the table and its columns (see `../../migrations/README.md`).
+- Migrations 0025, 0029, 0036, 0039 and 0111 hold the table and its columns (see `../../migrations/README.md`).
 - The roles a new row may carry are `edge/session`'s constants (`roles` in `store.go`, PCK-07, A1072); `role_check_test.go` fails if their values and migration 0036's CHECK on `principal_role` part.
 - Tests: `store_test.go`, `table_test.go`, `read_test.go`, `bycorrelation_test.go`, `session_columns_test.go`, `issuer_column_test.go`, `lapse_test.go`.
 
@@ -44,7 +44,7 @@ The store of the investigation projection (PERD 28.2). It keeps one row per inve
 | Folder or component | Relationship | Link |
 |---|---|---|
 | orchestrator | the package whose ports these adapters fill | [services/core/orchestrator](..) |
-| migrations | 0025, 0029, 0036, 0039, 0093 | [services/core/migrations](../../migrations) |
+| migrations | 0025, 0029, 0036, 0039, 0111 | [services/core/migrations](../../migrations) |
 | record | Record append | [services/core/record](../../record) |
 | recovery | reads the stored session | [services/core/orchestrator/recovery](../recovery) |
 | resumestate | reads rows | [services/core/orchestrator/portadapters/resumestate](../portadapters/resumestate) |
@@ -65,7 +65,7 @@ From `services/core/`: `go test ./orchestrator/investigations/`. Also `make test
 
 **REQs.** REQ-STM-001, REQ-AUD-001, REQ-SEC-004. SoT: INV-12, INV-30.
 
-**What the database enforces** (migration 0025): the state is one of the machine's (a test compares the lists); a new row is RECEIVED at version 0; a row moves by exactly one version; a row becomes ESCALATED only from ESCALATING and only when its latest handoff was verified (0093); only the state, the version and the time ever change (column privileges); no delete or truncate; the tenant is the login's (row-level security with FORCE); only the `orchestrator_rw` role touches the table. **What it does not:** the legality of an arrow stays in the Go machine (`transitions.yaml`); the database has no copy of the table.
+**What the database enforces** (migration 0025): the state is one of the machine's (a test compares the lists); a new row is RECEIVED at version 0; a row moves by exactly one version; a row becomes ESCALATED only from ESCALATING and only when its latest handoff was verified (0111); only the state, the version and the time ever change (column privileges); no delete or truncate; the tenant is the login's (row-level security with FORCE); only the `orchestrator_rw` role touches the table. **What it does not:** the legality of an arrow stays in the Go machine (`transitions.yaml`); the database has no copy of the table.
 
 **Confirmation of the input (reviewer P1 on noema#490).** `Start` makes an investigation only for an input the Record confirms: the store's required `Inputs` port is asked, with the session and the request's reference and correlation, before anything is inserted, and `ConfirmWith(Lookuper)` turns a Record lookup (`record/admission.Reader` through a thin adapter in the composition root) into that confirmation: an `INPUT_RECEIVED` of the session's tenant and principal and the request's correlation. A reference it does not confirm makes no row (`ErrNoRecordedInput`). Reuse of a recorded input with another correlation is refused (`ErrRequest`, reviewer P2).
 

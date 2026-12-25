@@ -1187,7 +1187,7 @@
  "services/core/migrations/0060_effect_slot_xid_cast.sql": {
   "term:ledger": 1
  },
- "services/core/migrations/0093_escalated_verified.sql": {
+ "services/core/migrations/0111_escalated_verified.sql": {
   "workflow_term:escalat": 1
  },
  "services/core/migrations/testdata/0002_grant_spent_void.noema94.sql": {
