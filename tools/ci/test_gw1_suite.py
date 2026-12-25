@@ -24,11 +24,12 @@ WORKFLOW = ROOT / ".github" / "workflows" / "bench-gw1-stack.yml"
 BEFORE = pathlib.Path(__file__).resolve().parent / "testdata" / "gw1_workflow_calls.json"
 OVERLAY = COMPOSE / "bench-gw1-handoffs.yml"
 TODAY = {"run_id": "r1", "mode": "full", "max_body_bytes": "65536", "runner_bound_seconds": "1560"}
-V2 = {"suite": "gw1-v2", "operator_timeout_seconds": "7", "operator_token_max_lifetime_seconds": "8", "operator_token_skew_seconds": "0"}  # SYNTHETIC values of this test, not approved ones
+V2 = {"suite": "gw1-v2"}
+APPROVED = {"NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS": "300", "NOEMA_OPS_OPERATOR_SKEW_SECONDS": "60", "OPERATOR_TIMEOUT_S": "10"}  # A2149, A2186: SYNTHETIC, for the bench alone
 STEPS = {"gw1-stack": ("run", "reconcile"), "gw1-stack-b": ("legbrun", "legbscore", "legbreconcile")}
 CONTEXT = {"github.run_id": "1", "github.sha": "c0", "steps.run.outputs.run_id": "r1-a", "needs.gw1-stack.outputs.base_run_id": "r1"}
 OPEN = ["--open-handoffs", "--ops-url", "https://ops:8443", "--ops-ca", "/tls/operator-ca.crt", "--operator-cert", "/tls/operator-client.crt", "--operator-key", "/tls/operator-client.key",
-        "--operator-token-program", "/bench-out/idp/operator-token", "--operator-timeout-s", "7"]
+        "--operator-token-program", "/bench-out/idp/operator-token", "--operator-timeout-s", "10"]
 TLS = {"/tls/operator-ca.crt", "/tls/operator-client.crt", "/tls/operator-client.key"}  # what the A1346 post presents, and nothing else of its directory
 DOCKER = """#!/usr/bin/env python3
 import json, os, sys
@@ -110,9 +111,27 @@ class Gw1Suite(unittest.TestCase):
     def test_the_suite_is_a_choice_and_gw1_v1_is_the_default(self) -> None:
         asked = workflow()[True]["workflow_dispatch"]["inputs"]
         self.assertEqual(("choice", ["gw1-v1", "gw1-v2"], "gw1-v1"), (asked["suite"]["type"], asked["suite"]["options"], asked["suite"]["default"]))
-        for name in V2:
-            if name != "suite":
-                self.assertEqual("", asked[name]["default"], "no value is approved, so the person who dispatches gives it (AGENT-16)")
+        self.assertEqual([], [name for name in asked if name.startswith("operator_")], "the operator's values are the approved ones, and nobody gives others at a dispatch")
+
+    def test_the_operators_values_are_the_approved_ones_for_gw1_v2_and_none_for_gw1_v1(self) -> None:  # A2149, A2186
+        doc = workflow()
+        for job in STEPS:
+            for inputs, want in ((TODAY, dict.fromkeys(APPROVED, "")), ({**TODAY, **V2}, APPROVED)):
+                got = environment(doc, job, {}, inputs)
+                self.assertEqual(want, {name: got[name] for name in APPROVED}, job)
+        lines = WORKFLOW.read_text().splitlines()
+        first = [i for i, line in enumerate(lines) if any(line.strip().startswith(f"{name}:") for name in APPROVED)][::3]
+        self.assertEqual([True, True], ["SYNTHETIC" in lines[i - 1] and "A2186" in lines[i - 1] for i in first], "each job says that they are SYNTHETIC and who approved them")
+
+    def test_no_other_file_gives_an_operator_a_value(self) -> None:
+        """A2186: a real tenant has no default and does not start without them (loadModeSettings, services/core/cmd/ops), so the values stand in this workflow and nowhere else."""
+        given = re.compile(r"NOEMA_OPS_OPERATOR_(?:MAX_LIFETIME|SKEW)_SECONDS\"?(?:\s*[:=]\s*[\"']?\d|:?[-=]\d)")
+        tests = re.compile(r"(^|/)test_[^/]*$|_test\.go$")
+        files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
+        found = [f for f in files if f and not tests.search(f) and (ROOT / f).is_file() and given.search((ROOT / f).read_text(errors="replace"))]
+        self.assertEqual([], found)
+        for text in ('NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"', "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS=300", "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:-60}"):
+            self.assertRegex(text, given)
 
     def test_gw1_v2_opens_handoffs_and_scores_by_rule_2_in_both_legs_and_changes_nothing_else(self) -> None:
         overlay = ["-f", "deploy/compose/bench-gw1-handoffs.yml"]
@@ -137,8 +156,8 @@ class Gw1Suite(unittest.TestCase):
         for text in (WORKFLOW.read_text(), OVERLAY.read_text(), (ROOT / "tools/ci/gw1_suite.sh").read_text()):
             self.assertNotRegex(text, r"(?i)psql|insert into|handoff_setting")
 
-    def check(self, inputs: dict[str, str], modes_overlay: bool = True) -> tuple[int, str]:
-        """The workflow's own first step, in a checkout that has the modes overlay or not."""
+    def check(self, inputs: dict[str, str], modes_overlay: bool = True, **setting: str) -> tuple[int, str]:
+        """The workflow's own first step, in a checkout that has the modes overlay or not, with a setting of the job's changed or not."""
         doc, codes = workflow(), []
         with tempfile.TemporaryDirectory() as d:
             tmp = pathlib.Path(d)
@@ -148,7 +167,7 @@ class Gw1Suite(unittest.TestCase):
                 (tmp / "deploy/compose/bench-modes.yml").write_text("services: {}\n")
             for job in STEPS:
                 st = step(doc["jobs"][job], "Validate the inputs")
-                done = subprocess.run(["bash", "-c", st["run"]], cwd=tmp, env={"PATH": os.environ["PATH"], **environment(doc, job, st, inputs)}, capture_output=True, text=True, timeout=20)
+                done = subprocess.run(["bash", "-c", st["run"]], cwd=tmp, env={"PATH": os.environ["PATH"], **environment(doc, job, st, inputs), **setting}, capture_output=True, text=True, timeout=20)
                 codes.append((done.returncode, done.stdout + done.stderr))
         self.assertEqual(codes[0], codes[1], "both jobs check the same")
         return codes[0]
@@ -160,11 +179,11 @@ class Gw1Suite(unittest.TestCase):
         self.assertEqual(3, self.check(TODAY, modes_overlay=False)[0], "NOT RUN: a tenant with no mode set can write nothing")
         self.assertEqual(2, self.check({**TODAY, "suite": "gw1-v3"})[0])
         self.assertEqual(3, self.check(v2, modes_overlay=False)[0], "NOT RUN: a tenant with no console handoff setting hands nothing off")
-        for name, bad in (("operator_timeout_seconds", ("", "0", "-1", "1.5", "5s", "010", "1 --x", "12345")), ("operator_token_max_lifetime_seconds", ("", "0", "1.5", "12345")), ("operator_token_skew_seconds", ("", "-1", "00", "x"))):
+        for name, says, bad in (("OPERATOR_TIMEOUT_S", "operator_timeout_seconds", ("", "0", "-1", "1.5", "5s", "010", "1 --x", "12345")), ("NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS", "operator_token_max_lifetime_seconds", ("", "0", "1.5", "12345")), ("NOEMA_OPS_OPERATOR_SKEW_SECONDS", "operator_token_skew_seconds", ("", "-1", "00", "x"))):
             for text in bad:
-                code, said = self.check({**v2, name: text})
-                self.assertEqual((2, True), (code, name in said), (name, text, said))
-            self.assertEqual(2, self.check({**TODAY, name: "5"})[0], "a setting of the operator without gw1-v2 is a mistake, as it is for the runner")
+                code, said = self.check(v2, **{name: text})
+                self.assertEqual((2, True), (code, says in said), (name, text, said))
+            self.assertEqual(2, self.check(TODAY, **{name: "5"})[0], "a setting of the operator without gw1-v2 is a mistake, as it is for the runner")
 
     def test_a_suite_the_script_does_not_know_gives_no_arguments(self) -> None:
         for words in (["runner"], ["scorer", "run"]):
