@@ -1,0 +1,9 @@
+{
+  "approver_any.json": "oneOf",
+  "binding_hash_short.json": "pattern",
+  "display_missing_policy_version.json": "required",
+  "schema_version_major_1_is_the_old_form.json": "pattern",
+  "target_unmasked.json": "pattern",
+  "unknown_field.json": "additionalProperties",
+  "unsigned.json": "required"
+}

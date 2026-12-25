@@ -785,3 +785,18 @@ Four new schemas; no existing file is edited.
 - **What it is.** `schemas/conversation-start-request.v1.json`, the closed set of members the input gateway (`inputgateway.parseBody`) lets a client send: `request_id`, `channel`, `text`, `locale_hint?`, `voice?`, `conversation_ref?` and `pack_ref?`. The members other than `pack_ref` are what the gateway already read; the contract states them for the first time.
 - **`pack_ref`.** `<vertical>@<x.y.z>`, optional: the pack the client declares the conversation is about. The core checks it against the packs the session's tenant is bound to (trust/packset) and refuses any other with the same answer as an unknown one; it never takes the pack from the model or from the text (INV-02, AGENT-09). It is covered by the canonical body the Record's input hash keeps, so one `request_id` with another pack is a reuse (409).
 - **AGENT-15 note.** A new file; no contract changed and no version bumped. Migration: none. A client that sends no `pack_ref` gets what it always got, and a tenant bound to one pack needs none; a tenant bound to several packs must declare one (an undeclared pack for such a tenant is refused, never guessed). Generated Go and Pydantic models are regenerated (`tools/codegen`); the UI does not read this contract.
+
+## 2026-12-25 · the fixed-size signing form, live-ready: five new majors (SEC-24, ruling A2130; A2016; REQ-SEC-005, REQ-AUD-006; SoT §47.4; INV-03; AGENT-15)
+
+A managed key service signs a message of a limited size (4096 bytes for the provider the design note recommends), and the contracts of five signed kinds allow an object larger than that (`platform/sigverify/contractbound_test.go` computes the bound from the schemas). Each of the five gets a new contract major whose `sig` is over a **fixed-size message**: the digest label, one 0x00 byte and the SHA-256 of the JCS form of the document without `sig.value` (`crypto.DigestSigningMessage`; `sigverify` kinds `…Digest`; a receipt and a verdict use a newline after the label, as they always have, the others a 0x00 byte). Every member and rule is that of the version it follows; only `schema_version` and the form of `sig` change.
+
+| Kind | New major | Follows | Signed message label |
+|---|---|---|---|
+| Decision Grant | `decision-grant.v3.json` | v2 | `noema/decision-grant/v2+sha256` |
+| Confirmation request | `confirmation-request.v2.json` | v1 | `noema/confirmation-request/v1+sha256` |
+| Decision Record | `decision-record.v4.json` | v3 | `noema/decision-record/v3+sha256` |
+| Execution receipt | `execution-receipt.v2.json` | v1 | `noema/receipt/v1+sha256` |
+| Outcome verdict | `outcome-verdict.v2.json` | v1 | `noema/outcome-verdict/v1+sha256` |
+
+- **Migration note.** No old major is edited and every old signature verifies as it did. A writer that signs through a managed signer, or whose kind can exceed the limit, writes the new major; a reader that meets a major 3 grant (2 for a request, 4 for a record, 2 for a receipt, 2 for a verdict) checks the digest form. The receipt's in-database check (migration 0013, never edited, A2014) gains the digest form through a new migration (placeholder number 0105, renumbered at merge, A2008). Until the whole slice merges, the managed signer refuses a message over its configured limit (a typed failure) and signs nothing live.
+- **Tests.** `contracts/fixtures/{valid,invalid}/<name>/` for each, and the generated Go and Pydantic models (`tools/codegen`).
