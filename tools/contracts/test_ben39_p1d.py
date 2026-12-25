@@ -934,6 +934,70 @@ V5_ADDITIVE_MINORS = (
     ],
     "additionalProperties": false
 }''')),
+    ("4.16", "A2133, A1828", "/description", "text", " Minor 4.16 (A2133, A2139, A2141, A2018, Interim; SEC-24; AGENT-15, additive; REQ-AUD-001, REQ-SEC-001): a new event type, SIGNING_OUTAGE_RECOVERED, the last of RecordEventType, with its payload SigningOutageRecoveredPayload. After a signing outage, one summary event gives its start, its end and what was refused, by class and count (A2133). The type is not in record-event.v3, so no v3 event changes; no event of the type existed before, so no stored event is invalidated. record-event.v5 carries the same type and definitions byte for byte (A1062)."),
+    ("4.16", "A2133, A1828", "/$defs/RecordEventType/enum", "item", "SIGNING_OUTAGE_RECOVERED"),
+    ("4.16", "A2133, A1828", "/$defs/SigningOutageRecoveredPayload", "member", json.loads(r'''{
+    "description": "The payload of a SIGNING_OUTAGE_RECOVERED event: after a signing outage, what it refused (SEC-24; REQ-AUD-001, REQ-SEC-001; A2133, A2139, A2018, Interim). Minor 4.16 of record-event.v4 (AGENT-15). A signing outage is a signing failure that refused work of this tenant, followed by a signing success; there is no debounce and no threshold. Written after recovery, by the emitter whose signing returned, as the sweeper settles: one event for each outage, and none for an outage that refused nothing. outage_id is the outage and the event's own object_ref. started_at is the first refusal; ended_at is the first success after it, or the time the summary itself was signed when no earlier success was seen, and ended_at is not before started_at (the writer and the database refuse an end before a start; the schema cannot say it). refused counts the work that was refused, by class, for classes the core has and no other. The event carries no provider text, no key, no key ID, no principal, no capability and no case (AGENT-09, AGENT-13).",
+    "type": "object",
+    "properties": {
+        "outage_id": {
+            "description": "The outage, the event's own object_ref.",
+            "$ref": "#/$defs/SigningOutageId"
+        },
+        "started_at": {
+            "description": "The time of the first signing failure that refused work of this tenant in the outage.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "ended_at": {
+            "description": "The time signing worked again: the first success after started_at.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "refused": {
+            "description": "What was refused in the outage, by class, only for classes with at least one.",
+            "$ref": "#/$defs/SigningRefusedCounts"
+        }
+    },
+    "required": [
+        "outage_id",
+        "started_at",
+        "ended_at",
+        "refused"
+    ],
+    "additionalProperties": false
+}''')),
+    ("4.16", "A2133, A1828", "/$defs/SigningOutageId", "member", json.loads(r'''{
+    "description": "The identifier of a signing outage: sgo_ and a ULID body (PERD 32.3; [REC]: PERD names no prefix for it). One outage has one identifier, opaque to every reader.",
+    "type": "string",
+    "pattern": "^sgo_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+}''')),
+    ("4.16", "A2133, A1828", "/$defs/SigningRefusedCounts", "member", json.loads(r'''{
+    "description": "A closed map from the classes of work that signing refused to how many were refused: GRANT_ISSUANCE, DECISION_RECORD_SIGNING, RECEIPT_SIGNING and RECORD_APPEND_SIGNING (the classes the core has; a new class is a new minor). A class with none is absent, and at least one class is present: an outage that refused nothing has no event.",
+    "type": "object",
+    "properties": {
+        "GRANT_ISSUANCE": {
+            "description": "Grants Trust could not sign, each a write that was not authorised: the step failed and nothing was sent.",
+            "type": "integer",
+            "minimum": 1
+        },
+        "DECISION_RECORD_SIGNING": {
+            "description": "Decision Records Trust could not sign: the decision was not made.",
+            "type": "integer",
+            "minimum": 1
+        },
+        "RECEIPT_SIGNING": {
+            "description": "Execution Receipts that could not be signed, before a write was sent (the work was refused) or after it (the attempt stayed open and the sweeper recorded OUTCOME_UNKNOWN once signing returned, A2018).",
+            "type": "integer",
+            "minimum": 1
+        },
+        "RECORD_APPEND_SIGNING": {
+            "description": "Record events that could not be signed, so that the transaction that carried them failed and its action did not happen (the Record comes first, PERD 32.4).",
+            "type": "integer",
+            "minimum": 1
+        }
+    },
+    "minProperties": 1,
+    "additionalProperties": false
+}''')),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}

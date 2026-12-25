@@ -132,5 +132,15 @@
   "DecisionMadePayload__an_outcome_outside_the_set.json": "enum",
   "DecisionMadePayload__a_shared_key_id.json": "pattern",
   "DecisionMadePayload__a_reason_that_is_text.json": "oneOf",
-  "DecisionMadePayload__an_unknown_member.json": "additionalProperties"
+  "DecisionMadePayload__an_unknown_member.json": "additionalProperties",
+  "SigningOutageRecoveredPayload__no_refused.json": "required",
+  "SigningOutageRecoveredPayload__empty_refused.json": "minProperties",
+  "SigningOutageRecoveredPayload__a_class_outside_the_set.json": "additionalProperties",
+  "SigningOutageRecoveredPayload__a_zero_count.json": "minimum",
+  "SigningOutageRecoveredPayload__a_count_as_text.json": "type",
+  "SigningOutageRecoveredPayload__carries_provider_text.json": "additionalProperties",
+  "SigningOutageRecoveredPayload__carries_a_key_id.json": "additionalProperties",
+  "SigningOutageRecoveredPayload__another_kind_of_id.json": "pattern",
+  "SigningOutageRecoveredPayload__no_end.json": "required",
+  "SigningOutageRecoveredPayload__an_end_with_no_zone.json": "pattern"
 }

@@ -293,6 +293,19 @@ var payloadTable = map[string][]payloadForm{
 			required: []string{"handoff_ref"},
 		},
 	},
+	"SIGNING_OUTAGE_RECOVERED": {
+		{def: "SigningOutageRecoveredPayload",
+			members: map[string]shape{
+				"outage_id":  {kind: "string", pats: []string{`^sgo_[0-7][0-9A-HJKMNP-TV-Z]{25}$`}},
+				"started_at": {kind: "string", pats: []string{`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`}},
+				"ended_at":   {kind: "string", pats: []string{`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`}},
+				"refused": {kind: "object", members: map[string]shape{
+					"GRANT_ISSUANCE": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true}, "DECISION_RECORD_SIGNING": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true}, "RECEIPT_SIGNING": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true}, "RECORD_APPEND_SIGNING": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true},
+				}},
+			},
+			required: []string{"ended_at", "outage_id", "refused", "started_at"},
+		},
+	},
 	"DECISION_MADE": {
 		{def: "DecisionMadePayload",
 			members: map[string]shape{

@@ -76,7 +76,7 @@ class TheDefinition(Outage):
             self.assertEqual(self.errs(GOOD, version), [])
 
     def test_the_classes_are_a_closed_set_of_the_ones_the_core_has(self):  # A2133: only classes that exist
-        refused = defs("v4")[PAYLOAD]["properties"]["refused"]
+        refused = defs("v4")["SigningRefusedCounts"]
         self.assertEqual(sorted(refused["properties"]), sorted(CLASSES))
         self.assertIs(refused["additionalProperties"], False)
         self.assertEqual(refused["minProperties"], 1)
@@ -86,7 +86,8 @@ class TheDefinition(Outage):
     def test_v5_and_v6_carry_it(self):  # A1062, A1828
         for name in (PAYLOAD, "SigningOutageId", "SigningRefusedCounts"):
             self.assertEqual(defs("v5")[name], defs("v4")[name])
-            self.assertEqual(defs("v6")[name], defs("v4")[name])
+            # v6 reads the common definitions from common.v3 (A1828); nothing else differs
+            self.assertEqual(json.dumps(defs("v6")[name]), json.dumps(defs("v4")[name]).replace("common.v1.json", "common.v3.json"))
 
     def test_every_class_alone_is_valid(self):
         for c in CLASSES:

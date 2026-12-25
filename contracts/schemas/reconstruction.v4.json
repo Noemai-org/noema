@@ -749,7 +749,8 @@
             "PLAN_CREATED",
             "CONFIRMATION_RECEIVED",
             "EXPLANATION_RENDERED",
-            "DECISION_MADE"
+            "DECISION_MADE",
+            "SIGNING_OUTAGE_RECOVERED"
           ]
         },
         "payload": {
@@ -1309,6 +1310,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/HandoffOpenedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "SIGNING_OUTAGE_RECOVERED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/SigningOutageRecoveredPayload"
               }
             }
           }

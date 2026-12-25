@@ -29,7 +29,7 @@ var stepOfType = map[string]string{
 // leftOut are the system-level types: no case, so no entry (noema#355 item 2).
 var leftOut = map[string]bool{
 	"POLICY_PUBLISHED": true, "PACK_LOADED": true, "KILL_SWITCH_CHANGED": true, "KEY_ROTATED": true, "CONFIG_CHANGED": true,
-	"CIRCUIT_STATE_CHANGED": true, "OPS_ALERT_RAISED": true, "PROVIDER_FAILOVER": true, "MEMORY_OBSERVATION_RECORDED": true,
+	"CIRCUIT_STATE_CHANGED": true, "SIGNING_OUTAGE_RECOVERED": true, "OPS_ALERT_RAISED": true, "PROVIDER_FAILOVER": true, "MEMORY_OBSERVATION_RECORDED": true,
 	"AUDIO_RETAINED": true, "CALLBACK_DELIVERY_ATTEMPTED": true, "CALLBACK_DELIVERED": true, "CALLBACK_FAILED": true,
 }
 
