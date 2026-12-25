@@ -3,7 +3,6 @@ package trustport
 // EXE-18 (REQ-TRU-010): the adapter hands the Writer what an ESCALATE says of its handoff, for a complete and for an early basis, and refuses a step's mark on any other decision. SYNTHETIC.
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"math/rand"
@@ -14,8 +13,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
@@ -57,12 +56,9 @@ func (recSources) ModeInForce(context.Context, pgx.Tx, string, string) (modes.Mo
 
 // A source that the adapter dropped would leave a matter in SHADOW with no mode on the Record, and nobody would notice.
 func TestTheAdapterGivesTheWriterBothSourcesOfAHandoff(t *testing.T) {
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: bytes.Repeat([]byte{7}, 32)}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := sigtest.Synthetic("rec-handoff", "trust.ed25519.1") // Trust's Ed25519 stand-in (SEC-20; SYNTHETIC)
 	clk := clock.NewManual(recEpoch)
-	a, err := NewRecorderAdapter(RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Keys: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
+	a, err := NewRecorderAdapter(RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Signer: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
 		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second, Handoffs: recSources{}, HandoffModes: recSources{}})
 	if err != nil {
 		t.Fatal(err)

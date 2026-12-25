@@ -182,7 +182,11 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
+	gate, err := modeGateOf(decPack(t), w.clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
 		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second})
 	if err != nil {
 		t.Fatal(err)

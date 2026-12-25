@@ -349,7 +349,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	}
 	// Trust's ESCALATE disposition, bound to the console as every tenant's is (A2043). Nobody opens it here: the case step of the pack hands the matter over, and its ACHIEVED verdict is the proof (A2048).
 	trustRec := &chain.Appender{Clock: execClk, IDs: execGen, Signers: signers}
-	version := setHandoff(t, adminLogin, trustRec, g2pTenant, g2pCorr, 0, toConsole)
+	version := setHandoff(t, trust.admin, trustRec, g2pTenant, g2pCorr, 0, toConsole)
 	appendHandoffDecision(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "core-trust"), trustRec, g2pTenant, g2pCorr, strings.TrimPrefix(g2pDisposition, "dec_"), version, nil)
 	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		VALUES ($1, $2, jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
@@ -360,7 +360,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &g2pWorld{admin: admin, control: adminLogin, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
+	return &g2pWorld{admin: admin, control: trust.admin, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
 }
 
 // run runs EscalateCase in evidence mode with the investigation named, in the Temporal SDK's test environment with the real activities.
