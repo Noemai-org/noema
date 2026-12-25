@@ -6,7 +6,7 @@
 # refuses to run as anyone else. It takes its connection from the libpq environment (PGHOST, PGUSER, PGDATABASE and the rest of libpq's own settings):
 # it sets, reads and passes no password, and no secret is ever on its command line.
 # Idempotent: a tenant that already exists is left exactly as it is (its name, its time zone and a kill switch an operator has set are never rewritten).
-# NOEMA_TENANT_TIMEZONE is the IANA time zone of the tenants this run creates (GOV-08, A2172): the deployment's data, never a value of the core. Unset: the column's default. A name the database does not know
+# NOEMA_TENANT_TIMEZONE is the IANA time zone of the tenants this run creates (GOV-08, A2172): the deployment's data, never a value of the core. Unset: the column's default. A value set in the shell wins over the env file, an empty one too, as for NOEMA_TENANTS. A name the database does not know
 # stops the run before any tenant is created.
 # A new tenant starts with its kill switch off, the column default. The tenant's name is its ID until an operator renames it; SYNTHETIC in the POC.
 set -eu

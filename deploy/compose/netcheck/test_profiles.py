@@ -2,7 +2,9 @@
 """The two decisions behind the per-profile runtime probes (matrix.py, check 9), offline. SYNTHETIC inputs. They must pass on a
 correct running profile and fail on each way it can be wrong. What a profile must START is profiles.py's (SEC-11, noema#114). Run: python3 deploy/compose/netcheck/test_profiles.py"""
 import importlib.util
+import json
 import pathlib
+import re
 import unittest
 
 spec = importlib.util.spec_from_file_location("matrix", pathlib.Path(__file__).resolve().parent / "matrix.py")
@@ -14,6 +16,16 @@ profiles = importlib.util.module_from_spec(spec_p)
 spec_p.loader.exec_module(profiles)
 
 BASE = "FROM python:3.13-slim\nENV UVICORN_SSL_CERT_REQS=2\nENTRYPOINT [\"python\"]\n"
+
+
+class TheTenantsZone(unittest.TestCase):  # GOV-08, REQ-DATA-002; EL's finding on noema#1845
+    def test_the_pack_the_explainer_and_the_tenants_have_one_zone(self) -> None:
+        root = pathlib.Path(__file__).resolve().parents[3]
+        stack = (root / "deploy" / "compose" / "bench-stack.yml").read_text(encoding="utf-8")
+        zones = {name: re.findall(rf'^ +{name}: "([^"]+)"', stack, re.M) for name in ("NOEMA_EXPLAINER_ZONE", "NOEMA_TENANT_TIMEZONE")}
+        zones["the pack's tenant_zone"] = [json.loads((root / "packs" / "fintech_v1.json").read_text(encoding="utf-8"))["tenant_zone"]]
+        for name, found in zones.items():
+            self.assertEqual(found, [profiles.TENANT_TIMEZONE], name)
 
 
 class ModelDockerfileRule(unittest.TestCase):  # Codex P2 on noema#670: Docker takes both ENV forms, so the rule reads both
