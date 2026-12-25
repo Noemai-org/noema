@@ -165,3 +165,7 @@ Migrations: none here (0085 is in noema#1666). Overlap: `runwrite.go` and `activ
 - Open questions (owner): should the compile request carry which slot was asked (Architect, contract); a definition for `linked_investigation_id` (contracts owner).
 - Files to read first: `services/core/cmd/core/followups.go`, `answer_slot.go`.
 - Do not touch: `execution/ledger/spend.go`'s order (lock, then the newest version, then the spend).
+
+# Session 2026-12-25 01:20 WAT · INP-01
+
+- Found by an adversarial read and fixed, failing test first: a tenant whose packs state no clarification times got a permanent 503 for every follow-up. It is now taken; a question that waits there all the same is still refused (`cmd/core/followups_notimes_test.go`).

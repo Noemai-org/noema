@@ -169,3 +169,6 @@ Overlap: `contracts/INVENTORY.md`, `cmd/core/README.md`, `cmd/core/compose_messa
 - Exact next step: the pack owner binds the role in all four nodes that search candidates, in a pull request of its own (A1053), after this contract is on `main`.
 - Files to read first: `trust/candidates.go` (`labelRows`), `labeller/labeller.go`, `evidence/candidates_api/partynumbers.go`.
 - Do not touch: `CONTAINER_SUFFIX`, which stays the person's own side.
+# Session 2026-12-25 01:20 WAT · AMB-03
+
+- Found by an adversarial read and fixed, failing test first: a bare number that could be a place in the list ("2" for the second) chose the candidate dated the 2nd. It now names nothing alone (`trust/decide/optiontext_position_test.go`).
