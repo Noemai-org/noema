@@ -107,6 +107,10 @@ func newWorld(t *testing.T) *world {
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_aa", Lifetime: 4 * time.Minute})
 	t.Cleanup(idp.Close)
 	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
+	// the sign-ins a fresh action refuses (A2138.2): a provider that keeps the old login time, a token with no amr, and one with a factor the policy does not allow
+	idp.AddPerson("stale-ops", idptest.Person{Subject: "usr_staleo", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Minute, IgnoresFresh: true, AMR: []string{"pwd", "hwk"}})
+	idp.AddPerson("no-amr-ops", idptest.Person{Subject: "usr_noamro", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
+	idp.AddPerson("wrong-amr-ops", idptest.Person{Subject: "usr_wrongo", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "sms"}})
 	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	idp.AddPerson("approver-person", idptest.Person{Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	idp.AddPerson("audit-person", idptest.Person{Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})

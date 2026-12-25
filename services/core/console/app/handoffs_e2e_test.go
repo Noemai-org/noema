@@ -432,3 +432,36 @@ func (e *e2e) startConsole() {
 	e.stop = func() { once.Do(func() { cancel(); <-done; a.Close() }) }
 	e.t.Cleanup(e.stop)
 }
+
+// A2138.2 applies to every action, the opening of a handoff included: the signed login time must be fresh and the token must name only allowed factors with at least one possession factor. A stale
+// login, a token with no amr and a wrong factor are each refused; nothing is written (no opening, no HANDOFF_OPENED, the one-time ID not spent); a fresh three-part token opens once.
+func TestAnOpeningNeedsAFreshThreePartSignInAndAFailedOneWritesNothing(t *testing.T) {
+	e := newE2E(t)
+	ref := e.seed.escalated("ten_aa", "w1", "GOVERNED", true)
+	for _, who := range []string{"stale-ops", "no-amr-ops", "wrong-amr-ops"} {
+		b := e.w.consoleBrowser(t, who)
+		_, cb, _, raw := b.through(openBody(ref), who)
+		if strings.Contains(cb, "action=ready") || raw != "" {
+			t.Errorf("%s: the sign-in was accepted for an opening: %q %s", who, cb, raw)
+		}
+		if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
+			t.Errorf("%s: events %d rows %d spent %d after a refused sign-in", who, ev, rows, spent)
+		}
+	}
+	// a freshness the client supplies is no freshness: a body that names one is not a request
+	b := e.w.consoleBrowser(t, "stale-ops")
+	for _, extra := range []string{`,"fresh":true`, `,"fresh_login":true`, `,"auth_time":1`, `,"amr":["hwk"]`} {
+		if code, out := b.post("/console/v1/actions", `{"kind":"handoff.open","handoff_ref":"`+ref+`"`+extra+`}`); code == 200 {
+			t.Errorf("%s: a client-supplied freshness was taken: %s", extra, out)
+		}
+	}
+	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {
+		t.Errorf("events %d rows %d spent %d", ev, rows, spent)
+	}
+	ok := e.w.consoleBrowser(t, "ops-person")
+	status, out, raw := ok.open(ref, "ops-person")
+	applied(t, status, out, raw)
+	if ev, rows, spent := e.counts("ten_aa"); ev != 1 || rows != 1 || spent != 1 {
+		t.Errorf("after the fresh three-part sign-in: events %d rows %d spent %d, want 1, 1, 1", ev, rows, spent)
+	}
+}

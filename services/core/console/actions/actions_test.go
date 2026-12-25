@@ -404,10 +404,10 @@ func openIt() actions.Start {
 	return actions.Start{Kind: operatoraction.HandoffOpen, HandoffRef: "hof_01A"}
 }
 
-func TestOpeningAHandoffIsBoundToItsHashAndAsksForNoFreshLogin(t *testing.T) {
+func TestOpeningAHandoffIsBoundToItsHashAndAsksForAFreshThreePartLogin(t *testing.T) {
 	w := newWorld(t)
 	s, err := w.m.Start(t.Context(), "usr_opsone", "sess1", openIt())
-	if err != nil || s.RefusedCode != "" || s.Fresh || s.CookieValue == "" || len(w.si.begun) != 1 || w.si.begun[0].fresh {
+	if err != nil || s.RefusedCode != "" || !s.Fresh || s.CookieValue == "" || len(w.si.begun) != 1 || !w.si.begun[0].fresh {
 		t.Fatalf("%+v %v %+v", s, err, w.si.begun)
 	}
 	if _, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
@@ -516,6 +516,25 @@ func TestTheManagerRefusesToBeBuiltWithoutTheFactorPolicy(t *testing.T) {
 	} {
 		if _, err := actions.New(c); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestAnOpeningWithAStaleLoginNoAmrOrAWrongFactorIsStoppedHereAndNothingIsSent(t *testing.T) { // A2138.2 for every action
+	for name, c := range map[string]struct {
+		auth time.Duration
+		amr  []string
+		ok   bool
+	}{"fresh, both": {-time.Second, []string{"pwd", "hwk"}, true}, "stale": {-time.Hour, []string{"pwd", "hwk"}, false}, "no amr": {-time.Second, nil, false}, "a wrong factor": {-time.Second, []string{"hwk", "sms"}, false}, "no possession factor": {-time.Second, []string{"pwd"}, false}} {
+		w := newWorld(t)
+		w.si.done.Identity.AuthTime, w.si.done.Identity.AMR = t0.Add(c.auth), c.amr
+		s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", openIt())
+		_, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code")
+		if (err == nil) != c.ok || (!c.ok && !errors.Is(err, actions.ErrNotFresh)) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if !c.ok && len(w.ops.openCall) != 0 {
+			t.Errorf("%s: sent to the control plane", name)
 		}
 	}
 }

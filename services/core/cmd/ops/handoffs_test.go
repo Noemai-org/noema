@@ -81,7 +81,7 @@ var oneTimeSeq int
 // operatorOf is the operator the listener hands the opener once it has verified a person's token for this handoff: the person, the tenant, the permissions and the one-time ID are the token's.
 func operatorOf(tenant string, mutate func(*modes.Operator)) modes.Operator {
 	oneTimeSeq++
-	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{"handoff.open"}, Assurance: modes.AssuranceSession, TokenID: fmt.Sprintf("ota_SYNTHETICONETIMEID%04d", oneTimeSeq)}
+	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{"handoff.open"}, Assurance: modes.AssuranceStepUp, TokenID: fmt.Sprintf("ota_SYNTHETICONETIMEID%04d", oneTimeSeq)}
 	if mutate != nil {
 		mutate(&op)
 	}
@@ -230,4 +230,15 @@ func TestAnOpenerThatIsNotConfiguredOpensNothing(t *testing.T) {
 			t.Error("opened")
 		}
 	}
+}
+
+// A2138.2 for every action: an operator whose login is not a fresh three-part one (assurance SESSION) does not open a handoff, and the one-time ID is not spent.
+func TestAnOperatorWhoseLoginIsNotFreshOpensNothingAndTheOneTimeIDIsNotSpent(t *testing.T) {
+	w := newOpenWorld(t)
+	ref := w.handoff(mTenantA, "01FRSH", "ASSISTED")
+	_, err := w.open(mTenantA, operatorOf(mTenantA, func(o *modes.Operator) { o.Assurance = modes.AssuranceSession }), ref)
+	if modes.CodeOf(err) != modes.CodeStepUpRequired {
+		t.Fatalf("%v, want %s", err, modes.CodeStepUpRequired)
+	}
+	w.wantRows("after a login that is not fresh", 0, 0)
 }
