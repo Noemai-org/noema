@@ -1,0 +1,14 @@
+{
+  "reversal_posted": {
+    "inbound_event": {
+      "source": "fin.src.settlement",
+      "event_type": "reversal.posted",
+      "subject_member": "transaction_ref",
+      "subject_kind": "fin.transaction",
+      "payload": {
+        "synthetic": true,
+        "clock": "SYNTHETIC"
+      }
+    }
+  }
+}

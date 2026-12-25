@@ -28,6 +28,8 @@ A suite is a named selection of generated cases. This tool selects the cases of 
 
 After a change to the core, the model service or a pack: `requests hashes` before and after, then `requests compare`. It names each case and question whose request changed; those recordings no longer count.
 
+The run also adds `deploy/compose/bench-notices.yml`, so the core pulls the notices that a case's webhook leaves at the relay (US-13). `g2-webhooks.v1.json` is what the runner sends; `deploy/compose/bench-notice.example.json` is one such event, which the runner's test and the core's test both read (both SYNTHETIC).
+
 ## What is not done
 - The two hostile-provider cases of US-10 need a stack each (`deploy/compose/bench-evil-model.yml`), so `g2_run.sh` reports them as errors with a code, never as passes.
 - No live result is recorded in this folder. The old README says all four suites exited 3 (not run, no access) when tried on 3 Nov 2026; no later result is recorded here. Whether `.github/workflows/bench-suites.yml` has been dispatched successfully is not recorded.

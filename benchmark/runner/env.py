@@ -59,6 +59,15 @@ class WebhookSender(Protocol):
     def deliver(self, case_id: str, event: str) -> None: ...
 
 
+@runtime_checkable
+class NoticeSender(Protocol):
+    """A webhook sender some of whose kinds are inbound events of the contract, which name what they are about (BEN-12, REQ-API-008): `notices` are those kinds, and they go through `notify`, never `deliver`."""
+
+    notices: frozenset[str]
+
+    def notify(self, case_id: str, event: str, subject: str) -> None: ...
+
+
 class PolicyPublisher(Protocol):
     """Asks the environment to publish one PRE-APPROVED policy document by its id (A791). The runner names no file, holds no credential and signs nothing: the publisher is the database role the helper runs as
     (INV-12, A474). `publish` raises when the document was not published; the runner turns that into the case's ERROR, never a skipped event. It answers `published`, or `already_published` when the document
