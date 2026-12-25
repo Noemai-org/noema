@@ -72,6 +72,8 @@ type world struct {
 	// the migrating pool and the database's address, to make more logins and to move stored state
 	admin   *pgxpool.Pool
 	baseDSN string
+	pki     *opsPKI
+	groups  string // the path of the group and permission map
 }
 
 func (w *world) getenv(k string) string { return w.env[k] }
@@ -119,9 +121,8 @@ func newWorld(t *testing.T) *world {
 	_ = os.WriteFile(keys, idp.KeysJSON(), 0o444)
 	groups := filepath.Join(dir, "groups.json")
 	_ = os.WriteFile(groups, []byte(`{"groups":{"noema-ops":"ops","noema-approvers":"approver","noema-audit":"audit"},"permissions":{"noema-ops":["mode.change","brake.engage","brake.clear"]}}`), 0o444)
-	_ = os.Mkdir(filepath.Join(dir, "ops"), 0o755)
-	opsCrt, opsKey, _ := selfSigned(t, filepath.Join(dir, "ops")) // a SYNTHETIC client pair and its own CA for the ops process (nothing listens: these tests make no write)
-	w := &world{dir: dir, idp: idp, cert: cert, port: port, pool: login, dsn: login.Config().ConnString(), admin: admin, baseDSN: dsn}
+	pki := newOpsPKI(t, dir)
+	w := &world{dir: dir, idp: idp, cert: cert, port: port, pool: login, dsn: login.Config().ConnString(), admin: admin, baseDSN: dsn, pki: pki, groups: groups}
 	w.env = map[string]string{
 		settings.EnvTenantID: "ten_aa", settings.EnvTenantClass: "SYNTHETIC", settings.EnvValuesOrigin: "SYNTHETIC",
 		settings.EnvListenAddr: "127.0.0.1:" + strconv.Itoa(port), settings.EnvTLSCertFile: crt, settings.EnvTLSKeyFile: key,
@@ -133,8 +134,8 @@ func newWorld(t *testing.T) *world {
 		settings.EnvCredentialMaxLifetime: "900", settings.EnvClockSkewSeconds: "30", settings.EnvIdPTimeoutMS: "5000", settings.EnvDBTimeoutMS: "5000", settings.EnvMaxSessions: "50", settings.EnvMaxSessionsPerPrincipal: "3",
 		settings.EnvPageSize: "25", settings.EnvPageSizeMax: "50", settings.EnvHeartbeatSeconds: "15", settings.EnvRefreshSeconds: "10",
 		settings.EnvHeaderTimeoutMS: "5000", settings.EnvReadTimeoutMS: "10000", settings.EnvWriteTimeoutMS: "10000", settings.EnvIdleTimeoutMS: "60000", settings.EnvMaxHeaderBytes: "16384",
-		settings.EnvOIDCActionRedirectURI: "https://127.0.0.1:" + strconv.Itoa(port) + "/console/v1/actions/callback", settings.EnvOpsURL: "https://127.0.0.1:1", settings.EnvOpsCAFile: opsCrt,
-		settings.EnvOpsClientCertFile: opsCrt, settings.EnvOpsClientKeyFile: opsKey, settings.EnvOpsTimeoutMS: "5000", settings.EnvActionPendingSeconds: "300",
+		settings.EnvOIDCActionRedirectURI: "https://127.0.0.1:" + strconv.Itoa(port) + "/console/v1/actions/callback", settings.EnvOpsURL: "https://127.0.0.1:" + strconv.Itoa(pki.port), settings.EnvOpsCAFile: pki.serverCA,
+		settings.EnvOpsClientCertFile: pki.clientCrt, settings.EnvOpsClientKeyFile: pki.clientKey, settings.EnvOpsTimeoutMS: "5000", settings.EnvActionPendingSeconds: "300",
 	}
 	return w
 }

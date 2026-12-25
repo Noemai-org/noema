@@ -140,6 +140,14 @@ func (p *Provider) AddPerson(name string, person Person) {
 	p.people[name] = person
 }
 
+// Person returns a registered SYNTHETIC person by the short name the picker shows.
+func (p *Provider) Person(name string) (Person, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	person, ok := p.people[name]
+	return person, ok
+}
+
 // Mutate sets a function that edits the claims of each ID token before it is signed (nil clears it): how a test makes a wrong issuer, audience, nonce or time.
 func (p *Provider) Mutate(f func(claims map[string]any)) {
 	p.mu.Lock()
