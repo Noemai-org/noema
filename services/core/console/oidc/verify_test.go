@@ -56,7 +56,7 @@ func newRig(t *testing.T, alg string, mod func(*oidc.Config)) *rig {
 	p := idptest.New(idptest.Options{Alg: alg, Tenant: tenant, Now: clk.Now})
 	t.Cleanup(p.Close)
 	cfg := oidc.Config{
-		Issuer: p.Issuer(), ClientID: p.ClientID, ClientSecret: p.ClientSecret, RedirectURI: "https://console.example.invalid/console/v1/login/callback",
+		Issuer: p.Issuer(), ClientID: p.ClientID, ClientSecret: p.ClientSecret, RedirectURI: "https://console.example.invalid/console/v1/login/callback", ActionRedirectURI: "https://console.example.invalid/console/v1/actions/callback",
 		AuthorizeURL: p.AuthorizeURL(), TokenURL: p.TokenURL(), Alg: alg, GroupsClaim: "groups", TenantID: tenant, Keys: p.KeysJSON(),
 		MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second, PendingTTL: 2 * time.Minute, MaxPending: 8, Timeout: 5 * time.Second, HTTP: p.HTTPClient(), Clock: clk,
 	}

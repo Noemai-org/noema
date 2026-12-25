@@ -123,13 +123,13 @@ func TestAWrongStateAnExpiredActionAndAClockThatJumpedBackAreRefused(t *testing.
 	}
 	state, raw, _ = r.cl.BeginAction(details)
 	code, _, _ = r.silent(t, raw)
-	r.clk.Advance(3 * time.Minute)
+	r.clk.Add(3 * time.Minute)
 	if _, _, err := r.cl.CompleteAction(context.Background(), state, code); err == nil {
 		t.Error("an expired action completed")
 	}
 	state, raw, _ = r.cl.BeginAction(details)
 	code, _, _ = r.silent(t, raw)
-	r.clk.Advance(-time.Hour)
+	r.clk.Add(-time.Hour)
 	if _, _, err := r.cl.CompleteAction(context.Background(), state, code); err == nil {
 		t.Error("an action completed after the clock jumped back past its start")
 	}

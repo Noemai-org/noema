@@ -295,7 +295,8 @@ func TestTheConfigurationIsCheckedAtNew(t *testing.T) {
 	r := newRig(t, "ES256", nil)
 	base := oidc.Config{
 		Issuer: r.p.Issuer(), ClientID: r.p.ClientID, ClientSecret: r.p.ClientSecret, RedirectURI: "https://console.example.invalid/console/v1/login/callback",
-		AuthorizeURL: r.p.AuthorizeURL(), TokenURL: r.p.TokenURL(), Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: r.p.KeysJSON(),
+		ActionRedirectURI: "https://console.example.invalid/console/v1/actions/callback",
+		AuthorizeURL:      r.p.AuthorizeURL(), TokenURL: r.p.TokenURL(), Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: r.p.KeysJSON(),
 		MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second, PendingTTL: 2 * time.Minute, MaxPending: 8, Timeout: 5 * time.Second, HTTP: r.p.HTTPClient(), Clock: r.clk,
 	}
 	if _, err := oidc.New(base); err != nil {
@@ -303,6 +304,7 @@ func TestTheConfigurationIsCheckedAtNew(t *testing.T) {
 	}
 	for name, mod := range map[string]func(*oidc.Config){
 		"no issuer":             func(c *oidc.Config) { c.Issuer = "" },
+		"no action redirect":    func(c *oidc.Config) { c.ActionRedirectURI = "" },
 		"no client id":          func(c *oidc.Config) { c.ClientID = "" },
 		"no secret":             func(c *oidc.Config) { c.ClientSecret = "" },
 		"alg none":              func(c *oidc.Config) { c.Alg = "none" },

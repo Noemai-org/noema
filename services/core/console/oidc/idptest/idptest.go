@@ -35,6 +35,8 @@ type Person struct {
 	Tenant  string
 	// AuthAgo is how long before the token's issue time the person is said to have logged in (the signed auth_time).
 	AuthAgo time.Duration
+	// Permissions are what the enterprise's groups give this person at the provider: they go into the token issued for an action (A2022), and a person with none gets a token that opens nothing.
+	Permissions []string
 }
 
 // Options configure a provider. Alg is ES256 or RS256.
@@ -67,10 +69,17 @@ type Provider struct {
 	mutate   func(claims map[string]any)
 	failNext int
 	huge     bool
+
+	signedIn    string // the person who last signed in through the picker: the provider's own session, which a silent request answers for
+	noAccess    bool
+	bigAccess   bool
+	mutateOp    func(claims map[string]any)
+	operatorFor int
 }
 
 type authRequest struct {
 	redirect, state, nonce, challenge, client, subject string
+	details                                            string // authorization_details of an action's request
 }
 
 // ClientSecretValue is the SYNTHETIC client secret of every provider.
@@ -232,9 +241,13 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "synthetic provider: the authorisation request is not valid", http.StatusBadRequest)
 		return
 	}
+	if q.Get("prompt") == "none" {
+		p.silent(w, r)
+		return
+	}
 	ticket := rnd()
 	p.mu.Lock()
-	p.tickets[ticket] = authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id")}
+	p.tickets[ticket] = authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id"), details: q.Get("authorization_details")}
 	names := make([]string, 0, len(p.people))
 	for n := range p.people {
 		names = append(names, n)
@@ -263,6 +276,7 @@ func (p *Provider) pick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.subject = q.Get("person")
+	p.signedIn = req.subject
 	code := rnd()
 	p.codes[code] = req
 	p.mu.Unlock()
@@ -272,6 +286,76 @@ func (p *Provider) pick(w http.ResponseWriter, r *http.Request) {
 	v.Set("state", req.state)
 	u.RawQuery = v.Encode()
 	http.Redirect(w, r, u.String(), http.StatusFound)
+}
+
+// silent answers a request with prompt=none for the person who signed in last, as a provider with a session does, or with login_required when nobody has.
+func (p *Provider) silent(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	p.mu.Lock()
+	person, known := p.people[p.signedIn]
+	_ = person
+	var code string
+	req := authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id"), details: q.Get("authorization_details"), subject: p.signedIn}
+	if known {
+		code = rnd()
+		p.codes[code] = req
+	}
+	p.mu.Unlock()
+	u, err := url.Parse(req.redirect)
+	if err != nil {
+		http.Error(w, "synthetic provider: the redirect is not valid", http.StatusBadRequest)
+		return
+	}
+	v := u.Query()
+	v.Set("state", req.state)
+	if known {
+		v.Set("code", code)
+	} else {
+		v.Set("error", "login_required")
+	}
+	u.RawQuery = v.Encode()
+	http.Redirect(w, r, u.String(), http.StatusFound)
+}
+
+// SignOut ends the provider's own session: a silent request is then answered with login_required.
+func (p *Provider) SignOut() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.signedIn = ""
+}
+
+// OmitAccessToken makes the token endpoint answer with no access token; OversizeAccessToken makes it far too large.
+func (p *Provider) OmitAccessToken(on bool) { p.mu.Lock(); p.noAccess = on; p.mu.Unlock() }
+
+// OversizeAccessToken makes the access token the token endpoint gives far larger than any token.
+func (p *Provider) OversizeAccessToken(on bool) { p.mu.Lock(); p.bigAccess = on; p.mu.Unlock() }
+
+// MutateOperator sets a function that edits the claims of each operator token before it is signed (nil clears it): how a test makes a token for another tenant, action, permission or time.
+func (p *Provider) MutateOperator(f func(claims map[string]any)) {
+	p.mu.Lock()
+	p.mutateOp = f
+	p.mu.Unlock()
+}
+
+// OperatorTokens is how many operator tokens the provider has issued.
+func (p *Provider) OperatorTokens() int { p.mu.Lock(); defer p.mu.Unlock(); return p.operatorFor }
+
+// operatorToken is the token the provider issues for an action: audience `operator`, the person's permissions, and the action hash the console asked it to bind (RFC 9396 authorization_details).
+// A provider cannot compute the hash itself, so it passes it through; the control plane that verifies the token checks it against the action. Only an ES256 provider issues one.
+func (p *Provider) operatorToken(person Person, details string) (string, bool) {
+	var arr []map[string]any
+	if p.ec == nil || json.Unmarshal([]byte(details), &arr) != nil || len(arr) != 1 {
+		return "", false
+	}
+	hash, _ := arr[0]["action_hash"].(string)
+	now := p.opts.Now()
+	claims := map[string]any{"iss": p.Issuer(), "aud": "operator", "sub": person.Subject, "tenant_id": person.Tenant, "jti": "jti_" + rnd(), "iat": now.Unix(), "exp": now.Add(p.opts.Lifetime).Unix(),
+		"auth_time": now.Add(-person.AuthAgo).Unix(), "amr": []string{"pwd"}, "permissions": person.Permissions, "action_hash": hash}
+	if p.mutateOp != nil {
+		p.mutateOp(claims)
+	}
+	p.operatorFor++
+	return p.Sign(claims), true
 }
 
 func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
@@ -312,12 +396,26 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	}
 	huge := p.huge
 	p.tokens++
+	access := "synthetic-access-token"
+	if req.details != "" {
+		if t, ok := p.operatorToken(person, req.details); ok {
+			access = t
+		}
+	}
+	noAccess, bigAccess := p.noAccess, p.bigAccess
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	if huge {
 		_, _ = w.Write([]byte(`{"id_token":"` + strings.Repeat("A", 1<<20) + `"}`))
 		return
 	}
-	out, _ := json.Marshal(map[string]any{"access_token": "synthetic-access-token", "token_type": "Bearer", "expires_in": 600, "id_token": p.Sign(claims)})
+	body := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 600, "id_token": p.Sign(claims)}
+	if noAccess {
+		delete(body, "access_token")
+	}
+	if bigAccess {
+		body["access_token"] = strings.Repeat("A", 1<<16)
+	}
+	out, _ := json.Marshal(body)
 	_, _ = w.Write(out)
 }

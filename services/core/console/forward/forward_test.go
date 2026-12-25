@@ -152,7 +152,7 @@ func TestATimeoutAndAConnectionThatFailsAreUnavailableNotSuccess(t *testing.T) {
 func TestWhatIsNotATenantAHandoffOrATokenIsNeverSent(t *testing.T) {
 	r := newRig(t)
 	r.answer = said(200, `{}`)
-	for _, c := range [][3]string{{"ten_aa/../x", ref, token}, {tenant, "hof_01A/../../x", token}, {tenant, ref, ""}, {tenant, ref, "a b"}, {tenant, ref, "a\r\nX: y"}, {tenant, ref, strings.Repeat("a", 5000)}, {"", ref, token}, {tenant, "", token}} {
+	for _, c := range [][3]string{{"ten_aa/../x", ref, token}, {tenant, "hof_01A/../../x", token}, {tenant, ref, ""}, {tenant, ref, "a b"}, {tenant, ref, "a\r\nX: y"}, {tenant, ref, strings.Repeat("a", 5000)}, {tenant, ref, strings.Repeat("a", 2500) + "." + strings.Repeat("b", 2500) + ".c"}, {"", ref, token}, {tenant, "", token}} {
 		if _, err := r.ops.OpenHandoff(ctx(t), c[0], c[1], c[2]); err == nil {
 			t.Errorf("%q was sent", c)
 		}

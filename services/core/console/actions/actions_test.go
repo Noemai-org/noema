@@ -5,6 +5,7 @@ package actions_test
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -46,9 +47,25 @@ func TestTheHashRefusesWhatIsNotATenantAndAHandoff(t *testing.T) {
 	}
 }
 
-func store(t *testing.T) (*actions.Store, *clock.Manual) {
+// tclock is a clock a test can move forward and back (clock jumps); clock.Manual never runs backwards.
+type tclock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *tclock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+func (c *tclock) After(d time.Duration) <-chan time.Time {
+	ch := make(chan time.Time, 1)
+	ch <- c.Now().Add(d)
+	return ch
+}
+func (c *tclock) Advance(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
+
+var _ clock.Clock = (*tclock)(nil)
+
+func store(t *testing.T) (*actions.Store, *tclock) {
 	t.Helper()
-	clk := clock.NewManual(time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC))
+	clk := &tclock{t: time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)}
 	s, err := actions.New(actions.Config{Clock: clk, TTL: time.Minute, Max: 3})
 	if err != nil {
 		t.Fatal(err)
