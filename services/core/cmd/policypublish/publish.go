@@ -10,7 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/policystore"
 )
 
-// publish.go is the one publication. The database decides what is allowed: policy_publish_t admits the tenant's admin emitter login only (migration 0078, SEC-04, A1963) and the guard refuses
+// publish.go is the one publication. The database decides what is allowed: policy_publish_t admits the tenant's admin emitter login only (migration 0124, SEC-04, A1963) and the guard refuses
 // a version that is not higher than the active one (migration 0015). This file adds the two answers a seed script needs on top of that: "already published" for the version that is active,
 // and a clear refusal for a login that is not the tenant's admin login. It compares no version itself: it only asks whether the active version is the one it tried, and then whether the
 // publication holds the hash of the document it tried (migration 0035): the same document is "already published", a different one is errDocumentChanged.

@@ -4,7 +4,7 @@
 #
 # Who holds what: the publisher (the benchmark runner asks it; the runner holds no credential) holds its own login's DSN, the admin key and the packs, all read-only, and runs the
 # `policypublish` command with an empty environment. The core never mounts its volume; no other service does; it publishes no port; it exists in the bench profile only.
-# The login is an admin emitter login of its tenant (a member of record_emitter, never of trust_rw): the operations path alone publishes a policy (SEC-04, A1963, migration 0078; DEBT-63). It is separate in credential
+# The login is an admin emitter login of its tenant (a member of record_emitter, never of trust_rw): the operations path alone publishes a policy (SEC-04, A1963, migration 0124; DEBT-63). It is separate in credential
 # and holder from the ops listener's login, not narrower: the database gives every admin emitter login the same operator functions.
 volumes:
   policy_publisher_dsns: {}

@@ -98,7 +98,7 @@ func TestAnEarlyClarifyWithoutItsFactsOrItsKeyIsRefusedAndWritesNothing(t *testi
 	}
 }
 
-// REQ-AMB-006, INV-21 (migration 0085): a second turn that read the history before the first was written asks the same round of the slot. It is refused and nothing of it is left; the next round is taken.
+// REQ-AMB-006, INV-21 (migration 0126): a second turn that read the history before the first was written asks the same round of the slot. It is refused and nothing of it is left; the next round is taken.
 func TestTheSameRoundOfASlotIsAskedOnceInAConversation(t *testing.T) {
 	w := newWorld(t)
 	if _, err := w.write(t, earlyClarifyRequest(t, turnA, principalA, optionFacts()), true); err != nil {

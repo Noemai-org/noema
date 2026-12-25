@@ -1,4 +1,4 @@
--- 0076: the whole-tenant kill switch remembers its last engage (EXE-12; REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12, INV-17; A1959, A866, Founder decision D5; Tier 1, SR reads it and one
+-- 0123: the whole-tenant kill switch remembers its last engage (EXE-12; REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12, INV-17; A1959, A866, Founder decision D5; Tier 1, SR reads it and one
 -- independent read of the migration is needed, A685). Forward-only: never edited after merge. No CREATE ROLE here. The number is A1959's; `Migrate` accepts a gap.
 --
 -- The gap: 0073 gave the scoped brake `last_engaged_at`, so a grant issued before an engage stays dead after the clear. The whole-tenant switch (tenant.kill_switch) had no such mark, so clearing

@@ -1,4 +1,4 @@
--- 0104: the inbox of inbound events and the triggers of a waiting investigation (OUT-04; PERD REQ-API-008, REQ-RCV-004, REQ-RES-005, REQ-EXE-006; SoT INV-12, INV-19, INV-20, INV-30; EC-E07, EC-S16, EC-S21,
+-- 0127: the inbox of inbound events and the triggers of a waiting investigation (OUT-04; PERD REQ-API-008, REQ-RCV-004, REQ-RES-005, REQ-EXE-006; SoT INV-12, INV-19, INV-20, INV-30; EC-E07, EC-S16, EC-S21,
 -- EC-X17, EC-T01). Forward-only: never edited after merge. Tier 1: SR reads it, and one independent read of the migration is needed (A685). The number is a claim (A34); a gap is accepted by `Migrate`.
 --
 -- An inbound event is a hint to read the source again and never a fact: this table holds no value of the event's payload, only what it named and a hash of its bytes. Nothing decides from it.

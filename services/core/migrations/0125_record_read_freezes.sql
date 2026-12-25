@@ -1,4 +1,4 @@
--- 0079: the freeze rows of one target are read by target (RES-02, DEBT-60; REQ-RES-002, REQ-SEC-004; INV-11, INV-12, INV-20). Forward-only: never edited after merge. No CREATE ROLE here
+-- 0125: the freeze rows of one target are read by target (RES-02, DEBT-60; REQ-RES-002, REQ-SEC-004; INV-11, INV-12, INV-20). Forward-only: never edited after merge. No CREATE ROLE here
 -- (TestNoMigrationAfter0001CreatesARole).
 --
 -- Why. Whether a target is frozen is asked for every step of a plan and for every decision that finds a contradiction or a confirmed compensation. The only read path was record_read_chain_t, so each

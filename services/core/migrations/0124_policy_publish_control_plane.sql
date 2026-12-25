@@ -1,4 +1,4 @@
--- 0078: only the operations path publishes a policy (SEC-04; REQ-SEC-006, REQ-OPS-003, REQ-TRU-005; BD-05, INV-09, INV-12; ADV-14; A1963, OD-P-262). Forward-only: never edited after merge.
+-- 0124: only the operations path publishes a policy (SEC-04; REQ-SEC-006, REQ-OPS-003, REQ-TRU-005; BD-05, INV-09, INV-12; ADV-14; A1963, OD-P-262). Forward-only: never edited after merge.
 -- No CREATE ROLE (TestNoMigrationAfter0001CreatesARole).
 --
 -- Migration 0015 let the tenant's Trust login insert a publication. The core holds that login in its runtime process, so the process that decides under a policy could also publish one. This

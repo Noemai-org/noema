@@ -1,4 +1,4 @@
--- 0085: one question per round of a slot (AMB-02; the second reviewer's condition on noema#1666; PERD REQ-AMB-004, REQ-AMB-006; INV-21, EC-E16). Forward-only: never edited after merge.
+-- 0126: one question per round of a slot (AMB-02; the second reviewer's condition on noema#1666; PERD REQ-AMB-004, REQ-AMB-006; INV-21, EC-E16). Forward-only: never edited after merge.
 --
 -- The round of a question is one plus the questions the Record holds for the conversation and the slot. Two turns evaluated at once read the same history and would both record the same round,
 -- so a slot could be asked about more often than the two rounds REQ-AMB-006 allows. This unique index refuses the second one: its transaction, with its decision and its events, is undone.

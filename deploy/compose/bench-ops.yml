@@ -1,5 +1,5 @@
 # Optional bench overlay (A775, A721, A699): the ops listener of the tenant kill switch control plane (EXE-06). The tenants' admin emitter logins and the admin signing key are written by ops-dsn-init and
-# ops-keys-init of bench-stack.yml, which every bench stack runs: the operations path is the only one that publishes a policy (SEC-04, A1963, migration 0078).
+# ops-keys-init of bench-stack.yml, which every bench stack runs: the operations path is the only one that publishes a policy (SEC-04, A1963, migration 0124).
 # NOT in the default bench stack. `make bench-up` adds it only when NOEMA_BENCH_OPS is set, and only once the core image holds `/usr/local/bin/ops` (EL's `cmd/ops` main and its build line in
 # services/core/Dockerfile): until then the stack has no ops service, so a missing binary can never break it. 
 #
