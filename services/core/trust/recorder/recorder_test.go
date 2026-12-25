@@ -74,7 +74,7 @@ func newAppender(t testing.TB, admin *pgxpool.Pool, clk clock.Clock, idg chain.I
 func newWorld(t *testing.T) *world { t.Helper(); return buildWorld(t, nil) }
 
 // buildWorld is newWorld with Trust's signer chosen: nil is the ring of key files (granttest.New), a ManagedKeys is Trust's managed signer against the in-process double of a key service (A2130).
-func buildWorld(t *testing.T, m *granttest.ManagedKeys) *world {
+func buildWorld(t *testing.T, m *managedKeys) *world {
 	t.Helper()
 	admin, dsn := testpg.NewMigratedDatabase(t, "all-migrations", func(c context.Context, pool *pgxpool.Pool) error {
 		_, err := db.Migrate(c, pool, migrations.FS)
@@ -118,11 +118,17 @@ func freshness() decide.Freshness {
 
 func evaluated(t *testing.T) *decide.BasisBuilder {
 	t.Helper()
+	return evaluatedWithFreshness(t, []decide.Freshness{freshness()})
+}
+
+// evaluatedWithFreshness is evaluated with the evidence freshness the test chooses.
+func evaluatedWithFreshness(t *testing.T, fresh []decide.Freshness) *decide.BasisBuilder {
+	t.Helper()
 	b, err := decide.NewBasisBuilder("fin.pack@1.0.0", epoch.Unix())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.RecordEvidence("evs_01ABC", []decide.Freshness{freshness()}); err != nil {
+	if err := b.RecordEvidence("evs_01ABC", fresh); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.RecordPolicy([]decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_case_writes", PolicyID: "fin.pol", Version: "3.1"}}); err != nil {

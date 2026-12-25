@@ -21,7 +21,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
-	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 )
 
 func requestV2(t *testing.T) contracts.ConfirmationRequestV2 {
@@ -155,7 +154,7 @@ func TestTheRequestFormIsChosenFromTheActiveSigner(t *testing.T) {
 	if err != nil || got.V1 == nil || got.V2 != nil || got.V1.SchemaVersion != "1.0" || k.V.VerifyConfirmationRequest(*got.V1) != nil {
 		t.Fatalf("a ring keeps the full form: %+v %v", got, err)
 	}
-	m := granttest.NewManaged(t, "request")
+	m := newManaged(t, "request")
 	got, err = grants.SignConfirmationRequestFor(ctx, m.Signer, confirmationRequest())
 	if err != nil || got.V2 == nil || got.V1 != nil || m.V.VerifyConfirmationRequestV2(*got.V2) != nil {
 		t.Fatalf("a managed signer signs the digest form: %+v %v", got, err)
@@ -181,13 +180,13 @@ func TestTheRequestFormIsChosenFromTheActiveSigner(t *testing.T) {
 	}
 	// a failing or lying managed signer gives no request, and a cancelled context reaches no service
 	for name, f := range map[string]keyservicetest.Fault{"denied": keyservicetest.FaultDenied, "down": keyservicetest.FaultDropConnection, "another message signed": keyservicetest.FaultWrongMessage} {
-		x := granttest.NewManaged(t, "request fault "+name)
+		x := newManaged(t, "request fault "+name)
 		x.Service.SetFault(f)
 		if got, err := grants.SignConfirmationRequestFor(ctx, x.Signer, confirmationRequest()); err == nil || got.V1 != nil || got.V2 != nil || !errors.Is(err, signer.ErrUnavailable) {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 	}
-	x := granttest.NewManaged(t, "request cancel")
+	x := newManaged(t, "request cancel")
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
 	if got, err := grants.SignConfirmationRequestFor(cctx, x.Signer, confirmationRequest()); err == nil || got.V2 != nil || len(x.Service.Requests()) != 0 {

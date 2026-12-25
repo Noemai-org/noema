@@ -23,7 +23,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/signer/keyservicetest"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
-	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 )
 
 func recordV4(t *testing.T, name string) contracts.DecisionRecordV4 {
@@ -104,7 +103,7 @@ func TestEveryFaultOfAV4RecordIsRefused(t *testing.T) {
 	for name, f := range map[string]func(*contracts.DecisionRecordV4){
 		"tenant":          func(r *contracts.DecisionRecordV4) { r.TenantId = "ten_other" },
 		"outcome":         func(r *contracts.DecisionRecordV4) { r.Outcome = "REJECT" },
-		"pack version":    func(r *contracts.DecisionRecordV4) { r.PackVersion = "fintech@9.9.9" },
+		"pack version":    func(r *contracts.DecisionRecordV4) { r.PackVersion = "synth@9.9.9" },
 		"expiry":          func(r *contracts.DecisionRecordV4) { r.ExpiresAt = "2030-01-01T00:00:00Z" },
 		"an added member": func(r *contracts.DecisionRecordV4) { r.SlotKey, r.SlotEpoch = &slot, &epoch },
 		"a removed member": func(r *contracts.DecisionRecordV4) {
@@ -257,7 +256,7 @@ func TestTheRecordFormIsChosenFromTheActiveSignerAndAnOversizeRecordIsSignedThro
 	if err != nil || got.V2 == nil || got.V4 != nil || k.V.VerifyRecord(*got.V2) != nil {
 		t.Fatalf("a ring keeps the full form: %+v %v", got, err)
 	}
-	m := granttest.NewManaged(t, "record")
+	m := newManaged(t, "record")
 	got, err = grants.SignRecordFor(ctx, m.Signer, recordV2(t, "allow.json"))
 	if err != nil || got.V4 == nil || got.V2 != nil || m.V.VerifyRecordV4(*got.V4) != nil {
 		t.Fatalf("a managed signer signs the digest form: %+v %v", got, err)
@@ -295,13 +294,13 @@ func TestTheRecordFormIsChosenFromTheActiveSignerAndAnOversizeRecordIsSignedThro
 func TestAFailingLyingOrCancelledManagedSignerGivesNoRecordSignature(t *testing.T) {
 	ctx := context.Background()
 	for name, f := range map[string]keyservicetest.Fault{"denied": keyservicetest.FaultDenied, "down": keyservicetest.FaultDropConnection, "another message": keyservicetest.FaultWrongMessage, "another key": keyservicetest.FaultWrongKey} {
-		m := granttest.NewManaged(t, "record fault "+name)
+		m := newManaged(t, "record fault "+name)
 		m.Service.SetFault(f)
 		if got, err := grants.SignRecordFor(ctx, m.Signer, recordV2(t, "allow.json")); err == nil || got.V4 != nil || got.V2 != nil || !errors.Is(err, signer.ErrUnavailable) {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 	}
-	m := granttest.NewManaged(t, "record cancel")
+	m := newManaged(t, "record cancel")
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
 	if got, err := grants.SignRecordFor(cctx, m.Signer, recordV2(t, "allow.json")); err == nil || got.V4 != nil || len(m.Service.Requests()) != 0 {

@@ -18,13 +18,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/signer"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
-	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
-func managedWorld(t *testing.T, label string) (*world, *granttest.ManagedKeys) {
+func managedWorld(t *testing.T, label string) (*world, *managedKeys) {
 	t.Helper()
-	m := granttest.NewManaged(t, label)
+	m := newManaged(t, label)
 	return buildWorld(t, m), m
 }
 
@@ -52,7 +51,7 @@ func TestEveryStepOfAManagedWriterIsIssuedAV3GrantThatVerifiesAndIsStored(t *tes
 		t.Fatalf("the result holds %d v3, %d v2 and %d v1 grants; want three v3", len(res.GrantsV3), len(res.GrantsV2), len(res.Grants))
 	}
 	for i, g := range res.GrantsV3 {
-		if g.SchemaVersion != "3.0" || g.Sig.KeyId != granttest.ManagedID {
+		if g.SchemaVersion != "3.0" || g.Sig.KeyId != managedID {
 			t.Fatalf("grant %d: version %q key %q", i, g.SchemaVersion, g.Sig.KeyId)
 		}
 		if err := m.V.VerifyGrantV3(g); err != nil {
@@ -133,7 +132,7 @@ func TestAStoredDecisionOfEitherFormIsReturnedWhicheverSignerIsActiveNow(t *test
 	b := evaluated(t)
 	// stored under the key files (a v2 and a v1 grant), read while the managed signer is active
 	w := newWorld(t)
-	m := granttest.NewManaged(t, "mixed")
+	m := newManaged(t, "mixed")
 	plain := step(t)
 	plain.PlanStep = 2
 	steps := []grants.Step{threeSteps(t)[0], plain}
@@ -179,7 +178,7 @@ func TestAnOversizeGrantIsWrittenThroughTheManagedSigner(t *testing.T) {
 	big := step(t)
 	big.TargetVersions = nil
 	for i := 0; i < 70; i++ {
-		big.TargetVersions = append(big.TargetVersions, contracts.DecisionGrantV1TargetVersionsItem{ResourceRef: contracts.CommonV1ResourceRef(fmt.Sprintf("fin.transaction:TX%05d", i)), Source: "fin.src.ledger", VersionToken: "v7"})
+		big.TargetVersions = append(big.TargetVersions, contracts.DecisionGrantV1TargetVersionsItem{ResourceRef: contracts.CommonV1ResourceRef(fmt.Sprintf("zed.transaction:TX%05d", i)), Source: "zed.src.records", VersionToken: "v7"})
 	}
 	res, err := w.write(t, request(t, decision(t, decide.Allow, b), b, big), true)
 	if err != nil || len(res.GrantsV3) != 1 || len(res.GrantsV3[0].TargetVersions) != 70 {

@@ -32,7 +32,7 @@ func bigStep() grants.Step {
 	s := step()
 	s.TargetVersions = nil
 	for i := 0; i < 70; i++ {
-		s.TargetVersions = append(s.TargetVersions, contracts.DecisionGrantV1TargetVersionsItem{ResourceRef: contracts.CommonV1ResourceRef(fmt.Sprintf("sim.transaction:TX%05d", i)), Source: "sim.src.ledger", VersionToken: "v7"})
+		s.TargetVersions = append(s.TargetVersions, contracts.DecisionGrantV1TargetVersionsItem{ResourceRef: contracts.CommonV1ResourceRef(fmt.Sprintf("sim.transaction:TX%05d", i)), Source: "sim.src.records", VersionToken: "v7"})
 	}
 	return s
 }
@@ -271,7 +271,7 @@ func TestTheIssuerChoosesTheFormFromTheActiveSignerAndFromNothingElse(t *testing
 	if err != nil || big.V1 == nil {
 		t.Fatalf("a ring has no limit, so even an oversize grant keeps the full form: %+v %v", big, err)
 	}
-	m := granttest.NewManaged(t, "form")
+	m := newManaged(t, "form")
 	for name, s := range map[string]grants.Step{"plain": step(), "governed": slotStep, "big": bigStep()} {
 		g, err := issuer(t, m.Signer).IssueStep(ctx, d, s)
 		if err != nil || g.V3 == nil || g.V1 != nil || g.V2 != nil {
@@ -308,7 +308,7 @@ func (l limitedRing) MessageLimit() int { return l.limit }
 func TestAnOversizeGrantIsSignedThroughTheManagedSignerInTheDigestForm(t *testing.T) {
 	ctx := context.Background()
 	d := decision(t, decide.Allow)
-	m := granttest.NewManaged(t, "oversize")
+	m := newManaged(t, "oversize")
 	i := issuer(t, m.Signer)
 	if _, err := i.Issue(ctx, d, bigStep()); err == nil {
 		t.Fatal("the full form of an oversize grant was signed by a managed signer")
@@ -357,7 +357,7 @@ func TestAFailingOrLyingManagedSignerGivesNoDigestGrant(t *testing.T) {
 	d := decision(t, decide.Allow)
 	for name, f := range map[string]keyservicetest.Fault{"denied": keyservicetest.FaultDenied, "down": keyservicetest.FaultDropConnection, "disabled key": keyservicetest.FaultDisabled,
 		"another message signed": keyservicetest.FaultWrongMessage, "another key's signature": keyservicetest.FaultWrongKey, "short signature": keyservicetest.FaultShortSignature} {
-		m := granttest.NewManaged(t, "fault "+name)
+		m := newManaged(t, "fault "+name)
 		m.Service.SetFault(f)
 		g, err := issuer(t, m.Signer).IssueStep(ctx, d, step())
 		if err == nil || g.V3 != nil || g.V1 != nil || g.V2 != nil {
@@ -368,7 +368,7 @@ func TestAFailingOrLyingManagedSignerGivesNoDigestGrant(t *testing.T) {
 		}
 	}
 	// a cancelled context signs nothing
-	m := granttest.NewManaged(t, "cancel")
+	m := newManaged(t, "cancel")
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
 	if g, err := issuer(t, m.Signer).IssueStep(cctx, d, step()); err == nil || g.V3 != nil {

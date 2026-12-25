@@ -13,7 +13,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
-	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
@@ -77,7 +76,7 @@ func TestARetryOfAStoredV4RecordReturnsItAndAChangedDecisionIsAConflict(t *testi
 func TestAStoredRecordOfEitherMajorIsReturnedWhicheverSignerIsActiveNow(t *testing.T) {
 	b := evaluated(t)
 	w := newWorld(t) // stored under the key files: a v2 record
-	m := granttest.NewManaged(t, "record mixed")
+	m := newManaged(t, "record mixed")
 	r := request(t, decision(t, decide.Allow, b), b, step(t))
 	old, err := w.write(t, r, true)
 	if err != nil || old.RecordV4 != nil || old.Record.DecisionId == "" {
@@ -109,22 +108,13 @@ func TestAStoredRecordOfEitherMajorIsReturnedWhicheverSignerIsActiveNow(t *testi
 // A2016: a record over the limit of the key service is written, signed and stored in the digest form.
 func TestAnOversizeRecordIsWrittenThroughTheManagedSigner(t *testing.T) {
 	w, m := managedWorld(t, "record oversize")
-	bb, err := decide.NewBasisBuilder("fin.pack@1.0.0", epoch.Unix())
-	if err != nil {
-		t.Fatal(err)
-	}
 	var fresh []decide.Freshness
 	for i := 0; i < 90; i++ {
 		f := freshness()
 		f.EvidenceID = fmt.Sprintf("ev_%d", i)
 		fresh = append(fresh, f)
 	}
-	if err := bb.RecordEvidence("evs_01ABC", fresh); err != nil {
-		t.Fatal(err)
-	}
-	if err := bb.RecordPolicy([]decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_case_writes", PolicyID: "fin.pol", Version: "3.1"}}); err != nil {
-		t.Fatal(err)
-	}
+	bb := evaluatedWithFreshness(t, fresh)
 	res, err := w.write(t, request(t, decision(t, decide.Allow, bb), bb, step(t)), true)
 	if err != nil || res.RecordV4 == nil || res.RecordV4.EvidenceFreshness == nil || len(*res.RecordV4.EvidenceFreshness) != 90 {
 		t.Fatalf("%+v %v", res, err)
