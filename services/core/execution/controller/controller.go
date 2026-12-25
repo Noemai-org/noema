@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
@@ -309,15 +308,10 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	return Outcome{Receipt: &rc}, nil
 }
 
-// grantKind is the signed kind of a grant, by the major of its schema_version (A889); false for a major this controller does not know, which verifies as nothing.
+// grantKind is the signed kind of a grant, by the schema_version inside the signed document and nothing else (A889, A2130): major 1 and 2 are the full forms, major 3 is the fixed-size digest
+// form; false for a version that is malformed or a major this controller does not know, which verifies as nothing. platform/sigverify holds the one table.
 func grantKind(schemaVersion string) (sigverify.Kind, bool) {
-	switch major, _, _ := strings.Cut(schemaVersion, "."); major {
-	case "1":
-		return sigverify.GrantV1, true
-	case "2":
-		return sigverify.GrantV2, true
-	}
-	return "", false
+	return sigverify.KindForVersion(sigverify.FamilyGrant, schemaVersion)
 }
 
 // signatureAuthorises is E1: the grant's signature verifies, through the public keys of Trust, to authorise this tenant's write. The signed bytes are the JCS form of the grant as read, without
@@ -334,10 +328,11 @@ func (c *Controller) signatureAuthorises(sg SignedGrant, g Grant) bool {
 	return c.Keys.Authorise(sigverify.Signed{Kind: kind, Tenant: g.TenantID, KeyID: sg.Sig.KeyID, Value: sg.Sig.Value, Canon: canon}) == nil
 }
 
-// slotBound is the slot rule of E5 (A943, A890): the slot members exist only on a grant of major 2, and a step that declares `governed_write` needs both, a slot key and an epoch of at least 1.
+// slotBound is the slot rule of E5 (A943, A890): the slot members exist only on a grant of major 2 or 3 (major 3 is major 2 in the digest form, A2130), and a step that declares `governed_write` needs
+// both, a slot key and an epoch of at least 1.
 func slotBound(g Grant, s PlanStep) bool {
 	hasSlot := g.SlotKey != "" || g.SlotEpoch != 0
-	if hasSlot && !strings.HasPrefix(g.SchemaVersion, "2.") {
+	if hasSlot && !carriesV2Members(g.SchemaVersion) {
 		return false
 	}
 	return !s.GovernedWrite || (g.SlotKey != "" && g.SlotEpoch >= 1)

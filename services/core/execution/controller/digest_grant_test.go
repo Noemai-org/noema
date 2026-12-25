@@ -50,7 +50,10 @@ func TestAV3GrantRunsToAReceiptAndOldMajorsStillRun(t *testing.T) {
 }
 
 func TestAV3GrantSignedInTheWrongFormOrReadAsAnotherMajorIsVoid(t *testing.T) {
-	now := func(w *World) (time.Time, time.Time) { n := w.Clock.Now(); return n.Add(-time.Minute), n.Add(10 * time.Minute) }
+	now := func(w *World) (time.Time, time.Time) {
+		n := w.Clock.Now()
+		return n.Add(-time.Minute), n.Add(10 * time.Minute)
+	}
 	full := func(g controller.SignedGrant, w *World) controller.SignedGrant {
 		return w.SignWithMessage(g, crypto.GrantV2SigningMessage)
 	}
@@ -144,10 +147,14 @@ func TestAV3GrantCarriesTheSlotOfAGovernedWrite(t *testing.T) {
 		t.Fatalf("a v3 grant with a slot key and epoch: %+v %v", out, err)
 	}
 	for name, mk := range map[string]controller.SignedGrant{
-		"no slot":       digestGrant(w, 2, now.Add(-time.Minute), now.Add(10*time.Minute), "", 0),
-		"no epoch":      digestGrant(w, 3, now.Add(-time.Minute), now.Add(10*time.Minute), "orig:TX2", 0),
-		"no slot key":   digestGrant(w, 4, now.Add(-time.Minute), now.Add(10*time.Minute), "", 1),
-		"major 1 slots": func() controller.SignedGrant { x := w.IssueGrant(5, now.Add(-time.Minute), now.Add(10*time.Minute)); x.Grant.SlotKey, x.Grant.SlotEpoch = "orig:TX3", 1; return w.Resign(x) }(),
+		"no slot":     digestGrant(w, 2, now.Add(-time.Minute), now.Add(10*time.Minute), "", 0),
+		"no epoch":    digestGrant(w, 3, now.Add(-time.Minute), now.Add(10*time.Minute), "orig:TX2", 0),
+		"no slot key": digestGrant(w, 4, now.Add(-time.Minute), now.Add(10*time.Minute), "", 1),
+		"major 1 slots": func() controller.SignedGrant {
+			x := w.IssueGrant(5, now.Add(-time.Minute), now.Add(10*time.Minute))
+			x.Grant.SlotKey, x.Grant.SlotEpoch = "orig:TX3", 1
+			return w.Resign(x)
+		}(),
 	} {
 		w.Store(mk)
 		o, err := c.Execute(ctx(t), TenantID, mk.Grant.GrantID)
