@@ -77,7 +77,7 @@ class CompileWorkflow(unittest.TestCase):
 
     def test_a_paid_g2_run_costs_at_most_its_own_cap_and_starts_from_main_only(self) -> None:
         """A2166, A2172: one recording of the G2 texts, at most USD 0.90, from main. The dry run holds the price to it, the paid step stops at it, and a branch gets neither the key nor a call."""
-        self.assertEqual(self.code.count("G2_RUN_CAP_MICROS: 900000"), 1, "one place names the cap, for both jobs")
+        self.assertEqual(re.findall(r"G2_RUN_CAP_MICROS: *([^ \n]+)", self.code), ["900000"], "one place names the cap, for both jobs")
         dry, run = job_block(self.code, "dry-run"), job_block(self.code, "run")
         self.assertRegex(dry, r'requests cost out/g2-requests\.json [^\n]*--run-cap-micros "\$G2_RUN_CAP_MICROS"')
         self.assertEqual(self.code.count('g2) flag=(--g2 --run-cap-micros "$G2_RUN_CAP_MICROS") ;;'), 2)

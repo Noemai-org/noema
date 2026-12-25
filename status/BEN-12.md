@@ -524,7 +524,7 @@ Requirements: REQ-RES-005, REQ-API-008, REQ-AMB-006, REQ-ENV-004; US-11, US-13, 
 - What changed: the compile workflow holds a G2 run to USD 0.90 (900,000 micro-dollars), whatever room is left under the USD 5 that all runs share. The dry run fails when the price is above it, and the paid step stops at it. A G2 run gets a call from `main` only; from any other branch the step refuses.
 - Price now: 45 cases, 393 requests, at most 897,337 micro-dollars. Spent before: 2,790,475. It fits, with 2,663 micro-dollars to spare, so any longer request text needs a new price first.
 - **Nothing was called and nothing was spent.**
-- Tests: `OneApprovedRun` (three) and `test_a_paid_g2_run_costs_at_most_its_own_cap_and_starts_from_main_only`, seen failing first. Hand mutants, 4 of 4 caught: the cap widens the stop; the cap widens the room; ten times the cap; no check of the branch.
+- Tests: `OneApprovedRun` (three) and `test_a_paid_g2_run_costs_at_most_its_own_cap_and_starts_from_main_only`, seen failing first. Hand mutants, 4 of 4 caught in the end: the cap widens the stop; the cap widens the room; ten times the cap (it lived at first, because the test compared only the start of the number; the test now reads the whole value); no check of the branch.
 - Conflicts raised: none.
 
 ## Pre-work for the next agent: how the run is started
