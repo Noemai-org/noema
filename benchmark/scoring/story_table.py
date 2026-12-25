@@ -53,6 +53,10 @@ def story_table(judgements: Sequence[Judgement], manifest: Mapping[str, Any], fa
     return {"stories": stories, "families": rollup, "g2": {"status": "NOT_PASSING" if not_passing else "ALL_PASS", "not_passing": not_passing}}
 
 
+def of_the_whole_suite(table: Json, judged: Collection[str], whole: Collection[str] | None) -> Json:
+    return table
+
+
 def render(table: Mapping[str, Any]) -> str:
     lines = ["## G2 table: one row per user story (SYNTHETIC generated suite; aggregates and case ids only)", "", "| Story | Cases | Handled | Status | Failing or incomplete |", "|---|---|---|---|---|"]
     for s, r in table["stories"].items():
