@@ -1777,8 +1777,8 @@ def check_clarification_times(limits: dict) -> list[Problem]:
 
 def check_trust_routing(pack: dict, limits: dict) -> list[Problem]:
     """A544 (interim; PERD v1.23 23.1, 23.3, 23.5, REQ-RES-002): the routing members of the pack's trust-limits document name only what the pack declares. An escalation reason of a classification
-    is a catalogue code the pack produces from a state mapping, a clock phase's is one it produces from a clock mapping, a capability allowed under a freeze is a declared capability that is not
-    prohibited, and an anchor event is one a pack clock names, read from an entity the pack's evidence descriptors declare, at a field that descriptor declares as a Timestamp (A575). A classification, a phase or an event is routed at most once.
+    is a catalogue code the pack produces from a state mapping, a clock phase's is one it produces from a clock mapping, a capability allowed under a freeze is a step of the pack's own handoff
+    (A2119), and an anchor event is one a pack clock names, read from an entity the pack's evidence descriptors declare, at a field that descriptor declares as a Timestamp (A575). A classification, a phase or an event is routed at most once.
     No value is checked for being right: a value the documents do not state is not in the file (AGENT-16), and is an open decision, not a check."""
     out: list[Problem] = []
 
@@ -1806,11 +1806,14 @@ def check_trust_routing(pack: dict, limits: dict) -> list[Problem]:
     for e in entries:
         reason(e["reason_code"], "STATE_MAPPING", f"escalation_reasons[{e['classification']}]")
     caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    steps = {s["capability_id"] for s in pack.get("handoff", {}).get("steps", [])}  # each is bound to DELIVER_HANDOFF, APPEND_EVIDENCE or LOG_REFERENCE (check_handoff)
     for cid in limits.get("allowed_under_freeze", []):
         if cid not in caps:
             bad(f"allowed_under_freeze: capability {cid!r} is not declared by the pack")
         elif caps[cid]["prohibited"]:
             bad(f"allowed_under_freeze: capability {cid!r} is prohibited")
+        elif cid not in steps:
+            bad(f"allowed_under_freeze: capability {cid!r} is not a step of the pack's handoff (INV-20, A2119)")
     phases = limits.get("phase_routes", [])
     once([e["phase"] for e in phases], "phase")
     for e in phases:

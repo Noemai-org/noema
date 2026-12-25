@@ -144,3 +144,23 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): UI-08's page says "Nothing was handed off in this mode" for a matter nobody can open; the number and the raise need `CountUnopenable` there (IO, posted on noema#1829).
 - Files to read first: `docs/design/operator-role.md` section 6, `services/core/orchestrator/handoff/README.md`.
 - Do not touch: `trust/modes.Context.AssistedOpen` stays unset until noema#1629 is on `main`.
+
+# Session 2026-12-25 07:30 WAT · EXE-18 (release B: A2119, A2117)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2119: the freeze allowance lists only steps of the pack's own handoff | three case writes were listed; nothing checked them against the handoff | the list is gone (the finance pack's handoff has no step); the pack check and the core's load refuse any other |
+| A2119: a case that expects one of the three under a freeze expects the refusal and a verified handoff | thirteen cases of the generated suite expected the case writes | `benchmark/generator/frozen_target.py`, generator 1.6.0; rule 2 judges them; the runner opens the handoff |
+
+## Session summary
+- What changed (noema#1792): `packs/fintech/limits/trust_limits.json` and the manifest's pin of it; `packdoc.CheckFreezeAllowance`, called where the core reads the limits; `check_trust_routing`; `benchmark/generator/frozen_target.py`; `benchmark/governed/handoff.py` (`console_only`); `benchmark/runner/run.py`.
+- Why: ruling A2119. INV-20 stays as written.
+- What was found: the core never granted a case write on a contradiction. T10 ends it as an ESCALATE before any plan (A1256), so the thirteen cases asked for something no run could show. The list still mattered at two later reads (`portadapters/trust/stepfacts.go`, T14), and those now have nothing to allow.
+- Risks, and how they are contained: a frozen target now has no write at all for this pack, so the only way out is a person: `TestA2119ACaseWriteOnAFrozenTargetIsRefusedAndAPersonGetsTheMatter` follows each of the three to a handoff, its opening and Outcome's one verdict. No input of any case moves (`test_only_expectations_moved`), so every recording still serves and nothing was re-recorded.
+- Tests added (REQ-RES-002, REQ-TRU-010, REQ-BEN-001; INV-04, INV-20): `services/core/cmd/core/freeze_allowance_test.go`, `benchmark/generator/test_frozen_target.py`, `test_handoff.OnAFrozenTarget`, `test_handoffs.test_an_escalate_on_a_frozen_target_is_opened_and_waits_for_no_plan`, four in `test_packcheck.TrustRouting`.
+- Red commit: `b408e8537`.
+- Changed assertions, each stricter: the freeze list was "exactly the three" and is now "only steps of the handoff, so none"; the thirteen cases (writes expected: none, `any_write` forbidden, a claim that a case was opened forbidden). Digests taken from earlier generators still hold for the suite before this change (`before_a2119`).
+- Pins moved: the manifest's hash of the limits file, `test_pack_pin.MANIFEST_SHA256` (`fin@1.0.0` keeps its label; `PACK_SHA256` is the same), the suite manifest digest, and the hashes in `g1_inputs.json` and `g1_canonical_inputs.json` (no utterance, candidate or canonical input moved).
+- Debt entries: none.
+- Conflicts raised: PERD REQ-RES-002 names the three capabilities as the freeze allowance. A2119 replaces that reading; the PERD draft in docs#433 carries it.

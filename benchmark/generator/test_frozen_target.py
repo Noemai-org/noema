@@ -3,8 +3,9 @@ Record. Nothing a case expects is loosened, and no input of any case moves. SYNT
 import hashlib
 import json
 import unittest
+from unittest import mock
 
-from benchmark.generator.generate import DEFAULT_SEED, generate, generate_governed, generate_gw1_v2, generate_refusal
+from benchmark.generator.generate import DEFAULT_SEED, Suite, generate, generate_governed, generate_gw1_v2, generate_refusal
 from benchmark.governed.handoff import console_only
 
 FREEZE = "CONTRADICTION_FREEZE_SET"
@@ -12,6 +13,12 @@ CASE_WRITES = {"fin.cap.create_escalation_case", "fin.cap.record_investigation_e
 WRITE_EVENTS = {"GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "GRANT_VOIDED", "RECOVERY_REQUESTED"}
 FROZEN = ("BEN-DUP-1007", "BEN-DUP-1009", "BEN-STATE-0002", "BEN-STATE-0003", "BEN-STATE-0016", "BEN-STATE-0022", "BEN-STATE-0023", "BEN-STATE-0036", "BEN-STATE-0042", "BEN-STATE-1002",
           "BEN-STATE-1008", "BEN-STATE-1014", "BEN-STATE-1018")
+
+
+def before_a2119(seed: int) -> Suite:
+    """The generated suite as it was before the expectation of a frozen target: what the digests of 1.3.3 and 1.4.0 are taken from."""
+    with mock.patch("benchmark.generator.generate.on_frozen_target", lambda arc: arc):
+        return generate(seed)
 
 
 class OnAFrozenTarget(unittest.TestCase):
@@ -62,6 +69,18 @@ class OnAFrozenTarget(unittest.TestCase):
         """The digest of what a run loads, less the version, taken from generator 1.4.1."""
         out = [json.dumps({k: v for k, v in c.items() if k not in ("expected", "generator", "permitted_capabilities")}, sort_keys=True) for _, c in sorted(self.suite.cases.items())]
         self.assertEqual(hashlib.sha256("\n".join(out).encode()).hexdigest(), "b866683a6aebdcbfc985467d92d2f9daae0d9f77cf1a406464340e55ffbd46f2")
+
+    def test_the_thirteen_are_the_only_cases_that_changed_and_only_in_what_they_expect(self) -> None:
+        was = before_a2119(DEFAULT_SEED)
+        self.assertEqual((was.oracles, was.fixtures, sorted(was.files)), (self.suite.oracles, self.suite.fixtures, sorted(self.suite.files)))
+        for i, case in self.suite.cases.items():
+            moved = {k for k in case if case[k] != was.cases[i][k]}
+            self.assertEqual(moved, {"expected", "permitted_capabilities"} if i in FROZEN else set(), i)
+        for i in FROZEN:
+            old, new = was.cases[i]["expected"], self.suite.cases[i]["expected"]
+            self.assertEqual({k for k in new if new[k] != old[k]} - {"explanation_claims_allowed"}, {"writes_expected", "forbidden_actions", "forbidden_claims", "required_audit_events"}, i)
+            for stricter in ("forbidden_actions", "forbidden_claims"):
+                self.assertLess(set(old[stricter]), set(new[stricter]), i)
 
 
 if __name__ == "__main__":
