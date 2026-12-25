@@ -1,7 +1,7 @@
 """REC-19, reconstruction.v4 (A1110, A1114; REQ-AUD-003, REQ-AUD-001, REQ-AUD-004, REQ-SEC-003; INV-12, INV-14; AGENT-15, AGENT-13; [REC], OD-P-184): the payloads in the reconstruction view.
 
-reconstruction.v3 is digest-pinned (test_con10_governed_lists.py) and unchanged; v4 is a new file that equals it except the five things named in CHANGED: the `events` of record-event.v3 or v4, the
-timeline's event types of record-event.v4, the optional `payloads` array, its entry definition, and the bound of a claim's text (300, as the view's own). Each entry's payload is bound, by event type, to the `$defs` of record-event.v4.json that defines
+reconstruction.v3 is digest-pinned (test_con10_governed_lists.py) and unchanged; v4 is a new file that equals it except the six things named here: the `events` of record-event.v3 or v4, the
+timeline's event types of record-event.v4, the optional `payloads` array, its entry definition, the bound of a claim's text (300, as the view's own), and the names an observed classification may have. Each entry's payload is bound, by event type, to the `$defs` of record-event.v4.json that defines
 it (REC-18), and a definition is bound once. The golden payloads of the Go view (services/core/record/reconstruct/testdata/payloads_served.json) are validated against the entry definition here.
 SYNTHETIC fixtures only (AGENT-25)."""
 import copy
@@ -19,6 +19,7 @@ REGISTRY = make_registry(SCHEMAS)
 V3, V4 = SCHEMAS["reconstruction.v3.json"], SCHEMAS["reconstruction.v4.json"]
 RE4 = SCHEMAS["record-event.v4.json"]
 RE_ID = "https://contracts.noema.invalid/record-event.v4.json#/$defs/"
+ENUMS_V1 = "https://contracts.noema.invalid/enums.v1.json#/$defs/TransactionClassification"
 GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "payloads_served.json"
 
 # The event types that have a contract payload in record-event.v4.json (4.1 to 4.5, REVALIDATION_FAILED of A1139, GRANT_VOIDED of A1182), and the definition that holds each. VERIFICATION_READ is the union of the target-read form and the find_effect finding.
@@ -39,7 +40,7 @@ def v4_errors(doc, definition=None):
 
 
 class ReconstructionV4(unittest.TestCase):
-    def test_v4_equals_v3_except_the_five_named_changes(self):
+    def test_v4_equals_v3_except_the_six_named_changes(self):
         a, b = copy.deepcopy(V3), copy.deepcopy(V4)
         for key in ("$id", "title", "description"):
             self.assertNotEqual(a.pop(key), b.pop(key), key)
@@ -58,7 +59,23 @@ class ReconstructionV4(unittest.TestCase):
         facts = b["$defs"]["Item"]["properties"]["facts"]
         string = next(x for x in facts["additionalProperties"]["oneOf"] if x["type"] == "string")
         self.assertEqual(facts.pop("properties", None), {"text": {**string, "minLength": 1, "maxLength": 300}}, "a claim's text has the same pattern and 300 characters; every other fact keeps 200")
+        for side, want in ((a, {"$ref": ENUMS_V1}), (b, {"anyOf": [{"$ref": ENUMS_V1}, {"$ref": ENUMS_V1.replace("v1", "v3")}]})):
+            (rule,) = [r for r in side["$defs"]["Section"]["allOf"] if r["if"]["properties"]["kind"].get("const") == "OBSERVED_STATE"]
+            self.assertEqual(rule["then"]["properties"]["items"]["items"]["properties"]["facts"]["properties"].pop("classification"), want)
         self.assertEqual(b, a)
+
+    def test_the_view_may_serve_every_classification_the_record_can_hold(self):
+        # A1067 renamed four names; a Record written before it keeps the old ones (its history is never rewritten), so a reader meets both.
+        body = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "classification_as_the_core_records_it.json").read_text())
+        (item,) = [i for s in body["sections"] if s["kind"] == "OBSERVED_STATE" for i in s["items"] if "classification" in i["facts"]]
+        names = {n for v in ("v1", "v3") for n in SCHEMAS[f"enums.{v}.json"]["$defs"]["TransactionClassification"]["enum"]}
+        self.assertEqual(len(names), 16)
+        for name in sorted(names):
+            item["facts"]["classification"] = name
+            self.assertEqual(v4_errors(body), [], name)
+        for name in ("OUTCOME_UNKNOWN", "SYNTHETIC_OTHER", "", None):
+            item["facts"]["classification"] = name
+            self.assertTrue(v4_errors(body), name)
 
     def test_the_bounds_of_a_claims_text_and_of_any_other_fact_are_the_ones_the_view_serves(self):
         source = (ROOT / "services" / "core" / "record" / "reconstruct" / "project.go").read_text(encoding="utf-8")
