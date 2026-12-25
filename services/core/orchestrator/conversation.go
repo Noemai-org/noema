@@ -55,6 +55,7 @@ type run struct {
 	inv     Investigation
 	changes []Change
 	until   time.Time // the time the last decision named, when it was a WAIT
+	contra  bool      // the last decision was an UNKNOWN that the Record contradicts
 }
 
 // move applies one command and records it before the run continues. The investigation advances only when the append succeeded.
@@ -66,6 +67,7 @@ func (u *run) move(to State) error {
 	if to == "WAITING" {
 		ch.WaitUntil = u.until
 	}
+	ch.Contradicted = to == "BLOCKED_UNKNOWN" && u.contra
 	if err := u.r.p.Recorder.AppendChange(u.ctx, u.s, ch); err != nil {
 		return fmt.Errorf("%w: moving to %s: %w", ErrRecordFailed, to, err)
 	}
@@ -137,7 +139,7 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 		}
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
-		u.until = d.WaitUntil
+		u.until, u.contra = d.WaitUntil, d.Contradicted
 		res, err := u.finish(to)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
