@@ -112,6 +112,9 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 	if s.Dispatcher, err = writePathDispatcherOf(s.Dispatcher, packs); err != nil {
 		return nil, err
 	}
+	if s.Tripwires, err = composeTripwireRules(ctx, in); err != nil { // EXE-13
+		return nil, err
+	}
 	side, err := buildExecutionSide(in.Env, in.Parts, s)
 	if err != nil {
 		return nil, err

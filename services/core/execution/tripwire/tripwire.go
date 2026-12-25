@@ -18,6 +18,8 @@ type Rule struct {
 	WindowMS int
 	// DistinctPrincipals, when above zero, is the least number of different principals the signal must come from before the rule fires (A833).
 	DistinctPrincipals int
+	// RulesHash is the sha256 of the pinned document the rule was loaded from, as TRIPWIRE_FIRED names it (A1768); empty for a hand-built rule, which can then not be recorded.
+	RulesHash string
 }
 
 // Observation is a count of one signal over the rule window, as the caller measured it.
@@ -28,12 +30,14 @@ type Observation struct {
 	Principals int
 }
 
-// Firing is a rule that fired: the Record event names the rule and the scope engaged.
+// Firing is a rule that fired: the Record event names the rule, its signal, the document it is from and the scope engaged.
 type Firing struct {
 	// TenantID is the observer's tenant; empty for a firing of a hand-run Evaluate, which no engager and no recorder of a tenant takes.
-	TenantID string
-	RuleID   string
-	Scope    brake.Scope
+	TenantID  string
+	RuleID    string
+	Scope     brake.Scope
+	Signal    string
+	RulesHash string
 }
 
 // ErrNoRules: a set that is present but holds no rule is refused. Absent rules are not a Set at all (no auto-engage, A1721); a present, empty set is malformed and fails closed.
@@ -67,6 +71,25 @@ func New(rules []Rule) (*Set, error) {
 	return &Set{rules: append([]Rule(nil), rules...)}, nil
 }
 
+// Join is the one rule set of a tenant that is served by several packs. Two rules with one id are refused, whatever pack each is from: a firing is recorded by the rule's id.
+func Join(sets ...*Set) (*Set, error) {
+	var all []Rule
+	seen := map[string]bool{}
+	for _, s := range sets {
+		if s == nil {
+			return nil, ErrNoRules
+		}
+		for _, r := range s.rules {
+			if seen[r.ID] {
+				return nil, fmt.Errorf("%w: %q is a rule of two packs", ErrRule, r.ID)
+			}
+			seen[r.ID] = true
+			all = append(all, r)
+		}
+	}
+	return New(all)
+}
+
 // Rules returns a copy of the validated rules, in the order they were declared (the observer reads each rule's window).
 func (s *Set) Rules() []Rule { return append([]Rule(nil), s.rules...) }
 
@@ -93,7 +116,7 @@ func (s *Set) Evaluate(obs []Observation) ([]Firing, error) {
 	var out []Firing
 	for _, r := range s.rules {
 		if counts[r.Signal] >= r.Threshold && principals[r.Signal] >= r.DistinctPrincipals {
-			out = append(out, Firing{RuleID: r.ID, Scope: r.Scope})
+			out = append(out, Firing{RuleID: r.ID, Scope: r.Scope, Signal: r.Signal, RulesHash: r.RulesHash})
 		}
 	}
 	return out, refused

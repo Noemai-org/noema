@@ -8,6 +8,7 @@ package tripwire
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,6 +74,7 @@ func LoadRules(r io.Reader, wantPackID string, registered func(capabilityID stri
 	if d.SchemaVersion != "1.0" || d.PackID == "" || d.PackID != wantPackID || d.Owner != "Founder" || d.ValuesVersion < 1 || d.Source == "" || (d.Label != "SYNTHETIC" && d.Label != "VALIDATED") {
 		return nil, refuse("the document header is not the contract's, or it is another pack's", nil)
 	}
+	hash := fmt.Sprintf("sha256:%x", sha256.Sum256(b))
 	seen := make(map[string]bool, len(d.Rules))
 	rules := make([]Rule, 0, len(d.Rules))
 	for i, pr := range d.Rules {
@@ -87,6 +89,7 @@ func LoadRules(r io.Reader, wantPackID string, registered func(capabilityID stri
 			return nil, refuse(fmt.Sprintf("rule %d is on a capability the pack does not register", i), nil)
 		}
 		seen[rule.ID] = true
+		rule.RulesHash = hash
 		rules = append(rules, rule)
 	}
 	set, err := New(rules)
@@ -126,16 +129,15 @@ func packRuleToRule(pr packRule) (Rule, error) {
 	return Rule{ID: pr.ID, Signal: pr.Signal, Threshold: pr.Threshold, Scope: scope, WindowMS: pr.WindowMS, DistinctPrincipals: pr.DistinctPrincipals}, nil
 }
 
-// RefusalRecorder records that the pack's tripwire rules refused to load (A1721): one error event, written by core-execution in the tenant's Record before the core goes on without a tripwire.
-// The event is OPS_ALERT_RAISED, an existing Record event type (record-event.v3, written as 3.0); no new event type is added. reason is the loader's fixed refusal reason and never quotes the document.
-// The composition supplies the writer; this package names none.
+// RefusalRecorder records that the pack's tripwire rules refused to load (A1721, A1960): SECURITY_EVENT TRIPWIRE_RULES_REFUSED (record-event.v4 minor 4.14) and the operator's alert, written by
+// core-execution in the tenant's Record. reason is the loader's fixed refusal reason and never quotes the document. PGRecorder is the production writer.
 type RefusalRecorder interface {
 	RulesRefused(ctx context.Context, reason string) error
 }
 
 // LoadAtStart applies the default of OD-P-153 (A1705, A1721) at start-up. A tripwire file the manifest does not pin is absent: no Set, no error and nothing recorded, so no scope is ever engaged
 // automatically (the only silent outcome). A file that is present but refuses to load, and a composition that names no file, return no Set and a refusal, and the refusal is recorded through rec;
-// if the record also fails, both errors are returned. Nothing is guessed and no partial set is kept.
+// if the record also fails, both errors are returned. Nothing is guessed and no partial set is kept. The caller blocks the writes of a tenant whose rules were refused (A1960).
 func LoadAtStart(ctx context.Context, files map[string][]byte, path, wantPackID string, registered func(capabilityID string) bool, rec RefusalRecorder) (*Set, error) {
 	if _, present := files[path]; path != "" && !present {
 		return nil, nil

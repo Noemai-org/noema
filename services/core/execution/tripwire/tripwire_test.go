@@ -46,7 +46,7 @@ func TestARuleFiresAtItsThresholdAndNotBefore(t *testing.T) { // REQ-OPS-002
 		t.Fatalf("fired below threshold: %+v", got)
 	}
 	got, err := s.Evaluate([]tripwire.Observation{{Signal: "sig_a", Count: 3}, {Signal: "sig_b", Count: 1}})
-	want := []tripwire.Firing{{RuleID: "x.trip.a", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.beta"}}, {RuleID: "x.trip.b", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}}}
+	want := []tripwire.Firing{{RuleID: "x.trip.a", Signal: "sig_a", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.beta"}}, {RuleID: "x.trip.b", Signal: "sig_b", Scope: brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
 	}
