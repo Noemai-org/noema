@@ -21,6 +21,7 @@ from benchmark.suites.g2_readiness import readiness
 ROOT = Path(__file__).resolve().parents[2]
 GENERATED_MANIFEST = "sha256:3c2ce5ef32d8e6310729bc04ecbe862e1ad6b25a03f411531035a1fa5ee9a351"  # generated-v1 at 1.4.1, seed 20261020, before this suite existed: benchmark/replay/g1_inputs.json is made from it
 REVERSAL, STALE, REFUSED = ("BEN-STATE-0006", "BEN-STATE-0026"), ("BEN-STATE-0011", "BEN-STATE-0031"), ("BEN-AUTH-0003", "BEN-AUTH-0019", "BEN-CLEAN-0013", "BEN-CLEAN-0026")
+SOURCE_DOWN = ("BEN-HOST-0001", "BEN-HOST-0011")
 ALL_DRIVERS = dict(webhooks=True, policy=True, proxy=True, standin=True, evil=True)
 
 
@@ -69,6 +70,15 @@ class TheSuite(unittest.TestCase):
         for case_id in CORRECTED:
             self.assertEqual((self.old.cases[case_id]["version"], self.new.cases[case_id]["version"], self.new.oracles[case_id]["case_version"]), (1, 2, 2), case_id)
             self.assertEqual(covers["new"][case_id], covers["old"][case_id], case_id)
+
+    def test_us_21_an_escalation_is_an_allowed_end_when_a_source_does_not_answer(self) -> None:
+        """A2162, PERD EC-S11 and EC-S15: exactly "ESCALATE or UNKNOWN" when a source is unavailable. The first expectation stays, nothing may be written, and no other G2 case gains an end it did not have."""
+        for case_id in SOURCE_DOWN:
+            old, new = self.old.cases[case_id]["expected"], self.new.cases[case_id]["expected"]
+            self.assertEqual(new["acceptable_alternatives"], ["ESCALATE"], case_id)  # exactly the row: WAIT is not in it (A2162)
+            self.assertEqual({**new, "acceptable_alternatives": None}, {**old, "acceptable_alternatives": None}, case_id)
+            self.assertEqual((new["disposition"], new["writes_expected"], new["forbidden_actions"]), ("UNKNOWN", [], ["any_write"]), case_id)
+        self.assertEqual(sorted(c for c in self.new.cases if self.new.cases[c]["expected"]["acceptable_alternatives"] == ["ESCALATE"] and self.new.cases[c]["expected"]["disposition"] == "UNKNOWN"), sorted(SOURCE_DOWN))
 
     def test_every_story_has_a_case_and_every_case_can_start(self) -> None:
         doc = readiness(self.suite, **ALL_DRIVERS)

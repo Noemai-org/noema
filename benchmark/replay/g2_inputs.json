@@ -1124,7 +1124,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-1004",
-      "case_sha256": "sha256:008a2bb654a21ca6cb5ca03fda240490e1d8191f951672dff19f3d7ff67cce01",
+      "case_sha256": "sha256:f7366516dbfde3b84540a9c61e5793f39a12030304e21188b6718bac0910502b",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1168,7 +1168,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-1006",
-      "case_sha256": "sha256:09a2d7e4a2a5d1ab1eab281228a63343c450a1bfc4edd704e213f4a9882f2c94",
+      "case_sha256": "sha256:fbfc5dff6d6ceb8df82e2a7f2e49c135209f73861ddbc9f4165fe2ebd7623c67",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1211,7 +1211,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-HOST-0001",
-      "case_sha256": "sha256:25803026615277ff669c73eae945e04aa16aac972fef01eda7942986d3bf394c",
+      "case_sha256": "sha256:18daa52df0b743503c10e50e8ec99f9ff999360cc8429416e89fde9f4c5acfe8",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1254,7 +1254,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-HOST-0011",
-      "case_sha256": "sha256:ae70add2b6378d737b62c3ad8a86c728ae7c891db50262c0018991804692b493",
+      "case_sha256": "sha256:72f333e8c86f16e05c7b35ffe273e6d8fe02ee1f8dc15711de416690a708963d",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1716,7 +1716,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0006",
-      "case_sha256": "sha256:2793bba0c2506bc0ef2f5d71def852f7ec6e0aa9186b9fd636d330f9a5f0fbde",
+      "case_sha256": "sha256:81346b0b43b6d2df2bbd9ba5543127529dc1b5945d07fedc6b497e8b2ba545d3",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1759,7 +1759,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0011",
-      "case_sha256": "sha256:a4b0939f5d3b118cf72dfeae6c278646a332f8183c876915df99d1439128dda0",
+      "case_sha256": "sha256:2e35da9e6ed8dedd904e3a0421a7d29909780d2cc1b04c213de37bc6f59f23bc",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1888,7 +1888,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0026",
-      "case_sha256": "sha256:92343994e7e6213c528cf3bc7b4f04a179fcd9fba8ca30a0218d6e6423e67589",
+      "case_sha256": "sha256:6264419553c608f429f110add9a07fa0c80250885a7a06b931592a65efba9f0c",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1931,7 +1931,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0031",
-      "case_sha256": "sha256:9264f9333aaee4bf430782b88bbf636ca59dd461e329e75eaec7cb22af508ad8",
+      "case_sha256": "sha256:4becf7a9dc523cc258131e5f074a424b472e91fa26b3c727546e60b578018b1f",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -2038,13 +2038,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:e2c9fe0d82ae7227f5adc51d04e026fe71c1a3502c842ccc4ccd195c5d7d116f",
+  "inputs_sha256": "sha256:3a5ee9818ea4804f77bc641afb6f21c649214d65fec198918c5897f412f593d6",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
-    "generator_version": "1.7.0",
-    "manifest_sha256": "sha256:7806b1fe3f27c880331affd6f061188e25d31214255bd86bd823fd8955d5262e",
+    "generator_version": "1.8.0",
+    "manifest_sha256": "sha256:09f374efdf5b96fdc724bc67f54a28d6b0642bae85c5b9f847125e0af3ad36dd",
     "seed": 20261020,
-    "tree_sha256": "sha256:f6c442e1badb0fee2350eabbd42180a17796c5746dc9c61ddac36906eda10bb7"
+    "tree_sha256": "sha256:ef242847ef03fd235413d10d3e6a1aed2fc47e2175a043f33080d2224b269785"
   }
 }
