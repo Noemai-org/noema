@@ -263,6 +263,9 @@ func TestADirectoryThatCannotTellRefusesAndNeverGuesses(t *testing.T) { // INV-1
 		if in, err := r.core.InForce(context.Background(), tenantA, "usr_ops1"); in || err == nil {
 			t.Fatalf("%v %v", in, err)
 		}
+		if res := r.directoryGet("usr_ops1", tenantA, "Bearer "+credential); res.status != 503 || strings.Contains(res.body, "active") { // it says it cannot tell: not "unknown tenant", not an answer
+			t.Fatalf("%d %s", res.status, res.body)
+		}
 	})
 	for name, doc := range map[string]string{
 		"the registry is junk":               `{not json`,

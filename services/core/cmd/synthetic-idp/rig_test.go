@@ -34,7 +34,7 @@ const (
 	coreAudience  = "noema-core-synthetic"
 	issuerURL     = "https://idp.synthetic.invalid/bench"
 	clientID      = "console-synthetic"
-	clientSecret  = "synthetic-client-secret-not-a-secret"
+	clientSecret  = "synthetic-client-secret+not/a=secret!"
 	credential    = "synthetic-directory-credential-not-a-secret"
 	redirectOne   = "https://console.synthetic.invalid/console/v1/login/callback"
 	redirectTwo   = "https://console2.synthetic.invalid/console/v1/login/callback"
@@ -206,3 +206,23 @@ func override(args, extra []string) []string {
 	}
 	return out
 }
+
+// setClock is a clock a test can set anywhere, backwards too, which clock.Manual (time never runs backwards) cannot.
+type setClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *setClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *setClock) Set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = t
+}
+
+func (c *setClock) After(time.Duration) <-chan time.Time { return make(chan time.Time) }

@@ -533,13 +533,46 @@ func TestBodiesAreBoundedAndEveryAnswerIsNotStored(t *testing.T) { // INV-16
 	req, _ := http.NewRequest(http.MethodPost, r.console.URL+"/token", strings.NewReader("grant_type=authorization_code&code="+strings.Repeat("a", 1<<20)))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.SetBasicAuth(url.QueryEscape(clientID), url.QueryEscape(clientSecret))
-	if rep := r.do(req); rep.status != 400 && rep.status != 413 {
-		t.Fatalf("a megabyte body: %d", rep.status)
+	if rep := r.do(req); (rep.status != 400 && rep.status != 413) || !strings.Contains(rep.body, "invalid_request") { // refused for its size, not read as a code that is merely wrong
+		t.Fatalf("a megabyte body: %d %s", rep.status, rep.body)
 	}
 	for _, path := range []string{"/authorize", "/token", "/jwks.json", "/nothing"} {
 		req, _ := http.NewRequest(http.MethodGet, r.console.URL+path, nil)
 		if rep := r.do(req); rep.header.Get("Cache-Control") != "no-store" && rep.status != 404 {
 			t.Errorf("%s: Cache-Control %q", path, rep.header.Get("Cache-Control"))
 		}
+	}
+}
+
+func TestTheNoncesRememberedAreBoundedToWhatThePendingBoundCouldAdmit(t *testing.T) { // INV-16: fail closed, no unbounded memory
+	r := newRig(t, rigOptions{})
+	windows := int((idTokenTTL+codeTTL+codeTTL-1)/codeTTL) + 1
+	for i := 0; i < maxPending*windows; i++ { // each sign-in is completed at once, so its slot is free again and only its nonce stays
+		code, p := r.signIn(tenantA, "usr_ops1", "s", nn("n-bound-"+string(rune('A'+i/26))+string(rune('a'+i%26))))
+		idToken(t, r.exchange(code, p.verifier, redirectOne, nil))
+	}
+	if rep := r.authorize(r.authorizeQuery(newPKCE(t), "s", "n-one-too-many")); rep.status != http.StatusServiceUnavailable {
+		t.Fatalf("a nonce beyond the bound: %d", rep.status)
+	}
+	r.clk.Advance(idTokenTTL + codeTTL + time.Second) // their memory ends and room is made by time alone
+	if rep := r.authorize(r.authorizeQuery(newPKCE(t), "s", "n-after-the-memory")); rep.status != 200 {
+		t.Fatalf("%d", rep.status)
+	}
+}
+
+func TestAClockThatMovesBackwardsMakesWhatIsPendingExpiredNeverYoung(t *testing.T) { // INV-21: a wrong clock refuses
+	back := &setClock{now: rigEpoch}
+	r := newRig(t, rigOptions{tweak: func(c *Config) { c.Clock = back }})
+	code, p := r.signIn(tenantA, "usr_ops1", "s", "n-back-code")
+	back.Set(rigEpoch.Add(-time.Second))
+	if rep := r.exchange(code, p.verifier, redirectOne, nil); rep.status != 400 {
+		t.Fatalf("a code seen by a clock that went backwards: %d", rep.status)
+	}
+	back.Set(rigEpoch)
+	page := r.authorize(r.authorizeQuery(newPKCE(t), "s", "n-back-ticket"))
+	link := pickLink(t, page.body, tenantA, "usr_ops1")
+	back.Set(rigEpoch.Add(-time.Second))
+	if rep := r.pick(link); rep.status != 400 {
+		t.Fatalf("a ticket seen by a clock that went backwards: %d", rep.status)
 	}
 }
