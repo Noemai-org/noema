@@ -11,7 +11,7 @@ import (
 )
 
 // REQ-EXE-008: a scope never engaged has the epoch (1970-01-01) as its last engage; an engage sets it from the database's clock; a repeat engage leaves it; a clear moves it to the end of the stop
-// (0076: a grant issued while the scope was stopped stays dead); the next engage after a clear moves it again.
+// (0123: a grant issued while the scope was stopped stays dead); the next engage after a clear moves it again.
 func TestAScopeRemembersItsLastEngageAcrossAClearAndARepeat(t *testing.T) {
 	admin, ctl, _, _, _ := scopeWorld(t)
 	read := func() time.Time {

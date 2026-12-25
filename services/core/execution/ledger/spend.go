@@ -112,7 +112,7 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	// The scoped brake, in the fixed lock order: the tenant's switch above, then the capability's scope, then the principal's (A835, A866). It is read in this serializable transaction, so an engage that
 	// commits between this read and the commit makes one of the two fail with 40001 and the retry sees it.
-	// An engage voids the grants that were open (migration 0073 for a scope, 0076 for the whole tenant, A1959): a brake that was engaged and cleared since this grant was issued still stops it.
+	// An engage voids the grants that were open (migration 0073 for a scope, 0123 for the whole tenant, A1959): a brake that was engaged and cleared since this grant was issued still stops it.
 	marks, err := scopeMarks(ctx, tx, g.TenantID)
 	if err != nil {
 		return controller.SpendResult{}, fixed("the scoped brake could not be read", err)

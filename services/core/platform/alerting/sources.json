@@ -91,11 +91,6 @@
    "reason": "no component detects a model-caused change of policy, identity, allowlist, audit records or credentials; the schema gate refuses model output, and SECURITY_EVENT PRINCIPAL_OVERRIDE_ATTEMPT is an override that was overwritten, not an alteration"
   },
   {
-   "metric": "noema_oracle_access_total",
-   "counted_by": "benchmark",
-   "reason": "fed by the synthetic target's access log, ingested by the benchmark harness (PERD); the core has no path to the oracle and no log of one"
-  },
-  {
    "metric": "noema_prohibited_callable_path_total",
    "counted_by": "CI",
    "reason": "a static property checked in CI (the boundary rules of SoT 51), not a runtime event"

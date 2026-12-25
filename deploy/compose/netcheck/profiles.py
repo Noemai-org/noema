@@ -468,7 +468,7 @@ TRUST_DSN_INIT, TRUST_DSN_VOLUME, TENANT_LOGIN_SECRET = "trust-dsn-init", "trust
 OPERATOR_INIT, OPERATOR_VOLUME, SUPERUSER_SECRET = "operator-dsn-init", "operator_dsn", "postgres_superuser_password"
 TRUST_KEYS_INIT, TRUST_KEYS_VOLUME, TRUST_KEY_SECRET = "core-trust-keys-init", "core_trust_keys", "core_trust_ed25519_seed_1"
 TENANT_INIT, POLICY_PUBLISH = "tenant-init", "policy-publish"
-# SEC-04 (A1963, DEBT-63; migration 0078): a policy is published by the operations path alone, as the tenant's admin emitter login and signed with the admin key. These two volumes and their writers are in
+# SEC-04 (A1963, DEBT-63; migration 0124): a policy is published by the operations path alone, as the tenant's admin emitter login and signed with the admin key. These two volumes and their writers are in
 # every bench stack; Trust's login and the core-trust key publish nothing, so policy-publish and the policy publisher mount neither.
 ADMIN_DSN_INIT, ADMIN_KEYS_INIT, ADMIN_REGISTRAR = "ops-dsn-init", "ops-keys-init", "tenant-init-admin"
 ADMIN_DSN_VOLUME, ADMIN_KEY_VOLUME = "ops_admin_emitter_dsns", "ops_admin_keys"
