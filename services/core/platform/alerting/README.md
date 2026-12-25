@@ -28,7 +28,7 @@ The gate of SoT 38.3 row 15 is not in the list: the core has no path to what it 
 - The rules file is evaluated by the small evaluator in tests, not by a real Prometheus; the "within 60 s" of REQ-OBS-001 depends on the scrape interval, which is not set here. `EvaluationInterval` (15 s) is a proposed value, an open question.
 - The counters for the gates that no existing code counts (most of them) are incremented by nothing yet: the component that detects each breach must call `Counter(...).Inc()`.
 - `ObserveRecord`'s cursor is in memory; after a restart it counts the chain again (a repeat, never a missed event). Persisting it needs a table (a migration): the debt entry is proposed in `status/OBS-04.md`.
-- Nothing mounts the registry or calls `ObserveRecord` in `cmd/core`.
+- `cmd/core` calls `ObserveRecord` (`obs_observe.go`) and serves the registry on its own listener (`obs_listener.go`).
 
 ## Blockers and constraints
 
