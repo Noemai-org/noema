@@ -140,3 +140,28 @@ noema#1746 (merged here; this pull request is stacked on it). No other open bran
 - 13 hand mutants of the threshold and the key-slot rule: 11 were caught by the tests that stood.
 - One was not: a number of the core's own for a pack that pins no limits file. `TestAMB04APackWithNoLimitsGivesNoThreshold` now catches it. No non-test code changed.
 - One changes nothing that can be seen: without the upper bound in `reaches`, a confidence above 10,000 counts as heard well, but the gate refuses that intent anyway (`TestTheRuleNeverRepairsAnObjectTheGateRefuses`). The bound stays as a second guard.
+
+# Session 2026-12-24 18:50 WAT · CAP-01, on this branch by the lead's order (an evidence source names its read capability; A1949)
+
+| Item | On `main` | Added here |
+|---|---|---|
+| Which read capability's circuit guards a source's reads | noema#1548 names it in three settings, which A1949 forbids | the optional `evidence_sources[].read_capability` in `evidence-source.v1` |
+| The check | none | packcheck `read_capability` |
+| Its use | the core side, on noema#1548 | not here |
+
+Overlap: noema#1747 and `feat/TRU-07-packet-labels-v3` edit other functions of `tools/packcheck/checks.py`. No branch had this member.
+
+## Session summary
+- What changed (PR links): noema#1746 gains the member, its generated types, the packcheck rule and the README sections. No version moves: like the speech threshold, it is an optional member added in place, and `pack.v3` reads its sources through `evidence-source.v1`.
+- Why: A1949, core never finds a capability by a setting that names one.
+- Risks, and how they are contained: absent is allowed, so every pack stays valid; a wrong name is refused with one problem that names the source; a core built before this refuses a pack with the member, so this core is deployed first.
+- Tests added (REQ-CAP-003, REQ-CTX-001, INV-14, AGENT-15): `ReadCapability` in `tools/packcheck/test_packcheck.py` (absent, each of the four refusals, a shared capability, one problem for each source, the whole run); one valid and four invalid `evidence-source` fixtures.
+- Red: `c86bb07c5`, "Additional properties are not allowed ('read_capability' was unexpected)" and no `check_read_capabilities`.
+- Hand mutants, six, each killed: each of the four refusals dropped; the check not called; the source not named.
+- Regression cases, debt, conflicts: none. The pull request now carries two task cards (AMB-04 and CAP-01); the lead ordered it.
+
+## Pre-work for the next agent
+- Exact next step: noema#1548 reads the member and drops its three settings; the values are in noema#1780.
+- Open questions (owner): none.
+- Files to read first: `contracts/README.md`, "evidence-source.v1 gains `read_capability`".
+- Do not touch: pack values in the same pull request as core (A1053).
