@@ -1630,9 +1630,6 @@
  "services/core/platform/resourceref/resourceref_test.go": {
   "term:fin": 2
  },
- "services/core/platform/sigverify/keydir/keydir.go": {
-  "workflow_term:case": 1
- },
  "services/core/platform/telemetry/chain.go": {
   "term:customer": 1
  },
@@ -1789,9 +1786,6 @@
  },
  "services/core/trust/grants/grants_test.go": {
   "term:ledger": 2
- },
- "services/core/trust/grants/trustkey/trustkey.go": {
-  "workflow_term:case": 1
  },
  "services/core/trust/intake/a255_round_test.go": {
   "term:customer": 2,
