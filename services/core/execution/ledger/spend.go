@@ -106,6 +106,11 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if nonce != g.Nonce {
 		return controller.SpendResult{}, errNonceDiffers
 	}
+	// The second expiry check, at the commitment itself (A2079; design v4.3 §11.1 step 1; INV-03): E2 checked the grant's window before the slow steps, and a grant that has
+	// expired since is never spent. The same clock as E2; a value that does not parse is no window, so nothing is spent.
+	if expires, perr := time.Parse(time.RFC3339, g.ExpiresAt); perr != nil || !l.Clock.Now().Before(expires) {
+		return controller.SpendResult{Expired: true}, nil
+	}
 	var killed bool
 	if err := tx.QueryRow(ctx, `SELECT kill_switch FROM tenant WHERE tenant_id = $1`, g.TenantID).Scan(&killed); err != nil {
 		return controller.SpendResult{}, fixed("the kill switch could not be read", err)

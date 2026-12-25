@@ -743,3 +743,44 @@ func TestACommitmentThatWakesAfterItsDeadlineSendsNothing(t *testing.T) {
 		t.Fatalf("the target received %d write request(s) after the commitment's deadline %v (the clock read %v after the run), want 0 (outcome %+v)", n, exp, w.clk.Now(), out)
 	}
 }
+
+// set puts the synthetic clock at t, so that its next read returns t plus one tick. SYNTHETIC (AGENT-25).
+func (c *tickClock) set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = t
+}
+
+// ING-17 (b), A2079, INV-03: the window is not_before <= now < expires_at, the same as E2, so at the expiry instant itself the commitment refuses. The clock's next read is exactly
+// the grant's expires_at.
+func TestTheCommitmentRefusesAGrantAtItsExpiryInstant(t *testing.T) {
+	w := newWorld(t)
+	g := w.issue(t, 1)
+	exp, err := time.Parse(time.RFC3339, g.ExpiresAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.clk.set(exp.Add(-time.Millisecond))
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-expiry-instant-1", LogicalAction: "ESCALATE_CASE"})
+	if err == nil && res.Spent {
+		t.Fatalf("the commitment spent a grant at its expiry instant %s: %+v", g.ExpiresAt, res)
+	}
+	if !res.Expired {
+		t.Fatalf("the refusal at the expiry instant is %+v (err %v), want Expired", res, err)
+	}
+}
+
+// ING-17 (b), A2079: one tick before the expiry instant the grant is still in its window and is spent; the check refuses only what has expired.
+func TestTheCommitmentSpendsAGrantOneTickBeforeItsExpiry(t *testing.T) {
+	w := newWorld(t)
+	g := w.issue(t, 1)
+	exp, err := time.Parse(time.RFC3339, g.ExpiresAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.clk.set(exp.Add(-2 * time.Millisecond))
+	res, err := w.led.Spend(ctx(t), controller.SpendCommand{Grant: g, IdempotencyKey: "idem-expiry-before-1", LogicalAction: "ESCALATE_CASE"})
+	if err != nil || !res.Spent {
+		t.Fatalf("one tick before expiry: %+v, %v; want spent", res, err)
+	}
+}

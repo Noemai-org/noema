@@ -123,6 +123,7 @@ type DispatchFacts struct {
 type SpendResult struct {
 	Spent            bool
 	Replay           bool   // the grant ID or its nonce was already spent
+	Expired          bool   // the grant was past its expires_at, by the clock, inside the spend transaction (A2079): nothing was written; the Controller voids it as EXPIRED
 	WritesDisabled   bool   // the kill switch was read inside the transaction and was on
 	PolicySuperseded bool   // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
 	BudgetSpent      bool   // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
