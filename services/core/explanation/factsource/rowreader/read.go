@@ -59,6 +59,8 @@ type Rows struct {
 	IntentNode            string   // the node of the decision's admitted intent
 	SubjectRef            string   // the resolved subject of the decision's admitted intent, or empty
 	Executions            []Execution
+	// NothingRead is true only when the decision names no snapshot and its investigation has no evidence row and no sealed snapshot (A2157). False means that this is not shown.
+	NothingRead bool
 }
 
 // Execution is one grant of the investigation with the receipt and the current verdict it led to. The receipt fields are empty for a grant that has no receipt, and Verdict and OutcomeID
@@ -175,6 +177,11 @@ func (r *Reader) read(ctx context.Context, tx pgx.Tx, tenantID, decisionID strin
 	}
 	if err := r.classification(ctx, tx, tenantID, snapshotID, &out); err != nil {
 		return Rows{}, err
+	}
+	if snapshotID == nil || *snapshotID == "" {
+		if err := tx.QueryRow(ctx, nothingReadSQL, tenantID, out.CorrelationID).Scan(&out.NothingRead); err != nil {
+			return Rows{}, wrapped(ErrStore, err)
+		}
 	}
 	intent, err := r.intent(ctx, tx, tenantID, intentID, intentHash, out.CorrelationID)
 	if err != nil {

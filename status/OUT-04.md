@@ -72,3 +72,31 @@ All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), be
 - The limit of the [OPEN] item above. The hostile reader's `TestHostileAnEvaluationThatAlwaysFailsEnds` therefore still fails, on purpose.
 - PERD 28.2 gives every BLOCKED_UNKNOWN an ops alert and a re-evaluation timer. Here the alert is written for a contradicted evaluation only, and no timer is built, on `main` or here: an UNKNOWN whose cause has passed (Trust could not reach a store for a moment) stays in BLOCKED_UNKNOWN with no alert, after a wait as after any message. The timer needs the number that is missing.
 - The payload of `OPS_ALERT_RAISED` has no definition in `/contracts`, as that of `INVESTIGATION_STATE_CHANGED` has none; the reason is a member of it. Who receives the alert, and how, is not built (PERD 30.2 leaves it to the Ops Lead).
+
+# Session 2026-12-25 · OUT-04 · an explanation with no claim (A2157)
+
+## Session summary
+- What changed (branch feat/OUT-04-no-claim-event, on the contract commit `b7ff91286`): the explanation of a REJECT for which nothing was read, from a template with no slot, names its decision and its template and makes no claim (`ExplanationNoClaimPayload`, 4.15). The scorer takes that form only from such a refusal (`benchmark/runner/noclaim.py`), in a commit pair of its own.
+- Why: OD-P-312. A refusal that states no fact was counted as a false certainty; a text that hides a statement must stay counted (INV-13).
+- How "nothing was read" is known: the Explainer asks its facts source, which reads the stored decision and the tenant's `evidence_item` and `context_snapshot` rows of the investigation (`rowreader/unread.go`). No caller, setting or model can say it. The Evidence Layer stores a row in the transaction of each EVIDENCE_READ event. No migration was needed.
+- Risks, and how they are contained: a source that cannot say, a read that fails, an advice, a slot, or evidence of any earlier turn keeps today's event and its claim. A failed read is logged by a fixed code. The words shown do not change.
+- Tests added (REQ-EXP-003, REQ-AUD-001; INV-11, INV-12, INV-13): `explanation/noclaim_test.go`, `explanation/recorder/noclaim_test.go`, `explanation/factsource/rowreader/unread_test.go`, `cmd/core/noclaim_test.go` (composed: a prohibited request, one the pack does not cover, a reference of somebody else and one that does not exist; read back through the reconstruction), `benchmark/runner/test_noclaim.py`.
+- Red commits: `fe9a52efd` (core), `0b84d1a0e` (benchmark). Seen failing locally, not in CI: nothing was pushed.
+- Debt entries: none. Conflicts raised: none.
+
+## QA (the author's evidence, not acceptance)
+- Hand mutants, core: 22; 21 killed by a named test, among them each of the three conditions (REJECT, nothing read, no slot). One survives and is equivalent: asking the rows also for a decision that names a snapshot, because such a decision has a snapshot row or is refused before.
+- Hand mutants, benchmark: 14, all killed.
+- Faults tried: the store fails; the source says yes and fails; rows of another decision; another tenant's evidence and another tenant's question; an evidence row with no snapshot and a snapshot alone; an evidence row that comes after the refusal; a payload that is not served; an answer document that says something was found or verified; two explanations in one case.
+- The body builder of the runner's tests put an explanation's item on the decision's event. It now puts it on the explanation's own event, as the core does. No assertion was changed.
+
+## Limits
+- "Read" means evidence. The ownership check and the candidate read of a named reference ask the enterprise and store no evidence row, so a refusal for a reference that is not the person's has the new form.
+- The sentence of such a refusal is not on the Record in words, only its template and version, and the answer document when there is one. The scorer's search for forbidden words sees claims only, and the operator's evidence panel shows no text for it.
+- The scorer refuses the form if the case read evidence at any time, also after the refusal, as A2157 says "the same case". A conversation that is refused first and answered later on the same correlation would be counted as a false certainty.
+
+## Pre-work for the next agent
+- Exact next step: G2's re-run of the seven cases on the release with the pack's refusal texts.
+- Open questions (owner): the two last limits (Architect, benchmark owner).
+- Files to read first: `explanation/noclaim.go`, `rowreader/unread.go`, `benchmark/runner/noclaim.py`.
+- Do not touch: the claim of a text with no fact.

@@ -62,7 +62,7 @@ class TrustRefused(unittest.TestCase):
 
 class TheMinor(TrustRefused):
     def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts 4.11 on it
-        self.assertEqual(TABLE[TYPE], {"schema_version": "4.11", "payload": PAYLOAD})
+        self.assertEqual(TABLE[TYPE], {"schema_version": "4.11", "payload": PAYLOAD, "also_written_as": ["4.15"]})  # 4.15 adds two forms (A2156)
         self.assertEqual(drift.PAYLOAD_MINOR[PAYLOAD], "4.11")
 
     def test_it_is_a_new_type_and_the_last_of_v4(self):  # AGENT-15: additive; a v3 event of the type never existed

@@ -1266,7 +1266,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedServedPayload"
               }
             }
           }
@@ -1361,7 +1361,7 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedPayload"
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedServedPayload"
               }
             }
           }
