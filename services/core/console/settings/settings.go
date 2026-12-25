@@ -61,10 +61,23 @@ const (
 	EnvWriteTimeoutMS          = "NOEMA_CONSOLE_WRITE_TIMEOUT_MS"
 	EnvIdleTimeoutMS           = "NOEMA_CONSOLE_IDLE_TIMEOUT_MS"
 	EnvMaxHeaderBytes          = "NOEMA_CONSOLE_MAX_HEADER_BYTES"
+	// UI-08 slice 3: the control plane the console forwards a person's own token to, and the pack its reason words come from.
+	EnvOpsURL            = "NOEMA_CONSOLE_OPS_URL"
+	EnvOpsCAFile         = "NOEMA_CONSOLE_OPS_CA_FILE"
+	EnvOpsClientCertFile = "NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE"
+	EnvOpsClientKeyFile  = "NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE"
+	EnvOpsTimeoutMS      = "NOEMA_CONSOLE_OPS_TIMEOUT_MS"
+	EnvPackDir           = "NOEMA_CONSOLE_PACK_DIR"
+	EnvPackManifest      = "NOEMA_CONSOLE_PACK_MANIFEST"
+	EnvPackMaxBytes      = "NOEMA_CONSOLE_PACK_MAX_BYTES"
 )
 
-// CallbackPath is the one path the identity provider returns to.
-const CallbackPath = "/console/v1/login/callback"
+// CallbackPath is the path the identity provider returns to after a sign-in; ActionCallbackPath is the one it returns to after an action's silent request (UI-08 slice 3). Both are on the
+// console's own origin.
+const (
+	CallbackPath       = "/console/v1/login/callback"
+	ActionCallbackPath = "/console/v1/actions/callback"
+)
 
 // CredentialCeiling is the longest an identity provider's credential may live and the longest a fresh sign-in may be old: the 15 minutes already ruled for a session token (ruling A1, item 4;
 // edge/session.CeilingLifetime). It is a ceiling that a setting stays under, not a default.
@@ -85,6 +98,19 @@ type OIDC struct {
 	KeysFile, Alg, GroupsClaim, GroupMapFile                                string
 }
 
+// Ops is the control plane's address and the mutual TLS files the console reaches it with. The client certificate is the console's own identity to the control plane; it names no person (the person
+// is the token's), and the console holds no key that signs anything of Noema's.
+type Ops struct {
+	URL, CAFile, ClientCertFile, ClientKeyFile string
+	Timeout                                    time.Duration
+}
+
+// Pack is the pack whose reason catalogue gives the page its words, loaded through the manifest that pins every file.
+type Pack struct {
+	Dir, Manifest string
+	MaxBytes      int64
+}
+
 // Settings is every setting, once all are given and valid.
 type Settings struct {
 	TenantID     string
@@ -96,6 +122,8 @@ type Settings struct {
 	DSNFile      string
 	BundleDir    string
 	OIDC         OIDC
+	Ops          Ops
+	Pack         Pack
 
 	SessionAbsolute, SessionIdle, FreshLoginMaxAge, PendingLogin time.Duration
 	CredentialMaxLifetime, ClockSkew, IdPTimeout, DBTimeout      time.Duration
@@ -111,6 +139,8 @@ var (
 	wholeRe  = regexp.MustCompile(`\A[1-9][0-9]{0,8}\z`)
 	tenantRe = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
 	claimRe  = regexp.MustCompile(`\A[A-Za-z0-9_.:/-]{1,64}\z`)
+	// manifestRe is a plain relative path, as the pack manifest's own paths are: components of letters, digits, underscore, dot and hyphen, the first of each a letter, digit or underscore.
+	manifestRe = regexp.MustCompile(`\A[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\z`)
 )
 
 const maxMilliseconds = 600000
@@ -121,7 +151,8 @@ func Names() []string {
 		EnvOIDCIssuer, EnvOIDCClientID, EnvOIDCClientSecretFile, EnvOIDCRedirectURI, EnvOIDCAuthorizeURL, EnvOIDCTokenURL, EnvOIDCKeysFile, EnvOIDCAlg, EnvOIDCGroupsClaim, EnvOIDCGroupMapFile,
 		EnvSessionAbsoluteSeconds, EnvSessionIdleSeconds, EnvFreshLoginMaxAgeSeconds, EnvPendingLoginSeconds, EnvCredentialMaxLifetime, EnvClockSkewSeconds, EnvIdPTimeoutMS, EnvDBTimeoutMS,
 		EnvMaxSessions, EnvMaxSessionsPerPrincipal, EnvPageSize, EnvPageSizeMax, EnvHeartbeatSeconds, EnvRefreshSeconds,
-		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes}
+		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes,
+		EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvPackDir, EnvPackManifest, EnvPackMaxBytes}
 }
 
 // loader collects the first invalid setting by name; it never keeps a value.
@@ -224,6 +255,17 @@ func Load(get func(string) string) (Settings, error) {
 	s.IdleTimeout = l.millis(EnvIdleTimeoutMS)
 	s.MaxHeaderBytes = l.whole(EnvMaxHeaderBytes, 1<<20)
 
+	s.Ops = Ops{CAFile: get(EnvOpsCAFile), ClientCertFile: get(EnvOpsClientCertFile), ClientKeyFile: get(EnvOpsClientKeyFile), Timeout: l.millis(EnvOpsTimeoutMS)}
+	// the control plane is reached over mutual TLS whatever the tenant's class: plain http is never right here, and the address has no path (the console builds the paths)
+	s.Ops.URL = l.url(EnvOpsURL, Real, "")
+	if u, err := url.Parse(s.Ops.URL); err == nil && (u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.ForceQuery) {
+		l.bad(EnvOpsURL, "must be the control plane's address with no path or query")
+	}
+	s.Pack = Pack{Dir: get(EnvPackDir), Manifest: get(EnvPackManifest), MaxBytes: int64(l.whole(EnvPackMaxBytes, 1<<30))}
+	if !manifestRe.MatchString(s.Pack.Manifest) {
+		l.bad(EnvPackManifest, "must be a plain relative path inside the pack directory")
+	}
+
 	if len(l.errs) == 0 { // the relations hold only between valid numbers
 		switch {
 		case s.SessionIdle > s.SessionAbsolute:
@@ -268,6 +310,15 @@ func (l *loader) url(name string, class Class, wantPath string) string {
 		l.bad(name, "must name the console's callback path")
 	}
 	return raw
+}
+
+// ActionRedirectURI is where the identity provider returns after an action's silent request: the console's own origin and path.
+func (s Settings) ActionRedirectURI() string {
+	u, err := url.Parse(s.OIDC.RedirectURI)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + ActionCallbackPath
 }
 
 func loopback(host string) bool {
