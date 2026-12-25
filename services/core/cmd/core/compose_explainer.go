@@ -157,8 +157,11 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if len(in.TrustLogins) == 0 {
 		gaps = append(gaps, "explainer: Trust logins ("+EnvTrustDSNDir+")")
 	}
-	advice, hasAdvice := adviceOfPack(in.Pack)
-	if !hasAdvice {
+	advice, err := adviceOfPack(in.Pack)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if len(advice) == 0 {
 		gaps = append(gaps, "explainer: pack advice")
 	}
 	if in.Seams.Templates == nil {
@@ -224,6 +227,9 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	}
 	sourceCfg := rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
 		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict(), ExplainsRejects: templates.ExplainableRejects(get(EnvExplainerNoWriteOutcome))}
+	if sourceCfg.NoWriteOutcome != "" { // without the outcome no state has a text (A1974)
+		sourceCfg.ExplainsHandoffs = unclearStates()
+	}
 	primaryID, primaryOutcomes := packIdentity(in.Pack)
 	others, err := extraSources(in.PackSets, primaryID, locale, zone, sourceCfg, reader, in.Seams.Locales, in.Clock)
 	if err != nil {
@@ -253,14 +259,18 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 }
 
 // adviceOfPack is the advice by classification that the verified pack lists (REQ-RES-003). A pack with none gives no explainer: the advice is never dropped silently.
-func adviceOfPack(pack []byte) (map[string][]string, bool) {
+// A list that cannot be read is an error: an answer must not go out without the advice because a file is wrong.
+func adviceOfPack(pack []byte) (map[string][]string, error) {
 	var doc struct {
 		Advice map[string][]string `json:"explanation_advice"`
 	}
-	if json.Unmarshal(pack, &doc) != nil || len(doc.Advice) == 0 {
-		return nil, false
+	if len(pack) == 0 {
+		return nil, nil
 	}
-	return doc.Advice, true
+	if err := json.Unmarshal(pack, &doc); err != nil {
+		return nil, errors.New("cmd/core: the pack's explanation advice cannot be read")
+	}
+	return doc.Advice, nil
 }
 
 // composeExplainer reads what the composition holds for the explainer (the Trust logins, the transaction slot, the verified pack) and builds it. The closer is never nil.

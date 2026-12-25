@@ -83,14 +83,20 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 		return decide.Continue()
 	}
 	if rec.EscalateReason == "" {
-		// Nothing maps this classification to an escalation. A frozen target: reads continue, and only a write the freeze blocks is refused, as a typed refusal and not an internal
+		// Nothing maps this classification to an escalation. A frozen target: reads of a settled state continue, and a write the freeze blocks is refused, as a typed refusal and not an internal
 		// error (A225, A254: TARGET_FROZEN); an intent that names no capability asks for no write (the plan's capabilities are checked against the freeze again at T14). Any other
 		// target goes on only on a settled classification.
 		if rec.Frozen {
 			if e.capability != nil && freezeBlocks(rec, e.capability) {
 				return escalateCore(r, "TARGET_FROZEN", decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
 			}
+			if e.capability == nil && unclear(rec.Classification) {
+				return escalateCore(r, "INSUFFICIENT_EVIDENCE", decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass}) // A1974: no answer is given on a contradiction
+			}
 			return decide.Continue()
+		}
+		if unclear(rec.Classification) {
+			return escalateCore(r, "INSUFFICIENT_EVIDENCE", decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
 		}
 		if !goesOnUnmapped(rec.Classification) {
 			return decide.FailStep(errNoMapping)
