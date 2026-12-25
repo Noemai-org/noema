@@ -310,8 +310,10 @@ func TestASessionThatEndedBetweenStartAndCompleteCompletesNothing(t *testing.T) 
 	r := newRig(t)
 	b := signedIn(t, r, "ops-person")
 	state, code, _ := b.returnFromProvider(b.begin("hof_w1"))
+	csrf := b.csrf()
 	b.post("/console/v1/session/end", `{}`)
-	if res := b.complete(state, code); res.StatusCode != 401 {
+	res := b.do("POST", "/console/v1/actions/complete", map[string]string{"X-Noema-CSRF": csrf, "Origin": r.srv.URL, "Content-Type": "application/json"}, `{"schema_version":"1.0","state":"`+state+`","code":"`+code+`"}`)
+	if res.StatusCode != 401 {
 		t.Errorf("%d", res.StatusCode)
 	}
 	if len(r.ops.seen()) != 0 {

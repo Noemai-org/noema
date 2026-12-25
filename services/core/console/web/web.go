@@ -1,7 +1,8 @@
-// Package web is the console's HTTP side: sign-in, the session cookie, the shell's one read and the bundle (UI-08 slice 1; REQ-UI-003, REQ-SEC-001, REQ-SEC-004; INV-12, INV-16, AGENT-13;
-// A1905, A2022; design note 5 and 7).
+// Package web is the console's HTTP side: sign-in, the session cookie, the shell's one read, the handoffs and the bundle (UI-08 slices 1 and 3; REQ-UI-003, REQ-SEC-001, REQ-SEC-004; INV-12, INV-16,
+// AGENT-13; A1905, A2022, A2043 to A2050; design note 5, 7 and 11).
 //
-// The routes are exactly: GET /healthz; GET /console/v1/login and /login/callback; GET /console/v1/session; POST /console/v1/session/end; and the bundle (the page, its script, its style). Anything
+// The routes are exactly: GET /healthz; GET /console/v1/login and /login/callback; GET /console/v1/session; POST /console/v1/session/end; GET /console/v1/handoffs; POST /console/v1/actions and
+// /console/v1/actions/complete; GET /console/v1/actions/callback (the page the identity provider returns to); and the bundle (the page, its script, its style). Anything
 // else, and any method a route does not list, is ONE 404 (design note 7.3), so a wrong tenant, a wrong role and a missing item cannot be told apart. A missing, expired or forged session is one 401.
 // A refused sign-in, for any cause, is one redirect to /refused and no cookie. The page never receives a token: the session cookie is __Host-, Secure, HttpOnly and SameSite=Strict, the CSRF value
 // travels only in a response header, and no log line holds a cookie, a code, a state, a nonce, a token or the person's identifier.
@@ -9,7 +10,8 @@
 // Every answer carries the strict headers of the design (a CSP with no inline script or style, no framing, no sniffing, no referrer, no store) and no CORS header. Writes need the session, the CSRF
 // header, the console's own Origin, a same-origin fetch and a JSON content type, in that order.
 //
-// May import: console/access, console/oidc (the Identity type), console/read, console/session, platform/clock, platform/ids, internal/contracts and the standard library.
+// May import: console/access, console/actions, console/forward, console/oidc (the Identity type), console/read, console/session, orchestrator/handoff/list (the read-only row), platform/clock, platform/ids,
+// internal/contracts and the standard library.
 //
 // Must never: sign, write the Record, issue a grant or call a connector; show a value the database did not give; vary an answer by which of tenant, role or item was wrong; log a secret.
 package web
@@ -33,6 +35,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/console/access"
+	"github.com/Noemai-org/noema/services/core/console/actions"
+	"github.com/Noemai-org/noema/services/core/console/forward"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/read"
 	"github.com/Noemai-org/noema/services/core/console/session"
@@ -47,6 +51,28 @@ type Login interface {
 	Complete(ctx context.Context, loginID, state, code string) (oidc.Identity, error)
 }
 
+// HandoffSource is where the handoffs and their count are read from: the database through the console login (console/read), or a test's.
+type HandoffSource interface {
+	Handoffs(ctx context.Context, clk clock.Clock, unopened bool, before int64, size int) (read.HandoffPage, error)
+	HandoffsWaiting(ctx context.Context) (int, error)
+}
+
+// ReasonSource gives the pack's plain words for a reason code (console/words).
+type ReasonSource interface {
+	Reason(code string) (string, bool)
+}
+
+// ActionLogin asks the identity provider, silently, for a token that names one action, and finishes the request (the oidc.Client).
+type ActionLogin interface {
+	BeginAction(details string) (state, redirect string, err error)
+	CompleteAction(ctx context.Context, state, code string) (oidc.Identity, string, error)
+}
+
+// Ops is the control plane as the console reaches it (console/forward).
+type Ops interface {
+	OpenHandoff(ctx context.Context, tenantID, handoffRef, bearer string) (forward.Opening, error)
+}
+
 // Config is everything the handler needs. All are required.
 type Config struct {
 	Origin          string // the console's own origin, https://host[:port]
@@ -56,6 +82,13 @@ type Config struct {
 	Login           Login
 	Access          *access.Map
 	Shell           read.Source
+	Handoffs        HandoffSource
+	Reasons         ReasonSource
+	Actions         *actions.Store
+	ActionLogin     ActionLogin
+	Ops             Ops
+	PageSize        int // the handoff list's page size, and the most a request may ask for: the enterprise's values (A2028)
+	PageSizeMax     int
 	Bundle          fs.FS
 	Heartbeat       int // seconds: console-session.v1 live.heartbeat_interval_seconds
 	Refresh         int // seconds: live.refresh_interval_seconds
@@ -98,6 +131,9 @@ func New(c Config) (http.Handler, error) {
 	if c.Clock == nil || c.Sessions == nil || c.Login == nil || c.Access == nil || c.Shell == nil || c.Bundle == nil || c.Log == nil || c.TenantID == "" ||
 		c.Heartbeat <= 0 || c.Refresh <= 0 || c.SessionAbsolute <= 0 || c.PendingLogin <= 0 {
 		return nil, errors.New("web: a clock, the sessions, the sign-in, the group map, the shell source, the bundle, a log, the tenant, both intervals and both lengths are required")
+	}
+	if c.Handoffs == nil || c.Reasons == nil || c.Actions == nil || c.ActionLogin == nil || c.Ops == nil || c.PageSize <= 0 || c.PageSizeMax < c.PageSize {
+		return nil, errors.New("web: the handoff source, the reason words, the pending actions, the action sign-in, the control plane and both page sizes are required")
 	}
 	u, err := url.Parse(c.Origin)
 	if err != nil || u.Scheme != "https" || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
@@ -147,7 +183,13 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.session(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/console/v1/session/end":
 		h.end(w, r)
-	case r.Method == http.MethodGet && h.pages[r.URL.Path]:
+	case r.Method == http.MethodGet && r.URL.Path == "/console/v1/handoffs":
+		h.handoffs(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/console/v1/actions":
+		h.actionStart(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/console/v1/actions/complete":
+		h.actionComplete(w, r)
+	case r.Method == http.MethodGet && (h.pages[r.URL.Path] || r.URL.Path == "/console/v1/actions/callback"):
 		h.serve(w, "index.html")
 	case r.Method == http.MethodGet && (r.URL.Path == "/app.js" || r.URL.Path == "/tokens.css"):
 		h.serve(w, strings.TrimPrefix(r.URL.Path, "/"))
@@ -279,6 +321,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request) {
 		since = &ts
 	}
 	out := contracts.ConsoleSessionV1{
+		HandoffsWaiting:  h.waiting(r.Context(), s.Role),
 		SchemaVersion:    contracts.ConsoleSessionV1SchemaVersion10,
 		Tenant:           contracts.ConsoleSessionV1Tenant{Name: contracts.ConsoleCommonV1Label(sh.TenantName), Synthetic: sh.Synthetic},
 		SignedInAs:       "You",
@@ -304,10 +347,10 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request) {
 }
 
 // write checks everything a write needs beyond the session: the CSRF value, the console's own origin, a same-origin fetch and a JSON content type. The body is read up to a bound.
-func (h *handler) write(w http.ResponseWriter, r *http.Request, s session.Session) bool {
-	deny := func() bool {
+func (h *handler) write(w http.ResponseWriter, r *http.Request, s session.Session) ([]byte, bool) {
+	deny := func() ([]byte, bool) {
 		h.problem(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeNOTFOUNDORNOTAUTHORIZED, "This is unavailable.", false)
-		return false
+		return nil, false
 	}
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get(csrfHeader)), []byte(s.CSRF)) != 1 {
 		return deny()
@@ -322,20 +365,33 @@ func (h *handler) write(w http.ResponseWriter, r *http.Request, s session.Sessio
 		return deny()
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWriteBody))
-	_ = body
 	if err != nil {
 		h.problem(w, http.StatusRequestEntityTooLarge, contracts.ErrorsV3ErrorCodeINPUTINVALID, "This request is too large.", false)
-		return false
+		return nil, false
 	}
-	return true
+	return body, true
 }
 
 func (h *handler) end(w http.ResponseWriter, r *http.Request) {
 	s, token, ok := h.current(w, r)
-	if !ok || !h.write(w, r, s) {
+	if !ok {
+		return
+	}
+	if _, ok := h.write(w, r, s); !ok {
 		return
 	}
 	h.c.Sessions.End(token)
 	h.clearCookie(w, sessionCookieName, http.SameSiteStrictMode)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// json writes a response contract. A value that cannot be encoded is one unavailable, never a partial body.
+func (h *handler) json(w http.ResponseWriter, v any) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		h.unavailable(w)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }

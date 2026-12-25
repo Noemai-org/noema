@@ -59,6 +59,7 @@ func (f *fakeHandoffs) HandoffsWaiting(context.Context) (int, error) {
 }
 
 func (f *fakeHandoffs) set(p read.HandoffPage, waiting int) {
+	p.Waiting = waiting // the real read gives the list and the count from one transaction
 	f.mu.Lock()
 	f.page, f.waiting, f.err, f.countErr = p, waiting, nil, nil
 	f.mu.Unlock()
