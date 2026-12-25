@@ -170,3 +170,29 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Pins moved: the manifest's hash of the limits file, `test_pack_pin.MANIFEST_SHA256` (`fin@1.0.0` keeps its label; `PACK_SHA256` is the same), the suite manifest digest, and the hashes in `g1_inputs.json` and `g1_canonical_inputs.json` (no utterance, candidate or canonical input moved).
 - Debt entries: none.
 - Conflicts raised: PERD REQ-RES-002 names the three capabilities as the freeze allowance. A2119 replaces that reading; the PERD draft in docs#433 carries it.
+
+# Session 2026-12-25 13:50 WAT · EXE-18 (release A: the migrations renumbered)
+
+## Session summary
+- What changed (noema#1787): renumber only (A2151, A2190). The twelve migrations now follow `main`'s highest, 0102, in the same order as before. Their SQL is unchanged; only the numbers in file names, comments and documents moved. Older sections of the status files keep the old numbers.
+
+| Old | New | Old | New |
+|---|---|---|---|
+| 0080 | 0103 | 0091 | 0109 |
+| 0081 | 0104 | 0092 | 0110 |
+| 0082 | 0105 | 0093 | 0111 |
+| 0083 | 0106 | 0094 | 0112 |
+| 0084 | 0107 | 0095 | 0113 |
+| 0090 | 0108 | 0096 | 0114 |
+
+- Why: every number merges above `main`'s highest. It is done before the last CI run, so that the head that is tested is the head that merges.
+- Risks, and how they are contained: `main`'s 0102 now runs before these, not after. It names no table, function or trigger that these name.
+- Tests added: none; a renumber changes no behaviour.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: release C renumbers its 0097 and 0098 to 0115 and 0116 when it takes this in; its 0098 replaces a function of 0110, so it must run after it.
+- Open questions (owner): noema#1817 also holds a 0104 (`0104_inbound_event_inbox.sql`); the later to merge renumbers (A34).
+- Files to read first: `services/core/migrations/README.md`.
+- Do not touch: the SQL of 0103 to 0114, which C1 has read.

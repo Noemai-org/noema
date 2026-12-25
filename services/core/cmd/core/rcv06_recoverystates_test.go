@@ -48,7 +48,7 @@ func TestRCV06A1434TheRecoveryPassTakesUpRunsInRecoveringAndEvaluating(t *testin
 			VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'usr_01', $5, 'ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')`, tenant, inv, "recev_"+sfx, "corr_"+sfx, string(session.RoleEndUser)); err != nil {
 			t.Fatal(err)
 		}
-		// The states are planted, not reached: the guard of 0093 would rightly refuse an ESCALATED with no verified handoff, and how a state is reached is not this test's question.
+		// The states are planted, not reached: the guard of 0111 would rightly refuse an ESCALATED with no verified handoff, and how a state is reached is not this test's question.
 		tx, err := admin.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)

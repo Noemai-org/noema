@@ -1,7 +1,7 @@
--- 0094: the console's read of a tenant's handoffs, and how many wait (EXE-18; REQ-TRU-010, REQ-UI-003, REQ-SEC-004; INV-04, INV-12, INV-30; A1855, A1875, A1879, A1891, A2044, A2048, A2049).
--- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0094 follows 0093 in this task's block; the later to merge renumbers (A34).
+-- 0112: the console's read of a tenant's handoffs, and how many wait (EXE-18; REQ-TRU-010, REQ-UI-003, REQ-SEC-004; INV-04, INV-12, INV-30; A1855, A1875, A1879, A1891, A2044, A2048, A2049).
+-- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0112 was given just before the merge, above main's highest (A2151).
 --
--- Nothing new is stored. A row is the ESCALATE decision of the Record (0090) with its opening (0090) and Outcome's verification (0092). handoff_item says once what a handoff is and when one waits; the list and the
+-- Nothing new is stored. A row is the ESCALATE decision of the Record (0108) with its opening (0108) and Outcome's verification (0110). handoff_item says once what a handoff is and when one waits; the list and the
 -- count both read it, so they cannot disagree. The functions give facts and no words, and no clock is read here: an age is the reader's (orchestrator/handoff/list).
 --
 -- Who may read: the tenant's control-plane admin login, for its own tenant, which is the login's and never an argument (INV-12). When the console has a read-only role of its own (UI-08), its migration
@@ -9,11 +9,11 @@
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
--- What the owner of the functions reads for them, of the reader's own tenant: handoff_verified (0092 lets it) and three columns of the investigation, which name the one the handoff belongs to.
+-- What the owner of the functions reads for them, of the reader's own tenant: handoff_verified (0110 lets it) and three columns of the investigation, which name the one the handoff belongs to.
 GRANT SELECT (tenant_id, investigation_id, correlation_id) ON public.investigation TO record_append;
 CREATE POLICY investigation_console_read ON public.investigation FOR SELECT TO record_append USING (tenant_id = public.admin_login_tenant());
 
--- Every handoff, once: one for each matter and reason, as handoff_one says (0090; A2037). It waits when an operator is still to open it: its decision names ASSISTED or GOVERNED (handoff_mode_live, 0090: in any
+-- Every handoff, once: one for each matter and reason, as handoff_one says (0108; A2037). It waits when an operator is still to open it: its decision names ASSISTED or GOVERNED (handoff_mode_live, 0108: in any
 -- other mode, or in none, nothing was handed off), nobody opened it, and no verified step handed the matter over (A2048, A2049). The tenant's having no setting does not end the wait: the item is there to be
 -- seen. No login is granted this view.
 CREATE VIEW public.handoff_item AS

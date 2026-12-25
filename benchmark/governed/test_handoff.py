@@ -72,7 +72,7 @@ class OneHandoff(unittest.TestCase):
         self.only(body("DECIDE", "OPEN", "VERIFY", "DECIDE_AGAIN"), "MORE_THAN_ONE_HANDOFF")
 
     def test_the_decisions_of_one_matter_for_one_first_reason_are_one_handoff(self) -> None:
-        """The core's own count (`handoff_one`, migration 0090, A2037): a matter decided twice is one handoff, and the opening names the one that stands."""
+        """The core's own count (`handoff_one`, migration 0108, A2037): a matter decided twice is one handoff, and the opening names the one that stands."""
         same: list[Any] = [["ZZ_A", "ZZ_B"], ["ZZ_A"]]
         for stands in (REF, LATER):
             self.assertEqual(record_problems(body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY", reasons=same, stands=stands)), [])
@@ -124,7 +124,7 @@ class OneHandoff(unittest.TestCase):
         self.only(handled(mode="SHADOW"), "SHADOW_NOT_HANDED_OFF")
 
     def test_only_a_mode_that_hands_off_is_one(self) -> None:
-        """An allow-list, as the core's own (`handoff_mode_live`, migration 0090): a mode the Record does not name is not taken for a live one."""
+        """An allow-list, as the core's own (`handoff_mode_live`, migration 0108): a mode the Record does not name is not taken for a live one."""
         for live in ("ASSISTED", "GOVERNED"):
             with self.subTest(mode=live):
                 self.only(handled(mode=live))
