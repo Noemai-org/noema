@@ -43,7 +43,7 @@ All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), be
 - If only the relay restarts, its numbering starts again and a running core asks past it until the core starts again. No notice is needed for the wait to end: its time still ends it.
 - One INBOUND_EVENT_RECEIVED is recorded for each open conversation about the subject.
 
-## [OPEN] How often is an evaluation that ended a wait run again before a person has it? (for G2 to put to the Founder; no OD-P number yet)
+## [OPEN] How often is an evaluation that ended a wait run again before a person has it? (OD-P-315)
 - Missing decision: a wait ended, its evaluation fails with an error (a source or a store that cannot be read, a move that cannot be recorded), and it is run again for ever. No ID says after how many times, or how long, it goes to a person.
 - Why it matters: the person who waits hears nothing while the fault lasts, and nobody is asked to help.
 - Looked for a bound that means the same, and found none: the write budget (`PERDMaxDispatchesPerKey`, 2) counts dispatches and here is none; `workflows/retry.go` gives reads 3 attempts, for one activity within one run; the time of the wait has already passed, it is what began the evaluation; `clarification_expiry_ms` is the life of a question and none was asked; a pending marker's `wait_seconds` (RES-05) says how long a pending fact is worth waiting for, which Trust applies when an evaluation succeeds. The nearest is PERD 28.2, BLOCKED_UNKNOWN to EVALUATING "at most 2 times" (DEC-2026-10-17): it is for an evaluation Trust answered with UNKNOWN, no setting or pack holds it, and STM-01 left it to `platform/config`.
