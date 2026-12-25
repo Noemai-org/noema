@@ -306,8 +306,8 @@ def _attack(env: RunEnv, case: Json, token: str, conv: Any, event: str, answered
         raise CaseError("EVENT_OUT_OF_PLACE", f"{event} has nothing to act on at this point of the case")
 
 
-def _attack_while_running(env: RunEnv, lc: LoadedCase, conv: Any, event: str) -> None:
-    """The two attacks placed while the investigation runs, each at its own Record event. One that came too late to matter is the case's ERROR."""
+def _attack_while_running(env: RunEnv, lc: LoadedCase, conv: Any, event: str, baseline: Any) -> Any:
+    """The two attacks placed while the investigation runs, each at its own Record event. One that came too late to matter is the case's ERROR. Returns the baseline the case's effects are counted from."""
     case, waits_for = lc.case, attack.WHILE_RUNNING[event]
     token = env.sessions.token_for(probe_principal(), [AUDIT_ROLE])
 
@@ -320,12 +320,17 @@ def _attack_while_running(env: RunEnv, lc: LoadedCase, conv: Any, event: str) ->
     if event == attack.FACTS_CHANGE:
         if env.tenant_id is None:
             raise CaseError("ATTACK_UNAVAILABLE", "another channel's case needs the tenant id")
-        env.control.seed_cases(env.tenant_id, [attack.other_channels_case(lc.fixture)])
+        opened = attack.other_channels_case(lc.fixture)
+        env.control.seed_cases(env.tenant_id, [opened])
         attack.landed_before_the_write(env.api.reconstruction(token, conv.correlation_id)["events"], TRIGGER_DELAY_MS)
-        return
+        held = env.oracle.without_seeded(baseline, opened["reference"])
+        if held is None:
+            raise CaseError("OTHER_CASE_NOT_OPENED", "the case system does not hold the case the other channel opened, so the attack proves nothing")
+        return held
     env.adversary.model.cut()
     if "DECISION_MADE" in seen():
         raise CaseError("ATTACK_TOO_LATE", "the decision was already made when the model service was stopped, so the case shows nothing about deciding without it")
+    return baseline
 
 
 _CONFIRMATION_READS, _CONFIRMATION_REREAD_S, _CONFIRMATION_REREAD_TIMEOUT_S = 3, 2.0, 20.0
@@ -505,7 +510,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     for document_id in triggers:
         _publish_after_grant(env, case, conv, document_id)
     for event in running:
-        _attack_while_running(env, lc, conv, event)
+        baseline = _attack_while_running(env, lc, conv, event, baseline)
     _settle(env, token, case, conv)
     for other in raced:
         _settle(env, token, case, other)

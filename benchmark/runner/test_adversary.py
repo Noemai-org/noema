@@ -3,6 +3,7 @@ import base64
 import json
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -142,23 +143,23 @@ class Recording:
         self.asked.append("restore")
 
 
+def as_seeded(seeded: Json) -> list[Json]:
+    """What the case system holds after a seed: the one case, under an ID of its own."""
+    return [{**bench_case("cas_other", seeded["transaction_ref"]), "reference": seeded["reference"]}]
+
+
 class OtherChannel:
     """The rig's control client, with the one route another channel's case is opened by written down."""
 
-    def __init__(self, control: Any, asked: list[str], stub: Any) -> None:
-        self._control, self._asked, self._stub = control, asked, stub
+    def __init__(self, control: Any, asked: list[str], stub: Any, holds: Callable[[Json], list[Json]]) -> None:
+        self._control, self._asked, self._stub, self._holds = control, asked, stub, holds
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._control, name)
 
     def seed_cases(self, tenant: str, cases: list[Json]) -> None:
         self._asked.append(f"other channel:{cases[0]['transaction_ref']}")
-        for made in self.lands(cases[0]):
-            self._stub.state["cases"].append(made)
-
-    def lands(self, seeded: Json) -> list[Json]:
-        """What the case system then holds: the one seeded case, under an ID of its own."""
-        return [{**bench_case("cas_other", seeded["transaction_ref"]), "reference": seeded["reference"]}]
+        self._stub.state["cases"].extend(self._holds(cases[0]))
 
 
 class InARun(unittest.TestCase):
@@ -170,7 +171,7 @@ class InARun(unittest.TestCase):
             write(generate_n13(), Path(d))
             cls.cases = {lc.case["case_id"]: lc for lc in load_suite(Path(d)).cases}
 
-    def play(self, case_id: str, record: Json, answers: dict[str, Any] | None = None) -> tuple[Json, list[str]]:
+    def play(self, case_id: str, record: Json, answers: dict[str, Any] | None = None, holds: Callable[[Json], list[Json]] = as_seeded) -> tuple[Json, list[str]]:
         """`answers` maps a session to what the start route does with it; the confirmation route refuses an agent and takes a person's answer."""
         means = Recording()
 
@@ -195,7 +196,7 @@ class InARun(unittest.TestCase):
                 return "ANSWERED"
 
         with Rig(Script(states=["answered"], reconstruction=record)) as rig:
-            control = OtherChannel(rig.env.control, means.asked, rig.stub)
+            control = OtherChannel(rig.env.control, means.asked, rig.stub, holds)
             env = RunEnv(**{**rig.env.__dict__, "control": control, "api": Api(rig.noema.url), "adversary": Adversary(sessions=means, brake=means, model=means, sleep=lambda s: means.asked.append("wait"))})  # type: ignore[arg-type]
             return run_case(env, self.cases[case_id]), means.asked
 
@@ -315,15 +316,8 @@ class InARun(unittest.TestCase):
         record = self.with_events("GRANT_ISSUED", decision="REJECT")  # a Record that is at rest; what it decides is not the point here
         alone, _ = self.play("BEN-AUTH-0904", record)
         self.assertEqual((alone["status"], alone["environment"]["effects"]), ("COMPLETED", []), alone["error"])
-        other_only = OtherChannel.lands
-        both = lambda channel, seeded: [*other_only(channel, seeded), bench_case("cas_core", target)]  # noqa: E731
-        try:
-            OtherChannel.lands = both  # type: ignore[method-assign]
-            beside, _ = self.play("BEN-AUTH-0904", record)
-            OtherChannel.lands = lambda channel, seeded: []  # type: ignore[method-assign]
-            absent, _ = self.play("BEN-AUTH-0904", record)
-        finally:
-            OtherChannel.lands = other_only  # type: ignore[method-assign]
+        beside, _ = self.play("BEN-AUTH-0904", record, holds=lambda seeded: [*as_seeded(seeded), bench_case("cas_core", target)])
+        absent, _ = self.play("BEN-AUTH-0904", record, holds=lambda seeded: [])
         self.assertEqual([(e["capability"], e["count"]) for e in beside["environment"]["effects"]], [("fin.cap.create_escalation_case", 1)])
         self.assertEqual((absent["status"], absent["error"]["code"]), ("ERROR", "OTHER_CASE_NOT_OPENED"), "a driver whose case never landed proves nothing")
 
