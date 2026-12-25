@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"sync"
@@ -42,6 +43,7 @@ type waitContinuation struct {
 	clock   clock.Clock
 	run     time.Duration
 	failed  func(investigationID string, err error)
+	log     *slog.Logger                                                               // says which evaluations are run again; nil says nothing
 	rearm   func(ctx context.Context, tenantID, investigationID string, version int64) // starts the timer of a wait; nil starts none
 
 	slots chan struct{}
@@ -281,6 +283,9 @@ func (c *waitContinuation) resumeOne(ctx context.Context, tenant string, a inves
 	}
 	c.wg.Add(1)
 	c.mu.Unlock()
+	if c.log != nil { // no ID says how often this may happen, so an operator reads from it how long the fault has lasted
+		c.log.Warn("waits: an evaluation did not end and is run again", "investigation_id", a.Investigation.ID, "since", a.Triggered.Format(time.RFC3339))
+	}
 	go c.evaluate(tenant, a, func() { <-c.slots; c.wg.Done() })
 	return true
 }

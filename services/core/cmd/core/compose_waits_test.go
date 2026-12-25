@@ -38,7 +38,7 @@ func TestOUT04TheWholeCoreEndsAWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := p.Surfaces.Waits
-	if w == nil || w.notices != nil || p.Components.Messages.lapses.waits != w.waits || w.done == nil {
+	if w == nil || w.notices != nil || w.waits.log == nil || p.Components.Messages.lapses.waits != w.waits || w.done == nil {
 		t.Errorf("the waits are %+v", w)
 	}
 	if _, err := start(func(e envMap) { e[EnvNoticePage] = "10" }); err == nil || !strings.Contains(err.Error(), EnvNoticeRelayURL) {

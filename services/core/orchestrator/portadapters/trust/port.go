@@ -142,6 +142,7 @@ func (p Port) Decide(ctx context.Context, s orchestrator.Session, intentRef stri
 		if outcome == contracts.EnumsV1DecisionOutcomeWAIT {
 			d.WaitUntil = time.Unix(res.Decision.ReevaluateAt(), 0).UTC() // decide builds no WAIT without one
 		}
+		d.Contradicted = outcome == contracts.EnumsV1DecisionOutcomeUNKNOWN && errors.Is(res.FailedError, ErrRecordConflict)
 		return d, nil
 	}
 	if res.DecisionID == "" {
