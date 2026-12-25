@@ -38,6 +38,7 @@ func twProhibited(t *testing.T) string {
 }
 
 func TestThePinnedDocumentIsTheOnlySourceOfATenantsRules(t *testing.T) {
+	t.Parallel()
 	one := func(id string) string { return twDoc(id, "syn.trip.first") }
 	empty := func(id string) string {
 		return `{"schema_version":"1.0","pack_id":"` + id + `","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"s","rules":[]}`
@@ -71,6 +72,7 @@ func TestThePinnedDocumentIsTheOnlySourceOfATenantsRules(t *testing.T) {
 
 // A pack whose registry cannot be read registers nothing, so no rule of it loads (AGENT-16).
 func TestARegistryThatCannotBeReadRegistersNothing(t *testing.T) {
+	t.Parallel()
 	if registeredIn(&trustpack.Pack{})(twCap) {
 		t.Fatal("a pack that was never loaded registers a capability")
 	}
@@ -78,6 +80,7 @@ func TestARegistryThatCannotBeReadRegistersNothing(t *testing.T) {
 
 // Two packs of one tenant: their rules are one set, one rule id in both is refused, and one refused document refuses all: a tenant never runs on part of its rules.
 func TestTheRulesOfATenantsPacksAreOneSetOrNone(t *testing.T) {
+	t.Parallel()
 	pack := func(doc func(string) string) *trustpack.Pack {
 		return twPack(t, func(id string) map[string]string { return map[string]string{twDocPath: doc(id)} })
 	}
@@ -97,6 +100,7 @@ func TestTheRulesOfATenantsPacksAreOneSetOrNone(t *testing.T) {
 
 // A tenant bound to a pack set has the rules of that set only; a tenant with none has the pack source's.
 func TestATenantHasTheRulesOfThePacksItIsServed(t *testing.T) {
+	t.Parallel()
 	v := tiVerified(t)
 	id, _, _ := strings.Cut(wpRef(t), "@")
 	members := map[string][]byte{"pack": v.Pack, "limits:" + twDocPath: []byte(twDoc(id, "syn.trip.bound"))}

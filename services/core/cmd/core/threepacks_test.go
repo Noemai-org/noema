@@ -64,6 +64,7 @@ func threeLoad(t *testing.T, members map[string][]byte) (*packdoc.Handoff, *pack
 }
 
 func TestAPackThatHandsOverInTheConsoleLoadsWhetherOrNotItHasACase(t *testing.T) {
+	t.Parallel()
 	for name, members := range map[string]map[string][]byte{"the first pack": routeFinMembers(t), "another industry, no case": threeOther(t)} {
 		t.Run(name, func(t *testing.T) {
 			members := threeWith(t, members, threeConsole)
@@ -128,6 +129,7 @@ func threeLabel(id, kind string) func(threeDoc) {
 }
 
 func TestAPackThatLabelsAGovernedWriteAsAHandoffNeverLoads(t *testing.T) {
+	t.Parallel()
 	members := routeFinMembers(t)
 	_, governed, err := packdoc.DecodeGoverned(members["pack"])
 	if err != nil || len(governed) < 2 {

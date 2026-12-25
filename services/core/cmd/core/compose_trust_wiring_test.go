@@ -79,6 +79,7 @@ func twEnv(in *trustWiringIn, set map[string]string) {
 // are built when their inputs exist; Writes (noema#935), Candidates (no candidates read), Reconciler, Clocks, Confirmations, Planner and the Recorder (no Record write login, no sealed
 // facts) are named gaps. REQ-STM-001, REQ-TRU-003; INV-12, INV-16.
 func TestWiringBuildsWhatItCanFromTheVerifiedPackAndNamesTheRest(t *testing.T) {
+	t.Parallel()
 	w, err := wireTrustInputs(twIn(t))
 	if err != nil {
 		t.Fatal(err)
@@ -98,6 +99,7 @@ func TestWiringBuildsWhatItCanFromTheVerifiedPackAndNamesTheRest(t *testing.T) {
 
 // What production gives today: Intents and Writes (the pack's write rule and the tenants' kill switch, A684 step 1); the rest is named, with the reason as fixed text.
 func TestWiringWithTheProductionInputsBuildsIntentsAndNamesTheRest(t *testing.T) {
+	t.Parallel()
 	w, err := wireTrustInputs(twProduction(t))
 	if err != nil {
 		t.Fatal(err)
@@ -126,6 +128,7 @@ func TestWiringWithTheProductionInputsBuildsIntentsAndNamesTheRest(t *testing.T)
 // The grant keys given to the wiring are the ones the Recorder is told it has: with them the Recorder no longer lacks them; without them it does. The Record write login and the sealed
 // facts are what is left (no adapter on main fills either).
 func TestTheGrantKeysReachTheRecorder(t *testing.T) {
+	t.Parallel()
 	with, err := wireTrustInputs(twIn(t))
 	if err != nil {
 		t.Fatal(err)
@@ -154,6 +157,7 @@ func TestTheGrantKeysReachTheRecorder(t *testing.T) {
 
 // A486: an absent input is a named gap, never an error and never a quiet adapter.
 func TestAnAbsentInputIsANamedGapAndNotAnError(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		change func(*trustWiringIn)
 		gap    string
@@ -197,6 +201,7 @@ func TestAnAbsentInputIsANamedGapAndNotAnError(t *testing.T) {
 
 // A469: a present value that is invalid stops the process, and the error names the setting, never the value.
 func TestAPresentInvalidInputIsAnErrorThatNamesTheSettingAndNotTheValue(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		set     map[string]string
 		setting string
@@ -227,6 +232,7 @@ func TestAPresentInvalidInputIsAnErrorThatNamesTheSettingAndNotTheValue(t *testi
 // A612, A722, STM-01 bundle 1: the Clocks adapter is built from the limits file the manifest pinned, the one verified load the composition shares. With the verified pack's limits Clocks is
 // built; with none it is a named gap that fails closed, never a default.
 func TestClocksAreBuiltFromTheVerifiedLimitsAndAreAGapWithoutThem(t *testing.T) {
+	t.Parallel()
 	w, err := wireTrustInputs(twIn(t))
 	if err != nil {
 		t.Fatal(err)
@@ -250,6 +256,7 @@ func TestClocksAreBuiltFromTheVerifiedLimitsAndAreAGapWithoutThem(t *testing.T) 
 
 // A548, INV-16: the pack is loaded and verified once for the composition; a second call gets the first answer, a failure included.
 func TestThePackIsVerifiedOnceForTheWholeComposition(t *testing.T) {
+	t.Parallel()
 	var calls int32
 	want := twIn(t).Pack
 	src := memoPackSource(func(Env) (*trustpack.Pack, error) { atomic.AddInt32(&calls, 1); return want, nil })
@@ -315,6 +322,7 @@ func twDeps(l *loaded) composeDeps {
 // The production composition with a pack and every Trust setting: Intents is built over the verified pack, and /readyz names what is not, in the order of TrustAdapters. Capabilities,
 // Scope, Authority, the clock and the pack version stay built, as before.
 func TestProductionComposeBuildsIntentsOverTheVerifiedPackAndNamesTheRest(t *testing.T) {
+	t.Parallel()
 	var calls twCalls
 	c, parts, closer, err := twBuild(t, twProductionEnv(t), twDeps(&loaded{}), &calls)
 	if err != nil {
@@ -342,6 +350,7 @@ func TestProductionComposeBuildsIntentsOverTheVerifiedPackAndNamesTheRest(t *tes
 
 // One set of Trust logins for the wiring and for Trust: the directory is read once, whichever path builds Trust (the shared pool set; no second lazy set).
 func TestTheTrustLoginsAreOpenedOnceWhicheverPathBuildsTrust(t *testing.T) {
+	t.Parallel()
 	var unbuilt twCalls
 	_, _, closeA, err := twBuild(t, twProductionEnv(t), twDeps(&loaded{}), &unbuilt)
 	if err != nil {
@@ -365,6 +374,7 @@ func TestTheTrustLoginsAreOpenedOnceWhicheverPathBuildsTrust(t *testing.T) {
 
 // With no pack settings the pack is a named gap, the wiring still runs and names Intents with the rest; nothing is invented.
 func TestWithNoPackTheWiringNamesIntentsAndStillStarts(t *testing.T) {
+	t.Parallel()
 	e := mcEnv(t)
 	e[EnvTrustEscalationGraph] = syntheticEscalationGraph
 	var calls twCalls
@@ -387,6 +397,7 @@ func TestWithNoPackTheWiringNamesIntentsAndStillStarts(t *testing.T) {
 // A551: a pack that fails verification is a startup error, and nothing is built from it: the wiring is never called, so no accessor, no adapter and no gap list is made from bytes nobody
 // checked.
 func TestAPackThatFailsVerificationBuildsNothing(t *testing.T) {
+	t.Parallel()
 	dir := psrcCopy(t)
 	path := dir + "/fintech/graph/g1_investigate.json"
 	raw, err := os.ReadFile(path)
@@ -417,6 +428,7 @@ func TestAPackThatFailsVerificationBuildsNothing(t *testing.T) {
 // Written after the hand mutation check: the one pack source of production answers once (two calls, one Pack), and the Trust logins the composition opened for the wiring are closed
 // with the rest (a pool left open would outlive the process's own close).
 func TestProductionsPackSourceAnswersOnceAndTheSharedLoginsAreClosedWithTheComposition(t *testing.T) {
+	t.Parallel()
 	e := twProductionEnv(t)
 	env := Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	d := productionDeps()
