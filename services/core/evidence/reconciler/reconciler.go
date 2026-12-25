@@ -189,7 +189,7 @@ func (r *Reconciler) check(it layer.Item, repeated bool, now time.Time) error {
 }
 
 // itemRows is what one item gives the Reconciler, read once for Classify and for Facts: the rows the mapping gives for its source, the item's status, whether the payload they were
-// made from is the sealed one, and, when it is not, why. The payload is read only for a KNOWN item, since no other can satisfy a rule. A store or context failure is an error here.
+// made from is the sealed one, and, when it is not, why. The payload is read only for a KNOWN item, since no other can satisfy a rule (shown, in pending.go, reads what a pending marker needs). A store or context failure is an error here.
 type itemRows struct {
 	mapped   []mapping.Row
 	status   reconcile.FactStatus
@@ -236,11 +236,15 @@ func (r *Reconciler) rows(ctx context.Context, tenantID string, it layer.Item) (
 	if err != nil {
 		return nil, err
 	}
+	shown, err := r.shown(ctx, tenantID, it, g)
+	if err != nil {
+		return nil, err
+	}
 	expires := expiry(it)
 	out := make([]reconcile.Evidence, 0, len(g.mapped))
 	for _, row := range g.mapped {
 		out = append(out, reconcile.Evidence{ID: it.EvidenceID + "/" + row.Entity, Source: it.Source, Entity: row.Entity, Status: g.rowStatus(row), EffectiveAt: it.EffectiveAt.Unix(), ExpiresAt: expires,
-			Required: true, Fields: row.Fields})
+			Required: true, Fields: row.Fields, Shown: shown[row.Entity]})
 	}
 	return out, nil
 }

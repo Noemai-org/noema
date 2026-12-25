@@ -34,6 +34,14 @@ class ReconRuleSetV1(unittest.TestCase):
         self.assertIn('"required": ["convergence_window_seconds"]', other)
         self.assertEqual(self.schema["if"]["properties"]["version"]["const"], 1)
 
+    def test_a_pending_value_may_say_for_how_long_it_is_worth_waiting_for(self):
+        """REQ-RES-005 (RES-05): an optional whole number of seconds of at least 0, with no ceiling and no default of its own; a marker with none waits for nothing."""
+        marker = self.schema["$defs"]["PendingMarker"]
+        w = marker["properties"].get("wait_seconds", {})
+        self.assertEqual((w.get("type"), w.get("minimum")), ("integer", 0))
+        self.assertFalse({"maximum", "default"} & set(w))
+        self.assertNotIn("wait_seconds", marker["required"])
+
     def test_no_member_is_open(self):
         for name in ("IncompatiblePair", "SingleValued", "Derived", "Rule", "FactRef", "FieldSpec", "PendingMarker"):
             self.assertIs(self.schema["$defs"][name]["additionalProperties"], False, name)
