@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/jackc/pgx/v5"
 
@@ -28,8 +29,42 @@ type HandoffModes interface {
 	ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error)
 }
 
-// checkHandoff holds the shape of HandoffStepOf before anything is written: only an ESCALATE names it, and in the shape of a decision ID.
+// HandoffMatter is the capability or intent that could not be served, the target with its identifier masked, and the sealed evidence the decision read. A member that is not known is empty.
+type HandoffMatter struct {
+	Unresolved   string
+	TargetMasked string
+	EvidenceRef  string
+}
+
+var (
+	unresolvedRe   = regexp.MustCompile(`\A[A-Za-z][A-Za-z0-9_.]{0,127}\z`)
+	maskedTargetRe = regexp.MustCompile(`\A[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[*]{4}[A-Za-z0-9]{1,4}\z`) // at most the last four characters: the Record is not given an unmasked one
+	evidenceRefRe  = regexp.MustCompile(`\A[A-Za-z0-9_.:-]{1,64}\z`)
+)
+
+// members are the ones that are known, for the DECISION_MADE payload.
+func (m HandoffMatter) members() (map[string]any, error) {
+	out := map[string]any{}
+	for name, v := range map[string]struct {
+		value string
+		form  *regexp.Regexp
+	}{"unresolved": {m.Unresolved, unresolvedRe}, "target_masked": {m.TargetMasked, maskedTargetRe}, "evidence_ref": {m.EvidenceRef, evidenceRefRe}} {
+		if v.value == "" {
+			continue
+		}
+		if !v.form.MatchString(v.value) {
+			return nil, fmt.Errorf("%w: the handoff's %s is not in its form", ErrRequest, name)
+		}
+		out[name] = v.value
+	}
+	return out, nil
+}
+
+// checkHandoff holds what an ESCALATE says of its handoff before anything is written: only an ESCALATE names HandoffStepOf, in the shape of a decision ID, and the matter is masked and in form.
 func checkHandoff(r Request) error {
+	if _, err := r.HandoffMatter.members(); err != nil {
+		return err
+	}
 	if r.HandoffStepOf != "" && (r.Decision.Outcome() != decide.Escalate || r.DispositionDecisionID != "" || !decisionRe.MatchString(r.HandoffStepOf)) {
 		return fmt.Errorf("%w: only an ESCALATE reached on a step of a handoff names that handoff's decision", ErrRequest)
 	}
@@ -46,6 +81,13 @@ func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload 
 	if r.HandoffStepOf != "" {
 		payload["disposition_decision_id"] = r.HandoffStepOf
 		return nil
+	}
+	matter, err := r.HandoffMatter.members()
+	if err != nil {
+		return err
+	}
+	if len(matter) > 0 {
+		payload["handoff"] = matter
 	}
 	if w.HandoffModes != nil && r.HandoffCapabilityID != "" {
 		m, err := w.HandoffModes.ModeInForce(ctx, tx, r.TenantID, r.HandoffCapabilityID)

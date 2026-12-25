@@ -14,6 +14,8 @@ How to call `openstore.Store.Open(ctx, tx, tenantID, operator, handoffRef)`: `tx
 
 How to read a setting: `settings.At(ctx, q, capabilityID, at)` on a Trust or an Execution login gives the choice that held at that instant: the capability's own, else the tenant's default. `ErrNone` means the tenant chose nothing, so nothing may be sent.
 
+How to list a tenant's handoffs for the console: `delivery.List(ctx, q, clock, unopened, before, size)`, newest first, on the tenant's control-plane login (migration 0096). It writes nothing. A `Row` holds the Record's codes, the masked target and the status; the caller puts the pack's words in their place. `Page.Next` is the cursor of the next page and is 0 on the last. The status comes from `delivery.Next`, the courier's own rule, so the console never says more than the Record proves.
+
 How a delivery goes, one step per round of `delivery.Courier.SweepDue` (`delivery.Next` is the whole rule):
 
 | What the Record says | What is due |

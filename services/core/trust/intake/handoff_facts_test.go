@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -42,6 +43,42 @@ func TestAnEscalateOnAStepOfTheEscalationPlanNamesTheHandoffItBelongsTo(t *testi
 		if len(f.recReqs) != 1 || f.recReqs[0].HandoffStepOf != tc.want || f.recReqs[0].HandoffCapabilityID != capRoute || f.recReqs[0].DispositionDecisionID != "" {
 			t.Errorf("%s: the record requests %+v, want one that names %q and the step's capability", name, f.recReqs, tc.want)
 		}
+	}
+}
+
+// The ESCALATE says what it is about in the words the message will use, with the target masked, so that the console never needs the raw one (AGENT-13).
+func TestTheRecordOfAnEscalateSaysWhatItIsAbout(t *testing.T) {
+	for name, tc := range map[string]struct {
+		requested, node, target, snapshot string
+		want                              HandoffMatter
+	}{
+		"a requested capability": {capRoute, "syn.node.one", "syn.item:TX88213", "ctx_01", HandoffMatter{capRoute, "syn.item:****8213", "ctx_01"}},
+		"an intent alone":        {"", "syn.node.one", "syn.item:TX88213", "ctx_01", HandoffMatter{"syn.node.one", "syn.item:****8213", "ctx_01"}},
+		"nothing in its form":    {"", "two words", "TX88213", "a,b", HandoffMatter{}},
+	} {
+		f := newFake13()
+		f.rec = RecordResult{DecisionID: "dec_synth0007"}
+		ev := newEval13(t, f)
+		steps := ev.lateSteps()
+		ev.intent.RequestedCapability, ev.intent.IntentNode, ev.intent.TargetRef, ev.req.EvidenceSnapshotID = tc.requested, tc.node, tc.target, tc.snapshot
+		runEscalate(t, ev, steps)
+		if len(f.recReqs) != 1 || f.recReqs[0].HandoffMatter != tc.want {
+			t.Errorf("%s: %+v, want %+v", name, f.recReqs, tc.want)
+		}
+	}
+}
+
+// An ESCALATE reached before any evidence was read points at none, even when the request names a snapshot: the message would otherwise cite what this decision never looked at (AGENT-21).
+func TestAnEscalateReachedBeforeTheEvidenceWasReadPointsAtNone(t *testing.T) {
+	cf := newClarFacts()
+	cf.asked = ceilings.MaxClarificationRounds
+	e, rec := clarEval(t, cf, []string{"counterparty"})
+	e.req.EvidenceSnapshotID = "ctx_01"
+	if res := runT7(t, e); res.Decision.Outcome() != decide.Escalate || res.Decision.HasCompleteBasis() {
+		t.Fatalf("%s; want an early ESCALATE", res.Decision.Outcome())
+	}
+	if len(rec.reqs) != 1 || rec.reqs[0].HandoffMatter.EvidenceRef != "" {
+		t.Errorf("%+v; want no evidence named", rec.reqs)
 	}
 }
 

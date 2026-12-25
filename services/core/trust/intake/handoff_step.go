@@ -59,20 +59,35 @@ func (e *evaluation) withHandoffFacts(facts map[string]string) map[string]string
 	if len(d.ReasonCodes) > 0 {
 		put(HandoffReasonFact, d.ReasonCodes[0], handoffCodeRe)
 	}
-	unresolved := a.RequestedCapability
-	if unresolved == "" {
-		unresolved = a.IntentNode
-	}
-	put(HandoffUnresolvedFact, unresolved, handoffCodeRe)
 	evidence := d.SnapshotID
 	if evidence == "" { // the decision read none: the evidence this step was decided on
 		evidence = e.req.EvidenceSnapshotID
 	}
-	put(HandoffEvidenceFact, evidence, handoffEvidenceRe)
-	if masked, ok := maskedTarget(a.TargetRef); ok {
-		facts[HandoffTargetFact] = masked
+	m := matterOf(a, evidence)
+	for name, value := range map[string]string{HandoffUnresolvedFact: m.Unresolved, HandoffTargetFact: m.TargetMasked, HandoffEvidenceFact: m.EvidenceRef} {
+		if value != "" {
+			facts[name] = value
+		}
 	}
 	return facts
+}
+
+// matterOf is what a handoff says of the matter it is about. One function makes it for the Record of the ESCALATE and for the message, so the console and the channel show the same.
+func matterOf(a *AdmittedIntent, evidence string) (m HandoffMatter) {
+	m.Unresolved = a.RequestedCapability
+	if m.Unresolved == "" {
+		m.Unresolved = a.IntentNode
+	}
+	if !handoffCodeRe.MatchString(m.Unresolved) {
+		m.Unresolved = ""
+	}
+	if masked, ok := maskedTarget(a.TargetRef); ok {
+		m.TargetMasked = masked
+	}
+	if handoffEvidenceRe.MatchString(evidence) {
+		m.EvidenceRef = evidence
+	}
+	return m
 }
 
 // targetMask stands for the hidden part of a target's identifier, and as many letters or digits are shown after it (section 10: the last four).

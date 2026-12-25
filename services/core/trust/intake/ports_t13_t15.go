@@ -243,6 +243,15 @@ type RecordRequest struct {
 	// reached on, when it was reached on one. The first picks the tenant's handoff setting; the second says that this ESCALATE is no handoff of its own.
 	HandoffCapabilityID string
 	HandoffStepOf       string
+	HandoffMatter       HandoffMatter
+}
+
+// HandoffMatter is what the ESCALATE says of the matter it hands off (EXE-18; REQ-TRU-010, REQ-UI-003; AGENT-13): the capability or intent that could not be served, the target with its identifier masked, and the
+// sealed evidence the decision read. A member that is not known in the contract's form is empty. It holds no raw reference.
+type HandoffMatter struct {
+	Unresolved   string
+	TargetMasked string
+	EvidenceRef  string
 }
 
 // RecordResolution is the candidate ranking of T7: the candidate set the Candidates adapter named (empty: the Recorder mints one) and the ranking itself.
