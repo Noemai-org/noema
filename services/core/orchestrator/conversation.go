@@ -55,6 +55,7 @@ type run struct {
 	inv     Investigation
 	changes []Change
 	until   time.Time // the time the last decision named, when it was a WAIT
+	contra  bool      // the last decision was an UNKNOWN that the Record contradicts
 }
 
 // move applies one command and records it before the run continues. The investigation advances only when the append succeeded.
@@ -66,6 +67,7 @@ func (u *run) move(to State) error {
 	if to == "WAITING" {
 		ch.WaitUntil = u.until
 	}
+	ch.Contradicted = to == "BLOCKED_UNKNOWN" && u.contra
 	if err := u.r.p.Recorder.AppendChange(u.ctx, u.s, ch); err != nil {
 		return fmt.Errorf("%w: moving to %s: %w", ErrRecordFailed, to, err)
 	}
@@ -137,8 +139,8 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 		}
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
-		u.until = d.WaitUntil
-		res, err := u.finishDecided(to, d)
+		u.until, u.contra = d.WaitUntil, d.Contradicted
+		res, err := u.finish(to)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
 		}
@@ -204,16 +206,6 @@ func (u *run) finish(to State) (Result, error) {
 		return u.result(""), err
 	}
 	return u.result(""), nil
-}
-
-// finishDecided is finish for a decision. An UNKNOWN that the Record contradicts (INV-21) can never be decided otherwise, so it does not wait for another evaluation: it takes the existing arrow
-// BLOCKED_UNKNOWN to ESCALATED, "handoff" (PERD 28.2), at once. The handoff is the state on the Record: no decision is made here and no grant exists.
-func (u *run) finishDecided(to State, d Decision) (Result, error) {
-	res, err := u.finish(to)
-	if err != nil || !d.Contradicted || d.Outcome != contracts.EnumsV1DecisionOutcomeUNKNOWN {
-		return res, err
-	}
-	return u.finish("ESCALATED")
 }
 
 // decisionArrow maps every outcome of the contract enum except ALLOW to the state the table takes from EVALUATING (PERD 28.2).

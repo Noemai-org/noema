@@ -42,7 +42,8 @@ func (u *run) askUnresolved(intentRef string) (Result, error) {
 			return res, err
 		}
 	}
-	res, err := u.finishDecided(decisionArrow[d.Outcome], d)
+	u.contra = d.Contradicted
+	res, err := u.finish(decisionArrow[d.Outcome])
 	if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 		return res, err
 	}
