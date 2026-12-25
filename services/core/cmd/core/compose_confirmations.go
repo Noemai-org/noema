@@ -108,7 +108,7 @@ func buildConfirmations(env Env, clk clock.Clock, gen *idgen.Generator, logins m
 
 // buildConfirmationRoute sets Components.Confirmations over the tenants' Trust logins and the core-trust appender, on whichever path builds Trust. Without the appender key, the bound or the
 // logins the route is not built and /readyz names it; an invalid setting is the error. It sets nothing when the route is already set.
-func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, logins map[string]*pgxpool.Pool, logger *slog.Logger, start standingStartCheck, c *Components) error {
+func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, logins map[string]*pgxpool.Pool, logger *slog.Logger, start standingStartCheck, routeStart routeStartCheck, c *Components) error {
 	gen, ok := ids.(*idgen.Generator)
 	if !ok || c.Confirmations != nil {
 		return nil
@@ -121,11 +121,19 @@ func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids c
 	if ring != nil {
 		app = &chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
 	}
-	cfg, _, err := buildConfirmations(env, clk, gen, logins, app, logger)
+	cfg, why, err := buildConfirmations(env, clk, gen, logins, app, logger)
 	if err != nil {
 		return err
 	}
 	c.Confirmations = cfg
+	if cfg == nil { // A2136: the route is not built; a real tenant needs it, and the core does not start without it
+		if routeStart == nil {
+			routeStart = checkConfirmationRouteAtStart
+		}
+		if err := routeStart(ctx, env, logins, why); err != nil {
+			return err
+		}
+	}
 	if cfg != nil && cfg.Standing != nil { // A1787: the core does not start with a real tenant in ASSISTED or GOVERNED and no real source
 		router, pg, err := composeStanding(env, logins, cfg.Timeout)
 		if err != nil {

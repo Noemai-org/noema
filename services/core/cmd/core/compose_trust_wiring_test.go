@@ -293,7 +293,7 @@ func twBuild(t *testing.T, e envMap, d composeDeps, c *twCalls) (Components, Tru
 		inner := d.WireTrust
 		d.WireTrust = func(in trustWiringIn) (trustWired, error) { c.wired = append(c.wired, in); return inner(in) }
 	}
-	return buildComponentsWith(t.Context(), env, clk, ids.New(clk, nil), discardLog(), d)
+	return buildComponentsWith(t.Context(), env, clk, ids.New(clk, nil), discardLog(), withNoRouteStart(d))
 }
 
 func twProductionEnv(t *testing.T) envMap {

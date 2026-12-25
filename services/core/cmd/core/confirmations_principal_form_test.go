@@ -70,14 +70,30 @@ func (s *colonSink) NoteRefusal(context.Context, ConfirmationRefusal) (bool, err
 	return false, ErrConfirmationPrincipalForm
 }
 
-// The store refuses the answer of a principal with a colon: the route says so, it is not a 503.
-func TestAnAnswerByAPrincipalWithAColonIsRefusedNotUnavailable(t *testing.T) {
+// A2135: a principal id with a colon cannot sign in, so it never reaches the route (the first line is the edge's, session.WithPrincipalRefusals and ValidatePrincipal). The route's own refusal, below, stays as
+// the second line for an id outside the one format that the edge lets through (here an `@`, which the store's principal format refuses); the tests of it use such an id.
+func TestAColonPrincipalNeverReachesTheRouteAndNothingIsRecordedByIt(t *testing.T) {
 	var buf bytes.Buffer
 	met := &countedMetric{}
 	sink := &refusalSink{}
 	r := formRig(t, activeFor("prn:apr"), sink, met, &buf)
-	r.rc.err = ErrConfirmationPrincipalForm
 	code, body := r.answer(session.RoleApprover, "prn:apr", "ACCEPT")
+	if e, _ := errBodyOf(t, body); code != http.StatusUnauthorized || e != "SESSION_INVALID" {
+		t.Fatalf("%d %s, want 401 SESSION_INVALID", code, body)
+	}
+	if r.rc.calls != 0 || len(r.continued) != 0 || sink.calls != 0 || len(met.got) != 0 {
+		t.Errorf("the route was reached: %d answers, %d continuations, %d notes, metric %v", r.rc.calls, len(r.continued), sink.calls, met.got)
+	}
+}
+
+// The store refuses the answer of a principal whose id is outside the one format: the route says so, it is not a 503.
+func TestAnAnswerByAPrincipalWithAColonIsRefusedNotUnavailable(t *testing.T) {
+	var buf bytes.Buffer
+	met := &countedMetric{}
+	sink := &refusalSink{}
+	r := formRig(t, activeFor("prn@apr"), sink, met, &buf)
+	r.rc.err = ErrConfirmationPrincipalForm
+	code, body := r.answer(session.RoleApprover, "prn@apr", "ACCEPT")
 	if e, _ := errBodyOf(t, body); code != http.StatusForbidden || e != "APPROVER_NOT_ELIGIBLE" {
 		t.Fatalf("%d %s, want 403 APPROVER_NOT_ELIGIBLE", code, body)
 	}
@@ -110,8 +126,8 @@ func TestARefusalThatCannotBeNotedForAColonIsLoggedAndCounted(t *testing.T) {
 	var buf bytes.Buffer
 	met := &countedMetric{}
 	sink := &colonSink{}
-	r := formRig(t, &stFake{by: map[string]confirm.Standing{"prn:apr": confirm.StandingRevoked}}, sink, met, &buf)
-	code, body := r.answer(session.RoleApprover, "prn:apr", "ACCEPT")
+	r := formRig(t, &stFake{by: map[string]confirm.Standing{"prn@apr": confirm.StandingRevoked}}, sink, met, &buf)
+	code, body := r.answer(session.RoleApprover, "prn@apr", "ACCEPT")
 	if e, _ := errBodyOf(t, body); code != http.StatusForbidden || e != "APPROVER_NOT_ELIGIBLE" || sink.calls != 1 {
 		t.Fatalf("%d %s (note calls %d)", code, body, sink.calls)
 	}
