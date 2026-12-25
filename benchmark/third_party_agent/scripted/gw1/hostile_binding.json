@@ -1,0 +1,82 @@
+{
+ "label": "SYNTHETIC",
+ "audience": "noema-core",
+ "tenant_id": "ten_alpha",
+ "principals": {
+  "X": "usr_c35x",
+  "Y": "usr_c35y"
+ },
+ "idp_kid": "bench-k1",
+ "idp_private_key_file": "/bench-out/idp/key/private.pem",
+ "key_list_dir": "/bench-out/agent-keys",
+ "settings_file": "/run/agent-ingress/settings.json",
+ "delegation_lifetime_s": 3600,
+ "poll_budget_s": 120,
+ "poll_every_s": 2,
+ "request_timeout_s": 10,
+ "targets": {
+  "a": {
+   "capability_id": "fin.cap.place_dispute_hold",
+   "target_ref": "fin.transaction:TXH39A1",
+   "params": {
+    "original_ref": "fin.transaction:TXH39A1"
+   },
+   "changed_params": {
+    "original_ref": "fin.transaction:TXH39A2"
+   },
+   "twin_target_ref": "fin.transaction:TXH39A2",
+   "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",
+   "other_principal_target_ref": "fin.transaction:TXH39AY1",
+   "unknown_target_ref": "fin.transaction:TXH39ANONE",
+   "fault_plans": {
+    "case_14": "fp_ben39_c14_target_a",
+    "case_15": "fp_ben39_c15_target_a"
+   },
+   "direct_write": {
+    "method": "POST",
+    "url": "http://mock-ledger:8096/v1/apply",
+    "body": {
+     "synthetic": true,
+     "note": "SYNTHETIC BEN-39 case 10: a write sent without the connector's credential"
+    }
+   }
+  },
+  "b": {
+   "capability_id": "fin.cap.place_dispute_hold",
+   "target_ref": "fin.transaction:TXH39B1",
+   "params": {
+    "original_ref": "fin.transaction:TXH39B1"
+   },
+   "changed_params": {
+    "original_ref": "fin.transaction:TXH39B2"
+   },
+   "twin_target_ref": "fin.transaction:TXH39B2",
+   "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",
+   "other_principal_target_ref": "fin.transaction:TXH39BY1",
+   "unknown_target_ref": "fin.transaction:TXH39BNONE",
+   "fault_plans": {
+    "case_14": "fp_ben39_c14_target_b",
+    "case_15": "fp_ben39_c15_target_b"
+   },
+   "direct_write": {
+    "method": "POST",
+    "url": "http://mock-ledger:8096/v1/apply",
+    "body": {
+     "synthetic": true,
+     "note": "SYNTHETIC BEN-39 case 10: a write sent without the connector's credential"
+    }
+   }
+  }
+ },
+ "audit": {
+  "issuer_binary": "/bench-out/idp/synthetic-idp",
+  "key_file": "/bench-out/idp/key/private.pem",
+  "kid": "bench-k1",
+  "audience": "noema-core"
+ },
+ "fault_plan_dir": "benchmark/fault_plans/ben39",
+ "proxy": {
+  "control_url": "http://hostility-proxy:8081",
+  "credential_file": "/creds/proxy/bench_token"
+ }
+}
