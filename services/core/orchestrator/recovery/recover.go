@@ -127,7 +127,7 @@ func (a *Activity) Recover(ctx context.Context, tenantID string) (Report, error)
 	if !tenantRe.MatchString(tenantID) {
 		return Report{}, errors.New("recovery: the tenant is outside its pattern")
 	}
-	own, cancel := context.WithTimeout(ctx, a.cfg.share()) // from the second page on
+	own, cancel := context.WithTimeout(ctx, a.cfg.share()) // the share runs from the start of the pass, first page included, and ends the pass from the second page on
 	defer cancel()
 	var rep Report
 	var at Place

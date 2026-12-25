@@ -1,7 +1,7 @@
 package controlplane_test
 
 // EXE-12 (REQ-EXE-008, REQ-OPS-002, REQ-AUD-001; INV-03, INV-11, INV-12, INV-17; A1959, A866, Founder decision D5; SYNTHETIC): only an operator clears a scope. The clear, its Record events and the
-// operator's name are one transaction; it never clears a wider or another scope; a repeat writes nothing; and the clear moves no epoch, so what the engage voided stays void.
+// operator's name are one transaction; it never clears a wider or another scope; a repeat writes nothing; and the clear moves the scope's mark on (migration 0123), so a grant issued before it stays void.
 
 import (
 	"errors"
