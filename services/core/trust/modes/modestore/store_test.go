@@ -4,6 +4,7 @@ package modestore_test
 // event in one transaction, or neither. SYNTHETIC values.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/signer"
+	"github.com/Noemai-org/noema/services/core/trust/keycustody"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 )
@@ -311,5 +314,19 @@ func realBasis() modes.GovernedBasis {
 	b := contracts.CapabilityEvidenceRecordV1EvidenceToEnterGoverned{IndependentCaseCount: ptr(int64(7)), SelectionMethod: ptr("SYNTHETIC test value"), BoundMethod: ptr("SYNTHETIC test value"), BlockingFailureClasses: []string{"SYNTHETIC_CLASS"}}
 	r := &contracts.CapabilityEvidenceRecordV1{SchemaVersion: "1.0", Label: contracts.CapabilityEvidenceRecordV1LabelVALIDATED, CapabilityId: capID, PackVersion: ptr("tst@1.0"), ConnectorId: ptr("synthetic-conn"),
 		ConnectorQualificationTier: ptr(contracts.CapabilityEvidenceRecordV1ConnectorQualificationTierA), EvidenceToEnterGoverned: b, RecordCommittedIn: ptr("0123abc")}
-	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@1.0", ConnectorID: "synthetic-conn", Tier: "A"}
+	// the key custody is the other half of GOVERNED on a real tenant (SEC-24; A1894, A2017): managed signer, a rotation in force, current anchors
+	now := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	custody := keycustody.Inputs{Now: now, Identities: []string{"core-trust"}, Signers: map[string]signer.Signer{"core-trust": managedSigner{}}, ActiveKeyCreated: map[string]time.Time{"core-trust": now.Add(-time.Hour)},
+		RotationInterval: 24 * time.Hour, NewestAnchor: now.Add(-time.Minute), AnchorFound: true, AnchorInterval: time.Hour, AnchorTolerance: time.Hour}
+	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@1.0", ConnectorID: "synthetic-conn", Tier: "A", Custody: custody}
+}
+
+// managedSigner stands for a signer whose keys are in a managed key service (SYNTHETIC: it signs nothing).
+type managedSigner struct{}
+
+func (managedSigner) KeyID() string     { return "core-trust.ed25519.1" }
+func (managedSigner) Algorithm() string { return "ED25519" }
+func (managedSigner) Backend() string   { return "managed" }
+func (managedSigner) Sign(context.Context, []byte) (string, error) {
+	return "", errors.New("SYNTHETIC: not a signer")
 }
