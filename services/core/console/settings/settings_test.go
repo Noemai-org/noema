@@ -279,3 +279,44 @@ func TestTheWriteSettingsAreRequiredAndTheOpsAddressIsHTTPSAndTheActionReturnIsT
 		t.Fatalf("%+v %v", s, err)
 	}
 }
+
+// A2138.3: the action's return address is allowed only as the exact registered address: scheme, host, port and path, character for character. Every near miss is refused.
+func TestTheActionReturnAddressIsTheExactRegisteredOneAndEveryNearMissIsRefused(t *testing.T) {
+	const good = "https://127.0.0.1:8443/console/v1/actions/callback"
+	if _, err := settings.Load(get(withAction(good))); err != nil {
+		t.Fatal(err)
+	}
+	for name, a := range map[string]string{
+		"a trailing slash":       good + "/",
+		"upper-case scheme":      "HTTPS://127.0.0.1:8443/console/v1/actions/callback",
+		"upper-case path":        "https://127.0.0.1:8443/Console/v1/actions/callback",
+		"another port":           "https://127.0.0.1:8444/console/v1/actions/callback",
+		"no port":                "https://127.0.0.1/console/v1/actions/callback",
+		"another host":           "https://127.0.0.2:8443/console/v1/actions/callback",
+		"upper-case host":        "https://LOCALHOST:8443/console/v1/actions/callback",
+		"a wildcard host":        "https://*.example.invalid:8443/console/v1/actions/callback",
+		"a wildcard path":        "https://127.0.0.1:8443/console/v1/actions/*",
+		"a prefix of the path":   "https://127.0.0.1:8443/console/v1/actions",
+		"a longer path":          good + "/x",
+		"a dot segment":          "https://127.0.0.1:8443/console/v1/actions/../actions/callback",
+		"a double slash":         "https://127.0.0.1:8443//console/v1/actions/callback",
+		"an encoded slash":       "https://127.0.0.1:8443/console%2Fv1/actions/callback",
+		"a query":                good + "?x=1",
+		"an empty query":         good + "?",
+		"a fragment":             good + "#x",
+		"user information":       "https://u@127.0.0.1:8443/console/v1/actions/callback",
+		"plain http":             "http://127.0.0.1:8443/console/v1/actions/callback",
+		"the login's own return": "https://127.0.0.1:8443/console/v1/login/callback",
+		"a space":                good + " ",
+	} {
+		if _, err := settings.Load(get(withAction(a))); err == nil {
+			t.Errorf("%s: accepted %q", name, a)
+		}
+	}
+}
+
+func withAction(a string) map[string]string {
+	m := bench()
+	m[settings.EnvOIDCActionRedirectURI] = a
+	return m
+}

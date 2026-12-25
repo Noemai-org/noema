@@ -247,8 +247,14 @@ func Load(get func(string) string) (Settings, error) {
 	s.IdleTimeout = l.millis(EnvIdleTimeoutMS)
 	s.MaxHeaderBytes = l.whole(EnvMaxHeaderBytes, 1<<20)
 	o.ActionRedirectURI = l.url(EnvOIDCActionRedirectURI, Real, ActionCallbackPath)
-	if ar, rr := mustParse(o.ActionRedirectURI), mustParse(o.RedirectURI); ar != nil && rr != nil && (ar.Scheme != rr.Scheme || ar.Host != rr.Host) {
-		l.bad(EnvOIDCActionRedirectURI, "must be on the console's own origin")
+	// A2138.3: the action's return address is the exact registered one, compared as text: the console's own origin as written in the login's return address, and the fixed path. No case folding,
+	// no trailing slash, no prefix, no wildcard.
+	if rr := mustParse(o.RedirectURI); rr != nil {
+		if o.RedirectURI != "https://"+rr.Host+CallbackPath {
+			l.bad(EnvOIDCRedirectURI, "must be exactly https://host:port"+CallbackPath)
+		} else if o.ActionRedirectURI != "https://"+rr.Host+ActionCallbackPath {
+			l.bad(EnvOIDCActionRedirectURI, "must be exactly the console's own origin and "+ActionCallbackPath+", character for character")
+		}
 	}
 	s.OpsURL, s.OpsCAFile, s.OpsClientCertFile, s.OpsClientKeyFile = l.opsURL(EnvOpsURL), get(EnvOpsCAFile), get(EnvOpsClientCertFile), get(EnvOpsClientKeyFile)
 	s.OpsTimeout = l.millis(EnvOpsTimeoutMS)

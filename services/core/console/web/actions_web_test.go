@@ -643,3 +643,14 @@ func TestAFreshnessTheBrowserSuppliesIsNeverRead(t *testing.T) { // A2138.2, A20
 		t.Fatal("something was sent")
 	}
 }
+
+func TestOnlyTheExactCallbackPathIsServed(t *testing.T) { // A2138.3: no prefix, no trailing slash, no case folding
+	r, _, _ := opsRig(t)
+	b := r.browser()
+	ref := b.get("/console/v1/nothing-here")
+	for _, p := range []string{"/console/v1/actions/callback/", "/Console/v1/actions/callback", "/console/v1/actions/callback/x", "/console/v1/actions/callbac", "//console/v1/actions/callback", "/console/v1/actions/./callback", "/console/v1/actions/callback%2F"} {
+		if res := b.get(p); res.StatusCode != 404 || norm(res.Body) != norm(ref.Body) {
+			t.Errorf("%s: %d", p, res.StatusCode)
+		}
+	}
+}
