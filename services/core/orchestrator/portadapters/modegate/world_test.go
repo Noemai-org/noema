@@ -64,7 +64,7 @@ func (s *caps) Caps(_ context.Context, _, capabilityID string) (modes.Caps, erro
 	return s.c, nil
 }
 func (s *caps) Governed(context.Context, string, string) (modes.GovernedBasis, error) {
-	return modes.GovernedBasis{}, nil
+	return modes.GovernedBasis{Declaring: 1}, nil
 }
 func (s *caps) SyntheticTenant(context.Context, string) (bool, error) { return true, nil }
 
@@ -113,7 +113,7 @@ func newWorld(t *testing.T) *world {
 		}
 		w.egate[id] = g
 	}
-	w.store = &modestore.Store{Logins: admins, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.All(t, admin, "modegate", nil)}, Sources: w.caps, Clock: clk, Timeout: 5 * time.Second}
+	w.store = &modestore.Store{Logins: admins, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.All(t, admin, "modegate", nil)}, Sources: w.caps, Clock: clk, Timeout: 5 * time.Second, AssistedOpen: true}
 	tg, err := modegate.NewTrustGate(trustCaps{w.caps}, clk)
 	if err != nil {
 		t.Fatal(err)

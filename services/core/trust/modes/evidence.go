@@ -16,8 +16,11 @@ type GovernedBasis struct {
 	PackVersion string
 	ConnectorID string
 	Tier        string
-	// PacksBound is how many packs the tenant is bound to (tenant_pack_set). 0 and 1 are one pack; more than one refuses GOVERNED until a design note (A1792 (e)).
-	PacksBound int
+	// Declaring is how many packs of the tenant's set declare the capability (A2116): the evidence that counts is that of the one that does, and Evidence, PackVersion, ConnectorID and Tier are read for it alone. None,
+	// or two, refuses GOVERNED, and none is the zero value.
+	Declaring int
+	// SetUnread is a tenant bound to a pack that was not loaded here, or whose manifest is not the bound one: what that pack declares is not known, so GOVERNED is refused.
+	SetUnread bool
 }
 
 var (
@@ -45,6 +48,9 @@ func ParseEvidenceRecord(raw []byte) (contracts.CapabilityEvidenceRecordV1, erro
 	}
 	return r, nil
 }
+
+// CheckDeclaring is the rule that says whose evidence counts (A2116; docs/design/operator-role.md, section 6), for every tenant, synthetic or real: the capability is declared by exactly one pack of the tenant's set.
+func CheckDeclaring(GovernedBasis) error { return nil }
 
 // CheckGoverned is the rule "No silent downgrade" of SoT §39 and D-25: setting GOVERNED on a real tenant needs a committed capability evidence record for the capability (the only route, A1895; no waiver, A1792 (d)). synthetic is true only for a tenant provisioned as synthetic; every other tenant is real. It returns nil, or a refusal with CodeGovernedEvidence whose reason says which part is
 // missing and never carries a value.

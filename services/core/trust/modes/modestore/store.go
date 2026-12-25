@@ -36,7 +36,7 @@ type Logins interface {
 type Sources interface {
 	// Caps are the highest mode the pack, the connector qualification tier and Trust policy each allow for the capability.
 	Caps(ctx context.Context, tenantID, capabilityID string) (modes.Caps, error)
-	// Governed is the committed capability evidence record of the capability and the count of packs the tenant is bound to, with the pack version, connector and tier it runs under now.
+	// Governed is the committed capability evidence record of the capability and how many packs of the tenant's set declare it, with the pack version, connector and tier it runs under now.
 	Governed(ctx context.Context, tenantID, capabilityID string) (modes.GovernedBasis, error)
 	// SyntheticTenant is true only for a tenant provisioned as synthetic. Every other tenant is real.
 	SyntheticTenant(ctx context.Context, tenantID string) (bool, error)
@@ -49,6 +49,8 @@ type Store struct {
 	Sources  Sources
 	Clock    clock.Clock
 	Timeout  time.Duration
+	// AssistedOpen is modes.Context.AssistedOpen. No composition sets it until noema#1629 merges (A2126).
+	AssistedOpen bool
 }
 
 // Result is an accepted change.
@@ -147,7 +149,7 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 	if err := tx.QueryRow(ctx, `SELECT capability_mode_kill_switch_t()`).Scan(&killed); err != nil {
 		return Result{}, fmt.Errorf("modestore: the kill switch could not be read: %w", err)
 	}
-	out, err := modes.Decide(op, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, KillSwitchOn: killed, Governed: k.basis})
+	out, err := modes.Decide(op, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, KillSwitchOn: killed, Governed: k.basis, AssistedOpen: s.AssistedOpen})
 	if err != nil {
 		return Result{}, err
 	}

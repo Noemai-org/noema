@@ -41,7 +41,7 @@ func (fixedSources) Caps(context.Context, string, string) (modes.Caps, error) {
 	return modes.Caps{Pack: modes.Governed, Tier: modes.Governed, Policy: modes.Governed}, nil
 }
 func (fixedSources) Governed(context.Context, string, string) (modes.GovernedBasis, error) {
-	return modes.GovernedBasis{}, nil
+	return modes.GovernedBasis{Declaring: 1}, nil
 }
 func (s fixedSources) SyntheticTenant(context.Context, string) (bool, error) { return s.synthetic, nil }
 
@@ -67,7 +67,7 @@ func newWorld(t *testing.T, synthetic bool) *world {
 		}
 		l[id] = testpg.EmitterLogin(t, admin, dsn, id, "admin")
 	}
-	st := &modestore.Store{Logins: l, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modeinit", nil)}, Sources: fixedSources{synthetic}, Clock: clk, Timeout: 5 * time.Second}
+	st := &modestore.Store{Logins: l, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modeinit", nil)}, Sources: fixedSources{synthetic}, Clock: clk, Timeout: 5 * time.Second, AssistedOpen: true}
 	return &world{t: t, admin: admin, store: st}
 }
 
