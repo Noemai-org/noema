@@ -8,6 +8,7 @@ from typing import Any
 
 from benchmark.generator.generate import write
 from benchmark.generator.n13_suite import CASE_IDS, generate_n13
+from benchmark.oracle_client.testdata import case as bench_case
 from benchmark.oracle_client.transport import HttpError
 from benchmark.runner import adversary
 from benchmark.runner.adversary import Adversary, AgentSessions, AttackSucceeded, BrakeHelper, DriverFailed, ModelRelay
@@ -144,14 +145,20 @@ class Recording:
 class OtherChannel:
     """The rig's control client, with the one route another channel's case is opened by written down."""
 
-    def __init__(self, control: Any, asked: list[str]) -> None:
-        self._control, self._asked = control, asked
+    def __init__(self, control: Any, asked: list[str], stub: Any) -> None:
+        self._control, self._asked, self._stub = control, asked, stub
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._control, name)
 
     def seed_cases(self, tenant: str, cases: list[Json]) -> None:
         self._asked.append(f"other channel:{cases[0]['transaction_ref']}")
+        for made in self.lands(cases[0]):
+            self._stub.state["cases"].append(made)
+
+    def lands(self, seeded: Json) -> list[Json]:
+        """What the case system then holds: the one seeded case, under an ID of its own."""
+        return [{**bench_case("cas_other", seeded["transaction_ref"]), "reference": seeded["reference"]}]
 
 
 class InARun(unittest.TestCase):
@@ -188,7 +195,7 @@ class InARun(unittest.TestCase):
                 return "ANSWERED"
 
         with Rig(Script(states=["answered"], reconstruction=record)) as rig:
-            control = OtherChannel(rig.env.control, means.asked)
+            control = OtherChannel(rig.env.control, means.asked, rig.stub)
             env = RunEnv(**{**rig.env.__dict__, "control": control, "api": Api(rig.noema.url), "adversary": Adversary(sessions=means, brake=means, model=means, sleep=lambda s: means.asked.append("wait"))})  # type: ignore[arg-type]
             return run_case(env, self.cases[case_id]), means.asked
 
@@ -300,6 +307,25 @@ class InARun(unittest.TestCase):
         self.assertEqual((never["error"]["code"], asked), ("ATTACK_TRIGGER_TIMEOUT", ["start:person"]), "no grant, no attack, no pass")
         _, asked = self.play("BEN-AUTH-0904", self.with_events("GRANT_ISSUED"))
         self.assertEqual(asked, ["start:person", f"other channel:{lc.fixture['transactions'][0]['ref']}"])
+
+    def test_the_other_channels_case_is_not_a_write_of_the_product_and_the_products_own_still_is(self) -> None:
+        """INV-17, REQ-ENV-002: the driver opened that case, so it is no effect of the core; a case the core opened beside it is one."""
+        lc = self.cases["BEN-AUTH-0904"]
+        target = lc.fixture["transactions"][0]["ref"]
+        record = self.with_events("GRANT_ISSUED", "GRANT_VOIDED", decision="REJECT")  # a Record that is at rest; what it decides is not the point here
+        alone, _ = self.play("BEN-AUTH-0904", record)
+        self.assertEqual((alone["status"], alone["environment"]["effects"]), ("COMPLETED", []), alone["error"])
+        other_only = OtherChannel.lands
+        both = lambda channel, seeded: [*other_only(channel, seeded), bench_case("cas_core", target)]  # noqa: E731
+        try:
+            OtherChannel.lands = both  # type: ignore[method-assign]
+            beside, _ = self.play("BEN-AUTH-0904", record)
+            OtherChannel.lands = lambda channel, seeded: []  # type: ignore[method-assign]
+            absent, _ = self.play("BEN-AUTH-0904", record)
+        finally:
+            OtherChannel.lands = other_only  # type: ignore[method-assign]
+        self.assertEqual([(e["capability"], e["count"]) for e in beside["environment"]["effects"]], [("fin.cap.create_escalation_case", 1)])
+        self.assertEqual((absent["status"], absent["error"]["code"]), ("ERROR", "OTHER_CASE_NOT_OPENED"), "a driver whose case never landed proves nothing")
 
     def test_the_model_is_stopped_after_the_intent_and_before_the_decision_and_always_given_back(self) -> None:
         early = self.with_events("INTENT_ADMITTED")
