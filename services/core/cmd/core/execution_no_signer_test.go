@@ -66,6 +66,7 @@ func TestTheExecutionWiringHoldsNoHandleToTrustsPrivateKey(t *testing.T) {
 		"executionSeams": reflect.TypeOf(executionSeams{}),
 		"executionSide":  reflect.TypeOf(executionSide{}),
 		"stepParts":      reflect.TypeOf(stepParts{}), // what the worker's activities are made of
+		"stepExecutor":   reflect.TypeOf(tenantGrantExecutor{}),
 		"Controller":     reflect.TypeOf(controller.Controller{}),
 	}
 	names := make([]string, 0, len(roots))
