@@ -24,6 +24,23 @@ CREATE TABLE public.handoff_verified (
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
+-- handoff_one (0090), with one rule before the others: a handoff that was verified stands for its matter, whatever is decided later. Its proof is used once (handoff_verified_verdict_key), so a later decision that took
+-- its place could never be verified by it: the matter would wait in the console, and its investigation would stay ESCALATING, for ever. The rest of the order is 0090's, unchanged. The function runs as its
+-- owner, which reads the rows of the calling login's tenant alone.
+GRANT SELECT ON public.handoff_verified TO record_append;
+CREATE POLICY handoff_verified_owner_read ON public.handoff_verified FOR SELECT TO record_append USING (tenant_id = public.decision_login_tenant());
+CREATE OR REPLACE FUNCTION public.handoff_one(p_tenant text, p_handoff_ref text) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT s.handoff_ref
+    FROM public.record_event e
+    JOIN public.handoff_decision d ON d.tenant_id = e.tenant_id AND d.seq = e.seq
+    JOIN public.handoff_decision s ON s.tenant_id = d.tenant_id AND s.correlation_id = d.correlation_id
+      AND (s.seq = d.seq OR s.payload -> 'reason_codes' ->> 0 = d.payload -> 'reason_codes' ->> 0)
+    WHERE e.tenant_id = p_tenant AND e.object_ref = 'dec_' || substr(p_handoff_ref, 5) AND d.handoff_ref = p_handoff_ref
+    ORDER BY EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = s.tenant_id AND v.handoff_ref = s.handoff_ref) DESC,
+      public.handoff_mode_live(s.payload ->> 'mode') DESC, (s.payload -> 'handoff_setting' ->> 'config_version' IS NOT NULL) DESC, s.seq LIMIT 1
+$$;
+
 -- What 0090's handoff_disposition says of a reference, for Outcome's login: the one handoff it belongs to, with its correlation, its mode and the setting version it is bound to (NULL when none).
 CREATE FUNCTION public.handoff_binding_t(p_handoff_ref text)
 RETURNS TABLE (o_handoff_ref text, o_correlation_id text, o_mode text, o_capability_id text, o_config_version bigint)

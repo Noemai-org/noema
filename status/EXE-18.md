@@ -99,3 +99,20 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (HO): should a write over its hourly limit be handed off when the policy would escalate it?
 - Files to read first: `services/core/orchestrator/handoff/README.md`, `services/core/cmd/ops/opslistener/README.md`.
 - Do not touch: `record-event.v3.json`.
+
+# Session 2026-12-25 03:30 WAT · EXE-18 (release A, a finding by G2)
+
+## Session summary
+- What changed (noema#1787): `handoff_one` puts a handoff that was verified before every other decision of its matter (0092). 0094 no longer grants the owner's read, because 0092 does. Red `16c184ec4`.
+- Why: G2 read that a later ESCALATE, bound to a setting made meanwhile, took the place of a handoff that had arrived. Confirmed by a test. The one proof was used already, so the matter waited in the console and its investigation stayed ESCALATING; opening the later one verified the matter a second time. No write was sent and nothing was called arrived that had not.
+- Risks, and how they are contained: the function's owner now reads `handoff_verified` for the tenant of the calling login alone (row security).
+- Tests added (REQ-TRU-010, REQ-VER-004; INV-04; A2037, A2048): `TestAHandoffThatArrivedIsNotReplacedByALaterDecision`.
+- Hand mutants: the order reversed, no policy and any handoff of the tenant are caught. A policy that shows every tenant's rows changes nothing the function returns, because the query names the tenant too; both are kept as two doors.
+- Debt entries: none.
+- Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: C1's independent read of migrations 0090 to 0094 at the new head.
+- Open questions (owner): none for this change.
+- Files to read first: `services/core/migrations/0090_handoff_opened.sql`, `0092_handoff_verified.sql`.
+- Do not touch: `record-event.v3.json`.
