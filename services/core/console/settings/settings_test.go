@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/console/settings"
 )
@@ -51,6 +52,14 @@ func bench() map[string]string {
 		settings.EnvWriteTimeoutMS:          "10000",
 		settings.EnvIdleTimeoutMS:           "60000",
 		settings.EnvMaxHeaderBytes:          "16384",
+
+		settings.EnvOIDCActionRedirectURI: "https://127.0.0.1:8443/console/v1/actions/callback",
+		settings.EnvOpsURL:                "https://127.0.0.1:9443",
+		settings.EnvOpsCAFile:             "/run/console/ops_ca.pem",
+		settings.EnvOpsClientCertFile:     "/run/console/ops_client.crt",
+		settings.EnvOpsClientKeyFile:      "/run/console/ops_client.key",
+		settings.EnvOpsTimeoutMS:          "5000",
+		settings.EnvActionPendingSeconds:  "300",
 	}
 }
 
@@ -228,5 +237,40 @@ func TestNoSettingNamesAKeyASignerOrAConnector(t *testing.T) {
 				t.Errorf("%s names %s: the console holds no signing key and reaches no connector", n, banned)
 			}
 		}
+	}
+}
+
+// UI-08 slice 2 (A2021, A2023, A2028): the write side's settings are required and have no default, the ops process is reached over https only (mutual TLS, never plain, even for a SYNTHETIC tenant), and an
+// action's return address is the console's own callback path.
+func TestTheWriteSettingsAreRequiredAndTheOpsAddressIsHTTPSAndTheActionReturnIsTheCallbackPath(t *testing.T) {
+	for _, name := range []string{settings.EnvOIDCActionRedirectURI, settings.EnvOpsURL, settings.EnvOpsCAFile, settings.EnvOpsClientCertFile, settings.EnvOpsClientKeyFile, settings.EnvOpsTimeoutMS, settings.EnvActionPendingSeconds} {
+		m := bench()
+		delete(m, name)
+		if _, err := settings.Load(get(m)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("without %s: %v", name, err)
+		}
+	}
+	for name, mut := range map[string]func(map[string]string){
+		"plain http to ops":         func(m map[string]string) { m[settings.EnvOpsURL] = "http://127.0.0.1:9443" },
+		"ops with a path":           func(m map[string]string) { m[settings.EnvOpsURL] = "https://127.0.0.1:9443/v1" },
+		"ops with user information": func(m map[string]string) { m[settings.EnvOpsURL] = "https://u:p@127.0.0.1:9443" },
+		"the login callback as return": func(m map[string]string) {
+			m[settings.EnvOIDCActionRedirectURI] = "https://127.0.0.1:8443/console/v1/login/callback"
+		},
+		"another origin for return": func(m map[string]string) {
+			m[settings.EnvOIDCActionRedirectURI] = "https://evil.example.invalid/console/v1/actions/callback"
+		},
+		"a zero pending length":       func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "0" },
+		"a pending length over a day": func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "86401" },
+	} {
+		m := bench()
+		mut(m)
+		if _, err := settings.Load(get(m)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	s, err := settings.Load(get(bench()))
+	if err != nil || s.OpsURL != "https://127.0.0.1:9443" || s.ActionPending != 300*time.Second || s.OpsTimeout != 5*time.Second {
+		t.Fatalf("%+v %v", s, err)
 	}
 }
