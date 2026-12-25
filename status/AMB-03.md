@@ -142,3 +142,7 @@ Overlap: `contracts/INVENTORY.md`, `cmd/core/README.md`, `cmd/core/compose_messa
 - Red: `7aa121406` (`TestAMB03ANumberIsComparedWholeNeverByItsParts`), seen failing locally; its CI run is on the pull request.
 - Hand mutants: the old splitting is the red itself. Limit: "1.5" does not name "1.50", and "3pm" does not name "15:00"; both are no match, never a guess.
 - Next: the pack's `answer_words` come in the follow-up pack pull request, after this contract is on `main`.
+
+# Session 2026-12-25 01:20 WAT · AMB-03
+
+- Found by an adversarial read and fixed, failing test first: a bare number that could be a place in the list ("2" for the second) chose the candidate dated the 2nd. It now names nothing alone (`trust/decide/optiontext_position_test.go`).
