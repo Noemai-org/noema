@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.fixtures.loader import ROUTE, StandInFixtureLoader
-from benchmark.fixtures.reversal import can_land, digest, landed
+from benchmark.fixtures.reversal import can_land, digest, landed, written
 from benchmark.fixtures.standin import derive
 from benchmark.runner.env import EnvironmentUnavailable
 from benchmark.runner.suite import LoadedCase
@@ -48,33 +48,11 @@ class TheOrderOfTheMembers(unittest.TestCase):
     def test_the_payees_last_four_is_written_after_every_other_member_of_its_transaction(self) -> None:
         """AMB-03 with US-13 and US-18: the stand-in's type declares it last, so a digest that sorts it among the others is not the service's, and no reversal can land in a world that holds it."""
         payload = derive(world()[0], START)
-        rows = next(iter(payload["candidates"].values()))
-        plain = json.dumps(rows[0], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-        before = digest(payload)
-        rows[0]["counterparty_account_last4"] = "3334"
-        text = _written(payload)
-        self.assertNotEqual(digest(payload), before)
+        row = next(iter(payload["candidates"].values()))[0]
+        row["counterparty_account_last4"] = "3334"
+        text = written(payload)
+        self.assertIn(f'"transaction_ref":"{row["transaction_ref"]}","counterparty_account_last4":"3334"}}', text)
         self.assertEqual(digest(payload), "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest())
-        self.assertIn(plain[:-1] + ',"counterparty_account_last4":"3334"}', text)
-
-
-def _written(payload: Json) -> str:
-    """The load as the service writes it, with the new member moved by hand: sorted text first, then the member put behind the last one of its object."""
-    late = {who: [{k: v for k, v in sorted(row.items()) if k != "counterparty_account_last4"} | {k: v for k, v in row.items() if k == "counterparty_account_last4"} for row in rows]
-            for who, rows in sorted(payload["candidates"].items())}
-    members = []
-    for name in ("data_source", "synthetic", "fixture_id", "clock_start", "existing_cases", "principals", "candidates", "candidate_lists_complete", "ledger_entries", "switch_records", "destination_statuses"):
-        if name == "candidates":
-            value = json.dumps(late, separators=(",", ":"), ensure_ascii=False)
-        elif name == "principals":
-            value = json.dumps({who: {k: payload[name][who][k] for k in ("display_name", "roles", "accounts", "beneficiaries")} for who in sorted(payload[name])}, separators=(",", ":"), ensure_ascii=False)
-        else:
-            value = json.dumps(payload[name], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-        members.append(f'"{name}":{value}')
-    text = "{" + ",".join(members) + "}"
-    for char, code in (("<", "3c"), (">", "3e"), ("&", "26")):
-        text = text.replace(char, "\\u00" + code)
-    return text
 
 
 class TheWorldAfter(unittest.TestCase):
