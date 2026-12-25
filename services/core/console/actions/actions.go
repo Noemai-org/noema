@@ -1,4 +1,4 @@
-// Package actions runs one action of a signed-in person at a time: a mode change, a stop or a release of the kill switch (UI-08 slice 2; REQ-TRU-017, REQ-SEC-001, REQ-EXE-008; INV-12, INV-16, INV-21;
+// Package actions runs one action of a signed-in person at a time: a mode change, a stop or a release of the kill switch, or the opening of one handoff (UI-08 slices 2 and 3; REQ-TRU-017, REQ-SEC-001, REQ-EXE-008; INV-12, INV-16, INV-21;
 // A2021, A2022, A2023, A1905).
 //
 // The sequence is the design note's section 6.3, in three steps, and the console is only the go-between:
@@ -51,6 +51,7 @@ type Ops interface {
 	Facts(ctx context.Context) (opsview.FactsAnswer, error)
 	ModeChange(ctx context.Context, idToken, oneTimeID string, req contracts.ModeChangeRequestV1) (opsclient.ModeAnswer, error)
 	Brake(ctx context.Context, idToken, oneTimeID string, kind operatoraction.Kind, scopeKind, scopeKey string) (opsclient.BrakeAnswer, error)
+	OpenHandoff(ctx context.Context, idToken, oneTimeID, handoffRef string) (opsclient.HandoffAnswer, error)
 }
 
 // Errors. Their text names no token, one-time ID or person.
@@ -86,6 +87,7 @@ type Start struct {
 	Mode         string // mode.change: OFF, READ, SHADOW, ASSISTED or GOVERNED
 	ScopeKind    string // brake.*: tenant, capability or principal
 	ScopeKey     string
+	HandoffRef   string // handoff.open: the handoff to open
 }
 
 // Started is where the person goes next, or why they do not.
@@ -102,6 +104,8 @@ type Outcome struct {
 	Mode *opsclient.ModeAnswer
 	// Brake is set for a stop or a release.
 	Brake *opsclient.BrakeAnswer
+	// Handoff is set for the opening of a handoff.
+	Handoff *opsclient.HandoffAnswer
 }
 
 type pending struct {
@@ -110,6 +114,7 @@ type pending struct {
 	kind                    operatoraction.Kind
 	mode                    *contracts.ModeChangeRequestV1
 	scopeKind, scopeKey     string
+	handoffRef              string
 	fresh                   bool
 	created                 time.Time
 	token                   string // set by the callback; held for one confirmation
@@ -187,6 +192,7 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 		params   map[string]any
 		mode     *contracts.ModeChangeRequestV1
 		sk, kk   string
+		ref      string
 		fresh    bool
 		refusedC string
 	)
@@ -215,6 +221,10 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 			sk = "tenant"
 		}
 		params, fresh = operatoraction.BrakeParams(sk, kk), in.Kind == operatoraction.BrakeClear
+	case operatoraction.HandoffOpen:
+		// opening a handoff needs the fresh three-part sign-in like every action (A2138.2: the signed login time, only allowed factors, at least one possession factor); the control plane checks the handoff
+		// itself, so a SHADOW one is refused there in plain words
+		ref, params, fresh = in.HandoffRef, operatoraction.HandoffOpenParams(in.HandoffRef), true
 	default:
 		return Started{}, errors.New("actions: the kind is not one this console starts")
 	}
@@ -231,7 +241,7 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 		return Started{RefusedCode: "UNAVAILABLE"}, nil
 	}
 	now := m.cfg.Clock.Now()
-	p := &pending{id: id, sessionKey: key(sessionToken), subject: subject, action: act, kind: in.Kind, mode: mode, scopeKind: sk, scopeKey: kk, fresh: fresh, created: now}
+	p := &pending{id: id, sessionKey: key(sessionToken), subject: subject, action: act, kind: in.Kind, mode: mode, scopeKind: sk, scopeKey: kk, handoffRef: ref, fresh: fresh, created: now}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(now)
@@ -349,6 +359,12 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 			return Outcome{Kind: p.kind}, ErrNotConfirmed
 		}
 		return Outcome{Kind: p.kind, Mode: &a}, nil
+	case operatoraction.HandoffOpen:
+		a, err := m.cfg.Ops.OpenHandoff(ctx, token, p.action.OneTimeID, p.handoffRef)
+		if err != nil {
+			return Outcome{Kind: p.kind}, ErrNotConfirmed
+		}
+		return Outcome{Kind: p.kind, Handoff: &a}, nil
 	default:
 		a, err := m.cfg.Ops.Brake(ctx, token, p.action.OneTimeID, p.kind, p.scopeKind, p.scopeKey)
 		if err != nil {

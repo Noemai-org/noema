@@ -116,6 +116,10 @@ type RecorderConfig struct {
 	Escalation             recorder.EscalationSet
 	// Reserver is the exposure meter on Trust's own login (trust/exposure.Meter): a request that carries a reservation is refused without one (A1130). Nil for a deployment that governs no write.
 	Reserver recorder.Reserver
+	// Handoffs is the handoff setting an ESCALATE is bound to (EXE-18; handoffbind.Binder). The production composition always sets it.
+	Handoffs recorder.HandoffSettings
+	// HandoffModes is the mode an ESCALATE names (EXE-18; A1855; modegate.TrustGate). The production composition always sets it.
+	HandoffModes recorder.HandoffModes
 	// Modes is the mode gate of grant issuance (TRU-21; modegate.TrustGate). The production composition always sets it; a test of another rule may leave it nil.
 	Modes recorder.ModeGate
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
@@ -146,7 +150,7 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
-	w := &recorder.Writer{Signer: c.Signer, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Modes: c.Modes}
+	w := &recorder.Writer{Signer: c.Signer, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Handoffs: c.Handoffs, HandoffModes: c.HandoffModes, Modes: c.Modes}
 	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
 }
 
@@ -220,6 +224,9 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	if err := outcomeShape(r, a.escalation); err != nil {
 		return recorder.Request{}, err
 	}
+	if r.HandoffStepOf != "" && r.Decision.Outcome() != decide.Escalate {
+		return recorder.Request{}, fmt.Errorf("%w: only an ESCALATE is reached on a step of a handoff", ErrRecordRequest)
+	}
 	digest, err := r.Evaluated.Digest()
 	if err != nil {
 		return recorder.Request{}, fmt.Errorf("%w: %v", ErrBasisDigest, err)
@@ -235,7 +242,8 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	if early {
 		return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), Decision: r.Decision, Evaluated: r.Evaluated,
-			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
+			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r),
+			HandoffCapabilityID: r.HandoffCapabilityID, HandoffStepOf: r.HandoffStepOf, HandoffMatter: recorder.HandoffMatter(r.HandoffMatter)}, nil
 	}
 	if (r.ConfirmationEventID == "") != (r.ConfirmationPlanHash == "") || (r.ConfirmationEventID != "" && r.ConfirmationPlanHash != r.PlanHash) {
 		return recorder.Request{}, ErrPlanHash
@@ -287,7 +295,8 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID, StepReservations: reservations,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
 		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, RefusalReason: r.RefusalReason, Clarification: newClarification(r.Clarification),
-		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
+		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r),
+		HandoffCapabilityID: r.HandoffCapabilityID, HandoffStepOf: r.HandoffStepOf, HandoffMatter: recorder.HandoffMatter(r.HandoffMatter)}, nil
 }
 
 // reservationsOf is the index-aligned reservation list of a request that carries one (A1130): the one entry sits at the step the intake names, and nothing else reserves. A reservation that names

@@ -31,5 +31,6 @@
     "refresh_interval_seconds": 10
   },
   "session_expires_at": "2026-12-24T09:15:00Z",
-  "csrf": "must-never-be-here"
+  "csrf": "must-never-be-here",
+  "handoffs_waiting": 2
 }

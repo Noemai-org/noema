@@ -279,7 +279,7 @@ func (w *world) seal(t *testing.T, evidence ...string) snapshot.Sealed {
 		t.Fatal(err)
 	}
 	s := snapshot.Sealer{Rec: w.w.Appender, Clock: w.w.Clock, IDs: w.w.IDs}
-	sealed, err := s.Seal(ctx(t), tx, snapshot.Input{TenantID: tenant, CorrelationID: "corr_ABC123", EvidenceIDs: evidence, ReconciliationID: "rec_synth1", Classification: "CONSISTENT"})
+	sealed, err := s.Seal(ctx(t), tx, snapshot.Input{TenantID: tenant, CorrelationID: "corr_ABC123", EvidenceIDs: evidence, ReconciliationID: "rec_synth1", Classification: "SUCCESS_CONFIRMED"})
 	if err != nil {
 		_ = tx.Rollback(ctx(t))
 		t.Fatal(err)

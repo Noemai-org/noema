@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/console-handoff-list.v1.json",
   "title": "Console handoff list (v1)",
-  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The handoff view (A1875, A1876; PERD v1.42 §40.1): every handoff the Record holds, in SHADOW, ASSISTED and GOVERNED, one row each, channel status and `opened` as separate fields. The query (not a body) carries `filter` (UNOPENED, the default, or ALL), `cursor` and `limit`. Nothing is closed or removed (A1906 Q10). With the kill switch on, console items still appear and an external send shows `Held: sending is stopped` (A1906 Q8). The only action is `Open handoff`, a separate request (handoff.open).",
+  "description": "UI-08 console slice 3 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906; A2043 to A2050, interim). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. Handoffs stay in the console for now (A2043): each handoff is `Waiting to be opened` or `Opened`, with its age and its reason, and its target is `not confirmed` when the Record does not say that it confirmed it; no candidate is ever listed. There is no member for a channel, a destination or a delivery status, and none for a send that is held (A2043, A2050). `waiting` is how many handoffs wait to be opened: the same count every page shows. The query (not a body) carries `filter` (UNOPENED, the default, or ALL), `cursor` and `limit`. Nothing is closed or removed (A1906 Q10). The only action is `Open handoff`, a separate request (handoff.open); `can_open` says whether the page shows it for this item.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -28,10 +28,16 @@
         "ALL"
       ]
     },
+    "waiting": {
+      "description": "How many of the tenant's handoffs wait to be opened, counted by the backend as of `as_of`: the number every page shows. It is a count and no judgement: no limit is attached to it.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
     "items": {
       "type": "array",
       "items": {
-        "description": "One handoff. One row per handoff, from the ESCALATE decision, the delivery verdict and HANDOFF_OPENED; no second handoff record (A1906 Q3).",
+        "description": "One handoff. One row per handoff, from the ESCALATE decision, the opening and Outcome's verification of the Record; no second handoff record (A1906 Q3).",
         "type": "object",
         "properties": {
           "handoff_ref": {
@@ -40,134 +46,153 @@
             "pattern": "^hof_[0-9A-Za-z]{2,32}$"
           },
           "case_ref": {
-            "description": "The investigation this handoff belongs to, so the page can open the case.",
-            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
+            "description": "The investigation this handoff belongs to, so the page can open the case; null when the matter has none or more than one.",
+            "oneOf": [
+              {
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
           },
+          "age": {
+            "description": "How long ago the handoff was made, on the backend's clock when it read the list; a clock that jumped back gives 0, never a negative age.",
+            "type": "object",
+            "properties": {
+              "seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "text": {
+                "description": "The age in words, from the backend.",
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              }
+            },
+            "required": [
+              "seconds",
+              "text"
+            ],
+            "additionalProperties": false
+          },
           "mode": {
-            "description": "The mode recorded with the decision that produced the handoff (A1906 Q9). SHADOW means nothing was or will be sent.",
-            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+            "description": "The mode recorded with the decision that produced the handoff (A1906 Q9); null when the decision recorded none, or a word that is no mode. SHADOW means nothing was or will be sent.",
+            "oneOf": [
+              {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "would_have": {
             "description": "True exactly when the mode is SHADOW: the page says `Would have handed off` (A1855).",
             "type": "boolean"
           },
-          "unresolved": {
-            "type": "object",
-            "properties": {
-              "label": {
-                "description": "The pack's label of what was being asked.",
-                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
-              },
-              "text": {
-                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
-              }
-            },
-            "required": [
-              "label",
-              "text"
-            ],
-            "additionalProperties": false
+          "state": {
+            "description": "What became of the handoff, as the backend read it: WAITING_TO_BE_OPENED (nobody opened it); OPENED (an operator opened it); HANDED_OVER (the step that hands the matter over was verified by Outcome and nobody opened the item; the console says \"Closed by the system, not opened\", and never \"Handed over and confirmed\", which needs a recorded delivery verification that no handoff record carries); WOULD_HAVE_SHADOW (decided in SHADOW: nothing was handed off); NOT_HANDED_OFF (the decision names no mode in which a matter is handed off).",
+            "type": "string",
+            "enum": [
+              "WAITING_TO_BE_OPENED",
+              "OPENED",
+              "HANDED_OVER",
+              "WOULD_HAVE_SHADOW",
+              "NOT_HANDED_OFF"
+            ]
           },
-          "why": {
-            "type": "object",
-            "properties": {
-              "text": {
-                "description": "Why Noema stopped, in the pack's plain words (never the reason code).",
-                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+          "state_text": {
+            "description": "The words the page shows for the state, from the backend.",
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+          },
+          "reason": {
+            "description": "Why Noema stopped, in the pack's plain words (never the reason code); null when the pack has no words for the reason, and the page then says so.",
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
               }
-            },
-            "required": [
-              "text"
-            ],
-            "additionalProperties": false
+            ]
           },
           "target": {
+            "description": "What the handoff is about. Only a target the decision says it confirmed is shown, masked by the backend; otherwise `not confirmed` and nothing of it. No candidate is ever listed (A2044).",
             "type": "object",
             "properties": {
-              "pack_label": {
-                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              "confirmed": {
+                "type": "boolean"
               },
               "reference_masked": {
-                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/MaskedReference"
-              }
-            },
-            "required": [
-              "pack_label",
-              "reference_masked"
-            ],
-            "additionalProperties": false
-          },
-          "evidence": {
-            "type": "array",
-            "items": {
-              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Fact"
-            },
-            "description": "Masked evidence references. Never a raw payload."
-          },
-          "destination": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "description": "CONSOLE_ONLY: the handoff is this console's item. CONNECTOR: the tenant's configured connector, shown by the label the tenant gave it; no product is named here (A1900).",
-                "type": "string",
-                "enum": [
-                  "CONSOLE_ONLY",
-                  "CONNECTOR"
-                ]
-              },
-              "label": {
-                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
-              }
-            },
-            "required": [
-              "kind",
-              "label"
-            ],
-            "additionalProperties": false
-          },
-          "delivery": {
-            "type": "object",
-            "properties": {
-              "status": {
-                "description": "Delivery to the destination, as the backend verified it; separate from `opened` (A1875). The first five are the verified-delivery values; HELD_SENDING_STOPPED is a send held by the kill switch (A1906 Q8); WAITING_TO_BE_OPENED and DELIVERED_OPENED are the console-only item (A1879); NOT_SENT_SHADOW is a SHADOW item.",
-                "type": "string",
-                "enum": [
-                  "NOT_CONFIGURED",
-                  "SENDING",
-                  "DELIVERED_VERIFIED",
-                  "FAILED",
-                  "UNKNOWN",
-                  "HELD_SENDING_STOPPED",
-                  "WAITING_TO_BE_OPENED",
-                  "DELIVERED_OPENED",
-                  "NOT_SENT_SHADOW"
-                ]
-              },
-              "text": {
-                "description": "The words the page shows for the status, from the backend (for example `Held: sending is stopped`, `Waiting to be opened`, `Delivered: opened by an operator`).",
-                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
-              },
-              "at": {
-                "description": "When the status last changed; null when it never has (NOT_CONFIGURED, NOT_SENT_SHADOW).",
                 "oneOf": [
                   {
-                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                    "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/MaskedReference"
                   },
                   {
                     "type": "null"
                   }
                 ]
+              },
+              "text": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
               }
             },
             "required": [
-              "status",
-              "text",
-              "at"
+              "confirmed",
+              "reference_masked",
+              "text"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "confirmed": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "confirmed"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "reference_masked": {
+                      "not": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "reference_masked": {
+                      "type": "null"
+                    },
+                    "text": {
+                      "const": "not confirmed"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "can_open": {
+            "description": "True only when the item waits to be opened and this person's role may open it: the page then shows `Open handoff`. A waiting item a role cannot open (audit) has false. Whether this person may open it is decided again by the backend, and by the control plane, when they ask (handoff.open).",
+            "type": "boolean"
           },
           "opened": {
             "description": "Null until an authorised operator opens the item; then when, and who. Set only by the backend, once (A1891). Listing never sets it.",
@@ -198,14 +223,14 @@
           "handoff_ref",
           "case_ref",
           "created_at",
+          "age",
           "mode",
           "would_have",
-          "unresolved",
-          "why",
+          "state",
+          "state_text",
+          "reason",
           "target",
-          "evidence",
-          "destination",
-          "delivery",
+          "can_open",
           "opened"
         ],
         "additionalProperties": false,
@@ -226,15 +251,11 @@
                 "would_have": {
                   "const": true
                 },
+                "state": {
+                  "const": "WOULD_HAVE_SHADOW"
+                },
                 "opened": {
                   "type": "null"
-                },
-                "delivery": {
-                  "properties": {
-                    "status": {
-                      "const": "NOT_SENT_SHADOW"
-                    }
-                  }
                 }
               }
             },
@@ -243,13 +264,9 @@
                 "would_have": {
                   "const": false
                 },
-                "delivery": {
-                  "properties": {
-                    "status": {
-                      "not": {
-                        "const": "NOT_SENT_SHADOW"
-                      }
-                    }
+                "state": {
+                  "not": {
+                    "const": "WOULD_HAVE_SHADOW"
                   }
                 }
               }
@@ -258,68 +275,33 @@
           {
             "if": {
               "properties": {
-                "delivery": {
-                  "properties": {
-                    "status": {
-                      "enum": [
-                        "WAITING_TO_BE_OPENED",
-                        "DELIVERED_OPENED"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "status"
+                "state": {
+                  "enum": [
+                    "WAITING_TO_BE_OPENED"
                   ]
                 }
               },
               "required": [
-                "delivery"
+                "state"
               ]
             },
             "then": {
               "properties": {
-                "destination": {
-                  "properties": {
-                    "kind": {
-                      "const": "CONSOLE_ONLY"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "delivery": {
-                  "properties": {
-                    "status": {
-                      "enum": [
-                        "SENDING",
-                        "DELIVERED_VERIFIED",
-                        "FAILED",
-                        "UNKNOWN",
-                        "HELD_SENDING_STOPPED"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "status"
+                "opened": {
+                  "type": "null"
+                },
+                "mode": {
+                  "enum": [
+                    "ASSISTED",
+                    "GOVERNED"
                   ]
                 }
-              },
-              "required": [
-                "delivery"
-              ]
+              }
             },
-            "then": {
+            "else": {
               "properties": {
-                "destination": {
-                  "properties": {
-                    "kind": {
-                      "const": "CONNECTOR"
-                    }
-                  }
+                "can_open": {
+                  "const": false
                 }
               }
             }
@@ -327,19 +309,14 @@
           {
             "if": {
               "properties": {
-                "delivery": {
-                  "properties": {
-                    "status": {
-                      "const": "DELIVERED_OPENED"
-                    }
-                  },
-                  "required": [
-                    "status"
+                "state": {
+                  "enum": [
+                    "OPENED"
                   ]
                 }
               },
               "required": [
-                "delivery"
+                "state"
               ]
             },
             "then": {
@@ -355,25 +332,50 @@
           {
             "if": {
               "properties": {
-                "delivery": {
-                  "properties": {
-                    "status": {
-                      "const": "WAITING_TO_BE_OPENED"
-                    }
-                  },
-                  "required": [
-                    "status"
+                "state": {
+                  "enum": [
+                    "HANDED_OVER"
                   ]
                 }
               },
               "required": [
-                "delivery"
+                "state"
               ]
             },
             "then": {
               "properties": {
                 "opened": {
                   "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "enum": [
+                    "NOT_HANDED_OFF"
+                  ]
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "then": {
+              "properties": {
+                "opened": {
+                  "type": "null"
+                },
+                "mode": {
+                  "not": {
+                    "enum": [
+                      "SHADOW",
+                      "ASSISTED",
+                      "GOVERNED"
+                    ]
+                  }
                 }
               }
             }
@@ -391,6 +393,7 @@
     "list_version",
     "kill_switch",
     "filter",
+    "waiting",
     "items",
     "page"
   ],

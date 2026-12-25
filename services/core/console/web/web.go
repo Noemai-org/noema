@@ -49,6 +49,17 @@ type Login interface {
 	Complete(ctx context.Context, loginID, state, code string) (oidc.Identity, error)
 }
 
+// HandoffSource is where the handoffs and their count are read from: the database through the console login (console/read), or a test's.
+type HandoffSource interface {
+	Handoffs(ctx context.Context, clk clock.Clock, unopened bool, before int64, size int) (read.HandoffPage, error)
+	HandoffsWaiting(ctx context.Context) (int, error)
+}
+
+// ReasonSource gives the pack's plain words for a reason code (console/words).
+type ReasonSource interface {
+	Reason(code string) (string, bool)
+}
+
 // Config is everything the handler needs. All are required.
 type Config struct {
 	Origin          string // the console's own origin, https://host[:port]
@@ -64,6 +75,12 @@ type Config struct {
 	SessionAbsolute time.Duration
 	PendingLogin    time.Duration
 	Log             *slog.Logger
+
+	// The handoffs (UI-08 slice 3): the list and its count are read through the console login; the page size and its maximum are the enterprise's values (A2028); the words are the pack's.
+	Handoffs    HandoffSource
+	Reasons     ReasonSource
+	PageSize    int
+	PageSizeMax int
 
 	// The write side (UI-08 slice 2). All four are given together or none: without them the capabilities and action routes are the one 404 (AGENT-16: nothing is guessed).
 	Actions              *actions.Manager
@@ -107,6 +124,9 @@ func New(c Config) (http.Handler, error) {
 	if c.Clock == nil || c.Sessions == nil || c.Login == nil || c.Access == nil || c.Shell == nil || c.Bundle == nil || c.Log == nil || c.TenantID == "" ||
 		c.Heartbeat <= 0 || c.Refresh <= 0 || c.SessionAbsolute <= 0 || c.PendingLogin <= 0 {
 		return nil, errors.New("web: a clock, the sessions, the sign-in, the group map, the shell source, the bundle, a log, the tenant, both intervals and both lengths are required")
+	}
+	if c.Handoffs == nil || c.Reasons == nil || c.PageSize <= 0 || c.PageSizeMax < c.PageSize {
+		return nil, errors.New("web: the handoff source, the reason words and both page sizes are required")
 	}
 	if wired := []bool{c.Actions != nil, c.Ops != nil, c.Settings != nil, c.HistoryPerCapability > 0}; slices.Contains(wired, true) && slices.Contains(wired, false) {
 		return nil, errors.New("web: the actions, the ops client, the settings source and the history bound are all given or none")
@@ -159,6 +179,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.session(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/console/v1/session/end":
 		h.end(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/console/v1/handoffs":
+		h.handoffs(w, r)
 	case r.Method == http.MethodGet && h.writeSide() && r.URL.Path == "/console/v1/capabilities":
 		h.capabilities(w, r)
 	case r.Method == http.MethodGet && h.writeSide() && previewPath.MatchString(r.URL.Path):
@@ -301,6 +323,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request) {
 		since = &ts
 	}
 	out := contracts.ConsoleSessionV1{
+		HandoffsWaiting:  h.waiting(r.Context(), s.Role),
 		SchemaVersion:    contracts.ConsoleSessionV1SchemaVersion10,
 		Tenant:           contracts.ConsoleSessionV1Tenant{Name: contracts.ConsoleCommonV1Label(sh.TenantName), Synthetic: sh.Synthetic},
 		SignedInAs:       "You",

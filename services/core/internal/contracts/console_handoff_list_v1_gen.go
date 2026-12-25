@@ -30,23 +30,23 @@ func (e *ConsoleHandoffListV1Filter) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleHandoffListV1ItemsItem is generated from console-handoff-list.v1.json#/properties/items/items.
-// One handoff. One row per handoff, from the ESCALATE decision, the delivery verdict and HANDOFF_OPENED; no second handoff record (A1906 Q3).
+// One handoff. One row per handoff, from the ESCALATE decision, the opening and Outcome's verification of the Record; no second handoff record (A1906 Q3).
 type ConsoleHandoffListV1ItemsItem struct {
-	HandoffRef  string                                   `json:"handoff_ref"`
-	CaseRef     CommonV2InvestigationId                  `json:"case_ref"`
-	CreatedAt   CommonV2Timestamp                        `json:"created_at"`
-	Mode        ConsoleCommonV1Mode                      `json:"mode"`
-	WouldHave   bool                                     `json:"would_have"`
-	Unresolved  ConsoleHandoffListV1ItemsItemUnresolved  `json:"unresolved"`
-	Why         ConsoleHandoffListV1ItemsItemWhy         `json:"why"`
-	Target      ConsoleHandoffListV1ItemsItemTarget      `json:"target"`
-	Evidence    []ConsoleCommonV1Fact                    `json:"evidence"`
-	Destination ConsoleHandoffListV1ItemsItemDestination `json:"destination"`
-	Delivery    ConsoleHandoffListV1ItemsItemDelivery    `json:"delivery"`
-	Opened      *ConsoleHandoffListV1ItemsItemOpened     `json:"opened"`
+	HandoffRef string                               `json:"handoff_ref"`
+	CaseRef    *CommonV2InvestigationId             `json:"case_ref"`
+	CreatedAt  CommonV2Timestamp                    `json:"created_at"`
+	Age        ConsoleHandoffListV1ItemsItemAge     `json:"age"`
+	Mode       *ConsoleCommonV1Mode                 `json:"mode"`
+	WouldHave  bool                                 `json:"would_have"`
+	State      ConsoleHandoffListV1ItemsItemState   `json:"state"`
+	StateText  ConsoleCommonV1Label                 `json:"state_text"`
+	Reason     *ConsoleHandoffListV1ItemsItemReason `json:"reason"`
+	Target     ConsoleHandoffListV1ItemsItemTarget  `json:"target"`
+	CanOpen    bool                                 `json:"can_open"`
+	Opened     *ConsoleHandoffListV1ItemsItemOpened `json:"opened"`
 }
 
-var ConsoleHandoffListV1ItemsItemShape = objectShape{name: "ConsoleHandoffListV1ItemsItem", props: map[string]bool{"handoff_ref": true, "case_ref": true, "created_at": true, "mode": true, "would_have": true, "unresolved": true, "why": true, "target": true, "evidence": true, "destination": true, "delivery": true, "opened": true}, required: []string{"handoff_ref", "case_ref", "created_at", "mode", "would_have", "unresolved", "why", "target", "evidence", "destination", "delivery", "opened"}, nonNull: map[string]bool{"handoff_ref": true, "case_ref": true, "created_at": true, "mode": true, "would_have": true, "unresolved": true, "why": true, "target": true, "evidence": true, "destination": true, "delivery": true}, closed: true}
+var ConsoleHandoffListV1ItemsItemShape = objectShape{name: "ConsoleHandoffListV1ItemsItem", props: map[string]bool{"handoff_ref": true, "case_ref": true, "created_at": true, "age": true, "mode": true, "would_have": true, "state": true, "state_text": true, "reason": true, "target": true, "can_open": true, "opened": true}, required: []string{"handoff_ref", "case_ref", "created_at", "age", "mode", "would_have", "state", "state_text", "reason", "target", "can_open", "opened"}, nonNull: map[string]bool{"handoff_ref": true, "created_at": true, "age": true, "would_have": true, "state": true, "state_text": true, "target": true, "can_open": true}, closed: true}
 
 func (t *ConsoleHandoffListV1ItemsItem) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleHandoffListV1ItemsItemShape.check(b)
@@ -63,111 +63,28 @@ func (t *ConsoleHandoffListV1ItemsItem) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (t ConsoleHandoffListV1ItemsItem) MarshalJSON() ([]byte, error) {
-	type alias ConsoleHandoffListV1ItemsItem
-	a := alias(t)
-	if a.Evidence == nil {
-		a.Evidence = []ConsoleCommonV1Fact{}
-	}
-	return json.Marshal(a)
+// ConsoleHandoffListV1ItemsItemAge is generated from console-handoff-list.v1.json#/properties/items/items/properties/age.
+// How long ago the handoff was made, on the backend's clock when it read the list; a clock that jumped back gives 0, never a negative age.
+type ConsoleHandoffListV1ItemsItemAge struct {
+	Seconds int64                `json:"seconds"`
+	Text    ConsoleCommonV1Label `json:"text"`
 }
 
-// ConsoleHandoffListV1ItemsItemDelivery is generated from console-handoff-list.v1.json#/properties/items/items/properties/delivery.
-type ConsoleHandoffListV1ItemsItemDelivery struct {
-	Status ConsoleHandoffListV1ItemsItemDeliveryStatus `json:"status"`
-	Text   ConsoleCommonV1Label                        `json:"text"`
-	At     *CommonV2Timestamp                          `json:"at"`
-}
+var ConsoleHandoffListV1ItemsItemAgeShape = objectShape{name: "ConsoleHandoffListV1ItemsItemAge", props: map[string]bool{"seconds": true, "text": true}, required: []string{"seconds", "text"}, nonNull: map[string]bool{"seconds": true, "text": true}, closed: true}
 
-var ConsoleHandoffListV1ItemsItemDeliveryShape = objectShape{name: "ConsoleHandoffListV1ItemsItemDelivery", props: map[string]bool{"status": true, "text": true, "at": true}, required: []string{"status", "text", "at"}, nonNull: map[string]bool{"status": true, "text": true}, closed: true}
-
-func (t *ConsoleHandoffListV1ItemsItemDelivery) UnmarshalJSON(b []byte) error {
-	raw, err := ConsoleHandoffListV1ItemsItemDeliveryShape.check(b)
+func (t *ConsoleHandoffListV1ItemsItemAge) UnmarshalJSON(b []byte) error {
+	raw, err := ConsoleHandoffListV1ItemsItemAgeShape.check(b)
 	if err != nil {
 		return err
 	}
-	type alias ConsoleHandoffListV1ItemsItemDelivery
+	type alias ConsoleHandoffListV1ItemsItemAge
 	var a alias
 	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemDelivery: %w", err)
+		return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemAge: %w", err)
 	}
 	_ = raw
-	*t = ConsoleHandoffListV1ItemsItemDelivery(a)
+	*t = ConsoleHandoffListV1ItemsItemAge(a)
 	return nil
-}
-
-// ConsoleHandoffListV1ItemsItemDeliveryStatus is generated from console-handoff-list.v1.json#/properties/items/items/properties/delivery/properties/status.
-// Delivery to the destination, as the backend verified it; separate from `opened` (A1875). The first five are the verified-delivery values; HELD_SENDING_STOPPED is a send held by the kill switch (A1906 Q8); WAITING_TO_B...
-type ConsoleHandoffListV1ItemsItemDeliveryStatus string
-
-const (
-	ConsoleHandoffListV1ItemsItemDeliveryStatusNOTCONFIGURED      ConsoleHandoffListV1ItemsItemDeliveryStatus = "NOT_CONFIGURED"
-	ConsoleHandoffListV1ItemsItemDeliveryStatusSENDING            ConsoleHandoffListV1ItemsItemDeliveryStatus = "SENDING"
-	ConsoleHandoffListV1ItemsItemDeliveryStatusDELIVEREDVERIFIED  ConsoleHandoffListV1ItemsItemDeliveryStatus = "DELIVERED_VERIFIED"
-	ConsoleHandoffListV1ItemsItemDeliveryStatusFAILED             ConsoleHandoffListV1ItemsItemDeliveryStatus = "FAILED"
-	ConsoleHandoffListV1ItemsItemDeliveryStatusUNKNOWN            ConsoleHandoffListV1ItemsItemDeliveryStatus = "UNKNOWN"
-	ConsoleHandoffListV1ItemsItemDeliveryStatusHELDSENDINGSTOPPED ConsoleHandoffListV1ItemsItemDeliveryStatus = "HELD_SENDING_STOPPED"
-	ConsoleHandoffListV1ItemsItemDeliveryStatusWAITINGTOBEOPENED  ConsoleHandoffListV1ItemsItemDeliveryStatus = "WAITING_TO_BE_OPENED"
-	ConsoleHandoffListV1ItemsItemDeliveryStatusDELIVEREDOPENED    ConsoleHandoffListV1ItemsItemDeliveryStatus = "DELIVERED_OPENED"
-	ConsoleHandoffListV1ItemsItemDeliveryStatusNOTSENTSHADOW      ConsoleHandoffListV1ItemsItemDeliveryStatus = "NOT_SENT_SHADOW"
-)
-
-func (e *ConsoleHandoffListV1ItemsItemDeliveryStatus) UnmarshalJSON(b []byte) error {
-	var s string
-	if err := json.Unmarshal(b, &s); err != nil {
-		return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemDeliveryStatus: %w", err)
-	}
-	switch v := ConsoleHandoffListV1ItemsItemDeliveryStatus(s); v {
-	case ConsoleHandoffListV1ItemsItemDeliveryStatusNOTCONFIGURED, ConsoleHandoffListV1ItemsItemDeliveryStatusSENDING, ConsoleHandoffListV1ItemsItemDeliveryStatusDELIVEREDVERIFIED, ConsoleHandoffListV1ItemsItemDeliveryStatusFAILED, ConsoleHandoffListV1ItemsItemDeliveryStatusUNKNOWN, ConsoleHandoffListV1ItemsItemDeliveryStatusHELDSENDINGSTOPPED, ConsoleHandoffListV1ItemsItemDeliveryStatusWAITINGTOBEOPENED, ConsoleHandoffListV1ItemsItemDeliveryStatusDELIVEREDOPENED, ConsoleHandoffListV1ItemsItemDeliveryStatusNOTSENTSHADOW:
-		*e = v
-		return nil
-	}
-	return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemDeliveryStatus: %q is not one of its values", s)
-}
-
-// ConsoleHandoffListV1ItemsItemDestination is generated from console-handoff-list.v1.json#/properties/items/items/properties/destination.
-type ConsoleHandoffListV1ItemsItemDestination struct {
-	Kind  ConsoleHandoffListV1ItemsItemDestinationKind `json:"kind"`
-	Label ConsoleCommonV1Label                         `json:"label"`
-}
-
-var ConsoleHandoffListV1ItemsItemDestinationShape = objectShape{name: "ConsoleHandoffListV1ItemsItemDestination", props: map[string]bool{"kind": true, "label": true}, required: []string{"kind", "label"}, nonNull: map[string]bool{"kind": true, "label": true}, closed: true}
-
-func (t *ConsoleHandoffListV1ItemsItemDestination) UnmarshalJSON(b []byte) error {
-	raw, err := ConsoleHandoffListV1ItemsItemDestinationShape.check(b)
-	if err != nil {
-		return err
-	}
-	type alias ConsoleHandoffListV1ItemsItemDestination
-	var a alias
-	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemDestination: %w", err)
-	}
-	_ = raw
-	*t = ConsoleHandoffListV1ItemsItemDestination(a)
-	return nil
-}
-
-// ConsoleHandoffListV1ItemsItemDestinationKind is generated from console-handoff-list.v1.json#/properties/items/items/properties/destination/properties/kind.
-// CONSOLE_ONLY: the handoff is this console's item. CONNECTOR: the tenant's configured connector, shown by the label the tenant gave it; no product is named here (A1900).
-type ConsoleHandoffListV1ItemsItemDestinationKind string
-
-const (
-	ConsoleHandoffListV1ItemsItemDestinationKindCONSOLEONLY ConsoleHandoffListV1ItemsItemDestinationKind = "CONSOLE_ONLY"
-	ConsoleHandoffListV1ItemsItemDestinationKindCONNECTOR   ConsoleHandoffListV1ItemsItemDestinationKind = "CONNECTOR"
-)
-
-func (e *ConsoleHandoffListV1ItemsItemDestinationKind) UnmarshalJSON(b []byte) error {
-	var s string
-	if err := json.Unmarshal(b, &s); err != nil {
-		return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemDestinationKind: %w", err)
-	}
-	switch v := ConsoleHandoffListV1ItemsItemDestinationKind(s); v {
-	case ConsoleHandoffListV1ItemsItemDestinationKindCONSOLEONLY, ConsoleHandoffListV1ItemsItemDestinationKindCONNECTOR:
-		*e = v
-		return nil
-	}
-	return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemDestinationKind: %q is not one of its values", s)
 }
 
 // ConsoleHandoffListV1ItemsItemOpened is generated from console-handoff-list.v1.json#/properties/items/items/properties/opened.
@@ -194,13 +111,63 @@ func (t *ConsoleHandoffListV1ItemsItemOpened) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ConsoleHandoffListV1ItemsItemTarget is generated from console-handoff-list.v1.json#/properties/items/items/properties/target.
-type ConsoleHandoffListV1ItemsItemTarget struct {
-	PackLabel       ConsoleCommonV1Label           `json:"pack_label"`
-	ReferenceMasked ConsoleCommonV1MaskedReference `json:"reference_masked"`
+// ConsoleHandoffListV1ItemsItemReason is generated from console-handoff-list.v1.json#/properties/items/items/properties/reason.
+// Why Noema stopped, in the pack's plain words (never the reason code); null when the pack has no words for the reason, and the page then says so.
+type ConsoleHandoffListV1ItemsItemReason struct {
+	Text ConsoleCommonV1PlainText `json:"text"`
 }
 
-var ConsoleHandoffListV1ItemsItemTargetShape = objectShape{name: "ConsoleHandoffListV1ItemsItemTarget", props: map[string]bool{"pack_label": true, "reference_masked": true}, required: []string{"pack_label", "reference_masked"}, nonNull: map[string]bool{"pack_label": true, "reference_masked": true}, closed: true}
+var ConsoleHandoffListV1ItemsItemReasonShape = objectShape{name: "ConsoleHandoffListV1ItemsItemReason", props: map[string]bool{"text": true}, required: []string{"text"}, nonNull: map[string]bool{"text": true}, closed: true}
+
+func (t *ConsoleHandoffListV1ItemsItemReason) UnmarshalJSON(b []byte) error {
+	raw, err := ConsoleHandoffListV1ItemsItemReasonShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias ConsoleHandoffListV1ItemsItemReason
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemReason: %w", err)
+	}
+	_ = raw
+	*t = ConsoleHandoffListV1ItemsItemReason(a)
+	return nil
+}
+
+// ConsoleHandoffListV1ItemsItemState is generated from console-handoff-list.v1.json#/properties/items/items/properties/state.
+// What became of the handoff, as the backend read it: WAITING_TO_BE_OPENED (nobody opened it); OPENED (an operator opened it); HANDED_OVER (the step that hands the matter over was verified by Outcome and nobody opened t...
+type ConsoleHandoffListV1ItemsItemState string
+
+const (
+	ConsoleHandoffListV1ItemsItemStateWAITINGTOBEOPENED ConsoleHandoffListV1ItemsItemState = "WAITING_TO_BE_OPENED"
+	ConsoleHandoffListV1ItemsItemStateOPENED            ConsoleHandoffListV1ItemsItemState = "OPENED"
+	ConsoleHandoffListV1ItemsItemStateHANDEDOVER        ConsoleHandoffListV1ItemsItemState = "HANDED_OVER"
+	ConsoleHandoffListV1ItemsItemStateWOULDHAVESHADOW   ConsoleHandoffListV1ItemsItemState = "WOULD_HAVE_SHADOW"
+	ConsoleHandoffListV1ItemsItemStateNOTHANDEDOFF      ConsoleHandoffListV1ItemsItemState = "NOT_HANDED_OFF"
+)
+
+func (e *ConsoleHandoffListV1ItemsItemState) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemState: %w", err)
+	}
+	switch v := ConsoleHandoffListV1ItemsItemState(s); v {
+	case ConsoleHandoffListV1ItemsItemStateWAITINGTOBEOPENED, ConsoleHandoffListV1ItemsItemStateOPENED, ConsoleHandoffListV1ItemsItemStateHANDEDOVER, ConsoleHandoffListV1ItemsItemStateWOULDHAVESHADOW, ConsoleHandoffListV1ItemsItemStateNOTHANDEDOFF:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemState: %q is not one of its values", s)
+}
+
+// ConsoleHandoffListV1ItemsItemTarget is generated from console-handoff-list.v1.json#/properties/items/items/properties/target.
+// What the handoff is about. Only a target the decision says it confirmed is shown, masked by the backend; otherwise `not confirmed` and nothing of it. No candidate is ever listed (A2044).
+type ConsoleHandoffListV1ItemsItemTarget struct {
+	Confirmed       bool                            `json:"confirmed"`
+	ReferenceMasked *ConsoleCommonV1MaskedReference `json:"reference_masked"`
+	Text            ConsoleCommonV1Label            `json:"text"`
+}
+
+var ConsoleHandoffListV1ItemsItemTargetShape = objectShape{name: "ConsoleHandoffListV1ItemsItemTarget", props: map[string]bool{"confirmed": true, "reference_masked": true, "text": true}, required: []string{"confirmed", "reference_masked", "text"}, nonNull: map[string]bool{"confirmed": true, "text": true}, closed: true}
 
 func (t *ConsoleHandoffListV1ItemsItemTarget) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleHandoffListV1ItemsItemTargetShape.check(b)
@@ -214,51 +181,6 @@ func (t *ConsoleHandoffListV1ItemsItemTarget) UnmarshalJSON(b []byte) error {
 	}
 	_ = raw
 	*t = ConsoleHandoffListV1ItemsItemTarget(a)
-	return nil
-}
-
-// ConsoleHandoffListV1ItemsItemUnresolved is generated from console-handoff-list.v1.json#/properties/items/items/properties/unresolved.
-type ConsoleHandoffListV1ItemsItemUnresolved struct {
-	Label ConsoleCommonV1Label     `json:"label"`
-	Text  ConsoleCommonV1PlainText `json:"text"`
-}
-
-var ConsoleHandoffListV1ItemsItemUnresolvedShape = objectShape{name: "ConsoleHandoffListV1ItemsItemUnresolved", props: map[string]bool{"label": true, "text": true}, required: []string{"label", "text"}, nonNull: map[string]bool{"label": true, "text": true}, closed: true}
-
-func (t *ConsoleHandoffListV1ItemsItemUnresolved) UnmarshalJSON(b []byte) error {
-	raw, err := ConsoleHandoffListV1ItemsItemUnresolvedShape.check(b)
-	if err != nil {
-		return err
-	}
-	type alias ConsoleHandoffListV1ItemsItemUnresolved
-	var a alias
-	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemUnresolved: %w", err)
-	}
-	_ = raw
-	*t = ConsoleHandoffListV1ItemsItemUnresolved(a)
-	return nil
-}
-
-// ConsoleHandoffListV1ItemsItemWhy is generated from console-handoff-list.v1.json#/properties/items/items/properties/why.
-type ConsoleHandoffListV1ItemsItemWhy struct {
-	Text ConsoleCommonV1PlainText `json:"text"`
-}
-
-var ConsoleHandoffListV1ItemsItemWhyShape = objectShape{name: "ConsoleHandoffListV1ItemsItemWhy", props: map[string]bool{"text": true}, required: []string{"text"}, nonNull: map[string]bool{"text": true}, closed: true}
-
-func (t *ConsoleHandoffListV1ItemsItemWhy) UnmarshalJSON(b []byte) error {
-	raw, err := ConsoleHandoffListV1ItemsItemWhyShape.check(b)
-	if err != nil {
-		return err
-	}
-	type alias ConsoleHandoffListV1ItemsItemWhy
-	var a alias
-	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ConsoleHandoffListV1ItemsItemWhy: %w", err)
-	}
-	_ = raw
-	*t = ConsoleHandoffListV1ItemsItemWhy(a)
 	return nil
 }
 
@@ -283,18 +205,19 @@ func (e *ConsoleHandoffListV1SchemaVersion) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleHandoffListV1 is generated from console-handoff-list.v1.json.
-// UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assig...
+// UI-08 console slice 3 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906; A2043 to A2050, interim). A RESPONSE only: every member is something the backend verified and the page shows, and the page can wri...
 type ConsoleHandoffListV1 struct {
 	SchemaVersion ConsoleHandoffListV1SchemaVersion `json:"schema_version"`
 	AsOf          CommonV2Timestamp                 `json:"as_of"`
 	ListVersion   ConsoleCommonV1ListVersion        `json:"list_version"`
 	KillSwitch    ConsoleCommonV1KillSwitchView     `json:"kill_switch"`
 	Filter        ConsoleHandoffListV1Filter        `json:"filter"`
+	Waiting       int64                             `json:"waiting"`
 	Items         []ConsoleHandoffListV1ItemsItem   `json:"items"`
 	Page          ConsoleCommonV1Page               `json:"page"`
 }
 
-var ConsoleHandoffListV1Shape = objectShape{name: "ConsoleHandoffListV1", props: map[string]bool{"schema_version": true, "as_of": true, "list_version": true, "kill_switch": true, "filter": true, "items": true, "page": true}, required: []string{"schema_version", "as_of", "list_version", "kill_switch", "filter", "items", "page"}, nonNull: map[string]bool{"schema_version": true, "as_of": true, "list_version": true, "kill_switch": true, "filter": true, "items": true, "page": true}, closed: true}
+var ConsoleHandoffListV1Shape = objectShape{name: "ConsoleHandoffListV1", props: map[string]bool{"schema_version": true, "as_of": true, "list_version": true, "kill_switch": true, "filter": true, "waiting": true, "items": true, "page": true}, required: []string{"schema_version", "as_of", "list_version", "kill_switch", "filter", "waiting", "items", "page"}, nonNull: map[string]bool{"schema_version": true, "as_of": true, "list_version": true, "kill_switch": true, "filter": true, "waiting": true, "items": true, "page": true}, closed: true}
 
 func (t *ConsoleHandoffListV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleHandoffListV1Shape.check(b)

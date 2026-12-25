@@ -29,11 +29,12 @@ import (
 // Kind is one action a person can start. Its name is the permission it needs (A2022).
 type Kind string
 
-// The three kinds of this slice.
+// The kinds a person can start: a mode change, a stop, a release (slice 2) and the opening of one handoff (slice 3, EXE-18 A1891, A2021).
 const (
 	ModeChange  Kind = "mode.change"
 	BrakeEngage Kind = "brake.engage"
 	BrakeClear  Kind = "brake.clear"
+	HandoffOpen Kind = "handoff.open"
 )
 
 // Form is the version of the canonical form. A change to the form is a new value.
@@ -45,6 +46,7 @@ var (
 	tenantRe     = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
 	oneTimeRe    = regexp.MustCompile(`\Aota_[A-Za-z0-9_-]{22,64}\z`)
 	capabilityRe = regexp.MustCompile(`\A[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+\z`)
+	handoffRe    = regexp.MustCompile(`\Ahof_[0-9A-Za-z]{2,32}\z`)
 	segmentRe    = regexp.MustCompile(`\A([a-z][a-z0-9_]{0,31})?\z`)
 	writeModes   = map[string]bool{"OFF": true, "SHADOW": true, "ASSISTED": true, "GOVERNED": true}
 	timeRe       = regexp.MustCompile(`\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z\z`)
@@ -76,6 +78,11 @@ func BrakeParams(scopeKind, scopeKey string) map[string]any {
 	return map[string]any{"scope_kind": scopeKind, "scope_key": scopeKey}
 }
 
+// HandoffOpenParams are the parameters of the opening of one handoff: its reference, the unique key of its row (`hof_` and 2 to 32 letters or digits). The tenant is the action's own.
+func HandoffOpenParams(handoffRef string) map[string]any {
+	return map[string]any{"handoff_ref": handoffRef}
+}
+
 // NewOneTimeID reads 128 bits from r and returns the one-time ID: `ota_` and 22 base64url characters. A short read is an error and gives no ID.
 func NewOneTimeID(r io.Reader) (string, error) {
 	b := make([]byte, 16)
@@ -99,6 +106,8 @@ func New(kind Kind, tenantID, oneTimeID string, params map[string]any) (Action, 
 		err = checkMode(params)
 	case BrakeEngage, BrakeClear:
 		err = checkBrake(params)
+	case HandoffOpen:
+		err = checkHandoff(params)
 	default:
 		err = errors.New("operatoraction: the kind is not one of this form")
 	}
@@ -162,6 +171,17 @@ func checkMode(p map[string]any) error {
 				return errors.New("operatoraction: a window bound is not an RFC 3339 UTC time")
 			}
 		}
+	}
+	return nil
+}
+
+func checkHandoff(p map[string]any) error {
+	if err := exact(p, []string{"handoff_ref"}); err != nil {
+		return err
+	}
+	ref, ok := str(p, "handoff_ref")
+	if !ok || !handoffRe.MatchString(ref) {
+		return errors.New("operatoraction: the handoff is not a handoff reference")
 	}
 	return nil
 }

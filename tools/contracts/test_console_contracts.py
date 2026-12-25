@@ -150,35 +150,90 @@ class OneVocabularyOfText(unittest.TestCase):
 
 
 class TheHandoffRow(unittest.TestCase):
-    """A1855, A1875, A1879, A1891, A1906 Q3 to Q10: delivery and opened are separate; SHADOW sends and opens nothing; console-only has its own two states; a held send is a status."""
+    """A1855, A1875, A1891, A2043 to A2050 (interim): handoffs stay in the console. Each is `Waiting to be opened` or `Opened`, with its age and reason; a target that is not confirmed says `not confirmed`
+    and lists no candidate; SHADOW is never opened; the page can write nothing; there is no channel, destination or delivery member, and the count waiting is one number."""
 
     def item(self):
         return SCHEMAS[FILES["console-handoff-list"]]["properties"]["items"]["items"]
 
-    def test_delivery_status_and_opened_are_two_separate_required_members(self):
-        item = self.item()
-        self.assertIn("delivery", item["properties"])
-        self.assertIn("opened", item["properties"])
-        self.assertIn("delivery", item["required"])
-        self.assertIn("opened", item["required"])
-        self.assertNotIn("opened", item["properties"]["delivery"]["properties"])
+    def test_handed_over_and_confirmed_is_never_said_without_a_delivery_verification(self):
+        """A2138 (5): the words 'Handed over and confirmed' need a recorded delivery verification; no handoff record carries one, so no fixture says them, and a step verified by Outcome that nobody opened is 'Closed by the system, not opened'."""
+        import glob, json
+        said = []
+        for f in glob.glob(str(FIXTURES / "valid" / "console-handoff-list" / "*.json")):
+            for it in json.load(open(f))["items"]:
+                if it["state"] == "HANDED_OVER" and it["state_text"] != "Closed by the system, not opened":
+                    said.append((f, it["state_text"]))
+                self.assertNotEqual(it["state_text"], "Handed over and confirmed", f)
+        self.assertEqual(said, [])
 
-    def test_the_status_values_are_exactly_the_nine_ruled_ones(self):
-        values = self.item()["properties"]["delivery"]["properties"]["status"]["enum"]
-        self.assertEqual(values, ["NOT_CONFIGURED", "SENDING", "DELIVERED_VERIFIED", "FAILED", "UNKNOWN", "HELD_SENDING_STOPPED", "WAITING_TO_BE_OPENED", "DELIVERED_OPENED", "NOT_SENT_SHADOW"])
+    def test_the_row_has_an_age_a_reason_a_state_and_an_opened_member_and_no_channel_member(self):
+        item = self.item()
+        for member in ("age", "reason", "state", "state_text", "target", "opened", "can_open"):
+            self.assertIn(member, item["required"])
+        for gone in ("destination", "delivery", "channel", "unresolved", "evidence"):
+            self.assertNotIn(gone, item["properties"])
+
+    def test_the_states_are_exactly_the_five_and_none_is_a_channel_status(self):
+        values = self.item()["properties"]["state"]["enum"]
+        self.assertEqual(values, ["WAITING_TO_BE_OPENED", "OPENED", "HANDED_OVER", "WOULD_HAVE_SHADOW", "NOT_HANDED_OFF"])
 
     def test_there_is_no_seen_acknowledged_or_closed_value_and_no_member_for_one(self):
         names = set(names_and_values(SCHEMAS[FILES["console-handoff-list"]]))
-        for word in ("seen", "acknowledged", "assigned", "assigned_to", "resolved", "closed", "snoozed", "queue", "priority"):
+        for word in ("seen", "acknowledged", "assigned", "assigned_to", "resolved", "closed", "snoozed", "queue", "priority", "channel", "delivery", "destination", "held", "candidates", "release", "approve"):
             self.assertNotIn(word, names)
 
-    def test_every_valid_fixture_of_each_delivery_status_is_accepted(self):
+    def test_the_number_waiting_is_a_required_integer_of_the_list(self):
+        schema = SCHEMAS[FILES["console-handoff-list"]]
+        self.assertIn("waiting", schema["required"])
+        self.assertEqual(schema["properties"]["waiting"]["type"], "integer")
+
+    def test_every_valid_fixture_is_accepted_and_every_state_has_one(self):
         seen = set()
         for path in (FIXTURES / "valid" / "console-handoff-list").glob("*.json"):
             doc = load_strict(path)
             self.assertEqual(errors("console-handoff-list", doc), [], path.name)
-            seen |= {i["delivery"]["status"] for i in doc["items"]}
-        self.assertEqual(seen, set(self.item()["properties"]["delivery"]["properties"]["status"]["enum"]))
+            seen |= {i["state"] for i in doc["items"]}
+        self.assertEqual(seen, set(self.item()["properties"]["state"]["enum"]))
+
+    def test_the_session_carries_the_number_waiting_or_null_and_never_a_zero_for_no_data(self):
+        member = SCHEMAS[FILES["console-session"]]["properties"]["handoffs_waiting"]
+        self.assertIn("handoffs_waiting", SCHEMAS[FILES["console-session"]]["required"])
+        self.assertEqual([o.get("type") for o in member["oneOf"]], ["integer", "null"])
+
+
+class TheHandoffOpenAction(unittest.TestCase):
+    """UI-08 slice 3 (A1891, A2021, A2024, A2043): opening a handoff is one more kind of the ONE action mechanism of slice 2 (a person's own sign-in token, bound to the exact action and a one-time ID):
+    the start and the result contracts take the kind additively. A result is applied (this request opened it), unchanged (it was opened before: nothing written) or refused in plain words with a closed
+    code, among them the SHADOW refusal; no token or subject is in it."""
+
+    def result(self):
+        return SCHEMAS[FILES["console-action-result"]]
+
+    def test_the_result_takes_the_kind_the_outcome_and_the_codes_additively(self):
+        props = self.result()["properties"]
+        self.assertEqual(props["kind"]["enum"], ["brake.engage", "brake.clear", "handoff.open"])
+        self.assertEqual(props["result"]["enum"], ["APPLIED", "REFUSED", "UNCHANGED"])
+        codes = props["refused"]["oneOf"][0]["properties"]["code"]["enum"]
+        for code in ("NOT_PERMITTED", "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST", "INVALID_CONFIG", "HANDOFF_IN_SHADOW", "HANDOFF_NOT_OPENABLE", "NOT_FOUND"):
+            self.assertIn(code, codes)
+
+    def test_there_is_no_second_mechanism_no_begin_no_complete_and_no_authorization_details(self):
+        for gone in ("console-action-begin", "console-action-complete"):
+            self.assertNotIn(gone, FILES)
+        blob = json.dumps(SCHEMAS[FILES["console-action-result"]]) + json.dumps(SCHEMAS[FILES["console-action-start"]])
+        self.assertNotIn("authorization_details", blob)
+
+    def test_no_member_of_an_action_holds_a_token_a_tenant_or_the_operators_subject(self):
+        for name in ("console-action-start", "console-action-result"):
+            names = set(names_and_values(SCHEMAS[FILES[name]]))
+            for word in ("token", "access_token", "id_token", "tenant_id", "subject", "sub", "operator_token", "one_time_id", "cookie", "csrf", "principal_id"):
+                with self.subTest(f"{name} {word}"):
+                    self.assertNotIn(word, names)
+
+    def test_every_outcome_of_a_handoff_has_a_valid_fixture(self):
+        seen = {load_strict(p)["result"] for p in (FIXTURES / "valid" / "console-action-result").glob("handoff_*.json")}
+        self.assertEqual(seen, {"APPLIED", "UNCHANGED", "REFUSED"})
 
 
 class TheCaseIsNineStagesInOrder(unittest.TestCase):

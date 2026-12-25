@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "as_of": "2026-12-24T09:00:00Z",
+  "as_of": "2026-12-25T09:00:00Z",
   "list_version": "v42",
   "kill_switch": {
     "on": false,
@@ -8,41 +8,31 @@
     "scoped_brakes": 0
   },
   "filter": "UNOPENED",
+  "waiting": 1,
   "items": [
     {
       "handoff_ref": "hof_01A",
       "case_ref": "inv_01A",
-      "created_at": "2026-12-24T08:58:12Z",
+      "created_at": "2026-12-25T08:58:12Z",
+      "age": {
+        "seconds": 108,
+        "text": "1 minute"
+      },
       "mode": "GOVERNED",
       "would_have": false,
-      "unresolved": {
-        "label": "Change of contact details",
-        "text": "The request could not be matched to one record."
-      },
-      "why": {
+      "state": "WAITING_TO_BE_OPENED",
+      "state_text": "Waiting to be opened",
+      "reason": {
         "text": "The evidence disagreed, so a person must look."
       },
       "target": {
-        "pack_label": "Case reference",
-        "reference_masked": "••••1234"
+        "confirmed": true,
+        "reference_masked": "****8213",
+        "text": "Target confirmed"
       },
-      "evidence": [
-        {
-          "label": "Record read",
-          "value_masked": "••••9876"
-        }
-      ],
-      "destination": {
-        "kind": "CONSOLE_ONLY",
-        "label": "Operator console"
-      },
-      "delivery": {
-        "status": "WAITING_TO_BE_OPENED",
-        "text": "Waiting to be opened",
-        "at": "2026-12-24T08:58:12Z"
-      },
+      "can_open": true,
       "opened": null,
-      "queue": "tier2"
+      "queue": "q"
     }
   ],
   "page": {

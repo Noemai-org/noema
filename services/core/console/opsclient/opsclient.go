@@ -265,3 +265,69 @@ func (c *Client) Facts(ctx context.Context) (opsview.FactsAnswer, error) {
 	}
 	return f, nil
 }
+
+var handoffRefRe = regexp.MustCompile(`\Ahof_[0-9A-Za-z]{2,32}\z`)
+
+var operatorRe = regexp.MustCompile(`\Aoperator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
+
+// HandoffAnswer is the ops process's answer to the opening of one handoff (EXE-18, UI-08 slice 3). When it is opened, Ref is the handoff as the Record knows it (one handoff is made of the decisions of one
+// matter for one reason, so any of their references opens it), By is who opened it first ("operator:<sub>", never shown unmasked) and First is false when an earlier request had already opened it: nothing
+// was written then and the opening is the first one's.
+type HandoffAnswer struct {
+	Opened      bool
+	Ref         string
+	By          string
+	At          time.Time
+	First       bool
+	RefusedCode string // a code of the closed set when not opened
+}
+
+// handoffRefusalCodes are the codes the open route may refuse with, beside the common ones of the closed set above.
+var handoffRefusalCodes = map[string]bool{"HANDOFF_IN_SHADOW": true, "HANDOFF_NOT_OPENABLE": true}
+
+// OpenHandoff sends the opening of one handoff with the person's own token and the action's one-time ID. The ops process verifies the token for this tenant, this handoff and this one-time ID, spends the
+// ID in the transaction that opens the handoff, and opens it once. It never retries.
+func (c *Client) OpenHandoff(ctx context.Context, idToken, oneTimeID, handoffRef string) (HandoffAnswer, error) {
+	if !tokenRe.MatchString(idToken) || !oneTimeRe.MatchString(oneTimeID) || !handoffRefRe.MatchString(handoffRef) {
+		return HandoffAnswer{}, ErrUnavailable
+	}
+	status, b, err := c.post(ctx, "/handoffs/"+handoffRef+"/open", nil, idToken, oneTimeID)
+	if err != nil {
+		return HandoffAnswer{}, err
+	}
+	if status == http.StatusOK {
+		var a struct {
+			Handoff    string `json:"handoff"`
+			HandoffRef string `json:"handoff_ref"`
+			OpenedBy   string `json:"opened_by"`
+			OpenedAt   string `json:"opened_at"`
+			First      *bool  `json:"first"`
+		}
+		if decodeStrict(b, &a) != nil || a.Handoff != "opened" || !handoffRefRe.MatchString(a.HandoffRef) || !operatorRe.MatchString(a.OpenedBy) || a.First == nil {
+			return HandoffAnswer{}, ErrUnavailable
+		}
+		at, err := time.Parse(time.RFC3339Nano, a.OpenedAt)
+		if err != nil {
+			return HandoffAnswer{}, ErrUnavailable
+		}
+		return HandoffAnswer{Opened: true, Ref: a.HandoffRef, By: a.OpenedBy, At: at.UTC(), First: *a.First}, nil
+	}
+	if status == http.StatusNotFound {
+		var a opsview.Answer
+		if decodeStrict(b, &a) != nil || a.Error != "not_found" {
+			return HandoffAnswer{}, ErrUnavailable
+		}
+		return HandoffAnswer{RefusedCode: "NOT_FOUND"}, nil
+	}
+	if status == http.StatusConflict {
+		var a opsview.Answer
+		if decodeStrict(b, &a) == nil && a.Error == "refused" && handoffRefusalCodes[a.Code] {
+			return HandoffAnswer{RefusedCode: a.Code}, nil
+		}
+	}
+	code, ok := refusalOf(status, b)
+	if !ok {
+		return HandoffAnswer{}, ErrUnavailable
+	}
+	return HandoffAnswer{RefusedCode: code}, nil
+}

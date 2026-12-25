@@ -28,6 +28,46 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
+// fakeHandoffs is the handoff read side: what the console_read login answers (the real read is tested in console/read on a real database).
+type fakeHandoffs struct {
+	mu       sync.Mutex
+	page     read.HandoffPage
+	err      error
+	waiting  int
+	countErr error
+	calls    []handoffCall
+}
+
+type handoffCall struct {
+	unopened bool
+	before   int64
+	size     int
+}
+
+func (f *fakeHandoffs) Handoffs(_ context.Context, _ clock.Clock, unopened bool, before int64, size int) (read.HandoffPage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, handoffCall{unopened, before, size})
+	return f.page, f.err
+}
+
+func (f *fakeHandoffs) HandoffsWaiting(context.Context) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.waiting, f.countErr
+}
+
+func (f *fakeHandoffs) set(p read.HandoffPage, waiting int) {
+	p.Waiting = waiting // the real read gives the list and the count from one transaction
+	f.mu.Lock()
+	f.page, f.waiting, f.err, f.countErr = p, waiting, nil, nil
+	f.mu.Unlock()
+}
+
+type fakeWords map[string]string
+
+func (w fakeWords) Reason(code string) (string, bool) { s, ok := w[code]; return s, ok }
+
 const tenant = "ten_bench1"
 
 var t0 = time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
@@ -78,6 +118,7 @@ type rig struct {
 	clk      *tclock
 	sessions *session.Store
 	shell    *fakeShell
+	handoffs *fakeHandoffs
 	logs     *logBuf
 	pool     *x509.CertPool
 }
@@ -111,6 +152,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 		"two-roles":       {Subject: "usr_tworol", Groups: []string{"noema-ops", "noema-audit"}, AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
 		"stop-person":     {Subject: "usr_stoppe", Groups: []string{"noema-stoppers"}, AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
 		"wrong-tenant":    {Subject: "usr_wrongt", Groups: []string{"noema-ops"}, Tenant: "ten_other1", AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
+		"ops-other":       {Subject: "usr_opstwo", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
 	} {
 		idp.AddPerson(name, p)
 	}
@@ -121,7 +163,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	cl, err := oidc.New(oidc.Config{
 		ActionRedirectURI: srv.URL + "/console/v1/actions/callback",
 		Issuer:            idp.Issuer(), ClientID: idp.ClientID, ClientSecret: idp.ClientSecret, RedirectURI: cb, AuthorizeURL: idp.AuthorizeURL(), TokenURL: idp.TokenURL(),
-		Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: idp.KeysJSON(), MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second,
+		Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: idp.KeysJSON(), MaxLifetime: 5 * time.Minute, Skew: 30 * time.Second,
 		PendingTTL: 2 * time.Minute, MaxPending: 50, Timeout: 5 * time.Second, HTTP: idp.HTTPClient(), Clock: clk,
 	})
 	if err != nil {
@@ -137,8 +179,10 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	}
 	sh := &fakeShell{val: read.Shell{TenantName: "Synthetic bench tenant", Synthetic: true}}
 	logs := &logBuf{}
+	hs := &fakeHandoffs{}
 	cfg := web.Config{
 		Origin: srv.URL, TenantID: tenant, Clock: clk, Sessions: store, Login: cl, Access: am, Shell: sh,
+		Handoffs: hs, Reasons: fakeWords{"demo.reason.stale": "The evidence was too old to act on."}, PageSize: 25, PageSizeMax: 50,
 		Bundle:    fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Noema console</title>")}, "app.js": {Data: []byte("export {}")}, "tokens.css": {Data: []byte(":root{}")}},
 		Heartbeat: 15, Refresh: 10, SessionAbsolute: absolute, PendingLogin: 2 * time.Minute,
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
@@ -161,7 +205,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
 	pool.AddCert(idp.Server.Certificate())
-	return &rig{t: t, srv: srv, idp: idp, clk: clk, sessions: store, shell: sh, logs: logs, pool: pool}
+	return &rig{t: t, srv: srv, idp: idp, clk: clk, sessions: store, shell: sh, handoffs: hs, logs: logs, pool: pool}
 }
 
 // browser is one person's browser: its own cookie jar, no automatic redirect.
@@ -244,3 +288,11 @@ func (r *rig) tlsConfig() *tls.Config {
 }
 
 func webNewEmpty() (http.Handler, error) { return web.New(web.Config{}) }
+
+func headerText(r *resp) string {
+	var b strings.Builder
+	for k, v := range r.Header {
+		b.WriteString(k + ": " + strings.Join(v, ",") + "\n")
+	}
+	return b.String()
+}

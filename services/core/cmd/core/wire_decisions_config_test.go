@@ -69,3 +69,17 @@ func TestFillOfAGappedLaneKeepsAFieldThatWasAlreadySet(t *testing.T) {
 		t.Errorf("a gapped lane replaced a field that was set: %+v", a)
 	}
 }
+
+// EXE-18 (REQ-TRU-010): the Recorder of the production composition binds each ESCALATE to the tenant's handoff setting. Without the binder no handoff could ever be delivered.
+func TestTheRecorderBindsHandoffsToTheTenantsSetting(t *testing.T) {
+	cfg, missing, err := decisionRecorderConfig(decInputs(t, nil))
+	if err != nil || len(missing) > 0 {
+		t.Fatalf("config: %v, %v", err, missing)
+	}
+	if cfg.HandoffModes == nil { // EXE-18 (A1855): an ESCALATE names the mode in force
+		t.Error("no Recorder may be built without the reader of the mode a handoff names")
+	}
+	if cfg.Handoffs == nil {
+		t.Fatal("the Recorder is composed without the handoff binder")
+	}
+}

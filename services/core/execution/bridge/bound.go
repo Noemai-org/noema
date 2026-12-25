@@ -2,7 +2,6 @@ package bridge
 
 import (
 	"context"
-	"errors"
 
 	"github.com/Noemai-org/noema/services/core/execution/binding"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
@@ -26,13 +25,7 @@ func (d BoundDispatcher) Dispatch(ctx context.Context, req controller.DispatchRe
 		return defect("NO_ADAPTER_FOR_CAPABILITY")
 	}
 	if _, err := d.Table.Resolve(req.CapabilityID, req.Params); err != nil {
-		if errors.Is(err, binding.ErrUnknownParam) {
-			return defect("UNKNOWN_PARAMETER")
-		}
-		if errors.Is(err, binding.ErrValueHash) {
-			return defect("MISSING_VALUE_HASH")
-		}
-		return defect("NO_ADAPTER_FOR_CAPABILITY")
+		return resolveDefect(err)
 	}
 	return d.Next.Dispatch(ctx, req)
 }

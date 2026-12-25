@@ -11,6 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/classname"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
@@ -138,7 +139,7 @@ func localesOf(in []string) (map[string]bool, error) {
 const maxLocale = 35 // explanation-facts.v3 locale
 
 // adviceOf validates the pack's advice by classification and returns a sorted private copy: a key is a classification, a code is an upper-case code, a class has at least one code and a
-// code is listed once (explanation-facts.v3: advice items are unique codes).
+// code is listed once (explanation-facts.v3: advice items are unique codes). The copy is keyed by packKey.
 func adviceOf(in map[string][]string) (map[string][]string, error) {
 	out := make(map[string][]string, len(in))
 	for class, codes := range in {
@@ -152,9 +153,22 @@ func adviceOf(in map[string][]string) (map[string][]string, error) {
 				return nil, ErrConfig
 			}
 		}
-		out[class] = sorted
+		key := packKey(class)
+		if _, twice := out[key]; twice { // one class under both of its names (A1067): neither is chosen
+			return nil, ErrConfig
+		}
+		out[key] = sorted
 	}
 	return out, nil
+}
+
+// packKey is the name the packs' keys use for a sealed classification: a snapshot of version 1 stores it, and a snapshot of version 2 stores the neutral name of the same class (A1544; the pack
+// keys are not renamed, DEBT-77). The facts carry this one name for both, so they do not change with the version of the snapshot. A word outside the twelve is itself.
+func packKey(stored string) string {
+	if old, ok := classname.Old(stored); ok {
+		return old
+	}
+	return stored
 }
 
 var (
@@ -208,7 +222,8 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
 	}
-	variant := rows.Classification
+	class := packKey(rows.Classification)
+	variant := class
 	if reject != "" {
 		variant = reject
 	} else if s.cfg.ExplainsByVerdict[outcome] {
@@ -229,7 +244,7 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	return contracts.ExplanationFactsV3{
 		SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
 		Facts: append(facts, cf...), Unknowns: append(unknowns, cu...),
-		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
+		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[class]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
 		OutcomeId: contracts.CommonV1PackId(outcome), Classification: variant,
 	}, nil
 }

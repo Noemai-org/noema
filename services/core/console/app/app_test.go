@@ -107,10 +107,16 @@ func newWorld(t *testing.T) *world {
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_aa", Lifetime: 4 * time.Minute})
 	t.Cleanup(idp.Close)
 	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
+	// the sign-ins a fresh action refuses (A2138.2): a provider that keeps the old login time, a token with no amr, and one with a factor the policy does not allow
+	idp.AddPerson("stale-ops", idptest.Person{Subject: "usr_staleo", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Minute, IgnoresFresh: true, AMR: []string{"pwd", "hwk"}})
+	idp.AddPerson("no-amr-ops", idptest.Person{Subject: "usr_noamro", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
+	idp.AddPerson("wrong-amr-ops", idptest.Person{Subject: "usr_wrongo", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "sms"}})
 	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	idp.AddPerson("approver-person", idptest.Person{Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	idp.AddPerson("audit-person", idptest.Person{Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	idp.AddPerson("wrong-tenant-person", idptest.Person{Subject: "usr_wrongt", Groups: []string{"noema-ops"}, Tenant: "ten_other1", AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
+	idp.AddPerson("ops-other", idptest.Person{Subject: "usr_opstwo", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
+	idp.AddPerson("ops-no-permission", idptest.Person{Subject: "usr_opsnop", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	port := freePort(t)
 	bundle := filepath.Join(dir, "bundle")
 	_ = os.Mkdir(bundle, 0o755)
@@ -120,7 +126,7 @@ func newWorld(t *testing.T) *world {
 	keys := filepath.Join(dir, "idp_keys.json")
 	_ = os.WriteFile(keys, idp.KeysJSON(), 0o444)
 	groups := filepath.Join(dir, "groups.json")
-	_ = os.WriteFile(groups, []byte(`{"groups":{"noema-ops":"ops","noema-approvers":"approver","noema-audit":"audit"},"permissions":{"noema-ops":["mode.change","brake.engage","brake.clear"]}}`), 0o444)
+	_ = os.WriteFile(groups, []byte(`{"groups":{"noema-ops":"ops","noema-approvers":"approver","noema-audit":"audit"},"permissions":{"noema-ops":["mode.change","brake.engage","brake.clear","handoff.open"]}}`), 0o444)
 	pki := newOpsPKI(t, dir)
 	w := &world{dir: dir, idp: idp, cert: cert, port: port, pool: login, dsn: login.Config().ConnString(), admin: admin, baseDSN: dsn, pki: pki, groups: groups}
 	w.env = map[string]string{
@@ -137,6 +143,7 @@ func newWorld(t *testing.T) *world {
 		settings.EnvOIDCActionRedirectURI: "https://127.0.0.1:" + strconv.Itoa(port) + "/console/v1/actions/callback", settings.EnvOpsURL: "https://127.0.0.1:" + strconv.Itoa(pki.port), settings.EnvOpsCAFile: pki.serverCA,
 		settings.EnvOpsClientCertFile: pki.clientCrt, settings.EnvOpsClientKeyFile: pki.clientKey, settings.EnvOpsTimeoutMS: "5000", settings.EnvActionPendingSeconds: "300", settings.EnvFreshAllowedAMR: "pwd,hwk", settings.EnvFreshPossessionAMR: "hwk",
 	}
+	w.packFiles(t)
 	return w
 }
 

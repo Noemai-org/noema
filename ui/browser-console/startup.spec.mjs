@@ -21,6 +21,7 @@ const complete = {
   NOEMA_CONSOLE_OIDC_ACTION_REDIRECT_URI: "https://console.example.invalid/console/v1/actions/callback", NOEMA_CONSOLE_OPS_URL: "https://ops.example.invalid:9443",
   NOEMA_CONSOLE_OPS_CA_FILE: "/nonexistent/h", NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE: "/nonexistent/i", NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE: "/nonexistent/j", NOEMA_CONSOLE_OPS_TIMEOUT_MS: "5000",
   NOEMA_CONSOLE_ACTION_PENDING_SECONDS: "300",
+  NOEMA_CONSOLE_PACK_DIR: "/nonexistent/k", NOEMA_CONSOLE_PACK_MANIFEST: "demo/manifest.v1.json", NOEMA_CONSOLE_PACK_MAX_BYTES: "1048576",
 };
 
 test("a real tenant with the idle length missing does not start, and the message names the setting and no value", () => {

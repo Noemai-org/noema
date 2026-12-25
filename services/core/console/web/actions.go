@@ -26,6 +26,7 @@ type startBody struct {
 	Kind         string `json:"kind"`
 	CapabilityID string `json:"capability_id"`
 	Mode         string `json:"mode"`
+	HandoffRef   string `json:"handoff_ref"`
 }
 
 func decodeStart(b []byte) (startBody, bool) {
@@ -61,7 +62,7 @@ func (h *handler) startAction(w http.ResponseWriter, r *http.Request) {
 	}
 	var kind operatoraction.Kind
 	switch in.Kind {
-	case "mode.change", "brake.engage", "brake.clear":
+	case "mode.change", "brake.engage", "brake.clear", "handoff.open":
 		kind = operatoraction.Kind(in.Kind)
 	default:
 		h.notFound(w)
@@ -71,11 +72,11 @@ func (h *handler) startAction(w http.ResponseWriter, r *http.Request) {
 	for _, a := range s.Role.ActionsFor(s.Permissions) {
 		permitted = permitted || string(a) == in.Kind
 	}
-	if !permitted || (kind != operatoraction.ModeChange && (in.CapabilityID != "" || in.Mode != "")) {
+	if !permitted || (kind != operatoraction.ModeChange && (in.CapabilityID != "" || in.Mode != "")) || (kind == operatoraction.HandoffOpen) != (in.HandoffRef != "") || (in.HandoffRef != "" && !handoffRefRe.MatchString(in.HandoffRef)) {
 		h.notFound(w)
 		return
 	}
-	st, err := h.c.Actions.Start(r.Context(), s.Subject, token, actions.Start{Kind: kind, CapabilityID: in.CapabilityID, Mode: in.Mode, ScopeKind: "tenant"})
+	st, err := h.c.Actions.Start(r.Context(), s.Subject, token, actions.Start{Kind: kind, CapabilityID: in.CapabilityID, Mode: in.Mode, ScopeKind: "tenant", HandoffRef: in.HandoffRef})
 	if err != nil {
 		h.notFound(w)
 		return
@@ -120,8 +121,11 @@ func (h *handler) actionCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	h.clearCookie(w, actionCookieName, http.SameSiteLaxMode)
 	to := "/?action=ready&kind=" + string(kind)
-	if kind == operatoraction.ModeChange {
+	switch kind {
+	case operatoraction.ModeChange:
 		to = "/capabilities?action=ready&kind=" + string(kind)
+	case operatoraction.HandoffOpen:
+		to = "/handoffs?action=ready&kind=" + string(kind)
 	}
 	w.Header().Set("Location", to)
 	w.WriteHeader(http.StatusSeeOther)
@@ -153,6 +157,10 @@ func (h *handler) confirmAction(w http.ResponseWriter, r *http.Request) {
 		h.sendModeResult(w, *out.Mode)
 		return
 	}
+	if out.Handoff != nil {
+		h.sendHandoffResult(w, *out.Handoff, s.Subject)
+		return
+	}
 	h.sendBrakeResult(w, out.Kind, *out.Brake)
 }
 
@@ -182,4 +190,37 @@ func (h *handler) sendBrakeResult(w http.ResponseWriter, kind operatoraction.Kin
 		text = "Noema is released. Nothing that was held is sent again by this."
 	}
 	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": string(kind), "result": "APPLIED", "text": text, "refused": nil}, &contracts.ConsoleActionResultV1{})
+}
+
+// handoffRefusals are the codes of console-action-result.v1 for the opening of a handoff and the words of each. They name no tenant, person or check; the SHADOW sentence is the plain reason A2024 asks for.
+var handoffRefusals = map[string]string{
+	"NOT_PERMITTED":         "You may not open handoffs.",
+	"STEP_UP_REQUIRED":      "Your sign-in for this action has ended. Sign in again, then try again.",
+	"TOKEN_REPLAYED":        "That sign-in was already used. Try again.",
+	"TOKEN_NOT_FOR_REQUEST": "That sign-in is for another person or another action. Nothing was changed. Try again.",
+	"HANDOFF_IN_SHADOW":     "This handoff was made in SHADOW. Nothing was handed off, so there is nothing to open.",
+	"HANDOFF_NOT_OPENABLE":  "This handoff cannot be opened: it was decided in no mode in which a matter is handed off.",
+	"NOT_FOUND":             "This is unavailable.",
+}
+
+func (h *handler) sendHandoffResult(w http.ResponseWriter, a opsclient.HandoffAnswer, subject string) {
+	if !a.Opened {
+		code := a.RefusedCode
+		text, known := handoffRefusals[code]
+		if !known {
+			code, text = "NOT_PERMITTED", handoffRefusals["NOT_PERMITTED"]
+		}
+		h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "handoff.open", "result": "REFUSED", "text": "Not opened.", "refused": map[string]any{"code": code, "text": text}}, &contracts.ConsoleActionResultV1{})
+		return
+	}
+	who := handoffOperator(a.By, subject)
+	by := who + " opened"
+	if who == "You" {
+		by = "You opened"
+	}
+	if a.First {
+		h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "handoff.open", "result": "APPLIED", "text": by + " this handoff at " + a.At.UTC().Format("15:04") + " UTC.", "refused": nil}, &contracts.ConsoleActionResultV1{})
+		return
+	}
+	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "handoff.open", "result": "UNCHANGED", "text": by + " it at " + a.At.UTC().Format("15:04") + " UTC. Nothing was changed.", "refused": nil}, &contracts.ConsoleActionResultV1{})
 }

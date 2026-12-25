@@ -74,6 +74,8 @@ type fakeOps struct {
 	brakeCal []brakeCall
 	mode     opsclient.ModeAnswer
 	brake    opsclient.BrakeAnswer
+	handoff  opsclient.HandoffAnswer
+	openCall []openCall
 	err      error
 	slow     chan struct{}
 }
@@ -82,6 +84,8 @@ type modeCall struct {
 	token, id string
 	req       contracts.ModeChangeRequestV1
 }
+type openCall struct{ token, id, ref string }
+
 type brakeCall struct {
 	token, id, kind, scope, key string
 }
@@ -108,6 +112,13 @@ func (f *fakeOps) Brake(_ context.Context, tok, id string, k operatoraction.Kind
 	defer f.mu.Unlock()
 	f.brakeCal = append(f.brakeCal, brakeCall{tok, id, string(k), sk, key})
 	return f.brake, f.err
+}
+
+func (f *fakeOps) OpenHandoff(_ context.Context, tok, id, ref string) (opsclient.HandoffAnswer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.openCall = append(f.openCall, openCall{tok, id, ref})
+	return f.handoff, f.err
 }
 
 type world struct {
@@ -387,6 +398,94 @@ func TestNoErrorNamesATokenAnIDOrAPerson(t *testing.T) { // AGENT-13
 	}
 }
 
+// UI-08 slice 3 (EXE-18; A1891, A2021, A2024): opening one handoff is one more kind of the same mechanism: a standard sign-in token whose nonce is the hash of the exact action, which names the
+// handoff and carries a one-time ID, sent once to the ops process, which spends the ID in the transaction that opens the handoff.
+func openIt() actions.Start {
+	return actions.Start{Kind: operatoraction.HandoffOpen, HandoffRef: "hof_01A"}
+}
+
+func TestOpeningAHandoffIsBoundToItsHashAndAsksForAFreshThreePartLogin(t *testing.T) {
+	w := newWorld(t)
+	s, err := w.m.Start(t.Context(), "usr_opsone", "sess1", openIt())
+	if err != nil || s.RefusedCode != "" || !s.Fresh || s.CookieValue == "" || len(w.si.begun) != 1 || !w.si.begun[0].fresh {
+		t.Fatalf("%+v %v %+v", s, err, w.si.begun)
+	}
+	if _, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
+		t.Fatal(err)
+	}
+	w.ops.handoff = opsclient.HandoffAnswer{Opened: true, Ref: "hof_01A", By: "operator:usr_opsone", At: t0, First: true}
+	out, err := w.m.Confirm(t.Context(), "sess1")
+	if err != nil || out.Kind != operatoraction.HandoffOpen || out.Handoff == nil || !out.Handoff.Opened || out.Mode != nil || out.Brake != nil {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if len(w.ops.openCall) != 1 || w.ops.openCall[0].token != "aaa.bbb.ccc" || w.ops.openCall[0].ref != "hof_01A" {
+		t.Fatalf("sent %+v", w.ops.openCall)
+	}
+	a, err := operatoraction.New(operatoraction.HandoffOpen, tenant, w.ops.openCall[0].id, operatoraction.HandoffOpenParams("hof_01A"))
+	if err != nil || a.Hash() != w.si.begun[0].hash {
+		t.Fatalf("the nonce the provider was given (%s) is not the hash of what was sent (%v %v)", w.si.begun[0].hash, a.Hash(), err)
+	}
+	// the hash names the handoff and the one-time ID: another handoff, or the same one with another ID, is another hash
+	for name, other := range map[string]func() (operatoraction.Action, error){
+		"another handoff": func() (operatoraction.Action, error) {
+			return operatoraction.New(operatoraction.HandoffOpen, tenant, w.ops.openCall[0].id, operatoraction.HandoffOpenParams("hof_01B"))
+		},
+		"another ID": func() (operatoraction.Action, error) {
+			return operatoraction.New(operatoraction.HandoffOpen, tenant, "ota_BBBBBBBBBBBBBBBBBBBBBB", operatoraction.HandoffOpenParams("hof_01A"))
+		},
+		"another tenant": func() (operatoraction.Action, error) {
+			return operatoraction.New(operatoraction.HandoffOpen, "ten_other", w.ops.openCall[0].id, operatoraction.HandoffOpenParams("hof_01A"))
+		},
+	} {
+		if b, err := other(); err != nil || b.Hash() == a.Hash() {
+			t.Errorf("%s has the same hash", name)
+		}
+	}
+}
+
+func TestAHandoffOpeningIsSentOnceAndAReplayedConfirmationSendsNothing(t *testing.T) {
+	w := newWorld(t)
+	s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", openIt())
+	if _, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
+		t.Fatal(err)
+	}
+	w.ops.handoff = opsclient.HandoffAnswer{Opened: true, Ref: "hof_01A", By: "operator:usr_opsone", At: t0, First: true}
+	if _, err := w.m.Confirm(t.Context(), "sess1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) {
+		t.Errorf("a second confirmation: %v", err)
+	}
+	if len(w.ops.openCall) != 1 {
+		t.Errorf("the ops process was asked %d times", len(w.ops.openCall))
+	}
+}
+
+func TestAHandoffOpeningThatCannotBeConfirmedIsNeverResent(t *testing.T) {
+	w := newWorld(t)
+	s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", openIt())
+	_, _ = w.m.Callback(t.Context(), s.CookieValue, "state", "code")
+	w.ops.err = opsclient.ErrUnavailable
+	if _, err := w.m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNotConfirmed) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := w.m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(w.ops.openCall) != 1 {
+		t.Errorf("resent: %v, %d calls", err, len(w.ops.openCall))
+	}
+}
+
+func TestAnotherPersonsSignInCannotOpenAHandoff(t *testing.T) {
+	w := newWorld(t)
+	w.si.done.Identity.Subject = "usr_other"
+	s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", openIt())
+	if _, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code"); !errors.Is(err, actions.ErrSignIn) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := w.m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(w.ops.openCall) != 0 {
+		t.Errorf("%v, %d calls", err, len(w.ops.openCall))
+	}
+}
+
 func TestAFreshActionNeedsTheFactorsThePolicyNamesAndAStopDoesNot(t *testing.T) { // A2138.2: no amr, a wrong one, or no possession factor is not a fresh sign-in
 	for name, c := range map[string]struct {
 		amr []string
@@ -417,6 +516,25 @@ func TestTheManagerRefusesToBeBuiltWithoutTheFactorPolicy(t *testing.T) {
 	} {
 		if _, err := actions.New(c); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestAnOpeningWithAStaleLoginNoAmrOrAWrongFactorIsStoppedHereAndNothingIsSent(t *testing.T) { // A2138.2 for every action
+	for name, c := range map[string]struct {
+		auth time.Duration
+		amr  []string
+		ok   bool
+	}{"fresh, both": {-time.Second, []string{"pwd", "hwk"}, true}, "stale": {-time.Hour, []string{"pwd", "hwk"}, false}, "no amr": {-time.Second, nil, false}, "a wrong factor": {-time.Second, []string{"hwk", "sms"}, false}, "no possession factor": {-time.Second, []string{"pwd"}, false}} {
+		w := newWorld(t)
+		w.si.done.Identity.AuthTime, w.si.done.Identity.AMR = t0.Add(c.auth), c.amr
+		s, _ := w.m.Start(t.Context(), "usr_opsone", "sess1", openIt())
+		_, err := w.m.Callback(t.Context(), s.CookieValue, "state", "code")
+		if (err == nil) != c.ok || (!c.ok && !errors.Is(err, actions.ErrNotFresh)) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if !c.ok && len(w.ops.openCall) != 0 {
+			t.Errorf("%s: sent to the control plane", name)
 		}
 	}
 }

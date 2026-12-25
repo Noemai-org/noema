@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from enum import StrEnum
 from typing import Annotated
-from pydantic import ConfigDict, StringConstraints
+from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v2 import CommonV2InvestigationId, CommonV2Timestamp
-from .console_common_v1 import ConsoleCommonV1Fact, ConsoleCommonV1KillSwitchView, ConsoleCommonV1Label, ConsoleCommonV1ListVersion, ConsoleCommonV1MaskedReference, ConsoleCommonV1Mode, ConsoleCommonV1OperatorLabel, ConsoleCommonV1Page, ConsoleCommonV1PlainText
+from .console_common_v1 import ConsoleCommonV1KillSwitchView, ConsoleCommonV1Label, ConsoleCommonV1ListVersion, ConsoleCommonV1MaskedReference, ConsoleCommonV1Mode, ConsoleCommonV1OperatorLabel, ConsoleCommonV1Page, ConsoleCommonV1PlainText
 
 class ConsoleHandoffListV1Filter(StrEnum):
     """The filter this list was read with. Source: console-handoff-list.v1.json#/properties/filter"""
@@ -17,25 +17,12 @@ class ConsoleHandoffListV1Filter(StrEnum):
     ALL = 'ALL'
 
 
-class ConsoleHandoffListV1ItemsItemDeliveryStatus(StrEnum):
-    """Delivery to the destination, as the backend verified it; separate from `opened` (A1875). The first five are the verified-delivery values; HELD_SENDING_STOPPED is a send held by the kill switch (A1906 Q8); WAITING_TO_B... Source: console-handoff-list.v1.json#/properties/items/items/properties/delivery/properties/status"""
+class ConsoleHandoffListV1ItemsItemAge(ContractModel):
+    """How long ago the handoff was made, on the backend's clock when it read the list; a clock that jumped back gives 0, never a negative age. Source: console-handoff-list.v1.json#/properties/items/items/properties/age"""
 
-    NOT_CONFIGURED = 'NOT_CONFIGURED'
-    SENDING = 'SENDING'
-    DELIVERED_VERIFIED = 'DELIVERED_VERIFIED'
-    FAILED = 'FAILED'
-    UNKNOWN = 'UNKNOWN'
-    HELD_SENDING_STOPPED = 'HELD_SENDING_STOPPED'
-    WAITING_TO_BE_OPENED = 'WAITING_TO_BE_OPENED'
-    DELIVERED_OPENED = 'DELIVERED_OPENED'
-    NOT_SENT_SHADOW = 'NOT_SENT_SHADOW'
-
-
-class ConsoleHandoffListV1ItemsItemDestinationKind(StrEnum):
-    """CONSOLE_ONLY: the handoff is this console's item. CONNECTOR: the tenant's configured connector, shown by the label the tenant gave it; no product is named here (A1900). Source: console-handoff-list.v1.json#/properties/items/items/properties/destination/properties/kind"""
-
-    CONSOLE_ONLY = 'CONSOLE_ONLY'
-    CONNECTOR = 'CONNECTOR'
+    model_config = ConfigDict(extra="forbid")
+    seconds: Annotated[int, Field(ge=0, le=9007199254740991)]
+    text: ConsoleCommonV1Label
 
 
 class ConsoleHandoffListV1ItemsItemOpened(ContractModel):
@@ -46,27 +33,30 @@ class ConsoleHandoffListV1ItemsItemOpened(ContractModel):
     by: ConsoleCommonV1OperatorLabel
 
 
+class ConsoleHandoffListV1ItemsItemReason(ContractModel):
+    """Why Noema stopped, in the pack's plain words (never the reason code); null when the pack has no words for the reason, and the page then says so. Source: console-handoff-list.v1.json#/properties/items/items/properties/reason"""
+
+    model_config = ConfigDict(extra="forbid")
+    text: ConsoleCommonV1PlainText
+
+
+class ConsoleHandoffListV1ItemsItemState(StrEnum):
+    """What became of the handoff, as the backend read it: WAITING_TO_BE_OPENED (nobody opened it); OPENED (an operator opened it); HANDED_OVER (the step that hands the matter over was verified by Outcome and nobody opened t... Source: console-handoff-list.v1.json#/properties/items/items/properties/state"""
+
+    WAITING_TO_BE_OPENED = 'WAITING_TO_BE_OPENED'
+    OPENED = 'OPENED'
+    HANDED_OVER = 'HANDED_OVER'
+    WOULD_HAVE_SHADOW = 'WOULD_HAVE_SHADOW'
+    NOT_HANDED_OFF = 'NOT_HANDED_OFF'
+
+
 class ConsoleHandoffListV1ItemsItemTarget(ContractModel):
-    """ConsoleHandoffListV1ItemsItemTarget Source: console-handoff-list.v1.json#/properties/items/items/properties/target"""
+    """What the handoff is about. Only a target the decision says it confirmed is shown, masked by the backend; otherwise `not confirmed` and nothing of it. No candidate is ever listed (A2044). Source: console-handoff-list.v1.json#/properties/items/items/properties/target"""
 
     model_config = ConfigDict(extra="forbid")
-    pack_label: ConsoleCommonV1Label
-    reference_masked: ConsoleCommonV1MaskedReference
-
-
-class ConsoleHandoffListV1ItemsItemUnresolved(ContractModel):
-    """ConsoleHandoffListV1ItemsItemUnresolved Source: console-handoff-list.v1.json#/properties/items/items/properties/unresolved"""
-
-    model_config = ConfigDict(extra="forbid")
-    label: ConsoleCommonV1Label
-    text: ConsoleCommonV1PlainText
-
-
-class ConsoleHandoffListV1ItemsItemWhy(ContractModel):
-    """ConsoleHandoffListV1ItemsItemWhy Source: console-handoff-list.v1.json#/properties/items/items/properties/why"""
-
-    model_config = ConfigDict(extra="forbid")
-    text: ConsoleCommonV1PlainText
+    confirmed: bool
+    reference_masked: ConsoleCommonV1MaskedReference | None
+    text: ConsoleCommonV1Label
 
 
 class ConsoleHandoffListV1SchemaVersion(StrEnum):
@@ -75,43 +65,26 @@ class ConsoleHandoffListV1SchemaVersion(StrEnum):
     V_1_0 = '1.0'
 
 
-class ConsoleHandoffListV1ItemsItemDelivery(ContractModel):
-    """ConsoleHandoffListV1ItemsItemDelivery Source: console-handoff-list.v1.json#/properties/items/items/properties/delivery"""
-
-    model_config = ConfigDict(extra="forbid")
-    status: ConsoleHandoffListV1ItemsItemDeliveryStatus
-    text: ConsoleCommonV1Label
-    at: CommonV2Timestamp | None
-
-
-class ConsoleHandoffListV1ItemsItemDestination(ContractModel):
-    """ConsoleHandoffListV1ItemsItemDestination Source: console-handoff-list.v1.json#/properties/items/items/properties/destination"""
-
-    model_config = ConfigDict(extra="forbid")
-    kind: ConsoleHandoffListV1ItemsItemDestinationKind
-    label: ConsoleCommonV1Label
-
-
 class ConsoleHandoffListV1ItemsItem(ContractModel):
-    """One handoff. One row per handoff, from the ESCALATE decision, the delivery verdict and HANDOFF_OPENED; no second handoff record (A1906 Q3). Source: console-handoff-list.v1.json#/properties/items/items"""
+    """One handoff. One row per handoff, from the ESCALATE decision, the opening and Outcome's verification of the Record; no second handoff record (A1906 Q3). Source: console-handoff-list.v1.json#/properties/items/items"""
 
     model_config = ConfigDict(extra="forbid")
     handoff_ref: Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
-    case_ref: CommonV2InvestigationId
+    case_ref: CommonV2InvestigationId | None
     created_at: CommonV2Timestamp
-    mode: ConsoleCommonV1Mode
+    age: ConsoleHandoffListV1ItemsItemAge
+    mode: ConsoleCommonV1Mode | None
     would_have: bool
-    unresolved: ConsoleHandoffListV1ItemsItemUnresolved
-    why: ConsoleHandoffListV1ItemsItemWhy
+    state: ConsoleHandoffListV1ItemsItemState
+    state_text: ConsoleCommonV1Label
+    reason: ConsoleHandoffListV1ItemsItemReason | None
     target: ConsoleHandoffListV1ItemsItemTarget
-    evidence: list[ConsoleCommonV1Fact]
-    destination: ConsoleHandoffListV1ItemsItemDestination
-    delivery: ConsoleHandoffListV1ItemsItemDelivery
+    can_open: bool
     opened: ConsoleHandoffListV1ItemsItemOpened | None
 
 
 class ConsoleHandoffListV1(ContractModel):
-    """UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assig... Source: console-handoff-list.v1.json"""
+    """UI-08 console slice 3 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906; A2043 to A2050, interim). A RESPONSE only: every member is something the backend verified and the page shows, and the page can wri... Source: console-handoff-list.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
     schema_version: ConsoleHandoffListV1SchemaVersion
@@ -119,15 +92,14 @@ class ConsoleHandoffListV1(ContractModel):
     list_version: ConsoleCommonV1ListVersion
     kill_switch: ConsoleCommonV1KillSwitchView
     filter: ConsoleHandoffListV1Filter
+    waiting: Annotated[int, Field(ge=0, le=9007199254740991)]
     items: list[ConsoleHandoffListV1ItemsItem]
     page: ConsoleCommonV1Page
 
 
 ConsoleHandoffListV1ItemsItem.model_rebuild()
-ConsoleHandoffListV1ItemsItemDelivery.model_rebuild()
-ConsoleHandoffListV1ItemsItemDestination.model_rebuild()
+ConsoleHandoffListV1ItemsItemAge.model_rebuild()
 ConsoleHandoffListV1ItemsItemOpened.model_rebuild()
+ConsoleHandoffListV1ItemsItemReason.model_rebuild()
 ConsoleHandoffListV1ItemsItemTarget.model_rebuild()
-ConsoleHandoffListV1ItemsItemUnresolved.model_rebuild()
-ConsoleHandoffListV1ItemsItemWhy.model_rebuild()
 ConsoleHandoffListV1.model_rebuild()

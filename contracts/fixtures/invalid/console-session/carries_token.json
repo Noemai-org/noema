@@ -31,5 +31,6 @@
     "refresh_interval_seconds": 10
   },
   "session_expires_at": "2026-12-24T09:15:00Z",
-  "token": "must-never-be-here"
+  "token": "must-never-be-here",
+  "handoffs_waiting": 2
 }

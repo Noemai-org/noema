@@ -1,0 +1,82 @@
+// Package words gives the console the pack's plain words for a reason (UI-08 slice 3; REQ-UI-003, REQ-CTX-007; INV-14; AGENT-13; PERD §40.1; A2044). A handoff's decision carries a reason code; the page
+// never shows a code, so the words come from the pack's reason catalogue, loaded through the manifest that pins every file of the pack (platform/packload) exactly as the core loads it.
+//
+// A code the catalogue does not describe has no words, and a meaning that is empty, longer than 200 characters, holds a control character or a run of five digits is not used (the PlainText of
+// console-common.v1): the page then says that it has no words, and never shows the code. A catalogue that says one code twice is refused whole, not resolved by choosing one.
+//
+// May import: platform/packload and the standard library.
+//
+// Must never: name a pack, a vertical or a code; return a code as words; read a file the manifest does not pin.
+package words
+
+import (
+	"encoding/json"
+	"errors"
+	"regexp"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/Noemai-org/noema/services/core/platform/packload"
+)
+
+// Words resolves reason codes.
+type Words struct{ by map[string]string }
+
+type catalogue struct {
+	Reasons []struct {
+		Code    string `json:"code"`
+		Meaning string `json:"meaning"`
+	} `json:"reason_catalogue"`
+}
+
+var (
+	digitRun = regexp.MustCompile(`[0-9]{5}`)
+	codeRe   = regexp.MustCompile(`\A[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*\z`)
+)
+
+const maxMeaning = 200
+
+// Load verifies the pack of the manifest and reads its reason catalogue. maxBytes bounds the manifest and each file and has no default.
+func Load(dir, manifest string, maxBytes int64) (*Words, error) {
+	p, err := packload.Load(dir, manifest, maxBytes)
+	if err != nil {
+		return nil, errors.New("words: the pack cannot be loaded")
+	}
+	var c catalogue
+	if json.Unmarshal(p.Pack, &c) != nil {
+		return nil, errors.New("words: the pack is not a pack document")
+	}
+	w := &Words{by: map[string]string{}}
+	seen := map[string]bool{}
+	for _, r := range c.Reasons {
+		if !codeRe.MatchString(r.Code) || seen[r.Code] {
+			return nil, errors.New("words: a code of the catalogue is not valid or is said twice")
+		}
+		seen[r.Code] = true
+		if plain(r.Meaning) {
+			w.by[r.Code] = r.Meaning
+		}
+	}
+	return w, nil
+}
+
+func plain(s string) bool {
+	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > maxMeaning || digitRun.MatchString(s) {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// Reason gives the plain words of a pack reason code, or false when the pack has none.
+func (w *Words) Reason(code string) (string, bool) {
+	if w == nil {
+		return "", false
+	}
+	s, ok := w.by[code]
+	return s, ok
+}

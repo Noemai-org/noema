@@ -96,7 +96,7 @@ func New(o Options) *Provider {
 		o.GroupsClaim = "groups"
 	}
 	if o.Lifetime == 0 {
-		o.Lifetime = 10 * time.Minute
+		o.Lifetime = 5 * time.Minute
 	}
 	if o.Now == nil {
 		o.Now = clock.System{}.Now
@@ -171,6 +171,18 @@ func (p *Provider) ForgetSession() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.session = ""
+}
+
+// SetSession makes the login the provider holds that of a named person, as if that person had just picked their name: what a second browser of a spec needs, because the provider holds one login at a
+// time. A name the provider does not know leaves the login as it was and reports false.
+func (p *Provider) SetSession(name string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.people[name]; !ok {
+		return false
+	}
+	p.session = name
+	return true
 }
 
 // FailNextTokenCalls makes the next n calls of the token endpoint answer 500.

@@ -5,6 +5,8 @@ import { createElement as h, useCallback, useEffect, useRef, useState, type Reac
 import { endSession, loadSession } from "./client.js";
 import { OutcomeNote, StopControl, useReturn } from "./actions.js";
 import { CapabilitiesScreen, NO_SOURCE } from "./capabilities-view.js";
+import { Handoffs } from "./handoffs-view.js";
+import { waitingText } from "./handoffs.js";
 import { clockTime, emptyState, roleLabel, screenLabel, SCREEN_ORDER, type Screen, type Session } from "./session.js";
 
 type View =
@@ -41,6 +43,7 @@ function Chrome({ s, lost, signOut, failed, f, csrf }: { s: Session; lost: boole
       s.tenant.synthetic ? h("span", { className: "synthetic-badge" }, "SYNTHETIC") : null),
     h(Switch, { s, f, csrf }),
     h("div", { className: "console-meta" },
+      s.screens.includes("handoffs") ? h("p", { className: "console-waiting" }, h("a", { href: "/handoffs" }, waitingText(s.handoffsWaiting))) : null, // the number waiting is on every page of a role that has the screen (A2050)
       h("p", null, `As of ${clockTime(s.asOf)}`),
       h("p", null, `Role: ${roleLabel(s.role)}`),
       h("button", { type: "button", onClick: signOut }, "Sign out"),
@@ -63,6 +66,7 @@ function Body({ s, path, f, csrf, refreshKey }: { s: Session; path: string; f: t
     return h("main", { id: "main" }, h("h1", null, "This is unavailable"), h("p", null, "This screen is not available to you."));
   }
   if (screen === "capabilities") return h(CapabilitiesScreen, { f, csrf, canChange: s.actions.includes("mode.change"), refreshKey });
+  if (screen === "handoffs") return h(Handoffs, { f, csrf, refreshSeconds: s.refreshSeconds, canOpenAny: s.actions.includes("handoff.open"), refreshKey });
   const e = emptyState(screen);
   return h("main", { id: "main" }, h("h1", null, screenLabel(screen)), h("section", { className: "console-empty" }, h("h2", null, e.title), h("p", null, e.body)));
 }

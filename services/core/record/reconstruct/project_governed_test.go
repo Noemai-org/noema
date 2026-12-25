@@ -118,3 +118,13 @@ func TestAFactOutsideItsContractTypeIsRefusedNotServed(t *testing.T) {
 		})
 	}
 }
+
+// EXE-18 (A1891; REQ-AUD-003): Outcome's verdict that a handoff was opened names no receipt and no capability. It does not stop the reconstruction of its correlation, and it is no fact about a write.
+func TestAVerdictAboutAHandoffDoesNotStopTheReconstruction(t *testing.T) {
+	story := append(governedStory(), stored{id: "recev_20", eventType: "VERDICT", objectRef: "hof_synth0001", at: "2026-12-10T09:01:00Z", payload: map[string]any{"schema_version": "1.0", "handoff_ref": "hof_synth0001",
+		"basis": "OPENED", "verdict": map[string]any{"verdict": "ACHIEVED", "evidence_reads": []any{"recev_19"}, "verified_at": "2026-12-10T09:01:00.000Z"}}})
+	items, err := project(story)
+	if err != nil || len(items) != len(governedStory()) {
+		t.Fatalf("%d items, %v; want the %d of the write path", len(items), err, len(governedStory()))
+	}
+}

@@ -19,6 +19,8 @@ export type Session = {
   actions: string[];
   asOf: string;
   killSwitch: { on: boolean; since: string | null; scopedBrakes: number };
+  /** How many handoffs wait to be opened, as the backend counted them (A2050); null when it is not available to this role or could not be read: never a zero the page did not read. */
+  handoffsWaiting: number | null;
   refreshSeconds: number;
   heartbeatSeconds: number;
   expiresAt: string;
@@ -27,21 +29,21 @@ export type Session = {
 const STAMP = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/u;
 const MAX_SAFE = 9007199254740991;
 
-function isObject(v: unknown): v is Record<string, unknown> {
+export function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
-function closed(v: unknown, keys: readonly string[]): v is Record<string, unknown> {
+export function closed(v: unknown, keys: readonly string[]): v is Record<string, unknown> {
   if (!isObject(v)) return false;
   const have = Object.keys(v);
   return have.length === keys.length && keys.every((k) => k in v);
 }
-function label(v: unknown, max: number): v is string {
+export function label(v: unknown, max: number): v is string {
   return typeof v === "string" && v.length >= 1 && v.length <= max && !hasDigitRun(v);
 }
-function stamp(v: unknown): v is string {
+export function stamp(v: unknown): v is string {
   return typeof v === "string" && STAMP.test(v);
 }
-function positive(v: unknown): v is number {
+export function positive(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_SAFE;
 }
 function set<T extends string>(v: unknown, allowed: readonly T[], min: number): T[] | undefined {
@@ -56,7 +58,7 @@ function set<T extends string>(v: unknown, allowed: readonly T[], min: number): 
 
 /** The session of a response, or undefined when the response is not exactly console-session.v1. */
 export function parseSession(v: unknown): Session | undefined {
-  if (!closed(v, ["schema_version", "tenant", "signed_in_as", "role", "screens", "actions", "as_of", "kill_switch", "live", "session_expires_at"])) return undefined;
+  if (!closed(v, ["schema_version", "tenant", "signed_in_as", "role", "screens", "actions", "as_of", "kill_switch", "handoffs_waiting", "live", "session_expires_at"])) return undefined;
   if (v["schema_version"] !== "1.0") return undefined;
   const tenant = v["tenant"];
   if (!closed(tenant, ["name", "synthetic"]) || !label(tenant["name"], 80) || typeof tenant["synthetic"] !== "boolean") return undefined;
@@ -70,6 +72,8 @@ export function parseSession(v: unknown): Session | undefined {
   if (!closed(ks, ["on", "since", "scoped_brakes"]) || typeof ks["on"] !== "boolean" || !(ks["since"] === null || stamp(ks["since"]))) return undefined;
   const brakes = ks["scoped_brakes"];
   if (typeof brakes !== "number" || !Number.isInteger(brakes) || brakes < 0 || brakes > MAX_SAFE) return undefined;
+  const waiting = v["handoffs_waiting"];
+  if (!(waiting === null || (typeof waiting === "number" && Number.isInteger(waiting) && waiting >= 0 && waiting <= MAX_SAFE))) return undefined;
   if (!closed(live, ["heartbeat_interval_seconds", "refresh_interval_seconds"]) || !positive(live["heartbeat_interval_seconds"]) || !positive(live["refresh_interval_seconds"])) return undefined;
   return {
     tenant: { name: tenant["name"], synthetic: tenant["synthetic"] },
@@ -78,6 +82,7 @@ export function parseSession(v: unknown): Session | undefined {
     actions,
     asOf: v["as_of"],
     killSwitch: { on: ks["on"], since: ks["since"] as string | null, scopedBrakes: brakes },
+    handoffsWaiting: waiting,
     refreshSeconds: live["refresh_interval_seconds"],
     heartbeatSeconds: live["heartbeat_interval_seconds"],
     expiresAt: v["session_expires_at"],

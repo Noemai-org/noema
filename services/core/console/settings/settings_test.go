@@ -60,6 +60,9 @@ func bench() map[string]string {
 		settings.EnvOpsClientKeyFile:      "/run/console/ops_client.key",
 		settings.EnvOpsTimeoutMS:          "5000",
 		settings.EnvActionPendingSeconds:  "300",
+		settings.EnvPackDir:               "/srv/pack",
+		settings.EnvPackManifest:          "demo/manifest.v1.json",
+		settings.EnvPackMaxBytes:          "1048576",
 		settings.EnvFreshAllowedAMR:       "pwd,hwk",
 		settings.EnvFreshPossessionAMR:    "hwk",
 	}
@@ -277,6 +280,38 @@ func TestTheWriteSettingsAreRequiredAndTheOpsAddressIsHTTPSAndTheActionReturnIsT
 	s, err := settings.Load(get(bench()))
 	if err != nil || s.OpsURL != "https://127.0.0.1:9443" || s.ActionPending != 300*time.Second || s.OpsTimeout != 5*time.Second {
 		t.Fatalf("%+v %v", s, err)
+	}
+}
+
+// UI-08 slice 3 (REQ-TRU-010; AGENT-16): the pack's three settings are required, the manifest is a plain relative path, and the size is a positive number; a wrong value names its setting.
+func TestThePackSettingsAreCheckedAndLoaded(t *testing.T) {
+	s, err := settings.Load(get(bench()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Pack.Dir != "/srv/pack" || s.Pack.Manifest != "demo/manifest.v1.json" || s.Pack.MaxBytes != 1048576 {
+		t.Errorf("pack: %+v", s.Pack)
+	}
+	for name, bad := range map[string]string{settings.EnvPackManifest: "../manifest.json", settings.EnvPackMaxBytes: "0"} {
+		m := bench()
+		m[name] = bad
+		if _, err := settings.Load(get(m)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=%q: %v", name, bad, err)
+		}
+	}
+	for _, bad := range []string{"/abs/manifest.json", "a//b.json", "a/./b.json", ".hidden/m.json", "a b/m.json", "m.json\n"} {
+		m := bench()
+		m[settings.EnvPackManifest] = bad
+		if _, err := settings.Load(get(m)); err == nil {
+			t.Errorf("%q was accepted as the manifest path", bad)
+		}
+	}
+	for _, name := range []string{settings.EnvPackDir, settings.EnvPackManifest, settings.EnvPackMaxBytes} {
+		m := bench()
+		delete(m, name)
+		if _, err := settings.Load(get(m)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("without %s: %v", name, err)
+		}
 	}
 }
 
