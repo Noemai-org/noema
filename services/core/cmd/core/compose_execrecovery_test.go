@@ -124,7 +124,14 @@ func TestTheStartedSweeperUsesTheSettingsAndLogsWithoutTheErrorText(t *testing.T
 	clk := clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
 	a, b := &recoverFake{written: 2}, &recoverFake{err: errors.New("secret-looking text 4111111111111111")}
 	var buf bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&lockedWriter{w: &buf}, nil))
+	// The lines carry no wall clock: its nanoseconds held 4111 once, which reads as the secret looked for below.
+	noClock := func(groups []string, a slog.Attr) slog.Attr {
+		if len(groups) == 0 && a.Key == slog.TimeKey {
+			return slog.Attr{}
+		}
+		return a
+	}
+	logger := slog.New(slog.NewJSONHandler(&lockedWriter{w: &buf}, &slog.HandlerOptions{ReplaceAttr: noClock}))
 	rec, closeRec, err := startExecutionRecovery(t.Context(), time.Minute, 5*time.Second, 10*time.Second, clk, map[string]controller.Recoverer{"ten_aa": a, "ten_bb": b}, logger)
 	if err != nil || rec == nil {
 		t.Fatalf("(%v, %v)", rec, err)
