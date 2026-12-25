@@ -139,7 +139,7 @@ func TestATenantThatUsesUpItsTimeLeavesTheOthersTheirs(t *testing.T) {
 	w := empty()
 	w.stored(tenantA, "A", 9)
 	w.stored(tenantB, "B", 1)
-	a := pass(t, recovery.Config{IdleMS: 60000, Batch: 2, RunTimeoutMS: 50}, &pages{w: w}, w, func(ctx context.Context, id string) error {
+	a := pass(t, recovery.Config{IdleMS: 60000, Batch: 2, RunTimeoutMS: 1000}, &pages{w: w}, w, func(ctx context.Context, id string) error {
 		if id == "inv_A03" {
 			<-ctx.Done() // a source that does not answer
 			return ctx.Err()

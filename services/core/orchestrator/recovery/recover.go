@@ -116,8 +116,10 @@ func New(cfg Config, r Reader, ss SessionReader, j orchestrator.Journal, a orche
 
 var tenantRe = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
 
-// Recover resumes the idle investigations of one tenant, at most Config.Batch of them. The tenant is the activity's argument (the worker's, from the schedule), never a
-// request's. An error means the list could not be read; what happened to each investigation is in the Report.
+// Recover works through the idle investigations of one tenant, page by page from the oldest move, and resumes at most Config.Batch of them. One that rests with a person is not moved by a pass, so it stays at the
+// front of the list for good: it does not count towards the batch, and the pass reads on behind it. It reads on for no longer than a batch of runs may take (Config.share), so a tenant with a long list takes no time
+// from the others; a pass that ends before its list does says so in the Report. The tenant is the activity's argument (the worker's, from the schedule), never a request's. An error means the list could not be read, or
+// the pass was stopped; what happened to each investigation is in the Report.
 func (a *Activity) Recover(ctx context.Context, tenantID string) (Report, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return Report{}, errors.New("recovery: the context needs a deadline")
@@ -125,25 +127,64 @@ func (a *Activity) Recover(ctx context.Context, tenantID string) (Report, error)
 	if !tenantRe.MatchString(tenantID) {
 		return Report{}, errors.New("recovery: the tenant is outside its pattern")
 	}
-	cands, err := a.reader.Idle(ctx, tenantID, a.cfg.IdleMS, a.cfg.Batch, Place{})
-	if err != nil {
-		return Report{}, fmt.Errorf("recovery: list: %w", err)
-	}
-	if len(cands) > a.cfg.Batch {
-		cands = cands[:a.cfg.Batch]
-	}
+	own, cancel := context.WithTimeout(ctx, a.cfg.share()) // from the second page on
+	defer cancel()
 	var rep Report
-	for _, c := range cands {
-		o := a.one(ctx, tenantID, c)
-		rep.Items = append(rep.Items, Item{InvestigationID: c.Investigation.ID, Outcome: o})
-		switch o {
-		case NoRecordedSession:
-			rep.NoRecordedSession++
-		case Refused:
-			rep.Refused++
+	var at Place
+	seen := map[string]bool{}
+	for left := a.cfg.Batch; ; {
+		cands, err := a.reader.Idle(ctx, tenantID, a.cfg.IdleMS, a.cfg.Batch, at)
+		if err != nil {
+			if len(seen) > 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				rep.Unfinished = true
+				return rep, nil
+			}
+			return Report{}, fmt.Errorf("recovery: list: %w", err)
 		}
+		more, readOn := len(cands) >= a.cfg.Batch, false
+		over := len(cands) > a.cfg.Batch // a reader that does not keep to the limit is not read on from
+		if over {
+			cands = cands[:a.cfg.Batch]
+		}
+		for i, c := range cands {
+			if seen[c.Investigation.ID] {
+				continue
+			}
+			if err := ctx.Err(); err != nil {
+				rep.Unfinished = true
+				if errors.Is(err, context.Canceled) {
+					return rep, fmt.Errorf("recovery: stopped: %w", err)
+				}
+				return rep, nil
+			}
+			seen[c.Investigation.ID], readOn = true, true
+			at = Place{MovedAt: c.MovedAt, InvestigationID: c.Investigation.ID}
+			o := a.one(ctx, tenantID, c)
+			rep.add(c.Investigation.ID, o)
+			if o == Resumed {
+				left--
+			}
+			if left == 0 {
+				rep.Unfinished = more || i < len(cands)-1
+				return rep, nil
+			}
+		}
+		if !more || over || !readOn {
+			rep.Unfinished = more
+			return rep, nil
+		}
+		ctx = own
 	}
-	return rep, nil
+}
+
+func (r *Report) add(investigationID string, o Outcome) {
+	r.Items = append(r.Items, Item{InvestigationID: investigationID, Outcome: o})
+	switch o {
+	case NoRecordedSession:
+		r.NoRecordedSession++
+	case Refused:
+		r.Refused++
+	}
 }
 
 // StartupPass runs Recover for each tenant, once, when the worker starts (G1). A tenant whose list cannot be read ends the pass with its error: the others it did were
