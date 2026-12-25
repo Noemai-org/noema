@@ -18,6 +18,20 @@ type GovernedBasis struct {
 	Tier        string
 	// PacksBound is how many packs the tenant is bound to (tenant_pack_set). 0 and 1 are one pack; more than one refuses GOVERNED until a design note (A1792 (e)).
 	PacksBound int
+	// HandoffStep is whether the pack that declares the capability declares a handoff with at least one step; HandoffDestination is whether the tenant has chosen where the capability's handoffs go, and the
+	// pack hands over to that kind of destination. The console only is a choice (A1855).
+	HandoffStep, HandoffDestination bool
+}
+
+// CheckHandoff is the other rule of a GOVERNED setting (REQ-TRU-017, A1855), for every tenant, synthetic or real: what GOVERNED may not do is handed over, so there must be a handoff and somewhere for it to go.
+func CheckHandoff(b GovernedBasis) error {
+	if !b.HandoffStep {
+		return refuse(CodeHandoffStep, "GOVERNED needs a pack that declares a handoff step for what it cannot do")
+	}
+	if !b.HandoffDestination {
+		return refuse(CodeHandoffDestination, "GOVERNED needs a chosen destination for handoffs: the console only is one")
+	}
+	return nil
 }
 
 var (

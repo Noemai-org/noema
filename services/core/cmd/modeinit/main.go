@@ -1,12 +1,15 @@
 // Command modeinit gives a tenant its initial capability modes, once, without a code change (TRU-22, P1; REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12; SoT v1.18 §39: "a capability is inactive until
 // enabled"; docs/design/operator-role.md). It is the provisioning path; it is not a way round the audit trail.
 //
-//	modeinit --tenant ID --operator NAME --dsn-file FILE --key-dir DIR --key-max-active N --pack-dir DIR --pack-manifest FILE --pack-max-bytes N --evidence-dir DIR --modes-file FILE
+//	modeinit --tenant ID --operator NAME --dsn-file FILE --key-dir DIR --key-max-active N --pack-dir DIR --pack-manifest FILE --pack-max-bytes N --evidence-dir DIR --handoffs-file FILE --modes-file FILE
 //
 // It reads a JSON array of mode-change-request.v1 and gives each capability it names its first setting through the SAME store an operator uses (modestore.Seed, which is modestore.Set for a capability that
 // has no setting), under the SAME rules (modes.Decide: the caps, no GOVERNED on a real tenant without a committed evidence record, no raise while the kill switch is on), and writes the
 // SAME Record event (CONFIG_CHANGED, written by `admin`) as the named operator. Nothing here sets a mode a file does not name: there is no default mode, never GOVERNED by default, and loading a pack
 // activates nothing. A capability that already has a setting is left exactly as it is, so provisioning never overrides an operator.
+//
+// GOVERNED needs a chosen destination for what it cannot do (REQ-TRU-017, A1855), so the choices of --handoffs-file, a JSON array of handoff-setting-change-request.v1, are made first, through the store the
+// operator's route uses, each with its own Record event. A choice that is already there is left as it is. An empty list chooses nothing, and a GOVERNED mode is then refused.
 //
 // Who may run it: whoever holds the tenant's admin emitter login (a DSN file, mode 0400) and the admin signing keys, which is the same authority as the ops process. The name given by --operator is the
 // author the Record shows; it is asserted by whoever runs the command and is not verified by a token (the operator token is for the route). The tenant's class, real or synthetic, is NOT set here: it is
@@ -82,6 +85,15 @@ func runWith(args []string, out, errw io.Writer, open openFunc, readSeeds func(s
 		say(errw, "modeinit: the modes file cannot be used: it must be one JSON array of mode-change-request.v1 with an expected_version of 0 and the default segment, each capability once")
 		return exitUsage
 	}
+	if raw, err = readSeeds(s.handoffsFile); err != nil {
+		say(errw, "modeinit: the handoffs file cannot be used")
+		return exitUsage
+	}
+	choices, err := parseChoices(raw)
+	if err != nil {
+		say(errw, "modeinit: the handoffs file cannot be used: it must be one JSON array of handoff-setting-change-request.v1 with an expected_version of 0, each capability once")
+		return exitUsage
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	store, closeStore, err := open(ctx, s)
@@ -96,6 +108,10 @@ func runWith(args []string, out, errw io.Writer, open openFunc, readSeeds func(s
 		return exitFailure
 	}
 	op := modes.Operator{PrincipalID: s.operator, TenantID: s.tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+	if err := choose(ctx, store, op, corr, choices); err != nil {
+		say(errw, "modeinit: a handoff destination could not be chosen; the run stopped and no mode was set")
+		return exitFailure
+	}
 	var seeded, already int
 	for _, req := range seeds {
 		r, err := modes.RequestOf(req)

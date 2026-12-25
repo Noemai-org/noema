@@ -78,7 +78,7 @@ def findings(cfg):
     if len(tmp) != 1 or any(str(v.get("target")) == "/run/mode-evidence" for v in seen.values()):
         bad.append("the evidence directory must be an empty tmpfs: the repository's default is no capability evidence record")
     cmd = [str(c) for c in svc.get("command") or []]
-    want = {"--tenant": "ten_alpha", "--dsn-file": "/run/ops-dsn/ten_alpha", "--key-dir": "/run/ops-keys", "--pack-dir": "/run/packs", "--evidence-dir": "/run/mode-evidence", "--modes-file": "/run/modes/bench_modes.synthetic.json",
+    want = {"--tenant": "ten_alpha", "--dsn-file": "/run/ops-dsn/ten_alpha", "--key-dir": "/run/ops-keys", "--pack-dir": "/run/packs", "--evidence-dir": "/run/mode-evidence", "--modes-file": "/run/modes/bench_modes.synthetic.json", "--handoffs-file": "/run/modes/bench_handoffs.synthetic.json",
             "--operator": "bench_provisioner"}
     for flag, value in want.items():
         if cmd.count(flag) != 1 or cmd[cmd.index(flag) + 1:cmd.index(flag) + 2] != [value]:
@@ -119,6 +119,7 @@ MUTANTS = {
     "it takes a DSN as an argument": lambda s: s["command"].extend(["--dsn", "postgres://u:p@h/db"]),
     "it seeds another tenant": lambda s: s["command"].__setitem__(s["command"].index("--tenant") + 1, "ten_other"),
     "it reads another seed file": lambda s: s["command"].__setitem__(s["command"].index("--modes-file") + 1, "/run/modes/other.json"),
+    "it reads another handoffs file": lambda s: s["command"].__setitem__(s["command"].index("--handoffs-file") + 1, "/run/modes/other.json"),
     "it starts before the schema and the tenants": lambda s: s["depends_on"].pop("tenants-provision"),
     "it starts before its login is written": lambda s: s["depends_on"].pop("ops-dsn-init"),
     "it is dropped": lambda s: None,

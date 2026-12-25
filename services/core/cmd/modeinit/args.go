@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	usage = "usage: modeinit --tenant ID --operator NAME --dsn-file FILE --key-dir DIR --key-max-active N --pack-dir DIR --pack-manifest FILE --pack-max-bytes N --evidence-dir DIR --modes-file FILE"
+	usage = "usage: modeinit --tenant ID --operator NAME --dsn-file FILE --key-dir DIR --key-max-active N --pack-dir DIR --pack-manifest FILE --pack-max-bytes N --evidence-dir DIR --handoffs-file FILE --modes-file FILE"
 
 	// maxKeyFiles is an operating limit of this command, not a safety threshold: a run mounts a handful of keys.
 	maxKeyFiles = 16
@@ -35,6 +35,7 @@ type settings struct {
 	packManifest string
 	packMaxBytes int64
 	evidenceDir  string
+	handoffsFile string
 	modesFile    string
 }
 
@@ -77,7 +78,7 @@ func (o *onceCount) Set(v string) error {
 // parseArgs validates the arguments. false is a usage refusal; nothing about the arguments is reported beyond that. Every argument is required and none has a default (AGENT-16). A secret is never an
 // argument: the DSN and the signing keys are files.
 func parseArgs(args []string) (settings, bool) {
-	var tenant, operator, dsn, keyDir, packDir, manifest, evidence, modesFile onceString
+	var tenant, operator, dsn, keyDir, packDir, manifest, evidence, handoffsFile, modesFile onceString
 	tenant.re, operator.re = tenantRe, operatorRe
 	maxActive := onceCount{max: maxKeyFiles}
 	packBytes := onceCount{re: bytesRe}
@@ -92,15 +93,16 @@ func parseArgs(args []string) (settings, bool) {
 	fs.Var(&manifest, "pack-manifest", "the pack's manifest, relative to the pack directory")
 	fs.Var(&packBytes, "pack-max-bytes", "the bound on the manifest and each pack file")
 	fs.Var(&evidence, "evidence-dir", "the directory of the committed capability evidence records (may be empty)")
+	fs.Var(&handoffsFile, "handoffs-file", "the JSON file of where the tenant's handoffs go (may be an empty list)")
 	fs.Var(&modesFile, "modes-file", "the JSON file of the initial settings")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return settings{}, false
 	}
-	for _, o := range []bool{tenant.set, operator.set, dsn.set, keyDir.set, maxActive.set, packDir.set, manifest.set, packBytes.set, evidence.set, modesFile.set} {
+	for _, o := range []bool{tenant.set, operator.set, dsn.set, keyDir.set, maxActive.set, packDir.set, manifest.set, packBytes.set, evidence.set, handoffsFile.set, modesFile.set} {
 		if !o {
 			return settings{}, false
 		}
 	}
 	return settings{tenant: tenant.val, operator: "operator:" + operator.val, dsnFile: dsn.val, keyDir: keyDir.val, keyMaxActive: int(maxActive.val), packDir: packDir.val, packManifest: manifest.val,
-		packMaxBytes: packBytes.val, evidenceDir: evidence.val, modesFile: modesFile.val}, true
+		packMaxBytes: packBytes.val, evidenceDir: evidence.val, handoffsFile: handoffsFile.val, modesFile: modesFile.val}, true
 }

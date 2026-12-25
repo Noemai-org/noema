@@ -30,6 +30,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
@@ -52,6 +53,10 @@ var mEpoch = time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
 var mPolicy = operator.Policy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}}
 
 type mFakePack struct{}
+
+func (mFakePack) Handoff() *packdoc.Handoff {
+	return &packdoc.Handoff{Steps: []packdoc.HandoffStep{{CapabilityID: mCap}}, Console: true}
+}
 
 func (mFakePack) Registered(id string) bool              { return id == mCap }
 func (mFakePack) IsProhibited(string) bool               { return false }
@@ -375,6 +380,12 @@ func TestGovernedOnARealTenantWithNoEvidenceIsRefusedAndThePriorModeStays(t *tes
 		t.Fatalf("%d events: a refusal wrote one", w.events(mTenantB))
 	}
 	ga := mReq(0, true, "GOVERNED")
+	_, err = w.change(mTenantA, w.token(mTenantA, ga, nil), ga)
+	refusedWith(t, err, modes.CodeHandoffDestination) // REQ-TRU-017 (A1855): nowhere to hand over to
+	console := hReq(0, "")
+	if _, err := w.choose(mTenantA, w.settingToken(mTenantA, console, nil), console); err != nil {
+		t.Fatal(err)
+	}
 	if res, err := w.change(mTenantA, w.token(mTenantA, ga, nil), ga); err != nil || res.EffectiveMode != "GOVERNED" {
 		t.Fatalf("a synthetic tenant: %+v %v", res, err)
 	}

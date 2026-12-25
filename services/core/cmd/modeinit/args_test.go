@@ -10,7 +10,7 @@ import (
 
 func goodArgs() []string {
 	return []string{"--tenant", "ten_aa", "--operator", "provisioner_1", "--dsn-file", "/run/dsn/ten_aa", "--key-dir", "/run/keys", "--key-max-active", "2",
-		"--pack-dir", "/run/pack", "--pack-manifest", "fintech/manifest.v3.json", "--pack-max-bytes", "1048576", "--evidence-dir", "/run/evidence", "--modes-file", "/run/modes.json"}
+		"--pack-dir", "/run/pack", "--pack-manifest", "fintech/manifest.v3.json", "--pack-max-bytes", "1048576", "--evidence-dir", "/run/evidence", "--handoffs-file", "/run/handoffs.json", "--modes-file", "/run/modes.json"}
 }
 
 func without(args []string, flag string) []string {
@@ -32,10 +32,10 @@ func with(args []string, flag, val string) []string {
 
 func TestEveryArgumentIsRequiredAndNoneHasADefault(t *testing.T) { // AGENT-16
 	s, ok := parseArgs(goodArgs())
-	if !ok || s.tenant != "ten_aa" || s.operator != "operator:provisioner_1" || s.keyMaxActive != 2 || s.packMaxBytes != 1048576 || s.modesFile != "/run/modes.json" {
+	if !ok || s.tenant != "ten_aa" || s.operator != "operator:provisioner_1" || s.keyMaxActive != 2 || s.packMaxBytes != 1048576 || s.modesFile != "/run/modes.json" || s.handoffsFile != "/run/handoffs.json" {
 		t.Fatalf("%+v %v", s, ok)
 	}
-	for _, f := range []string{"--tenant", "--operator", "--dsn-file", "--key-dir", "--key-max-active", "--pack-dir", "--pack-manifest", "--pack-max-bytes", "--evidence-dir", "--modes-file"} {
+	for _, f := range []string{"--tenant", "--operator", "--dsn-file", "--key-dir", "--key-max-active", "--pack-dir", "--pack-manifest", "--pack-max-bytes", "--evidence-dir", "--handoffs-file", "--modes-file"} {
 		if _, ok := parseArgs(without(goodArgs(), f)); ok {
 			t.Errorf("without %s: accepted", f)
 		}
