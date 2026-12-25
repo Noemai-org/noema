@@ -541,7 +541,8 @@ class G1StackWorkflow(unittest.TestCase):
         in_compose = re.search(r'NOEMA_IDP_ISSUER: "\$\{(BENCH_IDP_ISSUER):-(https://[A-Za-z0-9_./-]+)\}"', compose)
         in_script = re.search(r'issuer="\$\{(BENCH_IDP_ISSUER):-(https://[A-Za-z0-9_./-]+)\}"', script)
         in_make = re.search(r'-iss "\$\$\{(BENCH_IDP_ISSUER):-(https://[A-Za-z0-9_./-]+)\}"', makefile)
-        self.assertTrue(in_compose and in_script and in_make, (bool(in_compose), bool(in_script), bool(in_make)))
+        if in_compose is None or in_script is None or in_make is None:
+            self.fail(f"the issuer default is missing: compose {in_compose is not None}, script {in_script is not None}, make {in_make is not None}")
         self.assertEqual(in_compose.groups(), in_script.groups())
         self.assertEqual(in_compose.groups(), in_make.groups())
         self.assertIn("--idp-issuer", script)
