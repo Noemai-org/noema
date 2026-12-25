@@ -240,6 +240,9 @@ func TestTheFreshReadersAreEachTenantsOwn(t *testing.T) {
 		"none":             {nil, ""},
 		"another wrapper":  {hiddenEvidence{base}, "not known"},
 		"behind the held":  {routedEvidence{base: hiddenEvidence{base}, byNode: held}, "not known"},
+		"inside a tenant":  {tenantEvidence{"ten_aa": hiddenEvidence{base["ten_aa"]}}, "not known"},
+		"inside a node":    {routedEvidence{base: base, byNode: map[string]map[string]orchestrator.Evidence{"ten_aa": {"n1": hiddenEvidence{base["ten_aa"]}}}}, "not known"},
+		"an empty tenant":  {tenantEvidence{"ten_aa": nil}, ""},
 	} {
 		if got := kinds(tc.e); got != tc.want {
 			t.Errorf("%s: %q; want %q", name, got, tc.want)
