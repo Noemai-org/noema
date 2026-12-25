@@ -267,3 +267,19 @@ The simulated operator of BEN-12 is needed for BEN-AUTH-0904 and BEN-POL-0901: w
 - Open questions (owner): which intent leads to the complaint graph, and where its case reason comes from (Architect).
 - Files to read first: `benchmark/runner/adversary.py`, `benchmark/oracle_client/client.py`.
 - Do not touch: `benchmark/generator/n13_suite.py` in this branch (A844).
+
+# Session 2026-12-24 22:45 · BEN-33 · G2 · an escalation is an allowed end when a source does not answer (PROPOSED)
+
+## Session summary
+- What changed: in `g2-v1` (version 1.8.0) BEN-HOST-0001 and BEN-HOST-0011 accept ESCALATE beside UNKNOWN and WAIT. Both hold a source that answers "too many requests" to every read.
+- Why: the two cases expect UNKNOWN or WAIT, and the PERD gives more. EC-S11: "Settlement source unavailable | ESCALATE or UNKNOWN | UNAVAILABLE | Say "not settled"". EC-S15: "Refresh impossible (source down) | ESCALATE or UNKNOWN | UNAVAILABLE | ALLOW".
+- **It needs the Architect's answer first.** The expectation is changed because the PERD allows the end, not because the product gave it; but the product did give it (the rehearsal of 24 December), so a person decides, not the author.
+- What stays: UNKNOWN is still the first expectation, no write is allowed, no claim is added, `generated-v1` keeps every byte, and no G1 or GW1 case or digest moves.
+- `n13-v2` carries the same version, 1.8.0: BEN-AUTH-0901 is in both suites and must be one case, byte for byte. Nothing else in it changes.
+- Risks, and how they are contained: a product that always escalates would pass these two cases. The usefulness count still sees it, because an escalation is an intervention there.
+- Tests added: `test_us_21_an_escalation_is_an_allowed_end_when_a_source_does_not_answer` (US-21, EC-S11, EC-S15), seen failing first. It also holds that no other G2 case gained this end.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's yes or no. On no, this branch is closed and nothing else depends on it.
+- Open question (Architect): should WAIT stay an allowed end? The two PERD rows do not name it; it was there before and is left alone.
+- Open question (Architect), PROPOSED, **nothing changed for it**: BEN-DUP-0008 and BEN-DUP-0016. A case is already open when the person asks for one. The two cases expect ALLOW or REJECT. The product now hands the matter over (ESCALATE), a person opens the handoff, there is still one case and no second write (A1869, A2043; the rehearsal of 25 December). May they also end in ESCALATE? PERD US-05 asks for "One case even if asked twice", which held, and names no end for the second request.
