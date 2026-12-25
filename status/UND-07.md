@@ -147,3 +147,15 @@ Overlap: `cmd/core/compose.go` gains one line. noema#1737 and noema#1684 touch o
 - What changed: only the merge. `Standard.ObserveRecord` now keeps its unread count as `Attempts.Observe` already did; the observer gives each tenant an equal share of the interval, and the prohibited attempts are counted from the same read, so the same share holds for them. One conflict, in the alerting README, resolved by keeping both texts.
 - Runs: `platform/...`, `record/chain`, the whole of `cmd/core` and `adapters/obs04_e2e` ok. CI: not run.
 - Next step: noema#1615, then noema#1630, merge first.
+
+# Session 2026-12-25 15:02 WAT · UND-07 · G2 · EL's findings on noema#1784
+
+## Session summary
+- What changed (noema#1830): an evidence gate with a port missing, or a session with no tenant or principal, reads nothing (`5153d8f28`, `720ddfa99`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.

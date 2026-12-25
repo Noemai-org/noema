@@ -1,7 +1,7 @@
 package db_test
 
 // EXE-12 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12, INV-17; A1959, Founder decision D5; SYNTHETIC), migration 0123: the whole-tenant switch remembers its last engage, as 0073 gave the
-// scoped brake. Every path that engages it stamps the database's clock: the Record verifier's own UPDATE, the control plane's function and a superuser. A repeat leaves it, a clear keeps it, no
+// scoped brake. Every path that engages it stamps the database's clock: the Record verifier's own UPDATE, the control plane's function and a superuser. A repeat leaves it, a clear moves it on, no
 // statement moves it by hand, and another tenant's row never changes.
 
 import (

@@ -28,7 +28,7 @@ const (
 
 // The kinds the anchor check adds. The three findings are the live checker's words (anchor.FindingKind).
 const (
-	KindAnchors        Kind = "ANCHORS"                     // the anchor set is not a record-anchors/v1 document of this bundle's tenant
+	KindAnchors        Kind = "ANCHORS"                     // the anchor set is not a record-anchors/v1 document of this bundle's tenant, or has two documents for one version
 	KindAnchorMismatch Kind = Kind(anchor.FindingMismatch)  // the chain's hash at an anchored sequence is not the anchored head hash
 	KindAnchorTrunc    Kind = Kind(anchor.FindingTruncated) // an anchor names a sequence the bundle does not reach
 	KindAnchorBad      Kind = Kind(anchor.FindingMalformed) // a stored anchor is not exactly what the publisher writes
@@ -83,6 +83,14 @@ func VerifyAnchored(bundleJSON, keysJSON, anchorsJSON []byte) (Result, error) {
 	if len(set.Anchors) == 0 {
 		res.Anchors = AnchorsNone
 		return res, nil
+	}
+	docs := make(map[anchor.Version]string, len(set.Anchors))
+	for _, a := range set.Anchors { // the store has one document for a version: of two, only the first would be compared
+		v := anchor.Version{Key: a.Key, VersionID: a.VersionID}
+		if doc, ok := docs[v]; ok && doc != a.Document {
+			return Result{}, bad("the anchor set has two documents for one version")
+		}
+		docs[v] = a.Document
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), anchorCheckTimeout)
 	defer cancel()
