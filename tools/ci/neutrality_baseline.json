@@ -1763,12 +1763,6 @@
  "services/core/trust/grants/grants_test.go": {
   "term:ledger": 2
  },
- "services/core/trust/grants/keyfiles/keyfiles.go": {
-  "workflow_term:case": 1
- },
- "services/core/trust/grants/keyfiles/keyfiles_test.go": {
-  "term:ledger": 2
- },
  "services/core/trust/intake/a255_round_test.go": {
   "term:customer": 2,
   "term:fin": 6,

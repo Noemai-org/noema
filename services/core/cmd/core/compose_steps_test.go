@@ -309,7 +309,7 @@ func TestAPackThatDoesNotBindTheStepsStartsNothingAndSaysSo(t *testing.T) {
 
 func TestTheIssuersAskForTheCapabilitiesOfThePackAndForNoneWithoutOne(t *testing.T) {
 	dir := t.TempDir()
-	putGrantKey(t, dir, "grant.hmac.1.key", syntheticSecret(1))
+	putPublicKey(t, dir)
 	p := goodStepParts(t, dir)
 	tr := &stepStub{res: allow()}
 	p.Trust, p.Capabilities = tr, stepCapabilities{Create: "syn.cap.a", Route: "syn.cap.b", Evidence: "syn.cap.c"}

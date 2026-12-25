@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -86,13 +85,6 @@ func (i routeGrantIssuer) IssueRouteGrant(ctx context.Context, req workflows.Rou
 		return "", fmt.Errorf("%w: an ALLOW must carry exactly one grant", ErrRouteGrantRefused)
 	}
 	return res.GrantIDs[0], nil
-}
-
-// grantKeyVerifier adapts the key ring to the Controller's KeyVerifier (E1): the signature is checked under the key it names, which must be active.
-type grantKeyVerifier struct{ keys *grants.Keys }
-
-func (v grantKeyVerifier) VerifyWith(keyID string, msg []byte, sigHex string) bool {
-	return v.keys.VerifyBytes(contracts.CommonV1Sig{KeyId: keyID, Value: sigHex}, msg)
 }
 
 // fatalReporter is optionally implemented by a Connection: Fatal delivers the error of a worker that died on its own (the SDK's OnFatalError). The handle then turns not ready.

@@ -19,8 +19,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
-	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -121,7 +121,7 @@ func TestCrashChild(t *testing.T) {
 	execPool, trustPool := tenantPool(t, dsn, "execution_rw"), tenantPool(t, dsn, "trust_rw")
 	clk := &tickClock{now: time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)} // SYNTHETIC
 	gen := ids.New(clk, nil)
-	execKeys := crypto.NewKeyRing(map[string][]byte{execKeyID: []byte("synthetic-test-key-not-a-secret")})
+	execKeys := sigtest.Synthetic("outcome-e2e", execKeyID)
 	// The Controller needs a receipt signer (noema#229), and its Record events are signed (REC-08): this is core-execution's SYNTHETIC key, the same one the parent registered.
 	// The parent derived its receipt key from its own test name (signingtest.Ring), so the child derives the same one from the name the parent passes.
 	ring, err := signingtest.RingAt(t.TempDir(), os.Getenv(envLabel), 1)
@@ -145,7 +145,7 @@ func TestCrashChild(t *testing.T) {
 	}
 	trust := &trustStandIn{pool: trustPool, keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{grant: createPlan()}}
 	out, reval := casePath(t, cases, clk)
-	ctl := &controller.Controller{Clock: clk, Keys: execKeys, Receipts: ring, Grants: led, Bind: trust,
+	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust,
 		Reval: reval, Ledger: led, Out: out, IDs: gen}
 	ctl.Boundary = func(p controller.Point) error {
 		if p == point {

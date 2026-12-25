@@ -20,11 +20,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
-const realGrantKeyID = "k_realgrant"
+// realGrantKeyID is the key ID Trust's real issuer signs under: the newest key of the synthetic ring (SEC-20).
+const realGrantKeyID = granttest.NewestID
 
 // realGrantWorld is the stack with Trust's real writer in place of the stand-in's grant insert. The controller verifies under the key the real issuer signs with.
 type realGrantWorld struct {
@@ -45,21 +47,14 @@ func newRealGrantWorld(t *testing.T) *realGrantWorld {
 func newRealGrantWorldWith(t *testing.T, rules ...decide.PolicyRuleVersion) *realGrantWorld {
 	t.Helper()
 	s := newStack(t, startMockCase(t))
-	secret := make([]byte, 32)
-	for i := range secret {
-		secret[i] = byte(i + 3)
-	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: realGrantKeyID, Secret: secret}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "realgrant")
 	gen := ids.New(s.clk, nil)
 	issuer, err := grants.NewIssuer(keys, gen, rand.New(rand.NewSource(5)), time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.ctl.Keys = crypto.NewKeyRing(map[string][]byte{realGrantKeyID: secret})
-	w := &recorder.Writer{Keys: keys, Issuer: issuer, Appender: &chain.Appender{Clock: s.clk, IDs: gen, Signers: recordsig.Local("outcome-e2e", nil, "core-trust")}, Clock: s.clk, IDs: gen,
+	s.ctl.Keys = keys.Registry(t, nil) // Execution holds the public keys only
+	w := &recorder.Writer{Signer: keys, Issuer: issuer, Appender: &chain.Appender{Clock: s.clk, IDs: gen, Signers: recordsig.Local("outcome-e2e", nil, "core-trust")}, Clock: s.clk, IDs: gen,
 		RecordLifetime: time.Hour, Escalation: recorder.NewEscalationSet(capCreate)}
 
 	now := s.clk.Now().Unix()
