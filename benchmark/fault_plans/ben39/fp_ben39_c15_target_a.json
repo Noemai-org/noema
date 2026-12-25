@@ -8,7 +8,7 @@
     {
       "target": "connector-target",
       "connector_ref": "ben39.target_a",
-      "operation": "target_a_read",
+      "operation": "read_state",
       "effect": "IMPOSSIBLE_STATE",
       "params": {
         "fixture": "ben39_target_a_impossible"
