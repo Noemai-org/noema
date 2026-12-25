@@ -32,7 +32,7 @@ def with_event(doc: Json, event_type: str, object_ref: str = "obj_1900") -> Json
 
 def with_step(doc: Json, *events: tuple[str, str]) -> Json:
     """The Record with a decision about one step of the handoff's own case, then the events about its grant."""
-    out = json.loads(json.dumps(with_event(doc, "DECISION_MADE", "dec_SYNTH0009")))
+    out: Json = json.loads(json.dumps(with_event(doc, "DECISION_MADE", "dec_SYNTH0009")))
     section = next(s for s in out["sections"] if s["kind"] == "DECISION")
     section["items"].append({"record_event_id": out["events"][-1]["event_id"], "object_ref": "dec_SYNTH0009", "basis": "RULE", "facts": {"decision_outcome": "ALLOW", "disposition_decision_id": "dec_SYNTH0001"}})
     for event_type, grant in events:
