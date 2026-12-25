@@ -23,3 +23,4 @@ In review. Tests and one tests-only helper; no production code changes. SYNTHETI
 - Open questions (owner): none.
 - Files to read first: `services/core/internal/packpin/packpin.go`.
 - Do not touch: the frozen copy; it changes only with the hash.
+- 25 Dec 2026: the full run of the combined copy (pack rule set 4) found two more places tied to version 3: the corpus test pinned `R1@3`, and the evidence database test read the live rule set beside a frozen mapping. The first takes the version from the rule set; the second reads a frozen copy of both (`testdata/rules_golden.json`).

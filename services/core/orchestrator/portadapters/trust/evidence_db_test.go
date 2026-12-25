@@ -224,18 +224,15 @@ func (p evdPayloadStore) Read(ctx context.Context, tenantID, ref string) ([]byte
 	return doc, nil
 }
 
-// facts is the REAL facts source: the Reconciler of the repository's fintech pack (its rule set and a frozen copy of its evidence mapping, version 5), reading payloads through payloadread as the tenant.
+// facts is the REAL facts source: the Reconciler of the repository's fintech pack (frozen copies of its rule set and of its evidence mapping, version 5), reading payloads through payloadread as the tenant.
 func (w *evdPG) facts(t *testing.T, pools evdPools) trustport.ItemFacts {
 	t.Helper()
 	dir := filepath.Join("..", "..", "..", "..", "..", "packs", "fintech")
-	read := func(parts ...string) []byte {
-		raw, err := os.ReadFile(filepath.Join(append([]string{dir}, parts...)...))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return raw
+	rraw, err := os.ReadFile(filepath.Join("testdata", "rules_golden.json")) // frozen with the mapping, which names the rule set it was written for
+	if err != nil {
+		t.Fatal(err)
 	}
-	rs, err := reconcile.ParseRuleSet(read("recon_rules", "rules.v1.json"))
+	rs, err := reconcile.ParseRuleSet(rraw)
 	if err != nil {
 		t.Fatal(err)
 	}
