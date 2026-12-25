@@ -115,3 +115,13 @@ Updated 2026-12-22. Task TRU-15; REQ-TRU-009; ruling A1774 (the two defaults acc
 ## Pre-work for the next agent
 - Exact next step: the review of this head.
 - Do not touch: `BindingHash`, the audience.
+
+# Session 2026-12-25 05:00 WAT · TRU-15 · G2 (the migration is 0075 again, A1983)
+
+## Session summary
+- What changed (PR noema#1610): `0077_confirmation_answer_approval_jti.sql` is now `0075_confirmation_answer_approval_jti.sql`, and the comments that name it follow. noema#1168's migration moved to 0074, so 0075 is free. No SQL statement changed: a renumber needs no second read (A1226). C2 read it as 0075 on 23 December 2026.
+- Why: ruling A1983. The older sections of this file keep the number the file had then.
+- Tests: `platform/db` and `orchestrator/portadapters/trustpg2` pass. Regression cases added: none, because no behaviour changed.
+
+## Pre-work for the next agent
+- Exact next step: the review of this head, then the release pull request noema#1830.
