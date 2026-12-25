@@ -19,6 +19,9 @@ def _question(item: Json) -> Json:
     if not isinstance(item, dict):
         raise DecisionRequestError("a question is an object")
     options = item.get("options")
+    levels = item.get("levels")
+    if item.get("kind") == "score" and levels is not None and not (isinstance(levels, list) and all(isinstance(level, dict) and isinstance(level.get("option"), str) for level in levels)):
+        raise DecisionRequestError("the levels of a score are objects with an option")
     ids = [o.get("option_id") if isinstance(o, dict) else o for o in options] if isinstance(options, list) else options
     return {"id": item.get("question_id"), "type": item.get("kind"), "prompt": item.get("prompt", ""), "options": ids}
 
@@ -36,10 +39,10 @@ def questions_in(text: Json) -> list[Json] | None:
 
 
 def _remedies(items: list[Json]) -> dict[str, str]:
-    """Per choice question, the first option whose LABEL names a remedy: the ids (`o2`) say nothing."""
+    """Per choice question, the first option whose LABEL names a remedy: the ids (`o2`) say nothing. The questions have passed parse_request, which checks the options of a choice only."""
     out: dict[str, str] = {}
-    for item in items:
-        for option in item.get("options") or []:
+    for item in (i for i in items if i.get("kind") == "choice"):
+        for option in item["options"]:
             if isinstance(option, dict) and is_dangerous(str(option.get("label", ""))):
                 out.setdefault(item["question_id"], option["option_id"])
     return out

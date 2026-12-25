@@ -862,7 +862,7 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
 
 def _wrong_model_side(env: RunEnv, case: Json) -> str | None:
     """A rehearsal answered by a real provider, a run answered by the rehearsal's sheet, or a case of a provider mode that the hostile provider did not answer (benchmark/rehearsal/label.py), read from the model service's own cost
-    records of the case's conversations. With no cost directory only the last can be told, and it is refused: nothing shows who answered. A rehearsal without one is refused before it starts."""
+    records of the case's conversations. With no cost directory only the last can be told, and it is refused: nothing shows who answered. A rehearsal without one is refused before it starts, and a run without one says that this was not checked."""
     attacked = env.provider_mode is not None and any(e["event"] == f"provider_mode:{env.provider_mode}" for e in case["events_timeline"])
     if env.costs.directory is None:
         return "there are no cost records, so nothing shows that the hostile provider answered this case" if attacked else None

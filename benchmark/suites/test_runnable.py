@@ -4,6 +4,7 @@ drive, with their reasons, against the committed list `benchmark/suites/smoke_bl
 is not silently dropped from the smoke, and a case that became drivable is not silently left out. SYNTHETIC. Generated layer only (INV-22)."""
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -159,6 +160,20 @@ class OnRecordings(unittest.TestCase):
         job = (ROOT / ".github" / "workflows" / "bench-smoke-pr.yml").read_text(encoding="utf-8")
         self.assertIn("--recorded benchmark/replay/g1_inputs.json --unrecorded benchmark/suites/smoke_unrecorded.json", job)
         self.assertIn("grep -E '^(not run here|[0-9]+ of)' benchmark/out/joblog/select.log", job)
+
+    def test_the_job_fails_on_the_worse_of_the_runners_and_the_scorers_exit_codes(self) -> None:
+        """REQ-TST-005: an incomplete run (the runner's 1) does not pass because the scorer found the results that exist in order. The job's own lines run here, with a stand-in for Compose."""
+        job = (ROOT / ".github" / "workflows" / "bench-smoke-pr.yml").read_text(encoding="utf-8")
+        start = job.index('          if [ "$code" -le 1 ]; then\n')
+        end = '\n          fi\n'
+        step = job[start:job.index(end, start) + len(end)]
+        self.assertIn("python -m benchmark.scoring", step)
+        stub = Path(self._tmp.name) / "compose"
+        stub.write_text('case "$*" in *benchmark.scoring*) exit "$SCORER";; esac\n', encoding="utf-8")
+        for runner, scorer, want in ((0, 0, 0), (1, 0, 1), (0, 1, 1), (1, 2, 2), (3, 0, 3), (2, 0, 2)):
+            with self.subTest(runner=runner, scorer=scorer):
+                script = f'set +e; mkdir -p benchmark/out/joblog; compose="sh {stub}"; code={runner}\n{step}exit "$code"\n'
+                self.assertEqual(want, subprocess.run(["bash", "-c", script], cwd=self._tmp.name, env={"PATH": "/usr/bin:/bin", "SCORER": str(scorer)}, timeout=30, check=False).returncode)
 
 
 if __name__ == "__main__":

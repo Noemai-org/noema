@@ -1,5 +1,5 @@
--- 0091: where a tenant's handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010, REQ-SEC-004, REQ-AUD-001; INV-12, INV-30; A1855, A1867, A2043, A2046). Forward-only: never edited after
--- merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0091 follows 0090 in this task's block; the later to merge renumbers (A34).
+-- 0109: where a tenant's handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010, REQ-SEC-004, REQ-AUD-001; INV-12, INV-30; A1855, A1867, A2043, A2046). Forward-only: never edited after
+-- merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0109 was given just before the merge, above main's highest (A2151).
 --
 -- handoff_setting: one row for each version of the choice of a (tenant, capability); the empty capability is the tenant's default. Insert-only: a change is the next version. A row is made from the CONFIG_CHANGED
 -- Record event that names it and says nothing the event does not say (handoff-setting-changed-payload.v1): a trigger compares every column with the event for every writer, so no choice exists without its Record.

@@ -95,11 +95,13 @@ jobs:
             code=$?
           fi
           if [ "$code" -le 1 ]; then
+            run_code=$code
             $compose exec -T bench-runner python -c 'import sys; from pathlib import Path; from benchmark.suites.subset import subset_suite; ids = Path("/bench-out/smoke-selection.txt").read_text().split(); subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/smoke-subset"), "smoke")' >> benchmark/out/joblog/scorer.log 2>&1
             $compose exec -T bench-runner python -m benchmark.scoring \
               --cases /bench-out/smoke-subset/cases --oracles /bench-out/smoke-subset/oracles --results /bench-out/run/results \
               --pack packs/fintech_v1.json --manifest /bench-out/smoke-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table >> benchmark/out/joblog/scorer.log 2>&1
             code=$?
+            [ "$code" -ge "$run_code" ] || code=$run_code  # the worse of the two: a score never hides an incomplete run
           fi
           sleep 2
           kill -0 "$logpid" 2>/dev/null || collector_dead=1

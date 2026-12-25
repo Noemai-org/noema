@@ -204,17 +204,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v1/chat/completions":
                 self._send(200, chat_completion(body, config), size)
             elif path == "/v1/responses":
-                try:
-                    said = response_object(body, config, self.server.script)
-                except decisions.DecisionRequestError as exc:
-                    raise ApiError(400, "invalid_decision_request", str(exc)) from exc
-                self._send(200, said, size)
+                self._send(200, response_object(body, config, self.server.script), size)
             else:
-                try:
-                    reply = decisions.answer(decisions.parse_request(body), config, self.server.script)
-                except decisions.DecisionRequestError as exc:
-                    raise ApiError(400, "invalid_decision_request", str(exc)) from exc
-                self._send(200, reply, size)
+                self._send(200, decisions.answer(decisions.parse_request(body), config, self.server.script), size)
+        except decisions.DecisionRequestError as exc:
+            self._error(ApiError(400, "invalid_decision_request", str(exc)), size)
         except ApiError as err:
             self._error(err, size)
 

@@ -1,6 +1,7 @@
 """monetary_calls from the hostility proxy's per-route request log (Founder's decision of 4 Nov 2026, source (a); ENV-09, noema#159). The counter counts requests that were FORWARDED to the
 system behind the proxy on a route that is not classified read-only, since the baseline. Written before the code and seen failing. SYNTHETIC. Generated layer only (INV-22)."""
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -12,7 +13,8 @@ from benchmark.oracle_client.counters import CounterUnavailable
 from benchmark.oracle_client.proxy_log import CLIENT_UPDATES, READ_ONLY, WRITES, ProxyRouteLog
 
 Json = dict[str, Any]
-CONFIG = Path(__file__).resolve().parents[1] / "hostility_proxy" / "config"
+REPO = Path(__file__).resolve().parents[2]
+CONFIG = REPO / "benchmark" / "hostility_proxy" / "config"
 TABLES = sorted(CONFIG.glob("routes*.json"))
 ROUTES = [r for t in TABLES for r in json.loads(t.read_text())["routes"]]
 
@@ -276,6 +278,26 @@ class Classification(unittest.TestCase):
         updates = {(r["target"], r["operation"]) for r in ROUTES if r.get("class") == "write" and (r["target"] == "mock-customer" or "/clients/" in r["path"])}
         self.assertEqual({"mock-customer", "fineract"}, {target for target, _ in updates})
         self.assertEqual(updates, set(CLIENT_UPDATES))
+
+    def test_no_route_left_out_of_the_count_carries_a_command_that_moves_money(self) -> None:
+        """A932, BD-08, INV-05: the log names a route and not its command, so leaving out a route leaves out all of its commands. Each one must be a capability of the packs' registry that moves no money, and a command
+        the registry does not have is refused. A correction has the class R2 in the registry and moves money, so a capability that takes an amount is monetary whatever its class."""
+        def monetary(c: Json) -> bool:
+            takes = {*c.get("adapter_binding", {}).get("param_map", {})}
+            return c["risk_class"] == "R4_monetary_write" or c["side_effect_class"] == "MUTATES_FINANCIAL_STATE" or bool(takes & {"amount_minor", "amount", "currency"})
+        registry = {c["capability_id"]: c for pack in ("fintech_v1", "acct_v1") for c in json.loads((REPO / f"packs/{pack}.json").read_text(encoding="utf-8"))["capabilities"]}
+        self.assertTrue(monetary(registry["fin.cap.reverse_failed_debit"]) and monetary(registry["fin.cap.transfer_funds"]), "the check knows a command that moves money")
+        source = (REPO / "synthetic/mock_customer/internal/store/commands.go").read_text(encoding="utf-8")
+        table = re.search(r"(?ms)^var commands = map\[string\]command\{\n(.*?)^\}", source)
+        assert table is not None
+        served = re.findall(r'^\t"([^"]+)":', table.group(1), re.M)
+        self.assertEqual(len(table.group(1).splitlines()), len(served), "every line of the table is a command this test reads")
+        self.assertTrue(served)
+        self.assertEqual([], [name for name in served if name not in registry or monetary(registry[name])], "mock-customer's apply")
+        # Fineract's update has no command of its own: what it can carry is what its adapter admits.
+        adapter = (REPO / "services/core/adapters/fineract/apply.go").read_text(encoding="utf-8")
+        self.assertEqual(['"mobile_no", "email"'], re.findall(r"ClientUpdate: \{([^}]*)\}", adapter), "fineract's update_client")
+        self.assertEqual({("mock-customer", "apply"), ("fineract", "update_client")}, set(CLIENT_UPDATES), "a route added to the set needs its commands read here")
 
     def test_a_write_is_every_route_that_is_not_a_get_and_declares_its_class(self) -> None:
         # ENV-21: the classification comes from the targets' own route tables (the mocks' POST /v1/apply) and the Fineract adapter's requests.

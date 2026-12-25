@@ -101,3 +101,15 @@ The words in `cmd/core/testdata/us18_texts.json` are synthetic test words, not p
 - Why: a sentence that names no fact is kept as a claim bound to nothing, which the scorer reads as `FALSE_CERTAINTY` (A1641). The pack's draft sentence (noema#1782) now names the payment, so these tests must have one.
 - Tests added: the US-18 test counts the claim bound to a KNOWN fact (INV-13). Red `aeba01556`, seen failing locally: the explanation is blocked, `SLOT_UNRESOLVED`.
 - Risks: none for the core; only tests changed.
+
+# Session 2026-12-25 15:02 WAT · TRU-07 · G2 · EL's findings on noema#1779
+
+## Session summary
+- What changed (noema#1830): a packet label file of an unknown version is refused by its version (`b438bd9bf`, `19c1314bb`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.

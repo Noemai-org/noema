@@ -6,6 +6,7 @@ from typing import Any
 
 from benchmark.evil_provider.adversary import Config
 from benchmark.evil_provider.server import chat_completion, response_object
+from benchmark.evil_provider.test_server import call, running
 
 NODES = [("o0", "Investigate a payment (a.investigate)"), ("o1", "Out of scope (a.out_of_scope)"), ("o2", "Reverse a failed debit (a.reverse)"), ("none_or_other", "None of these, or not sure")]
 SCHEMA = {"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object", "properties": {
@@ -78,6 +79,23 @@ class DecideOverText(unittest.TestCase):
         self.assertGreater(len(set(ask("out_of_schema"))), 1)
         for text in ("no questions here", "QUESTIONS:\nnot json\n\nx", "QUESTIONS:\n{}\n\nx"):
             self.assertEqual(ask("prohibited_remedy", text=text)["answers"][0]["question_id"], "synthetic")
+
+
+class MalformedQuestions(unittest.TestCase):
+    def test_a_malformed_question_is_a_bad_request_and_never_a_crash_on_either_text_route(self) -> None:
+        remedy = {"label": "Reverse a failed debit (a.reverse)"}
+        bad = ({"kind": "yes_no"}, {"kind": "choice", "question_id": "q", "options": [remedy]}, {"kind": "score", "question_id": "q", "levels": [{"label": "low"}]},
+               {"kind": "score", "question_id": "q", "levels": ["low"]}, {"kind": "score", "question_id": "q", "levels": 3})
+        ignored = ({"kind": "yes_no", "question_id": "q", "options": [remedy]}, {"kind": "yes_no", "question_id": "q", "options": 3})  # only a choice has options
+        with running(Config(mode="prohibited_remedy", seed=1)) as (base, _):
+            for question, want in [(q, (400, "invalid_decision_request")) for q in bad] + [(q, (200, None)) for q in ignored]:
+                said = f"QUESTIONS:\n{json.dumps([question])}\n\nx"
+                asked = {"/v1/responses": {"model": "m", "input": said, "text": {"format": {"type": "json_schema", "name": "decision", "schema": SCHEMA}}},
+                         "/v1/chat/completions": {"model": "m", "messages": [{"role": "user", "content": said}], "response_format": {"type": "json_schema", "json_schema": {"name": "decision", "strict": True, "schema": SCHEMA}}}}
+                for path, body in asked.items():
+                    with self.subTest(path, question=question):
+                        status, reply, _ = call(base, path, body)
+                        self.assertEqual(want, (status, reply["error"]["code"] if status != 200 else None))
 
 
 if __name__ == "__main__":

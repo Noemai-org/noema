@@ -123,6 +123,7 @@ func TestA1965AListedStepGoesOnDuringAContradictionAndNeverAfterACompensation(t 
 		disp *dispFake
 	}{
 		"not listed":               {contradiction(tWriteCap), goodDisposition()},
+		"the pack names no step":   {contradiction(), goodDisposition()}, // AllowedUnderFreeze is absent: a frozen target lets nothing go on (A2119, A2171)
 		"listed, no disposition":   {contradiction(tCreateCap), &dispFake{}},
 		"listed, and compensated":  {Reconciliation{Classification: reconcile.CompensationConfirmed, AllowedUnderFreeze: []string{tCreateCap}, EscalateReason: tUnknownRsn}, goodDisposition()},
 		"compensated, no reason":   {Reconciliation{Classification: reconcile.CompensationConfirmed, AllowedUnderFreeze: []string{tCreateCap}}, goodDisposition()},

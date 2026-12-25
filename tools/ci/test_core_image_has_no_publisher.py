@@ -1,7 +1,7 @@
-"""The core's production image carries no policy publisher (A813, SR on noema#1121; AGENT-14, INV-29).
+"""The core's production image carries no policy publisher and no memory recorder (A813, SR on noema#1121; MEM-01; AGENT-14, INV-29).
 
-`services/core/Dockerfile` builds the publisher into a separate `bench-tools` stage that is not the last one, so `docker build services/core` (the core image) never holds it. The last stage must
-copy no `policypublisher`, the `bench-tools` stage must come before it, and nothing may use `--from=bench-tools` in the last stage. Usage: python3 -I tools/ci/test_core_image_has_no_publisher.py"""
+`services/core/Dockerfile` builds both into a separate `bench-tools` stage that is not the last one, so `docker build services/core` (the core image) never holds them. The last stage must
+copy no `policypublisher` and no `memoryrecorder`, the `bench-tools` stage must come before it, and nothing may use `--from=bench-tools` in the last stage. Usage: python3 -I tools/ci/test_core_image_has_no_publisher.py"""
 import re
 import unittest
 from pathlib import Path
@@ -30,6 +30,7 @@ class CoreImage(unittest.TestCase):
         self.assertLess(names.index("bench-tools"), len(st) - 1)
         last = st[-1][1]
         self.assertNotIn("policypublisher", last)
+        self.assertNotIn("memoryrecorder", last)
         self.assertNotIn("bench-tools", last)
 
     def test_the_bench_stage_holds_the_publisher_and_its_command_only(self) -> None:

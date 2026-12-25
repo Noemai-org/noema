@@ -1,6 +1,6 @@
 # record/disclosure
 
-Date: 2026-12-08, updated 2026-12-24 (A1753) · Task: REC-15 (N12; REQ-AUD-004; INV-21, INV-11, INV-12, AGENT-13) · Owner: EL, co-author C2 (A1021) · Status: draft, PR noema#1167 (the DB export, `dbexport`, added 2026-12-09). Values and fixtures are SYNTHETIC.
+Date: 2026-12-08, updated 2026-12-25 (A1753) · Task: REC-15 (N12; REQ-AUD-004; INV-21, INV-11, INV-12, AGENT-13) · Owner: EL, co-author C2 (A1021) · Status: draft, PR noema#1167 (the DB export, `dbexport`, added 2026-12-09). Values and fixtures are SYNTHETIC.
 
 ## What it does
 
@@ -33,6 +33,8 @@ The original event and payload hashes are carried unchanged. A redacted payload 
 - **No Record event and no export route** (OD-P-180's default, A1161): nothing appends `DISCLOSURE_BUNDLE_EXPORTED`, and `dbexport.Range` is a library function that nothing serves. Who may request a disclosure stays open (OD-P-159).
 - **The allowlist stays `DECISION_MADE` and `VERDICT`.** The failed controls a disclosure shows are the `decision_outcome` and `reason_codes` of `DECISION_MADE` and the `verdict` of `VERDICT`; the version in force it shows is `policy_version` of `DECISION_MADE`. No other control list is derived, and no pack, provider, model or prompt version leaves.
 - **The database path checks the chain only, not signatures** (above).
+
+- **`noema/record-disclosure/v1` was changed in place**: the required member `signatures` was added by A1753 with no new version. No route or command serves a disclosure and none is stored, so no document without the member exists. Once something serves one, a change of the format is a new version (AGENT-15).
 
 A Founder-named route or a trace requirement would change this default.
 

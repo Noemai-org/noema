@@ -1,6 +1,7 @@
 package corpus
 
 import (
+	"encoding/json"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -67,6 +68,25 @@ func run(t *testing.T, rs *reconcile.RuleSet, ev ...reconcile.Evidence) reconcil
 		t.Fatalf("reconcile: %v", err)
 	}
 	return res
+}
+
+// REQ-PCK-001: the rule set these cases run on is the one the pack's manifest pins, so ruleID does not follow a version that the pack does not expect.
+func TestTheRuleSetIsTheOneTheManifestPins(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("../../../../packs/fintech/manifest.v3.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Expected struct {
+			RuleSet string `json:"recon_rule_set_id"`
+		} `json:"expected"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadRuleSet(t).ID(); got == "" || got != manifest.Expected.RuleSet {
+		t.Errorf("the rule set is %q and the manifest pins %q", got, manifest.Expected.RuleSet)
+	}
 }
 
 // PERD §22.3, one case per rule, with the rule that must win.

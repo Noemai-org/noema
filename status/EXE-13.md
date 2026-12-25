@@ -616,3 +616,15 @@ Note of 25 Dec 2026 (G2): this section describes the branch as it was on 22 Dec.
 - Open questions (owner): CONFLICT 1 as before.
 - Files to read first: `execution/tripwire/packrules.go`.
 - Do not touch: `record/verify/verify.go` (D5).
+
+# Session 2026-12-25 15:02 WAT · EXE-13 · G2 · EL's findings on noema#1168, noema#1571
+
+## Session summary
+- What changed (noema#1830): two rules with one id are refused (`731d6942a`, `b9ec9516a`); an event dated in the future counts for its window and no longer (`c0c18d056`, `1828c8566`).
+- Why: EL's adversarial review of 25 Dec 2026.
+- Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commits above.
