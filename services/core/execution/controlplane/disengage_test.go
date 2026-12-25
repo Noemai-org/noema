@@ -121,6 +121,19 @@ func TestAScopeStaysEngagedWhenTheRecordCannotTakeTheClear(t *testing.T) { // EC
 	}
 }
 
+func TestARefusedClearThatTheRecordCannotTakeGivesBothErrors(t *testing.T) { // REQ-AUD-001: as Clear does: the caller is refused, and a refusal that left no trace is not hidden
+	w := newWorld(t)
+	w.engageBoth()
+	w.fail.set(true)
+	err := w.sw.Disengage(ctx(t), tenantA, corr, principalScope, controlplane.Caller{Role: controlplane.RoleVerify, PrincipalID: "chain-verify"})
+	if !errors.Is(err, controlplane.ErrForbidden) || err.Error() == controlplane.ErrForbidden.Error() {
+		t.Fatalf("%v; want ErrForbidden and the append's own error", err)
+	}
+	if !w.engaged(tenantA, principalScope) || len(w.events(tenantA)) != 2 {
+		t.Fatalf("engaged %v, %d events; want nothing changed", w.engaged(tenantA, principalScope), len(w.events(tenantA)))
+	}
+}
+
 func TestAnotherTenantsScopeIsNotCleared(t *testing.T) { // INV-12
 	w := newWorld(t)
 	w.engageBoth()
