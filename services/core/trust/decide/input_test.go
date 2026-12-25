@@ -10,6 +10,7 @@ import (
 	"errors"
 	"math/rand"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"testing/quick"
@@ -203,5 +204,48 @@ func TestGeneratedInputsAreDeterministic(t *testing.T) {
 	}
 	if err := quick.Check(property, &quick.Config{MaxCount: 5000, Rand: rand.New(rand.NewSource(20261103))}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// ING-17 (the record's §8, point 4), A2077, A2078, design v4.3 §10.1, INV-21: "The decision's recorded input hash covers the intent, the evidence, the policy versions, the pack
+// version and the time. It does not cover the permission, switches, limits or sign-in facts." Each of those can change Trust's answer, so a decision that is recomputed
+// from inputs that leave one out is not the same decision (G10). This test is structural: it reads which inputs the hash is taken over, and names every element of
+// §10.1 that can change the answer and has no place in it. The behavioural test (changing one element changes the envelope's hash, and a recomputation gives the
+// same answer) comes with the decision envelope contract of ING-01 and ING-17.
+func TestTheDecisionInputCoversEveryElementThatCanChangeTheAnswer(t *testing.T) {
+	// Each element of design §10.1 that the design names as missing, with the words a field that carries it would use. A field matches when its name holds any of them.
+	elements := []struct {
+		element string
+		words   []string
+	}{
+		{"the permission and its version", []string{"permission"}},
+		{"the delegation chain", []string{"delegation"}},
+		{"the switch versions (the tenant's switch and the scoped brakes)", []string{"switch", "brake"}},
+		{"the limits read", []string{"limit"}},
+		{"the sign-in strength", []string{"signinstrength", "assurance", "acr"}},
+		{"the sign-in time", []string{"signintime", "authtime"}},
+		{"the acting principal and the affected party", []string{"principal"}},
+		{"the deployment and its key status", []string{"deployment"}},
+		{"the mode", []string{"mode"}},
+		{"the connector qualification", []string{"qualification", "connector"}},
+		{"the version of the code that decided", []string{"codeversion", "build"}},
+	}
+	typ := reflect.TypeOf(decide.DecisionInput{})
+	var names []string
+	for i := 0; i < typ.NumField(); i++ {
+		names = append(names, strings.ToLower(typ.Field(i).Name))
+	}
+	for _, e := range elements {
+		found := false
+		for _, n := range names {
+			for _, w := range e.words {
+				if strings.Contains(n, w) {
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Errorf("the decision input hash does not cover %s: DecisionInput has only %v (design v4.3 §10.1; A2078)", e.element, names)
+		}
 	}
 }
