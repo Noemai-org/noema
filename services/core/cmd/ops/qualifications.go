@@ -69,15 +69,20 @@ const probeTimeout = 10 * time.Second
 
 // publishPublicKey writes `<keyID>.pub` (the public key as 64 lower-case hex characters and a line feed, mode 0444) into dir. A file already there must hold exactly this key, so a restart
 // publishes the same key again; another key under the same name, a link or any other file stops the start (never overwritten, A2010).
+// publishStep is called after each step of publishPublicKey. It does nothing; a test replaces it to stop the process at a step, as a crash would (A2225).
+var publishStep = func(step string) {}
+
 func publishPublicKey(dir, keyID string, pub []byte) error {
 	want := []byte(hex.EncodeToString(pub) + "\n")
 	path := filepath.Join(dir, keyID+".pub")
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o444)
 	if err == nil {
 		defer func() { _ = f.Close() }() // the write below is checked; a close error of a file written whole changes nothing
+		publishStep("created")
 		if _, err := f.Write(want); err != nil {
 			return fmt.Errorf("ops: the public key of %s cannot be written", keyID)
 		}
+		publishStep("written")
 		return nil
 	}
 	if !errors.Is(err, os.ErrExist) {
