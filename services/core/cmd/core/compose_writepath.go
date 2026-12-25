@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 
@@ -130,6 +131,9 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 	return &writePath{side: side, gaps: gaps}, nil
 }
 
+// grantKeysCeiling is the most of Trust's public keys Execution accepts at once: one, or two during a rotation. The worker's own loader held this bound; the worker now runs on the write path's Controllers.
+const grantKeysCeiling = 2
+
 // writePathKeys loads Trust's public keys through the loader when both settings are given; an absent one is a gap, and a present one that is invalid is the error (A469, A486). It reads the
 // public key directory and never the signing directory: Execution is given no way to name a private key (SEC-20). The retired HMAC setting is refused whatever else is given.
 func writePathKeys(in writePathIn) (controller.KeyVerifier, error) {
@@ -143,6 +147,9 @@ func writePathKeys(in writePathIn) (controller.KeyVerifier, error) {
 	n, err := parseKeyOverlap(EnvGrantKeyMaxActive, overlap)
 	if err != nil {
 		return nil, err
+	}
+	if n > grantKeysCeiling {
+		return nil, fmt.Errorf("cmd/core: %s must be 1 or %d", EnvGrantKeyMaxActive, grantKeysCeiling)
 	}
 	v, err := in.Verifier(dir, n)
 	if err != nil || absent(v) {
