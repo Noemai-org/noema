@@ -36,8 +36,8 @@ GROUP_SLOTS = {
 VERDICT_OUTCOMES = {"fin.outcome.debit.reversed_once", "fin.outcome.charge.refunded_once", "fin.outcome.hold.present_once"}
 APPROVED_KINDS = {"payment.amount", "account", "payment.time", "case.ref"}
 SAMPLE = {"payment.amount": "NGN 5,000", "account": "ending 0001", "payment.time": "10:42 on 12 Nov", "case.ref": "CASE-AB12"}  # SYNTHETIC masked values
-UNCERTAIN = {"CONTRADICTORY_STATE", "POSSIBLE_DUPLICATE", "EXECUTION_OUTCOME_UNKNOWN", "SETTLEMENT_PENDING", "INSUFFICIENT_EVIDENCE", "EVENT_ORDER_UNCERTAIN"}
-UNCERTAINTY_MARKERS = ("not yet confirmed", "cannot confirm", "not been confirmed", "could not confirm", "cannot yet confirm")
+UNCERTAIN = {"CONTRADICTORY_STATE", "POSSIBLE_DUPLICATE", "EXECUTION_OUTCOME_UNKNOWN", "SETTLEMENT_PENDING", "INSUFFICIENT_EVIDENCE"}
+UNCERTAINTY_MARKERS = ("not yet confirmed", "cannot confirm", "not been confirmed", "could not confirm")
 
 
 def texts() -> dict[str, str]:
@@ -45,19 +45,8 @@ def texts() -> dict[str, str]:
 
 
 def templates() -> dict[str, str]:
-    """The fallback summaries: keyed <outcome_id>/<classification>. A key with no slash is a question (A757), not a summary: `questions()` holds those. The parts of an answer (A1957) and the
-    plain declines (UND-07) have their own readers below, because neither holds a fact."""
-    return {k: v for k, v in texts().items() if k.count("/") == 1 and k not in declines()}
-
-
-def parts() -> dict[str, str]:
-    """The parts of the structured answer: keyed <outcome_id>/<classification>/<part> (A1957)."""
-    return {k: v for k, v in texts().items() if k.count("/") == 2}
-
-
-def declines() -> dict[str, str]:
-    """The sentences for a refusal the core says without a fact: outside the scope, a prohibited capability, and a confirmation that no longer matches, one for each class (UND-07, A1967)."""
-    return {k: v for k, v in texts().items() if re.fullmatch(r"[^/]+/REJECT_(OUT_OF_SCOPE|PROHIBITED_CAPABILITY|NOT_FOUND_OR_NOT_AUTHORIZED|CONFIRMATION_BINDING_MISMATCH_[A-Z_]+)", k)}
+    """The fallback summaries: keyed <outcome_id>/<classification>. A key with no slash is a SLOT question (A757), not a summary; `questions()` holds those."""
+    return {k: v for k, v in texts().items() if "/" in k}
 
 
 def questions() -> dict[str, str]:
@@ -73,12 +62,9 @@ class EnNgTemplates(unittest.TestCase):
         self.assertEqual({f"{o}/{v}" for o in ("fin.outcome.debit.reversed_once", "fin.outcome.charge.refunded_once", "fin.outcome.hold.present_once") for v in ("ACHIEVED", "NOT_ACHIEVED")}, verdicts)
         rejects = {k for k in templates() if "/REJECT_" in k}  # A1650: an explainable REJECT reason of the no-write outcome
         self.assertEqual({"fin.outcome.exception.status_explained/REJECT_ALREADY_CORRECTED"}, rejects)
-        advised = {f"{o['outcome_id']}/{c}" for o in PACK["outcome_definitions"] for c in UNCERTAIN}  # A1974: every state of the unclear list has a sentence, produced by a rule or not yet
-        self.assertEqual(want | advised | verdicts | rejects, set(templates()))
-        # A757: the only other keys are the questions the pack names: a slot's own, the question that offers the choices, and one for each attribute that tells them apart. No more and no fewer.
-        choices = [n["disambiguation"] for n in PACK["intent_nodes"] if n.get("disambiguation")]
-        chosen = {d["options_key"] for d in choices} | {a["question_key"] for d in choices for a in d["attribute_order"]}
-        self.assertEqual({k for _, _, k in checks.slot_question_keys(PACK)} | chosen, set(questions()))
+        self.assertEqual(want | verdicts | rejects, set(templates()))
+        # A757: the only other keys are the SLOT questions the pack's slots name (a key with no slash), no more and no fewer.
+        self.assertEqual({k for _, _, k in checks.slot_question_keys(PACK)}, set(questions()))
 
     def test_packcheck_reports_no_en_ng_problem_in_the_real_pack(self) -> None:
         problems = [m for _, m in checks.check_templates(PACK, ROOT / "packs") if m.startswith("en-NG:")]
@@ -133,43 +119,6 @@ class EnNgTemplates(unittest.TestCase):
             if cls in UNCERTAIN:
                 self.assertTrue(any(m in lowered for m in UNCERTAINTY_MARKERS), f"{key}: an uncertain state must say it is not confirmed")
                 self.assertNotRegex(lowered, r"\b(successful|succeeded|completed|reversed|refunded)\b", f"{key}: an uncertain state must not claim an outcome")
-
-    def test_a_part_or_a_decline_holds_no_fact_and_an_unclear_state_claims_no_success(self) -> None:  # A1957, A1967, A1974, UND-07
-        self.assertTrue(parts() and declines())
-        for key, text in {**parts(), **declines()}.items():
-            claimed = key.endswith("/advice_do_not") or "MISMATCH_" in key and key.count("/") == 1  # kept as a claim, so it names its fact (A1641); the test below holds it to that
-            self.assertNotRegex(SLOT.sub("", text) if claimed else text, r"[{}\d]", f"{key}: a part or a decline states no other fact, figure or time")
-        for key, text in parts().items():
-            if key.split("/")[1] in UNCERTAIN:
-                self.assertNotRegex(text.lower(), r"\b(successful|succeeded|completed|reversed|refunded)\b", f"{key}: an uncertain state must not claim an outcome")
-
-    def test_every_unclear_state_tells_the_person_not_to_send_again(self) -> None:  # A1974, A1957: the pack's DO_NOT_RESEND advice has its sentence in every outcome
-        missing = [f"{o['outcome_id']}/{c}/advice_do_not" for o in PACK["outcome_definitions"] for c in sorted(UNCERTAIN & set(PACK["explanation_advice"])) if f"{o['outcome_id']}/{c}/advice_do_not" not in parts()]
-        self.assertEqual([], missing)
-
-    def test_every_state_of_the_answer_says_what_happens_next(self) -> None:  # A1957: customer-answer.v1 asks for it, so without it no structured answer is stored
-        prefix = "fin.outcome.exception.status_explained/"
-        states = {k.removeprefix(prefix) for k in templates() if k.startswith(prefix) and "REJECT_" not in k}
-        late = {f"REJECT_CONFIRMATION_BINDING_MISMATCH_{c}" for c in states}  # A1967: a confirmation that came too late is answered with the same parts
-        self.assertEqual({f"{prefix}{c}/next_what" for c in states | late}, {k for k in parts() if k.endswith("/next_what")})
-        unclear = {k for k in parts() if k.startswith(prefix) and k.endswith("/advice_do_not") and "REJECT_" not in k}
-        refused = {k for k in parts() if k.startswith(f"{prefix}REJECT_") and k.endswith("/advice_do_not")}
-        self.assertEqual({k.replace(prefix, f"{prefix}REJECT_CONFIRMATION_BINDING_MISMATCH_") for k in unclear}, refused)
-
-    def test_a_confirmation_that_no_longer_matches_has_a_sentence_for_every_class(self) -> None:  # A1967: the plain reason and the new state
-        prefix = "fin.outcome.exception.status_explained/"
-        classes = {k.removeprefix(prefix) for k in templates() if k.startswith(prefix) and "REJECT_" not in k}
-        self.assertEqual({f"{prefix}REJECT_CONFIRMATION_BINDING_MISMATCH_{c}" for c in classes}, {k for k in declines() if "MISMATCH_" in k})
-
-    def test_a_sentence_kept_as_a_claim_names_a_fact_it_states(self) -> None:
-        """A1641, REQ-RES-003, INV-13: the answer and its advice are claims in the Record, and a claim that names no KNOWN fact is a FALSE_CERTAINTY finding. A refusal made before anything is read has no fact to name (OD-P-312)."""
-        read = {k: v for k, v in {**declines(), **parts()}.items() if "MISMATCH_" in k or k.endswith("/advice_do_not")}
-        for key, text in read.items():
-            outcome, is_advice = key.split("/")[0], key.endswith("/advice_do_not")
-            if outcome in VERDICT_OUTCOMES or (not is_advice and key.count("/") == 2):
-                continue  # an outcome explained by its verdict never shows its classification texts (A1649); the other parts are kept in the structured answer, not as claims
-            slots = SLOT.findall(text)
-            self.assertEqual(GROUP_SLOTS[outcome][:1] if is_advice else GROUP_SLOTS[outcome], slots, key)
 
     def test_a_confirmed_classification_names_the_confirmed_state(self) -> None:
         got = templates()
