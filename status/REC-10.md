@@ -8,9 +8,10 @@
 - What was already there: the reader masks `resolved_target` to its last four digits (A331) and serves neither the candidate IDs nor, for this event type, a payload. `record/export` and `record/disclosure` carry no payload member of this event. So no reader changed; two tests now hold it on PostgreSQL.
 - Risks, and how they are contained: a bare number passes at the three places, as it does at A193's two (accepted knowingly there, DEBT-30). It is not refused here, because the ruling asks for the same shape.
 - Tests added (REQ-AUD-003, REQ-SEC-003, REQ-AMB-002, REQ-AMB-005, INV-22, INV-25): `payloadguard/resolution_path_test.go` (the three places, 5 other event types, 18 refusals), `trust/recorder/resolution_reference_test.go` (Trust's writer), `cmd/core/resolved_reference_test.go` (a message over the mounted HTTP route), `reconstruct/resolution_reference_test.go`, `export/resolution_reference_test.go`. The last four use PostgreSQL 17.
-- Regression cases added: none. No case of the generated suite uses a reference of five digits (`status` of this branch's report says how that was looked for).
+- Regression cases added: no benchmark case. For the pull request body (`tools/ci/check_regression_link.py`): `Regression case: services/core/trust/recorder/resolution_reference_test.go`, which this change adds.
 - Hand mutants, 9 of 9 caught: any event type; no shape; each of the three places taken out; one more member let through; the scan without the type; the append without the type; the reader serving the reference whole.
 - Faults tried: a space, a trailing space and new line, 65 characters, digits of another script, the members nested, `candidates` that is no list, a member name with a slash, an object key. Each is refused and the refusal never quotes the value.
+- Local runs on PostgreSQL 17 with `-race`: `record/...`, `internal/...`, `orchestrator/portadapters/trust/...`, `inputgateway`, `explanation/...`, `trust/recorder` and the whole of `cmd/core` pass. The first run of `trust/recorder` and `internal/testpg` was cut off by a restart of the database server and was repeated.
 - Conflicts raised: none.
 
 ## Pre-work for the next agent

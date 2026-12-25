@@ -15,10 +15,10 @@ func resolutionOver(id string) candidaterank.Resolution {
 	return candidaterank.Resolution{State: candidaterank.AutoResolved, Ranked: []candidaterank.Scored{{ID: id, ScoreBP: 9100}}, TopBP: 9100, MarginBP: 9100, AboveFloor: 1, ResolvedID: id, ResolvedRef: id}
 }
 
-// A2159 (OD-P-314; REQ-AMB-002, REQ-AUD-003, INV-25): the decision about a payment whose reference has five digits is recorded with the resolution that names it. It was lost: the guard refused the
+// A2159 (OD-P-314; REQ-AMB-002, REQ-AUD-003, INV-25): the decision about a resource whose reference has five digits is recorded with the resolution that names it. It was lost: the guard refused the
 // event, and the event is in the decision's transaction. SYNTHETIC data.
 func TestADecisionOnAResolvedReferenceOfFiveDigitsIsRecorded(t *testing.T) {
-	const ref = "fin.transaction:TX88213"
+	const ref = "test.resource:TX88213"
 	w := newWorld(t)
 	b := evaluated(t)
 	r := request(t, decision(t, decide.Escalate, b), b)
