@@ -188,7 +188,7 @@ This section replaces what the section above says about the pack's list after a 
 - What was wrong: UND-07's gate stands in front of the Evidence port. `freshTargetsOf` did not look through it, so in the composed core the last check before a write had no reader. A case step or a listed step then went out after a compensation or on a frozen target, and every other write was voided `REVALIDATION_UNAVAILABLE`. `/readyz` said 200.
 - Why no test saw it: the RES-04 tests gave the check the port without the gate, and the composition test took the gate off before it looked. Neither small pull request has the fault: only #1830 holds both the gate and the check.
 - What changed: `freshTargetsOf` looks through the gate, and a port it does not know refuses the write path at start.
-- Tests (REQ-RES-004, INV-20, A1965, A2119): the test world of `res04_*` now takes the port as the composition gives it; `TestTheWholeCoreComposes…` asks for a reader of the tenant's targets; `TestAWritePathIsNotBuiltOverReadersItsCheckCannotSee` (new). Eight tests seen failing first, locally, in the red commit; in three of them the target received a write.
+- Tests (REQ-RES-004, INV-20, A1965, A2119): the test world of `res04_*` now takes the port as the composition gives it; `TestTheWholeCoreComposes…` asks for a reader of the tenant's targets; `TestAWritePathIsNotBuiltOverReadersItsCheckCannotSee` (new). Seven of the first two kinds seen failing first, locally, in the red commit (the new one came with the fix); in three of them the target received a write.
 - The rehearsal `rehearsal-20261225T112531Z` ran on a core with this fault. It is run again on the repaired tree.
 - Debt entries: none. Conflicts raised: none.
 
