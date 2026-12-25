@@ -85,6 +85,8 @@ type Service struct {
 	redirects  int
 	release    chan struct{}
 	latency    time.Duration
+	signing    int // Sign requests being answered now
+	peakSign   int // the most Sign requests that were being answered at once since ResetPeakSigning
 }
 
 type principal struct {
@@ -180,6 +182,13 @@ func (s *Service) FailTimes(f Fault, n int) {
 	s.failFault, s.failTimes = f, n
 	s.mu.Unlock()
 }
+
+// PeakSigning is the most Sign requests the service was answering at the same moment since the last ResetPeakSigning (or since it started). It lets a test say that two signings did, or did not, overlap
+// without a wall-clock ratio, which a loaded machine bends.
+func (s *Service) PeakSigning() int { s.mu.Lock(); defer s.mu.Unlock(); return s.peakSign }
+
+// ResetPeakSigning starts a new count of the most Sign requests answered at once.
+func (s *Service) ResetPeakSigning() { s.mu.Lock(); s.peakSign = s.signing; s.mu.Unlock() }
 
 // SetLatency makes every answer to a Sign request take at least d. It is for the measurement of what a slow service does to a tenant's Record append (design note §4.4); a fault test uses FaultSlow.
 func (s *Service) SetLatency(d time.Duration) { s.mu.Lock(); s.latency = d; s.mu.Unlock() }
@@ -312,7 +321,10 @@ func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 	case "TrentService.Sign":
 		s.mu.Lock()
 		lat := s.latency
+		s.signing++
+		s.peakSign = max(s.peakSign, s.signing)
 		s.mu.Unlock()
+		defer func() { s.mu.Lock(); s.signing--; s.mu.Unlock() }()
 		if lat > 0 {
 			select {
 			case <-time.After(lat):
