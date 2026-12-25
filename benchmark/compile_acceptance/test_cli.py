@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.bakeoff.budget import BudgetGuard
+from benchmark.compile_acceptance import requests
 from benchmark.compile_acceptance.__main__ import main
 from benchmark.compile_acceptance.golden import GOLDEN, Golden
 from benchmark.compile_acceptance.record_only import RecordOnlyInput
@@ -143,6 +144,30 @@ class Running(unittest.TestCase):
             self.assertEqual(code, 3)  # no provider call was made: NOT RUN
             self.assertEqual(json.loads((Path(tmp) / "out" / "run.json").read_text())["stopped"], True)
             self.assertEqual({c["status"] for c in json.loads((Path(tmp) / "out" / "run.json").read_text())["cases"]}, {"NOT_RUN"})
+
+
+class OneApprovedRun(unittest.TestCase):
+    """A2166, A2172: the recording of the G2 texts may cost at most USD 0.90, whatever room is left under the cap that all runs share."""
+
+    def test_the_run_stops_at_its_own_cap_and_never_widens_the_shared_one(self) -> None:
+        for prior, own, limit in ((2_790_475, "900000", 3_690_475), (4_900_000, "900000", 5_000_000)):
+            with self.subTest(prior=prior), tempfile.TemporaryDirectory() as tmp:
+                run_main(argv(tmp) + ["--prior-spent-micros", str(prior), "--run-cap-micros", own], {"OPENAI_API_KEY": KEY})
+                self.assertEqual(json.loads((Path(tmp) / "out" / "run.json").read_text())["limits"], {"hard_stop_micros": limit, "prior_spent_micros": prior})
+
+    def test_a_cap_that_is_no_positive_whole_number_is_refused_before_anything_is_built(self) -> None:
+        for bad in ("0", "-1", "0.9", ""):
+            with self.subTest(cap=bad), tempfile.TemporaryDirectory() as tmp:
+                code, _, _, built = run_main(argv(tmp) + ["--run-cap-micros", bad], {"OPENAI_API_KEY": KEY})
+                self.assertEqual((code, built), (2, []))
+
+    def test_a_price_over_the_runs_own_cap_does_not_fit_even_with_room_under_the_shared_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            priced = Path(tmp) / "requests.json"
+            priced.write_text(json.dumps({"cases": {"BEN-SYN-0001": [{"asks": "a", "request_sha256": "x", "projected_micros": 900_000}]}}))
+            for own, code in (("900000", 0), ("899999", 1)):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(requests.main(["cost", str(priced), "--prior-spent-micros", "2790475", "--run-cap-micros", own]), code, out.getvalue())
 
 
 class DryRun(unittest.TestCase):

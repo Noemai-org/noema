@@ -61,7 +61,7 @@ class CompileWorkflow(unittest.TestCase):
         self.assertIn("type: choice", suite.group(1))
         self.assertIn("options: [goldens, probe, g1, gw1, gw1-acct, g2]", suite.group(1))
         self.assertEqual(self.code.count("SUITE: ${{ inputs.suite }}"), 2)  # the dry run and the paid step, through env only
-        self.assertEqual(self.code.count('case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;; g2) flag=(--g2) ;; *)'), 2)
+        self.assertEqual(self.code.count('case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;; g2) flag=(--g2 --run-cap-micros "$G2_RUN_CAP_MICROS") ;; *)'), 2)
         self.assertEqual(self.code.count('"${flag[@]}"'), 2)
         self.assertIn("suite must be goldens, probe, g1, gw1, gw1-acct or g2", self.code)
         # A1362: the acct cases are recorded with the acct pack alone, never with the first pack's reference (their fixture names the acct pack), in both jobs.
@@ -74,6 +74,17 @@ class CompileWorkflow(unittest.TestCase):
         self.assertIn('-m benchmark.compile_acceptance.requests cost out/g2-requests.json --prior-spent-micros "$PRIOR" --cap-usd "$HARD_STOP_USD"', dry)
         self.assertIn("-m benchmark.replay.g2_inputs --check", dry)
         self.assertNotRegex(dry, r"requests (hashes|cost)[^\n]*\|\| true")
+
+    def test_a_paid_g2_run_costs_at_most_its_own_cap_and_starts_from_main_only(self) -> None:
+        """A2166, A2172: one recording of the G2 texts, at most USD 0.90, from main. The dry run holds the price to it, the paid step stops at it, and a branch gets neither the key nor a call."""
+        self.assertEqual(self.code.count("G2_RUN_CAP_MICROS: 900000"), 1, "one place names the cap, for both jobs")
+        dry, run = job_block(self.code, "dry-run"), job_block(self.code, "run")
+        self.assertRegex(dry, r'requests cost out/g2-requests\.json [^\n]*--run-cap-micros "\$G2_RUN_CAP_MICROS"')
+        self.assertEqual(self.code.count('g2) flag=(--g2 --run-cap-micros "$G2_RUN_CAP_MICROS") ;;'), 2)
+        call = re.search(r"(?ms)^      - id: call\n(.*?)(?=^      - )", run)
+        assert call
+        self.assertIn('[ "${SUITE:-goldens}" != g2 ] || [ "$GITHUB_REF" = refs/heads/main ] || valid=0', call.group(1))
+        self.assertLess(call.group(1).index("refs/heads/main"), call.group(1).index("-m benchmark.compile_acceptance"))
 
     def test_the_spend_is_bounded_and_the_inputs_are_validated(self) -> None:
         for fragment in ("326693", "[[ \"$run_id\" =~ ^[A-Za-z0-9_.-]{1,64}$ ]]", "1|2|3|4|5", "openai", "--hard-stop-usd", "--prior-spent-micros"):
