@@ -67,28 +67,72 @@ func loadQualificationSigner(privDir, pubDir string, maxActive int) (*sign.Signe
 // probeTimeout bounds the start-up probe signature of loadQualificationSigner (a file key answers at once; a key service that does not stops the start).
 const probeTimeout = 10 * time.Second
 
-// publishPublicKey writes `<keyID>.pub` (the public key as 64 lower-case hex characters and a line feed, mode 0444) into dir. A file already there must hold exactly this key, so a restart
-// publishes the same key again; another key under the same name, a link or any other file stops the start (never overwritten, A2010).
 // publishStep is called after each step of publishPublicKey. It does nothing; a test replaces it to stop the process at a step, as a crash would (A2225).
 var publishStep = func(step string) {}
 
+// publishPublicKey writes `<keyID>.pub` (the public key as 64 lower-case hex characters and a line feed, mode 0444) into dir. A file already there must hold exactly this key, so a restart
+// publishes the same key again; another key under the same name, a link or any other file stops the start (never overwritten, A2010).
+//
+// The file appears whole or not at all (A2225): the key is written to a temporary file in the same directory, flushed, and then linked to its name, which fails if the name is taken. A crash
+// at any step leaves either no `.pub` file or the whole one, and at most a temporary file whose name ends in neither `.pub` nor `.key`, so the core's reader (which refuses a malformed `.pub`)
+// never sees a partial key and the next start publishes again. A temporary file left by a crash is replaced by the next start.
 func publishPublicKey(dir, keyID string, pub []byte) error {
 	want := []byte(hex.EncodeToString(pub) + "\n")
 	path := filepath.Join(dir, keyID+".pub")
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o444)
-	if err == nil {
-		defer func() { _ = f.Close() }() // the write below is checked; a close error of a file written whole changes nothing
-		publishStep("created")
-		if _, err := f.Write(want); err != nil {
-			return fmt.Errorf("ops: the public key of %s cannot be written", keyID)
-		}
-		publishStep("written")
+	if err := checkPublished(path, keyID, want); err == nil {
 		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	if !errors.Is(err, os.ErrExist) {
+	tmp := filepath.Join(dir, "."+keyID+".publishing")
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o444)
+	if err != nil {
 		return fmt.Errorf("ops: the public key of %s cannot be published", keyID)
 	}
+	publishStep("temp-created")
+	if _, err := f.Write(want); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("ops: the public key of %s cannot be written", keyID)
+	}
+	publishStep("temp-written")
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("ops: the public key of %s cannot be written", keyID)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("ops: the public key of %s cannot be written", keyID)
+	}
+	publishStep("temp-synced")
+	if err := os.Link(tmp, path); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			// another start published first: it must be exactly this key
+			if cerr := checkPublished(path, keyID, want); cerr != nil {
+				return cerr
+			}
+			_ = os.Remove(tmp)
+			return nil
+		}
+		return fmt.Errorf("ops: the public key of %s cannot be published", keyID)
+	}
+	publishStep("linked")
+	if err := os.Remove(tmp); err != nil {
+		return fmt.Errorf("ops: the public key of %s cannot be published", keyID)
+	}
+	publishStep("temp-removed")
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync() // a directory flush is best effort: the link is already whole, and a crash before it is the same as a crash before the link
+		_ = d.Close()
+	}
+	publishStep("dir-synced")
+	return nil
+}
+
+// checkPublished is nil when path holds exactly want, os.ErrNotExist when nothing stands there, and an error naming the key when a link, another file or another key does.
+func checkPublished(path, keyID string, want []byte) error {
 	g, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return os.ErrNotExist
+	}
 	if err != nil {
 		return fmt.Errorf("ops: a file stands where the public key of %s goes and is not a regular file", keyID)
 	}
