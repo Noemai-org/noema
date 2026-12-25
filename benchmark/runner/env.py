@@ -119,6 +119,7 @@ class IdpSessionProvider:
         self.kid, self.audience, self.tenant_id = kid, audience, tenant_id
         self.ttl_s, self.refresh_margin_s, self.timeout_s, self._now = ttl_s, refresh_margin_s, timeout_s, now
         self._cache: dict[tuple[str, tuple[str, ...]], tuple[str, float]] = {}
+        self._issued_at: dict[tuple[str, tuple[str, ...]], float] = {}
 
     @property
     def unavailable_reason(self) -> str | None:
@@ -178,8 +179,16 @@ class IdpSessionProvider:
         token = done.stdout.strip()
         if done.returncode != 0 or not token:
             raise EnvironmentUnavailable(self.component, f"the issuer failed (exit {done.returncode}) for {principal_id}")
-        self._cache[key] = (token, self._now() + self.ttl_s)
+        self._cache[key], self._issued_at[key] = (token, self._now() + self.ttl_s), self._now()
         return token
+
+    def sign_in_again(self, principal_id: str, roles: list[str], sleep: Callable[[float], None] = time.sleep) -> str:
+        """The person comes back in a session of their own (US-11, REQ-AMB-006). The core tells sessions apart by the token's subject and the second it was issued in, so it is asked for in a later second."""
+        issued = self._issued_at.get((principal_id, tuple(sorted(set(roles)))))
+        if issued is not None and int(self._now()) <= int(issued):
+            sleep(int(issued) + 1 - self._now())
+        self._cache.pop((principal_id, tuple(sorted(set(roles)))), None)
+        return self.token_for(principal_id, roles)
 
 
 @dataclass

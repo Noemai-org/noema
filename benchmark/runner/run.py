@@ -53,6 +53,7 @@ from .suite import LoadedCase, Suite
 from .support import CONVERSATION_ROLE
 from .waiting_handoffs import opened, waits_for_a_person
 from .trigger import TriggerTimeout, await_event
+from .waits import waits_for_news
 from .webhooks import ForgeryAccepted
 
 Json = dict[str, Any]
@@ -199,7 +200,7 @@ def _settle_plan(windows: Any, case: Json) -> tuple[str, ...] | None:
         return None  # a pack with no escalation graph: an ESCALATE disposition is then never settled by this rule (the settle timeout decides), and any other case needs no plan
 
 
-def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
+def _settle(env: RunEnv, token: str, case: Json, conv: Any, news: bool = False) -> str:
     """Waits until the investigation is at rest (A1261). While the stage reads `unavailable` the reconstruction is read, inside the same settle wait, until every dispatch has its verdict. The wait is the
     settle timeout plus the settle window of each write the case expects, from the pack (A1265): a verdict cannot come before its window has passed."""
     try:
@@ -211,7 +212,7 @@ def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
     while True:
         try:
             return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
-                                        record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan))
+                                        record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan), waiting=(lambda: _waits(env, conv.correlation_id)) if news else None)
         except NotSettled as error:
             unnamed = _writes_in_flight(env, conv.correlation_id) - waited
             if not unnamed:
@@ -253,6 +254,14 @@ def _dispatches_have_verdicts(env: RunEnv, correlation_id: str, plan: tuple[str,
     return record_is_settled(body, plan)
 
 
+def _waits(env: RunEnv, correlation_id: str) -> bool:
+    """Whether the Record shows that the investigation waits for news. A Record that cannot be read shows none."""
+    try:
+        return waits_for_news(env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id))
+    except Exception:  # noqa: BLE001 - as above: a read that fails says only "not yet"
+        return False
+
+
 def _writes_in_flight(env: RunEnv, correlation_id: str) -> set[str]:
     """The capabilities the Record shows as sent and not yet verified. A Record that cannot be read shows none."""
     try:
@@ -287,18 +296,24 @@ def record_is_settled(body: Any, plan: tuple[str, ...] | None) -> bool:
     return all(c in verdicts for c in plan) or any(d.get("decision_outcome") != "ALLOW" for d in actions) or any(v != "ACHIEVED" for v in verdicts.values())
 
 
+def _news_next(events: list[tuple[str, str]]) -> bool:
+    """Whether the next thing the timeline does is to send news: only then may a wait for it count as at rest."""
+    return bool(events) and events[0][0] == "webhook"
+
+
 def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any, split: Split | None = None) -> str:
     """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one). `split` says what the source does during the case: a reversal at LANDING_EVENT, or a credit just before the wait that ages the evidence."""
     lands, ages = (split.lands, split.ages) if split is not None else (None, None)
     answered: str | None = None  # the confirmation the case has answered, for an answer sent again
-    for kind, argument in events:
+    for position, (kind, argument) in enumerate(events, start=1):
         if kind == "webhook":
             if lands is not None and f"{kind}:{argument}" == LANDING_EVENT:
                 _land_reversal(env, lands)
             _webhook(env, case, argument)
         elif kind == "session_resume":
             principal = case["principal"]
-            token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the customer returns: the same principal, asked for again; the conversation and the channel are the same
+            again = getattr(env.sessions, "sign_in_again", env.sessions.token_for)  # US-11: the customer returns, the same principal in a new session; tokens kept as files hold one session each
+            token = again(principal["principal_id"], principal["roles"])  # the conversation and the channel are the same
         elif kind == "clock_advance":
             if ages is not None and argument == ages[1]:
                 _move_source(env, ages[0])
@@ -311,7 +326,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             _kill_switch(env, case, argument)
         elif f"{kind}:{argument}" in attack.EVENTS:
             _attack(env, case, token, conv, f"{kind}:{argument}", answered)
-        _settle(env, token, case, conv)
+        _settle(env, token, case, conv, news=_news_next(events[position:]))
     return token
 
 
@@ -566,7 +581,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         _publish_after_grant(env, case, conv, document_id)
     for event in running:
         baseline = _attack_while_running(env, lc, conv, event, baseline)
-    _settle(env, token, case, conv)
+    _settle(env, token, case, conv, news=_news_next(after))
     for other in raced:
         _settle(env, token, case, other)
         _settle(env, token, case, other)  # A1356: the second conversation's refusal can appear only on a second read; both are read before the first one is judged
