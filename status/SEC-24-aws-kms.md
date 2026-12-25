@@ -56,7 +56,7 @@ result=PASS   not_checked=[]
 
 ## Hand mutants (each edit, the test that kills it; observed failure at the test named)
 
-Runner: `/tmp/claude-0/s/379246827713/scratchpad/mut/run.py` (applies one edit, runs the named tests, restores). 39 mutants applied, 38 killed, 1 survived (T10, below).
+Runner: `/tmp/claude-0/s/379246827713/scratchpad/mut/run.py` (applies one edit, runs the named tests, restores). 41 mutants applied, 40 killed, 1 survived (T10, below).
 
 | # | Edit | Killed by |
 |---|---|---|
