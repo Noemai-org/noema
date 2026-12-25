@@ -77,7 +77,7 @@ func TestATokenThatIsNotForThisSettingOpensAndChangesNothing(t *testing.T) {
 		"another setting's":             good() + "\n" + good() + "\n",
 		"another provider's key":        good() + "\n" + newIDP(t, w.idp.now).token("ten_aa", b, nil) + "\n",
 		"another issuer's":              good() + "\n" + edited(func(c map[string]any) { c["iss"] = "someone-else" }) + "\n",
-		"a customer's audience":         good() + "\n" + edited(func(c map[string]any) { c["aud"] = "noema-core" }) + "\n",
+		"the core's own audience":       good() + "\n" + edited(func(c map[string]any) { c["aud"] = "noema-core" }) + "\n",
 		"an expired one": good() + "\n" + edited(func(c map[string]any) {
 			c["exp"] = w.idp.now.Add(-time.Minute).Unix()
 			c["iat"] = w.idp.now.Add(-2 * time.Minute).Unix()
