@@ -210,14 +210,18 @@ func (r *recoverySurface) run(ctx context.Context) {
 		return
 	}
 	counts := map[recovery.Outcome]int{}
+	unfinished := 0
 	for _, rep := range reports {
+		if rep.Unfinished {
+			unfinished++
+		}
 		for _, it := range rep.Items {
 			counts[it.Outcome]++
 		}
 	}
 	if r.log != nil {
 		r.log.Info("recovery startup pass", "tenants", len(reports), "resumed", counts[recovery.Resumed], "needs_person", counts[recovery.NeedsPerson], "skipped", counts[recovery.Skipped],
-			"failed", counts[recovery.Failed], "refused", counts[recovery.Refused], "no_recorded_session", recovery.TotalNoRecordedSession(reports))
+			"failed", counts[recovery.Failed], "refused", counts[recovery.Refused], "no_recorded_session", recovery.TotalNoRecordedSession(reports), "unfinished", unfinished)
 	}
 	r.ok.Store(true)
 }

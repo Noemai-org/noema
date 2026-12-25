@@ -3,9 +3,11 @@ package main
 // wait_pass_test.go: a wait and its evaluation outlive one fault, one busy hour and any number of notices (OUT-04; REQ-RES-005, REQ-RCV-001, REQ-INP-004, INV-30). SYNTHETIC.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -173,5 +175,33 @@ func TestOUT04ANoticeDoesNotMakeADeadRunLookAlive(t *testing.T) {
 		if err := a.stopped(clzCtx(t), clzTenant, corr); err != nil {
 			t.Errorf("notice %d: the person is told %v", i, err)
 		}
+	}
+}
+
+// AGENT-16: no ID says how often an evaluation that fails is run again, so it is run for as long as the fault lasts, and each repeat is said to the operator with the time the wait ended, which shows how long
+// the person has been without an answer. Neither the fault's text nor the tenant is said (AGENT-13).
+func TestOUT04AnEvaluationThatKeepsFailingIsSaidAtEveryRepeat(t *testing.T) {
+	w := failedOnce(t)
+	w.runner.then = func(wtCall) error { return errors.New("synthetic: fails the same way each time") }
+	log := &bytes.Buffer{}
+	w.cont.log = slog.New(slog.NewTextHandler(log, nil))
+	ended := w.clk.Now()
+	for n := range 3 {
+		w.clk.Advance(w.cont.run + time.Second)
+		w.cont.pass(clzCtx(t))
+		w.cont.wg.Wait()
+		if got := strings.Count(log.String(), "investigation_id="+resInv+" since="+ended.Format(time.RFC3339)); got != n+1 {
+			t.Fatalf("%d repeats, said %d times: %s", n+1, got, log)
+		}
+	}
+	if w.state() != "EVALUATING" || strings.Contains(log.String(), "synthetic") || strings.Contains(log.String(), clzTenant) {
+		t.Errorf("state %s, log %s", w.state(), log)
+	}
+	w.again()
+	w.round()
+	at := log.Len()
+	w.round()
+	if w.state() != "WAITING" || log.Len() != at {
+		t.Errorf("state %s; after it ended the log still says %s", w.state(), log.String()[at:])
 	}
 }
