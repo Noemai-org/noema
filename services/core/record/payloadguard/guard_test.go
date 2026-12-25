@@ -307,6 +307,25 @@ func TestAnAlgorithmNameIsExemptOnlyAsAKeyID(t *testing.T) {
 	}
 }
 
+// SEC-20 (REQ-AUD-001; INV-10): DECISION_MADE names the key a Decision Record was signed under as `sig_key_id`, and Trust's key ID is trust.ed25519.<N>, whose algorithm name holds a run of five digits. That
+// member is exempt like `key_id`, in the key ID's own shape and nowhere else: before SEC-20 the key IDs of grants had no digits ("grant.hmac.1"), so the member needed no exemption.
+func TestTheDecisionKeyMemberIsExemptInTheKeyIDShapeOnly(t *testing.T) {
+	if err := check(t, `{"decision_id":"dec_01","sig_key_id":"trust.ed25519.2"}`); err != nil {
+		t.Errorf("the decision's key ID was refused: %v", err)
+	}
+	for name, js := range map[string]string{
+		"text after the key ID":      `{"sig_key_id":"trust.ed25519.2 4111111111111111"}`,
+		"another member":             `{"sig_key_ids":"trust.ed25519.2"}`,
+		"a member that ends in it":   `{"my_sig_key_id":"trust.ed25519.2"}`,
+		"a number split by the name": `{"sig_key_id":"4111ed25519111ed25519111"}`,
+		"a long run in the version":  `{"sig_key_id":"trust.ed25519.41111"}`,
+	} {
+		if err := check(t, js); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
 // Note 4: combining marks and format characters between digits do not split a number.
 func TestCombiningMarksAndFormatCharactersDoNotSplitANumber(t *testing.T) {
 	for name, v := range map[string]string{
