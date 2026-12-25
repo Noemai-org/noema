@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"regexp"
 	"slices"
@@ -303,7 +304,12 @@ func TestCAP01TheStandInReaderIsGuardedByTheNamedReadCapabilities(t *testing.T) 
 	}
 	bare := in.Pack
 	in.Pack = packReading(t, bare, map[string]string{"acme.src.primary": "acme.cap.read_a", "acme.src.switch": "acme.cap.read_b", "acme.src.destination": "acme.cap.read_c"})
+	var buf bytes.Buffer
+	in.Log = slog.New(slog.NewTextHandler(&buf, nil))
 	router, gaps := buildEvidenceAdapters(in)
+	if got := circuitLines(t, &buf); len(got) != 0 {
+		t.Errorf("start-up lines %q; want none: every read has its circuit", got)
+	}
 	if len(gaps) != 0 || router["ten_aa"] == nil {
 		t.Fatalf("router %v, gaps %v", router, gaps)
 	}
@@ -316,7 +322,11 @@ func TestCAP01TheStandInReaderIsGuardedByTheNamedReadCapabilities(t *testing.T) 
 	}
 
 	none := eaIn(t)
+	none.Log = in.Log
 	router, _ = buildEvidenceAdapters(none)
+	if got := circuitLines(t, &buf); len(got) != 1 || !strings.Contains(got[0], "side=reads") || !strings.Contains(got[0], "part=evidence_sources_read_capability") { // SR2, noema#1548 condition 7
+		t.Errorf("start-up lines %q; want one that says the reads have no circuit because the pack names no read capability", got)
+	}
 	if r, ok := capReader(t, router); !ok || r.Circuits != nil {
 		t.Errorf("no read capability named, yet the reader has circuits")
 	}

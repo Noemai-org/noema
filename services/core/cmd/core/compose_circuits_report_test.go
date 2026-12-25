@@ -6,9 +6,14 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Noemai-org/noema/services/core/evidence/caseread"
+	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 )
 
@@ -77,4 +82,27 @@ func TestCAP01EachReasonForNoCircuitIsNamed(t *testing.T) {
 		}
 	}
 	reportCircuitLimits(nil, circuitSideReads, nil, nil) // a nil logger says nothing and does not panic
+}
+
+// SR2 on noema#1548, condition 7 (REQ-CAP-003): a process whose pack names no read capability says at start-up, on its own log, that its reads have no circuit.
+func TestCAP01TheComposedReadsSayThatThePackNamesNoReadCapability(t *testing.T) {
+	in, dir := eaIn(t), t.TempDir()
+	set := map[string]string{standinsource.EnvURL: "http://127.0.0.1:1", standinsource.EnvTenantID: "ten_aa", caseread.EnvURL: "http://127.0.0.1:1",
+		EnvTrustDBTimeout: "1000", EnvReadTimeoutMS: "1000", EnvEvidenceRecordTimeout: "1000"}
+	for _, name := range []string{standinsource.EnvRuntimeTokenFile, standinsource.EnvPrincipalKeyFile, caseread.EnvReadTokenFile} {
+		set[name] = filepath.Join(dir, name)
+		if err := os.WriteFile(set[name], []byte("synthetic-value\n"), 0o400); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	c := Components{EvidenceSettings: in.Settings, AccessLog: slog.New(slog.NewTextHandler(&buf, nil)), Understanding: UnderstandingParts{SealTimeout: time.Second}}
+	ev := evidenceFromTrust{Signer: in.Signer, Classifier: in.Classifier, Logins: in.Trust, Pack: in.Pack}
+	env := Env{Getenv: func(n string) string { return set[n] }, ReadFile: os.ReadFile}
+	if err := composeEvidenceAdapters(env, in.Clock, in.IDs, in.Evidence, ev, &c); err != nil || c.Ports.Evidence == nil || len(c.EvidenceUnbuilt) != 0 {
+		t.Fatalf("err %v, unbuilt %v; want the reads built", err, c.EvidenceUnbuilt)
+	}
+	if got := circuitLines(t, &buf); len(got) != 1 || !strings.Contains(got[0], "part=evidence_sources_read_capability") {
+		t.Errorf("start-up lines %q; want one that names the pack's member", got)
+	}
 }
