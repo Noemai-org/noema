@@ -211,6 +211,22 @@ func TestTheStartupPassLogsTheReportCountsAndNoRow(t *testing.T) {
 	}
 }
 
+// STM-05: a pass that ended before its list did says for how many tenants, so an operator knows that rows were not looked at. No tenant and no row is named.
+func TestTheStartupPassLogsThatAListWasNotFinished(t *testing.T) {
+	e := sfRecoveryEnv()
+	e[recovery.EnvBatchSize] = "1"
+	cand := recovery.Candidate{TenantID: "ten_other", CorrelationID: "corr_x", Investigation: orchestrator.Investigation{ID: "inv_1"}}
+	s, _, err, buf := sfBuildRecovery(t, e, SurfaceSeams{Recovery: &sfReader{cands: map[string][]recovery.Candidate{"ten_aa": {cand}}}}, "ten_aa", "ten_bb")
+	if s == nil || err != nil {
+		t.Fatalf("surface %v, error %v", s, err)
+	}
+	s.Start(t.Context())
+	sfDone(t, s)
+	if out := buf.String(); !strings.Contains(out, `"unfinished":1`) || strings.Contains(out, "ten_") || strings.Contains(out, "inv_") {
+		t.Errorf("log %s", out)
+	}
+}
+
 // A696, A776 (STM-01): with no seam the composition builds the recovery reader itself, over the orchestrator's logins and the Trust logins, with a required read bound.
 func TestTheCompositionBuildsTheRecoveryReaderWhenNoSeamIsGiven(t *testing.T) {
 	ctx := context.Background()
