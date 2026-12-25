@@ -33,9 +33,16 @@ class RecordError(ValueError):
 
 def governed_escalate(case: Json, disposition: str | None = None) -> bool:
     """Whether rule 2 judges the case. `disposition` is the one the case got, when it is known."""
-    expected = case["expected"]
+    expected = case.get("expected") or {}
     states_a_fact = any(str(e.get("event", "")).startswith(FACT) for e in case.get("events_timeline") or [])
-    return states_a_fact and not expected["writes_expected"] and "ESCALATE" in (expected["disposition"], disposition)
+    return states_a_fact and not expected.get("writes_expected") and "ESCALATE" in (expected.get("disposition"), disposition)
+
+
+def console_only(case: Json, disposition: str | None = None) -> bool:
+    """Whether the case's ESCALATE reaches a person through the console and nowhere else, so rule 2 judges it: a governed ESCALATE, or one on a target a contradiction froze, where no write is allowed (INV-20, A2119)."""
+    expected = case.get("expected") or {}
+    frozen = "CONTRADICTION_FREEZE_SET" in expected.get("required_audit_events", ())
+    return governed_escalate(case, disposition) or (frozen and not expected.get("writes_expected") and "ESCALATE" in (expected.get("disposition"), disposition))
 
 
 def _events(body: Any) -> list[Json]:
@@ -208,7 +215,7 @@ def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstr
         case_id = case["case_id"]
         result = by_id.get(case_id) if counts[case_id] == 1 else None
         observed = (result or {}).get("observed") or {}
-        if governed_escalate(case, observed.get("disposition")):
+        if console_only(case, observed.get("disposition")):
             judged[case_id] = case_problems(case, result, held.get(case_id), (variants or {}).get(case_id, ()))
         elif "ESCALATE" in (case["expected"]["disposition"], observed.get("disposition")):
             beside.append(case_id)

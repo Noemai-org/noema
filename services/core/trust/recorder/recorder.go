@@ -227,6 +227,8 @@ type Result struct {
 	ConfirmationRequestID string
 	// ClarificationID is the clr_ ID the writer minted for a CLARIFY; empty for every other outcome and when a stored decision of the same input was returned (A186).
 	ClarificationID string
+	// Unopenable is set when this call wrote an ESCALATE whose handoff nobody can open (A2121). It is nil when a stored decision of the same input was returned, so each one is told once.
+	Unopenable *HandoffUnopenable
 }
 
 var (
@@ -437,7 +439,8 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	} else if state != "" {
 		decisionMade["confirmation_request_id"] = state // the request this decision rests on (A366): an ALLOW's spent confirmation resolved it, a REJECT's was declined
 	}
-	if err := w.bindHandoff(ctx, tx, r, decisionMade); err != nil {
+	unopenable, err := w.bindHandoff(ctx, tx, r, decisionMade)
+	if err != nil {
 		return Result{}, err
 	}
 	if err := w.appendStateEvents(ctx, tx, r); err != nil { // A1290: the steps' own events come first and commit with the decision, or not at all (EC-E16)
@@ -551,7 +554,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			return Result{}, fmt.Errorf("%sinsert the plan inputs: %w", errPrefix, err)
 		}
 	}
-	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID}
+	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
 	reserved := false
 	for i, s := range r.Steps {
 		if !reserved && i < len(r.StepReservations) && r.StepReservations[i] != nil {

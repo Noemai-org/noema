@@ -48,6 +48,9 @@ type Context struct {
 	SyntheticTenant bool // true only for a tenant provisioned as synthetic; the zero value is a real tenant
 	KillSwitchOn    bool
 	Governed        GovernedBasis
+	// AssistedOpen is whether an ASSISTED setting may be made at all. The zero value refuses it, for a synthetic tenant too, and no composition sets it until the rule that nobody approves their own action is
+	// enforced (TRU-23, noema#1629; A2126).
+	AssistedOpen bool
 }
 
 // Direction is what a change does to the authority the capability has.
@@ -74,7 +77,7 @@ type Outcome struct {
 //
 // The order: the operator's identity and permission; the request is a config; the prior is this capability's, in this tenant; the direction; a change that changes nothing; for a raise, a strong
 // login and no kill switch; the version (a raise must name the version it saw; a lowering is judged against the current setting, so a stale view never holds one up); and for a raise to GOVERNED,
-// the evidence rule and the handoff rule. Lowering needs only a valid operator with the permission.
+// the evidence rule and the handoff rule. Lowering needs only a valid operator with the permission. No change sets ASSISTED while Context.AssistedOpen is false, a lowering included: SHADOW and OFF are there for that.
 func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, error) {
 	if !operatorRe.MatchString(op.PrincipalID) || op.TenantID == "" || !slices.Contains(op.Permissions, PermissionModeChange) {
 		return Outcome{}, refuse(CodeNotPermitted, "the operator may not change a mode")
@@ -89,6 +92,9 @@ func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, erro
 	}
 	if req.Segment != "" {
 		return Outcome{}, refuse(CodeSegmentUnsupported, "a setting for a segment is not kept until the segment of an action can be told")
+	}
+	if next.WriteMode == WriteAssisted && !ctx.AssistedOpen {
+		return Outcome{}, refuse(CodeAssistedNotOpen, "ASSISTED cannot be set yet: nothing here stops a person from approving their own action. SHADOW and OFF can be set")
 	}
 	if prior != nil && (prior.TenantID != op.TenantID) {
 		return Outcome{}, refuse(CodeCrossTenant, "the prior setting is not this tenant's")
@@ -105,9 +111,8 @@ func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, erro
 			return Outcome{}, err
 		}
 		if next.WriteMode == WriteGoverned {
-			if ctx.Governed.PacksBound > 1 {
-				// A1792 (e): which pack's evidence counts is not decided (docs/design/operator-role.md, OPEN); until a design note says, GOVERNED is refused for every class and the prior mode stays.
-				return Outcome{}, refuse(CodeGovernedEvidence, "GOVERNED is refused for a tenant bound to several packs until a design note says whose evidence counts")
+			if err := CheckDeclaring(ctx.Governed); err != nil {
+				return Outcome{}, err
 			}
 			if err := CheckGoverned(ctx.SyntheticTenant, req.CapabilityID, ctx.Governed); err != nil {
 				return Outcome{}, err

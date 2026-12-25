@@ -79,6 +79,8 @@ type trustWiringIn struct {
 	ListEntities map[string]intakesources.ListSpec
 	Begin        trustport.TxBeginner
 	Facts        trustport.RecordFactSource
+	// Unopenable is the process's one counter of the handoffs nobody can open (EXE-18, A2121).
+	Unopenable *unopenableHandoffs
 }
 
 // trustWired is what the wiring built and why the rest is not.
@@ -408,7 +410,7 @@ func (planContextsFromRequest) PlanContext(ctx context.Context, r intake.PlanReq
 
 // decisionInputsFrom is what the decisions lane consumes from the wiring: the process inputs, the shared Trust logins and the pack's confirmation TTL ceiling (A561, A724).
 func decisionInputsFrom(in trustWiringIn) (decisionInputs, error) {
-	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Keys: in.Keys, Begin: in.Begin, Facts: in.Facts}
+	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Keys: in.Keys, Begin: in.Begin, Facts: in.Facts, Unopenable: in.Unopenable}
 	if len(in.Pools) > 0 {
 		di.Pools = trustport.PoolsOf(in.Pools)
 	}

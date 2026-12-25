@@ -22,7 +22,7 @@ import (
 
 func (w *world) handing(t *testing.T, h *packdoc.Handoff) *modesource.Sources {
 	t.Helper()
-	s, err := modesource.New(modesource.Config{Logins: w.admins, Pack: fakePack{h}, PolicyCap: modes.Governed, Clock: w.clk, Timeout: 5 * time.Second})
+	s, err := modesource.New(modesource.Config{Logins: w.admins, Packs: []modesource.Pack{fakePack{h}}, PolicyCap: modes.Governed, Clock: w.clk, Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestTheRealStoreRefusesGovernedUntilADestinationIsChosen(t *testing.T) {
 	w.classify(tenantA, "SYNTHETIC")
 	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenantA, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	raise := func(h *packdoc.Handoff, version int64, to modes.WriteMode) error {
-		st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.handing(t, h), Clock: w.clk, Timeout: 5 * time.Second}
+		st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.handing(t, h), Clock: w.clk, Timeout: 5 * time.Second, AssistedOpen: true}
 		_, err := st.Set(ctx(t), corr, op, modes.Request{CapabilityID: capPlain, ExpectedVersion: version, ReadEnabled: true, WriteMode: to})
 		return err
 	}
@@ -101,7 +101,7 @@ func TestTheFactsNameTheHandoffOfEveryShippedPack(t *testing.T) { // REQ-TRU-017
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		facts, err := modesource.FromTrustPack(p)
+		facts, err := modesource.FromTrustPack(p, hashOf("a"))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

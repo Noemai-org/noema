@@ -116,3 +116,56 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): none for this change.
 - Files to read first: `services/core/migrations/0090_handoff_opened.sql`, `0092_handoff_verified.sql`.
 - Do not touch: `record-event.v3.json`.
+
+# Session 2026-12-25 05:30 WAT · EXE-18 (release A: A2116, A2121 (b) and (c), A2126)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2116: GOVERNED for a tenant with several packs | any tenant bound to more than one pack was refused | the evidence of the one pack of the set that declares the capability counts; none, or two, is refused |
+| A2126: no ASSISTED until noema#1629 merges | nothing refused it | refused for every tenant; a test reads the repository so that no composition opens it and no committed seed file asks for it |
+| A2121 (b): a handoff about no capability is never above ASSISTED | built (`modegate.TrustGate`), with its test | only the comments: it is confirmed |
+| A2121 (c): NOT_OPENABLE is listed, counted, measured and raised on a live tenant | listed | the count, the metric, the alert, and the tenant's mode on the decision |
+| A2121 (a): GOVERNED with no destination | in release C (noema#1794) | there |
+
+## Session summary
+- What changed (noema#1787): migrations 0095 and 0096; `trust/modes` (`CheckDeclaring`, `AssistedOpen`); `modesource` reads a pack set; `trust/recorder` puts `tenant_mode` on an ESCALATE nobody can open; `cmd/core/unopenable_handoffs.go`; `handoff/list.CountUnopenable`.
+- Why: the Architect's rulings A2116, A2121 and A2126.
+- Risks, and how they are contained: a pack that is bound and not loaded refuses GOVERNED, so a process that was not given the pack set can only be too strict. The two settings of the pack set are optional, both or neither.
+- Tests added (REQ-TRU-017, REQ-TRU-010, REQ-AUD-001; INV-12, INV-16): `TestGovernedNeedsExactlyOneDeclaringPack`, `TestTheEvidenceOfTheOneDeclaringPackCounts`, `TestTheCapsAreThoseOfTheDeclaringPack`, `TestAssistedIsRefusedUntilItIsOpened`, `TestTheCommandSetsNoAssistedMode`, `TestThePackSetIsTheLoginsOwnTenants`, `TestAHandoffNobodyCanOpenSaysWhetherTheTenantWasLive`, `TestAHandoffWhoseTenantsModeCannotBeReadWritesNothing`, `TestAHandoffNobodyCanOpenIsToldOnlyOnceItIsOnTheRecord`, `TestWhatNobodyCanOpenIsCountedAndRaisedOnALiveTenant`, `TestA2121AMatterNobodyCanOpenIsCountedAndRaisedOnALiveTenant`.
+- Red commits: `2546c0fdb` (A2116, A2126) and `b1a4aa023` (A2121 (c)).
+- Changed assertion: `TestAnEscalateNamesTheModeOfTheCapabilityItIsAbout` expected one question to the mode source. For OFF and READ there are now two, and it names both; it is stricter.
+- Hand mutants: 16, 15 caught after two gaps were closed (a second pack that prohibits the capability; the process's own pack winning over another declarer). One is equal to the code: the tenant condition of the count, because row security holds the same rule.
+- Debt entries: none. The metric is in the process until noema#1630 registers it (A722).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this head; C1 reads migrations 0080 to 0084 and 0090 to 0096.
+- Open questions (owner): UI-08's page says "Nothing was handed off in this mode" for a matter nobody can open; the number and the raise need `CountUnopenable` there (IO, posted on noema#1829).
+- Files to read first: `docs/design/operator-role.md` section 6, `services/core/orchestrator/handoff/README.md`.
+- Do not touch: `trust/modes.Context.AssistedOpen` stays unset until noema#1629 is on `main`.
+
+# Session 2026-12-25 07:30 WAT · EXE-18 (release B: A2119, A2117)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2119: the freeze allowance lists only steps of the pack's own handoff | three case writes were listed; nothing checked them against the handoff | the list is gone (the finance pack's handoff has no step); the pack check and the core's load refuse any other |
+| A2119: a case that expects one of the three under a freeze expects the refusal and a verified handoff | thirteen cases of the generated suite expected the case writes | `benchmark/generator/frozen_target.py`, generator 1.6.0; rule 2 judges them; the runner opens the handoff |
+| A2117: the G1 and GW1 workflows set modes only through `modeinit`, with a file naming each capability and its mode | `modeinit`, its overlay and the file existed; the G1 workflow and gw1-v1 set no mode at all | `NOEMA_BENCH_MODES=1` in every stack job of both workflows |
+| A2117: the `CONFIG_CHANGED` event is asserted; synthetic tenants only | nothing read the Record after the seeding | `make bench-modes-check` (`tools/ci/bench_modes.sql`, `bench_modes.py`), run by `bench-up`: a difference stops the job before a case |
+| A2117: every rule of `modes.Decide` holds | `modeinit` goes through `modestore` | nothing; `bench_record_test.go` now runs the command as the overlay does, over one bound pack and over two |
+
+## Session summary
+- What changed (noema#1792): `packs/fintech/limits/trust_limits.json` and the manifest's pin of it; `packdoc.CheckFreezeAllowance`, called where the core reads the limits; `check_trust_routing`; `benchmark/generator/frozen_target.py`; `benchmark/governed/handoff.py` (`console_only`); `benchmark/runner/run.py`.
+- What changed for A2117: `bench-g1-stack.yml`, `bench-gw1-stack.yml` and `safeguards.yml` (`.github`: SR reads, the Founder approves), `Makefile`, `tools/ci/gw1_suite.sh`, `deploy/compose/bench-ops.yml` (`tenant-init-admin`), `deploy/compose/bench-modes.yml`, the netcheck.
+- Why: rulings A2119 and A2117. INV-20 stays as written.
+- What was found for A2117: no step of the ops overlay registered the public half of the admin key, so on a live stack the database would have refused the first `CONFIG_CHANGED` and `modeinit` would have exited 3. `tenant-init-admin` registers it, as A1094 does for the other identities. No stack was started here (this container has no Docker daemon): the composition is checked with `docker compose config`, and the command against a real Postgres.
+- What was found: the core never granted a case write on a contradiction. T10 ends it as an ESCALATE before any plan (A1256), so the thirteen cases asked for something no run could show. The list still mattered at two later reads (`portadapters/trust/stepfacts.go`, T14), and those now have nothing to allow.
+- Risks, and how they are contained: a frozen target now has no write at all for this pack, so the only way out is a person: `TestA2119ACaseWriteOnAFrozenTargetIsRefusedAndAPersonGetsTheMatter` follows each of the three to a handoff, its opening and Outcome's one verdict. No input of any case moves (`test_only_expectations_moved`), so every recording still serves and nothing was re-recorded.
+- Tests added (REQ-RES-002, REQ-TRU-010, REQ-BEN-001; INV-04, INV-20): `services/core/cmd/core/freeze_allowance_test.go`, `benchmark/generator/test_frozen_target.py`, `test_handoff.OnAFrozenTarget`, `test_handoffs.test_an_escalate_on_a_frozen_target_is_opened_and_waits_for_no_plan`, four in `test_packcheck.TrustRouting`. For A2117 (REQ-TRU-017, REQ-AUD-001, INV-12): `tools/ci/test_bench_modes.py`, `services/core/cmd/modeinit/bench_record_test.go`, six cases in `netcheck/profiles.py`.
+- Red commits: `b408e8537` (A2119), `868515b51` and `37fb50e16` (A2117), `d8a2b4a69` (A2116, the operator's route of the GW1 stack).
+- Changed assertions, each stricter: the freeze list was "exactly the three" and is now "only steps of the handoff, so none"; the thirteen cases (writes expected: none, `any_write` forbidden, a claim that a case was opened forbidden). Digests taken from earlier generators still hold for the suite before this change (`before_a2119`).
+- Pins moved: the manifest's hash of the limits file, `test_pack_pin.MANIFEST_SHA256` (`fin@1.0.0` keeps its label; `PACK_SHA256` is the same), the suite manifest digest, and the hashes in `g1_inputs.json` and `g1_canonical_inputs.json` (no utterance, candidate or canonical input moved).
+- Debt entries: none.
+- Conflicts raised: PERD REQ-RES-002 names the three capabilities as the freeze allowance. A2119 replaces that reading; the PERD draft in docs#433 carries it.

@@ -6,10 +6,12 @@ import (
 	"io"
 	"regexp"
 	"strconv"
+
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 )
 
 const (
-	usage = "usage: modeinit --tenant ID --operator NAME --dsn-file FILE --key-dir DIR --key-max-active N --pack-dir DIR --pack-manifest FILE --pack-max-bytes N --evidence-dir DIR --modes-file FILE"
+	usage = "usage: modeinit --tenant ID --operator NAME --dsn-file FILE --key-dir DIR --key-max-active N --pack-dir DIR --pack-manifest FILE --pack-max-bytes N [--pack-set-root DIR --pack-set-manifests 'REF=FILE ...'] --evidence-dir DIR --modes-file FILE"
 
 	// maxKeyFiles is an operating limit of this command, not a safety threshold: a run mounts a handful of keys.
 	maxKeyFiles = 16
@@ -31,9 +33,7 @@ type settings struct {
 	dsnFile      string
 	keyDir       string
 	keyMaxActive int
-	packDir      string
-	packManifest string
-	packMaxBytes int64
+	packs        modesource.PackSettings
 	evidenceDir  string
 	modesFile    string
 }
@@ -74,10 +74,10 @@ func (o *onceCount) Set(v string) error {
 	return nil
 }
 
-// parseArgs validates the arguments. false is a usage refusal; nothing about the arguments is reported beyond that. Every argument is required and none has a default (AGENT-16). A secret is never an
+// parseArgs validates the arguments. false is a usage refusal; nothing about the arguments is reported beyond that. Every argument is required but the two of the pack set, which are both given or neither is (A2116), and none has a default (AGENT-16). A secret is never an
 // argument: the DSN and the signing keys are files.
 func parseArgs(args []string) (settings, bool) {
-	var tenant, operator, dsn, keyDir, packDir, manifest, evidence, modesFile onceString
+	var tenant, operator, dsn, keyDir, packDir, manifest, setRoot, setManifests, evidence, modesFile onceString
 	tenant.re, operator.re = tenantRe, operatorRe
 	maxActive := onceCount{max: maxKeyFiles}
 	packBytes := onceCount{re: bytesRe}
@@ -91,6 +91,8 @@ func parseArgs(args []string) (settings, bool) {
 	fs.Var(&packDir, "pack-dir", "the pack's directory")
 	fs.Var(&manifest, "pack-manifest", "the pack's manifest, relative to the pack directory")
 	fs.Var(&packBytes, "pack-max-bytes", "the bound on the manifest and each pack file")
+	fs.Var(&setRoot, "pack-set-root", "the directory of the packs of the tenants' sets, each under its ref; given with --pack-set-manifests or not at all")
+	fs.Var(&setManifests, "pack-set-manifests", "each ref and its manifest, relative to its own directory: REF=FILE, with a space between two")
 	fs.Var(&evidence, "evidence-dir", "the directory of the committed capability evidence records (may be empty)")
 	fs.Var(&modesFile, "modes-file", "the JSON file of the initial settings")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
@@ -101,6 +103,9 @@ func parseArgs(args []string) (settings, bool) {
 			return settings{}, false
 		}
 	}
-	return settings{tenant: tenant.val, operator: "operator:" + operator.val, dsnFile: dsn.val, keyDir: keyDir.val, keyMaxActive: int(maxActive.val), packDir: packDir.val, packManifest: manifest.val,
-		packMaxBytes: packBytes.val, evidenceDir: evidence.val, modesFile: modesFile.val}, true
+	if setRoot.set != setManifests.set {
+		return settings{}, false
+	}
+	return settings{tenant: tenant.val, operator: "operator:" + operator.val, dsnFile: dsn.val, keyDir: keyDir.val, keyMaxActive: int(maxActive.val),
+		packs: modesource.PackSettings{Dir: packDir.val, Manifest: manifest.val, MaxBytes: packBytes.val, SetRoot: setRoot.val, SetManifests: setManifests.val}, evidenceDir: evidence.val, modesFile: modesFile.val}, true
 }

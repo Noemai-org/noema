@@ -10,7 +10,7 @@
 # them when it appears (no port is published until then).
 volumes:
   ops_admin_emitter_dsns: {}
-  # The ops listener's own admin signing key (EL's cmd/ops, A775: `admin.ed25519.<n>.key`), written once by ops-keys-init at mode 0400 and read-only in `ops`; nothing else holds it.
+  # The ops listener's own admin signing key (EL's cmd/ops, A775: `admin.ed25519.<n>.key`), written once by ops-keys-init at mode 0400 and read-only in `ops`, in tenant-init-admin (A2117) and in the seeding one-shot of bench-modes.yml; nothing else holds it.
   ops_admin_keys: {}
   # The listener's TLS private key, copied once by ops-tls-init at mode 0400 owned by 65532 (Codex on noema#1063: the checked secret reader refuses a file it does not own at 0400).
   ops_tls_key: {}
@@ -44,8 +44,8 @@ services:
       - ops_admin_emitter_dsns:/out/ops
       - ./secrets/emitter_logins:/run/emitter_logins:ro
 
-  # One-shot, as root, no network (the core-trust-keys-init pattern): turns the admin signing seed into `admin.ed25519.1.key` (64 hexadecimal characters, mode 0400, owner 65532) in the volume only
-  # `ops` reads, and checks it by reading it as that user. It prints a file name, never a value. The seed is held by this step alone.
+  # One-shot, as root, no network (the core-trust-keys-init pattern): turns the admin signing seed into `admin.ed25519.1.key` (64 hexadecimal characters, mode 0400, owner 65532) in the volume that
+  # `ops`, `tenant-init-admin` and `mode-init` read, and checks it by reading it as that user. It prints a file name, never a value. The seed is held by this step alone.
   ops-keys-init:
     image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
     profiles: [bench]
@@ -66,6 +66,32 @@ services:
     volumes:
       - ./core-keys/init.py:/init/init.py:ro
       - ops_admin_keys:/out/admin
+
+  # One-shot (A2117, the pattern of A1094's tenant-init-<identity>): registers the PUBLIC half of the admin key, so the database can verify the events that `ops` and `mode-init` write. Without it the first
+  # change of a mode or a switch is refused. It reads the operator DSN and the admin key directory, both read-only, and nothing else; the command returns, prints and logs no private byte.
+  tenant-init-admin:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/admin-keys", "--key-max-active", "1", "--identity", "admin"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      ops-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - ops_admin_keys:/run/admin-keys:ro
 
   # One-shot, as root, no network (the core-tls-init pattern, the same script): the listener's TLS key is read through the checked secret reader, which refuses a file the process does not own at mode 0400,
   # and Compose can only bind the host file (the host user, 0600/0644). This copies `ops.key` into the volume `ops_tls_key` for user 65532 and checks it by reading it as that user. It holds the one host file only.
@@ -109,6 +135,8 @@ services:
       ops-keys-init:
         condition: service_completed_successfully
       ops-tls-init:
+        condition: service_completed_successfully
+      tenant-init-admin:
         condition: service_completed_successfully
       core-keys-init:
         condition: service_completed_successfully

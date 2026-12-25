@@ -20,7 +20,7 @@ profiles = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(profiles)
 
 SERVICE = "mode-init"
-ALLOWED_MOUNTS = {"/run/ops-dsn": ("ops_admin_emitter_dsns", True), "/run/ops-keys": ("ops_admin_keys", True), "/run/packs": ("packs", True), "/run/modes": ("modes", True)}
+ALLOWED_MOUNTS = {"/run/ops-dsn": ("ops_admin_emitter_dsns", True), "/run/ops-keys": ("ops_admin_keys", True), "/run/packs": ("packs", True), "/run/pack-set/fin@1": ("packs", True), "/run/pack-set/acct@1": ("packs", True), "/run/modes": ("modes", True)}
 
 
 def resolved():
@@ -71,6 +71,9 @@ def findings(cfg):
         v = seen.get(target)
         if v is not None and (v.get("type") != "volume" or not str(v.get("source", "")).endswith(name)):
             bad.append(f"{target} must be the volume {name}")
+    for target in ("/run/packs", "/run/pack-set/fin@1", "/run/pack-set/acct@1"):
+        if target in seen and not str(seen[target].get("source", "")).endswith("/packs"):
+            bad.append(f"{target} must be the repository's packs")
     modes = seen.get("/run/modes")
     if modes is not None and not str(modes.get("source", "")).endswith("synthetic/modes"):
         bad.append("the seed directory must be the repository's synthetic/modes")
@@ -78,7 +81,8 @@ def findings(cfg):
     if len(tmp) != 1 or any(str(v.get("target")) == "/run/mode-evidence" for v in seen.values()):
         bad.append("the evidence directory must be an empty tmpfs: the repository's default is no capability evidence record")
     cmd = [str(c) for c in svc.get("command") or []]
-    want = {"--tenant": "ten_alpha", "--dsn-file": "/run/ops-dsn/ten_alpha", "--key-dir": "/run/ops-keys", "--pack-dir": "/run/packs", "--evidence-dir": "/run/mode-evidence", "--modes-file": "/run/modes/bench_modes.synthetic.json",
+    want = {"--tenant": "ten_alpha", "--dsn-file": "/run/ops-dsn/ten_alpha", "--key-dir": "/run/ops-keys", "--pack-dir": "/run/packs", "--pack-set-root": "/run/pack-set", "--pack-set-manifests": "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json",
+            "--evidence-dir": "/run/mode-evidence", "--modes-file": "/run/modes/bench_modes.synthetic.json",
             "--operator": "bench_provisioner"}
     for flag, value in want.items():
         if cmd.count(flag) != 1 or cmd[cmd.index(flag) + 1:cmd.index(flag) + 2] != [value]:
@@ -87,7 +91,7 @@ def findings(cfg):
         if forbidden in cmd:
             bad.append(f"{forbidden} is not an argument of the command")
     deps = svc.get("depends_on") or {}
-    for dep, cond in (("postgres", "service_healthy"), ("tenants-provision", "service_completed_successfully"), ("ops-dsn-init", "service_completed_successfully"), ("ops-keys-init", "service_completed_successfully")):
+    for dep, cond in (("postgres", "service_healthy"), ("tenants-provision", "service_completed_successfully"), ("ops-dsn-init", "service_completed_successfully"), ("ops-keys-init", "service_completed_successfully"), ("tenant-init-admin", "service_completed_successfully")):
         if deps.get(dep, {}).get("condition") != cond:
             bad.append(f"it must wait for {dep} ({cond})")
     for other, o in cfg["services"].items():
@@ -112,6 +116,8 @@ MUTANTS = {
     "it mounts its keys writable": lambda s: [v.update({"read_only": False}) for v in s["volumes"] if v["target"] == "/run/ops-keys"],
     "it mounts the core's keys": lambda s: s["volumes"].append({"type": "volume", "source": "core_client_key", "target": "/run/x", "read_only": True}),
     "it mounts a host secret": lambda s: s["volumes"].append({"type": "bind", "source": "/h/secrets/tls/core-client.key", "target": "/run/y", "read_only": True}),
+    "it reads a pack of the set from elsewhere": lambda s: [v.update({"source": "/h/elsewhere"}) for v in s["volumes"] if v["target"] == "/run/pack-set/acct@1"],
+    "it does not know one of the packs": lambda s: s["command"].__setitem__(s["command"].index("--pack-set-manifests") + 1, "fin@1=fintech/manifest.v3.json"),
     "it mounts another seed directory": lambda s: [v.update({"source": "/h/elsewhere"}) for v in s["volumes"] if v["target"] == "/run/modes"],
     "its evidence directory is a mount": lambda s: [s["volumes"].append({"type": "bind", "source": "/h/evidence", "target": "/run/mode-evidence", "read_only": True}), s.update({"tmpfs": []})],
     "its evidence directory is gone": lambda s: s.update({"tmpfs": []}),
