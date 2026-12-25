@@ -74,6 +74,7 @@
   "fin.clarify.options": "Which of these do you mean?",
   "fin.clarify.by_time": "When was it?",
   "fin.clarify.by_recipient": "Who was it to?",
+  "fin.clarify.by_recipient_account": "Which account did it go to?",
   "fin.clarify.by_account": "Which account was it from?",
   "fin.clarify.by_amount": "How much was it?",
   "fin.clarify.amount": "How much was the transaction?",

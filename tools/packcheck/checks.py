@@ -699,11 +699,27 @@ def _label_template_problems(where: str, text: str, allowed: frozenset[str]) -> 
     return out
 
 
+def _may_be_absent(pack: dict) -> frozenset[str]:
+    """AMB-03: the pack's fields a label may show and a source may leave out. They are found by their role, so no field's name is listed here (INV-14)."""
+    return frozenset(r["key"] for r in pack.get("candidate_features") or [] if r.get("source_role") == "PARTY_CONTAINER_SUFFIX")
+
+
+def _fallback_problems(d: dict, absent: frozenset[str]) -> list[str]:
+    """AMB-03: a display that shows a value a source may leave out goes with the wording for a set without it, and that wording needs no such value. No other display has one."""
+    needs, text = sorted(absent & set(PLACEHOLDER.findall(d["display_template"]))), d.get("display_template_fallback")
+    if text is None:
+        return [f"display_template: it shows {needs}, which a source may leave out, so display_template_fallback is needed"] if needs else []
+    if not needs:
+        return ["display_template_fallback: display_template shows no value a source may leave out, so it is never used"]
+    return [f"display_template_fallback: {m}" for m in _label_template_problems("template", text, LABEL_ATTRIBUTES - absent)]
+
+
 def check_disambiguation(pack: dict) -> list[Problem]:
     """A555 (REQ-AMB-004): a node that searches candidates declares the three label members together or none: the question key for OPTIONS mode, the OPTIONS label template and the fixed
     order of askable attributes, each with its own question key and label template. Names are the candidates contract's labelable fields, listed once; question keys are listed once and the
     OPTIONS key is none of them; an attribute's label shows only that attribute (the amount also shows its currency); the display shows any labelable field."""
     out: list[Problem] = []
+    absent = _may_be_absent(pack)
     for node in pack["intent_nodes"]:
         d = node.get("disambiguation") or {}
         present = [m for m in LABEL_MEMBERS if m in d]
@@ -715,12 +731,13 @@ def check_disambiguation(pack: dict) -> list[Problem]:
             continue
         if not any(s.get("resolution") == "candidate_search" for s in node["slots"]):
             out.append(("disambiguation", f"{where}: the node has no candidate_search slot, so it has no candidate labels"))
-        problems = [f"{where}.display_template: {m}" for m in _label_template_problems("template", d["display_template"], LABEL_ATTRIBUTES)]
+        problems = [f"{where}.display_template: {m}" for m in _label_template_problems("template", d["display_template"], LABEL_ATTRIBUTES | absent)]
+        problems += [f"{where}.{m}" for m in _fallback_problems(d, absent)]
         keys = [d["options_key"]]
         names: list[str] = []
         for i, a in enumerate(d["attribute_order"]):
             at = f"{where}.attribute_order[{i}]"
-            if a["name"] not in ASKABLE_ATTRIBUTES:
+            if a["name"] not in ASKABLE_ATTRIBUTES | absent:
                 problems.append(f"{at}: {a['name']!r} is not an attribute a question may ask by")
             names.append(a["name"])
             keys.append(a["question_key"])

@@ -44,11 +44,33 @@ func slotKinds(byVerdict map[string]bool, outcome, class string) ([]string, bool
 		return nil, true
 	}
 	kinds, ok := groupKinds[outcome]
-	if reason, refused := strings.CutPrefix(class, "REJECT_"); refused && reason != "ALREADY_CORRECTED" {
-		return nil, true // a refusal made before any evidence, or of a confirmation, carries no fact (A1974, A1967)
+	if reason, refused := strings.CutPrefix(class, "REJECT_"); refused && reason != "ALREADY_CORRECTED" && !statesTheMatter(reason) {
+		return nil, true // a refusal made before any evidence carries no fact (A1974)
 	}
 	return kinds, ok
 }
+
+// statesTheMatter says that a refusal's key ends in the state the evidence shows (A1967): its text says what the matter is now, so it holds every slot of its outcome, like the state's own text (A1641).
+func statesTheMatter(reason string) bool {
+	for i := range reason {
+		var state contracts.EnumsV1TransactionClassification
+		if reason[i] == '_' && state.UnmarshalJSON([]byte(`"`+reason[i+1:]+`"`)) == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// partSlots is the slots a part may name: those of its outcome, also where an outcome explained by its verdict has a text for a state.
+func partSlots(byVerdict map[string]bool, outcome, class string) []string {
+	if byVerdict[outcome] {
+		return verdictKinds()
+	}
+	kinds, _ := slotKinds(byVerdict, outcome, class)
+	return kinds
+}
+
+var slotOf = regexp.MustCompile(`\{fact:([a-z_.]+)\}`)
 
 // classesOf are the settled and unsettled states every outcome of the pack has a text for, read from the pack: the count below fails when a state is lost for one outcome or for all.
 // EVENT_ORDER_UNCERTAIN may have a text (A1974) and is not counted; the refusals are the pack's own (A1650).
@@ -178,8 +200,9 @@ func TestAMissingOrNotKnownOrAmbiguousFactBlocksEveryRealTemplateThatNeedsIt(t *
 	}
 }
 
-// A1957: a part of an answer is a fixed sentence. It belongs to a summary the pack has, holds no slot and no digit, and is not blocked by the pack's own forbidden list, so it can always be shown.
-func TestEveryPartOfAnAnswerIsAFixedSentenceOfASummary(t *testing.T) {
+// A1957, A1641: a part of an answer is the pack's own sentence. It belongs to a summary the pack has, names no fact but its outcome's own (an advice names one, so it is never a claim without a fact), holds
+// no digit, and is not blocked by the pack's own forbidden list.
+func TestEveryPartOfAnAnswerIsASentenceOfItsSummary(t *testing.T) {
 	tpl := load(t)
 	raw, err := os.ReadFile(filepath.Join(packTemplates, "en-NG.json"))
 	if err != nil {
@@ -199,8 +222,15 @@ func TestEveryPartOfAnAnswerIsAFixedSentenceOfASummary(t *testing.T) {
 		if !slices.Contains(summaries, key[:at]) {
 			t.Errorf("%s: a part of no summary", key)
 		}
-		if text := texts[key]; strings.TrimSpace(text) == "" || strings.ContainsAny(text, "{}0123456789") {
-			t.Errorf("%s: %q is not a fixed sentence", key, text)
+		outcome, class, _ := strings.Cut(key[:at], "/")
+		allowed := partSlots(tpl.ExplainedByVerdict(), outcome, class)
+		for _, m := range slotOf.FindAllStringSubmatch(texts[key], -1) {
+			if !slices.Contains(allowed, m[1]) {
+				t.Errorf("%s: it names %s, which its outcome does not hold", key, m[1])
+			}
+		}
+		if text := slotOf.ReplaceAllString(texts[key], ""); strings.TrimSpace(text) == "" || strings.ContainsAny(text, "{}0123456789") {
+			t.Errorf("%s: %q is not a sentence of the pack", key, texts[key])
 		}
 		for _, p := range patterns {
 			if regexp.MustCompile(p).MatchString(texts[key]) {

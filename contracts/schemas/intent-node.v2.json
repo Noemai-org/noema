@@ -124,6 +124,12 @@
           "minLength": 1,
           "maxLength": 160
         },
+        "display_template_fallback": {
+          "description": "AMB-03 (REQ-AMB-004; AGENT-15, additive and optional, so the file stays v2): the label of one candidate in OPTIONS mode when a candidate of the set lacks a value that display_template shows and a source may leave out (a field of source role PARTY_CONTAINER_SUFFIX). Required with such a display_template, never with another, and it shows no such field (packcheck; the core refuses the pack at start). The same rules of text as display_template. Data for the core alone; the model service does not send it to a provider.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
         "attribute_order": {
           "description": "A555: the pack's fixed order of askable attributes (ask by attribute, DEC-2026-10-20 D4); ties between attributes are broken by this order. Each carries the attribute's question key and the template of the label of one option value.",
           "type": "array",

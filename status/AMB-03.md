@@ -142,3 +142,33 @@ Overlap: `contracts/INVENTORY.md`, `cmd/core/README.md`, `cmd/core/compose_messa
 - Red: `7aa121406` (`TestAMB03ANumberIsComparedWholeNeverByItsParts`), seen failing locally; its CI run is on the pull request.
 - Hand mutants: the old splitting is the red itself. Limit: "1.5" does not name "1.50", and "3pm" does not name "15:00"; both are no match, never a guess.
 - Next: the pack's `answer_words` come in the follow-up pack pull request, after this contract is on `main`.
+
+# Session 2026-12-24 (recipient suffix) · AMB-03 · stream C
+
+## Session summary
+- What changed: branch `feat/AMB-03-recipient-suffix`, on `feat/AMB-01-named-reference` with `feat/ENV-05-recipient-suffix` merged in. A pack may bind the last four digits of what the other party holds (`source_role: PARTY_CONTAINER_SUFFIX`), show them, ask by them, and word a set without them (`disambiguation.display_template_fallback`).
+- Why: when two payments have one amount and one name, every option showed the person's own account, so "the one ending 3334" matched nothing (rehearsal cases AMB-0014, AMB-0032, SESS-0001, SESS-0007; the example of SoT section 43.2 shows the recipient's account).
+- The rule: an attribute is offered, and may be in a label, only when every offered candidate has it (`labelRows`, `trust/candidates.go`). Offered means at or above the pack's floor. Otherwise the fallback is used. The core has no wording: a pack that shows the value without a fallback is refused at start.
+- Recipients of one name are numbered apart when the source states different digits for them (`partynumbers.go`), whether or not the pack binds the role. A row with no digits takes the first number of its name.
+- Risks, and how they are contained: a set that changes between the question and the answer may read differently; the answer route compares the label again and then chooses nothing.
+- Tests added: `TestAMB03TwoRecipientsOfOneNameAreNumberedApartWhenTheSourceTellsThemApart`, `TestAMB03TheOtherPartysSuffixIsAnAttributeOnlyWhenItIsBoundAndStated`, `TestAMB03TheOtherPartysSuffixMayBeAbsentAndIsHeldToItsShape`, `TestAMB03AValueIsShownOnlyWhenEveryOfferedCandidateHasIt`, `TestAMB03AValueTheSourceLeftOutIsInNoLabel`, `TestAMB03ATemplateThatMayMissAValueNeedsThePacksOther`, four composed tests in `cmd/core/answer_suffix_test.go`, three in packcheck, and `services/model/tests/test_compile_recipient_suffix.py` (no request byte changes). REQ-AMB-004, REQ-AMB-005, AGENT-13, AGENT-15, INV-14.
+- Test changed: the a905 pin names the new optional member.
+- Debt entries: none. Conflicts raised: none.
+
+## QA evidence
+- 27 hand mutants, all killed (22 in the core, 5 in packcheck).
+- Tried: a value on one of two rows, on none, below the floor only; three, five and non-digit values; two nodes that word the fallback differently; two transactions alike in everything the source said (they go to a person).
+- CI has not run on these commits.
+
+## Limits
+- Fineract gives no account of the other party, so its sets use the fallback. No Tushe document states such a value.
+- With recipients numbered apart, a pack that asks by that number before it asks by the account can ask "recipient 1 or recipient 2", which tells the person nothing. The pack lists the account first.
+- The question still asks by the first attribute of the pack's order that separates the candidates. When the time does, the options show the times, and an answer that names the account is still matched.
+
+## Pre-work for the next agent
+- Exact next step: the pack owner binds the role in all four nodes that search candidates, in a pull request of its own (A1053), after this contract is on `main`.
+- Files to read first: `trust/candidates.go` (`labelRows`), `labeller/labeller.go`, `evidence/candidates_api/partynumbers.go`.
+- Do not touch: `CONTAINER_SUFFIX`, which stays the person's own side.
+# Session 2026-12-25 01:20 WAT · AMB-03
+
+- Found by an adversarial read and fixed, failing test first: a bare number that could be a place in the list ("2" for the second) chose the candidate dated the 2nd. It now names nothing alone (`trust/decide/optiontext_position_test.go`).
