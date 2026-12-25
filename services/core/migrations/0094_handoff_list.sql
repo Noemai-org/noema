@@ -9,12 +9,9 @@
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
--- What the owner of the functions reads for them: the rows of the reader's own tenant, in a table that holds references and times only, and three columns of
--- the investigation, which name the one the handoff belongs to.
-GRANT SELECT ON public.handoff_verified TO record_append;
+-- What the owner of the functions reads for them, of the reader's own tenant: handoff_verified (0092 lets it) and three columns of the investigation, which name the one the handoff belongs to.
 GRANT SELECT (tenant_id, investigation_id, correlation_id) ON public.investigation TO record_append;
 CREATE POLICY investigation_console_read ON public.investigation FOR SELECT TO record_append USING (tenant_id = public.admin_login_tenant());
-CREATE POLICY handoff_verified_console_read ON public.handoff_verified FOR SELECT TO record_append USING (tenant_id = public.admin_login_tenant());
 
 -- Every handoff, once: one for each matter and reason, as handoff_one says (0090; A2037). It waits when an operator is still to open it: its decision names ASSISTED or GOVERNED (handoff_mode_live, 0090: in any
 -- other mode, or in none, nothing was handed off), nobody opened it, and no verified step handed the matter over (A2048, A2049). The tenant's having no setting does not end the wait: the item is there to be
