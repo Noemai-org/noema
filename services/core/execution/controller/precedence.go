@@ -12,6 +12,9 @@ const FactCompensation = "reversal_observed"
 // ErrTargetFrozen is wrapped in a CompensationReader's error when the fresh read shows a contradiction, which freezes the target (INV-20): then only AllowedFrozen may go on.
 var ErrTargetFrozen = errors.New(errPrefix + "the target is frozen")
 
+// ErrNoTargetReader is wrapped in a CompensationReader's error when nothing reads the target: the state was never asked for, which is a fault of the composition and not a doubt about the state.
+var ErrNoTargetReader = errors.New(errPrefix + "nothing reads the target")
+
 // CompensationReader reports whether the target's compensation is observed: a fresh reconciliation of the target classifies it COMPENSATION_CONFIRMED. An error means the state could not be established.
 // The implementation is the composition's (it reads through Trust's reconciler); this package names no classification.
 type CompensationReader interface {
