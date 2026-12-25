@@ -213,3 +213,42 @@ func TestTheMinimumAgeIsTheSidesExecuteTimeout(t *testing.T) {
 		t.Errorf("plan %+v; want minimum age 17s, interval 1m, deadline 5s", *plan)
 	}
 }
+
+// INV-07, EC-E09, REQ-EXE-006 (SR and EL findings on noema#1748): a write dispatched by a workflow activity is bounded by the activity timeout, which may exceed the Execute timeout, so the
+// sweeper's minimum age is the larger of the two; it never writes OUTCOME_UNKNOWN over an attempt a live activity still holds. No number is invented: both are the operator's settings.
+func TestTheMinimumAgeCoversTheActivityTimeoutWhenTheWorkerIsConfigured(t *testing.T) {
+	base := map[string]string{EnvExecutionRecoverIntervalMS: "60000", EnvExecutionRecoverTimeoutMS: "5000"}
+	for name, c := range map[string]struct {
+		activity string
+		want     time.Duration
+	}{
+		"activity timeout longer than Execute":  {"45000", 45 * time.Second},
+		"activity timeout shorter than Execute": {"9000", 17 * time.Second},
+		"activity timeout equal to Execute":     {"17000", 17 * time.Second},
+		"no worker configured":                  {"", 17 * time.Second},
+	} {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		if c.activity != "" {
+			m[EnvTemporalActivityTimeout] = c.activity
+		}
+		plan, gaps, err := executionRecoveryPlan(recEnv(m), sideWith(17*time.Second, "ten_aa"))
+		if err != nil || len(gaps) != 0 || plan == nil {
+			t.Fatalf("%s: (%v, %q, %v)", name, plan, gaps, err)
+		}
+		if plan.minAge != c.want {
+			t.Errorf("%s: minimum age %v; want %v", name, plan.minAge, c.want)
+		}
+	}
+}
+
+// A malformed activity timeout is an error that names the setting and never its value (AGENT-13), whether or not a side exists.
+func TestAMalformedActivityTimeoutIsRefusedByName(t *testing.T) {
+	env := recEnv(map[string]string{EnvExecutionRecoverIntervalMS: "60000", EnvExecutionRecoverTimeoutMS: "5000", EnvTemporalActivityTimeout: "9x9"})
+	_, _, err := executionRecoveryPlan(env, sideWith(17*time.Second, "ten_aa"))
+	if err == nil || !strings.Contains(err.Error(), EnvTemporalActivityTimeout) || strings.Contains(err.Error(), "9x9") {
+		t.Errorf("error %v; want one that names the setting and not its value", err)
+	}
+}
