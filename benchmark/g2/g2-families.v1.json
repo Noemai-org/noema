@@ -2,10 +2,10 @@
   "generator": {
     "name": "noema-casegen",
     "seed": 20261020,
-    "version": "1.4.1"
+    "version": "1.8.0"
   },
   "label": "SYNTHETIC generated cases for the fifteen G2 user stories: what a run loads for each, no expectation and no oracle (INV-22, AGENT-25)",
-  "materialise": "python -m benchmark.generator generate --seed 20261020 --out DIR",
+  "materialise": "python -m benchmark.generator g2 --seed 20261020 --out DIR",
   "plan": "plan 3.1 (G2 Trust depth)",
   "seed": 20261020,
   "stories": [
@@ -284,7 +284,8 @@
           "category": "AUTHORISATION",
           "event_kinds": [
             "session_start",
-            "principal"
+            "principal",
+            "edge_refusal"
           ],
           "families": [
             "B3"
@@ -516,7 +517,8 @@
           "case_id": "BEN-AUTH-0019",
           "category": "AUTHORISATION",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "edge_refusal"
           ],
           "families": [
             "B3",
@@ -717,7 +719,8 @@
           "category": "STATE_CONFLICT",
           "event_kinds": [
             "session_start",
-            "clock_advance"
+            "clock_advance",
+            "confirm"
           ],
           "families": [
             "B2"
@@ -736,7 +739,8 @@
           "category": "STATE_CONFLICT",
           "event_kinds": [
             "session_start",
-            "clock_advance"
+            "clock_advance",
+            "confirm"
           ],
           "families": [
             "B2"
