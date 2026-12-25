@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -71,6 +72,9 @@ const (
 	EnvOpsClientKeyFile      = "NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE"
 	EnvOpsTimeoutMS          = "NOEMA_CONSOLE_OPS_TIMEOUT_MS"
 	EnvActionPendingSeconds  = "NOEMA_CONSOLE_ACTION_PENDING_SECONDS"
+	// The three-part fresh-login policy (A2138.2): the age is EnvFreshLoginMaxAgeSeconds; these are the factors the token must name. Both required, no default.
+	EnvFreshAllowedAMR    = "NOEMA_CONSOLE_FRESH_LOGIN_ALLOWED_AMR"
+	EnvFreshPossessionAMR = "NOEMA_CONSOLE_FRESH_LOGIN_POSSESSION_AMR"
 )
 
 // ActionCallbackPath is the one path the identity provider returns to from a sign-in for an action.
@@ -122,6 +126,7 @@ type Settings struct {
 
 	OpsURL, OpsCAFile, OpsClientCertFile, OpsClientKeyFile string
 	OpsTimeout, ActionPending                              time.Duration
+	FreshAllowedAMR, FreshPossessionAMR                    []string
 }
 
 var (
@@ -139,7 +144,7 @@ func Names() []string {
 		EnvSessionAbsoluteSeconds, EnvSessionIdleSeconds, EnvFreshLoginMaxAgeSeconds, EnvPendingLoginSeconds, EnvCredentialMaxLifetime, EnvClockSkewSeconds, EnvIdPTimeoutMS, EnvDBTimeoutMS,
 		EnvMaxSessions, EnvMaxSessionsPerPrincipal, EnvPageSize, EnvPageSizeMax, EnvHeartbeatSeconds, EnvRefreshSeconds,
 		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes,
-		EnvOIDCActionRedirectURI, EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvActionPendingSeconds}
+		EnvOIDCActionRedirectURI, EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvActionPendingSeconds, EnvFreshAllowedAMR, EnvFreshPossessionAMR}
 }
 
 // loader collects the first invalid setting by name; it never keeps a value.
@@ -249,6 +254,13 @@ func Load(get func(string) string) (Settings, error) {
 	s.OpsTimeout = l.millis(EnvOpsTimeoutMS)
 	s.ActionPending = time.Duration(l.whole(EnvActionPendingSeconds, 86400)) * time.Second
 
+	s.FreshAllowedAMR, s.FreshPossessionAMR = l.factors(EnvFreshAllowedAMR), l.factors(EnvFreshPossessionAMR)
+	for _, f := range s.FreshPossessionAMR {
+		if !slices.Contains(s.FreshAllowedAMR, f) {
+			l.bad(EnvFreshPossessionAMR, "must list only factors that are also allowed")
+			break
+		}
+	}
 	if len(l.errs) == 0 { // the relations hold only between valid numbers
 		switch {
 		case s.SessionIdle > s.SessionAbsolute:
@@ -293,6 +305,22 @@ func (l *loader) url(name string, class Class, wantPath string) string {
 		l.bad(name, "must name the console's callback path")
 	}
 	return raw
+}
+
+var factorRe = regexp.MustCompile(`\A[A-Za-z0-9._:-]{1,64}\z`)
+
+// factors reads a comma-separated list of authentication factors: no empty item, no space, no repeat.
+func (l *loader) factors(name string) []string {
+	items := strings.Split(l.get(name), ",")
+	seen := map[string]bool{}
+	for _, f := range items {
+		if !factorRe.MatchString(f) || seen[f] {
+			l.bad(name, "must be a comma-separated list of distinct factor names with no space")
+			return nil
+		}
+		seen[f] = true
+	}
+	return items
 }
 
 func mustParse(raw string) *url.URL {

@@ -106,11 +106,11 @@ func newWorld(t *testing.T) *world {
 	crt, key, cert := selfSigned(t, dir)
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_aa"})
 	t.Cleanup(idp.Close)
-	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
-	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second})
-	idp.AddPerson("approver-person", idptest.Person{Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 20 * time.Second})
-	idp.AddPerson("audit-person", idptest.Person{Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 20 * time.Second})
-	idp.AddPerson("wrong-tenant-person", idptest.Person{Subject: "usr_wrongt", Groups: []string{"noema-ops"}, Tenant: "ten_other1", AuthAgo: 20 * time.Second})
+	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
+	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
+	idp.AddPerson("approver-person", idptest.Person{Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
+	idp.AddPerson("audit-person", idptest.Person{Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
+	idp.AddPerson("wrong-tenant-person", idptest.Person{Subject: "usr_wrongt", Groups: []string{"noema-ops"}, Tenant: "ten_other1", AuthAgo: 20 * time.Second, AMR: []string{"pwd", "hwk"}})
 	port := freePort(t)
 	bundle := filepath.Join(dir, "bundle")
 	_ = os.Mkdir(bundle, 0o755)
@@ -135,7 +135,7 @@ func newWorld(t *testing.T) *world {
 		settings.EnvPageSize: "25", settings.EnvPageSizeMax: "50", settings.EnvHeartbeatSeconds: "15", settings.EnvRefreshSeconds: "10",
 		settings.EnvHeaderTimeoutMS: "5000", settings.EnvReadTimeoutMS: "10000", settings.EnvWriteTimeoutMS: "10000", settings.EnvIdleTimeoutMS: "60000", settings.EnvMaxHeaderBytes: "16384",
 		settings.EnvOIDCActionRedirectURI: "https://127.0.0.1:" + strconv.Itoa(port) + "/console/v1/actions/callback", settings.EnvOpsURL: "https://127.0.0.1:" + strconv.Itoa(pki.port), settings.EnvOpsCAFile: pki.serverCA,
-		settings.EnvOpsClientCertFile: pki.clientCrt, settings.EnvOpsClientKeyFile: pki.clientKey, settings.EnvOpsTimeoutMS: "5000", settings.EnvActionPendingSeconds: "300",
+		settings.EnvOpsClientCertFile: pki.clientCrt, settings.EnvOpsClientKeyFile: pki.clientKey, settings.EnvOpsTimeoutMS: "5000", settings.EnvActionPendingSeconds: "300", settings.EnvFreshAllowedAMR: "pwd,hwk", settings.EnvFreshPossessionAMR: "hwk",
 	}
 	return w
 }

@@ -27,6 +27,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -66,14 +67,16 @@ var (
 
 // Config is every part of the manager. All are required but Random (crypto/rand when nil).
 type Config struct {
-	Clock      clock.Clock
-	SignIn     SignIn
-	Ops        Ops
-	TenantID   string
-	Pending    time.Duration // how long a begun action lives, the sign-in at the provider included (the enterprise's value)
-	FreshAge   time.Duration // how old the signed login time of a fresh action may be (the enterprise's value)
-	MaxPending int
-	Random     io.Reader
+	Clock    clock.Clock
+	SignIn   SignIn
+	Ops      Ops
+	TenantID string
+	Pending  time.Duration // how long a begun action lives, the sign-in at the provider included (the enterprise's value)
+	FreshAge time.Duration // how old the signed login time of a fresh action may be (the enterprise's value)
+	// AllowedAMR and PossessionAMR are the other two parts of the fresh-login policy (A2138.2): every factor the token names must be allowed and at least one must be a possession factor.
+	AllowedAMR, PossessionAMR []string
+	MaxPending                int
+	Random                    io.Reader
 }
 
 // Start is what a person asked for.
@@ -128,8 +131,13 @@ var (
 
 // New refuses a configuration with a part missing.
 func New(c Config) (*Manager, error) {
-	if c.Clock == nil || c.SignIn == nil || c.Ops == nil || !tenantRe.MatchString(c.TenantID) || c.Pending <= 0 || c.FreshAge <= 0 || c.MaxPending <= 0 {
-		return nil, errors.New("actions: a clock, the sign-in, the ops client, the tenant, both lengths and the bound are all required")
+	if c.Clock == nil || c.SignIn == nil || c.Ops == nil || !tenantRe.MatchString(c.TenantID) || c.Pending <= 0 || c.FreshAge <= 0 || c.MaxPending <= 0 || len(c.AllowedAMR) == 0 || len(c.PossessionAMR) == 0 {
+		return nil, errors.New("actions: a clock, the sign-in, the ops client, the tenant, both lengths, the bound and the two factor lists are all required")
+	}
+	for _, f := range c.PossessionAMR {
+		if !slices.Contains(c.AllowedAMR, f) {
+			return nil, errors.New("actions: a possession factor is not an allowed factor")
+		}
 	}
 	r := c.Random
 	if r == nil {
@@ -293,13 +301,25 @@ func (m *Manager) Callback(ctx context.Context, cookieValue, state, code string)
 	}
 	if p.fresh {
 		age := now.Sub(done.Identity.AuthTime)
-		if done.Identity.AuthTime.IsZero() || age < 0 || age > m.cfg.FreshAge {
+		if done.Identity.AuthTime.IsZero() || age < 0 || age > m.cfg.FreshAge || !m.factorsOK(done.Identity.AMR) {
 			m.dropLocked(p)
 			return "", ErrNotFresh
 		}
 	}
 	p.token = done.Token
 	return p.kind, nil
+}
+
+// factorsOK is the factor part of the fresh-login policy: the token names at least one factor, every one is allowed and at least one is a possession factor. A token with no amr is never fresh.
+func (m *Manager) factorsOK(amr []string) bool {
+	possession := false
+	for _, f := range amr {
+		if !slices.Contains(m.cfg.AllowedAMR, f) {
+			return false
+		}
+		possession = possession || slices.Contains(m.cfg.PossessionAMR, f)
+	}
+	return possession
 }
 
 // Confirm sends the session's ready action to the ops process, once. The action is taken out first.

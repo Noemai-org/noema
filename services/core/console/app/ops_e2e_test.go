@@ -177,7 +177,7 @@ func (w *world) startOps(t *testing.T) *opsStack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	std, err := operator.NewStandard(operator.StandardConfig{Reader: opsmodes.TokenReader{V: v}, Permissions: groups.Permissions, Policy: operator.Policy{MaxAge: 5 * time.Minute}, Clock: clk})
+	std, err := operator.NewStandard(operator.StandardConfig{Reader: opsmodes.TokenReader{V: v}, Permissions: groups.Permissions, Policy: operator.Policy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}}, Clock: clk})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +554,7 @@ func (w *world) tokenFor(t *testing.T, kind, person string) (token, oneTime stri
 }
 
 func idptest2(sub string, groups []string, ago time.Duration) idptest.Person {
-	return idptest.Person{Subject: sub, Groups: groups, Tenant: "ten_aa", AuthAgo: ago}
+	return idptest.Person{Subject: sub, Groups: groups, Tenant: "ten_aa", AuthAgo: ago, AMR: []string{"pwd", "hwk"}}
 }
 
 func newOneTimeID() (string, error) { return operatoraction.NewOneTimeID(rand.Reader) }

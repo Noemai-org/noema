@@ -103,14 +103,14 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: tenant, Now: clk.Now})
 	t.Cleanup(idp.Close)
 	for name, p := range map[string]idptest.Person{
-		"ops-person":      {Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second},
-		"approver-person": {Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 30 * time.Second},
-		"audit-person":    {Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 30 * time.Second},
-		"wrong-group":     {Subject: "usr_nogrp1", Groups: []string{"everyone"}, AuthAgo: 30 * time.Second},
-		"no-groups":       {Subject: "usr_nogrp2", AuthAgo: 30 * time.Second},
-		"two-roles":       {Subject: "usr_tworol", Groups: []string{"noema-ops", "noema-audit"}, AuthAgo: 30 * time.Second},
-		"stop-person":     {Subject: "usr_stoppe", Groups: []string{"noema-stoppers"}, AuthAgo: 30 * time.Second},
-		"wrong-tenant":    {Subject: "usr_wrongt", Groups: []string{"noema-ops"}, Tenant: "ten_other1", AuthAgo: 30 * time.Second},
+		"ops-person":      {Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
+		"approver-person": {Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
+		"audit-person":    {Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
+		"wrong-group":     {Subject: "usr_nogrp1", Groups: []string{"everyone"}, AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
+		"no-groups":       {Subject: "usr_nogrp2", AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
+		"two-roles":       {Subject: "usr_tworol", Groups: []string{"noema-ops", "noema-audit"}, AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
+		"stop-person":     {Subject: "usr_stoppe", Groups: []string{"noema-stoppers"}, AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
+		"wrong-tenant":    {Subject: "usr_wrongt", Groups: []string{"noema-ops"}, Tenant: "ten_other1", AuthAgo: 30 * time.Second, AMR: []string{"pwd", "hwk"}},
 	} {
 		idp.AddPerson(name, p)
 	}
@@ -144,7 +144,7 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
 	if o.actions {
-		mgr, err := actions.New(actions.Config{Clock: clk, SignIn: cl, Ops: o.ops, TenantID: tenant, Pending: 5 * time.Minute, FreshAge: 5 * time.Minute, MaxPending: 20})
+		mgr, err := actions.New(actions.Config{Clock: clk, SignIn: cl, Ops: o.ops, TenantID: tenant, Pending: 5 * time.Minute, FreshAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}, MaxPending: 20})
 		if err != nil {
 			t.Fatal(err)
 		}
