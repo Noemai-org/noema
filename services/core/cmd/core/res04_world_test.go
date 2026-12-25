@@ -380,7 +380,8 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 	if err != nil || len(gaps) > 0 {
 		t.Fatalf("case seams %v %v", gaps, err)
 	}
-	reval, err := writePathRevalidatorOf(seams.Revalidator, evidence, []*trustpack.Pack{pack})
+	// The port is given as the composition gives it, behind the gate (UND-07): the check must find its readers there (SR2 on noema#1830).
+	reval, err := writePathRevalidatorOf(seams.Revalidator, evidenceGate{base: evidence}, []*trustpack.Pack{pack})
 	if err != nil {
 		t.Fatal(err)
 	}
