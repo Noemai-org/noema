@@ -17,6 +17,9 @@ a different set of services (ci, bench, demo), so this check reads the resolved 
   8. provider credentials live only in the model service (INV-29): an environment variable or Compose secret named like a provider key or endpoint (`*_API_KEY`, `INTRON_*`,
      `OPENAI_*`, ...) on any other service fails, and the provider side (model, evil provider) holds no database, Temporal or grant-key setting. Names only: no value is read.
 
+  9. the Mode 2 facade's TLS material (secrets/mode2-tls, from mode2_tls_local.sh) and the facade's TLS settings are on no service of any profile: only the Mode 2 bench overlay, which no
+     profile includes, may mount them (A2056).
+
 `--self-test` mutates a resolved configuration and requires that each rule fires. Exit status 1 on any failure. Standard library only.
 """
 import hashlib
@@ -114,6 +117,10 @@ def dockerfile_problems(text: str) -> list[str]:
 
 
 PROFILES = ("dev", "ci", "bench", "demo")
+
+# Rule 9 (A2056): the folder mode2_tls_local.sh writes by default, and the facade's TLS settings (services/core/cmd/mcpfacade). Neither is in any run profile.
+MODE2_TLS_DIR = "secrets/mode2-tls/"
+MODE2_TLS_SETTINGS = {"NOEMA_MCP_LISTEN_TLS_CERT_FILE", "NOEMA_MCP_LISTEN_TLS_KEY_FILE", "NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE"}
 
 # PERD section 65.1, independent of the Compose file. network_mode "none" services (credential sidecars) have no networks.
 NETWORKS = {
@@ -1029,6 +1036,16 @@ def check(cfg, profile):
                 bad.append(f"{profile}: {name}'s operator CA and the service CA are the same file (A721)")
         if name in ONLY_IN and profile not in ONLY_IN[name]:
             bad.append(f"{profile}: {name} is present but is allowed only in {sorted(ONLY_IN[name])}")
+        # Rule 9 (A2056; the prompt of 24 Dec 2026, item 8): the Mode 2 facade's TLS material (mode2_tls_local.sh, bench-only and SYNTHETIC) is refused by every run profile. Only the Mode 2
+        # bench overlay (bench-agent-ingress.yml), which no profile here includes, may mount it, each file into one container. A mount of any file of the folder, or of the folder, and the facade's
+        # own TLS settings are refused on every service of every profile this check resolves.
+        for v in svc.get("volumes") or []:
+            source = str((v.get("source") if isinstance(v, dict) else str(v).split(":", 1)[0]) or "").replace("\\", "/").rstrip("/")
+            if MODE2_TLS_DIR in source + "/":
+                bad.append(f"{profile}: {name} mounts the Mode 2 facade's TLS material ({source.rsplit('/', 1)[-1]}); only the Mode 2 bench overlay may (A2056)")
+        env = svc.get("environment") if isinstance(svc.get("environment"), dict) else {}
+        for setting in sorted(set(env) & MODE2_TLS_SETTINGS):
+            bad.append(f"{profile}: {name} is given the facade's TLS setting {setting}; only the Mode 2 bench overlay may (A2056)")
     for net, spec in cfg.get("networks", {}).items():
         internal = bool(spec.get("internal"))
         if (net in EXTERNAL) == internal:
@@ -1044,6 +1061,11 @@ def self_test(configs):
     sidecar = {"network_mode": "none"}
     cases = {  # label -> (profile, mutation applied to a copy of that profile's configuration)
         "core joins bench_net (oracle)": ("dev", lambda c: c["services"]["core"]["networks"].update({"bench_net": None})),
+        # Rule 9 (A2056): the Mode 2 facade's TLS material is refused by every run profile; only the Mode 2 bench overlay, which no profile here includes, may mount it.
+        "the core mounts the Mode 2 facade's key (A2056)": ("dev", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "bind", "source": "/x/deploy/compose/secrets/mode2-tls/facade.key", "target": "/run/x"})),
+        "the bench runner mounts the agent's client certificate (A2056)": ("bench", lambda c: c["services"]["bench-runner"].setdefault("volumes", []).append({"type": "bind", "source": "/x/secrets/mode2-tls/agent-client.crt", "target": "/run/x"})),
+        "the ui mounts the whole Mode 2 TLS folder (A2056)": ("demo", lambda c: c["services"]["ui"].setdefault("volumes", []).append({"type": "bind", "source": "/x/secrets/mode2-tls", "target": "/run/x"})),
+        "the core is given the facade's listener key setting (A2056)": ("ci", lambda c: c["services"]["core"].setdefault("environment", {}).update({"NOEMA_MCP_LISTEN_TLS_KEY_FILE": "/run/x"})),
         "model leaves svc_net": ("dev", lambda c: c["services"]["model"]["networks"].pop("svc_net")),
         "unknown service": ("dev", lambda c: c["services"].update({"extra": {"networks": {"edge_net": None}}})),
         "postgres publishes a port": ("dev", lambda c: c["services"]["postgres"].update({"ports": [{"host_ip": "127.0.0.1", "published": "5432"}]})),
