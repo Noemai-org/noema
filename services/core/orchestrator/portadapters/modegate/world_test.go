@@ -81,7 +81,12 @@ type world struct {
 	grants int
 }
 
-func newWorld(t *testing.T) *world {
+// newWorld is a world of SYNTHETIC tenants: the key custody is not asked of a synthetic tenant (A1894), so the mode tests that follow do not depend on it. newRealWorld is the same with REAL tenants.
+func newWorld(t *testing.T) *world { return newWorldOf(t, "SYNTHETIC") }
+
+func newRealWorld(t *testing.T) *world { return newWorldOf(t, "REAL") }
+
+func newWorldOf(t *testing.T, class string) *world {
 	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(ctx(t), admin, migrations.FS); err != nil {
@@ -94,6 +99,9 @@ func newWorld(t *testing.T) *world {
 	w.admins = admins
 	for _, id := range []string{tenantA, tenantB} {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := admin.Exec(ctx(t), `SELECT tenant_class_set($1, $2)`, id, class); err != nil {
 			t.Fatal(err)
 		}
 		admins[id] = testpg.EmitterLogin(t, admin, dsn, id, "admin")
