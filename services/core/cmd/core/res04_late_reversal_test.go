@@ -38,6 +38,25 @@ func TestAReferenceGoesOutWhileTheStateIsInDoubtOnlyWhenThePackListsIt(t *testin
 	}
 }
 
+// A2119, A2048 (INV-20; US-14): the pack's list is for a frozen target, and the shipped one is empty. A contradiction therefore stops the pack's own case step too. An outcome that is not known freezes nothing,
+// so there the case step goes out as it did before, although no list names it.
+func TestACaseStepGoesOutOnAnUnknownOutcomeAndNeverOnAFrozenTarget(t *testing.T) {
+	t.Parallel()
+	doubts := r4Load(t).Doubts
+	unknown := newR4World(t, true)
+	unknown.openTarget(t)
+	grant := unknown.evidence(t)
+	unknown.src.disagree(t, doubts["EXECUTION_OUTCOME_UNKNOWN"])
+	if out := unknown.execute(t, grant); out.Void != "" || out.Receipt == nil || unknown.commands(t, "append_evidence") != 1 {
+		t.Errorf("an unknown outcome: %+v; want the case step sent once", out)
+	}
+	frozen := newR4World(t, true)
+	frozen.openTarget(t)
+	grant = frozen.evidence(t)
+	frozen.src.disagree(t, doubts["CONTRADICTORY_STATE"])
+	frozen.mustBeVoid(t, grant, frozen.execute(t, grant), controller.VoidRevalidationFailed, "")
+}
+
 // verdictOf asks the composed Outcome verifier for the verdict of the grant's write. Its clock starts an hour after Execution's, so no real time is waited (both SYNTHETIC).
 func (w *r4World) verdictOf(t *testing.T, grantID string) string {
 	t.Helper()
