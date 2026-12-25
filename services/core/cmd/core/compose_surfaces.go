@@ -30,6 +30,7 @@ type SurfaceSeams struct {
 type Surfaces struct {
 	Gateway  *gatewayService
 	Recovery *recoverySurface
+	Waits    *waitSurface // OUT-04
 	// Gaps is every extra line /readyz names after the plain component names, in a fixed order, as fixed text with no value.
 	Gaps []string
 }
@@ -102,6 +103,13 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	}
 	s.Gaps = append(s.Gaps, gaps...)
 	c, gaps = buildFollowUps(c, s.Gateway, runner) // INP-01: a plain message continues its conversation
+	s.Gaps = append(s.Gaps, gaps...)
+
+	if s.Waits, gaps, err = buildWaitSurface(ctx, env, clk, ids, c, rec, runner, logger); err != nil { // OUT-04: a notice or its time ends a wait
+		closeAll()
+		return c, nil, closeAll, err
+	}
+	closers = append(closers, s.Waits.Stop)
 	s.Gaps = append(s.Gaps, gaps...)
 
 	s.Recovery, gaps, err = buildRecoverySurface(env, c, seams, rec, wp, c.ServedTenants, logger)

@@ -1,0 +1,74 @@
+# OUT-04 · the inbox of inbound events, and a wait that ends
+
+# Session 2026-12-24 · OUT-04 · G2
+
+All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), because this work uses its rules for who may take an investigation out of WAITING and the timer below it.
+
+## Audit before building (AGENTS 3a)
+
+| What the task asks | `main` and the base already have | Missing, built here |
+|---|---|---|
+| "Duplicate and out-of-order fixtures pass" (tasks.csv) | the contract `contracts/schemas/inbound-event.v1.json`; the relay, `synthetic/webhook_relay`, which checks the signature and the age and keeps verified deliveries for a pull | the pull, the inbox, the tests |
+| One inbox row per logical event (REQ-API-008) | nothing: no table, no writer of `INBOUND_EVENT_RECEIVED` (only the type tables of `record/` name it) | migration 0104, `orchestrator/investigations/inbox.go` |
+| A delivery is a trigger and never a fact (INV-19, INV-20) | nothing reads one | `evidence/notices` returns the reference alone; the evaluation reads every source again |
+| A watch and a deadline (REQ-RES-005) | Trust answers WAIT with `reevaluate_at` (T10, T11), and keeps no Decision Record of it; nothing ever acts on it: the only way out of WAITING is a person's message (`cmd/core/followups.go`) | `cmd/core/wait_timer.go` on the timer of AMB-05, `cmd/core/wait_continuation.go` |
+| The row moves once whoever asks (REQ-STM-001) | compare-and-swap on the version | `Store.Trigger` uses it and keeps the trigger in the same transaction |
+| Late evidence after an escalation starts a fresh verification through Outcome (REQ-RCV-004) | Outcome has no caller for a second verification of a case that was handed off | **not built**: the notice is on the Record of the conversation and nothing else follows |
+
+## Overlaps (AGENTS 3b)
+
+`cmd/core/compose_lapses.go`, `recorder.go`, `compose_surfaces.go` and `compose.go` are also changed by the open AMB-02, AMB-05, EDG-02, EXE-19 and BEN-39 branches; the first three of those are under the base. New behaviour is in new files and the composition is one small commit. No open branch holds an inbox or a migration 0103 to 0109 at the time of the scan; `0104` is a claim (A34). `orchestrator/conversation.go`, `ports.go` and `portadapters/trust/port.go` conflict in text with fix/TRU-07-late-confirmation: each side adds a member of its own to the same place (`WaitUntil` here, `ReasonCodes` there) and both stay. `migrations/README.md` conflicts with any branch that adds a line there.
+
+## Session summary
+- What changed: the core pulls verified deliveries from a relay (`evidence/noticerelay`, outbound only, a bearer token from a file), keeps each once (migration 0104, `orchestrator/investigations/inbox.go`), records INBOUND_EVENT_RECEIVED, and has every investigation that waits on the subject evaluated afresh (`cmd/core/wait_continuation.go`). The same for the time a WAIT names (`cmd/core/wait_timer.go`).
+- Why: REQ-API-008 and REQ-RES-005. Nothing ended a WAIT but a person's message.
+- Correction made on the way (second red `599b441d5`): the first version read the time of a wait from Trust's Decision Record. Trust keeps none for a WAIT (its basis is incomplete, `trust/recorder`), so in the composed core no time was ever found. The time now goes with the decision to the move into WAITING and is kept in the same transaction (`wait_time`, insert only).
+- Risks, and how they are contained: a delivery is a trigger; its content reaches no decision. An investigation that spent a grant is never evaluated here. The relay's settings are all given or none, and none has a default.
+- Tests added: `cmd/core/compose_notices_test.go`, `compose_waits_test.go`, `wait_continuation_test.go`; `orchestrator/waituntil_test.go`; `orchestrator/investigations/waituntil_test.go`; `platform/db/inbound_event_test.go`; `evidence/noticerelay`, `evidence/notices` (REQ-API-008, REQ-RES-005, REQ-RCV-004 in part; INV-07, INV-19, INV-20, INV-30; EC-S16, EC-S21, EC-X17, EC-E07, EC-E16, EC-T01).
+- Debt entries: none. Conflicts raised: PERD's WAITING state is entered on DECISION_MADE (WAIT), and Trust records none. The gap is on `main` too (the convergence window). It needs a ruling, a migration and a change of the recorder; it is not changed here.
+
+## QA (the author's evidence, not acceptance)
+- Try to break it: forged, stale or misfit delivery and wrong tenant (`TestOUT04ADeliveryThatDoesNotFitChangesNothing`; the signature and the age are the relay's to check, and its tests hold them); a notice that lies (`...DoesNotBearOutLeavesTheWait`); a thousand, out of order (`...AThousandNoticesAreOneEvaluation`); another body under one id (`...WithAnotherBodyIsNotTaken`); a stop after the inbox row (`...KeptBeforeACrashIsActedOnAfterIt`) and during the evaluation (`...ThatDidNotEndIsRunAfterARestart`); the relay down or answering too much (`...ARelayThatFailsLosesNothing`, `...AnAnswerOverTheBoundIsNotRead`); triggers and a message at once (`...OneOfManyMovesTheRow`); the Record failing (`...WithoutItsRecordEventNothingMoves`).
+- Hand mutants: 36. 34 are killed by a named test; one (a place never given back) makes the suite hang until its time limit; one survives and is equivalent (`waittrigger.go`, the state check: the version check and the state table refuse the same rows).
+
+- Found by an adversarial read of 25 Dec 2026 and fixed (red `15a52a4a5`): a question asked after a long wait counted as lapsed before it was asked (`askedlate_test.go`; a question that came late in the person's own silence is judged as before, AMB-05); one failed evaluation left the investigation in EVALUATING until a restart; a timer that met only full places for all its rounds was never started again; a notice counted as a sign of life of a run that had died, so the person was refused (`wait_pass_test.go`).
+
+- Hand mutants of that change: 8, each killed by a named test (one first survived and one hung; a test was added and one changed). They also showed a fault of the first version of the fix: it kept one mark for an investigation, so a wait that ended at once could find the mark of the evaluation before it.
+
+- Found on the combined tree and fixed (red `96b738a34`): an evaluation that waited for a free place could run after another had already ended it, so Trust was asked once more for a case that was over. The stored version is now compared first (`TestOUT04AnEvaluationThatEndedMeanwhileIsNotRunAgain`; without the comparison it fails with 3 evaluations). One older test had a stand-in run that ended without moving its investigation, which a real run never does; it now moves it.
+
+## Limits
+- A failed evaluation is run again by the same process, once the Record has been still for one run's time (`waitContinuation.pass`), and again for as long as the fault lasts: no ID gives a limit, so none is set (the [OPEN] item below). Each round is logged; nothing is written to a target by it.
+- While one tenant cannot keep a notice, every pull asks the relay again from the first one it did not keep, and passes over what the other tenants have. A tenant that is away for long makes every pull longer; a login that hangs instead of refusing costs each pull one run's time.
+- If only the relay restarts, its numbering starts again and a running core asks past it until the core starts again. No notice is needed for the wait to end: its time still ends it.
+- One INBOUND_EVENT_RECEIVED is recorded for each open conversation about the subject.
+
+## [OPEN] How often is an evaluation that ended a wait run again before a person has it? (OD-P-315)
+- Missing decision: a wait ended, its evaluation fails with an error (a source or a store that cannot be read, a move that cannot be recorded), and it is run again for ever. No ID says after how many times, or how long, it goes to a person.
+- Why it matters: the person who waits hears nothing while the fault lasts, and nobody is asked to help.
+- Looked for a bound that means the same, and found none: the write budget (`PERDMaxDispatchesPerKey`, 2) counts dispatches and here is none; `workflows/retry.go` gives reads 3 attempts, for one activity within one run; the time of the wait has already passed, it is what began the evaluation; `clarification_expiry_ms` is the life of a question and none was asked; a pending marker's `wait_seconds` (RES-05) says how long a pending fact is worth waiting for, which Trust applies when an evaluation succeeds. The nearest is PERD 28.2, BLOCKED_UNKNOWN to EVALUATING "at most 2 times" (DEC-2026-10-17): it is for an evaluation Trust answered with UNKNOWN, no setting or pack holds it, and STM-01 left it to `platform/config`.
+- Smallest safe default, in force: the evaluation is repeated with no end, writes nothing to a target, and each repeat is logged with the time the wait ended ("waits: an evaluation did not end and is run again", `since`), so an operator reads how long it has lasted.
+- What would invalidate it: a fault that does not pass in the rehearsal, with nobody reading the log.
+- Proposal to decide on: the same "at most 2 times" for both, as one setting, and then ESCALATING with an operator alert. ESCALATED follows only a verified delivery of the handoff (A1850).
+
+## Pre-work for the next agent
+- Exact next step: the settings, the token file and the sources file in `deploy/` (IL); a delivery in the rehearsal that is an `inbound-event.v1` and names the case's reference (`benchmark/runner/webhooks.py` sends one that is not, so it is counted as a misfit).
+- Open questions: recording a WAIT (Architect); where a pull client may live (`adapters/` is closed to it by the import guard, so it is in `evidence/`).
+- Files to read first: `cmd/core/wait_continuation.go`, `compose_notices.go`, `orchestrator/investigations/README.md`.
+- Do not touch: `trust/recorder/early_escalate_test.go`.
+
+# Session 2026-12-25 · OUT-04 · G2 (two findings of the hostile reader)
+
+## Session summary
+- What changed (noema#1817): (1) each tenant has its own place among the notices (`compose_notices.go`, `pull` and `take`; red `0cf734e2e`): a tenant whose login or Record fails keeps nothing more in that pull, every other tenant goes on, and the common place stays before the first notice that was not kept, so it is asked for again. (2) An evaluation whose decision contradicts the one the Record holds for the same input rests in BLOCKED_UNKNOWN as every UNKNOWN does, and the operator is told once: one `OPS_ALERT_RAISED` event in the transaction of the move, about the investigation, with the fixed reason `RECORD_CONFLICT` (`orchestrator/investigations/move.go`; red `23dd55965`). (3) Every repeat of an evaluation is said in the log with the time the wait ended (red `919f89518`).
+- Why: REQ-API-008, REQ-SEC-004, REQ-RES-005, REQ-STM-001; INV-12, INV-21, INV-30; AGENT-16.
+- What was found about (2), read in the code and shown by `wait_conflict_test.go` with the real runner, Trust and writer: `ErrDecisionConflict` on the same turn key is reachable. The first evaluation records an early refusal, the process stops before the move, another pack is loaded, and the repeat gives another answer for the same key. It did not repeat for ever: the intake turns any failure of the Recorder into UNKNOWN, so the investigation ended in BLOCKED_UNKNOWN at the first repeat, where nothing looks at it again. It still rests there, and the operator is now told. This holds for every run of the orchestrator, not only for one after a wait. The first version of this fix (`f168dd666`) moved it on to ESCALATED; that said on the Record that a person had it when no handoff was delivered, and it was taken out (A1850).
+- Risks, and how they are contained: the alert is no decision, grant or dispatch. It holds a code and no value (AGENT-13). If it cannot be written, the move is not made (EC-E16), and the run ends with the error. The move happens once (compare and swap on the version), and the alert with it; nothing in the core takes an investigation out of BLOCKED_UNKNOWN, so there is one for each investigation.
+- Tests added: `cmd/core/notices_tenants_test.go` (4), `cmd/core/wait_conflict_test.go` (2), `cmd/core/wait_pass_test.go` (1), `orchestrator/contradicted_test.go`, `orchestrator/investigations/contradicted_test.go` (2), `orchestrator/portadapters/trust/port_stopped_test.go` (1). `TestOUT04ANoticeThatCannotBeRecordedIsTakenLater` is unchanged and passes.
+- Hand mutants: those of the notices, of the message at each repeat and of the alert (9) are each killed by a named test, but for one (the next page asked for from the common place) never ends and stops the suite at its time limit.
+- Debt entries: none. Conflicts raised: none.
+
+## Not done
+- The limit of the [OPEN] item above. The hostile reader's `TestHostileAnEvaluationThatAlwaysFailsEnds` therefore still fails, on purpose.
+- PERD 28.2 gives every BLOCKED_UNKNOWN an ops alert and a re-evaluation timer. Here the alert is written for a contradicted evaluation only, and no timer is built, on `main` or here: an UNKNOWN whose cause has passed (Trust could not reach a store for a moment) stays in BLOCKED_UNKNOWN with no alert, after a wait as after any message. The timer needs the number that is missing.
+- The payload of `OPS_ALERT_RAISED` has no definition in `/contracts`, as that of `INVESTIGATION_STATE_CHANGED` has none; the reason is a member of it. Who receives the alert, and how, is not built (PERD 30.2 leaves it to the Ops Lead).

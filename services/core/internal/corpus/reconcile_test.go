@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -54,6 +55,11 @@ func reversal(id, s string, linked bool) reconcile.Evidence {
 	return item(id, "reversal", map[string]predicate.Value{"state": predicate.Enum(s), "original_debit_linked": predicate.Bool(linked)})
 }
 
+// ruleID is a rule of this rule set, at the version the pack gives it: the test pins which rule decides, not the version (A2040).
+func ruleID(rs *reconcile.RuleSet, rule string) string {
+	return rule + rs.ID()[strings.LastIndex(rs.ID(), "@"):]
+}
+
 func run(t *testing.T, rs *reconcile.RuleSet, ev ...reconcile.Evidence) reconcile.Result {
 	t.Helper()
 	res, err := reconcile.Reconcile(rs, ev, now)
@@ -72,28 +78,28 @@ func TestRulesOneByOne(t *testing.T) {
 		want reconcile.Classification
 		rule string
 	}{
-		{"R1 debit posted and credit confirmed", []reconcile.Evidence{debit("d", "POSTED"), credit("c", "CREDITED", true)}, reconcile.SuccessConfirmed, "R1@3"},
-		{"R2 switch timed out and credit unknown", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("TIMED_OUT"))}, reconcile.ExecutionOutcomeUnknown, "R2@3"},
-		{"R2 switch unknown and credit pending", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("EXECUTION_OUTCOME_UNKNOWN")), credit("c", "PENDING", false)}, reconcile.ExecutionOutcomeUnknown, "R2@3"},
-		{"R2 not credited without a terminal flag", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("TIMED_OUT")), credit("c", "NOT_CREDITED", false)}, reconcile.ExecutionOutcomeUnknown, "R2@3"},
-		{"R3 reversal posted and linked", []reconcile.Evidence{debit("d", "POSTED"), reversal("r", "POSTED", true)}, reconcile.CompensationConfirmed, "R3@3"},
-		{"R4 switch failed and credit credited", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("FAILED")), credit("c", "CREDITED", true)}, reconcile.ContradictoryState, "R4@3"},
-		{"R5 switch successful and settlement pending in window", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("SUCCESSFUL")), settlement("t", "PENDING", now+100)}, reconcile.FinalityPending, "R5@3"},
-		{"R6 two debits, one counterparty and amount, inside ten minutes", []reconcile.Evidence{debit("d1", "POSTED"), debit("d2", "POSTED")}, reconcile.PossibleDuplicate, "R6@3"},
-		{"R7 a required source is unavailable", []reconcile.Evidence{{ID: "u", Source: "src.credit", Entity: "credit", Status: reconcile.Unavailable, Required: true, ExpiresAt: now + 300}}, reconcile.InsufficientEvidence, "R7@3"},
-		{"no rule matches: never a default success", []reconcile.Evidence{debit("d", "POSTED")}, reconcile.InsufficientEvidence, "R0@3"},
-		{"empty set", nil, reconcile.InsufficientEvidence, "R0@3"},
+		{"R1 debit posted and credit confirmed", []reconcile.Evidence{debit("d", "POSTED"), credit("c", "CREDITED", true)}, reconcile.SuccessConfirmed, "R1"},
+		{"R2 switch timed out and credit unknown", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("TIMED_OUT"))}, reconcile.ExecutionOutcomeUnknown, "R2"},
+		{"R2 switch unknown and credit pending", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("EXECUTION_OUTCOME_UNKNOWN")), credit("c", "PENDING", false)}, reconcile.ExecutionOutcomeUnknown, "R2"},
+		{"R2 not credited without a terminal flag", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("TIMED_OUT")), credit("c", "NOT_CREDITED", false)}, reconcile.ExecutionOutcomeUnknown, "R2"},
+		{"R3 reversal posted and linked", []reconcile.Evidence{debit("d", "POSTED"), reversal("r", "POSTED", true)}, reconcile.CompensationConfirmed, "R3"},
+		{"R4 switch failed and credit credited", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("FAILED")), credit("c", "CREDITED", true)}, reconcile.ContradictoryState, "R4"},
+		{"R5 switch successful and settlement pending in window", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("SUCCESSFUL")), settlement("t", "PENDING", now+100)}, reconcile.FinalityPending, "R5"},
+		{"R6 two debits, one counterparty and amount, inside ten minutes", []reconcile.Evidence{debit("d1", "POSTED"), debit("d2", "POSTED")}, reconcile.PossibleDuplicate, "R6"},
+		{"R7 a required source is unavailable", []reconcile.Evidence{{ID: "u", Source: "src.credit", Entity: "credit", Status: reconcile.Unavailable, Required: true, ExpiresAt: now + 300}}, reconcile.InsufficientEvidence, "R7"},
+		{"no rule matches: never a default success", []reconcile.Evidence{debit("d", "POSTED")}, reconcile.InsufficientEvidence, "R0"},
+		{"empty set", nil, reconcile.InsufficientEvidence, "R0"},
 		// GW1 (A1320; INV-19, INV-32): R8 reads the explicit never-posted fact of the first source and a failed switch; neither alone is enough, and a pending inbound leg is not a rejection.
-		{"R8 the first source's own fact and a failed switch", []reconcile.Evidence{item("f", "failed_debit", state("NOT_POSTED")), item("s", "switch", state("FAILED"))}, reconcile.RejectedConfirmed, "R8@3"},
-		{"R8 a failed switch alone is not enough", []reconcile.Evidence{item("s", "switch", state("FAILED"))}, reconcile.InsufficientEvidence, "R0@3"},
-		{"R8 the fact alone is not enough", []reconcile.Evidence{item("f", "failed_debit", state("NOT_POSTED"))}, reconcile.InsufficientEvidence, "R0@3"},
-		{"R8 a pending inbound leg is not a rejection", []reconcile.Evidence{item("f", "failed_debit", state("NOT_POSTED")), item("s", "switch", state("FAILED")), credit("c", "PENDING", false)}, reconcile.InsufficientEvidence, "R0@3"},
+		{"R8 the first source's own fact and a failed switch", []reconcile.Evidence{item("f", "failed_debit", state("NOT_POSTED")), item("s", "switch", state("FAILED"))}, reconcile.RejectedConfirmed, "R8"},
+		{"R8 a failed switch alone is not enough", []reconcile.Evidence{item("s", "switch", state("FAILED"))}, reconcile.InsufficientEvidence, "R0"},
+		{"R8 the fact alone is not enough", []reconcile.Evidence{item("f", "failed_debit", state("NOT_POSTED"))}, reconcile.InsufficientEvidence, "R0"},
+		{"R8 a pending inbound leg is not a rejection", []reconcile.Evidence{item("f", "failed_debit", state("NOT_POSTED")), item("s", "switch", state("FAILED")), credit("c", "PENDING", false)}, reconcile.InsufficientEvidence, "R0"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got := run(t, rs, c.ev...)
-			if got.Classification != c.want || got.RuleID != c.rule {
-				t.Fatalf("want %s by %s, got %s by %s", c.want, c.rule, got.Classification, got.RuleID)
+			if got.Classification != c.want || got.RuleID != ruleID(rs, c.rule) {
+				t.Fatalf("want %s by %s, got %s by %s", c.want, ruleID(rs, c.rule), got.Classification, got.RuleID)
 			}
 		})
 	}
@@ -429,7 +435,7 @@ func TestUncoveredClassificationsFallBackToInsufficientEvidence(t *testing.T) {
 	}
 	for _, c := range uncovered {
 		got := run(t, rs, situations[c]...)
-		if got.Classification != reconcile.InsufficientEvidence || got.RuleID != "R0@3" {
+		if got.Classification != reconcile.InsufficientEvidence || got.RuleID != ruleID(rs, "R0") {
 			t.Errorf("%s: want the INSUFFICIENT_EVIDENCE fallback, got %s by %s", c, got.Classification, got.RuleID)
 		}
 	}
