@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -274,6 +275,17 @@ func fzPayload(t *testing.T, rows []chain.Row) map[string]any {
 
 const fzFrozenChain = "STATE_RECONCILED,CONTRADICTION_FREEZE_SET,DECISION_MADE"
 
+// fzCited is the evidence of a freeze row as the rule set names it, `<evidence ID>/<entity>`: the row holds the two parts apart.
+func fzCited(payload map[string]any) []string {
+	items, _ := payload["evidence"].([]any)
+	out := []string{}
+	for _, it := range items {
+		cited, _ := it.(map[string]any)
+		out = append(out, fmt.Sprintf("%v/%v", cited["evidence_id"], cited["entity"]))
+	}
+	return out
+}
+
 // REQ-RES-002, INV-20, A793: the sources disagree, the decision is an ESCALATE and the freeze row stands before it on the chain, with the rule, the pair and the evidence of the real rule set.
 func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t *testing.T) {
 	w := newFzWorld(t, fzReconciler(t, "contradiction"))
@@ -290,8 +302,8 @@ func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t
 		t.Errorf("payload %v", p)
 	}
 	labels, _ := p["labels"].([]any)
-	evidence, _ := p["evidence"].([]any)
-	if len(labels) != 1 || labels[0] != fzPack.ContradictionLabel || !slices.Contains(evidence, any(fzPack.ContradictionEvidence[0])) || !slices.Contains(evidence, any(fzPack.ContradictionEvidence[1])) {
+	evidence := fzCited(p)
+	if len(labels) != 1 || labels[0] != fzPack.ContradictionLabel || !slices.Contains(evidence, fzPack.ContradictionEvidence[0]) || !slices.Contains(evidence, fzPack.ContradictionEvidence[1]) {
 		t.Errorf("labels %v evidence %v; want the pair that disagreed and both its ends", labels, evidence)
 	}
 	if n, err := chain.Verify(tiDeadline(t), w.admin, fzTenant); err != nil || n != 3 {
