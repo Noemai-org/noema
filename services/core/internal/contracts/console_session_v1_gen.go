@@ -61,11 +61,12 @@ type ConsoleSessionV1 struct {
 	Actions          []ConsoleCommonV1ActionKind   `json:"actions"`
 	AsOf             CommonV2Timestamp             `json:"as_of"`
 	KillSwitch       ConsoleCommonV1KillSwitchView `json:"kill_switch"`
+	HandoffsWaiting  *int64                        `json:"handoffs_waiting"`
 	Live             ConsoleCommonV1LiveIntervals  `json:"live"`
 	SessionExpiresAt CommonV2Timestamp             `json:"session_expires_at"`
 }
 
-var ConsoleSessionV1Shape = objectShape{name: "ConsoleSessionV1", props: map[string]bool{"schema_version": true, "tenant": true, "signed_in_as": true, "role": true, "screens": true, "actions": true, "as_of": true, "kill_switch": true, "live": true, "session_expires_at": true}, required: []string{"schema_version", "tenant", "signed_in_as", "role", "screens", "actions", "as_of", "kill_switch", "live", "session_expires_at"}, nonNull: map[string]bool{"schema_version": true, "tenant": true, "signed_in_as": true, "role": true, "screens": true, "actions": true, "as_of": true, "kill_switch": true, "live": true, "session_expires_at": true}, closed: true}
+var ConsoleSessionV1Shape = objectShape{name: "ConsoleSessionV1", props: map[string]bool{"schema_version": true, "tenant": true, "signed_in_as": true, "role": true, "screens": true, "actions": true, "as_of": true, "kill_switch": true, "handoffs_waiting": true, "live": true, "session_expires_at": true}, required: []string{"schema_version", "tenant", "signed_in_as", "role", "screens", "actions", "as_of", "kill_switch", "handoffs_waiting", "live", "session_expires_at"}, nonNull: map[string]bool{"schema_version": true, "tenant": true, "signed_in_as": true, "role": true, "screens": true, "actions": true, "as_of": true, "kill_switch": true, "live": true, "session_expires_at": true}, closed: true}
 
 func (t *ConsoleSessionV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleSessionV1Shape.check(b)

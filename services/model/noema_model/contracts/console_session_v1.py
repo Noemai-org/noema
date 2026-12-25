@@ -36,6 +36,7 @@ class ConsoleSessionV1(ContractModel):
     actions: Annotated[list[ConsoleCommonV1ActionKind], Field(max_length=5)]
     as_of: CommonV2Timestamp
     kill_switch: ConsoleCommonV1KillSwitchView
+    handoffs_waiting: Annotated[int, Field(ge=0, le=9007199254740991)] | None
     live: ConsoleCommonV1LiveIntervals
     session_expires_at: CommonV2Timestamp
 

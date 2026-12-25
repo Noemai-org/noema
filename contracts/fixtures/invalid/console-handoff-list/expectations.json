@@ -16,7 +16,7 @@
   "state_channel_status.json": "enum",
   "age_negative.json": "minimum",
   "age_text_missing.json": "required",
-  "target_confirmed_no_reference.json": "type",
+  "target_confirmed_no_reference.json": "not",
   "target_not_confirmed_with_reference.json": "type",
   "target_not_confirmed_other_words.json": "const",
   "reference_unmasked.json": "pattern",

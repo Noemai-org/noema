@@ -29,5 +29,6 @@
   "live": {
     "heartbeat_interval_seconds": 15,
     "refresh_interval_seconds": 10
-  }
+  },
+  "handoffs_waiting": 2
 }
