@@ -160,7 +160,7 @@ class TheRunnerWritesIt(unittest.TestCase):
 
     def run_cli(self, folder: Path, during: object, log: bool = True) -> Path:
         from benchmark.runner import __main__ as cli
-        from benchmark.runner.test_cli import suite_dir
+        from benchmark.runner.test_suite import suite_dir
         source, out = folder / "m.log", folder / "o"
         source.write_text(td.refusal_line() + "\n", encoding="utf-8")
         argv = ["--suite", str(suite_dir()), "--out", str(out), "--tokens-dir", str(folder), *(["--mock-case-log", str(source)] if log else [])]
@@ -197,7 +197,7 @@ class TheRunnerWritesIt(unittest.TestCase):
 
     def test_a_run_by_another_runner_writes_it_too(self) -> None:  # BEN-39: benchmark/third_party_agent passes its own runner
         from benchmark.runner import __main__ as cli
-        from benchmark.runner.test_cli import suite_dir
+        from benchmark.runner.test_suite import suite_dir
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "m.log"
             log.write_text("", encoding="utf-8")
