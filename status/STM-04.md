@@ -136,7 +136,7 @@ Overlaps (conflicts when merged, both ways): `cmd/core/compose.go` and `main_com
 - Files to read first: `.github/workflows/core-temporal.yml`, `tools/ci/temporal_gate.py`.
 - Do not touch: the image pin outside `docker-compose.yml`.
 
-# Session 2026-12-25 13:55 WAT · STM-04 · G2 · two gaps in the tests of the gate (SR2 on noema#1843)
+# Session 2026-12-25 13:46 WAT · STM-04 · G2 · two gaps in the tests of the gate (SR2 on noema#1843)
 
 ## Session summary
 - What changed: tests only, in `tools/ci/test_temporal_gate.py`. The `check` command must end 1 when it finds a problem, and the change filter must start the real run for a change under `services/core/`. Both hand mutants (return 0; the path dropped from the filter) survived before and are caught now.
