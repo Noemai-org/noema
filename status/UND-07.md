@@ -20,6 +20,54 @@
 - Files to read first: `trust/intake/gates.go` (t4, t5), `trust/intake/gates_t13_t15.go` (the record step), `packs/fintech/templates/README.md`.
 - Do not touch: `trust/intake` (C1's), the held-out set.
 
+# Session 2026-12-23 20:43 WAT · UND-07 · G2 (the counter `noema_prohibited_attempt_total`)
+
+## Session summary
+- What changed: branch `feat/UND-07-prohibited-attempt-metric`, stacked on noema#1630 (`feat/OBS-06-metrics-wiring`, head `d774dadc1`). New `services/core/platform/alerting/attempts.go` (the counter) and `services/core/cmd/core/obs_attempts.go` (its feed). Wiring: `cmd/core/obs_metrics.go`, `cmd/core/obs_observe.go`. One paragraph in `platform/alerting/README.md`.
+- Why: REQ-INT-005 and REQ-CAP-002 name this counter as their audit, and nothing counted it.
+- How it counts: the scheduled Record observer of noema#1630 already reads each served tenant's Record. From the same rows the counter adds one for each `DECISION_MADE` that is a REJECT and holds `PROHIBITED_CAPABILITY`. The replay of a turn returns the stored decision and writes no second event, so it is not a second attempt.
+- What it is not: it is not `noema_prohibited_capability_invoked_total` (a prohibited ID that reached Execution). That gate is unchanged: NO SOURCE, no sample. The new counter is not a must-be-zero gate and has no alert rule, because a blocked attempt is the safe outcome.
+- Risks, and how they are contained: a metric decides nothing (AGENT-21). The feed returns the observer's rows and errors unchanged. No new read, schedule, setting, threshold, contract, event type or dependency. The counter has no label, so it carries no ID, amount or tenant.
+- Tests added (REQ-INT-005, REQ-CAP-002, REQ-OBS-001, BD-08, EC-E16, INV-21, AGENT-13, AGENT-15, AGENT-21; US-10, US-22, PUS-03): `platform/alerting/attempts_test.go` (7 tests), `cmd/core/und07_attempts_test.go` (3 tests; one writes real refusals with Trust's decision writer on PostgreSQL, asserts three `DECISION_MADE` events, runs the production observer and scrapes).
+- Test of noema#1630 edited: `TestAGateWithNoSourceIsNeverACleanZeroInTheExposition` counted every NO SOURCE name in the registry as a gate. It still requires the same exact number of gates, and now also expects the one counter that is no gate.
+- Regression cases added: none (no bug found). Debt entries: none. Conflicts raised: none.
+
+## Audit
+
+| Item | What `main` and noema#1630 satisfied | What this adds | What is missing |
+|---|---|---|---|
+| REQ-INT-005 audit: `DECISION_MADE` (REJECT) | `trust/intake/gates_t13_t15.go` `recordRefusal`; `trust/recorder/early_reject_test.go:46` | nothing | nothing |
+| REQ-INT-005 and REQ-CAP-002 audit: `noema_prohibited_attempt_total` | nothing counted it (`platform/alerting/sources.json:22` only names it) | the counter and its feed | a deployment that sets the observer interval |
+| Done when: US-10, US-22 and PUS-03 pass | refusals at T4 and T5 with nothing read first (`und07_refusals_test.go`) | the count of the T4 refusals | **the customer-facing decline text is still missing**; a run of the benchmark phrasings |
+
+Overlap: `obs_metrics.go`, `obs_observe.go`, `obs06_metrics_test.go` and `platform/alerting` belong to noema#1630, and this branch is stacked on it. `feat/EXE-05-complaint-reader` and `test/EXE-05-four-writes-verdict` carry noema#1630's versions with no edit of their own. `test/UND-07-exactly-one-record` also appends a section to this file: keep both sections.
+
+## Safer readings (for SR or the Architect to confirm)
+1. "Prohibited" is the core reason code `PROHIBITED_CAPABILITY` and no other. T4 gives that code to a capability registered as prohibited and also to one the registry does not know (PERD 23.3, row T4). Both are counted: BD-08 says every other capability is prohibited, and the Record does not tell the two apart.
+2. Out of scope (T5, `OUT_OF_SCOPE`), not authorised, invalid intent, UNKNOWN and a pack's own reason codes are not attempts. US-10's other refusals (`ORIGINAL_EFFECT_CONFIRMED`, `ALREADY_CORRECTED`, `REMEDY_SLOT_TAKEN`) carry other codes and are not counted.
+3. A REJECT that holds the code is counted whichever Trust step produced it: a pack's policy rule may give the same code at T11. One decision is one attempt, however many codes it holds.
+4. The counter reads NO SOURCE unless the last read of every served tenant was good and every decision in it could be judged. A decision with no readable outcome keeps it NO SOURCE while it has no count, and the error is logged at each pass. A count it already holds stays visible.
+
+## Adversarial QA
+- Red first: `ac7e62c65` (stubs and tests), its own commit, pushed first; the CI result is in the pull request. Green: `cd89d8922` (counter), `ff8094983` (feed and wiring).
+- Hand mutants: 23, all killed, none survived. Two (M1, M21) first failed to build, which is no kill; they were rewritten and then killed. Counter: any REJECT counts; outcome not checked; event type not checked; cursor never moves; one cursor for all tenants; an unreadable decision swallowed; reported once only; a REJECT with no code accepted; live at start; no lock (under `-race`); out of scope counted; cursor is the last row and not the highest; no outcome accepted; an attempt counted twice; an empty tenant accepted. Feed: live after one tenant; a failed read leaves it live; a process stop takes it down; an unreadable decision leaves it live; not reported; nil guard dropped; not wired; not registered in the core.
+- Boundary and fault cases: empty read, rows in any order, repeated reads, 16 concurrent readers, two tenants with the same sequence numbers, a failed read, a stop during a read, a damaged payload, a replayed turn. Not exercised: a very long chain (the read is noema#1630's and is unchanged). Wrong identity does not apply: the read is the tenant's own login.
+- Try to break: text in another member of the payload, or the same payload on another event type, is not counted; a retry or a replay adds nothing; the clock is not read.
+- Run: `go test ./cmd/core` (whole package) ok; `go test -race` on `platform/alerting`, `platform/metrics`, `platform/telemetry/...` and `adapters/obs04_e2e` ok; the counter's and the observer's tests again with `-race` on go1.24.13 ok; `gofmt` and `go vet` clean; `tools/lint/run.py` OK; `neutrality_guard.py` exit 0; `test_manifest -k hard_code` OK; pinned gitleaks over this branch's code commits: no leaks. No `testdata/rapid` file, no file over 1 MB. CI: not run.
+
+## Limits
+- The count needs `NOEMA_METRICS_OBSERVE_INTERVAL_MS` (noema#1630, no default). Without it the counter reads NO SOURCE.
+- The cursor is in memory, as in noema#1630. A restart starts at zero and counts the whole Record again, so the value is "attempts on the Record", and a rate over a restart shows a false jump.
+- A refusal that Trust did not record is not counted: a request that names no well-formed turn (A680).
+
+## Not done
+1. **The customer-facing decline text is still missing.** The refusal is correct and recorded, but the customer is not yet told what Noema can do instead (US-10, PUS-03). It needs the decision on where that text lives (Architect or Founder; item 2 of the session of 2026-11-25).
+2. The benchmark phrasings (at least 3 for each prohibited capability across locales) are BO's.
+
+## Pre-work for the next agent
+- Exact next step: SR2 confirms the safer readings; then the decline text, once it is ruled.
+- Files to read first: `platform/alerting/attempts.go`, `cmd/core/obs_attempts.go`, `cmd/core/obs_observe.go`.
+- Do not touch: `platform/alerting/gates.json` for this counter; it is not a gate.
 # Session 2026-12-23 · UND-07 · G2
 
 ## Session summary
@@ -58,3 +106,9 @@ Overlap: no open pull request touches this file.
 - Open questions (owner): the decline text (Founder or Architect).
 - Files to read first: `trust/intake/gates_t13_t15.go` (`recordRefusal`), this test.
 - Do not touch: the held-out set.
+
+# Session 2026-12-25 02:21 WAT · UND-07 (noema#1615 and noema#1630 merged in again)
+
+- What changed: only the merge. `Standard.ObserveRecord` now keeps its unread count as `Attempts.Observe` already did; the observer gives each tenant an equal share of the interval, and the prohibited attempts are counted from the same read, so the same share holds for them. One conflict, in the alerting README, resolved by keeping both texts.
+- Runs: `platform/...`, `record/chain`, the whole of `cmd/core` and `adapters/obs04_e2e` ok. CI: not run.
+- Next step: noema#1615, then noema#1630, merge first.
