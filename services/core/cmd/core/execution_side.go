@@ -72,8 +72,8 @@ type executionSide struct {
 	Controllers map[string]*controller.Controller
 	// Metrics are the counters every Controller of the side shares (A1734: noema_agent_key_list_spend_refusals_total); a registry reads them here when one exists (A722).
 	Metrics *controller.Metrics
-	// ExecuteTimeout is the required bound of one Execute (EnvExecutionExecuteTimeout), set once the side is built. A live Execute cannot hold an attempt longer, so it is the minimum age of
-	// the sweeper (A2030).
+	// ExecuteTimeout is the required bound of one Execute (EnvExecutionExecuteTimeout), set once the side is built. A live Execute cannot hold an attempt longer; with the worker's
+	// activity timeout (a workflow activity may hold a write longer) it sets the minimum age of the sweeper (A2030; compose_execrecovery.go).
 	ExecuteTimeout time.Duration
 	Executor       orchestrator.Executor
 	Verifier       orchestrator.Verifier
