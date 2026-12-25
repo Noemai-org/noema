@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/trust/keycustody"
 )
 
 // GovernedBasis is what the composition knows about a capability that a GOVERNED setting rests on: the committed capability evidence record (nil when none is committed), and the pack version, the
@@ -24,6 +25,9 @@ type GovernedBasis struct {
 	// HandoffDeclared is whether the pack that declares the capability declares a handoff; HandoffDestination is whether the tenant's setting names a destination the pack hands over to. The console is the one
 	// destination, and a handoff to it needs no step (A2043, A2046).
 	HandoffDeclared, HandoffDestination bool
+	// Custody is what the composition and the live status say about the key custody GOVERNED rests on (SEC-24; A1894, A2017): managed signers, a rotation in force, current anchors. The zero value is a
+	// refusal on a real tenant, so a composition that supplies nothing never passes. It is never read from a request.
+	Custody keycustody.Inputs
 }
 
 // CheckHandoff is the other rule of a GOVERNED setting (REQ-TRU-017, A1855, A2046), for every tenant, synthetic or real: what GOVERNED may not do is handed over, so there must be a handoff and somewhere for it to go. A setting stored
@@ -116,6 +120,15 @@ func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
 	}
 	if !enterGovernedSet(r.EvidenceToEnterGoverned) {
 		return refuse(CodeGovernedEvidence, "the capability evidence record leaves a value of the evidence to enter GOVERNED unset")
+	}
+	return CustodyRefusal(false, b)
+}
+
+// CustodyRefusal is the key-custody part of GOVERNED (A1894, A2017): nil, or a refusal wrapping the missing part (keycustody.ErrNotManaged, ErrNoRotation or ErrNotAnchored), which names no value. It is the
+// only place the custody is judged: CheckGoverned calls it at the set-time and the grant gate calls it at issuance, so the two cannot differ. A synthetic tenant is not touched.
+func CustodyRefusal(synthetic bool, b GovernedBasis) error {
+	if err := keycustody.Refusal(synthetic, b.Custody); err != nil {
+		return &Refusal{Code: CodeGovernedEvidence, Reason: "GOVERNED on a real tenant needs " + err.Error(), cause: err}
 	}
 	return nil
 }
