@@ -1,8 +1,7 @@
-// Package web is the console's HTTP side: sign-in, the session cookie, the shell's one read, the handoffs and the bundle (UI-08 slices 1 and 3; REQ-UI-003, REQ-SEC-001, REQ-SEC-004; INV-12, INV-16,
-// AGENT-13; A1905, A2022, A2043 to A2050; design note 5, 7 and 11).
+// Package web is the console's HTTP side: sign-in, the session cookie, the shell's one read and the bundle (UI-08 slice 1; REQ-UI-003, REQ-SEC-001, REQ-SEC-004; INV-12, INV-16, AGENT-13;
+// A1905, A2022; design note 5 and 7).
 //
-// The routes are exactly: GET /healthz; GET /console/v1/login and /login/callback; GET /console/v1/session; POST /console/v1/session/end; GET /console/v1/handoffs; POST /console/v1/actions and
-// /console/v1/actions/complete; GET /console/v1/actions/callback (the page the identity provider returns to); and the bundle (the page, its script, its style). Anything
+// The routes are exactly: GET /healthz; GET /console/v1/login and /login/callback; GET /console/v1/session; POST /console/v1/session/end; and the bundle (the page, its script, its style). Anything
 // else, and any method a route does not list, is ONE 404 (design note 7.3), so a wrong tenant, a wrong role and a missing item cannot be told apart. A missing, expired or forged session is one 401.
 // A refused sign-in, for any cause, is one redirect to /refused and no cookie. The page never receives a token: the session cookie is __Host-, Secure, HttpOnly and SameSite=Strict, the CSRF value
 // travels only in a response header, and no log line holds a cookie, a code, a state, a nonce, a token or the person's identifier.
@@ -10,8 +9,7 @@
 // Every answer carries the strict headers of the design (a CSP with no inline script or style, no framing, no sniffing, no referrer, no store) and no CORS header. Writes need the session, the CSRF
 // header, the console's own Origin, a same-origin fetch and a JSON content type, in that order.
 //
-// May import: console/access, console/actions, console/forward, console/oidc (the Identity type), console/read, console/session, orchestrator/handoff/list (the read-only row), platform/clock, platform/ids,
-// internal/contracts and the standard library.
+// May import: console/access, console/oidc (the Identity type), console/read, console/session, platform/clock, platform/ids, internal/contracts and the standard library.
 //
 // Must never: sign, write the Record, issue a grant or call a connector; show a value the database did not give; vary an answer by which of tenant, role or item was wrong; log a secret.
 package web
@@ -51,28 +49,6 @@ type Login interface {
 	Complete(ctx context.Context, loginID, state, code string) (oidc.Identity, error)
 }
 
-// HandoffSource is where the handoffs and their count are read from: the database through the console login (console/read), or a test's.
-type HandoffSource interface {
-	Handoffs(ctx context.Context, clk clock.Clock, unopened bool, before int64, size int) (read.HandoffPage, error)
-	HandoffsWaiting(ctx context.Context) (int, error)
-}
-
-// ReasonSource gives the pack's plain words for a reason code (console/words).
-type ReasonSource interface {
-	Reason(code string) (string, bool)
-}
-
-// ActionLogin asks the identity provider, silently, for a token that names one action, and finishes the request (the oidc.Client).
-type ActionLogin interface {
-	BeginAction(details string) (state, redirect string, err error)
-	CompleteAction(ctx context.Context, state, code string) (oidc.Identity, string, error)
-}
-
-// Ops is the control plane as the console reaches it (console/forward).
-type Ops interface {
-	OpenHandoff(ctx context.Context, tenantID, handoffRef, bearer string) (forward.Opening, error)
-}
-
 // Config is everything the handler needs. All are required.
 type Config struct {
 	Origin          string // the console's own origin, https://host[:port]
@@ -82,13 +58,6 @@ type Config struct {
 	Login           Login
 	Access          *access.Map
 	Shell           read.Source
-	Handoffs        HandoffSource
-	Reasons         ReasonSource
-	Actions         *actions.Store
-	ActionLogin     ActionLogin
-	Ops             Ops
-	PageSize        int // the handoff list's page size, and the most a request may ask for: the enterprise's values (A2028)
-	PageSizeMax     int
 	Bundle          fs.FS
 	Heartbeat       int // seconds: console-session.v1 live.heartbeat_interval_seconds
 	Refresh         int // seconds: live.refresh_interval_seconds
@@ -332,7 +301,6 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request) {
 		since = &ts
 	}
 	out := contracts.ConsoleSessionV1{
-		HandoffsWaiting:  h.waiting(r.Context(), s.Role),
 		SchemaVersion:    contracts.ConsoleSessionV1SchemaVersion10,
 		Tenant:           contracts.ConsoleSessionV1Tenant{Name: contracts.ConsoleCommonV1Label(sh.TenantName), Synthetic: sh.Synthetic},
 		SignedInAs:       "You",
@@ -394,15 +362,4 @@ func (h *handler) end(w http.ResponseWriter, r *http.Request) {
 	h.c.Sessions.End(token)
 	h.clearCookie(w, sessionCookieName, http.SameSiteStrictMode)
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// json writes a response contract. A value that cannot be encoded is one unavailable, never a partial body.
-func (h *handler) json(w http.ResponseWriter, v any) {
-	body, err := json.Marshal(v)
-	if err != nil {
-		h.unavailable(w)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(body)
 }

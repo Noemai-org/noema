@@ -4,5 +4,8 @@
   "kind_is_a_mode_change.json": "enum",
   "carries_person.json": "additionalProperties",
   "text_with_account_number.json": "pattern",
-  "result_unknown.json": "enum"
+  "result_unknown.json": "enum",
+  "handoff_unchanged_with_refusal.json": "type",
+  "handoff_refused_code_unknown.json": "enum",
+  "handoff_member_token.json": "additionalProperties"
 }

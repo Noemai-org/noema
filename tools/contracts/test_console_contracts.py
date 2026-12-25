@@ -190,30 +190,38 @@ class TheHandoffRow(unittest.TestCase):
         self.assertEqual([o.get("type") for o in member["oneOf"]], ["integer", "null"])
 
 
-class TheActionContracts(unittest.TestCase):
-    """UI-08 slice 3 (A1905, A2021): an action is started by a closed request that names the action and the handoff and nothing else (no tenant, no person, no token), and ends in a result that is opened,
-    already opened (the first opening, nothing written) or refused in plain words; neither side carries a token or the operator's subject."""
+class TheHandoffOpenAction(unittest.TestCase):
+    """UI-08 slice 3 (A1891, A2021, A2024, A2043): opening a handoff is one more kind of the ONE action mechanism of slice 2 (a person's own sign-in token, bound to the exact action and a one-time ID):
+    the start and the result contracts take the kind additively. A result is applied (this request opened it), unchanged (it was opened before: nothing written) or refused in plain words with a closed
+    code, among them the SHADOW refusal; no token or subject is in it."""
 
-    def test_the_start_names_only_the_kind_and_the_handoff(self):
-        self.assertEqual(set(SCHEMAS[FILES["console-action-start"]]["properties"]), {"schema_version", "kind", "handoff_ref"})
-        self.assertEqual(SCHEMAS[FILES["console-action-start"]]["properties"]["kind"]["enum"], ["handoff.open"])
+    def result(self):
+        return SCHEMAS[FILES["console-action-result"]]
 
-    def test_the_result_has_three_outcomes_and_a_refusal_has_a_closed_code(self):
-        schema = SCHEMAS[FILES["console-action-result"]]
-        self.assertEqual(schema["properties"]["result"]["enum"], ["OPENED", "ALREADY_OPENED", "REFUSED"])
-        codes = schema["properties"]["refusal"]["oneOf"][0]["properties"]["code"]["enum"]
-        self.assertEqual(codes, ["NOT_PERMITTED", "SIGN_IN_USED", "SIGN_IN_ENDED", "SIGN_IN_NOT_FOR_THIS", "IN_SHADOW", "NOT_OPENABLE", "NOT_AVAILABLE", "TRY_AGAIN"])
+    def test_the_result_takes_the_kind_the_outcome_and_the_codes_additively(self):
+        props = self.result()["properties"]
+        self.assertEqual(props["kind"]["enum"], ["brake.engage", "brake.clear", "handoff.open"])
+        self.assertEqual(props["result"]["enum"], ["APPLIED", "REFUSED", "UNCHANGED"])
+        codes = props["refused"]["oneOf"][0]["properties"]["code"]["enum"]
+        for code in ("NOT_PERMITTED", "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST", "INVALID_CONFIG", "HANDOFF_IN_SHADOW", "HANDOFF_NOT_OPENABLE", "NOT_FOUND"):
+            self.assertIn(code, codes)
+
+    def test_there_is_no_second_mechanism_no_begin_no_complete_and_no_authorization_details(self):
+        for gone in ("console-action-begin", "console-action-complete"):
+            self.assertNotIn(gone, FILES)
+        blob = json.dumps(SCHEMAS[FILES["console-action-result"]]) + json.dumps(SCHEMAS[FILES["console-action-start"]])
+        self.assertNotIn("authorization_details", blob)
 
     def test_no_member_of_an_action_holds_a_token_a_tenant_or_the_operators_subject(self):
-        for name in ("console-action-start", "console-action-begin", "console-action-complete", "console-action-result"):
+        for name in ("console-action-start", "console-action-result"):
             names = set(names_and_values(SCHEMAS[FILES[name]]))
-            for word in ("token", "access_token", "id_token", "tenant_id", "subject", "sub", "operator_token", "cookie", "csrf", "principal_id"):
+            for word in ("token", "access_token", "id_token", "tenant_id", "subject", "sub", "operator_token", "one_time_id", "cookie", "csrf", "principal_id"):
                 with self.subTest(f"{name} {word}"):
                     self.assertNotIn(word, names)
 
-    def test_every_result_has_a_valid_fixture(self):
-        seen = {load_strict(p)["result"] for p in (FIXTURES / "valid" / "console-action-result").glob("*.json")}
-        self.assertEqual(seen, {"OPENED", "ALREADY_OPENED", "REFUSED"})
+    def test_every_outcome_of_a_handoff_has_a_valid_fixture(self):
+        seen = {load_strict(p)["result"] for p in (FIXTURES / "valid" / "console-action-result").glob("handoff_*.json")}
+        self.assertEqual(seen, {"APPLIED", "UNCHANGED", "REFUSED"})
 
 
 class TheCaseIsNineStagesInOrder(unittest.TestCase):

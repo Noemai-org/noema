@@ -1,6 +1,8 @@
 {
   "schema_version": "1.0",
   "kind": "handoff.open",
-  "handoff_ref": "hof_01A",
+  "result": "APPLIED",
+  "text": "x",
+  "refused": null,
   "token": "x"
 }

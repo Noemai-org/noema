@@ -1,11 +1,10 @@
 {
   "schema_version": "1.0",
   "kind": "handoff.open",
-  "handoff_ref": "hof_01A",
   "result": "REFUSED",
-  "opened": null,
-  "refusal": {
-    "code": "IN_SHADOW",
+  "text": "Not opened.",
+  "refused": {
+    "code": "HANDOFF_IN_SHADOW",
     "text": "This handoff was made in SHADOW. Nothing was handed off, so there is nothing to open."
   }
 }
