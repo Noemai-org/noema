@@ -15,6 +15,7 @@ import (
 )
 
 func TestAMB02NoOpenMessageOfAnyIntentEndsInSilence(t *testing.T) {
+	t.Parallel()
 	var pack struct {
 		Nodes []struct {
 			ID       string   `json:"node_id"`
@@ -58,6 +59,7 @@ func TestAMB02NoOpenMessageOfAnyIntentEndsInSilence(t *testing.T) {
 		for _, m := range messages {
 			for _, way := range []string{"RunWrite", "RunRead"} {
 				t.Run(node+"/"+m.name+"/"+way, func(t *testing.T) { // a world of its own: its connections close when it ends, not when every world has run
+					t.Parallel()
 					w := newUnrWorld(t, m.change)
 					w.storedGates()
 					before := len(w.events())

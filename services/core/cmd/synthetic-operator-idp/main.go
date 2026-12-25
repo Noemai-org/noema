@@ -3,11 +3,13 @@
 //
 //	operator-token init -ttl=DURATION                                  makes the stack's key pair, beside the program
 //	operator-token -action=handoff.open -tenant=TENANT -handoff=REF    prints one token, for the opening of that handoff
+//	operator-token -action=mode.change -tenant=TENANT -modes-file=FILE prints one token for each setting of a modes file, one on a line and in its order, for modeinit (A2209)
 //
 // It signs nothing else, and always under one synthetic issuer: a core that was not told of that issuer and of this stack's key refuses every token. SYNTHETIC. Time comes from platform/clock (INV-21).
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,10 +17,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
@@ -26,7 +31,9 @@ const (
 	issuer  = "bench-operator-idp" // deploy/compose/bench-gw1-handoffs.yml names it to the ops listener
 	kid     = "bench-operator-k1"
 	subject = "op_synthetic_bench"
-	factor  = "synthetic" // no policy of a step-up login lists it
+	factor  = "synthetic" // a login by it is a step-up only where a policy names it, and only the Founders' value for the benchmark can (OD-P-321)
+
+	maxModesBytes = 65536 // an operating limit: modeinit's own on the same file
 )
 
 var (
@@ -84,31 +91,73 @@ func lifetimeValid(ttl time.Duration) bool {
 }
 
 func issue(args []string, dir string, out io.Writer, clk clock.Clock) error {
-	var action, tenant, handoff string
+	var action, tenant, handoff, modesFile string
 	if err := parse("issue", args, func(fs *flag.FlagSet) {
-		fs.StringVar(&action, "action", "", "the action, handoff.open")
+		fs.StringVar(&action, "action", "", "the action, handoff.open or mode.change")
 		fs.StringVar(&tenant, "tenant", "", "the tenant")
-		fs.StringVar(&handoff, "handoff", "", "the reference of the handoff")
+		fs.StringVar(&handoff, "handoff", "", "the reference of the handoff to open")
+		fs.StringVar(&modesFile, "modes-file", "", "the file of the settings to make")
 	}); err != nil {
 		return err
 	}
-	if action != operator.PermissionOpen || !tenantID.MatchString(tenant) || !handoffRef.MatchString(handoff) {
-		return errors.New("a token is for -action=handoff.open, one -tenant and one -handoff of the contract's form")
+	var hashes []string
+	var err error
+	switch {
+	case !tenantID.MatchString(tenant):
+		return errAsked
+	case action == operator.PermissionOpen && handoffRef.MatchString(handoff) && modesFile == "":
+		var hash string
+		hash, err = operator.OpenActionHash(tenant, handoff)
+		hashes = []string{hash}
+	case action == modes.PermissionModeChange && handoff == "" && modesFile != "":
+		hashes, err = settingHashes(tenant, modesFile)
+	default:
+		return errAsked
+	}
+	if err != nil {
+		return err
 	}
 	key, ttl, err := readKey(dir)
 	if err != nil {
 		return err
 	}
-	hash, err := operator.OpenActionHash(tenant, handoff)
-	if err != nil {
-		return err
-	}
 	now := clk.Now()
-	token, err := sign(key, claims{Iss: issuer, Aud: operator.Audience, Sub: subject, Tenant: tenant, Iat: now.Unix(), Exp: now.Add(ttl).Unix(), AuthTime: now.Unix(),
-		AMR: []string{factor}, Permissions: []string{operator.PermissionOpen}, ActionHash: hash})
-	if err != nil {
-		return err
+	var tokens strings.Builder // printed whole or not at all
+	for _, hash := range hashes {
+		token, err := sign(key, claims{Iss: issuer, Aud: operator.Audience, Sub: subject, Tenant: tenant, Iat: now.Unix(), Exp: now.Add(ttl).Unix(), AuthTime: now.Unix(),
+			AMR: []string{factor}, Permissions: []string{action}, ActionHash: hash})
+		if err != nil {
+			return err
+		}
+		tokens.WriteString(token + "\n")
 	}
-	_, err = fmt.Fprintln(out, token)
+	_, err = io.WriteString(out, tokens.String())
 	return err
+}
+
+var errAsked = errors.New("a token is for one -tenant and either -action=handoff.open with one -handoff of the contract's form, or -action=mode.change with one -modes-file")
+
+// settingHashes is what a token must carry for each setting of the file, in its order.
+func settingHashes(tenant, path string) ([]string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, errors.New("the modes file cannot be read")
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxModesBytes+1))
+	if err := errors.Join(err, f.Close()); err != nil || len(raw) > maxModesBytes {
+		return nil, errors.New("the modes file cannot be read within the bound")
+	}
+	var settings []contracts.ModeChangeRequestV1
+	if err := json.Unmarshal(raw, &settings); err != nil || len(settings) == 0 {
+		return nil, errors.New("the modes file is not a list of mode-change-request.v1")
+	}
+	out := make([]string, 0, len(settings))
+	for _, s := range settings {
+		hash, err := operator.ActionHash(tenant, s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, hash)
+	}
+	return out, nil
 }

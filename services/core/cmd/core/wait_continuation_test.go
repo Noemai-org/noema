@@ -29,6 +29,7 @@ func brokenAppender(real *chain.Appender) *chain.Appender {
 
 // The time is the present wait's: not before it, at it, once.
 func TestOUT04TheTimeOfTheWaitEndsItOnce(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	due := w.clk.Now().Add(time.Hour).Truncate(time.Second)
 	w.waitsUntil(due)
@@ -56,6 +57,7 @@ func TestOUT04TheTimeOfTheWaitEndsItOnce(t *testing.T) {
 
 // A wait with no recorded time has nothing due: no time is made up for it.
 func TestOUT04AWaitWithNoRecordedTimeHasNothingDue(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits()
 	p := w.lapses
@@ -72,6 +74,7 @@ func TestOUT04AWaitWithNoRecordedTimeHasNothingDue(t *testing.T) {
 
 // The one timer workflow, with simulated time, ends the wait. The question's rules still have theirs.
 func TestOUT04TheTimerEndsTheWait(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waitsUntil(w.clk.Now().Add(time.Hour))
 	w.timer(lapseRounds)
@@ -83,6 +86,7 @@ func TestOUT04TheTimerEndsTheWait(t *testing.T) {
 
 // The timer starts when the wait begins, and again for each waiting investigation when the process starts (INV-30).
 func TestOUT04ATimerIsStartedForEachWait(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits() // no worker yet: this start is lost
 	c := &escStartRecorder{}
@@ -100,6 +104,7 @@ func TestOUT04ATimerIsStartedForEachWait(t *testing.T) {
 
 // A person who writes is not told that the time came first: catching up applies the question's rules and never a wait's time.
 func TestOUT04CatchingUpLeavesTheWaitToThePerson(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waitsUntil(w.clk.Now().Add(-time.Minute))
 	if err := w.lapses.CatchUp(clzCtx(t), clzTenant, resInv); err != nil || w.state() != "WAITING" {
@@ -109,6 +114,7 @@ func TestOUT04CatchingUpLeavesTheWaitToThePerson(t *testing.T) {
 
 // REQ-STM-001: notices, times and a message at once move the row exactly once.
 func TestOUT04OneOfManyMovesTheRow(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waitsUntil(w.clk.Now().Add(-time.Minute))
 	w.cont.slots = make(chan struct{}, 8)
@@ -154,6 +160,7 @@ func TestOUT04OneOfManyMovesTheRow(t *testing.T) {
 
 // INV-30: a process that stopped after the move and before or during the evaluation owes it. The next one runs it, under the same key, and one that ended is not run again.
 func TestOUT04AnEvaluationThatDidNotEndIsRunAfterARestart(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.runner.then = func(wtCall) error { return errors.New("synthetic: the process stopped here") }
 	w.waits()
@@ -178,6 +185,7 @@ func TestOUT04AnEvaluationThatDidNotEndIsRunAfterARestart(t *testing.T) {
 
 // An evaluation that a person's message began is not one a trigger owes.
 func TestOUT04OnlyATriggersEvaluationIsRunAgain(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits()
 	w.move("WAITING", "EVALUATING", 3)
@@ -199,6 +207,7 @@ func TestOUT04OnlyATriggersEvaluationIsRunAgain(t *testing.T) {
 
 // EC-E16: the Record comes first: without its event the row does not move and no trigger is kept.
 func TestOUT04WithoutItsRecordEventNothingMoves(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waits()
 	st := w.in.rec.stores[clzTenant]
@@ -214,6 +223,7 @@ func TestOUT04WithoutItsRecordEventNothingMoves(t *testing.T) {
 
 // An investigation that waits again has the time of its new wait, never of the one before; one whose time nothing named has nothing due, and a start of the process says so.
 func TestOUT04EachWaitHasItsOwnTime(t *testing.T) {
+	t.Parallel()
 	w := newWtWorld(t)
 	w.waitsUntil(w.clk.Now().Add(-time.Minute))
 	next := w.clk.Now().Add(time.Hour).Truncate(time.Second)
