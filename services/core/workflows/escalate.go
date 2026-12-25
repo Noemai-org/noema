@@ -65,6 +65,9 @@ type EscalateInput struct {
 	// to ESCALATED by the existing arrow "case verified, or handoff", through EndEscalation. The move says nothing of the case: the Record's own RECEIPT and VERDICT events say what each write
 	// did (AGENT-21). Empty moves nothing.
 	InvestigationID string
+	// MaxDispatchesPerKey is the configured recovery budget of one logical write, the number the run of an ordinary write has: how many grants one step may present before it stops (redecide.go). A
+	// case started without it (an earlier history) presents one, as before.
+	MaxDispatchesPerKey int
 }
 
 // EndRequest asks for the move of the case's investigation to ESCALATED: the tenant, the correlation and the investigation of the case's input, and nothing of its result.
@@ -171,7 +174,8 @@ func EscalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error
 // escalateCase is the case itself; EscalateCase checks its input and ends it.
 func escalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error) {
 	var res EscalateResult
-	create, err := runGrant(ctx, in, in.CreateGrantID)
+	create, err := runDecided(ctx, in, in.CreateGrantID, "IssueCreateGrant", RouteGrantRequest{TenantID: in.TenantID, CorrelationID: in.CorrelationID, PlannedQueue: in.PlannedQueue,
+		DispositionDecisionID: in.DispositionDecisionID, Step: StepCreate})
 	if err != nil {
 		return res, err
 	}
@@ -198,12 +202,11 @@ func escalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error
 		if err := workflow.ExecuteActivity(writeOptions(ctx, in.ActivityTimeout), "IssueEvidenceGrant", req).Get(ctx, &evGrant); err != nil {
 			return stopped(res, ReasonEvidenceGrantRefuse), nil
 		}
-		res.EvidenceGrantID = evGrant
-		ev, err := runGrant(ctx, in, evGrant)
+		ev, err := runDecided(ctx, in, evGrant, "IssueEvidenceGrant", req)
 		if err != nil {
 			return res, err
 		}
-		res.Evidence = &ev
+		res.Evidence, res.EvidenceGrantID = &ev, ev.GrantID
 		if reason := verifiedStop(ctx, in, &res, StepEvidence, ev, ReasonEvidenceVoid, ReasonEvidenceReplay, ReasonEvidenceNotAchieved); reason != "" {
 			return stopped(res, reason), nil
 		}
@@ -214,13 +217,11 @@ func escalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error
 	if err := workflow.ExecuteActivity(writeOptions(ctx, in.ActivityTimeout), "IssueRouteGrant", req).Get(ctx, &routeGrant); err != nil {
 		return stopped(res, ReasonRouteGrantRefused), nil
 	}
-	res.RouteGrantID = routeGrant
-
-	route, err := runGrant(ctx, in, routeGrant)
+	route, err := runDecided(ctx, in, routeGrant, "IssueRouteGrant", req)
 	if err != nil {
 		return res, err
 	}
-	res.Route = &route
+	res.Route, res.RouteGrantID = &route, route.GrantID
 	if in.RecordEvidence {
 		if reason := verifiedStop(ctx, in, &res, StepRoute, route, ReasonRouteVoid, ReasonRouteReplay, ReasonRouteNotAchieved); reason != "" {
 			return stopped(res, reason), nil

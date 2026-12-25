@@ -99,6 +99,20 @@ type g2pTrust struct {
 	clk   *g2pClock
 	plans map[string]controller.PlanStep
 	n     int
+	// version is the policy version the stand-in decides under ("" is 1.0, the one the world publishes); publish changes it.
+	version string
+}
+
+// publish publishes a version of the policy as the policy publisher would, and the stand-in decides under it from then on.
+func (s *g2pTrust) publish(ctx context.Context, version string) error {
+	if _, err := s.pool.Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash) VALUES ($1, $2, $3, policy_version_key($3), 'adm_g2p', 'sha256:' || repeat('5', 64))`,
+		g2pTenant, g2pPolicy, version); err != nil {
+		return fmt.Errorf("publish %s: %w", version, err)
+	}
+	s.mu.Lock()
+	s.version = version
+	s.mu.Unlock()
+	return nil
 }
 
 var (
@@ -125,16 +139,19 @@ func (s *g2pTrust) Plan(_ context.Context, g controller.Grant) (controller.PlanS
 func (s *g2pTrust) issue(ctx context.Context, capability, action string, params map[string]any, conditional bool) (string, error) {
 	s.mu.Lock()
 	s.n++
-	n := s.n
+	n, version, decision := s.n, "1.0", g2pDecision
+	if s.version != "" { // another version in force is another decision
+		version, decision = s.version, g2pDecision+strings.ReplaceAll(s.version, ".", "x")
+	}
 	s.mu.Unlock()
 	paramsHash, err := crypto.HashOf(params)
 	if err != nil {
 		return "", err
 	}
 	now := s.clk.Now()
-	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_g2p%04d", n), DecisionID: g2pDecision, PrincipalID: g2pPrincipal, IntentHash: g2pHash(1),
+	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_g2p%04d", n), DecisionID: decision, PrincipalID: g2pPrincipal, IntentHash: g2pHash(1),
 		CapabilityID: capability, TargetRef: g2pSubject(), ParamsHash: paramsHash, EvidenceSetHash: g2pHash(2), PlanHash: g2pHash(3), PlanStep: int64(n),
-		PolicyVersion: g2pPolicy + "@1.0", PackVersion: "synthetic@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
+		PolicyVersion: g2pPolicy + "@" + version, PackVersion: "synthetic@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
 		Nonce: fmt.Sprintf("n_g2p%04d", n), SingleUse: true, TenantID: g2pTenant, CorrelationID: g2pCorr}
 	canon, err := crypto.CanonicalJSON(g)
 	if err != nil {
@@ -317,13 +334,19 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 // run runs EscalateCase in evidence mode with the investigation named, in the Temporal SDK's test environment with the real activities.
 func (w *g2pWorld) run(t *testing.T, createGrant string) workflows.EscalateResult {
 	t.Helper()
+	return w.runBudget(t, createGrant, 0)
+}
+
+// runBudget is run with the recovery budget of the case's input (0: a case started without one).
+func (w *g2pWorld) runBudget(t *testing.T, createGrant string, maxDispatches int) workflows.EscalateResult {
+	t.Helper()
 	var suite testsuite.WorkflowTestSuite
 	suite.SetLogger(log.NewStructuredLogger(slog.New(slog.DiscardHandler)))
 	env := suite.NewTestWorkflowEnvironment()
 	env.RegisterWorkflowWithOptions(workflows.EscalateCase, workflow.RegisterOptions{Name: workflows.EscalateWorkflowName})
 	env.RegisterActivity(w.acts)
 	env.ExecuteWorkflow(workflows.EscalateWorkflowName, workflows.EscalateInput{TenantID: g2pTenant, CorrelationID: g2pCorr, CreateGrantID: createGrant, PlannedQueue: g2pRouteQueue,
-		DispositionDecisionID: g2pDisposition, RecordEvidence: true, ActivityTimeout: time.Minute, InvestigationID: g2pInv})
+		DispositionDecisionID: g2pDisposition, RecordEvidence: true, ActivityTimeout: time.Minute, InvestigationID: g2pInv, MaxDispatchesPerKey: maxDispatches})
 	if !env.IsWorkflowCompleted() {
 		t.Fatal("the workflow did not complete")
 	}

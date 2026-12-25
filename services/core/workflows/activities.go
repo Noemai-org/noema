@@ -49,6 +49,8 @@ type EscalateActivities struct {
 	Verifier GrantVerifier
 	// Ends serves a case whose input names its investigation (EscalateInput.InvestigationID). Without it such a case fails at its end.
 	Ends InvestigationEnds
+	// Create serves a case whose first grant was voided before anything was dispatched (redecide.go). Without it the void stands and the case stops.
+	Create CreateGrantIssuer
 }
 
 // ExecuteGrant is the write activity of E1 to E11 for one grant. It never retries (D8).
