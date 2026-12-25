@@ -86,7 +86,7 @@ func tripwireRulesOf(ctx context.Context, packs []*trustpack.Pack) tripwireRules
 		}
 		packID, _, _ := strings.Cut(p.Ref(), "@")
 		note := &refusalNote{}
-		set, err := tripwire.LoadAtStart(ctx, files, pinned[0], packID, func(string) bool { return true }, note) // the merge keeps today's answer; the pack's registry follows in its own commit
+		set, err := tripwire.LoadAtStart(ctx, files, pinned[0], packID, registeredIn(p), note)
 		if err != nil {
 			return tripwireRules{refused: note.reason}
 		}
@@ -100,6 +100,15 @@ func tripwireRulesOf(ctx context.Context, packs []*trustpack.Pack) tripwireRules
 		return tripwireRules{refused: "two packs of the tenant declare one rule id"}
 	}
 	return tripwireRules{set: set}
+}
+
+// registeredIn says whether the pack's own registry has the capability and does not prohibit it. A registry that cannot be read has none, so every rule is refused.
+func registeredIn(p *trustpack.Pack) func(capabilityID string) bool {
+	reg, err := p.Registry()
+	if err != nil {
+		return func(string) bool { return false }
+	}
+	return reg.Registered
 }
 
 // tripwireClock is the platform clock as the tripwire uses it.
@@ -146,13 +155,15 @@ type tripwireDB interface {
 	tripwire.Beginner
 }
 
-// ObserveStaleVersion is the VoidObserver of the grant store: it holds the event and wakes the sweep. It never waits (A1590): the event is held before the wake, so a wake that is already pending is enough.
+// ObserveStaleVersion is the VoidObserver of the grant store: it holds the event, with the tenant and the capability the grant store read, and wakes the sweep. It never waits (A1590): the event is held before the wake, so a wake that is already pending is enough.
 func (w *tenantTripwire) ObserveStaleVersion(v controller.StaleVersion) {
 	if w.observer == nil {
 		return
 	}
 	if err := w.observer.Observe(tripwire.Event{TenantID: v.TenantID, Signal: tripwire.SignalStaleVersionRejections, Capability: v.CapabilityID, Principal: v.Principal, At: v.At}); err != nil {
-		w.report(err)
+		if w.log != nil {
+			w.log.Error("tripwire: an event of another tenant was refused", "tenant_id", w.tenant) // the composition gives each grant store its own tripwire, so this is a defect of it
+		}
 		return
 	}
 	select {

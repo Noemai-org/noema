@@ -487,3 +487,18 @@ Closed by the composition (noema#1771): `buildExecutionSide` sets the tenant's o
 - Exact next step: noema#1771 follows this branch.
 - Files to read first: `execution/tripwire/observer.go` (`justifies`), `attribution_test.go`.
 - Do not touch: nothing may feed `Observe` but the core's own stale-version void (A1530).
+
+# Session 2026-12-25 · EXE-13 · G2 (the composition, noema#1771: the capability, the registry and the tenant)
+
+## Session summary
+- What changed (branch `feat/EXE-13-composition`): noema#1571 merged in. The grant store's void reaches the observer with its tenant and its capability. Each pack's own registry is given to the loader: a rule on a capability the pack does not register, or prohibits, refuses the document, and that tenant's writes are blocked (A1960). The recorder refuses a firing of another tenant. An event of another tenant is refused with an error line. Red `09da2c101`.
+- Why: SR2's conditions 1 and 4 on noema#1571 and 5 on noema#1555; REQ-EXE-008, REQ-SEC-004; INV-03, INV-11.
+- CONFLICT 3 of noema#1571 (what feeds the observer) is closed here: `buildExecutionSide` sets the tenant's tripwire as that tenant's grant store's `Observe`, and nothing else feeds it.
+- Test changed: `TestAFiringTheRecordCouldNotTakeIsRecordedLaterAndOnce` ended by letting a void of another capability fire the rule a second time, which was the defect. It now asserts that such a void does not. The tests' two capabilities are now ones their pack registers.
+- Tests added: `TestTheVoidsOfOneCapabilityNeverEngageAnothers` (PostgreSQL, two rules), `TestATripwireComposedOverAnotherTenantsPartsEngagesAndRecordsNothing` (the wrong void, login and recorder), `TestARegistryThatCannotBeReadRegistersNothing`, two rows of `TestThePinnedDocumentIsTheOnlySourceOfATenantsRules`, and the other tenant's firing in `dbrecord_test.go`. Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+- QA: 7 hand mutants, each killed by a named test. One survived first (a registry that cannot be read): the third test above was added.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this after noema#1168, noema#1555, noema#1571 and noema#1745 merge.
+- Files to read first: `cmd/core/compose_tripwire.go`.
+- Do not touch: migrations 0055, 0073, 0075.
