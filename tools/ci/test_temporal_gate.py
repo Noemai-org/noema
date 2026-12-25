@@ -2,7 +2,10 @@
 
 `tools/ci/temporal_gate.py` finds the gated tests, and refuses a `go test -json` log in which one of them is absent, skipped or failed. The workflow that uses it is read here as parsed YAML. Synthetic data only.
 Usage: python3 -I tools/ci/test_temporal_gate.py"""
+import contextlib
+import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -52,6 +55,32 @@ class Check(unittest.TestCase):
 
     def test_nothing_to_look_for_is_never_a_pass(self) -> None:
         self.assertEqual(gate.problems(log(("pass", "")), set()), ["no gated test is known"])
+
+
+class Command(unittest.TestCase):
+    """The exit code is what the job reads (SR2 on noema#1843): a problem that is found and printed must also fail it."""
+
+    def check(self, text: str) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "log.json"
+            path.write_text(text, encoding="utf-8")
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                code = gate.main(["temporal_gate.py", "check", str(path)])
+        return code, said.getvalue()
+
+    def every(self, action: str) -> str:
+        return "\n".join(json.dumps({"Action": action, "Package": "example/" + folder, "Test": test}) for folder, test in sorted(gate.gated(gate.CORE)))
+
+    def test_the_command_ends_0_only_when_every_gated_test_passed(self) -> None:
+        self.assertEqual(self.check(self.every("pass"))[0], 0)
+        for text in ("", self.every("skip"), self.every("fail"), self.every("pass") + "\nnot json", self.every("pass").split("\n", 1)[1] if "\n" in self.every("pass") else "{}"):
+            code, said = self.check(text)
+            self.assertEqual((code, "temporal gate FAIL" in said), (1, True), text[:80])
+
+    def test_a_command_that_is_not_one_ends_2(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(gate.main(["temporal_gate.py", "check"]), 2)
 
 
 class Discovery(unittest.TestCase):
@@ -113,6 +142,13 @@ class Workflow(unittest.TestCase):
     def test_the_server_is_read_from_the_stack_and_not_written_a_second_time(self) -> None:
         self.assertIn("temporal_gate.py image", self.run)
         self.assertNotIn("temporalio/", self.text)
+
+    def test_a_change_of_what_the_tests_run_on_starts_the_real_run(self) -> None:
+        (step,) = [s for s in self.doc["jobs"]["changed"]["steps"] if s.get("id") == "changed"]
+        (pattern,) = re.findall(r"grep -qE '([^']+)'", step["run"])
+        for path in ("services/core/cmd/core/compose_lapses.go", "deploy/compose/docker-compose.yml", ".github/workflows/core-temporal.yml", "tools/ci/temporal_gate.py"):
+            self.assertRegex(path, pattern)
+        self.assertNotRegex("ui/src/main.tsx", pattern)
 
     def test_no_secret_no_environment_no_write_and_a_time_limit(self) -> None:
         self.assertEqual(self.doc["permissions"], {"contents": "read"})
