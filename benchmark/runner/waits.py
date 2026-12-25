@@ -15,3 +15,7 @@ def waits_for_news(body: Any) -> bool:
         return False
     since = names[len(names) - names[::-1].index("INTENT_ADMITTED"):]
     return since.count(CHANGED) == 2 and "DECISION_MADE" not in since
+
+
+def answer_not_taken_up(body: Any) -> bool:
+    return False
