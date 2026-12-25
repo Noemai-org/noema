@@ -19,6 +19,7 @@ Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `cur
 ## What is done
 
 - `contract-server.mjs`: serves investigation, SSE and error fixtures from `contracts/fixtures/valid` on a Unix socket or loopback (scenarios `normal`, `error`, `drop`).
+- `journey-server.mjs`: a scripted server for whole journeys: committed events with cursors, resumed after `Last-Event-ID`, the current state and the POST routes. It is not the core.
 - `ui-failure-server.mjs`: serves the built UI assets and a synthetic investigation response that is actually a 503, malformed JSON, wrong content type, oversized body or a closed socket.
 - `customer-import-boundary.mjs`: walks real import syntax (static, dynamic, re-export) and fails closed on computed imports.
 
@@ -49,4 +50,4 @@ No separate test command found; these helpers run inside `npm test` in `ui/` (`u
 
 ## Sources and gaps
 
-Read: the first lines of all three files.
+Read: the first lines of all four files.

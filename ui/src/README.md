@@ -21,13 +21,13 @@ Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `cur
 
 ## What is done
 
-- Mounted by `browser.ts`: `overlay.ts` (static shell), `polling.ts`, `investigation-client.ts`, `conversation-start.ts` (checks the returned investigation is the one polled, A479), `progress-copy.ts` (labels for backend-issued stages only), `customer-answer.ts`, `transport-limits.ts` (65,536 bytes per response or SSE frame, A446).
-- Built and tested, not mounted by `browser.ts`: `cards.ts` and `card-submit.ts` (clarification and confirmation cards bound to server-issued IDs; HTTPS target check), `card-expiry.ts`, `confirmation.ts`, `reconnect.ts` and `sse-reader.ts`, `push-to-talk.ts` and `pcm-capture.ts` (16 kHz PCM16 frames of at most 32,000 bytes, a host-supplied maximum recording time), `evidence-panel.ts` and `evidence-access.ts` (audit-only reconstruction view), `verified.ts`.
+- Mounted by `browser.ts`: `overlay.ts` (static shell), `live-conversation.ts` (one conversation from the core's state and events: state first, then the stream after the last event told, the state alone when the stream is refused, for at most 60,000 ms), `sse-reader.ts`, `polling.ts`, `card-flow.ts` with `cards.ts`, `slot-card.ts` and `card-submit.ts` (clarification and confirmation cards bound to server-issued IDs; HTTPS target check), `card-expiry.ts`, `confirmation.ts`, `investigation-client.ts`, `conversation-start.ts` (checks the returned investigation is the one polled, A479), `progress-copy.ts` (labels for backend-issued stages only), `customer-answer.ts`, `transport-limits.ts` (65,536 bytes per response or SSE frame, A446).
+- Built and tested, not mounted by `browser.ts`: `reconnect.ts`, `push-to-talk.ts` and `pcm-capture.ts` (16 kHz PCM16 frames of at most 32,000 bytes, a host-supplied maximum recording time), `evidence-panel.ts` and `evidence-access.ts` (audit-only reconstruction view), `verified.ts`.
 - `privacy.ts`: a test aid scanner (digit runs, selected leak phrases); not shipped in the page. `tokens.css`: the one palette and type scale. `contract_types/`: generated.
 
 ## What is not done
 
-The live wiring of the cards, reconnection, push-to-talk and the evidence panel into `browser.ts` is not done (per the status notes: "The panel is not mounted"). `main.ts` and `shell.ts` are the old static shell and are not the build entry.
+The live wiring of push-to-talk and the evidence panel into `browser.ts` is not done (per the status notes: "The panel is not mounted"). `main.ts` and `shell.ts` are the old static shell and are not the build entry.
 
 ## Blockers and constraints
 

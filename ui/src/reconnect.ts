@@ -1,5 +1,5 @@
 import { parseCommonV1InvestigationId } from "./contract_types/common_v1.js";
-import type { InvestigationResponseV1, SseEventV1 } from "./contract_types/customer.js";
+import type { InvestigationResponseV1, SseEventV2 } from "./contract_types/customer.js";
 import { fetchInvestigation, isSecureInvestigationTarget } from "./investigation-client.js";
 import { pollInvestigation } from "./polling.js";
 import { POLL_MAX_DURATION_MS } from "./transport-limits.js";
@@ -13,11 +13,11 @@ interface ReconnectInput {
   maxFrameBytes: number;
   maxResponseBytes: number;
   signal?: AbortSignal;
-  onEvent: (event: SseEventV1) => void;
+  onEvent: (event: SseEventV2) => void;
   onState: (state: InvestigationResponseV1) => void;
 }
 
-async function stream(input: ReconnectInput, onEvent: (event: SseEventV1) => void): Promise<void> {
+async function stream(input: ReconnectInput, onEvent: (event: SseEventV2) => void): Promise<void> {
   const id = parseCommonV1InvestigationId(input.conversationRef);
   const url = new URL(`/v1/conversations/${encodeURIComponent(id)}/events`, input.baseUrl);
   if (!isSecureInvestigationTarget(url) || !input.sessionToken) throw new StreamProtocolError();
@@ -37,7 +37,7 @@ async function pollFallback(input: ReconnectInput): Promise<void> {
 export async function reconnectOnce(input: ReconnectInput): Promise<void> {
   let consumerFailed = false;
   let answerReceived = false;
-  const onEvent = (event: SseEventV1) => {
+  const onEvent = (event: SseEventV2) => {
     try { input.onEvent(event); if (event.event === "answer") answerReceived = true; }
     catch (error) { consumerFailed = true; throw error; }
   };

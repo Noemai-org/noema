@@ -24,3 +24,14 @@ test("REQ-UI-001: UI server sends frame-ancestors as an HTTP CSP header", async 
   const config = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
   assert.match(config, /add_header\s+Content-Security-Policy\s+"frame-ancestors 'none'"\s+always\s*;/u);
 });
+
+test("A2170, AGENT-13: the page that ships can read no internal identifier and no operator contract", async () => {
+  const shipped = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
+  // The shared contract modules bring their patterns with them, used or not (common_v1 did before common_v2): a pattern is a form, not a value. The functions that read such an identifier must not be there.
+  const reads = /function parse\w*(?:TenantId|DecisionId|PackId|EvidenceSnapshotId|DelegationId|GrantId)\b/u;
+  assert.match("function parseCommonV2TenantId(", reads);
+  assert.doesNotMatch(shipped, reads);
+  const modules = [...shipped.matchAll(/^\s*\/\/ (src\/contract_types\/\S+)$/gmu)].map((m) => m[1]);
+  assert.ok(modules.includes("src/contract_types/sse_event_v2.ts"), "the bundle no longer names its modules, so this test sees nothing");
+  assert.deepEqual(modules.filter((m) => /reconstruction|record_event|approval_packet|approver|grant|decision_/u.test(m)), []);
+});
