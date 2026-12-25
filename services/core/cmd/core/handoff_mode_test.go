@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -42,7 +43,10 @@ func (w *endWorld) escalatedAbout(t *testing.T, capability string, u *unopenable
 	t.Helper()
 	in := decInputs(t, nil)
 	in.Unopenable = u
-	in.Clock, in.Begin = clock.System{}, trustTx{testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", endTenant)}
+	if w.trust == nil {
+		w.trust = testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", endTenant)
+	}
+	in.Clock, in.Begin = clock.System{}, trustTx{w.trust}
 	cfg, missing, err := decisionRecorderConfig(in)
 	if err != nil || len(missing) > 0 {
 		t.Fatalf("config: %v, %v", missing, err)
@@ -75,8 +79,9 @@ func (w *endWorld) escalatedAbout(t *testing.T, capability string, u *unopenable
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.turns++
 	res, err := rec.Record(endCtx(t), intake.RecordRequest{TenantID: endTenant, CorrelationID: endCorrelation, PrincipalID: "usr_01", HandoffCapabilityID: capability, IntentID: "int_ESC0001", IntentHash: g2pHash(1), IntentVersion: 1, Decision: d,
-		Evaluated: basis, BasisDigest: digest, TurnID: "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50"})
+		Evaluated: basis, BasisDigest: digest, TurnID: fmt.Sprintf("0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b%02d", w.turns)})
 	if err != nil {
 		t.Fatalf("record: %v", err)
 	}

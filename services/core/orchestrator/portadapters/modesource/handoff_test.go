@@ -89,6 +89,26 @@ func TestTheRealStoreRefusesGovernedUntilADestinationIsChosen(t *testing.T) {
 	}
 }
 
+// A2121 (a): what the control plane says of the mode in force is what the grant path does: GOVERNED is held at ASSISTED until this tenant chose a destination, for the capability or for all of them.
+func TestTheCapsHoldGovernedUntilThisTenantChoseADestination(t *testing.T) {
+	w := newWorld(t)
+	s := w.handing(t, toTheConsole())
+	held := func(when, tenant string, want modes.Mode) {
+		t.Helper()
+		if c, err := s.Caps(ctx(t), tenant, capPlain); err != nil || c.Pack != want {
+			t.Errorf("%s: the cap of the pack is %s, %v; want %s", when, c.Pack, err, want)
+		}
+	}
+	held("no destination", tenantA, modes.Assisted)
+	w.choose(t, tenantB, "", 0)
+	held("another tenant chose one", tenantA, modes.Assisted)
+	held("the default of the tenant", tenantB, modes.Governed)
+	w.choose(t, tenantA, capGov, 0)
+	held("chosen for another capability", tenantA, modes.Assisted)
+	w.choose(t, tenantA, capPlain, 0)
+	held("chosen for the capability", tenantA, modes.Governed)
+}
+
 func TestTheFactsNameTheHandoffOfEveryShippedPack(t *testing.T) { // REQ-TRU-017: read from the loaded pack, and at least one declares one
 	dir := os.DirFS(filepath.Join("..", "..", "..", "..", "..", "packs"))
 	names, err := fs.Glob(dir, "*_v1.json")
