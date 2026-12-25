@@ -30,7 +30,7 @@ func syntheticRecord() *contracts.CapabilityEvidenceRecordV1 {
 }
 
 func realBasis() modes.GovernedBasis {
-	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A"}
+	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A", Custody: heldCustody()}
 }
 
 func waiverBasis() modes.GovernedBasis {
