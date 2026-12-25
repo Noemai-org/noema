@@ -546,6 +546,8 @@ Closed by the composition (noema#1771): `buildExecutionSide` sets the tenant's o
 - Exact next step: the independent read of 0074, then the release pull request noema#1830.
 # Session 2026-12-22 WAT · EXE-13 · the audit, refreshed for the OD-P-153 default (EL worker; A1705, A1721; noema#1554)
 
+Note of 25 Dec 2026 (G2): this section describes the branch as it was on 22 Dec. The loader (noema#1555), the observer (noema#1571), the recorder and the composition (noema#1771) are built since, and CONFLICT 4 is answered by the firing event of record-event.v4 (A1768, noema#1570).
+
 ## Session summary
 - What changed (PR links): this audit only (noema#1554, stacked on noema#1168). It reads the chain at the heads pushed on 22 Dec 2026: noema#1168 (merge main, migration renumbered 0057 to 0074), noema#1555 (the default in the loader), noema#1571 (the observer counts only verified principals).
 - Why: A1705 (the EXE-13 stack takes the smallest safe default of OD-P-153) and A1721 (`DEC-2026-12-22-rulings-a1717-a1723` §5, OD-P-153 DECIDED for that default; no threshold is set).
