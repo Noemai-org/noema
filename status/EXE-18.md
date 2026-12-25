@@ -251,6 +251,15 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Risks, and how they are contained: a composition that forgets the statuses now stops at start.
 - Tests added (INV-03, INV-19): `TestASiteThatWasNeverToldTheFinishedStatusesRevalidatesNothing`; red `031444064`, green `4370cd1ec`. The test rigs that gave none now give a pack that declares none. No assertion changed.
 - Regression cases added: in noema#1787, the cases of the one handoff of a matter are a file that the benchmark's rule 2 is tested on as well (noema#1792).
+
+# Session 2026-12-25 18:40 WAT · EXE-18 (the time of the `cmd/core` tests)
+
+## Session summary
+- What changed (noema#1787): the tests of `cmd/core` read the repository's pack from disk once, and each test gets a copy of its own. `packdoc.DecodeGoverned` holds a pack to its rules once, not twice.
+- Why: four CI runs of the three releases were stopped at the 10 minutes of `go test`, on older heads. No assertion failed and nothing hung.
+- Evidence: on one machine, under the race detector, 363 s before and 226 s after; `main` took 268 s. CI has not confirmed it yet.
+- Risks, and how they are contained: `WithPacketLabels` writes to a Pack, so a shared one would carry labels from test to test. `TestTheFixturePackOfATestIsItsOwn` fails when the copy is taken out.
+- Tests: none removed, skipped or shortened.
 - Debt entries: none.
 - Conflicts raised: none.
 
@@ -259,3 +268,8 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (Architect): a void reason of its own for modes that cannot be read. Today the Record says the same as for the kill switch, and another one needs a contract version (AGENT-15).
 - Files to read first: `services/core/execution/casesource/site.go`.
 - Do not touch: A2036's rule, that a status the pack does not call finished counts as open.
+
+- Exact next step: read the time of `cmd/core` in the next CI runs.
+- Open questions (Founder): a longer `-timeout` in `core.yml`; a workflow that runs `deploy/compose/netcheck/test_modes_overlay.py`.
+- Files to read first: `services/core/cmd/core/main_compose_adapters_test.go`.
+- Do not touch: the copy in `fixturePack`.
