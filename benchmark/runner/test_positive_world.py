@@ -12,10 +12,10 @@ from typing import Any
 
 from benchmark.contracts import Contracts
 from benchmark.fixtures import tenant_rules
-from benchmark.third_party_agent.scripted import positive_world
+from benchmark.runner import positive_world
 from benchmark.third_party_agent.scripted.world import load_binding
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1] / "third_party_agent" / "scripted"
 WORLD, BINDING = HERE / "gw1" / "c35_world.json", HERE / "gw1" / "binding.json"
 HOLD = "fin.cap.place_dispute_hold"
 
