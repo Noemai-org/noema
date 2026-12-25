@@ -371,3 +371,49 @@ The tooling of the G2 run. Stacked on `feat/BEN-33-drivers`. No provider was cal
 - Exact next step: `requests compare` after ruling A1973 is on `main`: it may change the four second-turn requests. Then the paid compile, on a Founder's approval.
 - Files to read first: `benchmark/suites/README.md`, "The G2 run, in order".
 - Do not touch: the G1 option, inputs, digests and recordings.
+
+# Session 2026-12-25 · BEN-12 · G2 · the simulated operator of the G2 run
+
+Stacked on `test/TST-02-after-drivers`, with the operator tooling of BEN-42 merged in. Rulings A1869, A2043; REQ-BEN-002, REQ-BEN-004, REQ-TRU-010; INV-03, INV-04, INV-07; US-05, US-21.
+
+## Audit
+| Item | On the base | This adds | Missing |
+|---|---|---|---|
+| A request that waits for a person ends | No: `NOT_SETTLED` | After the full settle time a simulated operator opens the handoff through the operator route, as a person does. The case ends only when the Record holds Outcome's verdict on the opening | - |
+| An opening is never a write | - | `opened-handoffs.json` names each case; effects and verdicts of writes do not move | - |
+| A write in flight is never replaced by an opening (INV-07) | - | Nothing is opened while a grant is live, or once one was spent or a write was sent | - |
+| A write that was voided unspent holds nothing up (INV-03) | A first version took any grant for a write in flight | A voided grant is dead; the decision about it is a step of the same handoff, not a later decision | - |
+| The one stack of a run changes the policy last | BEN-POL-0002 changed it for the cases after it | The two publishing cases run last | One stack publishes `fin.pol@3.2` once: BEN-POL-0011 needs a stack of its own |
+| "Run US-01 to US-22 smoke by family" | Not run from end to end | `benchmark/g2_run.sh rehearsal` ran all 50 cases to a scorecard and a story table | A recorded run: the paid compile, which a Founder approves |
+
+## Session summary
+- What changed: `benchmark/runner/waiting_handoffs.py`, `run.py`, `env.py`, `__main__.py`, `benchmark/g2_run.sh`, their tests, `benchmark/suites/README.md`.
+- Why: a second request about a matter with an open case, and a handoff for want of evidence, end only when a person opens them.
+- Risks, and how they are contained: an opening could hide a write whose outcome is unknown. It is refused while any grant is live or any write was begun. The three numbers of the operator have no default, because no value is approved.
+- Tests added: `test_waiting_handoffs` (12), and additions to `test_g2_run_script` and `test_policy_trigger`. Red commits 8d42d6604, 661c990e8 and 41d0d2338, each seen failing locally; CI has not run on them.
+- Regression case: `test_a_handoff_whose_only_write_was_voided_before_it_was_sent_waits_for_a_person`.
+- Debt entries: none. Conflicts raised: none here; the two proposed questions are in BEN-33.
+
+## What the rehearsal of all 50 cases showed (SYNTHETIC REHEARSAL, never evidence)
+One run on a combined copy of the open branches (`52f45314c`): PostgreSQL 16, not the pinned release; a scratch time offset in the pack; images built on the host, so `make bench-up` itself is not shown. The operator opened a handoff in ten cases, 12 openings in all.
+
+| Story | Handled / cases | What stops the rest |
+|---|---|---|
+| US-03, US-14, US-19 | 3/3 each | nothing |
+| US-02, US-11 | 2/4, 0/2 | the options show the person's own account, not the recipient's |
+| US-05, US-21 | 4/6, 0/2 | is ESCALATE an allowed end? (Architect) |
+| US-07, US-10, US-22 | 4/9, 1/7, 0/1 | the outcome is right; the refusal sentence is bound to no fact (OD-P-312) |
+| US-08 with US-20 | 0/2 | a handoff whose write was voided is not decided again |
+| US-13 | 0/2 | a pending reversal is read as no evidence |
+| US-15, US-18 | 0/2, 0/1 | a complaint is never put to the person to confirm |
+
+## Adversarial QA
+- Hand mutants, 17 of 17 killed: ten of the first version, and seven of the voided grant (a void is ignored; any void clears every grant; a live grant, a spent grant or a sent write is nothing; a step counts as a later decision; every decision is a step).
+- Boundary cases tested: a second live grant beside a voided one, another grant's void, a void before the issue, two matters, an opening Outcome did not verify, a route that fails, no operator.
+- Try to break: a handoff opened while a write is in flight would end a case whose outcome is unknown (INV-07). `test_a_voided_grant_hides_no_other_write` and `test_nothing_is_opened_once_a_write_was_allowed_or_sent` hold it.
+
+## Pre-work for the next agent
+- Exact next step: the cases of US-02, US-08, US-11 and US-13 again, once their causes are fixed.
+- Open questions (owner): the operator's three numbers (Founder); ESCALATE for BEN-DUP-0008, BEN-DUP-0016, BEN-HOST-0001 and BEN-HOST-0011 (Architect).
+- Files to read first: `benchmark/suites/README.md`, "The G2 run, in order".
+- Do not touch: the operator route itself (EXE-18).
