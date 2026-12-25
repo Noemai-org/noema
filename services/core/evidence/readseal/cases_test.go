@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 type caseReads struct {
@@ -21,7 +21,7 @@ type caseReads struct {
 	order *[]string
 }
 
-func (c *caseReads) ReadCases(_ context.Context, s adapters.Scope, corr, tx string) ([]layer.Item, error) {
+func (c *caseReads) ReadCases(_ context.Context, s sourceread.Scope, corr, tx string) ([]layer.Item, error) {
 	c.calls = append(c.calls, s.TenantID+"/"+s.PrincipalID+"/"+corr+"/"+tx)
 	if c.order != nil {
 		*c.order = append(*c.order, "cases")
