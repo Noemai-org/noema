@@ -42,19 +42,24 @@ func NewKeyDispatches(dbs RecordDBs) (*KeyDispatches, error) {
 	return &KeyDispatches{dbs: dbs}, nil
 }
 
-// Used counts the dispatches of the key. A key with an empty part, a missing reader or a chain that does not verify is an error, never zero.
-func (k *KeyDispatches) Used(ctx context.Context, key intake.DispatchKey) (int, error) {
+// Read implements trustport.KeyDispatches from one reading of the Record. A key with an empty part, a missing reader or a chain that does not verify is an error, never zero and never "verified".
+func (k *KeyDispatches) Read(ctx context.Context, key intake.DispatchKey) (trustport.KeyUse, error) {
 	rows, err := k.rows(ctx, key)
 	if err != nil {
-		return 0, err
+		return trustport.KeyUse{}, err
 	}
+	return trustport.KeyUse{Used: used(rows, key), PostconditionUnverified: postconditionUnverified(rows, key)}, nil
+}
+
+// used counts the dispatches of the key.
+func used(rows []chain.Row, key intake.DispatchKey) int {
 	n := 0
 	for _, r := range rows {
 		if r.EventType == eventDispatchAttempted && r.CorrelationID == key.CorrelationID && countsAgainst(r.Payload, key) {
 			n++
 		}
 	}
-	return n, nil
+	return n
 }
 
 // rows is the key's tenant's chain, verified from genesis in one read-only REPEATABLE READ transaction of the tenant's own record_read login.

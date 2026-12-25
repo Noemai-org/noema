@@ -71,11 +71,11 @@ func keyOf(capabilityID, targetRef string) map[string]any {
 
 func (l *lied) ask(t *testing.T, correlation, capabilityID, targetRef string) bool {
 	t.Helper()
-	got, err := l.keys.PostconditionUnverified(ctx(t), intake.DispatchKey{TenantID: tenantA, CorrelationID: correlation, CapabilityID: capabilityID, TargetRef: targetRef})
+	use, err := l.keys.Read(ctx(t), intake.DispatchKey{TenantID: tenantA, CorrelationID: correlation, CapabilityID: capabilityID, TargetRef: targetRef})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return got
+	return use.PostconditionUnverified
 }
 
 func TestA1549AnAcknowledgedDispatchWithNoEffectIsFoundForItsOwnKeyOnly(t *testing.T) {
@@ -175,8 +175,8 @@ func TestA1549TheUnverifiedReaderNeverCrossesATenantAndNeverGuesses(t *testing.T
 	l.sent(t, corr, "grt_first", "rcp_first", keyOf(capability, target))
 	l.judged(t, corr, verdictOn("rcp_first", "NOT_ACHIEVED", unverified))
 	key := intake.DispatchKey{TenantID: tenantB, CorrelationID: corr, CapabilityID: capability, TargetRef: target}
-	if got, err := l.keys.PostconditionUnverified(ctx(t), key); err != nil || got {
-		t.Fatalf("tenant B: %t, %v; want false", got, err)
+	if got, err := l.keys.Read(ctx(t), key); err != nil || got.PostconditionUnverified {
+		t.Fatalf("tenant B: %+v, %v; want false", got, err)
 	}
 	only, err := trustpg.NewKeyDispatches(readers{tenantA: l.readerA})
 	if err != nil {
@@ -189,16 +189,16 @@ func TestA1549TheUnverifiedReaderNeverCrossesATenantAndNeverGuesses(t *testing.T
 		"no target":      {TenantID: tenantA, CorrelationID: corr, CapabilityID: capability},
 		"unknown tenant": key,
 	} {
-		if got, err := only.PostconditionUnverified(ctx(t), k); err == nil {
-			t.Errorf("%s: %t and no error", name, got)
+		if got, err := only.Read(ctx(t), k); err == nil {
+			t.Errorf("%s: %+v and no error", name, got)
 		}
 	}
 	good := intake.DispatchKey{TenantID: tenantA, CorrelationID: corr, CapabilityID: capability, TargetRef: target}
-	if _, err := l.keys.PostconditionUnverified(context.Background(), good); err == nil {
+	if _, err := l.keys.Read(context.Background(), good); err == nil {
 		t.Error("a call with no deadline was answered")
 	}
 	l.readerA.Close()
-	if got, err := l.keys.PostconditionUnverified(ctx(t), good); err == nil {
-		t.Errorf("a Record that cannot be read: %t and no error", got)
+	if got, err := l.keys.Read(ctx(t), good); err == nil {
+		t.Errorf("a Record that cannot be read: %+v and no error", got)
 	}
 }
