@@ -22,7 +22,7 @@ var (
 
 // REQ-TRU-017: a capability with no setting is inactive: no grant (fail closed).
 func TestNoSettingIssuesNoGrant(t *testing.T) {
-	_, err := modes.AuthorizeStep(nil, open, named, t0)
+	_, err := modes.AuthorizeStep(nil, open, named, t0, nil)
 	refused(t, err, modes.CodeNoConfig)
 }
 
@@ -30,7 +30,7 @@ func TestNoSettingIssuesNoGrant(t *testing.T) {
 func TestOnlyAssistedAndGovernedIssueAGrant(t *testing.T) {
 	for _, c := range []*modes.Config{conf(1, false, modes.WriteOff), conf(1, true, modes.WriteOff), conf(1, true, modes.WriteShadow)} {
 		for _, p := range []modes.Path{autonomous, selfOnly, named} {
-			_, err := modes.AuthorizeStep(c, open, p, t0)
+			_, err := modes.AuthorizeStep(c, open, p, t0, nil)
 			refused(t, err, modes.CodeModeInsufficient)
 		}
 	}
@@ -40,10 +40,10 @@ func TestOnlyAssistedAndGovernedIssueAGrant(t *testing.T) {
 func TestAssistedNeedsTheNamedApprover(t *testing.T) {
 	c := conf(3, true, modes.WriteAssisted)
 	for _, p := range []modes.Path{autonomous, selfOnly, {NamedApprover: true}} {
-		_, err := modes.AuthorizeStep(c, open, p, t0)
+		_, err := modes.AuthorizeStep(c, open, p, t0, nil)
 		refused(t, err, modes.CodeApprovalRequired)
 	}
-	b, err := modes.AuthorizeStep(c, open, named, t0)
+	b, err := modes.AuthorizeStep(c, open, named, t0, nil)
 	if err != nil || b.ConfigVersion != 3 || b.Effective != modes.Assisted || b.CapabilityID != c.CapabilityID {
 		t.Errorf("%+v %v", b, err)
 	}
@@ -53,20 +53,20 @@ func TestAssistedNeedsTheNamedApprover(t *testing.T) {
 func TestGovernedNeedsNoApprovalAndBindsTheVersion(t *testing.T) {
 	c := conf(7, true, modes.WriteGoverned)
 	for _, p := range []modes.Path{autonomous, selfOnly, named} {
-		b, err := modes.AuthorizeStep(c, open, p, t0)
+		b, err := modes.AuthorizeStep(c, open, p, t0, nil)
 		if err != nil || b.ConfigVersion != 7 || b.Effective != modes.Governed {
 			t.Errorf("%+v %v", b, err)
 		}
 	}
 	// a cap below GOVERNED turns the same setting into ASSISTED's rule (the cap, not the setting, decides what the step needs)
 	capped := modes.Caps{Pack: modes.Governed, Tier: modes.Assisted, Policy: modes.Governed}
-	_, err := modes.AuthorizeStep(c, capped, autonomous, t0)
+	_, err := modes.AuthorizeStep(c, capped, autonomous, t0, nil)
 	refused(t, err, modes.CodeApprovalRequired)
-	b, err := modes.AuthorizeStep(c, capped, named, t0)
+	b, err := modes.AuthorizeStep(c, capped, named, t0, nil)
 	if err != nil || b.Effective != modes.Assisted {
 		t.Errorf("%+v %v", b, err)
 	}
-	_, err = modes.AuthorizeStep(c, modes.Caps{}, named, t0)
+	_, err = modes.AuthorizeStep(c, modes.Caps{}, named, t0, nil)
 	refused(t, err, modes.CodeModeInsufficient) // an absent cap allows nothing
 }
 
@@ -74,9 +74,9 @@ func TestGovernedNeedsNoApprovalAndBindsTheVersion(t *testing.T) {
 func TestOutsideTheWindowNoGrantIsIssued(t *testing.T) {
 	c := conf(1, true, modes.WriteGoverned)
 	c.Window = modes.Window{NotBefore: t0.Add(time.Hour), NotAfter: t0.Add(2 * time.Hour)}
-	_, err := modes.AuthorizeStep(c, open, named, t0)
+	_, err := modes.AuthorizeStep(c, open, named, t0, nil)
 	refused(t, err, modes.CodeModeInsufficient)
-	if _, err := modes.AuthorizeStep(c, open, named, t0.Add(time.Hour)); err != nil {
+	if _, err := modes.AuthorizeStep(c, open, named, t0.Add(time.Hour), nil); err != nil {
 		t.Errorf("%v", err)
 	}
 }
@@ -84,7 +84,7 @@ func TestOutsideTheWindowNoGrantIsIssued(t *testing.T) {
 // REQ-TRU-017 acceptance 3: a change between grant and dispatch refuses dispatch. Any other version, a missing setting, another row, or a setting no longer active refuses; the same version passes.
 func TestADispatchRevalidatesTheVersion(t *testing.T) {
 	c := conf(5, true, modes.WriteGoverned)
-	b, err := modes.AuthorizeStep(c, open, autonomous, t0)
+	b, err := modes.AuthorizeStep(c, open, autonomous, t0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestAnEmptyBindingRefusesDispatch(t *testing.T) {
 func TestDispatchIsAllowedOnlyForTheBoundVersion(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		bound := conf(rapid.Int64Range(1, 50).Draw(t, "bound"), true, modes.WriteGoverned)
-		b, err := modes.AuthorizeStep(bound, open, autonomous, t0)
+		b, err := modes.AuthorizeStep(bound, open, autonomous, t0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
