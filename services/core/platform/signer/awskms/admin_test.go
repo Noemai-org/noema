@@ -241,9 +241,9 @@ func TestDescribeAndPublicKeyReadWhatTheServiceHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.svc.SetKeyCreated(ref, t0.Add(-48*time.Hour))
+	r.svc.SetKeyCreated(ref, t0.Add(-48*time.Hour).Add(500*time.Millisecond))
 	info, err := r.a.Describe(ctx5(t), ref)
-	if err != nil || info.State != "Enabled" || !info.Created.Equal(t0.Add(-48*time.Hour)) || info.Ref != ref {
+	if err != nil || info.State != "Enabled" || info.Created.Sub(t0.Add(-48*time.Hour).Add(500*time.Millisecond)).Abs() > time.Millisecond || info.Ref != ref {
 		t.Fatalf("describe: %+v %v", info, err)
 	}
 	got, err := r.a.PublicKey(ctx5(t), ref)
@@ -272,6 +272,9 @@ func TestRetireDisablesAndDeletionNeedsADisabledKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := r.a.DisableKey(ctx5(t), "alias/noema-trust-ed25519-1"); err == nil || r.svc.KeyState(ref) != "Enabled" {
+		t.Fatal("an alias was accepted as a key reference, or a key was disabled through it")
+	}
 	if err := r.a.ScheduleDeletion(ctx5(t), ref); err == nil {
 		t.Fatal("the deletion of an enabled key was scheduled")
 	}
@@ -297,9 +300,6 @@ func TestRetireDisablesAndDeletionNeedsADisabledKey(t *testing.T) {
 	}
 	if err := r.a.DisableKey(ctx5(t), "00000000-0000-0000-0000-000000000000"); err == nil {
 		t.Fatal("a key that is not there was disabled without an error")
-	}
-	if err := r.a.DisableKey(ctx5(t), "alias/noema-trust-ed25519-1"); err == nil {
-		t.Fatal("an alias was accepted as a key reference")
 	}
 }
 

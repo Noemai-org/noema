@@ -229,7 +229,7 @@ func (s *Service) KeyState(ref string) string {
 	return ""
 }
 
-// SetCreateSpec makes the double answer CreateKey with a key of another spec than the one asked for, as a service that lied would: for the test that a client checks what it was given.
+// SetCreateSpec makes the double answer CreateKey with the metadata of another spec than the one asked for, as a service that lied would: for the test that a client checks what it was given.
 func (s *Service) SetCreateSpec(spec string) { s.mu.Lock(); s.createSpec = spec; s.mu.Unlock() }
 
 // AliasCreate names a key with an alias, as an operator's CreateAlias does.
@@ -606,9 +606,6 @@ func (s *Service) control(w http.ResponseWriter, target string, p principal, req
 		sum := sha256.Sum256([]byte(fmt.Sprintf("SYNTHETIC keyservicetest %s created key %d", s.label, s.created)))
 		id := fmt.Sprintf("%x-%x-%x-%x-%x", sum[0:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
 		spec := "ECC_NIST_EDWARDS25519"
-		if s.createSpec != "" {
-			spec = s.createSpec
-		}
 		tags := map[string]string{}
 		for _, t := range req.Tags {
 			tags[t.TagKey] = t.TagValue
@@ -616,7 +613,11 @@ func (s *Service) control(w http.ResponseWriter, target string, p principal, req
 		nk := &key{priv: ed25519.NewKeyFromSeed(derive(s.label, "created "+id)), created: s.now, description: req.Description, tags: tags, spec: spec}
 		s.keys[id] = nk
 		s.order = append(s.order, id)
-		writeJSON(w, map[string]any{"KeyMetadata": s.metadata(id, nk)})
+		md := s.metadata(id, nk)
+		if s.createSpec != "" {
+			md["KeySpec"] = s.createSpec
+		}
+		writeJSON(w, map[string]any{"KeyMetadata": md})
 	case "CreateAlias":
 		_, tk := s.resolve(req.TargetKeyID)
 		switch {

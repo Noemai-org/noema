@@ -68,7 +68,7 @@ func TestThePolicyIsStrict(t *testing.T) {
 		"wrong schema":    strings.Replace(goodPolicy, `"1.0"`, `"2.0"`, 1),
 		"not json":        `rotation: 45`,
 		"empty":           ``,
-		"duplicate field": strings.Replace(goodPolicy, `"rotation_interval_days":45`, `"rotation_interval_days":45,"rotation_interval_days":91`, 1),
+		"duplicate field": strings.Replace(goodPolicy, `"rotation_interval_days":45`, `"rotation_interval_days":45,"rotation_interval_days":46`, 1),
 	} {
 		if _, err := LoadRotationPolicy([]byte(doc)); err == nil {
 			t.Errorf("%s: accepted", name)
