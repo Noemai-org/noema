@@ -326,8 +326,14 @@ func (s *seeds) setting(tenant string) {
 // escalated is a handoff of the tenant: an ESCALATE decision in the mode, with the reason and whether its target was confirmed.
 func (s *seeds) escalated(tenant, suffix, mode string, confirmed bool) string {
 	s.t.Helper()
+	return s.escalatedWith(tenant, suffix, mode, confirmed, "****8213", "demo.reason.stale")
+}
+
+// escalatedWith is escalated with the target's masked last four and the reason code of the decision, so a browser test can tell its own handoff from the others on the page.
+func (s *seeds) escalatedWith(tenant, suffix, mode string, confirmed bool, mask, reason string) string {
+	s.t.Helper()
 	p := map[string]any{"decision_id": "dec_" + suffix, "decision_outcome": "ESCALATE", "mode": mode, "handoff_setting": map[string]any{"capability_id": "", "config_version": 1},
-		"reason_codes": []string{"demo.reason.stale"}, "handoff": map[string]any{"unresolved": "syn.cap.one", "target_confirmed": confirmed, "target_masked": "syn.item:****8213", "evidence_ref": "ctx_01"}}
+		"reason_codes": []string{reason}, "handoff": map[string]any{"unresolved": "syn.cap.one", "target_confirmed": confirmed, "target_masked": "syn.item:" + mask, "evidence_ref": "ctx_01"}}
 	version, _ := contracts.EventMinor("DECISION_MADE")
 	s.tx(s.trust[tenant], func(ctx context.Context, tx pgx.Tx) error {
 		_, err := s.rec.Append(ctx, tx, chain.Event{TenantID: tenant, CorrelationID: "corr_" + suffix, WrittenBy: "core-trust", Actor: "core-trust", EventType: "DECISION_MADE", ObjectRef: "dec_" + suffix, SchemaVersion: version, Payload: p})

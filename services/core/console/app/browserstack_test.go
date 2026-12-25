@@ -8,11 +8,17 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func TestBrowserStack(t *testing.T) {
@@ -39,6 +45,9 @@ func TestBrowserStack(t *testing.T) {
 	configure(w.env, base, 600)
 	configure(second, base+1, 3)
 	w.port = base
+	s := w.seeds(t)
+	w.startOps(t)
+	control(t, w, s, base+2)
 	w.start(t)
 	w2 := *w
 	w2.env, w2.port = second, base+1
@@ -46,4 +55,77 @@ func TestBrowserStack(t *testing.T) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	<-ctx.Done()
+}
+
+// control is the browser specs' hand on the database and the provider, on a plain HTTP port of this machine only: it seeds a handoff, changes what the SYNTHETIC provider issues, ends the
+// provider's session, turns the stored kill switch on and off, and counts what the database holds of the openings. A spec reads the answers and asserts on them; the console under test never calls it.
+func control(t *testing.T, w *world, s *seeds, port int) {
+	t.Helper()
+	var mu sync.Mutex
+	n := 0
+	answer := func(rw http.ResponseWriter, v any) {
+		rw.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(rw).Encode(v)
+	}
+	mux := http.NewServeMux()
+	// POST /seed?mode=GOVERNED&mask=****0001&confirmed=1&reason=demo.reason.stale&tenant=ten_aa gives {"ref": "hof_..."}
+	mux.HandleFunc("POST /seed", func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		n++
+		suffix := "b" + strconv.Itoa(n)
+		mu.Unlock()
+		q := r.URL.Query()
+		tenant := q.Get("tenant")
+		if tenant == "" {
+			tenant = "ten_aa"
+		}
+		mask := q.Get("mask")
+		if mask == "" {
+			mask = "****8213"
+		}
+		reason := q.Get("reason")
+		if reason == "" {
+			reason = "demo.reason.stale"
+		}
+		answer(rw, map[string]string{"ref": s.escalatedWith(tenant, suffix, q.Get("mode"), q.Get("confirmed") == "1", mask, reason)})
+	})
+	// POST /issue?kind=normal|expired|other_handoff|other_tenant|fixed_id makes the next tokens of the provider so
+	mux.HandleFunc("POST /issue", func(rw http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("kind") {
+		case "expired":
+			w.idp.MutateOperator(func(c map[string]any) {
+				c["exp"] = time.Now().Add(-time.Hour).Unix()
+				c["iat"] = time.Now().Add(-2 * time.Hour).Unix()
+				c["auth_time"] = time.Now().Add(-2 * time.Hour).Unix()
+			})
+		case "other_handoff":
+			w.idp.MutateOperator(func(c map[string]any) { c["action_hash"] = "sha256:" + strings.Repeat("0", 64) })
+		default:
+			w.idp.MutateOperator(nil)
+		}
+		answer(rw, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /provider-signout", func(rw http.ResponseWriter, _ *http.Request) {
+		w.idp.SignOut()
+		answer(rw, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /killswitch", func(rw http.ResponseWriter, r *http.Request) {
+		on := r.URL.Query().Get("on") == "1"
+		if _, err := w.admin.Exec(r.Context(), `UPDATE tenant SET kill_switch = $1 WHERE tenant_id = 'ten_aa'`, on); err != nil {
+			http.Error(rw, "no", http.StatusInternalServerError)
+			return
+		}
+		answer(rw, map[string]bool{"on": on})
+	})
+	mux.HandleFunc("GET /counts", func(rw http.ResponseWriter, _ *http.Request) {
+		ev, rows, spent := w.recorded(t, "ten_aa")
+		answer(rw, map[string]int{"events": ev, "rows": rows, "spent": spent})
+	})
+	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
 }
