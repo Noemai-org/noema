@@ -145,11 +145,11 @@ class InitCoreKeys(unittest.TestCase):
 
     def test_an_own_directory_keeps_the_files_already_in_it_unchanged(self) -> None:
         d = self.own_dir()
-        (d / "qualification.ed25519.1.pub").write_text("p" * 64 + "\n", encoding="utf-8")
-        (d / "qualification.ed25519.1.pub").chmod(0o444)
+        (d / "example.1.pub").write_text("p" * 64 + "\n", encoding="utf-8")
+        (d / "example.1.pub").chmod(0o444)
         self.assertEqual(self.run_step(CORE_KEYS_OWN_DIRS=str(d)).returncode, 0)
-        self.assertEqual([p.name for p in d.iterdir()], ["qualification.ed25519.1.pub"])
-        self.assertEqual((d / "qualification.ed25519.1.pub").read_text(encoding="utf-8"), "p" * 64 + "\n")
+        self.assertEqual([p.name for p in d.iterdir()], ["example.1.pub"])
+        self.assertEqual((d / "example.1.pub").read_text(encoding="utf-8"), "p" * 64 + "\n")
 
     def test_without_the_setting_no_directory_is_touched(self) -> None:
         d = self.own_dir(0o700)

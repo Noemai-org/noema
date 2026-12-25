@@ -20,6 +20,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
@@ -109,10 +110,9 @@ func fullEnv(t *testing.T) envMap {
 			e[k] = d
 		case k == EnvGrantPublicKeyDir: // empty: Trust's custody writes the public halves of its keys there at start (SEC-20)
 			e[k] = t.TempDir()
-		case k == "NOEMA_QUALIFICATION_KEY_DIR":
-			d := t.TempDir()
-			writeKey(t, d, "qualification.hmac.1.key", strings.Repeat("c3", 32), 0o400)
-			e[k] = d
+		case k == qualsig.EnvPublicKeyDir: // A2010: the core is given a directory of PUBLIC keys only (qualification.ed25519.<N>.pub); it refuses the signing directory
+			_, _, pub := qualKeys(t)
+			e[k] = pub
 		case strings.HasSuffix(k, "_KEY_DIR"):
 			d := t.TempDir()
 			writeKey(t, d, keyNameOf(k)+".ed25519.1.key", aSeed, 0o400)

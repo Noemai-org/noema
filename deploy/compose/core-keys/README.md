@@ -13,7 +13,7 @@ A one-shot step that writes the core's key files: the orchestrator signing key, 
 
 ## What is done
 
-- `init.py` and `test_init.py` (6 test functions). Run in CI by `.github/workflows/compose-scripts.yml`.
+- `init.py` and `test_init.py` (10 test functions, 4 of them for `CORE_KEYS_OWN_DIRS`, A2010). Run in CI by `.github/workflows/compose-scripts.yml`.
 
 ## What is not done
 
