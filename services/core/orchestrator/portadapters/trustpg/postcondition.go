@@ -38,6 +38,9 @@ func (k *KeyDispatches) PostconditionUnverified(ctx context.Context, key intake.
 				grantOf[ref{r.CorrelationID, id}] = r.ObjectRef
 			}
 		case eventVerdict:
+			if r.AboutHandoff() {
+				continue // it says that a person has the case, and nothing of a write
+			}
 			own := r.CorrelationID == key.CorrelationID
 			if receipt, counts, read := unverifiedReceipt(r); counts && (own || read) {
 				suspect = append(suspect, suspectVerdict{correlation: r.CorrelationID, receipt: receipt, own: own})

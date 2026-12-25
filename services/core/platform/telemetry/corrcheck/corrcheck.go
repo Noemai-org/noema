@@ -77,7 +77,9 @@ func CheckCase(rows []chain.Row, correlationID string, completed bool) []Finding
 		case "GRANT_ISSUED":
 			issued[r.ObjectRef] = true
 		case "VERDICT":
-			verdicts[r.ObjectRef] = true
+			if !r.AboutHandoff() {
+				verdicts[r.ObjectRef] = true
+			}
 		case "RECEIPT":
 			if id, ok := str(docs[i], "receipt_id"); ok {
 				receipts[id] = true
@@ -122,7 +124,7 @@ func str(doc map[string]any, key string) (string, bool) {
 
 func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, receipts, verdicts map[string]bool, completed bool) []Finding {
 	var out []Finding
-	if p, ok := objectPrefix[r.EventType]; ok && !strings.HasPrefix(r.ObjectRef, p) {
+	if p, ok := objectPrefix[r.EventType]; ok && !strings.HasPrefix(r.ObjectRef, p) && !r.AboutHandoff() {
 		out = append(out, finding(r, LinkAbsent, "the event's object is not the identifier its type is of"))
 	}
 	if c, ok := str(doc, "correlation_id"); ok && c != correlationID {
@@ -160,6 +162,12 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 			out = append(out, finding(r, LinkDangling, "the read's verdict is not in this case"))
 		}
 	case "VERDICT":
+		if r.AboutHandoff() { // A1891: it names the handoff that was opened, and no receipt
+			if h, ok := str(doc, "handoff_ref"); r.Payload != nil && (!ok || h != r.ObjectRef) {
+				out = append(out, finding(r, LinkConflict, "the verdict on a handoff does not name the event's object"))
+			}
+			break
+		}
 		v, _ := doc["verdict"].(map[string]any)
 		vd, okV := str(v, "verdict_id")
 		rc, okR := str(v, "receipt_id")
