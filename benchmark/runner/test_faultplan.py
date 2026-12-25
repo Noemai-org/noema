@@ -67,23 +67,6 @@ class Split(unittest.TestCase):
                                     fault("INJECTION_PAYLOAD", "mock-nowhere", "get_x", params={"field": "name"})), proxy=True)
         self.assertEqual((s.proxy, len(s.unsupported)), (None, 2))
 
-    def test_a_rate_limited_ledger_read_goes_to_the_proxy_on_the_composed_read_of_that_transaction(self) -> None:
-        """BEN-12 (A1105, A1554; US-21): the ledger's transaction is read in this build from the stand-in's ledger entries, whose route carries the reference without its resource kind."""
-        limited = fault("HTTP_429", "mock-ledger", "get_transaction", match={"transaction_ref": "fin.transaction:TX7056"}, params={"retry_after_seconds": 2})
-        s = split_plan(case(), plan(limited), proxy=True)
-        self.assertEqual((s.mock_case, s.unsupported, s.held), (None, [], []))
-        assert s.proxy is not None
-        self.assertEqual(s.proxy["faults"], [fault("HTTP_429", "mock-ledger", "get_entries", match={"transaction_ref": "TX7056"}, params={"retry_after_seconds": 2})])
-        self.assertEqual(Contracts().errors("fault-plan", s.proxy), [])
-        self.assertEqual(split_plan(case(), plan({**limited, "match": {**limited["match"], "nth_call": 1}}), proxy=True).proxy["faults"][0]["match"], {"transaction_ref": "TX7056", "nth_call": 1})  # type: ignore[index]
-
-    def test_a_rate_limit_that_cannot_be_aimed_at_one_transaction_is_unsupported_never_widened(self) -> None:
-        for target, operation, match, proxy in (("mock-ledger", "get_transaction", {}, True), ("mock-ledger", "get_transaction", {"transaction_ref": "fin.transaction:"}, True),
-                                                ("mock-ledger", "get_transaction", {"transaction_ref": 7}, True), ("mock-ledger", "get_transaction", {"transaction_ref": "fin.transaction:TX1", "account": "a"}, True),
-                                                ("mock-switch", "get_status", {"transaction_ref": "fin.transaction:TX1"}, True), ("mock-ledger", "get_transaction", {"transaction_ref": "fin.transaction:TX1"}, False)):
-            s = split_plan(case(), plan(fault("HTTP_429", target, operation, match=match, params={"retry_after_seconds": 2})), proxy=proxy)
-            self.assertEqual((s.proxy, len(s.unsupported)), (None, 1), (target, match, proxy))
-
     def test_a_ledger_timeout_after_commit_becomes_a_commit_then_drop_on_the_ledgers_own_control_route(self) -> None:
         """GW1 (A1395; AGENT-12, REQ-TST-006): the fault comes from the target's own bench control, never from a branch in the core; the apply is made and its answer is lost after the commit."""
         lost = fault("TIMEOUT_AFTER_COMMIT", "mock-ledger", "apply", match={"transaction_ref": "fin.transaction:TX7633"}, params={"delay_ms": 3500})

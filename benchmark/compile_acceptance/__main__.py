@@ -16,7 +16,7 @@ from typing import Any, Protocol
 from benchmark.bakeoff.budget import BudgetGuard
 from benchmark.compile_acceptance.golden import GOLDEN, Golden
 from benchmark.compile_acceptance.probe import ProbeCase, cases, console, exit_code, run_probe, score, write_probe
-from benchmark.compile_acceptance.record_only import DEFAULT_PATH, RecordOnlyInput, RecordOnlyRefused, load_g2, load_inputs
+from benchmark.compile_acceptance.record_only import DEFAULT_PATH, RecordOnlyInput, RecordOnlyRefused, load_inputs
 from benchmark.compile_acceptance.recording import LABEL, Recorder
 from benchmark.compile_acceptance.runner import CompileFailed, RunResult, run_cases, write_run_record, write_summary
 
@@ -65,7 +65,6 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--probe", action="store_true", help="A772: run BO's 28 labelled phrasings once each, in place of the goldens, and report false assertions, false negatives and borderline items apart (a development set; run 9 needs no false assertion on the 14 non-explicit ones)")
     p.add_argument("--skip-record-only", action="store_true", help="run the goldens only (tests and the dry run of the goldens)")
     p.add_argument("--g1", action="store_true", help="A1233: the g1 suite: every case of the record-only inputs file once, in place of the goldens, each call recorded for the replay provider; a case that is not recorded fails the run")
-    p.add_argument("--g2", action="store_true", help="the G2 run: like --g1, over the two G2 input files (benchmark/replay/g2_inputs.json and g2_second_turn_inputs.json) and no other")
     p.add_argument("--harness-config", default="benchmark/decisions/harness-gpt-6-luna.json", help="the frozen harness configuration whose single provider is asked (the model, its rate card and its token ceiling are the file's)")
     return p
 
@@ -78,9 +77,6 @@ def default_factory(dry: bool, environ: Mapping[str, str], guard: BudgetGuard, r
 def main(argv: list[str], environ: Mapping[str, str], factory: Factory | None = None) -> int:
     p = parser()
     args = p.parse_args(argv)
-    if args.g2 and (args.g1 or args.record_only_inputs != DEFAULT_PATH):
-        p.error("--g2 names its own inputs: it cannot be combined with --g1 or --record-only-inputs")
-    args.g1 = args.g1 or args.g2
     if args.g1 and (args.probe or args.skip_record_only):
         p.error("--g1 runs the record-only inputs alone: it cannot be combined with --probe or --skip-record-only")
     if "benchmark-heldout" in " ".join(argv) or any("benchmark-heldout" in v for v in environ.values()):
@@ -89,7 +85,7 @@ def main(argv: list[str], environ: Mapping[str, str], factory: Factory | None = 
     inputs: tuple[RecordOnlyInput, ...] = ()
     if not args.skip_record_only and not args.probe:
         try:
-            inputs = load_g2() if args.g2 else load_inputs(args.record_only_inputs)
+            inputs = load_inputs(args.record_only_inputs)
         except RecordOnlyRefused as err:  # before anything is built or written: a run whose inputs are not proven does not start (fail closed)
             sys.stderr.write(f"refused: the record-only inputs file is not usable ({err.code})\n")
             return 2
@@ -107,7 +103,6 @@ def main(argv: list[str], environ: Mapping[str, str], factory: Factory | None = 
         return _dry(backend, limit, args.prior_spent_micros, inputs, () if args.g1 else GOLDEN)
     result = asyncio.run(run_cases(() if args.g1 else GOLDEN, backend.compile_one, guard, recorder, calls=backend.calls, record_only=inputs, record_one=backend.record_one,
                                   evidence=getattr(backend, "choice_lines", None), g1=args.g1))
-    result.name = "G2" if args.g2 else result.name
     recorder.write_manifest(backend.pin())
     write_run_record(args.out, args.run_id, result, {"hard_stop_micros": limit, "prior_spent_micros": args.prior_spent_micros})
     write_summary(args.out, result)

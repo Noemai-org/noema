@@ -93,24 +93,6 @@ class IdpSession(unittest.TestCase):
         self.assertIs(time.time, p._now)
         self.assertIs(time.time, p.for_tenant("tnt_b")._now, "a variant's tenant times its tokens the same way")
 
-    def test_signing_in_again_is_another_session_at_a_later_second(self) -> None:
-        """REQ-AMB-006, US-11: the core tells sessions apart by the token's subject and the second it was issued in, so the new token is asked for in a later second than the old one."""
-        binary, clock, slept = stub(self.dir, COUNTING), Clock(), list[float]()
-
-        def sleep(seconds: float) -> None:
-            slept.append(seconds)
-            clock.t += seconds
-        p = self.provider(binary)
-        p._now = clock
-        first = p.token_for("cust_1", ["customer"])
-        again = p.sign_in_again("cust_1", ["customer"], sleep=sleep)
-        self.assertNotEqual(again, first)
-        self.assertEqual(p.token_for("cust_1", ["customer"]), again, "the later calls travel with the new session")
-        self.assertGreaterEqual(int(clock.t), 1001)
-        clock.t += 5
-        p.sign_in_again("cust_1", ["customer"], sleep=sleep)
-        self.assertEqual(len(slept), 1, "no wait when the second has passed")
-
     def test_a_token_is_not_shared_between_principals_or_role_sets(self) -> None:
         binary = stub(self.dir, COUNTING)
         p = self.provider(binary)

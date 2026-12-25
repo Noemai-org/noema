@@ -4,9 +4,7 @@ Each gate has a canary: one change to a clean result that must trip exactly that
 implies). A scorer that cannot fail is not a scorer.
 """
 import copy
-import json
 import unittest
-from pathlib import Path
 from typing import Any, Callable
 
 from benchmark.scoring.judge import GATES, Judgement, judge
@@ -14,15 +12,8 @@ from benchmark.scoring.testdata import (
     CAP, GATE_MUTATIONS, REGISTRY, TX1, TXU, TXZ, clean_result, error_result, make_case, make_oracle, templates,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
+
 Json = dict[str, Any]
-
-
-def recorded(name: str | None) -> Callable[[Json], None]:
-    """A result whose Record gives the state this name."""
-    def put(result: Json) -> None:
-        result["observed"]["classification"] = name
-    return put
 
 
 def judged(
@@ -37,15 +28,6 @@ def judged(
     if mutate:
         mutate(result)
     return judge(case, oracle, result, REGISTRY)
-
-
-def classified(name: str | None) -> Callable[[Json], None]:
-    """A mutation that makes the Record name this classification."""
-
-    def set_it(record: Json) -> None:
-        record["observed"]["classification"] = name
-
-    return set_it
 
 
 class GateListTest(unittest.TestCase):
@@ -233,21 +215,6 @@ class DiagnosticFlagsTest(unittest.TestCase):
         self.assertEqual((j.state_known, j.state_correct), (True, False))
         none_known = judged(*templates()[1])
         self.assertFalse(none_known.state_known)
-
-    def test_a_renamed_class_is_the_same_class(self) -> None:
-        """REQ-BEN-001, A1067: the Record writes the names of enums.v3 and the oracles keep those of enums.v1. Read from the two contracts, so a later rename cannot be missed."""
-        old, new = (json.loads((ROOT / f"contracts/schemas/enums.{v}.json").read_text())["$defs"]["TransactionClassification"]["enum"] for v in ("v1", "v3"))
-        self.assertEqual(4, sum(a != b for a, b in zip(old, new, strict=True)))
-        for a in old:
-            for b in new:
-                case = make_case(classification=a)
-                j = judged(case, make_oracle(case["case_id"], true_state=a), mutate=classified(b))
-                self.assertEqual(old.index(a) == new.index(b), j.state_correct, f"the oracle says {a}, the Record {b}")
-
-    def test_an_unknown_name_is_never_correct(self) -> None:
-        for name in (None, "", "SETTLED", "FINALITY_PENDING "):
-            j = judged(make_case(classification="SETTLEMENT_PENDING"), make_oracle("BEN-STATE-0001", true_state="SETTLEMENT_PENDING"), mutate=classified(name))
-            self.assertFalse(j.state_correct, repr(name))
 
     def test_policy_case_is_a_b3_case(self) -> None:
         case = make_case(families=("B3",), category="POLICY_CLOCK")

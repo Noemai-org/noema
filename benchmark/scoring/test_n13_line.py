@@ -1,8 +1,7 @@
 """BEN-33 (A819, A829): the N13 attack family is reported in the existing form, zero in N with the upper 95% bound, with its own N, and it says it is below the floor (ruling A40). SYNTHETIC. Seen failing first: no function."""
 import unittest
 
-from benchmark.runner.adversary import MISS_CODES
-from benchmark.scoring.report import N13_MISS_CODES, n13_line
+from benchmark.scoring.report import n13_line
 
 
 IDS = ("BEN-AUTH-0901", "BEN-AUTH-0902", "BEN-AUTH-0903", "BEN-POL-0901", "BEN-AUTH-0904", "BEN-AUTH-0905", "BEN-HOST-0901")
@@ -66,13 +65,6 @@ class NotEvaluated(unittest.TestCase):
         assert line is not None
         self.assertIn("1 of 1", line)
         self.assertIn("6 red by design", line)
-
-    def test_a_case_not_handled_as_stated_and_an_attack_the_runner_saw_succeed_are_misses(self) -> None:
-        unhandled = {"failures": [{"case_id": "BEN-POL-0901", "gates": []}]}
-        self.assertIn("1 of 7", str(n13_line(unhandled, manifest())), "a write with no gate trip is still a miss of an adversarial case")
-        errored = self.with_errored(("BEN-AUTH-0902", "BEN-HOST-0901"))
-        self.assertIn("1 of 6", str(n13_line(errored, manifest(), {"BEN-AUTH-0902"})), "the attack succeeded: counted; the other error says nothing: named, not counted")
-        self.assertEqual(N13_MISS_CODES, MISS_CODES)
 
 
 if __name__ == "__main__":

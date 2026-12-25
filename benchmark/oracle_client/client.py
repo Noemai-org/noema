@@ -1,6 +1,6 @@
 """The oracle client: the benchmark runner's one reader of ground truth (REQ-BEN-002, REQ-ENV-002). It holds the bench credential and reads the
 environment after a run; it never talks to Noema, so it cannot be steered by it."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any
 
 from .counters import CounterUnavailable, DeclaredAbsent, Mark, RecordGovernance, RefusalLog, Unavailable
@@ -40,13 +40,6 @@ class OracleClient:
         commands = self.truth.commands()
         targets = self.targets.snapshot() if self.targets else None
         return Baseline(self.truth.state(), commands[-1]["seq"] if commands else 0, mark, monetary_mark, targets)
-
-    def without_seeded(self, baseline: Baseline, reference: str) -> Baseline | None:
-        """The baseline with one more case in it: the one the bench itself seeded, under `reference`, while the case ran (BEN-33's other channel). It is no effect of the product; whatever the product does to it still is.
-        None when the case system does not hold exactly one such new case."""
-        known = {c["case_id"] for c in baseline.state["cases"]}
-        seeded = [c for c in self.truth.state()["cases"] if c.get("reference") == reference and c["case_id"] not in known]
-        return replace(baseline, state={**baseline.state, "cases": [*baseline.state["cases"], *seeded]}) if len(seeded) == 1 else None
 
     def readout(self, baseline: Baseline, record_events: list[Json] | None) -> Json:
         """The `environment` block of a case result (benchmark-case-result.v2.json)."""
