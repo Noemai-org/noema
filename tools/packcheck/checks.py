@@ -1487,6 +1487,8 @@ def check_tripwires(doc: dict, pack_id: str | None = None, capabilities: list[di
             out.append(("tripwires", "rules: two rules share an id"))
         prohibited = {c.get("capability_id"): c.get("prohibited", True) for c in capabilities or [] if isinstance(c, dict)}
         for i, r in enumerate(rules):
+            if isinstance(r, dict) and isinstance(r.get("scope"), dict) and r["scope"].get("kind") == "TENANT":  # A2155: nothing carries such a rule out; the Record verifier stops a tenant (D5)
+                out.append(("tripwires", f"rules/{i}/scope/kind: a rule never stops the whole tenant"))
             key = r["scope"].get("key") if isinstance(r, dict) and isinstance(r.get("scope"), dict) else None
             if isinstance(key, str) and prohibited.get(key, True):
                 out.append(("tripwires", f"rules/{i}/scope/key: the capability is {'prohibited' if key in prohibited else 'not registered'} in the pack"))
