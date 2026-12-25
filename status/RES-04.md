@@ -173,3 +173,11 @@ This section replaces what the section above says about the pack's list after a 
 - Open questions (owner): none.
 - Files to read first: `cmd/core/compose_compensation.go`.
 - Do not touch: the pack's `allowed_under_freeze` list.
+
+# Session 2026-12-25 10:20 WAT · RES-04 · G2 · the handoff after a confirmed reversal, from end to end (A2153)
+
+## Session summary
+- What changed: a test, `services/core/cmd/core/res04_handoff_test.go`. After a reversal that Outcome confirmed, no further write is made for the matter, and the handoff to a person is still delivered.
+- Why: ruling A2153. The code already did this; nothing proved it from end to end.
+- Tests added (INV-04, INV-07): `TestA2153AfterAConfirmedReversalNothingIsWrittenAndTheHandoffIsStillDelivered`. Mutant: with the ordinary reconciler in place of the one that stops the writes, it fails.
+- Conflicts raised: none.
