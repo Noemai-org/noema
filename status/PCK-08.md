@@ -98,7 +98,7 @@ Ready-to-paste block for `docs/open-decisions.md` (the Steward registers it; thi
 - Changed in this PR (this addendum replaces an earlier one that said it was not): `packcheck` requires `governed_write_limits.json` of any pack that has a `limits` folder, whether or not `trust_limits.json` is there, so deleting both files and their manifest entries no longer passes. A pack with no limits folder (a conformance pack, A544) is not asked for it. No industry term is named in the checker. Tests: `test_a_pack_with_limits_and_no_governed_write_file_fails` and `test_a_pack_with_a_limits_folder_and_neither_trust_limits_nor_the_governed_write_file_fails`.
 - Open point (Architect, TRU-16): whether a pack should declare that it makes governed writes, so the file could be required by declaration and not by folder. Not decided here.
 
-# Session 2026-12-25 14:20 WAT · PCK-08 · G2 · five sentences a reviewer found unclear (SR2 on noema#1831, A2171)
+# Session 2026-12-25 13:52 WAT · PCK-08 · G2 · five sentences a reviewer found unclear (SR2 on noema#1831, A2171)
 
 ## Session summary
 - What changed: DRAFT wording only. "as settled" became "The last step of this transaction is not yet confirmed." in every outcome; "About where your case has gone" became "About passing your case on"; "which came first" became "which step came first"; "ask me" became "ask us"; and the confirmed text of the reference became "We will record one reference for this, then check that it was saved." SR2 named one key for each; the same words in the other keys changed too, so the pack speaks one way.
