@@ -158,7 +158,12 @@ func heldAt(in slotanswer.Intents, version int64) (slotanswer.Intents, error) {
 // stopped is nil when the evaluation that has the investigation has ended without a result (a crash), so the same answer may run it again. One that may still run is errAnswerInFlight, and one that
 // spent a grant is not an answer's to repeat: recovery and a person have it (INV-07).
 func (a *answerContinuation) stopped(ctx context.Context, tenantID, correlationID string) error {
-	rows, err := a.rows.Chain(ctx, tenantID)
+	return runStopped(ctx, a.rows, a.clock.Now(), a.run, tenantID, correlationID)
+}
+
+// runStopped judges a run by the last thing it recorded. A notice is recorded by the inbox and not by a run, so it is no sign that one goes on (OUT-04).
+func runStopped(ctx context.Context, chainRows slotanswer.ChainRows, now time.Time, run time.Duration, tenantID, correlationID string) error {
+	rows, err := chainRows.Chain(ctx, tenantID)
 	if err != nil {
 		return err
 	}
@@ -169,6 +174,9 @@ func (a *answerContinuation) stopped(ctx context.Context, tenantID, correlationI
 		}
 		if r.EventType == "GRANT_SPENT" || r.EventType == "DISPATCH_ATTEMPTED" {
 			return slotanswer.ErrSuperseded
+		}
+		if r.EventType == "INBOUND_EVENT_RECEIVED" {
+			continue
 		}
 		var b struct {
 			At time.Time `json:"at"`
@@ -181,7 +189,7 @@ func (a *answerContinuation) stopped(ctx context.Context, tenantID, correlationI
 	if last.IsZero() {
 		return errAnswerContext
 	}
-	if a.clock.Now().Before(last.Add(a.run)) {
+	if now.Before(last.Add(run)) {
 		return errAnswerInFlight
 	}
 	return nil

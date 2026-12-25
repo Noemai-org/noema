@@ -306,7 +306,7 @@ func buildWaitSurface(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 	return &waitSurface{waits: w, notices: p}, gaps, nil
 }
 
-// Start runs again what a stopped process owes, in the background, and starts the pulling.
+// Start runs again what a stopped process owes, in the background, then makes a round each time a run's time has passed, and starts the pulling.
 func (s *waitSurface) Start(ctx context.Context) {
 	if s == nil || s.done != nil {
 		return
@@ -316,11 +316,14 @@ func (s *waitSurface) Start(ctx context.Context) {
 	go func(done chan struct{}) {
 		defer close(done)
 		s.waits.resume(ctx)
+		for waitFor(ctx, s.waits.run) == nil {
+			s.waits.pass(ctx)
+		}
 	}(s.done)
 	s.notices.Start(ctx)
 }
 
-// Stop ends the pulling and the start-up pass, then waits for the evaluations that run. It is safe on nil and with no start.
+// Stop ends the pulling and the rounds, then waits for the evaluations that run. It is safe on nil and with no start.
 func (s *waitSurface) Stop() {
 	if s == nil {
 		return
