@@ -325,6 +325,9 @@ func buildWaitSurface(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 	if err != nil {
 		return nil, nil, err
 	}
+	if w != nil {
+		w.log = logger
+	}
 	p, err := buildNotices(env, clk, ids, w, logger)
 	if err != nil || w == nil {
 		return nil, gaps, err

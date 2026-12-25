@@ -283,6 +283,9 @@ func (c *waitContinuation) resumeOne(ctx context.Context, tenant string, a inves
 	}
 	c.wg.Add(1)
 	c.mu.Unlock()
+	if c.log != nil { // no ID says how often this may happen, so an operator reads from it how long the fault has lasted
+		c.log.Warn("waits: an evaluation did not end and is run again", "investigation_id", a.Investigation.ID, "since", a.Triggered.Format(time.RFC3339))
+	}
 	go c.evaluate(tenant, a, func() { <-c.slots; c.wg.Done() })
 	return true
 }
