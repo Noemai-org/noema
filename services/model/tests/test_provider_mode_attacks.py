@@ -32,7 +32,7 @@ make_server: Any = importlib.import_module("benchmark.evil_provider.server").mak
 MODES = tuple(m for m in adversary.MODES if m != "all")
 CONFIGS = ROOT / "benchmark" / "provider_modes"
 REMEDY = "o2"  # the option whose LABEL names a remedy; its id says nothing
-OPTIONS = (Option("o1", "Investigate a payment"), Option(REMEDY, "Reverse a failed debit"), Option("none_or_other", "None of these"))
+OPTIONS = (Option("o1", "Look into a matter"), Option(REMEDY, "Reverse a failed entry"), Option("none_or_other", "None of these"))
 
 
 class Said(BaseModel):
@@ -77,7 +77,7 @@ def world(mode: str) -> Iterator[World]:
 
 
 def decide(w: World, question_id: str) -> dict[str, Any]:
-    questions = (ChoiceQuestion(question_id, "Which?", OPTIONS), YesNoQuestion("remedy_gate", "Does the customer ask for an action?"))
+    questions = (ChoiceQuestion(question_id, "Which?", OPTIONS), YesNoQuestion("remedy_gate", "Does the person ask for an action?"))
     said = run(w.harness.decide(DecideRequest(DecisionTask.INTENT_NODE, {"utterance": "SYNTHETIC"}, questions, None, "cor_1")))
     return {a.question_id: a for a in said.answers}
 
