@@ -1,6 +1,6 @@
 # status/SEC-21-qualsig.md
 
-Task: SEC-21 (qualsig slice) · Ruling: A2010 (Architect, Founder-approved; interim until the Steward commits it) · Owner: IO · Date: 2026-12-25 · Branch `feat/SEC-21-qualsig-ed25519` · Draft PR stacked on #1777
+Task: SEC-21 (qualsig slice) · Ruling: A2010 (Architect, Founder-approved; interim until the Steward commits it) · Owner: IO · Date: 2026-12-25 · Branch `feat/SEC-21-qualsig-ed25519` (cut from #1777's head) · Draft PR stacked on #1777
 REQ: REQ-SEC-005, REQ-OPS-006, REQ-EXE-010, REQ-AUD-006 · SoT: INV-03, INV-29, INV-34, §47.4 · AGENT-15 (no contract change, see decision 3)
 
 ## Session 2026-12-25 · what changed
@@ -18,7 +18,7 @@ Connector qualification records are signed with **Ed25519** instead of HMAC. The
 | The tier cap readers | `trust/` and `execution/` do not read the record: the controller reaches it only through `qualstore.Reader` (`execution/controller/tiergate.go` → `Qualifier`), fed by `cmd/core` | an HMAC row must be "unqualified" | `qualstore/reader_test.go` `TestAnHMACSignedRowIsNoQualification` (tier C: the gate hands off) |
 | The kit's post path | `benchmark/connector_kit/provision.py` posts an **unsigned** record to the ops route and holds no key; `cmd/ops/opslistener` refuses a record that carries `sig` | nothing to change in the kit | see "Kit and re-posting" |
 | Which ring holds the key | `qualification.hmac.<N>.key` in `NOEMA_QUALIFICATION_KEY_DIR` (A1024), one shared HMAC secret read by ops (signs) and the core (verifies); deploy: `qualification_keys` volume, `core_qualification_hmac_1` | per-process halves | seeds `qualification.ed25519.<N>.key` in `NOEMA_QUALIFICATION_KEY_DIR` (ops only), `.pub` files in `NOEMA_QUALIFICATION_PUBLIC_KEY_DIR` (ops writes, core reads); the core refuses to start if it is given the former |
-| Docs | `docs/security/key-management.md` (line 9, "Open"), `qualsig/README.md`, `cmd/ops/README.md`, `docs/connectors/guide.md:102` | rows and procedures | updated; the `#1613` lines are listed below, not edited |
+| Docs | `docs/security/key-management.md` (line 9, "Open"), `qualsig/README.md`, `cmd/ops/README.md`; on `main` also `docs/connectors/guide.md:102` (not in #1777's older base) | rows and procedures | updated; the `#1613` lines and the guide sentence are listed below, not edited |
 
 ## Overlap check (AGENTS §3b; REST file lists of the 100 open PRs, read 25 Dec)
 
@@ -26,7 +26,7 @@ Connector qualification records are signed with **Ed25519** instead of HMAC. The
 |---|---|---|
 | `docs/security/key-management.md`, `execution/signing/signing.go`, `platform/sigverify/*` | #1777 (my base; also #1836, #1835 on the same stack) | stacked on #1777: my branch is cut from its head. If it moves, merge it in (no rebase) |
 | `contracts/README.md` (appended at the end) | 28 PRs append to it | a trailing append; the later merge resolves by keeping both |
-| `docs/connectors/guide.md` (one sentence) | #1790, #1817, #1822, #1836 | one sentence; resolved at merge |
+| `docs/connectors/guide.md` | not in my base (#1777 is older than `main`) | not edited here; see "For when the base merges main" |
 | `cmd/core/compose_writepath.go` | #1794 (Release C) | my edit is the qualification function and one constant; resolve at merge |
 | `cmd/core/rcv06_rig_test.go` | #1761, #1770, #1817, #1822 | `rcvQualKeys` and one `Seal` call only |
 | `cmd/ops/README.md` | #1770 | one sentence |
@@ -52,9 +52,9 @@ Connector qualification records are signed with **Ed25519** instead of HMAC. The
 
 | Commit | What it holds | What fails |
 |---|---|---|
-| `0de835fa4` | tests of every package touched, written against the new API | does not build: `undefined: sigverify.ConnectorQualificationV2`, `signing.QualificationTag`, `sign.New`, `qualsig.Canonical`, `qualsig.Identity`, … (`go vet`, 8 packages) |
-| `645864238` | `TestTheCoreRefusesTheQualificationSigningDirectory` | on its assertion: `err <nil>, loader calls 1` |
-| `ff8cc435a` | ops publishes the public key, starts only with a trusted key; slow-signer test without the wall clock | does not build: `too many arguments in call to loadQualificationSigner` |
+| `363315f30` | tests of every package touched, written against the new API | does not build: `undefined: sigverify.ConnectorQualificationV2`, `signing.QualificationTag`, `sign.New`, `qualsig.Canonical`, `qualsig.Identity`, … (`go vet`, 8 packages) |
+| `7d8234ae9` | `TestTheCoreRefusesTheQualificationSigningDirectory` | on its assertion: `err <nil>, loader calls 1` |
+| `e2ee36c15` | ops publishes the public key, starts only with a trusted key; slow-signer test without the wall clock | does not build: `too many arguments in call to loadQualificationSigner` |
 
 ## Evidence (what I ran; Go 1.24.13 first on PATH, `-race`, pgsodium shim applied only for the wide `cmd/core` run and removed before staging)
 
@@ -88,6 +88,10 @@ For the release that carries this PR (IO's `deploy/` change; SR reads it):
 2. `deploy/compose/bench-ops.yml`: keeps `NOEMA_QUALIFICATION_KEY_DIR` and `…_MAX_ACTIVE`, gains `NOEMA_QUALIFICATION_PUBLIC_KEY_DIR: /run/qualification-public-keys` and mounts `qualification_public_keys` writable. Open point for whoever builds it: a new named volume is owned by root, so ops (non-root) cannot create files in it until an init step gives the directory to the ops user.
 3. `deploy/compose/secrets_local.sh` and `test_secrets_local.sh`: the SYNTHETIC secret is now an Ed25519 seed (`python3 -c 'import secrets; print(secrets.token_hex(32))'`, the same form) under the new name.
 4. `deploy/compose/netcheck/profiles.py`: the pins at lines 245-248, 446-449, 932 and the mutation cases at 1374-1385 follow: the private volume is read by ops only (no longer `("ops",)` as a second reader of the core's volume), the public volume is written by ops and read by the core, and the core must hold neither the seed secret nor the private volume. `qualsig/boundary_test.go` already lists these four files as allowed to name the settings; its needle now also matches `NOEMA_QUALIFICATION_PUBLIC_KEY` and `qualification.ed25519`.
+
+## For when the base merges `main`
+
+`docs/connectors/guide.md` line 102 (on `main`): after "the signer (`execution/connector/qualsig/sign`, only `cmd/ops` may import it) seals it" add "with Ed25519 under the identity `qualification` (A2010; the core holds public keys only; a record sealed with the old HMAC ring authorises nothing and is posted again)". The branch is cut from #1777's head, which does not yet hold that file; the edit was made and dropped when the branch was rebuilt on its base.
 
 ## `#1613` (docs/GOV-41, not edited; its owner changes these lines)
 
