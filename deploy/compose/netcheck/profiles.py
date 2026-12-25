@@ -18,7 +18,7 @@ a different set of services (ci, bench, demo), so this check reads the resolved 
      `OPENAI_*`, ...) on any other service fails, and the provider side (model, evil provider) holds no database, Temporal or grant-key setting. Names only: no value is read.
 
   9. the Mode 2 facade's TLS material (secrets/mode2-tls, from mode2_tls_local.sh) and the facade's TLS settings are on no service of any profile: only the Mode 2 bench overlay, which no
-     profile includes, may mount them (A2056).
+     profile includes, may mount them (A2056). No Compose secret holds a file of that folder, or the folder, in any profile, the Mode 2 stack included (A2177).
 
 `--self-test` mutates a resolved configuration and requires that each rule fires. Exit status 1 on any failure. Standard library only.
 """
@@ -655,6 +655,12 @@ def have_publisher(cfg):
 def check(cfg, profile, mode2=False):
     """Returns the list of violations for one resolved profile configuration. mode2 is the bench stack with the Mode 2 overlays (MODE2_OVERLAYS)."""
     bad = []
+    # Rule 9 for Compose secrets (A2177): the top-level secrets whose file is in secrets/mode2-tls, the folder itself included.
+    mode2_secrets = {}
+    for ref, spec in (cfg.get("secrets") or {}).items():
+        f = str((spec or {}).get("file", "") if isinstance(spec, dict) else "").replace("\\", "/").rstrip("/") + "/"
+        if MODE2_TLS_DIR in f:
+            mode2_secrets[str(ref)] = f.rstrip("/").rsplit("/", 1)[-1]
     have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set()) \
         | (MODE2_SERVICES if profile == "bench" and mode2 else set())
     for name in sorted(want - have):
@@ -1068,6 +1074,8 @@ def check(cfg, profile, mode2=False):
         for setting in sorted(set(env) & MODE2_HOP_CORE_SETTINGS):
             if not (mode2 and name == "core"):
                 bad.append(f"{profile}: {name} is given the core's facade hop setting {setting}; only the core of the Mode 2 bench overlay may (A1743, A2114)")
+    for ref in sorted(mode2_secrets):
+        bad.append(f"{profile}: the Compose secret {ref} holds Mode 2 TLS material ({mode2_secrets[ref]}); it is never a secret, in any profile (A2177)")
     for net, spec in cfg.get("networks", {}).items():
         internal = bool(spec.get("internal"))
         if (net in EXTERNAL) == internal:
