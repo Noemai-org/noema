@@ -22,16 +22,14 @@ const (
 )
 
 // migratedDatabase is a database with every migration applied, as the core's own login finds it: the tests read through the schema the deployment has (the function of 0054 and the grants of
-// the runtime logins), never a table that is not there.
+// the runtime logins), never a table that is not there. The migrations run once for this package and each test gets a copy of its own: run once per test, they took the package past the ten
+// minutes that go test allows it in CI.
 func migratedDatabase(t *testing.T) (*pgxpool.Pool, string) {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
-	return admin, dsn
+	return testpg.NewMigratedDatabase(t, "all-migrations", func(ctx context.Context, pool *pgxpool.Pool) error {
+		_, err := db.Migrate(ctx, pool, migrations.FS)
+		return err
+	})
 }
 
 func packBindingsWorld(t *testing.T) (pgPackBindings, pgPackBindings) {

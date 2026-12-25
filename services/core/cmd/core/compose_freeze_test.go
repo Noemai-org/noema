@@ -25,11 +25,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	reconcileradapter "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/reconciler"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
@@ -187,10 +185,7 @@ type fzWorld struct {
 // newFzWorld composes the Recorder as the process does (buildDecisions over the inputs decisionInputsFrom makes) on a migrated database, with two tenants.
 func newFzWorld(t *testing.T, rec intake.Reconciler) *fzWorld {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(tiDeadline(t), admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	w := &fzWorld{admin: admin, dsn: dsn, reads: fzReads{}}
 	logins := trustBegin{}
 	for _, tenant := range []string{fzTenant, fzOther} {

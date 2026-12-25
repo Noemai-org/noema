@@ -12,6 +12,7 @@ import (
 
 // OUT-04 (REQ-RES-005, REQ-API-008; AGENT-16): the composed process ends a wait at its time, and pulls notices when they are configured; a setting that is given alone stops the start. SYNTHETIC.
 func TestOUT04TheWholeCoreEndsAWait(t *testing.T) {
+	t.Parallel()
 	start := func(edit func(envMap)) (*Process, error) {
 		e := fullEnv(t)
 		edit(e)

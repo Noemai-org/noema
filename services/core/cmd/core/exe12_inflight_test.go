@@ -87,6 +87,7 @@ func ifScopes(r *rcvRig) map[string]brake.Scope {
 // The reply of the in-flight write is lost and the scope is engaged before it is verified. Its receipt says OUTCOME_UNKNOWN, the verifier reads the target by key under the engaged scope and finds
 // the effect: the run completes on a verified outcome, with one dispatch.
 func TestAWriteInFlightWhenItsScopeIsEngagedIsReconciledByReadingAndNeverDispatchedAgain(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"capability", "principal"} {
 		t.Run(name, func(t *testing.T) {
 			r := newRCVRig(t)
@@ -109,6 +110,7 @@ func TestAWriteInFlightWhenItsScopeIsEngagedIsReconciledByReadingAndNeverDispatc
 
 // The target cannot be read either: the outcome stays UNKNOWN and the run hands off. A grant issued although the scope is engaged (a defect of Trust the stand-in plays) is not dispatched.
 func TestAnUnknownWriteUnderAnEngagedScopeHandsOffAndNoGrantOfTheScopeIsDispatched(t *testing.T) {
+	t.Parallel()
 	r := newRCVRig(t)
 	sw, sc, before := r.brakes(t), ifScopes(r)["capability"], r.tg.effects(t)
 	r.ifEngageBeforeVerify(t, sw, sc, func() {
@@ -133,6 +135,7 @@ func TestAnUnknownWriteUnderAnEngagedScopeHandsOffAndNoGrantOfTheScopeIsDispatch
 
 // A decided write that waits to be executed is queued work: its grant is open. The engage cancels it, and the clear does not bring it back.
 func TestAWriteQueuedWhenItsScopeIsEngagedIsCancelledAndStaysCancelledAfterTheClear(t *testing.T) {
+	t.Parallel()
 	r := newRCVRig(t)
 	sw, sc, before := r.brakes(t), ifScopes(r)["principal"], r.tg.effects(t)
 	d, err := r.Decide(rcvCtx(t), rcvSession, rcvIntent, orchestrator.EvidenceRef{})

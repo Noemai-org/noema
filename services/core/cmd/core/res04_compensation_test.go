@@ -158,6 +158,7 @@ func (w *r4World) revalidationReads(t *testing.T) int {
 
 // US-13, REQ-RES-004: the compensation posts after the grant was issued and before the write is dispatched. The write is stopped, the Record says why, and the target receives no command.
 func TestACompensationThatLandsAfterTheGrantVoidsTheWrite(t *testing.T) {
+	t.Parallel()
 	w := newR4World(t, true)
 	w.openTarget(t)
 	grant, before := w.reference(t), w.revalidationReads(t)
@@ -179,6 +180,7 @@ func TestACompensationThatLandsAfterTheGrantVoidsTheWrite(t *testing.T) {
 
 // REQ-RES-004: with no compensation the same write is dispatched, once.
 func TestWithNoCompensationTheWriteIsDispatched(t *testing.T) {
+	t.Parallel()
 	w := newR4World(t, true)
 	w.openTarget(t)
 	before := w.revalidationReads(t)
@@ -193,6 +195,7 @@ func TestWithNoCompensationTheWriteIsDispatched(t *testing.T) {
 
 // INV-19: a source that cannot answer is never "no compensation". The grant is void and nothing is sent.
 func TestAReadThatCannotBeMadeVoidsTheWrite(t *testing.T) {
+	t.Parallel()
 	w := newR4World(t, true)
 	w.openTarget(t)
 	grant := w.reference(t)
@@ -202,6 +205,7 @@ func TestAReadThatCannotBeMadeVoidsTheWrite(t *testing.T) {
 
 // INV-19: a compensation that is still pending can go either way, so the state is not known and the grant is void.
 func TestACompensationStillPendingVoidsTheWrite(t *testing.T) {
+	t.Parallel()
 	w := newR4World(t, true)
 	w.openTarget(t)
 	grant := w.reference(t)
@@ -211,6 +215,7 @@ func TestACompensationStillPendingVoidsTheWrite(t *testing.T) {
 
 // A1965: after a confirmed compensation no further write is made, a write the pack lists for a frozen target included.
 func TestAListedWriteIsStoppedByTheCompensationToo(t *testing.T) {
+	t.Parallel()
 	w := newR4World(t, true, r4Capability(t, "LOG_REFERENCE"))
 	w.openTarget(t)
 	evidence, reference := w.evidence(t), w.reference(t)
@@ -221,6 +226,7 @@ func TestAListedWriteIsStoppedByTheCompensationToo(t *testing.T) {
 
 // INV-17, INV-19: the pack that ships reads no compensation, so its reconciliation cannot show one. The target's version still moved after the seal, so the write is stopped as a changed state.
 func TestWithTheShippedMappingACompensationStillStopsTheWriteAsAChangedTarget(t *testing.T) {
+	t.Parallel()
 	w := newR4World(t, false)
 	w.openTarget(t)
 	grant := w.reference(t)

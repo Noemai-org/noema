@@ -37,7 +37,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	explainerport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/explainer"
@@ -48,7 +47,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
@@ -169,10 +167,7 @@ func newUS18WorldOf(t *testing.T, terms trustport.ConfirmationPolicy, clk *clock
 func newUS18WorldBuilt(t *testing.T, terms trustport.ConfirmationPolicy, clk *clock.Manual, remedy *us18Remedy, packTextsOnly bool) *us18World {
 	t.Helper()
 	ctx := deadline(t)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic bank')`, confTenant); err != nil {
 		t.Fatal(err)
 	}
