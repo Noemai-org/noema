@@ -842,3 +842,34 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-25 21:00 WAT · BEN-39 (P10: the hostile-case overlay, A2173 and A2182)
+
+## Session summary
+- What changed (PR links): [noema#1592](https://github.com/Noemai-org/noema/pull/1592). Each red was pushed before its green:
+  - the overlay: red `93f6ea24e`, green `1496ae7f8`;
+  - the hostile set in the agent-positive run: red `fbaadd257`, green `d54e81c5d`;
+  - the client fix: red `16a38ccd6`, green `9de31f039`;
+  - the principals route: red `b4852cfa0`, green `d2853f4b0`;
+  - the dispatch wording: `8f2c5f692`.
+- Why: A2173 and A2182 approve the overlay. A2180 runs the hostile set in the same agent-positive run as case 35.
+- Risks, and how they are contained:
+  - The overlay is named only in the agent-positive job. The other rendered jobs are byte-for-byte main's.
+  - GW1's files are untouched. The core reads a copy of GW1's targets in which only the ledger's address differs.
+  - Netcheck keeps the proxy out of dev and demo.
+  - Every call of the native connector has a route, so the ledger's own answer reaches the core when no fault is loaded.
+  - Case 10's control counts only a write the proxy forwarded with no fault fired and a 2xx answer. Its request log keeps the first 10000 entries, and a proxy reset clears it. Cases 14 and 15 reset after they run, which is after case 10.
+- Tests added: AgentHostileOverlay (7, A2173); TheHostileSetShareTheLoad, TheRealClientIsReadAsTheBody and TheProxyRequestLogIsReadAsTheBody (A2180); the WriteControl class (A1734); TestTheAgentHostileTable* (AGENT-12); the stack-check pin of the agent-positive run.
+- Regression cases added:
+  - `TheRealClientIsReadAsTheBody`: case 35's prepare read the client's (body, headers) pair as the truth.
+  - `test_every_call_the_cores_native_connector_makes_has_a_ledger_route`.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step:
+  - read [run 51774892399](https://github.com/Noemai-org/noema/actions/runs/51774892399) at `d2853f4b0`: case 35's verdict, then the hostile set's report (`c35/hostile/report.json`), then the proxy's log for whether case 15's `read_state` fault fired before the decision;
+  - #1595's row 7 (the facade) is NOT RUN: the MCP revision is the M1 [OPEN].
+- Open questions (owner): the M1 MCP revision (the Founders). OD-P-227 and M4-1 for #1597 (the Founders).
+- Files to read first: `deploy/compose/bench-agent-hostile.yml`, `benchmark/hostility_proxy/config/routes.agent-hostile.json`, `benchmark/third_party_agent/scripted/gw1/hostile_binding.json`, the agent-positive job in `.github/workflows/bench-gw1-stack.yml`.
+- Do not touch: `deploy/compose/gw1/`, `bench-gw1.yml`, integ/gw1.
