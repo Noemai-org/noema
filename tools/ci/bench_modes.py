@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 Json = dict[str, Any]
-OPERATOR = "bench_provisioner"  # --operator of deploy/compose/bench-modes.yml
+OPERATOR = "op_synthetic_bench"  # the subject of the tokens services/core/cmd/synthetic-operator-idp signs: modeinit takes no name (A2209)
 FIRST_VERSION = 1
 
 
