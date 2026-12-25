@@ -6,8 +6,8 @@ from __future__ import annotations
 from typing import Annotated
 from pydantic import ConfigDict, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1Hash, CommonV1Sig, CommonV1SnapshotId, CommonV1TenantId, CommonV1Timestamp
-from .enums_v1 import EnumsV1ApproverRequirement
+from .common_v3 import CommonV3ConfirmationRequestId, CommonV3CorrelationId, CommonV3DecisionId, CommonV3Hash, CommonV3Sig, CommonV3SnapshotId, CommonV3TenantId, CommonV3Timestamp
+from .enums_v3 import EnumsV3ApproverRequirement
 
 class ConfirmationRequestV2Display(ContractModel):
     """ConfirmationRequestV2Display Source: confirmation-request.v2.json#/properties/display"""
@@ -15,7 +15,7 @@ class ConfirmationRequestV2Display(ContractModel):
     model_config = ConfigDict(extra="forbid")
     action: Annotated[str, StringConstraints(min_length=1)]
     target: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1)]
-    evidence_summary_ref: CommonV1SnapshotId
+    evidence_summary_ref: CommonV3SnapshotId
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
 
 
@@ -24,15 +24,15 @@ class ConfirmationRequestV2(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     schema_version: Annotated[str, StringConstraints(pattern='\\A2\\.[0-9]+\\Z')]
-    tenant_id: CommonV1TenantId
-    correlation_id: CommonV1CorrelationId
-    confirmation_request_id: CommonV1ConfirmationRequestId
-    decision_id: CommonV1DecisionId
-    binding_hash: CommonV1Hash
-    approver_requirement: EnumsV1ApproverRequirement
+    tenant_id: CommonV3TenantId
+    correlation_id: CommonV3CorrelationId
+    confirmation_request_id: CommonV3ConfirmationRequestId
+    decision_id: CommonV3DecisionId
+    binding_hash: CommonV3Hash
+    approver_requirement: EnumsV3ApproverRequirement
     display: ConfirmationRequestV2Display
-    expires_at: CommonV1Timestamp
-    sig: CommonV1Sig
+    expires_at: CommonV3Timestamp
+    sig: CommonV3Sig
 
 
 ConfirmationRequestV2Display.model_rebuild()

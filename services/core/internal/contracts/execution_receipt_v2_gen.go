@@ -44,19 +44,19 @@ func (u *ExecutionReceiptV2StepParamsValue) UnmarshalJSON(b []byte) error {
 // Version 2 (ruling A2130, 25 Dec 2026; A2016; AGENT-15): execution-receipt.v1 with `schema_version` major 2 and one change, the form of `sig`. The signature is over a fixed-size message, never over the document: the la...
 type ExecutionReceiptV2 struct {
 	SchemaVersion   string                                        `json:"schema_version"`
-	TenantId        CommonV1TenantId                              `json:"tenant_id"`
-	CorrelationId   CommonV1CorrelationId                         `json:"correlation_id"`
-	ReceiptId       CommonV1ReceiptId                             `json:"receipt_id"`
-	GrantId         CommonV1GrantId                               `json:"grant_id"`
+	TenantId        CommonV3TenantId                              `json:"tenant_id"`
+	CorrelationId   CommonV3CorrelationId                         `json:"correlation_id"`
+	ReceiptId       CommonV3ReceiptId                             `json:"receipt_id"`
+	GrantId         CommonV3GrantId                               `json:"grant_id"`
 	IdempotencyKey  string                                        `json:"idempotency_key"`
-	LogicalAction   CommonV1PackId                                `json:"logical_action"`
-	Attempt         CommonV1PositiveInt                           `json:"attempt"`
-	DispatchedAt    CommonV1Timestamp                             `json:"dispatched_at"`
+	LogicalAction   CommonV3PackId                                `json:"logical_action"`
+	Attempt         CommonV3PositiveInt                           `json:"attempt"`
+	DispatchedAt    CommonV3Timestamp                             `json:"dispatched_at"`
 	TransportResult *string                                       `json:"transport_result"`
 	ExternalAck     *string                                       `json:"external_ack"`
-	ExecutionState  EnumsV1ExecutionState                         `json:"execution_state"`
+	ExecutionState  EnumsV3ExecutionState                         `json:"execution_state"`
 	StepParams      *map[string]ExecutionReceiptV2StepParamsValue `json:"step_params,omitempty"`
-	Sig             CommonV1Sig                                   `json:"sig"`
+	Sig             CommonV3Sig                                   `json:"sig"`
 }
 
 var ExecutionReceiptV2Shape = objectShape{name: "ExecutionReceiptV2", props: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "receipt_id": true, "grant_id": true, "idempotency_key": true, "logical_action": true, "attempt": true, "dispatched_at": true, "transport_result": true, "external_ack": true, "execution_state": true, "step_params": true, "sig": true}, required: []string{"schema_version", "tenant_id", "correlation_id", "receipt_id", "grant_id", "idempotency_key", "logical_action", "attempt", "dispatched_at", "transport_result", "external_ack", "execution_state", "sig"}, nonNull: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "receipt_id": true, "grant_id": true, "idempotency_key": true, "logical_action": true, "attempt": true, "dispatched_at": true, "execution_state": true, "step_params": true, "sig": true}, closed: true}

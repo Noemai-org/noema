@@ -11,25 +11,25 @@
       "pattern": "^4\\.[0-9]+$"
     },
     "tenant_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
     },
     "correlation_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
     },
     "decision_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
     },
     "intent_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/IntentId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/IntentId"
     },
     "intent_hash": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
     },
     "disposition_decision_id": {
       "description": "Set on an action decision to name the ESCALATE disposition decision it serves (SOT-C-04, REQ-TRU-010). No grant ever comes from a non-ALLOW record.",
       "oneOf": [
         {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
         },
         {
           "type": "null"
@@ -37,7 +37,7 @@
       ]
     },
     "outcome": {
-      "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/DecisionOutcome"
+      "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/DecisionOutcome"
     },
     "reason_codes": {
       "type": "array",
@@ -45,7 +45,7 @@
         "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
         "oneOf": [
           {
-            "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/CoreReasonCode"
+            "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
           },
           {
             "type": "string",
@@ -59,13 +59,13 @@
       "type": "object",
       "properties": {
         "technical": {
-          "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/AuthorityResult"
+          "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/AuthorityResult"
         },
         "policy": {
-          "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/AuthorityResult"
+          "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/AuthorityResult"
         },
         "business": {
-          "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/AuthorityResult"
+          "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/AuthorityResult"
         }
       },
       "required": [
@@ -79,7 +79,7 @@
       "description": "A574/A577: a required key. The sealed context snapshot the decision rests on; null for an outcome reached before the evidence was evaluated (REJECT, CLARIFY, WAIT, ESCALATE, UNKNOWN), never for ALLOW or CONFIRM.",
       "oneOf": [
         {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SnapshotId"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SnapshotId"
         },
         {
           "type": "null"
@@ -111,7 +111,7 @@
             "type": "object",
             "properties": {
               "source": {
-                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+                "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
               },
               "age_seconds": {
                 "type": "integer",
@@ -119,10 +119,10 @@
                 "maximum": 9007199254740991
               },
               "effective_limit_seconds": {
-                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
+                "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
               },
               "limit_set_by": {
-                "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/LimitSetBy"
+                "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/LimitSetBy"
               }
             },
             "required": [
@@ -143,40 +143,40 @@
       "$ref": "https://contracts.noema.invalid/clarification.v1.json"
     },
     "reevaluate_at": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
     },
     "evaluated_at": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
     },
     "issued_at": {
       "description": "When Trust issued this record, on the simulated clock (ruling A13). Signed.",
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
     },
     "expires_at": {
       "description": "When this record stops being usable, on the simulated clock (ruling A13). Signed.",
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
     },
     "sig": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Sig"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Sig"
     },
     "freeze_event_id": {
       "description": "A802 (additive, v2): on a decision that resolves a reversal freeze, the Record event ID of the CONTRADICTION_FREEZE_SET row it clears. The operator route that resolves a freeze refuses a decision that does not name the row, and the freeze-cleared writer (core-trust or admin) checks it against the row (INV-20). Absent on every other decision; null is not allowed. It is a signed member when present.",
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/RecordEventId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
     },
     "actor_kind": {
-      "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/ActorKind"
+      "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/ActorKind"
     },
     "delegation_ref": {
       "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DelegationId"
     },
     "assurance": {
-      "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/Assurance"
+      "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Assurance"
     },
     "effect_state": {
-      "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/EffectState"
+      "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/EffectState"
     },
     "finality": {
-      "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/Finality"
+      "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Finality"
     },
     "slot_key": {
       "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
@@ -196,7 +196,7 @@
       ]
     },
     "approval_packet_hash": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
     },
     "evidence_finding_ref": {
       "description": "A921: the finding the releasing decision rests on. A release of an effect slot requires this value to equal the finding ID stored with the release (an Outcome finding of absence, A888). 1 to 200 characters of the slot-key character set, as the stored finding ID is 1 to 200 characters. Absent on every decision that releases nothing.",

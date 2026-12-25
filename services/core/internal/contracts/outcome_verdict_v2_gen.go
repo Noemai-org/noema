@@ -9,10 +9,10 @@ import (
 
 // OutcomeVerdictV2Watch is generated from outcome-verdict.v2.json#/properties/watch.
 type OutcomeVerdictV2Watch struct {
-	WatchId     CommonV1WatchId   `json:"watch_id"`
-	NextCheckAt CommonV1Timestamp `json:"next_check_at"`
-	DeadlineAt  CommonV1Timestamp `json:"deadline_at"`
-	Triggers    []CommonV1PackId  `json:"triggers"`
+	WatchId     CommonV3WatchId   `json:"watch_id"`
+	NextCheckAt CommonV3Timestamp `json:"next_check_at"`
+	DeadlineAt  CommonV3Timestamp `json:"deadline_at"`
+	Triggers    []CommonV3PackId  `json:"triggers"`
 }
 
 var OutcomeVerdictV2WatchShape = objectShape{name: "OutcomeVerdictV2Watch", props: map[string]bool{"watch_id": true, "next_check_at": true, "deadline_at": true, "triggers": true}, required: []string{"watch_id", "next_check_at", "deadline_at", "triggers"}, nonNull: map[string]bool{"watch_id": true, "next_check_at": true, "deadline_at": true, "triggers": true}, closed: true}
@@ -36,7 +36,7 @@ func (t OutcomeVerdictV2Watch) MarshalJSON() ([]byte, error) {
 	type alias OutcomeVerdictV2Watch
 	a := alias(t)
 	if a.Triggers == nil {
-		a.Triggers = []CommonV1PackId{}
+		a.Triggers = []CommonV3PackId{}
 	}
 	return json.Marshal(a)
 }
@@ -45,18 +45,18 @@ func (t OutcomeVerdictV2Watch) MarshalJSON() ([]byte, error) {
 // Version 2 (ruling A2130, 25 Dec 2026; A2016; AGENT-15): outcome-verdict.v1 with `schema_version` major 2 and one change, the form of `sig`. The signature is over a fixed-size message, never over the document: the labe...
 type OutcomeVerdictV2 struct {
 	SchemaVersion     string                     `json:"schema_version"`
-	TenantId          CommonV1TenantId           `json:"tenant_id"`
-	CorrelationId     CommonV1CorrelationId      `json:"correlation_id"`
-	VerdictId         CommonV1VerdictId          `json:"verdict_id"`
-	ReceiptId         CommonV1ReceiptId          `json:"receipt_id"`
-	OutcomeDefinition CommonV1PackId             `json:"outcome_definition"`
-	EvidenceReads     []CommonV1EvidenceId       `json:"evidence_reads"`
+	TenantId          CommonV3TenantId           `json:"tenant_id"`
+	CorrelationId     CommonV3CorrelationId      `json:"correlation_id"`
+	VerdictId         CommonV3VerdictId          `json:"verdict_id"`
+	ReceiptId         CommonV3ReceiptId          `json:"receipt_id"`
+	OutcomeDefinition CommonV3PackId             `json:"outcome_definition"`
+	EvidenceReads     []CommonV3EvidenceId       `json:"evidence_reads"`
 	PredicateResult   *bool                      `json:"predicate_result"`
-	Verdict           EnumsV1Verdict             `json:"verdict"`
-	VerifiedAt        CommonV1Timestamp          `json:"verified_at"`
-	ExplanationRef    Opt[CommonV1ExplanationId] `json:"explanation_ref,omitzero"`
+	Verdict           EnumsV3Verdict             `json:"verdict"`
+	VerifiedAt        CommonV3Timestamp          `json:"verified_at"`
+	ExplanationRef    Opt[CommonV3ExplanationId] `json:"explanation_ref,omitzero"`
 	Watch             *OutcomeVerdictV2Watch     `json:"watch,omitempty"`
-	Sig               CommonV1Sig                `json:"sig"`
+	Sig               CommonV3Sig                `json:"sig"`
 }
 
 var OutcomeVerdictV2Shape = objectShape{name: "OutcomeVerdictV2", props: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "verdict_id": true, "receipt_id": true, "outcome_definition": true, "evidence_reads": true, "predicate_result": true, "verdict": true, "verified_at": true, "explanation_ref": true, "watch": true, "sig": true}, required: []string{"schema_version", "tenant_id", "correlation_id", "verdict_id", "receipt_id", "outcome_definition", "evidence_reads", "predicate_result", "verdict", "verified_at", "sig"}, nonNull: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "verdict_id": true, "receipt_id": true, "outcome_definition": true, "evidence_reads": true, "verdict": true, "verified_at": true, "watch": true, "sig": true}, closed: true}
@@ -80,7 +80,7 @@ func (t OutcomeVerdictV2) MarshalJSON() ([]byte, error) {
 	type alias OutcomeVerdictV2
 	a := alias(t)
 	if a.EvidenceReads == nil {
-		a.EvidenceReads = []CommonV1EvidenceId{}
+		a.EvidenceReads = []CommonV3EvidenceId{}
 	}
 	return json.Marshal(a)
 }

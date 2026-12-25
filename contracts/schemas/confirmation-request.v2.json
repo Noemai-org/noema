@@ -11,23 +11,23 @@
       "pattern": "^2\\.[0-9]+$"
     },
     "tenant_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
     },
     "correlation_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
     },
     "confirmation_request_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationRequestId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ConfirmationRequestId"
     },
     "decision_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
     },
     "binding_hash": {
       "description": "SHA-256 over the JCS of principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash, plan_hash and policy_version (REQ-TRU-009).",
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
     },
     "approver_requirement": {
-      "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/ApproverRequirement"
+      "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/ApproverRequirement"
     },
     "display": {
       "type": "object",
@@ -43,7 +43,7 @@
           "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
         },
         "evidence_summary_ref": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SnapshotId"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SnapshotId"
         },
         "policy_version": {
           "type": "string",
@@ -59,10 +59,10 @@
       "additionalProperties": false
     },
     "expires_at": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
     },
     "sig": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Sig"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Sig"
     }
   },
   "required": [

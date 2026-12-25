@@ -6,16 +6,16 @@ from __future__ import annotations
 from typing import Annotated, ClassVar, Literal
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationEventId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1GrantId, CommonV1Hash, CommonV1PackId, CommonV1PrincipalId, CommonV1ResourceRef, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp
-from .common_v2 import CommonV2DelegationId, CommonV2SlotKey
-from .enums_v2 import EnumsV2ActorKind, EnumsV2Assurance
+from .common_v2 import CommonV2DelegationId, CommonV2ResourceRef, CommonV2SlotKey
+from .common_v3 import CommonV3ConfirmationEventId, CommonV3CorrelationId, CommonV3DecisionId, CommonV3GrantId, CommonV3Hash, CommonV3PackId, CommonV3PrincipalId, CommonV3Sig, CommonV3TenantId, CommonV3Timestamp
+from .enums_v3 import EnumsV3ActorKind, EnumsV3Assurance
 
 class DecisionGrantV3TargetVersionsItem(ContractModel):
     """DecisionGrantV3TargetVersionsItem Source: decision-grant.v3.json#/properties/target_versions/items"""
 
     model_config = ConfigDict(extra="forbid")
-    resource_ref: CommonV1ResourceRef
-    source: CommonV1PackId
+    resource_ref: CommonV2ResourceRef
+    source: CommonV3PackId
     version_token: Annotated[str, StringConstraints(min_length=1)]
 
 
@@ -24,33 +24,33 @@ class DecisionGrantV3(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     schema_version: Annotated[str, StringConstraints(pattern='\\A3\\.[0-9]+\\Z')]
-    tenant_id: CommonV1TenantId
-    correlation_id: CommonV1CorrelationId
-    grant_id: CommonV1GrantId
-    decision_id: CommonV1DecisionId
-    principal_id: CommonV1PrincipalId
-    intent_hash: CommonV1Hash
-    capability_id: CommonV1PackId
-    target_ref: CommonV1ResourceRef
-    params_hash: CommonV1Hash
-    evidence_set_hash: CommonV1Hash
-    plan_hash: CommonV1Hash
+    tenant_id: CommonV3TenantId
+    correlation_id: CommonV3CorrelationId
+    grant_id: CommonV3GrantId
+    decision_id: CommonV3DecisionId
+    principal_id: CommonV3PrincipalId
+    intent_hash: CommonV3Hash
+    capability_id: CommonV3PackId
+    target_ref: CommonV2ResourceRef
+    params_hash: CommonV3Hash
+    evidence_set_hash: CommonV3Hash
+    plan_hash: CommonV3Hash
     plan_step: Annotated[int, Field(ge=0, le=9007199254740991)]
     target_versions: list[DecisionGrantV3TargetVersionsItem]
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
     pack_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
-    not_before: CommonV1Timestamp
-    expires_at: CommonV1Timestamp
+    not_before: CommonV3Timestamp
+    expires_at: CommonV3Timestamp
     nonce: Annotated[str, StringConstraints(pattern='\\An_[0-9a-f]{4,64}\\Z')]
     single_use: Literal[True]
-    confirmation_event_id: CommonV1ConfirmationEventId | None = Field(default=None)
-    actor_kind: EnumsV2ActorKind | None = Field(default=None)
+    confirmation_event_id: CommonV3ConfirmationEventId | None = Field(default=None)
+    actor_kind: EnumsV3ActorKind | None = Field(default=None)
     delegation_ref: CommonV2DelegationId | None = Field(default=None)
-    assurance: EnumsV2Assurance | None = Field(default=None)
+    assurance: EnumsV3Assurance | None = Field(default=None)
     slot_key: CommonV2SlotKey | None = Field(default=None)
     slot_epoch: Annotated[int, Field(ge=1)] | None = Field(default=None)
-    approval_packet_hash: CommonV1Hash | None = Field(default=None)
-    sig: CommonV1Sig
+    approval_packet_hash: CommonV3Hash | None = Field(default=None)
+    sig: CommonV3Sig
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['actor_kind', 'approval_packet_hash', 'assurance', 'confirmation_event_id', 'delegation_ref', 'slot_epoch', 'slot_key'])
 
 

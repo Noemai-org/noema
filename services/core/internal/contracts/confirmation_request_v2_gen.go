@@ -11,7 +11,7 @@ import (
 type ConfirmationRequestV2Display struct {
 	Action             string             `json:"action"`
 	Target             string             `json:"target"`
-	EvidenceSummaryRef CommonV1SnapshotId `json:"evidence_summary_ref"`
+	EvidenceSummaryRef CommonV3SnapshotId `json:"evidence_summary_ref"`
 	PolicyVersion      string             `json:"policy_version"`
 }
 
@@ -36,15 +36,15 @@ func (t *ConfirmationRequestV2Display) UnmarshalJSON(b []byte) error {
 // Version 2 (ruling A2130, 25 Dec 2026; A2016; AGENT-15): confirmation-request.v1 with `schema_version` major 2 and one change, the form of `sig`. The signature is over a fixed-size message, never over the document: the...
 type ConfirmationRequestV2 struct {
 	SchemaVersion         string                        `json:"schema_version"`
-	TenantId              CommonV1TenantId              `json:"tenant_id"`
-	CorrelationId         CommonV1CorrelationId         `json:"correlation_id"`
-	ConfirmationRequestId CommonV1ConfirmationRequestId `json:"confirmation_request_id"`
-	DecisionId            CommonV1DecisionId            `json:"decision_id"`
-	BindingHash           CommonV1Hash                  `json:"binding_hash"`
-	ApproverRequirement   EnumsV1ApproverRequirement    `json:"approver_requirement"`
+	TenantId              CommonV3TenantId              `json:"tenant_id"`
+	CorrelationId         CommonV3CorrelationId         `json:"correlation_id"`
+	ConfirmationRequestId CommonV3ConfirmationRequestId `json:"confirmation_request_id"`
+	DecisionId            CommonV3DecisionId            `json:"decision_id"`
+	BindingHash           CommonV3Hash                  `json:"binding_hash"`
+	ApproverRequirement   EnumsV3ApproverRequirement    `json:"approver_requirement"`
 	Display               ConfirmationRequestV2Display  `json:"display"`
-	ExpiresAt             CommonV1Timestamp             `json:"expires_at"`
-	Sig                   CommonV1Sig                   `json:"sig"`
+	ExpiresAt             CommonV3Timestamp             `json:"expires_at"`
+	Sig                   CommonV3Sig                   `json:"sig"`
 }
 
 var ConfirmationRequestV2Shape = objectShape{name: "ConfirmationRequestV2", props: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "confirmation_request_id": true, "decision_id": true, "binding_hash": true, "approver_requirement": true, "display": true, "expires_at": true, "sig": true}, required: []string{"schema_version", "tenant_id", "correlation_id", "confirmation_request_id", "decision_id", "binding_hash", "approver_requirement", "display", "expires_at", "sig"}, nonNull: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "confirmation_request_id": true, "decision_id": true, "binding_hash": true, "approver_requirement": true, "display": true, "expires_at": true, "sig": true}, closed: true}

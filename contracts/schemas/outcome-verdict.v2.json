@@ -11,24 +11,24 @@
       "pattern": "^2\\.[0-9]+$"
     },
     "tenant_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
     },
     "correlation_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
     },
     "verdict_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/VerdictId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/VerdictId"
     },
     "receipt_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ReceiptId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ReceiptId"
     },
     "outcome_definition": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
     },
     "evidence_reads": {
       "type": "array",
       "items": {
-        "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/EvidenceId"
+        "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/EvidenceId"
       },
       "uniqueItems": true
     },
@@ -43,15 +43,15 @@
       ]
     },
     "verdict": {
-      "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/Verdict"
+      "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Verdict"
     },
     "verified_at": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
     },
     "explanation_ref": {
       "oneOf": [
         {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ExplanationId"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ExplanationId"
         },
         {
           "type": "null"
@@ -62,18 +62,18 @@
       "type": "object",
       "properties": {
         "watch_id": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/WatchId"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/WatchId"
         },
         "next_check_at": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
         },
         "deadline_at": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
         },
         "triggers": {
           "type": "array",
           "items": {
-            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+            "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
           },
           "uniqueItems": true
         }
@@ -87,7 +87,7 @@
       "additionalProperties": false
     },
     "sig": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Sig"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Sig"
     }
   },
   "required": [

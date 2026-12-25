@@ -8,18 +8,17 @@ from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .clarification_v1 import ClarificationV1
-from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1Hash, CommonV1IntentId, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1Sig, CommonV1SnapshotId, CommonV1TenantId, CommonV1Timestamp
 from .common_v2 import CommonV2DelegationId, CommonV2SlotKey
-from .enums_v1 import EnumsV1AuthorityResult, EnumsV1DecisionOutcome, EnumsV1LimitSetBy
-from .enums_v2 import EnumsV2ActorKind, EnumsV2Assurance, EnumsV2EffectState, EnumsV2Finality
+from .common_v3 import CommonV3CorrelationId, CommonV3DecisionId, CommonV3Hash, CommonV3IntentId, CommonV3PackId, CommonV3PositiveInt, CommonV3RecordEventId, CommonV3Sig, CommonV3SnapshotId, CommonV3TenantId, CommonV3Timestamp
+from .enums_v3 import EnumsV3ActorKind, EnumsV3Assurance, EnumsV3AuthorityResult, EnumsV3DecisionOutcome, EnumsV3EffectState, EnumsV3Finality, EnumsV3LimitSetBy
 
 class DecisionRecordV4Authority(ContractModel):
     """DecisionRecordV4Authority Source: decision-record.v4.json#/properties/authority"""
 
     model_config = ConfigDict(extra="forbid")
-    technical: EnumsV1AuthorityResult
-    policy: EnumsV1AuthorityResult
-    business: EnumsV1AuthorityResult
+    technical: EnumsV3AuthorityResult
+    policy: EnumsV3AuthorityResult
+    business: EnumsV3AuthorityResult
 
 
 class DecisionRecordV4ConnectorTier(StrEnum):
@@ -34,10 +33,10 @@ class DecisionRecordV4EvidenceFreshnessItem(ContractModel):
     """DecisionRecordV4EvidenceFreshnessItem Source: decision-record.v4.json#/properties/evidence_freshness/items"""
 
     model_config = ConfigDict(extra="forbid")
-    source: CommonV1PackId
+    source: CommonV3PackId
     age_seconds: Annotated[int, Field(ge=0, le=9007199254740991)]
-    effective_limit_seconds: CommonV1PositiveInt
-    limit_set_by: EnumsV1LimitSetBy
+    effective_limit_seconds: CommonV3PositiveInt
+    limit_set_by: EnumsV3LimitSetBy
 
 
 # DecisionRecordV4ReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: decision-record.v4.json#/properties/reason_codes/items
@@ -49,35 +48,35 @@ class DecisionRecordV4(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     schema_version: Annotated[str, StringConstraints(pattern='\\A4\\.[0-9]+\\Z')]
-    tenant_id: CommonV1TenantId
-    correlation_id: CommonV1CorrelationId
-    decision_id: CommonV1DecisionId
-    intent_id: CommonV1IntentId
-    intent_hash: CommonV1Hash
-    disposition_decision_id: CommonV1DecisionId | None = Field(default=None)
-    outcome: EnumsV1DecisionOutcome
+    tenant_id: CommonV3TenantId
+    correlation_id: CommonV3CorrelationId
+    decision_id: CommonV3DecisionId
+    intent_id: CommonV3IntentId
+    intent_hash: CommonV3Hash
+    disposition_decision_id: CommonV3DecisionId | None = Field(default=None)
+    outcome: EnumsV3DecisionOutcome
     reason_codes: list[DecisionRecordV4ReasonCodesItem]
     authority: DecisionRecordV4Authority
-    evidence_snapshot_id: CommonV1SnapshotId | None
+    evidence_snapshot_id: CommonV3SnapshotId | None
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None
     pack_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
     evidence_freshness: list[DecisionRecordV4EvidenceFreshnessItem] | None
     clarification: ClarificationV1 | None = Field(default=None)
-    reevaluate_at: CommonV1Timestamp | None = Field(default=None)
-    evaluated_at: CommonV1Timestamp
-    issued_at: CommonV1Timestamp
-    expires_at: CommonV1Timestamp
-    sig: CommonV1Sig
-    freeze_event_id: CommonV1RecordEventId | None = Field(default=None)
-    actor_kind: EnumsV2ActorKind | None = Field(default=None)
+    reevaluate_at: CommonV3Timestamp | None = Field(default=None)
+    evaluated_at: CommonV3Timestamp
+    issued_at: CommonV3Timestamp
+    expires_at: CommonV3Timestamp
+    sig: CommonV3Sig
+    freeze_event_id: CommonV3RecordEventId | None = Field(default=None)
+    actor_kind: EnumsV3ActorKind | None = Field(default=None)
     delegation_ref: CommonV2DelegationId | None = Field(default=None)
-    assurance: EnumsV2Assurance | None = Field(default=None)
-    effect_state: EnumsV2EffectState | None = Field(default=None)
-    finality: EnumsV2Finality | None = Field(default=None)
+    assurance: EnumsV3Assurance | None = Field(default=None)
+    effect_state: EnumsV3EffectState | None = Field(default=None)
+    finality: EnumsV3Finality | None = Field(default=None)
     slot_key: CommonV2SlotKey | None = Field(default=None)
     slot_epoch: Annotated[int, Field(ge=1)] | None = Field(default=None)
     connector_tier: DecisionRecordV4ConnectorTier | None = Field(default=None)
-    approval_packet_hash: CommonV1Hash | None = Field(default=None)
+    approval_packet_hash: CommonV3Hash | None = Field(default=None)
     evidence_finding_ref: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_.:|-]{1,200}\\Z')] | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['actor_kind', 'approval_packet_hash', 'assurance', 'clarification', 'connector_tier', 'delegation_ref', 'effect_state', 'evidence_finding_ref', 'finality', 'freeze_event_id', 'reevaluate_at', 'slot_epoch', 'slot_key'])
 

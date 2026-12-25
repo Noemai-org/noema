@@ -6,17 +6,17 @@ from __future__ import annotations
 from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1EvidenceId, CommonV1ExplanationId, CommonV1PackId, CommonV1ReceiptId, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
-from .enums_v1 import EnumsV1Verdict
+from .common_v3 import CommonV3CorrelationId, CommonV3EvidenceId, CommonV3ExplanationId, CommonV3PackId, CommonV3ReceiptId, CommonV3Sig, CommonV3TenantId, CommonV3Timestamp, CommonV3VerdictId, CommonV3WatchId
+from .enums_v3 import EnumsV3Verdict
 
 class OutcomeVerdictV2Watch(ContractModel):
     """OutcomeVerdictV2Watch Source: outcome-verdict.v2.json#/properties/watch"""
 
     model_config = ConfigDict(extra="forbid")
-    watch_id: CommonV1WatchId
-    next_check_at: CommonV1Timestamp
-    deadline_at: CommonV1Timestamp
-    triggers: list[CommonV1PackId]
+    watch_id: CommonV3WatchId
+    next_check_at: CommonV3Timestamp
+    deadline_at: CommonV3Timestamp
+    triggers: list[CommonV3PackId]
 
 
 class OutcomeVerdictV2(ContractModel):
@@ -24,18 +24,18 @@ class OutcomeVerdictV2(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     schema_version: Annotated[str, StringConstraints(pattern='\\A2\\.[0-9]+\\Z')]
-    tenant_id: CommonV1TenantId
-    correlation_id: CommonV1CorrelationId
-    verdict_id: CommonV1VerdictId
-    receipt_id: CommonV1ReceiptId
-    outcome_definition: CommonV1PackId
-    evidence_reads: list[CommonV1EvidenceId]
+    tenant_id: CommonV3TenantId
+    correlation_id: CommonV3CorrelationId
+    verdict_id: CommonV3VerdictId
+    receipt_id: CommonV3ReceiptId
+    outcome_definition: CommonV3PackId
+    evidence_reads: list[CommonV3EvidenceId]
     predicate_result: bool | None
-    verdict: EnumsV1Verdict
-    verified_at: CommonV1Timestamp
-    explanation_ref: CommonV1ExplanationId | None = Field(default=None)
+    verdict: EnumsV3Verdict
+    verified_at: CommonV3Timestamp
+    explanation_ref: CommonV3ExplanationId | None = Field(default=None)
     watch: OutcomeVerdictV2Watch | None = Field(default=None)
-    sig: CommonV1Sig
+    sig: CommonV3Sig
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['watch'])
 
 

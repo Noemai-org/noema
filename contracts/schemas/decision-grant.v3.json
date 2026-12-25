@@ -11,37 +11,37 @@
       "pattern": "^3\\.[0-9]+$"
     },
     "tenant_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
     },
     "correlation_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
     },
     "grant_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/GrantId"
     },
     "decision_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
     },
     "principal_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PrincipalId"
     },
     "intent_hash": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
     },
     "capability_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
     },
     "target_ref": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/ResourceRef"
     },
     "params_hash": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
     },
     "evidence_set_hash": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
     },
     "plan_hash": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
     },
     "plan_step": {
       "type": "integer",
@@ -54,10 +54,10 @@
         "type": "object",
         "properties": {
           "resource_ref": {
-            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/ResourceRef"
           },
           "source": {
-            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+            "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PackId"
           },
           "version_token": {
             "type": "string",
@@ -81,10 +81,10 @@
       "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
     },
     "not_before": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
     },
     "expires_at": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
     },
     "nonce": {
       "description": "128-bit random from a CSPRNG (REQ-TRU-008); hex after the n_ prefix.",
@@ -96,16 +96,16 @@
       "const": true
     },
     "confirmation_event_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationEventId"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ConfirmationEventId"
     },
     "actor_kind": {
-      "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/ActorKind"
+      "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/ActorKind"
     },
     "delegation_ref": {
       "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DelegationId"
     },
     "assurance": {
-      "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/Assurance"
+      "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Assurance"
     },
     "slot_key": {
       "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
@@ -116,10 +116,10 @@
       "minimum": 1
     },
     "approval_packet_hash": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
     },
     "sig": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Sig"
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Sig"
     }
   },
   "required": [

@@ -9,9 +9,9 @@ import (
 
 // DecisionRecordV4Authority is generated from decision-record.v4.json#/properties/authority.
 type DecisionRecordV4Authority struct {
-	Technical EnumsV1AuthorityResult `json:"technical"`
-	Policy    EnumsV1AuthorityResult `json:"policy"`
-	Business  EnumsV1AuthorityResult `json:"business"`
+	Technical EnumsV3AuthorityResult `json:"technical"`
+	Policy    EnumsV3AuthorityResult `json:"policy"`
+	Business  EnumsV3AuthorityResult `json:"business"`
 }
 
 var DecisionRecordV4AuthorityShape = objectShape{name: "DecisionRecordV4Authority", props: map[string]bool{"technical": true, "policy": true, "business": true}, required: []string{"technical", "policy", "business"}, nonNull: map[string]bool{"technical": true, "policy": true, "business": true}, closed: true}
@@ -56,10 +56,10 @@ func (e *DecisionRecordV4ConnectorTier) UnmarshalJSON(b []byte) error {
 
 // DecisionRecordV4EvidenceFreshnessItem is generated from decision-record.v4.json#/properties/evidence_freshness/items.
 type DecisionRecordV4EvidenceFreshnessItem struct {
-	Source                CommonV1PackId      `json:"source"`
+	Source                CommonV3PackId      `json:"source"`
 	AgeSeconds            int64               `json:"age_seconds"`
-	EffectiveLimitSeconds CommonV1PositiveInt `json:"effective_limit_seconds"`
-	LimitSetBy            EnumsV1LimitSetBy   `json:"limit_set_by"`
+	EffectiveLimitSeconds CommonV3PositiveInt `json:"effective_limit_seconds"`
+	LimitSetBy            EnumsV3LimitSetBy   `json:"limit_set_by"`
 }
 
 var DecisionRecordV4EvidenceFreshnessItemShape = objectShape{name: "DecisionRecordV4EvidenceFreshnessItem", props: map[string]bool{"source": true, "age_seconds": true, "effective_limit_seconds": true, "limit_set_by": true}, required: []string{"source", "age_seconds", "effective_limit_seconds", "limit_set_by"}, nonNull: map[string]bool{"source": true, "age_seconds": true, "effective_limit_seconds": true, "limit_set_by": true}, closed: true}
@@ -87,35 +87,35 @@ type DecisionRecordV4ReasonCodesItem string
 // Version 4 (ruling A2130, 25 Dec 2026; A2016; AGENT-15): decision-record.v3 with `schema_version` major 4 and one change, the form of `sig`. The signature is over a fixed-size message, never over the document: the labe...
 type DecisionRecordV4 struct {
 	SchemaVersion         string                                   `json:"schema_version"`
-	TenantId              CommonV1TenantId                         `json:"tenant_id"`
-	CorrelationId         CommonV1CorrelationId                    `json:"correlation_id"`
-	DecisionId            CommonV1DecisionId                       `json:"decision_id"`
-	IntentId              CommonV1IntentId                         `json:"intent_id"`
-	IntentHash            CommonV1Hash                             `json:"intent_hash"`
-	DispositionDecisionId Opt[CommonV1DecisionId]                  `json:"disposition_decision_id,omitzero"`
-	Outcome               EnumsV1DecisionOutcome                   `json:"outcome"`
+	TenantId              CommonV3TenantId                         `json:"tenant_id"`
+	CorrelationId         CommonV3CorrelationId                    `json:"correlation_id"`
+	DecisionId            CommonV3DecisionId                       `json:"decision_id"`
+	IntentId              CommonV3IntentId                         `json:"intent_id"`
+	IntentHash            CommonV3Hash                             `json:"intent_hash"`
+	DispositionDecisionId Opt[CommonV3DecisionId]                  `json:"disposition_decision_id,omitzero"`
+	Outcome               EnumsV3DecisionOutcome                   `json:"outcome"`
 	ReasonCodes           []DecisionRecordV4ReasonCodesItem        `json:"reason_codes"`
 	Authority             DecisionRecordV4Authority                `json:"authority"`
-	EvidenceSnapshotId    *CommonV1SnapshotId                      `json:"evidence_snapshot_id"`
+	EvidenceSnapshotId    *CommonV3SnapshotId                      `json:"evidence_snapshot_id"`
 	PolicyVersion         *string                                  `json:"policy_version"`
 	PackVersion           string                                   `json:"pack_version"`
 	EvidenceFreshness     *[]DecisionRecordV4EvidenceFreshnessItem `json:"evidence_freshness"`
 	Clarification         *ClarificationV1                         `json:"clarification,omitempty"`
-	ReevaluateAt          *CommonV1Timestamp                       `json:"reevaluate_at,omitempty"`
-	EvaluatedAt           CommonV1Timestamp                        `json:"evaluated_at"`
-	IssuedAt              CommonV1Timestamp                        `json:"issued_at"`
-	ExpiresAt             CommonV1Timestamp                        `json:"expires_at"`
-	Sig                   CommonV1Sig                              `json:"sig"`
-	FreezeEventId         *CommonV1RecordEventId                   `json:"freeze_event_id,omitempty"`
-	ActorKind             *EnumsV2ActorKind                        `json:"actor_kind,omitempty"`
+	ReevaluateAt          *CommonV3Timestamp                       `json:"reevaluate_at,omitempty"`
+	EvaluatedAt           CommonV3Timestamp                        `json:"evaluated_at"`
+	IssuedAt              CommonV3Timestamp                        `json:"issued_at"`
+	ExpiresAt             CommonV3Timestamp                        `json:"expires_at"`
+	Sig                   CommonV3Sig                              `json:"sig"`
+	FreezeEventId         *CommonV3RecordEventId                   `json:"freeze_event_id,omitempty"`
+	ActorKind             *EnumsV3ActorKind                        `json:"actor_kind,omitempty"`
 	DelegationRef         *CommonV2DelegationId                    `json:"delegation_ref,omitempty"`
-	Assurance             *EnumsV2Assurance                        `json:"assurance,omitempty"`
-	EffectState           *EnumsV2EffectState                      `json:"effect_state,omitempty"`
-	Finality              *EnumsV2Finality                         `json:"finality,omitempty"`
+	Assurance             *EnumsV3Assurance                        `json:"assurance,omitempty"`
+	EffectState           *EnumsV3EffectState                      `json:"effect_state,omitempty"`
+	Finality              *EnumsV3Finality                         `json:"finality,omitempty"`
 	SlotKey               *CommonV2SlotKey                         `json:"slot_key,omitempty"`
 	SlotEpoch             *int64                                   `json:"slot_epoch,omitempty"`
 	ConnectorTier         *DecisionRecordV4ConnectorTier           `json:"connector_tier,omitempty"`
-	ApprovalPacketHash    *CommonV1Hash                            `json:"approval_packet_hash,omitempty"`
+	ApprovalPacketHash    *CommonV3Hash                            `json:"approval_packet_hash,omitempty"`
 	EvidenceFindingRef    *string                                  `json:"evidence_finding_ref,omitempty"`
 }
 

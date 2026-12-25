@@ -6,8 +6,8 @@ from __future__ import annotations
 from typing import Annotated, ClassVar, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1GrantId, CommonV1PackId, CommonV1PositiveInt, CommonV1ReceiptId, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp
-from .enums_v1 import EnumsV1ExecutionState
+from .common_v3 import CommonV3CorrelationId, CommonV3GrantId, CommonV3PackId, CommonV3PositiveInt, CommonV3ReceiptId, CommonV3Sig, CommonV3TenantId, CommonV3Timestamp
+from .enums_v3 import EnumsV3ExecutionState
 
 # ExecutionReceiptV2StepParamsValue: one of several shapes. Source: execution-receipt.v2.json#/properties/step_params/additionalProperties
 ExecutionReceiptV2StepParamsValue: TypeAlias = Union[str, int, bool, None]
@@ -18,19 +18,19 @@ class ExecutionReceiptV2(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     schema_version: Annotated[str, StringConstraints(pattern='\\A2\\.[0-9]+\\Z')]
-    tenant_id: CommonV1TenantId
-    correlation_id: CommonV1CorrelationId
-    receipt_id: CommonV1ReceiptId
-    grant_id: CommonV1GrantId
+    tenant_id: CommonV3TenantId
+    correlation_id: CommonV3CorrelationId
+    receipt_id: CommonV3ReceiptId
+    grant_id: CommonV3GrantId
     idempotency_key: Annotated[str, StringConstraints(pattern='\\Aidk_v1_[0-9a-f]{64}\\Z')]
-    logical_action: CommonV1PackId
-    attempt: CommonV1PositiveInt
-    dispatched_at: CommonV1Timestamp
+    logical_action: CommonV3PackId
+    attempt: CommonV3PositiveInt
+    dispatched_at: CommonV3Timestamp
     transport_result: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')] | None
     external_ack: Annotated[str, StringConstraints(min_length=1)] | None
-    execution_state: EnumsV1ExecutionState
+    execution_state: EnumsV3ExecutionState
     step_params: dict[str, ExecutionReceiptV2StepParamsValue | None] | None = Field(default=None)
-    sig: CommonV1Sig
+    sig: CommonV3Sig
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['step_params'])
 
 
