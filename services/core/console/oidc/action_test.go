@@ -177,3 +177,20 @@ func TestTheVerifierTakesTheTenantOfTheCallAndTheAuthenticationMethods(t *testin
 		t.Fatal("a MAC algorithm was accepted for a provider")
 	}
 }
+
+func TestAnActionSignInReturnsToItsOwnAddressWhenOneIsConfigured(t *testing.T) { // an action's callback is not the login's: the cookie of each is its own
+	r := newRig(t, "ES256", func(c *oidc.Config) { c.ActionRedirectURI = "https://console.example.invalid/console/v1/actions/callback" })
+	r.p.AddPerson("alice", alice)
+	_, lu := r.begin(t)
+	if lu.Query().Get("redirect_uri") != "https://console.example.invalid/console/v1/login/callback" {
+		t.Fatalf("a login returned to %s", lu.Query().Get("redirect_uri"))
+	}
+	id, au := r.beginAction(t, actionNonce, true)
+	if au.Query().Get("redirect_uri") != "https://console.example.invalid/console/v1/actions/callback" {
+		t.Fatalf("an action returned to %s", au.Query().Get("redirect_uri"))
+	}
+	code, state := r.browse(t, au.String(), "alice")
+	if _, err := r.cl.CompleteAction(context.Background(), id, state, code); err != nil {
+		t.Fatalf("the token exchange must name the address the action was begun with: %v", err)
+	}
+}

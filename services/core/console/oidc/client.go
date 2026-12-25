@@ -38,16 +38,18 @@ import (
 type Config struct {
 	Issuer, ClientID, ClientSecret      string
 	RedirectURI, AuthorizeURL, TokenURL string
-	Alg                                 string
-	GroupsClaim                         string
-	TenantID                            string
-	Keys                                []byte // the provider's public keys, a JWKS document
-	MaxLifetime, Skew                   time.Duration
-	PendingTTL                          time.Duration
-	MaxPending                          int
-	Timeout                             time.Duration
-	HTTP                                *http.Client // the back channel; the console never follows a redirect on it
-	Clock                               clock.Clock
+	// ActionRedirectURI is where the provider returns the browser from a sign-in for an action (BeginAction). Optional: empty is RedirectURI. The enterprise registers both with the provider.
+	ActionRedirectURI string
+	Alg               string
+	GroupsClaim       string
+	TenantID          string
+	Keys              []byte // the provider's public keys, a JWKS document
+	MaxLifetime, Skew time.Duration
+	PendingTTL        time.Duration
+	MaxPending        int
+	Timeout           time.Duration
+	HTTP              *http.Client // the back channel; the console never follows a redirect on it
+	Clock             clock.Clock
 }
 
 const (
@@ -61,7 +63,8 @@ const (
 type pending struct {
 	state, nonce, verifier string
 	created                time.Time
-	action                 bool // a sign-in for one exact action (BeginAction), which only CompleteAction finishes
+	action                 bool   // a sign-in for one exact action (BeginAction), which only CompleteAction finishes
+	redirect               string // the address this sign-in was begun with: the token exchange names the same one
 }
 
 // Client runs sign-ins. It is safe for concurrent use.
@@ -90,7 +93,10 @@ func New(c Config) (*Client, error) {
 	case c.PendingTTL <= 0 || c.MaxPending <= 0 || c.Timeout <= 0:
 		return nil, errors.New("oidc: the pending lifetime, its bound and the timeout are required")
 	}
-	for _, a := range []string{c.AuthorizeURL, c.TokenURL, c.RedirectURI, c.Issuer} {
+	for _, a := range []string{c.AuthorizeURL, c.TokenURL, c.RedirectURI, c.Issuer, c.ActionRedirectURI} {
+		if a == "" && a == c.ActionRedirectURI {
+			continue
+		}
 		u, err := url.Parse(a)
 		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 			return nil, errors.New("oidc: an address is not absolute")
@@ -145,12 +151,16 @@ func (c *Client) begin(fixedNonce string, action, fresh bool) (loginID, redirect
 			return "", "", errors.New("oidc: no randomness")
 		}
 	}
+	redirectURI := c.cfg.RedirectURI
 	if action {
 		nonce = fixedNonce
+		if c.cfg.ActionRedirectURI != "" {
+			redirectURI = c.cfg.ActionRedirectURI
+		}
 	}
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{
-		"response_type": {"code"}, "client_id": {c.cfg.ClientID}, "redirect_uri": {c.cfg.RedirectURI}, "scope": {"openid"}, "state": {state}, "nonce": {nonce},
+		"response_type": {"code"}, "client_id": {c.cfg.ClientID}, "redirect_uri": {redirectURI}, "scope": {"openid"}, "state": {state}, "nonce": {nonce},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
 	}
 	if action && fresh {
@@ -177,7 +187,7 @@ func (c *Client) begin(fixedNonce string, action, fresh bool) (loginID, redirect
 		}
 		delete(c.p, oldest)
 	}
-	c.p[id] = &pending{state: state, nonce: nonce, verifier: verifier, created: now, action: action}
+	c.p[id] = &pending{state: state, nonce: nonce, verifier: verifier, created: now, action: action, redirect: redirectURI}
 	sep := "?"
 	if strings.Contains(c.cfg.AuthorizeURL, "?") {
 		sep = "&"
@@ -228,7 +238,7 @@ func (c *Client) complete(ctx context.Context, loginID, state, code string, acti
 	if ctx == nil || ctx.Err() != nil {
 		return "", Identity{}, refuse(ReasonExchange)
 	}
-	token, err := c.exchange(ctx, code, p.verifier)
+	token, err := c.exchange(ctx, code, p.verifier, p.redirect)
 	if err != nil {
 		return "", Identity{}, err
 	}
@@ -251,10 +261,10 @@ func constEq(a, b string) bool {
 }
 
 // exchange trades the code for the ID token on the back channel. The access token in the answer is not read into any field, and the body is bounded.
-func (c *Client) exchange(ctx context.Context, code, verifier string) (string, error) {
+func (c *Client) exchange(ctx context.Context, code, verifier, redirectURI string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {c.cfg.RedirectURI}, "code_verifier": {verifier}}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", refuse(ReasonExchange)
