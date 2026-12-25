@@ -156,6 +156,22 @@ Not defined, for want of a field list in the PERD or SoT: the explanation render
 
 Gap decisions applied here: DEC-2026-10-18-con01-gap-closure (Noemai-org/docs#14). Each is enforced in a schema and covered by fixtures; `tools/contracts/test_gap_closure.py` covers what a schema cannot state (the retryable partition, the golden idempotency keys, the `recev` prefix, the Record event list).
 
+## C-7 · Operator console responses (UI-08 phase 1; first wave)
+
+Responses only: no member a page could write (no assignment, queue, priority, category or close, A1875), no token, tenant or person in a body (INV-12), every free text the one PlainText, Label or MaskedReference of `console-common.v1` (no run of five digits, AGENT-13), no channel product named (A1900). PROVISIONAL until SR and the Founder review the pull request. Design: `docs/design/operator-console.md`; the metrics of the later waves: `docs/design/console-metrics.md`.
+
+| Schema | SoT | PERD | Requirements | Notes |
+|---|---|---|---|---|
+| `console-common.v1.json` | §39 (v1.18), §43 | §40.1 | REQ-UI-003, AGENT-13, INV-12 | UI-08: definitions only: PlainText, Label, MaskedReference, OperatorLabel, Role (ops, approver, audit), Screen, ActionKind, KillSwitchView, Page, ListVersion, LiveIntervals, Mode (a reference to `mode-config.v1`), Fact. Fixtures target one definition each (`<Def>__<case>.json`). |
+| `console-session.v1.json` | §39, INV-12 | §40.1 | REQ-UI-003, REQ-TRU-017, INV-12 | UI-08: the shell: tenant name and SYNTHETIC flag, the role, the screens and actions the role may open, the kill switch, `as_of`, the two live intervals the backend states, the session's end. No token, cookie or CSRF value. |
+| `console-handoff-list.v1.json` | §39 (GOVERNED row), INV-25 | §40.1 (console handoff view), REQ-TRU-010, REQ-TRU-017 | REQ-UI-003, REQ-TRU-017, REQ-TRU-010 | UI-08 (A1875, A1876, A1906 Q1 to Q11): one row per handoff; `delivery` and `opened` are separate; nine delivery statuses (the five verified-delivery values, a held send, the two console-only states, SHADOW not sent); SHADOW rows are `would_have` and are never opened; paging, list version, kill switch. PROVISIONAL: the `hof_` reference format is EXE-18's. |
+| `console-capabilities.v1.json` | §39, PLAT-FR-18 | §23 (REQ-TRU-017) | REQ-UI-003, REQ-TRU-017 | UI-08: the capabilities screen: setting, the mode in force, the highest allowed and every source that limits it (including the A1894 signing-key and anchoring refusals), evidence, connector qualification, history. |
+| `console-mode-preview.v1.json` | §39, BD-17 | §23 (REQ-TRU-017) | REQ-UI-003, REQ-TRU-017 | UI-08: what a mode change would do (before, after, caps, fresh login needed, effect on pending work, the refusal in plain words), a dry run that writes nothing. |
+| `console-mode-change-result.v1.json` | §39, BD-17 | §23 (REQ-TRU-017) | REQ-UI-003, REQ-TRU-017 | UI-08: the answer to one mode change (the ops route's answer, as a contract): applied or refused. |
+| `console-approvals-list.v1.json` | §43.2a | §23 (REQ-TRU-015) | REQ-UI-003, REQ-TRU-015 | UI-08: approval requests, soonest expiry first; after approval the real state (checking again, sent, verified, refused because something changed, unknown). The detail is the existing `approval-packet-view.v1`. |
+| `console-cases-list.v1.json` | §39, INV-12 | §40.2 | REQ-UI-003, REQ-AUD-003 | UI-08: the case list (masked); nine statuses; open cases are never failures. |
+| `console-case.v1.json` | §39, INV-12 | §40.2, §32 (REQ-AUD-003) | REQ-UI-003, REQ-AUD-003 | UI-08: one case as nine stages in a fixed order (request, understanding, evidence, decision, approval, grant, action, outcome, proof), masked; the full reconstruction stays with the audit role (A110). |
+
 ## T2 · Action Graph, evidence descriptors, memory observation and integration contract
 
 | Schema | SoT | PERD | Requirements | Notes |

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-session.v1.json",
+  "title": "Console session and shell (v1)",
+  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. What every screen's chrome needs, from one read: the tenant's name and whether it is SYNTHETIC, the signed-in role, the screens and actions that role may open, the kill switch, the time the backend read it, how the page tells live updates are lost, and when the session ends. It carries no token, no cookie value and no CSRF value (those travel only in headers the page never reads).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "tenant": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The tenant's name as stored.",
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "synthetic": {
+          "description": "True for a tenant whose class is SYNTHETIC (migration 0083); the page shows the SYNTHETIC badge on every screen.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "synthetic"
+      ],
+      "additionalProperties": false
+    },
+    "signed_in_as": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/OperatorLabel"
+    },
+    "role": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Role"
+    },
+    "screens": {
+      "type": "array",
+      "items": {
+        "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Screen"
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 7
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/ActionKind"
+      },
+      "uniqueItems": true,
+      "maxItems": 5
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "kill_switch": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
+    },
+    "live": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/LiveIntervals"
+    },
+    "session_expires_at": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant",
+    "signed_in_as",
+    "role",
+    "screens",
+    "actions",
+    "as_of",
+    "kill_switch",
+    "live",
+    "session_expires_at"
+  ],
+  "additionalProperties": false
+}

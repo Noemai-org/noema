@@ -1,0 +1,8 @@
+{
+  "applied_and_refused.json": "type",
+  "refused_without_refusal.json": "not",
+  "carries_token.json": "additionalProperties",
+  "names_person.json": "additionalProperties",
+  "refusal_code_unknown.json": "enum",
+  "result_unknown.json": "enum"
+}

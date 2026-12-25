@@ -1,0 +1,10 @@
+{
+  "sent_is_not_verified_word.json": "enum",
+  "amount_float.json": "type",
+  "amount_no_currency.json": "required",
+  "amount_negative.json": "minimum",
+  "answer_member.json": "additionalProperties",
+  "target_unmasked.json": "pattern",
+  "no_expiry.json": "required",
+  "bad_request_id.json": "pattern"
+}

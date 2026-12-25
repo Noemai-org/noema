@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "result": "APPLIED",
+  "applied": {
+    "config_version": 4,
+    "change": "LOWER",
+    "effective_mode": "SHADOW",
+    "capped_by": []
+  },
+  "refused": {
+    "code": "STALE_VERSION",
+    "text": "The setting has changed since you read it. Read it again and decide again."
+  }
+}

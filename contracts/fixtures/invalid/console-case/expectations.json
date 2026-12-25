@@ -1,0 +1,10 @@
+{
+  "eight_stages.json": "minItems",
+  "ten_stages.json": "maxItems",
+  "wrong_order.json": "const",
+  "state_success.json": "enum",
+  "raw_event_member.json": "additionalProperties",
+  "stage_hash_member.json": "additionalProperties",
+  "fact_unmasked.json": "pattern",
+  "no_check_again_member.json": "required"
+}

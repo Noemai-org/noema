@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-handoff-list.v1.json",
+  "title": "Console handoff list (v1)",
+  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The handoff view (A1875, A1876; PERD v1.42 §40.1): every handoff the Record holds, in SHADOW, ASSISTED and GOVERNED, one row each, channel status and `opened` as separate fields. The query (not a body) carries `filter` (UNOPENED, the default, or ALL), `cursor` and `limit`. Nothing is closed or removed (A1906 Q10). With the kill switch on, console items still appear and an external send shows `Held: sending is stopped` (A1906 Q8). The only action is `Open handoff`, a separate request (handoff.open).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "list_version": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/ListVersion"
+    },
+    "kill_switch": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
+    },
+    "filter": {
+      "description": "The filter this list was read with.",
+      "type": "string",
+      "enum": [
+        "UNOPENED",
+        "ALL"
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "description": "One handoff. One row per handoff, from the ESCALATE decision, the delivery verdict and HANDOFF_OPENED; no second handoff record (A1906 Q3).",
+        "type": "object",
+        "properties": {
+          "handoff_ref": {
+            "description": "The handoff's reference: one per handoff, the unique key of the stored row (A1906 Q5). PROVISIONAL: the format is the handoff builder's (EXE-18).",
+            "type": "string",
+            "pattern": "^hof_[0-9A-Za-z]{2,32}$"
+          },
+          "case_ref": {
+            "description": "The investigation this handoff belongs to, so the page can open the case.",
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
+          },
+          "created_at": {
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+          },
+          "mode": {
+            "description": "The mode recorded with the decision that produced the handoff (A1906 Q9). SHADOW means nothing was or will be sent.",
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+          },
+          "would_have": {
+            "description": "True exactly when the mode is SHADOW: the page says `Would have handed off` (A1855).",
+            "type": "boolean"
+          },
+          "unresolved": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "description": "The pack's label of what was being asked.",
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              },
+              "text": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            },
+            "required": [
+              "label",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "why": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "description": "Why Noema stopped, in the pack's plain words (never the reason code).",
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "pack_label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              },
+              "reference_masked": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/MaskedReference"
+              }
+            },
+            "required": [
+              "pack_label",
+              "reference_masked"
+            ],
+            "additionalProperties": false
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Fact"
+            },
+            "description": "Masked evidence references. Never a raw payload."
+          },
+          "destination": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "description": "CONSOLE_ONLY: the handoff is this console's item. CONNECTOR: the tenant's configured connector, shown by the label the tenant gave it; no product is named here (A1900).",
+                "type": "string",
+                "enum": [
+                  "CONSOLE_ONLY",
+                  "CONNECTOR"
+                ]
+              },
+              "label": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              }
+            },
+            "required": [
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "delivery": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "description": "Delivery to the destination, as the backend verified it; separate from `opened` (A1875). The first five are the verified-delivery values; HELD_SENDING_STOPPED is a send held by the kill switch (A1906 Q8); WAITING_TO_BE_OPENED and DELIVERED_OPENED are the console-only item (A1879); NOT_SENT_SHADOW is a SHADOW item.",
+                "type": "string",
+                "enum": [
+                  "NOT_CONFIGURED",
+                  "SENDING",
+                  "DELIVERED_VERIFIED",
+                  "FAILED",
+                  "UNKNOWN",
+                  "HELD_SENDING_STOPPED",
+                  "WAITING_TO_BE_OPENED",
+                  "DELIVERED_OPENED",
+                  "NOT_SENT_SHADOW"
+                ]
+              },
+              "text": {
+                "description": "The words the page shows for the status, from the backend (for example `Held: sending is stopped`, `Waiting to be opened`, `Delivered: opened by an operator`).",
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              },
+              "at": {
+                "description": "When the status last changed; null when it never has (NOT_CONFIGURED, NOT_SENT_SHADOW).",
+                "oneOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "text",
+              "at"
+            ],
+            "additionalProperties": false
+          },
+          "opened": {
+            "description": "Null until an authorised operator opens the item; then when, and who. Set only by the backend, once (A1891). Listing never sets it.",
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+                  },
+                  "by": {
+                    "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/OperatorLabel"
+                  }
+                },
+                "required": [
+                  "at",
+                  "by"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "handoff_ref",
+          "case_ref",
+          "created_at",
+          "mode",
+          "would_have",
+          "unresolved",
+          "why",
+          "target",
+          "evidence",
+          "destination",
+          "delivery",
+          "opened"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "mode": {
+                  "const": "SHADOW"
+                }
+              },
+              "required": [
+                "mode"
+              ]
+            },
+            "then": {
+              "properties": {
+                "would_have": {
+                  "const": true
+                },
+                "opened": {
+                  "type": "null"
+                },
+                "delivery": {
+                  "properties": {
+                    "status": {
+                      "const": "NOT_SENT_SHADOW"
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "would_have": {
+                  "const": false
+                },
+                "delivery": {
+                  "properties": {
+                    "status": {
+                      "not": {
+                        "const": "NOT_SENT_SHADOW"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "delivery": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "WAITING_TO_BE_OPENED",
+                        "DELIVERED_OPENED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              },
+              "required": [
+                "delivery"
+              ]
+            },
+            "then": {
+              "properties": {
+                "destination": {
+                  "properties": {
+                    "kind": {
+                      "const": "CONSOLE_ONLY"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "delivery": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "SENDING",
+                        "DELIVERED_VERIFIED",
+                        "FAILED",
+                        "UNKNOWN",
+                        "HELD_SENDING_STOPPED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              },
+              "required": [
+                "delivery"
+              ]
+            },
+            "then": {
+              "properties": {
+                "destination": {
+                  "properties": {
+                    "kind": {
+                      "const": "CONNECTOR"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "delivery": {
+                  "properties": {
+                    "status": {
+                      "const": "DELIVERED_OPENED"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              },
+              "required": [
+                "delivery"
+              ]
+            },
+            "then": {
+              "properties": {
+                "opened": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "delivery": {
+                  "properties": {
+                    "status": {
+                      "const": "WAITING_TO_BE_OPENED"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              },
+              "required": [
+                "delivery"
+              ]
+            },
+            "then": {
+              "properties": {
+                "opened": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "page": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Page"
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "list_version",
+    "kill_switch",
+    "filter",
+    "items",
+    "page"
+  ],
+  "additionalProperties": false
+}

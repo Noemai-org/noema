@@ -1,0 +1,8 @@
+{
+  "status_success.json": "enum",
+  "assigned_to.json": "additionalProperties",
+  "priority.json": "additionalProperties",
+  "channel_voice_call.json": "enum",
+  "target_unmasked.json": "pattern",
+  "case_ref_not_inv.json": "pattern"
+}

@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-cases-list.v1.json",
+  "title": "Console cases list (v1)",
+  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The cases screen's list. The query carries `reference` (a masked reference), `state` (a status), `capability` and a date range, `cursor` and `limit`. No assignment, queue or priority exists.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "list_version": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/ListVersion"
+    },
+    "kill_switch": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "description": "One case (one investigation) in the list. Masked.",
+        "type": "object",
+        "properties": {
+          "case_ref": {
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
+          },
+          "started_at": {
+            "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+          },
+          "status": {
+            "description": "Open cases are never counted as failures (A1903 rules); OUTCOME_UNKNOWN is its own status and never success.",
+            "type": "string",
+            "enum": [
+              "IN_PROGRESS",
+              "WAITING_FOR_A_PERSON",
+              "VERIFIED_RESOLVED",
+              "HANDED_OFF",
+              "REFUSED",
+              "NOT_ACHIEVED",
+              "OUTCOME_UNKNOWN",
+              "EXPIRED",
+              "ANSWERED_NO_ACTION"
+            ]
+          },
+          "status_text": {
+            "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+          },
+          "capability": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+                  },
+                  "label": {
+                    "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+                  }
+                },
+                "required": [
+                  "code",
+                  "label"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_masked": {
+            "oneOf": [
+              {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/MaskedReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "description": "The mode recorded with the decision; null when none was recorded.",
+            "oneOf": [
+              {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "input_channel": {
+            "description": "How the request arrived; null when unknown.",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "voice"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "case_ref",
+          "started_at",
+          "status",
+          "status_text",
+          "capability",
+          "target_masked",
+          "mode",
+          "input_channel"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "page": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Page"
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "list_version",
+    "kill_switch",
+    "items",
+    "page"
+  ],
+  "additionalProperties": false
+}

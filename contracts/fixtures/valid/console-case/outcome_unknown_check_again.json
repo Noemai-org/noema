@@ -1,0 +1,114 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-24T09:00:00Z",
+  "case_ref": "inv_01A",
+  "status": "OUTCOME_UNKNOWN",
+  "status_text": "Outcome not yet known",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "stages": [
+    {
+      "kind": "REQUEST",
+      "state": "DONE",
+      "at": "2026-12-24T07:30:05Z",
+      "text": "A request arrived by text.",
+      "facts": [
+        {
+          "label": "Reference",
+          "value_masked": "••••1234"
+        }
+      ]
+    },
+    {
+      "kind": "UNDERSTANDING",
+      "state": "DONE",
+      "at": "2026-12-24T07:30:05Z",
+      "text": "Understood as one action.",
+      "facts": [
+        {
+          "label": "Reference",
+          "value_masked": "••••1234"
+        }
+      ]
+    },
+    {
+      "kind": "EVIDENCE",
+      "state": "DONE",
+      "at": "2026-12-24T07:30:05Z",
+      "text": "Two records were read and agreed.",
+      "facts": [
+        {
+          "label": "Reference",
+          "value_masked": "••••1234"
+        }
+      ]
+    },
+    {
+      "kind": "DECISION",
+      "state": "DONE",
+      "at": "2026-12-24T07:30:05Z",
+      "text": "Allowed after the person's approval.",
+      "facts": [
+        {
+          "label": "Reference",
+          "value_masked": "••••1234"
+        }
+      ]
+    },
+    {
+      "kind": "APPROVAL",
+      "state": "DONE",
+      "at": "2026-12-24T07:30:05Z",
+      "text": "An approver accepted it.",
+      "facts": [
+        {
+          "label": "Reference",
+          "value_masked": "••••1234"
+        }
+      ]
+    },
+    {
+      "kind": "GRANT",
+      "state": "DONE",
+      "at": "2026-12-24T07:30:05Z",
+      "text": "One grant was issued and spent.",
+      "facts": [
+        {
+          "label": "Reference",
+          "value_masked": "••••1234"
+        }
+      ]
+    },
+    {
+      "kind": "ACTION",
+      "state": "DONE",
+      "at": "2026-12-24T07:30:05Z",
+      "text": "One write was sent.",
+      "facts": [
+        {
+          "label": "Reference",
+          "value_masked": "••••1234"
+        }
+      ]
+    },
+    {
+      "kind": "OUTCOME",
+      "state": "UNKNOWN",
+      "at": "2026-12-24T07:31:00Z",
+      "text": "The write was sent; its result could not be read back.",
+      "facts": []
+    },
+    {
+      "kind": "PROOF",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Nothing to prove yet.",
+      "facts": []
+    }
+  ],
+  "check_again": true,
+  "full_record_available": false
+}

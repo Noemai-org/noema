@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-24T09:00:00Z",
+  "list_version": "v42",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "filter": "ALL",
+  "items": [
+    {
+      "handoff_ref": "hof_02B",
+      "case_ref": "inv_01A",
+      "created_at": "2026-12-24T08:58:12Z",
+      "mode": "GOVERNED",
+      "would_have": false,
+      "unresolved": {
+        "label": "Change of contact details",
+        "text": "The request could not be matched to one record."
+      },
+      "why": {
+        "text": "The evidence disagreed, so a person must look."
+      },
+      "target": {
+        "pack_label": "Case reference",
+        "reference_masked": "••••1234"
+      },
+      "evidence": [
+        {
+          "label": "Record read",
+          "value_masked": "••••9876"
+        }
+      ],
+      "destination": {
+        "kind": "CONNECTOR",
+        "label": "Operations channel"
+      },
+      "delivery": {
+        "status": "FAILED",
+        "text": "Delivery failed",
+        "at": "2026-12-24T08:59:00Z"
+      },
+      "opened": {
+        "at": "2026-12-24T09:00:00Z",
+        "by": "You"
+      }
+    }
+  ],
+  "page": {
+    "returned": 1,
+    "next_cursor": null
+  }
+}

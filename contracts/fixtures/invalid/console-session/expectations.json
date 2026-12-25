@@ -1,0 +1,12 @@
+{
+  "no_tenant_synthetic_flag.json": "required",
+  "role_customer.json": "enum",
+  "carries_token.json": "additionalProperties",
+  "carries_csrf.json": "additionalProperties",
+  "unknown_screen.json": "enum",
+  "duplicate_screen.json": "uniqueItems",
+  "no_expiry.json": "required",
+  "unknown_action.json": "enum",
+  "kill_switch_not_the_view.json": "type",
+  "tenant_name_digits.json": "pattern"
+}
