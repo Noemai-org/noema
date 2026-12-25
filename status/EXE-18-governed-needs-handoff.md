@@ -21,7 +21,20 @@ Release C, after release B. Until the `fin` pack declares its handoff, this rule
 - Risks, and how they are contained: a setting that cannot be read is a fault, and nothing is set. A grant issued under GOVERNED before the core restarts with another pack keeps its binding until it expires; the pack it was decided under is the one it names.
 - Tests added (REQ-TRU-017, REQ-SEC-004, REQ-AUD-001): `trust/modes/handoff_test.go`, `modesource/handoff_test.go`, `modegate/packcaps_test.go`, the route's answers.
 - Red: `7ffdb61ab` (the parts present and inert). First failing assertion: `trust/modes/handoff_test.go:34`. Green: `360f8662e`.
+- **Red of the same rule seen in CI (A2185):** `c11233c18` of noema#1728, on whose branch it stays. `7ffdb61ab` itself has had no CI run yet (A2124).
+  - [tests (0)](https://github.com/Noemai-org/noema/actions/runs/51572282980/job/159393739123): `TestEveryRefusalIsAPlainEnvelopeWithItsCodeAndNamesNothing`, first failing assertion `modes_test.go:264: a pack with no handoff step: status 500`, want 409.
+  - [tests (2)](https://github.com/Noemai-org/noema/actions/runs/51572282980/job/159393739107): `TestGovernedOnARealTenantWithNoEvidenceIsRefusedAndThePriorModeStays`, `modes_test.go:384: err <nil>, want a refusal with code HANDOFF_DESTINATION_REQUIRED`.
+  - [tests (1)](https://github.com/Noemai-org/noema/actions/runs/51572282980/job/159393739072): the tests of the set-up and of the destination.
 - Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Where each test of noema#1728 is (A2185)
+| Test in noema#1728 | Here |
+|---|---|
+| `TestGovernedNeedsAHandoffStepAndAChosenDestination` | `TestGovernedNeedsADeclaredHandoffAndAChosenDestination`: the same four cases; the console needs no step (A2046) |
+| `TestNoOtherModeAsksForAHandoff`; the four of `modesource/handoff_test.go`; the route's two refusals | The same names. The cases of a connector as destination are gone with it (A2043) |
+| `TestTheChoicesAreMadeOnceBeforeTheModesAndAreOnTheRecord` | `TestTheRunSetsTheTenantUpForTheConsole` and `TestARunThatCannotSetTheConsoleSetsNoMode` |
+| `TestAChoiceThatFailsStopsTheRunBeforeAnyMode` | `TestARunThatCannotSetTheConsoleSetsNoMode`; its assertion that the cause is not printed (AGENT-13) was lost and is back in `TestASetUpThatFailsNamesNothingOfTheCause` |
+| `TestAHandoffsFileThatCannotBeUsedTouchesNothing`, `TestTheBenchHandoffsFileIsTheConsoleAlone` | None: there is no handoffs file. `modeinit` takes no destination and always records the console (A2046) |
 
 ## Adversarial QA (24 Dec 2026)
 - Hand mutants: 15, each caught by a named test: the rule (declared, destination, never called, real tenants only), the cap (ignored, inverted, SHADOW, a prohibited capability, the control plane's copy), the facts (own setting only, default only, a pack that does not hand over to the console, no setting, an unknown capability, an unreadable setting).

@@ -14,11 +14,11 @@ services:
   ops:
     networks: [data_net, ops_net]
     environment:
-      # The operator settings of cmd/ops, all or none. The issuer is a SYNTHETIC name; the two numbers are not approved, so they have no default and the person who dispatches gives them.
+      # The operator settings of cmd/ops, all or none. The issuer is a SYNTHETIC name; the two numbers have no default here: the workflow gives the approved SYNTHETIC ones (A2186).
       NOEMA_OPS_OPERATOR_KEY_DIR: /run/operator-keys
       NOEMA_OPS_OPERATOR_ISSUER: bench-operator-idp
-      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:?the longest an operator token may live is not approved: give it}"
-      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:?the leeway on an operator token's times is not approved: give it}"
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:?the longest an operator token may live has no default: give it}"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:?the leeway on an operator token's times has no default: give it}"
       # The pack and the empty evidence directory, as the provisioning command has them (bench-modes.yml).
       NOEMA_OPS_MODE_EVIDENCE_DIR: /run/mode-evidence
       NOEMA_PACK_DIR: /run/packs

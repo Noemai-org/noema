@@ -6,7 +6,7 @@
 #   SUITE=gw1-v1|gw1-v2 gw1_suite.sh scorer run|run-b        the scorer's further arguments for that leg, on one line
 #
 # gw1-v1 adds nothing: its calls stay the ones the workflow made before the input existed. gw1-v2 opens each handoff as an operator, through the ops route (never the database), with the certificate the
-# qualification post presents (A1346), and scores a governed ESCALATE by rule 2. No value of an operator setting is approved, so the person who dispatches gives each one (AGENT-16).
+# qualification post presents (A1346), and scores a governed ESCALATE by rule 2. The operator's three values are the workflow's own (SYNTHETIC, A2186); this script gives none and refuses a wrong one.
 set -u
 case "${SUITE:-}" in gw1-v1|gw1-v2) ;; *) echo "suite must be gw1-v1 or gw1-v2" >&2; exit 2 ;; esac
 
