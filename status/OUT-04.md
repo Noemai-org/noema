@@ -35,6 +35,8 @@ All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), be
 
 - Hand mutants of that change: 8, each killed by a named test (one first survived and one hung; a test was added and one changed). They also showed a fault of the first version of the fix: it kept one mark for an investigation, so a wait that ended at once could find the mark of the evaluation before it.
 
+- Found on the combined tree and fixed (red `96b738a34`): an evaluation that waited for a free place could run after another had already ended it, so Trust was asked once more for a case that was over. The stored version is now compared first (`TestOUT04AnEvaluationThatEndedMeanwhileIsNotRunAgain`; without the comparison it fails with 3 evaluations). One older test had a stand-in run that ended without moving its investigation, which a real run never does; it now moves it.
+
 ## Limits
 - A failed evaluation is run again by the same process, once the Record has been still for one run's time (`waitContinuation.pass`), and again for as long as the fault lasts: no ID gives a limit, so none is set. Each round is logged; nothing is written to a target by it.
 - If only the relay restarts, its numbering starts again and a running core asks past it until the core starts again. No notice is needed for the wait to end: its time still ends it.

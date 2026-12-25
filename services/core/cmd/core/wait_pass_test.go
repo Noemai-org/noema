@@ -55,7 +55,8 @@ func TestOUT04APassLeavesAnEvaluationThatMayStillRun(t *testing.T) {
 	}
 	w.clk.Advance(w.cont.run + time.Second)
 	held, entered := make(chan struct{}), make(chan struct{}, 2)
-	w.runner.then = func(wtCall) error { entered <- struct{}{}; <-held; return nil }
+	ends := w.runner.then // a run that ends moves its investigation
+	w.runner.then = func(c wtCall) error { entered <- struct{}{}; <-held; return ends(c) }
 	w.cont.pass(clzCtx(t))
 	select {
 	case <-entered:
@@ -70,6 +71,23 @@ func TestOUT04APassLeavesAnEvaluationThatMayStillRun(t *testing.T) {
 	w.cont.wg.Wait()
 	if n := len(w.runner.made()); n != 2 {
 		t.Errorf("%d evaluations; want the failed one and one more", n)
+	}
+}
+
+// AGENT-08, INV-30: an evaluation that waited for a place until another had ended it finds the row moved, and does nothing: Trust is not asked for an evaluation that is over.
+func TestOUT04AnEvaluationThatEndedMeanwhileIsNotRunAgain(t *testing.T) {
+	w := failedOnce(t)
+	before := w.about()
+	w.clk.Advance(w.cont.run + time.Second)
+	w.cont.pass(clzCtx(t))
+	w.cont.wg.Wait()
+	w.cont.wg.Add(1)
+	w.cont.evaluate(clzTenant, before, w.cont.wg.Done)
+	if n := len(w.runner.made()); n != 2 {
+		t.Errorf("%d evaluations; want the failed one and one more", n)
+	}
+	if got := w.failed.all(); strings.Count(got, "inv_") != 1 {
+		t.Errorf("an evaluation that is over is no failure: %s", got)
 	}
 }
 
