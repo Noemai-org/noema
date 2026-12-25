@@ -1,12 +1,12 @@
--- 0092: a handoff that arrived (EXE-18; REQ-TRU-010, REQ-SEC-004, REQ-AUD-001; INV-04, INV-12, INV-30; A1869, A1879, A1891, DEC-2026-12-24-rulings-a1850-a1876). Forward-only: never edited after merge.
--- No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0092 follows 0091 in this task's block; the later to merge renumbers (A34).
+-- 0110: a handoff that arrived (EXE-18; REQ-TRU-010, REQ-SEC-004, REQ-AUD-001; INV-04, INV-12, INV-30; A1869, A1879, A1891, DEC-2026-12-24-rulings-a1850-a1876). Forward-only: never edited after merge.
+-- No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0110 was given just before the merge, above main's highest (A2151).
 --
 -- handoff_verified: one row for a handoff that Outcome verified, on one of two bases and no other:
---   OPENED         the handoff's own setting says console only, an operator opened it (0090), and Outcome read that opening back and said so in a VERDICT event about the handoff;
+--   OPENED         the handoff's own setting says console only, an operator opened it (0108), and Outcome read that opening back and said so in a VERDICT event about the handoff;
 --   STEP_VERIFIED  a receipt of a step of that handoff has an ACHIEVED verdict of Outcome, whose VERDICT event the row names (A2048). It needs no setting: the step itself was verified.
 -- A trigger holds every row to that, for every writer, against the Record and Outcome's own tables. "Its own setting" is the version its decision was bound to (DECISION_MADE handoff_setting), never the
--- current one. With no setting an opening proves nothing. Only a handoff whose decision names ASSISTED or GOVERNED is ever verified (handoff_mode_live, 0090). A step of any decision of the matter is a step of
--- its one handoff, and only that handoff's reference is stored (handoff_one, 0090; A2037). Which step hands a matter over is not the database's to know; the verifier asks for those alone (INV-14).
+-- current one. With no setting an opening proves nothing. Only a handoff whose decision names ASSISTED or GOVERNED is ever verified (handoff_mode_live, 0108). A step of any decision of the matter is a step of
+-- its one handoff, and only that handoff's reference is stored (handoff_one, 0108; A2037). Which step hands a matter over is not the database's to know; the verifier asks for those alone (INV-14).
 --
 -- Who writes it: Outcome's own tenant login. Trust, Execution and the orchestrator read their tenant's rows. Insert-only.
 
@@ -24,8 +24,8 @@ CREATE TABLE public.handoff_verified (
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
--- handoff_one (0090), with one rule before the others: a handoff that was verified stands for its matter, whatever is decided later. Its proof is used once (handoff_verified_verdict_key), so a later decision that took
--- its place could never be verified by it: the matter would wait in the console, and its investigation would stay ESCALATING, for ever. The rest of the order is 0090's, unchanged. The function runs as its
+-- handoff_one (0108), with one rule before the others: a handoff that was verified stands for its matter, whatever is decided later. Its proof is used once (handoff_verified_verdict_key), so a later decision that took
+-- its place could never be verified by it: the matter would wait in the console, and its investigation would stay ESCALATING, for ever. The rest of the order is 0108's, unchanged. The function runs as its
 -- owner, which reads the rows of the calling login's tenant alone.
 GRANT SELECT ON public.handoff_verified TO record_append;
 CREATE POLICY handoff_verified_owner_read ON public.handoff_verified FOR SELECT TO record_append USING (tenant_id = public.decision_login_tenant());
@@ -41,7 +41,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       public.handoff_mode_live(s.payload ->> 'mode') DESC, (s.payload -> 'handoff_setting' ->> 'config_version' IS NOT NULL) DESC, s.seq LIMIT 1
 $$;
 
--- What 0090's handoff_disposition says of a reference, for Outcome's login: the one handoff it belongs to, with its correlation, its mode and the setting version it is bound to (NULL when none).
+-- What 0108's handoff_disposition says of a reference, for Outcome's login: the one handoff it belongs to, with its correlation, its mode and the setting version it is bound to (NULL when none).
 CREATE FUNCTION public.handoff_binding_t(p_handoff_ref text)
 RETURNS TABLE (o_handoff_ref text, o_correlation_id text, o_mode text, o_capability_id text, o_config_version bigint)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$ SELECT * FROM public.handoff_disposition(p_handoff_ref) $$;

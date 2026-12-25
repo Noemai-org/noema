@@ -10,7 +10,7 @@ import (
 // HandedOff is an investigation that is ESCALATING although its handoff was verified: it is due its move to ESCALATED.
 type HandedOff struct{ InvestigationID, CorrelationID string }
 
-// arrived holds for a row i of investigation when the correlation's latest handoff was verified by Outcome (migrations 0092 and 0093).
+// arrived holds for a row i of investigation when the correlation's latest handoff was verified by Outcome (migrations 0110 and 0111).
 const arrived = `EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = i.tenant_id AND v.handoff_ref = public.correlation_handoff_t(i.correlation_id))`
 
 // HandoffArrived says whether Outcome verified the handoff of an investigation of the tenant (EXE-18; REQ-TRU-010, REQ-SEC-004; INV-04, INV-12; A1869, A1879, A1891). It is a read of the

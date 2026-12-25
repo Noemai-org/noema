@@ -35,7 +35,7 @@ const (
 	modeShadow = "SHADOW"
 )
 
-// live says whether a matter decided in this mode is handed off. It names what is allowed, as migration 0090 does: no mode, OFF, READ, SHADOW and a word that is no mode are not (REQ-TRU-017).
+// live says whether a matter decided in this mode is handed off. It names what is allowed, as migration 0108 does: no mode, OFF, READ, SHADOW and a word that is no mode are not (REQ-TRU-017).
 func live(mode *string) bool {
 	return mode != nil && (*mode == "ASSISTED" || *mode == "GOVERNED")
 }
@@ -59,7 +59,7 @@ type Store struct {
 }
 
 // Open records that the operator opened the handoff, in tx, which is a transaction on the tenant's admin emitter login. The first call appends HANDOFF_OPENED and stores the row, and first is true. A later call
-// writes nothing and returns the first opening unchanged, with first false, whoever makes it. The decisions of one matter for one reason are one handoff (A2037; migration 0090), so any of their references opens it,
+// writes nothing and returns the first opening unchanged, with first false, whoever makes it. The decisions of one matter for one reason are one handoff (A2037; migration 0108), so any of their references opens it,
 // and Opening.HandoffRef is the one it is known by. An error writes nothing the caller may keep: the caller rolls tx back.
 //
 // tenantID and operator come from the verified operator token (INV-12). A tenant that is not the login's is refused as ErrNotFound.
