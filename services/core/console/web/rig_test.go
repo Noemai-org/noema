@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/console/access"
+	"github.com/Noemai-org/noema/services/core/console/actions"
+	"github.com/Noemai-org/noema/services/core/console/forward"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/oidc/idptest"
 	"github.com/Noemai-org/noema/services/core/console/read"
@@ -26,6 +28,68 @@ import (
 	"github.com/Noemai-org/noema/services/core/console/web"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
+
+// fakeHandoffs is the handoff read side: what the console_read login answers (the real read is tested in console/read on a real database).
+type fakeHandoffs struct {
+	mu       sync.Mutex
+	page     read.HandoffPage
+	err      error
+	waiting  int
+	countErr error
+	calls    []handoffCall
+}
+
+type handoffCall struct {
+	unopened bool
+	before   int64
+	size     int
+}
+
+func (f *fakeHandoffs) Handoffs(_ context.Context, _ clock.Clock, unopened bool, before int64, size int) (read.HandoffPage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, handoffCall{unopened, before, size})
+	return f.page, f.err
+}
+
+func (f *fakeHandoffs) HandoffsWaiting(context.Context) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.waiting, f.countErr
+}
+
+func (f *fakeHandoffs) set(p read.HandoffPage, waiting int) {
+	f.mu.Lock()
+	f.page, f.waiting, f.err, f.countErr = p, waiting, nil, nil
+	f.mu.Unlock()
+}
+
+// fakeOps is the control plane as the console reaches it: it records what it was asked and answers as told. Its tests (and the real route's) are in console/forward and cmd/ops.
+type fakeOps struct {
+	mu    sync.Mutex
+	calls []opsCall
+	open  forward.Opening
+	err   error
+}
+
+type opsCall struct{ tenant, ref, token string }
+
+func (f *fakeOps) OpenHandoff(_ context.Context, tenantID, ref, bearer string) (forward.Opening, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, opsCall{tenantID, ref, bearer})
+	return f.open, f.err
+}
+
+func (f *fakeOps) seen() []opsCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]opsCall(nil), f.calls...)
+}
+
+type fakeWords map[string]string
+
+func (w fakeWords) Reason(code string) (string, bool) { s, ok := w[code]; return s, ok }
 
 const tenant = "ten_bench1"
 
@@ -77,6 +141,10 @@ type rig struct {
 	clk      *tclock
 	sessions *session.Store
 	shell    *fakeShell
+	handoffs *fakeHandoffs
+	ops      *fakeOps
+	pending  *actions.Store
+	login    *oidc.Client
 	logs     *logBuf
 	pool     *x509.CertPool
 }
@@ -92,7 +160,8 @@ func newRig(t *testing.T) *rig {
 	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: tenant, Now: clk.Now})
 	t.Cleanup(idp.Close)
 	for name, p := range map[string]idptest.Person{
-		"ops-person":      {Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second},
+		"ops-person":      {Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second, Permissions: []string{"handoff.open"}},
+		"ops-other":       {Subject: "usr_opstwo", Groups: []string{"noema-ops"}, AuthAgo: 30 * time.Second, Permissions: []string{"handoff.open"}},
 		"approver-person": {Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 30 * time.Second},
 		"audit-person":    {Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 30 * time.Second},
 		"wrong-group":     {Subject: "usr_nogrp1", Groups: []string{"everyone"}, AuthAgo: 30 * time.Second},
@@ -107,7 +176,7 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(srv.Close)
 	cb := srv.URL + "/console/v1/login/callback"
 	cl, err := oidc.New(oidc.Config{
-		Issuer: idp.Issuer(), ClientID: idp.ClientID, ClientSecret: idp.ClientSecret, RedirectURI: cb, AuthorizeURL: idp.AuthorizeURL(), TokenURL: idp.TokenURL(),
+		Issuer: idp.Issuer(), ClientID: idp.ClientID, ClientSecret: idp.ClientSecret, RedirectURI: cb, ActionRedirectURI: srv.URL + "/console/v1/actions/callback", AuthorizeURL: idp.AuthorizeURL(), TokenURL: idp.TokenURL(),
 		Alg: "ES256", GroupsClaim: "groups", TenantID: tenant, Keys: idp.KeysJSON(), MaxLifetime: 15 * time.Minute, Skew: 30 * time.Second,
 		PendingTTL: 2 * time.Minute, MaxPending: 50, Timeout: 5 * time.Second, HTTP: idp.HTTPClient(), Clock: clk,
 	})
@@ -124,8 +193,14 @@ func newRig(t *testing.T) *rig {
 	}
 	sh := &fakeShell{val: read.Shell{TenantName: "Synthetic bench tenant", Synthetic: true}}
 	logs := &logBuf{}
+	hs, ops := &fakeHandoffs{}, &fakeOps{}
+	pend, err := actions.New(actions.Config{Clock: clk, TTL: 2 * time.Minute, Max: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
 	h, err := web.New(web.Config{
 		Origin: srv.URL, TenantID: tenant, Clock: clk, Sessions: store, Login: cl, Access: am, Shell: sh,
+		Handoffs: hs, Reasons: fakeWords{"demo.reason.stale": "The evidence was too old to act on."}, Actions: pend, ActionLogin: cl, Ops: ops, PageSize: 25, PageSizeMax: 50,
 		Bundle:    fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Noema console</title>")}, "app.js": {Data: []byte("export {}")}, "tokens.css": {Data: []byte(":root{}")}},
 		Heartbeat: 15, Refresh: 10, SessionAbsolute: absolute, PendingLogin: 2 * time.Minute,
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
@@ -137,7 +212,7 @@ func newRig(t *testing.T) *rig {
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
 	pool.AddCert(idp.Server.Certificate())
-	return &rig{t: t, srv: srv, idp: idp, clk: clk, sessions: store, shell: sh, logs: logs, pool: pool}
+	return &rig{t: t, srv: srv, idp: idp, clk: clk, sessions: store, shell: sh, handoffs: hs, ops: ops, pending: pend, login: cl, logs: logs, pool: pool}
 }
 
 // browser is one person's browser: its own cookie jar, no automatic redirect.
@@ -220,3 +295,19 @@ func (r *rig) tlsConfig() *tls.Config {
 }
 
 func webNewEmpty() (http.Handler, error) { return web.New(web.Config{}) }
+
+func headerText(r *resp) string {
+	var b strings.Builder
+	for k, v := range r.Header {
+		b.WriteString(k + ": " + strings.Join(v, ",") + "\n")
+	}
+	return b.String()
+}
+
+func mustURL(s string) *url.URL {
+	u, err := url.Parse(s)
+	if err != nil {
+		panic(err)
+	}
+	return u
+}
