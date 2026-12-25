@@ -1,6 +1,6 @@
 package main
 
-// EXE-18 (A2119; REQ-RES-002, REQ-TRU-010; INV-20): on a frozen target the pack may allow only the steps of its own handoff, and the pack load holds it to that. The finance pack's handoff has no step, so it allows
+// EXE-18 (A2119; REQ-RES-002, REQ-TRU-010; INV-20): on a frozen target the pack may allow only the steps of its own handoff, and the pack load holds it to that. The first pack's handoff has no step, so it allows
 // nothing: a case write asked for on a frozen target ends in an ESCALATE with no grant, and the matter reaches a person through the console. SYNTHETIC.
 
 import (
@@ -13,7 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
-var caseWrites = []string{"fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"}
+var caseWrites = []string{firstPackID("cap.create_escalation_case"), firstPackID("cap.record_investigation_evidence"), firstPackID("cap.route_to_internal_owner")}
 
 func allowedOf(t *testing.T, v packload.Pack) []string {
 	t.Helper()
@@ -29,9 +29,9 @@ func allowedOf(t *testing.T, v packload.Pack) []string {
 
 func TestA2119ThePackLoadRefusesAFreezeAllowanceThatIsNoStepOfTheHandoff(t *testing.T) {
 	if got := allowedOf(t, tiVerified(t)); len(got) != 0 {
-		t.Errorf("the finance pack allows %v on a frozen target; its handoff has no step", got)
+		t.Errorf("the first pack allows %v on a frozen target; its handoff has no step", got)
 	}
-	for _, id := range append([]string{"fin.cap.lookup_transaction", "fin.cap.made_up"}, caseWrites...) {
+	for _, id := range append([]string{firstPackID("cap.lookup_transaction"), firstPackID("cap.made_up")}, caseWrites...) {
 		v := ckWith(t, func(m map[string][]byte, path string) {
 			m[path] = ckEdit(t, m[path], func(d map[string]any) { d["allowed_under_freeze"] = []any{id} })
 		})

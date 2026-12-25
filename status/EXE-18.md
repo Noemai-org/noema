@@ -170,3 +170,32 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Pins moved: the manifest's hash of the limits file, `test_pack_pin.MANIFEST_SHA256` (`fin@1.0.0` keeps its label; `PACK_SHA256` is the same), the suite manifest digest, and the hashes in `g1_inputs.json` and `g1_canonical_inputs.json` (no utterance, candidate or canonical input moved).
 - Debt entries: none.
 - Conflicts raised: PERD REQ-RES-002 names the three capabilities as the freeze allowance. A2119 replaces that reading; the PERD draft in docs#433 carries it.
+
+# Session 2026-12-25 09:30 WAT · EXE-18 (release C: A2121 (a), and the core half of A2119)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2121 (a): GOVERNED with no destination is refused, the prior mode stays | built for the setting (`modestore.HandoffReady`), with its test | nothing |
+| A2121 (a): a stored GOVERNED that loses its destination is effective ASSISTED | held when the pack hands over to nobody; not when the tenant has no destination of its own | both, in the control plane and on the grant path, from one place (`modegate.PackCaps`) |
+| A2121 (a): the console shows it with the reason | `capped_by: PACK` only | `modes.Caps.Hold` says which of the two reasons it is; the words are the console's (noema#1829) |
+| A2121 (a): a Record event is written | nothing | `OPS_ALERT_RAISED` with `mode-held-payload.v1`, before the first decision the hold applies to |
+| A2119: the core refuses a freeze allowance that is no step of the pack's handoff | in noema#1792 at first | moved here unchanged: a pack change may not touch the core (A1053) |
+
+## Session summary
+- What changed (noema#1794): `trust/modes/hold.go`; `modegate` (`PackCaps`, `TrustGate`, `HoldRecorder`); `modesource`; `portadapters/trust/recorder.go`; `packdoc.CheckFreezeAllowance`; migrations 0097 and 0098; the contract `mode-held-payload.v1`.
+- Why: rulings A2121 (a) and A2119; C1's note on `handoff_one` (A2123).
+- How it works: the gate finds a hold that is not on the Record and answers `modes.UnrecordedHold`. The decision's transaction is rolled back, the event is written in a transaction of its own, and the decision is made again. If the event cannot be written, or the Record does not keep it, nothing is decided.
+- Readings used (AGENT-20): "a Record event is written" means before the first decision the hold applies to, once for each version of the setting, reason and pack version. A tenant with no traffic has the console's answer and no event yet. The event type is the existing `OPS_ALERT_RAISED`: no type is added (REQ-TRU-017).
+- Risks, and how they are contained: a hold only lowers autonomy. A refused decision still leaves the event, on purpose. The number of tries is bounded: the same hold twice is an error.
+- Tests added (REQ-TRU-017, REQ-AUD-001, REQ-SEC-004, REQ-RES-002; INV-12, INV-20): `cmd/core/mode_hold_test.go`, `modegate/hold_test.go`, `trust/modes/hold_test.go`, `TestAHoldIsRecordedBeforeTheDecisionAndSurvivesItsRefusal`, `TestTheCapsHoldGovernedUntilThisTenantChoseADestination`, `packdoc/freeze_allowance_test.go`, `cmd/core/freeze_allowance_test.go`, `cmd/modeinit/bench_record_test.go`.
+- Red commit: `b56bbcd1e`.
+- Changed set-up, no assertion weakened: tests that expect a GOVERNED cap now first store the tenant's destination, because without one the cap is ASSISTED.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: C1 reads migrations 0095 to 0098; SR reads this head.
+- Open questions (owner): the console's sentence for each of the two reasons (IO, noema#1829).
+- Files to read first: `services/core/orchestrator/portadapters/modegate/README.md`.
+- Do not touch: `record-event` stays at its version; no event type is added.
