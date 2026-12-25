@@ -191,7 +191,7 @@
             ]
           },
           "can_open": {
-            "description": "True exactly when the item waits to be opened: the page then shows `Open handoff`. Whether this person may open it is decided again by the backend when they ask (handoff.open).",
+            "description": "True only when the item waits to be opened and this person's role may open it: the page then shows `Open handoff`. A waiting item a role cannot open (audit) has false. Whether this person may open it is decided again by the backend, and by the control plane, when they ask (handoff.open).",
             "type": "boolean"
           },
           "opened": {
@@ -289,9 +289,6 @@
               "properties": {
                 "opened": {
                   "type": "null"
-                },
-                "can_open": {
-                  "const": true
                 },
                 "mode": {
                   "enum": [
