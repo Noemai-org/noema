@@ -6,6 +6,7 @@ package modes_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -30,6 +31,13 @@ func syntheticRecord() *contracts.CapabilityEvidenceRecordV1 {
 
 func realBasis() modes.GovernedBasis {
 	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A"}
+}
+
+func waiverBasis() modes.GovernedBasis {
+	r := syntheticRecord()
+	r.EvidenceToEnterGoverned = contracts.CapabilityEvidenceRecordV1EvidenceToEnterGoverned{}
+	r.FounderWaiver = ptr("DEC-2026-12-22-example-waiver")
+	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@2.0", ConnectorID: "other-conn", Tier: "B"} // a waiver is for the capability: pack and connector may have moved
 }
 
 // REQ-TRU-017: a record that is committed, labelled VALIDATED, for this capability, pack, connector and tier, with every D-25 value set, is the evidence. On a real tenant only.
@@ -81,26 +89,37 @@ func TestARecordCountsOnlyForItsOwnCapability(t *testing.T) {
 	}
 }
 
-// A2134 (interim) and A1895: the founder waiver is not a route to GOVERNED. Any value in the field is refused, a well-formed decision-record id included, and a record that also carries full
-// evidence is refused too: a field the contract is about to lose changes no outcome. The field itself goes with a version bump (AGENT-15).
-func TestAFounderWaiverValueIsRefusedWhateverItSays(t *testing.T) {
-	for name, v := range map[string]string{
-		"decision id":      "DEC-2026-12-22-example-waiver",
-		"free text":        "the Founder said yes",
-		"empty":            "",
-		"looks like an id": "DEC-2026-01-01-x",
+// A1792 (d), REQ-TRU-017: a waiver "checked by form only" is not accepted for any non-bench class. Until waivers are verified against a committed Founder decision, a real tenant has NO waiver path: a
+// record that carries a waiver is refused, whatever else it holds, and the only way to GOVERNED is the committed D-25 evidence record.
+func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
+	if err := modes.CheckGoverned(false, capID, waiverBasis()); modes.CodeOf(err) != modes.CodeGovernedEvidence {
+		t.Errorf("a waiver was accepted on a real tenant: %v", err)
+	}
+	for name, m := range map[string]func(*modes.GovernedBasis){
+		"a well-formed committed waiver": func(b *modes.GovernedBasis) {},
+		"a waiver and complete evidence": func(b *modes.GovernedBasis) {
+			*b = realBasis()
+			b.Evidence.FounderWaiver = ptr("DEC-2026-12-22-example-waiver")
+		},
+		"a waiver with free text":          func(b *modes.GovernedBasis) { b.Evidence.FounderWaiver = ptr("the Founder said yes") },
+		"an empty waiver":                  func(b *modes.GovernedBasis) { b.Evidence.FounderWaiver = ptr("") },
+		"a waiver under another pack only": func(b *modes.GovernedBasis) { b.PackVersion = "tst@9.9" },
+		"a waiver and no record at all":    func(b *modes.GovernedBasis) { b.Evidence = nil },
 	} {
-		for _, withEvidence := range []bool{false, true} {
-			b := realBasis()
-			if !withEvidence {
-				b.Evidence.EvidenceToEnterGoverned = contracts.CapabilityEvidenceRecordV1EvidenceToEnterGoverned{}
-				b.PackVersion, b.ConnectorID, b.Tier = "tst@2.0", "other-conn", "B"
-			}
-			b.Evidence.FounderWaiver = ptr(v)
-			if err := modes.CheckGoverned(false, capID, b); modes.CodeOf(err) != modes.CodeGovernedEvidence {
-				t.Errorf("waiver %s (evidence %v): %v", name, withEvidence, err)
-			}
+		b := waiverBasis()
+		m(&b)
+		if err := modes.CheckGoverned(false, capID, b); modes.CodeOf(err) != modes.CodeGovernedEvidence {
+			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// the reason says there is no waiver path, and names no value
+	err := modes.CheckGoverned(false, capID, waiverBasis())
+	if err == nil || !strings.Contains(err.Error(), "waiver") || strings.Contains(err.Error(), "DEC-2026") {
+		t.Errorf("the reason: %v", err)
+	}
+	// the evidence path still works on a real tenant: the loader's record, null waiver
+	if err := modes.CheckGoverned(false, capID, realBasis()); err != nil {
+		t.Errorf("the committed evidence record was refused: %v", err)
 	}
 }
 

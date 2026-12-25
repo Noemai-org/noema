@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -35,7 +36,7 @@ type Logins interface {
 type Sources interface {
 	// Caps are the highest mode the pack, the connector qualification tier and Trust policy each allow for the capability.
 	Caps(ctx context.Context, tenantID, capabilityID string) (modes.Caps, error)
-	// Governed is the committed capability evidence record of the capability, with the pack version, connector and tier it runs under now.
+	// Governed is the committed capability evidence record of the capability and the count of packs the tenant is bound to, with the pack version, connector and tier it runs under now.
 	Governed(ctx context.Context, tenantID, capabilityID string) (modes.GovernedBasis, error)
 	// SyntheticTenant is true only for a tenant provisioned as synthetic. Every other tenant is real.
 	SyntheticTenant(ctx context.Context, tenantID string) (bool, error)
@@ -62,6 +63,20 @@ type Result struct {
 // Set is the one authenticated operator action. It returns the stored version, or a typed refusal of trust/modes (errors.Is(err, modes.ErrRefused)), or a fault. A refusal and a fault leave the
 // capability's setting exactly as it was and write nothing, not even a Record event.
 func (s *Store) Set(ctx context.Context, correlationID string, op modes.Operator, req modes.Request) (Result, error) {
+	return s.run(ctx, correlationID, op, req, false)
+}
+
+// Seed is Set for a capability that has no setting yet, and for nothing else: it is the one way the provisioning command gives a tenant its initial modes (TRU-22). It follows every rule of Set, writes the
+// same Record event as the named operator and spends no token (a seed has none). If the capability already has a setting, even one that a lowering would replace, it changes nothing and returns a refusal with
+// CodeAlreadySet, so provisioning never overrides what an operator set.
+func (s *Store) Seed(ctx context.Context, correlationID string, op modes.Operator, req modes.Request) (Result, error) {
+	if op.TokenID != "" {
+		return Result{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "a seed is made by the provisioning command, which has no token"}
+	}
+	return s.run(ctx, correlationID, op, req, true)
+}
+
+func (s *Store) run(ctx context.Context, correlationID string, op modes.Operator, req modes.Request, seed bool) (Result, error) {
 	if s == nil || s.Logins == nil || s.Appender == nil || s.Sources == nil || s.Clock == nil || s.Timeout <= 0 {
 		return Result{}, ErrConfig
 	}
@@ -81,7 +96,7 @@ func (s *Store) Set(ctx context.Context, correlationID string, op modes.Operator
 	var res Result
 	err = inTx(ctx, b, s.Timeout, func(tx pgx.Tx) error {
 		var ferr error
-		res, ferr = s.apply(ctx, tx, correlationID, op, req, known)
+		res, ferr = s.apply(ctx, tx, correlationID, op, req, known, seed)
 		return ferr
 	})
 	if err != nil {
@@ -113,16 +128,25 @@ func (s *Store) known(ctx context.Context, tenantID, capabilityID string) (conte
 	return context_{caps: caps, basis: basis, synthetic: syn}, nil
 }
 
-func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op modes.Operator, req modes.Request, k context_) (Result, error) {
+func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op modes.Operator, req modes.Request, k context_, seed bool) (Result, error) {
 	prior, err := lockAndRead(ctx, tx, op.TenantID, req)
 	if err != nil {
 		return Result{}, err
+	}
+	if seed && prior != nil {
+		return Result{}, &modes.Refusal{Code: modes.CodeAlreadySet, Reason: "the capability has a setting already: provisioning does not change it"}
+	}
+	now := s.Clock.Now().UTC().Truncate(time.Microsecond) // the database keeps microseconds: what is stored is what was judged
+	if op.TokenID != "" && op.PrincipalID != "" {
+		// Spent first, in this transaction: a replay is a replay whatever else is wrong with the request, and a refusal below rolls the spend back with everything else.
+		if err := spendToken(ctx, tx, op, now); err != nil {
+			return Result{}, err
+		}
 	}
 	var killed bool
 	if err := tx.QueryRow(ctx, `SELECT capability_mode_kill_switch_t()`).Scan(&killed); err != nil {
 		return Result{}, fmt.Errorf("modestore: the kill switch could not be read: %w", err)
 	}
-	now := s.Clock.Now().UTC().Truncate(time.Microsecond) // the database keeps microseconds: what is stored is what was judged
 	out, err := modes.Decide(op, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, KillSwitchOn: killed, Governed: k.basis})
 	if err != nil {
 		return Result{}, err
@@ -146,6 +170,22 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 	}
 	return Result{Config: n, Prior: prior, Direction: out.Direction, Effective: out.Effective, CappedBy: out.CappedBy}, nil
 }
+
+// spendToken records the operator token's once-only id. A second use is the primary key's unique violation, read as a replay.
+func spendToken(ctx context.Context, tx pgx.Tx, op modes.Operator, now time.Time) error {
+	_, err := tx.Exec(ctx, `SELECT operator_token_spend_t($1, $2, $3)`, op.TokenID, op.PrincipalID, now)
+	var pg *pgconn.PgError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &pg) && pg.Code == uniqueViolation:
+		return &modes.Refusal{Code: modes.CodeTokenReplayed, Reason: "the operator token has been used already"}
+	}
+	return fmt.Errorf("modestore: the operator token could not be spent: %w", err)
+}
+
+// uniqueViolation is the SQLSTATE of a duplicate primary key.
+const uniqueViolation = "23505"
 
 // lockAndRead takes the capability's lock and returns its current setting, or nil.
 func lockAndRead(ctx context.Context, tx pgx.Tx, tenantID string, req modes.Request) (*modes.Config, error) {

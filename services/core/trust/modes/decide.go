@@ -26,6 +26,9 @@ type Operator struct {
 	TenantID    string
 	Permissions []string
 	Assurance   Assurance
+	// TokenID is the once-only id (`jti`) of the operator token the change was made with, spent in the same transaction as the change (TRU-22). Empty for a change that was not made with a token
+	// (the provisioning command's, which is a named operator run by whoever holds the tenant's admin login); the store spends none then.
+	TokenID string
 }
 
 // Request is what the operator asks for (contracts/schemas/mode-change-request.v1.json).
@@ -102,6 +105,10 @@ func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, erro
 			return Outcome{}, err
 		}
 		if next.WriteMode == WriteGoverned {
+			if ctx.Governed.PacksBound > 1 {
+				// A1792 (e): which pack's evidence counts is not decided (docs/design/operator-role.md, OPEN); until a design note says, GOVERNED is refused for every class and the prior mode stays.
+				return Outcome{}, refuse(CodeGovernedEvidence, "GOVERNED is refused for a tenant bound to several packs until a design note says whose evidence counts")
+			}
 			if err := CheckGoverned(ctx.SyntheticTenant, req.CapabilityID, ctx.Governed); err != nil {
 				return Outcome{}, err
 			}

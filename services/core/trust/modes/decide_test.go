@@ -4,6 +4,7 @@ package modes_test
 // request, the prior setting and the context. SYNTHETIC values (AGENT-25).
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -237,11 +238,9 @@ func TestGovernedNeedsEvidenceOnlyOnARealTenant(t *testing.T) {
 	if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); err != nil || o.Effective != modes.Governed {
 		t.Errorf("with evidence: %+v %v", o, err)
 	}
-	w := realBasis()
-	w.Evidence.FounderWaiver = ptr("DEC-2026-12-22-example-waiver")
-	c.Governed = w
-	if _, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); err == nil {
-		t.Errorf("a waiver value was accepted (A2134)")
+	c.Governed = waiverBasis()
+	if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); modes.CodeOf(err) != modes.CodeGovernedEvidence || o.Next != (modes.Config{}) { // A1792 (d): no waiver path on a real tenant
+		t.Errorf("with a waiver: %+v %v", o, err)
 	}
 }
 
@@ -334,4 +333,46 @@ func fromModeReq(m modes.Mode, expected int64) modes.Request {
 		return req(expected, true, modes.WriteAssisted)
 	}
 	return req(expected, true, modes.WriteGoverned)
+}
+
+// A1792 (e), REQ-TRU-017: a tenant bound to several packs is refused GOVERNED, whatever its class and whatever its evidence, until a design note says whose evidence counts. The refusal keeps the prior
+// mode (nothing is produced to store). ASSISTED, a lowering and a tenant of one pack are unaffected.
+func TestATenantBoundToSeveralPacksIsRefusedGoverned(t *testing.T) {
+	for name, mk := range map[string]func() modes.Context{
+		"real with evidence": func() modes.Context { c := ctx(); c.Governed = realBasis(); return c },
+		"synthetic":          func() modes.Context { c := ctx(); c.SyntheticTenant = true; return c },
+	} {
+		for _, n := range []int{2, 3} {
+			c := mk()
+			c.Governed.PacksBound = n
+			for _, p := range []*modes.Config{nil, prior(3, true, modes.WriteAssisted)} {
+				var exp int64
+				if p != nil {
+					exp = p.Version
+				}
+				o, err := modes.Decide(strong(), req(exp, true, modes.WriteGoverned), p, c)
+				if modes.CodeOf(err) != modes.CodeGovernedEvidence || o.Next != (modes.Config{}) || o.Effective != modes.Off {
+					t.Errorf("%s with %d packs, prior %v: %+v %v", name, n, p != nil, o, err)
+				}
+				if err != nil && !strings.Contains(err.Error(), "packs") {
+					t.Errorf("%s: the reason does not say why: %v", name, err)
+				}
+			}
+		}
+		for _, n := range []int{0, 1} {
+			c := mk()
+			c.Governed.PacksBound = n
+			if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); err != nil || o.Effective != modes.Governed {
+				t.Errorf("%s with %d packs: %+v %v", name, n, o, err)
+			}
+		}
+		c := mk()
+		c.Governed.PacksBound = 2
+		if _, err := modes.Decide(strong(), req(0, true, modes.WriteAssisted), nil, c); err != nil {
+			t.Errorf("%s: ASSISTED with two packs: %v", name, err)
+		}
+		if _, err := modes.Decide(strong(), req(4, true, modes.WriteShadow), prior(4, true, modes.WriteGoverned), c); err != nil {
+			t.Errorf("%s: a lowering with two packs: %v", name, err)
+		}
+	}
 }
