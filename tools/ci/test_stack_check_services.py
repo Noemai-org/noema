@@ -1224,8 +1224,11 @@ class Gw1LeaseKeeper(unittest.TestCase):
         wf = yaml.safe_load((self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
         on = wf.get("on", wf.get(True))
         self.assertIn("lease-probe", on["workflow_dispatch"]["inputs"]["mode"]["options"])
-        self.assertEqual("inputs.mode != 'lease-probe'", wf["jobs"]["gw1-stack"]["if"])
+        # BEN-39 case 35 (A2109): the agent-positive mode is its own job, so neither gw1-stack job nor its job-log scan runs for it, and both still never run for the lease probe.
+        self.assertEqual("inputs.mode != 'lease-probe' && inputs.mode != 'agent-positive'", wf["jobs"]["gw1-stack"]["if"])
         self.assertIn("inputs.mode != 'lease-probe'", wf["jobs"]["joblog-scan"]["if"])
+        self.assertIn("inputs.mode != 'agent-positive'", wf["jobs"]["joblog-scan"]["if"])
+        self.assertEqual("inputs.mode == 'agent-positive'", wf["jobs"]["agent-positive"]["if"])
         probe = wf["jobs"]["lease-probe"]
         self.assertEqual("inputs.mode == 'lease-probe'", probe["if"])
         for st in probe["steps"]:
