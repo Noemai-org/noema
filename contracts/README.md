@@ -727,7 +727,7 @@ Date: 2026-12-25. Status: the rulings are **Interim**; one Founder approves this
 | Addition | What it is |
 |---|---|
 | `TrustRefusedNoIntentPayload` (TRUST_REFUSED) | `reason_codes`, `principal_ref`, `reference_hash`: a refusal at gate step T1 with no admitted intent (A2156) |
-| `TrustRefusedSummaryPayload` (TRUST_REFUSED) | `principal_ref`, `refused_count`, `counted_from`, `counted_to`: the refusals of one principal beyond the limit the enterprise sets (A2156) |
+| `TrustRefusedSummaryPayload` (TRUST_REFUSED) | `principal_ref`, `refused_count`, `counted_from`, `counted_to`: how many refusals of one principal in one period, from its start to its end, are beyond the limit the enterprise sets (A2156) |
 | `ExplanationNoClaimPayload` (EXPLANATION_RENDERED) | `decision_id`, `claims` (always empty), `validator_result`, `template_id`, `template_version`; optional `answer`: a refusal with no evidence read and no slot (A2157) |
 | `TrustRefusedServedPayload`, `ExplanationRenderedServedPayload` | The forms of each type together, as `VerificationReadServedPayload` does for VERIFICATION_READ; `reconstruction.v4.json` binds them |
 
