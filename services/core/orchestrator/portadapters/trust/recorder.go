@@ -118,11 +118,18 @@ type RecorderConfig struct {
 	Handoffs recorder.HandoffSettings
 	// HandoffModes is the mode an ESCALATE names (EXE-18; A1855; modegate.TrustGate). The production composition always sets it.
 	HandoffModes recorder.HandoffModes
+	// Unopenable is told, after the commit, of each handoff that nobody can open (EXE-18; A2121). The production composition always sets it; nil tells nobody.
+	Unopenable UnopenableHandoffs
 	// Modes is the mode gate of grant issuance (TRU-21; modegate.TrustGate). The production composition always sets it; a test of another rule may leave it nil.
 	Modes recorder.ModeGate
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration
+}
+
+// UnopenableHandoffs is told of a handoff that Trust recorded and that no operator can open. It changes nothing that is on the Record.
+type UnopenableHandoffs interface {
+	HandoffUnopenable(ctx context.Context, tenantID, decisionID string, h recorder.HandoffUnopenable)
 }
 
 // RecorderAdapter implements intake.Recorder (T15): it writes the Decision Record, the grants and their events with recorder.Writer inside one transaction it opens and commits,
@@ -133,6 +140,7 @@ type RecorderAdapter struct {
 	writer RecordWriter
 	// escalation is the pack's escalation plan, which the Writer holds too: the adapter uses it only to refuse an unusable request before a transaction opens (A534).
 	escalation recorder.EscalationSet
+	unopenable UnopenableHandoffs
 
 	txTimeout time.Duration
 }
@@ -149,7 +157,7 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
 	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Handoffs: c.Handoffs, HandoffModes: c.HandoffModes, Modes: c.Modes}
-	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
+	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, unopenable: c.Unopenable, txTimeout: c.TxTimeout}, nil
 }
 
 // Record writes the decision and its grants in one transaction. The checks that need no database run first, so a refused request opens no transaction. If the context ends

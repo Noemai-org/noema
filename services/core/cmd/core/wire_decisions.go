@@ -81,6 +81,8 @@ type decisionInputs struct {
 	// OwnEscalationOnly is set for the instance of ONE pack of a tenant's set (GW1, A1359): a pack that has no write in the process's escalation graph has an EMPTY escalation set (it
 	// allows no step) instead of stopping the process. Unset, such a pack is an error, as before.
 	OwnEscalationOnly bool
+	// Unopenable counts the handoffs that nobody can open and alerts on the ones of a live tenant (EXE-18, A2121). One for the process, whatever packs a tenant has.
+	Unopenable *unopenableHandoffs
 }
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.

@@ -25,9 +25,16 @@ type HandoffSettings interface {
 }
 
 // HandoffModes answers which operating mode is in force for a capability, in the transaction that writes the decision (REQ-TRU-017; A1855). For no capability (an empty name) it answers for the tenant: ASSISTED when
-// one of its capabilities at least is in force at ASSISTED or GOVERNED, else SHADOW, never GOVERNED (HO's safer reading of A1891, for the Architect to confirm). A mode that cannot be read is an error, never a guess.
+// one of its capabilities at least is in force at ASSISTED or GOVERNED, else SHADOW, never GOVERNED (A2121). A mode that cannot be read is an error, never a guess.
 type HandoffModes interface {
 	ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error)
+}
+
+// HandoffUnopenable is a handoff that no operator can open, because its capability was OFF or READ when Trust decided it (REQ-TRU-010; A2121). The matter is on the Record and in the console's list, and does not wait.
+// Raised says that the tenant itself was live: then the matter was a person's to take, so an operator must be told.
+type HandoffUnopenable struct {
+	Mode   modes.Mode
+	Raised bool
 }
 
 // HandoffMatter is the capability or intent that could not be served and, only for a target the evaluation confirmed, the target with its identifier masked and the sealed evidence the decision read. A member that
@@ -80,41 +87,43 @@ func checkHandoff(r Request) error {
 // bindHandoff adds to the DECISION_MADE payload of an ESCALATE what makes it a handoff (REQ-TRU-010; A1855, A1867, A1879, A2044). An ESCALATE of its own says three things:
 //   - what it is about;
 //   - always, the mode in force, for the capability it is about or, when it names none, for the tenant: only a matter decided in ASSISTED or GOVERNED can be opened;
+//   - for a capability that is OFF or READ, the mode in force for the tenant too: nobody can open such a handoff, and the console raises it when the tenant is live (A2121);
 //   - the setting in force, when there is one, so that a later change moves nothing already decided.
 //
 // An ESCALATE reached on a step of a handoff is no handoff: it names the disposition it follows, which Write has checked is an ESCALATE of the same tenant and intent, and carries nothing else.
-func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload map[string]any) error {
+func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload map[string]any) (*HandoffUnopenable, error) {
+	var unopenable *HandoffUnopenable
 	if r.Decision.Outcome() != decide.Escalate {
-		return nil
+		return unopenable, nil
 	}
 	if r.HandoffStepOf != "" {
 		payload["disposition_decision_id"] = r.HandoffStepOf
-		return nil
+		return unopenable, nil
 	}
 	matter, err := r.HandoffMatter.members()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	payload["handoff"] = matter
 	if w.HandoffModes != nil {
 		m, err := w.HandoffModes.ModeInForce(ctx, tx, r.TenantID, r.HandoffCapabilityID)
 		if err != nil {
-			return fmt.Errorf("%sread the mode of the handoff: %w", errPrefix, err)
+			return nil, fmt.Errorf("%sread the mode of the handoff: %w", errPrefix, err)
 		}
 		payload["mode"] = m.String()
 	}
 	if w.Handoffs == nil {
-		return nil
+		return unopenable, nil
 	}
 	s, found, err := w.Handoffs.InForce(ctx, tx, r.HandoffCapabilityID)
 	switch {
 	case err != nil:
-		return fmt.Errorf("%sread the handoff setting: %w", errPrefix, err)
+		return nil, fmt.Errorf("%sread the handoff setting: %w", errPrefix, err)
 	case !found:
-		return nil
+		return unopenable, nil
 	case s.Version < 1:
-		return errors.New(errPrefix + "the handoff setting names no version")
+		return nil, errors.New(errPrefix + "the handoff setting names no version")
 	}
 	payload["handoff_setting"] = map[string]any{"capability_id": s.CapabilityID, "config_version": s.Version}
-	return nil
+	return unopenable, nil
 }
