@@ -15,7 +15,7 @@
 - Open questions (owner): none.
 - Do not touch: tenants that exist.
 
-# Session 2026-12-25 14:50 WAT · GOV-08 · the network check knows the setting (SR2 on noema#1845)
+# Session 2026-12-25 13:50 WAT · GOV-08 · the network check knows the setting (SR2 on noema#1845)
 
 ## Session summary
 - What was wrong: `deploy/compose/netcheck/profiles.py` holds the exact environment of `tenants-create`, and this change added a name to it, so every bench profile failed the check. The check was not run before the first push.
