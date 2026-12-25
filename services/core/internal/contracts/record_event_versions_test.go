@@ -112,8 +112,16 @@ func TestEventMinorAnswersTheRulesOfTheTable(t *testing.T) { // A1136, A1139, A1
 		"POST_REMEDY_WATCH_CLOSED": "4.4",
 		"INCIDENT_OPENED":          "4.4",
 		"REVALIDATION_FAILED":      "4.5",
-		"GRANT_VOIDED":             "4.7",
+		"GRANT_VOIDED":             "4.14",
+		"PLAN_CREATED":             "4.14",
+		"CONFIRMATION_RECEIVED":    "4.14",
+		"EXPLANATION_RENDERED":     "4.14",
 		"CIRCUIT_STATE_CHANGED":    "4.8",
+		"TRIPWIRE_FIRED":           "4.9",
+		"POLICY_EVALUATED":         "4.14",
+		"TRUST_REFUSED":            "4.11",
+		"SLA_EVALUATED":            "4.12",
+		"HANDOFF_OPENED":           "4.13",
 		"APPROVAL_GRANTED":         "4.0",
 		"GRANT_ISSUED":             "3.0",
 		"DISPATCH_ATTEMPTED":       "3.0",
@@ -124,6 +132,9 @@ func TestEventMinorAnswersTheRulesOfTheTable(t *testing.T) { // A1136, A1139, A1
 	}
 	if got, ok := contracts.EventSchemaVersions("VERIFICATION_READ"); !ok || len(got) != 2 || got[0] != "4.5" || got[1] != "3.0" {
 		t.Errorf("EventSchemaVersions(VERIFICATION_READ) = %v, %v; want [4.5 3.0]", got, ok)
+	}
+	if got, ok := contracts.EventSchemaVersions("POLICY_EVALUATED"); !ok || len(got) != 2 || got[0] != "4.14" || got[1] != "4.10" { // TRU-08: an event of 4.10 stays readable
+		t.Errorf("EventSchemaVersions(POLICY_EVALUATED) = %v, %v; want [4.14 4.10]", got, ok)
 	}
 }
 

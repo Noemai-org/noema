@@ -64,6 +64,12 @@ UNION = "VerificationReadServedPayload"  # VERIFICATION_READ: the target-read fo
 HELPERS = {"ExposureUnit", "PostRemedyWatchId", "IncidentId", "FindingId", "VerifierReason", "VerdictServedDocument"}
 ALL_NEW = set(NEW) | set(SERVED) | {UNION} | HELPERS | {"GrantVoidedPayload"}  # GrantVoidedPayload joined at 4.5 (A1154)
 ALL_NEW |= {"CircuitStateChangedPayload", "CircuitState", "CircuitChangeReason"}  # joined at 4.8 (A1548; test_cap01_record_event_v48.py); names only
+ALL_NEW |= {"TripwireFiredPayload"}  # joined at 4.9 (A1768; test_exe13_record_event_v49.py); names only
+ALL_NEW |= {"PolicyEvaluatedPayload"}  # joined at 4.10 (A1593; test_tru08_record_event_v410.py); names only
+ALL_NEW |= {"TrustRefusedPayload"}  # joined at 4.11 (A205; test_tru14_record_event_v411.py); names only
+ALL_NEW |= {"SlaEvaluatedPayload"}  # joined at 4.12 (A1862; test_tru06_record_event_v412.py); names only
+ALL_NEW |= {"HandoffOpenedPayload", "HandoffRef"}  # joined at 4.13 (A1891; test_exe18_record_event_v413.py); names only
+ALL_NEW |= {"PlanCreatedPayload", "ConfirmationReceivedPayload", "ExplanationRenderedPayload", "ConfirmationApproval", "ApprovalSignature", "ShownText"}  # joined at 4.14 (test_g2_record_event_v414.py); names only
 # What the writers store and the view must never serve: a single-use secret, target data, a signature, a logical-action text, the watch's trigger list.
 NEVER_SERVED = {"nonce", "logical_action", "query", "items", "receipt_signature", "sig", "triggers"}
 REASONS = ["PREDICATE_TRUE", "VERIFIED_ABSENT", "PREDICATE_FALSE", "POSTCONDITION_UNVERIFIED", "PENDING_CONDITION", "READS_EXHAUSTED", "INCOMPLETE_READ", "MALFORMED_READ", "READ_REFUSED",
@@ -101,8 +107,9 @@ class TheEarlierContentIsUnchanged(unittest.TestCase):
         for needle in ("4.4", "A1114", "A1110", "OD-P-184", "[REC]", "4.0, 4.1, 4.2 and 4.3", "A1133", "A1130", "A1134", "A1139"):
             self.assertIn(needle, text)
 
-    def test_the_event_type_list_is_not_touched(self):  # no event type is added by a payload minor
-        self.assertEqual(len(defs()["RecordEventType"]["enum"]), 73)
+    def test_the_event_type_list_is_not_touched(self):  # no event type is added by a payload minor; 4.9 (A1768) adds one new type, TRIPWIRE_FIRED, and 4.11 (A205) one, TRUST_REFUSED; 4.13 (A1891) one, HANDOFF_OPENED, last
+        self.assertEqual(len(defs()["RecordEventType"]["enum"]), 76)
+        self.assertEqual(defs()["RecordEventType"]["enum"][73:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"])
         self.assertEqual(defs("v5")["RecordEventType"]["enum"], defs()["RecordEventType"]["enum"])
 
 

@@ -731,7 +731,9 @@
             "EXPOSURE_RESERVED",
             "GRANT_SPENT",
             "GRANT_VOIDED",
+            "HANDOFF_OPENED",
             "INCIDENT_OPENED",
+            "POLICY_EVALUATED",
             "POST_REMEDY_WATCH_CLOSED",
             "POST_REMEDY_WATCH_OPENED",
             "RECEIPT",
@@ -740,7 +742,13 @@
             "VERDICT",
             "VERIFICATION_READ",
             "WATCH_CREATED",
-            "WORK_ORDER_ISSUED"
+            "WORK_ORDER_ISSUED",
+            "TRIPWIRE_FIRED",
+            "TRUST_REFUSED",
+            "SLA_EVALUATED",
+            "PLAN_CREATED",
+            "CONFIRMATION_RECEIVED",
+            "EXPLANATION_RENDERED"
           ]
         },
         "payload": {
@@ -1186,6 +1194,158 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/CircuitStateChangedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "TRIPWIRE_FIRED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TripwireFiredPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "POLICY_EVALUATED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PolicyEvaluatedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "TRUST_REFUSED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "SLA_EVALUATED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/SlaEvaluatedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "HANDOFF_OPENED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/HandoffOpenedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "PLAN_CREATED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PlanCreatedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "CONFIRMATION_RECEIVED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ConfirmationReceivedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "EXPLANATION_RENDERED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedPayload"
               }
             }
           }

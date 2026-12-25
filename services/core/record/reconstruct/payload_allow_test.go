@@ -74,6 +74,14 @@ func (s schemaSet) deref(t *testing.T, node map[string]any, cur string) (map[str
 func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape {
 	t.Helper()
 	node, cur = s.deref(t, node, cur)
+	if text, ok := shownText(node); ok { // ShownText (minor 4.14): a whole money string or a text with no digit run, which is the guard's one rule for a claim
+		out := s.shapeOf(t, text, cur)
+		if len(out.pats) != 1 || !strings.HasPrefix(answerPattern(t, "found"), strings.TrimSuffix(out.pats[0], `[\s\S]*$`)) {
+			t.Fatalf("the text of a claim is checked by %q, which is not the first of the two digit rules", out.pats)
+		}
+		out.text, out.pats = textClaim, nil
+		return out
+	}
 	for _, k := range []string{"oneOf", "anyOf"} {
 		alts, ok := node[k].([]any)
 		if !ok {
@@ -104,6 +112,18 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 	if p, ok := node["pattern"].(string); ok {
 		out.pats = []string{p}
 	}
+	out.text = textRuleOf(t, node)
+	if out.text == textDigits || out.text == textMasked {
+		out.pats = nil // the pattern has a lookahead, which RE2 cannot read: the rule stands for it (payload_text_test.go holds the two together)
+	}
+	if v, ok := node["minLength"].(json.Number); ok {
+		n, _ := v.Int64()
+		out.minLen = int(n)
+	}
+	if v, ok := node["maxItems"].(json.Number); ok {
+		n, _ := v.Int64()
+		out.maxItems = int(n)
+	}
 	if v, ok := node["maxLength"].(json.Number); ok { // changed_fact (minor 4.5, A1202)
 		n, _ := v.Int64()
 		out.maxLen = int(n)
@@ -125,6 +145,10 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 		out.items = &sh
 	}
 	out.unique, _ = node["uniqueItems"].(bool)
+	if v, ok := node["minItems"].(json.Number); ok { // reason_codes (minor 4.10, A1593)
+		n, _ := v.Int64()
+		out.minItems = int(n)
+	}
 	if props, ok := node["properties"].(map[string]any); ok && out.kind == "object" {
 		out.members = map[string]shape{}
 		for k, v := range props {
@@ -241,11 +265,22 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 			if cond, ok := def["if"].(map[string]any); ok {
 				when := keysOf(cond["properties"].(map[string]any))[0]
 				want = &conditional{when: when, value: cond["properties"].(map[string]any)[when].(map[string]any)["const"].(string)}
+				requires, refuses := def["then"].(map[string]any), def["else"].(map[string]any)
+				if _, inverse := refuses["required"]; inverse { // SlaEvaluatedPayload (A1862): the times are refused with NOT_STARTED and required otherwise, and elapsed is 0 with it
+					requires, refuses = refuses, requires
+					want.unless = true
+					for name, v := range refuses["properties"].(map[string]any) {
+						if v.(map[string]any)["const"] != json.Number("0") || want.zero != "" {
+							t.Errorf("%s (%s): a rule on %s that the core does not model", et, f.def, name)
+						}
+						want.zero = name
+					}
+				}
 				var thenReq, elseRefused []string
-				for _, r := range def["then"].(map[string]any)["required"].([]any) {
+				for _, r := range requires["required"].([]any) {
 					thenReq = append(thenReq, r.(string))
 				}
-				for _, alt := range def["else"].(map[string]any)["not"].(map[string]any)["anyOf"].([]any) {
+				for _, alt := range refuses["not"].(map[string]any)["anyOf"].([]any) {
 					for _, r := range alt.(map[string]any)["required"].([]any) {
 						elseRefused = append(elseRefused, r.(string))
 					}
@@ -293,7 +328,7 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 
 // A1110: an event type with no contract-defined payload serves none. Every event type the projection knows and the contract gives no payload to is absent from the table.
 func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) {
-	for _, et := range []string{"EVIDENCE_READ", "DECISION_MADE", "EXPLANATION_RENDERED", "INTENT_PROPOSED", "CANDIDATES_RESOLVED", "SESSION_VALIDATED", "INPUT_RECEIVED", "PLAN_CREATED", "GRANT_ISSUED",
+	for _, et := range []string{"EVIDENCE_READ", "DECISION_MADE", "INTENT_PROPOSED", "CANDIDATES_RESOLVED", "SESSION_VALIDATED", "INPUT_RECEIVED", "GRANT_ISSUED",
 		"APPROVAL_PACKET_ISSUED", "CALLBACK_DELIVERED", "WATCH_CHECKED", "WATCH_CLOSED", "SECURITY_EVENT"} {
 		if _, ok := payloadAllow[et]; ok {
 			t.Errorf("%s has an entry in the payload allow-list and no payload definition in the contract", et)
@@ -302,8 +337,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 23 { // 22 to 23: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548)
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 23", n)
+	if n := len(payloadAllow); n != 31 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 31", n)
 	}
 }
 
@@ -368,6 +403,15 @@ func validPayloads() map[string]map[string]any {
 		"CONNECTOR_QUALIFIED": {"connector_id": "synth-core", "command": "synth.cap.apply_effect", "tier": "A", "qualified_at": tsA, "valid_until": tsB, "qualification_hash": digestA},
 		"CIRCUIT_STATE_CHANGED": {"capability_id": capA, "from_state": "CLOSED", "to_state": "OPEN", "reason": "ERROR_RATE_REACHED",
 			"window_calls": jn("4"), "window_failures": jn("2")},
+		"TRIPWIRE_FIRED": {"rule_id": "synth.stale_burst", "signal": "STALE_VERSION_REJECTIONS", "scope_kind": "CAPABILITY", "scope_ref": capA, "rules_hash": digestA},
+		"POLICY_EVALUATED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1", "rule_ids": []any{"synth.pol.default.permit_reads", "synth.pol.tenant.hold"},
+			"reason_codes": []any{"NOT_AUTHORIZED", "synth.reason.hold"}},
+		"SLA_EVALUATED":         {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
+		"HANDOFF_OPENED":        {"handoff_ref": "hof_synth0001"},
+		"PLAN_CREATED":          planPayload(),
+		"CONFIRMATION_RECEIVED": confirmationPayload(),
+		"EXPLANATION_RENDERED":  explanationPayload(),
+		"TRUST_REFUSED":         {"decision_id": "dec_synth0001", "reason_codes": []any{"NOT_AUTHORIZED"}},
 		"WORK_ORDER_ISSUED": {"grant_id": "grt_synth0002", "capability_id": capA, "connector_id": "synth-core", "tier": "C", "slot_key": slotKeyA,
 			"slot_epoch": jn("1")},
 		"EXPOSURE_RESERVED": meter,
@@ -401,6 +445,12 @@ func expectedServed(p map[string]any) map[string]any {
 			out[k] = n
 		case map[string]any:
 			out[k] = expectedServed(x)
+		case []any:
+			items := make([]any, 0, len(x))
+			for _, item := range x {
+				items = append(items, expectedServed(map[string]any{"item": item})["item"])
+			}
+			out[k] = items
 		default:
 			out[k] = v
 		}

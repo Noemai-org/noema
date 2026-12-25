@@ -7,10 +7,19 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
+from .common_v1 import CommonV1ConfirmationEventId, CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PlanId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1Semver, CommonV1SlotName, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
 from .common_v2 import CommonV2SlotKey
+from .customer_answer_v1 import CustomerAnswerV1
 from .enums_v3 import EnumsV3Verdict
 from .errors_v4 import ErrorsV4ErrorCode
+
+class RecordEventV5ApprovalSignature(ContractModel):
+    """Trust's Ed25519 signature of the approval facts, in the envelope every signed object has (common.v1 Sig), with the key ID and the value narrowed to the form Trust signs with: an Ed25519 key of the identity trust, and ... Source: record-event.v5.json#$defs/ApprovalSignature"""
+
+    model_config = ConfigDict(extra="forbid")
+    key_id: Annotated[str, StringConstraints(pattern='\\Atrust\\.ed25519\\.[1-9][0-9]{0,5}\\Z')]
+    value: Annotated[str, StringConstraints(pattern='\\A[0-9a-f]{128}\\Z')]
+
 
 class RecordEventV5CircuitChangeReason(StrEnum):
     """Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reac... Source: record-event.v5.json#$defs/CircuitChangeReason"""
@@ -40,6 +49,28 @@ class RecordEventV5CircuitStateChangedPayload(ContractModel):
     reason: RecordEventV5CircuitChangeReason
     window_calls: Annotated[int, Field(ge=0, le=9007199254740991)]
     window_failures: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
+class RecordEventV5ConfirmationApproval(ContractModel):
+    """The approval evidence a STEP_UP confirmation was admitted on (TRU-15), signed by Trust. The signature is Ed25519 over the UTF-8 label noema/confirmation-approval/v1, one 0x00 byte, and the RFC 8785 (JCS) form of the o... Source: record-event.v5.json#$defs/ConfirmationApproval"""
+
+    model_config = ConfigDict(extra="forbid")
+    method: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\\Z')]], Field(min_length=1)]
+    authenticated_at: CommonV1Timestamp
+    channel: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*\\Z')]
+    binding_hash: CommonV1Hash
+    sig: RecordEventV5ApprovalSignature
+
+
+class RecordEventV5ConfirmationReceivedPayload(ContractModel):
+    """The payload of a CONFIRMATION_RECEIVED event: one answer to one confirmation request, admitted by Trust (REQ-TRU-008, REQ-TRU-011, REQ-AUD-001; TRU-15). Minor 4.14 of record-event.v4 (AGENT-15). Written by Trust (core... Source: record-event.v5.json#$defs/ConfirmationReceivedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    confirmation_request_id: CommonV1ConfirmationRequestId
+    confirmation_id: CommonV1ConfirmationEventId
+    accepted: bool
+    approval: RecordEventV5ConfirmationApproval | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['approval'])
 
 
 class RecordEventV5ConnectorQualifiedPayloadTier(StrEnum):
@@ -121,6 +152,18 @@ class RecordEventV5Emitter(StrEnum):
     MOCK_SOURCE = 'mock-source'
 
 
+class RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus(StrEnum):
+    """KNOWN when the claim rests on a fact, null when it rests on none (INV-13). Source: record-event.v5.json#$defs/ExplanationRenderedPayload/properties/claims/items/properties/bound_fact_status"""
+
+    KNOWN = 'KNOWN'
+
+
+class RecordEventV5ExplanationRenderedPayloadValidatorResult(StrEnum):
+    """An explanation is rendered only when the validator passed it. Source: record-event.v5.json#$defs/ExplanationRenderedPayload/properties/validator_result"""
+
+    PASSED = 'PASSED'
+
+
 class RecordEventV5ExposureReleasedPayloadReason(StrEnum):
     """The closed set of exposure_release reasons: the two of migration 0063, GRANT_EXPIRED (A1130, a third release trigger that needs its own migration) and, from minor 4.5, GRANT_VOIDED (A1182: the grant the room was reser... Source: record-event.v5.json#$defs/ExposureReleasedPayload/properties/reason"""
 
@@ -159,6 +202,7 @@ class RecordEventV5GrantVoidReason(StrEnum):
     WRITES_DISABLED = 'WRITES_DISABLED'
     REVALIDATION_UNAVAILABLE = 'REVALIDATION_UNAVAILABLE'
     REJECTED_STALE_VERSION = 'REJECTED_STALE_VERSION'
+    CIRCUIT_OPEN = 'CIRCUIT_OPEN'
 
 
 class RecordEventV5GrantVoidedPayloadFromStatus(StrEnum):
@@ -166,6 +210,10 @@ class RecordEventV5GrantVoidedPayloadFromStatus(StrEnum):
 
     ISSUED = 'ISSUED'
     SPENT = 'SPENT'
+
+
+# RecordEventV5HandoffRef. Source: record-event.v5.json#$defs/HandoffRef
+RecordEventV5HandoffRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
 
 
 # RecordEventV5IncidentId. Source: record-event.v5.json#$defs/IncidentId
@@ -176,6 +224,28 @@ class RecordEventV5IncidentOpenedPayloadKind(StrEnum):
     """The kind of incident; only a late success opens one. Source: record-event.v5.json#$defs/IncidentOpenedPayload/properties/kind"""
 
     LATE_SUCCESS = 'LATE_SUCCESS'
+
+
+class RecordEventV5PlanCreatedPayloadAdmittingEdgesItem(ContractModel):
+    """RecordEventV5PlanCreatedPayloadAdmittingEdgesItem Source: record-event.v5.json#$defs/PlanCreatedPayload/properties/admitting_edges/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    step_index: Annotated[int, Field(ge=0, le=9007199254740991)]
+    from_node: CommonV1SlotName
+    to_node: CommonV1SlotName
+
+
+class RecordEventV5PlanCreatedPayloadStepsItem(ContractModel):
+    """RecordEventV5PlanCreatedPayloadStepsItem Source: record-event.v5.json#$defs/PlanCreatedPayload/properties/steps/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    step: Annotated[int, Field(ge=0, le=9007199254740991)]
+    node_id: CommonV1SlotName
+    capability_id: CommonV1PackId
+
+
+# RecordEventV5PolicyEvaluatedPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v5.json#$defs/PolicyEvaluatedPayload/properties/reason_codes/items
+RecordEventV5PolicyEvaluatedPayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV5PostRemedyWatchClosedPayloadResult(StrEnum):
@@ -310,6 +380,9 @@ class RecordEventV5RecordEventType(StrEnum):
     CONNECTOR_QUALIFIED = 'CONNECTOR_QUALIFIED'
     EXPOSURE_RECORDED = 'EXPOSURE_RECORDED'
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
+    TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
+    TRUST_REFUSED = 'TRUST_REFUSED'
+    HANDOFF_OPENED = 'HANDOFF_OPENED'
 
 
 class RecordEventV5RevalidationFailedPayload(ContractModel):
@@ -337,6 +410,44 @@ class RecordEventV5SecurityKind(StrEnum):
     KILL_SWITCH_CLEARED = 'KILL_SWITCH_CLEARED'
     KILL_SWITCH_CLEAR_REFUSED = 'KILL_SWITCH_CLEAR_REFUSED'
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
+    TRIPWIRE_RULES_REFUSED = 'TRIPWIRE_RULES_REFUSED'
+
+
+# RecordEventV5ShownText. Source: record-event.v5.json#$defs/ShownText
+RecordEventV5ShownText: TypeAlias = str
+
+
+class RecordEventV5SlaEvaluatedPayloadLabel(StrEnum):
+    """RecordEventV5SlaEvaluatedPayloadLabel Source: record-event.v5.json#$defs/SlaEvaluatedPayload/properties/label"""
+
+    SYNTHETIC = 'SYNTHETIC'
+    VALIDATED = 'VALIDATED'
+
+
+class RecordEventV5SlaEvaluatedPayloadPhase(StrEnum):
+    """RecordEventV5SlaEvaluatedPayloadPhase Source: record-event.v5.json#$defs/SlaEvaluatedPayload/properties/phase"""
+
+    NOT_STARTED = 'NOT_STARTED'
+    RUNNING = 'RUNNING'
+    AT_RISK = 'AT_RISK'
+    BREACHED = 'BREACHED'
+
+
+class RecordEventV5TripwireFiredPayloadScopeKind(StrEnum):
+    """The kind of the scope engaged: a capability or a principal, never the tenant (A1529). Source: record-event.v5.json#$defs/TripwireFiredPayload/properties/scope_kind"""
+
+    CAPABILITY = 'CAPABILITY'
+    PRINCIPAL = 'PRINCIPAL'
+
+
+class RecordEventV5TripwireFiredPayloadSignal(StrEnum):
+    """The signal the rule counts: only a signal whose events name a verified principal (A1721, A1530); today the stale-version void. Source: record-event.v5.json#$defs/TripwireFiredPayload/properties/signal"""
+
+    STALE_VERSION_REJECTIONS = 'STALE_VERSION_REJECTIONS'
+
+
+# RecordEventV5TrustRefusedPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v5.json#$defs/TrustRefusedPayload/properties/reason_codes/items
+RecordEventV5TrustRefusedPayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV5VerdictServedDocument(ContractModel):
@@ -461,6 +572,18 @@ class RecordEventV5EffectSlotReleasedPayload(ContractModel):
     finding_id: RecordEventV5FindingId
 
 
+class RecordEventV5ExplanationRenderedPayloadClaimsItem(ContractModel):
+    """RecordEventV5ExplanationRenderedPayloadClaimsItem Source: record-event.v5.json#$defs/ExplanationRenderedPayload/properties/claims/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    text: RecordEventV5ShownText
+    disclosed_refs: list[CommonV1ResourceRef]
+    bound_fact_status: RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus | None
+    fact_ids: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\\Z')]], Field(min_length=1)] | None = Field(default=None)
+    fact_id: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\\Z')] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['fact_id', 'fact_ids'])
+
+
 class RecordEventV5ExposureRecordedPayload(ContractModel):
     """The payload of an EXPOSURE_RECORDED event: a late success was recorded against a reservation, so the room stays taken until the incident closes (A879, A893; migration 0063, exposure_record_late; REQ-TRU-014; INV-32). ... Source: record-event.v5.json#$defs/ExposureRecordedPayload"""
 
@@ -512,6 +635,13 @@ class RecordEventV5GrantVoidedPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'principal_ref', 'receipt_id', 'refusal_reason'])
 
 
+class RecordEventV5HandoffOpenedPayload(ContractModel):
+    """The payload of a HANDOFF_OPENED event: an authorised operator opened a handoff (EXE-18; REQ-TRU-010, REQ-AUD-001; A1879, A1891, Interim). Minor 4.13 of record-event.v4 (AGENT-15). Written by the operator service (admi... Source: record-event.v5.json#$defs/HandoffOpenedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    handoff_ref: RecordEventV5HandoffRef
+
+
 class RecordEventV5IncidentOpenedPayload(ContractModel):
     """The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision... Source: record-event.v5.json#$defs/IncidentOpenedPayload"""
 
@@ -523,6 +653,32 @@ class RecordEventV5IncidentOpenedPayload(ContractModel):
     magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
     opened_at: CommonV1Timestamp
     kind: RecordEventV5IncidentOpenedPayloadKind
+
+
+class RecordEventV5PlanCreatedPayload(ContractModel):
+    """The payload of a PLAN_CREATED event: the plan a decision admitted, by its hash, its steps and the graph edges that admitted each step (PLN-03; REQ-PLN-001, REQ-AG-003, REQ-AUD-001, REQ-AUD-002; A1956, Interim). Minor ... Source: record-event.v5.json#$defs/PlanCreatedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    plan_id: CommonV1PlanId
+    decision_id: CommonV1DecisionId
+    plan_hash: CommonV1Hash
+    graph_id: CommonV1PackId | None = Field(default=None)
+    graph_version: CommonV1Semver
+    intent_node: CommonV1PackId
+    steps: Annotated[list[RecordEventV5PlanCreatedPayloadStepsItem], Field(min_length=1)]
+    admitting_edges: list[RecordEventV5PlanCreatedPayloadAdmittingEdgesItem] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['admitting_edges', 'graph_id'])
+
+
+class RecordEventV5PolicyEvaluatedPayload(ContractModel):
+    """The payload of a POLICY_EVALUATED event: the rules of one policy version that the decision applied (TRU-08; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09; A1593, A1546, A1752, A1754, Interim). Minor 4.10 of record-eve... Source: record-event.v5.json#$defs/PolicyEvaluatedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    policy_id: CommonV1PackId
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
+    rule_ids: list[CommonV1PackId]
+    reason_codes: Annotated[list[RecordEventV5PolicyEvaluatedPayloadReasonCodesItem], Field(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['reason_codes'])
 
 
 class RecordEventV5PostRemedyWatchClosedPayload(ContractModel):
@@ -571,6 +727,41 @@ class RecordEventV5RecoveryRequestedServedPayload(ContractModel):
     reason: RecordEventV5VerifierReason
 
 
+class RecordEventV5SlaEvaluatedPayload(ContractModel):
+    """The payload of an SLA_EVALUATED event: one evaluation of one clock (TRU-06; REQ-TRU-006, REQ-AUD-001; INV-16; A1862, A1887, Interim). Minor 4.12 of record-event.v4 (AGENT-15): the payload is not part of the hashed eve... Source: record-event.v5.json#$defs/SlaEvaluatedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    clock_id: CommonV1PackId
+    label: RecordEventV5SlaEvaluatedPayloadLabel
+    phase: RecordEventV5SlaEvaluatedPayloadPhase
+    started_at: Annotated[int, Field(ge=0, le=9007199254740991)] | None = Field(default=None)
+    deadline_at: Annotated[int, Field(ge=0, le=9007199254740991)] | None = Field(default=None)
+    elapsed: Annotated[int, Field(ge=0, le=9007199254740991)]
+    remaining: Annotated[int, Field(ge=0, le=9007199254740991)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['deadline_at', 'remaining', 'started_at'])
+
+
+class RecordEventV5TripwireFiredPayload(ContractModel):
+    """The payload of a TRIPWIRE_FIRED event: a tripwire rule of the pack fired and its brake scope was engaged (EXE-13; REQ-EXE-008, REQ-OPS-002; A1768, Interim; A1721, A1529, A1530). Minor 4.9 of record-event.v4 (AGENT-15)... Source: record-event.v5.json#$defs/TripwireFiredPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    rule_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+\\Z', max_length=80)]
+    signal: RecordEventV5TripwireFiredPayloadSignal
+    scope_kind: RecordEventV5TripwireFiredPayloadScopeKind
+    scope_ref: Annotated[str, StringConstraints(pattern='\\A([a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+|usr_[0-9A-Za-z]{2,32})\\Z', max_length=80)]
+    principal_ref: CommonV1PrincipalId | None = Field(default=None)
+    rules_hash: CommonV1Hash
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['principal_ref'])
+
+
+class RecordEventV5TrustRefusedPayload(ContractModel):
+    """The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio... Source: record-event.v5.json#$defs/TrustRefusedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV1DecisionId
+    reason_codes: Annotated[list[RecordEventV5TrustRefusedPayloadReasonCodesItem], Field(min_length=1)]
+
+
 class RecordEventV5VerdictServedPayload(ContractModel):
     """The served members of the payload of a VERDICT event, written by Outcome in the verdict's transaction (outcome/store/store.go; A1110; INV-04, INV-38). The event's object_ref is the verdict id. Minor 4.4 of record-even... Source: record-event.v5.json#$defs/VerdictServedPayload"""
 
@@ -608,11 +799,26 @@ class RecordEventV5WorkOrderIssuedPayload(ContractModel):
 RecordEventV5: TypeAlias = RecordEventV5RecordEvent
 
 
+class RecordEventV5ExplanationRenderedPayload(ContractModel):
+    """The payload of an EXPLANATION_RENDERED event: the text a person was shown, the facts each claim rests on, the template it came from and, from minor 4.14, the structured answer (EDG-02; REQ-EXP-002, REQ-EXP-003, REQ-UI... Source: record-event.v5.json#$defs/ExplanationRenderedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    claims: Annotated[list[RecordEventV5ExplanationRenderedPayloadClaimsItem], Field(min_length=1)]
+    validator_result: RecordEventV5ExplanationRenderedPayloadValidatorResult
+    template_id: Annotated[str, StringConstraints(pattern='\\A[A-Za-z][A-Za-z0-9-]*/[a-z][a-z0-9._]*/[A-Z][A-Z0-9_]*\\Z')]
+    template_version: CommonV1Hash
+    answer: CustomerAnswerV1 | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['answer'])
+
+
 # RecordEventV5VerificationReadServedPayload: one of several shapes. Source: record-event.v5.json#$defs/VerificationReadServedPayload
 RecordEventV5VerificationReadServedPayload: TypeAlias = Union[RecordEventV5VerificationReadTargetServedPayload, RecordEventV5EffectFindingPayload]
 
 
+RecordEventV5ApprovalSignature.model_rebuild()
 RecordEventV5CircuitStateChangedPayload.model_rebuild()
+RecordEventV5ConfirmationApproval.model_rebuild()
+RecordEventV5ConfirmationReceivedPayload.model_rebuild()
 RecordEventV5ConnectorQualifiedPayload.model_rebuild()
 RecordEventV5DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV5EffectFindingPayload.model_rebuild()
@@ -621,18 +827,28 @@ RecordEventV5EffectSlotDispatchedPayload.model_rebuild()
 RecordEventV5EffectSlotReleasedPayload.model_rebuild()
 RecordEventV5EffectSlotReservedPayload.model_rebuild()
 RecordEventV5EffectSlotUnknownPayload.model_rebuild()
+RecordEventV5ExplanationRenderedPayload.model_rebuild()
+RecordEventV5ExplanationRenderedPayloadClaimsItem.model_rebuild()
 RecordEventV5ExposureRecordedPayload.model_rebuild()
 RecordEventV5ExposureReleasedPayload.model_rebuild()
 RecordEventV5ExposureReservedPayload.model_rebuild()
 RecordEventV5GrantSpentServedPayload.model_rebuild()
 RecordEventV5GrantVoidedPayload.model_rebuild()
+RecordEventV5HandoffOpenedPayload.model_rebuild()
 RecordEventV5IncidentOpenedPayload.model_rebuild()
+RecordEventV5PlanCreatedPayload.model_rebuild()
+RecordEventV5PlanCreatedPayloadAdmittingEdgesItem.model_rebuild()
+RecordEventV5PlanCreatedPayloadStepsItem.model_rebuild()
+RecordEventV5PolicyEvaluatedPayload.model_rebuild()
 RecordEventV5PostRemedyWatchClosedPayload.model_rebuild()
 RecordEventV5PostRemedyWatchOpenedPayload.model_rebuild()
 RecordEventV5ReceiptServedPayload.model_rebuild()
 RecordEventV5RecordEvent.model_rebuild()
 RecordEventV5RecoveryRequestedServedPayload.model_rebuild()
 RecordEventV5RevalidationFailedPayload.model_rebuild()
+RecordEventV5SlaEvaluatedPayload.model_rebuild()
+RecordEventV5TripwireFiredPayload.model_rebuild()
+RecordEventV5TrustRefusedPayload.model_rebuild()
 RecordEventV5VerdictServedDocument.model_rebuild()
 RecordEventV5VerdictServedPayload.model_rebuild()
 RecordEventV5VerificationReadTargetServedPayload.model_rebuild()

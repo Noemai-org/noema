@@ -1,5 +1,11 @@
 package controller
 
+import (
+	"errors"
+
+	"github.com/Noemai-org/noema/services/core/execution/breaker"
+)
+
 // Circuits is the circuit gate of E6 (CAP-01; REQ-CAP-003; EC-E08): one circuit per tenant and capability, built from the capability's descriptor limits. A call it refuses (an open
 // circuit, a probe already in flight, or a capability with no circuit) is never dispatched: the grant is voided at E6, before revalidation and spend, so nothing is spent, written or sent.
 type Circuits interface {
@@ -19,17 +25,22 @@ type gatePermit struct {
 	settled bool
 }
 
-// circuitAllow asks the tenant's circuit of the capability at E6. open is true when the call must not be made: the circuit is open, a probe is in flight, or there is no circuit for
-// this tenant and capability (fail closed). A nil gate means no circuit is consulted.
-func (c *Controller) circuitAllow(tenantID, capabilityID string) (*gatePermit, bool) {
+// circuitAllow asks the tenant's circuit of the capability at E6. The reason is empty when the call may be made. It is CIRCUIT_OPEN when the circuit is open or a probe is in flight, and
+// WRITES_DISABLED when there is no circuit for this tenant and capability or the gate cannot answer: no circuit is open then, and the write is refused all the same (fail closed). A nil gate means
+// no circuit is consulted.
+func (c *Controller) circuitAllow(tenantID, capabilityID string) (*gatePermit, VoidReason) {
 	if c.Circuits == nil {
-		return &gatePermit{}, false
+		return &gatePermit{}, ""
 	}
 	p, err := c.Circuits.Allow(tenantID, capabilityID)
-	if err != nil || p == nil {
-		return nil, true
+	var open *breaker.OpenError
+	switch {
+	case errors.As(err, &open):
+		return nil, VoidCircuitOpen
+	case err != nil || p == nil:
+		return nil, VoidWritesDisabled
 	}
-	return &gatePermit{p: p}, false
+	return &gatePermit{p: p}, ""
 }
 
 // settle reports the target's health after the dispatch, read from Classify (the one place that decides what silence means): an outcome that is unknown (a timeout, a reset, a 5xx, no

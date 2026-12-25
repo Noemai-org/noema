@@ -3,7 +3,7 @@ package main
 // CAP-01 part 6, EC-E08 end to end (REQ-CAP-003; EC-E08; TM-18; INV-03, INV-07, INV-30, AGENT-08, AGENT-12; rulings A1548, A1580): the case system is down. Every create_case the
 // target is sent is answered 503 before it commits, by the target's own FaultPlan (never a mock). Each such dispatch is OUTCOME_UNKNOWN. When the tenant's circuit of the capability has seen
 // the pack's minimum of calls at the descriptor's error rate it opens, and the Record holds one CIRCUIT_STATE_CHANGED, appended as core-execution before the circuit refuses anything. The
-// next grant is voided at E6 with WRITES_DISABLED and sent back to Trust as a RecoveryRequest: nothing is spent, nothing is dispatched, and no write is queued. The target saw exactly the
+// next grant is voided at E6 with CIRCUIT_OPEN and sent back to Trust as a RecoveryRequest: nothing is spent, nothing is dispatched, and no write is queued. The target saw exactly the
 // faulted calls and holds no case.
 // Real: a migrated PostgreSQL with the tenant's own logins; the synthetic case target's own binary over its own database; the Execution side exactly as buildExecutionSide composes it, with
 // the circuits circuitLimitsOf reads from the real pack (its descriptors and its execution-limits file), over the case Site casesource builds. A stand-in plays Trust and the planner, as in
@@ -300,11 +300,14 @@ func TestCAP01ECE08TheCaseSystemIsDownSoTheCircuitOpensAndNothingIsDispatched(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Void != controller.VoidWritesDisabled || out.Receipt != nil {
-		t.Errorf("outcome %+v; want the grant voided with WRITES_DISABLED and no receipt", out)
+	if out.Void != controller.VoidCircuitOpen || out.Receipt != nil {
+		t.Errorf("outcome %+v; want the grant voided with CIRCUIT_OPEN and no receipt", out)
 	}
-	if got := w.count(t, `SELECT count(*) FROM recovery_request WHERE tenant_id = $1 AND grant_id = $2 AND reason = 'WRITES_DISABLED'`, e08Tenant, next); got != 1 {
+	if got := w.count(t, `SELECT count(*) FROM recovery_request WHERE tenant_id = $1 AND grant_id = $2 AND reason = 'CIRCUIT_OPEN'`, e08Tenant, next); got != 1 {
 		t.Errorf("%d RecoveryRequests for the refused grant; want 1, for Trust (its delivery is not asserted here)", got)
+	}
+	if got := w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'GRANT_VOIDED' AND payload ->> 'reason' = 'CIRCUIT_OPEN'`, e08Tenant); got != 1 {
+		t.Errorf("%d GRANT_VOIDED events that say CIRCUIT_OPEN; want 1", got)
 	}
 	for _, ev := range []string{"GRANT_SPENT", "DISPATCH_ATTEMPTED"} {
 		if got := w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = $2`, e08Tenant, ev); got != n {
