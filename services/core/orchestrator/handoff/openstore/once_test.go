@@ -3,8 +3,11 @@ package openstore_test
 // EXE-18 (REQ-TRU-010; INV-12, INV-30; A2037): the ESCALATE decisions of one matter for one reason are one handoff: whichever of their references is opened, one handoff is. All data is SYNTHETIC.
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -13,45 +16,67 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
+// sharedCases is the file the benchmark's rule 2 is tested on as well (benchmark/governed/test_handoff_one.py): the core and the scorer count the handoffs of a matter alike (A2209).
+const sharedCases = "handoff_one.synthetic.json"
+
 func TestAnyReferenceOfAMatterOpensItsOneHandoff(t *testing.T) {
-	type d struct {
-		reason string
-		more   map[string]any
+	raw, err := os.ReadFile(sharedCases)
+	if err != nil {
+		t.Fatal(err)
 	}
-	set := map[string]any{"mode": "GOVERNED", "handoff_setting": map[string]any{"capability_id": "", "config_version": 1}}
-	shadow := map[string]any{"mode": "SHADOW", "handoff_setting": set["handoff_setting"]} // bound like a live one: the mode alone puts it behind
-	for name, c := range map[string]struct {
-		decisions []d
-		open      int // which decision's reference is opened
-		opens     int // and which one it is the handoff of
-	}{
-		"the later one":                   {[]d{{"zz.reason.a", set}, {"zz.reason.a", set}}, 1, 0},
-		"the first one":                   {[]d{{"zz.reason.a", set}, {"zz.reason.a", set}}, 0, 0},
-		"another reason":                  {[]d{{"zz.reason.a", set}, {"zz.reason.b", set}}, 1, 1},
-		"no reason is no match":           {[]d{{"", set}, {"", set}}, 1, 1},
-		"a first one in SHADOW":           {[]d{{"zz.reason.a", shadow}, {"zz.reason.a", set}}, 1, 1},
-		"by the reference made in SHADOW": {[]d{{"zz.reason.a", shadow}, {"zz.reason.a", set}}, 0, 1},
-		"a later one in SHADOW":           {[]d{{"zz.reason.a", set}, {"zz.reason.a", shadow}}, 1, 0},
-		"a first one with no setting, which proves nothing": {[]d{{"zz.reason.a", map[string]any{"mode": "GOVERNED"}}, {"zz.reason.a", set}}, 0, 1},
-	} {
-		t.Run(name, func(t *testing.T) {
+	var file struct {
+		Label string `json:"label"`
+		Cases []struct {
+			Name      string `json:"name"`
+			Decisions []struct {
+				Reason  string `json:"reason"`
+				Mode    string `json:"mode"`
+				Setting bool   `json:"setting"`
+			} `json:"decisions"`
+			Opened   int `json:"opened"`   // which decision's reference is opened
+			Stands   int `json:"stands"`   // and which one it is the handoff of
+			Handoffs int `json:"handoffs"` // how many handoffs all of the references are
+		} `json:"cases"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&file); err != nil {
+		t.Fatal(err)
+	}
+	if len(file.Cases) < 8 {
+		t.Fatalf("%d cases; want the eight at least", len(file.Cases))
+	}
+	for _, c := range file.Cases {
+		t.Run(c.Name, func(t *testing.T) {
 			w := newWorld(t)
 			var refs []string
-			for i, x := range c.decisions {
-				p := map[string]any{"decision_id": fmt.Sprintf("dec_once%d", i), "decision_outcome": "ESCALATE"}
-				if x.reason != "" {
-					p["reason_codes"] = []string{x.reason, "zz.reason.last"}
+			for i, x := range c.Decisions {
+				p := map[string]any{"decision_id": fmt.Sprintf("dec_once%d", i), "decision_outcome": "ESCALATE", "mode": x.Mode}
+				if x.Reason != "" {
+					p["reason_codes"] = []string{x.Reason, "zz.reason.last"}
 				}
-				for k, v := range x.more {
-					p[k] = v
+				if x.Setting {
+					p["handoff_setting"] = map[string]any{"capability_id": "", "config_version": 1}
 				}
 				refs = append(refs, w.decision(tenantA, fmt.Sprintf("once%d", i), p))
 			}
-			o, first, err := w.open(tenantA, tenantA, opOne, refs[c.open])
-			if err != nil || !first || o.HandoffRef != refs[c.opens] {
-				t.Fatalf("%+v, first %v, %v; want %s opened", o, first, err, refs[c.opens])
+			o, first, err := w.open(tenantA, tenantA, opOne, refs[c.Opened])
+			if err != nil || !first || o.HandoffRef != refs[c.Stands] {
+				t.Fatalf("%+v, first %v, %v; want %s opened", o, first, err, refs[c.Stands])
 			}
 			w.want(1, 1, "one opening")
+			one := map[string]bool{}
+			for _, ref := range refs {
+				o, _, err := w.open(tenantA, tenantA, opOne, ref)
+				if err != nil {
+					t.Fatal(err)
+				}
+				one[o.HandoffRef] = true
+			}
+			if len(one) != c.Handoffs {
+				t.Errorf("%d handoffs, want %d", len(one), c.Handoffs)
+			}
+			w.want(c.Handoffs, c.Handoffs, "every reference opened")
 		})
 	}
 }

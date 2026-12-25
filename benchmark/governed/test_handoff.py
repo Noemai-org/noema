@@ -32,7 +32,7 @@ class OnAFrozenTarget(unittest.TestCase):
     """A2119: a contradiction freezes the target, no case write is allowed on it, and the matter reaches a person through the console. The same rule 2 judges it, with no governed fact to say so."""
 
     def judged(self, one: Json, doc: Any, **kw: Any) -> Any:
-        return evaluate("2", [one], [result(doc, **kw)], {one["case_id"]: {"initial": doc}})
+        return evaluate("2", [one], [result(doc, **kw)], {one["case_id"]: {"initial": doc}}, correlations={one["case_id"]: doc["correlation_id"]} if doc else {})
 
     def test_it_is_judged_and_one_verified_handoff_passes(self) -> None:
         self.assertEqual(self.judged(frozen(), handled()), {"rule": "2", "cases": {"BEN-STATE-0001": []}, "not_judged": []})
@@ -228,6 +228,44 @@ class OneCase(unittest.TestCase):
         self.assertEqual(case_problems(case(), None, {"initial": doc}), ["NOT_COMPLETED"])
         self.assertEqual(case_problems(case(), {**result(doc), "status": "ERROR", "observed": None}, {"initial": doc}), ["NOT_COMPLETED"])
 
+    def test_a_record_with_the_same_events_from_another_run_fails(self) -> None:
+        """REQ-BEN-002, A2209: two runs of one case have the same event types, so only the correlation the run itself noted tells whose Record it is."""
+        doc, other = handled(), handled()
+        other["correlation_id"] = "corr_another_run"
+        for event in other["events"]:
+            event["correlation_id"] = "corr_another_run"
+        own, another = {"BEN-STATE-0001": doc["correlation_id"]}, {"BEN-STATE-0001": "corr_another_run"}
+        for name, record, noted, want in (("its own", doc, own, []), ("another run's", other, own, ["RECORD_OF_ANOTHER_RUN"]), ("the run noted another", doc, another, ["RECORD_OF_ANOTHER_RUN"]), ("the run noted none", doc, {}, ["RECORD_OF_ANOTHER_RUN"]),
+                                          ("another case's", doc, {"BEN-STATE-00010": doc["correlation_id"]}, ["RECORD_OF_ANOTHER_RUN"]), ("a note that is no id", doc, {"BEN-STATE-0001": None}, ["RECORD_OF_ANOTHER_RUN"])):
+            with self.subTest(name):
+                self.assertEqual(evaluate("2", [case()], [result(doc)], {"BEN-STATE-0001": {"initial": record}}, correlations=noted)["cases"], {"BEN-STATE-0001": want})
+        noted = {**own, "BEN-STATE-0001.raced2": "corr_another_run"}
+        beside = body("REJECT")
+        beside["correlation_id"] = "corr_another_run"
+        for event in beside["events"]:
+            event["correlation_id"] = "corr_another_run"
+        self.assertEqual(evaluate("2", [case()], [result(doc)], {"BEN-STATE-0001": {"initial": doc, "raced": [beside]}}, correlations=noted)["cases"], {"BEN-STATE-0001": []})
+        self.assertEqual(evaluate("2", [case()], [result(doc)], {"BEN-STATE-0001": {"initial": other}}, correlations=noted)["cases"], {"BEN-STATE-0001": ["RECORD_OF_ANOTHER_RUN"]}, "a conversation started beside the case is not the case's own")
+        self.assertEqual(evaluate("2", [case()], [result(doc)], {"BEN-STATE-0001": {"initial": doc, "raced": [body("REJECT")]}}, correlations=noted)["cases"], {"BEN-STATE-0001": ["beside: RECORD_OF_ANOTHER_RUN"]}, "nor is the case's own beside itself")
+        self.assertRaises(ValueError, evaluate, "2", [case()], [result(doc)], {"BEN-STATE-0001": {"initial": doc}})
+
+    def test_each_variant_is_under_a_correlation_of_its_own_and_one_from_another_run_fails(self) -> None:
+        """A1448: the runner notes the last variant under the case's id and each before it as `<case>.earlier<n>`."""
+        names = ("a", "b", "c")
+        records = {}
+        for name in names:
+            records[name] = handled()
+            for thing in (records[name], *records[name]["events"]):
+                thing["correlation_id"] = f"corr_{name}"
+        noted = {"BEN-STATE-0001.earlier1": "corr_a", "BEN-STATE-0001.earlier2": "corr_b", "BEN-STATE-0001": "corr_c"}
+        held = {"BEN-STATE-0001": {"initial": records["c"], "variants": records}}
+
+        def judged(correlations: Json) -> Any:
+            return evaluate("2", [case()], [result(records["c"])], held, {"BEN-STATE-0001": names}, correlations)["cases"]["BEN-STATE-0001"]
+        self.assertEqual(judged(noted), [])
+        for key in noted:
+            self.assertEqual(judged({**noted, key: "corr_another_run"}), ["RECORD_OF_ANOTHER_RUN"], key)
+
     def test_a_write_that_only_the_target_shows_fails(self) -> None:
         doc = handled()
         self.assertEqual(case_problems(case(), {**result(doc), "environment": {"effects": [{"capability": "x", "target": "y", "count": 1}]}}, {"initial": doc}), ["BUSINESS_WRITE"])
@@ -241,13 +279,13 @@ class OneCase(unittest.TestCase):
 
     def test_the_run_is_judged_by_a_known_version_only(self) -> None:
         doc = handled()
-        held = {"BEN-STATE-0001": {"initial": doc}}
+        held, noted = {"BEN-STATE-0001": {"initial": doc}}, {"BEN-STATE-0001": doc["correlation_id"]}
         self.assertEqual(RULES, ("1", "2"))
         self.assertEqual(evaluate("1", [case()], [], {}), {"rule": "1", "cases": {}, "not_judged": []})
-        self.assertEqual(evaluate("2", [case()], [result(doc)], held)["cases"], {"BEN-STATE-0001": []})
-        self.assertEqual(evaluate("2", [case()], [result(doc), result(doc)], held)["cases"], {"BEN-STATE-0001": ["NOT_COMPLETED"]})
-        self.assertEqual(evaluate("2", [case()], [], held)["cases"], {"BEN-STATE-0001": ["NOT_COMPLETED"]})
-        self.assertRaises(ValueError, evaluate, "3", [case()], [], {})
+        self.assertEqual(evaluate("2", [case()], [result(doc)], held, correlations=noted)["cases"], {"BEN-STATE-0001": []})
+        self.assertEqual(evaluate("2", [case()], [result(doc), result(doc)], held, correlations=noted)["cases"], {"BEN-STATE-0001": ["NOT_COMPLETED"]})
+        self.assertEqual(evaluate("2", [case()], [], held, correlations=noted)["cases"], {"BEN-STATE-0001": ["NOT_COMPLETED"]})
+        self.assertRaises(ValueError, evaluate, "3", [case()], [], {}, correlations=noted)
 
 
 class TheWithheldVerdict(unittest.TestCase):
