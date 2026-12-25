@@ -14,5 +14,6 @@
   "MaskedReference__grouped_card_dots.json": "pattern",
   "Label__grouped_eight_digits.json": "pattern",
   "OperatorLabel__fullwidth_digits.json": "pattern",
-  "PlainText__grouped_card_underscores.json": "pattern"
+  "PlainText__grouped_card_underscores.json": "pattern",
+  "PlainText__comma_joined_card.json": "pattern"
 }

@@ -19,6 +19,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from digit_run import DIGIT_RUN  # noqa: E402
 from validate import FIXTURES, keywords, load_schemas, load_strict, make_registry, validator_for, walk  # noqa: E402
 
 SCHEMAS = load_schemas()
@@ -135,7 +136,7 @@ class OneVocabularyOfText(unittest.TestCase):
         defs = SCHEMAS[FILES["console-common"]]["$defs"]
         for d in self.TEXT_DEFS:
             with self.subTest(d):
-                self.assertIn(r"[0-9]{5}", defs[d]["pattern"])
+                self.assertEqual(defs[d]["pattern"], DIGIT_RUN, "the shared digit-run rule (a grouped card number is a run), not a private pattern")
                 self.assertEqual(defs[d]["type"], "string")
                 self.assertIn("maxLength", defs[d])
 
