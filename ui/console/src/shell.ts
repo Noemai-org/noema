@@ -3,6 +3,8 @@
 // except signing out: Stop and Release arrive with the writes (the next release).
 import { createElement as h, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { endSession, loadSession } from "./client.js";
+import { ActionReturn, CALLBACK_PATH, Handoffs } from "./handoffs-view.js";
+import { waitingText, type ActionResult } from "./handoffs.js";
 import { clockTime, emptyState, roleLabel, screenLabel, SCREEN_ORDER, type Screen, type Session } from "./session.js";
 
 type View =
@@ -38,6 +40,7 @@ function Chrome({ s, lost, signOut, failed }: { s: Session; lost: boolean; signO
       s.tenant.synthetic ? h("span", { className: "synthetic-badge" }, "SYNTHETIC") : null),
     h(Switch, { s }),
     h("div", { className: "console-meta" },
+      s.screens.includes("handoffs") ? h("p", { className: "console-waiting" }, h("a", { href: "/handoffs" }, waitingText(s.handoffsWaiting))) : null, // the number waiting is on every page of a role that has the screen (A2050)
       h("p", null, `As of ${clockTime(s.asOf)}`),
       h("p", null, `Role: ${roleLabel(s.role)}`),
       h("button", { type: "button", onClick: signOut }, "Sign out"),
@@ -51,7 +54,10 @@ function Nav({ screens, current }: { screens: Screen[]; current: string }) {
       h("li", { key: x }, h("a", { href: `/${x}`, "aria-current": current === `/${x}` ? "page" : undefined }, screenLabel(x))))));
 }
 
-function Body({ s, path }: { s: Session; path: string }) {
+type BodyProps = { s: Session; path: string; f: typeof fetch; csrf: string; notice: ActionResult | undefined; onReturn: (r: ActionResult | undefined) => void; onSignedOut: () => void };
+
+function Body({ s, path, f, csrf, notice, onReturn, onSignedOut }: BodyProps) {
+  if (path === CALLBACK_PATH) return h(ActionReturn, { f, csrf, onDone: onReturn, onSignedOut });
   const screen = SCREEN_ORDER.find((x) => path === `/${x}`);
   if (path === "/" || path === "/index.html") {
     return h("main", { id: "main" }, h("h1", null, "Welcome"), h("p", null, "Choose a screen from the list."));
@@ -59,11 +65,18 @@ function Body({ s, path }: { s: Session; path: string }) {
   if (!screen || !s.screens.includes(screen)) {
     return h("main", { id: "main" }, h("h1", null, "This is unavailable"), h("p", null, "This screen is not available to you."));
   }
+  if (screen === "handoffs") {
+    return h(Handoffs, { f, csrf, refreshSeconds: s.refreshSeconds, canOpenAny: s.actions.includes("handoff.open"), notice, onSignedOut });
+  }
   const e = emptyState(screen);
   return h("main", { id: "main" }, h("h1", null, screenLabel(screen)), h("section", { className: "console-empty" }, h("h2", null, e.title), h("p", null, e.body)));
 }
 
-export function Console({ f = fetch, path = window.location.pathname }: { f?: typeof fetch; path?: string }) {
+const TRY_AGAIN: ActionResult = { result: "REFUSED", handoffRef: "hof_unknown", opened: null, refusalCode: "TRY_AGAIN", refusalText: "This could not be completed. Nothing was changed. Try again." };
+
+export function Console({ f = fetch, path: initialPath = window.location.pathname }: { f?: typeof fetch; path?: string }) {
+  const [path, setPath] = useState(initialPath);
+  const [notice, setNotice] = useState<ActionResult | undefined>();
   const [view, setView] = useState<View>({ kind: "loading" });
   const [signOutFailed, setSignOutFailed] = useState(false);
   const csrf = useRef("");
@@ -90,6 +103,14 @@ export function Console({ f = fetch, path = window.location.pathname }: { f?: ty
     return () => clearInterval(timer);
   }, [refresh, f]);
 
+  // the provider's return: the action's answer is shown on the handoffs screen, and the number in the header is read again at once
+  const onReturn = useCallback((r: ActionResult | undefined) => {
+    setNotice(r ?? TRY_AGAIN);
+    setPath("/handoffs");
+    void loadSession(f, true).then((n) => { if (n.status === "ok") { csrf.current = n.csrf; setView({ kind: "ready", session: n.session, csrf: n.csrf, lost: false }); } });
+  }, [f]);
+  const onSignedOut = useCallback(() => setView({ kind: "ended" }), []);
+
   const signOut = useCallback(() => {
     void endSession(f, csrf.current).then((ok) => { if (ok) { setSignOutFailed(false); setView({ kind: "signedOut" }); } else setSignOutFailed(true); });
   }, [f]);
@@ -107,6 +128,6 @@ export function Console({ f = fetch, path = window.location.pathname }: { f?: ty
       return h("div", { className: "console-shell" },
         h(Chrome, { s: view.session, lost: view.lost, signOut, failed: signOutFailed }),
         h(Nav, { screens: view.session.screens, current: path }),
-        h(Body, { s: view.session, path }));
+        h(Body, { s: view.session, path, f, csrf: view.csrf, notice, onReturn, onSignedOut }));
   }
 }

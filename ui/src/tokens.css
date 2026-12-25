@@ -36,6 +36,7 @@ button { min-height: var(--noema-touch-target); font: inherit; }
   --noema-color-border: #5b6b7a;
   --noema-color-danger: #8a1c1c;
   --noema-color-focus: #0b5cad;
+  --noema-color-ok: #1d5a2c;
 }
 .console-skip { position: absolute; left: var(--noema-space-small); top: -6rem; z-index: 3; padding: var(--noema-space-small); background: var(--noema-color-surface); color: var(--noema-color-action); }
 .console-skip:focus { top: var(--noema-space-small); }
@@ -57,3 +58,33 @@ button { min-height: var(--noema-touch-target); font: inherit; }
 .console-empty h2 { margin-top: 0; font-size: var(--noema-type-body); }
 .console-button { display: inline-flex; align-items: center; min-height: var(--noema-touch-target); padding: 0 var(--noema-space-large); background: var(--noema-color-action); color: var(--noema-color-surface); border-radius: var(--noema-space-small); text-decoration: none; }
 .console-notice { padding: var(--noema-space-medium); }
+
+/* UI-08 slice 3: the handoffs screen. A state is a word first and a colour second; a table that cannot fit becomes a list of labelled rows, so nothing scrolls sideways at 320 CSS pixels. */
+.console-waiting a { color: var(--noema-color-action); font-weight: 600; }
+.console-summary { font-size: var(--noema-type-heading); margin: var(--noema-space-small) 0; }
+.console-sub { color: var(--noema-color-text); font-size: var(--noema-type-label); }
+.console-filter { display: flex; flex-wrap: wrap; gap: var(--noema-space-small); margin: var(--noema-space-medium) 0; }
+.console-filter button { padding: 0 var(--noema-space-large); border: 1px solid var(--noema-color-border); border-radius: var(--noema-space-small); background: var(--noema-color-surface); color: var(--noema-color-text); }
+.console-filter button[aria-pressed="true"] { border-width: 3px; border-color: var(--noema-color-action); font-weight: 600; }
+.console-table-wrap { margin-top: var(--noema-space-medium); }
+.console-table { width: 100%; border-collapse: collapse; }
+.console-table caption { text-align: left; font-size: var(--noema-type-label); padding-bottom: var(--noema-space-small); }
+.console-table th, .console-table td { text-align: left; vertical-align: top; padding: var(--noema-space-small); border-bottom: 1px solid var(--noema-color-border); }
+.console-table thead th { font-size: var(--noema-type-label); }
+.console-state { font-weight: 600; }
+.console-state-waiting { color: var(--noema-color-warning); }
+.console-state-opened { color: var(--noema-color-ok); }
+.console-result { border: 3px solid var(--noema-color-border); border-radius: var(--noema-space-small); padding: var(--noema-space-medium); margin: var(--noema-space-medium) 0; }
+.console-result h2 { margin: 0 0 var(--noema-space-small); font-size: var(--noema-type-body); }
+.console-result p { margin: 0; }
+.console-result-ok { border-color: var(--noema-color-ok); }
+.console-result-refused { border-color: var(--noema-color-danger); }
+.console-lost { color: var(--noema-color-warning); font-size: var(--noema-type-label); }
+.console-button:disabled { opacity: 1; background: var(--noema-color-border); color: var(--noema-color-surface); cursor: wait; }
+@media (max-width: 40rem) {
+  .console-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .console-table, .console-table tbody, .console-table tr, .console-table th, .console-table td { display: block; }
+  .console-table tr { border: 1px solid var(--noema-color-border); border-radius: var(--noema-space-small); margin-bottom: var(--noema-space-medium); }
+  .console-table td[data-label]::before { content: attr(data-label) ": "; font-size: var(--noema-type-label); }
+  .console-table th, .console-table td { border-bottom: 0; }
+}
