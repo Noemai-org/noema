@@ -163,7 +163,7 @@ class TheRunnerWritesIt(unittest.TestCase):
         source, out = folder / "m.log", folder / "o"
         source.write_text(td.refusal_line() + "\n", encoding="utf-8")
         argv = ["--suite", str(suite_dir()), "--out", str(out), "--tokens-dir", str(folder), *(["--mock-case-log", str(source)] if log else [])]
-        real = cli.run_suite
+        real = getattr(cli, "run_suite")
         setattr(cli, "run_suite", during)  # a run with no stack: what is under test is the file the command writes around it
         try:
             cli.main(argv)
