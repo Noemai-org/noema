@@ -157,3 +157,19 @@ This section replaces what the section above says about the pack's list after a 
 - Open questions (owner): PERD REQ-RES-004 against A1965 (Architect), unchanged.
 - Files to read first: `trust/reconcile/freeze_row.go`, `stepfacts.go`.
 - Do not touch: the pack's list.
+
+# Session 2026-12-25 07:40 WAT · RES-04 · G2 (A2119)
+
+## Session summary
+- What changed: the check before the spend keeps two lists. On a target that a contradiction freezes only the pack's `allowed_under_freeze` goes on (INV-20); in any other doubt that list and the capabilities the pack binds to CREATE_WORK_ITEM, ROUTE_WORK_ITEM and APPEND_EVIDENCE go on (`cmd/core/compose_compensation.go`, `execution/controller/precedence.go`).
+- Why: A2119 emptied the finance pack's list. The check used that one list for every doubt, so with it empty no case could be opened when the outcome of a write was not known. A2119 and A2048 say that the case step keeps its behaviour everywhere but on a frozen target.
+- Risks, and how they are contained: the second list is read from the pack's own bindings, names internal writes only, and never applies to a contradiction or after a confirmed compensation. LOG_REFERENCE is not on it: it goes out in a doubt only when the pack lists it as a handoff step (A1965).
+- Tests added: `TestACaseStepGoesOutOnAnUnknownOutcomeAndNeverOnAFrozenTarget` (composed, seen red), `TestAFrozenTargetAndAnUnknownStateHaveAListEach`, and the case-step assertion of `TestTheAllowListIsThePacksOwn` (INV-20, REQ-RES-004, US-14).
+- Debt entries: none.
+- Conflicts raised: none; A2119 governs the pack value that A1965 had proposed.
+
+## Pre-work for the next agent
+- Exact next step: none in the core.
+- Open questions (owner): none.
+- Files to read first: `cmd/core/compose_compensation.go`.
+- Do not touch: the pack's `allowed_under_freeze` list.
