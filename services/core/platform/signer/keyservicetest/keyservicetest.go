@@ -394,6 +394,15 @@ func (s *Service) current(target string) Fault {
 	return s.fault
 }
 
+// dropConnection closes the connection without writing a byte.
+func dropConnection(w http.ResponseWriter) {
+	if hj, ok := w.(http.Hijacker); ok {
+		if c, _, err := hj.Hijack(); err == nil {
+			_ = c.Close()
+		}
+	}
+}
+
 func (s *Service) fail(w http.ResponseWriter, status int, typ string) {
 	s.mu.Lock()
 	s.lastStatus, s.lastType = status, typ
@@ -484,13 +493,11 @@ func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 		case <-s.release:
 		case <-r.Context().Done():
 		}
+		// A slow service never answers: returning here would make net/http write an empty 200 that a client can read as an answer, so the connection is closed instead.
+		dropConnection(w)
 		return
 	case FaultDropConnection:
-		if hj, ok := w.(http.Hijacker); ok {
-			if c, _, err := hj.Hijack(); err == nil {
-				_ = c.Close()
-			}
-		}
+		dropConnection(w)
 		return
 	case FaultThrottled:
 		s.fail(w, 400, "ThrottlingException")
