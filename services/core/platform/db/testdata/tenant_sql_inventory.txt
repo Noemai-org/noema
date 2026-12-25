@@ -53,6 +53,7 @@ orchestrator/portadapters/trustpg2/clarifications.go|decision_record|0|login
 orchestrator/portadapters/trustpg2/requests.go|approval_packet,confirmation_answer,confirmation_expiry,confirmation_refusal_noted,confirmation_request|0|login
 outcome/postremedy/close.go|effect_slot_finding|0|login
 outcome/store/reader.go|admitted_intent,decision_grant,decision_record,execution_receipt|0|login
+outcome/store/receipt_refusal.go|outcome_receipt_refusal|0|login
 outcome/store/store.go|decision_grant,execution_receipt,outbox_event,outcome_verdict|0|login
 outcome/store/verdicts.go|outcome_verdict|0|login
 platform/outbox/dispatcher.go|outbox_event|0|login
