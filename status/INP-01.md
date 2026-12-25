@@ -173,7 +173,7 @@ Migrations: none here (0085 is in noema#1666). Overlap: `runwrite.go` and `activ
 # Session 2026-12-25 15:02 WAT · INP-01 · G2 · EL's findings on noema#1789
 
 ## Session summary
-- What changed (noema#1830): an answer reads its own tenant's investigation, by name as well as by row security (`2f35cc466`, `ff6d6d399`). The spend's own refusal of a grant with no stored intent was built and taken out again (`c94ed6bc0`): it needs four connector test files, which may not travel with the core (A1053). E3 already refuses such a grant before the spend.
+- What changed (noema#1830): an answer reads its own tenant's investigation, by name as well as by row security (`2f35cc466`, `ff6d6d399`). A grant whose investigation has no stored intent is not spent (`583c38887`, `705013e91`). This was taken out for a time (`c94ed6bc0`) on a wrong reading of A1053: its test files are in the test harnesses `obs04_e2e` and `outcome_e2e`, which the check does not count as connectors (A1169). It is back.
 - Why: EL's adversarial review of 25 Dec 2026.
 - Tests: each red was its own commit, seen failing first, locally. Hand mutants were caught.
 - Debt entries: none. Conflicts raised: none.
