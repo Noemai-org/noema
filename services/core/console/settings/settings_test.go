@@ -60,6 +60,8 @@ func bench() map[string]string {
 		settings.EnvOpsClientKeyFile:      "/run/console/ops_client.key",
 		settings.EnvOpsTimeoutMS:          "5000",
 		settings.EnvActionPendingSeconds:  "300",
+		settings.EnvFreshAllowedAMR:       "pwd,hwk",
+		settings.EnvFreshPossessionAMR:    "hwk",
 	}
 }
 
@@ -243,7 +245,7 @@ func TestNoSettingNamesAKeyASignerOrAConnector(t *testing.T) {
 // UI-08 slice 2 (A2021, A2023, A2028): the write side's settings are required and have no default, the ops process is reached over https only (mutual TLS, never plain, even for a SYNTHETIC tenant), and an
 // action's return address is the console's own callback path.
 func TestTheWriteSettingsAreRequiredAndTheOpsAddressIsHTTPSAndTheActionReturnIsTheCallbackPath(t *testing.T) {
-	for _, name := range []string{settings.EnvOIDCActionRedirectURI, settings.EnvOpsURL, settings.EnvOpsCAFile, settings.EnvOpsClientCertFile, settings.EnvOpsClientKeyFile, settings.EnvOpsTimeoutMS, settings.EnvActionPendingSeconds} {
+	for _, name := range []string{settings.EnvOIDCActionRedirectURI, settings.EnvOpsURL, settings.EnvOpsCAFile, settings.EnvOpsClientCertFile, settings.EnvOpsClientKeyFile, settings.EnvOpsTimeoutMS, settings.EnvActionPendingSeconds, settings.EnvFreshAllowedAMR, settings.EnvFreshPossessionAMR, settings.EnvFreshLoginMaxAgeSeconds} {
 		m := bench()
 		delete(m, name)
 		if _, err := settings.Load(get(m)); err == nil || !strings.Contains(err.Error(), name) {
@@ -260,8 +262,11 @@ func TestTheWriteSettingsAreRequiredAndTheOpsAddressIsHTTPSAndTheActionReturnIsT
 		"another origin for return": func(m map[string]string) {
 			m[settings.EnvOIDCActionRedirectURI] = "https://evil.example.invalid/console/v1/actions/callback"
 		},
-		"a zero pending length":       func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "0" },
-		"a pending length over a day": func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "86401" },
+		"a possession factor not allowed": func(m map[string]string) { m[settings.EnvFreshPossessionAMR] = "sms" },
+		"an empty factor":                 func(m map[string]string) { m[settings.EnvFreshAllowedAMR] = "pwd,,hwk" },
+		"a repeated factor":               func(m map[string]string) { m[settings.EnvFreshAllowedAMR] = "pwd,pwd" },
+		"a zero pending length":           func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "0" },
+		"a pending length over a day":     func(m map[string]string) { m[settings.EnvActionPendingSeconds] = "86401" },
 	} {
 		m := bench()
 		mut(m)
