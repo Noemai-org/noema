@@ -80,13 +80,13 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 			Src: layer.Source{Authority: s.Authority, SourceLimit: s.Limit}, DataSource: r.DataSource, Synthetic: r.Synthetic}
 	}
 	var items []layer.Item
-	obs, caseIDs, noCases := r.caseList(ctx, scope, transactionRef, base(r.CaseSources.Case))
+	obs, subjects, noCases := r.caseList(ctx, scope, transactionRef, base(r.CaseSources.Case))
 	item, err := r.Rec.Record(ctx, obs)
 	if err != nil {
 		return items, fmt.Errorf("%srecord: %w", prefix, err)
 	}
 	items = append(items, item)
-	if len(caseIDs) == 0 {
+	if len(subjects) == 0 {
 		if noCases { // no case, so no complaint: the complaint list is the whole answer and it is empty (A1254, A2)
 			item, err = r.Rec.Record(ctx, r.answered(base(r.CaseSources.Complaint), r.pageProvenance(obs.RawHash), obs.EffectiveAt, true, map[string]any{"items": []any{}, "complete": true}))
 			if err != nil {
@@ -100,7 +100,7 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 		}
 		return append(items, item), nil
 	}
-	item, err = r.Rec.Record(ctx, r.complaintList(ctx, scope, caseIDs, base(r.CaseSources.Complaint)))
+	item, err = r.Rec.Record(ctx, r.followUpList(ctx, scope, subjects, base(r.CaseSources.Complaint)))
 	if err != nil {
 		return items, fmt.Errorf("%srecord: %w", prefix, err)
 	}
@@ -180,14 +180,14 @@ func (r *Reader) caseList(ctx context.Context, scope adapters.Scope, ref string,
 	return o, ids, len(ids) == 0
 }
 
-// complaintList reads the complaints of each case (one read per case, in case-id order) and merges them into one list that is complete only if every read was.
-func (r *Reader) complaintList(ctx context.Context, scope adapters.Scope, caseIDs []string, o layer.Observation) layer.Observation {
+// followUpList reads the complaints of each case (one read per case, in case-id order) and merges them into one list that is complete only if every read was.
+func (r *Reader) followUpList(ctx context.Context, scope adapters.Scope, subjects []string, o layer.Observation) layer.Observation {
 	rows := []any{}
 	complete := true
 	var latest time.Time
 	var hashes []string
-	for _, caseID := range caseIDs {
-		page, err := r.readComplaints(ctx, scope, caseID)
+	for _, caseID := range subjects {
+		page, err := r.readFollowUps(ctx, scope, caseID)
 		if err != nil {
 			return r.failed(o, err)
 		}
@@ -236,8 +236,24 @@ func laterOf(a time.Time, others ...time.Time) time.Time {
 	return a
 }
 
-func (r *Reader) readComplaints(ctx context.Context, scope adapters.Scope, caseID string) (adapters.ComplaintPage, error) {
+func (r *Reader) readFollowUps(ctx context.Context, scope adapters.Scope, caseID string) (adapters.ComplaintPage, error) {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	return r.CaseRecords.FindComplaints(cctx, adapters.RecordQuery{TenantID: scope.TenantID, CaseID: caseID})
+}
+
+// LoggedReference is one reference as its source gives it: its own id, the target it is logged on, its key and its tenant (EXE-05, A1949).
+type LoggedReference struct{ ID, TargetRef, Key, TenantID string }
+
+// LoggedReferences is one page of the references of a target system, with its completeness marker and cursor. It is the one place that asks the source for them, under the source's own names, for the
+// readers that name no kind of reference. An error is the source's.
+func LoggedReferences(ctx context.Context, records adapters.CaseRecords, q adapters.RecordQuery) (items []LoggedReference, complete bool, next string, err error) {
+	page, err := records.FindComplaints(ctx, q)
+	if err != nil {
+		return nil, false, "", err
+	}
+	for _, i := range page.Items {
+		items = append(items, LoggedReference{ID: i.ComplaintRef, TargetRef: i.CaseID, Key: i.IdempotencyKey, TenantID: i.TenantID})
+	}
+	return items, page.Complete, page.NextCursor, nil
 }

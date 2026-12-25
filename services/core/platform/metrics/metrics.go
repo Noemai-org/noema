@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
 )
 
 // The five refusals. Each wraps a fixed text; none carries a value that a caller passed in.
@@ -49,8 +50,8 @@ const maxEnumLen = 64
 // forbiddenLabels are label names that would carry an identifier of the correlation chain (SoT 43.11) or of a person or tenant. A tenant ID is never a metric label
 // (A2154): the kill-switch gauge PERD 44.1 lists with a `tenant` label counts the tenants with the switch on, by scope kind, and the console reads each tenant's state from the database.
 var forbiddenLabels = map[string]bool{"correlation_id": true, "request_id": true, "session_id": true, "intent_id": true, "decision_id": true, "grant_id": true, "receipt_id": true,
-	"verdict_id": true, "case_id": true, "record_event_id": true, "investigation_id": true, "tenant": true, "tenant_id": true, "principal": true, "principal_id": true, "user": true,
-	"user_id": true, "account": true, "account_id": true, "session": true, "case": true, "request": true, "intent": true, "decision": true, "grant": true,
+	"verdict_id": true, ids.WorkItem + "_id": true, "record_event_id": true, "investigation_id": true, "tenant": true, "tenant_id": true, "principal": true, "principal_id": true, "user": true,
+	"user_id": true, "account": true, "account_id": true, "session": true, ids.WorkItem: true, "request": true, "intent": true, "decision": true, "grant": true,
 	"receipt": true, "verdict": true, "trace_id": true, "span_id": true}
 
 // Label is one label of a counter vector with the closed set of values it may take.
@@ -184,7 +185,7 @@ func (r *Registry) NewCounterVec(name, help string, labels ...Label) (*CounterVe
 	seenName := map[string]bool{}
 	for _, l := range labels {
 		if !labelShape.MatchString(l.Name) || forbiddenLabels[l.Name] || seenName[l.Name] || strings.HasSuffix(l.Name, "_id") || l.Name == "le" {
-			return nil, fmt.Errorf("%w: a label name is lower-case, is no identifier and is not repeated", ErrLabel)
+			return nil, fmt.Errorf("%w: a label name is lowercase, is no identifier and is not repeated", ErrLabel)
 		}
 		seenName[l.Name] = true
 		if len(l.Values) == 0 {

@@ -774,7 +774,7 @@ func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built 
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	rw, err := startWorker(ctx, cfg, d.WorkerDial, bound.escalate(acts), gated...)
+	rw, err := startWorker(ctx, cfg, d.WorkerDial, bound.handoff(acts), gated...)
 	if err != nil {
 		return nil, err
 	}

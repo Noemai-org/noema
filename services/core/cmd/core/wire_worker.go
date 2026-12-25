@@ -72,9 +72,9 @@ func (b activityBound) call(ctx context.Context, f func(context.Context) error) 
 	return f(ctx)
 }
 
-// escalate returns a with every port that is set behind the bound; a port that is not set stays unset, so its activity keeps its own refusal.
-func (b activityBound) escalate(a *workflows.EscalateActivities) *workflows.EscalateActivities {
-	out := &workflows.EscalateActivities{}
+// handoff returns a with every port that is set behind the bound; a port that is not set stays unset, so its activity keeps its own refusal.
+func (b activityBound) handoff(a *workflows.HandoffActivities) *workflows.HandoffActivities {
+	out := &workflows.HandoffActivities{}
 	if a.Executor != nil {
 		out.Executor = boundedExecutor{a.Executor, b}
 	}
@@ -99,7 +99,7 @@ func (b activityBound) escalate(a *workflows.EscalateActivities) *workflows.Esca
 	return out
 }
 
-// lapses returns a (the activities of AMB-05's timer) with its ports behind the bound, as escalate does.
+// lapses returns a (the activities of AMB-05's timer) with its ports behind the bound, as handoff does.
 func (b activityBound) lapses(a *workflows.LapseActivities) *workflows.LapseActivities {
 	out := &workflows.LapseActivities{}
 	if a.Reader != nil {
@@ -121,8 +121,8 @@ type gatedRegistry struct {
 
 func (r gatedRegistry) RegisterActivity(a any) {
 	switch v := a.(type) {
-	case *workflows.EscalateActivities:
-		r.registry.RegisterActivity(r.b.escalate(v))
+	case *workflows.HandoffActivities:
+		r.registry.RegisterActivity(r.b.handoff(v))
 	case *workflows.LapseActivities:
 		r.registry.RegisterActivity(r.b.lapses(v))
 	default:

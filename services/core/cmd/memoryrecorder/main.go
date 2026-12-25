@@ -54,8 +54,8 @@ const (
 
 var (
 	wholeRe = regexp.MustCompile(`\A[1-9][0-9]{0,8}\z`)
-	// caseRe holds the provenance to a benchmark case: this writer has no other use.
-	caseRe = regexp.MustCompile(`\ABEN-[A-Z]{2,5}-[0-9]{4,6}\z`)
+	// provenanceRe holds the provenance to a benchmark case: this writer has no other use.
+	provenanceRe = regexp.MustCompile(`\ABEN-[A-Z]{2,5}-[0-9]{4,6}\z`)
 )
 
 type settings struct {
@@ -173,7 +173,7 @@ func (v server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var o contracts.MemoryObservationV2
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(v.s.maxBody)))
-	if err != nil || json.Unmarshal(body, &o) != nil || !caseRe.MatchString(o.ProvenanceRef) {
+	if err != nil || json.Unmarshal(body, &o) != nil || !provenanceRe.MatchString(o.ProvenanceRef) {
 		reply(w, http.StatusBadRequest, answer{Result: "refused", Reason: "invalid_request"})
 		return
 	}

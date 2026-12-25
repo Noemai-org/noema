@@ -156,7 +156,7 @@ type RecorderAdapter struct {
 	facts  RecordFactSource
 	writer RecordWriter
 	// escalation is the pack's escalation plan, which the Writer holds too: the adapter uses it only to refuse an unusable request before a transaction opens (A534).
-	escalation recorder.EscalationSet
+	handoffs   recorder.EscalationSet
 	unopenable UnopenableHandoffs
 	holds      HoldRecorder
 
@@ -177,7 +177,7 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
 	w := &recorder.Writer{Signer: c.Signer, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Handoffs: c.Handoffs, HandoffModes: c.HandoffModes, Modes: c.Modes, Freezes: c.Freezes}
-	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, unopenable: c.Unopenable, holds: c.Holds, txTimeout: c.TxTimeout, rates: c.RateLimits}, nil
+	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, handoffs: c.Escalation, unopenable: c.Unopenable, holds: c.Holds, txTimeout: c.TxTimeout, rates: c.RateLimits}, nil
 }
 
 // Record writes the decision and its grants in one transaction. The checks that need no database run first, so a refused request opens no transaction. If the context ends
@@ -282,7 +282,7 @@ func (a *RecorderAdapter) holdRates(ctx context.Context, tx pgx.Tx, r intake.Rec
 	}
 	caps := make([]string, 0, len(r.Steps))
 	for _, s := range r.Steps {
-		if !a.escalation.Contains(s.CapabilityID) {
+		if !a.handoffs.Contains(s.CapabilityID) {
 			caps = append(caps, s.CapabilityID)
 		}
 	}
@@ -317,7 +317,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	if r.TenantID == "" || r.PrincipalID == "" || r.Evaluated == nil {
 		return recorder.Request{}, ErrRecordRequest
 	}
-	if err := outcomeShape(r, a.escalation); err != nil {
+	if err := outcomeShape(r, a.handoffs); err != nil {
 		return recorder.Request{}, err
 	}
 	if r.HandoffStepOf != "" && r.Decision.Outcome() != decide.Escalate {
