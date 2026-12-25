@@ -88,7 +88,7 @@ func checkUnderstandingValues(env Env) error {
 }
 
 // composeUnderstanding returns the parts, or the gap (names, no parts, no error), or an error. It dials nothing.
-func composeUnderstanding(env Env, clk clock.Clock, recorder *orchestratorRecorder, admissions orchestrator.Admissions) (UnderstandingParts, []string, error) {
+func composeUnderstanding(env Env, clk clock.Clock, recorder *orchestratorRecorder, admissions orchestrator.Admissions, wraps ...compilerWrap) (UnderstandingParts, []string, error) {
 	if err := checkUnderstandingValues(env); err != nil {
 		return UnderstandingParts{}, nil, err
 	}
@@ -105,7 +105,7 @@ func composeUnderstanding(env Env, clk clock.Clock, recorder *orchestratorRecord
 	if len(epochGap) > 0 {
 		return UnderstandingParts{}, epochGap, nil // A1259: with no epoch setup there is no Interpreter, and /readyz names what is missing
 	}
-	parts, err := buildUnderstandingWith(env, clk, recorder, admissions, setup)
+	parts, err := buildUnderstandingWith(env, clk, recorder, admissions, setup, wraps...)
 	return parts, nil, err
 }
 

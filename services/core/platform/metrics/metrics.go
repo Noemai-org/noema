@@ -76,10 +76,16 @@ type family interface {
 type Registry struct {
 	mu       sync.Mutex
 	families map[string]family
+	// noSource names the counters that no component counts (nosource.go); guarded by mu.
+	noSource map[string]bool
+	// partial holds, for each counter that counts only part of what its gate means, the note its HELP line leads with (partial.go); guarded by mu.
+	partial map[string]string
 }
 
 // NewRegistry returns an empty registry.
-func NewRegistry() *Registry { return &Registry{families: map[string]family{}} }
+func NewRegistry() *Registry {
+	return &Registry{families: map[string]family{}, noSource: map[string]bool{}, partial: map[string]string{}}
+}
 
 func checkName(name, help string, suffixes ...string) error {
 	if !nameShape.MatchString(name) {
@@ -393,6 +399,9 @@ func (r *Registry) sorted() []family {
 func (r *Registry) Samples() []Sample {
 	var out []Sample
 	for _, f := range r.sorted() {
+		if r.silentNoSource(f) {
+			continue
+		}
 		out = append(out, f.samples()...)
 	}
 	return out
@@ -402,7 +411,10 @@ func (r *Registry) Samples() []Sample {
 func (r *Registry) WriteText(w io.Writer) error {
 	var sb strings.Builder
 	for _, f := range r.sorted() {
-		f.write(&sb)
+		if r.writeNoSource(&sb, f) {
+			continue
+		}
+		r.writeFamily(&sb, f)
 	}
 	_, err := w.Write([]byte(sb.String()))
 	return err

@@ -339,12 +339,12 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		c.Investigations = reader
 	}
 	// The Understanding half (A506, A512): built when its settings are complete, a named gap when some are missing (A486), fatal when one that is present is invalid (A469).
-	if und, gap, err := composeUnderstanding(env, clk, recorder, c.Ports.Admissions); err != nil {
+	if und, gap, err := composeUnderstanding(env, clk, recorder, c.Ports.Admissions, d.Obs.compilerWrap()); err != nil {
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
 	} else if und.Interpreter != nil {
 		und.Interpreter = reportStalledTurns(und.Interpreter, logger)
-		c.Understanding, c.Ports.Interpreter = und, und.Interpreter
+		c.Understanding, c.Ports.Interpreter = und, d.Obs.interpreter(und.Interpreter) // OBS-06: the intent compile stage; the hop is timed inside und by the compiler wrap
 	} else {
 		c.UnderstandingUnbuilt = gap
 	}
@@ -433,7 +433,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps,
+			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Obs: d.Obs, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps,
 				Read: firstRead(reads), MoreReads: moreReads(reads), ReadMissing: readMissing, ReadReport: reportCandidateReads(logger)})
 			if err != nil {
 				closeAll()
@@ -478,7 +478,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			c.Ports.Trust = reportUnrecordedDecisions(parts.Trust, logger)
+			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger)) // OBS-06: the Trust decision stage; the Bindings face is kept
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, err
@@ -490,7 +490,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			closers = append(closers, closeTrust)
-			c.Ports.Trust = reportUnrecordedDecisions(parts.Trust, logger)
+			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger)) // OBS-06: the Trust decision stage; the Bindings face is kept
 			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
 			c.TrustLogins = parts.Logins
 			if len(parts.Logins) > 0 {
@@ -538,6 +538,8 @@ type composeDeps struct {
 	WritePath writePathSeams
 	// Explainer is what the template explainer needs that no merged code supplies yet (compose_explainer.go); the zero value names each as a gap.
 	Explainer explainerSeams
+	// Obs is the process's metrics (obs_metrics.go, OBS-06): newProcess makes one when none is given, and a nil one (a test of one builder) observes nothing and changes no behaviour.
+	Obs *obsMetrics
 }
 
 // productionDeps is the real build: the grant keys through keyfiles.Load (INV-29) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
@@ -707,7 +709,9 @@ type Process struct {
 	Handler     http.Handler
 	Worker      *RunningWorker
 	Surfaces    *Surfaces
-	Close       func()
+	// Obs is the process's metrics (OBS-06): main serves its registry on the metrics listener.
+	Obs   *obsMetrics
+	Close func()
 }
 
 // newProcessLogger makes the one logger of the process: JSON to w through the redactor (SEC-03; REQ-SEC-003, AGENT-13). No message or attribute reaches w with a secret-looking
@@ -749,6 +753,14 @@ func processReadinessGap(c Components, api http.Handler, rw *RunningWorker, miss
 func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, sink io.Writer, d composeDeps) (*Process, error) {
 	logger, red := newProcessLogger(sink)
 	p := &Process{Logger: logger, TraceFilter: red.FilterAttributes, Close: func() {}}
+	if d.Obs == nil { // OBS-06: one registry for the process, made before any component so that every call site is given it
+		obs, err := newObsMetrics(clk)
+		if err != nil {
+			return p, err
+		}
+		d.Obs = obs
+	}
+	p.Obs = d.Obs
 	c, parts, closeComponents, err := buildComponentsWith(ctx, env, clk, ids, logger, d)
 	p.Close = closeComponents
 	if err != nil {
@@ -787,7 +799,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, Log: c.AccessLog}, seams) // the Outcome verifier from its required settings (A1046, A1047)
+	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, Log: c.AccessLog, Obs: d.Obs}, seams) // the Outcome verifier from its required settings (A1046, A1047)
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -805,13 +817,13 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents = closeBoth(closeComponents, closeReaders)
 		p.Close = closeComponents
 	}
-	seams, outcomeGaps, err := completeGovernedOutcome(env, governedOutcomeIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, QualKeys: d.LoadQualKeys, Watch: watch, Readers: readers}, seams) // the governed write's finding and slot settle (GW1, A1326 gap 8)
+	seams, outcomeGaps, err := completeGovernedOutcome(env, governedOutcomeIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, QualKeys: d.LoadQualKeys, Watch: watch, Readers: readers, Obs: d.Obs}, seams) // the governed write's finding and slot settle (GW1, A1326 gap 8)
 	if err != nil {
 		closeExec()
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog})
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog, Obs: d.Obs})
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -821,6 +833,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		plugGovernedSlots(parts.Service, wpath.side.Slots) // A1437: the governed gate reads the action's effect slot over the tenant's own execution login
 	}
 	surfSeams := surfaceSeamsWith(d.Surfaces, wpath)
+	surfSeams.Write = d.Obs.writeSeam(surfSeams.Write) // OBS-06: the Outcome verification stage (the Executor is timed at the Controller, inside the Execution side)
 	explainer, explainerGaps, closeExplainer, err := composeExplainer(ctx, env, clk, ids, c, d)
 	if err != nil {
 		closeExec()
@@ -874,9 +887,16 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	stopObserver, err := startRecordObserver(ctx, env, d.Obs, c, logger) // OBS-06: the scheduled Record observer; an invalid interval stops the process, an absent one leaves the gate NO SOURCE
+	if err != nil {
+		rw.Stop()
+		closeSurfaces()
+		closeComponents()
+		return p, err
+	}
 	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
 	p.Handler = newMux(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), api)
-	p.Close = processCloser(rw, surf.Recovery, closeSurfaces, closeComponents)
+	p.Close = processCloser(rw, surf.Recovery, closeBoth(stopObserver, closeSurfaces), closeComponents)
 	if surf.Recovery != nil {
 		surf.Recovery.Start(ctx)
 	}

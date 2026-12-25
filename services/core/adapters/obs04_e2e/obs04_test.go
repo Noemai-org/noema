@@ -191,7 +191,7 @@ func TestOBS04TheUnderstandingHopIsTimedAndCarriesTheChain(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(telemetry.WithCorrelation(telemetry.WithTrace(context.Background(), tr, root), correlation), time.Minute)
 	defer cancel()
-	hop, _ := std.Histogram("noema_understanding_hop_ms")
+	hop, _ := std.Histogram("noema_understanding_model_call_ms")
 	stop := hop.Time(clk)
 	_, cerr := c.Compile(ctx, understanding.CompileRequest{CanonicalInput: []byte(`{}`), PackRef: "synthetic@1.0.0"})
 	if err := stop(); err != nil {
