@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 // ErrPlanInvalid is what a Planner returns for a request it cannot plan, or for a plan that fails its own validation (the registry, the shape rules, the hash).
@@ -238,6 +239,9 @@ type RecordRequest struct {
 	// nil when its step did not run in this evaluation: no event is written for a step that was not run.
 	Resolution     *RecordResolution
 	Reconciliation *RecordReconciliation
+	// Freeze is the freeze row T10 asked for (RES-02, A794): set when it found a contradiction or a confirmed compensation of the intent's target, nil otherwise. The Recorder writes it with the
+	// decision, unless a row of the same cause is already open.
+	Freeze *reconcile.FreezeSet
 	// Reservation is the room the decision takes in the exposure meter (GW1, A1320; REQ-TRU-014): set by T15 only for an ALLOW whose write step the finality table found eligible with room,
 	// and always for that step, which is the one of ReservationStep. nil for every other decision.
 	Reservation     *RecordReservation

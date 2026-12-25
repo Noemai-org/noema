@@ -34,6 +34,8 @@ type FreezeSet struct {
 	Labels        []string
 	// Cause is why the target is frozen (A794): a contradiction or a confirmed compensation. Empty reads as CONTRADICTION, which is what every row written before the member existed is.
 	Cause FreezeCause
+	// EvidenceContentHash is the content digest of the sealed evidence the freeze was found on (A435, A1966): the same facts give the same value under new evidence IDs. Empty when it is not known.
+	EvidenceContentHash string
 }
 
 // FreezeCause says why a freeze row exists (A794, A800): the payload member `cause` of both freeze events. A contradiction freeze is lifted by a Trust resolution or escalation; a

@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 const (
@@ -121,6 +122,8 @@ type Writer struct {
 	RecordLifetime         time.Duration // how long a record is usable after issued_at (ruling A13); from configuration, never a literal here
 	// Reserver is the exposure meter (trust/exposure.Meter on Trust's own login). A request that carries a reservation is refused with ErrReservationNotWired when it is nil.
 	Reserver Reserver
+	// Freezes is the freeze row over the Record (RES-02). A request that carries a freeze is refused with ErrFreezeNotWired when it is nil.
+	Freezes FreezeRows
 }
 
 // Reserver takes room in the exposure meter inside the caller's transaction and appends EXPOSURE_RESERVED there (A1130). *exposure.Meter is the implementation.
@@ -183,6 +186,8 @@ type Request struct {
 	Resolution *ResolutionRequest
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
 	Reconciliation *ReconciliationRequest
+	// Freeze is the freeze row of the target when that reconciliation is a contradiction or a confirmed compensation; nil otherwise (RES-02, A794). The Writer appends it with the decision.
+	Freeze *reconcile.FreezeSet
 }
 
 // PlanInputs is the row of decision_plan_inputs of an ALLOW decision, as plain values.

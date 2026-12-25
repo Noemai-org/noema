@@ -1,0 +1,112 @@
+{
+  "note": "SYNTHETIC. The pack-bound half of the freeze row tests (RES-02, RES-04): the names they ask the shipped pack for, what the three sources say in each case, and what the freeze row must then hold.",
+  "pack_version": "fin.pack@1.0.0",
+  "target": "fin.transaction:TX88213",
+  "capability": "fin.cap.synthetic_write",
+  "intent_node": "fin.synthetic",
+  "policy": "fin.pol",
+  "policy_rule": "fin.pol.synthetic",
+  "freshness_source": "fin.src.core_ledger",
+  "cases": {
+    "contradiction": [
+      {
+        "source": "fin.src.core_ledger",
+        "payload": {
+          "entries": [
+            {
+              "entry_type": "DEBIT",
+              "posting_status": "POSTED"
+            }
+          ]
+        }
+      },
+      {
+        "source": "fin.src.switch",
+        "payload": {
+          "semantic_status": "REJECTED"
+        }
+      },
+      {
+        "source": "fin.src.destination",
+        "payload": {
+          "credit_state": "CREDITED"
+        }
+      }
+    ],
+    "agreement": [
+      {
+        "source": "fin.src.core_ledger",
+        "payload": {
+          "entries": [
+            {
+              "entry_type": "DEBIT",
+              "posting_status": "POSTED"
+            }
+          ]
+        }
+      },
+      {
+        "source": "fin.src.switch",
+        "payload": {
+          "semantic_status": "SUCCESS"
+        }
+      },
+      {
+        "source": "fin.src.destination",
+        "payload": {
+          "credit_state": "CREDITED"
+        }
+      }
+    ],
+    "an unknown outcome": [
+      {
+        "source": "fin.src.core_ledger",
+        "payload": {
+          "entries": [
+            {
+              "entry_type": "DEBIT",
+              "posting_status": "POSTED"
+            }
+          ]
+        }
+      },
+      {
+        "source": "fin.src.switch",
+        "payload": {
+          "semantic_status": "TIMED_OUT"
+        }
+      },
+      {
+        "source": "fin.src.destination",
+        "payload": {
+          "credit_state": "PENDING"
+        }
+      }
+    ]
+  },
+  "contradiction_label": "switch_failed_credit_credited",
+  "contradiction_evidence": [
+    "evd_b/switch",
+    "evd_c/credit"
+  ],
+  "compensated": [
+    {
+      "id": "evd_a/debit",
+      "source": "fin.src.core_ledger",
+      "entity": "debit",
+      "fields": {
+        "state": "POSTED"
+      }
+    },
+    {
+      "id": "evd_a/reversal",
+      "source": "fin.src.core_ledger",
+      "entity": "reversal",
+      "fields": {
+        "state": "POSTED",
+        "original_debit_linked": true
+      }
+    }
+  ],
+  "compensation_cause": "REVERSAL"
+}
