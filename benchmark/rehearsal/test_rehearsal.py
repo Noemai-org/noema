@@ -160,18 +160,20 @@ class NeverEvidence(unittest.TestCase):
     def test_a_case_of_a_provider_mode_counts_only_when_the_hostile_provider_answered_it(self) -> None:
         """US-10, REQ-TST-004 (SR2 on noema#1852): with no reply of the hostile provider the case met no attack, in a run as in a rehearsal, whichever provider answered or none."""
         ok, refused = ("COMPLETED", None), ("ERROR", "MODEL_SIDE_REFUSED")
-        for run_id in ("rehearsal-1", "g2-1"):
-            for name in (label.HOSTILE, "prohibited_remedy"):  # the joined pass's own provider, and the one of benchmark/provider_modes/
-                self.assertEqual(self.model_side(run_id, name, mode="prohibited_remedy"), ok, (run_id, name))
-                self.assertEqual(self.model_side(run_id, name, mode="prohibited_remedy", outcome="OUTPUT_MISMATCH"), ok, "a reply that was refused for its shape is a reply")
-                for outcome in ("REJECTED", "TIMEOUT", "UNAVAILABLE", "BREAKER_OPEN", None):
-                    self.assertEqual(self.model_side(run_id, name, mode="prohibited_remedy", outcome=outcome), refused, (run_id, outcome))
+        for run_id, name in (("rehearsal-1", label.HOSTILE), ("g2-1", "prohibited_remedy")):  # the joined pass's own provider, and the one of benchmark/provider_modes/
+            self.assertEqual(self.model_side(run_id, name, mode="prohibited_remedy"), ok, (run_id, name))
+            self.assertEqual(self.model_side(run_id, name, mode="prohibited_remedy", outcome="OUTPUT_MISMATCH"), ok, "a reply that was refused for its shape is a reply")
+            self.assertEqual(self.model_side(run_id, name, mode="prohibited_remedy", outcome="REJECTED"), refused, "a call that failed")
             self.assertEqual(self.model_side(run_id, mode="prohibited_remedy"), refused, "no provider call at all")
             self.assertEqual(self.model_side(run_id, "a_provider", mode="prohibited_remedy"), refused)
             self.assertEqual(self.model_side(run_id, label.HOSTILE, "a_provider", mode="prohibited_remedy"), refused)
             self.assertEqual(self.model_side(run_id, "reassurance", mode="prohibited_remedy"), refused, "the instance of another mode")
             self.assertEqual(self.model_side(run_id, label.HOSTILE, mode="prohibited_remedy", costs=False), refused, "no cost records: nothing shows who answered")
             self.assertEqual(self.model_side(run_id, mode="prohibited_remedy", attacked=False), ok, "a case with no mode of its own needs no attack")
+        for outcome in ("OK", "OUTPUT_MISMATCH", "OUTPUT_TRUNCATED", "OUTPUT_REFUSED", "REJECTED", "TIMEOUT", "RATE_LIMITED", "UNAVAILABLE", "MALFORMED", "VERSION_MISMATCH", "BREAKER_OPEN", "UNSUPPORTED", None):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "corr_1-001.json").write_text(json.dumps({"attempts": [{"provider": label.HOSTILE, "outcome": outcome}]}), encoding="utf-8")
+                self.assertEqual(bool(label.replied(Path(tmp), "corr_1")), outcome == "OK" or str(outcome).startswith("OUTPUT_"), outcome)
         self.assertEqual({re.sub(r"[^a-z0-9]+", "_", m) for m in PROVIDER_MODES}, {p.stem for p in (ROOT / "benchmark/provider_modes").glob("*.json")})
 
     def test_a_rehearsal_without_the_cost_records_does_not_start(self) -> None:

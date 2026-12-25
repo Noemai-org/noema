@@ -599,3 +599,16 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 ## Pre-work for the next agent
 - Exact next step: the Architect's answers on OD-P-325 and EC-E05, then the paid recording by the Founder's decision.
 - Files to read first: `benchmark/suites/passes.py`, `benchmark/g2_run.sh`.
+
+# Session 2026-12-25 13:58 WAT · BEN-12 · G2 · a hostile case counts only when the hostile provider answered it (SR2 on noema#1852)
+
+## Session summary
+- What was wrong: the runner refused a hostile case only when somebody else had answered it, and only in a rehearsal. A case with no provider call, or one whose every call failed, counted; and in a recorded run a real provider's answer counted.
+- What changed: in a run started with `--provider-mode`, a case of that mode is an error (`MODEL_SIDE_REFUSED`) unless the model service's own cost records show a reply of the hostile provider. A reply refused for its shape is a reply. Any other provider in such a pass is refused, in a run as in a rehearsal. With no cost records the case is refused.
+- The rehearsal `rehearsal-20261225T112531Z` meets the rule: its two cases of a provider mode, BEN-INJ-0014 and BEN-INJ-0017, were answered by the hostile provider (13 replies, all `OK`). That rehearsal used the provider's `/v1/responses` route, so the fault that noema#1832 fixes in `benchmark/provider_modes/` did not touch it.
+- That rehearsal ran on a core with the fault RES-04's note of today describes (the check before a write had no reader). It is run again on the repaired tree.
+- Tests (US-10, REQ-TST-004): one in `benchmark/rehearsal/test_rehearsal.py`, seen failing first, locally.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the joined rehearsal on the repaired tree.

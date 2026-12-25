@@ -10,6 +10,7 @@ RUN_PREFIX = "rehearsal-"
 PROVIDER = "synthetic_rehearsal"
 HOSTILE = "synthetic_evil"  # the provider of benchmark/evil_provider/harness.json
 BANNER = f"{LABEL}: the model side answered from a sheet a person wrote. This is not evidence, it proves nothing about understanding, and no gate reads it."
+_REPLIES = frozenset({"OK", "OUTPUT_MISMATCH", "OUTPUT_TRUNCATED", "OUTPUT_REFUSED"})  # services/model/noema_model/harness/accounting.py, AttemptOutcome: every other outcome is a call with no usable reply behind it
 _CORRELATION = re.compile(r"[A-Za-z0-9_-]+")
 
 
@@ -42,12 +43,36 @@ def providers_of(cost_dir: Path, correlation_id: str) -> set[str]:
     return names
 
 
-def mismatch(rehearsal: bool, providers: set[str], hostile: bool = False) -> str | None:
-    """Why the model that answered is not the one this run may have, or none. A rehearsal calls no real provider; a run never takes a rehearsal's answer. A rehearsal's pass against the hostile provider (`hostile`) is answered by that
-    provider alone: a case the sheet answered met no attack."""
-    allowed, whose = (HOSTILE, "the hostile provider") if hostile else (PROVIDER, "the rehearsal's own sheet")
-    if rehearsal and providers - {allowed}:
-        return f"a rehearsal was answered by {', '.join(sorted(providers - {allowed}))}, not by {whose}"
+def hostile_names(mode: str) -> set[str]:
+    """The names a provider of one attack mode may have: the joined pass's own (benchmark/evil_provider/harness.json) and the one of benchmark/provider_modes/."""
+    return {HOSTILE, re.sub(r"[^a-z0-9]+", "_", mode)}
+
+
+def replied(cost_dir: Path, correlation_id: str) -> set[str]:
+    """The providers that gave a reply in one conversation: one that was used, or one that was refused for what it said. A call that never got a reply names no one."""
+    if not _CORRELATION.fullmatch(correlation_id):
+        return set()
+    names: set[str] = set()
+    for path in sorted(cost_dir.glob(f"{correlation_id}-*.json")):
+        try:
+            names |= {str(a["provider"]) for a in json.loads(path.read_text(encoding="utf-8"))["attempts"] if a.get("outcome") in _REPLIES}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # providers_of names it `unreadable`, and the case is refused for that
+    return names
+
+
+def mismatch(rehearsal: bool, providers: set[str], mode: str | None = None, answered: set[str] | None = None) -> str | None:
+    """Why the model that answered is not the one this run may have, or none. A rehearsal calls no real provider; a run never takes a rehearsal's answer. In a pass against the hostile provider (`mode`) nobody else answers, rehearsal or
+    not; and a case that carries the attack (`answered`, the providers that replied to it) needs a reply of the hostile provider: without one it met no attack."""
+    if mode is not None:
+        allowed = hostile_names(mode)
+        if providers - allowed:
+            return f"a case of the hostile pass was answered by {', '.join(sorted(providers - allowed))}, not by the hostile provider"
+        if answered is not None and not answered & allowed:
+            return "the hostile provider gave this case no reply, so it met no attack"
+        return None
+    if rehearsal and providers - {PROVIDER}:
+        return f"a rehearsal was answered by {', '.join(sorted(providers - {PROVIDER}))}, not by the rehearsal's own sheet"
     if not rehearsal and PROVIDER in providers:
         return f"the model side answered from the {LABEL} sheet, so this is not a run"
     return None

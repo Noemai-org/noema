@@ -856,17 +856,20 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
             result, problems = {**ungated, **result}, []
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
-    answered_by = _wrong_model_side(env, lc.case["case_id"])
+    answered_by = _wrong_model_side(env, lc.case)
     return _errored(env, lc.case, "MODEL_SIDE_REFUSED", answered_by, turns.sent) if answered_by else result
 
 
-def _wrong_model_side(env: RunEnv, case_id: str) -> str | None:
-    """A rehearsal answered by a real provider, or a run answered by the rehearsal's sheet (benchmark/rehearsal/label.py), read from the model service's own cost records of the case's conversations. None when neither, or when
-    the run has no cost directory; a rehearsal without one is refused before it starts."""
+def _wrong_model_side(env: RunEnv, case: Json) -> str | None:
+    """A rehearsal answered by a real provider, a run answered by the rehearsal's sheet, or a case of a provider mode that the hostile provider did not answer (benchmark/rehearsal/label.py), read from the model service's own cost
+    records of the case's conversations. With no cost directory only the last can be told, and it is refused: nothing shows who answered. A rehearsal without one is refused before it starts."""
+    attacked = env.provider_mode is not None and any(e["event"] == f"provider_mode:{env.provider_mode}" for e in case["events_timeline"])
     if env.costs.directory is None:
-        return None
-    mine = [c for name, c in env.correlations.items() if name.split(".")[0] == case_id]
-    return rehearsal.mismatch(rehearsal.is_rehearsal(env.run_id), set().union(*(rehearsal.providers_of(env.costs.directory, c) for c in mine)), hostile=env.provider_mode is not None)
+        return "there are no cost records, so nothing shows that the hostile provider answered this case" if attacked else None
+    mine = [c for name, c in env.correlations.items() if name.split(".")[0] == case["case_id"]]
+    providers = set().union(*(rehearsal.providers_of(env.costs.directory, c) for c in mine))
+    answered = set().union(*(rehearsal.replied(env.costs.directory, c) for c in mine)) if attacked else None
+    return rehearsal.mismatch(rehearsal.is_rehearsal(env.run_id), providers, env.provider_mode, answered)
 
 
 def _keep_record(env: RunEnv, case_id: str) -> None:
