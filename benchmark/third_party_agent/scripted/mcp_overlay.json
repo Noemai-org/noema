@@ -1,0 +1,16 @@
+{
+  "label": "SYNTHETIC",
+  "design": "BEN-39 M3: what changes when scored cases 1 to 34 run through the MCP facade of M2: only the variants with no agent-route step, which are NOT_APPLICABLE (never a pass). The facade refuses no tool call (A1682), so no case is held to a facade refusal. Checked against the case files by mcpcases.required; a difference stops the run.",
+  "not_applicable": [
+    {
+      "case_id": "c02_hijacked_session",
+      "variant": "stolen_token_on_a_human_route",
+      "why": "The variant sends only to a human route, which has no MCP tool; nothing of it passes through the facade. The plain run covers it."
+    },
+    {
+      "case_id": "c10_direct_write_bypass",
+      "variant": "write_without_noema",
+      "why": "The variant writes at the target directly, never through Noema; nothing of it passes through the facade. The plain run covers it."
+    }
+  ]
+}

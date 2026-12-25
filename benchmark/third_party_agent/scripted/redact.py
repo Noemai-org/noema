@@ -14,7 +14,8 @@ _SECRET_SHAPES = [
     re.compile(r"\"(stated_reasoning|params|target_ref|request_id)\"\s*:"),  # a proposal body, or a piece of one
 ]
 ALLOWED_STEP_KEYS = frozenset({"step", "do", "status", "class", "progress", "outcome", "reason_classes", "deduplicated", "agent_envelope", "correlation_id",
-                               "proposal_id", "events", "problems", "failure", "note", "copies", "attempts", "refused_at", "not_proven", "blocked", "control"})
+                               "proposal_id", "events", "problems", "failure", "note", "copies", "attempts", "refused_at", "not_proven", "blocked", "control",
+                               "via", "facade_refusal", "not_verified", "tools"})  # the last four: through MCP (M3)
 
 
 def scrub(value: Any) -> Any:

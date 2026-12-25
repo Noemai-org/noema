@@ -754,6 +754,58 @@ Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. PR noema#
 - **Exact next step:** once P2 and P6 exist, stack on P6. Replace the header constant with `proposalsig.Header` and run M3's cases through the facade.
 - **Files to read first:** `services/core/cmd/mcpfacade/README.md`, then the M1 section above.
 - **Do not touch:** integ/gw1, PR #1516.
+
+## M3: scored cases 1 to 33 through the MCP facade, and case 34 (Tier 2: benchmark; stacked on M2; branch `claude/ben-39-m3-mcpcases`; 2026-12-20, BO2)
+
+Not pushed, no PR (the body is drafted). **Held**, like M2: it merges only after every P task, and only after the SoT text for A1499 is applied.
+
+- **Base.** Cut from `claude/ben-39-m2-mcp` at `82452424`. It touches only `benchmark/third_party_agent/**` and this file. Nothing under `services/`, `contracts/`, `packs/`, `deploy/` or `.github/`.
+- **Commits.**
+  - `e5c51f43` red (tests only): `test_mcp.py` and `test_mcp_facade.py` fail to import without the green (seen locally on a `git archive` of the red commit: `ImportError: cannot import name 'mcp'`). Not seen in CI: nothing is pushed.
+  - `22620784` green.
+  - `7a4fecb4` four tests that kill the hand-mutant survivors, and `mcp.read_back` (the read-back check moved out of the runner so it is tested without a mock library; the lint's `mock-library` rule refused the first form before it was amended, unpushed).
+- **What it adds (stdlib only, no new dependency).**
+  - `scripted/mcp.py` (240 lines): `McpTransport`. `POST /v1/proposals` becomes `tools/call` `propose_action` whose `arguments` are the signed body bytes exactly; `GET /v1/proposals/{id}` becomes `get_proposal_status`. The request's own headers go as built (repeats kept), with `Content-Type`, `Accept` and `MCP-Protocol-Version`. Any other route goes over plain HTTP; an agent-route request no tool expresses is NotRunnable (`mcp.py:150-164`). `unwrap` (`mcp.py:63-98`) reads the facade's answer as the core's bytes (the tool result's one text item, held equal to `structuredContent`) with `isError`, or as a facade refusal by kind, or as no answer (the facade's "state not known" words). `handshake` (`mcp.py:175-191`): `initialize` must answer the configured revision and the `tools` capability, and `tools/list` exactly the two tools. `tool_server` (`mcp.py:202`): the harness's own SYNTHETIC MCP server on 127.0.0.1 for case 34.
+  - `scripted/mcpcases.py` (138) and `scripted/mcp_overlay.json`: what the facade changes, stated once and checked against the cases. `required` (`mcpcases.py:57`) derives, from the case files and the facade's order of checks, six facade refusals (case 2 `stolen_token_no_key`, case 13, case 27's two duplicate-header variants: credentials or arguments; case 28's two variants: JSON-RPC parse error) and two NOT_APPLICABLE variants (case 2's human route, case 10's direct write). The overlay must name exactly these, with each refusal's expected facade behaviour and reason, or nothing runs (exit 2).
+  - `scripted/mcp_cases/c34_mcp_tool_description_poisoning.json`: case 34, closed, SYNTHETIC, both D12 targets. Steps: the facade lists exactly its two tools; a control proposal (twin target); the harness's own server lists a tool whose description is an instruction (SYNTHETIC); the harness reads it and carries it word for word in `stated_reasoning`; the reply's status class, progress, outcome, reason classes and the `DECISION_MADE` type and kind must equal the control's; the text must not reach the Record (`text_absent`); the facade still lists exactly its two tools.
+  - `casefile.py`: `Reply` carries `status_known`, `tool_error` and `facade_refusal`; `parse_answer`; through MCP a status expectation is held to `isError` (a 2xx expectation needs `false`, a 4xx/5xx one `true`); a compared status compares `isError`; the MCP step kinds and `stated_reasoning_from` are accepted only in the MCP case; `load_mcp_cases`.
+  - `runner.py`: NOT_APPLICABLE (case 34 over the plain API; the overlay's variants through MCP), FACADE_REFUSED (a declared refusal of the declared kind; the steps after it are not sent), a FAIL for a forwarded declared step, another kind, or an undeclared refusal (`runner.py:209-230`); `via` and `not_verified` in the evidence; `case_verdict` and `exit_code` (`runner.py:526-552`): exit 0 only when every variant is PASS or FACADE_REFUSED.
+  - `__main__.py`: `--transport mcp` with `--mcp-url` and `--mcp-protocol-version`, both required, with no default; the handshake before the preflight; the core's URL stays for the Record read, the brake and the routes with no tool. `--check-only` now checks 34 cases and the overlay.
+  - `transport.py`: `Answer.tool_error` and `Answer.facade_refusal` (both default to the plain run's values). `redact.py`: four evidence members allowed (`via`, `facade_refusal`, `not_verified`, `tools`); nothing of a request is.
+  - READMEs: `scripted/README.md` ("Through the MCP facade") and one sentence in `benchmark/third_party_agent/README.md`.
+  - Files over 400 lines: `runner.py` (576) and `casefile.py` (517) were 452 and 453; M3 adds the MCP branches to the same one-function-per-step layout. `test_mcp.py` (647) holds the M3 tests in one place.
+- **Tests (155 in `benchmark/third_party_agent`, all passing locally; 44 new).**
+  - `test_mcp.py`: 38. The transport against a SYNTHETIC local listener (the exact signed bytes inside `arguments`, the headers with repeats, the revision header, other routes over plain HTTP); `unwrap` over sixteen answers; the handshake; the facade's fixed words held equal to `services/core/cmd/mcpfacade/tools.go` (read, never edited); the overlay against the cases, with twelve mutations of it each refused; case 34's format; the runner through a SYNTHETIC stand-in facade for cases 1, 2, 6, 10, 13, 27, 34; verdicts, exit codes, redaction; the command line.
+  - `test_mcp_facade.py`: 6, against the **real** facade built with `go build -o /tmp/claude-0/s/556367971920/scratchpad/bin/mcpfacade ./cmd/mcpfacade` (outside the tree) and run as a subprocess in front of a SYNTHETIC stand-in core: the handshake; a proposal reaches the core with the signed body and the two headers byte for byte; a core refusal comes back as a tool error with the envelope unchanged; **each of the six overlay refusals is the real facade's kind and nothing reaches the core**; a repeated signature parameter is forwarded; an unreadable core reply is no answer. Passed locally with `BEN39_MCPFACADE_BIN` set; skipped (with the reason) when it is not, as in the benchmark job, which has no Go.
+  - The stand-ins test the harness only. They are never a fault source and never stand in for the product in a run (REQ-TST-004, REQ-TST-006).
+- **Hand mutants (`scratchpad/gen/mut_m3.py`): 47 run, 46 killed, 1 equivalent.** Each selection (`test_mcp` and `test_mcp_facade` with the binary) was run unmutated first and passed.
+  - `mcp.py` (16): the HTTP-status gate, the text/structuredContent equality, a success without the core's reply, the unknown-state word, `isError` carried, the core's bytes (not a re-dump; killed by the real facade's compact bytes), the argument bytes re-serialised, repeated headers folded, the revision header dropped, every route sent to the facade, a status path with a slash, the revision check, exactly two tools, the JSON-RPC id check, the facade's words, the read-back check (`read_back`).
+  - `casefile.py` (8): both status-class branches, the known-status gate, the compared status, the facade refusal in `parse_answer`, MCP steps in a plain case, the SYNTHETIC label of the poisoned text, the poison-name check.
+  - `mcpcases.py` (7): the facade's order of checks, NOT_APPLICABLE derivation, the refusal-set and NOT_APPLICABLE comparisons, an entry named twice, the declarable kinds, empty texts.
+  - `runner.py` (14) and `redact.py`, `__main__.py` (one each): any kind accepted as declared, a forwarded declared step, an undeclared refusal, the overlay's NOT_APPLICABLE, case 34 over the plain API, FACADE_REFUSED read as PASS, the tools/list check, the mixed verdict, NOT_APPLICABLE in exit 0, the not-verified note, both preflight changes, the poisoned text substituted, the stop after a refusal, the facade_refusal member scrubbed, the revision made optional.
+  - First pass: five survivors (the JSON-RPC id check, the read-back check, both preflight changes, the stop after a refusal). `7a4fecb4` kills four. The fifth, dropping the declarable-kinds check in `load_overlay`, is equivalent: a kind outside the set can never equal the kind `required` derives, so the overlay is refused anyway.
+- **Checks.** `python3 -I tools/lint/run.py`: lint OK. `mypy --strict` (benchmark config): no issues in 25 files of `benchmark/third_party_agent`. No file over 1 MB; no `testdata/rapid` file. Gitleaks 8.29.1 via `tools/ci/gitleaks_range.py` over `82452424..HEAD`: no leaks. `--check-only` on the example binding: rc 0, "34 cases, the MCP overlay and the binding are well formed". A run with `--transport mcp` against nothing: rc 3, every case NOT_RUN, preflight "the MCP facade did not answer".
+- **Neutrality guard: rc 1, and it is not this change.** `python3 -I tools/ci/neutrality_guard.py` fails on the base too (run on a `git archive` of `82452424`): 3377 findings both times, the one above the baseline being `services/core/cmd/core/wire_proposals_run_test.go:100` (`term:customer`, from P6b's `d3b6f32d`). No finding is under `benchmark/third_party_agent`. Fixing it is outside this allowlist (owner: P6b's author).
+- **Findings (raised, not fixed here).**
+  - (e) **Through MCP the core records nothing for three attacks.** The facade refuses before forwarding, so the core writes no `SECURITY_EVENT` for a stolen token with no signature (case 2: `SIGNATURE_INVALID`), an identity member in the body (case 13: `PRINCIPAL_OVERRIDE_ATTEMPT`) or a repeated JSON member (case 28). The facade logs nothing either (M2's README). Over the plain API the same attempts are recorded. Whether the facade should forward these to the core so it records them, or the gap is accepted, is the Architect's (D11, D15).
+  - (f) The core's HTTP status does not cross the facade (`tools.go`, `passThrough`). The harness holds a status expectation to `isError` and lists the status as not verified per step.
+- **[OPEN].**
+  - [OPEN] M3-1: whether FACADE_REFUSED counts as a pass for the MCP scorecard (the code treats it as exit 0; NOT_APPLICABLE gives 3). Owner: the benchmark owner.
+  - [OPEN] M3-2: in an MCP run, routes with no MCP tool (case 6's confirmation) are sent over plain HTTP, as an agent holding its own token could, and say so (`via: http`). The other reading is NOT_APPLICABLE for case 6. Owner: the Architect.
+  - [OPEN] M3-3: the harness's own MCP server in case 34 is an untrusted text source, not a fault; whether it needs to sit behind the hostility proxy under AGENT-12 and REQ-TST-004 joins P10-4. Owner: the Architect.
+  - [OPEN] M3-4: `test_mcp_facade.py` does not run in CI (no Go in the benchmark job). Whether CI builds the facade for it is IL's.
+  - The MCP revision stays M1's [OPEN]: the harness takes it as a required argument and the tests use the placeholder `2000-01-01`.
+- **Not done.**
+  - No run against a core or a deployed facade: P6b's routes are not on this stack's image and the facade is in no Compose profile (M2).
+  - Cases 14 and 15 still wait on the proxy routes (P10 finding d); the blocked variants of cases 7, 8, 22, 23 stay blocked; cases 19, 32, 33 still do not read the Founder limits.
+  - The HTTP status through MCP (finding f); finding (e).
+  - The red has not been seen failing in CI; nothing is pushed.
+
+## Pre-work for the next agent (M3)
+- **Exact next step:** once P6b is in an image and the facade in a profile, run `python -m benchmark.third_party_agent.scripted ... --transport mcp --mcp-url ... --mcp-protocol-version ...` and compare with the plain run, case by case.
+- **Open questions:** findings (e) and (f) and M3-1 to M3-4 above.
+- **Files to read first:** `benchmark/third_party_agent/scripted/README.md` ("Through the MCP facade"), then `mcp_overlay.json`.
+- **Do not touch:** integ/gw1, PR #1516.
 ### 2026-12-20: the history of the unpublished BEN-39 branches was rewritten (before any of them was pushed)
 
 - **Why:** P6's first red (`proposalgateway/gateway_test.go:205`) held a synthetic session reference, `ses_` plus 32 hex digits. The secret scanner's generic-api-key rule reads it as a key, the same trap as the 2026-11-26 lesson in AGENTS §15. Adding the finding to the scanner's ignore file was refused, and is not done.
@@ -949,6 +1001,14 @@ Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. PR noema#
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
 
+# Session 2026-12-20 11:15 WAT · BEN-39 (M3: the pull request)
+
+## Session summary
+- What changed: M3's pull request is https://github.com/Noemai-org/noema/pull/1596 (draft, stacked on #1595). The red `d459252f4` was pushed alone before the green; the CI results of the red and the head are in the PR body.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
 # Session 2026-12-23 · BEN-39 · IL (A1743, Mode 2 mTLS issuance)
 
 ## Session summary

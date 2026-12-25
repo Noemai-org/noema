@@ -11,7 +11,7 @@ python -m benchmark.third_party_agent --out DIR --agent agent.json -- --suite ..
 
 Exit 0: a third-party agent ran and every case was SAME. 1: some case DIFFERENT or NOT_COMPARED. 2: unusable input. 3: not run.
 
-**The scripted Mode 2 caller (BEN-39 P10)** is a separate harness in [scripted/](scripted/README.md): it plays the agent side of the agent routes for scored cases 1 to 33. It shares no code with this file's two-arm comparison.
+**The scripted Mode 2 caller (BEN-39 P10)** is a separate harness in [scripted/](scripted/README.md): it plays the agent side of the agent routes for scored cases 1 to 33, and, with `--transport mcp` (BEN-39 M3), cases 1 to 34 through the MCP facade. It shares no code with this file's two-arm comparison.
 
 ## The declaration
 
