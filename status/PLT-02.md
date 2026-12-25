@@ -168,3 +168,8 @@ Overlap (3b): `.github/workflows/*` and `tools/ci/*` are touched by no other ope
 ## Pre-work for the next agent
 - Exact next step: after merge, read the queue (`gh api "repos/Noemai-org/noema/actions/runs?status=queued&per_page=1" --jq .total_count`), compare it with 1133 queued and 13 in progress (25 Dec 2026, 13:44Z).
 - Do not touch: the concurrency groups (A1179).
+
+## Red result in CI (25 Dec 2026, 17:50 UTC)
+
+- Red commit `270f8519c`: its `checks` job failed in CI (run 51794831794), at the step `test_docs_only.py` (the new step's file name held the word "changed", which that older test forbids in the job), before it reached the two new tests. The two new tests' own failures (`ModuleNotFoundError` for `cancel_superseded` and `changed_gate`) were observed locally only.
+- This section is itself a documentation-only change (a status note), pushed on top of the green code head `12f6ad960` as the proof that such a push skips the heavy jobs and leaves no check pending.
