@@ -30,9 +30,9 @@ var _ orchestrator.Evidence = evidenceGate{}
 // errGatePort is a gate that lost one of the ports it asks: it cannot tell what Trust would refuse, so nothing is read.
 var errGatePort = errors.New("cmd/core: the evidence gate lacks a port of Trust")
 
-// before puts the gate in front of base. With no base, or without the three ports (Trust is not built, so nothing is decided), it returns base.
+// before puts the gate in front of base. With no base, or with none of the three ports (Trust is not built, so nothing is decided), it returns base. A gate that lost only some of them stays in front and reads nothing.
 func (g evidenceGate) before(base orchestrator.Evidence) orchestrator.Evidence {
-	if isNilValue(base) || isNilValue(g.Intents) || isNilValue(g.Capabilities) || isNilValue(g.Scope) {
+	if isNilValue(base) || isNilValue(g.Intents) && isNilValue(g.Capabilities) && isNilValue(g.Scope) {
 		return base
 	}
 	g.base = base
@@ -40,10 +40,16 @@ func (g evidenceGate) before(base orchestrator.Evidence) orchestrator.Evidence {
 }
 
 // Read answers no snapshot for a request that T4 or T5 refuses, and the base's answer for every other. A reference the base would refuse, and another principal's intent, are left to the base, whose
-// refusal tells the caller nothing (INV-12). A port that cannot answer is an error, and nothing is read.
+// refusal tells the caller nothing (INV-12). A missing port, a port that cannot answer and a session with no tenant or no principal are errors, and nothing is read.
 func (g evidenceGate) Read(ctx context.Context, s orchestrator.Session, intentRef string) (orchestrator.EvidenceRef, error) {
+	if isNilValue(g.Intents) || isNilValue(g.Capabilities) || isNilValue(g.Scope) {
+		return orchestrator.EvidenceRef{}, errGatePort
+	}
+	if s.TenantID == "" || s.PrincipalID == "" {
+		return orchestrator.EvidenceRef{}, orchestrator.ErrNoSession
+	}
 	id, version, err := contracts.ParseIntentRef(intentRef)
-	if err != nil || s.TenantID == "" || s.PrincipalID == "" {
+	if err != nil {
 		return g.base.Read(ctx, s, intentRef)
 	}
 	intent, err := g.Intents.Get(ctx, s.TenantID, id, version)
