@@ -62,7 +62,7 @@ func assertFunctionACL(t *testing.T, w *cfWorld, sig string, executors ...string
 	}
 }
 
-// REQ-TRU-017, REQ-SEC-004, REQ-AUD-001 (A1794, mutant D4c): operator_token_spent (0082) is insert-only. record_append, the owner of the one function that writes it, may SELECT and INSERT; no role may
+// REQ-TRU-017, REQ-SEC-004, REQ-AUD-001 (A1794, mutant D4c): operator_token_spent (0105) is insert-only. record_append, the owner of the one function that writes it, may SELECT and INSERT; no role may
 // UPDATE, DELETE, TRUNCATE, REFERENCE or TRIGGER; PUBLIC holds nothing; and operator_token_spend_t is executable by record_emitter and its owner record_append only.
 func TestOperatorTokenSpentHasTheExactPrivilegesAndIsInsertOnly(t *testing.T) {
 	w := newCfWorld(t)
