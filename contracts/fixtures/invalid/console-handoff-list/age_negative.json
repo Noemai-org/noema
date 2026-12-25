@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-25T09:00:00Z",
+  "list_version": "v42",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "filter": "UNOPENED",
+  "waiting": 1,
+  "items": [
+    {
+      "handoff_ref": "hof_01A",
+      "case_ref": "inv_01A",
+      "created_at": "2026-12-25T08:58:12Z",
+      "age": {
+        "seconds": -1,
+        "text": "now"
+      },
+      "mode": "GOVERNED",
+      "would_have": false,
+      "state": "WAITING_TO_BE_OPENED",
+      "state_text": "Waiting to be opened",
+      "reason": {
+        "text": "The evidence disagreed, so a person must look."
+      },
+      "target": {
+        "confirmed": true,
+        "reference_masked": "****8213",
+        "text": "Target confirmed"
+      },
+      "can_open": true,
+      "opened": null
+    }
+  ],
+  "page": {
+    "returned": 1,
+    "next_cursor": null
+  }
+}

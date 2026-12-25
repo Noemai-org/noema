@@ -149,35 +149,45 @@ class OneVocabularyOfText(unittest.TestCase):
 
 
 class TheHandoffRow(unittest.TestCase):
-    """A1855, A1875, A1879, A1891, A1906 Q3 to Q10: delivery and opened are separate; SHADOW sends and opens nothing; console-only has its own two states; a held send is a status."""
+    """A1855, A1875, A1891, A2043 to A2050 (interim): handoffs stay in the console. Each is `Waiting to be opened` or `Opened`, with its age and reason; a target that is not confirmed says `not confirmed`
+    and lists no candidate; SHADOW is never opened; the page can write nothing; there is no channel, destination or delivery member, and the count waiting is one number."""
 
     def item(self):
         return SCHEMAS[FILES["console-handoff-list"]]["properties"]["items"]["items"]
 
-    def test_delivery_status_and_opened_are_two_separate_required_members(self):
+    def test_the_row_has_an_age_a_reason_a_state_and_an_opened_member_and_no_channel_member(self):
         item = self.item()
-        self.assertIn("delivery", item["properties"])
-        self.assertIn("opened", item["properties"])
-        self.assertIn("delivery", item["required"])
-        self.assertIn("opened", item["required"])
-        self.assertNotIn("opened", item["properties"]["delivery"]["properties"])
+        for member in ("age", "reason", "state", "state_text", "target", "opened", "can_open"):
+            self.assertIn(member, item["required"])
+        for gone in ("destination", "delivery", "channel", "unresolved", "evidence"):
+            self.assertNotIn(gone, item["properties"])
 
-    def test_the_status_values_are_exactly_the_nine_ruled_ones(self):
-        values = self.item()["properties"]["delivery"]["properties"]["status"]["enum"]
-        self.assertEqual(values, ["NOT_CONFIGURED", "SENDING", "DELIVERED_VERIFIED", "FAILED", "UNKNOWN", "HELD_SENDING_STOPPED", "WAITING_TO_BE_OPENED", "DELIVERED_OPENED", "NOT_SENT_SHADOW"])
+    def test_the_states_are_exactly_the_five_and_none_is_a_channel_status(self):
+        values = self.item()["properties"]["state"]["enum"]
+        self.assertEqual(values, ["WAITING_TO_BE_OPENED", "OPENED", "HANDED_OVER", "WOULD_HAVE_SHADOW", "NOT_HANDED_OFF"])
 
     def test_there_is_no_seen_acknowledged_or_closed_value_and_no_member_for_one(self):
         names = set(names_and_values(SCHEMAS[FILES["console-handoff-list"]]))
-        for word in ("seen", "acknowledged", "assigned", "assigned_to", "resolved", "closed", "snoozed", "queue", "priority"):
+        for word in ("seen", "acknowledged", "assigned", "assigned_to", "resolved", "closed", "snoozed", "queue", "priority", "channel", "delivery", "destination", "held", "candidates", "release", "approve"):
             self.assertNotIn(word, names)
 
-    def test_every_valid_fixture_of_each_delivery_status_is_accepted(self):
+    def test_the_number_waiting_is_a_required_integer_of_the_list(self):
+        schema = SCHEMAS[FILES["console-handoff-list"]]
+        self.assertIn("waiting", schema["required"])
+        self.assertEqual(schema["properties"]["waiting"]["type"], "integer")
+
+    def test_every_valid_fixture_is_accepted_and_every_state_has_one(self):
         seen = set()
         for path in (FIXTURES / "valid" / "console-handoff-list").glob("*.json"):
             doc = load_strict(path)
             self.assertEqual(errors("console-handoff-list", doc), [], path.name)
-            seen |= {i["delivery"]["status"] for i in doc["items"]}
-        self.assertEqual(seen, set(self.item()["properties"]["delivery"]["properties"]["status"]["enum"]))
+            seen |= {i["state"] for i in doc["items"]}
+        self.assertEqual(seen, set(self.item()["properties"]["state"]["enum"]))
+
+    def test_the_session_carries_the_number_waiting_or_null_and_never_a_zero_for_no_data(self):
+        member = SCHEMAS[FILES["console-session"]]["properties"]["handoffs_waiting"]
+        self.assertIn("handoffs_waiting", SCHEMAS[FILES["console-session"]]["required"])
+        self.assertEqual([o.get("type") for o in member["oneOf"]], ["integer", "null"])
 
 
 class TheCaseIsNineStagesInOrder(unittest.TestCase):

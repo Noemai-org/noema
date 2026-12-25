@@ -8,5 +8,8 @@
   "no_expiry.json": "required",
   "unknown_action.json": "enum",
   "kill_switch_not_the_view.json": "type",
-  "tenant_name_digits.json": "pattern"
+  "tenant_name_digits.json": "pattern",
+  "waiting_negative.json": "oneOf",
+  "waiting_missing.json": "required",
+  "waiting_is_a_word.json": "oneOf"
 }
