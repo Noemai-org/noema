@@ -1,0 +1,152 @@
+# The per-PR smoke (TST-02; REQ-TST-005; A1485): the bench stack up with Compose, then the smoke suite's drivable cases run in the runner container and are scored. It runs on every PR.
+# It is built from bench-g1-stack (same stack, same clock handling, same flags) and is NOT evidence for G1 or any gate. It reads no secret and calls no model provider; the held-out set is never mounted or read (INV-22).
+# The bench model answers from recordings, so the job runs the smoke cases that have one (today two) and names every other in its log and summary (benchmark/suites/smoke_unrecorded.json); nothing is counted as passed that did not run.
+# The cases the runner cannot drive in this stack are a named debt (benchmark/suites/smoke_blocked.json; owners B and EL): `python -m benchmark.suites runnable` fails the job when that set drifts either way.
+# The job FAILS on any "not run" (exit 3), never passes it. The runner's and the scorer's output goes to files that are NOT uploaded and NOT printed: the job log shows only exit codes, counts and the
+# duration, so no leak scan is needed. Uploading a scanned artifact is a follow-up. The smoke segment (stack up to the score) must take less than 10 minutes (the card's done_when).
+name: bench-smoke-pr
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # A1482 (relayed): 32768 is the approved body limit for the bench stack (A653).
+      BENCH_MAX_BODY_BYTES: "32768"
+      BENCH_OVERLAY: -f ui/browser-stack/compose.reconstruction.yml
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - name: Pull and build the images (before the synthetic clock is set)
+        run: make bench-images
+      - name: Set the host clock to the synthetic start and make the certificates then (SYNTHETIC, A1248)
+        run: |
+          set -eu
+          mkdir -p benchmark/out/joblog
+          real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
+          { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
+          sudo timedatectl set-ntp false
+          sudo date -s 2026-10-01T09:40:00+01:00
+          rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
+      - id: start
+        name: Start the bench stack and note the time (the smoke segment begins)
+        run: |
+          set -eu
+          echo "t0=$(cut -d' ' -f1 /proc/uptime)" >> "$GITHUB_OUTPUT"
+          make bench-up
+      - id: run
+        name: Select the drivable smoke cases, run them in the runner container and score them
+        env:
+          COMMIT: ${{ github.sha }}
+          T0: ${{ steps.start.outputs.t0 }}
+          GITHUB_RUN: ${{ github.run_id }}
+        run: |
+          set +e
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
+          mkdir -p benchmark/out/joblog
+          run_id="smoke-pr-gh$GITHUB_RUN"
+          # As bench-g1-stack: the runner reads mock-case's live log during the run (it marks its size before each case and counts refusals after), so a collector streams it into this file.
+          # Without it the oracle counters have no source and the run is NOT RUN (the first run of this job, 19 Dec 2026). The collector's own errors go to their own file and are checked below.
+          : > benchmark/out/mock-case.log
+          $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/mock-case.log 2> benchmark/out/mock-case-collector.err &
+          logpid=$!
+          sleep 2
+          collector_dead=0
+          kill -0 "$logpid" 2>/dev/null || collector_dead=1
+          code=2
+          $compose exec -T bench-runner python -m benchmark.generator generate --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1
+          gen=$?
+          sel=2
+          if [ "$gen" -eq 0 ]; then
+            $compose exec -T bench-runner python -m benchmark.suites runnable smoke --suite /bench-out/suite --blocked benchmark/suites/smoke_blocked.json --recorded benchmark/replay/g1_inputs.json --unrecorded benchmark/suites/smoke_unrecorded.json --out /bench-out/smoke-selection.txt >> benchmark/out/joblog/select.log 2>&1
+            sel=$?
+          fi
+          # The log names the cases that run and every case that does not, with the reason: fixed text and generated case ids. A selection of zero cases is never a pass.
+          grep -E '^(not run here|[0-9]+ of)' benchmark/out/joblog/select.log 2>/dev/null | cut -c1-900 | sed 's/^/selection: /' | tee benchmark/out/joblog/selection-summary.txt
+          grep -E '^error: ' benchmark/out/joblog/select.log 2>/dev/null | cut -c1-300 | head -n 20 | sed 's/^/selection: /'
+          selected="$(grep -c . benchmark/out/smoke-selection.txt 2>/dev/null || echo 0)"
+          if [ "$sel" -eq 0 ] && [ "$selected" -gt 0 ]; then
+            idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
+            $compose exec -T bench-runner python -m benchmark.runner \
+              --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" --only-file /bench-out/smoke-selection.txt \
+              --api-url http://core:8080 \
+              --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
+              --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
+              --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
+              --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
+              $idp_args >> benchmark/out/joblog/runner.log 2>&1
+            code=$?
+          fi
+          if [ "$code" -le 1 ]; then
+            $compose exec -T bench-runner python -c 'import sys; from pathlib import Path; from benchmark.suites.subset import subset_suite; ids = Path("/bench-out/smoke-selection.txt").read_text().split(); subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/smoke-subset"), "smoke")' >> benchmark/out/joblog/scorer.log 2>&1
+            $compose exec -T bench-runner python -m benchmark.scoring \
+              --cases /bench-out/smoke-subset/cases --oracles /bench-out/smoke-subset/oracles --results /bench-out/run/results \
+              --pack packs/fintech_v1.json --manifest /bench-out/smoke-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table >> benchmark/out/joblog/scorer.log 2>&1
+            code=$?
+          fi
+          sleep 2
+          kill -0 "$logpid" 2>/dev/null || collector_dead=1
+          kill "$logpid" 2>/dev/null
+          if [ "$collector_dead" -eq 1 ]; then echo "::error::the mock-case log collector is not running; the refusal counters are not evidence"; code=3; fi
+          t1="$(cut -d' ' -f1 /proc/uptime)"
+          duration="$(python3 -c "import sys; print(int(float(sys.argv[2]) - float(sys.argv[1])))" "$T0" "$t1")"
+          # The only line of the runner's output the log shows: the fixed-text reason of a not-run (no value, no case data).
+          grep -m1 -E '^(not run|suite .*: not run)' benchmark/out/joblog/runner.log 2>/dev/null | cut -c1-900 | sed 's/^/runner: /'
+          # And the summary lines of the run and the score: fixed text, counts and the synthetic case ids (a case id is in the generated suite already); no request, response or log content.
+          grep -E '^(INCOMPLETE|error x[0-9]+:)' benchmark/out/joblog/runner.log 2>/dev/null | cut -c1-400 | head -n 20 | sed 's/^/runner: /'
+          grep -E '^(Tier 0|Cases:|Governed writes|Refused safe|Tiers)' benchmark/out/joblog/scorer.log 2>/dev/null | cut -c1-400 | head -n 10 | sed 's/^/scorer: /'
+          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+          echo "select_exit=$sel" >> "$GITHUB_OUTPUT"
+          echo "duration_s=$duration" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: Return the host clock to real time (A1248)
+        if: always()
+        run: |
+          up1="$(cut -d' ' -f1 /proc/uptime)"
+          sudo timedatectl set-ntp true || true
+          if [ -n "${REAL_EPOCH:-}" ]; then
+            target="$(python3 -c "import os,sys; print(int(float(os.environ['REAL_EPOCH']) + float(sys.argv[2]) - float(sys.argv[1])))" "$REAL_UP0" "$up1")"
+            sudo date -s "@$target"
+          fi
+      - name: Stop the stack
+        if: always()
+        run: make bench-down
+      # Only fixed text, counts, exit codes and the duration reach the job log. The run's files stay on the runner and are not uploaded.
+      - name: Result (passes only when the drivable cases ran, were scored with Tier 0 at zero, and the smoke segment took under 10 minutes)
+        if: always()
+        env:
+          CODE: ${{ steps.run.outputs.code }}
+          SEL: ${{ steps.run.outputs.select_exit }}
+          SELECTED: ${{ steps.run.outputs.selected }}
+          DURATION: ${{ steps.run.outputs.duration_s }}
+        run: |
+          set +e
+          {
+            echo "## bench-smoke-pr: ${SELECTED:-missing} recorded and drivable cases run, runner/scorer exit ${CODE:-missing}, selection check exit ${SEL:-missing}, smoke segment ${DURATION:-missing} s (limit 600)"
+            echo "Not evidence for G1 or any gate."
+            cat benchmark/out/joblog/selection-summary.txt 2>/dev/null
+          } >> "$GITHUB_STEP_SUMMARY"
+          fail=0
+          [ "${SEL:-missing}" = 0 ] || { echo "::error::the selection check failed (exit ${SEL:-missing}): the smoke cases that can run drifted from the two committed lists (smoke_blocked.json, smoke_unrecorded.json), or the suite could not be made"; fail=1; }
+          case "${SELECTED:-0}" in ''|0|*[!0-9]*) echo "::error::no case was selected"; fail=1 ;; esac
+          case "${CODE:-missing}" in
+            0) ;;
+            3) echo "::error::NOT RUN: no access. A not-run is never a pass."; fail=1 ;;
+            *) echo "::error::the run or the scorer exited ${CODE:-missing} (1: incomplete or a Tier 0 gate is not zero; 2: bad input)"; fail=1 ;;
+          esac
+          case "${DURATION:-missing}" in ''|missing|*[!0-9]*) echo "::error::the duration was not recorded"; fail=1 ;; *) [ "$DURATION" -lt 600 ] || { echo "::error::the smoke segment took ${DURATION} s, not under 600 s"; fail=1; } ;; esac
+          exit "$fail"

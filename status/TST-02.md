@@ -62,3 +62,76 @@ TST-02's suite, selection rule, make target and a hand-dispatched workflow are o
 So the per-PR smoke cannot reuse `bench-smoke-30` as dispatched. It needs the wiring `bench-g1-stack` already has (stand-in, tokens, proxy and mock-case sources). Known timings of that wiring: image build 100 s, stack start 19 s, G1 suite 256 s (12 min 19 s whole workflow). The 15 runnable smoke cases are fewer than the G1 case set, so the per-PR job should fit under 10 minutes, but this is an estimate, not a measurement. The measurement is the first run of the real per-PR job.
 
 Next step (needs the card or change request to list `.github/workflows/`, Tier 1): add a smoke job modelled on `bench-g1-stack`, run it once on a branch, record the duration here.
+
+## A1603 config check (19 Dec 2026)
+- The smoke job starts the model service exactly as `bench-g1-stack` does (the same four compose files, `make bench-up`, the same replay profile and recordings directory in `bench-model.yml`); `bench-gw1-stack` on integ/gw1 differs only in tenants and overlays. The diff shows no configuration difference, and the job log does not capture the model container's log, so the cause of PROVIDER_UNAVAILABLE for the two recorded cases is not known. Stopped: no request-byte instrumentation before GW1 (A1603).
+
+# Session 2026-12-22 14:00 WAT · TST-02 · EL hand-off of #1566 and #1572 (worker wtst02)
+
+## Session summary
+- What changed (PR links): noema#1566: `origin/main` merged in (no rebase; clean, no conflict; 15 commits of main). noema#1572: #1566's branch merged in (no rebase). No code, test, workflow, case, scorer, selection or threshold change in either.
+- Why: the Founder's reassignment of #1566 and #1572 to EL (22 Dec 2026): retarget/merge main, re-run CI, read every check.
+- Change request for `.github/workflows/`: **already filed and merged**: `CR-2026-12-18-a1485` (docs#365, merged 19 Dec 2026) lists `.github/workflows/` under A1553, and A1583 (`DEC-2026-12-19-rulings-a1578-a1587`) and the table of `DEC-2026-12-19-rulings-a1588-a1595` say "no new change request is filed / no duplicate". No new change request was written.
+- Why the smoke reports 0 of 13 on main (read from the CI logs of #1566 at `48193719c` and #1572 at `ad2a1ee38`; unchanged since run 50495577355):
+  - 11 `RECONSTRUCTION_UNEXPECTED`: each rejected at the gate with the single reason code `PROVIDER_UNAVAILABLE` (#1572's message). The compile call got no answer from the replay model.
+  - 2 `API_REFUSED` 404 (BEN-DUP-0001, BEN-SESS-0001): the unmounted `messagesRoute` and a follow-up-turn form the public API does not define (A1604, DEBT-102; core wiring C1/EL, the follow-up design the Founder's).
+  - A1603's configuration diff, repeated today against main's `bench-g1-stack.yml`: the smoke job starts the stack with the same four compose files, the same `make bench-up`, the same environment line and the same replay mount (`bench-model.yml`: profile `replay`, `/run/replay` = `g1-compile`). No configuration difference. `bench-g1-stack` on main passed with the same stack (run 50454479770, `5848e8d7b`), with BEN-CLEAN-0001 and BEN-TMO-0001 among its five cases.
+  - Hypothesis only, not verified (A1603 forbids request-byte instrumentation before GW1): the replay key is the SHA-256 of the exact request bytes; the compile input carries the core's `received_at` (`services/model/noema_model/understanding/compiler/compiler.py:98`) and the candidate rows carry ages (`benchmark/replay/g1_inputs.py`, `age_minutes`). In the G1 run the recorded cases run first; in the smoke they run after other cases, so the bytes may differ by time. The 9 unrecorded cases miss by construction (only 5 cases are recorded). Settling it is the post-GW1 instrumentation task, or a recording decision (paid spend, the Founders' after GW1).
+- Risks, and how they are contained: none added; the job still fails on any incomplete run, never passes it.
+- Tests added: none (no behaviour change). Regression cases added: none. Debt entries: none new (DEBT-93, DEBT-102 stand). Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants: none; no behaviour change in this session (merges only).
+- Local: `benchmark.suites.test_runnable` and `test_select` (37) pass; `check_workflow_permissions`, `check_pins`, `check_checkout_credentials`, `check_no_admin_in_workflows`, `check_env_refs`, `check_secret_refs` exit 0; `test_workflow_concurrency`, `test_safeguards_wires_every_ci_test` pass.
+- `git diff --name-only origin/main...HEAD`: the five allowlisted files plus this status file.
+- gitleaks over `origin/main..HEAD`: run before the push (result in the PR hand-off).
+
+## Pre-work for the next agent
+- Exact next step: none in this PR can make the smoke complete. Decisions needed: (1) the post-GW1 request-byte check of the two recorded cases (A1603), (2) recordings for the other cases (the Founders' spend decision after GW1), (3) DEBT-102 (route wiring and the follow-up-turn design). Until then #1566 stays Draft and held (A1583).
+- Do not touch: the cases, the scorer, the selection, `smoke_blocked.json` to make the job pass.
+
+# Session 2026-12-24 · TST-02 · G2 · the smoke runs what can complete and names the rest
+
+Rulings A1951 (the hold of A1775 on this job is lifted for G2), A1485, A1454.
+
+## Audit
+| Done when | main satisfied | This adds | Missing |
+|---|---|---|---|
+| A smoke runs on every pull request, under 10 minutes | No | `bench-smoke-pr.yml` (this branch) selects the cases that can complete and fails on anything else | The first run in CI, which gives the time (30 s to 60 s a case locally, two cases) |
+| A failure is never hidden | The job failed on a not-run | An empty selection fails twice (the command and the job). Every case left out is named, with its reason, in the log and the summary | Nothing |
+| All 30 smoke cases | No | Nothing: 28 are named, not run | See "What is left out" |
+
+## What is left out, and why
+- 16 cases have no driver on this branch: `smoke_blocked.json`. The three branches of BEN-12 and BEN-33 bring more; the two-way check then fails until this file is shortened, which is what it is for.
+- 12 cases can be driven but the bench model has no recording for them: `smoke_unrecorded.json`, new. A recording is a paid call and the Founders' decision.
+- 2 run: BEN-CLEAN-0001 and BEN-TMO-0001.
+
+## Session summary
+- What changed: `python -m benchmark.suites runnable` takes `--recorded` and `--unrecorded`. A case counts as recorded when the inputs the recordings were made from hold it at exactly this version (its digest). `smoke_blocked.json` loses BEN-STATE-0002: main can drive it now, and the check was failing on that.
+- Why the recorded cases failed before: five failed model calls in a row stop the model side for 30 seconds (the harness breaker), and an unrecorded request is a failed call. The recorded cases ran after unrecorded ones. This was a guess on 22 Dec; it was reproduced locally on the same stack on 24 Dec. The time in the request was not the cause: the request bytes hold no time.
+- Risks: the job proves two cases, and its summary says so. It is not evidence for a gate.
+- Tests added: `OnRecordings` in `benchmark/suites/test_runnable.py` (REQ-TST-005). Regression cases added: none. Debt entries: none new. Conflicts raised: none.
+- Overlaps: none in `benchmark/suites/` or this workflow. noema#1572 is stacked on this branch.
+
+## Adversarial QA
+- Hand mutants, 7 of 7 caught in `benchmark/suites/test_runnable.py`: an unrecorded case left in the selection; a case taken as recorded by its id alone; an unrecorded case that is on no list; a recorded case still listed; an empty selection; one list given without the other; the job not using the lists.
+- Try to break it: a recording of an older version of a case is not a recording of this one. A file that lists every case leaves an empty selection, which fails.
+- `git diff --stat`: the workflow, `benchmark/suites/` and this file.
+
+## Pre-work for the next agent
+- Exact next step: read the job's first run and record its duration here.
+- Open questions (owner): recordings for the 12 cases (Founders, a paid call).
+- Files to read first: `benchmark/suites/runnable.py`.
+- Do not touch: the cases, the scorer, `g1_inputs.json`.
+
+# Session 2026-12-24 22:00 WAT · TST-02 · G2 (after the drivers)
+
+## Session summary
+- What changed: `BEN-STATE-0001` moves from the list of cases the runner cannot drive to the list of cases with no recording. Its fault is a state the case's own world already holds (BEN-12), so nothing has to be loaded for it.
+- Why: this branch holds TST-02's smoke and BEN-33's drivers together. Whichever merges second needs this change; without it three tests of `benchmark/suites/test_runnable.py` fail, which is what they are for.
+- Tests added: none; the three existing tests were seen failing on the merge commit before this change. The per-PR smoke still runs the two recorded cases.
+- Risks: none to the product. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: put this commit on the branch that merges second.
+- Do not touch: `benchmark/replay/g1_inputs.json`.
