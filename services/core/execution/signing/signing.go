@@ -37,6 +37,9 @@ const (
 	RecordEventTag    Tag = "noema/record-event/v1\n"
 	RecordEventV6Tag  Tag = "noema/record-event/v6\n"
 	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
+	// QualificationTag is the label of a connector qualification record's Ed25519 signature (A2010): its own tag, signed by the identity `qualification` alone. The HMAC form it replaces used the label
+	// noema/connector-qualification/v1 (platform/crypto.ConnectorQualificationLabel), which only the read-only replay path still verifies.
+	QualificationTag Tag = "noema/connector-qualification/v2\n"
 
 	// ReceiptDigestTag and OutcomeVerdictDigestTag are the digest forms (SEC-24, A2016): the tag with crypto.DigestLabelSuffix before its line feed, then the SHA-256 of the canonical bytes, so a key
 	// service is handed a message of fixed size however large the document is. A receipt and a verdict are the two kinds this package signs whose contract leaves a member unbounded.
@@ -45,7 +48,7 @@ const (
 )
 
 func (t Tag) known() bool {
-	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
+	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag || t == QualificationTag || t == ReceiptDigestTag || t == OutcomeVerdictDigestTag
 }
 
 // RecordEventTagFor is the label a Record event is signed and verified under, chosen by the schema_version inside its signed body (A1089, A1680): major 6
@@ -328,7 +331,7 @@ func SignJCSWith(ctx context.Context, s signer.Signer, tag Tag, jcs []byte) (Sig
 }
 
 // tagOwners names the one identity that signs a kind. A tag with no entry (a Record event) is signed by any emitter's own key.
-var tagOwners = map[Tag]string{ReceiptTag: "core-execution", OutcomeVerdictTag: "core-outcome", ReceiptDigestTag: "core-execution", OutcomeVerdictDigestTag: "core-outcome"}
+var tagOwners = map[Tag]string{ReceiptTag: "core-execution", OutcomeVerdictTag: "core-outcome", QualificationTag: "qualification", ReceiptDigestTag: "core-execution", OutcomeVerdictDigestTag: "core-outcome"}
 
 func signCanon(ctx context.Context, s signer.Signer, tag Tag, canon []byte) (Signed, error) {
 	if err := ctx.Err(); err != nil {

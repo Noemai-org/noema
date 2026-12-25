@@ -45,7 +45,7 @@ func (r *Reader) Qualification(ctx context.Context, tenantID, connectorRef, comm
 	if err != nil {
 		return nil, fmt.Errorf("qualstore: read: %w", err)
 	}
-	q, err := connector.FromSigned(r.Verifier, raw, connectorRef, command)
+	q, err := connector.FromSigned(r.Verifier, tenantID, raw, connectorRef, command)
 	if err != nil {
 		return nil, nil // a newest record that does not verify is no qualification; the gate hands the command off (A953, A1024)
 	}
@@ -68,7 +68,7 @@ func (r *Reader) InFlightHorizon(ctx context.Context, tenantID, connectorRef, co
 	if err := r.Pool.QueryRow(ctx, latestSQL, tenantID, connectorRef, command).Scan(&raw); err != nil {
 		return 0, fmt.Errorf("qualstore: read: %w", err)
 	}
-	if _, err := connector.FromSigned(r.Verifier, raw, connectorRef, command); err != nil {
+	if _, err := connector.FromSigned(r.Verifier, tenantID, raw, connectorRef, command); err != nil {
 		return 0, errors.New("qualstore: the newest record does not verify")
 	}
 	var rec struct {

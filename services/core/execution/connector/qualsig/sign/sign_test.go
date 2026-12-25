@@ -2,44 +2,30 @@ package sign_test
 
 import (
 	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig/sign"
+	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 )
 
-// EXE-15, ruling A1024 (REQ-OPS-006, REQ-SEC-005; INV-34, INV-29; SYNTHETIC keys and records): a connector qualification record is signed with HMAC-SHA-256 under the label
-// noema/connector-qualification/v1, with a key ring set by NOEMA_QUALIFICATION_KEY_DIR and NOEMA_QUALIFICATION_KEY_MAX_ACTIVE and no default.
+// SEC-21 qualsig (A2010; REQ-OPS-006, REQ-SEC-005; INV-34, INV-29, INV-03; SYNTHETIC keys and records, AGENT-25): a connector qualification record is signed with Ed25519 under its OWN label
+// (noema/connector-qualification/v2, signing.QualificationTag) through execution/signing.SignWith and the one platform/signer interface, by the identity `qualification` alone. The signed bytes are
+// the record without its sig member and the tenant it is stored for. Written before the signer exists.
 
-const secretA = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
-const secretB = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
-
-func writeKey(t *testing.T, dir, version, secret string) {
-	t.Helper()
-	p := filepath.Join(dir, "qualification.hmac."+version+".key")
-	if err := os.WriteFile(p, []byte(secret+"\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(p, 0o400); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func ringDir(t *testing.T, keys map[string]string) string {
-	t.Helper()
-	dir := t.TempDir()
-	for v, s := range keys {
-		writeKey(t, dir, v, s)
-	}
-	return dir
-}
+const tenant = "ten_aa"
+const keyID = "qualification.ed25519.1"
 
 func record() contracts.ConnectorQualificationRecordV1 {
 	lag := int64(120)
@@ -52,226 +38,55 @@ func record() contracts.ConnectorQualificationRecordV1 {
 	}
 }
 
-func TestTheLabelIsFixedByRulingA1024(t *testing.T) { // A1024
-	if qualsig.Domain != "noema/connector-qualification/v1" {
-		t.Fatalf("label = %q", qualsig.Domain)
+func newSigner(t *testing.T) (*sign.Signer, *sigtest.Ring) {
+	t.Helper()
+	ring := sigtest.NewRing(t, "qualsig-sign", keyID)
+	s, err := sign.New(ring, ring.Public(keyID))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if qualsig.EnvKeyDir != "NOEMA_QUALIFICATION_KEY_DIR" || qualsig.EnvKeyMaxActive != "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE" {
-		t.Fatalf("settings = %q, %q", qualsig.EnvKeyDir, qualsig.EnvKeyMaxActive)
+	return s, ring
+}
+
+func TestTheSettingsAndTheLabelAreTheirOwn(t *testing.T) { // A2010
+	if sign.EnvKeyDir != "NOEMA_QUALIFICATION_KEY_DIR" || qualsig.EnvKeyMaxActive != "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE" || qualsig.EnvPublicKeyDir != "NOEMA_QUALIFICATION_PUBLIC_KEY_DIR" {
+		t.Fatalf("settings %q %q %q", sign.EnvKeyDir, qualsig.EnvKeyMaxActive, qualsig.EnvPublicKeyDir)
+	}
+	if qualsig.Identity != "qualification" || signing.QualificationTag != "noema/connector-qualification/v2\n" {
+		t.Fatalf("identity %q tag %q", qualsig.Identity, signing.QualificationTag)
 	}
 }
 
-func TestTheSignatureIsHMACSHA256OverTheLabelAZeroByteAndTheCanonicalRecord(t *testing.T) { // A1024, INV-34
-	s, err := sign.Load(ringDir(t, map[string]string{"1": secretA}), 1)
+func TestTheSignatureIsEd25519OverTheTagTheTenantAndTheCanonicalRecord(t *testing.T) { // A2010, INV-34: independent recomputation
+	s, ring := newSigner(t)
+	sig, err := s.Sign(context.Background(), tenant, record())
 	if err != nil {
-		t.Fatalf("load: %v", err)
+		t.Fatal(err)
 	}
-	r := record()
-	sig, err := s.Sign(r)
-	if err != nil {
-		t.Fatalf("sign: %v", err)
+	if sig.KeyId != keyID || len(sig.Value) != 128 {
+		t.Fatalf("sig %+v", sig)
 	}
-	if sig.KeyId != "qualification.hmac.1" {
-		t.Errorf("key id = %q", sig.KeyId)
-	}
-	// the independent recomputation (A1040): label, 0x00, JCS of the record WITHOUT its sig member; the stored bytes carry sig, the signature does not cover it
 	body, err := crypto.CanonicalJSON(map[string]any{
 		"schema_version": "1.0", "connector_id": "conn-a", "command": "x.cmd", "tier": "A", "qualified_at": "2026-12-05T08:00:00Z", "valid_until": "2026-12-05T10:00:00Z",
 		"absence_conditions": map[string]any{"in_flight_horizon_seconds": 30, "retry_horizon_seconds": 3600, "dedup_window_seconds": 86400, "read_your_writes": false, "lag_bound_seconds": 120},
-		"missing_guarantees": []any{}, "kit_run_sha256": "sha256:" + strings.Repeat("c", 64),
+		"missing_guarantees": []any{}, "kit_run_sha256": "sha256:" + strings.Repeat("c", 64), "tenant_id": tenant,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	secretBytes := make([]byte, 32)
-	for i := range secretBytes {
-		secretBytes[i] = 0xa1
+	raw, err := hex.DecodeString(sig.Value)
+	if err != nil || !ed25519.Verify(ring.Public(keyID), append([]byte("noema/connector-qualification/v2\n"), body...), raw) {
+		t.Fatalf("the signature is not Ed25519 over the tag and the tenant-bound canonical record (%v)", err)
 	}
-	want := crypto.Sign(secretBytes, append(append([]byte("noema/connector-qualification/v1"), 0), body...))
-	if sig.Value != want {
-		t.Fatalf("signature = %s, want %s", sig.Value, want)
-	}
-}
-
-func TestASignedRecordVerifiesAndAnyChangeOrAnotherLabelDoesNot(t *testing.T) { // INV-34: a forged record is refused
-	dir := ringDir(t, map[string]string{"1": secretA})
-	s, err := sign.Load(dir, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	v, err := qualsig.Load(dir, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := record()
-	sig, err := s.Sign(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.Sig = sig
-	if err := v.Verify(&r); err != nil {
-		t.Fatalf("a signed record was refused: %v", err)
-	}
-	forged := map[string]func(*contracts.ConnectorQualificationRecordV1){
-		"tier raised C to A": func(x *contracts.ConnectorQualificationRecordV1) {
-			x.Tier = contracts.ConnectorQualificationRecordV1TierC
-		},
-		"another connector": func(x *contracts.ConnectorQualificationRecordV1) { x.ConnectorId = "conn-b" },
-		"another command":   func(x *contracts.ConnectorQualificationRecordV1) { x.Command = "y.cmd" },
-		"a later valid_until": func(x *contracts.ConnectorQualificationRecordV1) {
-			x.ValidUntil = "2027-12-05T10:00:00Z"
-		},
-		"a guarantee dropped": func(x *contracts.ConnectorQualificationRecordV1) {
-			x.MissingGuarantees = []contracts.ConnectorQualificationRecordV1MissingGuaranteesItem{contracts.ConnectorQualificationRecordV1MissingGuaranteesItemFINALITYUNKNOWN}
-		},
-		"another key id":       func(x *contracts.ConnectorQualificationRecordV1) { x.Sig.KeyId = "qualification.hmac.2" },
-		"an emptied signature": func(x *contracts.ConnectorQualificationRecordV1) { x.Sig.Value = "-" },
-	}
-	for name, mutate := range forged {
-		x := r
-		mutate(&x)
-		if err := v.Verify(&x); !errors.Is(err, qualsig.ErrSignature) {
-			t.Errorf("%s: got %v, want ErrSignature", name, err)
-		}
-	}
-	// a signature made under another object's label never verifies as a qualification
-	other := r
-	other.Sig.Value = crypto.Sign(make([]byte, 32), []byte("noema/decision-record/v3\x00{}"))
-	if err := v.Verify(&other); !errors.Is(err, qualsig.ErrSignature) {
-		t.Errorf("another label: got %v", err)
-	}
-	if err := v.Verify(nil); !errors.Is(err, qualsig.ErrSignature) {
-		t.Errorf("nil record: got %v", err)
-	}
-	var none *qualsig.Verifier
-	if err := none.Verify(&r); !errors.Is(err, qualsig.ErrSignature) {
-		t.Errorf("nil verifier: got %v", err)
-	}
-	r2 := r
-	r2.SchemaVersion = "2.0"
-	if _, err := s.Sign(r2); err == nil {
-		t.Error("a record of another contract major was signed")
+	canon, err := qualsig.Canonical(tenant, record())
+	if err != nil || !bytes.Equal(canon, body) {
+		t.Fatalf("Canonical = %s (%v), want %s", canon, err, body)
 	}
 }
 
-func TestARecordSignedUnderAnotherKeyOrARetiredKeyIsRefused(t *testing.T) { // REQ-SEC-005: rotation with a retired key absent
-	both := ringDir(t, map[string]string{"1": secretA, "2": secretB})
-	s, err := sign.Load(both, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := record()
-	sig, err := s.Sign(r)
-	if err != nil || sig.KeyId != "qualification.hmac.2" {
-		t.Fatalf("the newest key must sign: %+v %v", sig, err)
-	}
-	r.Sig = sig
-	if v, err := qualsig.Load(both, 2); err != nil || v.Verify(&r) != nil {
-		t.Fatalf("a record under the newest key was refused: %v", err)
-	}
-	old := record()
-	oldSigner, err := sign.Load(ringDir(t, map[string]string{"1": secretA}), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	old.Sig, _ = oldSigner.Sign(old)
-	if v, err := qualsig.Load(both, 2); err != nil || v.Verify(&old) != nil {
-		t.Errorf("during the overlap the old key still verifies: %v", err)
-	}
-	retired, err := qualsig.Load(ringDir(t, map[string]string{"2": secretB}), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := retired.Verify(&old); !errors.Is(err, qualsig.ErrSignature) {
-		t.Errorf("a retired key verified a record: %v", err)
-	}
-	foreign, err := qualsig.Load(ringDir(t, map[string]string{"1": secretB}), 1) // same id, another secret
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := foreign.Verify(&old); !errors.Is(err, qualsig.ErrSignature) {
-		t.Errorf("a key of another secret verified a record: %v", err)
-	}
-}
-
-func TestTheKeyRingHasNoDefaultAndRefusesAnUnusableDirectory(t *testing.T) { // A1024, REQ-SEC-005, INV-29: nothing signs or verifies without a ring
-	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
-	good := ringDir(t, map[string]string{"1": secretA})
-	if _, err := sign.FromEnv(env(map[string]string{"NOEMA_QUALIFICATION_KEY_DIR": good, "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "1"})); err != nil {
-		t.Fatalf("a complete setting was refused: %v", err)
-	}
-	for name, m := range map[string]map[string]string{
-		"nothing set":       {},
-		"no directory":      {"NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "1"},
-		"no overlap":        {"NOEMA_QUALIFICATION_KEY_DIR": good},
-		"overlap zero":      {"NOEMA_QUALIFICATION_KEY_DIR": good, "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "0"},
-		"overlap not a int": {"NOEMA_QUALIFICATION_KEY_DIR": good, "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "two"},
-	} {
-		if s, err := sign.FromEnv(env(m)); err == nil || s != nil {
-			t.Errorf("%s: a signer was built (%v)", name, err)
-		}
-		if v, err := qualsig.FromEnv(env(m)); err == nil || v != nil {
-			t.Errorf("%s: a verifier was built (%v)", name, err)
-		}
-	}
-	// a directory that is not a key ring
-	bad := map[string]func(t *testing.T) (string, int){
-		"no such directory": func(t *testing.T) (string, int) { return filepath.Join(t.TempDir(), "missing"), 1 },
-		"no key":            func(t *testing.T) (string, int) { return t.TempDir(), 1 },
-		"too many keys":     func(t *testing.T) (string, int) { return ringDir(t, map[string]string{"1": secretA, "2": secretB}), 1 },
-		"a wrong name": func(t *testing.T) (string, int) {
-			d := t.TempDir()
-			if err := os.WriteFile(filepath.Join(d, "grant.hmac.1.key"), []byte(secretA), 0o400); err != nil {
-				t.Fatal(err)
-			}
-			return d, 1
-		},
-		"a mode other than 0400": func(t *testing.T) (string, int) {
-			d := ringDir(t, map[string]string{"1": secretA})
-			if err := os.Chmod(filepath.Join(d, "qualification.hmac.1.key"), 0o440); err != nil {
-				t.Fatal(err)
-			}
-			return d, 1
-		},
-		"a link": func(t *testing.T) (string, int) {
-			d := t.TempDir()
-			real := filepath.Join(t.TempDir(), "k")
-			if err := os.WriteFile(real, []byte(secretA), 0o400); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(real, filepath.Join(d, "qualification.hmac.1.key")); err != nil {
-				t.Fatal(err)
-			}
-			return d, 1
-		},
-		"not hex": func(t *testing.T) (string, int) {
-			return ringDir(t, map[string]string{"1": strings.Repeat("z", 64)}), 1
-		},
-		"a short secret": func(t *testing.T) (string, int) { return ringDir(t, map[string]string{"1": "abcd"}), 1 },
-		"two equal secrets": func(t *testing.T) (string, int) {
-			return ringDir(t, map[string]string{"1": secretA, "2": secretA}), 2
-		},
-	}
-	for name, mk := range bad {
-		dir, n := mk(t)
-		if s, err := sign.Load(dir, n); err == nil || s != nil {
-			t.Errorf("%s: a signer was built", name)
-		}
-		if v, err := qualsig.Load(dir, n); err == nil || v != nil {
-			t.Errorf("%s: a verifier was built", name)
-		} else if strings.Contains(err.Error(), secretA) || strings.Contains(err.Error(), secretB) {
-			t.Errorf("%s: the error holds key material: %v", name, err)
-		}
-	}
-}
-
-func TestSealGivesTheBytesTheTableStoresAndTheyVerify(t *testing.T) { // A1024: the table stores the signed record bytes
-	dir := ringDir(t, map[string]string{"1": secretA})
-	s, err := sign.Load(dir, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := s.Seal(record())
+func TestASealedRecordVerifiesForItsTenantAndForNoOther(t *testing.T) { // A2010 wrong tenant, INV-34
+	s, ring := newSigner(t)
+	raw, err := s.Seal(context.Background(), tenant, record())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,9 +98,18 @@ func TestSealGivesTheBytesTheTableStoresAndTheyVerify(t *testing.T) { // A1024: 
 	if err := back.UnmarshalJSON(raw); err != nil {
 		t.Fatalf("the sealed bytes are not a record: %v", err)
 	}
-	v, err := qualsig.Load(dir, 1)
-	if err != nil || v.Verify(&back) != nil {
+	if strings.Contains(string(raw), tenant) {
+		t.Errorf("the tenant is in the stored bytes: it is signed, not stored")
+	}
+	v, err := qualsig.NewVerifier(ring.Registry(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Verify(tenant, &back); err != nil {
 		t.Fatalf("the sealed bytes do not verify: %v", err)
+	}
+	if err := v.Verify("ten_bb", &back); !errors.Is(err, qualsig.ErrSignature) {
+		t.Fatalf("another tenant's read verified the record: %v", err)
 	}
 }
 
@@ -299,3 +123,141 @@ func rawAsAny(t *testing.T, raw []byte) any {
 	}
 	return v
 }
+
+type fixedSigner struct {
+	id, alg string
+	sign    func(ctx context.Context, msg []byte) (string, error)
+}
+
+func (f fixedSigner) KeyID() string     { return f.id }
+func (f fixedSigner) Algorithm() string { return f.alg }
+func (f fixedSigner) Sign(ctx context.Context, m []byte) (string, error) {
+	return f.sign(ctx, m)
+}
+
+func TestOnlyAQualificationKeyBuildsASigner(t *testing.T) { // A2010 per-identity ownership; A2012-style: only public keys cross
+	ring := sigtest.NewRing(t, "qualsig-owner", keyID, "core-execution.ed25519.1", "trust.ed25519.1", "admin.ed25519.1")
+	for _, id := range []string{"core-execution.ed25519.1", "trust.ed25519.1", "admin.ed25519.1"} {
+		if _, err := sign.New(fixedSigner{id: id, alg: "ed25519", sign: func(ctx context.Context, m []byte) (string, error) { return ring.SignWith(id, m) }}, ring.Public(id)); err == nil {
+			t.Errorf("a signer of %s was built", id)
+		}
+	}
+	for name, s := range map[string]fixedSigner{
+		"an HMAC key id": {id: "qualification.hmac.1", alg: "ed25519"}, "another algorithm": {id: keyID, alg: "hmac-sha256"}, "no key id": {id: "", alg: "ed25519"},
+	} {
+		s.sign = func(context.Context, []byte) (string, error) { return strings.Repeat("0", 128), nil }
+		if _, err := sign.New(s, ring.Public(keyID)); err == nil {
+			t.Errorf("%s: a signer was built", name)
+		}
+	}
+	if _, err := sign.New(nil, ring.Public(keyID)); err == nil {
+		t.Error("a nil signer was accepted")
+	}
+	if _, err := sign.New(ring, nil); err == nil {
+		t.Error("a signer with no public key to check its own signature against was accepted")
+	}
+	if w, err := sign.New(ring, ring.Public("trust.ed25519.1")); err != nil {
+		t.Errorf("a public key is checked at every seal, not at construction: %v", err)
+	} else if raw, err := w.Seal(context.Background(), tenant, record()); err == nil || raw != nil {
+		t.Error("a signer sealed under a public key that is not its key's")
+	}
+	var none *sign.Signer
+	if _, err := none.Seal(context.Background(), tenant, record()); !errors.Is(err, sign.ErrRecord) {
+		t.Errorf("a nil signer sealed: %v", err)
+	}
+}
+
+// A lying or failing signer gives no record: the signature is checked against the key's own public half before the bytes leave (INV-03: nothing is stored that the verifier would refuse).
+func TestALyingOrFailingSignerSealsNothing(t *testing.T) { // A2010 lying signer, crash at the signing step
+	ring := sigtest.NewRing(t, "qualsig-lie", keyID)
+	other := sigtest.NewRing(t, "qualsig-other", keyID) // the same key ID, another key
+	good := func(ctx context.Context, m []byte) (string, error) { return ring.Sign(ctx, m) }
+	cases := map[string]func(context.Context, []byte) (string, error){
+		"a signature by another key under this key ID": func(ctx context.Context, m []byte) (string, error) { return other.Sign(ctx, m) },
+		"a valid signature over another message":       func(ctx context.Context, m []byte) (string, error) { return ring.Sign(ctx, append([]byte("x"), m...)) },
+		"the signature of another kind": func(ctx context.Context, m []byte) (string, error) {
+			return ring.Sign(ctx, append([]byte("noema/receipt/v1\n"), m[len("noema/connector-qualification/v2\n"):]...))
+		},
+		"a malformed value": func(context.Context, []byte) (string, error) { return strings.Repeat("g", 128), nil },
+		"an upper-case value": func(ctx context.Context, m []byte) (string, error) {
+			v, err := good(ctx, m)
+			return strings.ToUpper(v), err
+		},
+		"an empty value": func(context.Context, []byte) (string, error) { return "", nil },
+		"an error":       func(context.Context, []byte) (string, error) { return "", errors.New("the key service is down") },
+	}
+	for name, f := range cases {
+		s, err := sign.New(fixedSigner{id: keyID, alg: "ed25519", sign: f}, ring.Public(keyID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := s.Seal(context.Background(), tenant, record())
+		if err == nil || raw != nil {
+			t.Errorf("%s: sealed %q", name, raw)
+		}
+		if sig, err := s.Sign(context.Background(), tenant, record()); err == nil || sig != (contracts.CommonV1Sig{}) {
+			t.Errorf("%s: signed %+v", name, sig)
+		}
+	}
+}
+
+func TestNothingIsSignedForACancelledContextAnEmptyTenantOrAnotherMajor(t *testing.T) { // A2013 ctx, INV-03
+	s, _ := newSigner(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if raw, err := s.Seal(ctx, tenant, record()); err == nil || raw != nil {
+		t.Errorf("a cancelled context sealed: %v", err)
+	}
+	if raw, err := s.Seal(context.Background(), "", record()); err == nil || raw != nil {
+		t.Errorf("no tenant sealed: %v", err)
+	}
+	r := record()
+	r.SchemaVersion = "2.0"
+	if raw, err := s.Seal(context.Background(), tenant, r); !errors.Is(err, sign.ErrRecord) || raw != nil {
+		t.Errorf("another contract major was sealed: %v", err)
+	}
+	r = record()
+	r.Sig = contracts.CommonV1Sig{KeyId: "x", Value: "y"} // a record's own sig is never read
+	a, err1 := s.Seal(context.Background(), tenant, record())
+	b, err2 := s.Seal(context.Background(), tenant, r)
+	if err1 != nil || err2 != nil || !bytes.Equal(a, b) {
+		t.Errorf("a record's own sig changed what is signed: %v %v", err1, err2)
+	}
+}
+
+// Concurrency: one Signer used by many goroutines gives the same bytes (Ed25519 is deterministic) and every one verifies. Run under -race.
+func TestOneSignerSealsConcurrently(t *testing.T) { // A2010 concurrency
+	s, ring := newSigner(t)
+	v, err := qualsig.NewVerifier(ring.Registry(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := s.Seal(context.Background(), tenant, record())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, 64)
+	for i := 0; i < 64; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			raw, err := s.Seal(context.Background(), tenant, record())
+			if err != nil || !bytes.Equal(raw, want) {
+				errs <- errors.New("a concurrent seal differed")
+				return
+			}
+			var back contracts.ConnectorQualificationRecordV1
+			if err := back.UnmarshalJSON(raw); err != nil || v.Verify(tenant, &back) != nil {
+				errs <- errors.New("a concurrent seal did not verify")
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+}
+
+var _ = sigverify.ConnectorQualificationV2

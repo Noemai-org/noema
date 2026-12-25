@@ -41,9 +41,11 @@ const (
 	// EnvKeyDir and EnvKeyMaxActive are the directory of the admin signing keys (admin.ed25519.<n>.key) and how many may be mounted at once.
 	EnvKeyDir       = "NOEMA_OPS_KEY_DIR"
 	EnvKeyMaxActive = "NOEMA_OPS_KEY_MAX_ACTIVE"
-	// The connector qualification signing ring (A1024, A1046): the directory of the HMAC keys (qualification.hmac.<n>.key) and how many may be mounted at once. The ops process alone signs; the core
-	// holds the same ring to verify (qualsig). Both are required and neither has a default; the names are qualsig's.
-	EnvQualificationKeyDir       = qualsig.EnvKeyDir
+	// The connector qualification signing ring (A1024, A1046, A2010): the directory of the Ed25519 seeds (qualification.ed25519.<n>.key) and how many may be mounted at once. The ops process alone
+	// signs; the core holds the PUBLIC keys only (qualsig, NOEMA_QUALIFICATION_PUBLIC_KEY_DIR). Both are required and neither has a default; the names are sign's and qualsig's.
+	EnvQualificationKeyDir = sign.EnvKeyDir
+	// EnvQualificationPublicKeyDir is where ops publishes the public halves of those keys: the directory the core reads (the core's setting of the same name), mounted writable here and read-only there.
+	EnvQualificationPublicKeyDir = qualsig.EnvPublicKeyDir
 	EnvQualificationKeyMaxActive = qualsig.EnvKeyMaxActive
 	// EnvSwitchTimeoutMS bounds one kill switch change; the four below bound a client of the listener (headers, the whole request, an idle connection) and its header size.
 	EnvSwitchTimeoutMS = "NOEMA_OPS_SWITCH_TIMEOUT_MS"
@@ -78,7 +80,7 @@ type settings struct {
 	listen                                   string
 	dsnDir, keyDir                           string
 	keyMaxActive                             int
-	qualDir                                  string
+	qualDir, qualPublicDir                   string
 	qualMaxActive                            int
 	cert, key, ca                            string
 	switchTimeout, header, read, idle, write time.Duration
@@ -99,7 +101,7 @@ func millis(env Env, name string) (time.Duration, error) {
 func loadSettings(env Env) (settings, error) {
 	var s settings
 	var missing []string
-	for _, name := range []string{EnvListenAddr, EnvDSNDir, EnvKeyDir, EnvKeyMaxActive, EnvQualificationKeyDir, EnvQualificationKeyMaxActive, opslistener.EnvServerCertFile, opslistener.EnvServerKeyFile, opslistener.EnvClientCAFile,
+	for _, name := range []string{EnvListenAddr, EnvDSNDir, EnvKeyDir, EnvKeyMaxActive, EnvQualificationKeyDir, EnvQualificationPublicKeyDir, EnvQualificationKeyMaxActive, opslistener.EnvServerCertFile, opslistener.EnvServerKeyFile, opslistener.EnvClientCAFile,
 		EnvSwitchTimeoutMS, EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes, EnvWriteTimeoutMS, EnvMaxCertValidityHours} {
 		if env.Getenv(name) == "" {
 			missing = append(missing, name)
@@ -138,7 +140,7 @@ func loadSettings(env Env) (settings, error) {
 	}
 	s.maxCertValidity = time.Duration(hours) * time.Hour
 	s.listen, s.dsnDir, s.keyDir = env.Getenv(EnvListenAddr), env.Getenv(EnvDSNDir), env.Getenv(EnvKeyDir)
-	s.qualDir = env.Getenv(EnvQualificationKeyDir)
+	s.qualDir, s.qualPublicDir = env.Getenv(EnvQualificationKeyDir), env.Getenv(EnvQualificationPublicKeyDir)
 	s.qualMaxActive, _ = strconv.Atoi(env.Getenv(EnvQualificationKeyMaxActive))
 	s.cert, s.key, s.ca = env.Getenv(opslistener.EnvServerCertFile), env.Getenv(opslistener.EnvServerKeyFile), env.Getenv(opslistener.EnvClientCAFile)
 	return s, nil
@@ -212,7 +214,7 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		closePools()
 		return nil, nil, fmt.Errorf("ops: %s: the admin signing keys cannot be loaded", EnvKeyDir)
 	}
-	qualSigner, err := sign.Load(s.qualDir, s.qualMaxActive)
+	qualSigner, err := loadQualificationSigner(s.qualDir, s.qualPublicDir, s.qualMaxActive)
 	if err != nil {
 		closePools()
 		return nil, nil, fmt.Errorf("ops: %s: the qualification signing keys cannot be loaded", EnvQualificationKeyDir)

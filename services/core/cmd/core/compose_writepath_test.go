@@ -40,7 +40,7 @@ func wpIn(t *testing.T, tenants ...string) writePathIn {
 }
 
 func wpEnv(in writePathIn) writePathIn {
-	e := envMap{EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "2"}
+	e := envMap{EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvPublicKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "2"}
 	base := in.Env
 	in.Env = Env{Getenv: func(n string) string {
 		if v := e[n]; v != "" {
@@ -185,7 +185,7 @@ func TestAnInvalidOrUnloadableQualificationRingIsAnErrorThatNamesTheSettingOnly(
 	}
 	in = wpEnv(wpIn(t, "ten_aa"))
 	in.QualKeys = (&qualLoaded{err: errors.New("open /run/keys/qualification.hmac.1.key: bad secret deadbeef")}).load
-	if _, err := buildWritePath(context.Background(), in); err == nil || !strings.Contains(err.Error(), qualsig.EnvKeyDir) || strings.Contains(err.Error(), "deadbeef") || strings.Contains(err.Error(), "/run/keys") {
+	if _, err := buildWritePath(context.Background(), in); err == nil || !strings.Contains(err.Error(), qualsig.EnvPublicKeyDir) || strings.Contains(err.Error(), "deadbeef") || strings.Contains(err.Error(), "/run/keys") {
 		t.Errorf("an unloadable ring: %v; want the setting named and no path or key", err)
 	}
 }
@@ -268,5 +268,25 @@ func TestTheTrustPortIsTheBindingsAndNothingIsLeftWhenEverySeamIsGiven(t *testin
 	}
 	if w.side.Bindings == nil {
 		t.Error("the Bindings were not taken from the Trust port")
+	}
+}
+
+// A2010, A2012-style (REQ-SEC-005; INV-29): the core holds the PUBLIC keys of the qualification identity and no private key. A process that is still given the signing directory of the ops process
+// (NOEMA_QUALIFICATION_KEY_DIR, the old shared HMAC ring and now the Ed25519 seeds) refuses to start, naming the setting and no value: a stack that was not migrated fails loudly and never reads a
+// secret.
+func TestTheCoreRefusesTheQualificationSigningDirectory(t *testing.T) {
+	in := wpEnv(wpIn(t, "ten_aa"))
+	base := in.Env
+	in.Env = Env{Getenv: func(n string) string {
+		if n == "NOEMA_QUALIFICATION_KEY_DIR" {
+			return "/run/qualification-keys/SYNTHETIC-DO-NOT-LEAK"
+		}
+		return base.Getenv(n)
+	}, ReadFile: base.ReadFile, ReadDir: base.ReadDir}
+	l := &qualLoaded{}
+	in.QualKeys = l.load
+	_, err := buildWritePath(context.Background(), in)
+	if err == nil || !strings.Contains(err.Error(), "NOEMA_QUALIFICATION_KEY_DIR") || strings.Contains(err.Error(), "SYNTHETIC-DO-NOT-LEAK") || l.calls != 0 {
+		t.Fatalf("the core was given the signing directory: err %v, loader calls %d", err, l.calls)
 	}
 }

@@ -1,25 +1,105 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/execution/connector"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig/sign"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
+	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
-// qualificationProvisioner signs and stores a connector qualification record (EXE-15; REQ-OPS-006, REQ-SEC-004; INV-12, INV-34; A1024, A1046). It is the one place a qualification record is signed:
-// the ops process holds the signing ring, and the core's Execution holds only the verifying half. The record is first checked against the evidence it carries (connector.Check, with the injected
-// clock), so a tier is never raised by a request. It is then sealed under the newest key and stored through the definer function connector_qualification_provision(bytea), as the tenant's own admin
-// emitter login: the tenant is the login's, never an argument, and the database checks that each column is its member of the signed bytes. Nothing is signed or stored for a record that fails a check.
+// loadQualificationSigner loads the Ed25519 ring of the identity `qualification` from privDir (the composition root of the ops process is the one place that opens these private keys; the lint rule
+// signing-ring-load allows a command under cmd/ to do this), publishes the public half of each key into pubDir (the directory the core reads, A2010), reads it back as the core does and signs
+// and verifies a probe under the newest key. If the newest key is absent from the directory, is in its archive (retired or revoked) or is another key, it returns no signer: ops does not start with a key
+// the core would not trust. Errors never repeat a key.
+func loadQualificationSigner(privDir, pubDir string, maxActive int) (*sign.Signer, error) {
+	ring, err := signing.LoadRing(qualsig.Identity, privDir, signing.Options{MaxActive: maxActive})
+	if err != nil {
+		return nil, err
+	}
+	pubs := ring.PublicKeys()
+	for id, pub := range pubs {
+		if err := publishPublicKey(pubDir, id, pub); err != nil {
+			return nil, err
+		}
+	}
+	k := ring.Newest()
+	s, err := sign.New(k, pubs[k.ID()])
+	if err != nil {
+		return nil, err
+	}
+	v, err := qualsig.Load(pubDir, maxActive)
+	if err != nil {
+		return nil, err
+	}
+	probe := contracts.ConnectorQualificationRecordV1{SchemaVersion: "1.0", ConnectorId: "probe-conn", Command: "probe.cmd", Tier: contracts.ConnectorQualificationRecordV1TierC,
+		QualifiedAt: "2026-01-01T00:00:00Z", ValidUntil: "2026-01-02T00:00:00Z", MissingGuarantees: []contracts.ConnectorQualificationRecordV1MissingGuaranteesItem{}, KitRunSha256: contracts.CommonV1Hash("sha256:" + strings.Repeat("0", 64))}
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
+	raw, err := s.Seal(ctx, "probe", probe)
+	if err != nil {
+		return nil, fmt.Errorf("ops: the qualification signing key does not sign a probe: %w", err)
+	}
+	var back contracts.ConnectorQualificationRecordV1
+	if err := back.UnmarshalJSON(raw); err != nil || v.Verify("probe", &back) != nil {
+		return nil, errors.New("ops: the qualification signing key is not one the core's public directory trusts")
+	}
+	return s, nil
+}
+
+// probeTimeout bounds the start-up probe signature of loadQualificationSigner (a file key answers at once; a key service that does not stops the start).
+const probeTimeout = 10 * time.Second
+
+// publishPublicKey writes `<keyID>.pub` (the public key as 64 lower-case hex characters and a line feed, mode 0444) into dir. A file already there must hold exactly this key, so a restart
+// publishes the same key again; another key under the same name, a link or any other file stops the start (never overwritten, A2010).
+func publishPublicKey(dir, keyID string, pub []byte) error {
+	want := []byte(hex.EncodeToString(pub) + "\n")
+	path := filepath.Join(dir, keyID+".pub")
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o444)
+	if err == nil {
+		defer func() { _ = f.Close() }() // the write below is checked; a close error of a file written whole changes nothing
+		if _, err := f.Write(want); err != nil {
+			return fmt.Errorf("ops: the public key of %s cannot be written", keyID)
+		}
+		return nil
+	}
+	if !errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("ops: the public key of %s cannot be published", keyID)
+	}
+	g, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return fmt.Errorf("ops: a file stands where the public key of %s goes and is not a regular file", keyID)
+	}
+	defer func() { _ = g.Close() }() // read-only
+	have, err := io.ReadAll(io.LimitReader(g, int64(len(want))+1))
+	if err != nil || !bytes.Equal(have, want) {
+		return fmt.Errorf("ops: another key already stands under the name of %s", keyID)
+	}
+	return nil
+}
+
+// qualificationProvisioner signs and stores a connector qualification record (EXE-15; REQ-OPS-006, REQ-SEC-004; INV-12, INV-34; A1024, A1046, A2010). It is the one place a qualification record is
+// signed: the ops process holds the signing ring, and the core's Execution holds only public keys. The record is first checked against the evidence it carries (connector.Check, with the injected
+// clock), so a tier is never raised by a request. It is then sealed, for the tenant of the call, under the newest Ed25519 key and stored through the definer function
+// connector_qualification_provision(bytea), as the tenant's own admin emitter login: the tenant is the login's, never an argument, and the database checks that each column is its member of the
+// signed bytes. Nothing is signed or stored for a record that fails a check, and nothing is stored from a signer that errors or lies.
 //
 // It writes no Record event: the chain writer is still on record-event.v3 and refuses the v4 types that name a qualification (CONNECTOR_QUALIFIED). The table is insert-only and carries the
 // record's own hash; the event is a follow-up of the chain's move to v4 (see status/EXE-15.md).
@@ -54,7 +134,9 @@ func (p *qualificationProvisioner) Provision(ctx context.Context, tenantID strin
 	if err != nil {
 		return opslistener.ErrQualificationNoTenant
 	}
-	raw, err := p.Signer.Seal(r)
+	sealCtx, cancelSeal := context.WithTimeout(ctx, p.Timeout)
+	defer cancelSeal()
+	raw, err := p.Signer.Seal(sealCtx, tenantID, r)
 	if err != nil {
 		return fmt.Errorf("ops: the record cannot be sealed: %w", err)
 	}

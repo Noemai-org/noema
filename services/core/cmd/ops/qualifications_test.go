@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig/sign"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
+	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -55,10 +58,11 @@ func (f *fakeLogins) For(tenant string) (controlplane.Beginner, error) {
 }
 func (f *fakeLogins) Begin(context.Context) (pgx.Tx, error) { f.begins++; return f.tx, nil }
 
+// provKeys writes one SYNTHETIC Ed25519 seed of the qualification identity the way the deploy step does (mode 0400) and returns the directory.
 func provKeys(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	p := filepath.Join(dir, "qualification.hmac.1.key")
+	p := filepath.Join(dir, "qualification.ed25519.1.key")
 	if err := os.WriteFile(p, []byte(strings.Repeat("a1", 32)+"\n"), 0o400); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +70,21 @@ func provKeys(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// provSigner loads the ring the way cmd/ops does: the newest key signs, and its public half is what the signature is checked against before the bytes leave.
+func provSigner(t *testing.T, dir string) (*sign.Signer, *qualsig.Verifier) {
+	t.Helper()
+	pub := t.TempDir()
+	s, err := loadQualificationSigner(dir, pub, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := qualsig.Load(pub, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, v
 }
 
 func provRecord(tier contracts.ConnectorQualificationRecordV1Tier, missing ...contracts.ConnectorQualificationRecordV1MissingGuaranteesItem) contracts.ConnectorQualificationRecordV1 {
@@ -80,19 +99,15 @@ func provRecord(tier contracts.ConnectorQualificationRecordV1Tier, missing ...co
 
 var adminCaller = controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: "usr_oper1"}
 
-func provisioner(t *testing.T) (*qualificationProvisioner, *fakeLogins, string) {
+func provisioner(t *testing.T) (*qualificationProvisioner, *fakeLogins, *qualsig.Verifier) {
 	t.Helper()
-	dir := provKeys(t)
-	s, err := sign.Load(dir, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, v := provSigner(t, provKeys(t))
 	logins := &fakeLogins{tx: &fakeTx{}}
-	return &qualificationProvisioner{Logins: logins, Signer: s, Clock: clock.NewManual(provNow), Timeout: 5 * time.Second}, logins, dir
+	return &qualificationProvisioner{Logins: logins, Signer: s, Clock: clock.NewManual(provNow), Timeout: 5 * time.Second}, logins, v
 }
 
 func TestARecordTheEvidenceSupportsIsSignedAndStoredThroughTheDefinerFunction(t *testing.T) { // REQ-OPS-006, A1024
-	p, logins, dir := provisioner(t)
+	p, logins, v := provisioner(t)
 	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err != nil {
 		t.Fatalf("Provision: %v", err)
 	}
@@ -107,11 +122,7 @@ func TestARecordTheEvidenceSupportsIsSignedAndStoredThroughTheDefinerFunction(t 
 	if !ok {
 		t.Fatalf("the argument is %T, want the signed bytes", tx.args[0])
 	}
-	v, err := qualsig.Load(dir, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q, err := connector.FromSigned(v, raw, "x-conn", "x.cmd")
+	q, err := connector.FromSigned(v, "ten_aa", raw, "x-conn", "x.cmd")
 	if err != nil || q.Tier != connector.TierA {
 		t.Fatalf("the stored bytes do not verify as tier A: %+v %v", q, err)
 	}
@@ -196,4 +207,191 @@ func TestAProvisionerThatIsNotFullyConfiguredDoesNothing(t *testing.T) { // AGEN
 			t.Errorf("%s: a transaction was begun", name)
 		}
 	}
+}
+
+// A2010: a crash or a failure at each step leaves nothing stored and nothing half signed. The steps of a provision are: the check, the login, the seal, the begin, the definer call, the commit.
+type stepTx struct {
+	fakeTx
+	commitErr error
+}
+
+func (f *stepTx) Commit(context.Context) error { f.committed = f.commitErr == nil; return f.commitErr }
+
+type failingSigner struct {
+	pub  ed25519.PublicKey
+	id   string
+	sign func(ctx context.Context, msg []byte) (string, error)
+}
+
+func (f failingSigner) KeyID() string     { return f.id }
+func (f failingSigner) Algorithm() string { return "ed25519" }
+func (f failingSigner) Sign(ctx context.Context, m []byte) (string, error) {
+	return f.sign(ctx, m)
+}
+
+func TestACrashAtEachStepStoresNothingAndALaterRetrySucceeds(t *testing.T) { // A2010 crash at each step, INV-03
+	dir := provKeys(t)
+	ring, err := signing.LoadRing(qualsig.Identity, dir, signing.Options{MaxActive: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := ring.Newest()
+	pub := ring.PublicKeys()[k.ID()]
+	down := true
+	var mu sync.Mutex
+	svc := failingSigner{pub: pub, id: k.ID(), sign: func(ctx context.Context, m []byte) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if down {
+			return "", errors.New("the key service is down")
+		}
+		return k.Sign(ctx, m)
+	}}
+	s, err := sign.New(svc, pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logins := &fakeLogins{tx: &fakeTx{}}
+	p := &qualificationProvisioner{Logins: logins, Signer: s, Clock: clock.NewManual(provNow), Timeout: 5 * time.Second}
+	// step: the seal. The service is down: nothing is begun, nothing stored.
+	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err == nil {
+		t.Fatal("a record was provisioned with the signer down")
+	}
+	if logins.begins != 0 || logins.tx.stmt != "" {
+		t.Fatalf("a record that was not signed reached the database: begins %d", logins.begins)
+	}
+	mu.Lock()
+	down = false
+	mu.Unlock()
+	// step: the definer call fails: rolled back, not committed
+	logins.tx.execErr = errors.New("connection reset")
+	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err == nil || logins.tx.committed || !logins.tx.rolled {
+		t.Fatalf("a failed definer call: err %v committed %v rolled %v", err, logins.tx.committed, logins.tx.rolled)
+	}
+	// step: the commit fails: reported, not claimed stored
+	st := &stepTx{commitErr: errors.New("commit lost")}
+	logins2 := &fakeLogins{}
+	logins2.tx = &st.fakeTx
+	pc := *p
+	pc.Logins = commitLogins{logins2, st}
+	if err := pc.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err == nil || st.committed {
+		t.Fatalf("a lost commit: err %v committed %v", err, st.committed)
+	}
+	// the retry after every failure: the same bytes (Ed25519 is deterministic), stored once
+	logins.tx = &fakeTx{}
+	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err != nil || !logins.tx.committed {
+		t.Fatalf("the retry: %v", err)
+	}
+}
+
+type commitLogins struct {
+	*fakeLogins
+	tx *stepTx
+}
+
+func (c commitLogins) For(string) (controlplane.Beginner, error) { return c, nil }
+func (c commitLogins) Begin(context.Context) (pgx.Tx, error)     { c.begins++; return c.tx, nil }
+
+// A2010 lying signer, slow signer, clock jump.
+func TestALyingSignerStoresNothing(t *testing.T) { // A2010, INV-03: the bytes are checked against the key's own public half before they reach the table
+	dir := provKeys(t)
+	ring, err := signing.LoadRing(qualsig.Identity, dir, signing.Options{MaxActive: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := ring.Newest()
+	lie := failingSigner{id: k.ID(), sign: func(context.Context, []byte) (string, error) { return strings.Repeat("ab", 64), nil }}
+	s, err := sign.New(lie, ring.PublicKeys()[k.ID()])
+	if err != nil {
+		t.Fatal(err)
+	}
+	logins := &fakeLogins{tx: &fakeTx{}}
+	p := &qualificationProvisioner{Logins: logins, Signer: s, Clock: clock.NewManual(provNow), Timeout: 5 * time.Second}
+	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err == nil || logins.begins != 0 {
+		t.Fatalf("a lying signer's record was stored: %v begins %d", err, logins.begins)
+	}
+}
+
+func TestASlowSignerIsStoppedByTheRequestsDeadline(t *testing.T) { // A2013 ctx, A2010 slow provider
+	dir := provKeys(t)
+	ring, err := signing.LoadRing(qualsig.Identity, dir, signing.Options{MaxActive: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := ring.Newest()
+	slow := failingSigner{id: k.ID(), sign: func(ctx context.Context, m []byte) (string, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}}
+	s, err := sign.New(slow, ring.PublicKeys()[k.ID()])
+	if err != nil {
+		t.Fatal(err)
+	}
+	logins := &fakeLogins{tx: &fakeTx{}}
+	p := &qualificationProvisioner{Logins: logins, Signer: s, Clock: clock.NewManual(provNow), Timeout: 50 * time.Millisecond}
+	guard, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller)
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a record was provisioned with a signer that never answered")
+		}
+	case <-guard.Done():
+		t.Fatal("the signer held the request past the provisioner's own timeout")
+	}
+	if logins.begins != 0 {
+		t.Fatalf("a transaction was begun for an unsigned record: %d", logins.begins)
+	}
+}
+
+func TestAClockJumpBetweenTwoPostsIsJudgedEachTime(t *testing.T) { // A2010 clock jump
+	p, logins, _ := provisioner(t)
+	clk := p.Clock.(*clock.Manual)
+	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(48 * time.Hour) // past valid_until
+	logins.tx = &fakeTx{}
+	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); !errors.Is(err, opslistener.ErrQualificationRefused) || logins.tx.stmt != "" {
+		t.Fatalf("a record past its window after a clock jump: %v", err)
+	}
+	p.Clock = clock.NewManual(provNow.Add(-48 * time.Hour)) // a clock that ran back: before qualified_at
+	if err := p.Provision(context.Background(), "ten_aa", provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); !errors.Is(err, opslistener.ErrQualificationRefused) || logins.tx.stmt != "" {
+		t.Fatalf("a record from the future after a clock jump back: %v", err)
+	}
+}
+
+// A2010 wrong tenant: the signature is for the tenant of the call; a different tenant's login cannot reuse the bytes (the reader checks).
+func TestTheBytesAreSignedForTheCallsTenantOnly(t *testing.T) { // REQ-SEC-004, A2010
+	p, logins, v := provisioner(t)
+	p.Logins = &fakeLoginsFor{fakeLogins: logins, ok: map[string]bool{"ten_aa": true, "ten_bb": true}}
+	for _, call := range []struct{ signedFor, other string }{{"ten_aa", "ten_bb"}, {"ten_bb", "ten_aa"}} {
+		logins.tx = &fakeTx{}
+		if err := p.Provision(context.Background(), call.signedFor, provRecord(contracts.ConnectorQualificationRecordV1TierA), adminCaller); err != nil {
+			t.Fatal(err)
+		}
+		raw := logins.tx.args[0].([]byte)
+		if q, err := connector.FromSigned(v, call.signedFor, raw, "x-conn", "x.cmd"); err != nil || q == nil {
+			t.Fatalf("bytes signed for %s did not verify for it: %v", call.signedFor, err)
+		}
+		if q, err := connector.FromSigned(v, call.other, raw, "x-conn", "x.cmd"); err == nil || q != nil {
+			t.Fatalf("bytes signed for %s verified for %s: %+v", call.signedFor, call.other, q)
+		}
+	}
+}
+
+type fakeLoginsFor struct {
+	*fakeLogins
+	ok map[string]bool
+}
+
+func (f *fakeLoginsFor) For(tenant string) (controlplane.Beginner, error) {
+	if !f.ok[tenant] {
+		return nil, errors.New("no login")
+	}
+	return f.fakeLogins, nil
 }

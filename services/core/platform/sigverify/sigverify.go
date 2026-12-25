@@ -49,6 +49,11 @@ const (
 	// RecordEventV6 is the Record event of major 6, which has its own label (A1680); every other major is signed under RecordEventV1's.
 	RecordEventV6    Kind = "noema/record-event/v6"
 	OutcomeVerdictV1 Kind = "noema/outcome-verdict/v1"
+	// ConnectorQualificationV1 is the old HMAC form of a connector qualification record's signature (label noema/connector-qualification/v1, A1024): replay and audit only, never authorising, and its
+	// signed bytes name no tenant (the old record had none). ConnectorQualificationV2 is the Ed25519 form (A2010): its own tag, signed by the identity `qualification` alone, over a body that names
+	// the tenant the record is stored for.
+	ConnectorQualificationV1 Kind = "noema/connector-qualification/v1"
+	ConnectorQualificationV2 Kind = "noema/connector-qualification/v2"
 )
 
 // The digest forms (SEC-24, A2016): the kinds whose contract allows an object larger than a key service's message limit, signed over a fixed-size message (crypto.DigestSigningMessage and its tag
@@ -196,6 +201,8 @@ type rule struct {
 	algs    map[Algorithm]bool
 	// edIdentity is the one identity whose Ed25519 key may sign this kind ("" for a kind any emitter's key may sign). A key of another identity is ErrIdentity (SEC-20).
 	edIdentity string
+	// tenantless is true only for the old HMAC qualification kind, whose signed bytes name no tenant; it is replay only, because HMAC never authorises.
+	tenantless bool
 	// document is true for a kind that VerifyDocument can canonicalise (the sig is a member of the document and is dropped).
 	document bool
 }
@@ -225,15 +232,17 @@ var edOnly = map[Algorithm]bool{Ed25519: true}
 
 // rules is the table of kinds. The labels and tags are the ones the signers use today (a test pins them to those packages).
 var rules = map[Kind]rule{
-	GrantV1:               {message: labelled(crypto.GrantLabel), algs: both, document: true, edIdentity: IdentityTrust},
-	GrantV2:               {message: labelled(crypto.GrantLabelV2), algs: both, document: true, edIdentity: IdentityTrust},
-	ConfirmationRequestV1: {message: labelled(crypto.ConfirmationRequestLabel), algs: both, document: true, edIdentity: IdentityTrust},
-	DecisionRecordV2:      {message: labelled(crypto.DecisionRecordLabelV2), algs: both, edIdentity: IdentityTrust},
-	DecisionRecordV3:      {message: labelled(crypto.DecisionRecordLabelV3), algs: both, edIdentity: IdentityTrust},
-	ReceiptV1:             {message: tagged("noema/receipt/v1\n"), algs: edOnly, edIdentity: "core-execution"},
-	RecordEventV1:         {message: tagged("noema/record-event/v1\n"), algs: edOnly},
-	RecordEventV6:         {message: tagged("noema/record-event/v6\n"), algs: edOnly},
-	OutcomeVerdictV1:      {message: tagged("noema/outcome-verdict/v1\n"), algs: edOnly, edIdentity: "core-outcome"},
+	GrantV1:                  {message: labelled(crypto.GrantLabel), algs: both, document: true, edIdentity: IdentityTrust},
+	GrantV2:                  {message: labelled(crypto.GrantLabelV2), algs: both, document: true, edIdentity: IdentityTrust},
+	ConfirmationRequestV1:    {message: labelled(crypto.ConfirmationRequestLabel), algs: both, document: true, edIdentity: IdentityTrust},
+	DecisionRecordV2:         {message: labelled(crypto.DecisionRecordLabelV2), algs: both, edIdentity: IdentityTrust},
+	DecisionRecordV3:         {message: labelled(crypto.DecisionRecordLabelV3), algs: both, edIdentity: IdentityTrust},
+	ReceiptV1:                {message: tagged("noema/receipt/v1\n"), algs: edOnly, edIdentity: "core-execution"},
+	RecordEventV1:            {message: tagged("noema/record-event/v1\n"), algs: edOnly},
+	RecordEventV6:            {message: tagged("noema/record-event/v6\n"), algs: edOnly},
+	OutcomeVerdictV1:         {message: tagged("noema/outcome-verdict/v1\n"), algs: edOnly, edIdentity: "core-outcome"},
+	ConnectorQualificationV1: {message: labelled(crypto.ConnectorQualificationLabel), algs: map[Algorithm]bool{HMACSHA256: true}, tenantless: true},
+	ConnectorQualificationV2: {message: tagged("noema/connector-qualification/v2\n"), algs: edOnly, edIdentity: IdentityQualification},
 
 	GrantV1Digest:               {message: digestLabelled(crypto.GrantLabel), algs: edOnly, document: true, edIdentity: IdentityTrust},
 	GrantV2Digest:               {message: digestLabelled(crypto.GrantLabelV2), algs: edOnly, document: true, edIdentity: IdentityTrust},
@@ -296,8 +305,10 @@ func (r *Registry) Verify(p Purpose, s Signed) error {
 	if err := k.allows(p, s.At); err != nil {
 		return err
 	}
-	if err := boundTenant(s.Canon, s.Tenant); err != nil {
-		return err
+	if !rl.tenantless {
+		if err := boundTenant(s.Canon, s.Tenant); err != nil {
+			return err
+		}
 	}
 	msg := rl.message(s.Canon)
 	switch k.Algorithm {
