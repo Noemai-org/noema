@@ -13,6 +13,7 @@ class ConsoleActionResultV1Kind(StrEnum):
 
     BRAKE_ENGAGE = 'brake.engage'
     BRAKE_CLEAR = 'brake.clear'
+    HANDOFF_OPEN = 'handoff.open'
 
 
 class ConsoleActionResultV1RefusedCode(StrEnum):
@@ -23,6 +24,9 @@ class ConsoleActionResultV1RefusedCode(StrEnum):
     TOKEN_REPLAYED = 'TOKEN_REPLAYED'
     TOKEN_NOT_FOR_REQUEST = 'TOKEN_NOT_FOR_REQUEST'
     INVALID_CONFIG = 'INVALID_CONFIG'
+    HANDOFF_IN_SHADOW = 'HANDOFF_IN_SHADOW'
+    HANDOFF_NOT_OPENABLE = 'HANDOFF_NOT_OPENABLE'
+    NOT_FOUND = 'NOT_FOUND'
 
 
 class ConsoleActionResultV1Result(StrEnum):
@@ -30,6 +34,7 @@ class ConsoleActionResultV1Result(StrEnum):
 
     APPLIED = 'APPLIED'
     REFUSED = 'REFUSED'
+    UNCHANGED = 'UNCHANGED'
 
 
 class ConsoleActionResultV1SchemaVersion(StrEnum):

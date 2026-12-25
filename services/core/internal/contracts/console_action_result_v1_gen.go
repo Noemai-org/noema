@@ -13,6 +13,7 @@ type ConsoleActionResultV1Kind string
 const (
 	ConsoleActionResultV1KindBrakeEngage ConsoleActionResultV1Kind = "brake.engage"
 	ConsoleActionResultV1KindBrakeClear  ConsoleActionResultV1Kind = "brake.clear"
+	ConsoleActionResultV1KindHandoffOpen ConsoleActionResultV1Kind = "handoff.open"
 )
 
 func (e *ConsoleActionResultV1Kind) UnmarshalJSON(b []byte) error {
@@ -21,7 +22,7 @@ func (e *ConsoleActionResultV1Kind) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConsoleActionResultV1Kind: %w", err)
 	}
 	switch v := ConsoleActionResultV1Kind(s); v {
-	case ConsoleActionResultV1KindBrakeEngage, ConsoleActionResultV1KindBrakeClear:
+	case ConsoleActionResultV1KindBrakeEngage, ConsoleActionResultV1KindBrakeClear, ConsoleActionResultV1KindHandoffOpen:
 		*e = v
 		return nil
 	}
@@ -60,6 +61,9 @@ const (
 	ConsoleActionResultV1RefusedCodeTOKENREPLAYED      ConsoleActionResultV1RefusedCode = "TOKEN_REPLAYED"
 	ConsoleActionResultV1RefusedCodeTOKENNOTFORREQUEST ConsoleActionResultV1RefusedCode = "TOKEN_NOT_FOR_REQUEST"
 	ConsoleActionResultV1RefusedCodeINVALIDCONFIG      ConsoleActionResultV1RefusedCode = "INVALID_CONFIG"
+	ConsoleActionResultV1RefusedCodeHANDOFFINSHADOW    ConsoleActionResultV1RefusedCode = "HANDOFF_IN_SHADOW"
+	ConsoleActionResultV1RefusedCodeHANDOFFNOTOPENABLE ConsoleActionResultV1RefusedCode = "HANDOFF_NOT_OPENABLE"
+	ConsoleActionResultV1RefusedCodeNOTFOUND           ConsoleActionResultV1RefusedCode = "NOT_FOUND"
 )
 
 func (e *ConsoleActionResultV1RefusedCode) UnmarshalJSON(b []byte) error {
@@ -68,7 +72,7 @@ func (e *ConsoleActionResultV1RefusedCode) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConsoleActionResultV1RefusedCode: %w", err)
 	}
 	switch v := ConsoleActionResultV1RefusedCode(s); v {
-	case ConsoleActionResultV1RefusedCodeNOTPERMITTED, ConsoleActionResultV1RefusedCodeSTEPUPREQUIRED, ConsoleActionResultV1RefusedCodeTOKENREPLAYED, ConsoleActionResultV1RefusedCodeTOKENNOTFORREQUEST, ConsoleActionResultV1RefusedCodeINVALIDCONFIG:
+	case ConsoleActionResultV1RefusedCodeNOTPERMITTED, ConsoleActionResultV1RefusedCodeSTEPUPREQUIRED, ConsoleActionResultV1RefusedCodeTOKENREPLAYED, ConsoleActionResultV1RefusedCodeTOKENNOTFORREQUEST, ConsoleActionResultV1RefusedCodeINVALIDCONFIG, ConsoleActionResultV1RefusedCodeHANDOFFINSHADOW, ConsoleActionResultV1RefusedCodeHANDOFFNOTOPENABLE, ConsoleActionResultV1RefusedCodeNOTFOUND:
 		*e = v
 		return nil
 	}
@@ -79,8 +83,9 @@ func (e *ConsoleActionResultV1RefusedCode) UnmarshalJSON(b []byte) error {
 type ConsoleActionResultV1Result string
 
 const (
-	ConsoleActionResultV1ResultAPPLIED ConsoleActionResultV1Result = "APPLIED"
-	ConsoleActionResultV1ResultREFUSED ConsoleActionResultV1Result = "REFUSED"
+	ConsoleActionResultV1ResultAPPLIED   ConsoleActionResultV1Result = "APPLIED"
+	ConsoleActionResultV1ResultREFUSED   ConsoleActionResultV1Result = "REFUSED"
+	ConsoleActionResultV1ResultUNCHANGED ConsoleActionResultV1Result = "UNCHANGED"
 )
 
 func (e *ConsoleActionResultV1Result) UnmarshalJSON(b []byte) error {
@@ -89,7 +94,7 @@ func (e *ConsoleActionResultV1Result) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConsoleActionResultV1Result: %w", err)
 	}
 	switch v := ConsoleActionResultV1Result(s); v {
-	case ConsoleActionResultV1ResultAPPLIED, ConsoleActionResultV1ResultREFUSED:
+	case ConsoleActionResultV1ResultAPPLIED, ConsoleActionResultV1ResultREFUSED, ConsoleActionResultV1ResultUNCHANGED:
 		*e = v
 		return nil
 	}
