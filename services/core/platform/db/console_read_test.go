@@ -130,8 +130,9 @@ func TestTheConsoleRoleHoldsNoPrivilegeOnAnyTableExceptTheListed(t *testing.T) {
 	}
 }
 
-// Every function of the public schema: console_read executes only the two named, and a login's membership brings no other.
-func TestTheConsoleRoleMayExecuteExactlyTwoFunctions(t *testing.T) {
+// Every function of the public schema: console_read executes only the four named (the shell's two, and the handoff list and count of migration 0101, UI-08 slice 3), and a login's membership
+// brings no other. The writers of a handoff's opening are none of the four (TestTheConsoleLoginCannotOpenAHandoff).
+func TestTheConsoleRoleMayExecuteExactlyTheFunctionsListed(t *testing.T) {
 	w := newConsoleWorld(t)
 	rows, err := w.admin.Query(ctx(t), `SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p') AND p.prorettype <> 'trigger'::regtype AND has_function_privilege('console_read', p.oid, 'EXECUTE') ORDER BY 1`)
 	if err != nil {
@@ -144,10 +145,10 @@ func TestTheConsoleRoleMayExecuteExactlyTwoFunctions(t *testing.T) {
 		_ = rows.Scan(&s)
 		got = append(got, s)
 	}
-	if strings.Join(got, ",") != "console_login_tenant(),console_shell_t()" {
-		t.Fatalf("console_read may execute %v, want exactly console_login_tenant() and console_shell_t()", got)
+	if strings.Join(got, ",") != "console_login_tenant(),console_shell_t(),handoff_list_t(boolean,bigint,integer),handoff_waiting_t()" {
+		t.Fatalf("console_read may execute %v, want exactly console_login_tenant(), console_shell_t(), handoff_list_t(boolean,bigint,integer) and handoff_waiting_t()", got)
 	}
-	for _, fn := range []string{"console_login_tenant()", "console_shell_t()"} {
+	for _, fn := range []string{"console_login_tenant()", "console_shell_t()", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()"} {
 		var pub, trust bool
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE'), has_function_privilege('trust_rw', $1::regprocedure, 'EXECUTE')`, fn).Scan(&pub, &trust); err != nil {
 			t.Fatal(err)
@@ -320,6 +321,30 @@ func TestAConsoleLoginIsNotARecordLogin(t *testing.T) {
 		_, e := w.a.Exec(ctx(t), `SELECT record_login_tenant('`+kind+`')`)
 		if sqlState(e) != "42501" {
 			t.Errorf("record_login_tenant(%s) by a console login: %v", kind, e)
+		}
+	}
+}
+
+// UI-08 slice 3 (REQ-TRU-010, INV-03, INV-12; A1891): the console login reads the handoff list and count of its own tenant and can call none of the functions that open a handoff or append to the Record:
+// the opening is the control plane's, behind its own operator token. Each attempt is refused by the database, not by the console.
+func TestTheConsoleLoginCannotOpenAHandoff(t *testing.T) {
+	w := newConsoleWorld(t)
+	for _, stmt := range []string{
+		`SELECT * FROM handoff_open_lock_t('hof_aa')`, `SELECT handoff_open_apply_t('evt_aa')`, `SELECT handoff_one('ten_a', 'hof_aa')`,
+		`INSERT INTO handoff_opened (tenant_id, handoff_ref, opened_by, opened_at, event_id) VALUES ('ten_a', 'hof_aa', 'operator:x', now(), 'evt_aa')`,
+		`SELECT * FROM handoff_item`, `SELECT * FROM handoff_verified`, `SELECT * FROM handoff_opened`,
+	} {
+		if _, err := w.a.Exec(ctx(t), stmt); sqlState(err) != "42501" {
+			t.Errorf("%s: SQLSTATE %q, want 42501", stmt, sqlState(err))
+		}
+	}
+	// the two it may call answer for its own tenant only, and a login of another power is refused inside
+	for _, stmt := range []string{`SELECT count(*) FROM handoff_list_t(false, NULL, 10)`, `SELECT handoff_waiting_t()`} {
+		if _, err := w.a.Exec(ctx(t), stmt); err != nil {
+			t.Errorf("%s: %v", stmt, err)
+		}
+		if _, err := w.trustA.Exec(ctx(t), stmt); sqlState(err) != "42501" {
+			t.Errorf("a trust login: %s: SQLSTATE %q, want 42501", stmt, sqlState(err))
 		}
 	}
 }
