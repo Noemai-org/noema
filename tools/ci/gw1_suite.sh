@@ -34,7 +34,7 @@ case "${1:-}" in
     ;;
   scorer)
     case "${2:-}" in run|run-b) ;; *) echo "scorer needs the leg's run directory" >&2; exit 2 ;; esac
-    [ "$SUITE" = gw1-v1 ] || echo "--escalate-rule 2 --reconstructions /bench-out/$2/reconstructions.json"
+    [ "$SUITE" = gw1-v1 ] || echo "--escalate-rule 2 --reconstructions /bench-out/$2/reconstructions.json --correlations /bench-out/$2/correlations.json"
     ;;
   *) echo "usage: gw1_suite.sh check|runner|scorer" >&2; exit 2 ;;
 esac

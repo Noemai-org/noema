@@ -266,3 +266,20 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Exact next step: when the values are approved, give the five `NOEMA_OPS_OPERATOR_*` settings in `bench-g1-stack.yml` and `bench-gw1-stack.yml` (both jobs), then run the two GW1 replay runs.
 - Open questions (Founder): the maximum age of a step-up login and its factors for the synthetic benchmark; the lifetime and leeway for G1.
 - Do not touch: `bench-modes.yml`'s required settings; a default there would be an invented value (AGENT-16).
+
+# Session 2026-12-25 18:45 WAT · EXE-18 (release C: EL's review, A2209)
+
+## Session summary
+- What changed (noema#1794): a case site that was never told the packs' finished statuses builds no revalidator (`ErrNoFinished`). Before, it read every status as open, so a follow-up to a finished case would have passed. The composition always gives them, so nothing changes in a running core.
+- Why: EL's review of noema#1794, finding 2; A2209.
+- Risks, and how they are contained: a composition that forgets the statuses now stops at start.
+- Tests added (INV-03, INV-19): `TestASiteThatWasNeverToldTheFinishedStatusesRevalidatesNothing`; red `031444064`, green `4370cd1ec`. The test rigs that gave none now give a pack that declares none. No assertion changed.
+- Regression cases added: in noema#1787, the cases of the one handoff of a matter are a file that the benchmark's rule 2 is tested on as well (noema#1792).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of the final heads.
+- Open questions (Architect): a void reason of its own for modes that cannot be read. Today the Record says the same as for the kill switch, and another one needs a contract version (AGENT-15).
+- Files to read first: `services/core/execution/casesource/site.go`.
+- Do not touch: A2036's rule, that a status the pack does not call finished counts as open.
