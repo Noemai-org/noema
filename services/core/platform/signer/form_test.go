@@ -63,3 +63,21 @@ func TestOnlyAManagedSignerIsManaged(t *testing.T) {
 		t.Fatal("IsManaged must be true for a signer that declares the managed backend and for nothing else")
 	}
 }
+
+func TestAnyValueThatDeclaresTheManagedBackendReadsAsManaged(t *testing.T) {
+	type receiptSignerLike struct{ managedLike }
+	for name, c := range map[string]struct {
+		v    any
+		want bool
+	}{
+		"nil":                         {nil, false},
+		"a value with no backend":     {struct{}{}, false},
+		"a signer with the backend":   {managedLike{backend: "managed"}, true},
+		"a port that is not a Signer": {receiptSignerLike{managedLike{backend: "managed"}}, true},
+		"another backend":             {managedLike{backend: "file"}, false},
+	} {
+		if got := signer.HasManagedBackend(c.v); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
