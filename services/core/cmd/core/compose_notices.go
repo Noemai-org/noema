@@ -51,8 +51,10 @@ type noticePuller struct {
 	page    int
 	poll    time.Duration
 
-	after int64 // the place in the relay's order; it starts at the beginning in every process, and a delivery taken before is found in the inbox
-	limit int   // the page asked for now: a smaller one after an answer that was too large
+	after int64            // the place in the relay's order that every tenant is past; it starts at the beginning in every process, and a delivery taken before is found in the inbox
+	taken map[string]int64 // each tenant's own place: the last of its deliveries this process kept, which is beyond after while another tenant cannot keep one
+	seen  int64            // the last delivery read, so that what is asked for again is counted once
+	limit int              // the page asked for now: a smaller one after an answer that was too large
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -77,11 +79,13 @@ func (p *noticePuller) pass(ctx context.Context) {
 	}
 }
 
-// pull takes pages until one is not full. The place moves past a delivery only once the inbox has it or it is known to be none.
+// pull takes pages until one is not full. A tenant that cannot keep a delivery keeps nothing more in this pull, so its order stands, and every other tenant goes on. The place moves past a delivery only
+// once the inbox has it or it is known to be none, so the next pull asks again from the first one that was not kept.
 func (p *noticePuller) pull(ctx context.Context, counts map[string]int) {
-	for ctx.Err() == nil {
+	stuck := map[string]bool{}
+	for at := p.after; ctx.Err() == nil; {
 		asked := p.limit
-		page, err := p.relay.Pull(ctx, p.after, asked)
+		page, err := p.relay.Pull(ctx, at, asked)
 		if errors.Is(err, notices.ErrTooLarge) && asked > 1 {
 			p.limit = asked / 2
 			continue
@@ -93,15 +97,14 @@ func (p *noticePuller) pull(ctx context.Context, counts map[string]int) {
 			return
 		}
 		for _, d := range page {
-			what, err := p.keep(ctx, d)
-			if err != nil {
-				if ctx.Err() == nil {
-					p.warn("a notice was not kept", err)
-				}
+			p.take(ctx, d, stuck, counts)
+			if ctx.Err() != nil {
 				return
 			}
-			counts[what]++
-			p.after = d.Seq
+			at, p.seen = d.Seq, max(p.seen, d.Seq)
+			if len(stuck) == 0 {
+				p.after = d.Seq
+			}
 		}
 		p.limit = p.page
 		if len(page) < asked {
@@ -110,12 +113,35 @@ func (p *noticePuller) pull(ctx context.Context, counts map[string]int) {
 	}
 }
 
-// keep puts one delivery in the inbox and says what it was. Its tenant is the one configured for its source.
-func (p *noticePuller) keep(ctx context.Context, d notices.Delivery) (string, error) {
+// take keeps one delivery for its tenant, unless the tenant has it or is stuck, and counts what it was. A tenant that cannot keep it is stuck from here on. The tenant is the one configured for the source.
+func (p *noticePuller) take(ctx context.Context, d notices.Delivery, stuck map[string]bool, counts map[string]int) {
 	n, misfit := p.sources.Read(d)
 	if misfit != "" {
-		return string(misfit), nil
+		if d.Seq > p.seen {
+			counts[string(misfit)]++
+		}
+		return
 	}
+	if stuck[n.TenantID] || d.Seq <= p.taken[n.TenantID] {
+		return
+	}
+	got, err := p.keep(ctx, n)
+	if err != nil {
+		stuck[n.TenantID] = true
+		if ctx.Err() == nil {
+			p.warn("a notice was not kept", err)
+		}
+		return
+	}
+	if p.taken == nil {
+		p.taken = map[string]int64{}
+	}
+	p.taken[n.TenantID] = d.Seq
+	counts[got]++
+}
+
+// keep puts one notice in the inbox of its tenant and says what it was.
+func (p *noticePuller) keep(ctx context.Context, n notices.Notice) (string, error) {
 	store, err := p.waits.stores.For(n.TenantID)
 	if err != nil {
 		return "", err
@@ -299,6 +325,9 @@ func buildWaitSurface(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 	if err != nil {
 		return nil, nil, err
 	}
+	if w != nil {
+		w.log = logger
+	}
 	p, err := buildNotices(env, clk, ids, w, logger)
 	if err != nil || w == nil {
 		return nil, gaps, err
@@ -306,7 +335,7 @@ func buildWaitSurface(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 	return &waitSurface{waits: w, notices: p}, gaps, nil
 }
 
-// Start runs again what a stopped process owes, in the background, and starts the pulling.
+// Start runs again what a stopped process owes, in the background, then makes a round each time a run's time has passed, and starts the pulling.
 func (s *waitSurface) Start(ctx context.Context) {
 	if s == nil || s.done != nil {
 		return
@@ -316,11 +345,14 @@ func (s *waitSurface) Start(ctx context.Context) {
 	go func(done chan struct{}) {
 		defer close(done)
 		s.waits.resume(ctx)
+		for waitFor(ctx, s.waits.run) == nil {
+			s.waits.pass(ctx)
+		}
 	}(s.done)
 	s.notices.Start(ctx)
 }
 
-// Stop ends the pulling and the start-up pass, then waits for the evaluations that run. It is safe on nil and with no start.
+// Stop ends the pulling and the rounds, then waits for the evaluations that run. It is safe on nil and with no start.
 func (s *waitSurface) Stop() {
 	if s == nil {
 		return

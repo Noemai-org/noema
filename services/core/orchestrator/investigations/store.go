@@ -25,6 +25,10 @@ const (
 	errPrefix       = "investigations: "
 	emitter         = "core-workflows" // the orchestrator's Record identity (migration 0004)
 	eventType       = "INVESTIGATION_STATE_CHANGED"
+	eventOpsAlert   = "OPS_ALERT_RAISED"
+	// reasonContradicted is the fixed reason of the alert of a contradicted evaluation: the Record holds another decision for the same input (INV-21).
+	reasonContradicted  = "RECORD_CONFLICT"
+	stateBlockedUnknown = "BLOCKED_UNKNOWN"
 )
 
 var (
@@ -207,6 +211,9 @@ func (s *Store) AppendChange(ctx context.Context, sess orchestrator.Session, ch 
 	}
 	if !ch.WaitUntil.IsZero() && ch.To != stateWaiting {
 		return fmt.Errorf("%w: only a move to %s names a time", ErrRequest, stateWaiting)
+	}
+	if ch.Contradicted && ch.To != stateBlockedUnknown {
+		return fmt.Errorf("%w: only a move to %s is contradicted", ErrRequest, stateBlockedUnknown)
 	}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {

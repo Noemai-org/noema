@@ -100,7 +100,8 @@ func (s *Store) listAbout(ctx context.Context, tenantID, where, arg string) ([]A
 	defer rollback(ctx, tx)
 	rows, err := tx.Query(ctx, `SELECT i.investigation_id, i.state, i.state_version, i.correlation_id,
 		COALESCE((SELECT a.intent_id || '@' || a.version FROM admitted_intent a WHERE a.tenant_id = i.tenant_id AND a.correlation_id = i.correlation_id ORDER BY a.version DESC LIMIT 1), ''),
-		(SELECT w.reevaluate_at FROM wait_time w WHERE w.tenant_id = i.tenant_id AND w.investigation_id = i.investigation_id AND w.state_version = i.state_version)
+		(SELECT w.reevaluate_at FROM wait_time w WHERE w.tenant_id = i.tenant_id AND w.investigation_id = i.investigation_id AND w.state_version = i.state_version),
+		(SELECT t.triggered_at FROM wait_trigger t WHERE t.tenant_id = i.tenant_id AND t.investigation_id = i.investigation_id AND t.state_version = i.state_version)
 		FROM investigation i WHERE i.tenant_id = $1 AND `+where+` ORDER BY i.investigation_id`, tenantID, arg)
 	if err != nil {
 		return nil, fmt.Errorf("%slist the investigations: %w", errPrefix, err)
@@ -108,10 +109,13 @@ func (s *Store) listAbout(ctx context.Context, tenantID, where, arg string) ([]A
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (About, error) {
 		var a About
 		var state string
-		var until *time.Time
-		err := r.Scan(&a.Investigation.ID, &state, &a.Investigation.Version, &a.CorrelationID, &a.IntentRef, &until)
+		var until, triggered *time.Time
+		err := r.Scan(&a.Investigation.ID, &state, &a.Investigation.Version, &a.CorrelationID, &a.IntentRef, &until, &triggered)
 		if until != nil {
 			a.WaitUntil = until.UTC()
+		}
+		if triggered != nil {
+			a.Triggered = triggered.UTC()
 		}
 		a.Investigation.State = orchestrator.State(state)
 		return a, err
