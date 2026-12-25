@@ -164,8 +164,13 @@ func workerRing() *sigtest.Ring { return sigtest.Synthetic("worker", "trust.ed25
 // putPublicKey writes the public key of trust.ed25519.<n> of the worker ring as the public directory holds it (SEC-20): 64 hex characters, mode 0444. The worker is given no private key.
 func putPublicKey(t *testing.T, dir string) {
 	t.Helper()
-	p := filepath.Join(dir, "trust.ed25519.1.pub")
-	if err := os.WriteFile(p, []byte(hex.EncodeToString(workerRing().Public("trust.ed25519.1"))+"\n"), 0o444); err != nil {
+	putPublicKeyOf(t, dir, "trust.ed25519.1")
+}
+
+// putPublicKeyOf writes the public half of one synthetic key; every key ID has its own key.
+func putPublicKeyOf(t *testing.T, dir, id string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, id+".pub"), []byte(hex.EncodeToString(sigtest.Synthetic("worker", id).Public(id))+"\n"), 0o444); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -192,10 +197,7 @@ func TestGrantKeysComeFromTheKeyDirWithNoDefaults(t *testing.T) {
 	}
 	threeKeys := t.TempDir()
 	for i := 1; i <= 3; i++ {
-		id := fmt.Sprintf("trust.ed25519.%d", i)
-		if err := os.WriteFile(filepath.Join(threeKeys, id+".pub"), []byte(hex.EncodeToString(sigtest.Synthetic("worker", id).Public(id))+"\n"), 0o444); err != nil {
-			t.Fatal(err)
-		}
+		putPublicKeyOf(t, threeKeys, fmt.Sprintf("trust.ed25519.%d", i))
 	}
 	for name, env := range map[string]Env{
 		"max zero":    keyEnv(dir, "0"),
