@@ -143,7 +143,7 @@ class Gw1Suite(unittest.TestCase):
             if module(argv, "benchmark.runner"):
                 argv += OPEN
             if module(argv, "benchmark.scoring"):
-                argv += ["--escalate-rule", "2", "--reconstructions", f"/bench-out/{run}/reconstructions.json"]
+                argv += ["--escalate-rule", "2", "--reconstructions", f"/bench-out/{run}/reconstructions.json", "--correlations", f"/bench-out/{run}/correlations.json"]
             want.append([name, argv])
         self.assertEqual(want, self.v2)
 
