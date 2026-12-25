@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 const (
@@ -26,7 +27,7 @@ const fintechPack = "../../../../packs/fintech_v1.json"
 // casePath is the two ports of the Execution side over one client of the case system.
 func casePath(t testing.TB, cases *synthetic_tushe.CaseClient, clk clock.Clock) (controller.Dispatcher, controller.Revalidator) {
 	t.Helper()
-	site := casesource.Over(caseconnector.System{Case: cases, Records: cases, Clock: clk}, casesource.Served{Bindings: bindingsOf()})
+	site := casesource.Over(caseconnector.System{Case: cases, Records: cases, Clock: clk}, casesource.Served{Bindings: bindingsOf(), Finished: func(string) packdoc.FinishedStatuses { return packdoc.FinishedStatuses{} }})
 	d, err := site.Dispatcher()
 	if err != nil {
 		t.Fatal(err)
