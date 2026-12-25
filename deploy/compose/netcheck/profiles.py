@@ -136,6 +136,7 @@ NETWORKS = {
     "policy-publisher-dsn-init": set(),
     "ops-tls-init": set(),
     "ops-keys-init": set(),
+    "qualification-keys-publish": set(),
     "evil-provider": {"provider_egress"},
     "mock-case-credentials": set(),
     "hostility-proxy-credentials": set(),
@@ -159,7 +160,7 @@ NETWORKS = {
     "policy-publish": {"data_net"},
     "webhook-relay-credentials": set(),
 }
-SIDECARS = {"ops-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
+SIDECARS = {"qualification-keys-publish", "ops-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
 ORACLE_SIDE = {"mock-case", "mock-case-db", "hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
 PROVIDER_SIDE = {"model", "evil-provider"}
 # Provider credentials live only in the model service (INV-29, AGENT-05; A249 as relayed for Intron): an environment variable or a Compose secret whose name is a provider's key or
@@ -183,7 +184,7 @@ EXPECTED_SERVICES = {
     "ci": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
            "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "standin", "standin-anchor", "standin-credentials"},
     "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
-              "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "policy-publish"},
+              "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "qualification-keys-publish", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "policy-publish"},
     "demo": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials"},
 }
 ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "hostility-proxy-anchor": {"ci", "bench"},
@@ -449,6 +450,11 @@ KEY_VOLUMES = ("orchestrator_keys", "edge_keys", "input_hash", "execution_keys",
 # publishes the public halves) and read by the core (it verifies). The core holds neither the ring nor the seed.
 QUAL_PRIVATE, QUAL_PUBLIC = "qualification_keys", "qualification_public_keys"
 QUAL_PRIVATE_TARGET, QUAL_PUBLIC_TARGET, QUAL_OWN_TARGET = "/run/qualification-keys", "/run/qualification-public-keys", "/out/qualification-public"
+# A2010, CONFLICT 3 of status/SEC-21-qualsig.md: the core refuses an empty public directory and only the ops binary writes the `.pub` files, so the bench stack runs ONE one-shot of the same image, `ops
+# publish-qualification-keys`, before the core (and before the ops listener, so the two never publish at once): it loads the private ring read-only, publishes the public halves into the directory it
+# alone writes, and exits. No network, no listener, no database, no secret, no capability, and no setting beyond the three below.
+QUAL_PUBLISH = "qualification-keys-publish"
+QUAL_PUBLISH_ENV = {"NOEMA_QUALIFICATION_KEY_DIR": QUAL_PRIVATE_TARGET, "NOEMA_QUALIFICATION_PUBLIC_KEY_DIR": QUAL_PUBLIC_TARGET, "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "2"}
 KEY_SECRETS = ("core_workflows_ed25519_seed_1", "core_edge_ed25519_seed_1", "input_hash_key", "core_execution_ed25519_seed_1", "core_outcome_ed25519_seed_1", "core_evidence_ed25519_seed_1", "core_explainer_ed25519_seed_1", "core_qualification_ed25519_seed_1")
 NEVER_SET = {"NOEMA_TEMPORAL_TLS_CERT_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client certificate stays unset (A506)",
              "NOEMA_TEMPORAL_TLS_KEY_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client key stays unset (A506)",
@@ -807,12 +813,12 @@ def check(cfg, profile):
             if secret in held and name != KEYS_INIT:
                 bad.append(f"{profile}: {name} holds the secret {secret}; only {KEYS_INIT} may (INV-29, A506)")
         # A2010: the qualification keys. Private ring: written by core-keys-init, read by ops, never by the core. Public directory: given to ops by core-keys-init, written by ops, read by the core.
-        for volume, holders in ((QUAL_PRIVATE, {KEYS_INIT: ("/out/qualification", False), "ops": (QUAL_PRIVATE_TARGET, True)}),
-                                (QUAL_PUBLIC, {KEYS_INIT: (QUAL_OWN_TARGET, False), "ops": (QUAL_PUBLIC_TARGET, False), "core": (QUAL_PUBLIC_TARGET, True)})):
+        for volume, holders in ((QUAL_PRIVATE, {KEYS_INIT: ("/out/qualification", False), "ops": (QUAL_PRIVATE_TARGET, True), QUAL_PUBLISH: (QUAL_PRIVATE_TARGET, True)}),
+                                (QUAL_PUBLIC, {KEYS_INIT: (QUAL_OWN_TARGET, False), "ops": (QUAL_PUBLIC_TARGET, False), "core": (QUAL_PUBLIC_TARGET, True), QUAL_PUBLISH: (QUAL_PUBLIC_TARGET, False)})):
             mounts = [(str(v.get("target")), bool(v.get("read_only"))) for v in vols if v.get("source") == volume]
             if mounts and name not in holders:
                 bad.append(f"{profile}: {name} mounts the {volume} volume; only {sorted(holders)} may (INV-29, A2010)")
-            if name in holders and (profile == "bench" or name == "ops") and mounts != [holders[name]]:
+            if name in holders and (profile == "bench" or name in ("ops", QUAL_PUBLISH)) and mounts != [holders[name]]:
                 bad.append(f"{profile}: {name} must mount {volume} exactly once as {holders[name][0]} ({'read-only' if holders[name][1] else 'writable'}); it mounts {mounts} (A2010)")
         if name == "core" and "NOEMA_QUALIFICATION_KEY_DIR" in (svc.get("environment") or {}):
             bad.append(f"{profile}: the core sets NOEMA_QUALIFICATION_KEY_DIR; it holds the qualification PUBLIC keys only and refuses the signing directory (A2010, INV-29)")
@@ -822,6 +828,19 @@ def check(cfg, profile):
                 bad.append(f"{profile}: {KEYS_INIT} must give exactly {QUAL_OWN_TARGET} to the ops user (CORE_KEYS_OWN_DIRS), the way grant-keys-init does GRANT_PUBLIC_OUT, so the non-root ops process can publish there (A2010)")
             if "core_qualification_ed25519_seed_1=/out/qualification/qualification.ed25519.1.key" not in str(env.get("CORE_KEYS_FILES", "")).split():
                 bad.append(f"{profile}: {KEYS_INIT} must write the qualification seed as /out/qualification/qualification.ed25519.1.key (A2010)")
+        if name == QUAL_PUBLISH:
+            if dict(svc.get("environment") or {}) != QUAL_PUBLISH_ENV:
+                bad.append(f"{profile}: {QUAL_PUBLISH} must set exactly {sorted(QUAL_PUBLISH_ENV)} to {QUAL_PUBLISH_ENV}; it reads no other setting (A2010)")
+            if svc.get("entrypoint") != ["/usr/local/bin/ops"] or svc.get("command") != ["publish-qualification-keys"]:
+                bad.append(f"{profile}: {QUAL_PUBLISH} must run exactly `/usr/local/bin/ops publish-qualification-keys` (the publish-only mode: no listener, no database; A2010)")
+            if svc.get("image") != cfg["services"].get("core", {}).get("image"):
+                bad.append(f"{profile}: {QUAL_PUBLISH} must run the core's image (the one that holds the ops binary and the ring loader; A2010)")
+            if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add") or str(svc.get("restart")) != "no":
+                bad.append(f"{profile}: {QUAL_PUBLISH} must run as 65532:65532 with a read-only root, every capability dropped and restart no (a one-shot)")
+            if svc.get("secrets") or svc.get("ports"):
+                bad.append(f"{profile}: {QUAL_PUBLISH} holds a Compose secret or publishes a port; it holds none (INV-29)")
+            if (svc.get("depends_on") or {}).get(KEYS_INIT, {}).get("condition") != "service_completed_successfully":
+                bad.append(f"{profile}: {QUAL_PUBLISH} must wait for {KEYS_INIT} to complete successfully, or it reads a ring that is not written")
         if any(str(v.get("source", "")).rstrip("/").endswith("emitter_logins") for v in vols) and name not in ("postgres", TRUST_DSN_INIT, "ops-dsn-init"):
             bad.append(f"{profile}: {name} mounts the per-login emitter secrets; only postgres, {TRUST_DSN_INIT} and ops-dsn-init (the admin job, A775) may (INV-29, A506)")
         for setting, why in NEVER_SET.items():
@@ -833,9 +852,9 @@ def check(cfg, profile):
             if set(held) != set(KEY_SECRETS):
                 bad.append(f"{profile}: {KEYS_INIT} must hold exactly the key secrets {list(KEY_SECRETS)} (A506)")
         if name == "core" and profile == "bench":
-            for init in (TRUST_DSN_INIT, KEYS_INIT):
+            for init in (TRUST_DSN_INIT, KEYS_INIT, QUAL_PUBLISH):
                 if (svc.get("depends_on") or {}).get(init, {}).get("condition") != "service_completed_successfully":
-                    bad.append(f"{profile}: the core must wait for {init} to complete successfully (A506)")
+                    bad.append(f"{profile}: the core must wait for {init} to complete successfully (A506; A2010: the public key directory is published before the core loads it)")
         if name == TRUST_DSN_INIT:
             if [str(c).upper() for c in (svc.get("cap_drop") or [])] != ["ALL"] or sorted(str(c).upper() for c in (svc.get("cap_add") or [])) != ["CHOWN", "FOWNER", "SETGID", "SETUID"]:
                 bad.append(f"{profile}: {TRUST_DSN_INIT} must drop ALL capabilities and add back only CHOWN, FOWNER, SETUID and SETGID (SR on noema#790)")
@@ -955,9 +974,9 @@ def check(cfg, profile):
                 bad.append(f"{profile}: ops holds a Compose secret; it holds none (A699)")
             if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add"):
                 bad.append(f"{profile}: ops must run as 65532:65532 with a read-only root and every capability dropped")
-            for step in ("ops-dsn-init", "ops-keys-init", "ops-tls-init"):
+            for step in ("ops-dsn-init", "ops-keys-init", "ops-tls-init", QUAL_PUBLISH):
                 if (svc.get("depends_on") or {}).get(step, {}).get("condition") != "service_completed_successfully":
-                    bad.append(f"{profile}: ops must wait for {step} to complete successfully, or it starts without its login or its key")
+                    bad.append(f"{profile}: ops must wait for {step} to complete successfully, or it starts without its login or its key (or publishes a public key at the same time as the one-shot)")
             if svc.get("ports"):
                 bad.append(f"{profile}: ops publishes a port; none is published until EL names the listen address (A775)")
         if name == "ops-dsn-init":
@@ -1426,6 +1445,29 @@ def self_test(configs):
         "the bench core's receipt key directory moves": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_KEY_DIR": "/run/outcome-keys"})),
         "the bench core shares one key directory for both signers": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_OUTCOME_KEY_DIR": "/run/execution-keys"})),
         "the bench core drops a DSN volume": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if v.get("source") != "orchestrator_dsns"]})),
+        "the core does not wait for the qualification key publisher": ("bench", lambda c: c["services"]["core"]["depends_on"].pop("qualification-keys-publish")),
+        "the core waits for the publisher without its completing": ("bench", lambda c: c["services"]["core"]["depends_on"]["qualification-keys-publish"].update({"condition": "service_started"})),
+        "the qualification key publisher is missing": ("bench", lambda c: [c["services"].pop("qualification-keys-publish"), c["services"]["core"]["depends_on"].pop("qualification-keys-publish")]),
+        "the publisher joins a network": ("bench", lambda c: c["services"]["qualification-keys-publish"].pop("network_mode")),
+        "the publisher publishes a port": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"ports": [{"target": 8443, "published": "8443"}]})),
+        "the publisher runs as root": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"user": "0:0"})),
+        "the publisher keeps its capabilities": ("bench", lambda c: c["services"]["qualification-keys-publish"].pop("cap_drop")),
+        "the publisher adds a capability": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"cap_add": ["CHOWN"]})),
+        "the publisher has a writable root": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"read_only": False})),
+        "the publisher restarts": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"restart": "on-failure"})),
+        "the publisher holds a secret": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"secrets": [{"source": "core_qualification_ed25519_seed_1"}]})),
+        "the publisher serves (no publish-only argument)": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"command": []})),
+        "the publisher runs another command": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"command": ["publish-qualification-keys", "--listen"]})),
+        "the publisher runs another binary": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"entrypoint": ["/usr/local/bin/core"]})),
+        "the publisher runs another image": ("bench", lambda c: c["services"]["qualification-keys-publish"].update({"image": "python:3"})),
+        "the publisher is given a database setting": ("bench", lambda c: c["services"]["qualification-keys-publish"]["environment"].update({"NOEMA_OPS_DSN_DIR": "/run/ops-dsn"})),
+        "the publisher loses a setting": ("bench", lambda c: c["services"]["qualification-keys-publish"]["environment"].pop("NOEMA_QUALIFICATION_KEY_MAX_ACTIVE")),
+        "the publisher's overlap changes": ("bench", lambda c: c["services"]["qualification-keys-publish"]["environment"].update({"NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "5"})),
+        "the publisher mounts the ring writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["qualification-keys-publish"]["volumes"] if v.get("target") == "/run/qualification-keys"]),
+        "the publisher mounts the public directory read-only": ("bench", lambda c: [v.update({"read_only": True}) for v in c["services"]["qualification-keys-publish"]["volumes"] if v.get("target") == "/run/qualification-public-keys"]),
+        "the publisher mounts another key volume": ("bench", lambda c: c["services"]["qualification-keys-publish"]["volumes"].append({"type": "volume", "source": "execution_keys", "target": "/x", "read_only": True})),
+        "the publisher does not wait for core-keys-init": ("bench", lambda c: c["services"]["qualification-keys-publish"]["depends_on"].pop("core-keys-init")),
+        "ops starts while the publisher may still run": ("bench+ops", lambda c: c["services"]["ops"]["depends_on"].pop("qualification-keys-publish")),
         "the bench core does not wait for core-keys-init": ("bench", lambda c: c["services"]["core"]["depends_on"].pop("core-keys-init")),
         "the core holds a key secret": ("bench", lambda c: c["services"]["core"].setdefault("secrets", []).append({"source": "input_hash_key", "target": "x"})),
         "core-keys-init also holds the core password": ("bench", lambda c: c["services"]["core-keys-init"]["secrets"].append({"source": "noema_core_password", "target": "x"})),
