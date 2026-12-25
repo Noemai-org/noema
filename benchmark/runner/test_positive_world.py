@@ -262,7 +262,7 @@ class TheRealClientIsReadAsTheBody(unittest.TestCase):
         self.assertEqual([("GET", "/truth/v1/state", None), ("POST", "/control/v1/load", {"TXC35A1": {}})], stub.calls)
 
     def test_prepare_through_the_real_client_shape_reads_the_truth(self) -> None:
-        class Ledger(self.Stub):
+        class Ledger(TheRealClientIsReadAsTheBody.Stub):
             def request(self, method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]:
                 super().request(method, path, body)
                 return (truth(None, []) if (method, path) == ("GET", "/truth/v1/state") else {"result": "LOADED"}), {}

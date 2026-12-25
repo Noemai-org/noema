@@ -119,9 +119,25 @@ def verify(binding: Binding, before: Json, after: Json) -> list[str]:
     return problems
 
 
+class PairClient(Protocol):
+    def request(self, method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]: ...
+
+
+class BodyClient:
+    """The ledger's bench listener through JsonClient, whose request returns (body, headers): this hands back the decoded body, which is what prepare and
+    verify read (the defect of 25 Dec 2026: the pair was read as the truth)."""
+
+    def __init__(self, inner: PairClient) -> None:
+        self._inner = inner
+
+    def request(self, method: str, path: str, body: Any = None) -> Any:
+        decoded, _ = self._inner.request(method, path, body)
+        return decoded
+
+
 def _client(url: str, credential_file: Path) -> Target:
     from benchmark.oracle_client.transport import JsonClient, read_secret
-    return JsonClient(url, token=read_secret(credential_file), timeout=10.0)
+    return BodyClient(JsonClient(url, token=read_secret(credential_file), timeout=10.0))
 
 
 def main(argv: list[str] | None = None) -> int:
