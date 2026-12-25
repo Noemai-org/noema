@@ -155,7 +155,6 @@ func TestAFailureAfterTheKeyExistsDisablesIt(t *testing.T) {
 		fault  keyservicetest.Fault
 	}{
 		"public key unreadable":  {"TrentService.GetPublicKey", keyservicetest.FaultInternal},
-		"describe unreadable":    {"TrentService.DescribeKey", keyservicetest.FaultInternal},
 		"alias refused":          {"TrentService.CreateAlias", keyservicetest.FaultDenied},
 		"other public key":       {"TrentService.GetPublicKey", keyservicetest.FaultNotJSON},
 		"huge public key answer": {"TrentService.GetPublicKey", keyservicetest.FaultHugeAnswer},

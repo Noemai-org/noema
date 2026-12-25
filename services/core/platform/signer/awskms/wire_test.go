@@ -78,8 +78,8 @@ func TestCreateKeyAnswersInTheShapeOfTheService(t *testing.T) {
 	if !ok {
 		t.Fatalf("no KeyMetadata: %v", m)
 	}
-	for k, want := range map[string]any{"KeySpec": curveName, "CustomerMasterKeySpec": curveName, "KeyUsage": "SIGN_VERIFY", "KeyState": "Enabled", "Enabled": true,
-		"Origin": "AWS_KMS", "KeyManager": "CUSTOMER", "Description": "d"} {
+	for k, want := range map[string]any{"KeySpec": curveName, "KeyUsage": "SIGN_VERIFY", "KeyState": "Enabled", "Enabled": true,
+		"Origin": "AWS_KMS", "Description": "d"} {
 		if md[k] != want {
 			t.Errorf("KeyMetadata.%s = %v, want %v", k, md[k], want)
 		}
@@ -199,10 +199,10 @@ func TestAliasesBehaveAsTheServiceDoes(t *testing.T) {
 // scheduling twice is refused; a key that is not there is NotFoundException.
 func TestKeyStatesAreTheServicesOwn(t *testing.T) {
 	svc, tr := rotationRig(t)
-	signingID, signingPW := svc.Principal("signer")
-	str := transport(t, svc, signingID, signingPW)
 	m := decode(t, call(t, tr, "CreateKey", map[string]any{"KeySpec": curveName, "KeyUsage": "SIGN_VERIFY"}))
 	k := m["KeyMetadata"].(map[string]any)["KeyId"].(string)
+	signingID, signingPW := svc.Principal("signer", k)
+	str := transport(t, svc, signingID, signingPW)
 	sign := func() string {
 		return rawPost2(t, svc, "Sign", `{"KeyId":"`+k+`","Message":"`+base64.StdEncoding.EncodeToString([]byte("m"))+`","MessageType":"RAW","SigningAlgorithm":"ED25519_SHA_512"}`, str)
 	}

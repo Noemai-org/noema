@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -89,6 +90,8 @@ func newAt(c Config, endpoint string) (*Signer, error) {
 		return nil, errors.New(errPrefix + "the key ID is not <identity>.ed25519.<N>")
 	case len(c.ProviderKey) > 2048 || !refRe.MatchString(c.ProviderKey):
 		return nil, errors.New(errPrefix + "the provider key reference is not set")
+	case strings.HasPrefix(c.ProviderKey, "alias/") || strings.Contains(c.ProviderKey, ":alias/"):
+		return nil, errors.New(errPrefix + "the provider key reference is an alias, which can be re-pointed: a key version is one key")
 	case len(c.Public) != ed25519.PublicKeySize:
 		return nil, errors.New(errPrefix + "the pinned public key is not set")
 	case !regionRe.MatchString(c.Region):
