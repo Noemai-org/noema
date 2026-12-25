@@ -155,7 +155,7 @@ func Load(dir string, opt Options) (*Ring, error) {
 func parseSeed(raw []byte) ([]byte, error) {
 	text := strings.TrimSuffix(string(raw), "\n")
 	if !seedRe.MatchString(text) {
-		return nil, errors.New("does not hold one seed of 64 lower-case hex characters")
+		return nil, errors.New("does not hold one seed of 64 lowercase hex characters")
 	}
 	seed, err := hex.DecodeString(text)
 	if err != nil {
