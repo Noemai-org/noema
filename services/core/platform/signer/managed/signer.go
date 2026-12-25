@@ -40,6 +40,8 @@ type Credentials struct {
 	AccessKeyID, SecretAccessKey, SessionToken string
 	// Expires is when a short-lived credential ends. The zero time means a long-lived key.
 	Expires time.Time
+	// Issued is when the credential was issued, when the source knows it (the mounted file does, A2132). The zero time means unknown.
+	Issued time.Time
 }
 
 // CredentialSource gives the credentials of one power's principal (a separate principal per power, design note §2.4). It is asked for each signature, so a rotated credential is used at once.
@@ -251,6 +253,10 @@ func (s *Signer) credentials(ctx context.Context) (Credentials, signer.Failure) 
 		return Credentials{}, signer.FailureDenied
 	}
 	if s.cfg.RealTenant && (c.Expires.IsZero() || c.Expires.Sub(now) > s.cfg.Settings.CredentialMaxAge) {
+		return Credentials{}, signer.FailureDenied
+	}
+	// A2132: a credential issued in the future is not one the platform issued; for a real tenant one issued longer ago than the required age setting is stale.
+	if !c.Issued.IsZero() && (c.Issued.After(now) || (s.cfg.RealTenant && now.Sub(c.Issued) > s.cfg.Settings.CredentialMaxAge)) {
 		return Credentials{}, signer.FailureDenied
 	}
 	return c, ""
