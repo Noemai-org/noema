@@ -30,7 +30,7 @@ type Evidence struct {
 func (e Evidence) Len() int { return len(e.raw) }
 
 // For is the record of a capability, or nil. Each call decodes the stored file again, so the caller owns the answer and cannot change what the next caller reads.
-func (e Evidence) For(capabilityID string) *contracts.CapabilityEvidenceRecordV1 {
+func (e Evidence) For(capabilityID string) *contracts.CapabilityEvidenceRecordV2 {
 	b, ok := e.raw[capabilityID]
 	if !ok {
 		return nil

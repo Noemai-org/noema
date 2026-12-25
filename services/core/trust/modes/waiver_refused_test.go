@@ -44,24 +44,3 @@ func TestTheReaderRefusesAnyValueOfTheWaiverField(t *testing.T) {
 		t.Errorf("a record with a null waiver is read as before: %v", err)
 	}
 }
-
-// REQ-TRU-017, A2134: the check refuses a record that carries a waiver on a SYNTHETIC tenant too (it used to return before it looked), with the typed reason and no value.
-func TestTheCheckRefusesAWaiverOnARealAndOnASyntheticTenant(t *testing.T) {
-	for _, synthetic := range []bool{false, true} {
-		for name, w := range map[string]string{"a decision id": "DEC-2026-12-22-example-waiver", "free text": "yes", "empty": ""} {
-			b := realBasis()
-			b.Evidence.FounderWaiver = ptr(w)
-			err := modes.CheckGoverned(synthetic, capID, b)
-			if !errors.Is(err, modes.ErrWaiverField) || !errors.Is(err, modes.ErrRefused) || modes.CodeOf(err) != modes.CodeGovernedEvidence {
-				t.Errorf("synthetic=%v %s: %v", synthetic, name, err)
-			}
-			if err != nil && strings.Contains(err.Error(), "DEC-2026") {
-				t.Errorf("the reason names the value: %v", err)
-			}
-		}
-	}
-	// no record, no waiver: a synthetic tenant still needs nothing.
-	if err := modes.CheckGoverned(true, capID, modes.GovernedBasis{}); err != nil {
-		t.Errorf("%v", err)
-	}
-}

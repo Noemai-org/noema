@@ -1,0 +1,17 @@
+{
+  "schema_version": "2.0",
+  "label": "SYNTHETIC",
+  "capability_id": "tst.cap.example_write",
+  "pack_version": "tst@1.0",
+  "connector_id": "synthetic-conn",
+  "connector_qualification_tier": "A",
+  "evidence_to_enter_governed": {
+    "independent_case_count": 7,
+    "selection_method": "SYNTHETIC test value",
+    "bound_method": "SYNTHETIC test value",
+    "blocking_failure_classes": [
+      "SYNTHETIC_CLASS"
+    ]
+  },
+  "record_committed_in": "0123abc"
+}

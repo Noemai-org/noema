@@ -1,0 +1,10 @@
+{
+  "founder_waiver_null.json": "additionalProperties",
+  "founder_waiver_decision_id.json": "additionalProperties",
+  "version_one.json": "enum",
+  "bad_label.json": "enum",
+  "bad_tier.json": "enum",
+  "count_zero.json": "minimum",
+  "committed_in_text.json": "pattern",
+  "missing_block.json": "required"
+}
