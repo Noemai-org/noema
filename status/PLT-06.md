@@ -38,3 +38,9 @@ Updated 2026-11-01. Plan task PLT-06 (owner C1+AG; REQ-DATA-001, REQ-SEC-004).
 
 ### Pre-work for the next agent
 - Exact next step: at the merge of noema#1830, read `main`'s highest number again. If it is above 0120, renumber these seven again.
+
+# Session 2026-12-25 14:21 WAT · PLT-06
+
+- What changed: release A+C moved to 0103 to 0116. The three copies this release carries from noema#1790 moved with it: `principal_suspension` 0100 to 0117, `confirmation_refusal_noted` 0101 to 0118, `principal_id_one_format` to 0119. The text is unchanged except for the numbers.
+- Why: 0117 reads `tenant_class`, which release A now makes in 0106. Under its old number a fresh database stopped at "relation tenant_class does not exist" (seen in `platform/db`, every test).
+- noema#1790 still has the old numbers and stops the same way once release A merges. Its owner renumbers there; the two sets of files must end byte-identical, or only one of them merges.

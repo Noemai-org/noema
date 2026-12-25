@@ -136,7 +136,7 @@ NETWORKS = {
     "ops-dsn-init": set(),
     "policy-publisher": {"edge_net", "data_net"},  # A796: the runner (edge_net) asks it; the command it runs reaches the database (data_net)
     "policy-publisher-dsn-init": set(),
-    memory_recorder.NAME: {"edge_net", "data_net"},  # MEM-01: the runner (edge_net) asks it; it writes one observation to the database (data_net)
+    memory_recorder.NAME: {memory_recorder.PRIVATE_NET, "data_net"},  # MEM-01: the runner asks it on a network of their own; it writes one observation to the database (data_net)
     "ops-tls-init": set(),
     "core-temporal-tls-init": set(),
     "ops-keys-init": set(),
@@ -719,8 +719,9 @@ def check(cfg, profile):
             bad.append(f"{profile}: unknown service {name!r}: add it to profiles.py with its PERD 65.1 networks on purpose")
             continue
         nets = set((svc.get("networks") or {}).keys())
-        if nets != NETWORKS[name]:
-            bad.append(f"{profile}: {name} is on {sorted(nets)}, PERD 65.1 says {sorted(NETWORKS[name])}")
+        want_nets = NETWORKS[name] | ({memory_recorder.PRIVATE_NET} if name == memory_recorder.RUNNER and memory_recorder.present(cfg) else set())
+        if nets != want_nets:
+            bad.append(f"{profile}: {name} is on {sorted(nets)}, PERD 65.1 says {sorted(want_nets)}")
         if name in SIDECARS and svc.get("network_mode") != "none":
             bad.append(f"{profile}: {name} must have network_mode none, has {svc.get('network_mode')!r}")
         if name not in SIDECARS and svc.get("network_mode"):

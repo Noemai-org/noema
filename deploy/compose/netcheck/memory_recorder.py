@@ -12,6 +12,7 @@ OVERLAY, NAME = "bench-memory-recorder.yml", "memory-recorder"
 PREFIX = "NOEMA_MEMORY_RECORDER_"
 BINARY = "/usr/local/bin/memoryrecorder"
 LOGINS, LOGINS_AT = "orchestrator_dsns", "/run/orchestrator-dsn"
+PRIVATE_NET, RUNNER = "memory_writer_net", "bench-runner"
 TENANT = "ten_alpha"  # the stack's default tenant, which profiles.py resolves the overlay with
 # The numbers are SYNTHETIC BENCH VALUES (bench-memory-recorder.yml says where each comes from); a changed one is changed here too, on purpose (AGENT-16).
 SETTINGS = {"NOEMA_MEMORY_RECORDER_LISTEN_ADDR": "0.0.0.0:8445", "NOEMA_MEMORY_RECORDER_DSN_FILE": f"{LOGINS_AT}/{TENANT}", "NOEMA_MEMORY_RECORDER_WRITE_TIMEOUT_MS": "5000",
@@ -58,8 +59,11 @@ def problems(config: Json, profile: str) -> list[str]:
         bad.append(f"{profile}: {NAME} sets {held}; it needs none of them")
     if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or svc.get("cap_drop") != ["ALL"] or svc.get("security_opt") != ["no-new-privileges:true"] or svc.get("restart") != "no":
         bad.append(f"{profile}: {NAME} must run as 65532:65532 with a read-only root, no capability, no new privileges and no restart")
-    if set(svc.get("networks") or []) != {"edge_net", "data_net"}:
-        bad.append(f"{profile}: {NAME} must be on edge_net (the runner asks it) and data_net (the database) and on no other network")
+    if set(svc.get("networks") or []) != {PRIVATE_NET, "data_net"}:
+        bad.append(f"{profile}: {NAME} must be on {PRIVATE_NET} (the runner asks it) and data_net (the database) and on no other network: the model and the UI must not reach it (INV-29)")
+    members = {name for name, s in services.items() if PRIVATE_NET in (s.get("networks") or [])}
+    if members != {NAME, RUNNER} or not ((config.get("networks") or {}).get(PRIVATE_NET) or {}).get("internal"):
+        bad.append(f"{profile}: {PRIVATE_NET} has {sorted(members)}; it must be internal, with {NAME} and {RUNNER} only (INV-29)")
     if (svc.get("healthcheck") or {}).get("test") != ["CMD", BINARY, "-healthcheck"]:
         bad.append(f"{profile}: {NAME} must have its own health check, or the stack counts as up before it answers")
     bad += [f"{profile}: {NAME} must wait for {step} ({condition}), or it starts without its login or its tenant" for step, condition in WAITS.items() if not _waits(svc, step, condition)]
@@ -97,6 +101,10 @@ MUTANTS: dict[str, Callable[[Json], Any]] = {
     "it restarts": _it(lambda s: s.update(restart="always")),
     "it has no health check": _it(lambda s: s.pop("healthcheck")),
     "it joins the oracle's network": _join("bench_net"),
+    "it joins the network of the model and the UI": _join("edge_net"),
+    "the model joins its network": lambda c: c["services"].setdefault("model", {}).update(networks={PRIVATE_NET: None}),
+    "the runner leaves its network": lambda c: c["services"][RUNNER].update(networks={"bench_net": None, "edge_net": None}),
+    "its network gets a route out": lambda c: c["networks"][PRIVATE_NET].pop("internal"),
     "it joins the targets' network": _join("tushe_net"),
     "it leaves the runner's network": _it(lambda s: s.update(networks={"data_net": None})),
     "the core waits for it": _of("core", lambda s: s.setdefault("depends_on", {}).update({NAME: {"condition": "service_healthy"}})),
