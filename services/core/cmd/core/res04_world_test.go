@@ -373,7 +373,7 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 	keys := sigtest.Synthetic("res04", g2pKeyID)
 	_, qv := rcvQualKeys(t)
 	governedModes(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin"), packCapabilities(t)...)
-	w.trust = &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: clk, plans: map[string]controller.PlanStep{}}
+	w.trust = &g2pTrust{admin: admin, pool: pools["trust_rw"], keys: keys, clk: clk, plans: map[string]controller.PlanStep{}}
 	envm := envMap{casesource.EnvURL: w.tg.URL, EnvEvidenceSourceCase: packCaseSource(t), casesource.EnvExecutionTokenFile: w.tg.TokenFile, EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3"}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	seams, gaps, err := completeCaseSeams(env, referenceBound(t), nil, clk, writePathSeams{}) // over the bindings of the served pack, as the composition builds them
