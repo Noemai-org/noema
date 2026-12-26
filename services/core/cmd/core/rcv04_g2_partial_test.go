@@ -300,12 +300,15 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	adminLogin := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
+	seeded := map[string]bool{}
 	for _, capability := range []string{bridge.CapCreateEscalationCase, bridge.CapRecordInvestigationEvidence, bridge.CapRouteToInternalOwner} {
 		if _, err := adminLogin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_g2p', now())`, capability); err != nil {
 			t.Fatalf("seed the mode setting: %v", err)
 		}
+		seeded[capability] = true
 	}
-	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
+	// admin and seeded let bindToMode seed any other capability on first use and never seed these three twice (a second setting would make version 2, and the grant is bound to version 1).
+	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}, admin: adminLogin, seeded: seeded}
 
 	// The Execution side, as the composition builds it, over the case Site casesource builds.
 	site, gaps, err := casesource.Build(env.Getenv)
