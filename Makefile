@@ -257,11 +257,13 @@ BENCH_MODES = $(if $(NOEMA_BENCH_MODES),-f deploy/compose/bench-modes.yml)
 BENCH_EMITTERS = $(if $(NOEMA_BENCH_OPS),core-edge core-explainer admin,core-edge core-explainer)
 # The optional bench policy publisher overlay (A796, A799): only when NOEMA_BENCH_POLICY_PUBLISHER is set (the 3.2 document, `benchmark/policies/fintech_v1_policy_3_2.json` of noema#1109, and its hash are pinned in the overlay, A805). It also makes the publisher's own login per tenant, which postgres makes only on a fresh data volume (`make reset` first).
 BENCH_PUBLISHER = $(if $(NOEMA_BENCH_POLICY_PUBLISHER),-f deploy/compose/bench-policy-publisher.yml)
+# The optional bench brake helper overlay (A829, A837, A845): only when NOEMA_BENCH_BRAKE_PRINCIPAL is set (the usr_ ID the N13 case names), and only with NOEMA_BENCH_OPS (the helper is a client of the ops listener).
+BENCH_BRAKE = $(if $(NOEMA_BENCH_BRAKE_PRINCIPAL),-f deploy/compose/bench-brake-helper.yml)
 # BENCH_OVERLAY: more Compose files for one run, given by the caller (the G1 workflow adds the reconstruction check's viewer, A1046); empty by default.
 BENCH_OVERLAY ?=
 # BENCH_PROFILES: more Compose profiles for one run, given by the caller (the GW1 workflow adds `--profile vellum`, A1340); empty by default.
 BENCH_PROFILES ?=
-BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_MODES) $(BENCH_PUBLISHER) $(BENCH_OVERLAY) --profile bench $(BENCH_PROFILES)
+BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_MODES) $(BENCH_PUBLISHER) $(BENCH_BRAKE) $(BENCH_OVERLAY) --profile bench $(BENCH_PROFILES)
 # BENCH_MAX_BODY_BYTES has no default: the body limit is not an approved number, so a person gives it. bench-up refuses without it and makes the synthetic IdP first (bench-tokens), because
 # the core mounts its public key. Compose interpolates the variable for every command, so bench-down gets a placeholder when none is given (it uses no value).
 BENCH_TENANT ?= ten_alpha
@@ -275,7 +277,7 @@ BENCH_TENANT_CLASSES ?= $(foreach t,$(BENCH_TENANTS),$(t)=SYNTHETIC)
 BENCH_TENANT_PACKS ?= $(foreach t,$(BENCH_TENANTS),$(t)=fin@1)
 BENCH_PACK_SET_ROOT ?= /run/pack-set
 BENCH_PACK_SET_MANIFESTS ?= fin@1=fintech/manifest.v3.json
-BENCH_ENV = NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_CLASSES="$(BENCH_TENANT_CLASSES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
+BENCH_ENV = NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_BENCH_BRAKE_PRINCIPAL="$(NOEMA_BENCH_BRAKE_PRINCIPAL)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_CLASSES="$(BENCH_TENANT_CLASSES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
 .PHONY: bench-up bench-down bench-images bench-modes-seed
 # bench-images (A1248): everything bench-up needs from the network, done first: the secrets and the IdP key (so Compose can read its own configuration), then pull and build. The workflow then
 # sets the host clock to the synthetic start, removes the TLS material and runs bench-up, which makes the certificates again at that time (a certificate made later than the synthetic date is not yet valid).
@@ -292,6 +294,7 @@ bench-images:
 
 bench-up:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-up: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
+	@test -z "$(NOEMA_BENCH_BRAKE_PRINCIPAL)" || test -n "$(NOEMA_BENCH_OPS)" || { echo "bench-up: NOEMA_BENCH_BRAKE_PRINCIPAL needs NOEMA_BENCH_OPS (the brake helper is a client of the ops listener)" >&2; exit 2; }
 	@test -n "$(BENCH_MAX_BODY_BYTES)" || { echo "bench-up: BENCH_MAX_BODY_BYTES is required (no default: the body limit is not an approved number)" >&2; exit 2; }
 	NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_TENANTS="$(BENCH_TENANTS)" deploy/compose/secrets_local.sh
 	mkdir -p $(BENCH_OUT)/cost
