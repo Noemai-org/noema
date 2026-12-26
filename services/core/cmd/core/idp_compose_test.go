@@ -44,6 +44,7 @@ func idpEnvOf(t *testing.T, p *idptest.Provider, maxAge string) envMap {
 		EnvIdpCredentialFile: write("cred", "synthetic-service-credential-not-a-secret\n"), EnvIdpTenantClaim: "tenant_id", EnvIdpGroupsClaim: "groups",
 		EnvIdpGroupRolesFile: write("roles.json", `{"grp-approvers":"approver"}`), EnvIdpAnswerTimeout: "2s", EnvIdpMaxAnswerAge: maxAge,
 		edge.EnvLimitsFile: write("limits.json", `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","clock_skew_s":60}`), edge.EnvMaxBody: "1024",
+		EnvProfile: "test", // A2239: the test provider's identity is SYNTHETIC and stands only in the test and bench profiles
 	}
 }
 
