@@ -15,6 +15,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
@@ -62,7 +63,7 @@ func TestADecisionRecordV3IsSignedAndVerifiedWithTheGrantKeys(t *testing.T) {
 	for _, name := range []string{"allow_without_new_members.json", "allow_all_nine_members.json"} {
 		r := recordV3(t, name)
 		sig, err := k.SignRecordV3(r)
-		if err != nil || sig.KeyId != "k2" || sig.Value == "" {
+		if err != nil || sig.KeyId != "trust.ed25519.2" || sig.Value == "" {
 			t.Fatalf("%s: sign: %+v %v", name, sig, err)
 		}
 		r.Sig = sig
@@ -129,13 +130,12 @@ func TestEveryV3MemberIsCoveredByTheSignature(t *testing.T) {
 // record document, signed under each label, gives three different signatures, and each verifies under its own label only.
 func TestASignatureUnderOneVersionsLabelNeverVerifiesAsAnotherVersions(t *testing.T) {
 	k := keys(t)
-	ring := crypto.NewKeyRing(map[string][]byte{"k2": k2})
 	r := recordV3(t, "allow_all_nine_members.json")
-	body := signedBody(t, r, "k2")
+	body := signedBody(t, r, "trust.ed25519.2")
 	labels := []string{"noema/decision-record/v1", "noema/decision-record/v2", "noema/decision-record/v3"}
 	sigs := map[string]string{}
 	for _, label := range labels {
-		s, err := ring.SignWith("k2", underLabel(label, body))
+		s, err := k.Ring.SignWith("trust.ed25519.2", underLabel(label, body))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,7 +145,7 @@ func TestASignatureUnderOneVersionsLabelNeverVerifiesAsAnotherVersions(t *testin
 		t.Fatal("two versions' labels give one signature: there is no domain separation")
 	}
 	for _, signedUnder := range labels {
-		r.Sig = contracts.CommonV1Sig{KeyId: "k2", Value: sigs[signedUnder]}
+		r.Sig = contracts.CommonV1Sig{KeyId: "trust.ed25519.2", Value: sigs[signedUnder]}
 		err := k.VerifyRecordV3(r)
 		if signedUnder == "noema/decision-record/v3" {
 			if err != nil {
@@ -275,8 +275,9 @@ func TestAV3RecordMissingABoundFieldIsNotSignedAndItsWindowIsEnforced(t *testing
 	}
 }
 
-// The independent vector (tools/decision_record_vector.py): Go and Python agree byte for byte on the v3 signed bytes and the signature.
-func TestTheV3SignatureMatchesTheIndependentVector(t *testing.T) {
+// The independent vector (tools/decision_record_vector.py): Go and Python agree byte for byte on the v3 signed bytes. The vector's signature is old HMAC material: it replays, read-only, and
+// never authorises (since SEC-20 Trust signs with Ed25519, so a new signature is a different value over the same bytes).
+func TestTheV3SignedBytesMatchTheIndependentVectorAndTheOldSignatureOnlyReplays(t *testing.T) {
 	raw, err := os.ReadFile(fixtures + "decision_record_v3_signing_vector.json")
 	if err != nil {
 		t.Fatal(err)
@@ -292,22 +293,32 @@ func TestTheV3SignatureMatchesTheIndependentVector(t *testing.T) {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.TestKeyHex != hex.EncodeToString(k2) || v.KeyID != "k2" || v.Label != "noema/decision-record/v3" {
-		t.Fatalf("the vector is not the v3 vector under the test key k2: %s %s %s", v.KeyID, v.Label, v.TestKeyHex)
+	if v.TestKeyHex != hex.EncodeToString(bytes.Repeat([]byte{2}, 32)) || v.KeyID != "k2" || v.Label != "noema/decision-record/v3" {
+		t.Fatalf("the vector is not the v3 vector under the old test key k2: %s %s %s", v.KeyID, v.Label, v.TestKeyHex)
 	}
 	r := recordV3(t, "allow_all_nine_members.json")
 	if v.Fixture != "valid/decision-record.v3/allow_all_nine_members.json" {
 		t.Fatalf("the vector signs %s, not the all-members fixture", v.Fixture)
 	}
-	sig, err := keys(t).SignRecordV3(r)
+	r.Sig = contracts.CommonV1Sig{KeyId: "k2", Value: v.SignatureHex}
+	s, err := grants.SignedRecordV3(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sig.KeyId != "k2" || sig.Value != v.SignatureHex {
-		t.Fatalf("signature %s/%s, vector %s/%s", sig.KeyId, sig.Value, v.KeyID, v.SignatureHex)
-	}
 	signed, _ := hex.DecodeString(v.SignedHex)
-	if !bytes.HasPrefix(signed, append([]byte("noema/decision-record/v3"), 0)) || !keys(t).VerifyBytes(contracts.CommonV1Sig{KeyId: "k2", Value: v.SignatureHex}, signed) {
-		t.Fatal("the vector's signed bytes are not under the v3 label or do not verify under k2")
+	msg, err := sigverify.SigningMessage(sigverify.DecisionRecordV3, s.Canon)
+	if err != nil || !bytes.Equal(msg, signed) || !bytes.HasPrefix(signed, append([]byte("noema/decision-record/v3"), 0)) {
+		t.Fatalf("the bytes this build signs under the v3 label are not the vector's: %v", err)
+	}
+	secret, _ := hex.DecodeString(v.TestKeyHex)
+	reg, err := sigverify.NewRegistry([]sigverify.Key{{ID: "k2", LegacyID: true, Algorithm: sigverify.HMACSHA256, Secret: secret, Status: sigverify.StatusRetired}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Verify(sigverify.PurposeReplay, s); err != nil {
+		t.Fatalf("the old HMAC record does not replay: %v", err)
+	}
+	if err := reg.Authorise(s); !errors.Is(err, sigverify.ErrPurpose) {
+		t.Fatalf("old HMAC material authorised: %v", err)
 	}
 }

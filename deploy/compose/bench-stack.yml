@@ -160,9 +160,10 @@ services:
       NOEMA_GRANT_KEY_MAX_ACTIVE: "2"
       NOEMA_DB_SERIALIZATION_ATTEMPTS: "3"
       NOEMA_OUTBOX_INTERVAL_MS: "1000"
-      # The three paths. The grant keys are the grant_keys volume of docker-compose.yml (written by grant-keys-init, SEC-09); the pack is the repository's packs folder, read-only; the Trust logins
+      # The three paths. Trust's signing keys are the grant_keys volume of docker-compose.yml (written by grant-keys-init, SEC-09, SEC-20) and its public keys the grant_public_keys volume (Execution reads them); the pack is the repository's packs folder, read-only; the Trust logins
       # are the trust_dsns volume below (one file per tenant, written by trust-dsn-init), so the core never holds the tenant login password as a secret of its own.
-      NOEMA_GRANT_KEY_DIR: /run/grant-keys
+      NOEMA_GRANT_SIGNING_KEY_DIR: /run/grant-keys
+      NOEMA_GRANT_PUBLIC_KEY_DIR: /run/grant-public-keys
       NOEMA_PACK_DIR: /run/packs
       NOEMA_TRUST_DSN_DIR: /run/trust-dsn
       # The pack's manifest (relative to the pack directory) and the bounds of the pack loader (A445, interim, relayed): the Architect's bench values, no default in code (AGENT-16).
@@ -237,6 +238,10 @@ services:
       NOEMA_EVENTS_MAX_BATCH: "100"
       NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS: "10000"
       NOEMA_EXECUTION_ROLLBACK_TIMEOUT_MS: "5000"
+      # A2128, A2147 (the Founder approved): the Execution sweeper's caller (EXE-02, noema#1748). SYNTHETIC bench values, no default in code (AGENT-16): a 60 s interval between rounds and a 5 s deadline for
+      # one tenant's sweep. The minimum age of an attempt is the Execute timeout above, not a setting. A real tenant has no default: the core is not ready without them. netcheck pins both.
+      NOEMA_EXECUTION_RECOVER_INTERVAL_MS: "60000"
+      NOEMA_EXECUTION_RECOVER_TIMEOUT_MS: "5000"
       NOEMA_PLAN_TEXT_MAX_BYTES: "256"
       NOEMA_TEMPORAL_NAMESPACE: default
       NOEMA_TEMPORAL_TASK_QUEUE: noema-investigations

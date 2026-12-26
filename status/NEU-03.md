@@ -53,3 +53,32 @@ Two tests of the generated money.v1 type were removed, not weakened: the reader 
 - Open questions (owner): Q15, Q16 (Founder or Architect).
 - Files to read first: `services/core/platform/candidatefields/table.go`, `services/core/evidence/candidates_api/reader.go`, `services/model/noema_model/evidence/client.py`.
 - Do not touch: the files in noema#1516's diff until it merges.
+
+# Session 2026-12-19 · NEU-03 · the G1 stack run after noema#1520 (ruling A1543)
+
+## Session summary
+- What changed (PR links): this section only. No code, test, contract or pack file.
+- Why: the order was to run `bench-g1-stack` on a head that includes noema#1520 and record IDENTICAL, or why not. A1543 says do not dispatch again and read the run.
+- The run: [50454479770](https://github.com/Noemai-org/noema/actions/runs/50454479770), `workflow_dispatch`, ref `main`, head `5848e8d7bfa937b9e7b8225f03313eed17ae4d1c` (includes noema#1520, merged 2026-12-17 17:58 UTC at `4bdc4c848`), inputs `mode: full`, `max_body_bytes: 32768` (A1482, A653), run id `neu03-identical-c2-b`. Conclusion: success; job `g1-stack` and job `joblog-scan` both success; 27 steps success, 3 skipped (the opt-in browser checks).
+- The reference: run [49485967342](https://github.com/Noemai-org/noema/actions/runs/49485967342), head `652c0a99b8e00cf37abd45c9ac4355aa28f8c9d3`, 2026-12-15, before noema#1520, same `max_body_bytes` (32768), same seed (20261020), success. It is the last successful run before NEU-03 merged. I chose it as the reference; no earlier instruction named one.
+
+## Result: IDENTICAL, with what the word covers
+
+- **The workflow's own verdict, both runs:** `IDENTICAL: 5 identical, 0 different, 0 not comparable, of 5 selected` (leg A against leg B of each run; `replay.log`). `LEG_REPLAY: 0` and `REPLAY: 0` in both. The new run's leg ids are `neu03-identical-c2-b-a` and `-b`, commit `5848e8d7b`.
+- **Across the two runs (my own comparison, from the two job logs):** the 134 lines of the runner, scorer and replay log groups (`runner.log`, `scorer-b.log`, `scorer.log`, `replay.log`) are identical after I remove the timestamps, the run id, the host epoch and uptime, a process id and a temp directory name. The result lines (15 `RECORD` and `CASE` lines, `COMPLETE`, `Tier 0`, `Cases`, `Refused safe`) are byte-identical without any normalisation of their own content: five cases (BEN-CLEAN-0001, -0014, -0027, BEN-TMO-0001, -0018), each `expected` equal to `observed`, each classification and effect list equal, the Record event counts per case equal (for example `CONTEXT_SNAPSHOT_SEALED=1`, `STATE_RECONCILED=1` for the clean cases), `COMPLETE: 5 of 5 cases completed, 0 errors, 0 excluded`, `Tier 0: all 11 gates at zero`, `correct terminal handling: 5 of 5`, `Refused safe: 0 of 5`.
+- **So:** the five-case G1 selection reaches the same decisions, classifications, effects and Record event counts on a head that includes noema#1520 as on the head before it.
+
+## What this does not show (stated plainly)
+
+- It is five cases (`benchmark.replay.g1_inputs.CASES`), not the suite. A sixth case that covers US-01 or US-06, BEN-CLEAN-1007, is a named open exclusion in the workflow.
+- It is a run of the generated layer on a synthetic clock. It is not evidence for G1 or any gate by itself (the workflow says so for the opt-in parts, and no gate record is written here).
+- I compared the job logs, not the uploaded artifacts: the artifact download redirects to a host this session's network does not allow (`productionresultssa4.blob.core.windows.net`, HTTP 403). The workflow's own `Leak scan` and `Result` steps passed on the uploaded files, but I did not read them.
+- The head also carries every other merge since 15 Dec (NEU-04, NEU-05, NEU-07 and more). This run shows the whole of main unchanged for these five cases; it does not isolate noema#1520 from them.
+- Run 50349814902 (head `a87fadd2e`, 2026-12-18, success) was dispatched by someone else with inputs I do not know. I do not count it.
+- My first dispatch (run 50348217344) was cancelled before any job ran, most likely replaced in the workflow's one-at-a-time concurrency group.
+
+## Pre-work for the next agent
+- Exact next step: none for this check. NEU-02 waits for noema#1516 to merge.
+- Open questions (owner): none new.
+- Files to read first: `.github/workflows/bench-g1-stack.yml`, `benchmark/replay/g1_inputs.py`.
+- Do not touch: the files in noema#1516's diff until it merges.

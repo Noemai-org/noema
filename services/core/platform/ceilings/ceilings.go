@@ -30,6 +30,10 @@ const (
 	MinClockAtRiskRemainingBP = 1000
 	MaxClockAtRiskRemainingBP = 5000
 
+	// MinSpeechConfidenceThresholdBP is the least value of the speech confidence threshold a pack may carry, in basis points: the adopted key-slot threshold 0.85 is tighten-only (REQ-AMB-007,
+	// DEC-2026-10-17, OD-P-30; A1970), so a pack may raise it and never lower it. It is a bound on the pack's value, not a default for a pack that has none.
+	MinSpeechConfidenceThresholdBP = 8500
+
 	// MaxConfirmationTTLMillis is the most a pack's confirmation TTL ceiling may be, in milliseconds: the PERD's 10 minutes (v1.23 section 67, the provisional defaults, row "Grants and
 	// confirmations": "confirmation TTL 10 min", adopted by DEC-2026-10-17, OD-P-31; ruling A561, interim). A pack may shorten it and never lengthen it. It is the same number as the
 	// `maximum` of confirmation_ttl_ceiling_ms in trust-limits.v3; ceilings_test.go fails if the two ever differ.

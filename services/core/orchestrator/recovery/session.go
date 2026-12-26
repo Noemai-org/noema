@@ -9,7 +9,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 )
 
-// recoveryText is the turn text of a recovery. ResumeWrite requires a non-empty text and never reads it again; no stored text exists, and a request's must not be used.
+// recoveryText is the turn text of a recovery. RecoverWrite requires a non-empty text and never reads it again; no stored text exists, and a request's must not be used.
 const recoveryText = "recovery"
 
 var (

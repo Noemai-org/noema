@@ -4,6 +4,7 @@ the headline never drops the stand-in label (Founder, 4 Nov 2026). It reads no o
 import copy
 import unittest
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import json
@@ -116,9 +117,15 @@ def wrap(kind: str, value: Any) -> Any:
     return value if isinstance(value, dict) and "stamp" in value else {"stamp": dict(STAMP), kind: value}
 
 
+def manifest(label: Any = "a label read from the manifest", run: Any = "compile-gh1") -> Json:
+    """The part of a recordings manifest (services/model/tests/fixtures/replay/*/manifest.json) the package reads."""
+    return {"fixture": {"label": label, "run_id": run, "synthetic": True}}
+
+
 def art(**over: Any) -> Json:
     base: Json = {"check_runs": check_runs(), "leak_scan": LEAK_OK, "probes": probes(), "reconstructions": recons(), "mock_case_writes": {"BEN-TMO-0001": 1, "BEN-CLEAN-0001": 0},
-                  "correlations": {**{c: corr_of(c) for c in SIX}, **CORRELATIONS}, "run_stamp": dict(STAMP), "artifact_files": FILES_OK, "scan_inventory": FILES_OK}
+                  "correlations": {**{c: corr_of(c) for c in SIX}, **CORRELATIONS}, "run_stamp": dict(STAMP), "artifact_files": FILES_OK, "scan_inventory": FILES_OK,
+                  "recordings": manifest()}
     base.update(over)
     base["reconstructions"] = wrap("cases", base["reconstructions"])
     base["mock_case_writes"] = wrap("writes", base["mock_case_writes"])
@@ -161,6 +168,33 @@ class Rows(unittest.TestCase):
         i = inputs()
         del i["rows"]["3"]
         self.assertIn("**NOT MET**", row(make(i), 3))
+
+
+class UnderstandingLabel(unittest.TestCase):
+    """UND-15 (A188, A261; REQ-INT-002): the evidence says that Understanding was a recorded replay of live output, in the words of the recordings the bench model answered from."""
+
+    def test_the_package_carries_the_label_and_the_run_of_the_recordings_as_the_manifest_states_them(self) -> None:
+        text = make()
+        self.assertIn("Understanding label: **a label read from the manifest** (recordings of run `compile-gh1`).", text)
+        self.assertIn("**another**", make(artifacts=art(recordings=manifest("another"))))
+
+    def test_a_replay_run_whose_recordings_carry_no_label_or_run_is_refused_not_rendered(self) -> None:
+        bads: tuple[Any, ...] = (None, {}, [], {"fixture": None}, {"label": "the outer label is not the fixture's"}, manifest(None), manifest(""), manifest(" "), manifest("two\nlines"), manifest(7), manifest(run=None), manifest(run=""))
+        for bad in bads:
+            with self.assertRaises(PackageError, msg=repr(bad)):
+                make(artifacts=art(recordings=bad))
+
+    @staticmethod
+    def files(tmp: Path) -> list[str]:
+        """The run's files as the command takes them; no artifact list, so the package is NOT MET and still rendered."""
+        a = art()
+        docs = {"inputs": inputs(), "a-score": leg(card(), "g1-a"), "b-score": leg(card(), "g1-b"), "replay": report(), "check-runs": a["check_runs"], "leak-scan": a["leak_scan"], "probes": a["probes"],
+                "reconstructions": a["reconstructions"], "mock-case-writes": a["mock_case_writes"], "correlations": a["correlations"], "run-stamp": a["run_stamp"]}
+        out: list[str] = ["--out", str(tmp / "out")]
+        for name, doc in docs.items():
+            (tmp / name).write_text(doc if isinstance(doc, str) else json.dumps(doc), encoding="utf-8")
+            out += [f"--{name}", str(tmp / name)]
+        return out
 
 
 class ComputedRows(unittest.TestCase):
