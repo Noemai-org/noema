@@ -95,3 +95,29 @@ func TestAGovernedGrantIsRefusedForAnySlotThatIsNotWholeOrNotAnAllow(t *testing.
 		t.Fatalf("a v2 grant for a non-ALLOW decision: %v", err)
 	}
 }
+
+// ING-10 (A1923; design v4.3 §12; EL finding 1 on noema#1776): the grant that issues the slot key keys a governed write by its resource and its occurrence, so two
+// occurrences of one resource never share a slot: a genuine second change to one record is a new effect, not a repeat refused for good. The same occurrence asked again
+// is the same slot.
+func TestTwoOccurrencesOfOneResourceNeverShareASlot(t *testing.T) {
+	k := keys(t)
+	of := func(occ string) string {
+		s := slot()
+		s.Occurrence = occ
+		g, err := issuer(t, k).IssueV2(decision(t, decide.Allow), step(), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(*g.SlotKey)
+	}
+	q1, q2, again := of("zed.request:Q1"), of("zed.request:Q2"), of("zed.request:Q1")
+	if q1 == q2 {
+		t.Fatalf("two occurrences of one resource share the slot %q", q1)
+	}
+	if q1 != again {
+		t.Fatalf("the same occurrence is two slots, %q and %q", q1, again)
+	}
+	if want := "zed.slot.original_debit|zed.transaction:TX88213|zed.request:Q1"; q1 != want {
+		t.Fatalf("slot key %q, want %q (platform/slotkey.ForOccurrence)", q1, want)
+	}
+}
