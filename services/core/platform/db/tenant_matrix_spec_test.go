@@ -129,6 +129,7 @@ var reviewedPoolOpeners = map[string]string{
 	"cmd/policypublish/main.go": "the tenant's Trust login (the only login the database lets publish)",
 	"cmd/tenantinit/main.go":    "the operator's login that may call key_register (migration 0013)",
 	"cmd/migrate/main.go":       "the migration login (noema_migration_login, a member of noema_migrator)",
+	"cmd/record-anchor/pg.go":   "the all-tenant verification login (record_verify); preflight refuses a superuser, a login outside record_verify and one that may write the Record (REC-07)",
 	"cmd/record-verify/job.go":  "the all-tenant read-only verification login (record_verify)",
 	"internal/testpg/testpg.go": "test support: the superuser of the throwaway server and the logins it creates",
 	"internal/testpg/scan.go":   "test support: the superuser of the throwaway server",

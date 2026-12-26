@@ -1,6 +1,6 @@
 # PLT-11: the reviewed inventory of non-test Go files that run SQL over a tenant table (tenant_sql_inventory_test.go).
 # Columns, separated by |: file (relative to services/core) | tenant tables it names | statements with no tenant_id predicate (scoped by the login's row security alone) | pool class
-# pool class: login = a pool handed in by the composition root, one per tenant, from that tenant's own DSN file; verify = an all-tenant READ-ONLY verification login;
+# pool class: login = a pool handed in by the composition root, one per tenant, from that tenant's own DSN file; verify = an all-tenant verification login, READ-ONLY on tenants' data (record_verify also appends its own results: 0199, REC-07);
 # test-support = a non-test file that only tests import. A new file, table or unfiltered statement fails the test until a person reviews it and edits this file.
 cmd/core/compose_approval_packet.go|approval_packet|0|login
 cmd/core/compose_governed_outcome_build.go|decision_grant,decision_plan_inputs|0|login
@@ -11,6 +11,7 @@ cmd/core/compose_planner.go|admitted_intent|0|login
 cmd/core/compose_slaphase.go|decision_plan_inputs|0|login
 cmd/core/payloadreader.go|evidence_payload|0|login
 cmd/policypublish/publish.go|policy_publication|0|login
+cmd/record-anchor/pg.go|record_chain_head,record_event,tenant|0|verify
 evidence/layer/builder.go|evidence_item,evidence_payload|0|login
 evidence/layer/refresh.go|evidence_item|0|login
 evidence/snapshot/recompute.go|context_snapshot,evidence_item|0|verify
@@ -53,8 +54,10 @@ outcome/store/store.go|decision_grant,execution_receipt,outbox_event,outcome_ver
 outcome/store/verdicts.go|outcome_verdict|0|login
 platform/outbox/dispatcher.go|outbox_event|0|login
 platform/outbox/event.go|outbox_event|0|login
+record/anchorstatus/pg.go|record_verification_result|0|verify
 record/bundle/export.go|record_chain_head,record_event|0|verify
 record/chain/verify.go|record_event|0|login
+record/verify/anchors.go|record_verification_result|0|verify
 record/verify/signatures.go|record_event|0|verify
 record/verify/verify.go|record_chain_head,record_event,tenant|0|verify
 trust/exposure/expiry.go|decision_grant,exposure_entry,exposure_release,grant_spend|0|login

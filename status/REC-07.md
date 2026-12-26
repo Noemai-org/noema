@@ -91,6 +91,7 @@ Red commit `9b65ef9ab` (tests plus compiling stubs). Run locally with the sandbo
 ## Session summary
 - What changed: the reviewed lists of PLT-11 name `record_verification_result`; the test that seeds each tenant table leaves an identity column to the database. Tests only.
 - Why: noema#1793 merged with the table of 0199 while the PLT-11 lists of `main` did not know it. `TestEveryTenantTableHasOnlyTheReviewedGrants` and `TestEveryTenantTableRefusesCrossTenantAccessForEveryRoleThatReachesIt` fail on `main` `d95897061`.
+- Found by the whole suite: `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` and `TestPoolsAreOpenedOnlyInTheReviewedFiles` fail too. `cmd/record-anchor/pg.go`, `record/anchorstatus/pg.go` and `record/verify/anchors.go` are now listed. All three run on the one pool of `cmd/record-anchor`, the `record_verify` login; its preflight refuses any other login.
 - What was reviewed: 0199 grants SELECT and INSERT to `record_verify` and SELECT to `trust_rw`, which reads its own tenant's rows; C1 read the migration (noema#1793). The lists say that and no more.
 - Risks, and how they are contained: a list entry that is too wide or too narrow fails the test (tried: `record_verify` with SELECT only).
 - Tests added: none; the two tests above are the red. No assertion is weakened. Debt entries: none.
