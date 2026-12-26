@@ -1,0 +1,1 @@
+PLANT-ON blind-resend: the crash-plant job applies tools/ci/plants/blind-resend.patch; the crash tests must be RED (TST-05, A2323). Remove this file for the green run.
