@@ -55,10 +55,21 @@ func (w *wtWorld) check(when, state string, evaluations, repeats, alerts int) {
 		w.t.Fatalf("%s: state %s, %d evaluations, %d repeats, %d alerts; want %s, %d, %d, %d (events %v, failures %s)", when, got, len(w.runner.made()), w.count("INVESTIGATION_RESUMED"),
 			w.count("OPS_ALERT_RAISED"), state, evaluations, repeats, alerts, w.events(), w.failed.all())
 	}
-	for _, e := range w.events() { // INV-07: neither a repeat nor the escalation decides, grants or writes to a target
-		if strings.Contains(e, "GRANT") || e == "DECISION_MADE" || e == "DISPATCH_ATTEMPTED" || e == "RECEIPT" {
+	decided := 0
+	for _, e := range w.events() { // INV-07: neither a repeat nor the escalation grants or writes to a target
+		if strings.Contains(e, "GRANT") || e == "DISPATCH_ATTEMPTED" || e == "RECEIPT" {
 			w.t.Fatalf("%s: events %v", when, w.events())
 		}
+		if e == "DECISION_MADE" {
+			decided++
+		}
+	}
+	// A2315: ESCALATING is entered by one ESCALATE of Trust for the failure itself, and nothing is decided before. While the move could not be kept, the one decision may stand ahead of it.
+	if want := map[bool]int{true: 1}[state == "ESCALATING"]; decided != want && !(w.ahead && decided == 1) {
+		w.t.Fatalf("%s: %d decisions, want %d: %v", when, decided, want, w.events())
+	}
+	if decided == 1 && w.decisions() != rfDecision {
+		w.t.Fatalf("%s: decided %s", when, w.decisions())
 	}
 }
 
@@ -226,6 +237,7 @@ func TestA2160TheEscalationIsRecordedOnceTheStoreAnswers(t *testing.T) {
 	for name, how := range map[string]func(*investigations.Store){"the Record takes nothing": noRecord, "the login is refused": noLogin} {
 		t.Run(name, func(t *testing.T) {
 			w := keepsFailing(t, 1)
+			w.ahead = name == "the Record takes nothing" // from the orchestrator; Trust's own login still writes, and its decision waits for the move
 			entered, held := make(chan struct{}), make(chan struct{})
 			w.runner.then = func(wtCall) error { close(entered); <-held; return errors.New(rpFault) }
 			w.clk.Advance(w.cont.run + time.Second)

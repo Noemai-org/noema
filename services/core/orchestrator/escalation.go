@@ -22,6 +22,8 @@ type EscalationRequest struct {
 	DispositionDecisionID string
 	IntentRef             string
 	Queue                 string
+	// CreateGrantID is the grant Trust already issued for the first write of this very decision, for a start that a stopped process owes (A2315); empty asks Trust.
+	CreateGrantID string
 }
 
 // EscalationQueues names the queue of a decision's escalation case from the pack's priority routing (A891). The composition wires it over the loaded pack; this package holds no queue name.

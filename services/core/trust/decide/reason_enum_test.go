@@ -60,7 +60,10 @@ func TestTheCoreReasonCodesTrustAcceptsAreExactlyTheContractsClosedList(t *testi
 	if _, err := decide.Core("ROUNDS_EXHAUSTED"); err != nil {
 		t.Errorf("A814: Trust refuses ROUNDS_EXHAUSTED as a core code: %v", err)
 	}
-	if len(listed) != 23 {
-		t.Errorf("the contract lists %d core codes, want 23: the 17 of v1.2, the three of A254 (the fourth name of A254, DECLINED_BY_APPROVER, was already one of the 17; A280 confirms 20), NO_RUNNABLE_CAPABILITY of A531 MISSING_SLOT of A795 and ROUNDS_EXHAUSTED of A814", len(listed))
+	if !seen["EVALUATION_FAILED"] {
+		t.Error("A2315: the contract does not list EVALUATION_FAILED")
+	}
+	if len(listed) != 24 {
+		t.Errorf("the contract lists %d core codes, want 24: the 17 of v1.2, the three of A254 (the fourth name of A254, DECLINED_BY_APPROVER, was already one of the 17; A280 confirms 20), NO_RUNNABLE_CAPABILITY of A531, MISSING_SLOT of A795, ROUNDS_EXHAUSTED of A814 and EVALUATION_FAILED of A2315", len(listed))
 	}
 }
