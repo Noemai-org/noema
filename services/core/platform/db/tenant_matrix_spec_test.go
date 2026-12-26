@@ -12,7 +12,7 @@ import (
 // allTenantReaders are the roles that read every tenant's rows ON PURPOSE, by a SELECT-only `true` policy, and only on the tables named: the chain verifier (REC-05: migrations
 // 0018 and 0030) and the nightly evidence recompute (EVD-03: migration 0020, evidence_item of 0008). Neither holds a write privilege. Anything else that sees tenant B's row fails.
 var allTenantReaders = map[string]map[string]bool{
-	"record_verify":   {"tenant": true, "record_event": true, "record_chain_head": true},
+	"record_verify":   {"tenant": true, "record_event": true, "record_chain_head": true, "record_verification_result": true},
 	"evidence_verify": {"context_snapshot": true, "evidence_item": true},
 }
 
@@ -71,6 +71,7 @@ var reviewedGrants = map[string]map[string]string{
 	"post_remedy_watch":          {},
 	"record_chain_head":          {"record_verify": "S", "record_append": "SIU", "noema_migrator": "SIUDTRG"},
 	"record_event":               {"record_verify": "S", "record_append": "SI", "noema_migrator": "SIUDTRG"},
+	"record_verification_result": {"record_verify": "SI", "trust_rw": "S"},
 	"recovery_request":           {"trust_rw": "SU", "execution_rw": "SI", "outcome_rw": "S"},
 	"tenant":                     {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "evidence_rw": "S", "orchestrator_rw": "S", "record_verify": "SU", "record_append": "SU"},
 	"tenant_class":               {"record_append": "S"},
@@ -139,6 +140,7 @@ var reviewedPoolOpeners = map[string]string{
 	"cmd/policypublish/main.go": "the tenant's Trust login (the only login the database lets publish)",
 	"cmd/tenantinit/main.go":    "the operator's login that may call key_register (migration 0013)",
 	"cmd/modeinit/main.go":      "the one tenant's admin emitter login, from a DSN file (mode 0400, a regular file the process owns, read by the checked secret reader); no other tenant's login and no admin or migration pool (TRU-22; the same authority as cmd/ops)",
+	"cmd/record-anchor/pg.go":   "the restricted all-tenant verification login (record_verify): refused unless it is not a superuser, is a member of record_verify and holds no write privilege on the Record tables (preflight, OD-06); it also appends the stored verification result (migration 0199)",
 	"cmd/migrate/main.go":       "the migration login (noema_migration_login, a member of noema_migrator)",
 	"cmd/record-verify/job.go":  "the all-tenant read-only verification login (record_verify)",
 	"internal/testpg/testpg.go": "test support: the superuser of the throwaway server and the logins it creates",
