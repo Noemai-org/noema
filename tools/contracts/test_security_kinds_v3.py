@@ -98,3 +98,41 @@ class FieldTruncatedKind(unittest.TestCase):
     def test_the_word_as_an_event_type_is_refused(self):
         base = json.loads((VALID / "security_event.json").read_text(encoding="utf-8"))
         self.assertTrue(check({**{n: v for n, v in base.items() if n != "kind"}, "event_type": "FIELD_TRUNCATED"}))
+
+
+class AnchorCorrectedKind(unittest.TestCase):
+    """A2301 to A2306 ruling (REC-07, REQ-AUD-007; A2241, A2243; AGENT-15): the Record event that holds a correction of an anchor is SECURITY_EVENT with kind ANCHOR_CORRECTED,
+    never an event type; it is the last value of the list in v3, v4, v5 and v6, so every earlier value keeps its place; the event carries no free text (the reason stays in the signed
+    correction document): object_ref names the correction (cor_ and the 32 hex of its key) and the body is the empty object."""
+
+    def test_it_is_the_last_security_kind_of_v3_v4_v5_and_v6_and_not_an_event_type(self):
+        for name in ("record-event.v3.json", "record-event.v4.json", "record-event.v5.json", "record-event.v6.json"):
+            defs = SCHEMAS[name]["$defs"]
+            self.assertIn("ANCHOR_CORRECTED", defs["SecurityKind"]["enum"], name)
+            self.assertEqual(defs["SecurityKind"]["enum"].count("ANCHOR_CORRECTED"), 1, name)
+            self.assertNotIn("ANCHOR_CORRECTED", defs["RecordEventType"]["enum"], name)
+        self.assertEqual(V3["SecurityKind"]["enum"][-1], "ANCHOR_CORRECTED")
+
+    def test_v4_v5_v6_keep_the_order_of_every_earlier_kind(self):
+        for name in ("record-event.v4.json", "record-event.v5.json", "record-event.v6.json"):
+            kinds = [k for k in SCHEMAS[name]["$defs"]["SecurityKind"]["enum"] if k != "ANCHOR_CORRECTED"]
+            old = list(SCHEMAS[name]["$defs"]["SecurityKind"]["enum"])
+            self.assertEqual(old[old.index("FIELD_TRUNCATED") + 1], "ANCHOR_CORRECTED", name)
+            self.assertEqual(kinds[: kinds.index("FIELD_TRUNCATED") + 1], V3["SecurityKind"]["enum"][:-1], name)
+
+    def test_it_has_a_valid_synthetic_fixture_in_every_version_with_no_body_content(self):
+        for version, folder in (("3", "record-event.v3"), ("4", "record-event.v4"), ("5", "record-event.v5"), ("6", "record-event.v6")):
+            stem = "security_event_anchor_corrected.json" if version != "4" else "v3_security_event_anchor_corrected.json"
+            path = FIXTURES / "valid" / folder / stem
+            self.assertTrue(path.exists(), str(path))
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual((doc["event_type"], doc["kind"]), ("SECURITY_EVENT", "ANCHOR_CORRECTED"))
+            self.assertEqual(doc["schema_version"].split(".")[0], version)
+            self.assertRegex(doc["object_ref"], r"^cor_[0-9a-f]{32}$")
+            self.assertEqual(doc["payload_hash"], json.loads((VALID / "genesis_event.json").read_text(encoding="utf-8"))["payload_hash"], "the empty-object hash: no free text")
+            self.assertEqual(list(validator_for(folder, SCHEMAS, REGISTRY).iter_errors(doc)), [], folder)
+
+    def test_the_word_as_an_event_type_and_a_kind_on_another_event_are_refused(self):
+        base = json.loads((VALID / "security_event.json").read_text(encoding="utf-8"))
+        self.assertTrue(check({**{n: v for n, v in base.items() if n != "kind"}, "event_type": "ANCHOR_CORRECTED"}))
+        self.assertTrue(check({**base, "event_type": "INTENT_ADMITTED", "kind": "ANCHOR_CORRECTED"}))
