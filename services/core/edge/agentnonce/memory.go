@@ -4,6 +4,7 @@ package agentnonce
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,7 +12,16 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/proposalsig"
 )
 
-// Memory is one tenant's nonce memory. Red stub: it claims nothing.
+// ErrUnavailable is a memory that could not answer. The database's own error stays reachable with errors.As and is never part of the text.
+var ErrUnavailable = errors.New("agentnonce: the nonce memory could not answer")
+
+type unavailable struct{ cause error }
+
+func (e *unavailable) Error() string   { return ErrUnavailable.Error() }
+func (e *unavailable) Unwrap() []error { return []error{ErrUnavailable, e.cause} }
+
+// Memory is one tenant's nonce memory: Pool is that tenant's core-edge emitter login (the tenant comes from the login, migration 0219), and every claim has Timeout. Both are
+// required; neither has a default (A2101).
 type Memory struct {
 	Pool    *pgxpool.Pool
 	Timeout time.Duration
@@ -19,5 +29,20 @@ type Memory struct {
 
 var _ proposalsig.NonceMemory = (*Memory)(nil)
 
-// Claim claims (keyID, nonce) until until.
-func (m *Memory) Claim(context.Context, string, string, time.Time) error { return nil }
+// Claim claims (keyID, nonce) and holds it at least until until. A pair already held is proposalsig.ErrNonceUsed; anything else that is not a first claim is ErrUnavailable,
+// which the Verifier answers as its own ErrUnavailable, never an acceptance.
+func (m *Memory) Claim(ctx context.Context, keyID, nonce string, until time.Time) error {
+	if m == nil || m.Pool == nil || m.Timeout <= 0 {
+		return &unavailable{cause: errors.New("the memory has no pool or no timeout")}
+	}
+	cctx, cancel := context.WithTimeout(ctx, m.Timeout)
+	defer cancel()
+	var first bool
+	if err := m.Pool.QueryRow(cctx, `SELECT agent_request_nonce_claim_t($1, $2, $3)`, keyID, nonce, until.UTC()).Scan(&first); err != nil {
+		return &unavailable{cause: err}
+	}
+	if !first {
+		return proposalsig.ErrNonceUsed
+	}
+	return nil
+}
