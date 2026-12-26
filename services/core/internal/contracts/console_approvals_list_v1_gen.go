@@ -64,7 +64,7 @@ func (t *ConsoleApprovalsListV1ItemsItemCapability) UnmarshalJSON(b []byte) erro
 }
 
 // ConsoleApprovalsListV1ItemsItemState is generated from console-approvals-list.v1.json#/properties/items/items/properties/state.
-// Where the request is: waiting, declined, expired, or, after approval, the real state of the action: being checked again, sent, verified, refused because something changed, or unknown (A1901 approvals).
+// Where the request is: waiting, declined, expired, or, after approval, the real state of the action: being checked again, sent, verified, refused because something changed, sent but not achieved, or unknown (A1901 appr...
 type ConsoleApprovalsListV1ItemsItemState string
 
 const (
@@ -76,6 +76,7 @@ const (
 	ConsoleApprovalsListV1ItemsItemStateAPPROVEDVERIFIED       ConsoleApprovalsListV1ItemsItemState = "APPROVED_VERIFIED"
 	ConsoleApprovalsListV1ItemsItemStateAPPROVEDREFUSEDCHANGED ConsoleApprovalsListV1ItemsItemState = "APPROVED_REFUSED_CHANGED"
 	ConsoleApprovalsListV1ItemsItemStateAPPROVEDOUTCOMEUNKNOWN ConsoleApprovalsListV1ItemsItemState = "APPROVED_OUTCOME_UNKNOWN"
+	ConsoleApprovalsListV1ItemsItemStateAPPROVEDNOTACHIEVED    ConsoleApprovalsListV1ItemsItemState = "APPROVED_NOT_ACHIEVED"
 )
 
 func (e *ConsoleApprovalsListV1ItemsItemState) UnmarshalJSON(b []byte) error {
@@ -84,7 +85,7 @@ func (e *ConsoleApprovalsListV1ItemsItemState) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConsoleApprovalsListV1ItemsItemState: %w", err)
 	}
 	switch v := ConsoleApprovalsListV1ItemsItemState(s); v {
-	case ConsoleApprovalsListV1ItemsItemStateAWAITINGDECISION, ConsoleApprovalsListV1ItemsItemStateDECLINED, ConsoleApprovalsListV1ItemsItemStateEXPIRED, ConsoleApprovalsListV1ItemsItemStateAPPROVEDCHECKINGAGAIN, ConsoleApprovalsListV1ItemsItemStateAPPROVEDSENT, ConsoleApprovalsListV1ItemsItemStateAPPROVEDVERIFIED, ConsoleApprovalsListV1ItemsItemStateAPPROVEDREFUSEDCHANGED, ConsoleApprovalsListV1ItemsItemStateAPPROVEDOUTCOMEUNKNOWN:
+	case ConsoleApprovalsListV1ItemsItemStateAWAITINGDECISION, ConsoleApprovalsListV1ItemsItemStateDECLINED, ConsoleApprovalsListV1ItemsItemStateEXPIRED, ConsoleApprovalsListV1ItemsItemStateAPPROVEDCHECKINGAGAIN, ConsoleApprovalsListV1ItemsItemStateAPPROVEDSENT, ConsoleApprovalsListV1ItemsItemStateAPPROVEDVERIFIED, ConsoleApprovalsListV1ItemsItemStateAPPROVEDREFUSEDCHANGED, ConsoleApprovalsListV1ItemsItemStateAPPROVEDOUTCOMEUNKNOWN, ConsoleApprovalsListV1ItemsItemStateAPPROVEDNOTACHIEVED:
 		*e = v
 		return nil
 	}

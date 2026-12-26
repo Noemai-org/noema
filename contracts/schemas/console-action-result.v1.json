@@ -16,7 +16,8 @@
       "enum": [
         "brake.engage",
         "brake.clear",
-        "handoff.open"
+        "handoff.open",
+          "approval.answer"
       ]
     },
     "result": {
@@ -45,6 +46,12 @@
                 "INVALID_CONFIG",
                 "HANDOFF_IN_SHADOW",
                 "HANDOFF_NOT_OPENABLE",
+              "NOT_WAITING",
+              "NOT_ELIGIBLE",
+              "ANSWERED_BEFORE",
+              "REQUEST_EXPIRED",
+              "NOT_SET_UP",
+              "EVIDENCE_REQUIRED",
                 "NOT_FOUND"
               ]
             },

@@ -207,6 +207,7 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Handoffs: src, Reasons: reasons, PageSize: s.PageSize, PageSizeMax: s.PageSizeMax, Bundle: bundle,
 		Heartbeat: s.HeartbeatSeconds, Refresh: s.RefreshSeconds, SessionAbsolute: s.SessionAbsolute, PendingLogin: s.PendingLogin, Log: log,
 		Actions: mgr, Ops: ops, Settings: src, HistoryPerCapability: s.PageSizeMax,
+		Approvals: src, Cases: src, Labels: reasons, CaseScanMax: s.CaseScanMax,
 	})
 	if err != nil {
 		return nil, err

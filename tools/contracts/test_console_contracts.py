@@ -212,10 +212,11 @@ class TheHandoffOpenAction(unittest.TestCase):
 
     def test_the_result_takes_the_kind_the_outcome_and_the_codes_additively(self):
         props = self.result()["properties"]
-        self.assertEqual(props["kind"]["enum"], ["brake.engage", "brake.clear", "handoff.open"])
+        self.assertEqual(props["kind"]["enum"], ["brake.engage", "brake.clear", "handoff.open", "approval.answer"])  # slice 4 adds the approver's answer, additively
         self.assertEqual(props["result"]["enum"], ["APPLIED", "REFUSED", "UNCHANGED"])
         codes = props["refused"]["oneOf"][0]["properties"]["code"]["enum"]
-        for code in ("NOT_PERMITTED", "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST", "INVALID_CONFIG", "HANDOFF_IN_SHADOW", "HANDOFF_NOT_OPENABLE", "NOT_FOUND"):
+        for code in ("NOT_PERMITTED", "STEP_UP_REQUIRED", "TOKEN_REPLAYED", "TOKEN_NOT_FOR_REQUEST", "INVALID_CONFIG", "HANDOFF_IN_SHADOW", "HANDOFF_NOT_OPENABLE", "NOT_FOUND",
+                     "NOT_WAITING", "NOT_ELIGIBLE", "ANSWERED_BEFORE", "REQUEST_EXPIRED", "NOT_SET_UP", "EVIDENCE_REQUIRED"):
             self.assertIn(code, codes)
 
     def test_there_is_no_second_mechanism_no_begin_no_complete_and_no_authorization_details(self):

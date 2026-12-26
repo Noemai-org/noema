@@ -87,7 +87,7 @@ func ApprovalWords(s ApprovalState) string {
 	case CheckingAgain:
 		return "Approved: Noema is checking again"
 	case Sent:
-		return "Approved: sent, not yet verified"
+		return "Approved: sent, waiting for the result check"
 	case Verified:
 		return "Approved: done and verified"
 	case RefusedChanged:

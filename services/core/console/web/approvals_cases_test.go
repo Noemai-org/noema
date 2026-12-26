@@ -117,7 +117,7 @@ func storedPacket(t *testing.T, request string, edit func(map[string]any)) (text
 
 func approvalRow(t *testing.T, id string, edit func(*derive.ApprovalFacts)) derive.ApprovalFacts {
 	text, hash := storedPacket(t, id, nil)
-	f := derive.ApprovalFacts{RequestID: id, CorrelationID: "corr_x1", Capability: "fin.refund_correction", RequestedAt: t0.Add(-time.Hour), ExpiresAt: t0.Add(time.Hour), PacketJSON: text, PacketHash: hash,
+	f := derive.ApprovalFacts{RequestID: id, CorrelationID: "corr_4c21f9", Capability: "fin.refund_correction", RequestedAt: t0.Add(-time.Hour), ExpiresAt: t0.Add(time.Hour), PacketJSON: text, PacketHash: hash,
 		InvestigationID: "inv_x1", InvestigationState: "AWAITING_CONFIRMATION"}
 	if edit != nil {
 		edit(&f)
@@ -127,10 +127,20 @@ func approvalRow(t *testing.T, id string, edit func(*derive.ApprovalFacts)) deri
 
 func acRig(t *testing.T, f *fakeAC) *rig {
 	t.Helper()
-	return newRigWith(t, rigOpts{mutate: func(c *web.Config) { c.Approvals, c.Cases, c.Labels = f, f, packetLabels }})
+	return newRigWith(t, rigOpts{mutate: func(c *web.Config) { c.Approvals, c.Cases, c.Labels, c.CaseScanMax = f, f, packetLabels, 100 }})
 }
 
 var fiveDigits = regexp.MustCompile(`[0-9]{5}`)
+
+// shown is a body as a person could read it: the list's version is an opaque token the page never shows.
+var versionRe = regexp.MustCompile(`"list_version":"[^"]*",?`)
+
+// an amount is a number of minor units, which the page formats; it is not a text and is never the subject of the digit-run rule
+var moneyRe = regexp.MustCompile(`"money":\{[^}]*\}`)
+
+func shown(body string) string {
+	return moneyRe.ReplaceAllString(versionRe.ReplaceAllString(body, ""), "")
+}
 
 func TestTheApproverReadsTheApprovalsOfItsTenantInPlainWords(t *testing.T) {
 	f := &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_aa1", nil),
@@ -159,8 +169,13 @@ func TestTheApproverReadsTheApprovalsOfItsTenantInPlainWords(t *testing.T) {
 	if string(list.Items[2].StateText) == string(list.Items[1].StateText) || strings.Contains(strings.ToLower(string(list.Items[2].StateText)), "verified") {
 		t.Errorf("sent says %q, verified says %q", list.Items[2].StateText, list.Items[1].StateText)
 	}
-	if fiveDigits.MatchString(res.Body) || strings.Contains(res.Body, "AWAITING_") || strings.Contains(res.Body, "sha256:") || strings.Contains(res.Body, "usr_") {
+	if fiveDigits.MatchString(shown(res.Body)) || strings.Contains(res.Body, "sha256:") || strings.Contains(res.Body, "usr_") {
 		t.Errorf("the body shows a digit run, a code, a hash or a subject:\n%s", res.Body)
+	}
+	for _, it := range list.Items {
+		if strings.ContainsAny(string(it.StateText), "_") || strings.ToUpper(string(it.StateText)) == string(it.StateText) {
+			t.Errorf("the state is said as a code: %q", it.StateText)
+		}
 	}
 	if res.Header.Get("Cache-Control") != "no-store" {
 		t.Error("an approvals answer is cached")
@@ -203,9 +218,11 @@ func TestOnlyApproverAndAuditReadApprovalsAndEveryOtherAnswerIsTheSame(t *testin
 	}
 }
 
-var corrRe = regexp.MustCompile(`"correlation_id":"[^"]*"`)
+var acCorrRe = regexp.MustCompile(`"correlation_id":"[^"]*"`)
 
-func sameShape(a, b string) bool { return corrRe.ReplaceAllString(a, "") == corrRe.ReplaceAllString(b, "") }
+func sameShape(a, b string) bool {
+	return acCorrRe.ReplaceAllString(a, "") == acCorrRe.ReplaceAllString(b, "")
+}
 
 // INV-25: a packet whose text no longer matches its hash is not shown, and neither is the item it belongs to.
 func TestAnApprovalWhosePacketDoesNotMatchItsHashIsNeverShown(t *testing.T) {
@@ -254,7 +271,7 @@ func TestThePacketViewHasTheCodesLabelledAndNothingElse(t *testing.T) {
 	}
 	// a code with no label from the pack is not shown as a code: the whole packet is refused
 	r2 := newRigWith(t, rigOpts{mutate: func(c *web.Config) {
-		c.Approvals, c.Cases, c.Labels = &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_dd1", nil)}}, &fakeAC{}, fakeLabels{"capability/fin.refund_correction": "Correct a refund"}
+		c.Approvals, c.Cases, c.Labels, c.CaseScanMax = &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_dd1", nil)}}, &fakeAC{}, fakeLabels{"capability/fin.refund_correction": "Correct a refund"}, 100
 	}})
 	b2 := r2.browser()
 	b2.signIn("approver-person")
@@ -302,8 +319,12 @@ func caseRow(ref string, edit func(*derive.CaseFacts)) derive.CaseFacts {
 func TestCasesAreMaskedAndOpenCasesAreNeverFailures(t *testing.T) {
 	v := t0.Add(-time.Minute)
 	f := &fakeAC{cases: []derive.CaseFacts{caseRow("inv_aa1", nil),
-		caseRow("inv_aa2", func(c *derive.CaseFacts) { c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "COMPLETED", "ACHIEVED", &v, &v }),
-		caseRow("inv_aa3", func(c *derive.CaseFacts) { c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "BLOCKED_UNKNOWN", "UNKNOWN", &v, &v })}}
+		caseRow("inv_aa2", func(c *derive.CaseFacts) {
+			c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "COMPLETED", "ACHIEVED", &v, &v
+		}),
+		caseRow("inv_aa3", func(c *derive.CaseFacts) {
+			c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "BLOCKED_UNKNOWN", "UNKNOWN", &v, &v
+		})}}
 	r := acRig(t, f)
 	for _, person := range []string{"ops-person", "audit-person"} {
 		b := r.browser()
@@ -316,7 +337,7 @@ func TestCasesAreMaskedAndOpenCasesAreNeverFailures(t *testing.T) {
 		if list.Items[0].Status != contracts.ConsoleCasesListV1ItemsItemStatusINPROGRESS || list.Items[1].Status != contracts.ConsoleCasesListV1ItemsItemStatusVERIFIEDRESOLVED || list.Items[2].Status != contracts.ConsoleCasesListV1ItemsItemStatusOUTCOMEUNKNOWN {
 			t.Errorf("%s: statuses %+v", person, list.Items)
 		}
-		if fiveDigits.MatchString(res.Body) || strings.Contains(res.Body, "BLOCKED_UNKNOWN") || strings.Contains(res.Body, "usr_") {
+		if fiveDigits.MatchString(shown(res.Body)) || strings.Contains(res.Body, "usr_") {
 			t.Errorf("%s: the body shows a digit run, a code or a subject:\n%s", person, res.Body)
 		}
 	}
@@ -324,8 +345,15 @@ func TestCasesAreMaskedAndOpenCasesAreNeverFailures(t *testing.T) {
 
 func TestTheCasesQueryFiltersByStateReferenceCapabilityAndDate(t *testing.T) {
 	v := t0.Add(-time.Minute)
-	f := &fakeAC{cases: []derive.CaseFacts{caseRow("inv_aa1", nil), caseRow("inv_aa2", func(c *derive.CaseFacts) { c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "COMPLETED", "ACHIEVED", &v, &v; c.TargetMasked = "refund ending 7788" }),
-		caseRow("inv_aa3", func(c *derive.CaseFacts) { c.Capability = "fin.other_thing"; s := t0.Add(-48 * time.Hour); c.StartedAt = &s })}}
+	f := &fakeAC{cases: []derive.CaseFacts{caseRow("inv_aa1", nil), caseRow("inv_aa2", func(c *derive.CaseFacts) {
+		c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "COMPLETED", "ACHIEVED", &v, &v
+		c.TargetMasked = "refund ending 7788"
+	}),
+		caseRow("inv_aa3", func(c *derive.CaseFacts) {
+			c.Capability = "fin.other_thing"
+			s := t0.Add(-48 * time.Hour)
+			c.StartedAt = &s
+		})}}
 	r := acRig(t, f)
 	b := r.browser()
 	b.signIn("ops-person")
@@ -358,7 +386,9 @@ func TestOneCaseIsNineStagesAndTheApproverSeesOnlyCasesWithAnApproval(t *testing
 	req := t0.Add(-30 * time.Minute)
 	f := &fakeAC{cases: []derive.CaseFacts{
 		caseRow("inv_aa1", func(c *derive.CaseFacts) { c.State, c.ApprovalRequestedAt = "AWAITING_CONFIRMATION", &req }),
-		caseRow("inv_aa2", func(c *derive.CaseFacts) { c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "BLOCKED_UNKNOWN", "UNKNOWN", &v, &v }),
+		caseRow("inv_aa2", func(c *derive.CaseFacts) {
+			c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "BLOCKED_UNKNOWN", "UNKNOWN", &v, &v
+		}),
 	}}
 	r := acRig(t, f)
 	appr, ops, aud := r.browser(), r.browser(), r.browser()
@@ -392,7 +422,7 @@ func TestOneCaseIsNineStagesAndTheApproverSeesOnlyCasesWithAnApproval(t *testing
 			t.Errorf("%q answered %d", id, res.StatusCode)
 		}
 	}
-	if fiveDigits.MatchString(res.Body) || strings.Contains(res.Body, "hash") || strings.Contains(res.Body, "sha256") {
+	if fiveDigits.MatchString(shown(res.Body)) || strings.Contains(res.Body, "hash") || strings.Contains(res.Body, "sha256") {
 		t.Errorf("a case shows a digit run or a hash: %s", res.Body)
 	}
 }

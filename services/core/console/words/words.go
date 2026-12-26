@@ -20,7 +20,10 @@ import (
 )
 
 // Words resolves reason codes.
-type Words struct{ by map[string]string }
+type Words struct {
+	by     map[string]string
+	labels map[string]map[string]string // the pack's packet labels: kind, then code
+}
 
 type catalogue struct {
 	Reasons []struct {
@@ -34,7 +37,10 @@ var (
 	codeRe   = regexp.MustCompile(`\A[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*\z`)
 )
 
-const maxMeaning = 200
+const (
+	maxMeaning = 200
+	maxLabel   = 80 // approval-packet-view.v1: a label is at most 80 characters
+)
 
 // Load verifies the pack of the manifest and reads its reason catalogue. maxBytes bounds the manifest and each file and has no default.
 func Load(dir, manifest string, maxBytes int64) (*Words, error) {
@@ -46,7 +52,23 @@ func Load(dir, manifest string, maxBytes int64) (*Words, error) {
 	if json.Unmarshal(p.Pack, &c) != nil {
 		return nil, errors.New("words: the pack is not a pack document")
 	}
-	w := &Words{by: map[string]string{}}
+	w := &Words{by: map[string]string{}, labels: map[string]map[string]string{}}
+	if len(p.PacketLabels) > 0 {
+		var doc map[string]map[string]string
+		if json.Unmarshal(p.PacketLabels, &doc) != nil {
+			return nil, errors.New("words: the packet labels are not a labels document")
+		}
+		for kind, table := range doc {
+			for code, l := range table {
+				if plain(l) && utf8.RuneCountInString(l) <= maxLabel {
+					if w.labels[kind] == nil {
+						w.labels[kind] = map[string]string{}
+					}
+					w.labels[kind][code] = l
+				}
+			}
+		}
+	}
 	seen := map[string]bool{}
 	for _, r := range c.Reasons {
 		if !codeRe.MatchString(r.Code) || seen[r.Code] {
@@ -79,4 +101,14 @@ func (w *Words) Reason(code string) (string, bool) {
 	}
 	s, ok := w.by[code]
 	return s, ok
+}
+
+// Label gives the pack's own packet label of a code (capability, reason, slot_status, connector_tier, risk_signal, actor_kind), or false when the pack has none. A label that is empty, longer than 80
+// characters, holds a control character or a run of five digits is not used. A code is never given back as its own label.
+func (w *Words) Label(kind, code string) (string, bool) {
+	if w == nil {
+		return "", false
+	}
+	l, ok := w.labels[kind][code]
+	return l, ok
 }

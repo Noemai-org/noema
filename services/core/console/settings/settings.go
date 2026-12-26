@@ -55,6 +55,7 @@ const (
 	EnvMaxSessionsPerPrincipal = "NOEMA_CONSOLE_MAX_SESSIONS_PER_PRINCIPAL"
 	EnvPageSize                = "NOEMA_CONSOLE_PAGE_SIZE"
 	EnvPageSizeMax             = "NOEMA_CONSOLE_PAGE_SIZE_MAX"
+	EnvCaseScanMax             = "NOEMA_CONSOLE_CASE_SCAN_MAX" // the most rows one request of the cases list reads while it looks for a full page (UI-08 slice 4; the enterprise's value, no default)
 	EnvHeartbeatSeconds        = "NOEMA_CONSOLE_HEARTBEAT_SECONDS"
 	EnvRefreshSeconds          = "NOEMA_CONSOLE_REFRESH_SECONDS"
 	EnvHeaderTimeoutMS         = "NOEMA_CONSOLE_HEADER_TIMEOUT_MS"
@@ -129,7 +130,7 @@ type Settings struct {
 	SessionAbsolute, SessionIdle, FreshLoginMaxAge, PendingLogin time.Duration
 	CredentialMaxLifetime, ClockSkew, IdPTimeout, DBTimeout      time.Duration
 	MaxSessions, MaxSessionsPerPrincipal                         int
-	PageSize, PageSizeMax                                        int
+	PageSize, PageSizeMax, CaseScanMax                           int
 	HeartbeatSeconds, RefreshSeconds                             int
 
 	HeaderTimeout, ReadTimeout, WriteTimeout, IdleTimeout time.Duration
@@ -155,7 +156,7 @@ func Names() []string {
 	return []string{EnvTenantID, EnvTenantClass, EnvValuesOrigin, EnvListenAddr, EnvTLSCertFile, EnvTLSKeyFile, EnvDSNFile, EnvBundleDir,
 		EnvOIDCIssuer, EnvOIDCClientID, EnvOIDCClientSecretFile, EnvOIDCRedirectURI, EnvOIDCAuthorizeURL, EnvOIDCTokenURL, EnvOIDCKeysFile, EnvOIDCAlg, EnvOIDCGroupsClaim, EnvOIDCGroupMapFile,
 		EnvSessionAbsoluteSeconds, EnvSessionIdleSeconds, EnvFreshLoginMaxAgeSeconds, EnvPendingLoginSeconds, EnvCredentialMaxLifetime, EnvClockSkewSeconds, EnvIdPTimeoutMS, EnvDBTimeoutMS,
-		EnvMaxSessions, EnvMaxSessionsPerPrincipal, EnvPageSize, EnvPageSizeMax, EnvHeartbeatSeconds, EnvRefreshSeconds,
+		EnvMaxSessions, EnvMaxSessionsPerPrincipal, EnvPageSize, EnvPageSizeMax, EnvCaseScanMax, EnvHeartbeatSeconds, EnvRefreshSeconds,
 		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes,
 		EnvOIDCActionRedirectURI, EnvOpsURL, EnvOpsCAFile, EnvOpsClientCertFile, EnvOpsClientKeyFile, EnvOpsTimeoutMS, EnvActionPendingSeconds, EnvPackDir, EnvPackManifest, EnvPackMaxBytes, EnvFreshAllowedAMR, EnvFreshPossessionAMR}
 }
@@ -252,6 +253,7 @@ func Load(get func(string) string) (Settings, error) {
 	s.MaxSessionsPerPrincipal = l.whole(EnvMaxSessionsPerPrincipal, 1000000)
 	s.PageSize = l.whole(EnvPageSize, 100000)
 	s.PageSizeMax = l.whole(EnvPageSizeMax, 100000)
+	s.CaseScanMax = l.whole(EnvCaseScanMax, 1000000)
 	s.HeartbeatSeconds = l.whole(EnvHeartbeatSeconds, 86400)
 	s.RefreshSeconds = l.whole(EnvRefreshSeconds, 86400)
 	s.HeaderTimeout = l.millis(EnvHeaderTimeoutMS)
