@@ -83,6 +83,7 @@ class DirSessionProvider:
 
 
 _PRINCIPAL = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$")
+_ISSUER = re.compile(r"(?!-)[!-~]{1,256}")  # A2222: printable, no space, not a flag
 _ROLE = re.compile(r"^[a-z_]+$")
 # The roles the issuer accepts, exactly one per token (ruling A1; ruling A152). Mirrors the `Role` constants of `services/core/edge/session/session.go`; a test reads that file and fails if the two differ.
 ISSUER_ROLES = frozenset({"customer", "ops", "approver", "audit"})
@@ -99,9 +100,11 @@ class IdpSessionProvider:
     component = "session provider"
 
     def __init__(self, binary: Path, key_file: Path, *, kid: str, audience: str, tenant_id: str, ttl_s: int = 600, refresh_margin_s: int = 60,
-                 timeout_s: float = 10.0, now: Callable[[], float] = time.time) -> None:
+                 timeout_s: float = 10.0, now: Callable[[], float] = time.time, issuer: str | None = None) -> None:
+        if issuer is not None and not _ISSUER.fullmatch(issuer):  # A2222: a named issuer is printable characters with no space, and never reads as a flag
+            raise ValueError("the issuer is 1 to 256 printable characters with no space and does not start with a dash")
         self.binary, self.key_file = Path(binary), Path(key_file)
-        self.kid, self.audience, self.tenant_id = kid, audience, tenant_id
+        self.kid, self.audience, self.tenant_id, self.issuer = kid, audience, tenant_id, issuer
         self.ttl_s, self.refresh_margin_s, self.timeout_s, self._now = ttl_s, refresh_margin_s, timeout_s, now
         self._cache: dict[tuple[str, tuple[str, ...]], tuple[str, float]] = {}
 
@@ -116,7 +119,7 @@ class IdpSessionProvider:
     def for_tenant(self, tenant_id: str) -> "IdpSessionProvider":
         """A provider of the same issuer and key for another tenant (A1343: case 5 plays its variants in three tenants); it shares no cached token with this one."""
         return IdpSessionProvider(self.binary, self.key_file, kid=self.kid, audience=self.audience, tenant_id=tenant_id, ttl_s=self.ttl_s, refresh_margin_s=self.refresh_margin_s,
-                                  timeout_s=self.timeout_s, now=self._now)
+                                  timeout_s=self.timeout_s, now=self._now, issuer=self.issuer)
 
     def approval_token_for(self, principal_id: str, methods: list[str]) -> str:
         """A1356: the approver's session minted the real way, by the issuer's approver audience: `auth_time` is the moment of issue (after the confirmation was requested, which the runner reads first) and
@@ -153,7 +156,7 @@ class IdpSessionProvider:
         if (reason := self.unavailable_reason) is not None:
             raise EnvironmentUnavailable(self.component, reason)
         argv = [str(self.binary), "issue", f"-key={self.key_file}", f"-kid={self.kid}", f"-aud={self.audience}", f"-tenant={self.tenant_id}",
-                f"-principal={principal_id}", *[f"-role={r}" for r in key[1]], f"-ttl={self.ttl_s}s"]
+                f"-principal={principal_id}", *[f"-role={r}" for r in key[1]], f"-ttl={self.ttl_s}s", *([f"-iss={self.issuer}"] if self.issuer else [])]
         try:
             done = subprocess.run(argv, capture_output=True, text=True, timeout=self.timeout_s, env={"PATH": os.defpath}, check=False)
         except subprocess.TimeoutExpired:

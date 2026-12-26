@@ -146,7 +146,9 @@ class StackCheckServices(unittest.TestCase):
 
     def test_the_core_serves_every_tenant_the_stack_holds(self):
         stack = (COMPOSE / "bench-stack.yml").read_text()
-        self.assertIn('NOEMA_SESSION_TENANTS: "${NOEMA_SESSION_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"', stack)
+        # A2222: the tenants are a setting of the one sign-in source (NOEMA_IDP_TENANTS); the host variable the workflow sets keeps its name, and no session setting stands beside the provider's
+        self.assertIn('NOEMA_IDP_TENANTS: "${NOEMA_SESSION_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"', stack)
+        self.assertNotRegex(stack, r"(?m)^\s+NOEMA_SESSION_TENANTS:")
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         self.assertIn('NOEMA_SESSION_TENANTS: "ten_alpha,ten_beta,ten_gamma"', wf)
 

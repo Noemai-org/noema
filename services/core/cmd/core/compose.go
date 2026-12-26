@@ -254,9 +254,13 @@ func recordLoginsPresent(c Components) bool {
 	return true
 }
 
-// servedTenants is the tenants the session settings name, split as edge.Load splits them. Unset means none are served.
+// servedTenants is the tenants the one source of sessions names, split as edge.Load splits them: NOEMA_SESSION_TENANTS for the synthetic session verifier, NOEMA_IDP_TENANTS for the identity provider
+// (a deployment has one source, so at most one of them is set; the provider's builder refuses both, A2022). Unset means none are served.
 func servedTenants(env Env) []string {
 	v := env.Getenv(edge.EnvTenants)
+	if v == "" {
+		v = env.Getenv(EnvIdpTenants)
+	}
 	if v == "" {
 		return nil
 	}

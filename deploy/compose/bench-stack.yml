@@ -95,15 +95,27 @@ services:
       NOEMA_CASE_READ_TOKEN_FILE: /run/case-read/token
       # A1223: the Execution side (Dispatcher, Revalidator) reads its own SYNTHETIC credential, never the read one: mock-case's execution credential (GET and the connector's two case writes), from a volume that holds nothing else.
       NOEMA_CASE_EXECUTION_TOKEN_FILE: /run/case-exec/token
-      # The session settings of the protected /v1 API (EDG-01; all six or none, no defaults, AGENT-16): the synthetic IdP's PUBLIC key under its key id, the audience, the one tenant,
-      # the pack's session limits, and the body limit, which a person gives at dispatch (no value is approved in the repository). `make bench-tokens` makes the key pair under
-      # $NOEMA_BENCH_OUT/idp: the core mounts the public key only, never the private key or the issuer binary, which only the runner reads.
-      NOEMA_SESSION_PUBLIC_KEY_FILE: /run/idp/public.pem
-      NOEMA_SESSION_KID: "${BENCH_KID:-bench-k1}"
-      NOEMA_SESSION_AUDIENCE: "${BENCH_AUDIENCE:-noema-core}"
+      # The one sign-in source of the bench stack (A2222, A2029, A2022; SYNTHETIC): the core is set to the synthetic login service (`synthetic-idp`, below), all twelve NOEMA_IDP_* settings or none, no default for any
+      # (AGENT-16). The issuer is the service's identifier; the audience, the claim names and the tenants are the bench's; the key set, the directory credential and the group-role file are FILES that
+      # `make bench-tokens` makes under $NOEMA_BENCH_OUT/idp/key and the core mounts one by one, read-only (below); the directory is the service's loopback listener in the core's own network namespace
+      # (the adapter sends its credential over plain http to a loopback address only). The two numbers are the Founder-approved SYNTHETIC bench values (A2128, A2147): a real tenant has no default and the core
+      # refuses to start without all twelve. No NOEMA_SESSION_* verifier setting stands beside them (the core refuses two sources); the session limits file, the clock difference, is the pack's.
+      # A2239: the core refuses the synthetic login service's identity (the `.invalid` issuer, the loopback directory) unless its profile is `test` or `bench`; the bench core says so (netcheck pins it, as for the model).
+      NOEMA_PROFILE: "bench"
+      NOEMA_IDP_ISSUER: "${BENCH_IDP_ISSUER:-https://idp.synthetic.invalid/bench}"
+      NOEMA_IDP_AUDIENCE: "${BENCH_AUDIENCE:-noema-core}"
+      NOEMA_IDP_ALG: ES256
       # A1368: the tenants the core serves, comma separated. With none given it serves the stand-in tenant alone; a stack that holds more tenants (the GW1 run: three) names them all, or the core builds
-      # a pack set for the stand-in tenant only and /readyz stays 503 on "a tenant's bound locale".
-      NOEMA_SESSION_TENANTS: "${NOEMA_SESSION_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
+      # a pack set for the stand-in tenant only and /readyz stays 503 on "a tenant's bound locale". The host variable keeps its name: the workflows set it.
+      NOEMA_IDP_TENANTS: "${NOEMA_SESSION_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
+      NOEMA_IDP_KEYS_FILE: /run/idp/jwks.json
+      NOEMA_IDP_DIRECTORY_URL: "http://127.0.0.1:8445/directory"
+      NOEMA_IDP_CREDENTIAL_FILE: /run/idp/directory.credential
+      NOEMA_IDP_TENANT_CLAIM: tenant_id
+      NOEMA_IDP_GROUPS_CLAIM: roles
+      NOEMA_IDP_GROUP_ROLES_FILE: /run/idp/group_roles.json
+      NOEMA_IDP_ANSWER_TIMEOUT: 2s
+      NOEMA_IDP_MAX_ANSWER_AGE: 5s
       NOEMA_SESSION_LIMITS_FILE: /run/idp/session_limits.json
       # A1244: the internal listener the model service's Evidence link calls (POST /internal/v1/evidence/candidates), mutual TLS only. It serves with the core's one certificate and key (the key is the core_client_key copy).
       NOEMA_INTERNAL_ADDR: ":8443"
@@ -285,7 +297,10 @@ services:
       - standin_principal_key:/run/standin/principal:ro
       - mock_case_read_credential:/run/case-read:ro
       - mock_case_execution_credential:/run/case-exec:ro
-      - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key/public.pem:/run/idp/public.pem:ro
+      # A2222: the core reads the three public files of the login service and nothing else of its directory: never the private key, the client secret, the registry or the issuer binary.
+      - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key/jwks.json:/run/idp/jwks.json:ro
+      - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key/directory.credential:/run/idp/directory.credential:ro
+      - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key/group_roles.json:/run/idp/group_roles.json:ro
       - ../../packs/fintech/limits/session_limits.json:/run/idp/session_limits.json:ro
     depends_on:
       trust-dsn-init:
@@ -314,6 +329,54 @@ services:
         condition: service_healthy
       standin:
         condition: service_healthy
+  # The synthetic login service (A2222, A2029; SYNTHETIC; bench profile only): the one sign-in source of the stack. It serves the directory answer the core's standing check asks (NOEMA_IDP_DIRECTORY_URL) and,
+  # when a listener is given, the console's sign-in (authorize and token endpoints, PKCE); there is never a second login service or adapter (A2113). It runs in the CORE'S OWN network namespace, so its
+  # directory listener is a loopback address, which is the one place the adapter will send its credential in plain http; it has no network of its own and publishes no port. It runs as the invoking user, so
+  # it can read the private key and the client secret in the mode-0600 files `make bench-tokens` wrote, and it reads the whole `idp/key` directory read-only (the registry of SYNTHETIC people is read again
+  # for every question). The credential and every key are FILES: nothing secret is in this file. Its own image, bench-only, the `bench-idp` stage of services/core/Dockerfile (not the last stage, so the
+  # core's image never holds it). The values below (the token and code lives, the bound on pending sign-ins) are SYNTHETIC bench values proposed here for the Architect to confirm.
+  synthetic-idp:
+    image: noema-synthetic-idp:dev
+    build:
+      context: ../../services/core
+      target: bench-idp
+    profiles: [bench]
+    network_mode: "service:core"
+    user: "${NOEMA_BENCH_UID:?set by make bench-up}:${NOEMA_BENCH_GID:?set by make bench-up}"
+    entrypoint: ["/usr/local/bin/synthetic-idp"]
+    command:
+      - serve
+      - -profile
+      - bench
+      - -dir
+      - /run/idp-service
+      - -kid
+      - "${BENCH_KID:-bench-k1}"
+      - -issuer
+      - "${BENCH_IDP_ISSUER:-https://idp.synthetic.invalid/bench}"
+      - -client-id
+      - console-bench
+      - -redirect
+      - https://127.0.0.1:8443/console/v1/login/callback
+      - -groups-claim
+      - roles
+      - -id-token-ttl
+      - 300s
+      - -code-ttl
+      - 60s
+      - -max-pending
+      - "64"
+      - -directory-listen
+      - 127.0.0.1:8445
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    volumes:
+      - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key:/run/idp-service:ro
+    depends_on:
+      core:
+        condition: service_started
   # One-shot, as root, no network (A356): turns the tenant login password secret and the tenant list into the per-tenant Trust login DSN files the core reads (mode 0400, owner 65532), and checks
   # each by reading it as that user. It prints file names, never a password. If it fails the core does not start. The tenant list is the one postgres creates logins for, so the two cannot differ.
   trust-dsn-init:
