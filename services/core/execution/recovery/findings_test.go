@@ -122,7 +122,7 @@ func TestTheHandlerOverTheRecordAuthorisesARetryOnlyPastTheHorizon(t *testing.T)
 		"inside the horizon": {"2026-12-09T10:01:00Z", recovery.Escalate},
 	} {
 		rows := &rowsStub{rows: []chain.Row{dispatchAt(1, corrFind, capCase, targetTx, dispatchT), findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, tc.asOf, 120)}}
-		h := recovery.Handler{Trust: &trust{dec: recovery.Decision{DecisionID: "dec_9", Outcome: "ALLOW"}}, Alerts: &alerts{}, Findings: recovery.RecordFindings{Rows: rows}}
+		h := recovery.Handler{Trust: &trust{dec: recovery.Decision{DecisionID: "dec_9", Outcome: "ALLOW"}}, Alerts: &alerts{}, Findings: recovery.RecordFindings{Rows: rows}, RetrySafety: allowsRetry()}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		res, err := h.Handle(ctx, findReq())
 		cancel()
@@ -133,3 +133,12 @@ func TestTheHandlerOverTheRecordAuthorisesARetryOnlyPastTheHorizon(t *testing.T)
 }
 
 func ptr(s string) *string { return &s }
+
+// INV-24, A2297: the Record's finding names the capability of the write it is about, because recovery reads that capability's retry_safety; a finding of another capability is no finding (A1047).
+func TestTheFindingNamesTheCapabilityOfTheDispatchedWrite(t *testing.T) {
+	rows := &rowsStub{rows: []chain.Row{dispatchAt(1, corrFind, capCase, targetTx, dispatchT), findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00Z", 120)}}
+	f, err := recovery.RecordFindings{Rows: rows}.Latest(context.Background(), findReq())
+	if err != nil || f.Capability != capCase || f.Answer != recovery.AbsentAuthoritative {
+		t.Fatalf("finding %+v, err %v; want ABSENT_AUTHORITATIVE for %s", f, err, capCase)
+	}
+}

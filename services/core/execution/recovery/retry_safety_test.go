@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/recovery"
 )
@@ -32,6 +33,15 @@ func (s *safety) RetrySafety(_ context.Context, _, capability string) (string, e
 		return "", errors.New("not registered")
 	}
 	return v, nil
+}
+
+// allowsRetry is a registry that declares QUERYABLE_BY_KEY for every capability: the tests of RCV-05 are about the absence, not the declaration.
+func allowsRetry() recovery.RetrySafety { return everyCapability("QUERYABLE_BY_KEY") }
+
+type everyCapability string
+
+func (e everyCapability) RetrySafety(context.Context, string, string) (string, error) {
+	return string(e), nil
 }
 
 // withCapability is the synthetic authoritative absence of a write of the capability named c.
@@ -67,7 +77,7 @@ func TestARetryIsDeniedUnlessTheCapabilityExplicitlyAllowsIt(t *testing.T) {
 		"a failed lookup":              {withCapability("fin.cap.reverse"), &safety{err: errors.New("registry down")}},
 		"a panicking lookup":           {withCapability("fin.cap.reverse"), &safety{panic: true}},
 		"an unregistered capability":   {withCapability("fin.cap.other"), &safety{by: map[string]string{"fin.cap.reverse": "QUERYABLE_BY_KEY"}}},
-		"a finding with no capability": {absence(), &safety{by: map[string]string{"": "QUERYABLE_BY_KEY"}}},
+		"a finding with no capability": {withCapability(""), &safety{by: map[string]string{"": "QUERYABLE_BY_KEY"}}},
 		"no registry":                  {withCapability("fin.cap.reverse"), nil},
 	}
 	for name, c := range cases {
@@ -98,5 +108,23 @@ func TestNoOtherTrustOutcomeAsksTheRegistryOrAuthorisesARetry(t *testing.T) {
 		if err != nil || res.Action != recovery.Escalate || len(s.asked) != 0 {
 			t.Errorf("%s: result = %+v, err = %v, asked = %v; want ESCALATE and no lookup", out, res, err, s.asked)
 		}
+	}
+}
+
+// cancelling declares a safe value but ends the context while it answers: the answer arrived too late to rely on (INV-07, INV-24).
+type cancelling struct{ cancel context.CancelFunc }
+
+func (c cancelling) RetrySafety(context.Context, string, string) (string, error) {
+	c.cancel()
+	return "QUERYABLE_BY_KEY", nil
+}
+
+func TestARetrySafetyAnswerThatArrivesAfterTheContextEndedIsNoPermission(t *testing.T) {
+	c, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	al := &alerts{}
+	res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(withCapability("fin.cap.reverse")), RetrySafety: cancelling{cancel}}).Handle(c, req())
+	if err != nil || res.Action != recovery.Escalate || len(al.got) != 1 || al.got[0].Cause != "RETRY_NOT_ALLOWED" {
+		t.Fatalf("result = %+v, err = %v, alerts = %+v; want ESCALATE and RETRY_NOT_ALLOWED", res, err, al.got)
 	}
 }

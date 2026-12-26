@@ -170,8 +170,10 @@
   },
   "24": {
    "statement": "Retry-safety NONE is never auto-retried",
-   "tests": [],
-   "gap": "Not property-testable today: no code decides a retry from the capability's retry_safety (it is descriptor data, only checked present in execution/registry); the rule holds by construction, because Execution has no automatic retry at all (execution/recovery authorises a retry only after an authoritative absence and a new ALLOW, TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow). A property test of 'NONE is never retried' needs the decision (Architect/EL) whether retry_safety must gate recovery's retry authorisation; owner: EL with the EXE owner."
+   "tests": [
+    "services/core/execution/recovery/inv24_property_test.go::TestINV24ARetryIsAuthorisedOnlyWhenTheDeclaredRetrySafetyAllowsItAndAnythingElseIsDenied",
+    "services/core/execution/recovery/retry_safety_test.go::TestARetryIsDeniedUnlessTheCapabilityExplicitlyAllowsIt"
+   ]
   },
   "25": {
    "statement": "A grant after CONFIRM only with a matching binding hash",

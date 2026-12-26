@@ -8,6 +8,7 @@ package outcomee2e_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -164,10 +165,20 @@ func (w *efWorld) request(tenantID, readID string, cap, target string) effectfin
 }
 
 // handle runs recovery over the Record as it stands now and returns its action and its alerts.
+// efSafety declares the e2e capability retry-safe by key: these tests are about the finding on the Record, not about the declaration (INV-24 has its own tests).
+type efSafety struct{}
+
+func (efSafety) RetrySafety(_ context.Context, _, capability string) (string, error) {
+	if capability != efCapability {
+		return "", errors.New("synthetic: not the e2e capability")
+	}
+	return "QUERYABLE_BY_KEY", nil
+}
+
 func (w *efWorld) handle(t *testing.T, tenantID string) (recovery.Result, []recovery.Alert) {
 	t.Helper()
 	al := &efAlerts{}
-	h := recovery.Handler{Trust: efTrust{}, Alerts: al, Findings: recovery.RecordFindings{Rows: efRows{reader: w.reader}}}
+	h := recovery.Handler{Trust: efTrust{}, Alerts: al, Findings: recovery.RecordFindings{Rows: efRows{reader: w.reader}}, RetrySafety: efSafety{}}
 	res, err := h.Handle(bg(t), recovery.Request{TenantID: tenantID, CorrelationID: efCorr, RecoveryRequestID: "rcv_efind1", Reason: "POSTCONDITION_UNVERIFIED", VerdictID: "ver_efind1", AttemptCount: 1})
 	if err != nil {
 		t.Fatalf("recovery: %v", err)
@@ -205,6 +216,9 @@ func TestRecoveryReadsWhatTheWriterWroteAndStopsEscalatingOnAProvenAbsence(t *te
 	}
 	if f.Ref != res.EventID || f.Answer != recovery.AbsentAuthoritative || !f.AsOf.Equal(asOf) {
 		t.Errorf("finding %+v, want ref %s, ABSENT_AUTHORITATIVE, as of %v", f, res.EventID, asOf)
+	}
+	if f.Capability != efCapability {
+		t.Errorf("finding names capability %q, want %q (INV-24 reads its retry_safety)", f.Capability, efCapability)
 	}
 	if f.InFlightHorizonSeconds == nil || *f.InFlightHorizonSeconds != 60 || f.LastDispatchAt.IsZero() {
 		t.Errorf("finding %+v, want the horizon 60 and the dispatch instant", f)

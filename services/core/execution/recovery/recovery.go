@@ -46,11 +46,11 @@ type Trust interface {
 	Evaluate(ctx context.Context, r Request) (Decision, error)
 }
 
-// Alert is an ops alert raised because Trust could not decide, or allowed a retry with no authoritative absence on record. It carries identifiers and codes only, never evidence.
+// Alert is an ops alert raised because Trust could not decide, or allowed a retry with no authoritative absence on record or no declared retry safety. It carries identifiers and codes only, never evidence.
 type Alert struct {
 	TenantID, CorrelationID, RecoveryRequestID string
 	Reason                                     string
-	Cause                                      string // TRUST_FAILED, TRUST_UNKNOWN, TRUST_UNRECOGNISED or ABSENCE_NOT_PROVEN
+	Cause                                      string // TRUST_FAILED, TRUST_UNKNOWN, TRUST_UNRECOGNISED, ABSENCE_NOT_PROVEN or RETRY_NOT_ALLOWED
 }
 
 // Alerts delivers an ops alert. Where it goes in the POC is an open question for the Ops Lead.
@@ -70,6 +70,8 @@ type Finding struct {
 	// InFlightHorizonSeconds is how long after a dispatch the effect may still appear: absence_conditions.in_flight_horizon_seconds of the
 	// connector's qualification record (A923, A945). nil is not declared, which is no proof.
 	InFlightHorizonSeconds *int64
+	// Capability is the capability of the write the answer is about (the latest dispatch of the request's correlation); empty when the Record names none.
+	Capability string
 }
 
 // Findings reads, from the Record and for the request's tenant, the latest find_effect answer of the write the request is about. It
@@ -78,6 +80,16 @@ type Finding struct {
 type Findings interface {
 	Latest(ctx context.Context, r Request) (Finding, error)
 }
+
+// RetrySafety answers the retry_safety a capability's descriptor declares, for the tenant's pack (INV-24, A2297). It is a lookup in data: it never calls the
+// target and never starts a write. An error, an unregistered capability or an empty answer is no permission.
+type RetrySafety interface {
+	RetrySafety(ctx context.Context, tenantID, capability string) (string, error)
+}
+
+// retrySafe are the declared values that explicitly allow a retry: the target dedupes by the key (NATIVE_IDEMPOTENT) or can be asked by the key (QUERYABLE_BY_KEY).
+// NONE and every other value deny it (INV-24, A2297).
+var retrySafe = map[string]bool{"NATIVE_IDEMPOTENT": true, "QUERYABLE_BY_KEY": true}
 
 // Action is what recovery tells its caller to do next. Recovery starts no write: a RetryAuthorised result is only Trust's ALLOW, and
 // the caller still needs a new grant for it (REQ-EXE-006, AGENT-08).
@@ -94,16 +106,18 @@ type Result struct {
 	DecisionID string // Trust's Decision Record; empty when Trust gave none that can be relied on
 }
 
-// Handler evaluates RecoveryRequests through Trust. With no Findings it never authorises a retry.
+// Handler evaluates RecoveryRequests through Trust. With no Findings, or with no RetrySafety, it never authorises a retry (INV-24, A2297).
 type Handler struct {
-	Trust    Trust
-	Alerts   Alerts
-	Findings Findings
+	Trust       Trust
+	Alerts      Alerts
+	Findings    Findings
+	RetrySafety RetrySafety
 }
 
 // Handle asks Trust to evaluate r afresh. RetryAuthorised needs Trust's ALLOW and an authoritative absence on record (REQ-VER-008,
 // INV-37): the same finding before Trust is asked, so that the decision is newer than it (ruling A888), and after the ALLOW, so that no
-// later answer has superseded it. An ALLOW without that is ESCALATE with an ops alert. A Trust error, panic, UNKNOWN, an
+// later answer has superseded it. It also needs the declared retry_safety of the write's capability to allow a retry explicitly (INV-24, A2297;
+// the retry still needs a new grant, AGENT-08). An ALLOW without that is ESCALATE with an ops alert. A Trust error, panic, UNKNOWN, an
 // outcome that is not one of the seven, or an ALLOW with no decision is UNKNOWN: ESCALATE with an ops alert (REQ-RCV-001, PERD 30.2).
 // Any other Trust outcome escalates without an alert, because Trust recorded why. If the alert cannot be delivered the result is still
 // ESCALATE and the delivery error is returned. ctx needs a deadline.
@@ -123,8 +137,12 @@ func (h Handler) Handle(ctx context.Context, r Request) (res Result, err error) 
 	case cause != "":
 		return h.escalateWithAlert(ctx, r, cause)
 	case d.Outcome == "ALLOW":
-		if before == "" || h.absence(ctx, r) != before {
+		after := h.absence(ctx, r)
+		if before.ref == "" || after != before {
 			return h.escalateWithAlert(ctx, r, "ABSENCE_NOT_PROVEN")
+		}
+		if !h.retryAllowed(ctx, r, after.capability) {
+			return h.escalateWithAlert(ctx, r, "RETRY_NOT_ALLOWED")
 		}
 		return Result{Action: RetryAuthorised, DecisionID: d.DecisionID}, nil
 	default:
@@ -154,23 +172,41 @@ func (h Handler) evaluate(ctx context.Context, r Request) (d Decision, cause str
 	return d, ""
 }
 
-// absence returns the reference of the authoritative absence that stands for r's write, or "" when there is none. Everything else is
-// none (INV-07, AGENT-07): another answer, a failed read, a panic, silence until the deadline, an answer after it, and an answer that
-// is not strictly later than the latest dispatch plus the declared in-flight horizon (A923, A945).
-func (h Handler) absence(ctx context.Context, r Request) (ref string) {
-	if h.Findings == nil {
-		return ""
+// proven is an authoritative absence: its Record reference and the capability of the write it is about. The zero value is no absence.
+type proven struct{ ref, capability string }
+
+// retryAllowed is whether the descriptor of the capability declares a retry_safety that explicitly allows a retry (INV-24, A2297). A capability the finding does not name, no
+// registry, a failed or panicking lookup, a context that has ended, and every value but the two that allow it are a denial.
+func (h Handler) retryAllowed(ctx context.Context, r Request, capability string) (ok bool) {
+	if h.RetrySafety == nil || capability == "" {
+		return false
 	}
 	defer func() {
 		if recover() != nil {
-			ref = ""
+			ok = false
+		}
+	}()
+	declared, err := h.RetrySafety.RetrySafety(ctx, r.TenantID, capability)
+	return err == nil && ctx.Err() == nil && retrySafe[declared]
+}
+
+// absence returns the authoritative absence that stands for r's write, or the zero value when there is none. Everything else is
+// none (INV-07, AGENT-07): another answer, a failed read, a panic, silence until the deadline, an answer after it, and an answer that
+// is not strictly later than the latest dispatch plus the declared in-flight horizon (A923, A945).
+func (h Handler) absence(ctx context.Context, r Request) (p proven) {
+	if h.Findings == nil {
+		return proven{}
+	}
+	defer func() {
+		if recover() != nil {
+			p = proven{}
 		}
 	}()
 	f, err := h.Findings.Latest(ctx, r)
 	if err != nil || ctx.Err() != nil || f.Answer != AbsentAuthoritative || f.LastDispatchAt.IsZero() || !pastHorizon(f) {
-		return ""
+		return proven{}
 	}
-	return f.Ref
+	return proven{ref: f.Ref, capability: f.Capability}
 }
 
 // pastHorizon is whether the read is strictly after the dispatch plus a declared horizon. It compares whole seconds and the remainder, so no

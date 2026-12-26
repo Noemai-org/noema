@@ -248,3 +248,32 @@ func TestAnUnknownMemberAtAnyLevelFailsTheLoad(t *testing.T) {
 }
 
 func first(m map[string]any) map[string]any { return m["capabilities"].([]any)[0].(map[string]any) }
+
+// INV-24, A2297: the declared retry_safety of an allowed capability is readable, so recovery can deny a retry the descriptor does not allow. Prohibited and
+// unregistered capabilities declare none that anyone may rely on.
+func TestTheDeclaredRetrySafetyOfAnAllowedCapabilityIsReadableAndNothingElseIsAnAnswer(t *testing.T) {
+	r := loadFintech(t)
+	seen := map[string]bool{}
+	for _, d := range descriptors(t) {
+		id := string(d.CapabilityId)
+		got, ok := r.RetrySafety(id)
+		if d.Prohibited {
+			if ok || got != "" {
+				t.Errorf("%s is prohibited and answered %q, %v", id, got, ok)
+			}
+			continue
+		}
+		if !ok || got != string(*d.RetrySafety) {
+			t.Errorf("%s: got %q, %v; want its declared %q", id, got, ok, *d.RetrySafety)
+		}
+		seen[got] = true
+	}
+	if !seen["NATIVE_IDEMPOTENT"] || !seen["QUERYABLE_BY_KEY"] {
+		t.Errorf("the pack declares %v; the test needs NATIVE_IDEMPOTENT and QUERYABLE_BY_KEY to mean anything (the pack's NONE capabilities are the prohibited ones)", seen)
+	}
+	for _, id := range []string{"", "fin.cap.nobody", "FIN.CAP.REVERSE"} {
+		if got, ok := r.RetrySafety(id); ok || got != "" {
+			t.Errorf("%q answered %q, %v", id, got, ok)
+		}
+	}
+}
