@@ -6,7 +6,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/injection"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
@@ -33,11 +32,11 @@ type evidenceAdapterIn struct {
 	Source   *standinsource.Source
 	// MoreSources are the stand-ins of the other tenants of a deployment with one per tenant (A1402); each tenant is served by its own adapter over its own source.
 	MoreSources []*standinsource.Source
-	// Cases is the case adapter's client, made from the read token only (A1252); nil leaves the case settings named as a gap.
-	Cases caseread.Lists
-	Pack  []byte
-	Clock clock.Clock
-	IDs   evidenceIDs
+	// Records is the system the lists are read from, opened with the read token only (A1252); nil leaves its settings named as a gap.
+	Records *standinsource.RecordSystem
+	Pack    []byte
+	Clock   clock.Clock
+	IDs     evidenceIDs
 	// Trust is the set of Trust logins: the adapter reads the intent and seals the snapshot as the tenant's own Trust login.
 	Trust map[string]*pgxpool.Pool
 	// Evidence is the per-tenant evidence login and the core-evidence appender, as buildEvidenceRecorder made them.
@@ -65,7 +64,7 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	}
 	haveSource := in.Source != nil && in.Source.Client != nil && in.Source.TenantID != ""
 	need(haveSource, standinsource.EnvURL)
-	need(!isNilValue(in.Cases), caseread.EnvReadTokenFile)
+	need(in.Records != nil, standinsource.EnvListTokenFile)
 	need(len(in.Pack) > 0, EnvPackManifest)
 	need(!isNilValue(in.Signer), EnvTrustKeyDir)
 	need(!isNilValue(in.Classifier), EnvPackManifest)
@@ -97,7 +96,7 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 		adapter, err := src.Adapter(standinsource.Parts{
 			Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Primary: in.Settings.PrimarySource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource,
 				Finality: in.Settings.FinalitySource, Case: in.Settings.CaseSource, Complaint: in.Settings.ComplaintSource, CaseKind: in.Settings.CaseKind, ComplaintKind: in.Settings.ComplaintKind},
-			Cases: in.Cases, MaxListBytes: in.Settings.MaxListBytes,
+			Records: in.Records, MaxListBytes: in.Settings.MaxListBytes,
 			Pack: in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
 			Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
 			Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
@@ -141,14 +140,11 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 		}
 		return recorderSettingMS(env, name)
 	}
-	caseClient, caseGaps, err := caseread.Client(env.Getenv)
+	records, caseGaps, err := standinsource.OpenRecords(env.Getenv)
 	if err != nil {
 		return err
 	}
-	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout}
-	if caseClient != nil {
-		in.Cases = caseClient
-	}
+	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Records: records, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout}
 	if in.Versions, err = versionsFrom(env.Getenv, c.AccessLog); err != nil {
 		return err
 	}
@@ -166,7 +162,7 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 		gaps = append(srcGaps, slices.DeleteFunc(gaps, func(g string) bool { return g == standinsource.EnvURL })...)
 	}
 	if len(caseGaps) > 0 { // one of the two case settings is given: name the other, not the read token as well
-		gaps = append(caseGaps, slices.DeleteFunc(gaps, func(g string) bool { return g == caseread.EnvReadTokenFile })...)
+		gaps = append(caseGaps, slices.DeleteFunc(gaps, func(g string) bool { return g == standinsource.EnvListTokenFile })...)
 	}
 	c.EvidenceUnbuilt = append(c.EvidenceUnbuilt, gaps...)
 	var base orchestrator.Evidence

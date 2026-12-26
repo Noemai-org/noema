@@ -21,7 +21,7 @@ type caseReads struct {
 	order *[]string
 }
 
-func (c *caseReads) ReadCases(_ context.Context, s sourceread.Scope, corr, tx string) ([]layer.Item, error) {
+func (c *caseReads) ReadLists(_ context.Context, s sourceread.Scope, corr, tx string) ([]layer.Item, error) {
 	c.calls = append(c.calls, s.TenantID+"/"+s.PrincipalID+"/"+corr+"/"+tx)
 	if c.order != nil {
 		*c.order = append(*c.order, "cases")

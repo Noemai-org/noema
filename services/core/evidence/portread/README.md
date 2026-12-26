@@ -1,10 +1,10 @@
 # services/core/evidence/portread
 
-Date: 2026-12-24 · Status: built and tested with fake ports; used by `cmd/core`
+Date: 2026-12-26 · Status: built and tested with fake ports; used by `cmd/core`
 
 ## What this is for
 
-This is where the Evidence Layer calls the read ports. `TransactionReader.ReadTransaction` reads one transaction through the generic port (`platform/sourceread.Reader`): one request for the primary source, one for the switch and one for the destination, whose one answer fills the destination and the finality source (A1250), and one evidence item for each source. `Reader.ReadCases` reads a transaction's case list and complaint list. `NextEpoch` reads the case list without recording and says what epoch a new intent about the transaction has. It is the only place that turns a port answer into a `layer.Observation`; the status is still given by `layer.AssignStatus`.
+This is where the Evidence Layer calls the read ports. `TransactionReader.ReadTransaction` reads one transaction through the generic port (`platform/sourceread.Reader`): one request for the primary source, one for the switch and one for the destination, whose one answer fills the destination and the finality source (A1250), and one evidence item for each source. `ListReader.ReadLists` reads the records kept about a subject and the records attached to each, through the port's list form (`sourceread.Lister`). `NextEpoch` reads the first list without recording and says what epoch a new intent about the transaction has. It is the only place that turns a port answer into a `layer.Observation`; the status is still given by `layer.AssignStatus`.
 
 ## Tasks and requirements
 
@@ -18,17 +18,16 @@ This is where the Evidence Layer calls the read ports. `TransactionReader.ReadTr
 - Identity is the `Scope` the caller took from the session, passed to the ports unchanged (INV-12). Pack-driven source descriptors are passed in; no pack file is read and no industry vocabulary is in the code.
 - A failed read is an item: UNAVAILABLE for an unavailable source, UNKNOWN (MALFORMED) for an unusable answer. The other ports are still read.
 - `TransactionReader` (EVD-07 slice 2): an item is determinate only when the connector's answer is `Final`, `Complete` and carries its own effective time; the core keeps no list of states (A1254, A1800 answer 5). An answer whose `complete` member disagrees with its marker, or that holds a number that is not whole, is MALFORMED. `Versions` (A1425) puts the target's token in the primary payload; a token that cannot be read leaves the payload not complete.
-- `PortScoped` gives `ReadCases` the generic port's `sourceread.Scope` for `evidence/readseal`; `TenantVersions` and `ScopedVersions` do the same for the version read (`versions.go`).
+- Every read takes the generic port's `sourceread.Scope`; `ScopedVersions` adapts the version read (`versions.go`). Nothing here imports the connector layer, but in the tests.
 - Which values are final is the connector's judgement (`adapters/synthetic_tushe/transaction_source.go`, the defaults of ruling A148). The primary payload carries `complete: true` and `version_token` (A706, A692, A665).
 - Record first: a Recorder refusal stops the call and nothing further is read (EC-E16).
-- `ReadCases`: a list is KNOWN only when its own marker is complete; complaints are read per case only from a usable complete case list; a page contradicting its marker or over `MaxPayloadBytes` is an UNKNOWN item with no payload (A473). `NextEpoch` returns `ErrEpochUnknown`, never 1, for an unusable list.
-- Each port call gets `ReadTimeout`; zero refuses every read (no default). `cmd/core` imports this package. Tests: `transaction_test.go`, `reader_test.go`, `cases_test.go`, `epoch_test.go`.
+- `ReadLists`: a list is KNOWN only when its own marker is complete; the attached records are read per record only from a usable complete first list; a page contradicting its marker or over `MaxPayloadBytes` is an UNKNOWN item with no payload (A473). `NextEpoch` returns `ErrEpochUnknown`, never 1, for an unusable list.
+- Each port call gets `ReadTimeout`; zero refuses every read (no default). `cmd/core` imports this package. Tests: `transaction_test.go`, `reader_test.go`, `lists_test.go`, `cases_test.go` and `epoch_test.go` (over the connector's own list source).
 - `NextEpoch` counts a case as finished only in a status the pack declares terminal: `WithTerminalStatuses` sets them from the pack's `handoff` (EXE-18, A1858; `evidence/epochport` `ForPack`). Example: a pack that declares `["Done"]` moves the epoch on `Done` and on nothing else. A pack with no `handoff` keeps the one word used before (`epoch_terminal_test.go`).
 
 ## What is not done
 
 - No read of a pack, and no candidate search.
-- The case lists and the epoch still use the adapters' typed case port (EVD-07 slice 4).
 - Only the first page of each list is read.
 - The old README says the Compose bench wiring waited on EDG-01 slice 3b; its current state is not recorded.
 
@@ -45,7 +44,6 @@ Evidence-source descriptors from the pack; `MaxPayloadBytes` and `ReadTimeout` f
 | Folder or component | Relationship | Link |
 |---|---|---|
 | `platform/sourceread` | the generic port | [../../platform/sourceread](../../platform/sourceread/README.md) |
-| `adapters` | the case read port | [../../adapters](../../adapters/) |
 | `evidence/layer` | status and builder | [../layer](../layer/README.md) |
 | `evidence/epochport` | uses `NextEpoch` | [../epochport](../epochport/README.md) |
 | `evidence/readhostility` | tests it under faults | [../readhostility](../readhostility/README.md) |

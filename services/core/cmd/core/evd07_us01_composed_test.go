@@ -21,7 +21,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
@@ -124,7 +123,7 @@ func newUS01World(t *testing.T) *us01World {
 		}
 	}
 	cases := g2pStartTarget(t)
-	set[caseread.EnvURL], set[caseread.EnvReadTokenFile] = cases.URL, cases.TokenFile
+	set[standinsource.EnvListURL], set[standinsource.EnvListTokenFile] = cases.URL, cases.TokenFile
 	for k, v := range us01Target(t) {
 		set[k] = v
 	}

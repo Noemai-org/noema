@@ -1,10 +1,10 @@
 # services/core/evidence/epochport
 
-Date: 2026-12-06 · Status: built and tested; wired in `cmd/core`
+Date: 2026-12-26 · Status: built and tested; wired in `cmd/core`
 
 ## What this is for
 
-The Interpreter (Understanding) needs to know the "epoch" of a new intent about a transaction: how many closed cases that transaction already has, plus one. This small adapter turns the Evidence reader's case-list call (`portread.Reader.NextEpoch`) into the Interpreter's `Epochs` port. It lives under `evidence` because only execution and evidence may import the adapters' case-list types.
+The Interpreter (Understanding) needs to know the "epoch" of a new intent about a transaction: how many closed cases that transaction already has, plus one. This small adapter turns the Evidence reader's case-list call (`portread.ListReader.NextEpoch`) into the Interpreter's `Epochs` port. It imports nothing of the connector layer (EVD-07 slice 4).
 
 ## Tasks and requirements
 
@@ -26,7 +26,7 @@ The Interpreter (Understanding) needs to know the "epoch" of a new intent about 
 
 ## What it needs
 
-`portread.Reader` and the pack's resource kind.
+`portread.ListReader`, the list's source and kind, and the pack's resource kind.
 
 ## Works with
 

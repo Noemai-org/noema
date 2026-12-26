@@ -38,7 +38,7 @@ func TestStatusesOfAnotherSystemDoNotTouchTheCaseList(t *testing.T) { // A2035
 
 func TestAPackWhoseSystemCannotBeToldIsRefused(t *testing.T) { // INV-19: the words may be the case list's own
 	pack := terminalPack(t, func(map[string]any) {})
-	s := &epochport.Setup{Cases: &portread.Reader{}, Kind: "syn.thing", Timeout: 1}
+	s := &epochport.Setup{Cases: &portread.ListReader{}, Kind: "syn.thing", Timeout: 1}
 	if got, err := epochport.ForPack(s, pack); got != nil || !errors.Is(err, packdoc.ErrStatusSystem) {
 		t.Errorf("no source named: %v %v, want it refused", got, err)
 	}

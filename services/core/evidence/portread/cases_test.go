@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 type csCasePort struct {
@@ -77,7 +79,16 @@ type csRig struct {
 	cases   *csCasePort
 	records *csRecordsPort
 	rec     *recorder
-	r       *portread.Reader
+	r       *portread.ListReader
+}
+
+// The rig is the case system's two finds: the connector's own list source reads them, so these tests cover the reader and the connector together (EVD-07 slice 4).
+func (g *csRig) FindCases(ctx context.Context, q adapters.CaseQuery) (adapters.CasePage, error) {
+	return g.cases.FindCases(ctx, q)
+}
+
+func (g *csRig) FindComplaints(ctx context.Context, q adapters.RecordQuery) (adapters.ComplaintPage, error) {
+	return g.records.FindComplaints(ctx, q)
 }
 
 // csNew gives a rig whose ports answer one complete case (c1) and one complete complaint on it, unless the test changes them.
@@ -87,15 +98,18 @@ func csNew() *csRig {
 	g.records = &csRecordsPort{find: func(q adapters.RecordQuery) (adapters.ComplaintPage, error) {
 		return csComplaintPage(true, csComplaint("cmp_1", q.CaseID)), nil
 	}}
-	g.r = &portread.Reader{Rec: g.rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second, DataSource: "stand-in", Synthetic: true}
-	g.r.Cases, g.r.CaseRecords = g.cases, g.records
+	g.r = &portread.ListReader{Rec: g.rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second, DataSource: "stand-in", Synthetic: true}
 	g.r.MaxPayloadBytes = 1 << 20
 	mk := func(fact string) portread.Source {
 		return portread.Source{ID: "fin.src.case_system", Fact: fact, Authority: layer.AuthAuthoritative, Limit: 60 * time.Second, Sensitivity: "S3_financial_pii",
 			ResourceKind: "fin.case"}
 	}
-	g.r.CaseSources = portread.CaseSources{Case: mk("case_existence_and_status"), Complaint: mk("complaint_reference")}
-	g.r.CaseSources.Complaint.ResourceKind = "fin.complaint_ref"
+	g.r.Sources = portread.ListSources{Subject: mk("case_existence_and_status"), Attached: mk("complaint_reference")}
+	g.r.Sources.Attached.ResourceKind = "fin.complaint_ref"
+	target := func(s portread.Source) sourceread.Target {
+		return sourceread.Target{Source: s.ID, ResourceKind: s.ResourceKind}
+	}
+	g.r.Source = synthetic_tushe.CaseLists{Ports: g, Cases: target(g.r.Sources.Subject), Complaints: target(g.r.Sources.Attached)}
 	return g
 }
 
@@ -103,7 +117,7 @@ func (g *csRig) run(t *testing.T) ([]layer.Item, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	return g.r.ReadCases(ctx, scope, "corr_synthetic", "TX1")
+	return g.r.ReadLists(ctx, portScope, "corr_synthetic", "TX1")
 }
 
 func csGot(t *testing.T, g *csRig, i int) layer.Observation {
@@ -129,7 +143,7 @@ func csWantUnknownComplaint(t *testing.T, name string, g *csRig, items []layer.I
 	if o.Payload != nil || !o.NoBytes || o.RawHash != "" || status(o) != contracts.EnumsV1FactStatusUNKNOWN || o.Read.Class == layer.ReadOK {
 		t.Errorf("%s: complaint item payload %v nobytes %v raw %q status %s class %s; want no payload, no bytes, UNKNOWN", name, o.Payload, o.NoBytes, o.RawHash, status(o), o.Read.Class)
 	}
-	if o.Source != g.r.CaseSources.Complaint.ID || o.ResourceScope != "fin.complaint_ref:TX1" || o.PrincipalScope != "usr_ab12" || o.TenantID != "ten_aa" {
+	if o.Source != g.r.Sources.Attached.ID || o.ResourceScope != "fin.complaint_ref:TX1" || o.PrincipalScope != "usr_ab12" || o.TenantID != "ten_aa" {
 		t.Errorf("%s: complaint item source %q scope %q principal %q tenant %q", name, o.Source, o.ResourceScope, o.PrincipalScope, o.TenantID)
 	}
 	if st := status(g.rec.got[0]); st == contracts.EnumsV1FactStatusKNOWN {
@@ -166,7 +180,7 @@ func TestBothListsAreRecordedEachWithItsOwnItemsAndItsOwnMarker(t *testing.T) {
 		t.Fatalf("case list: %d rows, complete %v; want 1, true", len(rows), done)
 	}
 	row, ok := rows[0].(map[string]any)
-	if !ok || row["case_id"] != "c1" || row["status"] != "OPEN" || row["transaction_ref"] != "TX1" || row["created_by_intent"] != "int_aa" || row["owner_queue"] != "fin.queue.payments_ops" || row["epoch"] != int64(3) {
+	if !ok || row["case_id"] != "c1" || row["status"] != "OPEN" || row["transaction_ref"] != "TX1" || row["created_by_intent"] != "int_aa" || row["owner_queue"] != "fin.queue.payments_ops" || row["epoch"] != json.Number("3") {
 		t.Errorf("case row = %#v", rows[0])
 	}
 	crows, cdone := csList(t, cp)
@@ -503,33 +517,32 @@ func TestARequestOrConfigurationTheCaseReadRefusesReadsNothing(t *testing.T) {
 	ctxOK := func() (context.Context, context.CancelFunc) {
 		return context.WithTimeout(context.Background(), time.Minute)
 	}
-	cases := map[string]func(g *csRig, ctx *context.Context, s *adapters.Scope, corr, ref *string){
-		"no deadline": func(g *csRig, ctx *context.Context, s *adapters.Scope, corr, ref *string) {
+	cases := map[string]func(g *csRig, ctx *context.Context, s *sourceread.Scope, corr, ref *string){
+		"no deadline": func(g *csRig, ctx *context.Context, s *sourceread.Scope, corr, ref *string) {
 			*ctx = context.Background()
 		},
-		"no case port":              func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.Cases = nil },
-		"no records port":           func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.CaseRecords = nil },
-		"no size limit":             func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.MaxPayloadBytes = 0 },
-		"a negative size limit":     func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.MaxPayloadBytes = -1 },
-		"no read timeout":           func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.ReadTimeout = 0 },
-		"no recorder":               func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.Rec = nil },
-		"no clock":                  func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.Clock = nil },
-		"read_by not allowed":       func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.ReadBy = "MODEL" },
-		"a case source that is bad": func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.CaseSources.Case.Limit = 0 },
-		"a complaint source that is bad": func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) {
-			g.r.CaseSources.Complaint.ResourceKind = "Fin Complaint"
+		"no list source":            func(g *csRig, _ *context.Context, _ *sourceread.Scope, _, _ *string) { g.r.Source = nil },
+		"no size limit":             func(g *csRig, _ *context.Context, _ *sourceread.Scope, _, _ *string) { g.r.MaxPayloadBytes = 0 },
+		"a negative size limit":     func(g *csRig, _ *context.Context, _ *sourceread.Scope, _, _ *string) { g.r.MaxPayloadBytes = -1 },
+		"no read timeout":           func(g *csRig, _ *context.Context, _ *sourceread.Scope, _, _ *string) { g.r.ReadTimeout = 0 },
+		"no recorder":               func(g *csRig, _ *context.Context, _ *sourceread.Scope, _, _ *string) { g.r.Rec = nil },
+		"no clock":                  func(g *csRig, _ *context.Context, _ *sourceread.Scope, _, _ *string) { g.r.Clock = nil },
+		"read_by not allowed":       func(g *csRig, _ *context.Context, _ *sourceread.Scope, _, _ *string) { g.r.ReadBy = "MODEL" },
+		"a case source that is bad": func(g *csRig, _ *context.Context, _ *sourceread.Scope, _, _ *string) { g.r.Sources.Subject.Limit = 0 },
+		"a complaint source that is bad": func(g *csRig, _ *context.Context, _ *sourceread.Scope, _, _ *string) {
+			g.r.Sources.Attached.ResourceKind = "Fin Complaint"
 		},
-		"no tenant":       func(_ *csRig, _ *context.Context, s *adapters.Scope, _, _ *string) { s.TenantID = "" },
-		"a bad principal": func(_ *csRig, _ *context.Context, s *adapters.Scope, _, _ *string) { s.PrincipalID = "someone" },
-		"a bad reference": func(_ *csRig, _ *context.Context, _ *adapters.Scope, _, ref *string) { *ref = "TX 1; drop" },
-		"no correlation":  func(_ *csRig, _ *context.Context, _ *adapters.Scope, corr, _ *string) { *corr = "" },
+		"no tenant":       func(_ *csRig, _ *context.Context, s *sourceread.Scope, _, _ *string) { s.TenantID = "" },
+		"a bad principal": func(_ *csRig, _ *context.Context, s *sourceread.Scope, _, _ *string) { s.PrincipalID = "someone" },
+		"a bad reference": func(_ *csRig, _ *context.Context, _ *sourceread.Scope, _, ref *string) { *ref = "TX 1; drop" },
+		"no correlation":  func(_ *csRig, _ *context.Context, _ *sourceread.Scope, corr, _ *string) { *corr = "" },
 	}
 	for name, mutate := range cases {
 		g := csNew()
 		ctx, cancel := ctxOK()
-		s, corr, ref := scope, "corr_synthetic", "TX1"
+		s, corr, ref := portScope, "corr_synthetic", "TX1"
 		mutate(g, &ctx, &s, &corr, &ref)
-		items, err := g.r.ReadCases(ctx, s, corr, ref)
+		items, err := g.r.ReadLists(ctx, s, corr, ref)
 		cancel()
 		if err == nil || len(items) != 0 || len(g.cases.queries) != 0 || len(g.records.queries) != 0 || len(g.rec.got) != 0 {
 			t.Errorf("%s: err %v, items %d, reads %d+%d, recorded %d; want a refusal and nothing read", name, err, len(items), len(g.cases.queries), len(g.records.queries), len(g.rec.got))

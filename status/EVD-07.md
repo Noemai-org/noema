@@ -327,3 +327,34 @@ Three pull requests, because `core-frozen-diff` refuses a connector and the core
 - Open questions (owner): none new.
 - Files to read first: `adapters/synthetic_tushe/case_lists.go`.
 - Do not touch: `evidence/caseread`, until pull request 3 removes it.
+
+# Session 2026-12-26 11:55 WAT · EVD-07 (slice 4, 3 of 3: the switch)
+
+## Audit before building
+
+| What the slice asks for | On the base (noema#1873) | Built here |
+|---|---|---|
+| Evidence, the Interpreter's epoch and Outcome read the case system through the connector | no: `cmd/core` built the typed readers through `evidence/caseread` | `standinsource.OpenRecords` gives the generic list port and Outcome's two readers |
+| The typed readers go | no | `evidence/caseread`, `portread.Reader`, `PortScoped`, `ReadCases` and the typed `NextEpoch` are deleted |
+| The import exemptions go | two for `evidence/caseread`, four baselined imports | two removed, one added for the builder's new package path; the four baselined imports of `portread` and `epochport` are gone |
+
+Overlap: noema#1846 (G2) adds the constant `MatterColumn` to `portread/cases.go`, which this change deletes, and reads the stored rows by it. The rows are unchanged, so the meanings agree: whichever merges second keeps the constant in `matterreason.go`. noema#1817 and noema#1822 (G2) touch `readseal.go`, `portread/reader.go` and `compose_verifier.go` in other lines.
+
+## Session summary
+- What changed: see the table. `readseal`'s port method is now `ReadLists`.
+- Why: the evidence layer and the core no longer know what a case or a complaint is (INV-14, A1399).
+- Risks, and how they are contained: the bytes sealed as evidence and the epoch must not change. The parity test of noema#1872 compared both readers on 20,000 generated histories before the typed one was deleted. The typed reader's own tests now run against the generic reader over the real connector.
+- **Two changes of behaviour, both stricter.** (1) The epoch setup needs `NOEMA_EVIDENCE_SOURCE_CASE` and `NOEMA_EVIDENCE_CASE_KIND`; without them the Interpreter is a named gap, where it used to read a list nobody had named (AGENT-16). `deploy/compose/bench-stack.yml` sets both already. (2) A case list and a complaint list configured with the same source and the same kind are refused when the adapter is built; the composition then names the source settings.
+- Tests added: `TestTheListTheEpochIsReadFromIsNamedBySettings` (red first), `standinsource/records_test.go`, `TestTwoListsUnderOneNameAreRefused` (REQ-CTX-001, REQ-VER-001, INV-04, INV-19, AGENT-13, AGENT-16).
+- Tests changed: the typed reader's tests build the generic reader. "No case port" and "no records port" are one case now, "no list source", because the reader has one source. The epoch in a row is compared as the number the connector wrote. With no setting, six are named and not four. The parity test goes with the reader it compared against, and `PortScoped`'s equality test with `PortScoped`.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA (AGENTS section 12)
+- Hand mutants: 20 on the builder and 8 on the epoch setup, all caught (two of the 20 by the compiler). One on the epoch setup lived at first, because the test server echoed the subject it was asked for; it now names its own.
+- Try to break it: a token file or a URL that cannot be used is an error with no value in it; a list nobody named is never read; the four reads are GETs.
+
+## Pre-work for the next agent
+- Exact next step: none for EVD-07 once this merges. The candidate search (`candidates_api`) and `execution/bridge` are the last two typed imports; the first is NEU-03.
+- Open questions (owner): none new.
+- Files to read first: `evidence/standinsource/adapter.go`.
+- Do not touch: nothing held.

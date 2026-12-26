@@ -267,6 +267,12 @@ func (r *ListReader) unusable(o layer.Observation, p sourceread.Provenance) laye
 	return o
 }
 
+// ErrEpochUnknown means the list gave no usable answer, so no epoch can be named. Callers fail closed.
+var ErrEpochUnknown = errors.New(prefix + "the list gives no usable epoch")
+
+// maxEpoch keeps the answer inside the column's range (an integer): a finished record whose epoch is at the range's edge is not a usable answer.
+const maxEpoch = 1<<31 - 1
+
 // NextEpoch reads the first list once and names the logical resolution epoch of a new intent about the subject (PERD 28.2, A520; INV-12, INV-19): the highest epoch of a record whose status the
 // pack calls terminal, plus one, and 1 when there is none. It records nothing: it runs at admission, and the Evidence stage records the list it uses. A list that cannot be relied on is
 // ErrEpochUnknown, never 1, because a guessed 1 would reuse an earlier epoch's idempotency key. Any other error is a request or configuration refused before reading.

@@ -139,13 +139,8 @@
  "exempt_imports": [
     {"package": "services/core/evidence/effectsource", "import": "github.com/Noemai-org/noema/services/core/adapters/native", "reason": "A1330 (A949, A1225): the builder of the governed-write connector lives in evidence, which may import the connector layer; cmd/core calls Build and imports no adapter"},
   {
-   "package": "services/core/evidence/caseread",
-   "import": "github.com/Noemai-org/noema/services/core/adapters",
-   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
-  },
-  {
-   "package": "services/core/evidence/caseread",
-   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
+   "package": "services/core/evidence/standinsource",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe/targets",
    "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
   },
   {

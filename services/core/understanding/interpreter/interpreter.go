@@ -97,7 +97,7 @@ type Saver interface {
 }
 
 // Epochs answers the logical resolution epoch of a new intent about a subject, in the scope of the session's tenant and principal (DEBT-54 part 2, ruling A520). The Evidence
-// reader's case list, read without recording, implements it in the composition (evidence/portread.Reader.NextEpoch). An error means no epoch can be named.
+// reader's case list, read without recording, implements it in the composition (evidence/portread.ListReader.NextEpoch). An error means no epoch can be named.
 type Epochs interface {
 	EpochOf(ctx context.Context, tenantID, principalID, subjectRef string) (int, error)
 }

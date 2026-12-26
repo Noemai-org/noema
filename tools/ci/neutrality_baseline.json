@@ -378,7 +378,7 @@
   "workflow_term:queue": 13
  },
  "services/core/cmd/core/compose_evidence_adapter.go": {
-  "workflow_term:case": 21,
+  "workflow_term:case": 8,
   "workflow_term:complaint": 5
  },
  "services/core/cmd/core/compose_evidence_settings.go": {
@@ -477,7 +477,7 @@
   "term:fin": 1
  },
  "services/core/cmd/core/compose_verifier.go": {
-  "workflow_term:case": 34
+  "workflow_term:case": 25
  },
  "services/core/cmd/core/compose_workeracts.go": {
   "workflow_term:case": 5,
@@ -574,7 +574,7 @@
   "term:fin": 2
  },
  "services/core/cmd/core/wire_understanding_compose.go": {
-  "workflow_term:case": 11
+  "workflow_term:case": 9
  },
  "services/core/cmd/core/wire_understanding_resume_test.go": {
   "term:customer": 2
@@ -676,15 +676,7 @@
   "term:beneficiary": 3,
   "term:fin": 2
  },
- "services/core/evidence/caseread/attachments.go": {
-  "workflow_term:case": 13
- },
- "services/core/evidence/caseread/caseread.go": {
-  "workflow_term:case": 22,
-  "workflow_term:owner_queue": 3
- },
  "services/core/evidence/epochport/epochport.go": {
-  "forbidden_import": 1,
   "workflow_term:case": 5
  },
  "services/core/evidence/epochport/forpack.go": {
@@ -740,25 +732,11 @@
  "services/core/evidence/payloadread/screen_test.go": {
   "term:beneficiary": 2
  },
- "services/core/evidence/portread/cases.go": {
-  "forbidden_import": 1,
-  "workflow_term:case": 48,
-  "workflow_term:complaint": 19,
-  "workflow_term:owner_queue": 2
- },
  "services/core/evidence/portread/cases_test.go": {
   "term:DEBIT": 1,
   "term:fin": 9,
   "term:ledger": 1,
   "term:payment": 2
- },
- "services/core/evidence/portread/epoch.go": {
-  "forbidden_import": 1,
-  "workflow_term:case": 9
- },
- "services/core/evidence/portread/reader.go": {
-  "forbidden_import": 1,
-  "workflow_term:case": 8
  },
  "services/core/evidence/portread/reader_test.go": {
   "term:NGN": 1,
@@ -780,7 +758,7 @@
   "term:ledger": 1
  },
  "services/core/evidence/readseal/readseal.go": {
-  "workflow_term:case": 10
+  "workflow_term:case": 8
  },
  "services/core/evidence/readseal/readseal_test.go": {
   "term:payment": 1
@@ -812,10 +790,10 @@
   "term:debit": 1
  },
  "services/core/evidence/standinsource/adapter.go": {
-  "workflow_term:case": 13
+  "workflow_term:case": 5
  },
  "services/core/evidence/standinsource/sources.go": {
-  "workflow_term:case": 14,
+  "workflow_term:case": 11,
   "workflow_term:complaint": 8
  },
  "services/core/execution/breaker/probe_storm_test.go": {

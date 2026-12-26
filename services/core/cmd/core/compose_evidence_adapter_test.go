@@ -10,7 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/injection"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
@@ -29,15 +28,15 @@ const eaPack = `{"evidence_sources":[
  {"source_id":"acme.src.final","freshness_sla_seconds":120,"authoritative_for":["final_state"],"corroborating_for":[],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.case","freshness_sla_seconds":60,"authoritative_for":["case_status"],"corroborating_for":[],"sensitivity":"S2_operational"}]}`
 
-// eaCases builds the case adapter's client through its own settings (SYNTHETIC token file, nothing dialled).
-func eaCases(t *testing.T) caseread.Lists {
+// eaRecords opens the record system through its own settings (SYNTHETIC token file, nothing dialled).
+func eaRecords(t *testing.T) *standinsource.RecordSystem {
 	t.Helper()
 	tok := filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(tok, []byte("synthetic-case-read-token\n"), 0o400); err != nil {
 		t.Fatal(err)
 	}
-	set := map[string]string{caseread.EnvURL: "http://127.0.0.1:1", caseread.EnvReadTokenFile: tok}
-	c, gaps, err := caseread.Client(func(n string) string { return set[n] })
+	set := map[string]string{standinsource.EnvListURL: "http://127.0.0.1:1", standinsource.EnvListTokenFile: tok}
+	c, gaps, err := standinsource.OpenRecords(func(n string) string { return set[n] })
 	if err != nil || c == nil || len(gaps) != 0 {
 		t.Fatalf("client %v, gaps %v, err %v", c, gaps, err)
 	}
@@ -97,7 +96,7 @@ func eaIn(t *testing.T) evidenceAdapterIn {
 	return evidenceAdapterIn{
 		Settings: &evidenceAdapterSettings{TransactionSlot: "subject_resource", ResourceKind: "acme.thing", PrimarySource: "acme.src.primary", SwitchSource: "acme.src.switch", DestinationSource: "acme.src.destination",
 			FinalitySource: "acme.src.final", CaseSource: "acme.src.case", ComplaintSource: "acme.src.case", CaseKind: "acme.case", ComplaintKind: "acme.complaint", MaxListBytes: 65536},
-		Cases:    eaCases(t),
+		Records:  eaRecords(t),
 		Source:   eaSource(t),
 		Pack:     []byte(eaPack),
 		Clock:    clk,
@@ -131,7 +130,7 @@ func TestEachAbsentPartOfTheEvidenceAdapterIsNamedBySetting(t *testing.T) {
 		want string
 	}{
 		"the stand-in":       {func(in *evidenceAdapterIn) { in.Source = nil }, standinsource.EnvURL},
-		"the case read":      {func(in *evidenceAdapterIn) { in.Cases = nil }, caseread.EnvReadTokenFile},
+		"the case read":      {func(in *evidenceAdapterIn) { in.Records = nil }, standinsource.EnvListTokenFile},
 		"the pack":           {func(in *evidenceAdapterIn) { in.Pack = nil }, EnvPackManifest},
 		"the Trust ring":     {func(in *evidenceAdapterIn) { in.Signer = nil }, EnvTrustKeyDir},
 		"the Reconciler":     {func(in *evidenceAdapterIn) { in.Classifier = nil }, EnvPackManifest},

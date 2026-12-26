@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/effectread"
+	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -103,16 +103,12 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if env.Getenv(EnvVerifierRecordCapability) == "" {
 		gaps = append(gaps, "execution: "+EnvVerifierRecordCapability+" missing") // the capability whose bound outcome names the entity the evidence reader serves (A1316)
 	}
-	reader, caseGaps, err := caseread.Build(env.Getenv)
+	records, caseGaps, err := standinsource.OpenRecords(env.Getenv)
 	if err != nil {
 		return s, nil, err
 	}
-	records, _, err := caseread.Client(env.Getenv)
-	if err != nil {
-		return s, nil, err
-	}
-	if reader == nil && len(caseGaps) == 0 {
-		caseGaps = []string{caseread.EnvURL, caseread.EnvReadTokenFile}
+	if records == nil && len(caseGaps) == 0 {
+		caseGaps = []string{standinsource.EnvListURL, standinsource.EnvListTokenFile}
 	}
 	for _, n := range caseGaps {
 		gaps = append(gaps, "execution: "+n+" missing")
@@ -131,7 +127,7 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if len(gaps) > 0 {
 		return s, gaps, nil
 	}
-	v, err := buildVerifier(env, in, reader, records, raws)
+	v, err := buildVerifier(env, in, records, raws)
 	if err != nil {
 		return s, nil, err
 	}
@@ -140,7 +136,7 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 }
 
 // buildVerifier builds the port. Every setting is read and checked here; its errors name the setting and never its value.
-func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetReader, records caseread.Lists, raws [][]byte) (orchestrator.Verifier, error) {
+func buildVerifier(env Env, in verifierIn, records *standinsource.RecordSystem, raws [][]byte) (orchestrator.Verifier, error) {
 	// governed is built below from the pack's outcomes and the connectors the composition gives (in.Effects).
 	maxActive, err := parseKeyOverlap(EnvOutcomeKeyMaxActive, env.Getenv(EnvOutcomeKeyMaxActive))
 	if err != nil {
@@ -189,7 +185,7 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 		}
 		targets := governed
 		if hasCase || hasRecord { // the pack the case and record capabilities belong to: both are its own, or the reader is refused
-			if targets, err = outcomes.readers(caseCap, caseReader, recordCap, caseread.AttachmentReader{Records: records}, governed); err != nil {
+			if targets, err = outcomes.readers(caseCap, records.Subjects(), recordCap, records.Attached(), governed); err != nil {
 				return nil, err
 			}
 		}

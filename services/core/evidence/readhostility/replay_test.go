@@ -21,7 +21,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
-// The harness: the recorded exchanges of the real hostility proxy are replayed to the real StandinClient, which feeds the real portread.Reader. The replay
+// The harness: the recorded exchanges of the real hostility proxy are replayed to the real StandinClient, which feeds the real portread.TransactionReader. The replay
 // server answers each request with exactly what the proxy answered: the same status, Content-Type, Retry-After and bytes, after the hold the effect asked
 // for, or with the connection cut when the proxy gave no answer. It counts the requests it receives, so a test can say how many reads one fault cost.
 

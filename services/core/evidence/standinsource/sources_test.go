@@ -101,14 +101,14 @@ func TestTheFinalityRoleTakesItsDescriptorFromThePack(t *testing.T) { // A1250 (
 }
 
 func TestTheCaseListSourcesTakeTheirDescriptorsFromThePackAndTheirKindsFromTheRoles(t *testing.T) { // A1250 (2)
-	got, err := CaseSourcesFor([]byte(sourcesPack), roles())
+	got, err := ListSourcesFor([]byte(sourcesPack), roles())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := got.Case; c.ID != "acme.src.case" || c.Fact != "case_status" || c.Limit != 30*time.Second || c.ResourceKind != "acme.case" {
+	if c := got.Subject; c.ID != "acme.src.case" || c.Fact != "case_status" || c.Limit != 30*time.Second || c.ResourceKind != "acme.case" {
 		t.Errorf("case %+v", c)
 	}
-	if c := got.Complaint; c.ID != "acme.src.case" || c.ResourceKind != "acme.complaint" {
+	if c := got.Attached; c.ID != "acme.src.case" || c.ResourceKind != "acme.complaint" {
 		t.Errorf("complaint %+v", c)
 	}
 	for name, mutate := range map[string]func(*Roles){
@@ -117,9 +117,22 @@ func TestTheCaseListSourcesTakeTheirDescriptorsFromThePackAndTheirKindsFromTheRo
 	} {
 		r := roles()
 		mutate(&r)
-		if _, err := CaseSourcesFor([]byte(sourcesPack), r); err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "acme.src.absent") {
+		if _, err := ListSourcesFor([]byte(sourcesPack), r); err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "acme.src.absent") {
 			t.Errorf("%s: err %v; want an error that names the setting and not the id", name, err)
 		}
+	}
+}
+
+// The two lists may share a source or a kind, never both (A1250, INV-19): the port could not tell which list a read is for, and every read would come back unknown.
+func TestTwoListsUnderOneNameAreRefused(t *testing.T) {
+	r := roles()
+	r.ComplaintKind = r.CaseKind
+	if _, err := ListSourcesFor([]byte(sourcesPack), r); err == nil || strings.Contains(err.Error(), "acme.") {
+		t.Errorf("one source and one kind: err %v; want an error with no value in it", err)
+	}
+	r.Complaint = "acme.src.final"
+	if _, err := ListSourcesFor([]byte(sourcesPack), r); err != nil {
+		t.Errorf("one kind from two sources: %v", err)
 	}
 }
 
