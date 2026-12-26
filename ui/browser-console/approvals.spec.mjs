@@ -53,7 +53,7 @@ test("Review shows the request with the pack's own labels and no code or hash, a
   await assertAccessible(page);
 });
 
-test("a decline is signed in again for, sent once to the core with the approver's own credential, and the page says it was recorded", async ({ page }) => {
+test("a decline is signed in again for, sent once to the core with the approval token the identity provider signed for the packet, and no identity, and the page says it was recorded", async ({ page }) => {
   const { mask, request } = await seed();
   const before = (await calls()).length;
   await openApprovals(page);
@@ -63,7 +63,7 @@ test("a decline is signed in again for, sent once to the core with the approver'
   await pick(page, "approver-person");
   await expect(page.getByRole("status").filter({ hasText: "Your answer was recorded. Noema checks again before anything is sent." })).toBeVisible();
   const sent = (await calls()).slice(before);
-  expect(sent).toEqual([{ Request: request, Response: "DECLINE", Bearer: true, Evidence: false }]);
+  expect(sent).toEqual([{ Request: request, Response: "DECLINE", Bearer: false, Evidence: true, Audience: "approver" }]);
   await page.getByRole("button", { name: "All approvals" }).click();
   await expect(row(page, mask).getByText("Declined")).toBeVisible();
   expect(await page.content()).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}/u); // no token in the page
@@ -78,7 +78,7 @@ test("an approval shows the real state after it: checking again, and never a ver
   await page.getByRole("button", { name: "Yes, approve" }).click();
   await pick(page, "approver-person");
   await expect(page.getByRole("status").filter({ hasText: "Your answer was recorded" })).toBeVisible();
-  expect((await calls()).slice(before)).toEqual([{ Request: request, Response: "ACCEPT", Bearer: true, Evidence: false }]);
+  expect((await calls()).slice(before)).toEqual([{ Request: request, Response: "ACCEPT", Bearer: false, Evidence: true, Audience: "approver" }]);
   await page.getByRole("button", { name: "All approvals" }).click();
   await expect(row(page, mask).getByText("Approved: Noema is checking again")).toBeVisible();
   await expect(row(page, mask).getByText(/verified/u)).toHaveCount(0);

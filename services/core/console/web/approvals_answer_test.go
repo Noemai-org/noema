@@ -6,6 +6,8 @@ package web_test
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -19,15 +21,15 @@ import (
 
 type recordingCore struct {
 	mu    sync.Mutex
-	calls []struct{ token, request, response, packet string }
+	calls []struct{ token, request, response string }
 	ans   coreclient.Answer
 	err   error
 }
 
-func (c *recordingCore) Answer(_ context.Context, tok, req, resp, packet string) (coreclient.Answer, error) {
+func (c *recordingCore) Answer(_ context.Context, tok, req, resp string) (coreclient.Answer, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.calls = append(c.calls, struct{ token, request, response, packet string }{tok, req, resp, packet})
+	c.calls = append(c.calls, struct{ token, request, response string }{tok, req, resp})
 	return c.ans, c.err
 }
 
@@ -63,8 +65,13 @@ func TestAnApproverAnswersAWaitingRequestWithAFreshLoginAndTheCoreIsAskedOnceWit
 	if out.Kind != "approval.answer" || out.Result != "APPLIED" || out.Refused != nil {
 		t.Fatalf("%+v", out)
 	}
-	if len(core.calls) != 1 || core.calls[0].request != "cfr_aa1" || core.calls[0].response != "DECLINE" || core.calls[0].packet != row.PacketHash || strings.Count(core.calls[0].token, ".") != 2 {
+	if len(core.calls) != 1 || core.calls[0].request != "cfr_aa1" || core.calls[0].response != "DECLINE" || strings.Count(core.calls[0].token, ".") != 2 {
 		t.Fatalf("the core was asked %+v", core.calls)
+	}
+	// A2305: what the core is sent is the provider's approver token for the packet that was shown (the hash of the stored text, the request's binding hash and its decision), never the ID token
+	c := tokenClaims(t, core.calls[0].token)
+	if c["aud"] != "approver" || c["packet_hash"] != row.PacketHash || c["binding_hash"] != row.BindingHash || c["decision_id"] != "dec_9F1" || c["sub"] != "usr_appone" {
+		t.Fatalf("the approval token's claims: %v", c)
 	}
 	if res := b.post("/console/v1/actions/confirm", ""); res.StatusCode != 404 || len(core.calls) != 1 {
 		t.Errorf("a second confirmation: %d, %d calls", res.StatusCode, len(core.calls))
@@ -187,4 +194,18 @@ func TestWithNoCoreSetUpAnAnswerIsRefusedInPlainWords(t *testing.T) {
 	if res.StatusCode != 200 || a.Result != "REFUSED" || a.Refused == nil || a.Refused.Code != "NOT_SET_UP" || a.RedirectTo != nil {
 		t.Errorf("%d %s", res.StatusCode, res.Body)
 	}
+}
+
+func tokenClaims(t *testing.T, token string) map[string]any {
+	t.Helper()
+	parts := strings.Split(token, ".")
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c map[string]any
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	return c
 }

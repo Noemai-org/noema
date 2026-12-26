@@ -1,8 +1,8 @@
 package coreclient_test
 
-// UI-08 slice 4 (REQ-TRU-009, REQ-SEC-001; INV-12, INV-25; A1901 item 4, A1905, A2022): the one write of the approvals screen is the approver's own answer, sent once to the core's confirmation route
-// with the approver's own sign-in as the credential. The console adds no identity, no role and no tenant: the core takes all three from the credential. SYNTHETIC; the core here is a fake that
-// records what it was sent.
+// UI-08 slice 4 (REQ-TRU-009, REQ-SEC-001; INV-12, INV-25; A1901 item 4, A1905, A2022, A2305): the one write of the approvals screen is the approver's answer, sent once to the core's confirmation route
+// with the approval token the enterprise's identity provider signed for the packet the approver saw, in `X-Noema-Approval-Token`, and NOTHING as an identity: no Authorization, no cookie, no tenant,
+// no role. The provider's ID token is never sent. SYNTHETIC; the core here is a fake that records what it was sent.
 
 import (
 	"context"
@@ -62,18 +62,17 @@ func fakeCore(t *testing.T, status int, body string, s *seen) *coreclient.Client
 }
 
 const (
-	token = "synthetic.id.token"
-	hash  = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	token = "synthetic.approval.token"
 )
 
-func TestTheAnswerIsOnePostWithTheApproversOwnCredentialAndNothingElse(t *testing.T) {
+func TestTheAnswerIsOnePostWithTheApprovalTokenAndNoIdentityAtAll(t *testing.T) {
 	var s seen
 	c := fakeCore(t, 202, `{"state":"RECORDED"}`, &s)
-	a, err := c.Answer(context.Background(), token, "cfr_01A", "DECLINE", hash)
+	a, err := c.Answer(context.Background(), token, "cfr_01A", "DECLINE")
 	if err != nil || !a.Recorded || a.Code != "" {
 		t.Fatalf("%+v %v", a, err)
 	}
-	if s.method != "POST" || s.path != "/v1/confirmations/cfr_01A" || s.auth != "Bearer "+token || s.cookie != "" || s.ev != "" || !strings.HasPrefix(s.ctype, "application/json") || s.n != 1 {
+	if s.method != "POST" || s.path != "/v1/confirmations/cfr_01A" || s.auth != "" || s.cookie != "" || s.ev != token || !strings.HasPrefix(s.ctype, "application/json") || s.n != 1 {
 		t.Errorf("the core was sent %s %s auth=%q cookie=%q evidence=%q type=%q n=%d", s.method, s.path, s.auth, s.cookie, s.ev, s.ctype, s.n)
 	}
 	var body map[string]string
@@ -97,7 +96,7 @@ func TestEveryAnswerOfTheCoreHasItsPlainCodeAndNoneIsASuccess(t *testing.T) {
 		"a bad request":       {400, `{"error":{"code":"INPUT_INVALID","message":"x","retryable":false,"correlation_id":"corr_1"}}`, "NOT_PERMITTED"},
 	} {
 		var s seen
-		a, err := fakeCore(t, c.status, c.body, &s).Answer(context.Background(), token, "cfr_01A", "ACCEPT", hash)
+		a, err := fakeCore(t, c.status, c.body, &s).Answer(context.Background(), token, "cfr_01A", "ACCEPT")
 		if err != nil || a.Recorded || a.Code != c.code {
 			t.Errorf("%s: %+v %v, want code %s", name, a, err, c.code)
 		}
@@ -108,13 +107,13 @@ func TestEveryAnswerOfTheCoreHasItsPlainCodeAndNoneIsASuccess(t *testing.T) {
 func TestAnAnswerThatIsNotClearIsNeverConfirmed(t *testing.T) {
 	for name, status := range map[string]int{"a server error": 500, "unavailable": 503, "a 200 that is not the 202": 200, "a redirect": 302, "a 204": 204} {
 		var s seen
-		a, err := fakeCore(t, status, `{}`, &s).Answer(context.Background(), token, "cfr_01A", "ACCEPT", hash)
+		a, err := fakeCore(t, status, `{}`, &s).Answer(context.Background(), token, "cfr_01A", "ACCEPT")
 		if err == nil || a.Recorded || s.n != 1 {
 			t.Errorf("%s: %+v %v after %d calls", name, a, err, s.n)
 		}
 	}
 	var s seen
-	a, err := fakeCore(t, 0, `{}`, &s).Answer(context.Background(), token, "cfr_01A", "ACCEPT", hash) // silence for longer than the timeout
+	a, err := fakeCore(t, 0, `{}`, &s).Answer(context.Background(), token, "cfr_01A", "ACCEPT") // silence for longer than the timeout
 	if err == nil || a.Recorded {
 		t.Errorf("silence: %+v %v", a, err)
 	}
@@ -131,17 +130,17 @@ func TestOnlyTheCoresOwnCertificateIsTrustedAndTheRequestIsChecked(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a, err := c.Answer(context.Background(), token, "cfr_01A", "ACCEPT", hash); err == nil || a.Recorded || s.n != 0 {
+	if a, err := c.Answer(context.Background(), token, "cfr_01A", "ACCEPT"); err == nil || a.Recorded || s.n != 0 {
 		t.Errorf("an untrusted certificate: %+v %v (%d calls)", a, err, s.n)
 	}
-	for name, in := range map[string][3]string{"a request that is not one": {"cfr", "ACCEPT", hash}, "a path": {"cfr_01A/../x", "ACCEPT", hash}, "an answer that is not one": {"cfr_01A", "MAYBE", hash},
-		"no token": {"cfr_01A", "ACCEPT", hash}} {
+	for name, in := range map[string][3]string{"a request that is not one": {"cfr", "ACCEPT", ""}, "a path": {"cfr_01A/../x", "ACCEPT", ""}, "an answer that is not one": {"cfr_01A", "MAYBE", ""},
+		"no token": {"cfr_01A", "ACCEPT"}} {
 		tok := token
 		if name == "no token" {
 			tok = ""
 		}
 		var s2 seen
-		a, err := fakeCore(t, 202, `{}`, &s2).Answer(context.Background(), tok, in[0], in[1], in[2])
+		a, err := fakeCore(t, 202, `{}`, &s2).Answer(context.Background(), tok, in[0], in[1])
 		if err == nil || a.Recorded || s2.n != 0 {
 			t.Errorf("%s: %+v %v after %d calls", name, a, err, s2.n)
 		}
@@ -157,36 +156,13 @@ func TestOnlyTheCoresOwnCertificateIsTrustedAndTheRequestIsChecked(t *testing.T)
 	_ = tls.VersionTLS12
 }
 
-// A1810: the approval evidence is a separate token the enterprise's approval service supplies; the client sends one only when a supplier gives it, and a supplier that fails sends nothing at all.
-func TestTheApprovalEvidenceIsSentOnlyWhenASupplierGivesIt(t *testing.T) {
-	var s seen
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.mu.Lock()
-		s.ev, s.n = r.Header.Get("X-Noema-Approval-Token"), s.n+1
-		s.mu.Unlock()
-		w.WriteHeader(202)
-	}))
-	srv.StartTLS()
-	defer srv.Close()
-	pool := x509.NewCertPool()
-	pool.AddCert(srv.Certificate())
-	ok := func(_ context.Context, idToken, req, ph string) (string, error) {
-		if idToken != token || req != "cfr_01A" || ph != hash {
-			return "", io.ErrUnexpectedEOF
+// A2305, INV-12: the token is a header value the client did not make; a value that is not one compact token (a line break, a space, another header's text, a huge one) is never sent.
+func TestATokenThatIsNotOneCompactTokenIsNeverSent(t *testing.T) {
+	for name, tok := range map[string]string{"empty": "", "a line break": "a.b.c\r\nAuthorization: Bearer x", "a space": "a.b.c d", "two parts": "a.b", "four parts": "a.b.c.d", "huge": strings.Repeat("a", 20000) + ".b.c", "an empty part": "a..c"} {
+		var s seen
+		a, err := fakeCore(t, 202, `{}`, &s).Answer(context.Background(), tok, "cfr_01A", "ACCEPT")
+		if err == nil || a.Recorded || s.n != 0 {
+			t.Errorf("%s: %+v %v after %d calls", name, a, err, s.n)
 		}
-		return "synthetic.approval.token", nil
-	}
-	c, _ := coreclient.New(coreclient.Config{BaseURL: srv.URL, Roots: pool, Timeout: time.Second, Evidence: ok})
-	if a, err := c.Answer(context.Background(), token, "cfr_01A", "ACCEPT", hash); err != nil || !a.Recorded || s.ev != "synthetic.approval.token" {
-		t.Errorf("with a supplier: %+v %v %q", a, err, s.ev)
-	}
-	s.n, s.ev = 0, ""
-	if a, err := c.Answer(context.Background(), token, "cfr_01A", "DECLINE", hash); err != nil || !a.Recorded || s.ev != "" {
-		t.Errorf("a decline needs no evidence: %+v %v %q", a, err, s.ev)
-	}
-	s.n = 0
-	bad, _ := coreclient.New(coreclient.Config{BaseURL: srv.URL, Roots: pool, Timeout: time.Second, Evidence: func(context.Context, string, string, string) (string, error) { return "", io.ErrUnexpectedEOF }})
-	if a, err := bad.Answer(context.Background(), token, "cfr_01A", "ACCEPT", hash); err != nil || a.Recorded || a.Code != "EVIDENCE_REQUIRED" || s.n != 0 {
-		t.Errorf("a supplier that fails: %+v %v (%d calls)", a, err, s.n)
 	}
 }

@@ -39,6 +39,19 @@ type fakeSignIn struct {
 type begun struct {
 	id, hash string
 	fresh    bool
+	binding  *oidc.ApprovalBinding // set for an approver's answer
+}
+
+func (f *fakeSignIn) BeginApproval(hash string, b oidc.ApprovalBinding) (string, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.beginEr != nil {
+		return "", "", f.beginEr
+	}
+	f.next++
+	id := "act_" + strings.Repeat(string(rune('a'+f.next)), 20)
+	f.begun = append(f.begun, begun{id, hash, true, &b})
+	return id, "https://idp.example.invalid/authorize?nonce=" + hash, nil
 }
 
 func (f *fakeSignIn) BeginAction(hash string, fresh bool) (string, string, error) {
@@ -49,7 +62,7 @@ func (f *fakeSignIn) BeginAction(hash string, fresh bool) (string, string, error
 	}
 	f.next++
 	id := "act_" + strings.Repeat(string(rune('a'+f.next)), 20)
-	f.begun = append(f.begun, begun{id, hash, fresh})
+	f.begun = append(f.begun, begun{id, hash, fresh, nil})
 	return id, "https://idp.example.invalid/authorize?nonce=" + hash, nil
 }
 
@@ -133,7 +146,7 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	clk := clock.NewManual(t0)
 	w := &world{clk: clk, si: &fakeSignIn{}, ops: &fakeOps{}}
-	w.si.done = oidc.Completed{Token: "aaa.bbb.ccc", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second), AMR: []string{"pwd", "hwk"}}}
+	w.si.done = oidc.Completed{Token: "aaa.bbb.ccc", Approval: "app.rov.al", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second), AMR: []string{"pwd", "hwk"}}}
 	w.ops.preview = opsview.ModePreview{Seen: 3, Before: "SHADOW", BeforeEffective: "SHADOW", Change: "RAISE", After: "ASSISTED", AfterEffective: "ASSISTED", CappedBy: []string{}, FreshLoginRequired: true}
 	w.ops.mode = opsclient.ModeAnswer{Applied: true, Version: 4, Change: "RAISE", EffectiveMode: "ASSISTED", CappedBy: []string{}}
 	w.ops.brake = opsclient.BrakeAnswer{Applied: true}
@@ -549,19 +562,22 @@ type fakeCore struct {
 	err   error
 }
 
-type coreCall struct{ token, request, response, packet string }
+type coreCall struct{ token, request, response string }
 
-func (f *fakeCore) Answer(_ context.Context, tok, req, resp, packet string) (coreclient.Answer, error) {
+func (f *fakeCore) Answer(_ context.Context, tok, req, resp string) (coreclient.Answer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, coreCall{tok, req, resp, packet})
+	f.calls = append(f.calls, coreCall{tok, req, resp})
 	return f.ans, f.err
 }
 
-const packetHash = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const (
+	packetHash  = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	bindingHash = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
 
 func answerIt(resp string) actions.Start {
-	return actions.Start{Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: resp, PacketHash: packetHash}
+	return actions.Start{Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: resp, PacketHash: packetHash, BindingHash: bindingHash, DecisionID: "dec_01A"}
 }
 
 func withCore(t *testing.T, w *world, core *fakeCore) *actions.Manager {
@@ -588,7 +604,7 @@ func TestAnAnswerIsBoundToItsHashAndAsksForAFreshLoginAndGoesToTheCoreOnce(t *te
 	if err != nil || out.Kind != operatoraction.ApprovalAnswer || out.Approval == nil || !out.Approval.Recorded || out.Mode != nil || out.Handoff != nil || out.Brake != nil {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if len(core.calls) != 1 || core.calls[0] != (coreCall{"aaa.bbb.ccc", "cfr_01A", "ACCEPT", packetHash}) || len(w.ops.openCall)+len(w.ops.modeCall) != 0 {
+	if len(core.calls) != 1 || core.calls[0] != (coreCall{"app.rov.al", "cfr_01A", "ACCEPT"}) || len(w.ops.openCall)+len(w.ops.modeCall) != 0 {
 		t.Fatalf("sent %+v (ops: %d)", core.calls, len(w.ops.openCall)+len(w.ops.modeCall))
 	}
 	// the nonce the provider was given is the hash of exactly this answer: another answer, request or packet is another hash
@@ -601,6 +617,9 @@ func TestAnAnswerIsBoundToItsHashAndAsksForAFreshLoginAndGoesToTheCoreOnce(t *te
 	}
 	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(core.calls) != 1 {
 		t.Errorf("a second confirmation: %v, %d calls", err, len(core.calls))
+	}
+	if b := w.si.begun[0].binding; b == nil || *b != (oidc.ApprovalBinding{PacketHash: packetHash, BindingHash: bindingHash, DecisionID: "dec_01A"}) { // A2305: the provider is told what the approver saw
+		t.Errorf("the provider was told %+v", b)
 	}
 	if got := w.si.begun[0].hash; got == "" || !strings.HasPrefix(got, "sha256:") || got == hashOf("cfr_01A", "DECLINE", packetHash, "ota_AAAAAAAAAAAAAAAAAAAAAA") {
 		t.Errorf("the nonce is %q", got)
@@ -616,7 +635,9 @@ func TestAnAnswerWithNoCoreSetUpIsRefusedBeforeAnySignInIsAsked(t *testing.T) {
 	for name, in := range map[string]actions.Start{
 		"a request that is not one": {Kind: operatoraction.ApprovalAnswer, RequestID: "x", Response: "ACCEPT", PacketHash: packetHash},
 		"an answer that is not one": {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "MAYBE", PacketHash: packetHash},
-		"no packet":                 {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "ACCEPT"},
+		"no packet":                 {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "ACCEPT", BindingHash: bindingHash, DecisionID: "dec_01A"},
+		"no binding hash":           {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "ACCEPT", PacketHash: packetHash, DecisionID: "dec_01A"},
+		"no decision":               {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "ACCEPT", PacketHash: packetHash, BindingHash: bindingHash},
 	} {
 		m := withCore(t, newWorld(t), &fakeCore{})
 		if _, err := m.Start(t.Context(), "usr_opsone", "sess1", in); err == nil {

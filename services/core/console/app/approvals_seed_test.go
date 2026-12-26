@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"net"
@@ -153,6 +154,7 @@ type stubCore struct {
 type stubCall struct {
 	Request, Response string
 	Bearer, Evidence  bool
+	Audience          string // the `aud` the approval token names (read, not verified: the core's own verifier is covered by console/actions)
 }
 
 func (w *world) startCore(t *testing.T, s *seeds) *stubCore {
@@ -167,7 +169,7 @@ func (w *world) startCore(t *testing.T, s *seeds) *stubCore {
 		_ = json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4096)).Decode(&body)
 		sc.mu.Lock()
 		mode := sc.mode
-		sc.calls = append(sc.calls, stubCall{Request: r.PathValue("id"), Response: body.Response, Bearer: strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ey"), Evidence: r.Header.Get("X-Noema-Approval-Token") != ""})
+		sc.calls = append(sc.calls, stubCall{Request: r.PathValue("id"), Response: body.Response, Bearer: strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ey"), Evidence: r.Header.Get("X-Noema-Approval-Token") != "", Audience: audienceOf(r.Header.Get("X-Noema-Approval-Token"))})
 		sc.mu.Unlock()
 		rw.Header().Set("Content-Type", "application/json")
 		switch mode {
@@ -225,4 +227,23 @@ func (s *seeds) packets(tenant string) *pgxpool.Pool {
 var packetLogins struct {
 	sync.Mutex
 	m map[string]*pgxpool.Pool
+}
+
+// audienceOf reads the audience of a compact token without verifying it: the stand-in only reports what it was sent.
+func audienceOf(token string) string {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return ""
+	}
+	var c struct {
+		Aud string `json:"aud"`
+	}
+	if json.Unmarshal(raw, &c) != nil {
+		return ""
+	}
+	return c.Aud
 }

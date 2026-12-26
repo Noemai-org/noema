@@ -127,7 +127,7 @@ func neutral(doc map[string]any) {
 
 func approvalRow(t *testing.T, id string, edit func(*derive.ApprovalFacts)) derive.ApprovalFacts {
 	text, hash := storedPacket(t, id, nil)
-	f := derive.ApprovalFacts{RequestID: id, CorrelationID: "corr_4c21f9", Capability: "syn.cap.correction", RequestedAt: t0.Add(-time.Hour), ExpiresAt: t0.Add(time.Hour), PacketJSON: text, PacketHash: hash,
+	f := derive.ApprovalFacts{RequestID: id, CorrelationID: "corr_4c21f9", Capability: "syn.cap.correction", RequestedAt: t0.Add(-time.Hour), ExpiresAt: t0.Add(time.Hour), PacketJSON: text, PacketHash: hash, BindingHash: "sha256:" + strings.Repeat("bb", 32),
 		InvestigationID: "inv_x1", InvestigationState: "AWAITING_CONFIRMATION"}
 	if edit != nil {
 		edit(&f)

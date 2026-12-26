@@ -118,6 +118,9 @@ func TestApprovalsAreReadForTheLoginsOwnTenantOnly(t *testing.T) {
 	if r.PacketHash != "sha256:"+hex.EncodeToString(sum[:]) || r.InvestigationID != "inv_a1" || r.InvestigationState != "AWAITING_CONFIRMATION" || r.Capability != "syn.cap.one" {
 		t.Errorf("the row is %+v", r)
 	}
+	if r.BindingHash != bindingHash("syn.cap.one", "tgt_a1") { // A2305: the binding hash the identity provider is told, from the request's own stored column, never computed here
+		t.Errorf("the binding hash is %q", r.BindingHash)
+	}
 	pb, err := w.console[tenantB].Approvals(ctx(t), "ALL", nil, 10)
 	if err != nil || len(pb.Rows) != 1 || pb.Rows[0].RequestID != "cfr_b1" {
 		t.Fatalf("tenant B reads %+v, %v", pb.Rows, err)
