@@ -197,3 +197,36 @@ class TheCommand(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EndOfTheRun(unittest.TestCase):
+    """Finding 5 (A932): the run ends with a read of the target; what landed after the last write fails the run, and a read that fails is not a pass."""
+
+    def batch(self) -> tuple[list[soak.Write], Any]:
+        write = one_write()
+        observer = started(truth(), truth(("e1", CMD, "ENT-1001")))
+        return [write], lambda w: observer(w, None, record())
+
+    def report(self, finish: Any) -> Json:
+        batch, drive = self.batch()
+        return soak.soak(batch, drive, status=lambda: 200, timeout_s=1, poll_s=0, seed=1, finish=finish)
+
+    def test_an_effect_that_landed_after_the_last_write_fails_the_run(self) -> None:
+        report = self.report(lambda: {"late_effects": [{"effect_ref": "e9", "command": CMD, "slot_key": "slot-1"}], "total_effects": 2})
+        self.assertEqual(len(report["late_effects"]), 1)
+        self.assertIsNone(report["bound"])
+        self.assertIn("landed after the last write", soak.render(report))
+
+    def test_an_end_of_the_run_that_cannot_be_read_states_no_bound(self) -> None:
+        def broken() -> Json:
+            raise OSError("down")
+
+        report = self.report(broken)
+        self.assertIsNone(report["late_effects"])
+        self.assertIsNone(report["bound"])
+        self.assertIn("not evaluated", soak.render(report).lower())
+
+    def test_a_clean_end_of_the_run_keeps_the_bound_off_a_dry_run_only_by_its_size(self) -> None:
+        report = self.report(lambda: {"late_effects": [], "total_effects": 1})
+        self.assertEqual(report["late_effects"], [])
+        self.assertEqual(report["completed"], 1)
