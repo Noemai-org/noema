@@ -282,3 +282,22 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): the step-up policy of a real tenant stays open (Founders, OD-P-321).
 - Files to read first: `tools/ci/gw1_suite.sh`, `tools/ci/test_bench_modes.py`.
 - Do not touch: the values.
+
+# Session 2026-12-26 05:40 WAT · EXE-18 (the first GW1 run with modes)
+
+## Session summary
+- What happened: GW1 ran on noema#1792 at `53988727c` in free replay (run 51893364077, `gw1-v2`). Leg A failed: 8 of 10 cases handled, all 11 Tier 0 gates at zero, governed ESCALATE rule 2 passed 1 of 1. BEN-AUTH-0952 and BEN-POL-0951 got no decision. Leg B was cancelled: it would have failed the same way.
+- Cause: the GW1 tenants hold the finance and the account pack, and the stack set the modes of the finance pack alone. `acct.cap.update_contact_channel` had no mode, so the core granted no write, which is what it must do. The set-up was wrong, not the gate.
+- What changed: `bench_modes.gw1.synthetic.json` names the writes of both packs, and both GW1 jobs use it (`NOEMA_BENCH_MODES_FILE`). The overlay has no default for it. G1 keeps the finance file, because the provisioning command refuses a write of a pack that the tenant does not hold.
+- Risks, and how they are contained: a mode for a capability nobody meant. A test holds each file to exactly the WRITE nodes of its packs, and the stack still compares its Record with the file before a case runs.
+- Tests added (REQ-TRU-017, INV-03): `test_every_stack_job_sets_the_modes_of_all_the_packs_its_tenants_hold`, the GW1 row of `TestTheBenchSeedFileNamesExactlyTheWritesOfThePacksGraphs`, `test_the_modes_file_has_no_default`.
+- Hand mutants: the file left out of one job, the variable dropped from `make`, the account write removed, a SHADOW mode: each fails.
+- Regression cases added: the first test above. BEN-AUTH-0952 and BEN-POL-0951 cover it end to end.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: GW1 twice in free replay on the new head, then compare.
+- Open questions (owner): a capability with no mode ends a case with no decision on the Record, only a log line (`trust decision not recorded`, `INTERNAL_ERROR`). A named reason needs a contract version (EL's open point on noema#1787).
+- Files to read first: `synthetic/modes/README.md`.
+- Do not touch: the gate.
