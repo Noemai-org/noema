@@ -57,7 +57,7 @@ type trustWiringIn struct {
 	Pack    *trustpack.Pack
 	Tenants []string
 	Pools   map[string]*pgxpool.Pool
-	Keys    *grants.Keys
+	Signer  grants.Signer // Trust's signer (SEC-20)
 	// Understanding is what buildUnderstanding made (the rule set and the one evidence mapping, A333): the Reconciler's own, never a second mapping.
 	Understanding   UnderstandingParts
 	OwnershipReader ownershipport.ScopedReader
@@ -407,7 +407,7 @@ func (planContextsFromRequest) PlanContext(ctx context.Context, r intake.PlanReq
 
 // decisionInputsFrom is what the decisions lane consumes from the wiring: the process inputs, the shared Trust logins and the pack's confirmation TTL ceiling (A561, A724).
 func decisionInputsFrom(in trustWiringIn) (decisionInputs, error) {
-	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Keys: in.Keys, Begin: in.Begin, Facts: in.Facts}
+	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Signer: in.Signer, Begin: in.Begin, Facts: in.Facts}
 	if len(in.Pools) > 0 {
 		di.Pools = trustport.PoolsOf(in.Pools)
 	}

@@ -85,3 +85,37 @@ func TestAGovernedStepWhoseSlotCannotBeBoundWritesNothing(t *testing.T) {
 		})
 	}
 }
+
+// BEN-39 P5b (A1490 D5 and D13, S4, A1677, REQ-EXE-008; SYNTHETIC data): an agent's step, governed or not, is issued a decision-grant.v2 that carries, signed and stored, the actor kind AGENT and the
+// delegation and the SESSION assurance, so that Execution's last check before the commit reads the grant as an agent's. A person's plain step in the same decision still gets a v1 grant.
+func TestAnAgentsStepIsIssuedAV2GrantThatCarriesTheActorAndTheDelegation(t *testing.T) {
+	w := newWorld(t)
+	b := evaluated(t)
+	agent := step(t)
+	agent.Agent = &grants.AgentActor{DelegationRef: "dlg_synth01"}
+	r := request(t, decision(t, decide.Allow, b), b, agent)
+	res, err := w.write(t, r, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.GrantsV2) != 1 || len(res.Grants) != 0 {
+		t.Fatalf("the result holds %d v2 grants and %d v1 grants; want one v2 grant", len(res.GrantsV2), len(res.Grants))
+	}
+	g := res.GrantsV2[0]
+	if g.ActorKind == nil || string(*g.ActorKind) != "AGENT" || g.DelegationRef == nil || string(*g.DelegationRef) != "dlg_synth01" || g.SlotKey != nil {
+		t.Fatalf("the agent's grant carries actor %v delegation %v slot %v", g.ActorKind, g.DelegationRef, g.SlotKey)
+	}
+	if g.Assurance == nil || string(*g.Assurance) != "SESSION" { // A1677: the grant carries AGENT, the delegation and SESSION assurance
+		t.Fatalf("the agent's grant carries assurance %v; want SESSION", g.Assurance)
+	}
+	if err := w.keys.VerifyV2(g); err != nil {
+		t.Fatalf("the stored agent grant does not verify: %v", err)
+	}
+	var kind, dlg, assurance string
+	if err := w.admin.QueryRow(ctx(t), `SELECT json ->> 'actor_kind', json ->> 'delegation_ref', json ->> 'assurance' FROM decision_grant WHERE grant_id = $1`, string(g.GrantId)).Scan(&kind, &dlg, &assurance); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "AGENT" || dlg != "dlg_synth01" || assurance != "SESSION" {
+		t.Fatalf("the stored grant document holds actor %q delegation %q assurance %q", kind, dlg, assurance)
+	}
+}
