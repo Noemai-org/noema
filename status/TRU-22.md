@@ -269,6 +269,23 @@ Free text only, no behaviour change. This branch already refuses a record that c
 - Not done here (EL's lesser findings on noema#1628): a refused change leaves no Record event (design note section 9, item 5: no event kind is decided), and the evidence directory is trusted as mounted.
 - Do not touch: the verifier's rules in `trust/operator`.
 
+# Session 2026-12-26 11:50 WAT · TRU-22 (the overlay's guards run in CI)
+
+## Session summary
+- What changed: one step in `.github/workflows/compose-scripts.yml` runs `deploy/compose/netcheck/test_modes_overlay.py`.
+- Why: condition 2 of SR's read of noema#1787. The guards existed and no workflow ran them (DEBT-120, docs#444). The Founder approved the step on 26 Dec 2026.
+- Risks, and how they are contained: the step reads `docker compose config`. It starts no container, needs no secret and adds no permission. The job runs it when a pull request changes `deploy/compose/`.
+- Tests added: none. The five tests and their mutants came with noema#1787 (REQ-TRU-017, REQ-SEC-004, INV-12).
+- Regression cases added: none.
+- Debt entries: DEBT-120 closes when this merges.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after the merge, mark DEBT-120 closed in the `docs` repository.
+- Open questions (owner): none.
+- Files to read first: `deploy/compose/netcheck/test_modes_overlay.py`.
+- Do not touch: the mutants of that file.
+
 # Session 2026-12-26 · TRU-22 · a deployment refuses the benchmark's login (A2236)
 
 ## Session summary
@@ -285,3 +302,27 @@ Free text only, no behaviour change. This branch already refuses a record that c
 ## Pre-work for the next agent
 - Exact next step: SR's read; it merges after #1787 and before #1792.
 - Do not touch: the three values; they are the Founder's (docs#444).
+
+# Session 2026-12-26 12:00 WAT · TRU-22 (the store itself needs a token; SR's note on noema#1787)
+
+## Audit before building
+
+| What is asked | On the base (noema#1787) | Built here |
+|---|---|---|
+| No setting changes without a verified operator (INV-12) | `Seed` refuses an operator with no token; `Set` accepts one and spends nothing. Its one caller, `cmd/ops`, verifies first | the check is one, for both |
+| The README of the bench modes names a Founder waiver | yes, and the code has none (A1792 (d), A1895) | the sentence is corrected |
+
+## Session summary
+- What changed: `Store.run` refuses an operator with no token id. Behaviour of the running commands does not change, because both verify a token first.
+- Why: the store must not depend on its caller for the rule (SR, 26 Dec 2026).
+- Tests added: `TestAChangeNeedsAnOperatorToken` (INV-12, REQ-TRU-017), red first.
+- After the merge of `main` (26 Dec): `TestARealTenantIsNotRaisedToAssistedWithoutARealStandingSource` came with `main` and changed a setting with no token; its operator now carries one. No assertion changes.
+- Tests changed: it replaces `TestAChangeWithNoTokenSpendsNone`, which asserted the opposite. The other tests' operators now carry a token each, a new one for each action.
+- Hand mutants: 4, all caught (the check is dropped; it covers a seed only; it covers a change only; a token is never spent).
+- Risks: none new; it refuses more than before. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Not done here: `modeinit` records the console as the place of a new tenant's handoffs before it spends a token. The token is verified first, the value is the only one there is, and a tenant that has a setting keeps it. `modeinit` also holds its two time limits in code; they need a setting and an owner for the values.
+- Open questions (owner): the two time limits (Founder).
+- Files to read first: `trust/modes/modestore/store.go`.
+- Do not touch: the order in which a token is spent.

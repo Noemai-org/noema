@@ -50,7 +50,7 @@ test("the number waiting is on every page of every role that has the screen, and
   const n = await waitingCount(page);
   expect(n).toBeGreaterThanOrEqual(1);
   const nav = page.getByRole("navigation", { name: "Screens" });
-  for (const screen of ["Dashboard", "Analytics", "Capabilities", "Handoffs", "Cases", "Health"]) {
+  for (const screen of ["Dashboard", "Analytics", "Capabilities", "Handoffs", "Actions", "Health"]) {
     await nav.getByRole("link", { name: screen, exact: true }).click();
     await expect(page.getByRole("heading", { name: screen, level: 1 })).toBeVisible();
     await expect(page.getByRole("banner").getByRole("link", { name: `Handoffs waiting: ${n}` })).toBeVisible();

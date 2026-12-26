@@ -33,7 +33,7 @@ func (e *ConsoleCommonV1ActionKind) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleCommonV1Fact is generated from console-common.v1.json#$defs/Fact.
-// One labelled, masked fact (a piece of evidence, a field of a case).
+// One labelled, masked fact (a piece of evidence, a field of an action).
 type ConsoleCommonV1Fact struct {
 	Label       ConsoleCommonV1Label           `json:"label"`
 	ValueMasked ConsoleCommonV1MaskedReference `json:"value_masked"`
@@ -154,7 +154,7 @@ func (t *ConsoleCommonV1Page) UnmarshalJSON(b []byte) error {
 type ConsoleCommonV1PlainText string
 
 // ConsoleCommonV1Role is generated from console-common.v1.json#$defs/Role.
-// The console role of the signed-in person (A1905). ops: dashboard, analytics, capabilities (view), handoffs, cases (masked), health. approver: approvals and the case each belongs to. audit: everything read-only, plus r...
+// The console role of the signed-in person (A1905). ops: dashboard, analytics, capabilities (view), handoffs, actions (masked), health. approver: approvals and the action each belongs to. audit: everything read-only, pl...
 type ConsoleCommonV1Role string
 
 const (
@@ -186,7 +186,7 @@ const (
 	ConsoleCommonV1ScreenCapabilities ConsoleCommonV1Screen = "capabilities"
 	ConsoleCommonV1ScreenApprovals    ConsoleCommonV1Screen = "approvals"
 	ConsoleCommonV1ScreenHandoffs     ConsoleCommonV1Screen = "handoffs"
-	ConsoleCommonV1ScreenCases        ConsoleCommonV1Screen = "cases"
+	ConsoleCommonV1ScreenActions      ConsoleCommonV1Screen = "actions"
 	ConsoleCommonV1ScreenHealth       ConsoleCommonV1Screen = "health"
 )
 
@@ -196,7 +196,7 @@ func (e *ConsoleCommonV1Screen) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ConsoleCommonV1Screen: %w", err)
 	}
 	switch v := ConsoleCommonV1Screen(s); v {
-	case ConsoleCommonV1ScreenDashboard, ConsoleCommonV1ScreenAnalytics, ConsoleCommonV1ScreenCapabilities, ConsoleCommonV1ScreenApprovals, ConsoleCommonV1ScreenHandoffs, ConsoleCommonV1ScreenCases, ConsoleCommonV1ScreenHealth:
+	case ConsoleCommonV1ScreenDashboard, ConsoleCommonV1ScreenAnalytics, ConsoleCommonV1ScreenCapabilities, ConsoleCommonV1ScreenApprovals, ConsoleCommonV1ScreenHandoffs, ConsoleCommonV1ScreenActions, ConsoleCommonV1ScreenHealth:
 		*e = v
 		return nil
 	}
