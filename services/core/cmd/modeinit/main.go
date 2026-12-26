@@ -17,7 +17,7 @@
 // token says. The step-up policy is the Founders' data and has no default: with none, every raise is refused. All the tokens are verified before anything is opened, and one that is refused stops the run.
 //
 // Running it also takes the tenant's admin emitter login (a DSN file, mode 0400) and the admin signing keys, as the ops process holds them. The tenant's class, real or synthetic, is NOT set here: it is
-// provisioning data only the migrating role writes (migration 0106), so a run cannot make its own tenant synthetic.
+// provisioning data only the migrating role writes (migration 0203), so a run cannot make its own tenant synthetic.
 //
 // Nothing secret is an argument: the DSN and the keys are files and the tokens are on standard input. Output: on success one JSON line with two counts and nothing else. When the exit code is not 0, nothing on stdout and a fixed sentence on
 // stderr that names no path, DSN or value. Exit codes: 0 done (or already done); 1 refused by the rules (the sentence names the capability and the closed refusal code); 2 usage or a modes file that

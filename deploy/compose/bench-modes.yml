@@ -67,6 +67,9 @@ services:
       - /run/pack-set
       - --pack-set-manifests
       - "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
+      # The core refuses the synthetic login and these stacks' values in every profile but bench and test (A2236).
+      - --profile
+      - bench
       - --evidence-dir
       - /run/mode-evidence
       - --modes-file

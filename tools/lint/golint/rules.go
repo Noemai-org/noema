@@ -235,6 +235,8 @@ func (l *linter) crossServiceRule(f *srcFile) {
 }
 
 // memoryTableRule: only record/memory names the operational memory table or its functions; a query anywhere else would read or write it past the import rule (REQ-MEM-001).
+// It reads string literals one at a time, so a name put together from parts passes. It is a check on mistakes; the guard is the database, where no decision power holds a privilege on the table
+// (reviewedGrants, services/core/platform/db).
 func (l *linter) memoryTableRule(f *srcFile) {
 	if f.test || inMemory(path.Dir(f.rel)) {
 		return

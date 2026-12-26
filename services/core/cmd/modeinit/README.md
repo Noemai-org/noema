@@ -25,7 +25,7 @@ Output: one JSON line, `{"seeded":N,"already_set":M}`. Exit codes: 0 done (or al
 
 - Nothing is set that the file does not name: no default mode, never `GOVERNED` by default, no wildcard; an empty file sets nothing. Loading a pack activates nothing.
 - A capability that already has a setting is left exactly as it is (`ALREADY_SET`): provisioning never overrides an operator.
-- Every rule of a mode change holds: the caps, no raise while the kill switch is on, and no `GOVERNED` on a real tenant without a committed capability evidence record (no waiver path, A1792 (d)), `GOVERNED` only for a capability that exactly one pack of the tenant's set declares (A2116), and no `ASSISTED` at all until noema#1629 merges (A2126). The tenant's class (real or synthetic) is **not** set here: it is provisioning data only the migrating role writes (`provision-tenants.sh`, migration 0106), so a run cannot make its own tenant synthetic.
+- Every rule of a mode change holds: the caps, no raise while the kill switch is on, and no `GOVERNED` on a real tenant without a committed capability evidence record (no waiver path, A1792 (d)), `GOVERNED` only for a capability that exactly one pack of the tenant's set declares (A2116), and no `ASSISTED` at all until noema#1629 merges (A2126). The tenant's class (real or synthetic) is **not** set here: it is provisioning data only the migrating role writes (`provision-tenants.sh`, migration 0203), so a run cannot make its own tenant synthetic.
 - The whole file is read and checked before the database is opened.
 - Before the modes it records, once, that the tenant's handoffs stay in the operator console (TRU-25, A2046; `handoffs.go`): version 1 of the tenant's default handoff setting with its CONFIG_CHANGED event, by the operator of the first setting. A tenant that has a setting keeps it. If it cannot be recorded, no mode is set.
 
@@ -35,6 +35,7 @@ The operator whose token the command verified (INV-12; A2209). Standard input ho
 
 - All the tokens are verified before anything is opened. One that is missing, refused or left over stops the run (exit 1 or 2) and nothing is changed.
 - The step-up policy (`--operator-stepup-*`) is given whole or not at all. It is a Founder's value and has no default (OD-P-321): with none, every raise is refused with `STEP_UP_REQUIRED`.
+- `--profile NAME`: the run profile. Without it, and in every profile but `bench` and `test`, the benchmark's synthetic login and its values are refused and nothing is changed (A2236).
 - An empty file sets nothing, and as nobody signed it, it does not record where the handoffs stay either.
 - A run again needs new tokens, because they expire. It finds the settings there and changes nothing.
 

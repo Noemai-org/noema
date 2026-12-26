@@ -38,6 +38,8 @@ DOCKER = """#!/usr/bin/env python3
 import json, os, sys
 open(os.environ["CALLS"], "a").write(json.dumps(sys.argv[1:]) + "\\n")
 if "closes-at" in sys.argv: print("none")
+if sys.argv[-3:] == ["ps", "-q", "bench-runner"]: print("c1")  # the runner is running and not paused (A2141)
+if sys.argv[1] == "inspect": print("true false")
 if "-f" in sys.argv[sys.argv.index("logs"):] if "logs" in sys.argv else False: os.execv("/bin/sleep", ["sleep", "20"])
 """
 
@@ -257,6 +259,7 @@ class Gw1HandoffsOverlay(unittest.TestCase):
         env = cfg["services"]["ops"]["environment"]
         self.assertEqual({**values, "NOEMA_OPS_OPERATOR_KEY_DIR": "/run/operator-keys", "NOEMA_OPS_MODE_EVIDENCE_DIR": "/run/mode-evidence", "NOEMA_PACK_DIR": "/run/packs"},
                          {k: env[k] for k in (*values, "NOEMA_OPS_OPERATOR_KEY_DIR", "NOEMA_OPS_MODE_EVIDENCE_DIR", "NOEMA_PACK_DIR")})
+        self.assertEqual("bench", env.get("NOEMA_PROFILE"))  # A2236: with any other profile, or none, the core refuses the synthetic login and these stacks' values
         # A2116: a GW1 tenant is bound to two packs, so the operator's route reads both, as the core and the provisioning command do. With one, it refuses GOVERNED for a capability of the other.
         sets = {k: env.get(k) for k in ("NOEMA_PACK_SET_ROOT", "NOEMA_PACK_SET_MANIFESTS")}
         self.assertEqual({"NOEMA_PACK_SET_ROOT": "/run/pack-set", "NOEMA_PACK_SET_MANIFESTS": "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"}, sets)
@@ -267,6 +270,21 @@ class Gw1HandoffsOverlay(unittest.TestCase):
             self.assertTrue(findings(broken), f"no finding for: {name}")
         for name in values:
             self.assertNotEqual(0, self.config(OVERLAY.name, **{**values, name: ""}).returncode, f"{name} has no default")
+
+    def test_no_deployable_profile_carries_the_synthetic_login(self) -> None:
+        """A2236 (INV-12): dev, ci and demo hold no operator setting, no synthetic factor and no profile that would let the core take one, even with the bench's values in the environment."""
+        values = {**TOKEN, "NOEMA_PROFILE": "bench"}
+        for profile in ("dev", "ci", "demo"):
+            with self.subTest(profile):
+                done = subprocess.run(["docker", "compose", "-f", str(COMPOSE / "docker-compose.yml"), "--profile", profile, "config", "--format", "json"], capture_output=True, text=True, timeout=60, env={**os.environ, **values})
+                self.assertEqual(0, done.returncode, done.stderr[:400])
+                services = json.loads(done.stdout)["services"]
+                self.assertTrue(services)
+                for name, svc in services.items():
+                    env, command = svc.get("environment") or {}, [str(c) for c in (svc.get("command") or [])]
+                    self.assertNotIn(env.get("NOEMA_PROFILE"), ("bench", "test"), name)
+                    self.assertEqual([], [k for k, v in env.items() if k in TOKEN or v == "synthetic"], name)
+                    self.assertEqual([], [c for c in command if c == "synthetic" or c.startswith(("--profile", "--operator-"))], name)
 
     def test_the_stack_does_not_start_without_the_operators_keys(self) -> None:  # read from the file: Compose versions print this setting differently
         keys = next(v for v in yaml.safe_load(OVERLAY.read_text())["services"]["ops"]["volumes"] if isinstance(v, dict))
