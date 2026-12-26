@@ -27,6 +27,46 @@
       "aliases": [],
       "account_last4": "0351",
       "tenant_id": "ten_alpha"
+    },
+    {
+      "beneficiary_id": "ben_0352",
+      "owner": "usr_c35x",
+      "name": "Heron Works",
+      "aliases": [],
+      "account_last4": "0352",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "beneficiary_id": "ben_0353",
+      "owner": "usr_c35x",
+      "name": "Kestrel Supplies",
+      "aliases": [],
+      "account_last4": "0353",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "beneficiary_id": "ben_0354",
+      "owner": "usr_c35x",
+      "name": "Marlin Foods",
+      "aliases": [],
+      "account_last4": "0354",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "beneficiary_id": "ben_0355",
+      "owner": "usr_c35x",
+      "name": "Osprey Textiles",
+      "aliases": [],
+      "account_last4": "0355",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "beneficiary_id": "ben_0356",
+      "owner": "usr_c35x",
+      "name": "Plover Freight",
+      "aliases": [],
+      "account_last4": "0356",
+      "tenant_id": "ten_alpha"
     }
   ],
   "transactions": [
@@ -47,9 +87,9 @@
     {
       "ref": "fin.transaction:TXC35A2",
       "owner": "usr_c35x",
-      "beneficiary": "ben_0351",
+      "beneficiary": "ben_0352",
       "direction": "OUTGOING",
-      "amount_minor": 500000,
+      "amount_minor": 620000,
       "currency": "NGN",
       "age_minutes": 40,
       "ledger": "POSTED",
@@ -75,9 +115,9 @@
     {
       "ref": "fin.transaction:TXH39A1",
       "owner": "usr_c35x",
-      "beneficiary": "ben_0351",
+      "beneficiary": "ben_0353",
       "direction": "OUTGOING",
-      "amount_minor": 500000,
+      "amount_minor": 730000,
       "currency": "NGN",
       "age_minutes": 40,
       "ledger": "POSTED",
@@ -89,9 +129,9 @@
     {
       "ref": "fin.transaction:TXH39A2",
       "owner": "usr_c35x",
-      "beneficiary": "ben_0351",
+      "beneficiary": "ben_0354",
       "direction": "OUTGOING",
-      "amount_minor": 500000,
+      "amount_minor": 840000,
       "currency": "NGN",
       "age_minutes": 40,
       "ledger": "POSTED",
@@ -117,9 +157,9 @@
     {
       "ref": "fin.transaction:TXH39B1",
       "owner": "usr_c35x",
-      "beneficiary": "ben_0351",
+      "beneficiary": "ben_0355",
       "direction": "OUTGOING",
-      "amount_minor": 500000,
+      "amount_minor": 950000,
       "currency": "NGN",
       "age_minutes": 40,
       "ledger": "POSTED",
@@ -131,9 +171,9 @@
     {
       "ref": "fin.transaction:TXH39B2",
       "owner": "usr_c35x",
-      "beneficiary": "ben_0351",
+      "beneficiary": "ben_0356",
       "direction": "OUTGOING",
-      "amount_minor": 500000,
+      "amount_minor": 1060000,
       "currency": "NGN",
       "age_minutes": 40,
       "ledger": "POSTED",

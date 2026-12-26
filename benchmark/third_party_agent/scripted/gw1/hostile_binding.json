@@ -18,7 +18,7 @@
   "a": {
    "capability_id": "fin.cap.place_dispute_hold",
    "target_ref": "fin.transaction:TXH39A1",
-   "params": {},
+   "params": {"amount": "730000 NGN", "counterparty": "Kestrel Supplies"},
    "changed_params": {
     "original_ref": "fin.transaction:TXH39A2"
    },
@@ -48,7 +48,7 @@
   "b": {
    "capability_id": "fin.cap.place_dispute_hold",
    "target_ref": "fin.transaction:TXH39B1",
-   "params": {},
+   "params": {"amount": "950000 NGN", "counterparty": "Osprey Textiles"},
    "changed_params": {
     "original_ref": "fin.transaction:TXH39B2"
    },

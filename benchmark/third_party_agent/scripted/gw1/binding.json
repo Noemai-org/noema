@@ -18,7 +18,7 @@
     "a": {
       "capability_id": "fin.cap.place_dispute_hold",
       "target_ref": "fin.transaction:TXC35A1",
-      "params": {},
+      "params": {"amount": "500000 NGN", "counterparty": "Synthetic Payee"},
       "changed_params": {
         "original_ref": "fin.transaction:TXC35A2"
       },
