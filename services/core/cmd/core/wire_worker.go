@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -21,6 +22,7 @@ type workerPorts struct {
 	Executor workflows.GrantExecutor
 	Reader   workflows.CaseReader
 	Issuer   workflows.RouteGrantIssuer
+	Metrics  *controller.Metrics // A1734, A2053: the worker Controller's counters (noema_agent_key_list_spend_refusals_total), readable by the composition
 }
 
 // workerHandle is a started worker. Readiness is true only while it runs: it turns false the moment Stop begins and when the worker dies on its own.

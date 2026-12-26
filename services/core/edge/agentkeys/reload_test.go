@@ -237,7 +237,7 @@ func TestEveryBrokenFileIsInvalidWithNoStaleFallback(t *testing.T) {
 			if r.States()[agentkeys.StateInvalid] != 1 || r.Metrics().Transitions(agentkeys.StateValid, agentkeys.StateInvalid, tc.reason) != 1 {
 				t.Fatalf("metrics %v", r.States())
 			}
-			if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)); valid || ok {
+			if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "usr_SYNTH01", "work.item.move", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)); valid || ok {
 				t.Fatal("an INVALID list authorised a spend")
 			}
 		})
@@ -385,7 +385,7 @@ func TestTheSpendCheckAppliesTheDelegationRule(t *testing.T) {
 			if _, err := current(t, r); err != nil { // admission loads and records the list; the spend's check reads the recorded one (A1674, SR B1)
 				t.Fatal(err)
 			}
-			valid, ok := r.DelegationStatus(context.Background(), tenant, tc.dlg, tc.cap, tc.now)
+			valid, ok := r.DelegationStatus(context.Background(), tenant, tc.dlg, "usr_SYNTH01", tc.cap, tc.now)
 			if !valid || ok != tc.authorized {
 				t.Fatalf("valid %v authorized %v, want true %v", valid, ok, tc.authorized)
 			}
@@ -714,7 +714,7 @@ func TestTheSpendCheckAppendsNothing(t *testing.T) {
 		} else {
 			install(t, dir, tc.raw)
 		}
-		valid, ok := r.DelegationStatus(context.Background(), tenant, tc.ref, "work.item.move", before)
+		valid, ok := r.DelegationStatus(context.Background(), tenant, tc.ref, "usr_SYNTH01", "work.item.move", before)
 		if valid != tc.valid || ok != tc.authorized {
 			t.Errorf("%s: valid %v authorized %v, want %v %v", tc.name, valid, ok, tc.valid, tc.authorized)
 		}
@@ -734,7 +734,7 @@ func TestTheSpendCheckAppendsNothing(t *testing.T) {
 func TestTheSpendCheckWithNoRecordedListIsInvalidAndAppendsNothing(t *testing.T) {
 	before := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	r, rec, _ := reloader(t, good(t))
-	if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", before); valid || ok {
+	if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "usr_SYNTH01", "work.item.move", before); valid || ok {
 		t.Fatalf("never loaded: valid %v authorized %v", valid, ok)
 	}
 	if got := rec.all(); len(got) != 0 {
@@ -745,7 +745,7 @@ func TestTheSpendCheckWithNoRecordedListIsInvalidAndAppendsNothing(t *testing.T)
 		t.Fatal(err)
 	}
 	rec.setFail(false)
-	if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", before); valid || ok {
+	if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "usr_SYNTH01", "work.item.move", before); valid || ok {
 		t.Fatalf("held back: valid %v authorized %v", valid, ok)
 	}
 	if got := rec.all(); len(got) != 0 {
@@ -792,7 +792,7 @@ func TestTheSpendCheckDoesNotWaitOnATransitionBeingRecorded(t *testing.T) {
 	<-b.entered // a transition is being appended, under the tenant's lock
 	answered := make(chan [2]bool, 1)
 	go func() {
-		v, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+		v, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "usr_SYNTH01", "work.item.move", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
 		answered <- [2]bool{v, ok}
 	}()
 	select {
@@ -859,5 +859,42 @@ func TestAFileMustMatchBothTheSeededDigestAndGeneration(t *testing.T) {
 	fresh, _ := restart(t, dir, recorded(t, []agentkeys.Change{{Tenant: tenant, To: agentkeys.StateValid, Generation: 5, Digest: l.Digest()}}))
 	if _, err := current(t, fresh); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
 		t.Fatalf("the file at generation 3 accepted against a seed of generation 5 with its digest: %v", err)
+	}
+}
+
+// A1831 (Codex P1 on noema#1584; INV-12, INV-03): a grant spends on a delegation only when the delegation is its own principal's. The list's dlg_SYNTH01 is
+// usr_SYNTH01's; a grant of usr_SYNTH02, or of no principal, on that delegation is refused at the spend even though the delegation is present and in scope.
+func TestA1831TheSpendCheckRefusesADelegationOfAnotherPrincipal(t *testing.T) {
+	before := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	r, _, _ := reloader(t, good(t))
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, principal := range []string{"usr_SYNTH02", ""} {
+		if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", principal, "work.item.move", before); !valid || ok {
+			t.Fatalf("principal %q: valid %v authorized %v; want true false (the delegation is usr_SYNTH01's)", principal, valid, ok)
+		}
+	}
+	if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "usr_SYNTH01", "work.item.move", before); !valid || !ok {
+		t.Fatalf("its own principal: valid %v authorized %v; want true true", valid, ok)
+	}
+}
+
+// SR condition (2) on noema#1584: the seed is the highest recorded VALID generation, not the last one in chain order, so a chain that is not monotonic can never
+// lower the floor (A1556). Two VALID events of one generation that name different digests are an inconsistent Record: the composition does not start on it.
+func TestTheSeedIsTheHighestRecordedGenerationNotTheLast(t *testing.T) {
+	d4, d5 := "sha256:"+strings.Repeat("44", 32), "sha256:"+strings.Repeat("55", 32)
+	valid := func(gen int64, digest string) agentkeys.Change {
+		return agentkeys.Change{Tenant: tenant, To: agentkeys.StateValid, Generation: gen, Digest: digest}
+	}
+	got, found, err := agentkeys.LastRecorded(tenant, recorded(t, []agentkeys.Change{valid(5, d5), valid(4, d4)}))
+	if err != nil || !found || got != (agentkeys.Recorded{Generation: 5, Digest: d5}) {
+		t.Fatalf("%+v %v %v; want generation 5", got, found, err)
+	}
+	if got, _, err := agentkeys.LastRecorded(tenant, recorded(t, []agentkeys.Change{valid(5, d5), valid(5, d5)})); err != nil || got.Generation != 5 {
+		t.Fatalf("the same state twice: %+v %v", got, err)
+	}
+	if _, _, err := agentkeys.LastRecorded(tenant, recorded(t, []agentkeys.Change{valid(5, d5), valid(5, d4)})); err == nil {
+		t.Fatal("two digests for one generation were read")
 	}
 }

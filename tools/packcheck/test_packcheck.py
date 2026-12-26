@@ -308,6 +308,77 @@ class TemplateCoverage(unittest.TestCase):
                 problems = checks.check_templates(pack, Path(tmp))
                 self.assertEqual(len(problems), 1, (key, problems))
 
+    def test_a_state_the_pack_advises_on_may_have_a_text_and_a_state_it_does_not_name_may_not(self):
+        """RES-03 (A1974, REQ-RES-003): the fallback text of an unclear state may exist before a reconciliation rule can produce the state. The states are the keys of the pack's own
+        `explanation_advice`: allowed, never required, with the parts of the answer."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        outcome = pack["outcome_definitions"][0]["outcome_id"]
+        produced = {k.split("/", 1)[1] for k in checks.required_template_keys(pack, PACKS)}
+        advised = sorted(set(pack["explanation_advice"]) - produced)
+        self.assertIn("EVENT_ORDER_UNCERTAIN", advised)
+        for state in advised:
+            for key in (f"{outcome}/{state}", f"{outcome}/{state}/advice_do_not"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    self.pack_dir(Path(tmp), extra=("en-NG", key))
+                    self.assertEqual(checks.check_templates(pack, Path(tmp)), [], key)
+                    unadvised = {k: v for k, v in pack.items() if k != "explanation_advice"}
+                    self.assertEqual(len(checks.check_templates(unadvised, Path(tmp))), 1, key)
+        with tempfile.TemporaryDirectory() as tmp:  # allowed is not required: a pack without the texts is not refused for them
+            self.pack_dir(Path(tmp))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        for key in (f"{outcome}/SYN_STATE", f"fin.outcome.nowhere/{advised[0]}", f"{outcome}/{advised[0]}/syn_part"):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), extra=("en-NG", key))
+                self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1, key)
+
+    def test_the_options_and_attribute_questions_the_pack_names_may_have_a_text(self):
+        """AMB-02, AMB-03 (A1971; INV-14): the core asks a person to choose with the text of `disambiguation.options_key` and by an attribute with that of `attribute_order[].question_key`. Exactly
+        the keys the pack names are allowed, in every locale, and none is required: a question with no text is handed off."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        named = {n["disambiguation"]["options_key"] for n in pack["intent_nodes"] if "options_key" in n.get("disambiguation", {})}
+        named |= {a["question_key"] for n in pack["intent_nodes"] for a in n.get("disambiguation", {}).get("attribute_order", [])}
+        self.assertEqual(len(named), 5)
+        with tempfile.TemporaryDirectory() as tmp:  # allowed is not required
+            self.pack_dir(Path(tmp))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        silent = json.loads(json.dumps(pack))
+        for node in silent["intent_nodes"]:
+            for member in ("options_key", "attribute_order"):
+                node.get("disambiguation", {}).pop(member, None)
+        for key in sorted(named):
+            for loc in ("en-NG", "yo"):
+                with self.subTest(key=key, locale=loc), tempfile.TemporaryDirectory() as tmp:
+                    self.pack_dir(Path(tmp), extra=(loc, key))
+                    self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+                    self.assertEqual(len(checks.check_templates(silent, Path(tmp))), 1)  # the pack names it, or it is refused
+            with self.subTest(key=key, text="empty"), tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), empty=("en-NG", key))
+                self.assertEqual(checks.check_templates(pack, Path(tmp)), [("templates", f"en-NG: the template for {key} is empty")])
+            for wrong in (f"{key}/found", f"{key}_syn", key.upper()):  # a question has no parts, and a near miss is not the key
+                with self.subTest(wrong), tempfile.TemporaryDirectory() as tmp:
+                    self.pack_dir(Path(tmp), extra=("en-NG", wrong))
+                    self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1)
+
+    def test_a_node_with_no_outcome_may_have_a_decline_text(self):
+        """UND-07 (US-10, PUS-03, A1650): a request refused at a node that has no outcome has nowhere to key its decline text, so the node's own id is the key's first part. A node with an
+        outcome keeps the outcome's key, so one refusal never has two texts."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        bare = [n["node_id"] for n in pack["intent_nodes"] if not n["outcome_definitions"]]
+        bound = [n["node_id"] for n in pack["intent_nodes"] if n["outcome_definitions"]]
+        self.assertTrue(bare and bound)
+        decline = f"{bare[0]}/REJECT_SYN_REASON"
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", decline))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+            path = Path(tmp) / "fintech/templates/en-NG.json"
+            path.write_text(json.dumps(json.loads(path.read_text()) | {f"{decline}/advice_do": "SYNTHETIC alternative"}))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        for key in (f"{decline}/advice_do",  # a part with no summary beside it, as for an outcome's own refusal
+                    f"{bound[0]}/REJECT_SYN_REASON", f"{bare[0]}/SYN_REASON", f"{bare[0]}/REJECT_syn", f"{bare[0]}/EVENT_ORDER_UNCERTAIN"):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), extra=("en-NG", key))
+                self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1, key)
+
     def test_a_complete_set_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             pack = self.pack_dir(Path(tmp))
@@ -443,6 +514,71 @@ class SlotQuestions(unittest.TestCase):
         for bad in ("", "When did you send it", "fin", "Fin.clarify.when"):
             self.slot(base, "when")["question_key"] = bad
             self.assertTrue(checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs), f"{bad!r} is accepted")
+
+
+class ReadCapability(unittest.TestCase):
+    """CAP-01 (A1949; REQ-CAP-003; INV-14): an evidence source may name the read capability whose circuit guards its reads, so that no setting names a capability. SYNTHETIC."""
+
+    def problems(self, edit):
+        pack, _ = real()
+        edit(pack, {c["capability_id"]: c for c in pack["capabilities"]})
+        return checks.check_read_capabilities(pack)
+
+    def refused(self, edit, words):
+        found = self.problems(edit)
+        self.assertEqual(len(found), 1, found)  # one problem for the source, and it names the source
+        self.assertEqual(found[0][0], "read_capability")
+        for word in ("syn.src.first", words):
+            self.assertIn(word, found[0][1])
+
+    @staticmethod
+    def name(pack, capability, source=0):
+        pack["evidence_sources"][source].update(source_id=("syn.src.first", "syn.src.second")[source], read_capability=capability)
+
+    READ = "fin.cap.lookup_transaction"
+
+    def test_a_source_that_names_none_is_allowed(self):
+        self.assertEqual(self.problems(lambda pack, caps: [s.pop("read_capability", None) for s in pack["evidence_sources"]]), [])
+
+    def test_a_read_capability_is_allowed_and_two_sources_may_share_it(self):
+        def edit(pack, caps):
+            self.name(pack, self.READ)
+            self.name(pack, self.READ, 1)
+        self.assertEqual(self.problems(edit), [])
+
+    def test_a_capability_the_pack_does_not_declare_is_refused(self):
+        self.refused(lambda pack, caps: self.name(pack, "syn.cap.made_up"), "does not declare")
+
+    def test_a_prohibited_capability_is_refused(self):
+        def edit(pack, caps):
+            caps[self.READ]["prohibited"] = True
+            self.name(pack, self.READ)
+        self.refused(edit, "prohibited")
+
+    def test_a_capability_with_a_side_effect_is_refused(self):
+        writes = next(c["capability_id"] for c in real()[0]["capabilities"] if c["side_effect_class"] != "NONE" and not c["prohibited"])
+        self.refused(lambda pack, caps: self.name(pack, writes), "side effect")
+
+    def test_a_capability_with_no_circuit_breaker_is_refused(self):
+        def edit(pack, caps):
+            caps[self.READ]["limits"].pop("circuit_breaker")
+            self.name(pack, self.READ)
+        self.refused(edit, "circuit_breaker")
+
+    def test_each_bad_source_has_its_own_problem_and_a_capability_with_two_faults_has_one(self):
+        def edit(pack, caps):
+            self.name(pack, "fin.cap.transfer_funds")  # prohibited, and it has a side effect
+            self.name(pack, "syn.cap.made_up", 1)
+        found = self.problems(edit)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("syn.src.second", found[1][1])
+
+    def test_the_whole_run_makes_the_check(self):
+        for capability, expected in ((self.READ, 0), ("fin.cap.made_up", 1)):
+            pack, graphs = real()
+            pack["evidence_sources"][0]["read_capability"] = capability
+            found = checks.run(PACKS / "fintech_v1.json", pack=pack, graphs_override=graphs)
+            self.assertEqual([k for k, _ in found], ["read_capability"] * expected, found)
 
 
 class SubjectSlot(unittest.TestCase):

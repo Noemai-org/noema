@@ -69,3 +69,11 @@ From `services/core/`: `go test -race ./trust/intake/` (the command in the earli
 
 - Read: the earlier README (condensed; its round-by-round ruling notes live in the status files and source comments), `doc.go`, file and test lists, importers.
 - Not recorded: which of the many rulings quoted as interim have been committed.
+
+## What an ESCALATE says of its matter (EXE-18; A2044)
+
+`handoff_matter.go`: every recorded ESCALATE says whether its target is confirmed. It is confirmed only when T8 answered that the principal owns it, T9 read its evidence and T10 did not find the record unclear (`INSUFFICIENT_EVIDENCE`), all in the same evaluation. Then the decision carries the target's kind with the last four characters, and the sealed evidence. In every other case (an ambiguous target, no ownership answer, evidence missing, stale or unread) it carries no target, candidate or count. `handoff_matter_test.go` holds one row for each place that escalates, and fails when a new one has no row.
+
+## The hourly limit and a handoff (TRU-11, EXE-18; A2037)
+
+`ratedCapabilities` (`steps_t10_t12.go`): the per-principal hourly limit never applies to a step that follows an ESCALATE the Record holds, and a first evaluation is not refused because such a step's limit is used up. The Rates adapter does not count the grants of those steps either. Every other write is limited as before.

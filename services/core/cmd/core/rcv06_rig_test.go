@@ -110,6 +110,7 @@ func (w rcvWaiter) Wait(_ context.Context, d time.Duration) error { w.c.jump(d);
 
 // rcvRig is the real stack behind a WriteRunner.
 type rcvRig struct {
+	dsn                   string
 	t                     *testing.T
 	admin                 *pgxpool.Pool
 	pools                 map[string]*pgxpool.Pool
@@ -187,6 +188,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	for _, role := range []string{"execution_rw", "trust_rw", "outcome_rw", "record_read"} {
 		r.pools[role] = testpg.TenantLogin(t, admin, dsn, role, rcvTenant)
 	}
+	r.dsn = dsn
 	gen := ids.New(r.clk, nil)
 
 	// The pack: the governed capability, its binding and its outcome (the pack is data; the core names none of it).
@@ -254,7 +256,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	signers := recordsig.All(t, admin, "rcv06", map[string]chain.Signer{executionWriter: execRing, outcomeIdentity: outRing})
 	r.keys = sigtest.Synthetic("rcv06", rcvGrantKey)
 	qs, qv := rcvQualKeys(t)
-	rcvProvisionQualification(t, admin, dsn, qs, r.connectorRef, r.command)
+	rcvProvisionQualification(t, admin, dsn, qs, r.connectorRef, r.command, r.cap)
 
 	// The Execution side, as the composition builds it.
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{rcvTenant: r.pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{rcvTenant: r.pools["outcome_rw"]}}
@@ -289,7 +291,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requests, gaps := buildOutcomeRequests(parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: gen})
+	requests, gaps := buildOutcomeRequests(parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: gen, Alarms: outcomeAlarms(parts, r.clk, gen, outRec, 5*time.Second)})
 	if requests == nil {
 		t.Fatalf("requests: %v", gaps)
 	}
@@ -378,7 +380,7 @@ func rcvQualKeys(t *testing.T) (*sign.Signer, *qualsig.Verifier) {
 }
 
 // rcvProvisionQualification provisions a signed tier A record of the connector command, as the operator would (REQ-EXE-010).
-func rcvProvisionQualification(t *testing.T, admin *pgxpool.Pool, dsn string, s *sign.Signer, connectorRef, command string) {
+func rcvProvisionQualification(t *testing.T, admin *pgxpool.Pool, dsn string, s *sign.Signer, connectorRef, command, capability string) {
 	t.Helper()
 	lag := int64(120)
 	now := clock.System{}.Now().UTC()
@@ -390,8 +392,13 @@ func rcvProvisionQualification(t *testing.T, admin *pgxpool.Pool, dsn string, s 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := testpg.EmitterLogin(t, admin, dsn, rcvTenant, "admin").Exec(rcvCtx(t), `SELECT connector_qualification_provision($1)`, raw); err != nil {
+	adminLogin := testpg.EmitterLogin(t, admin, dsn, rcvTenant, "admin")
+	if _, err := adminLogin.Exec(rcvCtx(t), `SELECT connector_qualification_provision($1)`, raw); err != nil {
 		t.Fatalf("provision: %v", err)
+	}
+	// TRU-21: a synthetic GOVERNED setting for the capability (a SYNTHETIC tenant needs no evidence), made through the control plane's one function. Each grant the stand-in issues is bound to it (bindGrantToMode).
+	if _, err := adminLogin.Exec(rcvCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_rcv06', now())`, capability); err != nil {
+		t.Fatalf("seed the mode setting: %v", err)
 	}
 }
 
@@ -520,6 +527,10 @@ func (r *rcvRig) rcvIssue(ctx context.Context, ttl time.Duration) (string, strin
 	if _, err := tp.Exec(ctx, `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value) VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`,
 		g.GrantID, rcvTenant, g.DecisionID, g.Nonce, string(canon), rcvPolicy, g.ExpiresAt, rcvGrantKey, sig); err != nil {
 		return "", "", fmt.Errorf("record grant: %w", err)
+	}
+	// TRU-21: the stand-in binds each grant to the capability's mode setting as the Writer does, so E6b finds the binding it asks for. Without a setting nothing dispatches (fail closed).
+	if err := bindGrantToMode(ctx, tp, rcvTenant, g.GrantID, r.cap); err != nil {
+		return "", "", err
 	}
 	// The original write the remedy corrects, as the planner stores it with the decision (A1338).
 	facts, _ := json.Marshal(map[string]string{intake.OriginalKeyFact: "idem_rcvorig", intake.OriginalCorrelationFact: "corr_rcvorig", intake.OriginalCapabilityFact: r.cap,
@@ -693,4 +704,12 @@ func (r *rcvRig) outageBeforeVerify(id string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.beforeOnce = func() { r.tg.arm(r.t, id, "target_db_unavailable", r.subject, map[string]int64{"duration_ms": 6000}) }
+}
+
+// bindGrantToMode binds the grant a stand-in issued to version 1 of the capability's setting, as trust_rw does (migration 0201); the rig made the setting.
+func bindGrantToMode(ctx context.Context, tp *pgxpool.Pool, tenant, grantID, capability string) error {
+	if _, err := tp.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, tenant, grantID, capability); err != nil {
+		return fmt.Errorf("bind the grant to its mode setting: %w", err)
+	}
+	return nil
 }

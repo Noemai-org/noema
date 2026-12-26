@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	executorport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/executor"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -71,10 +72,13 @@ type executionSeams struct {
 type executionSide struct {
 	Controllers map[string]*controller.Controller
 	// Metrics are the counters every Controller of the side shares (A1734: noema_agent_key_list_spend_refusals_total); a registry reads them here when one exists (A722).
-	Metrics  *controller.Metrics
-	Executor orchestrator.Executor
-	Verifier orchestrator.Verifier
-	Bindings orchestrator.Bindings
+	Metrics *controller.Metrics
+	// ExecuteTimeout is the required bound of one Execute (EnvExecutionExecuteTimeout), set once the side is built. A live Execute cannot hold an attempt longer; with the worker's
+	// activity timeout (a workflow activity may hold a write longer) it sets the minimum age of the sweeper (A2030; compose_execrecovery.go).
+	ExecuteTimeout time.Duration
+	Executor       orchestrator.Executor
+	Verifier       orchestrator.Verifier
+	Bindings       orchestrator.Bindings
 	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
 	Slots map[string]slotReader
 	Gaps  []string
@@ -168,13 +172,17 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		if s.Log != nil {
 			reval = reportingRevalidator{inner: reval, log: s.Log} // A1405: log only
 		}
+		modeGate, err := modegate.NewExecutionGate(pool, s.Clock) // TRU-21, E6b: the setting a grant was bound to must still be the one in force
+		if err != nil {
+			return side, fmt.Errorf("cmd/core: the mode gate of tenant %s: %w", t, err)
+		}
 		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
-			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
+			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams, Modes: modeGate,
 			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}, Metrics: side.Metrics}
 		ctls[t] = ctl
 		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
 	}
-	side.Controllers, side.Executor, side.Slots = ctls, &tenantExecutor{byTenant: byTenant}, slots
+	side.Controllers, side.Executor, side.Slots, side.ExecuteTimeout = ctls, &tenantExecutor{byTenant: byTenant}, slots, execute
 	return side, nil
 }
 

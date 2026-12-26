@@ -64,6 +64,8 @@ type candidate struct {
 	Direction      string      `json:"direction"`
 	OccurredAt     string      `json:"occurred_at"`
 	TransactionRef string      `json:"transaction_ref"`
+	// CounterpartyLast4 is the last four digits of the other party's account (AMB-03). A load that does not state it is served without it.
+	CounterpartyLast4 string `json:"counterparty_account_last4,omitempty"`
 
 	at     time.Time
 	amount int64
@@ -261,6 +263,9 @@ func parse(raw []byte) (*loaded, error) {
 			if !accounts[c.AccountRef] {
 				return nil, fmt.Errorf("transaction %s names account %q, which %q does not own", c.TransactionRef, c.AccountRef, who)
 			}
+			if c.CounterpartyLast4 != "" && !lastFour(c.CounterpartyLast4) {
+				return nil, fmt.Errorf("transaction %s has a counterparty_account_last4 that is not four digits", c.TransactionRef)
+			}
 			at, err := time.Parse(time.RFC3339, c.OccurredAt)
 			if err != nil {
 				return nil, fmt.Errorf("transaction %s has an occurred_at that is not RFC 3339", c.TransactionRef)
@@ -455,6 +460,9 @@ func (s *Server) perRef(pick func(*loaded) map[string]map[string]any) scopedHand
 		jsonOut(w, 200, out)
 	}
 }
+
+// lastFour reports four ASCII digits, all that may be shown of an account (AGENT-13).
+func lastFour(s string) bool { return len(s) == 4 && strings.Trim(s, "0123456789") == "" }
 
 // hasAllWords reports whether every word of filter (letters and digits, case folded) is a word of name: the stand-in's counterparty search. It is a word match, not equality, so "Chidi" finds a payee
 // stored as "Chidi Okonkwo"; the core's matcher scores the name itself (A1248).
