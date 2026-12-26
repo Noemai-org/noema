@@ -109,17 +109,19 @@ Overlap (3b): no open PR touches `outcome_e2e/crash_*`; new behaviour is in two 
 
 # Session 2026-12-27 · TST-05 · BO1: SR2's findings on noema#1919 and the proof that the crash checks can fail (A2323)
 
-## Audit of SR2's findings (head `1a820ee98`)
-| # | Finding | Done in this push | Evidence |
+## Audit of SR2's findings (head `1a820ee98`), second push
+| # | Finding | Done | Planted fault (marker `.plant/<name>`, patch in `tools/ci/plants/`) |
 |---|---|---|---|
-| 1 | A blind re-send under a new key passed all 7 points | `effects()` now counts every create the target received and every case it holds, under any key (`crash_test.go`, `bench_test.go` `allCreates`). The plant is `tools/ci/plants/blind-resend.patch` (SR2's mutant), applied inside the `crash-plant` job only when `.plant/crash-blind-resend` exists. | red run and green run: see the PR body, "Proof it can fail" |
-| 2 | No kill while the request is in flight | NOT DONE. Needs a kill on the target's own log (command received, no response); the G3 box for REQ-TST-008 points 3 and 4 stays open. | — |
-| 3 | Point 1 fires before `Ledger.Spend` is called | NOT DONE. Needs a hook inside the spend transaction (Execution ledger, a core build area outside this card). The comment claiming the spend transaction died with the process is wrong for point 1 and is withdrawn here. | — |
-| 4 | Seeds vary nothing that matters | NOT DONE, and the claim is withdrawn: the seed varies only the fault hold of the lost-response point (the core gives up at 1000 ms whatever it is). No "seeded repeats" claim is made for this PR. | — |
-| 5 | Final state not verified after Recover | NOT DONE (non-blocking, needed before TST-05 is Done). | — |
-| 6 | Claims: nightly sets `NOEMA_CRASH_SEEDS=20`; `-eq 4` | The claim is withdrawn: nothing sets `NOEMA_CRASH_SEEDS` in a workflow. #1913's branch is merged into this one (no edit to it); its `-eq 4` and concurrency-group findings are for the #1913 owner. | `git merge origin/feat/TST-06-chaos-required-check` |
+| 1 | A blind re-send under a new key passed all 7 points | `effects()` counts every create the target received and every case it holds, under any key. The first plant sent a create with no params, which the connector refuses as malformed: it could not have been red. `blind-resend.patch` now carries the step's params. | `blind-resend`: red/green runs in the PR body |
+| 2 | No kill while the request is in flight | New point "while the request is in flight": the parent SIGKILLs the child when the target's own command log shows the create received with its response held (`killWhileInFlight`), the kill moved later by seed (0 to 405 ms). | `recover-resend`: Recover sends a create under a new key; only the in-flight subtest runs |
+| 3 | Point 1 fires before `Ledger.Spend` is called | `ledger.PointInSpendTxBeforeCommit`: a hook inside the spend transaction after every write and before the commit (`execution/ledger/retry.go`, two lines, nil in production, the same mechanism as `PointInCompleteTxBeforeCommit`). Matrix point "before the spend commits" now dies there; the old controller point is kept as "before the spend transaction starts". DB test `TestAKillInsideTheSpendTransaction...` in `execution/ledger` asserts the grant row is locked at the hook (writes done), then ISSUED, no `grant_spend`, nothing dispatched after the kill. | `spend-hook-after-commit`: the hook runs after the commit; matrix point and ledger test must fail |
+| 4 | Seeds vary nothing that matters | PARTLY. A seed now picks the fault variant at the lost-response point (odd: held connection, even: dropped connection) and the kill delay at the in-flight point. NOT PROVEN: no planted fault is caught only by a seed, because the core dies before it classifies the response. The "seeded repeats" claim stays withdrawn; the subject and key inputs are not varied. | none |
+| 5 | Final state not verified after Recover | After `Recover`, Outcome verifies the receipt (`st.verify`) and the test asserts ACHIEVED / PREDICATE_TRUE and that verifying wrote nothing. | `verdict-wrong`: the verifier answers NOT_ACHIEVED for a true predicate |
+| 6 | Claims: nightly `NOEMA_CRASH_SEEDS=20`; `-eq 4` | Claim withdrawn. #1913 merged into this branch, no edit to it; its concurrency group and `-eq 4` findings are its owner's. `test_workflow_concurrency` fails on `chaos.yml` in the merged tree until that owner pushes. | n/a |
+
+CONFLICT (finding 3): the hook is non-test logic in `services/core/execution/ledger`, outside this card's allowlist, so it needs SR's re-read (A1224) and the Founder's approval. Safer reading applied meanwhile: a nil hook changes nothing. If it is refused, point 1 stays as the controller boundary and the claim that it tests the spend transaction stays withdrawn.
 
 ## Pre-work for the next agent
-- Exact next step: read the `crash-plant` run on the red commit (marker present, must be red) and on the green commit (marker removed, must be green); put both URLs in the PR body.
-- Open: findings 2, 3, 4, 5 above; the seeds claim returns only when the seed varies the subject, key inputs, fault variant and kill timing.
+- Exact next step: read the eight `crash-plant` runs listed in the PR body (four red with a marker, four green without); merge #1913's branch again when its owner fixes `chaos.yml`.
+- Open: finding 4 (a plant only a seed can catch); the seeds claim returns only with it.
 - Do not touch: `.plant/` markers except to add (red) and remove (green) for a proof run.
