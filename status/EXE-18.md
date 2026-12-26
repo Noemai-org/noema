@@ -365,3 +365,19 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (owner): the lease keeper must not pause a stack that is being stopped (owner of `tools/ci/gw1_lease_keeper.sh`).
 - Files to read first: `status/GW1.md` items 236 and 238.
 - Do not touch: the stall limit.
+
+# Session 2026-12-26 07:05 WAT · EXE-18 (release C takes in release B and main)
+
+## Session summary
+- What happened: git merged release B into release C with no text conflict, but the result did not compile. New tests of `main` (PLT-12 and OBS-04) built `bridge.CaseDispatcher` and `bridge.CaseRevalidator`, which this release removes (A1996).
+- What changed: `adapters/outcome_e2e` and `adapters/obs04_e2e` build the case system through `casePath`, the generic path of the composition. No assertion is changed. The Go row for the GW1 modes file is here (from noema#1792, A1053).
+- Tests: `adapters/...` end-to-end, `execution/...`, `trust/...`, `orchestrator/recovery`, `platform/db`, `cmd/modeinit`, `cmd/core` and `go vet ./...` pass on the merged tree.
+- Regression cases added: none; the compiler finds this.
+- Debt entries: none. `casepath_test.go` stands in two test packages, as the rest of the OBS-04 harness does.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after each merge of `main`, run `go vet ./...` here before pushing: git does not show this kind of conflict.
+- Open questions (owner): none new.
+- Files to read first: `adapters/outcome_e2e/casepath_test.go`.
+- Do not touch: the removed `bridge` case adapters.
