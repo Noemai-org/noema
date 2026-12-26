@@ -50,7 +50,7 @@ func (r CaseReadBack) ReadCaseByKey(ctx context.Context, tenantID, idempotencyKe
 	if err != nil {
 		return workflows.CaseView{}, err
 	}
-	if !page.Complete {
+	if !wholeList(page.Complete, page.NextCursor) {
 		return workflows.CaseView{}, errors.New("bridge: the case list is incomplete, so no conclusion can be drawn")
 	}
 	if len(page.Items) != 1 {

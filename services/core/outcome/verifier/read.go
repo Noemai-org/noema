@@ -20,6 +20,9 @@ func (r *run) readAll(q TargetQuery, kind string) ([]TargetRecord, Reason) {
 		for _, c := range pg.Items {
 			all = append(all, c)
 		}
+		if pg.Complete && pg.NextCursor != "" {
+			return nil, ReasonIncompleteRead // whole and more to come: the page contradicts itself, so it is no answer (INV-19)
+		}
 		if pg.Complete {
 			return all, ""
 		}

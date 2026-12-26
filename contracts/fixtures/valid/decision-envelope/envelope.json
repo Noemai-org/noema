@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.0",
+  "decision_id": "dec_SYNTHETIC01",
+  "tenant_id": "ten_SYNTHETIC01",
+  "deployment": {
+    "deployment_id": "dep_SYNTHETIC01",
+    "key_id": "agk_SYNTHETICKEY",
+    "key_status": "ACTIVE"
+  },
+  "authority": {
+    "schema_version": "1.0",
+    "tenant_id": "ten_SYNTHETIC01",
+    "deployment_id": "dep_SYNTHETIC01",
+    "profile": "WORKFORCE",
+    "acting_principal": {
+      "kind": "HUMAN",
+      "principal_id": "usr_SYNTHETIC01"
+    },
+    "principal_source": "WORKFORCE_SIGN_IN",
+    "affected_party": {
+      "kind": "HUMAN",
+      "principal_id": "usr_SYNTHETIC02"
+    },
+    "interaction_id": "itr_SYNTHETIC01",
+    "resource_scope": "scp_SYNTHETIC01",
+    "permission_id": "prm_SYNTHETIC01",
+    "permission_version": 3,
+    "delegation_chain": [
+      {
+        "position": 0,
+        "permission_id": "prm_SYNTHETIC01",
+        "permission_version": 3,
+        "granted_by": {
+          "kind": "HUMAN",
+          "principal_id": "usr_SYNTHETIC01"
+        },
+        "to_deployment": "dep_SYNTHETIC01",
+        "expires_at": "2026-12-25T10:00:00Z"
+      }
+    ],
+    "sign_in": {
+      "issuer": "idi_SYNTHETIC01",
+      "strength": "synthetic.strong",
+      "signed_in_at": "2026-12-25T09:00:00Z"
+    }
+  },
+  "proposal_id": "prp_SYNTHETIC01",
+  "proposal_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "operation": {
+    "name": "sample.item.mark_reviewed",
+    "contract_version": "1.0.0"
+  },
+  "target_ref": "tgt_SYNTHETIC01",
+  "target_version": "v7",
+  "proof_of_intent": {
+    "kind": "PICKED",
+    "target_ref": "tgt_SYNTHETIC01",
+    "target_version": "v7",
+    "picked": {
+      "option_token": "otk_SYNTHETICONE",
+      "question_ref": "qst_SYNTHETIC01",
+      "shown_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "picked_at": "2026-12-25T09:00:00Z",
+      "confirmation_request_id": "cfr_SYNTHETIC01"
+    }
+  },
+  "value_origins": {
+    "note": "AGENT",
+    "priority": "RECORD"
+  },
+  "evidence": [
+    {
+      "evidence_id": "evr_SYNTHETIC01",
+      "source_ref": "src_SYNTHETIC01",
+      "read_at": "2026-12-25T09:00:00Z",
+      "fresh_until": "2026-12-25T09:05:00Z",
+      "complete": true
+    }
+  ],
+  "policy_version": "1.0.0",
+  "pack_version": "1.0.0",
+  "configuration_version": 4,
+  "mode": "GOVERNED",
+  "switches": [
+    {
+      "ref": "swt_SYNTHETIC01",
+      "version": 3
+    }
+  ],
+  "limits_read": [
+    {
+      "ref": "lim_SYNTHETIC01",
+      "version": 2
+    }
+  ],
+  "connector_qualification_ref": "SYNTHETIC-QUAL-1",
+  "write_boundary_level": "ENFORCED",
+  "evaluated_at": "2026-12-25T09:00:00Z",
+  "clock_quality": "WITHIN_ALLOWED_DIFFERENCE",
+  "code_version": "0123456789abcdef0123456789abcdef01234567"
+}

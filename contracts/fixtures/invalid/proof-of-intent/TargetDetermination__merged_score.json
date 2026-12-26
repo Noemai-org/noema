@@ -1,0 +1,21 @@
+{
+  "identity": {
+    "result": "ONE_EXACT",
+    "target_ref": "tgt_SYNTHETIC01",
+    "target_version": "v7"
+  },
+  "authority": {
+    "result": "PERMITTED",
+    "decision_id": "dec_SYNTHETIC01"
+  },
+  "intent": {
+    "proven": false
+  },
+  "mistake_check": {
+    "result": "MATCH",
+    "fields": [
+      "label"
+    ]
+  },
+  "score": 0.99
+}

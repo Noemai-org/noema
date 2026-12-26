@@ -188,6 +188,9 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	if rec.Code != http.StatusOK {
 		t.Fatalf("/readyz is %d, the G1 work list (each gap is one line, in the order /readyz names them):\n  %s", rec.Code, strings.ReplaceAll(rec.Body.String(), ", ", "\n  "))
 	}
+	if p.Components.OutcomeWatch.Arrivals.Verifiers[fullTenant] == nil { // /readyz cannot see it: without the orchestrator's recorder the round verifies nothing and every handoff stays ESCALATING (A1869)
+		t.Fatal("the composed watch does not verify the tenant's handoffs")
+	}
 }
 
 // An error from the Execution side's build still hands back a closer that can be called: newProcess calls it on the way out, and a nil one panicked the process instead of naming the setting.

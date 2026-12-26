@@ -48,6 +48,36 @@ class RecordEventV6AgentKeyListStateChangedPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['digest', 'from_state', 'generation', 'reason'])
 
 
+class RecordEventV6CircuitChangeReason(StrEnum):
+    """Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reac... Source: record-event.v6.json#$defs/CircuitChangeReason"""
+
+    ERROR_RATE_REACHED = 'ERROR_RATE_REACHED'
+    COOLDOWN_ELAPSED = 'COOLDOWN_ELAPSED'
+    PROBE_SUCCEEDED = 'PROBE_SUCCEEDED'
+    PROBE_FAILED = 'PROBE_FAILED'
+    CHANGE_NOT_RECORDED = 'CHANGE_NOT_RECORDED'
+
+
+class RecordEventV6CircuitState(StrEnum):
+    """The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.8 of record-even... Source: record-event.v6.json#$defs/CircuitState"""
+
+    CLOSED = 'CLOSED'
+    OPEN = 'OPEN'
+    HALF_OPEN = 'HALF_OPEN'
+
+
+class RecordEventV6CircuitStateChangedPayload(ContractModel):
+    """The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.8 of record-event.v4 (AGENT-15; the payload is not ... Source: record-event.v6.json#$defs/CircuitStateChangedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    capability_id: CommonV3PackId
+    from_state: RecordEventV6CircuitState
+    to_state: RecordEventV6CircuitState
+    reason: RecordEventV6CircuitChangeReason
+    window_calls: Annotated[int, Field(ge=0, le=9007199254740991)]
+    window_failures: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
 class RecordEventV6ConnectorQualifiedPayloadTier(StrEnum):
     """RecordEventV6ConnectorQualifiedPayloadTier Source: record-event.v6.json#$defs/ConnectorQualifiedPayload/properties/tier"""
 
@@ -174,6 +204,10 @@ class RecordEventV6GrantVoidedPayloadFromStatus(StrEnum):
     SPENT = 'SPENT'
 
 
+# RecordEventV6HandoffRef. Source: record-event.v6.json#$defs/HandoffRef
+RecordEventV6HandoffRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
+
+
 # RecordEventV6IncidentId. Source: record-event.v6.json#$defs/IncidentId
 RecordEventV6IncidentId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ainc_[0-9A-Za-z]{2,32}\\Z')]
 
@@ -182,6 +216,10 @@ class RecordEventV6IncidentOpenedPayloadKind(StrEnum):
     """The kind of incident; only a late success opens one. Source: record-event.v6.json#$defs/IncidentOpenedPayload/properties/kind"""
 
     LATE_SUCCESS = 'LATE_SUCCESS'
+
+
+# RecordEventV6PolicyEvaluatedPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v6.json#$defs/PolicyEvaluatedPayload/properties/reason_codes/items
+RecordEventV6PolicyEvaluatedPayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV6PostRemedyWatchClosedPayloadResult(StrEnum):
@@ -334,6 +372,9 @@ class RecordEventV6RecordEventType(StrEnum):
     CONNECTOR_QUALIFIED = 'CONNECTOR_QUALIFIED'
     EXPOSURE_RECORDED = 'EXPOSURE_RECORDED'
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
+    TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
+    TRUST_REFUSED = 'TRUST_REFUSED'
+    HANDOFF_OPENED = 'HANDOFF_OPENED'
     PROPOSAL_RECEIVED = 'PROPOSAL_RECEIVED'
     PROPOSAL_DEDUPLICATED = 'PROPOSAL_DEDUPLICATED'
     AGENT_KEY_LIST_STATE_CHANGED = 'AGENT_KEY_LIST_STATE_CHANGED'
@@ -367,6 +408,39 @@ class RecordEventV6SecurityKind(StrEnum):
     DELEGATION_INVALID = 'DELEGATION_INVALID'
     CREDENTIAL_REVOKED = 'CREDENTIAL_REVOKED'
     PROPOSAL_REPLAYED = 'PROPOSAL_REPLAYED'
+
+
+class RecordEventV6SlaEvaluatedPayloadLabel(StrEnum):
+    """RecordEventV6SlaEvaluatedPayloadLabel Source: record-event.v6.json#$defs/SlaEvaluatedPayload/properties/label"""
+
+    SYNTHETIC = 'SYNTHETIC'
+    VALIDATED = 'VALIDATED'
+
+
+class RecordEventV6SlaEvaluatedPayloadPhase(StrEnum):
+    """RecordEventV6SlaEvaluatedPayloadPhase Source: record-event.v6.json#$defs/SlaEvaluatedPayload/properties/phase"""
+
+    NOT_STARTED = 'NOT_STARTED'
+    RUNNING = 'RUNNING'
+    AT_RISK = 'AT_RISK'
+    BREACHED = 'BREACHED'
+
+
+class RecordEventV6TripwireFiredPayloadScopeKind(StrEnum):
+    """The kind of the scope engaged: a capability or a principal, never the tenant (A1529). Source: record-event.v6.json#$defs/TripwireFiredPayload/properties/scope_kind"""
+
+    CAPABILITY = 'CAPABILITY'
+    PRINCIPAL = 'PRINCIPAL'
+
+
+class RecordEventV6TripwireFiredPayloadSignal(StrEnum):
+    """The signal the rule counts: only a signal whose events name a verified principal (A1721, A1530); today the stale-version void. Source: record-event.v6.json#$defs/TripwireFiredPayload/properties/signal"""
+
+    STALE_VERSION_REJECTIONS = 'STALE_VERSION_REJECTIONS'
+
+
+# RecordEventV6TrustRefusedPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v6.json#$defs/TrustRefusedPayload/properties/reason_codes/items
+RecordEventV6TrustRefusedPayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV6VerdictServedDocument(ContractModel):
@@ -542,6 +616,13 @@ class RecordEventV6GrantVoidedPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'principal_ref', 'receipt_id', 'refusal_reason'])
 
 
+class RecordEventV6HandoffOpenedPayload(ContractModel):
+    """The payload of a HANDOFF_OPENED event: an authorised operator opened a handoff (EXE-18; REQ-TRU-010, REQ-AUD-001; A1879, A1891, Interim). Minor 4.13 of record-event.v4 (AGENT-15). Written by the operator service (admi... Source: record-event.v6.json#$defs/HandoffOpenedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    handoff_ref: RecordEventV6HandoffRef
+
+
 class RecordEventV6IncidentOpenedPayload(ContractModel):
     """The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision... Source: record-event.v6.json#$defs/IncidentOpenedPayload"""
 
@@ -553,6 +634,17 @@ class RecordEventV6IncidentOpenedPayload(ContractModel):
     magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
     opened_at: CommonV3Timestamp
     kind: RecordEventV6IncidentOpenedPayloadKind
+
+
+class RecordEventV6PolicyEvaluatedPayload(ContractModel):
+    """The payload of a POLICY_EVALUATED event: the rules of one policy version that the decision applied (TRU-08; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09; A1593, A1546, A1752, A1754, Interim). Minor 4.10 of record-eve... Source: record-event.v6.json#$defs/PolicyEvaluatedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    policy_id: CommonV3PackId
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
+    rule_ids: Annotated[list[CommonV3PackId], Field(min_length=1)]
+    reason_codes: Annotated[list[RecordEventV6PolicyEvaluatedPayloadReasonCodesItem], Field(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['reason_codes'])
 
 
 class RecordEventV6PostRemedyWatchClosedPayload(ContractModel):
@@ -623,6 +715,41 @@ class RecordEventV6RecoveryRequestedServedPayload(ContractModel):
     reason: RecordEventV6VerifierReason
 
 
+class RecordEventV6SlaEvaluatedPayload(ContractModel):
+    """The payload of an SLA_EVALUATED event: one evaluation of one clock (TRU-06; REQ-TRU-006, REQ-AUD-001; INV-16; A1862, A1887, Interim). Minor 4.12 of record-event.v4 (AGENT-15): the payload is not part of the hashed eve... Source: record-event.v6.json#$defs/SlaEvaluatedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    clock_id: CommonV3PackId
+    label: RecordEventV6SlaEvaluatedPayloadLabel
+    phase: RecordEventV6SlaEvaluatedPayloadPhase
+    started_at: Annotated[int, Field(ge=0, le=9007199254740991)] | None = Field(default=None)
+    deadline_at: Annotated[int, Field(ge=0, le=9007199254740991)] | None = Field(default=None)
+    elapsed: Annotated[int, Field(ge=0, le=9007199254740991)]
+    remaining: Annotated[int, Field(ge=0, le=9007199254740991)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['deadline_at', 'remaining', 'started_at'])
+
+
+class RecordEventV6TripwireFiredPayload(ContractModel):
+    """The payload of a TRIPWIRE_FIRED event: a tripwire rule of the pack fired and its brake scope was engaged (EXE-13; REQ-EXE-008, REQ-OPS-002; A1768, Interim; A1721, A1529, A1530). Minor 4.9 of record-event.v4 (AGENT-15)... Source: record-event.v6.json#$defs/TripwireFiredPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    rule_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+\\Z', max_length=80)]
+    signal: RecordEventV6TripwireFiredPayloadSignal
+    scope_kind: RecordEventV6TripwireFiredPayloadScopeKind
+    scope_ref: Annotated[str, StringConstraints(pattern='\\A([a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+|usr_[0-9A-Za-z]{2,32})\\Z', max_length=80)]
+    principal_ref: CommonV3PrincipalId | None = Field(default=None)
+    rules_hash: CommonV3Hash
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['principal_ref'])
+
+
+class RecordEventV6TrustRefusedPayload(ContractModel):
+    """The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio... Source: record-event.v6.json#$defs/TrustRefusedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV3DecisionId
+    reason_codes: Annotated[list[RecordEventV6TrustRefusedPayloadReasonCodesItem], Field(min_length=1)]
+
+
 class RecordEventV6VerdictServedPayload(ContractModel):
     """The served members of the payload of a VERDICT event, written by Outcome in the verdict's transaction (outcome/store/store.go; A1110; INV-04, INV-38). The event's object_ref is the verdict id. Minor 4.4 of record-even... Source: record-event.v6.json#$defs/VerdictServedPayload"""
 
@@ -665,6 +792,7 @@ RecordEventV6VerificationReadServedPayload: TypeAlias = Union[RecordEventV6Verif
 
 
 RecordEventV6AgentKeyListStateChangedPayload.model_rebuild()
+RecordEventV6CircuitStateChangedPayload.model_rebuild()
 RecordEventV6ConnectorQualifiedPayload.model_rebuild()
 RecordEventV6DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV6EffectFindingPayload.model_rebuild()
@@ -678,7 +806,9 @@ RecordEventV6ExposureReleasedPayload.model_rebuild()
 RecordEventV6ExposureReservedPayload.model_rebuild()
 RecordEventV6GrantSpentServedPayload.model_rebuild()
 RecordEventV6GrantVoidedPayload.model_rebuild()
+RecordEventV6HandoffOpenedPayload.model_rebuild()
 RecordEventV6IncidentOpenedPayload.model_rebuild()
+RecordEventV6PolicyEvaluatedPayload.model_rebuild()
 RecordEventV6PostRemedyWatchClosedPayload.model_rebuild()
 RecordEventV6PostRemedyWatchOpenedPayload.model_rebuild()
 RecordEventV6ProposalDeduplicatedPayload.model_rebuild()
@@ -688,6 +818,9 @@ RecordEventV6ReceiptServedPayload.model_rebuild()
 RecordEventV6RecordEvent.model_rebuild()
 RecordEventV6RecoveryRequestedServedPayload.model_rebuild()
 RecordEventV6RevalidationFailedPayload.model_rebuild()
+RecordEventV6SlaEvaluatedPayload.model_rebuild()
+RecordEventV6TripwireFiredPayload.model_rebuild()
+RecordEventV6TrustRefusedPayload.model_rebuild()
 RecordEventV6VerdictServedDocument.model_rebuild()
 RecordEventV6VerdictServedPayload.model_rebuild()
 RecordEventV6VerificationReadTargetServedPayload.model_rebuild()

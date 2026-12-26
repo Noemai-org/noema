@@ -18,6 +18,7 @@ Date: 2026-12-06 · Status: container folder of 18 shared helper packages (all w
 |---|---|---|
 | [candidaterank](candidaterank/) | Deterministic candidate ranker in basis points | built, tested |
 | [ceilings](ceilings/) | Hard upper bounds a pack may tighten, never loosen | built, tested |
+| [classname](classname/) | Reads a classification name under its old or its new spelling (the four renames of A1067), over the closed twelve | built, tested |
 | [clock](clock/) | System and manual clocks | built, tested |
 | [config](config/) | Versioned configuration | empty boundary (`doc.go` only) |
 | [crypto](crypto/) | JCS canonical JSON, hashing, HMAC, idempotency key, key ring | built |

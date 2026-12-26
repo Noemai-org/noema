@@ -15,7 +15,7 @@ Many decisions depend on a deadline, for example how long a request has been ope
 ## What is done
 
 - `Evaluate(clock, anchor, now, atRisk)` returns the status of one clock (`clocks.go`); an unstarted clock is NOT_STARTED, never assumed.
-- `Prioritise` and `Evaluation.EventPayload` map a status to a priority and an owner queue from a pack lookup (`routing.go`).
+- `Prioritise` maps a status to a priority and an owner queue from a pack lookup, and `Evaluation.EventPayload` gives the clock for the Record event, without the routing: it stays in the pack and is never recorded (A1862, A1887) (`routing.go`).
 - Tests: `clocks_test.go`, `routing_test.go`.
 - Used by `trust/intake` (T12), `trust/intakeadapters`, `trust/recorder` and `cmd/core`.
 

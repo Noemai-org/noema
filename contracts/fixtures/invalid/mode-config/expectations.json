@@ -1,0 +1,10 @@
+{
+  "shadow_without_read.json": "const",
+  "write_mode_read.json": "enum",
+  "version_zero.json": "minimum",
+  "segment_upper.json": "pattern",
+  "changed_by_admin.json": "pattern",
+  "no_tenant.json": "required",
+  "extra_member.json": "additionalProperties",
+  "null_window.json": "type"
+}

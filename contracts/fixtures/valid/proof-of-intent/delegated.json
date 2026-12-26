@@ -1,0 +1,11 @@
+{
+  "kind": "DELEGATED",
+  "target_ref": "tgt_SYNTHETIC01",
+  "target_version": "v7",
+  "delegated": {
+    "permission_id": "prm_SYNTHETIC01",
+    "permission_version": 3,
+    "scope_ref": "scp_SYNTHETIC01",
+    "chosen_by": "AGENT"
+  }
+}

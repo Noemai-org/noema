@@ -1,0 +1,11 @@
+{
+  "policy_id": "synth.pol",
+  "policy_version": "synth.pol@3.2",
+  "rule_ids": [
+    "synth.pol.default.permit_case_writes",
+    "synth.pol.default.permit_reads"
+  ],
+  "reason_codes": [
+    "synth.reason.permitted"
+  ]
+}

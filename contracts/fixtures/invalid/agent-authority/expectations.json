@@ -1,0 +1,7 @@
+{
+  "affected_party_missing.json": "required",
+  "shared_without_pass.json": "required",
+  "personal_from_attestation.json": "const",
+  "Permission__choice_without_scope.json": "required",
+  "Permission__no_expiry.json": "required"
+}

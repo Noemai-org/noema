@@ -1,0 +1,128 @@
+{
+  "schema_version": "1.0",
+  "tenant_id": "ten_SYNTHETIC01",
+  "operation": {
+    "name": "sample.item.mark_reviewed",
+    "contract_version": "1.0.0"
+  },
+  "meaning": {
+    "values": {
+      "note": {
+        "kind": "TEXT",
+        "text_max_length": 500,
+        "accepted_origins": [
+          "AGENT",
+          "PRINCIPAL"
+        ],
+        "sensitive": {
+          "sensitive": false
+        }
+      },
+      "priority": {
+        "kind": "INTEGER",
+        "unit": "synthetic.level",
+        "lower": "1",
+        "upper": "3",
+        "accepted_origins": [
+          "RECORD",
+          "PRINCIPAL"
+        ],
+        "record_evidence": {
+          "sources": [
+            "src_SYNTHETIC01"
+          ],
+          "freshness_limit_seconds": 300,
+          "complete_read_required": true
+        },
+        "sensitive": {
+          "sensitive": true,
+          "suppliers": [
+            "PRINCIPAL"
+          ],
+          "principal_confirms": true,
+          "strong_sign_in": true,
+          "waiting_period_seconds": 0
+        }
+      }
+    },
+    "resources_touched": [
+      "synthetic.item"
+    ]
+  },
+  "authority": {
+    "ownership_proof": [
+      "src_SYNTHETIC01"
+    ],
+    "live_facts": [
+      "assignment_active"
+    ],
+    "delegable": true
+  },
+  "target": {
+    "allowed_clues": [
+      "label",
+      "created_at"
+    ],
+    "exact_ref_requires_clue": true,
+    "shown_facts": [
+      "label",
+      "created_at"
+    ],
+    "intent_proofs_accepted": [
+      "PICKED",
+      "DELEGATED",
+      "ASSIGNED"
+    ],
+    "question_fields": [
+      {
+        "field": "label",
+        "sensitive": false,
+        "hard_to_know": false
+      },
+      {
+        "field": "created_at",
+        "sensitive": false,
+        "hard_to_know": false
+      }
+    ]
+  },
+  "consequence": {
+    "confidentiality": "LOW",
+    "correctness": "LOW",
+    "operations": "NONE",
+    "reversibility": "REVERSIBLE",
+    "affected_count": "ONE"
+  },
+  "yes": {
+    "required": [
+      "CONFIRMATION"
+    ],
+    "sign_in_strength": "synthetic.strong"
+  },
+  "effect": {
+    "same_effect_fields": [
+      "item_key",
+      "review_round"
+    ],
+    "new_occurrence_proof": [
+      "src_SYNTHETIC02"
+    ]
+  },
+  "acting": {
+    "refuses_stale_writes": true,
+    "refuses_repeats": true,
+    "fences": [
+      "VERSION_CHECK",
+      "REPEAT_KEY_PER_EFFECT"
+    ]
+  },
+  "text": {
+    "note": {
+      "text_class": "ANNOTATION",
+      "stored_in": "synthetic.notes",
+      "visible_to": [
+        "synthetic.reviewer"
+      ]
+    }
+  }
+}
