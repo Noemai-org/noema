@@ -202,7 +202,7 @@ func escalate(r decide.ResolvedIntent, packCode string, a decide.Authority) deci
 	return decide.Stop(d)
 }
 
-// t11: evaluate the tenant's active policy set for every capability a plan may use, and combine the answers into the one outcome (A306; policy_combine.go). The rules that
+// t11: evaluate the tenant's active policy set for every capability a plan may use now, and combine the answers into the one outcome (A306; policy_combine.go). The rules that
 // decided are recorded in the basis once, whatever the effect; each effect is its own outcome; no permitting rule is REJECT NO_PERMITTING_RULE (default deny, PERD 23.4); a CONFIRM
 // stands only with a PERMIT matched for every capability (INV-03). The Policies port stays the one place policy is evaluated: the intake asks it once for each capability.
 func (e *evaluation) t11(ctx context.Context) decide.StepResult {
@@ -231,6 +231,9 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	}
 	over, err := e.overRate(ctx, ids)
 	if err != nil {
+		return decide.FailStep(err)
+	}
+	if ids, err = e.askedCapabilities(ctx, ids); err != nil {
 		return decide.FailStep(err)
 	}
 	answers := make([]PolicyEvaluation, 0, len(ids))
@@ -297,8 +300,8 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	return decide.Stop(d)
 }
 
-// policyCapabilities is the capability IDs T11 asks the policy about. A write may use any capability of the authorized set (T14 refuses the rest), so the policy is asked about each
-// of them, sorted; the set is read here once for the evaluation and T12 and T14 reuse it. A read has an empty plan, so only the intent's own capability is asked about, as the
+// policyCapabilities is the capability IDs a write may use: any capability of the authorized set (T14 refuses the rest), sorted. The hourly limit is read for each of them and the policy is asked
+// about those that can run now (askedCapabilities); the set is read here once for the evaluation and T12 and T14 reuse it. A read has an empty plan, so only the intent's own capability is asked about, as the
 // intent names it (empty when it names none); so does a write whose set is empty, which has nothing but the intent node to be judged by.
 func (e *evaluation) policyCapabilities(ctx context.Context) ([]string, error) {
 	own := ""

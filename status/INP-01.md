@@ -181,3 +181,20 @@ Migrations: none here (0085 is in noema#1666). Overlap: `runwrite.go` and `activ
 ## Pre-work for the next agent
 - Exact next step: SR's read of noema#1830.
 - Files to read first: the green commit above.
+
+# Session 2026-12-26 13:00 WAT · INP-01 · G2 · a follow-up of a tenant with several packs
+
+## Session summary
+- What was wrong: the messages route takes no pack. For a tenant bound to two packs the gateway then refused every follow-up with 400.
+- What changed (noema#1830): the follow-up runs in the pack that holds the conversation's own admitted intent (`cmd/core/followups_pack.go`). It is never read from the message or chosen by a model (INV-02, INV-12).
+- Known limit: a first message that was not understood has no admitted intent, so on such a tenant it still cannot be followed up. The person asks again.
+- Risks, and how they are contained: another person's conversation answers as one that does not exist, as before.
+- Tests added (A1361; REQ-INP-003, REQ-INP-004, REQ-INT-001): `followups_pack_test.go`, `inputgateway/packref_test.go`. The red was its own commit, seen failing first, locally.
+- Debt entries: none. Conflicts raised: none.
+
+### Adversarial QA
+- Hand mutants, four, each killed: a pack the body declares is overruled; a missing conversation is let through, in the gateway and in the composition; an ended conversation is not followed.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: `cmd/core/followups_pack.go`.

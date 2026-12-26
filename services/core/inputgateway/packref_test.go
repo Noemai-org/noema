@@ -164,3 +164,49 @@ func TestAGatewayWithNoPackCheckStartsTheTurnWithTheDeclaredPack(t *testing.T) {
 		t.Fatalf("turns %+v", *turns)
 	}
 }
+
+// INP-01, A1361 (REQ-INP-004; INV-12, INV-16): a follow-up that declares no pack runs in its conversation's; one that declares a pack, and a first message, ask for none, and an answer that cannot be had refuses
+// the message with nothing recorded.
+func TestAFollowUpThatDeclaresNoPackRunsInItsConversationsPack(t *testing.T) {
+	const follow = `,"conversation_ref":"inv_SYNTH0001"`
+	for name, c := range map[string]struct {
+		body, says string
+		refuse     error
+		want       error
+		pack       string
+		asked      int
+	}{
+		"the conversation's pack":           {body: follow, says: "alpha@1.0.0", pack: "alpha@1.0.0", asked: 1},
+		"a pack the tenant is not bound to": {body: follow, says: "beta@1.0.0", want: ErrInvalidInput, asked: 1},
+		"no pack is known":                  {body: follow, want: ErrInvalidInput, asked: 1},
+		"nobody's conversation":             {body: follow, says: "alpha@1.0.0", refuse: ErrNoConversation, want: ErrNoConversation, asked: 1},
+		"the core cannot say":               {body: follow, says: "alpha@1.0.0", refuse: errors.New("synthetic: the store is down"), want: ErrStart, asked: 1},
+		"the body declares one":             {body: follow + `,"pack_ref":"alpha@1.0.0"`, says: "beta@1.0.0", pack: "alpha@1.0.0"},
+		"a first message":                   {says: "alpha@1.0.0", want: ErrInvalidInput},
+	} {
+		g, rec, turns := packGateway(t, func(_, declared string) error {
+			if declared != "alpha@1.0.0" {
+				return errors.New("not bound")
+			}
+			return nil
+		})
+		asked := 0
+		g.SetPackOf(func(_ context.Context, id Identity, ref string) (string, error) {
+			if asked++; id != packID || ref != "inv_SYNTH0001" {
+				t.Errorf("%s: asked for %+v %s", name, id, ref)
+			}
+			return c.says, c.refuse
+		})
+		_, err := g.Accept(context.Background(), packID, packBody(c.body))
+		if !errors.Is(err, c.want) || asked != c.asked {
+			t.Errorf("%s: %v, asked %d times; want %v and %d", name, err, asked, c.want, c.asked)
+		}
+		if c.want != nil {
+			if rec.received != 0 || len(*turns) != 0 {
+				t.Errorf("%s: %d inputs and %d turns; want none", name, rec.received, len(*turns))
+			}
+		} else if len(*turns) != 1 || (*turns)[0].PackRef != c.pack {
+			t.Errorf("%s: turns %+v; want one in %s", name, *turns, c.pack)
+		}
+	}
+}
