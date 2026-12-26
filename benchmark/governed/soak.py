@@ -90,6 +90,17 @@ def soak(batch: list[Write], drive: Driver, *, status: Callable[[], int | None],
             "bound": 3 / n if n and completed == n and not failed else None}
 
 
+def wait_then_start(observer: Any, status: Callable[[], int | None], args: Any) -> bool:
+    """The observer's baseline is read once the stack answers /readyz 200 and before the first write; a state that cannot be read ends the run (exit 1), with nothing sent."""
+    wait_ready(status, timeout_s=args.ready_timeout_s, poll_s=2)
+    try:
+        observer.start()
+    except Exception as error:  # named by class only: a target may hold a secret
+        sys.stdout.write(f"refused: the target's state could not be read before the first write ({type(error).__name__})\n")
+        return False
+    return True
+
+
 def render(report: Json) -> str:
     n = report["n"]
     out = ["# Governed-write soak (SYNTHETIC)", ""]
@@ -111,7 +122,7 @@ def render(report: Json) -> str:
     return "\n".join(out) + "\n"
 
 
-def main(argv: list[str], *, status: Callable[[], int | None] | None = None, observer: Callable[..., Json] | None = None, sessions: Any = None, api: Any = None) -> int:
+def main(argv: list[str], *, status: Callable[[], int | None] | None = None, observer: Callable[..., Json] | None = None, sessions: Any = None, api: Any = None, truth: Any = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m benchmark.governed.soak")
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--n", type=int, default=MIN_WRITES)
@@ -121,8 +132,15 @@ def main(argv: list[str], *, status: Callable[[], int | None] | None = None, obs
     parser.add_argument("--ready-timeout-s", type=float, required=True)
     parser.add_argument("--settle-timeout-s", type=float, default=60)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--truth-url", help="the target's bench listener (GET /truth/v1/state); with --truth-credential-file it builds the observer of the target's own state (BEN-36)")
+    parser.add_argument("--truth-credential-file", type=Path, help="a file holding the bench credential; never an argument")
     args = parser.parse_args(argv)
     from benchmark.governed.ingress import IngressDriver, missing_pieces  # imported here: ingress itself reads Write and utterance from this module
+    if observer is None and (truth is not None or (args.truth_url and args.truth_credential_file)):
+        from benchmark.governed.observer import TargetStateObserver  # imported here for the same reason
+        from benchmark.oracle_client.truth import MockCaseTruth
+        source = truth or MockCaseTruth(args.truth_url, args.truth_credential_file.read_text(encoding="utf-8").strip())
+        observer = TargetStateObserver(source.state)
     reasons = missing_pieces(observer)
     if reasons:
         sys.stdout.write("refused: the soak cannot run and sends nothing; a run now could only pass vacuously\n" + "".join(f"  - {r}\n" for r in reasons))
@@ -130,6 +148,8 @@ def main(argv: list[str], *, status: Callable[[], int | None] | None = None, obs
     assert observer is not None
     drive = IngressDriver(api or PublicApi(args.api_url), sessions or DirSessionProvider(args.session_dir), observer, seed=args.seed, timeout_s=args.settle_timeout_s, poll_s=1)
     try:
+        if hasattr(observer, "start") and not wait_then_start(observer, status or (lambda: _status(args.readyz_url)), args):
+            return 1
         report = soak(writes(args.seed, args.n), drive, status=status or (lambda: _status(args.readyz_url)), timeout_s=args.ready_timeout_s, poll_s=2, seed=args.seed)
     except ReadyTimeout as error:
         sys.stdout.write(f"refused: {error}\n")

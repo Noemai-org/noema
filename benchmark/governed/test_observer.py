@@ -144,7 +144,8 @@ class Command(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("DRY RUN", report)
         self.assertIn("INCOMPLETE", report)
-        self.assertNotIn("upper bound", report)
+        self.assertNotIn("one write drawn from this generator", report)  # the stated bound: absent unless every write completed
+        self.assertIn("not evaluated", report)
 
 
 if __name__ == "__main__":

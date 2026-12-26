@@ -30,3 +30,28 @@ State: suite and driver built; the soak has not run (no driver for governed writ
 - Exact next step: IL's compose service and provisioning; the missing pieces in `ingress.PIECES`; then an Observer (BEN-36).
 - Open questions (owner): who writes the `gwsyn` pack manifest that `tenant_pack_set` hashes (Architect).
 - Do not touch: `benchmark/provider_modes/` (closed at eight files).
+
+# Session 2026-12-26 · BEN-36 · BO1: the target-state observer (A2295)
+
+## Audit (AGENTS 3a), at `origin/main` f2bb86cd5
+| done_when: "soak report with n, method and bound" | What `main` satisfies | Missing |
+|---|---|---|
+| The seeded batch, the soak loop, the report with n, method and bound | `benchmark/governed/soak.py` (`writes`, `soak`, `render`; noema#1367), `test_soak.py` | none |
+| The driver through the normal ingress (A1014) | `benchmark/governed/ingress.py`, `test_ingress.py` | none |
+| The observer of the target's own state (A932) | none: `soak.main` exits 3 without one | built here: `observer.py`, `test_observer.py` |
+| A run | none | needs the stack (the pieces in `ingress.PIECES`); not claimed |
+
+Overlap (3b): no open PR touches `benchmark/governed/observer.py`, `soak.py` or `ingress.py` at the time of writing.
+
+## Session summary
+- What changed: `benchmark/governed/observer.py` (new), `test_observer.py` (new, 10 tests), `soak.py` (`--truth-url`, `--truth-credential-file`, an observer baseline read after /readyz 200), `ingress.py` (the observer is no longer a missing piece), README.
+- Why: A2295: BO1 builds the observer the soak is missing.
+- Risks: the soak is sequential, so what the target gained between two reads is one write's; a concurrent writer on the bench target would be misattributed (the bench tenant is the only writer). The baseline is lost on an unreadable state and the next write is refused, never judged.
+- Tests added (REQ-TST-012; A932, A957): red `f5c6a5fd0` (module absent); five hand mutants killed (Record count kept, baseline kept after a failed read, no-baseline check removed, chain check weakened, count flattened). `mypy --strict` clean; `benchmark.governed` 219 tests pass locally.
+- Regression cases added: none. Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the pieces in `ingress.PIECES` (dispatcher, revalidator, plan source, verifier, gwsyn target and loader, qualification record), then the dry run, then the release run on frozen code (A860).
+- Open questions: none new.
+- Files to read first: `benchmark/governed/observer.py`, `soak.py`.
+- Do not touch: held-out and oracle material; the distribution of `writes`.

@@ -45,7 +45,7 @@ class IngressDriver:
         return self.observe(write, conversation, reconstruction)
 
 
-# What an observer needs before a soak can mean anything: (piece, route or contract, where it lives, task and owner, open PR). Checked against main and the open PRs on 9 Dec 2026.
+# What a soak needs before it can mean anything (the observer is `benchmark.governed.observer`, built; it needs --truth-url and --truth-credential-file): (piece, route or contract, where it lives, task and owner, open PR). Checked against main and the open PRs on 9 Dec 2026.
 PIECES: tuple[str, ...] = (
     "dispatcher: controller.Dispatcher over action-connector.v1; services/core/execution/bridge or the connector runtime, wired in cmd/core/compose_writepath.go (writePathSeams.Dispatcher); EXE-15, EL; noema#1166 (draft, tier gate only)",
     "revalidator: controller.Revalidator, generic over the capability descriptor; writePathSeams.Revalidator; EXE-16, EL; noema#1161 (draft, no binding)",
@@ -55,7 +55,6 @@ PIECES: tuple[str, ...] = (
     "a core that loads gwsyn's own manifest (packs/benchmark/gwsyn/manifest.v1.json, A1141) from <NOEMA_PACK_SET_ROOT>/gwsyn@1: the per-pack loader is not merged, and NOEMA_PACK_MANIFEST is one relative path for every pack of the set; then the bench stack wired to it; TRU-19, C1, then deploy/, EL; noema#1165",
     "the tenant's pack set composition for ten_gwsynbench (bind_tenant_pack after check_bindings); TRU-19, EL; noema#1165, #1188",
     "a qualification record for the connector so the tier gate lets it dispatch; BEN-38, B; noema#1207, #1390",
-    "an Observer (benchmark.governed.ingress.Observer): trip input from the target's state and the Record (qualified_tier, exposure_reserved_in_spend_tx, find_effect time, later_findings); BEN-36, B, after the pieces above",
 )
 
 
