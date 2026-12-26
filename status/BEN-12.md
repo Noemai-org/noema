@@ -116,3 +116,23 @@ Overlap: #1422 (`benchmark/runner/{support,run,drivers}.py`) adds a `watch` argu
 - Exact next step: `DEBIT_WITHOUT_CREDIT` (US-03), then `HTTP_429` through the hostility proxy (US-21), one PR each.
 - Open questions: none new.
 - Do not touch: case expectations, the generator, the oracle.
+
+# Session 2026-12-24 (state names) · BEN-12 · G2
+
+| Done when | On `main` | Added here | Missing |
+|---|---|---|---|
+| The scorecard's state reconstruction is measured | The Record writes four classes under their `enums.v3` names (A1067); the oracles keep the `enums.v1` names; the judge compared the two as text, so a right state in those four classes counted as wrong | the comparison knows both names | a run |
+
+Overlap: none of the open branches edits `benchmark/scoring/judge.py`.
+
+## Session summary
+- What changed: `benchmark/scoring/class_names.py` (new) and one line of `judge.py`.
+- Why: the number was too low for four of the twelve classes. No case, oracle or expected value changes, and no pass, gate or disposition reads this flag, so no G1 or GW1 verdict moves; only the diagnostic number of a later run does.
+- Risks, and how they are contained: a wrong pair would hide a wrong state. The test reads both contracts and checks all 144 pairs.
+- Tests added: `test_judge.py`, two tests (REQ-BEN-001, A1067).
+- Hand mutants, each killed: one pair dropped; two pairs swapped; an absent class counted as right.
+- Regression cases: `benchmark/scoring/test_judge.py`. Debt: none. Conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: the G2 run.
+- Do not touch: the oracles' names.
