@@ -84,7 +84,7 @@ governed="--governed-writes --governed-ledger-url http://mock-ledger:8097 --gove
 tell_the_approver() {  # tell_the_approver FILE
   database="$(service postgres)"
   while :; do
-    docker exec "$database" sh -c 'psql -U "$POSTGRES_USER" -d noema -qAt -c "SELECT confirmation_request_id, binding_hash FROM confirmation_request WHERE requirement <> '"'SELF'"'"' > "$1.new" 2>/dev/null && mv "$1.new" "$1"
+    docker exec "$database" sh -c 'psql -U "$POSTGRES_USER" -d noema -qAt -c "SELECT confirmation_request_id, binding_hash, correlation_id FROM confirmation_request WHERE requirement <> '"'SELF'"'"' > "$1.new" 2>/dev/null && mv "$1.new" "$1"
     sleep 1
   done
 }

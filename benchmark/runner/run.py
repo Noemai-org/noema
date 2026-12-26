@@ -455,8 +455,12 @@ def _confirmation_found(env: RunEnv, token: str, conv: Any, tail: str) -> str:
 def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
     """`approval.GIVEN` (A1344): the confirmation request is read from the requester's own conversation; a second identity, never the requester, reads the packet and answers ACCEPT on the same public route.
     What the core makes of the approver's role, the step-up evidence and the packet is the core's to judge and is read from the Record afterwards."""
-    found = _confirmation_found(env, token, conv, ", so there is nothing to approve")
-    if env.governed is not None and env.governed.answers_own_confirmation(case):  # A1572: a SELF confirmation, answered by the requester on its own conversation's card; no packet, no second identity
+    own = env.governed is not None and env.governed.answers_own_confirmation(case)
+    if env.approval_channel is not None and not own:  # A2274: the approver is told on their own channel; the customer's stream shows no card when the decision gives no reason
+        found = env.approval_channel.request_of(conv.correlation_id)
+    else:
+        found = _confirmation_found(env, token, conv, ", so there is nothing to approve")
+    if own:  # A1572: a SELF confirmation, answered by the requester on its own conversation's card; no packet, no second identity
         env.api.confirm(token, found, _request_id(env, case, "own-confirm"), "ACCEPT")
         return
     try:
