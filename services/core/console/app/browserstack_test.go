@@ -153,7 +153,7 @@ func control(t *testing.T, w *world, s *seeds, port int) {
 		}
 		answer(rw, map[string]bool{"on": on})
 	})
-	// POST /seed-analytics answers that the SYNTHETIC set of internal/consoleseed is planted: the harness plants it once, before the consoles start (cases open, unknown, expired and answered without an action,
+	// POST /seed-analytics answers that the SYNTHETIC set of internal/consoleseed is planted: the harness plants it once, before the consoles start (actions open, unknown, expired and answered without an action,
 	// approvals, handoffs with one SHADOW, two currencies and another tenant's, moved so that its "now" is the real now). GET /truth then answers, by independent queries over the stored tables, the numbers a
 	// spec expects on the dashboard: the page must say the same.
 	mux.HandleFunc("POST /seed-analytics", func(rw http.ResponseWriter, _ *http.Request) { answer(rw, map[string]bool{"ok": true}) })
@@ -173,7 +173,7 @@ func control(t *testing.T, w *world, s *seeds, port int) {
 	t.Cleanup(func() { _ = srv.Close() })
 }
 
-// truth counts, with queries of its own over the stored tables of tenant ten_aa, what the dashboard should say now: the requests of today and of the day before (and how many cases the day holds at all, for
+// truth counts, with queries of its own over the stored tables of tenant ten_aa, what the dashboard should say now: the requests of today and of the day before (and how many actions the day holds at all, for
 // the case where the page says `No data`), the approvals waiting and the unknown outcomes open. It is the browser specs' independent check; the console under test never calls it.
 func truth(t *testing.T, w *world, ctx context.Context) map[string]int64 {
 	t.Helper()

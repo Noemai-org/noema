@@ -111,8 +111,8 @@ test("the analytics is read with its six filters, its comparison and every secti
   assert.equal(a.shadow.agreementWithStaff.text, "No comparison source");
 });
 
-test("a response that is not exactly the contract is no analytics: a saving, a case, a person, a code or a token", () => {
-  for (const extra of [{ saving: 1 }, { case_ref: "inv_x1" }, { operator: "x" }, { reason_code: "x" }, { token: "x" }]) {
+test("a response that is not exactly the contract is no analytics: a saving, an action, a person, a code or a token", () => {
+  for (const extra of [{ saving: 1 }, { action_ref: "inv_x1" }, { operator: "x" }, { reason_code: "x" }, { token: "x" }]) {
     assert.equal(parseAnalytics({ ...valid("console-analytics", "ops_full"), ...extra }), undefined, JSON.stringify(extra));
     assert.equal(parseDashboard({ ...valid("console-dashboard", "ops_busy"), ...extra }), undefined, JSON.stringify(extra));
   }

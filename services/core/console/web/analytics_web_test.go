@@ -55,7 +55,7 @@ func day(d, h, m int) time.Time { return time.Date(2026, 12, d, h, m, 0, 0, time
 
 func benchFacts() read.Facts {
 	return read.Facts{
-		Cases: []read.CaseFact{
+		Actions: []read.ActionFact{
 			{ID: "inv_w1", Correlation: "corr_w1", State: "COMPLETED", RequestedAt: tp(day(24, 8, 0)), UpdatedAt: day(24, 8, 30), Channel: sp("text"), Capability: sp("tst.cap.example_write"), PackVersion: sp("1.0.0"), Mode: sp("GOVERNED"),
 				FirstDecisionAt: tp(day(24, 8, 1)), AllowIssuedAt: tp(day(24, 8, 1)), HasGrant: true, Receipts: 1, AllAchieved: bp(true), LatestUnknown: bp(false), FirstAchievedAt: tp(day(24, 8, 20)), Approval: "NONE"},
 			{ID: "inv_w2", Correlation: "corr_w2", State: "AWAITING_CONFIRMATION", RequestedAt: tp(day(24, 8, 40)), UpdatedAt: day(24, 8, 45), Channel: sp("text"), Capability: sp("tst.cap.example_write"), PackVersion: sp("1.0.0"), FirstDecisionAt: tp(day(24, 8, 41)), Approval: "WAITING"},
@@ -167,7 +167,7 @@ func TestTheQueryIsClosedAndAnythingElseIsRefusedBeforeTheDatabaseIsAsked(t *tes
 	r, ff, _ := analyticsRig(t)
 	b := signedIn(t, r, "ops-person")
 	for name, q := range map[string]string{
-		"an unknown member":                  "?case=inv_w1",
+		"an unknown member":                  "?widget=inv_w1",
 		"a period of days":                   "?period=LAST_9_DAYS",
 		"a lower-case period":                "?period=today",
 		"a period twice":                     "?period=TODAY&period=LAST_7_DAYS",
@@ -266,8 +266,8 @@ func TestEveryFigureNamesAMetricTheDefinitionsDefine(t *testing.T) { // A1903
 func TestTheExportIsAggregatesOnlyWithItsDefinitionsAndCannotBeUsedToInjectAFormula(t *testing.T) {
 	r, ff, _ := analyticsRig(t)
 	facts := benchFacts()
-	facts.Cases[0].Capability = sp("=cmd|' /C calc'!A0") // never a pack id in a real run; the cell must still be inert
-	facts.Decisions[0].Capability = facts.Cases[0].Capability
+	facts.Actions[0].Capability = sp("=cmd|' /C calc'!A0") // never a pack id in a real run; the cell must still be inert
+	facts.Decisions[0].Capability = facts.Actions[0].Capability
 	ff.set(facts, nil)
 	b := signedIn(t, r, "ops-person")
 	res := b.get("/console/v1/analytics/export.csv?period=LAST_7_DAYS")

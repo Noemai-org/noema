@@ -3,7 +3,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 // UI-08 CONSOLE-5 (REQ-UI-003, REQ-SEC-004, REQ-AUD-003; WCAG 2.2 AA; A1901 item 1, A1903, A1905): the dashboard, in a real browser against the real console, the real database and the SYNTHETIC identity provider.
-// The harness plants a SYNTHETIC set (open, unknown, expired and answered-without-an-action cases, approvals, handoffs, two currencies and another tenant's) and answers, by queries of its own over the stored
+// The harness plants a SYNTHETIC set (open, unknown, expired and answered-without-an-action actions, approvals, handoffs, two currencies and another tenant's) and answers, by queries of its own over the stored
 // tables, what the page must say; the page is held to it. SYNTHETIC people, tenant and data.
 
 const base = Number(process.env.NOEMA_CONSOLE_BROWSER_STACK_PORT ?? "18443");
@@ -34,7 +34,7 @@ test("the dashboard has every block of the specification, and each figure equals
   expect(truth.approvals_waiting).toBeGreaterThanOrEqual(1);
   await expect(figure(page, "Approvals waiting")).toHaveText(grouped(truth.approvals_waiting));
   await expect(page.getByRole("list", { name: "The approvals waiting, soonest expiry first" }).getByRole("listitem").first()).toContainText("expires in");
-  // requests today: the count of the cases the Record says were requested today, or `No data` when nothing was
+  // requests today: the count of the actions the Record says were requested today, or `No data` when nothing was
   await expect(figure(page, "Requests").first()).toHaveText(truth.requests_today > 0 ? grouped(truth.requests_today) : "No data");
   if (truth.unknown_open > 0) await expect(figure(page, "Unknown outcomes, open")).toHaveText(grouped(truth.unknown_open));
   // the safety strip: each tile its count or "No source", never a zero it did not read

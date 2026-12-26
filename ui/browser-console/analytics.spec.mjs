@@ -103,7 +103,7 @@ test("a filter asks the backend and the page follows; clearing them asks again",
   await expect(page.getByLabel("Channel", { exact: true })).toHaveValue("");
   await expect.poll(() => asked.at(-1)).toBe("?period=LAST_7_DAYS");
   // a query the page did not build is refused by the backend before the database is asked
-  const status = await page.evaluate(async () => (await fetch("/console/v1/analytics?case=inv_x1", { credentials: "same-origin" })).status);
+  const status = await page.evaluate(async () => (await fetch("/console/v1/analytics?action=inv_x1", { credentials: "same-origin" })).status);
   expect(status).toBe(400);
 });
 

@@ -19,7 +19,7 @@ type AnalyticsIn struct {
 	AsOf   time.Time
 }
 
-const whyNeedsWrite = "Whether a request needed an action is not stored with the case yet, so the figure cannot be counted."
+const whyNeedsWrite = "Whether a request needed an action is not stored with the action yet, so the figure cannot be counted."
 const whyReasonFilter = "A filter by reason does not apply to this figure, so it is not shown."
 
 var channelWords = map[string]string{"text": "Text", "voice": "Voice", "proposal": "Proposal"}
@@ -83,18 +83,18 @@ func Analytics(in AnalyticsIn) obj {
 	prvP := func(t *time.Time) bool { return within(t, b.PrevFrom, b.PrevTo) }
 	noPart := func(id, name string) obj { return noSource(id, name, whyReasonFilter) }
 
-	requested := func(win func(*time.Time) bool) []read.CaseFact {
-		var out []read.CaseFact
-		for _, c := range v.cases {
+	requested := func(win func(*time.Time) bool) []read.ActionFact {
+		var out []read.ActionFact
+		for _, c := range v.actions {
 			if win(c.RequestedAt) {
 				out = append(out, c)
 			}
 		}
 		return out
 	}
-	endedIn := func(win func(time.Time) bool) []read.CaseFact {
-		var out []read.CaseFact
-		for _, c := range v.cases {
+	endedIn := func(win func(time.Time) bool) []read.ActionFact {
+		var out []read.ActionFact
+		for _, c := range v.actions {
 			if ended(c.State) && win(c.UpdatedAt) {
 				out = append(out, c)
 			}
@@ -105,11 +105,11 @@ func Analytics(in AnalyticsIn) obj {
 		n := len(requested(win))
 		return count("dash.requests", "Requests", n, int64(n), nil)
 	}
-	cases := requested(curP)
+	actions := requested(curP)
 
 	// volume
 	var byCapChan, how []row
-	for _, c := range cases {
+	for _, c := range actions {
 		byCapChan = append(byCapChan, row{capLabel(in.Names, c.Capability) + ", " + channelLabel(c.Channel), 1})
 		how = append(how, row{outcome(c), 1})
 	}
@@ -127,7 +127,7 @@ func Analytics(in AnalyticsIn) obj {
 		}
 		return obj{"metric_id": id, "name": name, "status": stValue, "unit": unit, "points": out, "markers": markers(in, v.f), "text": grouped(total) + " " + unit, "why": nil}
 	}
-	for _, c := range cases {
+	for _, c := range actions {
 		if i := dayOf(*c.RequestedAt); i >= 0 && i < len(days) {
 			days[i]++
 		}
@@ -136,10 +136,10 @@ func Analytics(in AnalyticsIn) obj {
 		"requests":                  comparison("Requests", requestsOf(curP), requestsOf(prvP)),
 		"by_capability_and_channel": breakdown("ana.requests_by_capability_channel", "Requests by capability and channel", "requests", byCapChan, nil),
 		"how_ended":                 breakdown("ana.how_ended", "How requests ended", "requests", how, nil),
-		"per_day":                   trend("ana.requests_per_day", "Requests per day", "requests", days, len(cases) > 0),
+		"per_day":                   trend("ana.requests_per_day", "Requests per day", "requests", days, len(actions) > 0),
 	}
 
-	// resolution: the two rates and the three that share their denominator need the per-case fact "an action was required", which no stored record keeps
+	// resolution: the two rates and the three that share their denominator need the per-action fact "an action was required", which no stored record keeps
 	var noAction, escalated int64
 	for _, c := range endedIn(curT) {
 		if answeredWithoutAction(c) {
@@ -205,12 +205,12 @@ func Analytics(in AnalyticsIn) obj {
 	}
 	allH, liveH := liveHandoffs(curT)
 	autonomy := obj{
-		"autonomy_rate":            rateNoSource("ana.autonomy_rate", "Autonomy rate", whyNeedsWrite+" The mode of a case that was refused or handed off is not stored either."),
+		"autonomy_rate":            rateNoSource("ana.autonomy_rate", "Autonomy rate", whyNeedsWrite+" The mode of an action that was refused or handed off is not stored either."),
 		"completed_without_person": comparison("Completed without a person", without(curT), without(prvT)),
 		"completed_with_approval":  count("ana.completed_with_approval", "Completed with approval", len(endedCur), withAppr, nil),
 		"handed_off":               count("ana.handed_off", "Handed off", allH, liveH, nil),
-		"per_day":                  trend("ana.completed_without_person_per_day", "Completed without a person per day", "cases", adays, len(endedCur) > 0),
-		"by_capability":            breakdown("ana.autonomy_by_capability", "Completed without a person, by capability", "cases", byCapAut, nil),
+		"per_day":                  trend("ana.completed_without_person_per_day", "Completed without a person per day", "actions", adays, len(endedCur) > 0),
+		"by_capability":            breakdown("ana.autonomy_by_capability", "Completed without a person, by capability", "actions", byCapAut, nil),
 	}
 	if v.reasonOn {
 		autonomy["handed_off"] = noPart("ana.handed_off", "Handed off")
@@ -356,7 +356,7 @@ func available(in AnalyticsIn) obj {
 	caps := map[string]bool{}
 	packs := map[string]bool{}
 	reasons := map[string]string{}
-	for _, c := range in.Facts.Cases {
+	for _, c := range in.Facts.Actions {
 		if c.Capability != nil {
 			caps[*c.Capability] = true
 		}
@@ -529,7 +529,7 @@ func merge(a, b obj) obj {
 func speedOf(in AnalyticsIn, v view, curT func(time.Time) bool, curP func(*time.Time) bool) obj {
 	var r2d, d2v []float64
 	var r2dOpen, d2vOpen, r2dBack, d2vBack int
-	for _, c := range v.cases {
+	for _, c := range v.actions {
 		if curP(c.RequestedAt) {
 			if c.FirstDecisionAt == nil {
 				r2dOpen++

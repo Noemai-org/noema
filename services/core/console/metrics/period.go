@@ -59,7 +59,7 @@ func (f Filter) any() bool { return f != Filter{} }
 
 func eq(want string, have *string) bool { return want == "" || (have != nil && *have == want) }
 
-// matches is the case-level part of a filter: the capability, mode, channel and pack version of a row (a row with none of one never matches a filter on it).
+// matches is the action-level part of a filter: the capability, mode, channel and pack version of a row (a row with none of one never matches a filter on it).
 func (f Filter) matches(capability, mode, channel, pack *string) bool {
 	return eq(f.Capability, capability) && eq(f.Mode, mode) && eq(f.Channel, channel) && eq(f.PackVersion, pack)
 }
@@ -75,7 +75,7 @@ func primaryReason(d read.DecisionFact) string {
 // view is the facts as one filter leaves them, once for each list.
 type view struct {
 	f         Filter
-	cases     []read.CaseFact
+	actions   []read.ActionFact
 	decisions []read.DecisionFact
 	receipts  []read.ReceiptFact
 	approvals []read.ApprovalFact
@@ -102,11 +102,11 @@ func newView(facts read.Facts, f Filter) view {
 		}
 		v.decisions = append(v.decisions, d)
 	}
-	for _, c := range facts.Cases {
+	for _, c := range facts.Actions {
 		if !f.matches(c.Capability, c.Mode, c.Channel, c.PackVersion) || (v.reasonOn && !reasonCorr[c.Correlation]) {
 			continue
 		}
-		v.cases = append(v.cases, c)
+		v.actions = append(v.actions, c)
 	}
 	if v.reasonOn {
 		return v

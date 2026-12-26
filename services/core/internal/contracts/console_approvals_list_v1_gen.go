@@ -11,7 +11,7 @@ import (
 // One approval request.
 type ConsoleApprovalsListV1ItemsItem struct {
 	ConfirmationRequestId CommonV2ConfirmationRequestId             `json:"confirmation_request_id"`
-	CaseRef               CommonV2InvestigationId                   `json:"case_ref"`
+	ActionRef             CommonV2InvestigationId                   `json:"action_ref"`
 	Capability            ConsoleApprovalsListV1ItemsItemCapability `json:"capability"`
 	Summary               ConsoleCommonV1PlainText                  `json:"summary"`
 	TargetMasked          ConsoleCommonV1MaskedReference            `json:"target_masked"`
@@ -23,7 +23,7 @@ type ConsoleApprovalsListV1ItemsItem struct {
 	PacketAvailable       bool                                      `json:"packet_available"`
 }
 
-var ConsoleApprovalsListV1ItemsItemShape = objectShape{name: "ConsoleApprovalsListV1ItemsItem", props: map[string]bool{"confirmation_request_id": true, "case_ref": true, "capability": true, "summary": true, "target_masked": true, "money": true, "requested_at": true, "expires_at": true, "state": true, "state_text": true, "packet_available": true}, required: []string{"confirmation_request_id", "case_ref", "capability", "summary", "target_masked", "money", "requested_at", "expires_at", "state", "state_text", "packet_available"}, nonNull: map[string]bool{"confirmation_request_id": true, "case_ref": true, "capability": true, "summary": true, "target_masked": true, "requested_at": true, "expires_at": true, "state": true, "state_text": true, "packet_available": true}, closed: true}
+var ConsoleApprovalsListV1ItemsItemShape = objectShape{name: "ConsoleApprovalsListV1ItemsItem", props: map[string]bool{"confirmation_request_id": true, "action_ref": true, "capability": true, "summary": true, "target_masked": true, "money": true, "requested_at": true, "expires_at": true, "state": true, "state_text": true, "packet_available": true}, required: []string{"confirmation_request_id", "action_ref", "capability", "summary", "target_masked", "money", "requested_at", "expires_at", "state", "state_text", "packet_available"}, nonNull: map[string]bool{"confirmation_request_id": true, "action_ref": true, "capability": true, "summary": true, "target_masked": true, "requested_at": true, "expires_at": true, "state": true, "state_text": true, "packet_available": true}, closed: true}
 
 func (t *ConsoleApprovalsListV1ItemsItem) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleApprovalsListV1ItemsItemShape.check(b)

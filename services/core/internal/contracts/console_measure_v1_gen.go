@@ -277,7 +277,7 @@ func (t *ConsoleMeasureV1MoneyRow) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleMeasureV1Rate is generated from console-measure.v1.json#$defs/Rate.
-// One rate: always its numerator and its denominator (A1903). VALUE needs a denominator of at least one; a denominator of zero is NO_DATA; no stored fact is NO_SOURCE. Open cases are never counted as failures. The perce...
+// One rate: always its numerator and its denominator (A1903). VALUE needs a denominator of at least one; a denominator of zero is NO_DATA; no stored fact is NO_SOURCE. Open actions are never counted as failures. The per...
 type ConsoleMeasureV1Rate struct {
 	MetricId    ConsoleMeasureV1MetricId   `json:"metric_id"`
 	Name        ConsoleCommonV1Label       `json:"name"`

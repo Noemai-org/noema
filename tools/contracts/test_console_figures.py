@@ -7,7 +7,7 @@ The rules these tests hold, each of which a hand mutant of a schema breaks:
   * every rate carries its numerator and its denominator, and a denominator of zero is `No data`, not a rate (A1903);
   * money is integer minor units, one row per currency, with no total over currencies (A1903);
   * every metric the contracts name exists in the one definitions file, and the dashboard and the analytics hold only metrics defined there;
-  * no member says a saving, a return on investment or an industry comparison (there is no source), and no member carries a person, a case, a target, a code or a token;
+  * no member says a saving, a return on investment or an industry comparison (there is no source), and no member carries a person, an action, a target, a code or a token;
   * every figure's id is the link to its definition (console-definitions) and no internal name is served.
 
 All values are SYNTHETIC.
@@ -138,9 +138,9 @@ class EveryMetricNamedIsDefinedInTheOneFile(unittest.TestCase):
 
 
 class NoSavingNoReturnNoPersonNoCode(unittest.TestCase):
-    """A1903: no saving, return on investment or industry comparison (no source); AGENT-13: no person, case, target, code or token."""
+    """A1903: no saving, return on investment or industry comparison (no source); AGENT-13: no person, action, target, code or token."""
 
-    BANNED = {"saving", "savings", "roi", "return_on_investment", "benchmark", "industry", "peer", "case_ref", "handoff_ref", "investigation_id", "correlation_id", "target", "subject", "operator", "reason_code", "reason_codes", "code",
+    BANNED = {"saving", "savings", "roi", "return_on_investment", "benchmark", "industry", "peer", "action_ref", "handoff_ref", "investigation_id", "correlation_id", "target", "subject", "operator", "reason_code", "reason_codes", "code",
               "token", "tenant_id", "principal_id", "approver", "assignee", "owner", "queue", "priority"}
 
     def test_no_member_of_the_four_names_a_banned_thing(self):

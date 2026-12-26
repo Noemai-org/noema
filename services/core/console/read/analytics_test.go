@@ -1,7 +1,7 @@
 package read_test
 
 // UI-08 CONSOLE-5 (REQ-UI-003, REQ-AUD-003, REQ-SEC-004; INV-12, AGENT-21; A1901 items 1 and 2, A1903): every number of the dashboard and the analytics equals an independent query over the seeded set. The
-// set (internal/consoleseed) holds open, unknown, expired, answered-without-an-action, SHADOW and two-currency cases and another tenant's. The page's numbers are read through the console's read-only login and
+// set (internal/consoleseed) holds open, unknown, expired, answered-without-an-action, SHADOW and two-currency actions and another tenant's. The page's numbers are read through the console's read-only login and
 // counted by console/metrics; each expectation here is a different query by the administrator over the stored tables (not a function the console runs), so a figure that is counted wrongly, or read from the
 // wrong tenant, fails by name. SYNTHETIC throughout.
 
@@ -336,7 +336,7 @@ func TestAWindowThatHoldsMoreRowsThanTheBoundIsRefusedWholeNotCut(t *testing.T) 
 	}
 	bd, _ := metrics.BoundsOf(metrics.Last7, asOf)
 	if _, err := small.Facts(ctx(t), bd.PrevFrom, bd.To, asOf); err == nil || err != read.ErrTooManyRows {
-		t.Fatalf("a bound of three over nine cases: %v", err)
+		t.Fatalf("a bound of three over nine actions: %v", err)
 	}
 	var unbounded read.DB
 	if _, err := (&unbounded).Facts(context.Background(), bd.PrevFrom, bd.To, asOf); err == nil {

@@ -1,7 +1,7 @@
 package web
 
 // UI-08 CONSOLE-5 (A1901 item 2, A1903): what the CSV export holds. It walks the analytics body, the same one the page shows, and writes only figures: an id, a name, which period, a row label, a number and
-// words. A figure with no number says `No data` or `No source` in its text and leaves the number cell empty: never a zero that was not read. No member that names a case, a target or a person exists in the
+// words. A figure with no number says `No data` or `No source` in its text and leaves the number cell empty: never a zero that was not read. No member that names an action, a target or a person exists in the
 // body, so none can reach the export.
 
 import (

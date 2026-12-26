@@ -203,7 +203,7 @@
       "numerator": null,
       "denominator": null,
       "text": "No source",
-      "why": "Whether a case needed an action is not stored with the case yet, so the denominator cannot be counted.",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
       "opens": null
     },
     "handoff_rate": {
@@ -213,7 +213,7 @@
       "numerator": null,
       "denominator": null,
       "text": "No source",
-      "why": "Whether a case needed an action is not stored with the case yet, so the denominator cannot be counted.",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
       "opens": null
     },
     "refusal_rate": {
@@ -223,7 +223,7 @@
       "numerator": null,
       "denominator": null,
       "text": "No source",
-      "why": "Whether a case needed an action is not stored with the case yet, so the denominator cannot be counted.",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
       "opens": null
     },
     "unknown_rate": {
@@ -233,7 +233,7 @@
       "numerator": null,
       "denominator": null,
       "text": "No source",
-      "why": "Whether a case needed an action is not stored with the case yet, so the denominator cannot be counted.",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
       "opens": null
     },
     "answered_without_action": {
@@ -263,7 +263,7 @@
       "numerator": null,
       "denominator": null,
       "text": "No source",
-      "why": "Whether a case needed an action is not stored with the case yet, so the denominator cannot be counted.",
+      "why": "Whether an action needed an action is not stored with the action yet, so the denominator cannot be counted.",
       "opens": null
     },
     "completed_without_person": {
@@ -310,7 +310,7 @@
       "metric_id": "ana.completed_without_person_per_day",
       "name": "Completed without a person per day",
       "status": "VALUE",
-      "unit": "cases",
+      "unit": "actions",
       "points": [
         {
           "start": "2026-12-25T00:00:00Z",
@@ -333,14 +333,14 @@
           "text": "Reverse a payment: mode changed to Assisted"
         }
       ],
-      "text": "90 cases",
+      "text": "90 actions",
       "why": null
     },
     "by_capability": {
       "metric_id": "ana.autonomy_by_capability",
       "name": "Completed without a person, by capability",
       "status": "VALUE",
-      "unit": "cases",
+      "unit": "actions",
       "total": 90,
       "rows": [
         {
@@ -349,7 +349,7 @@
           "share": "100%"
         }
       ],
-      "text": "90 cases",
+      "text": "90 actions",
       "why": null
     }
   },

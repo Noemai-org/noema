@@ -33,11 +33,11 @@ func (names) Reason(code string) (string, bool) {
 	return w, ok
 }
 
-// the facts: nine cases (c1 to c9), the 26th is "today" and the 25th "the day before"; c10 of another tenant is never here (the database keeps it out)
+// the facts: nine actions (c1 to c9), the 26th is "today" and the 25th "the day before"; c10 of another tenant is never here (the database keeps it out)
 func facts() read.Facts {
 	return read.Facts{
 		From: tm(19, 0, 0), To: tm(27, 0, 0), AsOf: asOf,
-		Cases: []read.CaseFact{
+		Actions: []read.ActionFact{
 			{ID: "inv_c1", Correlation: "corr_c1", State: "COMPLETED", RequestedAt: p(tm(26, 8, 0)), UpdatedAt: tm(26, 8, 30), Channel: s("text"), Capability: s("tst.cap.one"), PackVersion: s("1.0.0"), Mode: s("GOVERNED"), FirstDecisionAt: p(tm(26, 8, 5)), AllowIssuedAt: p(tm(26, 8, 5)), HasGrant: true, Receipts: 1, AllAchieved: b(true), LatestUnknown: b(false), FirstAchievedAt: p(tm(26, 8, 20)), Approval: "NONE"},
 			{ID: "inv_c2", Correlation: "corr_c2", State: "COMPLETED", RequestedAt: p(tm(26, 7, 0)), UpdatedAt: tm(26, 7, 40), Channel: s("proposal"), Capability: s("tst.cap.two"), PackVersion: s("1.0.0"), Mode: s("ASSISTED"), FirstDecisionAt: p(tm(26, 7, 25)), AllowIssuedAt: p(tm(26, 7, 25)), HasGrant: true, Receipts: 1, AllAchieved: b(true), LatestUnknown: b(false), FirstAchievedAt: p(tm(26, 7, 35)), Approval: "ACCEPT", ApprovalRequestedAt: p(tm(26, 7, 10)), ApprovalAnsweredAt: p(tm(26, 7, 20))},
 			{ID: "inv_c3", Correlation: "corr_c3", State: "REJECTED", RequestedAt: p(tm(26, 6, 0)), UpdatedAt: tm(26, 6, 5), Channel: s("text"), PackVersion: s("1.0.0"), FirstDecisionAt: p(tm(26, 6, 0).Add(5 * time.Second)), Approval: "NONE"},
@@ -334,7 +334,7 @@ func TestVolumeByCapabilityAndChannelUsesThePacksWordsAndNoCapabilityForTheRest(
 }
 
 func TestTheFiltersNarrowEveryFigureTheSameWay(t *testing.T) { // A1901 item 2
-	cases := []struct {
+	actions := []struct {
 		name string
 		f    metrics.Filter
 		want int64
@@ -345,7 +345,7 @@ func TestTheFiltersNarrowEveryFigureTheSameWay(t *testing.T) { // A1901 item 2
 		{"pack version", metrics.Filter{PackVersion: "1.0.0"}, 8},
 		{"reason", metrics.Filter{Reason: metrics.ReasonKey("tst.reason.not_theirs")}, 1},
 	}
-	for _, c := range cases {
+	for _, c := range actions {
 		a := analytics(t, facts(), metrics.Last7, c.f)
 		wantCount(t, a, c.want, "volume", "requests", "current")
 		if at_(a, "volume", "how_ended", "total") != c.want {
@@ -375,7 +375,7 @@ func TestTheTwoRatesTheArchitectDefinedAreNoSourceWithTheReasonAndNeverZero(t *t
 	wantCount(t, a, 1, "resolution", "escalation_decisions")
 }
 
-func TestAutonomyCountsCasesThatNeededNoPersonAndTheTrendHasADayEach(t *testing.T) {
+func TestAutonomyCountsActionsThatNeededNoPersonAndTheTrendHasADayEach(t *testing.T) {
 	a := analytics(t, facts(), metrics.Last7, metrics.Filter{})
 	wantCount(t, a, 2, "autonomy", "completed_without_person", "current") // c1 and c9: GOVERNED, every verdict ACHIEVED, no approval
 	wantNo(t, a, "NO_DATA", "No data", "autonomy", "completed_without_person", "previous")
@@ -432,7 +432,7 @@ func TestSpeedIsTheMedianAndThe95thPercentileOfWholePairsAndOpenOnesAreCountedBe
 
 func TestAClockThatRanBackwardsIsLeftOutAndSaidNotMadeANegativeTime(t *testing.T) {
 	f := facts()
-	f.Cases[0].FirstDecisionAt = p(tm(26, 7, 0)) // decided before it was requested: two clocks
+	f.Actions[0].FirstDecisionAt = p(tm(26, 7, 0)) // decided before it was requested: two clocks
 	a := analytics(t, f, metrics.Last7, metrics.Filter{})
 	r := at_(a, "speed", "request_to_decision").(map[string]any)
 	if r["sample"] != int64(7) {
@@ -576,12 +576,12 @@ func wantNo2(t *testing.T, m map[string]any, path ...string) {
 }
 
 func TestThePeriodIsHalfOpenUTCAndThePreviousIsTheSameLengthJustBefore(t *testing.T) {
-	cases := map[metrics.Period][2]time.Time{
+	actions := map[metrics.Period][2]time.Time{
 		metrics.Today:  {tm(26, 0, 0), tm(27, 0, 0)},
 		metrics.Last7:  {tm(20, 0, 0), tm(27, 0, 0)},
 		metrics.Last30: {tm(26, 0, 0).AddDate(0, 0, -29), tm(27, 0, 0)},
 	}
-	for p, w := range cases {
+	for p, w := range actions {
 		bd, ok := metrics.BoundsOf(p, tm(26, 23, 59))
 		if !ok || !bd.From.Equal(w[0]) || !bd.To.Equal(w[1]) {
 			t.Errorf("%s: %v to %v", p, bd.From, bd.To)

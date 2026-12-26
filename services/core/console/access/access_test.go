@@ -110,9 +110,9 @@ func TestEachRoleHasExactlyItsScreensAndActions(t *testing.T) {
 		screens []S
 		actions []A
 	}{
-		access.Ops:      {[]S{"dashboard", "analytics", "capabilities", "handoffs", "cases", "health"}, []A{"mode.change", "brake.engage", "brake.clear", "handoff.open"}},
-		access.Approver: {[]S{"approvals", "cases"}, []A{"approval.answer"}},
-		access.Audit:    {[]S{"dashboard", "analytics", "capabilities", "approvals", "handoffs", "cases", "health"}, nil},
+		access.Ops:      {[]S{"dashboard", "analytics", "capabilities", "handoffs", "actions", "health"}, []A{"mode.change", "brake.engage", "brake.clear", "handoff.open"}},
+		access.Approver: {[]S{"approvals", "actions"}, []A{"approval.answer"}},
+		access.Audit:    {[]S{"dashboard", "analytics", "capabilities", "approvals", "handoffs", "actions", "health"}, nil},
 	}
 	for role, w := range want {
 		gs, ga := role.Screens(), role.Actions()

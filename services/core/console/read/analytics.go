@@ -1,7 +1,7 @@
 package read
 
 // UI-08 CONSOLE-5 (REQ-UI-003, REQ-SEC-004, REQ-AUD-003; INV-04, INV-12, INV-25, AGENT-21; A1901 items 1 and 2, A1903, A1904): the facts the dashboard and the analytics are counted from. Eight functions of
-// the console's login (migration 0225) give a row for each case, decision, receipt, approval, handoff, exposure and version change of the login's own tenant, in a window; this file reads all eight in ONE
+// the console's login (migration 0225) give a row for each action, decision, receipt, approval, handoff, exposure and version change of the login's own tenant, in a window; this file reads all eight in ONE
 // repeatable-read, read-only transaction, so every figure says one instant, and returns them as they are. Nothing here counts, words or judges: console/metrics does, from these rows, and a row holds no
 // document and no person. The tenant is the login's, never an argument (INV-12), and no figure is ever read from a log (A1903).
 
@@ -13,10 +13,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// CaseFact is one case (an investigation) requested or ended in the window.
-type CaseFact struct {
+// ActionFact is one action (an investigation) requested or ended in the window.
+type ActionFact struct {
 	ID                  string
-	Correlation         string // links the case to its decisions; never leaves the backend
+	Correlation         string // links the action to its decisions; never leaves the backend
 	State               string
 	RequestedAt         *time.Time // the Record's INPUT_RECEIVED time; nil when the event is not found
 	UpdatedAt           time.Time
@@ -28,7 +28,7 @@ type CaseFact struct {
 	AllowIssuedAt       *time.Time
 	HasGrant            bool
 	Receipts            int
-	AllAchieved         *bool // nil when the case has no verdict
+	AllAchieved         *bool // nil when the action has no verdict
 	LatestUnknown       *bool
 	FirstAchievedAt     *time.Time
 	Approval            string // NONE, WAITING, ACCEPT, DECLINE or EXPIRED
@@ -118,7 +118,7 @@ type VersionFact struct {
 type Facts struct {
 	From, To   time.Time
 	AsOf       time.Time
-	Cases      []CaseFact
+	Actions    []ActionFact
 	Decisions  []DecisionFact
 	Receipts   []ReceiptFact
 	Approvals  []ApprovalFact
@@ -171,7 +171,7 @@ func (d *DB) FactsBounded(ctx context.Context, from, to, asOf time.Time, maxRows
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	f := Facts{From: from, To: to, AsOf: asOf}
-	if f.Cases, err = readCases(ctx, tx, from, to, asOf, maxRows); err != nil {
+	if f.Actions, err = readActions(ctx, tx, from, to, asOf, maxRows); err != nil {
 		return Facts{}, err
 	}
 	if f.Decisions, err = readDecisions(ctx, tx, from, to, maxRows); err != nil {
@@ -222,14 +222,14 @@ func scan[T any](ctx context.Context, tx pgx.Tx, max int, row func(pgx.Rows) (T,
 	return out, nil
 }
 
-func readCases(ctx context.Context, tx pgx.Tx, from, to, asOf time.Time, max int) ([]CaseFact, error) {
-	return scan(ctx, tx, max, func(r pgx.Rows) (CaseFact, error) {
-		var c CaseFact
+func readActions(ctx context.Context, tx pgx.Tx, from, to, asOf time.Time, max int) ([]ActionFact, error) {
+	return scan(ctx, tx, max, func(r pgx.Rows) (ActionFact, error) {
+		var c ActionFact
 		err := r.Scan(&c.ID, &c.Correlation, &c.State, &c.RequestedAt, &c.UpdatedAt, &c.Channel, &c.Capability, &c.PackVersion, &c.Mode, &c.FirstDecisionAt, &c.AllowIssuedAt, &c.HasGrant, &c.Receipts, &c.AllAchieved, &c.LatestUnknown,
 			&c.FirstAchievedAt, &c.Approval, &c.ApprovalRequestedAt, &c.ApprovalAnsweredAt)
 		return c, err
 	}, `SELECT o_investigation_id, o_correlation_id, o_state, o_requested_at, o_updated_at, o_channel, o_capability, o_pack_version, o_mode, o_first_decision_at, o_allow_issued_at, o_has_grant, o_receipts, o_all_achieved,
-		o_latest_unknown, o_first_achieved_at, o_approval, o_approval_requested_at, o_approval_answered_at FROM console_analytics_cases_t($1, $2, $3)`, from, to, asOf)
+		o_latest_unknown, o_first_achieved_at, o_approval, o_approval_requested_at, o_approval_answered_at FROM console_analytics_actions_t($1, $2, $3)`, from, to, asOf)
 }
 
 func readDecisions(ctx context.Context, tx pgx.Tx, from, to time.Time, max int) ([]DecisionFact, error) {

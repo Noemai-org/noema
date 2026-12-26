@@ -134,20 +134,20 @@ func Dashboard(in DashboardIn) obj {
 	curT := func(t time.Time) bool { return in_(t, b.From, b.To) }
 	prvT := func(t time.Time) bool { return in_(t, b.PrevFrom, b.PrevTo) }
 
-	// requests: cases requested in the period; the universe is the same cases, so an empty period is `No data`
+	// requests: actions requested in the period; the universe is the same actions, so an empty period is `No data`
 	requests := func(win func(*time.Time) bool) obj {
 		n := 0
-		for _, c := range v.cases {
+		for _, c := range v.actions {
 			if win(c.RequestedAt) {
 				n++
 			}
 		}
 		return count("dash.requests", "Requests", n, int64(n), nil)
 	}
-	// verified resolutions: of the cases that ended in the period, those that ended verified
+	// verified resolutions: of the actions that ended in the period, those that ended verified
 	resolutions := func(win func(time.Time) bool) obj {
 		ended_, ok := 0, int64(0)
-		for _, c := range v.cases {
+		for _, c := range v.actions {
 			if ended(c.State) && win(c.UpdatedAt) {
 				ended_++
 				if verified(c) {
@@ -227,7 +227,7 @@ func Dashboard(in DashboardIn) obj {
 				n++
 			}
 		}
-		return count("dash.unknown_outcomes_open", "Unknown outcomes, open", len(f.Receipts), int64(n), opens("cases", "Unknown outcome"))
+		return count("dash.unknown_outcomes_open", "Unknown outcomes, open", len(f.Receipts), int64(n), opens("actions", "Unknown outcome"))
 	}()
 	missed := func() obj {
 		clock, late := 0, int64(0)

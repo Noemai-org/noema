@@ -1,8 +1,8 @@
 package db_test
 
 // UI-08 CONSOLE-5 (REQ-UI-003, REQ-SEC-004, REQ-AUD-003; INV-12, INV-25, AGENT-21; A1901 items 1 and 2, A1903, A1904): what the dashboard and the analytics read through the console's read-only role: eight
-// functions of the login's own tenant that give facts (a row per case, decision, receipt, approval, handoff, exposure and version change) and no document, no word and no clock. The seeded set (internal/consoleseed)
-// is SYNTHETIC and small enough to count by hand: open, unknown, expired, answered-without-an-action, two currencies and another tenant's cases are all in it.
+// functions of the login's own tenant that give facts (a row per action, decision, receipt, approval, handoff, exposure and version change) and no document, no word and no clock. The seeded set (internal/consoleseed)
+// is SYNTHETIC and small enough to count by hand: open, unknown, expired, answered-without-an-action, two currencies and another tenant's actions are all in it.
 
 import (
 	"fmt"
@@ -57,12 +57,12 @@ func (w *consoleWorld) dashCall(t *testing.T, p *pgxpool.Pool, sql string, args 
 	return out
 }
 
-const casesSQL = `SELECT o_investigation_id, o_state, o_channel, o_capability, o_pack_version, o_mode, o_has_grant, o_receipts, o_all_achieved, o_latest_unknown, o_approval FROM console_analytics_cases_t($1, $2, $3) ORDER BY 1`
+const actionsSQL = `SELECT o_investigation_id, o_state, o_channel, o_capability, o_pack_version, o_mode, o_has_grant, o_receipts, o_all_achieved, o_latest_unknown, o_approval FROM console_analytics_actions_t($1, $2, $3) ORDER BY 1`
 
-func TestTheCasesOfTheWindowAreTheLoginsOwnWithTheirFacts(t *testing.T) { // REQ-UI-003, REQ-AUD-003, INV-12, AGENT-21
+func TestTheActionsOfTheWindowAreTheLoginsOwnWithTheirFacts(t *testing.T) { // REQ-UI-003, REQ-AUD-003, INV-12, AGENT-21
 	w := newDashWorld(t)
 	w.seedDash(t)
-	got := w.dashCall(t, w.a, casesSQL, dFrom, dTo, dAsOf)
+	got := w.dashCall(t, w.a, actionsSQL, dFrom, dTo, dAsOf)
 	str := func(v any) string {
 		switch x := v.(type) {
 		case nil:
@@ -90,25 +90,25 @@ func TestTheCasesOfTheWindowAreTheLoginsOwnWithTheirFacts(t *testing.T) { // REQ
 		"inv_c9|COMPLETED|text|tst.item.one|1.0.0|GOVERNED|true|1|true|false|NONE",
 	}
 	if len(have) != len(want) {
-		t.Fatalf("A reads %d cases, want %d:\n%v", len(have), len(want), have)
+		t.Fatalf("A reads %d actions, want %d:\n%v", len(have), len(want), have)
 	}
 	for i := range want {
 		if have[i] != want[i] {
 			t.Errorf("row %d:\n have %s\n want %s", i, have[i], want[i])
 		}
 	}
-	if b := w.dashCall(t, w.b, casesSQL, dFrom, dTo, dAsOf); len(b) != 1 || b[0][0] != "inv_c10" {
-		t.Fatalf("B reads %v: another tenant's case leaked or B's is missing", b)
+	if b := w.dashCall(t, w.b, actionsSQL, dFrom, dTo, dAsOf); len(b) != 1 || b[0][0] != "inv_c10" {
+		t.Fatalf("B reads %v: another tenant's action leaked or B's is missing", b)
 	}
-	// the window is half open: the cases of 25 Dec only (c7 and c9) when the window ends at midnight, and none when it ends at the first instant of c9's request
-	if n := len(w.dashCall(t, w.a, casesSQL, dFrom, time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC), dAsOf)); n != 2 {
-		t.Errorf("the 25th has %d cases, want 2", n)
+	// the window is half open: the actions of 25 Dec only (c7 and c9) when the window ends at midnight, and none when it ends at the first instant of c9's request
+	if n := len(w.dashCall(t, w.a, actionsSQL, dFrom, time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC), dAsOf)); n != 2 {
+		t.Errorf("the 25th has %d actions, want 2", n)
 	}
-	if n := len(w.dashCall(t, w.a, casesSQL, dFrom, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), dAsOf)); n != 0 { // c9 was requested AT `to`: out
-		t.Errorf("a window ending at c9's request has %d cases, want 0", n)
+	if n := len(w.dashCall(t, w.a, actionsSQL, dFrom, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), dAsOf)); n != 0 { // c9 was requested AT `to`: out
+		t.Errorf("a window ending at c9's request has %d actions, want 0", n)
 	}
-	if n := len(w.dashCall(t, w.a, casesSQL, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 25, 10, 1, 0, 0, time.UTC), dAsOf)); n != 1 { // and AT `from`: in
-		t.Errorf("a window starting at c9's request has %d cases, want 1", n)
+	if n := len(w.dashCall(t, w.a, actionsSQL, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 25, 10, 1, 0, 0, time.UTC), dAsOf)); n != 1 { // and AT `from`: in
+		t.Errorf("a window starting at c9's request has %d actions, want 1", n)
 	}
 }
 
@@ -199,7 +199,7 @@ func TestTheDashboardFunctionsRefuseWhatIsNotAWindowAndWhatIsNotAConsoleLogin(t 
 		"a reversed one":   `SELECT * FROM console_decisions_t(now(), now() - interval '1 day')`,
 		"an unbounded one": `SELECT * FROM console_decisions_t(now() - interval '2000 days', now())`,
 		"a null one":       `SELECT * FROM console_receipts_t(NULL, now())`,
-		"no instant":       `SELECT * FROM console_analytics_cases_t(now() - interval '1 day', now(), NULL)`,
+		"no instant":       `SELECT * FROM console_analytics_actions_t(now() - interval '1 day', now(), NULL)`,
 	} {
 		if _, err := w.a.Exec(ctx(t), sql); err == nil || sqlState(err) != "22023" {
 			t.Errorf("%s: %v", name, err)
@@ -208,14 +208,14 @@ func TestTheDashboardFunctionsRefuseWhatIsNotAWindowAndWhatIsNotAConsoleLogin(t 
 	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_decisions_t($1, $2)`, dFrom, dTo); err == nil || sqlState(err) != "42501" {
 		t.Errorf("a trust login ran console_decisions_t: %v", err)
 	}
-	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_analytics_cases_t($1, $2, $3)`, dFrom, dTo, dAsOf); err == nil || sqlState(err) != "42501" {
-		t.Errorf("a trust login ran console_analytics_cases_t: %v", err)
+	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_analytics_actions_t($1, $2, $3)`, dFrom, dTo, dAsOf); err == nil || sqlState(err) != "42501" {
+		t.Errorf("a trust login ran console_analytics_actions_t: %v", err)
 	}
 }
 
 func TestNoFunctionOfTheDashboardMovesWhatItReads(t *testing.T) { // INV-03, INV-25: the functions are read-only and not callable by anyone but the console
 	w := newDashWorld(t)
-	for _, fn := range []string{"console_analytics_cases_t(timestamptz,timestamptz,timestamptz)", "console_decisions_t(timestamptz,timestamptz)", "console_receipts_t(timestamptz,timestamptz)", "console_approvals_t(timestamptz,timestamptz,timestamptz)",
+	for _, fn := range []string{"console_analytics_actions_t(timestamptz,timestamptz,timestamptz)", "console_decisions_t(timestamptz,timestamptz)", "console_receipts_t(timestamptz,timestamptz)", "console_approvals_t(timestamptz,timestamptz,timestamptz)",
 		"console_handoff_facts_t(timestamptz,timestamptz)", "console_exposure_t(timestamptz,timestamptz)", "console_exposure_limits_t()", "console_versions_t(timestamptz,timestamptz)"} {
 		var pub, trust, console, vol bool
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE'), has_function_privilege('trust_rw', $1::regprocedure, 'EXECUTE'), has_function_privilege('console_read', $1::regprocedure, 'EXECUTE'),
@@ -226,7 +226,7 @@ func TestNoFunctionOfTheDashboardMovesWhatItReads(t *testing.T) { // INV-03, INV
 			t.Errorf("%s: PUBLIC=%v trust_rw=%v console_read=%v volatile=%v", fn, pub, trust, console, vol)
 		}
 	}
-	for _, helper := range []string{"console_case_attrs(text)", "console_tenant_required()", "console_window_ok(timestamptz,timestamptz)"} {
+	for _, helper := range []string{"console_action_attrs(text)", "console_tenant_required()", "console_window_ok(timestamptz,timestamptz)"} {
 		var console bool
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege('console_read', $1::regprocedure, 'EXECUTE')`, helper).Scan(&console); err != nil {
 			t.Fatalf("%s: %v", helper, err)

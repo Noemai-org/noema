@@ -13,7 +13,7 @@ Requirements: REQ-UI-003, REQ-TRU-017, REQ-TRU-010, REQ-AUD-003, REQ-SEC-001, RE
 5. **How the browser gets an action-bound token from an enterprise identity provider is the largest unknown.** I propose OIDC `nonce` = the action hash with `max_age` for a fresh login (option B), with RFC 8693 token exchange and RFC 9396 rich authorisation requests as the alternative (option A). Neither is decided. It needs the Architect and the enterprise identity provider's capabilities (section 6.3, question 1).
 6. **Live updates are a small server-sent stream of "this list changed" notices, never of data;** the page refetches the list. A heartbeat tells silence from quiet; a polling fallback uses the same notices (section 9).
 7. **A1900 needs no second connector interface.** `action-connector.v1` already has `apply`, `find_effect`, `read_state` and `describe`; the handoff connector's "send, find by reference, read back" are those, and "can prove absence" is the signed qualification record's `NO_AUTHORITATIVE_ABSENCE` (section 11.4). HO owns it.
-8. **The two rates the Architect defined, verified resolution and autonomy, are not computable today.** The per-case "required action" is not stored. 21 of 58 metrics say `No source` ([console-metrics.md](console-metrics.md) section 0).
+8. **The two rates the Architect defined, verified resolution and autonomy, are not computable today.** The per-action "required action" is not stored. 21 of 58 metrics say `No source` ([console-metrics.md](console-metrics.md) section 0).
 9. **Nothing about handoffs exists to read yet:** no handoff row, no `HANDOFF_OPENED` event type, no open route. EXE-18 (HO) builds the first two; the open route and its table are this console's, in one transaction (section 11).
 10. **Seventeen questions** need an owner before the build slices that depend on them (section 17). The Founder's values, with a recommendation each, are in section 14.
 
@@ -31,7 +31,7 @@ Read at `origin/feat/TRU-22-mode-operability` head `b0448182b` (this PR's base, 
 | `session.Authenticator` takes a bearer credential and returns a Principal; it is **not** a login protocol, and "assurance is not an output of the Authenticator". | `edge/session/authenticator.go` and `docs/security/authenticator-contract.md` (both on `main`, not on this PR's base) | Sign-in (redirect, code exchange) is new (section 5). Strength of login comes from the operator token, not from the session. |
 | The synthetic identity provider is a command that mints tokens (`keygen`, `issue`). It serves no HTTP. | `cmd/synthetic-idp/main.go:1-50` | The bench needs an HTTP login for the console (section 5.4). A development tool, not in the core image. |
 | The public edge serves the first path segments `conversations`, `confirmations`, `investigations`, `reconstructions`, `ops`, `record`, `outcomes`; "a new public area is a decision of the Architect". | `edge/edge.go` (publicAreas) | The console is **not** mounted on the public edge: its own listener and route table (section 7). |
-| The reconstruction route serves the **audit** role only ("ops has no path to them", A110). | `record/reconstruct/handler.go:19-23` | The cases screen for `ops` and `approver` is a masked projection (`console-case.v1`), never the reconstruction (CONFLICT 1, section 16). |
+| The reconstruction route serves the **audit** role only ("ops has no path to them", A110). | `record/reconstruct/handler.go:19-23` | The actions screen for `ops` and `approver` is a masked projection (`console-action-detail.v1`), never the reconstruction (CONFLICT 1, section 16). |
 | Tenant isolation is database-enforced: `tenant_login(login_role, power, tenant_id)`, `decision_login_tenant()` reading `session_user`, `ENABLE`/`FORCE ROW LEVEL SECURITY`, per-power group roles created by `deploy/compose/postgres/init.sh`, mapped by `provision_tenant_login`. | `migrations/0004:19-40`, `0006:24-40`, `0012:82-100`, `0030` | The console role copies this pattern (section 4). |
 | `tenant_class` says REAL or SYNTHETIC and only the migrating role sets it; `tenant.name` exists. | `migrations/0083:15`, `0001:32` | The SYNTHETIC badge and the tenant name come from stored facts. |
 | The mode data model, the operator token spend (`operator_token_spent`, unique `(tenant_id, token_id)`) and the mode route exist; **GOVERNED on a real tenant already needs the committed capability evidence record**, and the A1894 refusal (managed keys, anchoring) is SEC-24's. | `migrations/0080-0082`; `trust/modes/decide.go:100-130` | Capabilities screen reads these; its "what limits it" list includes the two A1894 sources (contract enum) so SEC-24 needs no contract change. |
@@ -157,7 +157,7 @@ The approver is the person, not the console. The approvals screen lists with `co
 
 ### 7.1 Roles (A1905)
 
-`ops`: dashboard, analytics, capabilities (view), handoffs, cases (masked), health; may start mode change, brake and open-handoff actions. `approver`: approvals and the case each approval belongs to. `audit`: everything read-only, plus reconstruction and Record verification. The backend tells the page which screens and actions its role has (`console-session.v1` `screens`, `actions`); the page decides nothing.
+`ops`: dashboard, analytics, capabilities (view), handoffs, actions (masked), health; may start mode change, brake and open-handoff actions. `approver`: approvals and the action each approval belongs to. `audit`: everything read-only, plus reconstruction and Record verification. The backend tells the page which screens and actions its role has (`console-session.v1` `screens`, `actions`); the page decides nothing.
 
 ### 7.2 The matrix (the build slice's `authz_matrix_test.go` is generated from this table)
 
@@ -173,9 +173,9 @@ The approver is the person, not the console. The approvals screen lists with `co
 | `/console/v1/approvals` | GET | approver, audit | session | none | `console-approvals-list.v1` |
 | `/console/v1/approvals/{id}/packet` | GET | approver | session | the approver's own credential, forwarded | the core's `approval-packet-view.v1` |
 | `/console/v1/approvals/{id}/answer` | POST | approver | session | the approver's own credential, forwarded | the core's confirmation route |
-| `/console/v1/cases`, `/cases/{case_ref}` | GET | ops, audit; approver for a case of an approval of theirs | session | none | `console-cases-list.v1`, `console-case.v1` (masked) |
-| `/console/v1/cases/{case_ref}/check-again` | POST | ops, audit | session | the core's governed re-read (does not exist yet, question 6) | never edits the result |
-| `/console/v1/reconstructions/{case_ref}` | GET | audit | session | the auditor's own credential, forwarded | the core's reconstruction route |
+| `/console/v1/actions`, `/actions/{action_ref}` | GET | ops, audit; approver for an action of an approval of theirs | session | none | `console-actions-list.v1`, `console-action-detail.v1` (masked) |
+| `/console/v1/actions/{action_ref}/check-again` | POST | ops, audit | session | the core's governed re-read (does not exist yet, question 6) | never edits the result |
+| `/console/v1/reconstructions/{action_ref}` | GET | audit | session | the auditor's own credential, forwarded | the core's reconstruction route |
 | `/console/v1/actions` | POST | ops (mode.change, brake.engage, brake.clear, handoff.open) | session | action-bound operator token, section 6 | creates a pending action |
 | `/console/v1/actions/callback` | GET | ops | the pending action's session | the token from the provider | one use |
 | `/console/v1/dashboard`, `/analytics`, `/health`, `/analytics/export.csv` | GET | ops, audit | session | none | later waves; `approver` gets 404 |
@@ -198,7 +198,7 @@ Mask and word choice are backend work: `platform/masking` for references, the pa
 | Capabilities | `capability_mode_config` (latest and history), `grant_mode_binding`, `connector_qualification`, `tenant_pack_set` and the loaded pack, `tenant_class`, the committed capability evidence record | `trust/modes/modestore/store.go:65` (`Set`); `cmd/ops/modes.go:46` | the evidence record is committed data outside the database (`modestore`, `modes/evidence.go`); how the console reads it: question 7 |
 | Approvals | `confirmation_request`, `confirmation_answer`, `confirmation_expiry`, `approval_packet`, `investigation` | `orchestrator/portadapters/trustpg2/record_events.go:36,50`; `trust/confirm` | the "after approval" state is a derivation (state, verdict); one function, one table test |
 | Handoffs | the ESCALATE `decision_record`, the handoff's own receipt and verdict, `handoff_opened` | decision: Trust (`decision_record`, `0012:5`); delivery: EXE-18 (not built); opened: the open route (this console) | section 11 |
-| Cases | `investigation`, `admitted_intent`, `decision_record`, `decision_grant`, `execution_receipt`, `outcome_verdict`, `confirmation_*`, `console_record_event` | the powers (Trust, Execution, Outcome, orchestrator) | the nine-stage derivation is one function with a table test |
+| Actions | `investigation`, `admitted_intent`, `decision_record`, `decision_grant`, `execution_receipt`, `outcome_verdict`, `confirmation_*`, `console_record_event` | the powers (Trust, Execution, Outcome, orchestrator) | the nine-stage derivation is one function with a table test |
 | System health | `connector_qualification`, `execution_receipt`, `signing_key`, metrics (labelled), anchor store | `cmd/ops/qualifications.go`; `record/anchor` (no command runs it) | circuit state, record verification, anchoring, alerts, voice: `No source` |
 
 ## 9. Live updates
@@ -229,7 +229,7 @@ Mask and word choice are backend work: `platform/masking` for references, the pa
 | Q6 | delivery and opened are two fields, both from the backend; console-only shows "Waiting to be opened", then "Delivered: opened by an operator" | `delivery.status` WAITING_TO_BE_OPENED, DELIVERED_OPENED; `opened` separate |
 | Q7 | "You" or a masked operator reference; the Record keeps the subject | `OperatorLabel` (the backend compares the session's subject to `opened_by`) |
 | Q8 | kill switch on: console items still created; external delivery "Held: sending is stopped"; clearing sends nothing; a held send needs a fresh decision and grant | status `HELD_SENDING_STOPPED`; the label after the switch is cleared and nothing was resent is question 10 |
-| Q9 | a SHADOW ESCALATE decision with its recorded mode is the source; add the recorded mode in TRU-21 | needs `mode` on the decision (a decision-record additive version, with the SEC-20 signing change #1625): the TRU-21 follow-up, **not in this PR**; until it exists a SHADOW row cannot be produced and the Playwright SHADOW case runs on a fixture server |
+| Q9 | a SHADOW ESCALATE decision with its recorded mode is the source; add the recorded mode in TRU-21 | needs `mode` on the decision (a decision-record additive version, with the SEC-20 signing change #1625): the TRU-21 follow-up, **not in this PR**; until it exists a SHADOW row cannot be produced and the Playwright SHADOW action runs on a fixture server |
 | Q10 | list every handoff, default unopened, paging; nothing closed or removed | `filter` UNOPENED or ALL; `page` |
 | Q11 | include every `DELIVER_HANDOFF` destination, including case systems | `destination.kind` CONNECTOR for any; label from the tenant's setting |
 
@@ -266,7 +266,7 @@ Nine contracts, responses only, generated types in Go and Python (no TypeScript 
 | `console-capabilities.v1` | capabilities | setting, mode in force, highest allowed and every limiting source (incl. SIGNING_KEYS and RECORD_ANCHORING for A1894), evidence, connector, history |
 | `console-mode-preview.v1`, `console-mode-change-result.v1` | capabilities | before and after, effect on pending work, fresh login needed, the refusal in plain words; the request is the existing `mode-change-request.v1` |
 | `console-approvals-list.v1` | approvals | the real state after approval; the detail is the existing `approval-packet-view.v1` |
-| `console-cases-list.v1`, `console-case.v1` | cases | nine statuses; nine stages in fixed order, masked; the reconstruction stays with audit |
+| `console-actions-list.v1`, `console-action-detail.v1` | actions | nine statuses; nine stages in fixed order, masked; the reconstruction stays with audit |
 
 **Later waves, each with its own contract and slice** (metric ids from console-metrics.md): `console-dashboard.v1` (`dash.*`, `safety.*`, `shell.kill_switch`); `console-analytics.v1` (`ana.*`, one per section: volume, resolution, autonomy, speed, why-stopped, approvals, reliability, value, SHADOW, version markers; plus the CSV export's header block); `console-health.v1` (`health.*`). Each metric's response carries its numerator and denominator and the `metric_id` that links to its definition.
 
@@ -278,8 +278,8 @@ Nine contracts, responses only, generated types in Go and Python (no TypeScript 
 | 1 | `cmd/console` skeleton: settings, listener, cookie, CSRF, login and session, the shell route, uniform 404, the static bundle host; migration 0100: `console_read`, `console_login_tenant()`, policies and grants for the shell tables, `console_record_event`, the index; `deploy/` init and provisioning; Dockerfile line; `cmd/synthetic-idp` HTTP login; **`ui/console/` shell and the SYNTHETIC badge** | #1628, SEC-22 (`main`) | 1 (migrations, identity, deploy) | the ACL matrix, the boundary test, tenant isolation, wrong role/tenant/missing, replayed callback, session expiry, lost connection (shell) |
 | 2a | Capabilities and the kill switch: `trust/operator` action delta; ops deltas (console certificate class, brake tokens, no cert-only for the console); `console/read/capabilities`, preview, `POST /actions`, callback; UI | slice 1, #1628 | 1 | wrong token, replayed token, stale version, mode refused, kill switch on, fresh login needed (raise, release) and not needed (lower, stop) |
 | 2b | Handoffs (with HO): list, `handoff_opened`, the open route and its event, UI | slice 1, EXE-18 for the delivery verdict and the event type | 1 | one opening, repeats unchanged, listing never opens, SHADOW never opens, console-only waits, `HANDOFF_OPENED` asserted |
-| 2c | Approvals and Cases: list, forwarding, the case derivation, UI | slice 1, TRU-15 and TRU-23 (#1556, #1610, #1629) for the approval token | 1 | expired approval, wrong approver, state after approval, no raw event or hash in a case |
-| 3a | Dashboard | 2a to 2c | 2 | every number equals an independent query over a seeded set incl. open, unknown, SHADOW and two-currency cases |
+| 2c | Approvals and Actions: list, forwarding, the action derivation, UI | slice 1, TRU-15 and TRU-23 (#1556, #1610, #1629) for the approval token | 1 | expired approval, wrong approver, state after approval, no raw event or hash in an action |
+| 3a | Dashboard | 2a to 2c | 2 | every number equals an independent query over a seeded set incl. open, unknown, SHADOW and two-currency actions |
 | 3b | Analytics (waves A1 to A9) and the CSV export | 3a | 2 | the same, plus the export has aggregates only and its definitions |
 | 3c | System health | 3a | 2 | `No source` rows say so |
 
@@ -322,13 +322,13 @@ AGENT-16: no default for a real tenant; the bench uses values labelled SYNTHETIC
 
 ## 16. CONFLICT DETECTED
 
-**CONFLICT 1: `ops` reads cases; the reconstruction is audit-only.**
+**CONFLICT 1: `ops` reads actions; the reconstruction is audit-only.**
 ```
 CONFLICT DETECTED
-Affected IDs: A1901 item 6 and A1905 (ops: cases (masked)), A110 (DEC-2026-11-08: reconstruction is audit only, "ops has no path to them"), REQ-AUD-003, INV-12
-Statements in conflict: the Architect's specification gives the ops role a masked case view and the approver "the case each approval belongs to"; A110 and record/reconstruct/handler.go:19-23 give the reconstruction to the audit role only.
+Affected IDs: A1901 item 6 and A1905 (ops: actions (masked)), A110 (DEC-2026-11-08: reconstruction is audit only, "ops has no path to them"), REQ-AUD-003, INV-12
+Statements in conflict: the Architect's specification gives the ops role a masked action view and the approver "the action each approval belongs to"; A110 and record/reconstruct/handler.go:19-23 give the reconstruction to the audit role only.
 Evidence: handler.go RoleAudit; the specification of 24 Dec 2026.
-Proposed alternatives: (1) a separate masked projection, console-case.v1, built from stored tables with no events, no hashes and no payload; audit alone gets the reconstruction route (applied). (2) widen A110 to ops: refused, it changes a committed ruling. 
+Proposed alternatives: (1) a separate masked projection, console-action-detail.v1, built from stored tables with no events, no hashes and no payload; audit alone gets the reconstruction route (applied). (2) widen A110 to ops: refused, it changes a committed ruling. 
 Safer reading applied meanwhile (AGENT-20): alternative 1.
 Decision required from: the Architect (confirm the projection is the whole of what ops and approver see).
 ```
@@ -356,7 +356,7 @@ Decision required from: the Architect (confirm the projection is the whole of wh
 
 ## 18. WCAG 2.2 AA and the test plan
 
-The checklist of `handoff-view.md` section 6 applies to every screen and is extended here: every chart has a title, a unit, a period and a **table view** that is the default for assistive technology; no meaning by colour alone (state colours are added to the one `tokens.css` with a text label); keyboard order follows reading order; focus is never moved by a live update; the emergency stop and the approvals work on a phone (touch target at least the file's `--noema-touch-target`); loading, empty, error, lost-connection and no-permission states for every screen (a Playwright case each); reflow at 320 CSS pixels. Evidence is axe clean (`wcag2a`, `wcag2aa`, `wcag21aa`, `wcag22aa`) on every screen and state, a keyboard-only run of each action, and a recorded manual screen-reader pass; **no compliance is claimed** (SoT §50.2). The nine handoff cases of `handoff-view.md` section 5 stand, with section 11 above in place of its fixture assumptions where the real route now exists. Every Playwright test also runs the privacy scan (no run of five digits, no internal code, no token) and asserts no write control exists for a state the backend did not offer.
+The checklist of `handoff-view.md` section 6 applies to every screen and is extended here: every chart has a title, a unit, a period and a **table view** that is the default for assistive technology; no meaning by colour alone (state colours are added to the one `tokens.css` with a text label); keyboard order follows reading order; focus is never moved by a live update; the emergency stop and the approvals work on a phone (touch target at least the file's `--noema-touch-target`); loading, empty, error, lost-connection and no-permission states for every screen (a Playwright action each); reflow at 320 CSS pixels. Evidence is axe clean (`wcag2a`, `wcag2aa`, `wcag21aa`, `wcag22aa`) on every screen and state, a keyboard-only run of each action, and a recorded manual screen-reader pass; **no compliance is claimed** (SoT §50.2). The nine handoff actions of `handoff-view.md` section 5 stand, with section 11 above in place of its fixture assumptions where the real route now exists. Every Playwright test also runs the privacy scan (no run of five digits, no internal code, no token) and asserts no write control exists for a state the backend did not offer.
 
 **Tests that must be seen failing first** (the Done-when list): wrong tenant, wrong role, replayed token, expired approval, stale version, mode refused, kill switch on, lost connection, empty data, no source, and the proof that `cmd/console` cannot write the Record, issue a grant or reach a connector (section 4.4).
 

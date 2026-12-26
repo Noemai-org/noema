@@ -21,7 +21,7 @@
   "Comparison__no_change_words.json": "required",
   "Breakdown__a_value_with_no_rows.json": "minItems",
   "Breakdown__no_data_with_rows.json": "maxItems",
-  "Breakdown__a_row_with_a_case.json": "additionalProperties",
+  "Breakdown__a_row_with_an_action.json": "additionalProperties",
   "Trend__no_data_with_points.json": "maxItems",
   "Trend__a_marker_of_another_kind.json": "enum",
   "MoneyRow__a_float_amount.json": "type",

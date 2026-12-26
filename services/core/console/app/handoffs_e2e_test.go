@@ -105,7 +105,7 @@ func TestAPersonOpensAHandoffAndTheRecordHoldsExactlyOneOpening(t *testing.T) {
 	}
 	l := p.list("UNOPENED")
 	if len(l.Items) != 1 || l.Waiting != 1 || l.Items[0].State != contracts.ConsoleHandoffListV1ItemsItemStateWAITINGTOBEOPENED || !l.Items[0].CanOpen || l.Items[0].Reason == nil ||
-		string(l.Items[0].Reason.Text) != "The evidence was too old to act on." || l.Items[0].CaseRef != nil {
+		string(l.Items[0].Reason.Text) != "The evidence was too old to act on." || l.Items[0].ActionRef != nil {
 		t.Fatalf("%+v", l)
 	}
 	if ev, rows, spent := e.counts("ten_aa"); ev != 0 || rows != 0 || spent != 0 {

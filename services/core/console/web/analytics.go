@@ -225,7 +225,7 @@ func (h *handler) definitions(w http.ResponseWriter, r *http.Request) {
 }
 
 // export is the analytics as a CSV: aggregates only, with the definition of each metric in the header block (A1901 item 2). It is made from the same body the page shows, so the numbers are the same; it
-// holds no case, target, operator, approver or free text, and a cell a spreadsheet would run as a formula is made inert.
+// holds no action, target, operator, approver or free text, and a cell a spreadsheet would run as a formula is made inert.
 func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 	body, sh, period, f, ok := h.analyticsBody(w, r)
 	if !ok {
@@ -245,7 +245,7 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 		out.WriteString("# " + strings.TrimRight(b.String(), "\n") + "\n")
 	}
 	out.WriteString("# Noema console analytics export\n")
-	out.WriteString("# aggregates only: no case, target, operator, approver or free text\n")
+	out.WriteString("# aggregates only: no action, target, operator, approver or free text\n")
 	if sh.Synthetic {
 		out.WriteString("# SYNTHETIC: this tenant is a bench tenant, and its figures are never real results\n")
 	}

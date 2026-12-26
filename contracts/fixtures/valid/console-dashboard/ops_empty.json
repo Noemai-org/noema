@@ -50,7 +50,7 @@
       "text": "0",
       "why": null,
       "opens": {
-        "screen": "cases",
+        "screen": "actions",
         "filter": "Unknown outcome"
       }
     },

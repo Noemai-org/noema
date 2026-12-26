@@ -1,5 +1,5 @@
-// Package consoleseed plants one SYNTHETIC set of cases, decisions, receipts, approvals, exposure and handoffs in a test database, small enough to count by hand, for the tests of the console's dashboard
-// and analytics (UI-08 CONSOLE-5): open, unknown, expired, answered-without-an-action, SHADOW, two currencies and another tenant's cases are all in it. Tests only (like sigfixture and recordsig); no
+// Package consoleseed plants one SYNTHETIC set of actions, decisions, receipts, approvals, exposure and handoffs in a test database, small enough to count by hand, for the tests of the console's dashboard
+// and analytics (UI-08 CONSOLE-5): open, unknown, expired, answered-without-an-action, SHADOW, two currencies and another tenant's actions are all in it. Tests only (like sigfixture and recordsig); no
 // production code imports it, and every value is SYNTHETIC (AGENT-25).
 package consoleseed
 
@@ -96,7 +96,7 @@ func ctx(t testing.TB) context.Context {
 	return c
 }
 
-type dashCase struct {
+type dashAction struct {
 	n                              int
 	tenant, state                  string
 	requested, updated             string
@@ -133,7 +133,7 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 	run(`SET session_replication_role = replica`)
 	run(`ALTER TABLE execution_receipt DISABLE TRIGGER execution_receipt_verify`)             // a receipt is signed and bound to the recorded spend of its grant; the rows here are SYNTHETIC and the test database is its own
 	defer run(`ALTER TABLE execution_receipt ENABLE ALWAYS TRIGGER execution_receipt_verify`) // the synthetic rows need none of the chain, hash, signature or foreign-key machinery: only the columns the functions read
-	cases := []dashCase{
+	actions := []dashAction{
 		{n: 1, tenant: TenantA, state: "COMPLETED", requested: At(26, 8, 0), updated: At(26, 8, 30), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 5), capability: "tst.item.one", mode: "GOVERNED",
 			receipt: "rcp_1", verdict: "ACHIEVED", verdictAt: At(26, 8, 20), exposureUnit: "USD", exposure: 1000},
 		{n: 2, tenant: TenantA, state: "COMPLETED", requested: At(26, 7, 0), updated: At(26, 7, 40), channel: "proposal", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(26, 7, 25), capability: "tst.item.two", mode: "ASSISTED",
@@ -150,17 +150,17 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 		{n: 10, tenant: TenantB, state: "COMPLETED", requested: At(26, 8, 0), updated: At(26, 8, 30), channel: "text", pack: "9.9.9", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 5), capability: "tst.item.one", mode: "GOVERNED",
 			receipt: "rcp_9", verdict: "ACHIEVED", verdictAt: At(26, 8, 20), exposureUnit: "USD", exposure: 9999},
 	}
-	// the Record's events, appended with a real signature in time order (the seeding clock only moves forward): the INPUT_RECEIVED of each case, which is the time the case was requested, and the
+	// the Record's events, appended with a real signature in time order (the seeding clock only moves forward): the INPUT_RECEIVED of each action, which is the time the case was requested, and the
 	// ESCALATE decisions of three handoffs (one live and waiting, one SHADOW that only would have been made, one opened the day before)
 	type ev struct {
 		tenant, corr, typ, ref, by string
 		at                         string
 		payload                    map[string]any
-		caseN                      int
+		actionN                    int
 	}
 	var evs []ev
-	for _, c := range cases {
-		evs = append(evs, ev{tenant: c.tenant, corr: fmt.Sprintf("corr_c%d", c.n), typ: "INPUT_RECEIVED", ref: "obj_in", by: "core-workflows", at: c.requested, caseN: c.n})
+	for _, c := range actions {
+		evs = append(evs, ev{tenant: c.tenant, corr: fmt.Sprintf("corr_c%d", c.n), typ: "INPUT_RECEIVED", ref: "obj_in", by: "core-workflows", at: c.requested, actionN: c.n})
 	}
 	for _, h := range []struct{ id, corr, at, mode string }{{"h1", "corr_c4", At(26, 8, 55), "GOVERNED"}, {"h2", "corr_c3", At(26, 8, 56), "SHADOW"}, {"h3", "corr_c9", At(25, 11, 0), "ASSISTED"}} {
 		evs = append(evs, ev{tenant: TenantA, corr: h.corr, typ: "DECISION_MADE", ref: "dec_" + h.id, by: "core-trust", at: h.at,
@@ -213,11 +213,11 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 		if err := tx.Commit(ctx(t)); err != nil {
 			t.Fatal(err)
 		}
-		if e.caseN > 0 {
-			events[e.caseN] = st.EventID
+		if e.actionN > 0 {
+			events[e.actionN] = st.EventID
 		}
 	}
-	for _, c := range cases {
+	for _, c := range actions {
 		corr := fmt.Sprintf("corr_c%d", c.n)
 		inv := fmt.Sprintf("inv_c%d", c.n)
 		dec := fmt.Sprintf("dec_c%d", c.n)

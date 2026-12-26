@@ -47,7 +47,7 @@
       "metric_id": "dash.verified_resolutions",
       "name": "Verified resolutions",
       "section": "Today against the previous period",
-      "definition": "Cases that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success.",
+      "definition": "Actions that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
@@ -61,7 +61,7 @@
       "metric_id": "dash.refusals",
       "name": "Refusals",
       "section": "Today against the previous period",
-      "definition": "Cases in which Trust decided REJECT.",
+      "definition": "Actions in which Trust decided REJECT.",
       "computability": "COMPUTABLE"
     },
     {
@@ -129,44 +129,44 @@
     },
     {
       "metric_id": "ana.how_ended",
-      "name": "How cases ended",
+      "name": "How actions ended",
       "section": "Volume",
-      "definition": "The nine case statuses of console-cases-list.v1 and their counts, open cases included and shown as open.",
+      "definition": "The nine action statuses of console-actions-list.v1 and their counts, open actions included and shown as open.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
       "metric_id": "ana.verified_resolution_rate",
       "name": "Verified resolution rate",
       "section": "Resolution",
-      "definition": "Cases with a required action that ended ACHIEVED, over all ended cases with a required action (A1903, verbatim).",
+      "definition": "Actions with a required action that ended ACHIEVED, over all ended actions with a required action (A1903, verbatim).",
       "computability": "NOT_COMPUTABLE"
     },
     {
       "metric_id": "ana.handoff_rate",
       "name": "Handoff rate",
       "section": "Resolution",
-      "definition": "Ended cases with a required action that ended in a verified handoff, over all ended cases with a required action.",
+      "definition": "Ended actions with a required action that ended in a verified handoff, over all ended actions with a required action.",
       "computability": "NOT_COMPUTABLE"
     },
     {
       "metric_id": "ana.refusal_rate",
       "name": "Refusal rate",
       "section": "Resolution",
-      "definition": "Ended cases with a required action that Trust refused, over all ended cases with a required action.",
+      "definition": "Ended actions with a required action that Trust refused, over all ended actions with a required action.",
       "computability": "NOT_COMPUTABLE"
     },
     {
       "metric_id": "ana.unknown_rate",
       "name": "Unknown-outcome rate",
       "section": "Resolution",
-      "definition": "Ended cases with a required action whose outcome is still unknown, over all ended cases with a required action.",
+      "definition": "Ended actions with a required action whose outcome is still unknown, over all ended actions with a required action.",
       "computability": "NOT_COMPUTABLE"
     },
     {
       "metric_id": "ana.answered_no_action",
       "name": "Questions answered without an action",
       "section": "Resolution",
-      "definition": "Cases that ended COMPLETED with no outcome_verdict and no grant.",
+      "definition": "Actions that ended COMPLETED with no outcome_verdict and no grant.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
@@ -180,35 +180,35 @@
       "metric_id": "ana.autonomy_rate",
       "name": "Autonomy rate",
       "section": "Autonomy",
-      "definition": "Cases ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED cases with a required action (A1903, verbatim).",
+      "definition": "Actions ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED actions with a required action (A1903, verbatim).",
       "computability": "NOT_COMPUTABLE"
     },
     {
       "metric_id": "ana.completed_without_person",
       "name": "Completed without a person",
       "section": "Autonomy",
-      "definition": "Cases ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request.",
+      "definition": "Actions ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
       "metric_id": "ana.completed_with_approval",
       "name": "Completed with approval",
       "section": "Autonomy",
-      "definition": "Cases ended ACHIEVED after an ACCEPT answer.",
+      "definition": "Actions ended ACHIEVED after an ACCEPT answer.",
       "computability": "COMPUTABLE"
     },
     {
       "metric_id": "ana.handed_off",
       "name": "Handed off",
       "section": "Autonomy",
-      "definition": "Cases that ended in a verified handoff.",
+      "definition": "Actions that ended in a verified handoff.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
       "metric_id": "ana.speed.request_to_decision",
       "name": "Time from request to decision",
       "section": "Speed",
-      "definition": "From the first INPUT_RECEIVED of a case to its first DECISION_MADE.",
+      "definition": "From the first INPUT_RECEIVED of an action to its first DECISION_MADE.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
@@ -425,14 +425,14 @@
       "metric_id": "ana.completed_without_person_per_day",
       "name": "Completed without a person, per day",
       "section": "Autonomy",
-      "definition": "Cases that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end.",
+      "definition": "Actions that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
       "metric_id": "ana.autonomy_by_capability",
       "name": "Completed without a person, by capability",
       "section": "Autonomy",
-      "definition": "How many cases of each capability ended ACHIEVED in GOVERNED with no approval.",
+      "definition": "How many actions of each capability ended ACHIEVED in GOVERNED with no approval.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     }
   ]

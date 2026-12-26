@@ -1,7 +1,7 @@
 // Package metrics counts the console's dashboard and analytics from the facts the console login reads (UI-08 CONSOLE-5; REQ-UI-003, REQ-AUD-003; INV-12, AGENT-13, AGENT-21; A1901 items 1 and 2, A1903, A1904).
 //
 // Every figure is a VALUE, `No data` or `No source` and never a zero that was not read (A1903): a count over an empty view is `No data`; a figure no stored fact can give is `No source`, with the reason in
-// plain words; a rate always carries its numerator and its denominator, and a denominator of zero is `No data`; money is one row per currency and is never added; open cases are shown and never counted as
+// plain words; a rate always carries its numerator and its denominator, and a denominator of zero is `No data`; money is one row per currency and is never added; open actions are shown and never counted as
 // failures; a success needs a verified ACHIEVED outcome, and an unknown outcome is never merged into one. The formulas are the ones of docs/design/console-metrics.v1.json, and each figure carries the id of its
 // definition.
 //
@@ -11,7 +11,7 @@
 //
 // May import: the standard library, console/read (the facts' types) and nothing of trust, execution, outcome, record or any adapter.
 //
-// Must never: show a zero for a figure that was not read; add one currency to another; name a code, a person, a case or a target; decide anything.
+// Must never: show a zero for a figure that was not read; add one currency to another; name a code, a person, an action or a target; decide anything.
 package metrics
 
 import (
@@ -149,7 +149,7 @@ func breakdown(id, name, unit string, rows []row, open any) obj {
 	return obj{"metric_id": id, "name": name, "status": stValue, "unit": unit, "total": total, "rows": rs, "text": grouped(total) + " " + singular(total, unit), "why": nil}
 }
 
-// singular drops the plural of a unit when there is exactly one (`1 case`, `3 cases`).
+// singular drops the plural of a unit when there is exactly one (`1 action`, `3 actions`).
 func singular(n int64, unit string) string {
 	switch {
 	case n != 1:

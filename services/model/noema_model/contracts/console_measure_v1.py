@@ -135,7 +135,7 @@ class ConsoleMeasureV1Measure(ContractModel):
 
 
 class ConsoleMeasureV1Rate(ContractModel):
-    """One rate: always its numerator and its denominator (A1903). VALUE needs a denominator of at least one; a denominator of zero is NO_DATA; no stored fact is NO_SOURCE. Open cases are never counted as failures. The perce... Source: console-measure.v1.json#$defs/Rate"""
+    """One rate: always its numerator and its denominator (A1903). VALUE needs a denominator of at least one; a denominator of zero is NO_DATA; no stored fact is NO_SOURCE. Open actions are never counted as failures. The per... Source: console-measure.v1.json#$defs/Rate"""
 
     model_config = ConfigDict(extra="forbid")
     metric_id: ConsoleMeasureV1MetricId

@@ -178,7 +178,7 @@ func TestNumbersAreWholeAndPositive(t *testing.T) {
 }
 
 func TestTheRelationsBetweenValuesAreChecked(t *testing.T) {
-	cases := map[string]map[string]string{
+	actions := map[string]map[string]string{
 		"idle above absolute":            {settings.EnvSessionIdleSeconds: "7200"},
 		"fresh age above the ceiling":    {settings.EnvFreshLoginMaxAgeSeconds: "901"},
 		"credential lifetime above 900":  {settings.EnvCredentialMaxLifetime: "901"},
@@ -195,7 +195,7 @@ func TestTheRelationsBetweenValuesAreChecked(t *testing.T) {
 		"redirect carries a fragment":    {settings.EnvOIDCRedirectURI: "https://127.0.0.1:8443/console/v1/login/callback#x"},
 		"authorize url carries userinfo": {settings.EnvOIDCAuthorizeURL: "http://user:pw@127.0.0.1:9000/authorize"},
 	}
-	for name, change := range cases {
+	for name, change := range actions {
 		m := bench()
 		for k, v := range change {
 			m[k] = v

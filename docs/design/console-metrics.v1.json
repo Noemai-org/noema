@@ -14,13 +14,13 @@
     "resolved": "A verified ACHIEVED outcome. A sent action or an HTTP 200 is never success (AGENT-21).",
     "no_data_vs_no_source": "`No data`: the source exists and holds no row for the view (a denominator of zero, an empty period). `No source`: no stored fact exists to compute it from (NOT_COMPUTABLE). A zero is shown only when the source exists and the count is zero.",
     "rates": "Every rate shows its numerator and its denominator. A rate with a denominator of zero shows `No data`.",
-    "open_cases": "Shown and never counted as failures.",
+    "open_actions": "Shown and never counted as failures.",
     "money": "Integer minor units, one figure per currency, never added across currencies. SHADOW, SYNTHETIC and REAL are never combined.",
     "no_value_claims": "No saving, return on investment or industry comparison: there is no source.",
-    "period": "A period is a half-open UTC interval [from, to). Counts by event time use the time of the stored fact (the Record event's `at` or the row's own time column); a rate uses the end time of the cases in the period.",
+    "period": "A period is a half-open UTC interval [from, to). Counts by event time use the time of the stored fact (the Record event's `at` or the row's own time column); a rate uses the end time of the actions in the period.",
     "compare": "The default comparison is the previous equal period.",
     "read_path": "The console reads through the read-only tenant role (docs/design/operator-console.md section 4). It never reads another tenant's row; row security keys on session_user.",
-    "export": "CSV of the current view: aggregates only, with a header block that lists each metric id, its formula and its definition link. No case reference, no target, no operator, no free text."
+    "export": "CSV of the current view: aggregates only, with a header block that lists each metric id, its formula and its definition link. No action reference, no target, no operator, no free text."
   },
   "computability_values": {
     "COMPUTABLE": "every part is stored today and indexed or indexable by a stated index",
@@ -86,7 +86,7 @@
       ],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 (dashboard contract)",
       "notes": null,
@@ -129,7 +129,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D1",
       "notes": "Read with the same function as the handoff list, so the two cannot disagree (A2050). SHADOW items are never counted.",
@@ -141,7 +141,7 @@
       "group": "needs_attention",
       "screens": [
         "dashboard",
-        "cases"
+        "actions"
       ],
       "definition": "Receipts whose latest verdict is UNKNOWN, or which have none and an OUTCOME_UNKNOWN execution state.",
       "formula": {
@@ -185,7 +185,7 @@
       ],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "An unknown outcome is its own count; it is never merged into success or failure (INV-07).",
+      "open_actions": "An unknown outcome is its own count; it is never merged into success or failure (INV-07).",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
       "notes": null,
@@ -222,7 +222,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
       "notes": null,
@@ -253,7 +253,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
       "notes": null,
@@ -290,7 +290,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         }
       ],
       "computability": "COMPUTABLE_WITH_CAVEAT",
@@ -304,7 +304,7 @@
         "pack_version"
       ],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
       "notes": null,
@@ -318,7 +318,7 @@
         "dashboard",
         "analytics"
       ],
-      "definition": "Cases that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success.",
+      "definition": "Actions that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success.",
       "formula": {
         "numerator": "count of investigations in state COMPLETED, ended in the period, with at least one outcome_verdict and every receipt's latest verdict = ACHIEVED",
         "denominator": null
@@ -335,7 +335,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "table",
@@ -359,11 +359,11 @@
       ],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
       "notes": null,
-      "plain": "Cases that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success."
+      "plain": "Actions that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success."
     },
     {
       "id": "dash.handoffs",
@@ -402,7 +402,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D1 and A1",
       "notes": "A SHADOW item is a would-have and is counted only under ana.shadow.would_have.",
@@ -416,7 +416,7 @@
         "dashboard",
         "analytics"
       ],
-      "definition": "Cases in which Trust decided REJECT.",
+      "definition": "Actions in which Trust decided REJECT.",
       "formula": {
         "numerator": "count of distinct correlation_id with a decision_record of outcome REJECT created in the period",
         "denominator": null
@@ -445,11 +445,11 @@
       ],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
       "notes": null,
-      "plain": "Cases in which Trust decided REJECT."
+      "plain": "Actions in which Trust decided REJECT."
     },
     {
       "id": "dash.unknown_outcomes",
@@ -485,7 +485,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
       "notes": null,
@@ -515,7 +515,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
       "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
@@ -551,7 +551,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
       "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
@@ -581,7 +581,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
       "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
@@ -625,7 +625,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
       "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
@@ -656,7 +656,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1 and H1",
       "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
@@ -701,7 +701,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "The effective mode (after caps) is shown beside the setting; READ is `read_enabled` with write OFF.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
       "notes": null,
@@ -756,7 +756,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and H1",
       "notes": "",
@@ -792,7 +792,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "table",
@@ -847,7 +847,7 @@
         }
       ],
       "computability": "COMPUTABLE_WITH_CAVEAT",
-      "missing_fact": "The capability of a case is the grant's capability_id when a grant exists, else the confirmation request's, else the single capability in decision_plan_inputs.capabilities; a case with none is grouped under `No capability`. The input channel is admitted_intent.json source.channel (text or voice); it is not a handoff destination.",
+      "missing_fact": "The capability of an action is the grant's capability_id when a grant exists, else the confirmation request's, else the single capability in decision_plan_inputs.capabilities; an action with none is grouped under `No capability`. The input channel is admitted_intent.json source.channel (text or voice); it is not a handoff destination.",
       "exclusions": [],
       "group_by": [
         "capability",
@@ -856,7 +856,7 @@
         "pack_version"
       ],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
       "notes": null,
@@ -864,13 +864,13 @@
     },
     {
       "id": "ana.how_ended",
-      "name": "How cases ended",
+      "name": "How actions ended",
       "group": "volume",
       "screens": [
         "analytics",
-        "cases"
+        "actions"
       ],
-      "definition": "The nine case statuses of console-cases-list.v1 and their counts, open cases included and shown as open.",
+      "definition": "The nine action statuses of console-actions-list.v1 and their counts, open actions included and shown as open.",
       "formula": {
         "numerator": "count of investigations per status",
         "denominator": "all investigations in the period"
@@ -887,7 +887,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "table",
@@ -936,11 +936,11 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
       "notes": null,
-      "plain": "The nine case statuses of console-cases-list.v1 and their counts, open cases included and shown as open."
+      "plain": "The nine action statuses of console-actions-list.v1 and their counts, open actions included and shown as open."
     },
     {
       "id": "ana.verified_resolution_rate",
@@ -949,10 +949,10 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Cases with a required action that ended ACHIEVED, over all ended cases with a required action (A1903, verbatim).",
+      "definition": "Actions with a required action that ended ACHIEVED, over all ended actions with a required action (A1903, verbatim).",
       "formula": {
-        "numerator": "cases with a required action that ended ACHIEVED",
-        "denominator": "all ended cases with a required action"
+        "numerator": "actions with a required action that ended ACHIEVED",
+        "denominator": "all ended actions with a required action"
       },
       "sources": [
         {
@@ -966,7 +966,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "table",
@@ -984,22 +984,22 @@
         },
         {
           "kind": "other",
-          "text": "a stored per-case `needs_write`"
+          "text": "a stored per-action `needs_write`"
         }
       ],
       "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Needs a stored per-case fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it. The numerator alone is computable (dash.verified_resolutions); the denominator is not.",
+      "missing_fact": "Needs a stored per-action fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it. The numerator alone is computable (dash.verified_resolutions); the denominator is not.",
       "exclusions": [
         "questions answered without an action: counted separately (ana.answered_no_action)",
-        "open cases"
+        "open actions"
       ],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown (count) and excluded from both parts; never counted as failures.",
+      "open_actions": "Open actions are shown (count) and excluded from both parts; never counted as failures.",
       "display_today": "No source",
       "wave": "A1",
       "notes": null,
-      "plain": "Cases with a required action that ended ACHIEVED, over all ended cases with a required action (A1903, verbatim)."
+      "plain": "Actions with a required action that ended ACHIEVED, over all ended actions with a required action (A1903, verbatim)."
     },
     {
       "id": "ana.handoff_rate",
@@ -1008,10 +1008,10 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Ended cases with a required action that ended in a verified handoff, over all ended cases with a required action.",
+      "definition": "Ended actions with a required action that ended in a verified handoff, over all ended actions with a required action.",
       "formula": {
-        "numerator": "ended cases with a required action whose handoff reached ESCALATED by verified delivery or an operator opening (A1852, A1879)",
-        "denominator": "all ended cases with a required action"
+        "numerator": "ended actions with a required action whose handoff reached ESCALATED by verified delivery or an operator opening (A1852, A1879)",
+        "denominator": "all ended actions with a required action"
       },
       "sources": [
         {
@@ -1025,7 +1025,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "other",
@@ -1033,19 +1033,19 @@
         },
         {
           "kind": "other",
-          "text": "a stored per-case `needs_write`"
+          "text": "a stored per-action `needs_write`"
         }
       ],
       "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No stored per-case `needs_write` (the pack's write_when over the admitted slots). The handoff itself is now stored (EXE-18). A decision that records `write_needed` is on noema#1797 (TRU-RELEASE-2b), not merged.",
+      "missing_fact": "No stored per-action `needs_write` (the pack's write_when over the admitted slots). The handoff itself is now stored (EXE-18). A decision that records `write_needed` is on noema#1797 (TRU-RELEASE-2b), not merged.",
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A1",
       "notes": null,
-      "plain": "Ended cases with a required action that ended in a verified handoff, over all ended cases with a required action."
+      "plain": "Ended actions with a required action that ended in a verified handoff, over all ended actions with a required action."
     },
     {
       "id": "ana.refusal_rate",
@@ -1054,10 +1054,10 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Ended cases with a required action that Trust refused, over all ended cases with a required action.",
+      "definition": "Ended actions with a required action that Trust refused, over all ended actions with a required action.",
       "formula": {
-        "numerator": "ended cases with a required action with a decision of outcome REJECT",
-        "denominator": "all ended cases with a required action"
+        "numerator": "ended actions with a required action with a decision of outcome REJECT",
+        "denominator": "all ended actions with a required action"
       },
       "sources": [
         {
@@ -1071,7 +1071,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "table",
@@ -1090,19 +1090,19 @@
         },
         {
           "kind": "other",
-          "text": "a stored per-case `needs_write`"
+          "text": "a stored per-action `needs_write`"
         }
       ],
       "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Needs a stored per-case fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it.",
+      "missing_fact": "Needs a stored per-action fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it.",
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A1",
       "notes": null,
-      "plain": "Ended cases with a required action that Trust refused, over all ended cases with a required action."
+      "plain": "Ended actions with a required action that Trust refused, over all ended actions with a required action."
     },
     {
       "id": "ana.unknown_rate",
@@ -1111,10 +1111,10 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Ended cases with a required action whose outcome is still unknown, over all ended cases with a required action.",
+      "definition": "Ended actions with a required action whose outcome is still unknown, over all ended actions with a required action.",
       "formula": {
-        "numerator": "ended cases with a required action whose latest verdict is UNKNOWN",
-        "denominator": "all ended cases with a required action"
+        "numerator": "ended actions with a required action whose latest verdict is UNKNOWN",
+        "denominator": "all ended actions with a required action"
       },
       "sources": [
         {
@@ -1128,7 +1128,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "table",
@@ -1146,19 +1146,19 @@
         },
         {
           "kind": "other",
-          "text": "a stored per-case `needs_write`"
+          "text": "a stored per-action `needs_write`"
         }
       ],
       "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Needs a stored per-case fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it.",
+      "missing_fact": "Needs a stored per-action fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it.",
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A1",
       "notes": null,
-      "plain": "Ended cases with a required action whose outcome is still unknown, over all ended cases with a required action."
+      "plain": "Ended actions with a required action whose outcome is still unknown, over all ended actions with a required action."
     },
     {
       "id": "ana.answered_no_action",
@@ -1167,7 +1167,7 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Cases that ended COMPLETED with no outcome_verdict and no grant.",
+      "definition": "Actions that ended COMPLETED with no outcome_verdict and no grant.",
       "formula": {
         "numerator": "count of investigations in state COMPLETED with no decision_grant and no outcome_verdict",
         "denominator": null
@@ -1184,7 +1184,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "table",
@@ -1214,11 +1214,11 @@
         }
       ],
       "computability": "COMPUTABLE_WITH_CAVEAT",
-      "missing_fact": "Counted separately by the spec. A case that needed a write and ended COMPLETED without one cannot exist: COMPLETED needs every desired outcome ACHIEVED (transitions.yaml).",
+      "missing_fact": "Counted separately by the spec. An action that needed a write and ended COMPLETED without one cannot exist: COMPLETED needs every desired outcome ACHIEVED (transitions.yaml).",
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
       "notes": null,
@@ -1258,7 +1258,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
       "notes": "Not a substitute for ana.handoff_rate. Shown only so the stored fact is not hidden.",
@@ -1271,10 +1271,10 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Cases ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED cases with a required action (A1903, verbatim).",
+      "definition": "Actions ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED actions with a required action (A1903, verbatim).",
       "formula": {
-        "numerator": "cases ended ACHIEVED in GOVERNED with no approval and no handoff",
-        "denominator": "all ended GOVERNED cases with a required action"
+        "numerator": "actions ended ACHIEVED in GOVERNED with no approval and no handoff",
+        "denominator": "all ended GOVERNED actions with a required action"
       },
       "sources": [
         {
@@ -1288,7 +1288,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "table",
@@ -1332,7 +1332,7 @@
         },
         {
           "kind": "other",
-          "text": "a stored per-case `needs_write`"
+          "text": "a stored per-action `needs_write`"
         },
         {
           "kind": "other",
@@ -1340,15 +1340,15 @@
         }
       ],
       "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Needs a stored per-case fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it. And: the mode is recorded only on a grant (grant_mode_binding, ASSISTED or GOVERNED); a GOVERNED case that Trust refused or handed off issued no grant, so its mode is not stored. A1906 Q9 asks for the recorded mode on the decision (the TRU-21 follow-up).",
+      "missing_fact": "Needs a stored per-action fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it. And: the mode is recorded only on a grant (grant_mode_binding, ASSISTED or GOVERNED); a GOVERNED action that Trust refused or handed off issued no grant, so its mode is not stored. A1906 Q9 asks for the recorded mode on the decision (the TRU-21 follow-up).",
       "exclusions": [],
       "group_by": [],
-      "separation": "Only GOVERNED cases; SHADOW and ASSISTED never enter either part.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "separation": "Only GOVERNED actions; SHADOW and ASSISTED never enter either part.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A2",
       "notes": null,
-      "plain": "Cases ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED cases with a required action (A1903, verbatim)."
+      "plain": "Actions ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED actions with a required action (A1903, verbatim)."
     },
     {
       "id": "ana.completed_without_person",
@@ -1357,9 +1357,9 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Cases ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request.",
+      "definition": "Actions ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request.",
       "formula": {
-        "numerator": "count of cases with every verdict ACHIEVED, a grant_mode_binding of GOVERNED and no confirmation_request",
+        "numerator": "count of actions with every verdict ACHIEVED, a grant_mode_binding of GOVERNED and no confirmation_request",
         "denominator": null
       },
       "sources": [
@@ -1405,18 +1405,18 @@
         }
       ],
       "computability": "COMPUTABLE_WITH_CAVEAT",
-      "missing_fact": "A case that was handed off and then completed is not distinguishable until the handoff record exists.",
+      "missing_fact": "An action that was handed off and then completed is not distinguishable until the handoff record exists.",
       "exclusions": [],
       "group_by": [
         "capability",
         "time"
       ],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A2",
       "notes": null,
-      "plain": "Cases ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request."
+      "plain": "Actions ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request."
     },
     {
       "id": "ana.completed_with_approval",
@@ -1425,9 +1425,9 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Cases ended ACHIEVED after an ACCEPT answer.",
+      "definition": "Actions ended ACHIEVED after an ACCEPT answer.",
       "formula": {
-        "numerator": "count of cases with every verdict ACHIEVED and a confirmation_answer of ACCEPT",
+        "numerator": "count of actions with every verdict ACHIEVED and a confirmation_answer of ACCEPT",
         "denominator": null
       },
       "sources": [
@@ -1479,11 +1479,11 @@
         "time"
       ],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A2",
       "notes": null,
-      "plain": "Cases ended ACHIEVED after an ACCEPT answer."
+      "plain": "Actions ended ACHIEVED after an ACCEPT answer."
     },
     {
       "id": "ana.handed_off",
@@ -1492,7 +1492,7 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Cases that ended in a verified handoff.",
+      "definition": "Actions that ended in a verified handoff.",
       "formula": {
         "numerator": "count of handoff_item rows with a mode other than SHADOW and at in the period",
         "denominator": null
@@ -1521,11 +1521,11 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "A2",
       "notes": "The same count as dash.handoffs. A handoff that was later completed is not told apart from one that was not.",
-      "plain": "Cases that ended in a verified handoff."
+      "plain": "Actions that ended in a verified handoff."
     },
     {
       "id": "ana.speed.request_to_decision",
@@ -1534,7 +1534,7 @@
       "screens": [
         "analytics"
       ],
-      "definition": "From the first INPUT_RECEIVED of a case to its first DECISION_MADE.",
+      "definition": "From the first INPUT_RECEIVED of an action to its first DECISION_MADE.",
       "formula": {
         "numerator": "percentile of (first decision_record.created_at - INPUT_RECEIVED.at)",
         "denominator": null
@@ -1567,7 +1567,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A3",
       "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`.",
@@ -1633,7 +1633,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A3",
       "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`.",
@@ -1686,7 +1686,7 @@
       ],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A3",
       "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`.",
@@ -1729,7 +1729,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "A3",
       "notes": "Median and 95th percentile; an item not yet opened is left out of the figure and counted beside it as still open. at is the Record's clock, opened_at the database's.",
@@ -1774,7 +1774,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A4",
       "notes": null,
@@ -1818,7 +1818,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A4",
       "notes": null,
@@ -1862,7 +1862,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A4",
       "notes": null,
@@ -1923,7 +1923,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A5",
       "notes": null,
@@ -1984,7 +1984,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A5",
       "notes": null,
@@ -2045,7 +2045,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A5",
       "notes": null,
@@ -2084,7 +2084,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
       "notes": null,
@@ -2126,7 +2126,7 @@
         "command"
       ],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
       "notes": null,
@@ -2166,7 +2166,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
       "notes": null,
@@ -2197,7 +2197,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
       "notes": null,
@@ -2236,7 +2236,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
       "notes": "Shown only if the Architect approves it as an honest proxy; it never replaces safety.false_success.",
@@ -2314,7 +2314,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "Money is integer minor units, one figure per currency, never added across currencies (money.v2; A1903).",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A7",
       "notes": null,
@@ -2374,7 +2374,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "Money is integer minor units, one figure per currency, never added across currencies (money.v2; A1903).",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A7",
       "notes": null,
@@ -2404,7 +2404,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW only; never added to a real count.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A8",
       "notes": null,
@@ -2434,7 +2434,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No comparison source",
       "wave": "A8",
       "notes": null,
@@ -2493,7 +2493,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A9",
       "notes": null,
@@ -2547,7 +2547,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "H1",
       "notes": null,
@@ -2582,7 +2582,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "H1",
       "notes": null,
@@ -2612,7 +2612,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
       "notes": null,
@@ -2642,7 +2642,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
       "notes": null,
@@ -2672,7 +2672,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
       "notes": null,
@@ -2702,7 +2702,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
       "notes": null,
@@ -2742,7 +2742,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "H1",
       "notes": null,
@@ -2772,7 +2772,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
       "notes": null,
@@ -2811,7 +2811,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "shell (console-session.v1)",
       "notes": null,
@@ -2841,7 +2841,7 @@
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D3",
       "notes": null,
@@ -2871,7 +2871,7 @@
             "updated_at"
           ],
           "evidence": "services/core/migrations/0025_investigation.sql:14",
-          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: an action's start is its INPUT_RECEIVED event."
         },
         {
           "kind": "record_event",
@@ -2887,7 +2887,7 @@
         "UTC day"
       ],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D3",
       "notes": "Same source and caveat as dash.requests; a day with no request is a point with a count of zero because the source exists and holds none.",
@@ -2900,9 +2900,9 @@
       "screens": [
         "analytics"
       ],
-      "definition": "Cases that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end.",
+      "definition": "Actions that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end.",
       "formula": {
-        "numerator": "count of cases as ana.completed_without_person, by UTC day",
+        "numerator": "count of actions as ana.completed_without_person, by UTC day",
         "denominator": null
       },
       "sources": [
@@ -2954,11 +2954,11 @@
         "UTC day"
       ],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D3",
       "notes": "Same caveat as ana.completed_without_person.",
-      "plain": "Cases that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end."
+      "plain": "Actions that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end."
     },
     {
       "id": "ana.autonomy_by_capability",
@@ -2967,9 +2967,9 @@
       "screens": [
         "analytics"
       ],
-      "definition": "How many cases of each capability ended ACHIEVED in GOVERNED with no approval.",
+      "definition": "How many actions of each capability ended ACHIEVED in GOVERNED with no approval.",
       "formula": {
-        "numerator": "count of cases as ana.completed_without_person, by capability",
+        "numerator": "count of actions as ana.completed_without_person, by capability",
         "denominator": null
       },
       "sources": [
@@ -3021,11 +3021,11 @@
         "capability"
       ],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
-      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "open_actions": "Open actions are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D3",
       "notes": "Same caveat as ana.completed_without_person; the capability is derived as in ana.requests_by_capability_channel.",
-      "plain": "How many cases of each capability ended ACHIEVED in GOVERNED with no approval."
+      "plain": "How many actions of each capability ended ACHIEVED in GOVERNED with no approval."
     }
   ]
 }

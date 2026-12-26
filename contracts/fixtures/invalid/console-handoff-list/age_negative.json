@@ -12,7 +12,7 @@
   "items": [
     {
       "handoff_ref": "hof_01A",
-      "case_ref": "inv_01A",
+      "action_ref": "inv_01A",
       "created_at": "2026-12-25T08:58:12Z",
       "age": {
         "seconds": -1,

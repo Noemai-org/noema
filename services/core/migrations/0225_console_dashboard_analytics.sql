@@ -3,9 +3,9 @@
 -- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). PLACEHOLDER NUMBER: above main's highest at the time of writing (0216); the later pull request
 -- to merge renumbers (A34, A2008), and `Migrate` accepts a gap.
 --
--- Nothing is stored. Seven read functions of the login's OWN tenant (console_login_tenant(), migration 0100; none takes a tenant) give FACTS, one row for each case, decision, receipt, approval, handoff,
+-- Nothing is stored. Seven read functions of the login's OWN tenant (console_login_tenant(), migration 0100; none takes a tenant) give FACTS, one row for each action, decision, receipt, approval, handoff,
 -- exposure or version change, and the page's backend (console/metrics) counts them. They give no words, read no clock (the period and the instant are the caller's), write nothing and show no payload:
---   * console_analytics_cases_t(from, to)       one row per case (an investigation) that was requested or ended in the window: its state, when it was requested (the Record's time of the input), its channel,
+--   * console_analytics_actions_t(from, to)       one row per action (an investigation) that was requested or ended in the window: its state, when it was requested (the Record's time of the input), its channel,
 --                                     capability, pack version and mode, when it was decided, what its verdicts say (every receipt achieved; the latest unknown) and where its approval stands.
 --   * console_decisions_t(from, to)   one row per decision recorded in the window: its outcome, its reason codes, its pack version, and the service-level phase of its plan.
 --   * console_receipts_t(from, to)    one row per receipt dispatched or verified in the window, or whose outcome is unknown now: its state, its latest verdict and whether it was ever unknown.
@@ -15,7 +15,7 @@
 --                                     the tenant's limit for each unit.
 --   * console_versions_t(from, to)    the policy, pack and mode changes of the window.
 -- They are SECURITY DEFINER functions owned by record_append. The owner is given column-listed SELECT and one tenant-bound policy for the console's login on each table they read (the pattern of
--- 0101 and 0103). console_read itself gains EXECUTE on these eight functions and on nothing else, and no privilege on any table. The helper console_case_attrs() is not granted to it.
+-- 0101 and 0103). console_read itself gains EXECUTE on these eight functions and on nothing else, and no privilege on any table. The helper console_action_attrs() is not granted to it.
 -- Reviewed risk for C1 and SR: the owner reads decision_record.json and admitted_intent.json (columns the functions only open for `reason_codes`, `pack_version`, `issued_at`, `correlation_id` and
 -- `source.channel`); the owner is the Record's appender and has no network path, and the console's login can run only the eight functions, whose output holds no document.
 
@@ -73,9 +73,9 @@ END $$;
 ALTER FUNCTION public.console_window_ok(timestamptz, timestamptz) OWNER TO record_append;
 REVOKE ALL ON FUNCTION public.console_window_ok(timestamptz, timestamptz) FROM PUBLIC;
 
--- What a case is about, once for each correlation: its capability (the grant's, else the approval request's, else the single capability its plan was made for; none when there is no single one), the
+-- What an action is about, once for each correlation: its capability (the grant's, else the approval request's, else the single capability its plan was made for; none when there is no single one), the
 -- channel of its latest admitted intent, the pack version of its latest decision and the mode its latest grant was bound to.
-CREATE FUNCTION public.console_case_attrs(p_tenant text)
+CREATE FUNCTION public.console_action_attrs(p_tenant text)
 RETURNS TABLE (correlation_id text, capability text, channel text, pack_version text, mode text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   WITH cand AS (
@@ -112,10 +112,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     FROM (SELECT DISTINCT n.correlation_id AS corr FROM public.investigation n WHERE n.tenant_id = p_tenant) i
     LEFT JOIN cap ON cap.corr = i.corr LEFT JOIN chan ON chan.corr = i.corr LEFT JOIN pack ON pack.corr = i.corr LEFT JOIN md ON md.corr = i.corr
 $$;
-ALTER FUNCTION public.console_case_attrs(text) OWNER TO record_append;
-REVOKE ALL ON FUNCTION public.console_case_attrs(text) FROM PUBLIC;
+ALTER FUNCTION public.console_action_attrs(text) OWNER TO record_append;
+REVOKE ALL ON FUNCTION public.console_action_attrs(text) FROM PUBLIC;
 
-CREATE FUNCTION public.console_analytics_cases_t(p_from timestamptz, p_to timestamptz, p_as_of timestamptz)
+CREATE FUNCTION public.console_analytics_actions_t(p_from timestamptz, p_to timestamptz, p_as_of timestamptz)
 RETURNS TABLE (o_investigation_id text, o_correlation_id text, o_state text, o_requested_at timestamptz, o_updated_at timestamptz, o_channel text, o_capability text, o_pack_version text, o_mode text,
                o_first_decision_at timestamptz, o_allow_issued_at timestamptz, o_has_grant boolean, o_receipts integer, o_all_achieved boolean, o_latest_unknown boolean, o_first_achieved_at timestamptz,
                o_approval text, o_approval_requested_at timestamptz, o_approval_answered_at timestamptz)
@@ -125,7 +125,7 @@ BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   IF p_as_of IS NULL THEN RAISE EXCEPTION 'console: the instant is needed' USING ERRCODE = 'invalid_parameter_value'; END IF;
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_case_attrs(v_tenant)),
+  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant)),
   lv AS (
     SELECT DISTINCT ON (v.receipt_id) v.correlation_id AS corr, v.receipt_id, v.verdict FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant ORDER BY v.receipt_id, v.verified_at DESC, v.verdict_id DESC
   ), vs AS (
@@ -162,9 +162,9 @@ BEGIN
      AND ((e.at >= p_from AND e.at < p_to) OR (i.state IN ('COMPLETED', 'REJECTED', 'ESCALATED', 'EXPIRED') AND i.updated_at >= p_from AND i.updated_at < p_to))
    ORDER BY i.investigation_id;
 END $$;
-ALTER FUNCTION public.console_analytics_cases_t(timestamptz, timestamptz, timestamptz) OWNER TO record_append;
-REVOKE ALL ON FUNCTION public.console_analytics_cases_t(timestamptz, timestamptz, timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.console_analytics_cases_t(timestamptz, timestamptz, timestamptz) TO console_read;
+ALTER FUNCTION public.console_analytics_actions_t(timestamptz, timestamptz, timestamptz) OWNER TO record_append;
+REVOKE ALL ON FUNCTION public.console_analytics_actions_t(timestamptz, timestamptz, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.console_analytics_actions_t(timestamptz, timestamptz, timestamptz) TO console_read;
 
 CREATE FUNCTION public.console_decisions_t(p_from timestamptz, p_to timestamptz)
 RETURNS TABLE (o_decision_id text, o_correlation_id text, o_created_at timestamptz, o_outcome text, o_reasons text[], o_pack_version text, o_capability text, o_channel text, o_mode text, o_sla_phase text)
@@ -173,7 +173,7 @@ DECLARE v_tenant text := public.console_tenant_required();
 BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_case_attrs(v_tenant))
+  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant))
   SELECT d.decision_id, d.json ->> 'correlation_id', d.created_at, d.outcome,
          COALESCE((SELECT array_agg(r.code ORDER BY r.ord) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(d.json -> 'reason_codes') = 'array' THEN d.json -> 'reason_codes' ELSE '[]'::jsonb END) WITH ORDINALITY r(code, ord)), ARRAY[]::text[]),
          d.json ->> 'pack_version', a.capability, a.channel, a.mode, p.sla_phase
@@ -194,7 +194,7 @@ DECLARE v_tenant text := public.console_tenant_required();
 BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_case_attrs(v_tenant)),
+  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant)),
   lv AS (
     SELECT DISTINCT ON (v.receipt_id) v.receipt_id, v.correlation_id AS corr, v.verdict, v.verified_at FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant ORDER BY v.receipt_id, v.verified_at DESC, v.verdict_id DESC
   ), fu AS (
@@ -220,7 +220,7 @@ BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   IF p_as_of IS NULL THEN RAISE EXCEPTION 'console: the instant is needed' USING ERRCODE = 'invalid_parameter_value'; END IF;
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_case_attrs(v_tenant))
+  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant))
   SELECT q.confirmation_request_id, q.requested_at, q.expires_at,
          CASE WHEN an.confirmation_request_id IS NOT NULL THEN an.response
               WHEN ex.confirmation_request_id IS NOT NULL OR q.expires_at <= p_as_of THEN 'EXPIRED'
@@ -249,7 +249,7 @@ DECLARE v_tenant text := public.console_tenant_required();
 BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_case_attrs(v_tenant))
+  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant))
   SELECT h.at, h.payload ->> 'mode', h.opened_at, a.capability, a.channel, a.pack_version
     FROM public.handoff_item h LEFT JOIN a ON a.correlation_id = h.correlation_id
    WHERE h.tenant_id = v_tenant AND ((h.at >= p_from AND h.at < p_to) OR (h.opened_at >= p_from AND h.opened_at < p_to))
@@ -266,7 +266,7 @@ DECLARE v_tenant text := public.console_tenant_required();
 BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_case_attrs(v_tenant)),
+  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant)),
   lv AS (
     SELECT DISTINCT ON (v.receipt_id) v.receipt_id, v.verdict, v.verified_at FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant ORDER BY v.receipt_id, v.verified_at DESC, v.verdict_id DESC
   ), ach AS (

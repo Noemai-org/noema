@@ -136,7 +136,7 @@ func TestTheConsoleRoleMayExecuteExactlyItsReviewedFunctions(t *testing.T) {
 		got = append(got, s)
 	}
 	tz := "timestamp with time zone"
-	want := []string{"console_approvals_t(" + tz + "," + tz + "," + tz + ")", "console_capability_pending_t(text)", "console_capability_settings_t(integer)", "console_analytics_cases_t(" + tz + "," + tz + "," + tz + ")",
+	want := []string{"console_approvals_t(" + tz + "," + tz + "," + tz + ")", "console_capability_pending_t(text)", "console_capability_settings_t(integer)", "console_analytics_actions_t(" + tz + "," + tz + "," + tz + ")",
 		"console_decisions_t(" + tz + "," + tz + ")", "console_exposure_limits_t()", "console_exposure_t(" + tz + "," + tz + ")", "console_handoff_facts_t(" + tz + "," + tz + ")", "console_login_tenant()",
 		"console_receipts_t(" + tz + "," + tz + ")", "console_shell_t()", "console_versions_t(" + tz + "," + tz + ")", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()"}
 	sort.Strings(got)
