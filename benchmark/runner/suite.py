@@ -50,9 +50,9 @@ def _inside(root: Path, relative: str) -> Path:
     return path
 
 
-def load_suite(root: Path, contracts: Contracts | None = None, *, for_replay: bool = False) -> Suite:
-    """The suite under `root`, verified against its manifest. `for_replay` says the caller only replays or compares: a frozen suite is then read by its exact digest, and is refused otherwise (NEU-12)."""
-    if FORBIDDEN in str(root).lower():
+def load_suite(root: Path, contracts: Contracts | None = None, *, for_replay: bool = False, layer: str = "GENERATED", guard: bool = True) -> Suite:
+    """The suite under `root`, verified against its manifest. `for_replay` says the caller only replays or compares: a frozen suite is then read by its exact digest, and is refused otherwise (NEU-12). `layer` is the one layer the folder may hold (GENERATED unless the custodian command, A2300, asks for HELD_OUT); `guard` is the path check, which only that command lifts, and it does its own."""
+    if guard and FORBIDDEN in str(root).lower():
         raise SuiteError("refused: the path names the held-out set (INV-22, REQ-AGT-004)")
     contracts = contracts or Contracts()
     manifest_path = Path(root) / "manifest.json"
@@ -71,8 +71,9 @@ def load_suite(root: Path, contracts: Contracts | None = None, *, for_replay: bo
     invalid: list[tuple[str, list[str]]] = []
     for entry in manifest["cases"]:
         case_id = entry["case_id"]
-        if entry["suite_layer"] != "GENERATED":
-            raise SuiteError(f"{case_id}: layer {entry['suite_layer']}; this runner runs the generated layer only")
+        if entry["suite_layer"] != layer:
+            raise SuiteError(f"{case_id}: layer {entry['suite_layer']}; this runner runs the generated layer only" if layer == "GENERATED"
+                             else f"{case_id}: layer {entry['suite_layer']}; --cases-dir takes HELD_OUT cases only")
         case = _load(Path(root) / "cases" / f"{case_id}.json")
         if sha256_of(case) != entry["sha256"]:
             raise SuiteError(f"{case_id}: the case file changed since the manifest was written")

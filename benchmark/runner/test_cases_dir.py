@@ -129,5 +129,20 @@ class CasesDir(unittest.TestCase):
         self.assertIn("TIMEOUT", text)
 
 
+class Documented(unittest.TestCase):
+    def test_every_flag_in_the_documented_command_is_a_real_flag(self) -> None:
+        """The page the custodian reads names flags the runner has (REQ-BEN-002); a renamed flag fails here, not in the custodian's hands."""
+        import re
+        page = (Path(__file__).parent / "HELDOUT-COMMAND.md").read_text(encoding="utf-8")
+        command = next(line for line in page.splitlines() if line.startswith("python -m benchmark.runner"))
+        flags = set(re.findall(r"--[a-z][a-z-]+", command))
+        self.assertIn("--cases-dir", flags)
+        out = io.StringIO()
+        with redirect_stdout(out), self.assertRaises(SystemExit):
+            main(["--help"])
+        self.assertEqual(sorted(f for f in flags if f not in out.getvalue()), [])
+        self.assertNotIn("benchmark-heldout", command)
+
+
 if __name__ == "__main__":
     unittest.main()

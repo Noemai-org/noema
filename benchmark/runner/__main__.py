@@ -35,6 +35,7 @@ from .handoffs import RouteNotAvailable
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
+from . import custodian
 from .run import run_suite
 from .suite import SuiteError, load_suite
 from .support import report as support_report
@@ -98,7 +99,9 @@ TRACEBACK_EVERY_S = 300.0
 def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
     """`runner`, when given, is called in place of `run_suite` with the same environment, suite and arguments, and writes its own report (BEN-39, benchmark/third_party_agent)."""
     p = argparse.ArgumentParser(prog="benchmark.runner", description=__doc__, allow_abbrev=False)
-    p.add_argument("--suite", type=Path, required=True, help="a suite root written by `python -m benchmark.generator generate`")
+    where = p.add_mutually_exclusive_group(required=True)
+    where.add_argument("--suite", type=Path, help="a suite root written by `python -m benchmark.generator generate`")
+    where.add_argument("--cases-dir", type=Path, help="A2300: the custodian's own folder of HELD_OUT cases, outside this repository; the output is case ids and counts only, and --progress-log is refused")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--progress-log", type=Path, help="A1648: one line before and after each case is appended here, and the stack of every thread every 300 seconds to the same name with .traceback")
     p.add_argument("--run-id", default="run")
@@ -153,9 +156,13 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if named:
         print(f"refused: {FORBIDDEN} is referenced by {named}")
         return 2
+    if args.cases_dir and args.progress_log:
+        print("refused: --progress-log is not kept with --cases-dir (a traceback dump can carry values)")
+        return 2
+    suite_root = args.cases_dir or args.suite
     try:
-        suite = load_suite(args.suite)
-        manifest_bytes = (args.suite / "manifest.json").read_bytes()
+        suite = custodian.load(args.cases_dir) if args.cases_dir else load_suite(args.suite)
+        manifest_bytes = (suite_root / "manifest.json").read_bytes()
     except SuiteError as error:
         print(f"unusable suite: {error}")
         return 2
@@ -286,6 +293,14 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print(f"not run: {summary['not_run_reason']}")
         print(f"{counts['total']} cases were not run; nothing was faked. The run manifest is {args.out / 'run-manifest.json'}")
         return 3
+    if args.cases_dir:  # A2300: ids and counts only; the error text of a case is left out
+        failed = []
+        for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:
+            result = json.loads(result_file.read_text(encoding="utf-8"))
+            if result.get("status") == "ERROR":
+                failed.append((str(result.get("case_id", "?")), f"{result['error']['code']}:"))
+        print("\n".join(custodian.console_lines(summary, failed)))
+        return 0 if summary["status"] == "COMPLETE" else 1
     refusals: dict[str, int] = {}
     for entry in env.refused:  # which calls the core refused, by route and status: the same fields refused-calls.jsonl keeps, counted (never a value, a token or a body)
         key = f"{entry.get('method', '?')} {entry.get('route', entry.get('path', '?'))} {entry.get('status', '?')}"
