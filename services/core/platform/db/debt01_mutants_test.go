@@ -59,7 +59,7 @@ var debt01Mutants = []debt01Mutant{
 	{"trust_rw may write the key table", `
 		GRANT INSERT, UPDATE ON public.signing_key TO trust_rw`},
 	{"a second login may execute receipt_insert", `
-		CREATE ROLE second_receipt_login NOLOGIN;
+		DO $$ BEGIN CREATE ROLE second_receipt_login NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 		GRANT EXECUTE ON FUNCTION public.receipt_insert(text, text, text, bigint, text, text, text, text, text, timestamptz, jsonb, text, text, bytea, timestamptz) TO second_receipt_login`},
 }
 

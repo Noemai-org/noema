@@ -19,50 +19,108 @@ import (
 func debt01Violations(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	var out []string
+	// strs runs a query whose one column is text and returns what it found, one line per row.
+	strs := func(what, q string, args ...any) []string {
+		rows, err := pool.Query(ctx(t), q, args...)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		defer rows.Close()
+		var found []string
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				t.Fatalf("%s: %v", what, err)
+			}
+			found = append(found, s)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		return found
+	}
+	def := `(CASE WHEN p.prokind IN ('f', 'p') THEN pg_get_functiondef(p.oid) ELSE '' END)`
+
+	// 1. Every function or procedure, in every schema that is not the system's, whose full definition (the body of a BEGIN ATOMIC function included, which prosrc does not hold) writes the
+	// receipt table, with the table name quoted or schema-qualified or not, or builds SQL around its name. Exactly receipt_insert may write it.
+	writers := strs("writers", `SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+		WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_toast' AND p.prokind IN ('f', 'p')
+		  AND `+def+` ~* '(insert\s+into|merge\s+into|copy|update|delete\s+from|truncate(\s+table)?)\s+(only\s+)?("?[a-z_0-9]+"?\.)?"?execution_receipt"?'
+		ORDER BY 1`)
+	dynamic := strs("dynamic writers", `SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+		WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_toast' AND p.prokind IN ('f', 'p')
+		  AND p.prosrc ~* '\mexecute\M' AND p.prosrc ~* 'execution_receipt'
+		ORDER BY 1`)
+	if strings.Join(writers, ",") != "public.receipt_insert" {
+		out = append(out, fmt.Sprintf("functions that write execution_receipt = %v, want exactly [public.receipt_insert]", writers))
+	}
+	if len(dynamic) != 0 {
+		out = append(out, fmt.Sprintf("functions that build SQL around execution_receipt = %v", dynamic))
+	}
+
+	// 2. No view or rule is a way in: an insertable view over the table, or any rule on it.
+	if v := strs("views", `SELECT v.relname FROM pg_depend d JOIN pg_rewrite r ON d.classid = 'pg_rewrite'::regclass AND r.oid = d.objid
+		JOIN pg_class v ON v.oid = r.ev_class
+		WHERE d.refobjid = 'public.execution_receipt'::regclass AND v.oid <> 'public.execution_receipt'::regclass AND v.relkind IN ('v', 'm')
+		  AND (pg_relation_is_updatable(v.oid, false) & 8) <> 0`); len(v) != 0 {
+		out = append(out, fmt.Sprintf("insertable views over execution_receipt = %v", v))
+	}
+	if v := strs("rules", `SELECT rulename FROM pg_rules WHERE schemaname = 'public' AND tablename = 'execution_receipt'`); len(v) != 0 {
+		out = append(out, fmt.Sprintf("rules on execution_receipt = %v", v))
+	}
+
+	// 3. Write privileges, read from the ACLs themselves (so a role another test made in the same cluster adds no noise): no grantee other than the owner, noema_migrator, holds INSERT,
+	// UPDATE, DELETE or TRUNCATE on either table, at table level, at column level, or through PUBLIC.
 	for _, table := range []string{"execution_receipt", "signing_key"} {
-		for _, priv := range []string{"INSERT", "UPDATE", "DELETE", "TRUNCATE"} {
-			var has bool
-			if err := pool.QueryRow(ctx(t), `SELECT has_table_privilege('execution_rw', $1, $2)`, table, priv).Scan(&has); err != nil {
-				t.Fatal(err)
-			}
-			if has {
-				out = append(out, fmt.Sprintf("execution_rw holds %s on %s", priv, table))
-			}
+		tableACL := strs("table ACL", `SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || a.privilege_type
+			FROM pg_class c, LATERAL aclexplode(c.relacl) a
+			WHERE c.oid = ('public.' || $1::text)::regclass AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')
+			  AND (a.grantee = 0 OR pg_get_userbyid(a.grantee) <> 'noema_migrator')
+			ORDER BY 1`, table)
+		colACL := strs("column ACL", `SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END || ' ' || a.privilege_type || ' (' || att.attname || ')'
+			FROM pg_attribute att, LATERAL aclexplode(att.attacl) a
+			WHERE att.attrelid = ('public.' || $1::text)::regclass AND att.attacl IS NOT NULL AND a.privilege_type IN ('INSERT', 'UPDATE')
+			ORDER BY 1`, table)
+		if len(tableACL)+len(colACL) != 0 {
+			out = append(out, fmt.Sprintf("write privileges on %s: table %v, columns %v", table, tableACL, colACL))
 		}
 	}
-	var member bool
-	if err := pool.QueryRow(ctx(t), `SELECT pg_has_role('execution_rw', 'noema_migrator', 'USAGE')`).Scan(&member); err != nil {
-		t.Fatal(err)
+
+	// 4. No runtime power can become the owner of the receipt table and the verifier, whatever the INHERIT and SET options of its membership.
+	if v := strs("membership", `SELECT r.rolname || ' (member=' || pg_has_role(r.rolname, 'noema_migrator', 'MEMBER')::text || ', set=' || pg_has_role(r.rolname, 'noema_migrator', 'SET')::text || ')'
+		FROM pg_roles r WHERE r.rolname = ANY($1::text[]) AND (pg_has_role(r.rolname, 'noema_migrator', 'MEMBER') OR pg_has_role(r.rolname, 'noema_migrator', 'SET'))
+		ORDER BY 1`, []string{"execution_rw", "trust_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_read", "record_append"}); len(v) != 0 {
+		out = append(out, fmt.Sprintf("runtime powers that can become noema_migrator = %v", v))
 	}
-	if member {
-		out = append(out, "execution_rw can become noema_migrator")
-	}
-	rows, err := pool.Query(ctx(t), `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-		WHERE n.nspname IN ('public', 'noema_sig') AND p.prokind = 'f' AND p.prosrc ~* 'insert\s+into\s+(public\.)?execution_receipt\M'`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var writers []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			t.Fatal(err)
+
+	// 5. Who may execute the functions: receipt_insert only execution_rw (and its owner); the key functions nobody but their owner. A NULL ACL is the default, EXECUTE for PUBLIC.
+	for _, fn := range []struct{ sig, allowed string }{
+		{"public.receipt_insert(text, text, text, bigint, text, text, text, text, text, timestamptz, jsonb, text, text, bytea, timestamptz)", "execution_rw"},
+		{"public.key_register(text, integer, bytea)", ""},
+		{"public.key_retire(text)", ""},
+		{"public.key_revoke(text, timestamptz)", ""},
+	} {
+		callers := strs("execute ACL", `SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END
+			FROM pg_proc p, LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+			WHERE p.oid = $1::text::regprocedure AND a.privilege_type = 'EXECUTE'
+			  AND (a.grantee = 0 OR (pg_get_userbyid(a.grantee) <> 'noema_migrator' AND pg_get_userbyid(a.grantee) <> $2::text))
+			ORDER BY 1`, fn.sig, fn.allowed)
+		if len(callers) != 0 {
+			out = append(out, fmt.Sprintf("EXECUTE on %s is held by %v, want only %q", fn.sig, callers, fn.allowed))
 		}
-		writers = append(writers, name)
 	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
+
+	// 6. The verifier: the trigger execution_receipt_verify runs the function of the same name, BEFORE INSERT FOR EACH ROW (tgtype bits 1 row + 2 before + 4 insert = 7), has no WHEN condition,
+	// is ENABLE ALWAYS, and the function body still checks the signature.
+	triggers := strs("triggers", `SELECT t.tgname || '|' || f.proname || '|' || t.tgenabled::text || '|' || (t.tgtype & 31)::text || '|' || (t.tgqual IS NULL)::text
+		FROM pg_trigger t JOIN pg_proc f ON f.oid = t.tgfoid
+		WHERE t.tgrelid = 'public.execution_receipt'::regclass AND NOT t.tgisinternal AND t.tgname = 'execution_receipt_verify'`)
+	if len(triggers) != 1 || triggers[0] != "execution_receipt_verify|execution_receipt_verify|A|7|true" {
+		out = append(out, fmt.Sprintf("the verifying trigger is %v, want [execution_receipt_verify|execution_receipt_verify|A|7|true]", triggers))
 	}
-	if strings.Join(writers, ",") != "receipt_insert" {
-		out = append(out, fmt.Sprintf("functions that insert into execution_receipt = %v", writers))
-	}
-	var enabled string
-	if err := pool.QueryRow(ctx(t), `SELECT t.tgenabled::text FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-		WHERE c.relname = 'execution_receipt' AND t.tgname = 'execution_receipt_verify' AND NOT t.tgisinternal`).Scan(&enabled); err != nil {
-		out = append(out, "the verifying trigger is missing from execution_receipt")
-	} else if enabled != "A" {
-		out = append(out, fmt.Sprintf("execution_receipt_verify tgenabled = %q", enabled))
+	if v := strs("verifier body", `SELECT p.proname FROM pg_proc p WHERE p.oid = 'public.execution_receipt_verify()'::regprocedure
+		AND p.prosrc ~ 'noema_sig\.verify\(\s*''receipt''' AND p.prosrc ~ 'signature not verified'`); len(v) != 1 {
+		out = append(out, "the verifier no longer calls noema_sig.verify for a receipt and refuses on failure")
 	}
 	return out
 }
