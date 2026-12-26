@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -288,8 +289,18 @@ func (n node) slotsFor(p contracts.ActionProposalV1, ownWrite bool) (map[string]
 			return nil, refuse(ReasonUnknownParam)
 		}
 		var value string
-		if json.Unmarshal(p.Params[name], &value) != nil || sl.typ != "Reference" {
+		if json.Unmarshal(p.Params[name], &value) != nil || (sl.typ != "Reference" && sl.typ != "TimeRef") {
 			return nil, refuse(ReasonParamType)
+		}
+		if sl.typ == "TimeRef" { // A2277: the agent sends the node's own time window; Trust re-checks the subject inside it (A1297)
+			from, to, ok := windowOf(value)
+			if !ok {
+				return nil, refuse(ReasonParamValue)
+			}
+			if err := put(name, map[string]any{"type": "TimeRef", "status": "RESOLVED", "window": []string{from, to}, "surface_form": value}); err != nil {
+				return nil, err
+			}
+			continue
 		}
 		switch {
 		case sl.capability && value != string(p.CapabilityId):
@@ -322,4 +333,22 @@ func (n node) hasCapabilitySlot() bool {
 		}
 	}
 	return false
+}
+
+// instantForm is common.v1's Timestamp: an RFC 3339 instant in UTC with a Z suffix.
+var instantForm = regexp.MustCompile(`\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z\z`)
+
+// windowOf reads a time window parameter (A2277). action-proposal.v1's parameters are scalars, so a window is one string: two instants of common.v1's Timestamp form joined
+// by "/", the ISO 8601 interval form, from first and from <= to. Anything else is not a window: a duration, an offset, a date alone, spaces, an impossible date.
+func windowOf(s string) (from, to string, ok bool) {
+	parts := strings.Split(s, "/")
+	if len(parts) != 2 || !instantForm.MatchString(parts[0]) || !instantForm.MatchString(parts[1]) {
+		return "", "", false
+	}
+	f, err1 := time.Parse(time.RFC3339Nano, parts[0])
+	t, err2 := time.Parse(time.RFC3339Nano, parts[1])
+	if err1 != nil || err2 != nil || f.After(t) {
+		return "", "", false
+	}
+	return parts[0], parts[1], true
 }
