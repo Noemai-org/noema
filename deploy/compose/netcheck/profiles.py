@@ -709,8 +709,6 @@ def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, w
         files.append(str(COMPOSE_FILE.parent / PUB_OVERLAY))
     if with_notices:
         files.append(str(COMPOSE_FILE.parent / notices.OVERLAY))
-    if with_modes:
-        files.append(str(COMPOSE_FILE.parent / MODE_OVERLAY))
     if with_brake:
         files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
         files.append(str(COMPOSE_FILE.parent / BRAKE_OVERLAY))
