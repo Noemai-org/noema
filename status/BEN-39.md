@@ -459,3 +459,17 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0200_record_proposal_signature_lookup.sql`.
 - Do not touch: other agents' migrations.
+
+# Session 2026-12-26 18:30 WAT · BEN-39 · A1781 migration renumbered 0200 → 0213 (BO2, A2269)
+
+## Session summary
+- What changed (PR links): noema#1837. Main now holds 0200 to 0211 (main's own `0200_capability_mode_config.sql` collides with this PR's old number), so main is merged in to resolve the conflict (A2207). The file is now `0213_record_proposal_signature_lookup.sql`, with its first comment line naming it. 0212 is held by noema#1881. The SQL is unchanged.
+- Why: A2269. Every migration number goes above main's highest, 0211. The final number is still taken at merge, in merge order (A2249), so 0213 holds only if #1881 merges first.
+- Risks, and how they are contained: a renumber needs no new read (A1224, A2249). `go test ./platform/db/...` passes with Postgres, the tenant-isolation guard included.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: at merge, confirm that 0213 is still the next free number above main's highest (renumber to 0212 if #1881 has not merged first).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0213_record_proposal_signature_lookup.sql`.
+- Do not touch: other agents' migrations.
