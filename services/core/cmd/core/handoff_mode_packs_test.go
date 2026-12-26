@@ -31,7 +31,8 @@ type packModeWorld struct {
 	of    map[string]trustrecorder.HandoffModes // by the pack_ref whose Recorder asks
 }
 
-func newPackModeWorld(t *testing.T) *packModeWorld {
+// newPackModeWorld builds the gates of the two real packs. ten_aa's set also holds the extra packs given.
+func newPackModeWorld(t *testing.T, extra ...routedPack) *packModeWorld {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	t.Cleanup(cancel)
@@ -62,6 +63,9 @@ func newPackModeWorld(t *testing.T) *packModeWorld {
 		}
 	}
 	router, reg, _ := packInputsFixture(t)
+	for _, rp := range extra {
+		router.tenants["ten_aa"].packs[rp.Ref] = rp
+	}
 	for _, p := range realPacks[:2] {
 		rp := router.tenants["ten_aa"].packs[p.ref]
 		parts, ok := reg.PartsOfSetRef("ten_aa", p.ref)
@@ -138,6 +142,32 @@ func TestAHandoffAboutNothingIsOpenWhicheverPackOfTheTenantIsLive(t *testing.T) 
 		t.Errorf("%s asked for a capability of %s: %s; want OFF", second, first, m)
 	}
 	if m := w.mode(t, second, "ten_bb", ""); m != modes.Shadow {
+		t.Errorf("another tenant: %s; want SHADOW", m)
+	}
+}
+
+// Codex's review of noema#1887: a pack of a version Trust does not decode is routed with no trustpack.Pack. Its mode cannot be established, so a handoff about nothing is refused for its tenant, however
+// live the other packs are. A named capability is still its own pack's, and another tenant is not touched.
+func TestAHandoffAboutNothingIsRefusedWhenOnePackOfTheTenantCannotBeDecoded(t *testing.T) {
+	w := newPackModeWorld(t, routedPack{Ref: "syn.undecoded@1.0.0", Raw: []byte(`{"schema_version":"2.0"}`)})
+	first := realPacks[0].ref
+	router, _, _ := packInputsFixture(t)
+	id := w.live(t, "ten_aa", router.tenants["ten_aa"].packs[first].Pack)
+	for _, asking := range []string{first, realPacks[1].ref} {
+		tx, err := w.trust["ten_aa"].Begin(w.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := w.of[asking].ModeInForce(w.ctx, tx, "ten_aa", "")
+		_ = tx.Rollback(w.ctx)
+		if err == nil || m != modes.Off {
+			t.Errorf("asked by %s, one pack of three cannot be decoded: %s, %v; want OFF and an error", asking, m, err)
+		}
+	}
+	if m := w.mode(t, first, "ten_aa", id); m != modes.Governed {
+		t.Errorf("the live capability of %s: %s; want GOVERNED", first, m)
+	}
+	if m := w.mode(t, first, "ten_bb", ""); m != modes.Shadow {
 		t.Errorf("another tenant: %s; want SHADOW", m)
 	}
 }
