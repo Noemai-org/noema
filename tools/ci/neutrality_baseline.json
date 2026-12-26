@@ -341,6 +341,9 @@
   "term:debit": 1,
   "term:settlement": 1
  },
+ "services/core/cmd/brakehelper/main.go": {
+  "workflow_term:case": 5
+ },
  "services/core/cmd/core/api_test.go": {
   "term:customer": 2
  },
@@ -1589,6 +1592,9 @@
  "services/core/platform/ids/ids.go": {
   "workflow_term:case": 1
  },
+ "services/core/platform/metrics/metrics.go": {
+  "workflow_term:case": 3
+ },
  "services/core/platform/outbox/dispatcher.go": {
   "workflow_term:case": 1
  },
@@ -1609,6 +1615,9 @@
  },
  "services/core/platform/telemetry/chain.go": {
   "term:customer": 1
+ },
+ "services/core/platform/telemetry/corrcheck/corrcheck.go": {
+  "workflow_term:case": 13
  },
  "services/core/platform/telemetry/trace.go": {
   "term:customer": 1
