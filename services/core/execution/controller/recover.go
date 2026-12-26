@@ -24,7 +24,7 @@ func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) 
 		if err != nil {
 			return written, fmt.Errorf("%smint receipt ID: %w: %v", errPrefix, ErrIDSource, err)
 		}
-		rc, err := c.sign(Receipt{ReceiptID: receiptID, GrantID: p.GrantID, TenantID: p.TenantID, CorrelationID: p.CorrelationID, IdempotencyKey: p.IdempotencyKey,
+		rc, err := c.sign(ctx, Receipt{ReceiptID: receiptID, GrantID: p.GrantID, TenantID: p.TenantID, CorrelationID: p.CorrelationID, IdempotencyKey: p.IdempotencyKey,
 			LogicalAction: p.CapabilityID, Attempt: p.Attempt, DispatchedAt: p.SpentAt.UTC().Format(time.RFC3339Nano),
 			TransportResult: transportSweeperNoReceipt, State: StateOutcomeUnknown})
 		if err != nil {
@@ -36,6 +36,9 @@ func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) 
 		}
 		if ok {
 			written++
+			if c.Alerts != nil {
+				c.Alerts.AttemptRecovered(p.TenantID, p.GrantID)
+			}
 		}
 	}
 	return written, nil

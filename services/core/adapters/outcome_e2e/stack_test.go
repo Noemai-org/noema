@@ -199,7 +199,7 @@ func (r reader) FindRecords(ctx context.Context, q verifier.TargetQuery) (verifi
 
 type outcomeSigner struct{ keys *crypto.KeyRing }
 
-func (o outcomeSigner) Sign(b []byte) (verifier.Sig, error) {
+func (o outcomeSigner) Sign(ctx context.Context, b []byte) (verifier.Sig, error) {
 	v, err := o.keys.SignWith(outcomeKeyID, b)
 	return verifier.Sig{KeyID: outcomeKeyID, Value: v}, err
 }

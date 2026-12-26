@@ -1,6 +1,7 @@
 package grants
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -45,7 +46,7 @@ func recordCanonV3(r contracts.DecisionRecordV3, keyID string) ([]byte, error) {
 // SignRecordV3 returns the signature of a Decision Record v3 under the signer's key: Ed25519 over the label noema/decision-record/v3, one 0x00 byte and the JCS form of the record with
 // sig.value removed and sig.key_id kept. Only contract major 3 is signed (ErrRecordVersion); a record missing a bound field, or with an empty window, is not (ErrRecordIncomplete). It does
 // not read or change r.Sig.Value.
-func SignRecordV3(s Signer, r contracts.DecisionRecordV3) (contracts.CommonV1Sig, error) {
+func SignRecordV3(ctx context.Context, s Signer, r contracts.DecisionRecordV3) (contracts.CommonV1Sig, error) {
 	if s == nil || !IsTrustKeyID(s.KeyID()) || s.Algorithm() != AlgorithmEd25519 {
 		return contracts.CommonV1Sig{}, errors.New("grants: a Decision Record is signed by Trust's Ed25519 signer")
 	}
@@ -53,7 +54,7 @@ func SignRecordV3(s Signer, r contracts.DecisionRecordV3) (contracts.CommonV1Sig
 	if err != nil {
 		return contracts.CommonV1Sig{}, err
 	}
-	sig, err := s.Sign(crypto.SigningMessage(crypto.DecisionRecordLabelV3, body))
+	sig, err := s.Sign(ctx, crypto.SigningMessage(crypto.DecisionRecordLabelV3, body))
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("grants: sign decision record: %w", err)
 	}

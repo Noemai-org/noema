@@ -175,14 +175,14 @@ func TestAVerdictIsSignedByOutcomesOwnKeyUnderTheVerdictTag(t *testing.T) {
 		t.Fatal(err)
 	}
 	canonical := []byte(`{"schema_version":"1.0","verdict":"ACHIEVED","verdict_id":"ver_synth01"}`)
-	sig, err := verdictSigner{ring: ring}.Sign(canonical)
+	sig, err := verdictSigner{ring: ring}.Sign(context.Background(), canonical)
 	if err != nil || !strings.HasPrefix(sig.KeyID, "core-outcome.ed25519.") {
 		t.Fatalf("sig %+v, err %v; want a core-outcome key id", sig, err)
 	}
 	if !signing.Verify(ring.PublicKeys()[sig.KeyID], signing.OutcomeVerdictTag, canonical, sig.Value) {
 		t.Fatal("the signature does not verify under the verdict tag")
 	}
-	if _, err := (verdictSigner{ring: ring}).Sign([]byte(`{"b":1,"a":2}`)); err == nil {
+	if _, err := (verdictSigner{ring: ring}).Sign(context.Background(), []byte(`{"b":1,"a":2}`)); err == nil {
 		t.Error("bytes that are not canonical were signed")
 	}
 }

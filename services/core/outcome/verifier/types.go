@@ -221,7 +221,7 @@ type Sig struct{ KeyID, Value string }
 // Signer signs the canonical bytes of a verdict. The key is Outcome's own, never Execution's or Trust's (BD-05, Q4 of the
 // OUT-01 card).
 type Signer interface {
-	Sign(canonical []byte) (Sig, error)
+	Sign(ctx context.Context, canonical []byte) (Sig, error)
 }
 
 // Authenticity is the result of checking a receipt's signature.

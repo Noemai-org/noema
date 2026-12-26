@@ -5,6 +5,7 @@ package chain_test
 // (the database cannot recompute payload_hash from the payload; the chain verifier does). All data is SYNTHETIC.
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -37,7 +38,7 @@ func signedParams(t *testing.T, w *world, tx pgx.Tx, tenant, emitter string) []a
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyID, sig, signed, err := w.app.Signers[emitter].SignRecordEvent(body)
+	keyID, sig, signed, err := w.app.Signers[emitter].SignRecordEvent(context.Background(), body)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -163,7 +163,7 @@ type signer struct {
 	signed [][]byte
 }
 
-func (s *signer) Sign(b []byte) (verifier.Sig, error) {
+func (s *signer) Sign(ctx context.Context, b []byte) (verifier.Sig, error) {
 	if s.err != nil {
 		return verifier.Sig{}, s.err
 	}

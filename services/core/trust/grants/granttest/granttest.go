@@ -6,6 +6,7 @@
 package granttest
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -62,12 +63,12 @@ func (k *Keys) VerifyRecordV3At(r contracts.DecisionRecordV3, now time.Time) err
 
 // SignRecord signs a Decision Record v2 under the newest key.
 func (k *Keys) SignRecord(r contracts.DecisionRecordV2) (contracts.CommonV1Sig, error) {
-	return grants.SignRecordV2(k.Ring, r)
+	return grants.SignRecordV2(context.Background(), k.Ring, r)
 }
 
 // SignRecordV3 signs a Decision Record v3 under the newest key.
 func (k *Keys) SignRecordV3(r contracts.DecisionRecordV3) (contracts.CommonV1Sig, error) {
-	return grants.SignRecordV3(k.Ring, r)
+	return grants.SignRecordV3(context.Background(), k.Ring, r)
 }
 
 // Registry is the verifying registry of the ring with the named keys in the given standing.

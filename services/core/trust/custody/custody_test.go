@@ -3,6 +3,7 @@
 package custody_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -42,7 +43,7 @@ var canon = []byte(`{"grant_id":"grt_1","tenant_id":"ten_demo"}`)
 func authorises(t *testing.T, s grants.Signer, reg sigverify.Authoriser) error {
 	t.Helper()
 	msg, _ := sigverify.SigningMessage(sigverify.GrantV1, canon)
-	sig, err := s.Sign(msg)
+	sig, err := s.Sign(context.Background(), msg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func authorises(t *testing.T, s grants.Signer, reg sigverify.Authoriser) error {
 // REQ-EXE-001: what Trust signs is what a registry built from the public directory alone accepts. The directory is written by Open, holds public keys only, and is read-only to others.
 func TestOpenPublishesWhatTheDirectoryVerifies(t *testing.T) {
 	signDir, pubDir := mountKeys(t, 1), t.TempDir()
-	c, err := custody.Open(custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 1})
+	c, err := custody.Open(context.Background(), custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,10 +82,10 @@ func TestOpenPublishesWhatTheDirectoryVerifies(t *testing.T) {
 func TestOpenIsIdempotentAndNeverOverwritesAPublicKey(t *testing.T) {
 	signDir, pubDir := mountKeys(t, 1), t.TempDir()
 	opt := custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 1}
-	if _, err := custody.Open(opt); err != nil {
+	if _, err := custody.Open(context.Background(), opt); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := custody.Open(opt); err != nil {
+	if _, err := custody.Open(context.Background(), opt); err != nil {
 		t.Fatalf("a second start: %v", err)
 	}
 	// Another key under the same ID in the public directory is a mismatch: Execution would verify against a key Trust does not sign with.
@@ -99,7 +100,7 @@ func TestOpenIsIdempotentAndNeverOverwritesAPublicKey(t *testing.T) {
 	if err := os.Chmod(p, 0o444); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := custody.Open(opt); err == nil {
+	if _, err := custody.Open(context.Background(), opt); err == nil {
 		t.Fatal("a public directory that disagrees with the signing key started")
 	}
 	if got, _ := os.ReadFile(p); string(got) != other+"\n" {
@@ -110,7 +111,7 @@ func TestOpenIsIdempotentAndNeverOverwritesAPublicKey(t *testing.T) {
 // REQ-SEC-005: a rotation. The newest key signs; the older key's public half stays active and verifies until it is retired.
 func TestARotationOverlap(t *testing.T) {
 	signDir, pubDir := mountKeys(t, 1, 2), t.TempDir()
-	c, err := custody.Open(custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 2})
+	c, err := custody.Open(context.Background(), custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,38 +135,38 @@ func TestTheArchiveStopsAStart(t *testing.T) {
 	for name, st := range map[string]struct{ status, extra string }{"retired": {"RETIRED", ""}, "revoked": {"REVOKED", `,"compromised_since":"2026-12-01T00:00:00Z"`}} {
 		signDir, pubDir := mountKeys(t, 1), t.TempDir()
 		opt := custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 1}
-		if _, err := custody.Open(opt); err != nil {
+		if _, err := custody.Open(context.Background(), opt); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(pubDir, "archive.jsonl"), []byte(archive("trust.ed25519.1", st.status, st.extra, 1)), 0o444); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := custody.Open(opt); err == nil {
+		if _, err := custody.Open(context.Background(), opt); err == nil {
 			t.Errorf("%s: the signing key is in the archive and Trust started", name)
 		}
 	}
 	// The newest key signs and the archive revokes it while the older key is still active: the directory loads, but what Trust signs does not verify, so Trust does not start (the probe).
 	signDir, pubDir := mountKeys(t, 1, 2), t.TempDir()
 	opt2 := custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 2}
-	if _, err := custody.Open(opt2); err != nil {
+	if _, err := custody.Open(context.Background(), opt2); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(pubDir, "archive.jsonl"), []byte(archive("trust.ed25519.2", "REVOKED", `,"compromised_since":"2026-12-01T00:00:00Z"`, 2)), 0o444); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := custody.Open(opt2); err == nil {
+	if _, err := custody.Open(context.Background(), opt2); err == nil {
 		t.Error("the signing key is revoked in the archive, the older key is still active, and Trust started")
 	}
 	// The older key of a rotation is revoked while the newer one signs: Trust starts, and the old key authorises nothing.
 	signDir, pubDir = mountKeys(t, 1, 2), t.TempDir()
 	opt := custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 2}
-	if _, err := custody.Open(opt); err != nil {
+	if _, err := custody.Open(context.Background(), opt); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(pubDir, "archive.jsonl"), []byte(archive("trust.ed25519.1", "REVOKED", `,"compromised_since":"2026-12-01T00:00:00Z"`, 1)), 0o444); err != nil {
 		t.Fatal(err)
 	}
-	c, err := custody.Open(opt)
+	c, err := custody.Open(context.Background(), opt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +190,7 @@ func TestBadOptionsAreRefused(t *testing.T) {
 		"a missing public dir": {SigningDir: signDir, PublicDir: filepath.Join(pubDir, "absent"), MaxActive: 1},
 		"a missing key dir":    {SigningDir: filepath.Join(pubDir, "absent"), PublicDir: pubDir, MaxActive: 1},
 	} {
-		if _, err := custody.Open(o); err == nil {
+		if _, err := custody.Open(context.Background(), o); err == nil {
 			t.Errorf("%s: opened", name)
 		}
 	}
@@ -201,7 +202,7 @@ func TestAnErrorNeverHoldsASeed(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(pubDir, "archive.jsonl"), []byte("not json\n"), 0o444); err != nil {
 		t.Fatal(err)
 	}
-	_, err := custody.Open(custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 1})
+	_, err := custody.Open(context.Background(), custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 1})
 	if err == nil || strings.Contains(err.Error(), seedHex(1)) {
 		t.Fatalf("err %v", err)
 	}
@@ -210,7 +211,7 @@ func TestAnErrorNeverHoldsASeed(t *testing.T) {
 func pubOf(t *testing.T, v int) string {
 	t.Helper()
 	dir, pub := mountKeys(t, v), t.TempDir()
-	if _, err := custody.Open(custody.Options{SigningDir: dir, PublicDir: pub, MaxActive: 1}); err != nil {
+	if _, err := custody.Open(context.Background(), custody.Options{SigningDir: dir, PublicDir: pub, MaxActive: 1}); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(pub, fmt.Sprintf("trust.ed25519.%d.pub", v)))
@@ -234,7 +235,7 @@ func TestTwoStartsWithDifferentKeysOverOnePublicDirectoryNeverOverwriteEachOther
 		for _, dir := range []string{a, b} {
 			go func() {
 				<-start
-				_, err := custody.Open(custody.Options{SigningDir: dir, PublicDir: pubDir, MaxActive: 1})
+				_, err := custody.Open(context.Background(), custody.Options{SigningDir: dir, PublicDir: pubDir, MaxActive: 1})
 				errs <- err
 			}()
 		}
@@ -257,13 +258,13 @@ func b2i(b bool) int {
 func TestALinkedPublicFileStopsAStart(t *testing.T) {
 	signDir, pubDir := mountKeys(t, 1), t.TempDir()
 	good := t.TempDir()
-	if _, err := custody.Open(custody.Options{SigningDir: signDir, PublicDir: good, MaxActive: 1}); err != nil {
+	if _, err := custody.Open(context.Background(), custody.Options{SigningDir: signDir, PublicDir: good, MaxActive: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Join(good, "trust.ed25519.1.pub"), filepath.Join(pubDir, "trust.ed25519.1.pub")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := custody.Open(custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 1}); err == nil {
+	if _, err := custody.Open(context.Background(), custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 1}); err == nil {
 		t.Fatal("a linked public file was accepted")
 	}
 }

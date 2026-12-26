@@ -6,6 +6,7 @@ package signing_test
 // Record event is any emitter's own).
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
@@ -45,24 +46,24 @@ var seamDoc = map[string]any{"schema_version": "1.0", "tenant_id": "ten_aa", "re
 // event may be signed by any emitter's own key.
 func TestAnIdentitySignsOnlyTheKindsItOwns(t *testing.T) {
 	exe, out, trust := ringOf(t, "core-execution", 1), ringOf(t, "core-outcome", 1), ringOf(t, "core-trust", 1)
-	if _, _, _, err := exe.SignReceipt(seamDoc); err != nil {
+	if _, _, _, err := exe.SignReceipt(context.Background(), seamDoc); err != nil {
 		t.Errorf("Execution signs a receipt: %v", err)
 	}
-	if _, err := out.Sign(signing.OutcomeVerdictTag, seamDoc); err != nil {
+	if _, err := out.Sign(context.Background(), signing.OutcomeVerdictTag, seamDoc); err != nil {
 		t.Errorf("Outcome signs a verdict: %v", err)
 	}
 	for name, r := range map[string]*signing.Ring{"outcome": out, "trust": trust} {
-		if _, _, _, err := r.SignReceipt(seamDoc); err == nil {
+		if _, _, _, err := r.SignReceipt(context.Background(), seamDoc); err == nil {
 			t.Errorf("%s signed a receipt", name)
 		}
 	}
 	for name, r := range map[string]*signing.Ring{"execution": exe, "trust": trust} {
-		if _, err := r.Sign(signing.OutcomeVerdictTag, seamDoc); err == nil {
+		if _, err := r.Sign(context.Background(), signing.OutcomeVerdictTag, seamDoc); err == nil {
 			t.Errorf("%s signed a verdict", name)
 		}
 	}
 	for name, r := range map[string]*signing.Ring{"execution": exe, "outcome": out, "trust": trust} {
-		if _, _, _, err := r.SignRecordEvent(map[string]any{"schema_version": "4.0", "tenant_id": "ten_aa"}); err != nil {
+		if _, _, _, err := r.SignRecordEvent(context.Background(), map[string]any{"schema_version": "4.0", "tenant_id": "ten_aa"}); err != nil {
 			t.Errorf("%s signs a Record event of its own: %v", name, err)
 		}
 	}
@@ -72,7 +73,7 @@ func TestAnIdentitySignsOnlyTheKindsItOwns(t *testing.T) {
 // keys, under the key ID the Signer names.
 func TestAKeyServiceShapedSignerSignsThroughTheSamePath(t *testing.T) {
 	kms := sigtest.NewRing(t, "kms", "core-execution.ed25519.3")
-	s, err := signing.SignWith(kms, signing.ReceiptTag, seamDoc)
+	s, err := signing.SignWith(context.Background(), kms, signing.ReceiptTag, seamDoc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,9 +94,9 @@ type fixedSigner struct {
 	err          error
 }
 
-func (f fixedSigner) KeyID() string               { return f.id }
-func (f fixedSigner) Algorithm() string           { return f.alg }
-func (f fixedSigner) Sign([]byte) (string, error) { return f.sig, f.err }
+func (f fixedSigner) KeyID() string                                { return f.id }
+func (f fixedSigner) Algorithm() string                            { return f.alg }
+func (f fixedSigner) Sign(context.Context, []byte) (string, error) { return f.sig, f.err }
 
 // INV-03 (fail closed): a Signer that is down, slow past its deadline or wrong gives no signature, so there is no receipt, no verdict and no Record event: an error, an empty value, a
 // value that is not 128 lower-case hex characters, an algorithm other than Ed25519, a key ID that is not an identity's Ed25519 key and a nil Signer each sign nothing.
@@ -114,19 +115,19 @@ func TestASignerThatFailsOrIsWrongSignsNothing(t *testing.T) {
 		"no identity":                      fixedSigner{id: "ed25519.1", alg: "ed25519", sig: good},
 		"nil":                              nil,
 	} {
-		got, err := signing.SignWith(s, signing.ReceiptTag, seamDoc)
+		got, err := signing.SignWith(context.Background(), s, signing.ReceiptTag, seamDoc)
 		if err == nil || got.Value != "" || got.KeyID != "" || len(got.SignedJCS) != 0 {
 			t.Errorf("%s: signed %+v (%v)", name, got, err)
 		}
 	}
 	// a well-formed Signer of the wrong identity for the kind
-	if _, err := signing.SignWith(fixedSigner{id: "core-outcome.ed25519.1", alg: "ed25519", sig: good}, signing.ReceiptTag, seamDoc); err == nil {
+	if _, err := signing.SignWith(context.Background(), fixedSigner{id: "core-outcome.ed25519.1", alg: "ed25519", sig: good}, signing.ReceiptTag, seamDoc); err == nil {
 		t.Error("an Outcome key signed a receipt")
 	}
-	if _, err := signing.SignWith(fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: good}, signing.Tag("noema/other/v1\n"), seamDoc); err == nil {
+	if _, err := signing.SignWith(context.Background(), fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: good}, signing.Tag("noema/other/v1\n"), seamDoc); err == nil {
 		t.Error("an unknown tag was signed")
 	}
-	if _, err := signing.SignWith(fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: good}, signing.ReceiptTag, map[string]any{"sig": "x"}); err == nil {
+	if _, err := signing.SignWith(context.Background(), fixedSigner{id: "core-execution.ed25519.1", alg: "ed25519", sig: good}, signing.ReceiptTag, map[string]any{"sig": "x"}); err == nil {
 		t.Error("a document that carries sig was signed")
 	}
 }
@@ -145,12 +146,12 @@ func TestTheRotationDrillRejectsNoValidReceiptAndAcceptsNoForgery(t *testing.T) 
 	for _, id := range []string{"core-execution.ed25519.1", "core-execution.ed25519.2"} {
 		for n := 0; n < 5; n++ {
 			doc := map[string]any{"schema_version": "1.0", "tenant_id": "ten_aa", "receipt_id": fmt.Sprintf("rcp_%s_%d", id, n)}
-			s, err := signing.SignWith(keyOf{r, id}, signing.ReceiptTag, doc)
+			s, err := signing.SignWith(context.Background(), keyOf{r, id}, signing.ReceiptTag, doc)
 			if err != nil {
 				t.Fatal(err)
 			}
 			all = append(all, receipt{s: s})
-			f, err := signing.SignWith(keyOf{attacker, id}, signing.ReceiptTag, doc)
+			f, err := signing.SignWith(context.Background(), keyOf{attacker, id}, signing.ReceiptTag, doc)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -192,9 +193,9 @@ type keyOf struct {
 	id string
 }
 
-func (k keyOf) KeyID() string                 { return k.id }
-func (k keyOf) Algorithm() string             { return "ed25519" }
-func (k keyOf) Sign(m []byte) (string, error) { return k.r.SignWith(k.id, m) }
+func (k keyOf) KeyID() string                                      { return k.id }
+func (k keyOf) Algorithm() string                                  { return "ed25519" }
+func (k keyOf) Sign(ctx context.Context, m []byte) (string, error) { return k.r.SignWith(k.id, m) }
 
 // statusAllows says whether the registry state lets a valid receipt under keyID stand for the purpose: a retired or revoked key authorises nothing, and only a retired key replays.
 func statusAllows(status map[string]sigverify.Status, keyID string, p sigverify.Purpose) bool {
@@ -210,7 +211,7 @@ func statusAllows(status map[string]sigverify.Status, keyID string, p sigverify.
 // REQ-AUD-006: the Record event of major 6 has its own label (A1680) and the verifier knows it: a v6 event a ring signs verifies through the registry under the v6 kind and under no other.
 func TestAVersion6RecordEventVerifiesThroughTheRegistryUnderItsOwnKind(t *testing.T) {
 	ring := ringOf(t, "core-trust", 1)
-	keyID, sig, signed, err := ring.SignRecordEvent(map[string]any{"schema_version": "6.0", "tenant_id": "ten_aa"})
+	keyID, sig, signed, err := ring.SignRecordEvent(context.Background(), map[string]any{"schema_version": "6.0", "tenant_id": "ten_aa"})
 	if err != nil {
 		t.Fatal(err)
 	}

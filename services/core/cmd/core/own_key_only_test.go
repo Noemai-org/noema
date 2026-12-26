@@ -5,6 +5,7 @@ package main
 // import side of the same rule is tools/lint (signing-ring-load) and execution/signing/ring_load_boundary_test.go.
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -16,7 +17,7 @@ import (
 func TestAnExecutionRingHandedToOutcomeSignsNoVerdict(t *testing.T) {
 	exec := signingtest.Ring(t, 1) // identity core-execution
 	canonical := []byte(`{"schema_version":"1.0","verdict":"ACHIEVED","verdict_id":"ver_synth01"}`)
-	if sig, err := (verdictSigner{ring: exec}).Sign(canonical); err == nil {
+	if sig, err := (verdictSigner{ring: exec}).Sign(context.Background(), canonical); err == nil {
 		t.Fatalf("an Execution key signed a verdict: %+v", sig)
 	}
 }
@@ -27,7 +28,7 @@ func TestAnOutcomeRingHandedToExecutionSignsNoReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var port controller.ReceiptSigner = out // the Controller's port accepts the type; the ring refuses the kind
-	if _, _, _, err := port.SignReceipt(map[string]any{"schema_version": "1.0", "tenant_id": "ten_aa", "receipt_id": "rcp_1"}); err == nil {
+	if _, _, _, err := port.SignReceipt(context.Background(), map[string]any{"schema_version": "1.0", "tenant_id": "ten_aa", "receipt_id": "rcp_1"}); err == nil {
 		t.Fatal("an Outcome key signed a receipt")
 	}
 }

@@ -199,7 +199,7 @@ func TestTheRecordersAppenderSignsAsCoreTrustAndOnlyAsCoreTrust(t *testing.T) {
 	if cfg.Appender == nil || len(cfg.Appender.Signers) != 1 || cfg.Appender.Signers["core-trust"] == nil {
 		t.Fatalf("appender signers %+v; want exactly core-trust", cfg.Appender)
 	}
-	keyID, sig, _, err := cfg.Appender.Signers["core-trust"].SignRecordEvent(map[string]any{"synthetic": "body"})
+	keyID, sig, _, err := cfg.Appender.Signers["core-trust"].SignRecordEvent(context.Background(), map[string]any{"synthetic": "body"})
 	if err != nil || keyID != "core-trust.ed25519.1" || sig == "" {
 		t.Errorf("sign: %q, %q, %v; want a signature under core-trust.ed25519.1", keyID, sig, err)
 	}

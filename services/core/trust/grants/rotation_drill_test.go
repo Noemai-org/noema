@@ -9,6 +9,7 @@ package grants_test
 // All keys, IDs and values are SYNTHETIC.
 
 import (
+	"context"
 	"math/rand"
 	"testing"
 	"time"
@@ -111,7 +112,7 @@ func run(t *testing.T, retireAt time.Duration) []drillGrant {
 	t.Helper()
 	var out []drillGrant
 	for at := time.Duration(0); at < drillLength; at += drillTick {
-		g, err := drillIssuer(t, ringAt(t, at, retireAt), int64(at/time.Second)+1).Issue(allowAt(t, at), step())
+		g, err := drillIssuer(t, ringAt(t, at, retireAt), int64(at/time.Second)+1).Issue(context.Background(), allowAt(t, at), step())
 		if err != nil {
 			t.Fatalf("issue at %v: %v", at, err)
 		}
@@ -145,7 +146,7 @@ func forgeries(t *testing.T, at time.Duration, genuine contracts.DecisionGrantV1
 	out := map[string]contracts.DecisionGrantV1{}
 	// 1. the right key IDs with a key the attacker made up
 	for _, id := range []string{idOld, idNew} {
-		g, err := drillIssuer(t, sigtest.NewRing(t, "attacker", id), 77).Issue(allowAt(t, at), step())
+		g, err := drillIssuer(t, sigtest.NewRing(t, "attacker", id), 77).Issue(context.Background(), allowAt(t, at), step())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -225,7 +226,7 @@ func TestRotationDrillCountsRejectedValidGrantsWhenTheOldKeyIsRetiredTooEarly(t 
 func TestALeakedOldKeyForgesDuringTheOverlapAndNotAfterRetirement(t *testing.T) {
 	retireAt := drillOverlap + drillValidity
 	leaked := func(at time.Duration) contracts.DecisionGrantV1 {
-		g, err := drillIssuer(t, sigtest.NewRing(t, "drill", idOld), 91).Issue(allowAt(t, at), step())
+		g, err := drillIssuer(t, sigtest.NewRing(t, "drill", idOld), 91).Issue(context.Background(), allowAt(t, at), step())
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -16,12 +16,14 @@ package sigverify
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -47,6 +49,18 @@ const (
 	// RecordEventV6 is the Record event of major 6, which has its own label (A1680); every other major is signed under RecordEventV1's.
 	RecordEventV6    Kind = "noema/record-event/v6"
 	OutcomeVerdictV1 Kind = "noema/outcome-verdict/v1"
+)
+
+// The digest forms (SEC-24, A2016): the kinds whose contract allows an object larger than a key service's message limit, signed over a fixed-size message (crypto.DigestSigningMessage and its tag
+// counterpart). Each is a kind of its own, Ed25519 only, with the identity rule of the kind it carries. A signature of the full form never verifies as the digest form and the reverse.
+const (
+	GrantV1Digest               Kind = "noema/decision-grant/v1+sha256"
+	GrantV2Digest               Kind = "noema/decision-grant/v2+sha256"
+	ConfirmationRequestV1Digest Kind = "noema/confirmation-request/v1+sha256"
+	DecisionRecordV2Digest      Kind = "noema/decision-record/v2+sha256"
+	DecisionRecordV3Digest      Kind = "noema/decision-record/v3+sha256"
+	ReceiptV1Digest             Kind = "noema/receipt/v1+sha256"
+	OutcomeVerdictV1Digest      Kind = "noema/outcome-verdict/v1+sha256"
 )
 
 // Purpose says why the caller verifies. Only PurposeAuthorise may lead to a grant being accepted or a write dispatched.
@@ -190,6 +204,18 @@ func labelled(label string) func([]byte) []byte {
 	return func(canon []byte) []byte { return crypto.SigningMessage(label, canon) }
 }
 
+func digestLabelled(label string) func([]byte) []byte {
+	return func(canon []byte) []byte { return crypto.DigestSigningMessage(label, canon) }
+}
+
+// digestTagged is tagged for the digest form: the tag with the suffix before its line feed, then the SHA-256 of the canonical bytes.
+func digestTagged(tag string) func([]byte) []byte {
+	return func(canon []byte) []byte {
+		sum := sha256.Sum256(canon)
+		return append([]byte(strings.TrimSuffix(tag, "\n")+crypto.DigestLabelSuffix+"\n"), sum[:]...)
+	}
+}
+
 func tagged(tag string) func([]byte) []byte {
 	return func(canon []byte) []byte { return append([]byte(tag), canon...) }
 }
@@ -208,6 +234,14 @@ var rules = map[Kind]rule{
 	RecordEventV1:         {message: tagged("noema/record-event/v1\n"), algs: edOnly},
 	RecordEventV6:         {message: tagged("noema/record-event/v6\n"), algs: edOnly},
 	OutcomeVerdictV1:      {message: tagged("noema/outcome-verdict/v1\n"), algs: edOnly, edIdentity: "core-outcome"},
+
+	GrantV1Digest:               {message: digestLabelled(crypto.GrantLabel), algs: edOnly, document: true, edIdentity: IdentityTrust},
+	GrantV2Digest:               {message: digestLabelled(crypto.GrantLabelV2), algs: edOnly, document: true, edIdentity: IdentityTrust},
+	ConfirmationRequestV1Digest: {message: digestLabelled(crypto.ConfirmationRequestLabel), algs: edOnly, document: true, edIdentity: IdentityTrust},
+	DecisionRecordV2Digest:      {message: digestLabelled(crypto.DecisionRecordLabelV2), algs: edOnly, edIdentity: IdentityTrust},
+	DecisionRecordV3Digest:      {message: digestLabelled(crypto.DecisionRecordLabelV3), algs: edOnly, edIdentity: IdentityTrust},
+	ReceiptV1Digest:             {message: digestTagged("noema/receipt/v1\n"), algs: edOnly, edIdentity: "core-execution"},
+	OutcomeVerdictV1Digest:      {message: digestTagged("noema/outcome-verdict/v1\n"), algs: edOnly, edIdentity: "core-outcome"},
 }
 
 // SigningMessage returns the exact bytes a signature of kind covers over canon (the RFC 8785 bytes of the signed body).

@@ -273,6 +273,17 @@ const (
 	DecisionRecordLabelV3 = "noema/decision-record/v3"
 )
 
+// DigestLabelSuffix marks the digest form of a signed kind (SEC-24, A2016). A key service accepts a message of a limited size (4096 bytes for the provider the design note recommends), and a contract can allow an
+// object larger than that, so a kind whose contract is unbounded or large is also signed as its label with this suffix, a 0x00 byte and the 32-byte SHA-256 of the canonical bytes: a message of fixed size
+// whatever the object. It is a different label, so a signature of one form never verifies as the other, and a signature made before the digest form existed verifies as it always did.
+const DigestLabelSuffix = "+sha256"
+
+// DigestSigningMessage is DigestLabelSuffix's message: label+suffix, a 0x00 byte, then SHA-256(canon). Its size does not depend on canon.
+func DigestSigningMessage(label string, canon []byte) []byte {
+	sum := sha256.Sum256(canon)
+	return SigningMessage(label+DigestLabelSuffix, sum[:])
+}
+
 // SigningMessage returns label, a 0x00 byte, then canon: the bytes an HMAC covers for that object type.
 func SigningMessage(label string, canon []byte) []byte {
 	msg := make([]byte, 0, len(label)+1+len(canon))
