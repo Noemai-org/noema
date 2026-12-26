@@ -131,6 +131,9 @@ func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids c
 		return err
 	}
 	c.Confirmations = cfg
+	if cfg == nil { // A2276: a route that cannot verify what Trust signed is not built; /readyz says which of the two key settings is missing
+		c.ConfirmationsUnbuilt = missingConfirmationKeySettings(env)
+	}
 	if cfg != nil && cfg.Standing != nil { // A1787: the core does not start with a real tenant in ASSISTED or GOVERNED and no real source
 		router, pg, err := composeStanding(env, logins, cfg.Timeout)
 		if err != nil {
@@ -144,4 +147,15 @@ func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids c
 		}
 	}
 	return nil
+}
+
+// missingConfirmationKeySettings names the settings, of the two that the verification of Trust's request signatures needs (A2276), that the deployment does not hold. Fixed names, never a value.
+func missingConfirmationKeySettings(env Env) []string {
+	var out []string
+	for _, n := range []string{EnvGrantPublicKeyDir, EnvGrantKeyMaxActive} {
+		if env.Getenv(n) == "" {
+			out = append(out, n)
+		}
+	}
+	return out
 }

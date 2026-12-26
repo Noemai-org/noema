@@ -106,6 +106,9 @@ type Components struct {
 	// OutcomeWatchUnbuilt names the Outcome watch settings that are missing (A1191): /readyz names each after "outcome watch" as "outcome watch: NAME missing" (fixed text, no value). Not a
 	// component; empty when all four are given.
 	OutcomeWatchUnbuilt []string
+	// ConfirmationsUnbuilt names the key settings the confirmation route is missing (A2276): /readyz names each after "confirmation route" as "confirmation route: NAME missing" (fixed text, no value).
+	// Not a component.
+	ConfirmationsUnbuilt []string
 }
 
 // Env is the process's configuration source, injected so that tests do not touch the real environment. Nothing read through it has a default (AGENT-16).
@@ -216,6 +219,11 @@ func missing(c Components, api http.Handler) []string {
 		if p.name == "evidence" {
 			for _, n := range c.EvidenceUnbuilt {
 				names = append(names, "evidence: "+n+" missing")
+			}
+		}
+		if p.name == "confirmation route" {
+			for _, n := range c.ConfirmationsUnbuilt {
+				names = append(names, "confirmation route: "+n+" missing")
 			}
 		}
 		if p.name == "outcome watch" {
