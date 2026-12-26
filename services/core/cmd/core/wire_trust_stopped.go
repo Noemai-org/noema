@@ -77,16 +77,6 @@ func recordSentinel(err error) string {
 	return "OTHER"
 }
 
-// routeStopped is the same report for a step decision of the escalation that was not recorded (A1310); a nil logger reports nothing.
-func routeStopped(l *slog.Logger) func(outcome, stoppedAt string, reasons []string, cause error) {
-	if l == nil {
-		return nil
-	}
-	return func(outcome, stoppedAt string, reasons []string, cause error) {
-		logUnrecorded(l, outcome, stoppedAt, reasons, cause)
-	}
-}
-
 // reportStalledTurns makes the Interpreter port say, once per turn that needs the user, which required slots of which node are not resolved and how many ambiguity flags there are: slot and node names
 // from the pack and a count, never a value (A1401, AGENT-13). It changes no answer. A nil logger, or an Interpreter that is not the port, is left as it is.
 func reportStalledTurns(i orchestrator.Interpreter, l *slog.Logger) orchestrator.Interpreter {
