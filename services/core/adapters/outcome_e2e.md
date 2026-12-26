@@ -1,6 +1,6 @@
 # services/core/adapters/outcome_e2e
 
-Date: 2026-12-06 · Status: test-only package (no production code); crash matrix partly built
+Date: 2026-12-24 · Status: test-only package (no production code; every file in the folder is a test, so this page stands beside it, A1169); crash matrix partly built
 
 ## What this is for
 
@@ -32,12 +32,12 @@ End-to-end tests of Outcome's verify-by-key. A create is dispatched through the 
 
 | Folder or component | Relationship | Link |
 |---|---|---|
-| execution | real controller under test | [services/core/execution](../../execution) |
-| outcome | real verifier under test | [services/core/outcome](../../outcome) |
-| synthetic_tushe | case client | [services/core/adapters/synthetic_tushe](../synthetic_tushe) |
-| synthetic/mock_case | the target service | [synthetic](../../../../synthetic) |
-| `mock-case.yml` workflow | builds and tests the target | [.github/workflows/mock-case.yml](../../../../.github/workflows/mock-case.yml) |
-| `core.yml` workflow | CI job that runs the core tests (`go test -race`) and `go vet` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
+| execution | real controller under test | [services/core/execution](../execution) |
+| outcome | real verifier under test | [services/core/outcome](../outcome) |
+| synthetic_tushe | case client | [services/core/adapters/synthetic_tushe](synthetic_tushe) |
+| synthetic/mock_case | the target service | [synthetic](../../../synthetic) |
+| `mock-case.yml` workflow | builds and tests the target | [.github/workflows/mock-case.yml](../../../.github/workflows/mock-case.yml) |
+| `core.yml` workflow | CI job that runs the core tests (`go test -race`) and `go vet` | [.github/workflows/core.yml](../../../.github/workflows/core.yml) |
 
 ## How to run its tests
 
@@ -45,7 +45,7 @@ From `services/core/`: `go test ./adapters/outcome_e2e/...`. Also `make test` (M
 
 ## Sources and gaps
 
-- Read: old README (kill-point table), `doc.go`, test file names.
+- Read: old README (kill-point table), `doc_test.go`, test file names.
 - Not recorded: which tests are skipped without the target service.
 
 ## Earlier notes (kept from earlier sessions)
