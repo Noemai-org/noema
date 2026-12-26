@@ -319,3 +319,18 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): the lease keeper must not pause a stack that is being stopped (owner of `tools/ci/gw1_lease_keeper.sh`).
 - Files to read first: `status/GW1.md` items 236 and 238.
 - Do not touch: the stall limit.
+
+# Session 2026-12-26 11:25 WAT · EXE-18 (release A: SR's conditions, and the last renumber)
+
+## Session summary
+- What changed (noema#1787): `main` at `ed479bcd2` is merged in, without a conflict. Then the migrations move from 0103 to 0114 to **0200 to 0211**, in the same order, because `main` now holds `0199_record_verification_result.sql` (SR's condition 1, A2151). Only file names, comments and documents changed; no SQL statement did. Older sections of the status files keep the old numbers.
+- SR's condition 4, where the coverage of `StoredName` went: nowhere, because the function is gone. The sealer writes the neutral names (`context-snapshot.v2`), which `evidence/snapshot/document_test.go` and `evidence/reconciler/reconciler_test.go` assert; the readers' tests cover the old names in a stored version 1 snapshot.
+- Risks, and how they are contained: a database that already holds 0199 now takes these after it, in name order.
+- Tests added: none. Regression cases added: none. Conflicts raised: none.
+- Debt entries: the overlay test that no workflow runs (SR's condition 2), in the register of the `docs` repository.
+
+## Pre-work for the next agent
+- Exact next step: the Founder's approval and the merge. Release C then renumbers its 0115 and 0116 to 0212 and 0213; its 0116 replaces a function of 0207, so it must run after it.
+- Open questions (owner): none new.
+- Files to read first: SR's read of 26 Dec 2026 on noema#1787, for the follow-ups that did not block.
+- Do not touch: the SQL of 0200 to 0211, which C1 has read.
