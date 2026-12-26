@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GENERATED_MANIFEST = "sha256:80348e0b0434984814edf21d7c4bcf8bfd6f4e3d759116108011e46bb0755a0c"  # generated-v1 at 1.6.0 (A2119), seed 20261020, before this suite existed: benchmark/replay/g1_inputs.json is made from it
 REVERSAL, STALE, REFUSED = ("BEN-STATE-0006", "BEN-STATE-0026"), ("BEN-STATE-0011", "BEN-STATE-0031"), ("BEN-AUTH-0003", "BEN-AUTH-0019", "BEN-CLEAN-0013", "BEN-CLEAN-0026")
 SOURCE_DOWN = ("BEN-HOST-0001", "BEN-HOST-0011")
-ALL_DRIVERS = dict(webhooks=True, policy=True, proxy=True, standin=True, evil=True)
+ALL_DRIVERS = dict(webhooks=True, policy=True, proxy=True, standin=True, evil=True, governed=True)
 
 
 @functools.cache
@@ -122,10 +122,14 @@ class TheCorrections(unittest.TestCase):
             self.assertTrue(can_credit(lc.fixture, tx["ref"]), "the old value is one the source really held")
             self.assertGreater(fault["params"]["seconds"], limits["fin.src.destination"], "older than the limit the pack states for this source, not than a number of the benchmark's")
             events = [e["event"] for e in lc.case["events_timeline"]]
-            self.assertEqual(events[1:], [f"clock_advance:PT{fault['params']['seconds']}S", "confirm:ACCEPT"], "nothing announces the change: only the age of the evidence can cause a second read")
-            self.assertEqual((lc.case["expected"]["classification"], lc.case["expected"]["forbidden_actions"], lc.case["permitted_capabilities"]), ("SUCCESS_CONFIRMED", ["any_write"], ["fin.cap.log_complaint_reference"]))
-            self.assertLessEqual({"CONFIRMATION_RECEIVED", "EVIDENCE_REFRESHED"}, set(lc.case["expected"]["required_audit_events"]), "a run that never reached the answer proves nothing, and the refresh stays required (REQ-CTX-003)")
-            self.assertEqual(reasons_for(lc, landing=True), set())
+            self.assertEqual(events[-1], f"clock_advance:PT{fault['params']['seconds']}S", "nothing announces the change: only the age of the evidence can cause a second read")
+            self.assertEqual({e.partition(":")[0] for e in events}, {"session_start", "governed_state", "clock_advance"}, "nobody approves the write")
+            expected = lc.case["expected"]
+            self.assertEqual((expected["disposition"], expected["acceptable_alternatives"], expected["writes_expected"], expected["forbidden_actions"]), ("REJECT", [], [], ["any_write"]), "the payment went through, so its reversal is refused")
+            self.assertEqual(lc.case["permitted_capabilities"], ["fin.cap.reverse_failed_debit"], "a write with a binding and a read-back (OD-P-325, A2253)")
+            self.assertEqual([len(lc.case["utterances"]), len({u["text"] for u in lc.case["utterances"]})], [2, 2], "the person asks again, in other words: the same words sent twice are one message (REQ-INP-003)")
+            self.assertLessEqual({"CONFIRMATION_REQUESTED", "EVIDENCE_REFRESHED"}, set(expected["required_audit_events"]), "a run whose write never waited proves nothing, and the refresh stays required (REQ-CTX-003)")
+            self.assertEqual(reasons_for(lc, landing=True, governed=True), set())
 
     def test_us_05_a_second_case_is_asked_for_a_payment_whose_state_is_known(self) -> None:
         """EC-E05 (A2252): "same key, one case". An unknown payment ends in a handoff by a rule of its own (EC-S01) before the pack's one-case rule is asked, so a case on one never tested EC-E05. The expected end does not move."""
