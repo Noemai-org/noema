@@ -1072,6 +1072,10 @@ def self_test(configs):
         "the core mounts the Mode 2 facade's key (A2056)": ("dev", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "bind", "source": "/x/deploy/compose/secrets/mode2-tls/facade.key", "target": "/run/x"})),
         "the bench runner mounts the agent's client certificate (A2056)": ("bench", lambda c: c["services"]["bench-runner"].setdefault("volumes", []).append({"type": "bind", "source": "/x/secrets/mode2-tls/agent-client.crt", "target": "/run/x"})),
         "the ui mounts the whole Mode 2 TLS folder (A2056)": ("demo", lambda c: c["services"]["ui"].setdefault("volumes", []).append({"type": "bind", "source": "/x/secrets/mode2-tls", "target": "/run/x"})),
+        # EL's finding 1 on noema#1634: mode2_tls_local.sh takes any output folder, so a file it wrote elsewhere is refused by its name too.
+        "the core mounts the facade's key from another folder (A2056)": ("dev", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "bind", "source": "/elsewhere/facade.key", "target": "/run/x"})),
+        "the bench runner mounts the agent's key from another folder (A2056)": ("bench", lambda c: c["services"]["bench-runner"].setdefault("volumes", []).append({"type": "bind", "source": "/tmp/out/agent-client.key", "target": "/run/x", "read_only": True})),
+        "the ui mounts the agent's CA from another folder (A2056)": ("demo", lambda c: c["services"]["ui"].setdefault("volumes", []).append({"type": "bind", "source": "/o/agent-ca.crt", "target": "/run/x"})),
         "the core is given the facade's listener key setting (A2056)": ("ci", lambda c: c["services"]["core"].setdefault("environment", {}).update({"NOEMA_MCP_LISTEN_TLS_KEY_FILE": "/run/x"})),
         "model leaves svc_net": ("dev", lambda c: c["services"]["model"]["networks"].pop("svc_net")),
         "unknown service": ("dev", lambda c: c["services"].update({"extra": {"networks": {"edge_net": None}}})),
