@@ -99,7 +99,7 @@ test("a dashboard that has an empty day says No data and not zero", () => {
 
 test("the analytics is read with its six filters, its comparison and every section", () => {
   const a = parseAnalytics(valid("console-analytics", "ops_filtered"));
-  assert.deepEqual(a.filters, { period: "LAST_7_DAYS", capability: "tst.cap.example_write", mode: "GOVERNED", channel: "text", reason: "a1b2c3d4e5f6", packVersion: "1.0.0" });
+  assert.deepEqual(a.filters, { period: "LAST_7_DAYS", capability: "tst.cap.example_write", mode: "GOVERNED", channel: "text", reason: "reasonkeyone", packVersion: "1.0.0" });
   assert.equal(a.comparison.basis, "Previous equal period");
   for (const k of ["volume", "resolution", "autonomy", "speed", "whyStopped", "approvals", "reliability", "value", "shadow", "versions"]) assert.ok(a[k], k);
   assert.deepEqual(a.value.rows.map((r) => r.currency), ["USD", "NGN"]);
@@ -123,8 +123,8 @@ test("a text with a run of five digits, grouped or not, is no figure", () => {
 
 test("the query of the analytics holds only the six filters, each once, and the export is the same query", () => {
   assert.equal(analyticsPath(EMPTY_FILTERS("LAST_7_DAYS")), "/console/v1/analytics?period=LAST_7_DAYS");
-  const f = { period: "TODAY", capability: "tst.cap.example_write", mode: "GOVERNED", channel: "text", reason: "a1b2c3d4e5f6", packVersion: "1.0.0" };
-  assert.equal(analyticsPath(f), "/console/v1/analytics?period=TODAY&capability=tst.cap.example_write&mode=GOVERNED&channel=text&reason=a1b2c3d4e5f6&pack_version=1.0.0");
+  const f = { period: "TODAY", capability: "tst.cap.example_write", mode: "GOVERNED", channel: "text", reason: "reasonkeyone", packVersion: "1.0.0" };
+  assert.equal(analyticsPath(f), "/console/v1/analytics?period=TODAY&capability=tst.cap.example_write&mode=GOVERNED&channel=text&reason=reasonkeyone&pack_version=1.0.0");
   assert.equal(exportPath(f), analyticsPath(f).replace("/analytics?", "/analytics/export.csv?"));
   assert.equal(dashboardPath, "/console/v1/dashboard");
 });
