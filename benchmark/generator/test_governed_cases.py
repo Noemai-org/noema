@@ -150,7 +150,9 @@ class MatrixMapping(unittest.TestCase):
         doc = load()
         mapped = [r["id"] for r in doc["rows"] if r["cases"]]
         self.assertEqual(sorted(mapped), sorted((*A897_ROWS, "RACE-01", "FINALITY-02", "FINALITY-03", "TIER-03", "UNKNOWN_ABSENCE-03", "INDEPENDENCE-01")))
-        self.assertEqual(len(uncovered(doc)), 70 - len(mapped))
+        tested = sorted(r["id"] for r in doc["rows"] if r.get("tests") and not r["cases"])  # a row that names a Go test instead of a case (BEN-35, the crash rows)
+        self.assertEqual(tested, [f"CRASH_DBFAIL-P{n}" for n in range(1, 8)])
+        self.assertEqual(len(uncovered(doc)), 70 - len(mapped) - len(tested))
 
     def test_every_mapped_case_is_in_the_generated_suite_and_no_case_is_mapped_twice(self) -> None:
         suite = generate_governed(DEFAULT_SEED)
