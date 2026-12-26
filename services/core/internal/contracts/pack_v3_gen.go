@@ -477,18 +477,19 @@ func (e *PackV3CandidateFeaturesItemFilter) UnmarshalJSON(b []byte) error {
 }
 
 // PackV3CandidateFeaturesItemSourceRole is generated from pack.v3.json#/properties/candidate_features/items/properties/source_role.
-// A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role.
+// A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. PARTY_CONTAI...
 type PackV3CandidateFeaturesItemSourceRole string
 
 const (
-	PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR   PackV3CandidateFeaturesItemSourceRole = "QUANTITY_MINOR"
-	PackV3CandidateFeaturesItemSourceRoleUNIT            PackV3CandidateFeaturesItemSourceRole = "UNIT"
-	PackV3CandidateFeaturesItemSourceRoleOCCURREDAT      PackV3CandidateFeaturesItemSourceRole = "OCCURRED_AT"
-	PackV3CandidateFeaturesItemSourceRoleDIRECTION       PackV3CandidateFeaturesItemSourceRole = "DIRECTION"
-	PackV3CandidateFeaturesItemSourceRolePARTYNAME       PackV3CandidateFeaturesItemSourceRole = "PARTY_NAME"
-	PackV3CandidateFeaturesItemSourceRolePARTYKNOWN      PackV3CandidateFeaturesItemSourceRole = "PARTY_KNOWN"
-	PackV3CandidateFeaturesItemSourceRolePARTYORDINAL    PackV3CandidateFeaturesItemSourceRole = "PARTY_ORDINAL"
-	PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX PackV3CandidateFeaturesItemSourceRole = "CONTAINER_SUFFIX"
+	PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR        PackV3CandidateFeaturesItemSourceRole = "QUANTITY_MINOR"
+	PackV3CandidateFeaturesItemSourceRoleUNIT                 PackV3CandidateFeaturesItemSourceRole = "UNIT"
+	PackV3CandidateFeaturesItemSourceRoleOCCURREDAT           PackV3CandidateFeaturesItemSourceRole = "OCCURRED_AT"
+	PackV3CandidateFeaturesItemSourceRoleDIRECTION            PackV3CandidateFeaturesItemSourceRole = "DIRECTION"
+	PackV3CandidateFeaturesItemSourceRolePARTYNAME            PackV3CandidateFeaturesItemSourceRole = "PARTY_NAME"
+	PackV3CandidateFeaturesItemSourceRolePARTYKNOWN           PackV3CandidateFeaturesItemSourceRole = "PARTY_KNOWN"
+	PackV3CandidateFeaturesItemSourceRolePARTYORDINAL         PackV3CandidateFeaturesItemSourceRole = "PARTY_ORDINAL"
+	PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX      PackV3CandidateFeaturesItemSourceRole = "CONTAINER_SUFFIX"
+	PackV3CandidateFeaturesItemSourceRolePARTYCONTAINERSUFFIX PackV3CandidateFeaturesItemSourceRole = "PARTY_CONTAINER_SUFFIX"
 )
 
 func (e *PackV3CandidateFeaturesItemSourceRole) UnmarshalJSON(b []byte) error {
@@ -497,7 +498,7 @@ func (e *PackV3CandidateFeaturesItemSourceRole) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: PackV3CandidateFeaturesItemSourceRole: %w", err)
 	}
 	switch v := PackV3CandidateFeaturesItemSourceRole(s); v {
-	case PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR, PackV3CandidateFeaturesItemSourceRoleUNIT, PackV3CandidateFeaturesItemSourceRoleOCCURREDAT, PackV3CandidateFeaturesItemSourceRoleDIRECTION, PackV3CandidateFeaturesItemSourceRolePARTYNAME, PackV3CandidateFeaturesItemSourceRolePARTYKNOWN, PackV3CandidateFeaturesItemSourceRolePARTYORDINAL, PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX:
+	case PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR, PackV3CandidateFeaturesItemSourceRoleUNIT, PackV3CandidateFeaturesItemSourceRoleOCCURREDAT, PackV3CandidateFeaturesItemSourceRoleDIRECTION, PackV3CandidateFeaturesItemSourceRolePARTYNAME, PackV3CandidateFeaturesItemSourceRolePARTYKNOWN, PackV3CandidateFeaturesItemSourceRolePARTYORDINAL, PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX, PackV3CandidateFeaturesItemSourceRolePARTYCONTAINERSUFFIX:
 		*e = v
 		return nil
 	}
@@ -633,10 +634,11 @@ func (t PackV3Policy) MarshalJSON() ([]byte, error) {
 
 // PackV3ResourceKindsValue is generated from pack.v3.json#/properties/resource_kinds/additionalProperties.
 type PackV3ResourceKindsValue struct {
-	TimeBounded *bool `json:"time_bounded,omitempty"`
+	TimeBounded     *bool                                    `json:"time_bounded,omitempty"`
+	ReferenceFormat *PackV3ResourceKindsValueReferenceFormat `json:"reference_format,omitempty"`
 }
 
-var PackV3ResourceKindsValueShape = objectShape{name: "PackV3ResourceKindsValue", props: map[string]bool{"time_bounded": true}, required: []string{}, nonNull: map[string]bool{"time_bounded": true}, closed: true}
+var PackV3ResourceKindsValueShape = objectShape{name: "PackV3ResourceKindsValue", props: map[string]bool{"time_bounded": true, "reference_format": true}, required: []string{}, nonNull: map[string]bool{"time_bounded": true, "reference_format": true}, closed: true}
 
 func (t *PackV3ResourceKindsValue) UnmarshalJSON(b []byte) error {
 	raw, err := PackV3ResourceKindsValueShape.check(b)
@@ -650,6 +652,31 @@ func (t *PackV3ResourceKindsValue) UnmarshalJSON(b []byte) error {
 	}
 	_ = raw
 	*t = PackV3ResourceKindsValue(a)
+	return nil
+}
+
+// PackV3ResourceKindsValueReferenceFormat is generated from pack.v3.json#/properties/resource_kinds/additionalProperties/properties/reference_format.
+// AMB-01: how a person writes the reference of a resource of this kind, which is the id part of its resource reference: the prefix and then the digits, in one word. The core finds it in the words of a message, in either...
+type PackV3ResourceKindsValueReferenceFormat struct {
+	Prefix    string `json:"prefix"`
+	MinDigits int64  `json:"min_digits"`
+	MaxDigits int64  `json:"max_digits"`
+}
+
+var PackV3ResourceKindsValueReferenceFormatShape = objectShape{name: "PackV3ResourceKindsValueReferenceFormat", props: map[string]bool{"prefix": true, "min_digits": true, "max_digits": true}, required: []string{"prefix", "min_digits", "max_digits"}, nonNull: map[string]bool{"prefix": true, "min_digits": true, "max_digits": true}, closed: true}
+
+func (t *PackV3ResourceKindsValueReferenceFormat) UnmarshalJSON(b []byte) error {
+	raw, err := PackV3ResourceKindsValueReferenceFormatShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV3ResourceKindsValueReferenceFormat
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV3ResourceKindsValueReferenceFormat: %w", err)
+	}
+	_ = raw
+	*t = PackV3ResourceKindsValueReferenceFormat(a)
 	return nil
 }
 

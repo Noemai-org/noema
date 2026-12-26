@@ -93,7 +93,7 @@ func wantEligible(requirement, requester, approver string, roles []string) bool 
 	case requirement == "MAKER_CHECKER":
 		return requester != "" && approver != requester && has("approver")
 	case len(requirement) > 5 && requirement[:5] == "ROLE:":
-		return has(requirement[5:])
+		return requester != "" && approver != requester && has(requirement[5:]) // TRU-23 (REQ-TRU-017 (a)): the requester never approves their own request, whatever role they hold
 	}
 	return false
 }

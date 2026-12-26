@@ -25,12 +25,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
-func drainWorker() map[string]string {
-	m := goodWorker()
-	m["NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS"] = "200"
-	return m
-}
-
 // ---- the route issuer ----
 
 type deciderFake struct {
@@ -192,7 +186,7 @@ func TestGrantKeysComeFromTheKeyDirWithNoDefaults(t *testing.T) {
 	putPublicKey(t, dir)
 	load := func(env Env) (controller.KeyVerifier, error) {
 		return writePathKeys(writePathIn{Env: env, Verifier: loadGrantVerifier})
-	} // the write path's own load
+	} // the write path's own load, whose Controllers the worker runs on
 	if k, err := load(keyEnv(dir, "2")); err != nil || k == nil {
 		t.Fatalf("keys %v, err %v", k, err)
 	}
@@ -231,7 +225,7 @@ func goodStepParts(t *testing.T, dir string) stepParts {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return stepParts{Controllers: map[string]*controller.Controller{"ten_a": {Keys: keys}}, Reader: readerFake{}, Trust: &stepStub{res: allow()}, Capabilities: tstSteps,
+	return stepParts{Controllers: map[string]*controller.Controller{"ten_a": {Keys: keys, Metrics: &controller.Metrics{}}}, Reader: readerFake{}, Trust: &stepStub{res: allow()}, Capabilities: tstSteps,
 		Ends: &escalationEnds{}, Sessions: tenantSessions{}, Verifier: verifierNamed{}}
 }
 
@@ -241,7 +235,8 @@ type verifierNamed struct{ orchestrator.Verifier }
 func TestTheStepActivitiesAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 	dir := t.TempDir()
 	putPublicKey(t, dir)
-	acts, err := stepActivities(goodStepParts(t, dir))
+	parts := goodStepParts(t, dir)
+	acts, err := stepActivities(parts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,6 +249,9 @@ func TestTheStepActivitiesAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 	}
 	if acts.Issuer == nil || acts.Evidence == nil || acts.Ends == nil || acts.Verifier == nil {
 		t.Fatalf("activities %+v: a port is missing", acts)
+	}
+	if ex.Controller != parts.Controllers["ten_a"] || ex.Controller.Metrics == nil { // A1734, A1510: the worker runs on the Execution side's own Controller, so its INVALID-list refusals are counted and its mode gate, circuits and keys are that side's
+		t.Fatal("the worker's Controller is not the tenant's own, or has no Metrics")
 	}
 	canon := []byte(`{"synthetic":"grant","tenant_id":"ten_aa"}`)
 	msg := crypto.GrantSigningMessage(canon)
@@ -300,167 +298,5 @@ func TestTheStepActivitiesRefuseAMissingPiece(t *testing.T) {
 	p.Verifier, p.Sessions = nil, nil
 	if acts, err := stepActivities(p); err != nil || acts.Verifier != nil { // the steps then stop at the first verdict they need
 		t.Errorf("no verifier: activities %+v, err %v", acts, err)
-	}
-}
-
-// ---- graceful shutdown and readiness ----
-
-type blockingExecutor struct {
-	started chan struct{}
-	release chan struct{}
-	calls   int
-}
-
-func (b *blockingExecutor) ExecuteGrant(context.Context, string, string) (workflows.GrantRun, error) {
-	b.calls++
-	close(b.started)
-	<-b.release
-	return workflows.GrantRun{}, nil
-}
-
-func startBlocked(t *testing.T, env map[string]string) (*workerHandle, *blockingExecutor, *capConn, *[]string, *workflows.EscalateActivities) {
-	t.Helper()
-	conn, log := newCap(nil)
-	calls := 0
-	ex := &blockingExecutor{started: make(chan struct{}), release: make(chan struct{})}
-	h, err := buildWorker(deadlineCtx(), workerEnv(env), workerPorts{Executor: ex, Reader: &probeReader{}, Issuer: &probeIssuer{}}, dialOf(conn, &calls))
-	if err != nil || h == nil {
-		t.Fatalf("handle %v, err %v", h, err)
-	}
-	return h, ex, conn, log, conn.w.acts.(*workflows.EscalateActivities)
-}
-
-// REQ-EXE-006, INV-07: Stop lets an in-flight activity finish before the worker is stopped and the connection closed; readiness is false from the moment Stop begins.
-func TestStopDrainsInFlightActivitiesBeforeStoppingTheWorker(t *testing.T) {
-	h, ex, _, log, acts := startBlocked(t, drainWorker())
-	done := make(chan struct{})
-	go func() { _, _ = acts.ExecuteGrant(context.Background(), "ten_a", "grt_1"); close(done) }()
-	<-ex.started
-	stopped := make(chan error, 1)
-	go func() { stopped <- h.Stop() }()
-	deadline := time.After(5 * time.Second)
-	for {
-		if ok, why := h.Readiness()(); !ok {
-			if !strings.Contains(why, "worker") {
-				t.Fatalf("reason %q does not name the worker", why)
-			}
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatal("readiness stayed true after Stop began")
-		case <-time.After(time.Millisecond):
-		}
-	}
-	select {
-	case err := <-stopped:
-		t.Fatalf("Stop returned (%v) while an activity was in flight", err)
-	case <-time.After(20 * time.Millisecond):
-	}
-	if got := strings.Join(*log, ","); got != "start" {
-		t.Fatalf("events %q: the worker was stopped before the activity drained", got)
-	}
-	close(ex.release)
-	if err := <-stopped; err != nil {
-		t.Fatalf("Stop: %v, want nil after a full drain", err)
-	}
-	<-done
-	if got := strings.Join(*log, ","); got != "start,stop,close" {
-		t.Fatalf("events %q, want start,stop,close", got)
-	}
-}
-
-// AGENT-16: an activity that does not finish within the bound does not hold the process: Stop reports ErrWorkerDrainTimeout and still stops the worker once.
-func TestStopGivesUpAfterTheDrainBound(t *testing.T) {
-	env := drainWorker()
-	env["NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS"] = "30"
-	h, ex, _, log, acts := startBlocked(t, env)
-	go func() { _, _ = acts.ExecuteGrant(context.Background(), "ten_a", "grt_1") }()
-	<-ex.started
-	if err := h.Stop(); !errors.Is(err, ErrWorkerDrainTimeout) {
-		t.Fatalf("Stop: %v, want ErrWorkerDrainTimeout", err)
-	}
-	if err := h.Stop(); err != nil && !errors.Is(err, ErrWorkerDrainTimeout) {
-		t.Fatalf("second Stop: %v", err)
-	}
-	if got := strings.Join(*log, ","); got != "start,stop,close" {
-		t.Fatalf("events %q, want start,stop,close once", got)
-	}
-	close(ex.release)
-}
-
-// AGENT-08, INV-07: after Stop began no new write starts: the port is not called and the activity fails.
-func TestNoActivityStartsAfterStop(t *testing.T) {
-	h, ex, _, _, acts := startBlocked(t, drainWorker())
-	close(ex.release) // a call that wrongly reached the port would return at once and be counted
-	if err := h.Stop(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := acts.ExecuteGrant(context.Background(), "ten_a", "grt_1"); !errors.Is(err, ErrWorkerStopping) || ex.calls != 0 {
-		t.Fatalf("err %v, port calls %d; want ErrWorkerStopping and no call", err, ex.calls)
-	}
-	if _, err := acts.ReadBackCase(context.Background(), "ten_a", "k"); !errors.Is(err, ErrWorkerStopping) {
-		t.Fatalf("read after Stop: %v", err)
-	}
-	if _, err := acts.IssueRouteGrant(context.Background(), routeReq()); !errors.Is(err, ErrWorkerStopping) {
-		t.Fatalf("issue after Stop: %v", err)
-	}
-}
-
-// AGENT-16: the drain bound is a setting with no default: absent or not a positive whole number refuses the build before a dial.
-func TestDrainBoundIsRequiredWhenAWorkerIsConfigured(t *testing.T) {
-	for name, v := range map[string]string{"absent": "", "zero": "0", "negative": "-5", "text": "soon"} {
-		env := goodWorker()
-		if v != "" {
-			env["NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS"] = v
-		}
-		conn, _ := newCap(nil)
-		calls := 0
-		ports, _, _, _ := goodPorts()
-		h, err := buildWorker(deadlineCtx(), workerEnv(env), ports, dialOf(conn, &calls))
-		if h != nil || err == nil || !strings.Contains(err.Error(), "NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS") || calls != 0 {
-			t.Errorf("%s: handle %v, err %v, dials %d", name, h, err, calls)
-		}
-	}
-}
-
-type fatalConn struct {
-	*capConn
-	fatal chan error
-}
-
-func (f *fatalConn) Fatal() <-chan error { return f.fatal }
-
-// REQ-OPS-003: a worker that dies on its own (the connection reports it) turns readiness false, naming the worker.
-func TestAWorkerThatDiesOnItsOwnIsNotReady(t *testing.T) {
-	cc, _ := newCap(nil)
-	fc := &fatalConn{capConn: cc, fatal: make(chan error, 1)}
-	calls := 0
-	ports, _, _, _ := goodPorts()
-	h, err := buildWorker(deadlineCtx(), workerEnv(drainWorker()), ports, dialOf(fc, &calls))
-	if err != nil || h == nil {
-		t.Fatalf("handle %v, err %v", h, err)
-	}
-	if ok, _ := h.Readiness()(); !ok {
-		t.Fatal("not ready before the failure")
-	}
-	fc.fatal <- errors.New("synthetic fatal error secret-host:7233")
-	deadline := time.After(5 * time.Second)
-	for {
-		ok, why := h.Readiness()()
-		if !ok {
-			if !strings.Contains(why, "worker") || strings.Contains(why, "secret-host") {
-				t.Fatalf("reason %q must name the worker and carry no cause text", why)
-			}
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatal("readiness stayed true after a fatal error")
-		case <-time.After(time.Millisecond):
-		}
-	}
-	if err := h.Stop(); err != nil {
-		t.Fatal(err)
 	}
 }

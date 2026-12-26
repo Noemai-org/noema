@@ -72,7 +72,8 @@ type Item struct {
 	// Source, ReadAt and EffectiveAt are what the builder stored in the same row (source, read_at, effective_at), with the times cut to the microsecond the column keeps, so a
 	// consumer such as the Reconciler needs no second read of the item (noema#596). EffectiveFreshnessSeconds is the limit AssignStatus applied: the stricter of the source's limit
 	// and the profile's (a profile can only tighten, SoT 43.5, INV-23), so an expiry made from it is never looser than the status. The row's `freshness_sla_seconds` stays the source's own.
-	// A zero ReadAt or EffectiveAt is not refused here (it never was); a consumer that uses either refuses a zero.
+	// An item that is no fact (every status but KNOWN) and gave no event time is effective at its read: the reading that found nothing is the only event it proves, and its status keeps
+	// it out of every rule. A KNOWN item with a zero EffectiveAt is not refused here; a consumer that uses the time refuses it.
 	Source                    string
 	ReadAt                    time.Time
 	EffectiveAt               time.Time
@@ -108,6 +109,9 @@ func (b *Builder) Record(ctx context.Context, o Observation) (Item, error) {
 	}
 	now := b.Clock.Now()
 	status := AssignStatus(o.Read, o.Src, now)
+	if o.EffectiveAt.IsZero() && status != contracts.EnumsV1FactStatusKNOWN {
+		o.EffectiveAt = o.Read.ReadAt
+	}
 	payload := o.Payload
 	if payload == nil {
 		payload = map[string]any{emptyBodyMarker: string(o.Read.Class)} // a read that returned nothing still has a payload row
@@ -253,5 +257,5 @@ func (b *Builder) write(ctx context.Context, tx pgx.Tx, o Observation, r row, no
 		EventType: eventEvidence, ObjectRef: evidenceID, Payload: event}); err != nil {
 		return fmt.Errorf("%sappend %s: %w", builderPrefix, eventEvidence, err)
 	}
-	return nil
+	return b.refreshed(ctx, tx, o, evidenceID, status)
 }

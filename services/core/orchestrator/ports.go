@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -28,7 +29,11 @@ type Session struct{ TenantID, PrincipalID, Role, AuthnRef, PrincipalType, Asser
 //
 // PackRef is the pack the conversation declared (`<vertical>@<x.y.z>`), or "" when it declared none (A1361). It is the client's claim: the Interpreter's port checks it against the packs the
 // session's tenant is bound to, and nothing is read for a pack that is not one of them.
-type Turn struct{ InvestigationID, CorrelationID, Text, InputReceivedRef, RequestID, PackRef string }
+type Turn struct {
+	InvestigationID, CorrelationID, Text, InputReceivedRef, RequestID, PackRef string
+	// Follows says the turn is a follow-up inside its investigation (INP-01): it makes the next version of the intent, never a first one.
+	Follows bool
+}
 
 // InterpretationKind is what the model service's compiled intent amounts to after the schema gate.
 type InterpretationKind string
@@ -65,6 +70,12 @@ type Decision struct {
 	IntentRef string
 	// Governed is set by the Trust port for a decision that came from the governed gate (A1405): an ESCALATE of it is a Record-only handoff, never an escalation workflow.
 	Governed bool
+	// ReasonCodes are the machine reasons of a decision that is not an ALLOW, in Trust's order: codes, never a sentence for a person.
+	ReasonCodes []string
+	// WaitUntil is the time a WAIT is to be evaluated again (REQ-RES-005); the zero time for every other outcome.
+	WaitUntil time.Time
+	// Contradicted is set by the Trust port for an UNKNOWN whose cause is that the Record holds another decision for this very input (INV-21): asked again, the input gives the same answer.
+	Contradicted bool
 }
 
 // Explanation is the rendered answer, or a block by the validator (REQ-EXP-002).
@@ -104,8 +115,11 @@ type Recorder interface {
 }
 
 // Admission is what the Record holds for one event the input gateway wrote: its type, the identity it names and its object_ref (for INPUT_RECEIVED the req_ ID of the input, A184). The port fills it from the stored event, reading as the
-// session's tenant; the runner compares every field itself.
-type Admission struct{ EventType, TenantID, PrincipalID, CorrelationID, RequestID, ObjectRef string }
+// session's tenant; the runner compares every field itself. Spoken says the input came in as speech (REQ-AMB-007): the runner does not read it, the Interpreter port does.
+type Admission struct {
+	EventType, TenantID, PrincipalID, CorrelationID, RequestID, ObjectRef string
+	Spoken                                                                bool
+}
 
 // Admissions finds the recorded event a turn's InputReceivedRef names (A161). It reads the Record as the session's tenant (row-level security), so an event of another
 // tenant is not found. An event that does not exist is an error, not an empty Admission.

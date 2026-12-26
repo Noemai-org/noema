@@ -1,0 +1,12 @@
+{
+  "event_id": "run-7:BEN-STATE-0006:reversal_posted",
+  "event_type": "reversal.posted",
+  "occurred_at": "2026-10-20T08:42:07Z",
+  "payload": {
+    "clock": "SYNTHETIC",
+    "synthetic": true,
+    "transaction_ref": "TX2152"
+  },
+  "schema_version": "1.0",
+  "source": "fin.src.settlement"
+}

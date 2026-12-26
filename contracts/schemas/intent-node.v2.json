@@ -124,6 +124,12 @@
           "minLength": 1,
           "maxLength": 160
         },
+        "display_template_fallback": {
+          "description": "AMB-03 (REQ-AMB-004; AGENT-15, additive and optional, so the file stays v2): the label of one candidate in OPTIONS mode when a candidate of the set lacks a value that display_template shows and a source may leave out (a field of source role PARTY_CONTAINER_SUFFIX). Required with such a display_template, never with another, and it shows no such field (packcheck; the core refuses the pack at start). The same rules of text as display_template. Data for the core alone; the model service does not send it to a provider.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
         "attribute_order": {
           "description": "A555: the pack's fixed order of askable attributes (ask by attribute, DEC-2026-10-20 D4); ties between attributes are broken by this order. Each carries the attribute's question key and the template of the label of one option value.",
           "type": "array",
@@ -152,6 +158,19 @@
             ],
             "additionalProperties": false
           }
+        },
+        "answer_words": {
+          "description": "AMB-03 (REQ-AMB-005; AGENT-15, additive and optional, so the file stays v2): the filler words a person may put around the detail that names one candidate when they answer in words (`the`, `one`, `ending`). One lower-case word each, no digit, in any language of the pack. The core matches the answer against the labels of the candidates it offered: a word that is neither here nor in a label makes the answer no selection, and a word that is here never selects by itself. Absent: only words of the labels are read. Never a word that denies or doubts (`not`, `or`, `maybe`), because it would be ignored. Data for the core alone; the model service does not send it to a provider.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[^A-Z0-9\\s]+$"
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true
         },
         "party_matcher": {
           "description": "A905: the party matcher of this node's ranking. `matcher_ref` is the matcher's data file, relative to the pack file's folder (as v1's matcher_ref); `expected_values` says, per pack attribute, the value the node's intent expects of a candidate, from the pack's own value set (absent: the feature scores 0 for every candidate).",

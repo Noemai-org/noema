@@ -256,7 +256,7 @@ func TestInterpretationOutcomesTakeTheTableArrows(t *testing.T) {
 	for name, c := range map[string]struct {
 		kind orchestrator.InterpretationKind
 		want orchestrator.State
-	}{"the schema gate failed": {orchestrator.GateFailed, "REJECTED_AT_GATE"}, "a clarification is needed": {orchestrator.NeedsClarification, "AWAITING_CLARIFICATION"}} {
+	}{"the schema gate failed": {orchestrator.GateFailed, "REJECTED_AT_GATE"}} { // a clarification is Trust's to decide (PERD 28.2, "via Trust"): unresolved_test.go
 		f := happy()
 		f.interp = orchestrator.Interpretation{Kind: c.kind, IntentRef: "int_AA11"}
 		res, err := runner(t, f).RunRead(context.Background(), sess, turn)

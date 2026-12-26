@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -20,12 +21,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/payloadread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
@@ -35,13 +34,37 @@ const tiManifest = "fintech/manifest.v3.json"
 
 func tiRoot() string { return filepath.Join("..", "..", "..", "..", "packs") }
 
+// tiVerified gives each caller maps of its own: some tests replace a limits file in them.
 func tiVerified(t *testing.T) packload.Pack {
 	t.Helper()
-	p, err := packload.Load(tiRoot(), tiManifest, 1<<20)
+	p, err := loadTiVerified()
 	if err != nil {
 		t.Fatalf("the real pack does not load through its manifest: %v", err)
 	}
+	p.ActionGraphs, p.Limits, p.ExplanationTemplates = maps.Clone(p.ActionGraphs), maps.Clone(p.Limits), maps.Clone(p.ExplanationTemplates)
 	return p
+}
+
+// The verified pack is read and checked once for this package in each of the two ways the tests ask for it (loadedPack is the plain one): hundreds of tests want it, and under the race detector each load takes a good part
+// of a second. ownPack gives a caller a pack of its own, because WithPacketLabels sets a field.
+var (
+	loadTiVerified = sync.OnceValues(func() (packload.Pack, error) { return packload.Load(tiRoot(), tiManifest, 1<<20) })
+	loadTiTrust    = sync.OnceValues(func() (*trustpack.Pack, error) {
+		v, err := loadTiVerified()
+		if err != nil {
+			return nil, err
+		}
+		return trustpack.LoadVerified(v.Pack, v.ActionGraphs)
+	})
+)
+
+func ownPack(load func() (*trustpack.Pack, error)) (*trustpack.Pack, error) {
+	p, err := load()
+	if err != nil {
+		return nil, err
+	}
+	own := *p
+	return &own, nil
 }
 
 // tiUnit is the first unit the real pack declares, read as data: the rows of the store below are in a unit the pack knows, whichever pack it is.
@@ -193,10 +216,7 @@ func tiScreen() ScreenDeps { return spDeps(&spScreen{}) }
 // tiDBPools is one real trust_rw login per tenant over a migrated database (CI only: it needs pgsodium).
 func tiDBPools(t *testing.T, tenants ...string) map[string]*pgxpool.Pool {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(tiDeadline(t), admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	out := map[string]*pgxpool.Pool{}
 	for _, tenant := range tenants {
 		if _, err := admin.Exec(tiDeadline(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic bank')`, tenant); err != nil {

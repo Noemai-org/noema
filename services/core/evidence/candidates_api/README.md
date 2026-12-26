@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built and tested library; no endpoint and no composi
 
 ## What this is for
 
-`Reader.Read` answers the model service's question "which transactions might the customer mean?". It asks the candidate search as the request's tenant and principal (taken from the session, never from the model), and answers at most 20 candidate rows. No name leaves it: the answer holds an opaque counterparty reference, the amount in minor units and currency, the time, the last four digits, the direction and an exact recipient match share. It decides nothing and calls no model.
+`Reader.Read` answers the model service's question "which transactions might the customer mean?". It asks the candidate search as the request's tenant and principal (taken from the session, never from the model), and answers at most 20 candidate rows. No name leaves it: the answer holds an opaque counterparty reference, the amount in minor units and currency, the time, the last four digits, the direction and an exact recipient match share. Two recipients of one name have two ordinals when the source states different last four digits for them, and one where it does not tell them apart (AMB-03, `partynumbers.go`). It decides nothing and calls no model.
 
 ## Tasks and requirements
 

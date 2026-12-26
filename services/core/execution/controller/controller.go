@@ -36,6 +36,8 @@ type Controller struct {
 	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
 	StepParams StepParamPolicy
+	// Circuits is the E6 circuit gate (CAP-01). Nil: no circuit is consulted; the composition sets it for every tenant (cmd/core).
+	Circuits Circuits
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
@@ -160,6 +162,11 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 			return c.void(ctx, g, r)
 		}
 	}
+	permit, refused := c.circuitAllow(tenantID, step.CapabilityID)
+	if refused != "" {
+		return c.void(ctx, g, refused)
+	}
+	defer permit.release() // a grant voided before the dispatch gives its call back unsettled; after the dispatch this does nothing
 	if err := c.at(PointAfterE6); err != nil {
 		return Outcome{}, err
 	}
@@ -250,6 +257,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return Outcome{AgentKeysInvalid: true}, nil
 	case spend.AgentCredentialRevoked:
 		return c.voidRevoked(ctx, g)
+	case spend.IntentSuperseded:
+		return c.void(ctx, g, VoidIntentSuperseded) // the person said something else between E3 and the spend (INP-01, A404)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
 	case spend.SlotAnswer != "":
@@ -270,7 +279,9 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	dispatchedAt := c.Clock.Now()
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
 	result := c.Out.Dispatch(dctx, req)
+	callerLeft := errors.Is(dctx.Err(), context.Canceled) // read before our own cancel: only the caller's context can have ended it this way, the step's own timeout ends it otherwise
 	cancel()
+	permit.settle(result, callerLeft)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
 	}

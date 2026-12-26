@@ -16,6 +16,9 @@ func ClassifyError(err error) ReadClass {
 	if err == nil {
 		return ReadOK
 	}
+	if errors.Is(err, ErrCircuitOpen) {
+		return ReadCircuitOpen // never made: no bytes, no source failure (CAP-01, A1548)
+	}
 	re := sourceread.ErrorOf(err)
 	if re == nil {
 		// A typed nil carries no failure to read: it is an error nobody foresaw, MALFORMED, never a panic. A deadline that expires inside a call, or a network timeout the connector did
@@ -53,4 +56,29 @@ func BodyOf(err error) (rawHash string, noBytes bool) {
 		return re.RawHash, false
 	}
 	return "", true
+}
+
+// HealthOf says what one read's result says about the source, for the circuit of its read capability (CAP-01, A1548). It is decided here, with ClassifyError, and nowhere else.
+// An answer counts as healthy unless it says the source is unavailable. A read that failed counts against the source when the source could not answer in time or at all (a timeout counts,
+// A1548), or answered what could not be read; a refusal (not found, a refused credential) is an answer. A read never made, or one our own request made invalid, says nothing about the source
+// and is not counted.
+func HealthOf(err error, unavailable bool) Health {
+	if err == nil {
+		if unavailable {
+			return Unhealthy
+		}
+		return Healthy
+	}
+	if errors.Is(err, ErrCircuitOpen) {
+		return HealthNotCounted
+	}
+	if re := sourceread.ErrorOf(err); re != nil && re.Failure == sourceread.FailureInvalid {
+		return HealthNotCounted
+	}
+	switch ClassifyError(err) {
+	case ReadNotFound, ReadOutOfScope:
+		return Healthy
+	default: // TIMEOUT, SERVER_ERROR, RATE_LIMITED, MALFORMED
+		return Unhealthy
+	}
 }

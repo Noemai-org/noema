@@ -1,0 +1,10 @@
+{
+  "label": "SYNTHETIC: what the sources answered for the EC-X15 world (a posted debit, a timed-out switch, an unknown settlement, the cases given, no complaint).",
+  "items": [
+    {"source": "core_ledger", "payload": {"entries": [{"entry_type": "DEBIT", "posting_status": "POSTED"}], "version_token": "1", "complete": true}},
+    {"source": "switch", "payload": {"semantic_status": "TIMED_OUT"}},
+    {"source": "settlement", "payload": {"settlement_state": "UNKNOWN"}},
+    {"source": "case_system", "scope": "case:", "cases": true, "payload": {"items": [], "complete": true}},
+    {"source": "case_system", "scope": "complaint_ref:", "payload": {"items": [], "complete": true}}
+  ]
+}

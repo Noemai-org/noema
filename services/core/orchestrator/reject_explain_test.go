@@ -98,3 +98,15 @@ func TestAFailedAskAboutARejectStopsTheRun(t *testing.T) {
 		t.Errorf("states %v; the run moved on after the failed question", got)
 	}
 }
+
+// A1967: a REJECT leaves its machine reasons in the result whether or not the pack holds a sentence for it, so a refusal with no text is never a silent one.
+func TestARejectGivesItsReasonCodesWithAndWithoutAText(t *testing.T) {
+	for name, explained := range map[string]bool{"explained": true, "not explained": false} {
+		f := rejected()
+		f.decision.ReasonCodes = []string{"NOT_AUTHORIZED"}
+		res, err := rejectRunner(t, f, &askingFakes{fakes: f, yes: explained}).RunRead(context.Background(), sess, turn)
+		if err != nil || (res.Answer != "") != explained || !reflect.DeepEqual(res.ReasonCodes, []string{"NOT_AUTHORIZED"}) {
+			t.Errorf("%s: answer %q, reasons %v, err %v; want NOT_AUTHORIZED", name, res.Answer, res.ReasonCodes, err)
+		}
+	}
+}

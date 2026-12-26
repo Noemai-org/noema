@@ -136,7 +136,7 @@ func TestGovernedOnARealTenantNeedsACommittedEvidenceRecord(t *testing.T) { // S
 	w.qualify(tenantA, "A", 24*time.Hour)
 	w.choose(t, tenantA, "", 0)
 	store := func(s *modesource.Sources) *modestore.Store {
-		return &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: s, Clock: w.clk, Timeout: 5 * time.Second, AssistedOpen: true}
+		return &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: s, Clock: w.clk, Timeout: 5 * time.Second}
 	}
 	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenantA, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	raise := modes.Request{CapabilityID: capGov, ExpectedVersion: 0, ReadEnabled: true, WriteMode: modes.WriteGoverned}
@@ -177,7 +177,7 @@ func TestASyntheticTenantMayBeGovernedWithoutARecordAndARealOneMayBeAssisted(t *
 	w := newWorld(t)
 	w.classify(tenantA, "SYNTHETIC")
 	w.choose(t, tenantA, "", 0)
-	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, nil, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second, AssistedOpen: true}
+	st := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, nil, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
 	op := func(tenant string) modes.Operator {
 		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	}
@@ -314,7 +314,7 @@ func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	w.choose(t, tenantB, "", 0)
 	rec := replace(replace(validRecord, `"founder_waiver":null`, `"founder_waiver":"DEC-2026-12-22-synthetic-waiver"`), `tst@1.0.0`, `tst@9.9.9`)
 	files := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(rec)}}
-	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, files, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second, AssistedOpen: true}
+	st := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, files, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
 	op := func(tenant string) modes.Operator {
 		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
 	}
@@ -329,7 +329,7 @@ func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	if _, err := st.Set(ctx(t), corr, op(tenantB), raise); err != nil {
 		t.Fatalf("a synthetic tenant needs no evidence: %v", err)
 	}
-	good := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second, AssistedOpen: true}
+	good := &modestore.Store{RealStanding: true, AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
 	if _, err := good.Set(ctx(t), corr, op(tenantA), raise); err != nil {
 		t.Fatalf("the committed evidence record on a real tenant: %v", err)
 	}
@@ -362,5 +362,30 @@ func TestThePackIsLoadedThroughItsManifestAndNothingIsActivatedByLoadingIt(t *te
 		} else if strings.Contains(err.Error(), dir) {
 			t.Errorf("%s: the error names the path: %v", name, err)
 		}
+	}
+}
+
+// A1787, REQ-TRU-017: through the real store, a tenant of the REAL class cannot be raised to ASSISTED or GOVERNED while no real standing source is composed (the store's zero value), and a SYNTHETIC
+// tenant can. Nothing is written by the refusal.
+func TestARealTenantIsNotRaisedToAssistedWithoutARealStandingSource(t *testing.T) {
+	w := newWorld(t)
+	w.classify(tenantB, "SYNTHETIC")
+	st := &modestore.Store{AssistedOpen: true, Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, nil, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second} // RealStanding: false
+	op := func(tenant string) modes.Operator {
+		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+	}
+	for _, m := range []modes.WriteMode{modes.WriteAssisted, modes.WriteGoverned} {
+		if _, err := st.Set(ctx(t), corr, op(tenantA), modes.Request{CapabilityID: capPlain, ReadEnabled: true, WriteMode: m}); modes.CodeOf(err) != modes.CodeInvalid {
+			t.Errorf("a real tenant, %s: %v", m, err)
+		}
+	}
+	if rows := w.versions(t, tenantA); rows != 0 {
+		t.Fatalf("%d versions written by refusals", rows)
+	}
+	if _, err := st.Set(ctx(t), corr, op(tenantA), modes.Request{CapabilityID: capPlain, ReadEnabled: true, WriteMode: modes.WriteShadow}); err != nil {
+		t.Errorf("SHADOW needs no approver: %v", err)
+	}
+	if _, err := st.Set(ctx(t), corr, op(tenantB), modes.Request{CapabilityID: capPlain, ReadEnabled: true, WriteMode: modes.WriteAssisted}); err != nil {
+		t.Errorf("a synthetic tenant: %v", err)
 	}
 }

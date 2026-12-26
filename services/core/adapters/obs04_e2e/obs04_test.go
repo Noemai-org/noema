@@ -191,7 +191,7 @@ func TestOBS04TheUnderstandingHopIsTimedAndCarriesTheChain(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(telemetry.WithCorrelation(telemetry.WithTrace(context.Background(), tr, root), correlation), time.Minute)
 	defer cancel()
-	hop, _ := std.Histogram("noema_understanding_hop_ms")
+	hop, _ := std.Histogram("noema_understanding_model_call_ms")
 	stop := hop.Time(clk)
 	_, cerr := c.Compile(ctx, understanding.CompileRequest{CanonicalInput: []byte(`{}`), PackRef: "synthetic@1.0.0"})
 	if err := stop(); err != nil {
@@ -233,7 +233,7 @@ func TestOBS04TheCorrelationChainOfARealCaseIsWholeAndABreakIsFlagged(t *testing
 	if len(rows) < 7 {
 		t.Fatalf("%d events in the Record, want a completed case", len(rows))
 	}
-	if fs := corrcheck.CheckCase(rows, correlation, true); len(fs) != 0 {
+	if fs := corrcheck.CheckCorrelation(rows, correlation, true); len(fs) != 0 {
 		t.Fatalf("findings on the real case: %+v", fs)
 	}
 	if fs := corrcheck.CheckChain(rows); len(fs) != 0 {
@@ -253,7 +253,7 @@ func TestOBS04TheCorrelationChainOfARealCaseIsWholeAndABreakIsFlagged(t *testing
 	// a missing correlation ID on one event
 	broken := clone()
 	broken[indexOf("GRANT_SPENT")].CorrelationID = ""
-	if fs := corrcheck.CheckCase(broken, correlation, true); len(fs) == 0 {
+	if fs := corrcheck.CheckCorrelation(broken, correlation, true); len(fs) == 0 {
 		t.Error("a GRANT_SPENT without a correlation ID was not flagged")
 	}
 	// a verdict that points to a receipt that is not in the case
@@ -264,11 +264,11 @@ func TestOBS04TheCorrelationChainOfARealCaseIsWholeAndABreakIsFlagged(t *testing
 		p = strings.Replace(*rows[v].Payload, rc.ReceiptID, "rcp_01ZZZZZZZZZZZZZZZZZZZZZZZZ", 1)
 	}
 	broken[v].Payload = &p
-	if fs := corrcheck.CheckCase(broken, correlation, true); len(fs) == 0 {
+	if fs := corrcheck.CheckCorrelation(broken, correlation, true); len(fs) == 0 {
 		t.Error("a VERDICT that names a receipt outside the case was not flagged")
 	}
 	// the case without its verdict is not a completed case
-	if fs := corrcheck.CheckCase(rows[:indexOf("VERDICT")], correlation, true); len(fs) == 0 {
+	if fs := corrcheck.CheckCorrelation(rows[:indexOf("VERDICT")], correlation, true); len(fs) == 0 {
 		t.Error("a case without a VERDICT passed as completed")
 	}
 }

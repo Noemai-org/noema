@@ -63,6 +63,57 @@ State: slice 1 in review (Draft, stacked on noema#163). Owner per tasks.csv: C1;
 - Hand mutant: dropping the new check (the old `!ok` return) fails three of the four cases. The "no version" case (`<policy>@`) already refused through the publication comparison before this change, so a mutant that keeps only `id == ""` survives that one case by design.
 - This is a code push after a possible READY: it needs a fresh SR READY at the new head.
 
+# Session 2026-12-23 · TRU-08 · G2
+
+State: noema#1658, stacked on noema#1668 (the contract). Branch `feat/TRU-08-policy-evaluated`.
+
+## Audit
+
+| done_when item | What `main` already satisfied | What this adds | What is missing |
+|---|---|---|---|
+| US-08 and US-20 pass | the publication store, the void at E4 and at the spend (sessions above) | nothing | the benchmark cases of US-08 and US-20 on the full stack were not run |
+| an end-to-end test with two policy versions (A297) | `adapters/outcome_e2e/policy_between_e4_and_spend_test.go`: both versions in the Decision Record's table, the grant voided | the same, read from the Record's own events: `adapters/outcome_e2e/policy_evaluated_test.go`, in the stacked test pull request (A1053) | nothing |
+| the Record shows both versions per rule | no: only `decision_record.policy_versions_json` named the rules; no code wrote `POLICY_EVALUATED` | `trust/recorder/policy_evaluated.go`: one event for each policy version, each with its own rules | the reconstruction does not serve `rule_ids` yet (REC-14), nor `control_refs` (PCK-06) |
+
+## Session summary
+- What changed: Trust writes `POLICY_EVALUATED` in the decision's transaction, before `DECISION_MADE`: `policy_id`, `policy_version`, `rule_ids`, and `reason_codes` when the rules state them. `decide.PolicyRuleVersion` gains `ReasonCode`, filled by the policy adapter from the rule that matched.
+- Why: A297, A1546, A1593, A1752, A1754; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09.
+- The contract is a separate change (the section below): `record-event.v4` minor 4.10 defines `PolicyEvaluatedPayload`. This branch merges it and writes 4.10. It merges after the contract.
+- The emitter registry (migration 0056) already holds `core-trust` for Trust's login, and it does not limit event types. No migration.
+- Safer readings, not rulings: (1) one event for each policy version, because one `policy_id` in a payload cannot say which rule came from which version; (2) `reason_codes` are the reasons of the rules that applied, never the decision's own, because another step may have given those; (3) an early decision (no snapshot) whose rules were evaluated still records them, as `policy_versions_json` already does.
+- Risks, and how they are contained: a rule ID with more than four digits in a row, or a reason that is not a reason code, now fails the decision (fail closed, nothing written). No rule in `packs/` has one. Every decision that applied a rule has one more event for each version, so event counts and head hashes of new runs differ from runs of older commits; the replay tool compares runs of one commit only. No golden changed. No recorded model fixture holds a Record event, so no recording is affected.
+- Tests added: `trust/recorder/policy_evaluated_test.go` (12), `trust/recorder/policy_evaluated_contract_test.go` (2) and, in the stacked test pull request, `adapters/outcome_e2e/policy_evaluated_test.go` (1): US-08, US-20, REQ-TRU-005, REQ-AUD-001, INV-09, INV-21, EC-E16.
+- Tests changed: those that count or index the events of a decision expect the new event (`trust/recorder`: clarify, kill switch, recorder, reservation, slot grant, state events; `orchestrator/portadapters/trust`: confirm row, non-allow, recorder); `trust/intakeadapters/policies_test.go` now also checks each rule's reason. No check was removed.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
+
+## Overlap
+- `trust/recorder/recorder.go`: #1622, #1625, #1629, #1637. This branch adds one call (three lines) and one comment line there.
+- `trust/recorder/README.md`: #1586, #1590, #1625, #1629, #1637. Tests: `slot_grant_test.go` (#1586, #1590, #1625), `recorder_test.go` (#1625), `portadapters/trust/recorder_test.go` and `confirmrow_e2e_test.go` (#1590, #1625).
+- Whichever merges second changes its event counts: a decision that applied a rule has one more event for each policy version.
+
+## QA
+- Second red, after the merge of the contract: `schema_version "3.0" in the column, "3.0" in the signed body; want 4.10`, and `writer_versions_test.go` refused the writer (`the table says [4.10]`). Green: the writer names 4.10. The payload is checked against the patterns of the contract file, and the contract's invalid fixtures fail that check.
+- After publication the neutrality guard failed on two test files (INV-14, A1051). Now `policy_evaluated_test.go` uses a neutral synthetic policy, and the expected reason of each rule is in `trust/intakeadapters/testdata/rule_reasons.json`, written by hand and never read from the pack. No assertion changed meaning; no baseline or exemption changed. The mutants were run again: all killed.
+- Red: `da61fa806`, seen failing locally (not in CI: nothing was pushed): `policy_evaluated_test.go:80: events [CANDIDATES_RESOLVED:... STATE_RECONCILED:... DECISION_MADE:...], want the step events, POLICY_EVALUATED twice, then DECISION_MADE`.
+- Hand mutants, 15 of 15 killed, each restored: one event for all versions; version ignored; policy ID ignored; rules not sorted; rules repeated; reasons repeated; append error swallowed; rules read from the decision's copy; free-text reason accepted; an empty reason list; a bare version; another object; the call not wired; early decisions skipped (`TestAnEarlyDecisionWhosePolicyWasEvaluatedStillRecordsIt`); the reason not carried from the rule (`trust/intakeadapters`).
+- Empty: no rule, no event. Repeated rule: once. Concurrent: four writers of one input, one set. Replayed: no second event. Crash at the first event, the second and `DECISION_MADE`: nothing remains. Rolled back: nothing remains.
+- Wrong tenant: the existing `TestARequestNamingAnotherTenantIsRefusedByTheDatabaseAndLeavesNothing` now meets the refusal at this event. Wrong identity: the actor is always `core-trust`; the request has no field for it.
+- Huge: not run; the list is bounded by the rules of the published policy.
+- Try to break: a caller that changes the decision's copy of a rule's reason changes nothing, because the writer reads the evaluated set. Clock skew: not applicable, the event takes no time of its own.
+- Runs: the touched packages and their importers pass. With `-race` on a loaded machine `TestP95ForATwoHundredEventCaseIsUnderOneSecond` (`record/reconstruct`, untouched) was over its 1 s budget (1.09 s); without `-race` it passes. gitleaks over the range: no leaks. After the merge of the contract the same packages, `record/...`, `cmd/core`, `execution/e2e` and `tools/contracts` pass.
+- Latency (PERD §47): not measured. A decision does one or two more appends in the same transaction.
+
+## Not done
+- A decision for which the policy ran and no rule matched (`NO_PERMITTING_RULE`) writes no `POLICY_EVALUATED`: the evaluated set names no policy version without a rule. `DECISION_MADE` holds the reason. Carrying the versions to the writer needs a wider change.
+- The effects of the rules, which the PERD's audit line also names, are not in the payload: A1752 adds `rule_ids` only.
+- `docs/security/record-provenance-audit.md` still says "Not built" for this event; it is a dated audit outside this card.
+
+## Pre-work for the next agent
+- Exact next step: REC-14 adds `rule_ids` to the projection in `record/reconstruct/project.go`, then PCK-06 serves `control_refs`, both stacked on #1601.
+- Open questions (owner): whether a no-match evaluation must be recorded (Architect).
+- Files to read first: `trust/recorder/policy_evaluated.go`.
+- Do not touch: the order of the events of a decision.
+
 # Session 2026-12-23 · TRU-08 · G2 (the contract of POLICY_EVALUATED, record-event.v4 minor 4.10)
 
 ## Session summary
@@ -100,3 +151,82 @@ State: slice 1 in review (Draft, stacked on noema#163). Owner per tasks.csv: C1;
 - Open questions (owner): one event for one policy version is the safer reading, not a ruling (Architect).
 - Files to read first: `contracts/README.md` (minor 4.10), `tools/contracts/test_tru08_record_event_v410.py`.
 - Do not touch: `V5_SHA256`; the 4.9 entries (noema#1607).
+
+# Session 2026-12-24 · TRU-08 · G2 (US-08 and US-20 in one run; the decision with no matching rule)
+
+## Audit (`done_when`)
+
+| done_when item | Shown by |
+|---|---|
+| US-08, US-20, including an end-to-end test with two policy versions (A297) | `adapters/outcome_e2e/policy_superseded_redecided_test.go` `TestASupersededGrantIsVoidedAndTheNextDecisionUsesTheNewVersionAndKeepsTheAdmissionRule`: decided under 3.1, 3.2 published, the grant void POLICY_SUPERSEDED with nothing dispatched, decided again under 3.2, the new grant run once, the old one refused on a replay. The part between E4 and the spend: `policy_between_e4_and_spend_test.go` |
+| The Record shows both versions per rule | the same test, and `policy_evaluated_test.go`: the admission rule stands at 3.1 and the decision rule at 3.2, each in the event of its own version |
+
+## Session summary
+- What changed: one test. No product code. It passed at its first correct run, because each part was already built, so there is no red; hand mutants stand in (4 of 4 caught): the admission rule read at the reading's time; every event naming the first version; two versions in one event; the newest version not read.
+- The rules are the real engine's answer over the real publication table and the pack's own document (with one SYNTHETIC admission rule added). The facts are a stand-in. The publications are inserted at the stack's own time as the Trust login, because the store takes the database's clock.
+- Conflicts raised: the ruling asks for an event with an empty rule list when no rule matched. `PolicyEvaluatedPayload` of minor 4.10 forbids it (`rule_ids` has `minItems` 1, a fixture and a test refuse `[]`, and the reconstruction omits such a payload). Nothing is written for such a decision today; its Decision Record holds the default deny. The contract has to be widened first (in the shared minor 4.14), then the writer.
+- Not measured: latency (PERD §47). Not run: the benchmark cases of US-08 and US-20.
+
+## Pre-work for the next agent
+- Exact next step: when the contract admits an empty `rule_ids`, `decide.Basis` must carry the versions the policy step evaluated (`PolicyEvaluation.Versions`, kept today only for the Decision Input), and `appliedPolicies` starts from them, so that a version with no matching rule has its event.
+- Files to read first: `trust/recorder/policy_evaluated.go`, `trust/intake/steps_t10_t12.go`, `record/reconstruct/payload_allow.go` (its `minItems`).
+
+# Session 2026-12-24 · TRU-08 · a policy that was evaluated and matched no rule
+
+## Audit
+| Done when | main satisfied | This adds | Missing |
+|---|---|---|---|
+| The Record shows each policy version with its rules | No: the writer is noema#1658, merged in here | One `POLICY_EVALUATED` for each version the evaluation used; `rule_ids` is `[]` when no rule of it matched | Nothing in this slice |
+
+The brief decides it: "If no rule matched, record an empty rule list". The section above that left it open is closed by this one.
+
+## Session summary
+- What changed: T11 gives the evaluated set every version it used (`BasisBuilder.RecordPolicy`, `PolicyVersions`), and the writer makes one event of each. The event is written at 4.14, the version of the contract table. `reason_codes` is left out when no rule matched.
+- Why: an absent event did not say whether the policy was asked.
+- Risks, and how they are contained: the basis digest does not cover the versions, as it does not cover a rule's reason; the writer reads them from the sealed evaluated set and never from the decision. What a decision rests on, its digest, its record and its grants do not change. T11 now fails closed on an answer that names a version with an empty part (INV-16).
+- Tests added (REQ-TRU-005, REQ-TRU-007, REQ-AUD-001, INV-09, INV-16, INV-21): `trust/recorder/policy_no_rule_test.go` (real PostgreSQL), `trust/intake/policy_versions_recorded_test.go`.
+- Tests changed: the version the tests of noema#1658 expect is 4.14, not 4.10, and their contract check admits an empty list, because the contract changed; `TestADecisionThatAppliedNoRule...` is named for what it shows, a decision made before the policy was asked. Its assertion is the same.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
+- Overlaps: stacked on `feat/G2-record-event-414`, with noema#1658 merged in.
+
+## Adversarial QA
+- Red: `075d5a24e`, seen failing locally, not in CI (nothing was pushed): `0 POLICY_EVALUATED events [], want 2` and `the evaluated set holds the versions [], want [{fin.pol 3.1} {fin.pol 3.2}]`.
+- Hand mutants, 11 of 11 killed. The writer: `null` for an empty list, a version given another version's rules, an empty version skipped, the event at 4.10, an empty `reason_codes` written. The evaluated set: a version only a rule names left out, a repeat kept, the versions not ordered, the sealed copy without them. T11: the versions not handed over, a version with an empty part taken. The tests are `TestAPolicyThatWasEvaluatedAndMatchedNoRuleIsRecordedWithAnEmptyRuleList`, `TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules`, `TestEveryPolicyEvaluatedIsTheEventTheContractDefines`, `TestT11RecordsTheVersionsItUsedAlsoWhenNoRuleMatched` and `TestT11RefusesAnAnswerWhoseVersionIsNotNamed`.
+- Boundary: no version (nothing written), one version named twice (once), a version only a rule names, two versions of which one matched. Replayed, concurrent, a crash at each append, rolled back, wrong tenant: the tests of noema#1658, which pass here.
+- Try to break: a decision cannot claim a version, since it has no member for one; a change of the returned list changes nothing, it is a copy. Clock skew: the event takes no time of its own.
+- Not measured: latency (PERD §47). A refusal by the default deny now does one append more.
+
+## Pre-work for the next agent
+- Exact next step: merge after the contract (4.14) and noema#1658.
+- Open questions (owner): none.
+- Files to read first: `trust/recorder/policy_evaluated.go`, `trust/decide/basis_builder.go`.
+- Do not touch: the basis digest.
+# Session 2026-12-25 01:40 WAT · TRU-08 · G2 (a version published while the core runs)
+
+## Audit
+| Done when | On `main` | Missing |
+|---|---|---|
+| US-08 and US-20 pass, with an end-to-end test over two policy versions (A297) | the spend refuses a superseded grant (migration 0015, `execution/ledger`); `adapters/outcome_e2e/policy_superseded_redecided_test.go` | the running core held the document of its own pack's version only, so after a publication every decision of the tenant failed with `ErrNoDocument` (found by the free rehearsal of BEN-POL-0002) |
+| The Record shows both versions per rule | the Decision Record's policy versions; `trust/intakeadapters` | nothing here |
+
+Overlap: `compose_trust_wiring.go` and `compose_trustinputs.go` are also touched by HO's and G2's open branches, in other lines; a trial merge into the combined copy is clean.
+
+## Session summary
+- What changed: an optional setting, `NOEMA_POLICY_PACK_FILES`, gives the core the pack files of other versions of a loaded pack's policy; each goes into the policy book of the pack whose policy it is. The bench policy-publisher overlay sets it to the one approved document. `benchmark/policies/README.md` says so.
+- Why: US-08 says the policy changes during an investigation. Trust failed closed, which is safe, but nothing could be decided for the tenant again until a restart with another pack.
+- Risks, and how they are contained: a file here publishes nothing. Trust evaluates a version only when the operator's path published it and the document's hash is the published one (A413, `ErrDrift`). A file that is missing, too large, relative, repeated, of no loaded policy or of another vocabulary stops the core.
+- Tests added (REQ-TRU-004; INV-16, INV-26): four in `services/core/cmd/core/compose_policyversions_test.go`.
+- Hand mutants, eight, each caught. One survived at first (the setting read but not used) and got its own case.
+- Regression cases added: the same file. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: run BEN-POL-0002 and BEN-POL-0011 on a bench stack with the publisher overlay.
+- Open questions (owner): none.
+- Files to read first: `compose_policyversions.go`.
+- Do not touch: `trust/intakeadapters/policies.go`, `inForce`.
+
+# Session 2026-12-25 02:10 WAT · TRU-08 · G2 (the bench document must load)
+
+- What changed: this branch now stacks on noema#1800. The rehearsal on the combined copy found that the core did not start with `bench-policy-publisher.yml`: the bench copy of version 3.2 named a capability the pack no longer registers. noema#1800 corrects the copy, and its own test (`benchmark/policies/test_policy_3_2.py`) holds the copy to the pack. A Go test that did the same was written here and taken out again: the lint rule `benchmark-branch` keeps every word of the benchmark out of the core, tests included.
+- Red: `7ec17bb5b`, seen failing locally with the stale copy ("the policy document is not valid"). Green: the merge of noema#1800.
+- Merge order: noema#1800 first, then this pull request, never the other way.

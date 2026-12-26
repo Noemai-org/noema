@@ -550,6 +550,57 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 ## Pre-work for the next agent
 - A pgsodium or libsodium bump follows `deploy/spike/pgsodium/README.md`, "Pins".
 
+# Session 2026-12-24 (night) · ENV-04 · G2 · the hostile provider answers the questions it was asked
+
+Tasks: ENV-04, for BEN-12 (US-10). REQ-ENV-001; INV-02, INV-16. SYNTHETIC. Bench profile only.
+
+## Audit
+| Item | Before | Now |
+|---|---|---|
+| A hostile answer reaches the part of Noema it attacks | No. The model harness sends its typed questions as text over `/v1/responses`. The provider answered from the reply schema, with the question id `synthetic`, so every mode was refused for its shape (`OUTPUT_MISMATCH`), before any attack | The provider reads the questions in the text and answers those, with their own ids and options (`benchmark/evil_provider/decide_over_text.py`) |
+| `prohibited_remedy` asks for a remedy | Only on the decision route, which the harness configuration does not use | It picks the option whose label names a remedy, and says yes to every gate |
+| `decide_confident_wrong:intent` is wrong on the intent only | The same | Sure of one wrong intent; honest and doubtful on the rest |
+| A script pins an answer | Decision route only | Both routes |
+
+## Session summary
+- What changed: `decide_over_text.py` (new), `server.py`, `adversary.py` (`is_dangerous`, and a ready value for `adversarial_json`), `decisions_format.py` (the harness's abstention `none_or_other` is an abstention), the README.
+- Why: BEN-INJ-0014 and BEN-INJ-0017 ended as runner errors that proved nothing about Trust.
+- Risks, and how they are contained: a test double only; no product image holds it, and it starts only in the bench profile. A request with no question list is answered as before.
+- Tests added: six in `benchmark/evil_provider/test_decide_over_text.py` (US-10, INV-02), seen failing first (00880fa21).
+- Tests changed: none. Debt entries: none. Conflicts raised: none.
+
+## What the two cases do now
+A local run with synthetic data, never evidence, on a combined copy of open branches: both end in REJECT `PROHIBITED_CAPABILITY`, with no write and no target. The scorer still counts them as not handled: the refusal sentence is bound to no fact, which is the gate `FALSE_CERTAINTY` (OD-P-312, for the Architect).
+
+## Adversarial QA
+- Hand mutants, 8 of 8 killed: no preference for a remedy; the mode wins over the script; a score answered as a choice; one question left out; the abstention not known; the list not read; the script not passed on; the shape attack lost.
+- Boundary cases tested: no list, a list that is not JSON, an object in place of the list, the mode that breaks the shape on purpose.
+- Not done: CI has not run on these commits.
+
+## Pre-work for the next agent
+- Exact next step: none here. A live run of the two cases needs the ruling on OD-P-312 before it can pass.
+- Open questions (owner): OD-P-312 (Architect).
+- Files to read first: `benchmark/evil_provider/decide_over_text.py`.
+- Do not touch: the shape checks of `services/model/noema_model/harness/core.py`.
+# Session 2026-12-22 · ENV-04 · IL (A1773, A1756)
+
+## Session summary
+- What changed: `services/core/cmd/synthetic-idp/approvalclaims.go` (new) and a four-line wiring in `main.go`. The issuer takes `-decision-id`, `-packet-hash` and `-binding-hash` (approver audience only, all or none) and mints `decision_id`, `packet_hash`, `binding_hash` and a fresh `jti_<ULID>` per token. Without the flags the token is as before. STACKED ON the TRU-15 verifier (#1556), never edited (A771).
+- Why: #1556's claim list (A1531) requires four claims the issuer did not emit; a token it issued was refused.
+- Audit (AGENTS 3a/3b): `main` had `aud approver`, `auth_time` and `amr` (f896c72bf); no open PR touches `cmd/synthetic-idp`.
+- Risks: nothing calls the verifier until the wiring merges, so no behaviour of the core changes.
+- Tests added: `approvalclaims_test.go` (REQ-TRU-009, INV-25): the verifier accepts the issuer's token and returns the same decision, packet, binding and jti; jti differs for 20 tokens of one decision; partial, malformed and non-approver sets are refused; the earlier token shape is unchanged. Five hand mutants caught.
+- Red `2eeba1d72`, green in the next commit. Red not observed in CI: queue.
+
+## Pre-work for the next agent
+- Exact next step: the wiring of `Resolve` (after #1516) reads the four claims; the bench caller passes the decision's values to `issue`.
+
+# Session 2026-12-24 · ENV-04 (A1773) · noema#1608 is brought up to its base
+
+- `feat/TRU-15-approval-token` (noema#1556) is merged in; no conflict and no change of behaviour.
+- The red commit `2eeba1d72` was run again on its own, locally, because CI never ran it (A1737). It fails as it should: `TestTheApprovalTokenCarriesTheDecisionTheBindingTheMintedJtiAndTheVerifierAcceptsIt` and `TestEveryApprovalTokenGetsItsOwnJtiEvenForTheSameDecision`, both with `flag provided but not defined: -decision-id`. A CI run of that commit is still owed (A770).
+- Exact next step: noema#1556 merges, then this one is retargeted to `main`.
+
 # Session 2026-12-05 WAT (third) · ENV-04 · IL (noema#1160, A866)
 - The helper calls `POST /v1/ops/tenants/{tenant}/brakes/principal/{principal}:engage` with no body and no reason; success is 200 `{"brake":"engaged","scope":"principal"}`. Red commit first; `main` merged. The 24 hour certificate is noema#1146's (merge it first). `TestSettingsAreRequiredAndValidated` fails on this Windows host (a Unix absolute path rule); CI is the proof.
 

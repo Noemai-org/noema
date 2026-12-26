@@ -112,7 +112,7 @@ class PackV3CandidateFeaturesItemFilter(StrEnum):
 
 
 class PackV3CandidateFeaturesItemSourceRole(StrEnum):
-    """A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. Source: pack.v3.json#/properties/candidate_features/items/properties/source_role"""
+    """A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. PARTY_CONTAI... Source: pack.v3.json#/properties/candidate_features/items/properties/source_role"""
 
     QUANTITY_MINOR = 'QUANTITY_MINOR'
     UNIT = 'UNIT'
@@ -122,6 +122,7 @@ class PackV3CandidateFeaturesItemSourceRole(StrEnum):
     PARTY_KNOWN = 'PARTY_KNOWN'
     PARTY_ORDINAL = 'PARTY_ORDINAL'
     CONTAINER_SUFFIX = 'CONTAINER_SUFFIX'
+    PARTY_CONTAINER_SUFFIX = 'PARTY_CONTAINER_SUFFIX'
 
 
 class PackV3CandidateFeaturesItemValueType(StrEnum):
@@ -170,12 +171,13 @@ class PackV3Policy(ContractModel):
     rules: list[PolicyRuleV2]
 
 
-class PackV3ResourceKindsValue(ContractModel):
-    """PackV3ResourceKindsValue Source: pack.v3.json#/properties/resource_kinds/additionalProperties"""
+class PackV3ResourceKindsValueReferenceFormat(ContractModel):
+    """AMB-01: how a person writes the reference of a resource of this kind, which is the id part of its resource reference: the prefix and then the digits, in one word. The core finds it in the words of a message, in either... Source: pack.v3.json#/properties/resource_kinds/additionalProperties/properties/reference_format"""
 
     model_config = ConfigDict(extra="forbid")
-    time_bounded: bool | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['time_bounded'])
+    prefix: Annotated[str, StringConstraints(pattern='\\A[A-Za-z]([A-Za-z0-9_-]{0,14}[A-Za-z_-])?\\Z')]
+    min_digits: Annotated[int, Field(ge=1, le=32)]
+    max_digits: Annotated[int, Field(ge=1, le=32)]
 
 
 class PackV3UnitsItem(ContractModel):
@@ -243,6 +245,15 @@ class PackV3CandidateFeaturesItem(ContractModel):
     filter: PackV3CandidateFeaturesItemFilter | None = Field(default=None)
     values: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]{0,63}\\Z')]], Field(min_length=1)] | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['filter', 'source_role', 'values'])
+
+
+class PackV3ResourceKindsValue(ContractModel):
+    """PackV3ResourceKindsValue Source: pack.v3.json#/properties/resource_kinds/additionalProperties"""
+
+    model_config = ConfigDict(extra="forbid")
+    time_bounded: bool | None = Field(default=None)
+    reference_format: PackV3ResourceKindsValueReferenceFormat | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['reference_format', 'time_bounded'])
 
 
 class PackV3UnderstandingRanking(ContractModel):
@@ -321,5 +332,6 @@ PackV3HandoffRoutesItem.model_rebuild()
 PackV3LocaleFormatsItem.model_rebuild()
 PackV3Policy.model_rebuild()
 PackV3ResourceKindsValue.model_rebuild()
+PackV3ResourceKindsValueReferenceFormat.model_rebuild()
 PackV3UnitsItem.model_rebuild()
 PackV3.model_rebuild()

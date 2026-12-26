@@ -1,6 +1,7 @@
 package intake
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -21,10 +22,34 @@ func TestT10AFrozenTargetEscalatesAWriteTheFreezeBlocksWithATypedReason(t *testi
 	stopped(t, "frozen, write not allowed under the freeze", d, trace, decide.T10Reconciliation, decide.Escalate, []string{"TARGET_FROZEN"}, escalateAtT10)
 }
 
+// INV-03, AGENT-20: in every state that is not clear, frozen or not, a write that the pack does not name for a frozen target is handed to a person at T10, whether or not the pack gives a reason.
+func TestT10NoUnclearStateLetsThroughAWriteThePackDoesNotName(t *testing.T) {
+	for _, state := range []reconcile.Classification{reconcile.ContradictoryState, reconcile.PossibleDuplicate, reconcile.EventOrderUncertain, reconcile.InsufficientEvidence, reconcile.ExecutionOutcomeUnknown} {
+		for _, frozen := range []bool{true, false} {
+			for _, reason := range []string{"", tPackCode} {
+				f := &fake{rec: Reconciliation{Classification: state, Frozen: frozen, EscalateReason: reason}}
+				if frozen {
+					f.rec.AllowedUnderFreeze = []string{tCreateCap}
+				}
+				want := reason
+				if want == "" {
+					want = map[bool]string{true: "TARGET_FROZEN", false: "INSUFFICIENT_EVIDENCE"}[frozen]
+				}
+				d, trace := run(t, newEv(t, f).withCapability(tWriteCap), decide.T10Reconciliation)
+				stopped(t, fmt.Sprintf("%s, frozen %v, reason %q", state, frozen, reason), d, trace, decide.T10Reconciliation, decide.Escalate, []string{want}, escalateAtT10)
+			}
+		}
+	}
+}
+
 func TestT10AReadContinuesOnAFrozenTarget(t *testing.T) {
-	f := &fake{rec: Reconciliation{Classification: reconcile.ContradictoryState, Frozen: true, AllowedUnderFreeze: []string{tCreateCap}}}
+	f := &fake{rec: Reconciliation{Classification: reconcile.CompensationConfirmed, Frozen: true, AllowedUnderFreeze: []string{tCreateCap}}}
 	_, trace := run(t, newEv(t, f), decide.T10Reconciliation)
 	wentOn(t, "frozen target, no capability named (a read)", trace, decide.T10Reconciliation)
+	// A1974 (24 Dec 2026) narrows A225: on a contradiction itself no answer is given, so a read is handed off too.
+	f = &fake{rec: Reconciliation{Classification: reconcile.ContradictoryState, Frozen: true, AllowedUnderFreeze: []string{tCreateCap}}}
+	d, trace := run(t, newEv(t, f), decide.T10Reconciliation)
+	stopped(t, "a read on a contradiction the pack maps to nothing", d, trace, decide.T10Reconciliation, decide.Escalate, []string{"INSUFFICIENT_EVIDENCE"}, escalateAtT10)
 }
 
 // ---- T12: a breached clock the pack does not route (A225, A254) ----

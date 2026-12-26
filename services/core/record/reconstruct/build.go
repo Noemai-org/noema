@@ -42,7 +42,7 @@ type TxBeginner interface {
 // transaction it reads the tenant's whole chain once, verifies it from genesis, and builds the body from those same
 // rows, so what is served is exactly what was verified. Every element comes from Record events and the payloads
 // stored with them, and cites its record_event_id. The same Record gives the same bytes (INV-10, INV-21): the body
-// holds nothing from the clock, the request or the chain beyond this correlation's last event.
+// holds nothing from the clock, the request or the chain beyond this correlation's last event. (Options.Policies adds the control references of an applied rule, from a document the chain proves.)
 func Build(ctx context.Context, db TxBeginner, tenantID, correlationID string) ([]byte, error) {
 	res, err := BuildWith(ctx, db, tenantID, correlationID, Options{})
 	return res.Body, err
@@ -52,6 +52,8 @@ func Build(ctx context.Context, db TxBeginner, tenantID, correlationID string) (
 // audit principal only.
 type Options struct {
 	Payloads bool
+	// Policies are the policy documents the core holds: the control references of a rule are shown from the one the Record proves was published (PCK-06, A1958), and from no other.
+	Policies []PolicyDocument
 }
 
 // Result is the body and, when payloads were asked for, the counts of what was not served: the stored members dropped because their value is not of the contract's shape, and the payloads
@@ -98,7 +100,11 @@ func buildFromRows(tenantID, correlationID string, rows []chain.Row, opts Option
 	if len(span) == 0 {
 		return Result{}, ErrNotFound
 	}
-	res, err := assemble(tenantID, correlationID, span, opts)
+	docs, err := heldAsPublished(rows, opts.Policies)
+	if err != nil {
+		return Result{}, fmt.Errorf("reconstruct: a policy event's payload: %w", err)
+	}
+	res, err := assemble(tenantID, correlationID, span, docs, opts)
 	if err != nil {
 		var pe *errProjection
 		if errors.As(err, &pe) {
@@ -119,7 +125,7 @@ func decode(s string) (any, error) {
 	return v, nil
 }
 
-func assemble(tenantID, correlationID string, span []chain.Row, opts Options) (Result, error) {
+func assemble(tenantID, correlationID string, span []chain.Row, docs map[string]PolicyDocument, opts Options) (Result, error) {
 	var res Result
 	var payloads []any
 	events := make([]stored, 0, len(span))
@@ -165,6 +171,9 @@ func assemble(tenantID, correlationID string, span []chain.Row, opts Options) (R
 	}
 	items, err := project(events)
 	if err != nil {
+		return Result{}, err
+	}
+	if items, err = withControlRefs(items, docs); err != nil {
 		return Result{}, err
 	}
 	bySection := map[string][]any{}

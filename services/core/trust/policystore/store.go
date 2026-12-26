@@ -14,12 +14,15 @@ import (
 
 const (
 	errPrefix = "policystore: "
-	emitter   = "core-trust"
+	// emitter is the operations path's identity on the Record (SEC-04, A1963): a publication is a control-plane operation, made by the tenant's admin emitter login and signed with the admin key.
+	emitter = "admin"
 )
 
 var (
 	// ErrRequest marks a request that cannot be honoured; nothing was written.
 	ErrRequest = errors.New(errPrefix + "the request is not valid")
+	// ErrNotOperator marks a login the database does not let publish: any login but the tenant's admin emitter login (SEC-04, A1963).
+	ErrNotOperator = errors.New(errPrefix + "the login may not publish for this tenant")
 	// ErrNotNewer marks a version that is not higher than the active version of its policy_id: the same version again, or a downgrade.
 	ErrNotNewer = errors.New(errPrefix + "the version is not higher than the active one")
 )
@@ -81,14 +84,17 @@ func (s *Store) Publish(ctx context.Context, tx pgx.Tx, r Request) error {
 		!documentHashRe.MatchString(r.DocumentHash):
 		return fmt.Errorf("%w: a tenant, correlation, policy ID, version or document hash is outside its pattern", ErrRequest)
 	}
-	// The publisher is the authenticated database role (A474, INV-12): the database fills it in, in this statement, from session_user (the login that connected; SET ROLE does not change it,
-	// and it is the identity every guard on this table reads), and RETURNING hands that same value back for the Record event. Go never reads it first and passes it back, and no caller supplies it.
+	// The publisher is the authenticated database role (A474, INV-12): policy_publish_t (migration 0124) writes the row with session_user (the login that connected; SET ROLE does not change it, and
+	// it is the identity every guard on this table reads) and returns that same value for the Record event. Go never reads it first and passes it back, and no caller supplies it. The function
+	// refuses every login that is not the admin login of this tenant, the core's Trust login included.
 	var publisher string
-	err := tx.QueryRow(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash)
-		VALUES ($1, $2, $3, policy_version_key($3), session_user::text, $4) RETURNING published_by`, r.TenantID, r.PolicyID, r.Version, r.DocumentHash).Scan(&publisher)
+	err := tx.QueryRow(ctx, `SELECT policy_publish_t($1, $2, $3, $4)`, r.TenantID, r.PolicyID, r.Version, r.DocumentHash).Scan(&publisher)
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) && (pe.Code == "23000" || pe.Code == "23505") {
 		return &storeError{kind: ErrNotNewer, text: ErrNotNewer.Error(), cause: err}
+	}
+	if errors.As(err, &pe) && pe.Code == "42501" {
+		return &storeError{kind: ErrNotOperator, text: ErrNotOperator.Error(), cause: err}
 	}
 	if err != nil {
 		return &storeError{text: errPrefix + "the publication could not be recorded", cause: err}
@@ -120,6 +126,37 @@ func Active(ctx context.Context, q Queryer, tenantID, policyID string) (string, 
 		return "", &storeError{text: errPrefix + "the active version could not be read", cause: err}
 	}
 	return policyID + "@" + v, nil
+}
+
+// Offered is the active version of a policy as the operations path sees it, before or after it publishes.
+type Offered struct {
+	Policy       string // policy_id@version, or "" when the policy has no version
+	DocumentHash string // "" for a publication made before hashes were kept (migration 0035)
+}
+
+// ActiveForOperator is the active version of the policy and its document hash, read by the tenant's admin login through policy_active_t (migration 0124): that login reads no table, and the
+// function answers for its own tenant only. It is the publish command's read; Trust and Execution read with Active and Published.
+func ActiveForOperator(ctx context.Context, q Queryer, policyID string) (Offered, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return Offered{}, errors.New(errPrefix + "the context needs a deadline")
+	}
+	if !policyIDRe.MatchString(policyID) {
+		return Offered{}, fmt.Errorf("%w: a policy ID is outside its pattern", ErrRequest)
+	}
+	var version string
+	var hash *string
+	err := q.QueryRow(ctx, `SELECT version, document_hash FROM policy_active_t($1)`, policyID).Scan(&version, &hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Offered{}, nil
+	}
+	if err != nil {
+		return Offered{}, &storeError{text: errPrefix + "the active version could not be read", cause: err}
+	}
+	o := Offered{Policy: policyID + "@" + version}
+	if hash != nil {
+		o.DocumentHash = *hash
+	}
+	return o, nil
 }
 
 func underscored(s string) string {

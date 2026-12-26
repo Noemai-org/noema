@@ -50,13 +50,16 @@ func mcWorkerDeps(log *[]string, startErr error, withActivities bool) composeDep
 		return &mcConn{log: log, startErr: startErr}, nil
 	}}
 	if withActivities {
-		d.WorkerActivities = func() *workflows.EscalateActivities { return &workflows.EscalateActivities{} }
+		d.WorkerActivities = func() *workflows.EscalateActivities {
+			p := &ptProbe{}
+			return &workflows.EscalateActivities{Executor: p, Reader: p, Issuer: p}
+		}
 	}
 	return d
 }
 
 func mcWorkerEnv() envMap {
-	return envMap{EnvTemporalAddress: "temporal.synthetic:7233", EnvTemporalNamespace: "noema", EnvTemporalTaskQueue: "noema-core", EnvTemporalActivityTimeout: "30000", EnvTemporalTLSCA: "/synthetic/ca.pem", EnvInvestigationStartTimeout: "30000"}
+	return envMap{EnvTemporalAddress: "temporal.synthetic:7233", EnvTemporalNamespace: "noema", EnvTemporalTaskQueue: "noema-core", EnvTemporalActivityTimeout: "30000", EnvTemporalTLSCA: "/synthetic/ca.pem", EnvTemporalTLSCert: "/synthetic/c.pem", EnvTemporalTLSKey: "/synthetic/k.pem", EnvInvestigationStartTimeout: "30000", envWorkerShutdownDrain: "30000"}
 }
 
 func mcEnvOf(e envMap) Env { return Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir} }

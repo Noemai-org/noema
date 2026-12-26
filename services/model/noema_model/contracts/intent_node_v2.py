@@ -65,9 +65,11 @@ class IntentNodeV2Disambiguation(ContractModel):
     max_candidates_before_escalate: Annotated[int, Field(ge=1)]
     options_key: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+\\Z')] | None = Field(default=None)
     display_template: Annotated[str, StringConstraints(min_length=1, max_length=160)] | None = Field(default=None)
+    display_template_fallback: Annotated[str, StringConstraints(min_length=1, max_length=160)] | None = Field(default=None)
     attribute_order: Annotated[list[IntentNodeV2DisambiguationAttributeOrderItem], Field(min_length=1, max_length=8)] | None = Field(default=None)
+    answer_words: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[^A-Z0-9\\s]+\\Z', min_length=1, max_length=32)]], Field(min_length=1, max_length=64)] | None = Field(default=None)
     party_matcher: IntentNodeV2DisambiguationPartyMatcher | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['attribute_order', 'display_template', 'options_key', 'party_matcher'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['answer_words', 'attribute_order', 'display_template', 'display_template_fallback', 'options_key', 'party_matcher'])
 
 
 class IntentNodeV2SlotsItem(ContractModel):

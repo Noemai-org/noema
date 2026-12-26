@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -202,7 +203,10 @@ func Fallback(t Templates, f contracts.ExplanationFactsV3) (Rendered, error) {
 	return fallback(t, f, t.summaryKey(f))
 }
 
-// Part is one part of the customer's answer besides its summary (A271): the pack holds a template per part, keyed `<outcome_id>/<classification>/<part>`. The summary keeps the
+// Answer is the contract's answer in parts (A1957), under this package's own name for it.
+type Answer = contracts.CustomerAnswerV1
+
+// Part is one part of the answer besides its summary (A271): the pack holds a template per part, keyed `<outcome_id>/<classification>/<part>`. The summary keeps the
 // two-segment key.
 type Part string
 
@@ -398,7 +402,24 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 		}
 		covered = append(covered, c.Span)
 	}
-	for _, s := range sentences(r.Text) {
+	return append(out, textProblems(t, r.Text, covered, []Rendered{r}, f, forbidden)...)
+}
+
+// validateJoined runs the checks of a text over parts that each passed Validate, joined as a person reads them: a claim or a figure that only the parts together make is found here.
+func validateJoined(t Templates, text string, parts []Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
+	var spans []string
+	for _, r := range parts {
+		for _, c := range r.Claims {
+			spans = append(spans, c.Span)
+		}
+	}
+	return textProblems(t, text, spans, parts, f, forbidden)
+}
+
+// textProblems is checks 1 to 4 of a text, whose valid claims cover the spans and whose parts are rendered templates.
+func textProblems(t Templates, text string, covered []string, parts []Rendered, f contracts.ExplanationFactsV3, forbidden []string) []string {
+	var out []string
+	for _, s := range sentences(text) {
 		ok := false
 		for _, span := range covered {
 			if strings.Contains(span, s) {
@@ -411,8 +432,8 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 		}
 	}
 	allowed := figureSet(factStrings(f))
-	for _, fig := range figure.FindAllString(r.Text, -1) {
-		if !allowed[normalFigure(fig)] && !coveredByTemplateOnly(t, r, f, fig) {
+	for _, fig := range figure.FindAllString(text, -1) {
+		if !allowed[normalFigure(fig)] && !slices.ContainsFunc(parts, func(r Rendered) bool { return coveredByTemplateOnly(t, r, f, fig) }) {
 			out = append(out, fmt.Sprintf("check 2: %q is not a figure of the facts", fig))
 		}
 	}
@@ -425,7 +446,7 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 			vocab[w] = true
 		}
 	}
-	for _, w := range words.FindAllString(r.Text, -1) {
+	for _, w := range words.FindAllString(text, -1) {
 		if lw := strings.ToLower(w); !vocab[lw] && !openers[lw] {
 			out = append(out, fmt.Sprintf("check 2: the word %q is not in the facts or the pack's reviewed vocabulary (a name or an invented term)", w))
 		}
@@ -436,17 +457,17 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 			out = append(out, fmt.Sprintf("check 3: the forbidden pattern %q is invalid", p))
 			continue
 		}
-		if re.MatchString(r.Text) {
+		if re.MatchString(text) {
 			out = append(out, fmt.Sprintf("check 3: matches the forbidden pattern %q", p))
 		}
 	}
-	if strings.ContainsAny(r.Text, "{}") {
+	if strings.ContainsAny(text, "{}") {
 		out = append(out, "check 2: the text holds a brace, so a placeholder was not filled or a value was injected")
 	}
 	if !t.masking.Loaded() {
 		return append(out, "check 4: the masking limit is not loaded")
 	}
-	for _, run := range digitRun.FindAllString(r.Text, -1) {
+	for _, run := range digitRun.FindAllString(text, -1) {
 		if n := utf8.RuneCountInString(run); n > t.masking.MaxUnmaskedRun() {
 			out = append(out, fmt.Sprintf("check 4: an unmasked digit run of %d", n))
 		}
@@ -557,7 +578,7 @@ func (t Templates) ExplainableRejects(outcome string) map[string]bool {
 	for _, keys := range t.byLocale {
 		for key := range keys {
 			o, variant, ok := strings.Cut(key, "/")
-			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" {
+			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" && !strings.Contains(reason, "/") { // a key with a further "/" is a part of that refusal's text
 				out[reason] = true
 			}
 		}

@@ -109,7 +109,7 @@ func TestTheAdaptersFromThePackAreBuiltAndEveryOtherOneIsNamed(t *testing.T) {
 func TestWithoutAPackEveryAdapterIsNamedAndProductionHasNoPackYet(t *testing.T) {
 	_, err := adaptersAt(t, productionPack, envMap{EnvTrustEscalationGraph: syntheticEscalationGraph})
 	names := unbuilt(t, err)
-	want := []string{"Pack", "Intents", "Writes", "Capabilities", "Scope", "Authority", "Candidates", "Ownership", "Evidence", "Reconciler", "Policies", "Clocks", "Confirmations", "Planner", "Recorder", "PackVersion"}
+	want := []string{"Pack", "Intents", "Writes", "Capabilities", "Scope", "Authority", "Candidates", "Ownership", "Evidence", "Reconciler", "Policies", "Clocks", "Confirmations", "Planner", "Recorder", "RateLimits", "PackVersion"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("not built %v; want %v", names, want)
 	}
@@ -177,7 +177,7 @@ func TestTheMountedConfirmationRouteLogsRefusalsThroughTheProcessLogger(t *testi
 	rq, rc := confRequest("MAKER_CHECKER"), &confAnswers{}
 	e := sessionEnv(t, iss)
 	e[edge.EnvTenants] = confTenant
-	c := Components{Confirmations: &confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second}, AccessLog: slog.New(slog.NewJSONHandler(&buf, nil))}
+	c := Components{Confirmations: &confirmationRouteConfig{Standing: inForce{}, Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second}, AccessLog: slog.New(slog.NewJSONHandler(&buf, nil))}
 	h, err := buildAPI(c, Env{Getenv: e.get, ReadFile: os.ReadFile}, clk, ids.New(clk, nil))
 	if err != nil || h == nil {
 		t.Fatalf("buildAPI: %v, %v", h, err)
@@ -219,7 +219,7 @@ func TestCheckTrustAdaptersNamesTheFirstMissingInStructOrder(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "the Writes adapter") {
 		t.Fatalf("error %v; want one naming Writes", err)
 	}
-	if got := unsetAdapters(TrustAdapters{Clock: clock.NewManual(time.Unix(1_800_000_000, 0))}); got[0] != "Intents" || got[len(got)-1] != "PackVersion" || len(got) != 15 {
-		t.Fatalf("unset %v; want 15 from Intents to PackVersion", got)
+	if got := unsetAdapters(TrustAdapters{Clock: clock.NewManual(time.Unix(1_800_000_000, 0))}); got[0] != "Intents" || got[len(got)-1] != "PackVersion" || len(got) != 16 {
+		t.Fatalf("unset %v; want 16 from Intents to PackVersion", got)
 	}
 }

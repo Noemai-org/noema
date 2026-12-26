@@ -36,7 +36,8 @@ def fail(message: str) -> None:
 
 
 # The groups that are an emitter's own login (record_emitter__<tenant>__<emitter>, with its own per-login secret under TRUST_DSN_EMITTERS), not a power's shared tenant login.
-# `admin` (A775, A699) is the tenant's admin emitter login: only the ops listener may hold it, so its job is run by the ops-dsn-init step alone, into a volume only the ops service mounts.
+# `admin` (A775, A699) is the tenant's admin emitter login: only the operations path may hold it (the ops listener and the policy-publish one-shots, SEC-04), so its job is run by the
+# ops-dsn-init step alone, into a volume only they mount.
 EMITTER_OF = {"edge": "core-edge", "admin": "admin", "explainer": "core-explainer"}
 
 

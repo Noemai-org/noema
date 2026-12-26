@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -124,12 +126,17 @@ type RecorderConfig struct {
 	Unopenable UnopenableHandoffs
 	// Modes is the mode gate of grant issuance (TRU-21; modegate.TrustGate). The production composition always sets it; a test of another rule may leave it nil.
 	Modes recorder.ModeGate
+	// Freezes is the freeze row over the Record (RES-02): a decision that freezes its target is refused without it.
+	Freezes recorder.FreezeRows
 	// Holds puts on the Record that a stored GOVERNED is held at ASSISTED, before the decision it applies to (EXE-18; A2121; modegate.HoldRecorder). The production composition always sets it; without one a decision
 	// that meets such a hold is refused.
 	Holds HoldRecorder
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration
+	// RateLimits is the hourly rate each capability's descriptor declares, in the pack of the request's tenant (REQ-TRU-012; TRU-11, A1675): the transaction that issues the
+	// grants holds the lock of the tenant, the principal and each limited capability, and counts the principal's grants again before it commits. Required: without it nothing is built.
+	RateLimits TenantRateLimits
 }
 
 // UnopenableHandoffs is told of a handoff that Trust recorded and that no operator can open. It changes nothing that is on the Record.
@@ -149,26 +156,28 @@ type RecorderAdapter struct {
 	facts  RecordFactSource
 	writer RecordWriter
 	// escalation is the pack's escalation plan, which the Writer holds too: the adapter uses it only to refuse an unusable request before a transaction opens (A534).
-	escalation recorder.EscalationSet
+	handoffs   recorder.EscalationSet
 	unopenable UnopenableHandoffs
 	holds      HoldRecorder
 
 	txTimeout time.Duration
+	// rates is RecorderConfig.RateLimits.
+	rates TenantRateLimits
 }
 
 var _ intake.Recorder = (*RecorderAdapter)(nil)
 
 // NewRecorderAdapter builds the adapter and its recorder.Writer. A missing port, key, clock, ID source, entropy or lifetime is ErrConfig.
 func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
-	if c.Begin == nil || c.Facts == nil || c.Signer == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 {
+	if c.Begin == nil || c.Facts == nil || c.Signer == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 || isNilLimits(c.RateLimits) {
 		return nil, ErrConfig
 	}
 	issuer, err := grants.NewIssuer(c.Signer, c.IDs, c.Entropy, c.GrantLifetime)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
-	w := &recorder.Writer{Signer: c.Signer, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Handoffs: c.Handoffs, HandoffModes: c.HandoffModes, Modes: c.Modes}
-	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, unopenable: c.Unopenable, holds: c.Holds, txTimeout: c.TxTimeout}, nil
+	w := &recorder.Writer{Signer: c.Signer, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Handoffs: c.Handoffs, HandoffModes: c.HandoffModes, Modes: c.Modes, Freezes: c.Freezes}
+	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, handoffs: c.Escalation, unopenable: c.Unopenable, holds: c.Holds, txTimeout: c.TxTimeout, rates: c.RateLimits}, nil
 }
 
 // Record writes the decision and its grants in one transaction. The checks that need no database run first, so a refused request opens no transaction. If the context ends
@@ -221,6 +230,11 @@ func (a *RecorderAdapter) write(ctx context.Context, r intake.RecordRequest, req
 	if err != nil {
 		return intake.RecordResult{}, fmt.Errorf("trustport: begin: %w", err)
 	}
+	held, err := a.holdRates(ctx, tx, r)
+	if err != nil {
+		rollback(ctx, tx)
+		return intake.RecordResult{}, err
+	}
 	res, err := a.writer.Write(ctx, tx, req)
 	if errors.Is(err, recorder.ErrDecisionConflict) {
 		err = fmt.Errorf("%w: %w", ErrRecordConflict, err)
@@ -230,6 +244,9 @@ func (a *RecorderAdapter) write(ctx context.Context, r intake.RecordRequest, req
 	}
 	if err == nil {
 		err = answerShape(res, len(r.Steps))
+	}
+	if err == nil {
+		err = withinRates(ctx, tx, r.TenantID, r.PrincipalID, held) // A1675: the hard limit, counted again under the locks before the commit
 	}
 	if err != nil {
 		rollback(ctx, tx)
@@ -254,6 +271,33 @@ func (a *RecorderAdapter) write(ctx context.Context, r intake.RecordRequest, req
 	return out, nil
 }
 
+// holdRates takes the rate locks of the request's write steps in tx (TRU-11, A1675, A1726) before anything is written. A request with no step (a read, a refusal) takes none. A
+// step of the handoff plan is left out: the hourly limit never blocks a handoff (A1968), and the Writer issues no grant for one without its ESCALATE disposition (INV-25).
+func (a *RecorderAdapter) holdRates(ctx context.Context, tx pgx.Tx, r intake.RecordRequest) ([]heldRate, error) {
+	if len(r.Steps) == 0 {
+		return nil, nil
+	}
+	if isNilLimits(a.rates) {
+		return nil, ErrConfig
+	}
+	caps := make([]string, 0, len(r.Steps))
+	for _, s := range r.Steps {
+		if !a.handoffs.Contains(s.CapabilityID) {
+			caps = append(caps, s.CapabilityID)
+		}
+	}
+	return holdRates(ctx, tx, a.rates, r.TenantID, r.PrincipalID, caps)
+}
+
+// isNilLimits is true for a missing TenantRateLimits, a typed nil included.
+func isNilLimits(l TenantRateLimits) bool {
+	if l == nil {
+		return true
+	}
+	v := reflect.ValueOf(l)
+	return v.Kind() == reflect.Pointer && v.IsNil()
+}
+
 // answerShape: a decision ID, and one grant for each write step and none for a read (the intake checks the same; a wrong shape is never committed).
 func answerShape(res recorder.Result, steps int) error {
 	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants)+len(res.GrantsV2) != steps {
@@ -273,7 +317,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	if r.TenantID == "" || r.PrincipalID == "" || r.Evaluated == nil {
 		return recorder.Request{}, ErrRecordRequest
 	}
-	if err := outcomeShape(r, a.escalation); err != nil {
+	if err := outcomeShape(r, a.handoffs); err != nil {
 		return recorder.Request{}, err
 	}
 	if r.HandoffStepOf != "" && r.Decision.Outcome() != decide.Escalate {
@@ -294,7 +338,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	if early {
 		return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), Decision: r.Decision, Evaluated: r.Evaluated,
-			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r),
+			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r), SLAEvaluations: slaEvaluationsOf(r), Freeze: r.Freeze,
 			HandoffCapabilityID: r.HandoffCapabilityID, HandoffStepOf: r.HandoffStepOf, HandoffMatter: recorder.HandoffMatter(r.HandoffMatter)}, nil
 	}
 	if (r.ConfirmationEventID == "") != (r.ConfirmationPlanHash == "") || (r.ConfirmationEventID != "" && r.ConfirmationPlanHash != r.PlanHash) {
@@ -340,15 +384,36 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 		}
 		steps = append(steps, gs)
 	}
+	created, err := planCreatedOf(r)
+	if err != nil {
+		return recorder.Request{}, err
+	}
 	reservations, err := reservationsOf(r)
 	if err != nil {
 		return recorder.Request{}, err
 	}
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID, StepReservations: reservations,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
-		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, Clarification: newClarification(r.Clarification),
-		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r),
+		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, RefusalReason: r.RefusalReason, Clarification: newClarification(r.Clarification),
+		PlanInputs: planInputsOf(r.PlanInputs), PlanCreated: created, Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r), SLAEvaluations: slaEvaluationsOf(r), Freeze: r.Freeze,
 		HandoffCapabilityID: r.HandoffCapabilityID, HandoffStepOf: r.HandoffStepOf, HandoffMatter: recorder.HandoffMatter(r.HandoffMatter)}, nil
+}
+
+// planCreatedOf is the plan of an ALLOW with write steps as the Writer records it (PLN-03, A1956). Such a decision whose plan does not say how the action graph admitted its steps is not a
+// request (fail closed, REQ-AUD-002); every other decision has none.
+func planCreatedOf(r intake.RecordRequest) (*recorder.PlanCreated, error) {
+	if len(r.Steps) == 0 {
+		return nil, nil
+	}
+	p := r.PlanPath
+	if p == nil || len(p.Nodes) != len(r.Steps) {
+		return nil, fmt.Errorf("%w: the plan does not say how the action graph admitted its steps", ErrRecordRequest)
+	}
+	out := &recorder.PlanCreated{GraphID: p.GraphID, GraphVersion: p.GraphVersion, IntentNode: p.IntentNode, Nodes: slices.Clone(p.Nodes)}
+	for _, e := range p.Edges {
+		out.Edges = append(out.Edges, recorder.PlanEdge{Step: e.Step, DependsOn: e.DependsOn, Node: e.Node})
+	}
+	return out, nil
 }
 
 // reservationsOf is the index-aligned reservation list of a request that carries one (A1130): the one entry sits at the step the intake names, and nothing else reserves. A reservation that names
@@ -433,7 +498,13 @@ func declinedShape(r intake.RecordRequest) error {
 		if r.Decision.Outcome() != decide.Reject || r.DeclinedRequestID != "" || !recRequestRe.MatchString(r.RefusedRequestID) {
 			return fmt.Errorf("%w: only a REJECT names the request whose ACCEPT it refuses, and no decline", ErrRecordRequest)
 		}
+		if r.RefusalReason != "" && !confirm.RefusalReasonKnown(r.RefusalReason) { // TRU-23: empty is the binding mismatch of A897
+			return fmt.Errorf("%w: the refusal's reason is not one Trust knows", ErrRecordRequest)
+		}
 		return nil
+	}
+	if r.RefusalReason != "" {
+		return fmt.Errorf("%w: a refusal reason names the refused request it belongs to", ErrRecordRequest)
 	}
 	declined := r.Decision.Outcome() == decide.Reject && hasReason(r.Decision, "DECLINED_BY_APPROVER")
 	if !declined {

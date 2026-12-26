@@ -95,7 +95,22 @@ func recRequest(t *testing.T, n int) intake.RecordRequest {
 		disposition = "dec_01DISP"
 	}
 	return intake.RecordRequest{TenantID: recTenant, CorrelationID: "corr_ABC123", PrincipalID: "usr_88213", IntentID: "int_01J9X3", IntentHash: recHash(1), IntentVersion: 2,
-		Decision: d, Evaluated: b.Sealed(), BasisDigest: digest, PlanHash: recHash(4), Steps: steps, DispositionDecisionID: disposition}
+		Decision: d, Evaluated: b.Sealed(), BasisDigest: digest, PlanHash: recHash(10), PlanPath: recPath(n), Steps: steps, DispositionDecisionID: disposition}
+}
+
+// recPath is the path of an n-step plan in a SYNTHETIC graph where each step depends on the one before it; a read has none.
+func recPath(n int) *intake.PlanPath {
+	if n == 0 {
+		return nil
+	}
+	p := &intake.PlanPath{GraphID: "work.graph.synthetic", GraphVersion: "1.0.0", IntentNode: "work.intent.synthetic", Edges: []intake.PlanEdge{}}
+	for i := 0; i < n; i++ {
+		p.Nodes = append(p.Nodes, "node_"+string(rune('a'+i)))
+		if i > 0 {
+			p.Edges = append(p.Edges, intake.PlanEdge{Step: i, DependsOn: p.Nodes[i-1], Node: p.Nodes[i]})
+		}
+	}
+	return p
 }
 
 type recFacts struct {
@@ -193,14 +208,14 @@ func (w *recWriter) Write(ctx context.Context, _ pgx.Tx, r recorder.Request) (re
 
 func recAdapter(t *testing.T, b *recBegin, f *recFacts, w RecordWriter) *RecorderAdapter {
 	t.Helper()
-	return &RecorderAdapter{begin: b, facts: f, writer: w, txTimeout: recTxTimeout}
+	return &RecorderAdapter{begin: b, facts: f, writer: w, txTimeout: recTxTimeout, rates: noRateLimits}
 }
 
 // recAdapterWith is recAdapter over an escalation plan, as the composition injects it (A534).
 func recAdapterWith(t *testing.T, b *recBegin, f *recFacts, w RecordWriter, escalation recorder.EscalationSet) *RecorderAdapter {
 	t.Helper()
 	a := recAdapter(t, b, f, w)
-	a.escalation = escalation
+	a.handoffs = escalation
 	return a
 }
 
@@ -523,7 +538,7 @@ func TestAnAdapterWithoutATxTimeoutIsNotBuilt(t *testing.T) {
 	keys := granttest.New(t, "recorder")
 	clk := clock.NewManual(recEpoch)
 	cfg := RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Signer: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
-		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute}
+		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, RateLimits: noRateLimits}
 	for _, d := range []time.Duration{0, -time.Second} {
 		cfg.TxTimeout = d
 		if _, err := NewRecorderAdapter(cfg); !errors.Is(err, ErrConfig) {
@@ -593,6 +608,12 @@ func newRecWorld(t *testing.T) *recWorld {
 // newRecWorldWith is newRecWorld with the escalation plan the composition root would inject (A335): a decision that names a disposition carries only its capabilities.
 func newRecWorldWith(t *testing.T, escalation recorder.EscalationSet) *recWorld {
 	t.Helper()
+	return newRecWorldLimits(t, escalation, noRateLimits)
+}
+
+// newRecWorldLimits is newRecWorldWith over the rates the pack would declare (TRU-11, A1675).
+func newRecWorldLimits(t *testing.T, escalation recorder.EscalationSet, limits TenantRateLimits) *recWorld {
+	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(recCtx(t), admin, migrations.FS); err != nil {
 		t.Fatal(err)
@@ -606,7 +627,7 @@ func newRecWorldWith(t *testing.T, escalation recorder.EscalationSet) *recWorld 
 	trust := testpg.TenantLogin(t, admin, dsn, "trust_rw", recTenant)
 	a, err := NewRecorderAdapter(RecorderConfig{Begin: recPool{trust}, Facts: newRecFacts(), Signer: keys, Escalation: escalation,
 		Appender: &chain.Appender{Clock: clk, IDs: idg, Signers: recordsig.For(t, admin, "recorder", nil, "core-trust")},
-		Clock:    clk, IDs: idg, Entropy: &recLockedReader{r: rand.New(rand.NewSource(2))}, GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: recTxTimeout})
+		Clock:    clk, IDs: idg, Entropy: &recLockedReader{r: rand.New(rand.NewSource(2))}, GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: recTxTimeout, RateLimits: limits})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -624,17 +645,17 @@ func (w *recWorld) count(t *testing.T, q string) int {
 
 func (w *recWorld) rows(t *testing.T) (records, grantRows, events int) {
 	t.Helper()
-	return w.count(t, `SELECT count(*) FROM decision_record`) - w.dispositions, w.count(t, `SELECT count(*) FROM decision_grant`), w.count(t, `SELECT count(*) FROM record_event`) - w.dispositions
+	return w.count(t, `SELECT count(*) FROM decision_record`) - w.dispositions, w.count(t, `SELECT count(*) FROM decision_grant`), w.count(t, `SELECT count(*) FROM record_event`) - 2*w.dispositions // a disposition writes POLICY_EVALUATED (TRU-08) and DECISION_MADE
 }
 
-// An ALLOW with two write steps writes the record, two grants and three events together, and the result names them, one grant per step in step order.
+// An ALLOW with two write steps writes the record, its plan, two grants and five events together (POLICY_EVALUATED, DECISION_MADE, PLAN_CREATED, a GRANT_ISSUED each), and the result names them, one grant per step in step order.
 func TestRecordWritesTheDecisionTheGrantsAndTheirEventsTogether(t *testing.T) {
 	w := newRecWorld(t)
 	got, err := w.a.Record(recCtx(t), w.action(t, 2))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 3 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 5 {
 		t.Fatalf("rows: %d records, %d grants, %d events", rec, gr, ev)
 	}
 	if len(got.GrantIDs) != 2 {
@@ -660,7 +681,7 @@ func TestRecordWritesTheDecisionTheGrantsAndTheirEventsTogether(t *testing.T) {
 	if len(steps) != 2 || steps[0] != 0 || steps[1] != 1 {
 		t.Errorf("plan steps %v, want the zero-based 0 and 1", steps)
 	}
-	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != int64(3+w.dispositions) {
+	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != int64(5+2*w.dispositions) {
 		t.Fatalf("chain verify: %d %v", n, err)
 	}
 }
@@ -683,7 +704,7 @@ func TestASecondRecordOfTheSameDecisionReturnsTheStoredOne(t *testing.T) {
 	if second.DecisionID != first.DecisionID || len(second.GrantIDs) != 2 || second.GrantIDs[0] != first.GrantIDs[0] || second.GrantIDs[1] != first.GrantIDs[1] {
 		t.Fatalf("first %+v second %+v", first, second)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 3 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 5 {
 		t.Fatalf("rows after a retry: %d records, %d grants, %d events", rec, gr, ev)
 	}
 }
@@ -695,7 +716,7 @@ func TestRecordOfAReadWritesNoGrant(t *testing.T) {
 	if err != nil || got.DecisionID == "" || len(got.GrantIDs) != 0 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != 1 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != 2 {
 		t.Fatalf("rows: %d records, %d grants, %d events", rec, gr, ev)
 	}
 }
@@ -824,7 +845,7 @@ func TestTheSameKeyWithDifferentContentIsATypedConflictInTheDatabase(t *testing.
 	}
 }
 
-// Records of the same decision made at once write one set: one record, two grants, three events, and every caller gets the same decision and grant IDs (A186, advisory lock).
+// Records of the same decision made at once write one set: one record, two grants, four events, and every caller gets the same decision and grant IDs (A186, advisory lock).
 func TestConcurrentRecordsOfTheSameDecisionWriteOneSet(t *testing.T) {
 	w := newRecWorld(t)
 	const n = 6
@@ -854,10 +875,10 @@ func TestConcurrentRecordsOfTheSameDecisionWriteOneSet(t *testing.T) {
 			t.Fatalf("record %d: %+v, record 0: %+v", i, got[i], got[0])
 		}
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 3 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 5 {
 		t.Fatalf("rows after %d concurrent records: %d records, %d grants, %d events", n, rec, gr, ev)
 	}
-	if v, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || v != int64(3+w.dispositions) {
+	if v, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || v != int64(5+2*w.dispositions) {
 		t.Fatalf("chain verify: %d %v", v, err)
 	}
 }
@@ -881,7 +902,7 @@ func TestAFailureAfterTheDecisionInsertRollsBackTheGrants(t *testing.T) {
 	if err != nil || len(got.GrantIDs) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 3 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 5 {
 		t.Fatalf("rows after the retry: %d records, %d grants, %d events", rec, gr, ev)
 	}
 }

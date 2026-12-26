@@ -75,10 +75,10 @@ func TestTheRequestHasNoMemberThatNamesThePublisher(t *testing.T) {
 // INV-12, REQ-AUD-001, A474: the row's published_by is the database role of the connection, and the event's actor is admin:<that role>; the two are the same value.
 func TestThePublisherOfTheRowAndOfTheEventIsTheAuthenticatedDatabaseRole(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publish(t, w.trustA, tenantA, "sim.pol", "3.1"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "sim.pol", "3.1"); err != nil {
 		t.Fatal(err)
 	}
-	role := sessionUser(t, w.trustA)
+	role := sessionUser(t, w.opA)
 	if got := rowPublisher(t, w, "3.1"); got != role {
 		t.Fatalf("row published_by %q, want the authenticated role %q", got, role)
 	}
@@ -90,21 +90,21 @@ func TestThePublisherOfTheRowAndOfTheEventIsTheAuthenticatedDatabaseRole(t *test
 // A474: a record of another login names that login: the publisher is read from the connection each time, not remembered by the store.
 func TestThePublisherFollowsTheLoginWhateverItsName(t *testing.T) {
 	w := newWorld(t)
-	alt := w.loginNamed(t, tenantA, "trust_rw__ten_aa_alt")
+	alt := w.loginNamed(t, tenantA, "record_emitter__ten_aa_alt")
 	if err := w.publishOn(t, alt, "sim.pol", "3.1"); err != nil {
 		t.Fatal(err)
 	}
-	if got := rowPublisher(t, w, "3.1"); got != "trust_rw__ten_aa_alt" {
-		t.Fatalf("row published_by %q, want trust_rw__ten_aa_alt", got)
+	if got := rowPublisher(t, w, "3.1"); got != "record_emitter__ten_aa_alt" {
+		t.Fatalf("row published_by %q, want record_emitter__ten_aa_alt", got)
 	}
-	if got := eventActors(t, w); len(got) != 1 || got[0] != "admin:trust_rw__ten_aa_alt" {
-		t.Fatalf("event actors %v, want [admin:trust_rw__ten_aa_alt]", got)
+	if got := eventActors(t, w); len(got) != 1 || got[0] != "admin:record_emitter__ten_aa_alt" {
+		t.Fatalf("event actors %v, want [admin:record_emitter__ten_aa_alt]", got)
 	}
-	if err := w.publish(t, w.trustA, tenantA, "sim.pol", "3.2"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "sim.pol", "3.2"); err != nil {
 		t.Fatal(err)
 	}
-	if got := rowPublisher(t, w, "3.2"); got != sessionUser(t, w.trustA) {
-		t.Fatalf("second row published_by %q, want %q", got, sessionUser(t, w.trustA))
+	if got := rowPublisher(t, w, "3.2"); got != sessionUser(t, w.opA) {
+		t.Fatalf("second row published_by %q, want %q", got, sessionUser(t, w.opA))
 	}
 }
 
@@ -112,15 +112,15 @@ func TestThePublisherFollowsTheLoginWhateverItsName(t *testing.T) {
 // is running as.
 func TestASetRoleDoesNotChangeThePublisher(t *testing.T) {
 	w := newWorld(t)
-	tx, err := w.trustA.Begin(ctx(t))
+	tx, err := w.opA.Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx(t), `SET LOCAL ROLE trust_rw`); err != nil {
+	if _, err := tx.Exec(ctx(t), `SET LOCAL ROLE record_emitter`); err != nil {
 		t.Fatal(err)
 	}
 	var cur string
-	if err := tx.QueryRow(ctx(t), `SELECT current_user::text`).Scan(&cur); err != nil || cur != "trust_rw" {
+	if err := tx.QueryRow(ctx(t), `SELECT current_user::text`).Scan(&cur); err != nil || cur != "record_emitter" {
 		t.Fatalf("current_user %q (%v): the test must run as a role that is not the login", cur, err)
 	}
 	if err := w.store.Publish(ctx(t), tx, policystore.Request{TenantID: tenantA, CorrelationID: "corr_pub0001", PolicyID: "sim.pol", Version: "3.1", DocumentHash: testDocHash}); err != nil {
@@ -130,7 +130,7 @@ func TestASetRoleDoesNotChangeThePublisher(t *testing.T) {
 	if err := tx.Commit(ctx(t)); err != nil {
 		t.Fatal(err)
 	}
-	login := sessionUser(t, w.trustA)
+	login := sessionUser(t, w.opA)
 	if got := rowPublisher(t, w, "3.1"); got != login {
 		t.Fatalf("row published_by %q, want the login %q and not the role it ran as", got, login)
 	}
@@ -143,7 +143,7 @@ func TestASetRoleDoesNotChangeThePublisher(t *testing.T) {
 // login nor the driver.
 func TestALoginWhoseNameIsNoActorFormPublishesNothing(t *testing.T) {
 	w := newWorld(t)
-	odd := w.loginNamed(t, tenantA, "trust_rw__ten_aa odd name")
+	odd := w.loginNamed(t, tenantA, "record_emitter__ten_aa odd name")
 	err := w.publishOn(t, odd, "sim.pol", "3.1")
 	if err == nil {
 		t.Fatal("a login with a name that is no actor form published")
@@ -168,15 +168,15 @@ func (w *world) countRows(t *testing.T, q string) int {
 	return n
 }
 
-// loginNamed makes a Trust login of the tenant under a name the test chooses, and returns a connection as it. The role is dropped when the test ends.
+// loginNamed makes an admin emitter login of the tenant under a name the test chooses, and returns a connection as it. The role is dropped when the test ends.
 func (w *world) loginNamed(t *testing.T, tenant, name string) *pgx.Conn {
 	t.Helper()
 	quoted := pgx.Identifier{name}.Sanitize()
-	if _, err := w.admin.Exec(ctx(t), `CREATE ROLE `+quoted+` LOGIN IN ROLE trust_rw`); err != nil {
+	if _, err := w.admin.Exec(ctx(t), `CREATE ROLE `+quoted+` LOGIN IN ROLE record_emitter`); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = w.admin.Exec(ctx(t), `DROP ROLE IF EXISTS `+quoted) })
-	if _, err := w.admin.Exec(ctx(t), `INSERT INTO tenant_login (login_role, power, tenant_id) VALUES ($1, 'trust', $2)`, name, tenant); err != nil {
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO tenant_login (login_role, power, tenant_id, emitter) VALUES ($1, 'record_emitter', $2, 'admin')`, name, tenant); err != nil {
 		t.Fatal(err)
 	}
 	u, err := url.Parse(w.dsn)
@@ -204,4 +204,17 @@ func (w *world) publishOn(t *testing.T, conn *pgx.Conn, policyID, version string
 		return err
 	}
 	return tx.Commit(ctx(t))
+}
+
+// A1963, INV-03: the table's guard is a second lock behind policy_publish_t. A login that writes the Record for another power, given the function owner's role, still publishes nothing: the guard asks
+// for the admin emitter, and not for any emitter login of the tenant.
+func TestTheGuardRefusesAnEmitterLoginThatIsNotTheAdmin(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.admin.Exec(ctx(t), `UPDATE tenant_login SET emitter = 'core-trust' WHERE login_role = $1`, sessionUser(t, w.opA)); err != nil {
+		t.Fatal(err)
+	}
+	err := w.direct(t, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash) VALUES ($1, 'sim.pol', '3.1', ARRAY[3,1], session_user, $2)`, tenantA, testDocHash)
+	if err == nil || !strings.Contains(err.Error(), "this login may not publish") {
+		t.Fatalf("got %v, want the guard's own refusal", err)
+	}
 }

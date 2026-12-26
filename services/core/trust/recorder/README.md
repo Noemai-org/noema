@@ -10,9 +10,11 @@ Record-first: before any grant exists, the decision that justifies it must be in
 
 - TRU-05 – Decision Records written durably before grants – tasks.csv says Done
 - TRU-07 – Confirmation contract: binding_hash over the exact action, target and evidence – tasks.csv says In progress (blocked: true)
+- TRU-08 – Policy versions: the Record shows each version with its rules (A297, A1546) – tasks.csv says In progress (blocked: true)
 - TRU-10 – Disposition and action decision linkage: every action decision carries disposition_decision_id – tasks.csv says In progress
 - TRU-13 – Basis binding: the Decision's basis (policy rule versions, evidence snapshot, freshness) is built by ... – tasks.csv says Done
 - TRU-06 – Clocks and SLA evaluation: transaction time, complaint time, configured SLA (SYNTHETIC), elapsed ... – tasks.csv says In progress (blocked: true)
+- TRU-14 – The TRUST_REFUSED Record event: a Trust refusal is a Record event of its own kind (A205, Q4) – tasks.csv says Backlog (blocked: true)
 - EXE-06 – Tenant kill switch: no grant issued and no write dispatched while on – tasks.csv says Backlog
 - TRU-17 (A1130): the reservation at grant issue; REQ-TRU-014, INV-32.
 - PERD REQs in code: REQ-TRU-008, REQ-TRU-001, REQ-TRU-009, REQ-TRU-010, REQ-AUD-001, REQ-EXE-008, REQ-OPS-002, REQ-AMB-004, REQ-SEC-005. SoT: INV-12, INV-25, EC-E16.
@@ -20,14 +22,16 @@ Record-first: before any grant exists, the decision that justifies it must be in
 ## What is done
 
 - `recorder.go` (`Write`), `clarification.go`, `confirmrequest.go`, `confirmation.go`, `inputkey.go` (one decision per input and confirmation state), `sla_event.go`.
-- An agent's step (BEN-39 P5b): a step with `Agent` is issued a decision-grant.v2 through `Issuer.IssueStepV2`, signed with the actor kind AGENT and the delegation, governed or not (`slot_grant_test.go`).
+- `policy_evaluated.go` (TRU-08): `POLICY_EVALUATED`, in the decision's transaction, before `DECISION_MADE`. One event for each policy version that was evaluated, with an empty `rule_ids` when no rule of it matched (record-event minor 4.14), with `policy_id`, `policy_version` (`<policy_id>@<version>`), the sorted `rule_ids` and the `reason_codes` those rules state (left out when they state none; never the decision's own reasons). A decision made before the policy was evaluated writes none, a replay writes no second one, and a rule ID or reason the Record may not hold fails the whole write. The payload is `PolicyEvaluatedPayload` of `record-event.v4`, defined at minor 4.10 and allowing an empty `rule_ids` from 4.14, and the event carries 4.14.
 - Disposition linkage: an ALLOW with steps must name an ESCALATE decision, and its steps must be in the pack's escalation set injected as `Writer.Escalation`.
 - Kill switch read inside the write: a request with steps is refused while the switch is on.
 - The reservation (A1130): `Request.StepReservations` (index-aligned with `Steps`, nil entries reserve nothing) and `Writer.Reserver` (`*exposure.Meter`). The room is taken in the decision's own READ COMMITTED transaction, once per decision, at the first step that carries a reservation and right before that step's grant, so the Record reads DECISION_MADE, the earlier grants, EXPOSURE_RESERVED, the later grants. A meter that refuses (over the envelope, no envelope, not READ COMMITTED) fails the whole decision closed: `ErrReservation`, wrapping the meter's own typed error. A reservation with no meter wired is `ErrReservationNotWired`. A second reservation in one request, a list that does not line up with the steps and a malformed unit or magnitude are `ErrRequest`. A stored decision (a replay) reserves nothing again. The recorder holds no unit and no number; the caller builds the reservation from the finality table's `Reserve` and the pack's unit (`reservation_test.go`). No caller passes one yet.
+- The freeze row (RES-02, REQ-RES-002, A794): `freeze.go`. `Request.Freeze` must be of the decision's tenant and correlation and follow from its reconciliation; `Writer.Freezes` says whether a row is already open. The event is appended after `STATE_RECONCILED` and before `DECISION_MADE`; with no `Freezes` the decision is refused (`ErrFreezeNotWired`).
 - 21 test files cover these paths, for example `kill_switch_test.go`, `confirmation_spend_test.go`, `escalation_link_test.go`.
 
 ## What is not done
 
+- TRU-23: `Request.RefusalReason` (empty is CONFIRMATION_BINDING_MISMATCH, as before; or APPROVER_NOT_ELIGIBLE) is the `refusal_reason` of SECURITY_EVENT CONFIRMATION_REFUSED; any other value, or one with no `RefusedRequestID`, is `ErrRequest` (`refusal_reason_test.go`).
 - `doc.go`: a refusal before any evidence is read cannot be written (decision-record.v2 needs a snapshot); the display and signature of confirmation-request.v1, expiry and the answer events are not built here.
 - `doc.go`: no KILL_SWITCH_* event is emitted here; the control plane is `execution/controlplane` (EXE-06).
 - Building the escalation set from the pack's escalation plan is the production adapter's job (`orchestrator/portadapters`).

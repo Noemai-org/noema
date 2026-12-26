@@ -119,6 +119,9 @@ func TestEveryRefusalIsOneErrorSoACallerLearnsNothingAboutWhichCheckFailed(t *te
 		"an exp not after iat":             mint(t, key, goodHeader(), with("exp", epoch.Unix())),
 		"no jti":                           mint(t, key, goodHeader(), without("jti")),
 		"an empty jti":                     mint(t, key, goodHeader(), with("jti", "")),
+		"a jti with a space":               mint(t, key, goodHeader(), with("jti", "apr 1")), // the database column has the same rule (migration confirmation_answer_approval_jti)
+		"a jti with a line break":          mint(t, key, goodHeader(), with("jti", "apr_1\n")),
+		"a jti longer than the column":     mint(t, key, goodHeader(), with("jti", strings.Repeat("a", 129))),
 		"no sub":                           mint(t, key, goodHeader(), without("sub")),
 		"no tenant":                        mint(t, key, goodHeader(), without("tenant_id")),
 		"no binding hash":                  mint(t, key, goodHeader(), without("binding_hash")),

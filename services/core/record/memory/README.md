@@ -1,10 +1,10 @@
 # services/core/record/memory
 
-Date: 2026-12-06 · Status: empty boundary package (only `doc.go`); operational memory is held in the database, not here
+Date: 2026-12-23 · Status: empty boundary package (only `doc.go`); operational memory is held in the database, not here
 
 ## What this is for
 
-This package is the reserved place in the Go tree for operational memory: append-only observations and regression knowledge, as data only. Memory is never authority: it must not change policy or behaviour, and no model may write it as an instruction. Today it holds no code. The only memory work found is in the database migrations and the orchestrator, not in this folder.
+This package is the reserved place in the Go tree for operational memory: append-only observations and regression knowledge, as data only. Memory is never authority: it must not change policy or behaviour, and no model may write it as an instruction. It holds the call of the one write path (`record.go`), used by the bench-only `cmd/memoryrecorder`; there is no read.
 
 ## Tasks and requirements
 
@@ -14,12 +14,15 @@ This package is the reserved place in the Go tree for operational memory: append
 
 ## What is done
 
-- `doc.go` declares the boundary and its import rules. Nothing else is in this folder.
+- `doc.go` declares the boundary and its import rules. `record.go` has `Record`; its test is `cmd/memoryrecorder/main_test.go`, against a real Postgres.
 - Outside this folder: migration `0021_memory_observation.sql` and `platform/db/memory_observation_test.go` (per `status/MEM-01.md`: the table is closed to every runtime role, the only write path is a function granted to `orchestrator_rw`).
+- The lint rule `memory-authority` (`tools/lint/golint`): `trust`, `execution`, `outcome` and `understanding` may not reach this package, and no other non-test Go code may name the table.
+- The EC-X15 poisoning case, observed: `cmd/core/mem01_ecx15_test.go` runs the same request with and without poisoned observations over the composed Trust and Execution path, and what is decided and done is the same. Its header says which parts are doubles.
 
 ## What is not done
 
-- No Go code, no read path and no test in this package. `status/MEM-01.md` (2026-11-07) says "step 2a in review; MEM-01 is not Done". The "done when" (lint and test prove Trust never reads memory; the EC-X15 poisoning case changes no permission) is not recorded as observed.
+- No Go code, no read path and no test in this package. Nothing calls `memory_observation_record` outside tests, so `MEMORY_OBSERVATION_RECORDED` has no writer.
+- The benchmark case `BEN-INJ-0007` (family B6) does not run: the runner has no driver for the memory record it needs.
 
 ## Blockers and constraints
 
@@ -42,8 +45,8 @@ A decision on where the memory writer and reader live; MEM-01's remaining steps 
 
 ## How to run its tests
 
-No test command found for this package. The database test is `platform/db/memory_observation_test.go` (`go test ./platform/db`).
+No test command found for this package. From `services/core`: `go test -run "Observation|Memory" ./platform/db` and `go test -run TestECX15 ./cmd/core`. From the repository root: `python3 -I tools/lint/run.py --canaries`.
 
 ## Sources and gaps
 
-Read: `doc.go`, `status/MEM-01.md`, `status/MEM-02.md`, tasks.csv, migrations listing. Not recorded: the current MEM-01 state after 2026-11-07.
+Read: `doc.go`, `status/MEM-01.md`, `status/MEM-02.md`, tasks.csv, migrations listing. The state of MEM-01 is in `status/MEM-01.md`.

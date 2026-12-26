@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
@@ -37,7 +36,7 @@ type Switcher interface {
 	Clear(ctx context.Context, tenantID, correlationID string, c controlplane.Caller) error
 }
 
-// Braker engages one scope of the scoped emergency brake (A866). *controlplane.Switch implements it. Engage only: nothing here clears a scope.
+// Braker engages one scope of the scoped emergency brake (A866). *controlplane.Switch implements it. It has no clear: that is BrakeClearer's, for a person (A2165).
 type Braker interface {
 	Engage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
 }
@@ -96,7 +95,7 @@ type Config struct {
 	MaxCertValidity time.Duration
 	// Freezes resolves a compensation freeze (A799, A802). Required.
 	Freezes FreezeResolver
-	// Brakes engages the capability and principal scopes (A866). Required once the route is built.
+	// Brakes engages the capability and principal scopes (A866, A2165). Required once the route is built.
 	Brakes Braker
 	// Qualifications signs and stores a connector qualification record (A1024, A1046). Required.
 	Qualifications QualificationProvisioner
@@ -105,6 +104,8 @@ type Config struct {
 	Modes ModeChanger
 	// Handoffs verifies an operator's token and opens a handoff (EXE-18, A2021). OPTIONAL, as Modes is and for the same reason: without the operator settings nobody can be known, so there is no route.
 	Handoffs HandoffOpener
+	// BrakeClears verifies an operator's token and clears one scope of the brake (A2165). OPTIONAL, as Modes is and for the same reason: without the operator settings every clear is refused.
+	BrakeClears BrakeClearer
 }
 
 var (
@@ -171,7 +172,7 @@ func (l *Listener) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:set", l.serve(true))
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:clear", l.serve(false))
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve", l.resolveFreeze)
-	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/brakes/{kind}/{keyaction}", l.engageScope)
+	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/brakes/{kind}/{keyaction}", l.changeScope)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/connector-qualifications", l.provisionQualification)
 	if l.cfg.Modes != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes", l.changeMode)
@@ -262,49 +263,6 @@ func (l *Listener) serve(on bool) http.HandlerFunc {
 		default:
 			reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 		}
-	}
-}
-
-// engageSuffix is the one action of the scoped brake route. Nothing clears a scope here (A866).
-const engageSuffix = ":engage"
-
-// engageScope engages a capability or a principal scope (A866, A948). The scope is in the path; the request has no body and no reason code, and the answers are a closed set that names nothing.
-func (l *Listener) engageScope(w http.ResponseWriter, r *http.Request) {
-	caller, ok := l.callerOf(r)
-	if !ok {
-		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
-		return
-	}
-	tenantID, kind, keyAction := r.PathValue("tenant"), r.PathValue("kind"), r.PathValue("keyaction")
-	key, hasAction := strings.CutSuffix(keyAction, engageSuffix)
-	var scope brake.Scope
-	var perr error
-	switch kind {
-	case "capability":
-		scope, perr = brake.Parse(string(brake.Capability), key)
-	case "principal":
-		scope, perr = brake.Parse(string(brake.Principal), key)
-	default:
-		perr = brake.ErrScope
-	}
-	if !tenantRe.MatchString(tenantID) || !hasAction || perr != nil || hasBody(r) {
-		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
-		return
-	}
-	corr, err := l.cfg.CorrelationIDs()
-	if err != nil || corr == "" {
-		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
-		return
-	}
-	switch err := l.cfg.Brakes.Engage(r.Context(), tenantID, corr, scope, caller); {
-	case err == nil:
-		reply(w, http.StatusOK, `{"kill_switch":true,"scope":"`+string(scope.Kind)+`"}`)
-	case errors.Is(err, controlplane.ErrForbidden):
-		reply(w, http.StatusForbidden, `{"error":"forbidden"}`)
-	case errors.Is(err, controlplane.ErrCaller):
-		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
-	default:
-		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 	}
 }
 

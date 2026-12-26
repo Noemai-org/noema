@@ -20,7 +20,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/edge/agentkeys"
+	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/execution/tripwire"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -450,5 +452,161 @@ func TestAnEpochOfAnotherTenantStopsNothing(t *testing.T) { // INV-12
 	res, err := w.led.Spend(ctx(t), cmdFor(g))
 	if err != nil || res.WritesDisabled || !res.Spent {
 		t.Fatalf("result %+v, err %v; want the spend to go through", res, err)
+	}
+}
+
+// EXE-12, migration 0123 (A1959): the whole tenant's switch keeps its last engage as a scope does. A grant issued before a tenant-wide stop is not spent after an operator clears it, whoever stopped
+// the tenant; a grant issued after the clear is; another tenant's stop is not this tenant's.
+
+func TestAGrantIssuedBeforeATenantWideStopStaysDeadAfterTheOperatorClears(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-03, INV-17
+	for name, group := range map[string]string{"stopped by the Record verifier": "verifier", "stopped by an operator": "admin"} {
+		t.Run(name, func(t *testing.T) {
+			w, dsn := newWorldDSN(t)
+			operator := testpg.EmitterLogin(t, w.admin, dsn, tenant, "admin")
+			old := w.issue(t, 1)
+			var err error
+			if group == "verifier" {
+				_, err = testpg.VerifierLogin(t, w.admin, dsn).Exec(ctx(t), `UPDATE tenant SET kill_switch = true WHERE tenant_id = $1`, tenant)
+			} else {
+				_, err = operator.Exec(ctx(t), `SELECT kill_switch_apply_t(true)`)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res, err := w.led.Spend(ctx(t), cmdFor(old)); err != nil || !res.WritesDisabled {
+				t.Fatalf("while the tenant is stopped: %+v, err %v; want WritesDisabled", res, err)
+			}
+			if _, err := operator.Exec(ctx(t), `SELECT kill_switch_apply_t(false)`); err != nil {
+				t.Fatal(err)
+			}
+			res, err := w.led.Spend(ctx(t), cmdFor(old))
+			if err != nil || !res.WritesDisabled || res.Spent {
+				t.Fatalf("the old grant after the clear: %+v, err %v; want WritesDisabled", res, err)
+			}
+			if n := w.count(t, `SELECT count(*) FROM grant_spend`); n != 0 {
+				t.Fatalf("%d spends written", n)
+			}
+			res, err = w.led.Spend(ctx(t), cmdFor(w.issue(t, 2)))
+			if err != nil || !res.Spent {
+				t.Fatalf("a grant issued after the clear: %+v, err %v; want Spent", res, err)
+			}
+		})
+	}
+}
+
+func TestAnotherTenantsStopIsNotThisTenants(t *testing.T) { // INV-12
+	w := newWorld(t)
+	g := w.issue(t, 1)
+	for _, q := range []string{`INSERT INTO tenant (tenant_id, name) VALUES ('ten_zz', 'Z')`, `UPDATE tenant SET kill_switch = true WHERE tenant_id = 'ten_zz'`, `UPDATE tenant SET kill_switch = false WHERE tenant_id = 'ten_zz'`} {
+		if _, err := w.admin.Exec(ctx(t), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res, err := w.led.Spend(ctx(t), cmdFor(g)); err != nil || !res.Spent {
+		t.Fatalf("result %+v, err %v; want the spend to go through", res, err)
+	}
+}
+
+// EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12, INV-17; A866, A1002, A1826; SYNTHETIC): the whole life of a grant around a tripwire's engage, on a real database with the logins the
+// product uses. The engage goes through tripwire.Act and kill_switch_scope_engage_t as the tenant's execution login, the clear through kill_switch_scope_apply_t as the tenant's admin login, and
+// the spend is Execution's own. A grant issued before the engage is dead for good, also after the clear; a grant issued after the clear is spent. Nothing here sets a row by hand.
+
+// execEngager is the tripwire's engage over the execution login: the one statement that login may run on the scoped brake.
+type execEngager struct{ pool *pgxpool.Pool }
+
+func (e execEngager) Engage(ctx context.Context, _ string, s brake.Scope) (bool, error) {
+	var previous bool
+	err := e.pool.QueryRow(ctx, `SELECT kill_switch_scope_engage_t($1, $2)`, string(s.Kind), s.Key).Scan(&previous)
+	return previous, err
+}
+
+// noted keeps what the tripwire would record; the Record event itself is the composition's.
+type noted struct{ rules []string }
+
+func (n *noted) Incident(_ context.Context, f tripwire.Firing, _ bool) error {
+	n.rules = append(n.rules, f.RuleID)
+	return nil
+}
+
+func TestAGrantIssuedBeforeATripwireFiredStaysDeadAfterAnOperatorClearsAndANewOneIsSpent(t *testing.T) { // REQ-EXE-008, INV-03, INV-17
+	for name, scope := range map[string]brake.Scope{"capability": {Kind: brake.Capability, Key: capab}, "principal": {Kind: brake.Principal, Key: principal}} {
+		t.Run(name, func(t *testing.T) {
+			w, dsn := newWorldDSN(t)
+			operator := testpg.EmitterLogin(t, w.admin, dsn, tenant, "admin")
+			before := w.issue(t, 1)
+			spend := func(what string, n int, wantSpent bool) {
+				t.Helper()
+				g := before
+				if n > 1 {
+					g = w.issue(t, n)
+				}
+				res, err := w.led.Spend(ctx(t), cmdFor(g))
+				if err != nil || res.Spent != wantSpent || res.WritesDisabled == wantSpent {
+					t.Fatalf("%s: result %+v, err %v; want spent %v", what, res, err, wantSpent)
+				}
+			}
+
+			set, err := tripwire.New([]tripwire.Rule{{ID: "syn.rule.probe", Signal: "SYNTHETIC_SIGNAL", Threshold: 1, Scope: scope}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			firings, err := set.Evaluate([]tripwire.Observation{{Signal: "SYNTHETIC_SIGNAL", Count: 1}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := &noted{}
+			if err := tripwire.Act(ctx(t), execEngager{w.exec}, rec, firings); err != nil {
+				t.Fatalf("the firing did not engage: %v", err)
+			}
+			if len(rec.rules) != 1 || rec.rules[0] != "syn.rule.probe" {
+				t.Fatalf("firings noted: %v; want the one rule", rec.rules)
+			}
+			spend("the open grant while the scope is engaged", 1, false)
+			spend("a grant issued while the scope is engaged", 2, false)
+
+			var previous bool
+			if err := w.exec.QueryRow(ctx(t), `SELECT kill_switch_scope_apply_t($1, $2, false)`, string(scope.Kind), scope.Key).Scan(&previous); err == nil {
+				t.Fatal("the execution login cleared the scope")
+			}
+			if err := operator.QueryRow(ctx(t), `SELECT kill_switch_scope_apply_t($1, $2, false)`, string(scope.Kind), scope.Key).Scan(&previous); err != nil || !previous {
+				t.Fatalf("the operator's clear: previous %v, %v", previous, err)
+			}
+			spend("the grant issued before the engage, after the clear", 1, false)
+			if n := w.count(t, `SELECT count(*) FROM grant_spend`); n != 0 {
+				t.Fatalf("%d spends written before a new grant", n)
+			}
+			spend("a grant issued after the clear", 3, true)
+		})
+	}
+}
+
+// EXE-12 (INV-03, REQ-EXE-008): a decision that read "not stopped" just before a stop is committed can still issue its grant while the tenant, or the scope, is stopped, with an issue time after the
+// engage. The clear must not bring it to life. A grant issued after the clear is spent.
+func TestAGrantIssuedWhileAStopIsInForceStaysDeadAfterTheClear(t *testing.T) {
+	for name, set := range map[string]string{
+		"the whole tenant": `SELECT kill_switch_apply_t($1)`,
+		"a capability":     `SELECT kill_switch_scope_apply_t('CAPABILITY', '` + capab + `', $1)`,
+		"a principal":      `SELECT kill_switch_scope_apply_t('PRINCIPAL', '` + principal + `', $1)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, dsn := newWorldDSN(t)
+			operator := testpg.EmitterLogin(t, w.admin, dsn, tenant, "admin")
+			if _, err := operator.Exec(ctx(t), set, true); err != nil {
+				t.Fatal(err)
+			}
+			raced := w.issue(t, 1)
+			if _, err := operator.Exec(ctx(t), set, false); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := w.led.Spend(ctx(t), cmdFor(raced)); err != nil || !res.WritesDisabled || res.Spent {
+				t.Fatalf("the raced grant after the clear: %+v, err %v; want WritesDisabled", res, err)
+			}
+			if _, err := operator.Exec(ctx(t), set, false); err != nil { // a repeat of the clear changes nothing
+				t.Fatal(err)
+			}
+			if res, err := w.led.Spend(ctx(t), cmdFor(w.issue(t, 2))); err != nil || !res.Spent {
+				t.Fatalf("a grant issued after the clear: %+v, err %v; want Spent", res, err)
+			}
+		})
 	}
 }

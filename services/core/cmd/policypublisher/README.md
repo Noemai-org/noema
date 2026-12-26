@@ -4,17 +4,17 @@ Date: 2026-12-06 · Status: built bench-only HTTP helper with tests; not in the 
 
 ## What this is for
 
-The benchmark runner holds no credential and cannot publish a policy. It asks this process, which runs `policypublish` (TRU-02) with its own credentials: a database login's DSN file and the `core-trust` key directory, both read-only mounts. It never runs outside the bench profile and publishes no port. All data is SYNTHETIC.
+The benchmark runner holds no credential and cannot publish a policy. It asks this process, which runs `policypublish` (TRU-02) with its own credentials: a database login's DSN file and the `admin` key directory, both read-only mounts. It never runs outside the bench profile and publishes no port. All data is SYNTHETIC.
 
 ## Tasks and requirements
 
 - BEN-03 – Runner skeleton – Done (tasks.csv); ENV-04 – Normalised adapter payloads – In review, blocked=true; TRU-02 – Done
-- DEBT-63 – narrower database privileges than `trust_rw`; debt register id, not in tasks.csv
+- DEBT-63 – its login is an admin emitter login of the operations path, not a Trust login (SEC-04, A1963, migration 0124); debt register id, not in tasks.csv
 - PERD: REQ-TRU-005, REQ-OPS-003, REQ-TST-004. SoT: INV-09, INV-12, INV-22, AGENT-25. Rulings A791, A796, A799, A813.
 
 ## What is done
 
-- `POST /v1/bench/policy-publish` with `{"document_id","run_id","case_id"}`; only `published` and `already_published` count; refusals and errors have fixed reasons; no other route.
+- `POST /v1/bench/policy-publish` with `{"document_id","run_id","case_id"}`; only `published` and `already_published` count, and each names the `correlation_id` of the Record that holds the publication (one that names none is `not_published`); refusals and errors have fixed reasons; no other route.
 - One approved document id; the pack file is pinned by SHA-256 and copied to a private directory before use (a file swapped after the check cannot reach the command).
 - One execution per run ID (in memory, bounded by `NOEMA_POLICY_PUBLISHER_MAX_RUNS`); the request must carry the header `X-Noema-Synthetic: true` or it gets 403.
 - Built into the `bench-tools` Dockerfile stage only; `tools/ci/test_core_image_has_no_publisher.py` pins that the core image does not hold it.

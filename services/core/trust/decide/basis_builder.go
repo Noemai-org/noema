@@ -1,11 +1,13 @@
 package decide
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -76,6 +78,7 @@ type BasisBuilder struct {
 	snapshot   string
 	fresh      []Freshness
 	rules      []PolicyRuleVersion
+	versions   []PolicyVersionRef
 	haveEvid   bool
 	havePolicy bool
 	sealed     bool // a copy handed on (Sealed): nothing can be recorded in it
@@ -100,15 +103,32 @@ func (b *BasisBuilder) RecordEvidence(snapshotID string, items []Freshness) erro
 	return nil
 }
 
-// RecordPolicy is what T11 calls with the policy rules it evaluated, each with its policy and version. Once.
-func (b *BasisBuilder) RecordPolicy(rules []PolicyRuleVersion) error {
+// RecordPolicy is what T11 calls with the policy rules that matched, each with its policy and version, and with every policy version the evaluation used, matched or not. Once. The versions
+// are for the Record's POLICY_EVALUATED (TRU-08) and are not part of the basis digest: a decision rests on rules, and the writer reads the versions from here, never from the decision. A version
+// that only a rule names is one of them.
+func (b *BasisBuilder) RecordPolicy(rules []PolicyRuleVersion, versions ...PolicyVersionRef) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.havePolicy || b.sealed {
 		return ErrBasisRecorded
 	}
 	b.havePolicy, b.rules = true, append([]PolicyRuleVersion(nil), rules...)
+	b.versions = append([]PolicyVersionRef(nil), versions...)
+	for _, r := range rules {
+		b.versions = append(b.versions, PolicyVersionRef{PolicyID: r.PolicyID, Version: r.Version})
+	}
+	slices.SortFunc(b.versions, func(x, y PolicyVersionRef) int {
+		return cmp.Or(cmp.Compare(x.PolicyID, y.PolicyID), cmp.Compare(x.Version, y.Version))
+	})
+	b.versions = slices.Compact(b.versions)
 	return nil
+}
+
+// PolicyVersions is every policy version the evaluation used, each once, sorted by policy ID and version.
+func (b *BasisBuilder) PolicyVersions() []PolicyVersionRef {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]PolicyVersionRef(nil), b.versions...)
 }
 
 // Basis is the evaluated set as a Basis. It is not checked for completeness here: a refusal before any read has only the pack version and the time.
@@ -129,7 +149,7 @@ func (b *BasisBuilder) Sealed() *BasisBuilder {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return &BasisBuilder{pack: b.pack, at: b.at, snapshot: b.snapshot, fresh: append([]Freshness(nil), b.fresh...), rules: append([]PolicyRuleVersion(nil), b.rules...),
-		haveEvid: b.haveEvid, havePolicy: b.havePolicy, sealed: true}
+		versions: append([]PolicyVersionRef(nil), b.versions...), haveEvid: b.haveEvid, havePolicy: b.havePolicy, sealed: true}
 }
 
 // Digest is the digest of the evaluated set.

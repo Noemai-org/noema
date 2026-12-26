@@ -36,7 +36,7 @@ func (b storeBinder) ActivePolicyVersion(ctx context.Context, g controller.Grant
 }
 
 // publisher is the login that may publish a policy version in this database: the tenant's Trust login while it holds the right, and the tenant's admin emitter login once the operations path
-// alone holds it (SEC-04, A1963, migration 0078). The database is asked, so this harness runs unchanged before and after that migration: a connector change and a core change are two pull
+// alone holds it (SEC-04, A1963, migration 0124). The database is asked, so this harness runs unchanged before and after that migration: a connector change and a core change are two pull
 // requests (A1053).
 func (s *stack) publisher(t *testing.T) *pgxpool.Pool {
 	t.Helper()

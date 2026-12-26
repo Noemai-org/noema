@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,10 +45,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -101,6 +101,20 @@ type g2pTrust struct {
 	clk   *g2pClock
 	plans map[string]controller.PlanStep
 	n     int
+	// version is the policy version the stand-in decides under ("" is 1.0, the one the world publishes); publish changes it.
+	version string
+	admin   *pgxpool.Pool
+}
+
+// publish publishes a version of the policy as the policy publisher would, and the stand-in decides under it from then on.
+func (s *g2pTrust) publish(t testing.TB, version string) error {
+	if err := testpg.PublishPolicy(t, s.admin, g2pTenant, g2pPolicy, version, "sha256:"+strings.Repeat("5", 64)); err != nil {
+		return fmt.Errorf("publish %s: %w", version, err)
+	}
+	s.mu.Lock()
+	s.version = version
+	s.mu.Unlock()
+	return nil
 }
 
 var (
@@ -127,16 +141,19 @@ func (s *g2pTrust) Plan(_ context.Context, g controller.Grant) (controller.PlanS
 func (s *g2pTrust) issue(ctx context.Context, capability, action string, params map[string]any, conditional bool) (string, error) {
 	s.mu.Lock()
 	s.n++
-	n := s.n
+	n, version, decision := s.n, "1.0", g2pDecision
+	if s.version != "" { // another version in force is another decision
+		version, decision = s.version, g2pDecision+strings.ReplaceAll(s.version, ".", "x")
+	}
 	s.mu.Unlock()
 	paramsHash, err := crypto.HashOf(params)
 	if err != nil {
 		return "", err
 	}
 	now := s.clk.Now()
-	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_g2p%04d", n), DecisionID: g2pDecision, PrincipalID: g2pPrincipal, IntentHash: g2pHash(1),
+	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_g2p%04d", n), DecisionID: decision, PrincipalID: g2pPrincipal, IntentHash: g2pHash(1),
 		CapabilityID: capability, TargetRef: g2pSubject(), ParamsHash: paramsHash, EvidenceSetHash: g2pHash(2), PlanHash: g2pHash(3), PlanStep: int64(n),
-		PolicyVersion: g2pPolicy + "@1.0", PackVersion: "synthetic@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
+		PolicyVersion: g2pPolicy + "@" + version, PackVersion: "synthetic@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
 		Nonce: fmt.Sprintf("n_g2p%04d", n), SingleUse: true, TenantID: g2pTenant, CorrelationID: g2pCorr}
 	canon, err := crypto.CanonicalJSON(g)
 	if err != nil {
@@ -201,12 +218,15 @@ func g2pCtx(t *testing.T) context.Context {
 
 func newG2PWorld(t *testing.T) *g2pWorld {
 	t.Helper()
+	return newG2PWorldOver(t, nil, map[string]packset.Set{g2pTenant: realSet(t)})
+}
+
+// newG2PWorldOver is newG2PWorld over the packs that bind the case system's writes.
+func newG2PWorldOver(t *testing.T, src PackSource, sets map[string]packset.Set) *g2pWorld {
+	t.Helper()
 	ctx := g2pCtx(t)
 	tg := g2pStartTarget(t)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant G2P')`, g2pTenant); err != nil {
 		t.Fatal(err)
 	}
@@ -237,8 +257,8 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	_, qv := rcvQualKeys(t)
 
 	// The policy the grants are bound to is published, as the policy publisher would; the admitted intent carries the resolved subject and epoch the verifier binds (A783, A798).
-	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash) VALUES ($1, $2, '1.0', policy_version_key('1.0'), 'adm_g2p', now() - interval '1 hour', 'sha256:' || repeat('4', 64))`,
-		g2pTenant, g2pPolicy); err != nil {
+	policyHash := "sha256:" + strings.Repeat("4", 64)
+	if err := testpg.PublishPolicyAt(t, admin, g2pTenant, g2pPolicy, "1.0", &policyHash, clock.System{}.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	packRaw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
@@ -270,20 +290,15 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	envm := envMap{
 		casesource.EnvURL: tg.URL, EnvEvidenceSourceCase: packCaseSource(t), casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
-		EnvExplainerCaseCapability: firstPackID("cap.create_escalation_case"), EnvVerifierRecordCapability: firstPackID("cap.record_investigation_evidence"),
 		EnvOutcomeKeyDir: outDir, EnvOutcomeKeyMaxActive: "1", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	adminLogin := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
-	for _, capability := range []string{tstCreate, tstEvidence, tstRoute} {
-		if _, err := adminLogin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_g2p', now())`, capability); err != nil {
-			t.Fatalf("seed the mode setting: %v", err)
-		}
-	}
-	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
+	governedModes(t, adminLogin, packCapabilities(t)...)
+	trust := &g2pTrust{admin: admin, pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
 
 	// The Execution side, as the composition builds it, over the seams completeCaseSeams builds from the pack the tenant serves.
-	caseSeams, gaps, err := completeCaseSeams(env, nil, map[string]packset.Set{g2pTenant: realSet(t)}, execClk, writePathSeams{})
+	caseSeams, gaps, err := completeCaseSeams(env, src, sets, execClk, writePathSeams{})
 	if err != nil || len(gaps) > 0 {
 		t.Fatalf("case seams %v %v", gaps, err)
 	}
@@ -338,13 +353,19 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 // run runs EscalateCase in evidence mode with the investigation named, in the Temporal SDK's test environment with the real activities.
 func (w *g2pWorld) run(t *testing.T, createGrant string) workflows.EscalateResult {
 	t.Helper()
+	return w.runBudget(t, createGrant, 0)
+}
+
+// runBudget is run with the recovery budget of the case's input (0: a case started without one).
+func (w *g2pWorld) runBudget(t *testing.T, createGrant string, maxDispatches int) workflows.EscalateResult {
+	t.Helper()
 	var suite testsuite.WorkflowTestSuite
 	suite.SetLogger(log.NewStructuredLogger(slog.New(slog.DiscardHandler)))
 	env := suite.NewTestWorkflowEnvironment()
 	env.RegisterWorkflowWithOptions(workflows.EscalateCase, workflow.RegisterOptions{Name: workflows.EscalateWorkflowName})
 	env.RegisterActivity(w.acts)
 	env.ExecuteWorkflow(workflows.EscalateWorkflowName, workflows.EscalateInput{TenantID: g2pTenant, CorrelationID: g2pCorr, CreateGrantID: createGrant, PlannedQueue: g2pRouteQueue,
-		DispositionDecisionID: g2pDisposition, RecordEvidence: true, ActivityTimeout: time.Minute, InvestigationID: g2pInv})
+		DispositionDecisionID: g2pDisposition, RecordEvidence: true, ActivityTimeout: time.Minute, InvestigationID: g2pInv, MaxDispatchesPerKey: maxDispatches})
 	if !env.IsWorkflowCompleted() {
 		t.Fatal("the workflow did not complete")
 	}
@@ -586,7 +607,7 @@ var (
 	g2pBin       string
 	g2pBuildErr  error
 	g2pDBMu      sync.Mutex
-	g2pDBCount   int
+	g2pDBCount   atomic.Int64
 )
 
 const g2pRolePassword = "test-only-not-a-secret" // SYNTHETIC: the roles exist only on the throwaway test server
@@ -624,8 +645,7 @@ func g2pStartTarget(t *testing.T) g2pTarget {
 	}
 	defer conn.Close(ctx)
 	g2pDBMu.Lock()
-	g2pDBCount++
-	name := fmt.Sprintf("mock_case_rcv04_%d_%d", os.Getpid(), g2pDBCount)
+	name := fmt.Sprintf("mock_case_rcv04_%d_%d", os.Getpid(), g2pDBCount.Add(1))
 	_, err = conn.Exec(ctx, `
 DO $$ BEGIN
   PERFORM pg_advisory_lock(7200310001);

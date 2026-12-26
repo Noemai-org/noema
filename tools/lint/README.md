@@ -22,12 +22,13 @@ Run: `make arch-lint` (or `python3 -I tools/lint/run.py`). Prove the rules can f
 - `run.py` is the harness. It runs the Go rules (`golint/`, see [golint/README.md](golint/README.md)) and the Python rules (`pyrules.py`, with `ast` and `tomllib`), and with `--canaries` checks every canary tree.
 - `test_money_rules.py` covers the edges of the money rules.
 - Go rules use `go/parser` and `go/ast` (standard library, no module download).
-- 28 rule ids are listed below; 31 canary trees exist in `canaries/` (one per rule, two variants, one clean control).
+- 29 rule ids are listed below; 36 canary trees exist in `canaries/` (one per rule, six variants, one clean control).
 
 | Rule id | Fails when |
 |---|---|
 | `import-boundary` | `trust`, `execution` or `outcome` reaches another of the three, directly or through other packages. Traversal stops at `internal/contracts`. |
 | `import-model-client` | `trust`, `execution`, `outcome` or `record` reaches an explanation or model client (path segment `explanation`, `modelclient`, `providers`, `voice`, `understanding`, or `services/model`) |
+| `memory-authority` | `trust`, `execution`, `outcome` or `understanding` reaches `record/memory`, directly or through other packages; or non-test code outside `record/memory` names the `memory_observation` table (MEM-01, REQ-MEM-001: memory is data, never authority) |
 | `import-adapters` | a package other than `execution`, `evidence` or `adapters` imports `adapters` |
 | `clock` | `time.Now`, `time.Since` or `time.Until` outside `platform/clock` |
 | `py-clock` | `datetime.now`, `utcnow` or `today` outside the model service's `platform/clock` |

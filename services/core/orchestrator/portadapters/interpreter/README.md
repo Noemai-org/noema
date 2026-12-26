@@ -16,6 +16,7 @@ The orchestrator's `Interpreter` port over the core's Interpreter (package `inte
 ## What is done
 
 - `port.go` (the port, `RequiredFromPack`, `IntentRef` form `<intent_id>@<version>`); tests `port_test.go`, `satisfied_internal_test.go`; fixture builder `g1_fixture_build_test.go` and `g1_fixture_test.go`.
+- The port tells the Interpreter that a turn was spoken from the recorded `INPUT_RECEIVED` (AMB-04, REQ-AMB-007; `spoken_test.go`). The canonical input it sends still says `text`: no speech confidence reaches the model service yet, so a spoken turn always needs the user.
 - Composed in `cmd/core/wire_understanding.go`. `core.yml` runs the fixture generator (`TestWriteG1Fixture`) as a CI step.
 
 ## What is not done

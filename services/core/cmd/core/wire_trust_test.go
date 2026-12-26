@@ -45,7 +45,7 @@ func fullAdapters() TrustAdapters {
 	return TrustAdapters{
 		Intents: fakeIntents{}, Writes: fakeWrites{}, Capabilities: fakeCapabilities{}, Scope: fakeScope{}, Authority: fakeAuthority{},
 		Candidates: fakeCandidates{}, Ownership: fakeOwnership{}, Evidence: fakeEvidence{}, Reconciler: fakeReconciler{}, Policies: fakePolicies{},
-		Clocks: fakeClocks{}, Confirmations: fakeConfirmations{}, Planner: fakePlanner{}, Recorder: fakeRecorder{},
+		Clocks: fakeClocks{}, Confirmations: fakeConfirmations{}, Planner: fakePlanner{}, Recorder: fakeRecorder{}, RateLimits: &rateLimitsStub{},
 		Clock: clock.NewManual(time.Unix(1_800_000_000, 0)), PackVersion: "synthetic.pack.v1",
 	}
 }
@@ -389,7 +389,7 @@ func TestTheRetiredHMACGrantKeySettingIsRefusedOnEveryPath(t *testing.T) {
 	env := Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	_, _, e1 := trustSettings(env, emptyRecord{}, (&loaded{}).load)
 	_, e2 := writePathKeys(writePathIn{Env: env, Verifier: loadGrantVerifier})
-	for name, err := range map[string]error{"Trust": e1, "the write path, which the worker's Controllers come from": e2} {
+	for name, err := range map[string]error{"Trust": e1, "the write path, whose Controllers the worker's activities run on": e2} {
 		if err == nil || !strings.Contains(err.Error(), EnvRetiredGrantKeyDir) || strings.Contains(err.Error(), "SYNTHETIC-DO-NOT-LEAK") {
 			t.Errorf("%s: %v", name, err)
 		}

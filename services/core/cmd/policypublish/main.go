@@ -3,11 +3,11 @@
 //	policypublish --tenant ID --pack-dir DIR --pack-file NAME --dsn-file FILE --key-dir DIR --key-max-active N
 //
 // There is no --published-by: the publisher is the authenticated database role of the DSN's login, filled in by the database (A474, INV-12), and a flag of that name is refused as an unknown flag.
-// The policy ID and the version are the pack document's own. The login in the DSN file is the tenant's Trust login (the only login the database lets publish); the key directory holds
-// the signing keys of the identity core-trust, which sign the POLICY_PUBLISHED event policystore writes. Nothing secret is an argument: a DSN and a key are read from files.
+// The policy ID and the version are the pack document's own. The login in the DSN file is the tenant's admin emitter login, the operations path's (the only login the database lets publish;
+// SEC-04, A1963); the key directory holds the signing keys of the identity admin, which sign the POLICY_PUBLISHED event policystore writes. Nothing secret is an argument: a DSN and a key are read from files.
 //
 // Output: one JSON log line on stdout (PERD 44.2 fields, never a DSN, a login or a driver's text) and, when the exit code is not 0, one fixed sentence on stderr.
-// Exit codes: 0 published, or already published; 1 refused (the login is not the tenant's Trust login, a version that is not higher than the active one, a document or a request
+// Exit codes: 0 published, or already published; 1 refused (the login is not the tenant's admin login, a version that is not higher than the active one, a document or a request
 // the loaders refuse); 2 the command could not run (a bad argument, a file or a database that cannot be used, a Record append that failed).
 package main
 
@@ -43,7 +43,7 @@ const (
 
 	maxDSNBytes = 8 << 10
 
-	signerIdentity = "core-trust"
+	signerIdentity = "admin"
 	usage          = "usage: policypublish --tenant ID --pack-dir DIR --pack-file NAME --dsn-file FILE --key-dir DIR --key-max-active N"
 )
 
@@ -61,8 +61,8 @@ func parseArgs(args []string) (settings, bool) {
 	fs.StringVar(&s.tenant, "tenant", "", "the tenant ID")
 	fs.StringVar(&s.packDir, "pack-dir", "", "the pack directory")
 	fs.StringVar(&s.packFile, "pack-file", "", "the pack file, inside the pack directory")
-	fs.StringVar(&s.dsnFile, "dsn-file", "", "a file holding the DSN of the tenant's Trust login")
-	fs.StringVar(&s.keyDir, "key-dir", "", "the directory of the core-trust signing keys")
+	fs.StringVar(&s.dsnFile, "dsn-file", "", "a file holding the DSN of the tenant's admin login")
+	fs.StringVar(&s.keyDir, "key-dir", "", "the directory of the admin signing keys")
 	fs.IntVar(&s.keyMaxActive, "key-max-active", 0, "how many signing keys may be mounted at once (the rotation overlap; no default)")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return s, false
@@ -104,8 +104,8 @@ func sqlState(err error) string {
 // failure maps an error to the exit code, the reason enum and the fixed sentence. The sentence never carries the error's text.
 func failure(err error) (code int, reason, sentence string) {
 	switch {
-	case errors.Is(err, errNotTrustLogin):
-		return exitRefused, "login_not_for_tenant", "the login is not the Trust login of this tenant"
+	case errors.Is(err, errNotOperatorLogin):
+		return exitRefused, "login_not_for_tenant", "the login is not the admin login of this tenant"
 	case errors.Is(err, policystore.ErrNotNewer):
 		return exitRefused, "not_newer", "the version is not higher than the active one"
 	case errors.Is(err, errDocumentChanged):
@@ -131,7 +131,7 @@ func run(args []string, out, errw io.Writer, clk clock.Clock) int {
 		say(errw, "policypublish: "+usage)
 		return exitCannot
 	}
-	line := logLine{Service: "policypublish", Power: "trust", Event: "policy_publish", TenantID: s.tenant}
+	line := logLine{Service: "policypublish", Power: "operator", Event: "policy_publish", TenantID: s.tenant}
 	finish := func(code int, err error) int {
 		line.Ts = clk.Now().Format(time.RFC3339)
 		if err == nil {

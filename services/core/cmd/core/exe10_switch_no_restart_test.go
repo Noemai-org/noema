@@ -94,8 +94,12 @@ func newSwtWorld(t *testing.T) *swtWorld {
 	if w.writes, err = buildWritesInput(in); err != nil || w.writes == nil {
 		t.Fatalf("T3's Writes: %v %v", w.writes, err)
 	}
-	keys := w.trust.keys // Trust's Ed25519 stand-in, the key newG2PWorld's Execution side authorises (SEC-20)
-	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
+	gate, err := modeGateOf(capPack(t), w.trust.clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := w.trust.keys // the ring newG2PWorld's Execution side verifies
+	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Modes: gate, Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
 		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(tstCreate), TxTimeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)
@@ -148,6 +152,9 @@ func (w *swtWorld) request(t *testing.T, snapshot string, d decide.Decision) int
 	return intake.RecordRequest{TenantID: g2pTenant, CorrelationID: g2pCorr, PrincipalID: g2pPrincipal, IntentID: g2pIntent, IntentHash: g2pHash(1), IntentVersion: 1, Decision: d, Evaluated: bb, BasisDigest: digest}
 }
 
+// swtPlanHash is a synthetic plan hash with letters in it: the Record refuses a payload text with a long run of digits.
+const swtPlanHash = "sha256:a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
+
 // swtWrite is one write the test asks Trust for: its record request, and the stored plan step its grant binds (E5).
 type swtWrite struct {
 	req  intake.RecordRequest
@@ -174,9 +181,10 @@ func (w *swtWorld) newWrite(t *testing.T) swtWrite {
 		t.Fatal(err)
 	}
 	req := w.request(t, fmt.Sprintf("evs_swt%d", w.n), allow)
-	req.PlanHash, req.DispositionDecisionID = g2pHash(3), w.disposition
+	req.PlanHash, req.DispositionDecisionID = swtPlanHash, w.disposition
+	req.PlanPath = &intake.PlanPath{GraphVersion: "1.0.0", IntentNode: "synth.intent", Nodes: []string{"synthetic_write"}}
 	req.Steps = []intake.RecordStep{{PlanStep: 0, CapabilityID: tstCreate, TargetRef: target, ParamsHash: ph}}
-	return swtWrite{req: req, plan: controller.PlanStep{PlanHash: g2pHash(3), Step: 0, CapabilityID: tstCreate, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS,
+	return swtWrite{req: req, plan: controller.PlanStep{PlanHash: swtPlanHash, Step: 0, CapabilityID: tstCreate, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS,
 		KeyFields: controller.KeyFields{SubjectRef: subject, LogicalAction: "ESCALATE_CASE", ReasonCode: packReasons[0], PolicyScope: g2pPolicy, LogicalResolutionEpoch: "1"}}}
 }
 
@@ -186,9 +194,6 @@ func (w *swtWorld) granted(t *testing.T, wr swtWrite) string {
 	res, err := w.record.Record(g2pCtx(t), wr.req)
 	if err != nil || len(res.GrantIDs) != 1 {
 		t.Fatalf("Trust's record: %+v, %v; want one grant", res, err)
-	}
-	if err := bindGrantToMode(g2pCtx(t), w.trust.pool, g2pTenant, res.GrantIDs[0], wr.plan.CapabilityID); err != nil { // TRU-21: this recorder is composed with no mode gate, and an unbound grant dispatches nothing
-		t.Fatal(err)
 	}
 	w.trust.mu.Lock()
 	defer w.trust.mu.Unlock()

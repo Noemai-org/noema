@@ -4,6 +4,7 @@ package trustport_test
 // the database clock, as the tenant's own trust_rw login, and compares the count with the descriptor's limit. Real PostgreSQL. SYNTHETIC.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -136,6 +137,11 @@ func TestTheRateAdapterFailsClosed(t *testing.T) {
 	}
 	if got, err := r.Exceeded(tctx(t), intake.RateQuery{TenantID: "ten_nobody", PrincipalID: "usr_a", CapabilityID: rcap}); err == nil || got || !errors.Is(err, trustport.ErrNoPool) {
 		t.Errorf("a tenant with no login: %v, %v; want false and ErrNoPool", got, err)
+	}
+	ended, cancel := context.WithCancel(tctx(t))
+	cancel()
+	if got, err := r.Exceeded(ended, intake.RateQuery{TenantID: tenantA, PrincipalID: "usr_a", CapabilityID: rcap}); !errors.Is(err, trustport.ErrStore) || got {
+		t.Errorf("a count that could not be read: %v, %v; want false and ErrStore", got, err)
 	}
 	var nilRates *trustport.Rates
 	if got, err := nilRates.Exceeded(tctx(t), intake.RateQuery{TenantID: tenantA, PrincipalID: "usr_a", CapabilityID: rcap}); err == nil || got {

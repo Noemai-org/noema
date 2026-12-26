@@ -191,7 +191,7 @@ func newBenchWorld(tb testing.TB) *benchWorld {
 	signers := recordsig.All(tb, admin, "obs04-bench", map[string]chain.Signer{"core-execution": ring})
 	led := &ledger.Ledger{Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen, Signers: signers}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
 	execKeys := sigtest.Synthetic("obs04-e2e", execKeyID)
-	return &benchWorld{led: led, exec: exec, clk: clk, trust: &trustStandIn{pool: trustPool, keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}}
+	return &benchWorld{led: led, exec: exec, clk: clk, trust: &trustStandIn{admin: admin, pool: trustPool, keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}}
 }
 
 // letters writes n in the letters a to j (a digit each), because a nonce with a run of more than four digits is refused by the Record's payload guard.
@@ -224,6 +224,9 @@ func (w *benchWorld) issueFor(ctx context.Context, n int) (grantID, idemKey stri
 	}
 	sig, err := w.trust.keys.SignWith(execKeyID, crypto.GrantSigningMessage(canon))
 	if err != nil {
+		return "", "", err
+	}
+	if err := testpg.AdmitIntent(ctx, w.trust.admin, tenant, g.CorrelationID, g.IntentHash); err != nil {
 		return "", "", err
 	}
 	if _, err := w.trust.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa')`,

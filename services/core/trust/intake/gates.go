@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 
+	"github.com/Noemai-org/noema/services/core/trust/clocks"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
@@ -19,11 +20,14 @@ type evaluation struct {
 	intent     *AdmittedIntent
 	capability *Capability
 	snapshotID string
+	// askedSlot is the slot a SLOT question of T7 names (A1971); empty for a question about candidates.
+	askedSlot string
 	// candidateSetID is the candidate set the Candidates adapter recorded for the question T7 asked (A803 item 2); empty when T7 asked none or the adapter recorded none.
 	candidateSetID string
 	// resolution and reconciliation are what T7 and T10 made, kept for the events the Recorder writes with the decision (A1290). nil while the step has not run in this evaluation.
 	resolution     *RecordResolution
 	reconciliation *RecordReconciliation
+	freeze         *reconcile.FreezeSet // the freeze row T10 asks for (freeze_set.go); nil when it asks for none
 	classification reconcile.Classification
 	sealedFacts    map[string]string // the facts the pack declares from sealed evidence (A1377); nil when the reconciliation gave none
 	original       *PlanMagnitude    // the sealed original's magnitude (GW1); nil when the reconciliation gave none // T10: the classification the reconciliation derived, for the governed gate of T11
@@ -39,7 +43,12 @@ type evaluation struct {
 	failedErr error
 	// slaPhase is the most severe phase of the clocks T12 evaluated (empty when none applied), kept for the plan inputs the decision stores (A1009).
 	slaPhase string
-	late     lateState // what T3 and T13 to T15 learn
+	// slaEvaluations is what T12 made of each clock, kept for the SLA_EVALUATED events of the decision (TRU-06). nil while T12 has evaluated none.
+	slaEvaluations []clocks.Status
+	// notTheirs is what T7 read about a resource the person named by its reference (AMB-01): it is not theirs, or there is none. T8 then refuses.
+	notTheirs bool
+	late      lateState // what T3 and T13 to T15 learn
+
 	// targetConfirmed is that the principal owns the target (T8) and its evidence was read (T9), both in this evaluation, and that the record is not unclear about it (T10): only then may a handoff name it (A2044).
 	targetConfirmed bool
 	// frozen and allowedUnderFreeze are what T10 saw: the target carries a contradiction freeze, and the capabilities the pack allows on it. T14 checks the plan against them.
@@ -120,9 +129,6 @@ func (e *evaluation) t1(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	if latest != e.version {
-		return e.refuse(decide.T1AdmittedIntent)
-	}
 	switch err := e.svc.Ports.Intents.Verify(ctx, a); {
 	case errors.Is(err, ErrInvalid):
 		return e.refuse(decide.T1AdmittedIntent)
@@ -130,6 +136,9 @@ func (e *evaluation) t1(ctx context.Context) decide.StepResult {
 		return decide.FailStep(err)
 	}
 	e.intent = &a
+	if latest != e.version {
+		return e.refuse(decide.T1AdmittedIntent) // it verifies, so the REJECT can name it and is recorded (A1955)
+	}
 	return decide.Continue()
 }
 
@@ -263,10 +272,10 @@ func failureName(err error) string {
 	return "OTHER"
 }
 
-// record hands a decision to the Recorder with the events of the steps this evaluation ran (A1290): the ranking T7 made and the reconciliation T10 made, each only when its step ran, so a
+// record hands a decision to the Recorder with the events of the steps this evaluation ran (A1290): the ranking T7 made, the reconciliation T10 made with its freeze row, and the clocks T12 evaluated, each only when its step ran, so a
 // decision reached before a step carries no event for it.
 func (e *evaluation) record(ctx context.Context, r RecordRequest) (RecordResult, error) {
-	r.Resolution, r.Reconciliation = e.resolution, e.reconciliation
+	r.Resolution, r.Reconciliation, r.SLAEvaluations, r.Freeze = e.resolution, e.reconciliation, e.slaEvaluations, e.freeze
 	res, err := e.svc.Ports.Recorder.Record(ctx, r)
 	if err != nil && e.failedErr == nil {
 		if e.failedBecause == "" {

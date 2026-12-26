@@ -87,7 +87,7 @@ type Breaker struct {
 	clk      clock.Clock
 	p        Params
 	pol      Policy
-	onChange Notify
+	onChange ChangeNotify
 
 	mu       sync.Mutex
 	state    State
@@ -109,6 +109,14 @@ type Breaker struct {
 // New builds a closed circuit. onChange, if not nil, is called after every state change, outside the lock; the caller records
 // CIRCUIT_STATE_CHANGED there.
 func New(clk clock.Clock, p Params, pol Policy, onChange Notify) (*Breaker, error) {
+	var report ChangeNotify
+	if onChange != nil {
+		report = func(c Change) error { return onChange(c.From, c.To) }
+	}
+	return newBreaker(clk, p, pol, report)
+}
+
+func newBreaker(clk clock.Clock, p Params, pol Policy, onChange ChangeNotify) (*Breaker, error) {
 	switch {
 	case clk == nil:
 		return nil, errors.New(errPrefix + "a clock is required")
@@ -166,7 +174,7 @@ func (b *Breaker) Allow() (*Permit, error) {
 			b.mu.Unlock()
 			return nil, err
 		}
-		tk = b.move(HalfOpen)
+		tk = b.move(HalfOpen, contracts.RecordEventV4CircuitChangeReasonCOOLDOWNELAPSED, 0, 0)
 		b.probing = true
 	case HalfOpen:
 		if b.probing {
@@ -201,15 +209,16 @@ func (b *Breaker) settle(pm *Permit, ok bool) error {
 	now := b.clk.Now()
 	switch {
 	case pm.probe && ok:
-		tk = b.move(Closed)
+		tk = b.move(Closed, contracts.RecordEventV4CircuitChangeReasonPROBESUCCEEDED, 1, 0)
 	case pm.probe:
-		tk = b.move(Open)
+		tk = b.move(Open, contracts.RecordEventV4CircuitChangeReasonPROBEFAILED, 1, 1)
 		b.openedAt = now
 	default:
 		b.window = append(b.window, outcome{at: now, ok: ok})
 		b.prune(now)
 		if b.shouldOpen() {
-			tk = b.move(Open)
+			calls, failures := b.windowCounts()
+			tk = b.move(Open, contracts.RecordEventV4CircuitChangeReasonERRORRATEREACHED, calls, failures)
 			b.openedAt = now
 		}
 	}
@@ -228,8 +237,8 @@ type ticket struct {
 }
 
 // move changes the state under the lock and queues the notification (nil if there is no observer); the caller finishes the ticket after
-// it releases the lock.
-func (b *Breaker) move(to State) *ticket {
+// it releases the lock. The reason and the counts are the window's at the change, taken by the caller before move empties the window.
+func (b *Breaker) move(to State, reason contracts.RecordEventV4CircuitChangeReason, calls, failures int) *ticket {
 	from := b.state
 	b.state = to
 	b.gen++
@@ -240,7 +249,8 @@ func (b *Breaker) move(to State) *ticket {
 		return nil
 	}
 	cb := b.onChange
-	tk := &ticket{fn: func() error { return cb(from, to) }, done: make(chan error, 1), to: to, gen: b.gen, settled: make(chan struct{})}
+	c := Change{From: from, To: to, Reason: reason, WindowCalls: calls, WindowFailures: failures}
+	tk := &ticket{fn: func() error { return cb(c) }, done: make(chan error, 1), to: to, gen: b.gen, settled: make(chan struct{})}
 	if to == Closed {
 		b.unrecorded = tk
 	}
@@ -269,7 +279,7 @@ func (b *Breaker) finish(tk *ticket) error {
 		b.mu.Lock()
 		var undo *ticket
 		if b.gen == tk.gen && b.state == tk.to {
-			undo = b.move(Open)
+			undo = b.move(Open, contracts.RecordEventV4CircuitChangeReasonCHANGENOTRECORDED, 0, 0)
 			b.openedAt = b.clk.Now()
 		}
 		b.mu.Unlock()
@@ -407,4 +417,14 @@ func (l *RateLimiter) Principals() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return len(l.calls)
+}
+
+// windowCounts is the window's calls and failures, under the lock.
+func (b *Breaker) windowCounts() (calls, failures int) {
+	for _, o := range b.window {
+		if !o.ok {
+			failures++
+		}
+	}
+	return len(b.window), failures
 }

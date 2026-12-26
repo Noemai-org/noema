@@ -58,10 +58,10 @@ func (recSources) ModeInForce(context.Context, pgx.Tx, string, string) (modes.Mo
 
 // A source that the adapter dropped would leave a matter in SHADOW with no mode on the Record, and nobody would notice.
 func TestTheAdapterGivesTheWriterBothSourcesOfAHandoff(t *testing.T) {
-	keys := granttest.New(t, "recorder")
+	keys := granttest.New(t, "recorder-handoff")
 	clk, told, recorded := clock.NewManual(recEpoch), recTold{}, &recHolds{}
 	a, err := NewRecorderAdapter(RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Signer: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
-		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second, Handoffs: recSources{}, HandoffModes: recSources{}, Unopenable: &told, Holds: recorded})
+		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second, RateLimits: rateLimitsStub{}, Handoffs: recSources{}, HandoffModes: recSources{}, Unopenable: &told, Holds: recorded})
 	if err != nil {
 		t.Fatal(err)
 	}

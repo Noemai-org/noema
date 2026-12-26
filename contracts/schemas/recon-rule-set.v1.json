@@ -380,6 +380,11 @@
             "type": "string",
             "pattern": "^[A-Z][A-Z0-9_]*$"
           }
+        },
+        "wait_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "REQ-RES-005, A31: for how many whole seconds after the source's own time a fact with one of the values is worth waiting for. When no rule speaks and nothing disagrees, the answer waits until then instead of being routed at once; it is never a verdict and permits no write. Absent, or 0: nothing waits. Pack data, never loosened without a benchmark run (AGENT-16)."
         }
       },
       "required": [

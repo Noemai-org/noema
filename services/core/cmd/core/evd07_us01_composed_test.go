@@ -27,10 +27,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -130,10 +129,7 @@ func newUS01World(t *testing.T) *us01World {
 	}
 	env := Env{Getenv: set.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant EVD-07')`, fullTenant); err != nil {
 		t.Fatal(err)
 	}
@@ -160,8 +156,12 @@ func newUS01World(t *testing.T) *us01World {
 	if c.EvidenceSettings, c.EvidenceUnbuilt, err = buildEvidenceAdapterSettings(env.Getenv); err != nil {
 		t.Fatal(err)
 	}
+	circuits, err := circuitLimitsOf([]*trustpack.Pack{capPack(t)}) // CAP-01: the pack names the circuit of each source's read
+	if err != nil {
+		t.Fatal(err)
+	}
 	rec := perTenant(evidence, &chain.Appender{Clock: clk, IDs: gen, Signers: signers}, 5*time.Second)
-	if err := composeEvidenceAdapters(env, clk, gen, rec, evidenceFromTrust{Signer: signers[trustRecordIdentity], Classifier: classifier, Logins: trust, Pack: in.Pack.PackBytes()}, c); err != nil {
+	if err := composeEvidenceAdapters(env, clk, gen, rec, evidenceFromTrust{Signer: signers[trustRecordIdentity], Classifier: classifier, Logins: trust, Pack: in.Pack.PackBytes(), Circuits: circuits}, c); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.EvidenceUnbuilt) > 0 || c.Ports.Evidence == nil {

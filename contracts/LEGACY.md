@@ -45,6 +45,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 Both are superseded by a version 2 and neither is marked legacy (A1449). The core still builds, stores and checks the approval packet as version 1 (`services/core/trust/approvalpacket`, `cmd/core/approval_packet_route.go`, migration 0053); `packet_labels.v1.json` is unread, and the ruling removed the mark. The reasons are in `legacy-versions.json`, `not_legacy`.
 
+## Excused: `packet_labels.v2.json`
+
+`packet_labels.v3.json` is version 2 plus only the optional member `confirmed`, the texts of a write that is not governed and that a rule asks a person about (TRU-07, A1967). Both packs still say 2.0, and packcheck checks each file against the version it says. Version 2 becomes legacy when the packs say 3.0.
+
 ## The legacy versions
 
 | Folder | Legacy versions | Latest version | Why it is still in use, or the note |

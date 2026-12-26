@@ -192,7 +192,8 @@ class IntentNodeV2(unittest.TestCase):
         self.assertEqual(v1["required"], v2["required"])
         d1, d2 = v1["properties"]["disambiguation"]["properties"], v2["properties"]["disambiguation"]["properties"]
         self.assertEqual(set(d1) - set(d2), {"matcher_ref", "expected_direction"})
-        self.assertEqual(set(d2) - set(d1), {"party_matcher"})
+        self.assertEqual(set(d2) - set(d1), {"party_matcher", "answer_words", "display_template_fallback"})  # AMB-03: the two optional additions since
+        self.assertEqual(v1["properties"]["disambiguation"]["required"], v2["properties"]["disambiguation"]["required"])
 
     def test_the_party_matcher_has_its_file_and_values_from_the_pack_not_a_list(self):
         m = SCHEMAS["intent-node.v2.json"]["properties"]["disambiguation"]["properties"]["party_matcher"]

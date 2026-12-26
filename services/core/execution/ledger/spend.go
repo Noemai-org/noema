@@ -106,21 +106,18 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if nonce != g.Nonce {
 		return controller.SpendResult{}, errNonceDiffers
 	}
-	var killed bool
-	if err := tx.QueryRow(ctx, `SELECT kill_switch FROM tenant WHERE tenant_id = $1`, g.TenantID).Scan(&killed); err != nil {
+	tenantWide := brake.Mark{Scope: brake.Scope{Kind: brake.Tenant}}
+	if err := tx.QueryRow(ctx, `SELECT kill_switch, kill_switch_engaged_at FROM tenant WHERE tenant_id = $1`, g.TenantID).Scan(&tenantWide.Engaged, &tenantWide.LastEngagedAt); err != nil {
 		return controller.SpendResult{}, fixed("the kill switch could not be read", err)
-	}
-	if killed {
-		return controller.SpendResult{WritesDisabled: true}, nil
 	}
 	// The scoped brake, in the fixed lock order: the tenant's switch above, then the capability's scope, then the principal's (A835, A866). It is read in this serializable transaction, so an engage that
 	// commits between this read and the commit makes one of the two fail with 40001 and the retry sees it.
-	// An engage voids the grants that were open (migration 0073): a scope that was engaged and cleared since this grant was issued still stops it.
+	// An engage voids the grants that were open (migration 0073 for a scope, 0123 for the whole tenant, A1959): a brake that was engaged and cleared since this grant was issued still stops it.
 	marks, err := scopeMarks(ctx, tx, g.TenantID)
 	if err != nil {
 		return controller.SpendResult{}, fixed("the scoped brake could not be read", err)
 	}
-	if _, hit := brake.Stopped(marks, g.CapabilityID, g.PrincipalID, issuedAt); hit {
+	if _, hit := brake.Stopped(append([]brake.Mark{tenantWide}, marks...), g.CapabilityID, g.PrincipalID, issuedAt); hit {
 		return controller.SpendResult{WritesDisabled: true}, nil
 	}
 	superseded, err := policySuperseded(ctx, tx, g)
@@ -129,6 +126,12 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	if superseded {
 		return controller.SpendResult{PolicySuperseded: true}, nil
+	}
+	if superseded, err = intentSuperseded(ctx, tx, g); err != nil {
+		return controller.SpendResult{}, fixed("the latest intent could not be read", err)
+	}
+	if superseded {
+		return controller.SpendResult{IntentSuperseded: true}, nil
 	}
 	now := l.Clock.Now()
 	var attempt int64
@@ -152,6 +155,12 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 		return controller.SpendResult{}, fixed("the grant could not be marked spent", err)
 	}
 	if cmd.GovernedWrite || g.SlotKey != "" {
+		// SR condition (3) on noema#1584: an agent's grant is checked before its slot is reserved, so a revoked agent is voided whatever the slot answers; the same
+		// check runs again below as the last read before the commit. DelegationStatus has no side effect (A1674), so the second read changes nothing but the answer's
+		// freshness. A grant with no slot reads the list once, at the end, as before.
+		if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
+			return refused, nil
+		}
 		// A1005: a decision-grant.v2 grant that names a slot key needs its slot whatever the plan step says. A943, A888: the slot of a governed write is reserved in the transaction that spends the grant (the database checks that the grant_spend row above is this transaction's own).
 		// Any answer but RESERVED means the write must not be sent: the result is returned with nothing spent, which rolls the whole transaction back (spendWithRetry) and leaves the grant ISSUED.
 		answer, err := reserveSlot(ctx, tx, cmd)
@@ -283,6 +292,18 @@ func policySuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool,
 		return false, err
 	}
 	return id+"@"+newest != g.PolicyVersion, nil
+}
+
+// intentSuperseded reads, inside the spend transaction, the latest intent of the grant's investigation and reports that it is not the grant's (INP-01, A404; REQ-INT-004, INV-03). E3 read the same row
+// before the spend; reading it here makes the check and the spend one decision: a new version and the spend both append to the tenant's Record, so one of the two waits for the other and a spend that
+// read an older chain is tried again. An investigation with no stored intent is an error, as it is for E3: a grant cannot stand on an intent nobody stored, so nothing is spent.
+func intentSuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool, error) {
+	var latest string
+	err := tx.QueryRow(ctx, `SELECT intent_hash FROM admitted_intent WHERE tenant_id = $1 AND correlation_id = $2 ORDER BY version DESC LIMIT 1`, g.TenantID, g.CorrelationID).Scan(&latest)
+	if err != nil {
+		return false, err
+	}
+	return latest != g.IntentHash, nil
 }
 
 // scopeMarks reads the tenant's scopes that are engaged, or were engaged at some time, capability scopes before principal scopes (the lock order of A835).

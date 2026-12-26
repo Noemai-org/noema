@@ -1,0 +1,113 @@
+{
+  "ruleset_id": "syn.rules",
+  "version": 2,
+  "label": "SYNTHETIC",
+  "entities": {
+    "act": {
+      "state": {
+        "type": "Enum",
+        "values": [
+          "DONE",
+          "NOT_DONE"
+        ]
+      }
+    },
+    "undo": {
+      "state": {
+        "type": "Enum",
+        "values": [
+          "DONE",
+          "PENDING"
+        ]
+      }
+    },
+    "undo2": {
+      "state": {
+        "type": "Enum",
+        "values": [
+          "DONE",
+          "PENDING"
+        ]
+      }
+    },
+    "undo3": {
+      "state": {
+        "type": "Enum",
+        "values": [
+          "PENDING"
+        ]
+      }
+    }
+  },
+  "incompatible": [],
+  "single_valued": [
+    {
+      "entity": "act",
+      "field": "state",
+      "convergence_window_seconds": 0
+    }
+  ],
+  "derived": [],
+  "rules": [
+    {
+      "id": "S1",
+      "classification": "CONTRADICTORY_STATE",
+      "uses": [
+        "contradiction"
+      ],
+      "condition": "exists(contradiction where true)"
+    },
+    {
+      "id": "S2",
+      "classification": "COMPENSATION_CONFIRMED",
+      "uses": [
+        "undo2"
+      ],
+      "condition": "exists(undo2 where undo2.status == 'KNOWN' and undo2.state == 'DONE')"
+    },
+    {
+      "id": "S3",
+      "classification": "INSUFFICIENT_EVIDENCE",
+      "uses": [
+        "act"
+      ],
+      "condition": "exists(act where act.status == 'KNOWN' and act.state == 'NOT_DONE')"
+    }
+  ],
+  "fallback": {
+    "id": "S0",
+    "classification": "INSUFFICIENT_EVIDENCE",
+    "uses": []
+  },
+  "certainty": {
+    "SUCCESS_CONFIRMED": 1,
+    "REJECTED_CONFIRMED": 1,
+    "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED": 1,
+    "FINALITY_PENDING": 1,
+    "COMPENSATION_PENDING": 1,
+    "COMPENSATION_CONFIRMED": 1,
+    "POSSIBLE_DUPLICATE": 1,
+    "PARTIAL": 1,
+    "EXECUTION_OUTCOME_UNKNOWN": 1,
+    "CONTRADICTORY_STATE": 1,
+    "EVENT_ORDER_UNCERTAIN": 1,
+    "INSUFFICIENT_EVIDENCE": 0
+  },
+  "pending_markers": [
+    {
+      "entity": "undo",
+      "field": "state",
+      "values": [
+        "PENDING"
+      ],
+      "wait_seconds": 600
+    },
+    {
+      "entity": "undo3",
+      "field": "state",
+      "values": [
+        "PENDING"
+      ]
+    }
+  ]
+}

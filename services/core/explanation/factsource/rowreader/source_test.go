@@ -510,6 +510,9 @@ func TestTheSourceRefusesAnIncompleteConfiguration(t *testing.T) {
 		"no capability": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.CaseCapability = ""
 		},
+		"a capability of a pack that opens no target": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
+			c.OpensNoTarget = true
+		},
 		"no zone": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Zone = nil
 		},
@@ -796,6 +799,43 @@ func TestARejectWithAReasonThePackDeclaresExplainableIsExplainedByThatReason(t *
 	}
 }
 
+// A897, A1967 (US-18): the refusal of a late ACCEPT is explained by the sentence the pack keys by that refusal and the state it was decided on, and by nothing else: not by a sentence for its shared
+// reason code, not when the pack has none for the state, and never for a NOT_AUTHORIZED that rests on no confirmation request.
+func TestALateConfirmationIsExplainedByTheNewStateOnly(t *testing.T) {
+	const late = "CONFIRMATION_BINDING_MISMATCH_REVERSED_CONFIRMED"
+	rows := func(request, class string, reasons ...string) rowreader.Rows {
+		r := noWriteRows()
+		r.DecisionOutcome, r.ReasonCodes, r.ConfirmationRequestID, r.Classification = string(contracts.EnumsV1DecisionOutcomeREJECT), reasons, request, class
+		return r
+	}
+	declared := func(codes ...string) func(*rowreader.Config) {
+		return func(c *rowreader.Config) {
+			c.NoWriteOutcome, c.ExplainsRejects = noWriteOut, map[string]bool{}
+			for _, code := range codes {
+				c.ExplainsRejects[code] = true
+			}
+		}
+	}
+	f, err := askFacts(t, newWorld(t, rows("cfr_AA11", "REVERSED_CONFIRMED", "NOT_AUTHORIZED"), declared(late)))
+	if err != nil || f.Classification != "REJECT_"+late || string(f.OutcomeId) != noWriteOut {
+		t.Fatalf("variant %q of %q, %v; want REJECT_%s", f.Classification, f.OutcomeId, err, late)
+	}
+	for name, c := range map[string]struct {
+		rows  rowreader.Rows
+		codes []string
+	}{
+		"a state the pack has no sentence for": {rows("cfr_AA11", "SUCCESS_CONFIRMED", "NOT_AUTHORIZED"), []string{late}},
+		"only the shared reason has one":       {rows("cfr_AA11", "REVERSED_CONFIRMED", "NOT_AUTHORIZED"), []string{"NOT_AUTHORIZED"}},
+		"no confirmation request":              {rows("", "REVERSED_CONFIRMED", "NOT_AUTHORIZED"), []string{late}},
+		"an approver who is not eligible":      {rows("cfr_AA11", "REVERSED_CONFIRMED", "APPROVER_NOT_ELIGIBLE"), []string{late}},
+		"a decline of the request":             {rows("cfr_AA11", "REVERSED_CONFIRMED", "DECLINED_BY_APPROVER"), []string{late}},
+	} {
+		if f, err := askFacts(t, newWorld(t, c.rows, declared(c.codes...))); !errors.Is(err, rowreader.ErrNoVerdict) {
+			t.Errorf("%s: variant %q, %v; want ErrNoVerdict", name, f.Classification, err)
+		}
+	}
+}
+
 func TestTheRejectListNeedsTheNoWriteOutcomeAndLegalReasonCodes(t *testing.T) {
 	for name, edit := range map[string]func(*rowreader.Config){
 		"no no-write outcome": func(c *rowreader.Config) { c.ExplainsRejects = map[string]bool{"SYN_REASON": true} },
@@ -826,5 +866,101 @@ func TestASourceAnswersOnlyTheOutcomesOfItsOwnPack(t *testing.T) {
 	c.Outcomes = map[string]bool{"NOT AN ID": true}
 	if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{loc: "en-NG"}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
 		t.Errorf("a malformed outcome id: %v; want ErrConfig", err)
+	}
+}
+
+// UND-07 (US-10, US-22, PUS-03; REQ-INT-005, REQ-EXP-002): a REJECT made before any evidence was read is explained by the pack's own words and by nothing else: no fact, and no read of a movement.
+func TestAnEarlyRejectIsExplainedByThePacksDeclineAndNoFactIsRead(t *testing.T) {
+	const bare = "syn.node.uncovered"
+	declared := func(c *rowreader.Config) {
+		c.NoWriteOutcome, c.ExplainsRejects = noWriteOut, map[string]bool{"SYN_PROHIBITED": true}
+		c.Declines = map[string]map[string]bool{bare: {"SYN_REASON": true}}
+		c.Outcomes = map[string]bool{noWriteOut: true}
+	}
+	early := func(node string, reasons ...string) rowreader.Rows {
+		r := noWriteRows()
+		r.DecisionOutcome, r.ReasonCodes, r.Classification, r.SubjectRef, r.IntentNode = string(contracts.EnumsV1DecisionOutcomeREJECT), reasons, "", "", node
+		return r
+	}
+	for name, c := range map[string]struct {
+		rows             rowreader.Rows
+		outcome, variant string
+	}{
+		"a node with no outcome":           {early(bare, "SYN_REASON"), bare, "REJECT_SYN_REASON"},
+		"a prohibited request of any node": {early("syn.node.other", "SYN_PROHIBITED"), noWriteOut, "REJECT_SYN_PROHIBITED"},
+		"another reason at the node":       {early(bare, "SYN_OTHER"), "", ""},
+		"the reason at another node":       {early("syn.node.other", "SYN_REASON"), "", ""},
+		"two reasons":                      {early(bare, "SYN_REASON", "SYN_OTHER"), "", ""},
+	} {
+		w := newWorld(t, c.rows, declared)
+		yes, err := w.s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
+		if err != nil || yes != (c.outcome != "") {
+			t.Errorf("%s: ExplainsReject %v, %v; want %v", name, yes, err, c.outcome != "")
+		}
+		f, err := askFacts(t, w)
+		if c.outcome == "" {
+			if !errors.Is(err, rowreader.ErrNoClassification) {
+				t.Errorf("%s: %v; want ErrNoClassification", name, err)
+			}
+			continue
+		}
+		if err != nil || string(f.OutcomeId) != c.outcome || f.Classification != c.variant || len(f.Facts)+len(f.Unknowns)+len(f.Advice) != 0 || f.Locale == "" {
+			t.Errorf("%s: %+v, %v; want %s/%s in the conversation's locale and no fact", name, f, err, c.outcome, c.variant)
+		}
+	}
+	for name, d := range map[string]map[string]map[string]bool{"not a node": {"Syn Node": {"SYN_REASON": true}}, "not a reason": {bare: {"syn": true}}} {
+		c := cfg()
+		c.Declines = d
+		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{loc: "en-NG"}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+			t.Errorf("%s: %v; want ErrConfig", name, err)
+		}
+	}
+}
+
+// A1974, INV-04: a handoff on a configured unclear state is explained as that state, with the no-write outcome; any other state, a decision with a grant of its own and any other outcome are not.
+func TestRESAHandoffOnAnUnclearStateIsExplainedAsThatState(t *testing.T) {
+	with := func(c *rowreader.Config) {
+		withNoWrite(c)
+		c.ExplainsHandoffs = map[string]bool{"EXECUTION_OUTCOME_UNKNOWN": true}
+	}
+	rowsOf := func(outcome, class string, own bool) rowreader.Rows {
+		r := noWriteRows()
+		r.DecisionOutcome, r.Classification = outcome, class
+		if own {
+			r.Executions = []rowreader.Execution{{GrantID: "grt_0001", CapabilityID: caseCap, OwnGrant: true}}
+		}
+		return r
+	}
+	for name, c := range map[string]struct {
+		rows rowreader.Rows
+		want bool
+	}{
+		"unclear":                 {rowsOf("ESCALATE", "EXECUTION_OUTCOME_UNKNOWN", false), true},
+		"a state not configured":  {rowsOf("ESCALATE", "SUCCESS_CONFIRMED", false), false},
+		"a grant of its own":      {rowsOf("ESCALATE", "EXECUTION_OUTCOME_UNKNOWN", true), false},
+		"a hold is not a handoff": {rowsOf("WAIT", "EXECUTION_OUTCOME_UNKNOWN", false), false},
+	} {
+		w := newWorld(t, c.rows, with)
+		yes, err := w.s.ExplainsHandoff(t.Context(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
+		f, ferr := askFacts(t, w)
+		if err != nil || yes != c.want {
+			t.Errorf("%s: %v, %v; want %v", name, yes, err, c.want)
+		}
+		if c.want && (ferr != nil || string(f.OutcomeId) != noWriteOut || f.Classification != "EXECUTION_OUTCOME_UNKNOWN") {
+			t.Errorf("%s: facts %+v, %v", name, f, ferr)
+		}
+		if !c.want && !errors.Is(ferr, rowreader.ErrNoVerdict) {
+			t.Errorf("%s: facts %+v, %v; want none", name, f, ferr)
+		}
+	}
+	w := newWorld(t, rowsOf("ESCALATE", "EXECUTION_OUTCOME_UNKNOWN", false), with)
+	w.r.err = errors.New("synthetic: no store")
+	if yes, err := w.s.ExplainsHandoff(t.Context(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes || err == nil {
+		t.Errorf("a store that fails: %v, %v; want an error", yes, err)
+	}
+	c := cfg()
+	c.ExplainsHandoffs = map[string]bool{"EXECUTION_OUTCOME_UNKNOWN": true}
+	if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		t.Errorf("no outcome to explain them with: %v", err)
 	}
 }

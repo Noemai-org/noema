@@ -13,11 +13,10 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/recoverypg"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
-	"github.com/Noemai-org/noema/services/core/platform/db"
+	"github.com/Noemai-org/noema/services/core/orchestrator/recovery"
 )
 
 // rsNoAllow answers no recorded ALLOW: the candidate then carries no decision, which is enough to see which rows the pass takes up.
@@ -30,10 +29,7 @@ func (rsNoAllow) AllowOf(context.Context, string, string) (orchestrator.Decision
 func TestRCV06A1434TheRecoveryPassTakesUpRunsInRecoveringAndEvaluating(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := migratedDatabase(t)
 	const tenant = "ten_rs"
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, tenant); err != nil {
 		t.Fatal(err)
@@ -69,7 +65,7 @@ func TestRCV06A1434TheRecoveryPassTakesUpRunsInRecoveringAndEvaluating(t *testin
 	if err != nil {
 		t.Fatalf("the reader over the composition's recovery states: %v", err)
 	}
-	got, err := reader.Idle(ctx, tenant, 60000, 50)
+	got, err := reader.Idle(ctx, tenant, 60000, 50, recovery.Place{})
 	if err != nil {
 		t.Fatal(err)
 	}

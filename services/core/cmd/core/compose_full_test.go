@@ -97,6 +97,13 @@ func fullEnv(t *testing.T) envMap {
 		e[k] = v
 	}
 	e[edge.EnvTenants] = fullTenant
+	// A2030: the two required settings of the Execution sweeper's caller. The bench Compose file (deploy/) does not carry them yet (a change for the Integration Owner, in status/EXE-02-recover-caller.md);
+	// until it does, SYNTHETIC values stand in here, and only when the file has none, so the file's own value wins once it is added.
+	for k, v := range map[string]string{EnvExecutionRecoverIntervalMS: "60000", EnvExecutionRecoverTimeoutMS: "5000"} {
+		if e[k] == "" {
+			e[k] = v
+		}
+	}
 	for k, v := range e {
 		switch {
 		case strings.HasSuffix(k, "_DSN_DIR") && k != EnvRecordReadDSNDir:
@@ -129,6 +136,10 @@ func fullEnv(t *testing.T) envMap {
 			// set above
 		case k == "NOEMA_TEMPORAL_TLS_CA_FILE":
 			e[k] = mt.ca
+		case k == EnvTemporalTLSCert:
+			e[k] = mt.cert
+		case k == EnvTemporalTLSKey:
+			e[k] = mt.key
 		case k == EnvCurrenciesFile:
 			e[k] = filepath.Join(root, "contracts", "currencies.json")
 		case strings.HasSuffix(k, "_FILE") && strings.HasPrefix(v, "/run/"):
@@ -165,9 +176,12 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	clk := clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
 	var sink strings.Builder
 	d := productionDeps()
+	d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer; the real start-up check runs against a real database in compose_standing_test.go
 	var log []string
+	var packs *packRegistry
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) { // the tenant's pack bindings are read from Postgres: a synthetic set, bound with a locale, stands for that read (A1195)
+		packs = in.Understanding.Packs
 		w, err := wire(in)
 		if err != nil {
 			return w, err
@@ -185,6 +199,9 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	if err != nil {
 		t.Fatalf("the composition stopped on a setting (the error names it, never its value): %v", err)
 	}
+	if packs.owner.own == nil {
+		t.Error("nothing can say whose a named resource is: the composed Ownership is not given to the Interpreters (AMB-01)")
+	}
 	<-p.Surfaces.Recovery.Done() // the pass has ended, whatever the machine's load: the answer below is the same on a quiet machine and a loaded one (no sleep, no retry)
 	rec := httptest.NewRecorder()
 	p.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
@@ -194,13 +211,19 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	if router, ok := composedReads(p.Components.Ports.Evidence); !ok || !isGenericRead(router[fullTenant].(*readseal.Adapter).Transactions) { // EVD-07: /readyz 200 is of a core whose evidence is read through the generic reader
 		t.Fatalf("the composed core does not read the tenant's transactions through the generic reader (%T)", p.Components.Ports.Evidence)
 	}
+	if targets, known := freshTargetsOf(p.Components.Ports.Evidence); !known || len(targets[fullTenant]) == 0 { // RES-04, INV-20: /readyz cannot see it either; without a reader the check before each write knows no compensation and no freeze
+		t.Fatalf("the check before a write has no reader of the tenant's targets (%T)", p.Components.Ports.Evidence)
+	}
 	if p.Components.OutcomeWatch.Arrivals.Verifiers[fullTenant] == nil { // /readyz cannot see it: without the orchestrator's recorder the round verifies nothing and every handoff stays ESCALATING (A1869)
 		t.Fatal("the composed watch does not verify the tenant's handoffs")
 	}
 }
 
-// composedReads is the process's own Evidence, with or without the held reads in front of it (A1396).
+// composedReads is the process's own Evidence, behind the gate (UND-07) and with or without the held reads in front of it (A1396).
 func composedReads(e orchestrator.Evidence) (tenantEvidence, bool) {
+	if gate, ok := e.(evidenceGate); ok {
+		e = gate.base
+	}
 	if held, ok := e.(routedEvidence); ok {
 		e = held.base
 	}

@@ -32,6 +32,7 @@ type reqSink struct {
 	requests []trustpg2.RequestedEvent
 	received []trustpg2.ReceivedEvent
 	expired  []trustpg2.ExpiredEvent
+	refused  []trustpg2.RefusedEvent
 }
 
 var errReqSink = errors.New("the Record refused the append")
@@ -56,6 +57,16 @@ func (s *reqSink) Received(_ context.Context, _ pgx.Tx, e trustpg2.ReceivedEvent
 	return nil
 }
 
+func (s *reqSink) Refused(_ context.Context, _ pgx.Tx, e trustpg2.RefusedEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fail {
+		return errReqSink
+	}
+	s.refused = append(s.refused, e)
+	return nil
+}
+
 func (s *reqSink) Expired(_ context.Context, _ pgx.Tx, e trustpg2.ExpiredEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -67,6 +78,7 @@ func (s *reqSink) Expired(_ context.Context, _ pgx.Tx, e trustpg2.ExpiredEvent) 
 }
 
 type reqWorld struct {
+	dsn   string
 	admin *pgxpool.Pool
 	clk   *clock.Manual
 	sink  *reqSink
@@ -96,7 +108,7 @@ func newReqWorld(t *testing.T) *reqWorld {
 	mk := func(tenant string) trustpg2.Requests {
 		return trustpg2.Requests{Pool: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant), IDs: ids.New(clk, nil), Events: sink}
 	}
-	return &reqWorld{admin: admin, clk: clk, sink: sink, a: mk("ten_aa"), b: mk("ten_bb")}
+	return &reqWorld{admin: admin, dsn: dsn, clk: clk, sink: sink, a: mk("ten_aa"), b: mk("ten_bb")}
 }
 
 func reqBinding(plan string) confirm.BindingInput {

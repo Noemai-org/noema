@@ -116,6 +116,7 @@ type UnderstandingParts struct {
 	Mapping     *mapping.Mapping
 	PackRef     string
 	SealTimeout time.Duration
+	compile     interpreter.Compiler       // the bounded compile call, for a text that answers a question (INP-01)
 	resolvers   map[string]resume.Resolver // the follow-up resolver of each tenant with an orchestrator login (INP-01 slice 6)
 	// Packs holds the packs each tenant with a pack set is bound to (A1361). Until BindPacks gives it the sets it knows only the one pack above, for every tenant.
 	Packs *packRegistry
@@ -139,7 +140,7 @@ func buildUnderstanding(env Env, clk clock.Clock, recorder *orchestratorRecorder
 
 // buildUnderstandingWith is buildUnderstanding with the epoch setup (wire_epoch.go): nil leaves the Interpreter's Subject and Epochs both unset, a setup sets both from the gate's own
 // pack view, and a setup with a part missing stops the build.
-func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorRecorder, admissions orchestrator.Admissions, epoch *epochport.Setup) (UnderstandingParts, error) {
+func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorRecorder, admissions orchestrator.Admissions, epoch *epochport.Setup, wraps ...compilerWrap) (UnderstandingParts, error) {
 	switch {
 	case recorder == nil || len(recorder.stores) == 0:
 		return UnderstandingParts{}, errors.New("cmd/core: the Interpreter stores through the orchestrator's logins and needs the orchestrator's Recorder (" + EnvOrchestratorDSNDir + ")")
@@ -229,6 +230,15 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("evidence mapping", err)
 	}
+	speech, err := speechThresholdOf(pack.Pack, pack.Limits)
+	if err != nil {
+		return UnderstandingParts{}, refused("speech threshold", err)
+	}
+	contradiction, err := contradictionFlagOf(pack.Pack)
+	if err != nil {
+		return UnderstandingParts{}, refused("contradiction flag", err)
+	}
+	owner := &namedOwner{} // set once Trust is composed
 	instances := make(map[string]*interpreter.Interpreter, len(recorder.stores))
 	resolvers := make(map[string]resume.Resolver, len(recorder.stores))
 	table, err := orchestrator.LoadTable()
@@ -240,17 +250,24 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 		if !ok || pool == nil || store.Appender == nil {
 			return UnderstandingParts{}, refused("Interpreter", ErrNoInterpreterForTenant)
 		}
-		in, err := composedInterpreter(interpreter.Config{
-			Compiler: boundedCompiler{inner: client, timeout: compileTimeout},
+		cfg, err := withNamed(interpreter.Config{
+			Compiler: wrapCompiler(boundedCompiler{inner: client, timeout: compileTimeout}, wraps),
 			Gate:     gate,
 			Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 			Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 			Subject:  subject,
 			Epochs:   epochs,
 
+			KeySlotThresholdBP: speech,
+			ContradictionFlag:  contradiction,
+
 			// PUS-04 (A790, A798): the provider failovers of a turn are on the Record, through the tenant's own login.
 			Failovers: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
-		})
+		}, pack.Pack, owner)
+		if err != nil {
+			return UnderstandingParts{}, refused("reference formats", err)
+		}
+		in, err := composedInterpreter(cfg)
 		if err != nil {
 			return UnderstandingParts{}, refused("Interpreter", err)
 		}
@@ -268,8 +285,8 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	id, version := view.Ref()
 	packRef := id + "@" + version
 	registry := newPackRegistry(packParts{Ref: packRef, Pack: pack.Pack, Required: required, View: view, Gate: gate, Subject: subject, Epochs: epochs, RuleSet: ruleSet, Mapping: evidenceMapping, Limits: pack.Limits})
-	registry.legacyI = instances
-	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: registry, Clock: clk, Packs: registry, Admissions: admissions})
+	registry.legacyI, registry.owner = instances, owner
+	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: registry, Clock: clk, Packs: registry, Admissions: admissions, Priors: tenantPriors(resolvers), Reresolved: contradictsPriorTurn})
 	if err != nil {
 		return UnderstandingParts{}, refused("Interpreter port", err)
 	}
@@ -285,13 +302,26 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			if !ok || !isPool || pool == nil || store.Appender == nil {
 				return tenantPack{}, refused("Interpreter", ErrNoInterpreterForTenant)
 			}
+			speech, err := speechThresholdOf(p.Pack, p.Limits)
+			if err != nil {
+				return tenantPack{}, refused("speech threshold", err)
+			}
+			contradiction, err := contradictionFlagOf(p.Pack)
+			if err != nil {
+				return tenantPack{}, refused("contradiction flag", err)
+			}
 			cfg := interpreter.Config{
-				Compiler: boundedCompiler{inner: client, timeout: compileTimeout}, Gate: p.Gate,
+				KeySlotThresholdBP: speech,
+				ContradictionFlag:  contradiction,
+				Compiler:           wrapCompiler(boundedCompiler{inner: client, timeout: compileTimeout}, wraps), Gate: p.Gate,
 				Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject, Epochs: p.Epochs,
 			}
 			cfg.Failovers = &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}
 			cfg.Pack, cfg.Held = p.View, heldLister{src: held} // with no source a held slot stops the turn (ErrHeld) and never keeps the model's value; every other node is untouched
+			if cfg, err = withNamed(cfg, p.Pack, owner); err != nil {
+				return tenantPack{}, refused("reference formats", err)
+			}
 			in, err := composedInterpreter(cfg)
 			if err != nil {
 				return tenantPack{}, refused("Interpreter", err)
@@ -299,7 +329,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			return tenantPack{Parts: p, Interp: in, Resolver: resolvers[tenant]}, nil
 		})
 	}
-	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, resolvers: resolvers, Packs: registry, BindPacks: bind}, nil
+	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, compile: boundedCompiler{inner: client, timeout: compileTimeout}, resolvers: resolvers, Packs: registry, BindPacks: bind}, nil
 }
 
 // evidenceSources reads the ids of the pack's evidence sources, which the evidence mapping may name. A pack with none, an empty id or a repeated one cannot give the mapping its sources.
@@ -322,6 +352,16 @@ func evidenceSources(pack []byte) ([]string, error) {
 		out = append(out, s.SourceID)
 	}
 	return out, nil
+}
+
+// wrapCompiler applies the wrappers the composition gives (the model-service hop timing, OBS-06) in order; a nil wrapper is skipped, and with none the compiler is returned as it was.
+func wrapCompiler(c interpreter.Compiler, wraps []compilerWrap) interpreter.Compiler {
+	for _, w := range wraps {
+		if w != nil {
+			c = w(c)
+		}
+	}
+	return c
 }
 
 // boundedCompiler gives every compile call a deadline of NOEMA_COMPILE_TIMEOUT_MS: the earlier of that and the caller's own (the compile client sends nothing without one).

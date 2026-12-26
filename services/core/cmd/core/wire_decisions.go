@@ -19,6 +19,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -82,6 +83,10 @@ type decisionInputs struct {
 	// OwnEscalationOnly is set for the instance of ONE pack of a tenant's set (GW1, A1359): a pack that has no write in the process's escalation graph has an EMPTY escalation set (it
 	// allows no step) instead of stopping the process. Unset, such a pack is an error, as before.
 	OwnEscalationOnly bool
+	// Obs, when set, times the Record appends of the Trust decision writer (OBS-06). Nil observes nothing.
+	Obs *obsMetrics
+	// RecordReads is the Record's per-tenant read login, through which the Recorder reads a target's freeze row (RES-02). Nil: a decision that freezes its target is refused.
+	RecordReads reconstruct.TenantDBs
 	// Unopenable counts the handoffs that nobody can open and alerts on the ones of a live tenant (EXE-18, A2121). One for the process, whatever packs a tenant has.
 	Unopenable *unopenableHandoffs
 }
@@ -301,7 +306,8 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	}
 	cfg.Begin, cfg.Facts, cfg.Signer, cfg.Clock, cfg.IDs, cfg.Entropy = in.Begin, in.Facts, in.Signer, in.Clock, ids.New(in.Clock, entropy), entropy
 	cfg.ConfirmationTTLCeiling = in.ConfirmationTTLCeiling
-	cfg.Appender = &chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
+	cfg.RateLimits = trustport.OnePackLimits{Pack: in.Pack} // T11's limit counted again in the grant-issue transaction (TRU-11, A1675): this decisions instance's own pack, the tenant's under routing
+	cfg.Appender = in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}})
 	cfg.Reserver = &exposure.Meter{Rec: cfg.Appender} // the exposure meter inside the Recorder's own transaction (A1130): ReserveIn needs the appender and the caller's deadline only
 	if in.Unopenable == nil {                         // a matter that is lost to every operator must not be lost in silence
 		return trustport.RecorderConfig{}, nil, errors.New("cmd/core: the Recorder needs the counter of the handoffs nobody can open: it is not configured")
@@ -314,6 +320,9 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	}
 	cfg.Modes, cfg.HandoffModes = gate, gate                  // EXE-18: an ESCALATE names the mode in force, by the same rules
 	cfg.Holds = modegate.HoldRecorder{Appender: cfg.Appender} // A2121: a stored GOVERNED held at ASSISTED is on the Record before the decision
+	if !isNilValue(in.RecordReads) {
+		cfg.Freezes = trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: in.Begin, Reads: recordReadsOf(in.RecordReads), Appender: cfg.Appender})
+	}
 	return cfg, nil, nil
 }
 

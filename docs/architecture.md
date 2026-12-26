@@ -14,7 +14,7 @@ This file describes what was built. It never defines architecture, requirements 
 | `platform/sigverify` | Version- and algorithm-aware verifier of grants and Record events: the algorithm is pinned per key ID, HMAC verifies only for replay and audit, a retired key authorises nothing new. Not yet wired into the live path (SEC-19 and SEC-20 do that) | REQ-SEC-005, REQ-AUD-006 | SoT §47.4 (v1.18, F-5) |
 | `execution/controller` | Spend-and-dispatch E1 to E11, classification, sweeper; every dependency is a port | REQ-EXE-001..008 | PERD §27 |
 | `execution/ledger` | Postgres implementation of the controller's `Ledger` and `GrantSource` | REQ-EXE-001, REQ-EXE-002, REQ-EXE-006, REQ-AUD-001 | PERD §27.1 E8, E11 |
-| `execution/bridge` | `CaseDispatcher` (E9) and `CaseRevalidator` (E7) over `adapters.Case`; `GrantExecutor` and `CaseReadBack` for the workflow | REQ-EXE-003, REQ-EXE-004, REQ-EXE-006, REQ-EXE-007, REQ-CAP-002 | PERD §27, §34.4 |
+| `execution/bridge` | `ConnectorDispatcher` (E9) and `ConnectorRevalidator` (E7) over a scoped connector, bound by the served packs; `GrantExecutor` and `CaseReadBack` for the workflow | REQ-EXE-003, REQ-EXE-004, REQ-EXE-006, REQ-EXE-007, REQ-CAP-002 | PERD §27, §34.4 |
 | `adapters`, `adapters/synthetic_tushe` | `Case` interface and its client for mock-case | REQ-ENV-001, REQ-EXE-007 | PERD §34.1, §34.4 |
 | `workflows` | Temporal workflow `EscalateCase`; write activities run once, reads retry within a bound | REQ-VER-004, REQ-EXE-006 | PERD §36.1; DEC-2026-10-20 D8 |
 | `execution/e2e` | The first end-to-end case, as tests, against the real mock-case | REQ-ENV-001, REQ-EXE-001..007 | status/ENV-03.md |
@@ -47,7 +47,7 @@ One derived table maps each Outcome Verdict to the investigation state it leads 
 
 ## Not built
 
-Trust (decisions, grants, policy), Understanding, Evidence, Outcome's watch workflow (OUT-03), callbacks (REQ-VER-005) and the inbound event inbox (OUT-04), the trigger that calls `Verify` from the `outcome.verify` outbox event, the registry and planner, the other adapters (Tushe-dependent work is paused), the worker process in `cmd/core`, and the other PERD §38.2 tables. In the first end-to-end case a test fixture stands in for Trust's grant issuing and for the plan and intent reads (`execution/e2e/stack_test.go`); no code outside tests does.
+Trust (decisions, grants, policy), Understanding, Evidence, Outcome's watch workflow (OUT-03), callbacks (REQ-VER-005), the fresh verification a late notice asks for (REQ-RCV-004; the inbox itself is built, OUT-04), the trigger that calls `Verify` from the `outcome.verify` outbox event, the registry and planner, the other adapters (Tushe-dependent work is paused), the worker process in `cmd/core`, and the other PERD §38.2 tables. In the first end-to-end case a test fixture stands in for Trust's grant issuing and for the plan and intent reads (`execution/e2e/stack_test.go`); no code outside tests does.
 
 ## Deviations from the specification
 

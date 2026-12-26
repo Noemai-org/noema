@@ -9,7 +9,7 @@ import (
 )
 
 // REQ-EXE-008, INV-03 (A1769, A1826): an engage through the replaced function stamps last_engaged_at from the database's clock; a repeat engage and a repeat clear leave changed_by,
-// changed_at and last_engaged_at as the last real change set them; a clear keeps last_engaged_at.
+// changed_at and last_engaged_at as the last real change set them; a clear moves last_engaged_at to the end of the stop (0123).
 func TestAfterTheWholeChainAnEngageStampsTheEpochAndARepeatKeepsTheAttribution(t *testing.T) {
 	admin, ctl, _, _, _ := scopeWorld(t)
 	type row struct {
@@ -58,8 +58,8 @@ func TestAfterTheWholeChainAnEngageStampsTheEpochAndARepeatKeepsTheAttribution(t
 		t.Fatal(err)
 	}
 	cleared := read()
-	if !cleared.epoch.Equal(engaged.epoch) || cleared.engaged || cleared.by == "earlier_operator" {
-		t.Fatalf("a clear: %+v; want last_engaged_at kept at %v, engaged false and the clearing login named", cleared, engaged.epoch)
+	if !cleared.epoch.After(engaged.epoch) || cleared.engaged || cleared.by == "earlier_operator" {
+		t.Fatalf("a clear: %+v; want last_engaged_at later than %v, engaged false and the clearing login named", cleared, engaged.epoch)
 	}
 
 	before = mark()

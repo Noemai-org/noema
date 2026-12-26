@@ -27,13 +27,15 @@ var (
 )
 
 // Config is the pack's and the deployment's data; nothing here has a default (AGENT-16). Facts is the units, formats, fact kinds, zone and owner-queue names (factsource.Config). Label is the
-// source label of the case facts. CaseCapability is the pack's capability whose receipt acknowledges a case. QueueParam names the step_params member that holds the owner queue
+// source label of the case facts. CaseCapability is the pack's capability whose receipt acknowledges a case, or OpensNoTarget is set for
+// a pack that has none (A1949): its case row is then never known. Exactly one of the two is given. QueueParam names the step_params member that holds the owner queue
 // of the case, as the pack's binding gives it; empty means no source for the queue. NoWriteOutcome is the pack's outcome that explains a decision with no write (A727); empty means a
 // decision with no verdict is not explained.
 type Config struct {
 	Facts          factsource.Config
 	Label          string
 	CaseCapability string
+	OpensNoTarget  bool
 	QueueParam     string
 	NoWriteOutcome string
 	// Advice maps a sealed classification to the advice codes the explanation facts carry for it (REQ-RES-003: DO_NOT_RESEND for the classes the pack lists). It is pack data and has no
@@ -48,8 +50,14 @@ type Config struct {
 	ExplainsByVerdict map[string]bool
 	// ExplainsRejects is the set of reason codes of a Trust REJECT the pack declares explainable (A1650, A1655): the pack keys a template `<NoWriteOutcome>/REJECT_<REASON>` for each. A REJECT
 	// whose reason codes are all in the set is explained by that template, with the sealed snapshot's facts; any other REJECT has no explanation (ErrNoVerdict). Pack data with no default; it
-	// needs NoWriteOutcome.
+	// needs NoWriteOutcome. The refusal of a late ACCEPT is keyed `REJECT_CONFIRMATION_BINDING_MISMATCH_<CLASSIFICATION>` (A1967; see lateConfirmation), never by its shared reason code.
 	ExplainsRejects map[string]bool
+	// Declines is, for each intent node the pack explains no outcome for, the set of reason codes of a Trust REJECT the pack words (US-10, PUS-03): its templates are keyed
+	// `<node>/REJECT_<REASON>`. Such a decision was made before any evidence was read, so the text carries no fact. Pack data with no default; a reason not listed is not explained.
+	Declines map[string]map[string]bool
+	// ExplainsHandoffs is the set of stored state names in which a handoff also tells the person what is known (A1974): the pack's text for NoWriteOutcome and the state. The composition gives Trust's
+	// five unclear states; empty: no ESCALATE is explained.
+	ExplainsHandoffs map[string]bool
 	// Outcomes is the set of outcome ids this source answers for (A1649): the outcomes of the pack whose fact kinds Facts holds. A decision whose outcome is another's is ErrOtherOutcome, and the
 	// caller asks the source of that pack. Pack data with no default; empty means this source answers for every outcome.
 	Outcomes map[string]bool
@@ -60,6 +68,9 @@ var ErrOtherOutcome = errors.New("rowreader: the outcome is another pack's")
 
 // rejectPrefix starts the template variant of an explainable REJECT: `<outcome>/REJECT_<REASON>` (A1650).
 const rejectPrefix = "REJECT_"
+
+// notAuthorized is the reason code of the REJECT that refuses a late ACCEPT (A897), which it shares with other refusals. With the confirmation request the REJECT rests on, it is that refusal and no other.
+const notAuthorized = "NOT_AUTHORIZED"
 
 // RowsReader reads the rows of one decision for one tenant; *Reader is the real one.
 type RowsReader interface {
@@ -99,15 +110,30 @@ func NewSource(cfg Config, reader RowsReader, movements Movements, locales Local
 			return nil, ErrConfig
 		}
 	}
-	if len(cfg.ExplainsRejects) > 0 && cfg.NoWriteOutcome == "" {
+	if (len(cfg.ExplainsRejects) > 0 || len(cfg.ExplainsHandoffs) > 0) && cfg.NoWriteOutcome == "" {
 		return nil, ErrConfig
+	}
+	for state := range cfg.ExplainsHandoffs {
+		if !classificationRe.MatchString(state) {
+			return nil, ErrConfig
+		}
 	}
 	for reason := range cfg.ExplainsRejects {
 		if !classificationRe.MatchString(reason) {
 			return nil, ErrConfig
 		}
 	}
-	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Validate() != nil {
+	for node, reasons := range cfg.Declines {
+		if !outcomeRe.MatchString(node) {
+			return nil, ErrConfig
+		}
+		for reason := range reasons {
+			if !classificationRe.MatchString(reason) {
+				return nil, ErrConfig
+			}
+		}
+	}
+	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || (cfg.CaseCapability == "") != cfg.OpensNoTarget || cfg.Facts.Validate() != nil {
 		return nil, ErrConfig
 	}
 	advice, err := adviceOf(cfg.Advice)
@@ -191,18 +217,16 @@ func passThrough(err error) error {
 
 // Facts reads the rows of the decision and builds its facts. Any refusal is an error and no fact: the Explainer then records nothing.
 func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID string) (contracts.ExplanationFactsV3, error) {
-	if s == nil {
-		return contracts.ExplanationFactsV3{}, ErrConfig
-	}
-	if sub.TenantID == "" || sub.PrincipalID == "" || !decisionRe.MatchString(decisionID) {
-		return contracts.ExplanationFactsV3{}, ErrBadRequest
-	}
-	rows, err := s.reader.Read(ctx, sub.TenantID, decisionID)
-	if err != nil {
-		return contracts.ExplanationFactsV3{}, passThrough(err)
-	}
+	f, _, err := s.FactsAndVerdicts(ctx, sub, decisionID)
+	return f, err
+}
+
+func (s *Source) factsOf(ctx context.Context, sub explanation.Subject, decisionID string, rows Rows) (contracts.ExplanationFactsV3, error) {
 	if rows.DecisionID != decisionID || rows.CorrelationID == "" {
 		return contracts.ExplanationFactsV3{}, ErrMismatch
+	}
+	if key, variant, ok := s.decline(rows); ok {
+		return s.declineFacts(ctx, sub, rows, key, variant)
 	}
 	if !classificationRe.MatchString(rows.Classification) {
 		return contracts.ExplanationFactsV3{}, ErrNoClassification
@@ -211,6 +235,8 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	reject := ""
 	if reason, ok := s.explainableReject(rows); ok {
 		outcome, reject, err = s.cfg.NoWriteOutcome, rejectPrefix+reason, nil
+	} else if s.explainableHandoff(rows) {
+		outcome, err = s.cfg.NoWriteOutcome, nil
 	}
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
@@ -256,6 +282,9 @@ func (s *Source) explainableReject(rows Rows) (string, bool) {
 		return "", false
 	}
 	token := rejectToken(rows.ReasonCodes[0])
+	if token == notAuthorized && rows.ConfirmationRequestID != "" {
+		token = lateConfirmation(rows.Classification)
+	}
 	if !s.cfg.ExplainsRejects[token] {
 		return "", false
 	}
@@ -265,6 +294,39 @@ func (s *Source) explainableReject(rows Rows) (string, bool) {
 		}
 	}
 	return token, true
+}
+
+// decline is the template of a REJECT that Trust made before it read any evidence (UND-07; US-10, US-22, PUS-03): the first segment of its key and its variant. The pack words it at the intent's own
+// node when that node has no outcome (Declines), and at the no-write outcome otherwise (ExplainsRejects). The rule for the reason is the one of explainableReject: one code, and listed.
+func (s *Source) decline(rows Rows) (key, variant string, ok bool) {
+	if rows.Classification != "" || rows.DecisionOutcome != string(contracts.EnumsV1DecisionOutcomeREJECT) || len(rows.ReasonCodes) != 1 || len(rows.Executions) != 0 {
+		return "", "", false
+	}
+	token := rejectToken(rows.ReasonCodes[0])
+	switch {
+	case s.cfg.Declines[rows.IntentNode][token]:
+		return rows.IntentNode, rejectPrefix + token, true
+	case s.cfg.ExplainsRejects[token]:
+		return s.cfg.NoWriteOutcome, rejectPrefix + token, true
+	}
+	return "", "", false
+}
+
+// declineFacts are the facts of a decline: the conversation's locale and nothing else. No movement and no case is read, so a decline text that asks for a fact is blocked by the explainer.
+func (s *Source) declineFacts(ctx context.Context, sub explanation.Subject, rows Rows, key, variant string) (contracts.ExplanationFactsV3, error) {
+	loc, err := s.locales.Locale(ctx, sub, rows.CorrelationID)
+	if err != nil || !s.allowed[loc] {
+		return contracts.ExplanationFactsV3{}, wrapped(ErrLocale, err)
+	}
+	return contracts.ExplanationFactsV3{SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc, Facts: []contracts.ExplanationFactsV3FactsItem{},
+		Unknowns: []contracts.ExplanationFactsV3UnknownsItem{}, Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: []string{}, NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
+		OutcomeId: contracts.CommonV1PackId(key), Classification: variant}, nil
+}
+
+// lateConfirmation is the template token of a refused late ACCEPT (A1967): the contract's error code for it and the classification of the snapshot the refusal was decided on, which is the new state.
+// So the pack writes one sentence per state, and a state it wrote none for is not explained: a person is never told that something changed without being told what it is now.
+func lateConfirmation(classification string) string {
+	return string(contracts.ErrorsV3ErrorCodeCONFIRMATIONBINDINGMISMATCH) + "_" + classification
 }
 
 // rejectToken is the template token of a stored reason code: the text after its last dot, upper-cased (`<pack>.reason.already_corrected` is ALREADY_CORRECTED). A code that does not make a legal
@@ -286,15 +348,18 @@ func (s *Source) ExplainsReject(ctx context.Context, sub explanation.Subject, de
 	if sub.TenantID == "" || sub.PrincipalID == "" || !decisionRe.MatchString(decisionID) {
 		return false, ErrBadRequest
 	}
-	if len(s.cfg.ExplainsRejects) == 0 {
+	if len(s.cfg.ExplainsRejects) == 0 && len(s.cfg.Declines) == 0 {
 		return false, nil
 	}
 	rows, err := s.reader.Read(ctx, sub.TenantID, decisionID)
 	if err != nil {
 		return false, passThrough(err)
 	}
+	if _, _, ok := s.decline(rows); ok {
+		return true, nil
+	}
 	_, ok := s.explainableReject(rows)
-	return ok, nil
+	return ok && rows.Classification != "", nil
 }
 
 // outcomeOf is the outcome to explain, chosen the same way every time (A727): the verdict row of the decision's own grants wins when there is one; with none, the Decision Record alone
@@ -376,7 +441,7 @@ func verdictOf(rows Rows, outcome string) (string, error) {
 func (s *Source) caseRow(rows Rows) (factsource.CaseRow, error) {
 	var found *Execution
 	for i := range rows.Executions {
-		if rows.Executions[i].CapabilityID != s.cfg.CaseCapability {
+		if s.cfg.OpensNoTarget || rows.Executions[i].CapabilityID != s.cfg.CaseCapability {
 			continue
 		}
 		if found != nil {

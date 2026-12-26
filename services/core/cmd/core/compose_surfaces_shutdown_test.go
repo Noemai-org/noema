@@ -18,7 +18,7 @@ import (
 // blockingReader holds the list until its context ends and returns that context's error, as a database call does when the process is told to stop.
 type blockingReader struct{ entered chan struct{} }
 
-func (r *blockingReader) Idle(ctx context.Context, _ string, _ int64, _ int) ([]recovery.Candidate, error) {
+func (r *blockingReader) Idle(ctx context.Context, _ string, _ int64, _ int, _ recovery.Place) ([]recovery.Candidate, error) {
 	close(r.entered)
 	<-ctx.Done()
 	return nil, fmt.Errorf("synthetic list: %w", ctx.Err())

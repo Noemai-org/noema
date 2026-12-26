@@ -10,7 +10,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
 
-// REQ-EXE-008: a scope never engaged has the epoch (1970-01-01) as its last engage; an engage sets it from the database's clock; a repeat engage and a clear leave it; the next engage after a clear moves it.
+// REQ-EXE-008: a scope never engaged has the epoch (1970-01-01) as its last engage; an engage sets it from the database's clock; a repeat engage leaves it; a clear moves it to the end of the stop
+// (0123: a grant issued while the scope was stopped stays dead); the next engage after a clear moves it again.
 func TestAScopeRemembersItsLastEngageAcrossAClearAndARepeat(t *testing.T) {
 	admin, ctl, _, _, _ := scopeWorld(t)
 	read := func() time.Time {
@@ -45,14 +46,21 @@ func TestAScopeRemembersItsLastEngageAcrossAClearAndARepeat(t *testing.T) {
 	if _, err := apply(t, ctl, "CAPABILITY", "sim.cap.x", false); err != nil { // a clear
 		t.Fatal(err)
 	}
-	if at := read(); !at.Equal(first) {
-		t.Fatalf("a clear moved last_engaged_at from %v to %v: the engage must stay remembered", first, at)
+	cleared := read()
+	if !cleared.After(first) {
+		t.Fatalf("a clear left last_engaged_at at %v (engaged %v): it must move to the end of the stop", cleared, first)
+	}
+	if _, err := apply(t, ctl, "CAPABILITY", "sim.cap.x", false); err != nil { // a repeat clear
+		t.Fatal(err)
+	}
+	if at := read(); !at.Equal(cleared) {
+		t.Fatalf("a repeat clear moved last_engaged_at from %v to %v", cleared, at)
 	}
 	if _, err := apply(t, ctl, "CAPABILITY", "sim.cap.x", true); err != nil { // the next engage
 		t.Fatal(err)
 	}
-	if at := read(); !at.After(first) {
-		t.Fatalf("a new engage left last_engaged_at at %v (was %v), want it to move", at, first)
+	if at := read(); !at.After(cleared) {
+		t.Fatalf("a new engage left last_engaged_at at %v (was %v), want it to move", at, cleared)
 	}
 }
 

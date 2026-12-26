@@ -16,7 +16,9 @@ The orchestrator owns the investigation: a state machine of 21 states (PERD 28.2
 
 ## What is done
 
+- `table.go` + `transitions.yaml` (the table as data), `machine.go` (`Machine.Apply`: stale version, unlisted arrow and refusing guard are refused), `ports.go` (ports), `conversation.go` (read runner `RunRead`), `runwrite.go` (write runner `RunWrite`, `ResumeWrite`, recovery budget), `runanswer.go` (`ContinueAfterAnswer`: a fresh evaluation after an answer, AMB-05), `unresolved.go` (`askUnresolved`: an intent that is not resolved is put to Trust with no evidence and takes the arrow of its decision, AMB-02), `escalation.go` (starts the escalation workflow after a recorded ESCALATE, A827).
 - `table.go` + `transitions.yaml` (the table as data), `machine.go` (`Machine.Apply`: stale version, unlisted arrow and refusing guard are refused), `ports.go` (ports), `conversation.go` (read runner `RunRead`), `runwrite.go` (write runner `RunWrite`, `ResumeWrite`, recovery budget), `recoverwrite.go` (`RecoverWrite`, the recovery pass's resume: a handoff or a hold, never a dispatch, A1953), `escalation.go` (starts the escalation workflow after a recorded ESCALATE, A827).
+- `table.go` + `transitions.yaml` (the table as data), `machine.go` (`Machine.Apply`: stale version, unlisted arrow and refusing guard are refused), `ports.go` (ports), `conversation.go` (read runner `RunRead`), `runwrite.go` (write runner `RunWrite`, `ResumeWrite`, recovery budget), `runanswer.go` (`ContinueAfterAnswer`: a fresh evaluation after an answer, AMB-05), `escalation.go` (starts the escalation workflow after a recorded ESCALATE, A827).
 - Tests: `machine_test.go`, `table_internal_test.go`, `conversation_test.go`, `runwrite_test.go`, `runwrite_budget_property_test.go`, `stm02_test.go`, `collapse_test.go`, `escalation_test.go`, `session_role_test.go`, and `test_transitions.py` (run by `make contracts-validate`).
 - Built subfolders: `investigations/` (store), `lapse/` (timer rule), `publicstage/`, `recovery/`, `verdictlifecycle/`, `portadapters/` (adapters).
 
@@ -25,13 +27,14 @@ The orchestrator owns the investigation: a state machine of 21 states (PERD 28.2
 - A crash while the state is EVALUATING or RECOVERING returns `ErrNotResumable` and the investigation stays stuck (debt note below).
 - The RECOVERY_REQUESTED event of the state-machine document is not written by the runner; whether the Record can rebuild a RECOVERING case is unconfirmed.
 - A plan of more than one grant is not built. Voided-grant counts across crashes are not derived from the Record (debt, below).
-- The clarification timer workflow is not registered in `cmd/core/worker.go` (only `EscalateCase`); see `lapse/`.
 
 ## Blockers and constraints
 
 - No industry or country term in code in `services/core` (INV-14, AGENT-04). The four powers stay separate (BD-05, AGENT-22); `trust`, `execution` and `outcome` internals are not imported across (SoT section 51, `arch-lint.yml`). Tenant and principal come only from the authenticated session (INV-12). `.github/CODEOWNERS` has no line for this folder; a PR that also touches `contracts/`, `packs/` or `AGENTS.md` is Tier 1 (AGENTS.md section 11).
 - `INPUT_RECEIVED` is written by the input gateway, never by the orchestrator (A161). The recovery budget `MaxDispatchesPerKey` is configuration passed by the composition (`PERDMaxDispatchesPerKey` = 2, PERD v1.23 section 30.2, REQ-RCV-003, [ADOPTED DEC-2026-10-17]); agents never change a safety threshold (REQ-AGT-005, AGENT-16).
+- `runfollowup.go` (A1973): a person's next message on an open investigation is interpreted as the next version of its intent and evaluated alone; nothing dispatched is touched.
 - No state is set by assigning a field; a guard may refuse a listed arrow and can never allow an unlisted one. A timeout, a 5xx or silence is OUTCOME_UNKNOWN (INV-07).
+- An UNKNOWN that the Record contradicts (Trust recorded another decision for this very input, INV-21) stays in BLOCKED_UNKNOWN as every UNKNOWN does. Its move says so (`Change.Contradicted`), and the store then writes one `OPS_ALERT_RAISED` event with it (`investigations/move.go`, A1964). ESCALATED is never written for it: no handoff was delivered (A1850).
 
 ## What it needs
 

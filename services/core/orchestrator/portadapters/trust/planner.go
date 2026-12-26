@@ -32,6 +32,7 @@ type PlanGraphStep struct {
 // PlanGraph is the action graph of one intent node with its version: the steps to plan now, in the pack's order, and the declared roots and edges of the WHOLE graph, which the planner
 // holds the steps to (REQ-AG-003).
 type PlanGraph struct {
+	GraphID      string // the pack's id of the graph, for the Record only (A1956); optional
 	GraphVersion string
 	Roots        []string
 	Edges        []planner.Edge
@@ -115,7 +116,22 @@ func (p PlannerAdapter) Plan(ctx context.Context, r intake.PlanRequest) (intake.
 		}
 		out.Steps = append(out.Steps, intake.PlanStep{CapabilityID: string(s.CapabilityId), TargetRef: targets[string(s.NodeId)], ParamsHash: ph, Magnitude: p.magnitudeOf(string(s.CapabilityId), s.Params)})
 	}
+	out.Path = pathOf(g.GraphID, doc, built.Admissions())
 	return out, nil
+}
+
+// pathOf is how the graph admitted the plan's steps, for the Record (REQ-AG-003, A1956). It is read from the built plan and from nothing the pack says beside it.
+func pathOf(graphID string, doc contracts.PlanV1, admitted []planner.Admission) *intake.PlanPath {
+	p := &intake.PlanPath{GraphID: graphID, GraphVersion: string(doc.GraphVersion), IntentNode: string(doc.IntentNode), Nodes: make([]string, 0, len(doc.Steps)), Edges: []intake.PlanEdge{}}
+	for _, s := range doc.Steps {
+		p.Nodes = append(p.Nodes, string(s.NodeId))
+	}
+	for i, a := range admitted {
+		for _, e := range a.Edges {
+			p.Edges = append(p.Edges, intake.PlanEdge{Step: i, DependsOn: e.DependsOn, Node: e.NodeID})
+		}
+	}
+	return p
 }
 
 // magnitudeAsInteger returns the step's params with the magnitude parameter as an integer. A fact reaches the plan as text, and the capability's schema asks for an integer, so the

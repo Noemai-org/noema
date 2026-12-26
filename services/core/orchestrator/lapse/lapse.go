@@ -6,6 +6,7 @@
 package lapse
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -46,6 +47,15 @@ func New(optionsTTL, dormantAfter, expireAfter time.Duration) (Config, error) {
 	return Config{OptionsTTL: optionsTTL, DormantAfter: dormantAfter, ExpireAfter: expireAfter}, nil
 }
 
+// Rules gives the Config of an investigation of a tenant whose latest admitted intent has the node (A1972): the times of the pack that declares it. An empty node is an investigation the Record holds
+// no intent for. Times it cannot give are an error, never a default.
+type Rules func(ctx context.Context, tenantID, intentNode string) (Config, error)
+
+// Always is the Rules of one Config for every intent.
+func Always(c Config) Rules {
+	return func(context.Context, string, string) (Config, error) { return c, nil }
+}
+
 // Investigation is what Postgres holds about one investigation that may lapse: its state, the time of its last activity (a customer turn or an answer), when its clarification options
 // were issued (zero when none are open) and whether CLARIFICATION_EXPIRED has already been recorded for them.
 type Investigation struct {
@@ -53,6 +63,7 @@ type Investigation struct {
 	LastActivity   time.Time
 	OptionsIssued  time.Time
 	OptionsExpired bool
+	IntentNode     string // the node of its latest admitted intent, "" when there is none: it selects the pack whose times apply (A1972)
 }
 
 // Next gives the action due at now, or None.

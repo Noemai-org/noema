@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -43,10 +44,12 @@ const (
 	ledger     = "fin.src.core_ledger"
 	sw         = "fin.src.switch"
 	dest       = "fin.src.destination"
-	expected   = "fin.map.v1@5"
 	leak       = "payload-body-must-not-leak"
 	dsnLeak    = "postgres://trust_rw:hunter2@db.internal:5432/noema"
 )
+
+// expected is the identity the pack's manifest expects of its mapping.
+var expected = packpin.Mapping("fintech")
 
 var (
 	packDir  = filepath.Join("..", "..", "..", "..", "..", "..", "packs", "fintech")
@@ -280,6 +283,9 @@ func TestAContradictionIsFrozenWithThePacksReasonAndAllowList(t *testing.T) {
 	}
 	if got.Classification != reconcile.ContradictoryState || !got.Frozen || got.EscalateReason != "fin.reason.contradictory_state" || !reflect.DeepEqual(got.AllowedUnderFreeze, allowed) {
 		t.Fatalf("got %+v", got)
+	}
+	if b := got.FreezeBasis; b == nil || b.RulesetID != w.rs.ID() || b.Result.Classification != reconcile.ContradictoryState || b.Result.RuleID == "" || len(b.Result.Contributing) == 0 {
+		t.Fatalf("freeze basis %+v, want the rule set and the result of the fresh classification (RES-02)", b)
 	}
 }
 

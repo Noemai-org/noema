@@ -37,6 +37,8 @@ var Activities = []Activity{
 		Why: "asks Trust for a grant, which writes decision_grant; two attempts could issue two grants; DEC-2026-10-20 D8"},
 	{Name: "IssueEvidenceGrant", Kind: Write, Policy: RetryPolicy{MaximumAttempts: 1},
 		Why: "asks Trust for the grant of the investigation-evidence write, which writes decision_grant; two attempts could issue two grants; DEC-2026-10-20 D8; A1255"},
+	{Name: "IssueCreateGrant", Kind: Write, Policy: RetryPolicy{MaximumAttempts: 1},
+		Why: "asks Trust to decide the handoff's first write again after its grant was voided, which writes decision_grant; two attempts could issue two grants; DEC-2026-10-20 D8; TRU-05, US-08"},
 	{Name: "ApplyLapse", Kind: Write, Policy: RetryPolicy{MaximumAttempts: 1},
 		Why: "appends CLARIFICATION_EXPIRED or moves the investigation (PERD 28.2); two attempts could record twice; the next round re-reads Postgres; AMB-05, DEC-2026-10-20 D8"},
 	{Name: "EndEscalation", Kind: Write, Policy: RetryPolicy{MaximumAttempts: 1},

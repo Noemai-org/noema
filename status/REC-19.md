@@ -77,3 +77,54 @@ State: In progress (written by a sub-agent of C2; unreviewed work until C2 verif
 ## Pre-work for the next agent
 - Exact next step: SR read.
 - Do not touch: `record/reconstruct/payload_allow.go` members without the contract.
+
+# Session 2026-12-24 22:55 WAT · REC-19 (the length of a claim in the reconstruction)
+
+## Audit
+| Item | On `main` | Missing |
+|---|---|---|
+| The view serves a claim of up to 300 characters | `record/reconstruct/project.go`, `maxClaimText` | - |
+| The contract accepts what the view serves | No: `reconstruction.v4.json` held every string fact to 200 | Built here |
+
+Overlap: noema#1601, noema#1667 and the record-event minors edit other parts of `reconstruction.v4.json`. No open pull request edits this member.
+
+## Session summary
+- What changed: `reconstruction.v4.json` gives a claim's text its own bound of 300 characters; codegen; the README.
+- Why: the free rehearsal of US-14 (BEN-STATE-0002) ended in RECONSTRUCTION_UNEXPECTED on a claim of 204 characters. SYNTHETIC, never evidence.
+- Risks, and how they are contained: a longer text could carry more. The pattern that refuses five digits in a row is the same one, and the view's mask is unchanged.
+- Tests added (REQ-AUD-003, US-14): the fifth named change and both bounds in `tools/contracts/test_rec19_reconstruction_v4.py`; three fixtures.
+- Regression cases added: `tools/contracts/test_rec19_reconstruction_v4.py`.
+- Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+| Mutant | Caught by |
+|---|---|
+| The bound at 200 again, or at 301 | `claim_text_of_300_characters.json`; `claim_text_beyond_300_characters.json` |
+| The other facts raised to 300 | `another_fact_beyond_200_characters.json` |
+| The view's own bound moved alone | `test_the_bounds_of_a_claims_text_and_of_any_other_fact_are_the_ones_the_view_serves` |
+
+## Pre-work for the next agent
+- Exact next step: SR's read. After it merges, a branch that edits `reconstruction.v4.json` merges `main` and runs codegen again.
+- Open questions (owner): none.
+- Files to read first: `contracts/README.md`, the section on a claim's text.
+- Do not touch: the pattern.
+
+# Session 2026-12-25 02:20 WAT · REC-19 (the names of an observed classification)
+
+## Audit
+| Item | On `main` | Missing |
+|---|---|---|
+| The core records a classification by its `enums.v3` name (A1067) | Yes | - |
+| The reconstruction's contract accepts that name | No: `reconstruction.v4.json` named `enums.v1` only | Built here |
+
+## Session summary
+- What changed: `reconstruction.v4.json` accepts the names of `enums.v1` and `enums.v3` for an observed classification; codegen; the README.
+- Why: in the free rehearsal the reversal cases (BEN-STATE-0006, 0026) reached the right answer, and the reader then refused the body. SYNTHETIC, never evidence.
+- Risks, and how they are contained: a reader may know only one of the two names. The README says that both occur and why.
+- Tests added (REQ-AUD-003, US-13): the sixth named change, all sixteen names, and four values that stay refused; three fixtures.
+- Regression cases added: `tools/contracts/test_rec19_reconstruction_v4.py`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read.
+- Do not touch: the old names in the list. An older Record holds them.

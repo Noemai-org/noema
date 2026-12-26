@@ -34,6 +34,7 @@ net-matrix:
 	python3 deploy/compose/netcheck/test_profiles.py
 	python3 deploy/compose/netcheck/test_bench_agent.py
 	python3 deploy/compose/netcheck/test_vellum.py
+	python3 deploy/compose/netcheck/test_notices.py
 	python3 -I deploy/compose/netcheck/matrix.py
 
 reset:
@@ -251,14 +252,14 @@ model-bench-up:
 # directory (bench-stack.yml). The runner is a container on bench_net and edge_net (services/bench-runner.yml); the workflow runs the suite in it.
 # The optional Intron key overlay (A377 to A379): only when the host path of the key file is given (NOEMA_BENCH_INTRON_KEY_FILE); without it the model has no mount and the provider is not registered.
 BENCH_INTRON = $(if $(NOEMA_BENCH_INTRON_KEY_FILE),-f deploy/compose/bench-intron.yml)
-# The optional ops listener overlay (A775, A721): only when NOEMA_BENCH_OPS is set, and only once the core image holds /usr/local/bin/ops (EL's cmd/ops main). It also gives NOEMA_EMITTERS the
-# emitter `admin`, so the database makes record_emitter__<tenant>__admin and secrets_local.sh makes its own secret; without the overlay the emitters are the default (core-edge).
+# The optional ops listener overlay (A775, A721): only when NOEMA_BENCH_OPS is set, and only once the core image holds /usr/local/bin/ops (EL's cmd/ops main). The emitter
+# `admin` is in every bench stack: the policy-publish one-shots publish as record_emitter__<tenant>__admin (SEC-04, A1963). A stack whose volumes predate it needs `make reset` first.
 BENCH_OPS = $(if $(NOEMA_BENCH_OPS),-f deploy/compose/bench-ops.yml)
 # TRU-22: the optional one-shot that gives each bench tenant its initial capability modes (deploy/compose/bench-modes.yml, synthetic/modes/). A capability is inactive until a mode is set, and the core dispatches
 # no write for an inactive one, so a bench that needs writes sets NOEMA_BENCH_MODES with NOEMA_BENCH_OPS (the tenants' `admin` logins and the admin signing keys are the ops overlay's). The one-shot is in its own
 # profile (modes-seed): `up` never starts it; `bench-up` and `bench-modes-seed` run it.
 BENCH_MODES = $(if $(NOEMA_BENCH_MODES),-f deploy/compose/bench-modes.yml)
-BENCH_EMITTERS = $(if $(NOEMA_BENCH_OPS),core-edge core-explainer admin,core-edge core-explainer)
+BENCH_EMITTERS = core-edge core-explainer admin
 # The optional bench policy publisher overlay (A796, A799): only when NOEMA_BENCH_POLICY_PUBLISHER is set (the 3.2 document, `benchmark/policies/fintech_v1_policy_3_2.json` of noema#1109, and its hash are pinned in the overlay, A805). It also makes the publisher's own login per tenant, which postgres makes only on a fresh data volume (`make reset` first).
 BENCH_PUBLISHER = $(if $(NOEMA_BENCH_POLICY_PUBLISHER),-f deploy/compose/bench-policy-publisher.yml)
 # The optional bench brake helper overlay (A829, A837, A845): only when NOEMA_BENCH_BRAKE_PRINCIPAL is set (the usr_ ID the N13 case names), and only with NOEMA_BENCH_OPS (the helper is a client of the ops listener).

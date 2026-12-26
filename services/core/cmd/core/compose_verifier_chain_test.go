@@ -17,9 +17,9 @@ import (
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
-// knownUnserved are the write capabilities whose outcome reads an entity no reader serves yet. The complaint graph (g3) is not part of the G1 path (A1316 names the case and the evidence readers
-// only); the gap is DEBT-UND-15-1 in debt.md, and this list is exact: when a reader for it lands the entry must be removed, and a new gap is a failure.
-var knownUnserved = map[string]string{firstPackID("cap.log_complaint_reference"): "DEBT-UND-15-1"}
+// knownUnserved are the write capabilities whose outcome reads an entity no reader serves yet, each with its debt entry. EXE-05 closed the last one (DEBT-UND-15-1: the logged reference), so there is
+// none. The list is exact: a new gap is a failure.
+var knownUnserved = map[string]string{}
 
 type graphWrite struct{ graph, node, capability string }
 
@@ -84,7 +84,6 @@ func TestEveryWriteOfEveryPackGraphHasAVerifiableOutcomeAndAReader(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	caseCap, recordCap := firstPackID("cap.create_escalation_case"), firstPackID("cap.record_investigation_evidence")
 	sources := map[string]effectread.Source{}
 	for _, id := range governedCapabilities(t) {
 		sources[id] = effectread.StubSource{}
@@ -93,7 +92,7 @@ func TestEveryWriteOfEveryPackGraphHasAVerifiableOutcomeAndAReader(t *testing.T)
 	if gerr != nil {
 		t.Fatalf("the governed readers: %v", gerr)
 	}
-	readers, rerr := outcomes.readers(caseCap, stubTarget{}, recordCap, stubTarget{}, governed)
+	readers, rerr := outcomes.archetypeReaders(targetReadersOf(stubTarget{}, nil), governed)
 	if rerr != nil {
 		t.Fatalf("the readers of the pack's outcomes: %v", rerr)
 	}

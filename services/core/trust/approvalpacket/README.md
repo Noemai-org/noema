@@ -17,4 +17,6 @@ Assembles the approval packet a human approver is shown, and hashes it (CON-12 s
 
 **Each part states its sign (A982, 7 Dec 2026).** `Build` writes `Part.Op` into the packet as `value.derivation[].op` (`add` or `subtract`, required, nothing else), and `approval-packet-view.v1` carries it to the approver, so the total can be read from its parts. A stored packet whose part has no sign, or an unknown one, is refused by the contract and never shown. The sign comes from the pack; Trust only carries it.
 
+**The pack's texts (`labels.go`).** `ParseLabels` reads two maps of the pack's packet labels file. `governed` holds the texts of each governed write. `confirmed` (optional, TRU-07, A1967) holds the texts of a write that is not governed and that a CONFIRM rule of the pack asks a person about: `on_approve`, `on_decline`, `reason_code`, `connector_tier`. With them the request has a packet that shows the exact action, so the person's ACCEPT can be stored. With no entry the request has no packet and the database refuses its ACCEPT; no text is made up. An entry with an empty or an unknown member is refused.
+
 **Tests.** `go test ./trust/approvalpacket` from `services/core/`.

@@ -63,6 +63,8 @@ type trustInputsIn struct {
 	// NoLists is set for the inputs of one pack of a tenant's set whose evidence descriptors derive no list entity at all (GW1, A1359): Policies and Clocks are then built with no lists, and a rule that
 	// reads a list is refused by name at evaluation (INV-19), as it is when the lists are not given. Unset, no list entity is a gap.
 	NoLists bool
+	// PolicyVersions is the pack files of other versions of the packs' policies (NOEMA_POLICY_PACK_FILES), for a version that is published while the core runs (US-08).
+	PolicyVersions [][]byte
 }
 
 // trustInputs is what the builder made. A nil port is a gap, named in Gaps by its TrustAdapters field name, in the order of that struct.
@@ -283,7 +285,7 @@ func buildPoliciesInput(in trustInputsIn) (intake.Policies, intakeadapters.FactS
 	if err != nil {
 		return nil, nil, err
 	}
-	book, err := intakeadapters.LoadPolicyBook(in.Verified.Pack)
+	book, err := policyBook(in.Verified.Pack, in.PolicyVersions)
 	if err != nil {
 		return nil, nil, inputsFail("the pack's policy cannot be loaded", err)
 	}

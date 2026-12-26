@@ -31,6 +31,8 @@ type Source struct {
 	Limit        time.Duration   // freshness_sla_seconds
 	Sensitivity  string          // from the descriptor, for example S3_financial_pii
 	ResourceKind string          // the pack's resource kind for the thing read, <vertical>.<kind>
+	// ReadCapability is the pack's read capability this source is read through, whose circuit guards the read (CAP-01, A1548). Required when the reader has Circuits.
+	ReadCapability string
 }
 
 // Sources are the sources one transaction is read from. Finality is the source of the item made from the destination's answer, with no port of its own (A1250); with none the reader records

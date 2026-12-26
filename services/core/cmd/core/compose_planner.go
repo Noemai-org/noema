@@ -96,7 +96,7 @@ func (g packPlanGraphs) ActionGraph(ctx context.Context, intentNode string) (pla
 	if !ok {
 		return plangraphs.PackGraph{}, plangraphs.ErrNoGraph
 	}
-	out := plangraphs.PackGraph{IntentNode: intentNode, GraphVersion: np.GraphVersion, Slots: make(map[string]plangraphs.SlotDecl, len(np.Slots))}
+	out := plangraphs.PackGraph{IntentNode: intentNode, GraphID: np.GraphID, GraphVersion: np.GraphVersion, Slots: make(map[string]plangraphs.SlotDecl, len(np.Slots))}
 	for _, s := range np.Slots {
 		d := plangraphs.SlotDecl{Kind: plangraphs.SlotKind(s.Type), ResourceKind: s.ResourceKind}
 		if _, dup := out.Slots[s.Name]; dup {

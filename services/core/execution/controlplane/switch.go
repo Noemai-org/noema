@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/execution/brake"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -26,6 +26,8 @@ const (
 type Caller struct {
 	Role        Role
 	PrincipalID string
+	// Person is set only when a signed-in person's own token authorised this act (A2165): PrincipalID is then the name the token carries. A certificate alone has no Person.
+	Person *Person
 }
 
 // Errors of the control plane. Their text names no tenant, person or value (AGENT-13).
@@ -53,6 +55,8 @@ type Switch struct {
 	Logins   Logins
 	Appender *chain.Appender
 	Timeout  time.Duration
+	// Clock is the time a person's token is spent at (INV-21). A person's act needs it and nothing else does.
+	Clock clock.Clock
 }
 
 const (
@@ -79,37 +83,12 @@ func (s *Switch) Clear(ctx context.Context, tenantID, correlationID string, c Ca
 		return err
 	}
 	if c.Role != RoleAdmin {
-		werr := s.inTx(ctx, tenantID, func(tx pgx.Tx) error {
-			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, map[string]any{"role": roleName(c.Role), "requested": "clear"})
+		werr := s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, map[string]any{"role": roleOf(c), "requested": "clear"})
 		})
 		return errors.Join(ErrForbidden, werr)
 	}
 	return s.apply(ctx, tenantID, correlationID, c, false)
-}
-
-// Engage engages one scope narrower than the tenant (A866) and records KILL_SWITCH_CHANGED naming the caller, the scope's kind and its key. Engaging an engaged scope is allowed and is
-// idempotent: it changes no state, so it appends no event and the Record is unchanged (A866). A first engage and its event are one transaction (EC-E16).
-func (s *Switch) Engage(ctx context.Context, tenantID, correlationID string, sc brake.Scope, c Caller) error {
-	if err := s.check(c); err != nil {
-		return err
-	}
-	if sc.Kind != brake.Capability && sc.Kind != brake.Principal {
-		return fmt.Errorf("%w: only a capability or a principal scope engages here", brake.ErrScope)
-	}
-	if _, err := brake.Parse(string(sc.Kind), sc.Key); err != nil {
-		return err
-	}
-	return s.inTx(ctx, tenantID, func(tx pgx.Tx) error {
-		var previous bool
-		if err := tx.QueryRow(ctx, `SELECT kill_switch_scope_apply_t($1, $2, true)`, string(sc.Kind), sc.Key).Scan(&previous); err != nil {
-			return fmt.Errorf("controlplane: the scope could not be engaged: %w", err)
-		}
-		if previous {
-			return nil // A866: a repeat changes nothing, so it writes no second Record row
-		}
-		return s.record(ctx, tx, tenantID, correlationID, c, eventChanged, "",
-			map[string]any{"kill_switch": true, "previous": previous, "role": roleName(c.Role), "scope_kind": string(sc.Kind), "scope_key": sc.Key})
-	})
 }
 
 func (s *Switch) check(c Caller) error {
@@ -119,41 +98,40 @@ func (s *Switch) check(c Caller) error {
 	if (c.Role != RoleVerify && c.Role != RoleAdmin) || c.PrincipalID == "" {
 		return ErrCaller
 	}
-	return nil
+	return s.checkPerson(c)
 }
 
 // apply moves the switch through the database function and appends the events, in one transaction of the tenant's admin login.
 func (s *Switch) apply(ctx context.Context, tenantID, correlationID string, c Caller, on bool) error {
-	return s.inTx(ctx, tenantID, func(tx pgx.Tx) error {
+	return s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		if err := s.spend(ctx, tx, c); err != nil {
+			return err
+		}
 		var previous bool
 		if err := tx.QueryRow(ctx, `SELECT kill_switch_apply_t($1)`, on).Scan(&previous); err != nil {
 			return fmt.Errorf("controlplane: the switch could not be changed: %w", err)
 		}
-		payload := map[string]any{"kill_switch": on, "previous": previous, "role": roleName(c.Role)}
+		payload := map[string]any{"kill_switch": on, "previous": previous, "role": roleOf(c)}
 		if err := s.record(ctx, tx, tenantID, correlationID, c, eventChanged, "", payload); err != nil {
 			return err
 		}
 		if !on {
-			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindCleared, map[string]any{"previous": previous, "role": roleName(c.Role)})
+			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindCleared, map[string]any{"previous": previous, "role": roleOf(c)})
 		}
 		return nil
 	})
 }
 
 func (s *Switch) record(ctx context.Context, tx pgx.Tx, tenantID, correlationID string, c Caller, eventType, kind string, payload map[string]any) error {
-	actor := emitter // C-VERIFY is a service: no authenticated person, so the emitter's own identity
-	if c.Role == RoleAdmin {
-		actor = "admin:" + c.PrincipalID
-	}
-	if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: emitter, Actor: actor, EventType: eventType, Kind: kind,
+	if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: emitter, Actor: actorOf(c), EventType: eventType, Kind: kind,
 		ObjectRef: tenantID, Payload: payload}); err != nil {
 		return fmt.Errorf("controlplane: the Record event could not be appended: %w", err)
 	}
 	return nil
 }
 
-// inTx runs f in one transaction of the tenant's own admin login, with the configured deadline. The transaction commits only when f succeeds.
-func (s *Switch) inTx(ctx context.Context, tenantID string, f func(pgx.Tx) error) (err error) {
+// inTx runs f in one transaction of the tenant's own admin login and gives f the context with the configured deadline: the caller's may have none, and the Record refuses such an append. The transaction commits only when f succeeds.
+func (s *Switch) inTx(ctx context.Context, tenantID string, f func(context.Context, pgx.Tx) error) (err error) {
 	b, err := s.Logins.For(tenantID)
 	if err != nil {
 		return fmt.Errorf("controlplane: no admin login for the tenant: %w", err)
@@ -171,7 +149,7 @@ func (s *Switch) inTx(ctx context.Context, tenantID string, f func(pgx.Tx) error
 			_ = tx.Rollback(rb) // the original error is the one that matters
 		}
 	}()
-	if err = f(tx); err != nil {
+	if err = f(ctx, tx); err != nil {
 		return err
 	}
 	if err = tx.Commit(ctx); err != nil {

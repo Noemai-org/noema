@@ -16,6 +16,11 @@ import (
 // reasonNoRunnable is the core reason code of a first evaluation with no runnable capability (A531).
 const reasonNoRunnable = "NO_RUNNABLE_CAPABILITY"
 
+// reasonUnverifiedWrite is the reason of the ESCALATE of a write that was acknowledged and whose postcondition is not verified (PERD 30.2, A1549 D-2). The closed list of core reasons has no
+// code of its own for it, and adding one is a contract change (AGENT-15); this one states the truth without claiming more: what is on the Record does not establish the effect. The Record's
+// VERDICT and RECOVERY_REQUESTED events of the correlation carry the exact reason, POSTCONDITION_UNVERIFIED.
+const reasonUnverifiedWrite = "INSUFFICIENT_EVIDENCE"
+
 // Errors of T10 to T12. None is a decision: the evaluation turns each into UNKNOWN INTERNAL_ERROR at the step (INV-16).
 var (
 	errNotReady   = errors.New("intake: the step ran before the evaluation held what it needs")
@@ -73,8 +78,11 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	if rec.FactStatus != "" { // an adapter that names no fact status gives the Record nothing to say, so no event is made up
 		e.reconciliation = &RecordReconciliation{Classification: string(rec.Classification), FactStatus: rec.FactStatus, Source: rec.Source}
 	}
-	rec.Frozen = freezesTarget(rec)                                                               // a confirmed reversal freezes the target as a contradiction does (A789)
-	e.frozen, e.allowedUnderFreeze = rec.Frozen, append([]string(nil), rec.AllowedUnderFreeze...) // T14 checks the plan's capabilities against the freeze
+	if err := e.keepFreeze(rec); err != nil {
+		return decide.FailStep(err)
+	}
+	rec.Frozen, rec.AllowedUnderFreeze = reconcile.WriteFreeze(rec.Classification, rec.Frozen, rec.AllowedUnderFreeze) // a confirmed compensation freezes the target and allows no write (A789, A1965)
+	e.frozen, e.allowedUnderFreeze = rec.Frozen, append([]string(nil), rec.AllowedUnderFreeze...)                      // T14 checks the plan's capabilities against the freeze
 	if rec.WaitUntil != 0 {
 		// REQ-RES-005 (interim, relayed): every disagreement is still inside its convergence window, so the answer waits: no write and no verdict until the end of the window. A waiting answer is
 		// neither a verdict nor a freeze (INV-20), so one that names a settled classification, a freeze or an end that is not in the future is a defect and fails closed (INV-16). PERD 23.3 lets
@@ -86,14 +94,20 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 		return decide.Continue()
 	}
 	if rec.EscalateReason == "" {
-		// Nothing maps this classification to an escalation. A frozen target: reads continue, and only a write the freeze blocks is refused, as a typed refusal and not an internal
+		// Nothing maps this classification to an escalation. A frozen target: reads of a settled state continue, and a write the freeze blocks is refused, as a typed refusal and not an internal
 		// error (A225, A254: TARGET_FROZEN); an intent that names no capability asks for no write (the plan's capabilities are checked against the freeze again at T14). Any other
 		// target goes on only on a settled classification.
 		if rec.Frozen {
 			if e.capability != nil && freezeBlocks(rec, e.capability) {
 				return escalateCore(r, "TARGET_FROZEN", decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
 			}
+			if e.capability == nil && unclear(rec.Classification) {
+				return escalateCore(r, "INSUFFICIENT_EVIDENCE", decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass}) // A1974: no answer is given on a contradiction
+			}
 			return decide.Continue()
+		}
+		if unclear(rec.Classification) {
+			return escalateCore(r, "INSUFFICIENT_EVIDENCE", decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
 		}
 		if !goesOnUnmapped(rec.Classification) {
 			return decide.FailStep(errNoMapping)
@@ -108,13 +122,19 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	return escalate(r, rec.EscalateReason, decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
 }
 
-// disposedUnderA1256 reports that a continuation passes T10's escalate branch (A1256, interim): the step is in the pack's escalation plan (A562); the target is not frozen and the
-// classification is not a contradiction (the freeze comes first); and the disposition the step names is, in the Record and as the session's tenant, an ESCALATE decision of this very
+// inHandoffPlan says whether the pack's escalation plan (A562) holds the capability; without a plan it holds none.
+func (e *evaluation) inHandoffPlan(capabilityID string) bool {
+	plan := e.svc.Escalation
+	return plan != nil && plan.Contains(capabilityID)
+}
+
+// disposedUnderA1256 reports that a continuation passes T10's escalate branch (A1256, interim): the step is in the pack's escalation plan (A562); the target is not frozen, or the
+// pack lists the step's capability for a frozen target (A1965: never after a confirmed compensation, for which WriteFreeze leaves no list), and a contradiction is always frozen; and the disposition the step names is, in the Record and as the session's tenant, an ESCALATE decision of this very
 // intent and correlation whose reason codes hold the reason T10 finds now. The snapshot is not compared: the route step re-reads after the create. Anything else escalates as before; a Record
 // that cannot be read is an error and the step fails closed. The first evaluation (no step) never passes. T11 and everything after it still apply to the step.
 func (e *evaluation) disposedUnderA1256(ctx context.Context, rec Reconciliation) (bool, error) {
-	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
-		!e.svc.Escalation.Contains(e.step.capabilityID) || rec.Frozen || rec.Classification == reconcile.ContradictoryState {
+	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.svc.Dispositions == nil || !e.inHandoffPlan(e.step.capabilityID) || (rec.Frozen && !slices.Contains(rec.AllowedUnderFreeze, e.step.capabilityID)) ||
+		(rec.Classification == reconcile.ContradictoryState && !rec.Frozen) {
 		return false, nil
 	}
 	d, err := e.verifiedDisposition(ctx)
@@ -135,14 +155,6 @@ func goesOnUnmapped(c reconcile.Classification) bool {
 		return true
 	}
 	return false
-}
-
-// freezesTarget reports that the target is frozen for the writes of this evaluation: the reconciler says so (a contradiction, INV-20), or the classification is a confirmed reversal.
-// A789 (interim, relayed; REQ-RES-004; SOT-C-37 read as the fail-closed reading): a confirmed reversal freezes the target the way a contradiction does; the only writes that pass are the
-// capabilities the pack allows under the freeze, an allow-list that is pack data and empty by default (FreezeGate). A freeze ROW is written for a contradiction only (A793): this is the
-// derived freeze, which holds while the classification does.
-func freezesTarget(rec Reconciliation) bool {
-	return rec.Frozen || rec.Classification == reconcile.CompensationConfirmed
 }
 
 // freezeBlocks reports that the target is frozen and the pack does not allow the requested capability under the freeze. It needs a capability: the caller refuses a frozen
@@ -168,6 +180,15 @@ func escalateCore(r decide.ResolvedIntent, code string, a decide.Authority) deci
 	return decide.Stop(d)
 }
 
+// escalateEvidence is the one ESCALATE of T9. Ownership passed at T8 but the business layer is not finished, so only the technical layer is PASS.
+func (e *evaluation) escalateEvidence(r decide.ResolvedIntent, code string) decide.StepResult {
+	reason, err := decide.Core(code)
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	return stopWith(r.Escalate(decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.NotEvaluated}, reason))
+}
+
 // escalate is the ESCALATE that a pack reason code asks for.
 func escalate(r decide.ResolvedIntent, packCode string, a decide.Authority) decide.StepResult {
 	code, err := packReason(packCode)
@@ -181,7 +202,7 @@ func escalate(r decide.ResolvedIntent, packCode string, a decide.Authority) deci
 	return decide.Stop(d)
 }
 
-// t11: evaluate the tenant's active policy set for every capability a plan may use, and combine the answers into the one outcome (A306; policy_combine.go). The rules that
+// t11: evaluate the tenant's active policy set for every capability a plan may use now, and combine the answers into the one outcome (A306; policy_combine.go). The rules that
 // decided are recorded in the basis once, whatever the effect; each effect is its own outcome; no permitting rule is REJECT NO_PERMITTING_RULE (default deny, PERD 23.4); a CONFIRM
 // stands only with a PERMIT matched for every capability (INV-03). The Policies port stays the one place policy is evaluated: the intake asks it once for each capability.
 func (e *evaluation) t11(ctx context.Context) decide.StepResult {
@@ -208,10 +229,12 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	if d, stop, err := e.rateLimited(ctx, r, ids); err != nil {
+	over, err := e.overRate(ctx, ids)
+	if err != nil {
 		return decide.FailStep(err)
-	} else if stop {
-		return decide.Stop(d)
+	}
+	if ids, err = e.askedCapabilities(ctx, ids); err != nil {
+		return decide.FailStep(err)
 	}
 	answers := make([]PolicyEvaluation, 0, len(ids))
 	params := map[string]map[string]string{}
@@ -223,6 +246,11 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		}
 		for _, rule := range res.Rules {
 			if rule.RuleID == "" || rule.PolicyID == "" || rule.Version == "" {
+				return decide.FailStep(errAnswer)
+			}
+		}
+		for _, v := range res.Versions {
+			if v.PolicyID == "" || v.Version == "" {
 				return decide.FailStep(errAnswer)
 			}
 		}
@@ -239,7 +267,7 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	if err := e.bb.RecordPolicy(res.Rules); err != nil {
+	if err := e.bb.RecordPolicy(res.Rules, res.Versions...); err != nil {
 		return decide.FailStep(err)
 	}
 	e.policyVersions = append([]decide.PolicyVersionRef(nil), res.Versions...)
@@ -256,9 +284,15 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		} else if stop {
 			return decide.Stop(gd)
 		}
+		if over && !e.endsAtT12(ctx) {
+			return e.rateLimited(r)
+		}
 		return decide.Continue()
 	}
 	if d.Outcome() == decide.Confirm {
+		if over {
+			return e.rateLimited(r)
+		}
 		if d, err = e.bb.Attach(d); err != nil {
 			return decide.FailStep(err)
 		}
@@ -266,8 +300,8 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	return decide.Stop(d)
 }
 
-// policyCapabilities is the capability IDs T11 asks the policy about. A write may use any capability of the authorized set (T14 refuses the rest), so the policy is asked about each
-// of them, sorted; the set is read here once for the evaluation and T12 and T14 reuse it. A read has an empty plan, so only the intent's own capability is asked about, as the
+// policyCapabilities is the capability IDs a write may use: any capability of the authorized set (T14 refuses the rest), sorted. The hourly limit is read for each of them and the policy is asked
+// about those that can run now (askedCapabilities); the set is read here once for the evaluation and T12 and T14 reuse it. A read has an empty plan, so only the intent's own capability is asked about, as the
 // intent names it (empty when it names none); so does a write whose set is empty, which has nothing but the intent node to be judged by.
 func (e *evaluation) policyCapabilities(ctx context.Context) ([]string, error) {
 	own := ""
@@ -347,7 +381,8 @@ func (e *evaluation) policyOutcome(r decide.ResolvedIntent, res PolicyEvaluation
 }
 
 // t12: evaluate every clock that applies at the evaluation's clock reading, with the at-risk fraction the port gave, and ask the pack's routing whether to escalate.
-// An input a clock cannot be evaluated from (clocks.ErrInvalid) is never guessed. Nothing about a clock is recorded in the basis.
+// An input a clock cannot be evaluated from (clocks.ErrInvalid) is never guessed. Nothing about a clock is recorded in the basis;
+// each clock's evaluation goes to the Recorder with the decision (TRU-06).
 func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 	r, err := e.resolved()
 	if err != nil {
@@ -373,6 +408,7 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 	if len(statuses) == 0 {
 		return e.afterClocks(ctx, r)
 	}
+	e.slaEvaluations = statuses
 	routing, err := e.svc.Ports.Clocks.Route(ctx, q, statuses)
 	if err != nil {
 		return decide.FailStep(err)
@@ -427,6 +463,7 @@ func (e *evaluation) noRunnable(ctx context.Context, r decide.ResolvedIntent) (r
 // noema#572). Trust itself decides ESCALATE DISPATCH_BUDGET_EXHAUSTED; the runner's refusal is only the backstop. It runs here, where an ESCALATE may end the evaluation (the stop
 // sets of PERD 23.3 give T14 none), and asks for every capability of the authorized set, the only ones a plan may use, so no step can receive an ALLOW grant for a capability whose
 // budget is spent. It is fail closed and may escalate for a capability the plan would not use. A read asks nothing. The intake holds no limit: the ledger answers both numbers.
+// It is also the PERD 30.2 row of a write the target acknowledged and whose effect it does not show (A1549 D-2; REQ-RCV-001): ESCALATE before the budget is looked at.
 func (e *evaluation) dispatchBudget(ctx context.Context, r decide.ResolvedIntent) decide.StepResult {
 	if e.intent == nil || e.intent.TargetRef == "" || (e.capability == nil && !e.late.needsWrite) {
 		return decide.Continue()
@@ -443,8 +480,15 @@ func (e *evaluation) dispatchBudget(ctx context.Context, r decide.ResolvedIntent
 		if c.Limit < 1 || c.Used < 0 {
 			return decide.FailStep(errAnswer)
 		}
-		if c.Used >= c.Limit {
-			res := escalateCore(r, "DISPATCH_BUDGET_EXHAUSTED", passed())
+		reason := ""
+		switch {
+		case c.PostconditionUnverified:
+			reason = reasonUnverifiedWrite // PERD 30.2: any retry safety, any number of attempts
+		case c.Used >= c.Limit:
+			reason = "DISPATCH_BUDGET_EXHAUSTED"
+		}
+		if reason != "" {
+			res := escalateCore(r, reason, passed())
 			// A1436: the A1405 rule covers every ESCALATE of a governed write, whatever its cause. The governed gate of T11 has said the write is governed, so this ESCALATE is a Record-only
 			// handoff as well, and no escalation workflow follows it. The flag is read only for a result that is an ESCALATE (intake.go), so a step that failed is not marked.
 			e.late.governedEscalate = e.late.governedWrite
@@ -514,34 +558,6 @@ func (e *evaluation) stepSet(ctx context.Context, authorized []string) ([]string
 	return []string{st.capabilityID}, nil
 }
 
-// rateLimited is the per-principal rate check of T11 (REQ-TRU-012): a write whose principal has used up the hourly rate of any capability the plan may use is REJECT RATE_LIMITED,
-// before the policy is asked and before any grant. The tenant and the principal are the authenticated session's (INV-12). It asks only for a request that leads to a write (T3), and
-// only when the Rates port is composed: a nil port limits nothing. An error from the port is an error, never "not over the rate".
-func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, ids []string) (d decide.Decision, stop bool, err error) {
-	if e.svc.Rates == nil || !e.late.needsWrite {
-		return decide.Decision{}, false, nil
-	}
-	ids, err = e.ratedCapabilities(ctx, ids)
-	if err != nil {
-		return decide.Decision{}, false, err
-	}
-	for _, id := range ids {
-		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id})
-		if err != nil {
-			return decide.Decision{}, false, err
-		}
-		if over {
-			code, err := decide.Core("RATE_LIMITED")
-			if err != nil {
-				return decide.Decision{}, false, err
-			}
-			d, err := r.Reject(layers(decide.Fail), code)
-			return d, true, err
-		}
-	}
-	return decide.Decision{}, false, nil
-}
-
 // ratedCapabilities are the ones of ids an hourly limit applies to. It never applies to a handoff (A2037), and what is one is decided by what the write is, never by its name: a continuation the Record verifies as a
 // step of an ESCALATE is not limited at all. In a first evaluation the steps of the escalation plan are left out, because it can grant none of them (the recorder refuses such a step with no disposition) and a
 // refusal here would keep the person from the handoff itself. A person who asks for such a step in so many words asks for a write and not for a handoff, so every limit applies (REQ-TRU-012). That a matter is one
@@ -553,10 +569,11 @@ func (e *evaluation) ratedCapabilities(ctx context.Context, ids []string) ([]str
 		}
 		return ids, nil
 	}
-	if e.svc.Escalation == nil || e.capability != nil && e.svc.Escalation.Contains(e.capability.ID) {
+	plan := e.svc.Escalation
+	if plan == nil || e.capability != nil && plan.Contains(e.capability.ID) {
 		return ids, nil
 	}
-	return slices.DeleteFunc(slices.Clone(ids), e.svc.Escalation.Contains), nil
+	return slices.DeleteFunc(slices.Clone(ids), plan.Contains), nil
 }
 
 // verifiedDisposition is the Record's ESCALATE decision a continuation of the escalation plan names, when it is one (A1256, A1257): the step is in the pack's escalation plan (A562), the
@@ -567,8 +584,7 @@ func (e *evaluation) verifiedDisposition(ctx context.Context) (*RecordedDisposit
 		return e.verified, e.dispositionErr
 	}
 	e.dispositionRead = true
-	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.intent.CorrelationID == "" || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
-		!e.svc.Escalation.Contains(e.step.capabilityID) {
+	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.intent.CorrelationID == "" || e.svc.Dispositions == nil || !e.inHandoffPlan(e.step.capabilityID) {
 		return nil, nil
 	}
 	d, found, err := e.svc.Dispositions.Recorded(ctx, e.req.Session.TenantID, e.step.disposition)

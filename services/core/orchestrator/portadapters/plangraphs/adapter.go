@@ -98,7 +98,7 @@ func (a Adapter) GraphWith(ctx context.Context, r intake.PlanRequest, pc PlanCon
 	if err != nil {
 		return trustport.PlanGraph{}, err
 	}
-	out := trustport.PlanGraph{GraphVersion: pg.GraphVersion, Roots: append([]string{}, pg.Roots...), Edges: append([]planner.Edge{}, pg.Edges...), Steps: make([]trustport.PlanGraphStep, 0, len(runnable))}
+	out := trustport.PlanGraph{GraphID: pg.GraphID, GraphVersion: pg.GraphVersion, Roots: append([]string{}, pg.Roots...), Edges: append([]planner.Edge{}, pg.Edges...), Steps: make([]trustport.PlanGraphStep, 0, len(runnable))}
 	for _, s := range pg.Steps {
 		if !runnable[s.CapabilityID] {
 			continue

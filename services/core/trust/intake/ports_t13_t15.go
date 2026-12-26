@@ -6,7 +6,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/trust/clocks"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 // ErrPlanInvalid is what a Planner returns for a request it cannot plan, or for a plan that fails its own validation (the registry, the shape rules, the hash).
@@ -120,6 +122,9 @@ type Confirmation struct {
 	// NewRequest is set only on Pending. Non-nil means no open request exists and Trust must create one from the spec; nil with a RequestID means one is already open and no
 	// second request is made. A Pending answer with both, or with neither, is not an answer (UNKNOWN).
 	NewRequest *RequestSpec
+	// RefusalReason is why a Refused answer was refused (TRU-23): empty means the binding changed (A897), confirm.RefusalApproverNotEligible means the authority of the approver or of the
+	// initiating principal was not shown in force after the approval. Any other value on a Refused answer is not an answer (UNKNOWN); on any other status it is ignored by nobody: it is refused.
+	RefusalReason string
 }
 
 // Confirmations answers T13. The adapter hides the confirmation store and applies trust/confirm (Resolve, BindingHash): the intake asks one question and takes one answer.
@@ -167,6 +172,25 @@ type PlanStep struct {
 type Plan struct {
 	Hash  string
 	Steps []PlanStep
+	// Path is how the pack's action graph admitted the steps (REQ-AG-003, A1956). The Planner's adapter sets it for every plan that has a step. It is not hashed and decides nothing:
+	// it goes to the Record as PLAN_CREATED.
+	Path *PlanPath
+}
+
+// PlanPath is the graph a plan is a path of, the node of each step in step order, and the declared edges that admitted the steps.
+type PlanPath struct {
+	GraphID      string // optional: the pack's id of the graph
+	GraphVersion string
+	IntentNode   string
+	Nodes        []string
+	Edges        []PlanEdge
+}
+
+// PlanEdge is one declared edge that admitted a step: the step's own node depends on DependsOn. A step that is a declared root has none.
+type PlanEdge struct {
+	Step      int
+	DependsOn string
+	Node      string
 }
 
 // Planner answers T14. The adapter calls execution/planner and returns ErrPlanInvalid when the plan cannot be built or hashed; Trust imports no execution package.
@@ -204,6 +228,7 @@ type RecordRequest struct {
 	Evaluated           *decide.BasisBuilder
 	BasisDigest         string
 	PlanHash            string
+	PlanPath            *PlanPath // the plan's path of the action graph (A1956), for the PLAN_CREATED event of an ALLOW with write steps; nil for every other decision
 	Steps               []RecordStep
 	ConfirmationEventID string // empty when no confirmation was required
 	// ConfirmationPlanHash is the plan hash that confirmation was given for (A230), empty with no confirmation; the writer refuses an ALLOW whose steps carry another.
@@ -220,6 +245,8 @@ type RecordRequest struct {
 	// RefusedRequestID is the confirmation request (cfr_...) whose ACCEPT a REJECT refuses because its binding changed (A897): required and well formed for that reject, empty for every other
 	// decision, and never together with DeclinedRequestID.
 	RefusedRequestID string
+	// RefusalReason is the reason the Record gives for that refusal (TRU-23): empty is the binding mismatch of A897; otherwise one of confirm.RefusalReasonKnown. Empty with no RefusedRequestID.
+	RefusalReason string
 	// DispositionDecisionID is the ESCALATE disposition (a decision with no step and no grant, recorded first through the Recorder) that an escalation action decision links (A503;
 	// PERD 23.1, REQ-TRU-010); optional, and empty for every decision this intake records itself: the escalation path records the disposition and passes its ID. The Recorder's writer
 	// keeps its rule that a disposition it is given is an existing same-tenant ESCALATE decision (ErrDispositionNotValid).
@@ -231,8 +258,9 @@ type RecordRequest struct {
 	// Clarification is set only on a CLARIFY decision (A563, A786, A795; interim, relayed): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
 	// round. The Recorder's adapter requires it for a CLARIFY and refuses it on any other outcome; the Writer mints the clr_ ID. recordClarify builds it (A803) when the Service has ClarificationFacts.
 	Clarification *NewClarification
-	// TurnID is the client's request ID of the turn the request answers (A581, A590; interim, relayed): set by the intake from Request.TurnID, and only on an ESCALATE recorded with an
-	// incomplete basis, so that a replay of the same turn returns the stored decision and a new turn records a new one. Empty for every other decision.
+	// TurnID is the client's request ID of the turn the request answers (A581, A590; interim, relayed): set by the intake from Request.TurnID, and only on a decision recorded with an
+	// incomplete basis, so that a replay of the same turn returns the stored decision and a new turn records a new one. A REJECT of a later step answers no turn and carries earlyKey's value
+	// here, in the same form (A1955). Empty for every other decision.
 	TurnID string
 	// PlanInputs are what the plan of an ALLOW with write steps is recomputed from (A917, A1009): set by T15 for a decision that has steps, nil for every other.
 	PlanInputs *RecordPlanInputs
@@ -240,6 +268,11 @@ type RecordRequest struct {
 	// nil when its step did not run in this evaluation: no event is written for a step that was not run.
 	Resolution     *RecordResolution
 	Reconciliation *RecordReconciliation
+	// SLAEvaluations is what T12 made of each clock that applied, in the order of the clocks, for the SLA_EVALUATED events of the decision (TRU-06). Empty when no clock was evaluated.
+	SLAEvaluations []clocks.Status
+	// Freeze is the freeze row T10 asked for (RES-02, A794): set when it found a contradiction or a confirmed compensation of the intent's target, nil otherwise. The Recorder writes it with the
+	// decision, unless a row of the same cause is already open.
+	Freeze *reconcile.FreezeSet
 	// Reservation is the room the decision takes in the exposure meter (GW1, A1320; REQ-TRU-014): set by T15 only for an ALLOW whose write step the finality table found eligible with room,
 	// and always for that step, which is the one of ReservationStep. nil for every other decision.
 	Reservation     *RecordReservation
@@ -333,6 +366,9 @@ type DispatchKey struct {
 type DispatchCount struct {
 	Used  int
 	Limit int
+	// PostconditionUnverified is whether the Record holds, for a dispatch of the key, a verdict whose reason is POSTCONDITION_UNVERIFIED: the target acknowledged the write and shows no
+	// effect (PERD 29.1). The key is then never dispatched again, whatever is left of the budget (PERD 30.2, A1549 D-2).
+	PostconditionUnverified bool
 }
 
 // Dispatches answers the question after T14: has this plan step used its dispatch budget. The adapter reads the Record's dispatch events through the ledger; the intake

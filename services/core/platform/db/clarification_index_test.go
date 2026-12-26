@@ -28,3 +28,17 @@ func TestTheClarificationLookupHasItsNamedPartialIndexTenantFirst(t *testing.T) 
 		t.Errorf("the index %q is unique: this migration adds a lookup, not a write rule", def)
 	}
 }
+
+// REQ-AMB-006 (migration 0126): the database itself holds one question per round of a slot of a conversation, for the CLARIFY decisions only, tenant first.
+func TestARoundOfASlotHasItsNamedUniqueIndex(t *testing.T) {
+	pool := migrated(t)
+	var def string
+	if err := pool.QueryRow(ctx(t), `SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'decision_record' AND indexname = 'decision_record_clarification_round_key'`).Scan(&def); err != nil {
+		t.Fatalf("decision_record_clarification_round_key is not there: %v", err)
+	}
+	for _, want := range []string{"UNIQUE", "(tenant_id, ", "correlation_id", "slot", "round", "CLARIFY"} {
+		if !strings.Contains(def, want) {
+			t.Errorf("the index %q does not mention %s", def, want)
+		}
+	}
+}

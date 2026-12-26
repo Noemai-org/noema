@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 // State is an investigation state of PERD section 28.2. The set of states is the one in transitions.yaml; a value outside it is never a source or a target.
@@ -32,6 +33,10 @@ type Change struct {
 	ID                     string
 	From, To               State
 	FromVersion, ToVersion int64
+	// WaitUntil is the time a WAIT named, on the move to WAITING alone: the investigation is evaluated again then (REQ-RES-005).
+	WaitUntil time.Time
+	// Contradicted is set on the move to BLOCKED_UNKNOWN alone, for a Decision that is: the operator is told, because no repeat of the evaluation can answer otherwise (INV-21).
+	Contradicted bool
 }
 
 // Guard decides whether a listed transition may be taken now. The guards for Trust, Execution and Outcome inputs (a grant, a verdict, a receipt) are supplied by

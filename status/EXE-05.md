@@ -75,3 +75,48 @@ Updated 2026-11-12. Plan task EXE-05: owner C1+AG; REQ-EXE-003, REQ-EXE-007, REQ
 ### Pre-work for the next agent
 - Exact next step: OUT-02 predicates for `complaint_logged` (C2).
 - Do not touch: the migrations.
+
+# Session 2026-12-24 WAT · EXE-05 · G2: the logged-reference reader, found by archetype
+
+This branch (`feat/EXE-05-logged-reference`, from `main`) replaces noema#1648 and noema#1652. It does not depend on noema#1630. A1949 refused the setting those two added.
+
+## Audit against the done_when ("each capability reaches ACHIEVED in a clean case and NOT_ACHIEVED in a planted failure")
+
+| Item | What `main` satisfied | What this adds | What is missing |
+|---|---|---|---|
+| Open a target, add evidence, route it | a reader and a verdict (`cmd/core/rcv04_g2_partial_test.go`) | the reader is found by archetype, not by a setting | one test that shows both verdicts for each: the stacked branch `test/EXE-05-four-writes` |
+| Log a reference | nothing: no reader (`knownUnserved`), and the verifier could not read the epoch its predicate compares | `caseread.ReferenceReader`; the Integer binding; the composition | the same stacked test |
+
+**Overlaps checked (24 Dec 2026).** `cmd/core/compose_verifier.go`: noema#1630 (one line of `buildVerifier`) and noema#1636. `cmd/core/compose_explainer_packs.go`: noema#1672. EL's EXE-16 branches (noema#1698, #1709, #1704) and the handoff branches do not touch the verifier's or the explainer's settings, so this change makes them. The capability constants of `execution/bridge` are EXE-16's and are not touched here.
+
+## Session summary
+- What changed: `cmd/core/compose_archetypes.go` (new), `compose_verifier.go`, `compose_explainer.go`, `compose_explainer_packs.go`; `evidence/caseread/references.go` (new); `outcome/verifier/verifier.go` (an Integer binding); `explanation/factsource/rowreader/source.go` (a pack that opens no target); `cmd/core/testdata/third_pack.json` (SYNTHETIC).
+- Why: A1949 (an action is found by its archetype), DEBT-78 (no reader of the fourth write) and the done_when.
+- Risks, and how they are contained: see "Fail closed" in `cmd/core/README.md`. `NOEMA_EXPLAINER_CASE_CAPABILITY` and `NOEMA_VERIFIER_RECORD_CAPABILITY` are read by nothing now. `deploy/compose/bench-stack.yml` still sets them; that is harmless and this card may not change `deploy/`.
+- Tests added: `compose_archetypes_test.go` (REQ-VER-001, INV-14, AGENT-04), `evidence/caseread/references_test.go` (REQ-VER-001, REQ-EXE-003, INV-12, INV-19), `outcome/verifier/epoch_binding_test.go` (REQ-VER-002, A740, INV-19), `rowreader/no_target_test.go` and one test in `compose_explainer_packs_test.go` (INV-04, INV-14). Replaced: the two tests of the removed settings.
+- Regression cases added: the epoch binding (from noema#1648). Debt entries: none new; DEBT-78 can close when this merges (the Repo Steward's entry). Conflicts raised: none.
+
+## Not done
+- The removal of the two unused lines from `deploy/compose/bench-stack.yml` (a card that may change `deploy/`).
+- The full customer path of the fourth write: `status/TRU-10.md` records that a write outside the handoff set needs its own ruling before Trust can grant it. A1965 (RES-04) now lets a pack list it.
+
+## QA (24 Dec 2026)
+- Red `6f8a76754`: `epoch_binding_test.go:99: verdict = UNKNOWN/INCONSISTENT_EVIDENCE, want ACHIEVED/PREDICATE_TRUE`; `compose_archetypes_test.go:68: the shipped pack: 0 readers, <nil>; want one for each of the three kinds that leave a record`. Green `7ebb272b7`.
+- Hand mutants: 25 run, 25 caught by a named test (archetype lookup, two bindings, no binding, unknown entity, list completeness, scope, epoch text).
+- Try to break: another tenant's or principal's record, a subject outside the scope, a list that is cut or split, an epoch that is not a canonical number, a pack with two bindings of one archetype or with none. Each fails closed.
+
+## Pre-work for the next agent
+- Exact next step: the stacked branch `test/EXE-05-four-writes` proves the four verdicts on the real case target.
+- Open questions (owner): the two dead lines of `deploy/compose/bench-stack.yml` (IL); DEBT-78 (the Repo Steward).
+- Files to read first: `services/core/cmd/core/compose_archetypes.go`, `services/core/evidence/caseread/references.go`.
+- Do not touch: the grant-signing line of the rig in `rcv04_g2_partial_test.go` before noema#1625 merges.
+
+# Session 2026-12-24 WAT · EXE-05 · G2: the four write capabilities, end to end
+
+## Session summary
+- What changed: `services/core/cmd/core/exe05_four_writes_test.go` (new). Tests only.
+- Why: the done_when, "Each capability reaches ACHIEVED in a clean case and NOT_ACHIEVED in a planted failure".
+- What it shows: on real PostgreSQL, the case target's own binary and the composed Verifier, each capability is found by its archetype in the pack. In a clean run each is ACHIEVED. With the target's own fault (an error before commit) each is NOT_ACHIEVED. A reference of another epoch neither counts nor stands in for ours, a second one is NOT_ACHIEVED, and a partial list is UNKNOWN.
+- Tests added (REQ-EXE-003, REQ-EXE-007, REQ-VER-001, INV-04, INV-19): `TestEachOfTheFourWritesIsAchievedWhenCleanAndNotAchievedWhenTheTargetFails`, `TestAReferenceOfAnotherEpochNeitherCountsNorStandsInForOurs`, `TestASecondReferenceIsNotAchievedAndAPartialListIsUnknown`.
+- Red: none of its own. It passes on the code below it by design; the reader's red is `6f8a76754`.
+- Not covered: Trust is a stand-in that signs the grants (g2pTrust), so this is not the customer path.

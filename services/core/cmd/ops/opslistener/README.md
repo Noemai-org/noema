@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built HTTP listener package with tests (library used
 
 ## What this is for
 
-The one door through which a person sets or clears a tenant's kill switch or resolves a reversal freeze. A client must present a certificate that chains to the operator CA file, is valid now by the injected clock and is for client authentication. The certificate's common name becomes the principal of an admin `controlplane.Caller`; headers, query and body never name a person or role (INV-12). A request with a body is refused.
+The one door through which a person sets or clears a tenant's kill switch, engages one scope of the brake (a clear is the act of the person whose operator token the request carries, never the certificate's, A2165), or resolves a reversal freeze. A client must present a certificate that chains to the operator CA file, is valid now by the injected clock and is for client authentication. The certificate's common name becomes the principal of an admin `controlplane.Caller`; headers, query and body never name a person or role (INV-12). A request with a body is refused.
 
 ## Tasks and requirements
 
@@ -14,7 +14,7 @@ The one door through which a person sets or clears a tenant's kill switch or res
 
 ## What is done
 
-`listener.go`: routes `POST /v1/ops/tenants/{tenant}/kill-switch:set`, `:clear` and `POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve`; `FreezeResolver` interface and its errors; `POST /v1/ops/tenants/{tenant}/connector-qualifications` (the body is a connector qualification record WITHOUT `sig`, decoded by the contract's decoder; `QualificationProvisioner` and its three errors; answers 200, 400, 401, 403, 404, 409, 422, 500 with fixed text). Required bounds: header, read, idle timeouts and a header size limit. Tests: `listener_test.go`, `pki_test.go`, `osread_test.go`.
+`listener.go`: routes `POST /v1/ops/tenants/{tenant}/kill-switch:set`, `:clear` and `POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve`; `FreezeResolver` interface and its errors; `brakes.go`: `POST /v1/ops/tenants/{tenant}/brakes/{capability|principal}/{key}:engage`, and `:clear`, which needs the person's operator token (A866, A2165; tests in `brakes_test.go` and `brake_clear_test.go`); `POST /v1/ops/tenants/{tenant}/connector-qualifications` (the body is a connector qualification record WITHOUT `sig`, decoded by the contract's decoder; `QualificationProvisioner` and its three errors; answers 200, 400, 401, 403, 404, 409, 422, 500 with fixed text). Required bounds: header, read, idle timeouts and a header size limit. Tests: `listener_test.go`, `pki_test.go`, `osread_test.go`.
 
 ## What is not done
 

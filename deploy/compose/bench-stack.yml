@@ -15,6 +15,8 @@
 volumes:
   # The Trust login DSN files the core loads: written once by trust-dsn-init at mode 0400 owned by the core's user (A356, INV-29). Only that step writes it; only the core mounts it, read-only.
   trust_dsns: {}
+  # The core's client key for Temporal (STM-04): written once by core-temporal-tls-init at mode 0400 owned by the core's user; only the core mounts it, read-only.
+  core_temporal_key: {}
   # The other three DSN directories, the two signing-key directories and the input hash key (A506, interim, from the code): each written once by a one-shot at mode 0400 owned by the core's user
   # (INV-29). Only that step writes it; only the core mounts it, read-only. One directory per identity: the loader reads every key file of its directory.
   orchestrator_dsns: {}
@@ -43,6 +45,10 @@ volumes:
   # directory by tenant-init and policy-publish only, read-only. The core mounts neither.
   operator_dsn: {}
   core_trust_keys: {}
+  # The operations path (SEC-04, A1963; DEBT-63): one DSN file per tenant for its admin emitter login, and the admin signing key, each written once by its one-shot at mode 0400 owned by uid 65532. Read,
+  # read-only, by the processes of the operations path alone: the policy-publish one-shots, tenant-init-admin (the key), and the ops listener and the policy publisher of the optional overlays. The core mounts neither.
+  ops_admin_emitter_dsns: {}
+  ops_admin_keys: {}
 # The three key values (secrets_local.sh makes them; 64 lower-case hexadecimal characters each). Held by the core-keys-init one-shot ONLY.
 secrets:
   core_workflows_ed25519_seed_1:
@@ -70,6 +76,9 @@ secrets:
   # The core-trust Ed25519 seed (A445, interim; secrets_local.sh makes it). Held by the core-trust-keys-init one-shot ONLY.
   core_trust_ed25519_seed_1:
     file: ./secrets/core_trust_ed25519_seed_1
+  # The admin Ed25519 seed (A775; secrets_local.sh makes it). Held by the ops-keys-init one-shot ONLY.
+  core_admin_ed25519_seed_1:
+    file: ./secrets/core_admin_ed25519_seed_1
 services:
   # A714 (interim): in the bench profile mock-case delivers its webhooks through the relay's path (A682). The relay's own one synthetic signing secret (webhook_relay_credentials, written by
   # webhook-relay-credentials) is the shared SYNTHETIC secret file for both ends, mounted into mock-case read-only; the relay trusts mock-case's signature there and nowhere else. The
@@ -191,7 +200,7 @@ services:
       NOEMA_STM_RECOVERY_BATCH_SIZE: "50"
       # A506 (interim, from the code at the heads of noema#838, main and noema#847): the DSN directories (one file per tenant named by the tenant id: `record_read__<t>`, `orchestrator_rw__<t>` and
       # `record_emitter__<t>__core-edge`), the key directories (`core-workflows.ed25519.1.key` and `core-edge.ed25519.1.key`, 64 hex, 0400, owned by uid 65532) and the input hash key file. The
-      # Temporal values: the namespace auto-setup creates, the queue the worker and the starter both read, the CA only (server-side TLS, DEBT-46: the client certificate and key stay unset).
+      # Temporal values: the namespace auto-setup creates, the queue the worker and the starter both read, the CA, and the client certificate and key of the core (mutual TLS, STM-04).
       # The Recorder's lifetimes are EL's values in noema#847's body (the PERD's 10 minutes for the grant, equal for the record, A475's 10 s for the transaction; the Founder confirms): the grant
       # lifetime must not exceed the record lifetime. NOEMA_WRITE_SWAP_DECISIONS is a test-only switch and is never a Compose setting.
       NOEMA_RECORD_READ_DSN_DIR: /run/record-read-dsn
@@ -242,6 +251,9 @@ services:
       NOEMA_TEMPORAL_NAMESPACE: default
       NOEMA_TEMPORAL_TASK_QUEUE: noema-investigations
       NOEMA_TEMPORAL_TLS_CA_FILE: /run/tls/ca.crt
+      # STM-04: the bench Temporal requires a client certificate; the key is the copy core-temporal-tls-init makes (mode 0400, the core's user).
+      NOEMA_TEMPORAL_TLS_CERT_FILE: /run/tls/temporal-core.crt
+      NOEMA_TEMPORAL_TLS_KEY_FILE: /run/temporal-tls-key/temporal-core.key
       NOEMA_TRUST_ESCALATION_GRAPH: fin.graph.escalate
       NOEMA_TRUST_GRANT_LIFETIME_MS: "600000"
       NOEMA_TRUST_RECORD_LIFETIME_MS: "600000"
@@ -249,13 +261,11 @@ services:
       # A1047: the core-trust Record ring, read-only, synthetic keys only (A527 is lifted for the core in this profile): the Evidence seal and the freeze row append under it; written by core-trust-keys-init (A445).
       NOEMA_TRUST_KEY_DIR: /run/core-trust-keys
       NOEMA_TRUST_KEY_MAX_ACTIVE: "1"
-      # A1046, A1047: the explainer's bench values (SYNTHETIC; the zone is the pack's tenant_zone and the capability is the one whose receipt acknowledges a case). The bound is a read bound of this run, not a safety threshold.
+      # A1046, A1047: the explainer's bench values (SYNTHETIC; the zone is the pack's tenant_zone). The bound is a read bound of this run, not a safety threshold.
       NOEMA_EXPLAINER_TIMEOUT_MS: "2000"
       NOEMA_EXPLAINER_SOURCE_LABEL: "Synthetic core ledger"
       NOEMA_EXPLAINER_ZONE: "Africa/Lagos"
       NOEMA_EXPLAINER_LOOKBACK_HOURS: "720" # SYNTHETIC bench value: how far back the explainer searches for the resolved transaction (A1047)
-      NOEMA_EXPLAINER_CASE_CAPABILITY: "fin.cap.create_escalation_case"
-      NOEMA_VERIFIER_RECORD_CAPABILITY: "fin.cap.record_investigation_evidence"
       NOEMA_EXPLAINER_QUEUE_PARAM: "owner_queue"
       NOEMA_EXPLAINER_NO_WRITE_OUTCOME: "fin.outcome.exception.status_explained"
     volumes:
@@ -264,6 +274,8 @@ services:
       # The pack set root (A1180): one read-only mount per pack ref; a manifest's file paths are relative to the directory its pack's manifest names, one pack per mount.
       - ../../packs:/run/pack-set/fin@1:ro
       - ../../packs:/run/pack-set/acct@1:ro
+      - ./secrets/tls/temporal-core.crt:/run/tls/temporal-core.crt:ro
+      - core_temporal_key:/run/temporal-tls-key:ro
       - trust_dsns:/run/trust-dsn:ro
       - record_read_dsns:/run/record-read-dsn:ro
       - orchestrator_dsns:/run/orchestrator-dsn:ro
@@ -288,6 +300,8 @@ services:
       - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key/public.pem:/run/idp/public.pem:ro
       - ../../packs/fintech/limits/session_limits.json:/run/idp/session_limits.json:ro
     depends_on:
+      core-temporal-tls-init:
+        condition: service_completed_successfully
       trust-dsn-init:
         condition: service_completed_successfully
       core-keys-init:
@@ -308,12 +322,37 @@ services:
         condition: service_completed_successfully
       tenant-init-explainer:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
       mock-case:
         condition: service_healthy
       hostility-proxy:
         condition: service_healthy
       standin:
         condition: service_healthy
+  # One-shot, as root, no network (STM-04; the core-tls-init pattern and script): copies the core's client key for Temporal into the volume `core_temporal_key` for user 65532 at mode 0400, the only
+  # form the core's checked reader accepts. It holds the one host file only.
+  core-temporal-tls-init:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_READ_SEARCH, SETUID, SETGID]
+    environment:
+      CORE_TLS_SRC: /in/temporal-core.key
+      CORE_TLS_OUT: /out
+      CORE_TLS_NAME: temporal-core.key
+      CORE_TLS_UID: "65532"
+      CORE_TLS_GID: "65532"
+    command: ["python3", "-I", "/init/init.py"]
+    volumes:
+      - ./core-tls/init.py:/init/init.py:ro
+      - ./secrets/tls/temporal-core.key:/in/temporal-core.key:ro
+      - core_temporal_key:/out
   # One-shot, as root, no network (A356): turns the tenant login password secret and the tenant list into the per-tenant Trust login DSN files the core reads (mode 0400, owner 65532), and checks
   # each by reading it as that user. It prints file names, never a password. If it fails the core does not start. The tenant list is the one postgres creates logins for, so the two cannot differ.
   trust-dsn-init:
@@ -687,8 +726,77 @@ services:
     volumes:
       - operator_dsn:/run/operator-dsn:ro
       - explainer_keys:/run/explainer-keys:ro
-  # One-shot (A445): publishes the pack's policy for the bench tenant, signed by core-trust and recorded as POLICY_PUBLISHED, so the Trust intake finds a policy in force. It runs from the core image
-  # under its own entrypoint, as nonroot, on data_net only, with the tenant's Trust login DSN file and the key directory read-only. It runs after tenant-init (the public key must be registered) and the
+  # The admin PUBLIC key (SEC-04): the operations path signs POLICY_PUBLISHED with it, so it is registered in every bench stack.
+  tenant-init-admin:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/admin-keys", "--key-max-active", "1", "--identity", "admin"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      ops-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - ops_admin_keys:/run/admin-keys:ro
+  # One-shot, as root, no network (the trust-dsn-init pattern): reads the per-login secret of the `admin` emitter of each tenant (emitter_logins/<tenant>__admin, read-only) and writes one
+  # DSN file per tenant, mode 0400, owner 65532, into the volume `ops_admin_emitter_dsns`. Its readers are policy-publish and, with the bench-ops.yml overlay, the ops listener. It holds no shared tenant password (no Compose secret) and runs the `admin` job only.
+  ops-dsn-init:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, SETUID, SETGID]
+    environment:
+      TRUST_DSN_EMITTERS: /run/emitter_logins
+      TRUST_DSN_JOBS: "admin:/out/ops"
+      TRUST_DSN_UID: "65532"
+      TRUST_DSN_GID: "65532"
+      TRUST_DSN_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
+    command: ["python3", "-I", "/init/init.py"]
+    volumes:
+      - ./trust-dsn/init.py:/init/init.py:ro
+      - ops_admin_emitter_dsns:/out/ops
+      - ./secrets/emitter_logins:/run/emitter_logins:ro
+  # One-shot, as root, no network (the core-trust-keys-init pattern): turns the admin signing seed into `admin.ed25519.1.key` (64 hexadecimal characters, mode 0400, owner 65532) in the volume
+  # `ops_admin_keys` (read by tenant-init-admin, policy-publish and, with their overlays, `ops` and the policy publisher), and checks it by reading it as that user. It prints a file name, never a value. The seed is held by this step alone.
+  ops-keys-init:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH, FOWNER, SETUID, SETGID]
+    environment:
+      CORE_KEYS_SRC: /run/secrets
+      CORE_KEYS_FILES: "core_admin_ed25519_seed_1=/out/admin/admin.ed25519.1.key"
+      CORE_KEYS_UID: "65532"
+      CORE_KEYS_GID: "65532"
+    command: ["python3", "-I", "/init/init.py"]
+    secrets: [core_admin_ed25519_seed_1]
+    volumes:
+      - ./core-keys/init.py:/init/init.py:ro
+      - ops_admin_keys:/out/admin
+  # One-shot (A445): publishes the pack's policy for the bench tenant, signed as admin and recorded as POLICY_PUBLISHED, so the Trust intake finds a policy in force. It runs from the core image
+  # under its own entrypoint, as nonroot, on data_net only, with the tenant's admin emitter login DSN file and the admin key directory read-only: Trust's login may not publish (SEC-04, A1963, migration 0124). It runs after tenant-init and tenant-init-admin (the public key must be registered) and the
   # core waits for it. The publisher is the database role of the DSN (A474); there is no --published-by.
   policy-publish:
     image: noema-core:dev
@@ -708,34 +816,37 @@ services:
       - --pack-file
       - fintech_v1.json
       - --dsn-file
-      - "/run/trust-dsn/${STANDIN_TENANT_ID:-ten_alpha}"
+      - "/run/ops-dsn/${STANDIN_TENANT_ID:-ten_alpha}"
       - --key-dir
-      - /run/core-trust-keys
+      - /run/admin-keys
       - --key-max-active
       - "1"
     depends_on:
       postgres:
         condition: service_healthy
-      trust-dsn-init:
+      ops-dsn-init:
         condition: service_completed_successfully
       tenant-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
     volumes:
       - ../../packs:/run/packs:ro
-      - trust_dsns:/run/trust-dsn:ro
-      - core_trust_keys:/run/core-trust-keys:ro
+      - ops_admin_emitter_dsns:/run/ops-dsn:ro
+      - ops_admin_keys:/run/admin-keys:ro
   postgres:
     environment:
       NOEMA_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
   hostility-proxy:
     environment:
       HOSTILITY_PROXY_ROUTES_FILE: /etc/hostility-proxy/config/routes.standin.json
-  # Temporal serves server-side TLS in the bench profile (A296, interim; NO client authentication and not mTLS: DEBT-46): the frontend presents the stack's `temporal` certificate, so a plain client is refused (EL's "refuse plain" test follows this).
+  # Temporal serves mutual TLS in the bench profile (A296; STM-04 and DEBT-46): the frontend presents the stack's `temporal` certificate and requires a client certificate, so a plain client and a client with none are refused.
   # The names are the ones of the pinned image's config template (docker/config_template.yaml, release 1.29.7): TEMPORAL_TLS_FRONTEND_CERT and _KEY are the server certificate;
   # TEMPORAL_TLS_SERVER_CA_CERT and TEMPORAL_TLS_FRONTEND_SERVER_NAME are what the in-process worker trusts and verifies when it dials the frontend; TEMPORAL_TLS, TEMPORAL_TLS_CA and
   # TEMPORAL_TLS_SERVER_NAME are read by the image's `temporal` CLI (its default-namespace set-up and the healthcheck below) and are not the server's names.
-  # What this is NOT: client authentication. The frontend does not require a client certificate (TEMPORAL_TLS_REQUIRE_CLIENT_AUTH stays false): with it the combined auto-setup server's
-  # own worker would need a client certificate its template cannot give it, and the clean answer is an internal-frontend split, which is a decision for EL and the Architect, not a setting here.
+  # Client authentication: TEMPORAL_TLS_REQUIRE_CLIENT_AUTH covers the frontend and the internode listeners. The frontend accepts only the Temporal client CA (TEMPORAL_TLS_CLIENT1_CA_CERT), which
+  # signs the core's and the CLI's certificates (TEMPORAL_TLS_CERT and _KEY). The template cannot give the server's own worker a client certificate for that frontend, so the internal frontend is split
+  # from it (USE_INTERNAL_FRONTEND, and SERVICES because the server's default list leaves it out) and that worker uses it with the internode certificate. The internal ports accept the service CA.
   temporal:
     environment:
       TEMPORAL_TLS_FRONTEND_CERT: /run/tls/temporal.crt
@@ -743,10 +854,16 @@ services:
       TEMPORAL_TLS_SERVER_CA_CERT: /run/tls/ca.crt
       TEMPORAL_TLS_FRONTEND_SERVER_NAME: temporal
       # The internode listeners present the same certificate: in the pinned template TEMPORAL_TLS_SERVER_CA_CERT is also the root of the internode client, so without a
-      # matching server certificate the services could not dial each other (Codex P1 on noema#698). Server-side TLS only, no client authentication (DEBT-46).
+      # matching server certificate the services could not dial each other (Codex P1 on noema#698). They show it as their client certificate too.
       TEMPORAL_TLS_SERVER_CERT: /run/tls/temporal.crt
       TEMPORAL_TLS_SERVER_KEY: /run/tls/temporal.key
       TEMPORAL_TLS_INTERNODE_SERVER_NAME: temporal
+      TEMPORAL_TLS_REQUIRE_CLIENT_AUTH: "true"
+      TEMPORAL_TLS_CLIENT1_CA_CERT: /run/tls/temporal-client-ca.crt
+      USE_INTERNAL_FRONTEND: "true"
+      SERVICES: history:matching:frontend:internal-frontend:worker
+      TEMPORAL_TLS_CERT: /run/tls/temporal-cli.crt
+      TEMPORAL_TLS_KEY: /run/tls/temporal-cli.key
       TEMPORAL_TLS: "true"
       TEMPORAL_TLS_CA: /run/tls/ca.crt
       TEMPORAL_TLS_SERVER_NAME: temporal
@@ -754,8 +871,11 @@ services:
       - ./secrets/tls/ca.crt:/run/tls/ca.crt:ro
       - ./secrets/tls/temporal.crt:/run/tls/temporal.crt:ro
       - ./secrets/tls/temporal.key:/run/tls/temporal.key:ro
+      - ./secrets/tls/temporal-client-ca.crt:/run/tls/temporal-client-ca.crt:ro
+      - ./secrets/tls/temporal-cli.crt:/run/tls/temporal-cli.crt:ro
+      - ./secrets/tls/temporal-cli.key:/run/tls/temporal-cli.key:ro
     healthcheck:
-      test: ["CMD-SHELL", "temporal operator cluster health --address $$(hostname -i):7233 --tls --tls-ca-path /run/tls/ca.crt --tls-server-name temporal"]
+      test: ["CMD-SHELL", "temporal operator cluster health --address $$(hostname -i):7233 --tls --tls-ca-path /run/tls/ca.crt --tls-server-name temporal --tls-cert-path /run/tls/temporal-cli.crt --tls-key-path /run/tls/temporal-cli.key"]
   # The runner writes the suite, the run and the score into the same directory the model writes its cost files to, and reads the live mock-case log from it.
   # The invoking user, so the files on the host are theirs. NOEMA_BENCH_* are set by `make bench-up`.
   bench-runner:

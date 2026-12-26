@@ -48,8 +48,35 @@ func UnitsFromPack(items []contracts.PackV3UnitsItem) (map[string]Unit, error) {
 	return out, nil
 }
 
-// FormatsFromPack reads the formats of one locale: the entry of that exact locale, else the entry of its language, else ErrConfig. Suffix is left empty.
+// MinorMark is the text the unit's pattern puts between the major and the minor part; empty for a unit with no minor part.
+func (u Unit) MinorMark() string {
+	_, after, _ := strings.Cut(u.Pattern, "{major}")
+	mark, _, _ := strings.Cut(after, "{minor}")
+	return mark
+}
+
+// Parts are the formats of one locale before they are put together: the Go layouts of the day, without its year and with it, and of the clock, and the digit grouping.
+type Parts struct {
+	Day, DayOtherYear, Clock string
+	GroupSeparator           string
+	GroupSize                int
+}
+
+// FormatsFromPack reads the formats of one locale as an explanation writes them (PartsFromPack), the day and the clock with a space between them. Suffix is left empty.
 func FormatsFromPack(locale string, items []contracts.PackV3LocaleFormatsItem) (Formats, error) {
+	p, err := PartsFromPack(locale, items)
+	if err != nil {
+		return Formats{}, err
+	}
+	return p.formats(), nil
+}
+
+func (p Parts) formats() Formats {
+	return Formats{GroupSeparator: p.GroupSeparator, GroupSize: p.GroupSize, Time: p.Day + " " + p.Clock, TimeOtherYear: p.DayOtherYear + " " + p.Clock}
+}
+
+// PartsFromPack reads the formats of one locale: the entry of that exact locale, else the entry of its language, else ErrConfig.
+func PartsFromPack(locale string, items []contracts.PackV3LocaleFormatsItem) (Parts, error) {
 	var found *contracts.PackV3LocaleFormatsItem
 	language, _, _ := strings.Cut(locale, "-")
 	for _, want := range []string{locale, language} {
@@ -64,22 +91,22 @@ func FormatsFromPack(locale string, items []contracts.PackV3LocaleFormatsItem) (
 		}
 	}
 	if found == nil {
-		return Formats{}, ErrConfig
+		return Parts{}, ErrConfig
 	}
 	sep, size, ok := groups(found.Number)
 	if !ok {
-		return Formats{}, ErrConfig
+		return Parts{}, ErrConfig
 	}
 	date, okDate := dateLayouts(found.Date)
 	clock, okTime := layout(found.Time, timeTokens)
 	if !okDate || !okTime {
-		return Formats{}, ErrConfig
+		return Parts{}, ErrConfig
 	}
-	f := Formats{GroupSeparator: sep, GroupSize: size, Time: date.sameYear + " " + clock, TimeOtherYear: date.otherYear + " " + clock}
-	if !f.times() {
-		return Formats{}, ErrConfig
+	p := Parts{Day: date.sameYear, DayOtherYear: date.otherYear, Clock: clock, GroupSeparator: sep, GroupSize: size}
+	if !p.formats().times() {
+		return Parts{}, ErrConfig
 	}
-	return f, nil
+	return p, nil
 }
 
 // groups reads `#,###`: digits, one separator that is no letter, digit or #, digits again.
