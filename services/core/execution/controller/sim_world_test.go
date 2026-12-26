@@ -131,6 +131,8 @@ type World struct {
 	// Network.
 	faults func() FaultMode // next fault for each dispatch
 	nextID int
+	// SpentAtOverride, when set, is the spent time that Dispatching reports for every attempt (A2030's age tests); nil: the clock's now.
+	SpentAtOverride *time.Time
 	// IDErr, when set, makes the ID source fail (the entropy source is unavailable).
 	IDErr  error
 	stored map[string]controller.SignedGrant
@@ -531,6 +533,14 @@ func (w *World) confirmedRefusalLocked(grant string) bool {
 	return false
 }
 
+// spentAtOf is the spent time reported for an attempt; the caller holds w.mu.
+func (w *World) spentAtOf() time.Time {
+	if w.SpentAtOverride != nil {
+		return *w.SpentAtOverride
+	}
+	return w.Clock.Now()
+}
+
 // Dispatching implements controller.Ledger.
 func (w *World) Dispatching(context.Context, string) ([]controller.Pending, error) {
 	w.mu.Lock()
@@ -539,7 +549,7 @@ func (w *World) Dispatching(context.Context, string) ([]controller.Pending, erro
 	for _, rec := range w.idem {
 		for _, a := range rec.Attempts {
 			if _, done := w.receipts[fmt.Sprintf("%s#%d", a.GrantID, a.Number)]; !done {
-				out = append(out, controller.Pending{GrantID: a.GrantID, TenantID: TenantID, CorrelationID: "corr_sim01", IdempotencyKey: rec.Key, CapabilityID: Capability, SpentAt: w.Clock.Now(), Attempt: a.Number})
+				out = append(out, controller.Pending{GrantID: a.GrantID, TenantID: TenantID, CorrelationID: "corr_sim01", IdempotencyKey: rec.Key, CapabilityID: Capability, SpentAt: w.spentAtOf(), Attempt: a.Number})
 			}
 		}
 	}

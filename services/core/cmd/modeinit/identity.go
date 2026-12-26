@@ -26,6 +26,7 @@ type identitySettings struct {
 	maxLifetime time.Duration
 	skew        time.Duration
 	policy      operator.Policy
+	profile     string // empty is a deployment
 }
 
 // newVerifier is the verifier of the operator tokens, the one cmd/ops uses for the mode route.
@@ -34,7 +35,7 @@ func newVerifier(s identitySettings, clk clock.Clock) (*operator.Verifier, error
 	if err != nil {
 		return nil, err
 	}
-	return operator.NewVerifier(operator.Config{Keys: keys, Issuer: s.issuer, MaxLifetime: s.maxLifetime, Skew: s.skew, Policy: s.policy, Clock: clk})
+	return operatorkeys.NewVerifier(s.profile, operator.Config{Keys: keys, Issuer: s.issuer, MaxLifetime: s.maxLifetime, Skew: s.skew, Policy: s.policy, Clock: clk})
 }
 
 // readTokens reads the operator tokens: one on each line, in the order of the modes file, and nothing else.

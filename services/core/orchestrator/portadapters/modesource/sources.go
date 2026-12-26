@@ -201,7 +201,7 @@ func declaring(set []capped, capabilityID string) (by []capped) {
 	return by
 }
 
-// setOf is the tenant's packs: the loaded ones whose manifest is the one a binding of the tenant names, read through the control plane's one function (migration 0113). whole is false when a bound pack is not among
+// setOf is the tenant's packs: the loaded ones whose manifest is the one a binding of the tenant names, read through the control plane's one function (migration 0210). whole is false when a bound pack is not among
 // them. A tenant with no binding has the process's own pack.
 func (s *Sources) setOf(ctx context.Context, tenantID string) (set []capped, whole bool, err error) {
 	var bound []string

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/cmd/internal/operatorkeys"
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -31,7 +32,7 @@ const (
 	issuer  = "bench-operator-idp" // deploy/compose/bench-gw1-handoffs.yml names it to the ops listener
 	kid     = "bench-operator-k1"
 	subject = "op_synthetic_bench"
-	factor  = "synthetic" // a login by it is a step-up only where a policy names it, and only the Founders' value for the benchmark can (OD-P-321)
+	factor  = operatorkeys.SyntheticFactor // a login by it is a step-up only where a policy names it, and only the Founders' value for the benchmark can (OD-P-321)
 
 	maxModesBytes = 65536 // an operating limit: modeinit's own on the same file
 )

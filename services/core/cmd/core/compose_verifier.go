@@ -32,7 +32,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/outcome/store"
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -50,10 +49,6 @@ const (
 	EnvOutcomeRollbackTimeout = "NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS"
 	// EnvOutcomeVerifyTimeout bounds one verification, in whole milliseconds. The write runner gives the verifier no deadline of its own, and the verifier refuses a call without one.
 	EnvOutcomeVerifyTimeout = "NOEMA_OUTCOME_VERIFY_TIMEOUT_MS"
-
-	// EnvVerifierRecordCapability names the capability whose bound outcome reads the evidence-record entity: the verifier serves that entity with the attachment reader, as the case capability's
-	// setting (EnvExplainerCaseCapability) names the entity the case reader serves (A1316). It has no default: the core names no capability.
-	EnvVerifierRecordCapability = "NOEMA_VERIFIER_RECORD_CAPABILITY"
 
 	outcomeIdentity = "core-outcome" // the Record identity of Outcome's signer (migration 0004: purpose outcome-verdict)
 )
@@ -80,7 +75,7 @@ type verifierIn struct {
 
 // completeVerifierSeam fills the Verifier seam. A verifier that was given is kept and the settings are not read. With no Execution parts, or none of the six settings, it changes nothing and names
 // nothing (the Execution side's own "verifier not built" stays). With some, it returns fixed text naming the missing settings (the two case settings and the verified pack included) and builds
-// nothing. A setting that cannot be applied is an error that names it and quotes no value.
+// nothing. No setting names a capability: the entities it reads are found from the pack's archetypes (A1949). A setting that cannot be applied is an error that names it and quotes no value.
 func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSeams, []string, error) {
 	if s.Verifier != nil || in.Parts == nil {
 		return s, nil, nil
@@ -96,12 +91,6 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	}
 	if given == 0 {
 		return s, nil, nil
-	}
-	if env.Getenv(EnvExplainerCaseCapability) == "" {
-		gaps = append(gaps, "execution: "+EnvExplainerCaseCapability+" missing") // the capability whose bound outcome names the entity the case reader serves (A1125)
-	}
-	if env.Getenv(EnvVerifierRecordCapability) == "" {
-		gaps = append(gaps, "execution: "+EnvVerifierRecordCapability+" missing") // the capability whose bound outcome names the entity the evidence reader serves (A1316)
 	}
 	reader, caseGaps, err := caseread.Build(env.Getenv)
 	if err != nil {
@@ -176,22 +165,22 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 	if requests == nil {
 		return nil, fmt.Errorf("cmd/core: the Outcome request source is not built (%s)", strings.Join(gaps, ", "))
 	}
-	caseCap, recordCap := env.Getenv(EnvExplainerCaseCapability), env.Getenv(EnvVerifierRecordCapability)
+	if !served.bindsArchetype(opensTarget) || !served.bindsArchetype(addsEvidence) { // no served pack has an action that names the entity (A1125, A1316)
+		return nil, ErrTargetEntity
+	}
+	if !served.bindsArchetype(logsReference) && in.Log != nil {
+		in.Log.Warn("outcome verifier: no served pack has an action of this archetype, so no reader of logged references is built", "archetype", string(logsReference))
+	}
+	byKind := targetReadersOf(caseReader, records)
 	var perPack []packVerifier
-	caseServed, recordServed := false, false
 	for _, outcomes := range served.packs {
-		_, hasCase := outcomes.bindings[caseCap]
-		_, hasRecord := outcomes.bindings[recordCap]
-		caseServed, recordServed = caseServed || hasCase, recordServed || hasRecord
 		governed, err := outcomes.effectReaders(effectsOfPack(in.Effects, outcomes))
 		if err != nil {
 			return nil, err
 		}
-		targets := governed
-		if hasCase || hasRecord { // the pack the case and record capabilities belong to: both are its own, or the reader is refused
-			if targets, err = outcomes.readers(caseCap, caseReader, recordCap, caseread.AttachmentReader{Records: records}, governed); err != nil {
-				return nil, err
-			}
+		targets, err := outcomes.archetypeReaders(byKind, governed)
+		if err != nil {
+			return nil, err
 		}
 		if len(targets) == 0 { // a served pack none of whose outcomes has a reader (no connector for its governed writes): it has no verifier, and a verification of its outcomes is refused
 			continue
@@ -214,9 +203,6 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 			ids[id] = true
 		}
 		perPack = append(perPack, packVerifier{outcomes: ids, v: tenantVerifiers{by: by, timeout: timeout}})
-	}
-	if !caseServed || !recordServed { // no served pack binds the capability whose outcome names the entity (A1125, A1316)
-		return nil, ErrTargetEntity
 	}
 	if len(perPack) == 0 {
 		return nil, errors.New("cmd/core: the pack's scope or the read budget is not one the verifier accepts")
@@ -311,17 +297,18 @@ func (k ringKeys) Lookup(_ context.Context, keyID string) (receiptsig.PublicKey,
 // packOutcomes is the pack's outcome definitions and bindings. It implements request.Outcomes and holds the predicate scope the verifier compiles against. It names no capability, outcome
 // or variable of its own (INV-14): a binding that declares no subject variable among its variables is refused, never guessed.
 type packOutcomes struct {
-	kinds    map[string]packdoc.Archetype // the kind of action the pack binds each capability to
 	scope    ip.Scope
 	defs     map[string]predicate.Definition
 	bindings map[string]outcomeBinding
 	// entities is, for each capability, the distinct evidence entities its bound outcome's success predicate reads with `<entity> where ...`. The verifier serves one entity (OUT-01): which
 	// one is asked of a capability (targetEntityOf), never taken from the first binding. The core names none (INV-14, OUT-07; A1125).
 	entities map[string][]string
+	// archetypes is the one capability of each neutral kind of action the pack binds (A1949).
+	archetypes packArchetypes
 }
 
 // ErrTargetEntity is the typed refusal of a target entity that cannot be named: the capability has no bound outcome, or its outcome's predicate reads no entity or several (A1125).
-var ErrTargetEntity = errors.New("cmd/core: the case capability's bound outcome does not read exactly one evidence entity")
+var ErrTargetEntity = errors.New("cmd/core: a capability's bound outcome does not read exactly one evidence entity of its own")
 
 // targetEntityOf is the one evidence entity the outcome bound to the capability reads. Zero or several is ErrTargetEntity; no entity is ever picked as "the first".
 func (o *packOutcomes) targetEntityOf(capabilityID string) (string, error) {
@@ -330,30 +317,6 @@ func (o *packOutcomes) targetEntityOf(capabilityID string) (string, error) {
 		return "", ErrTargetEntity
 	}
 	return got[0], nil
-}
-
-// readers is the reader of each evidence entity the verifier serves: the entity the case capability's bound outcome reads is read by the case reader, and the one the record capability's bound
-// outcome reads by the attachment reader. Two capabilities that name the same entity, or one that names none or several, are refused: no entity is ever picked as "the first" (A1316, INV-14).
-func (o *packOutcomes) readers(caseCapability string, cases outcomeverifier.TargetReader, recordCapability string, records outcomeverifier.TargetReader, governed map[string]outcomeverifier.TargetReader) (map[string]outcomeverifier.TargetReader, error) {
-	caseEntity, err := o.targetEntityOf(caseCapability)
-	if err != nil {
-		return nil, err
-	}
-	recordEntity, err := o.targetEntityOf(recordCapability)
-	if err != nil {
-		return nil, err
-	}
-	if caseEntity == recordEntity {
-		return nil, ErrTargetEntity
-	}
-	out := map[string]outcomeverifier.TargetReader{caseEntity: cases, recordEntity: records}
-	for entity, reader := range governed { // GW1 (A1326 gap 8): the entities of the governed capabilities, read from find_effect; one that the two above already serve is a defect, never a replacement
-		if _, taken := out[entity]; taken {
-			return nil, ErrTargetEntity
-		}
-		out[entity] = reader
-	}
-	return out, nil
 }
 
 type outcomeBinding struct {
@@ -387,11 +350,11 @@ func newPackOutcomes(raw []byte) (*packOutcomes, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, errors.New("cmd/core: the pack's outcome bindings cannot be read")
 	}
-	kinds, err := packdoc.Archetypes(raw)
+	archetypes, err := archetypesOf(raw)
 	if err != nil {
-		return nil, errors.New("cmd/core: the pack's archetype bindings cannot be read")
+		return nil, err
 	}
-	o := &packOutcomes{kinds: kinds, scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}, entities: map[string][]string{}}
+	o := &packOutcomes{scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}, entities: map[string][]string{}, archetypes: archetypes}
 	for _, b := range doc.Bindings {
 		if _, dup := o.bindings[b.CapabilityID]; dup {
 			return nil, errors.New("cmd/core: the pack binds one capability's outcome twice")
@@ -486,7 +449,7 @@ func (o *packOutcomes) outcomeOf(capabilityID string) (request.Outcome, error) {
 	}
 	return request.Outcome{
 		Definition:      request.Definition{OutcomeID: def.OutcomeID, SuccessPredicate: def.SuccessPredicate, SettleWindowSeconds: def.SettleWindowSecs},
-		SubjectVariable: subject, Bindings: bindings, Capability: request.Capability{ID: capabilityID, RetrySafety: b.RetrySafety, FollowUp: o.kinds[capabilityID] == packdoc.RouteWorkItem},
+		SubjectVariable: subject, Bindings: bindings, Capability: request.Capability{ID: capabilityID, RetrySafety: b.RetrySafety, FollowUp: capabilityID == o.archetypes[routesTarget]},
 	}, nil
 }
 
