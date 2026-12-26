@@ -22,7 +22,8 @@ const pack = `{"pack_id":"work","pack_version":"1.0.0",
             {"name":"queue","type":"Reference","required":true,"vocabulary":["REVIEW","DONE"]},
             {"name":"note_ref","type":"Reference","required":false},
             {"name":"cap","type":"Reference","required":false,"references":"capability"},
-            {"name":"count","type":"Quantity","required":false}]},
+            {"name":"count","type":"Quantity","required":false},
+            {"name":"origin","type":"Resource","resource_kind":"work.queue","required":false}]},
   {"node_id":"work.item.close","pack":"work","pack_version":"1.0.0","outcome_definitions":["work.outcome.item.closed"],
    "slots":[{"name":"item","type":"Resource","resource_kind":"work.item","required":true},
             {"name":"cap","type":"Reference","required":false,"references":"capability"}]},
@@ -153,16 +154,18 @@ func TestTheBuilderRefusesWhatItCannotBuildExactly(t *testing.T) {
 		body   string
 		reason proposal.Reason
 	}{
-		"an unknown capability":              {`"capability_id":"work.cap.nothing","target_ref":"work.item:IT-7","params":{}`, proposal.ReasonUnknownCapability},
-		"a capability no node answers":       {`"capability_id":"work.cap.orphan","target_ref":"work.item:IT-7","params":{}`, proposal.ReasonNoNode},
-		"a target of another kind":           {`"capability_id":"work.cap.move_item","target_ref":"work.queue:Q-1","params":{}`, proposal.ReasonTargetKind},
-		"a param the node does not have":     {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"tenant_id":"ten_OTHER1"}`, proposal.ReasonUnknownParam},
-		"a param naming the subject":         {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"item":"work.item:IT-9"}`, proposal.ReasonUnknownParam},
-		"a value outside the vocabulary":     {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"queue":"ARCHIVE"}`, proposal.ReasonParamValue},
-		"an integer param":                   {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"queue":7}`, proposal.ReasonParamType},
-		"a boolean param":                    {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"note_ref":true}`, proposal.ReasonParamType},
-		"a param of a type it cannot build":  {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"count":"3"}`, proposal.ReasonParamType},
-		"another capability in the cap slot": {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"cap":"work.cap.close_item"}`, proposal.ReasonCapabilityMismatch},
+		"an unknown capability":             {`"capability_id":"work.cap.nothing","target_ref":"work.item:IT-7","params":{}`, proposal.ReasonUnknownCapability},
+		"a capability no node answers":      {`"capability_id":"work.cap.orphan","target_ref":"work.item:IT-7","params":{}`, proposal.ReasonNoNode},
+		"a target of another kind":          {`"capability_id":"work.cap.move_item","target_ref":"work.queue:Q-1","params":{}`, proposal.ReasonTargetKind},
+		"a param the node does not have":    {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"tenant_id":"ten_OTHER1"}`, proposal.ReasonUnknownParam},
+		"a param naming the subject":        {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"item":"work.item:IT-9"}`, proposal.ReasonUnknownParam},
+		"a value outside the vocabulary":    {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"queue":"ARCHIVE"}`, proposal.ReasonParamValue},
+		"an integer param":                  {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"queue":7}`, proposal.ReasonParamType},
+		"a boolean param":                   {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"note_ref":true}`, proposal.ReasonParamType},
+		"a param of a type it cannot build": {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"origin":"work.queue:Q-1"}`, proposal.ReasonParamType},
+		// A2277: a Quantity slot is filled now, but only by "<minor units> <unit>" in a unit the pack declares; this pack declares none, so a bare number is still refused.
+		"an amount with no unit the pack declares": {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"count":"3"}`, proposal.ReasonParamValue},
+		"another capability in the cap slot":       {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"cap":"work.cap.close_item"}`, proposal.ReasonCapabilityMismatch},
 		// SR condition 2 on #1585 (A1490 D2, REQ-INT-002): a node with no capability slot would have Trust ask for the node's own write, not the capability the agent named, so the builder
 		// refuses it (fail closed).
 		"a node with no capability slot": {`"capability_id":"work.cap.archive_item","target_ref":"work.item:IT-7","params":{}`, proposal.ReasonNoCapabilitySlot},
