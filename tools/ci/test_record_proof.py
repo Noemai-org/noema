@@ -8,6 +8,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record_proof as rp  # noqa: E402
+import record_proof_faults as rpf  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+PROV = ["--commit", "0123abcd", "--run-id", "9001", "--database-version", "17.11", "--recorded-at", "2026-12-26T00:00:00Z"]
 
 ALL = "\n".join(f"--- PASS: {t} (0.01s)" for t in rp.REQUIRED)
 
@@ -35,9 +39,130 @@ class RecordProof(unittest.TestCase):
         d = Path(t.name)
         for name, text, code in (("ok", ALL, 0), ("empty", "", 3), ("fail", ALL + f"\n--- FAIL: {rp.REQUIRED[1]} (1s)", 1), ("skip", ALL.replace("--- PASS", "--- SKIP", 1), 3)):
             (d / name).write_text(text)
-            self.assertEqual(rp.main(["--log", str(d / name), "--out", str(d / (name + ".json"))]), code, name)
+            self.assertEqual(rp.main(["--log", str(d / name), "--out", str(d / (name + ".json"))] + PROV), code, name)
         self.assertEqual(json.loads((d / "ok.json").read_text())["missing"], [])
-        self.assertEqual(rp.main(["--log", str(d / "none"), "--out", str(d / "x.json")]), 2)
+        self.assertEqual(rp.main(["--log", str(d / "none"), "--out", str(d / "x.json")] + PROV), 2)
+
+
+def _sub(parent: str, sub: str, result: str) -> str:
+    return f"--- PASS: {parent} (0.01s)\n    --- {result}: {parent}/{sub} (0.00s)"
+
+
+class WorstResultWins(unittest.TestCase):  # SR2 finding 1 on noema#1915: the record said PASS for a test that FAILED
+    def test_a_failing_subtest_under_a_passing_parent_is_a_failure(self) -> None:
+        t = rp.REQUIRED[0]
+        rec = rp.build(ALL.replace(f"--- PASS: {t} (0.01s)", f"--- PASS: {t} (0.01s)\n    --- FAIL: {t}/bad_sig (0.00s)\n    --- PASS: {t}/good (0.00s)"))
+        self.assertEqual(rec["failed"], [t])
+        self.assertEqual(rec["verdict"], "FAIL")
+
+    def test_a_later_pass_never_overwrites_an_earlier_failure_whatever_the_subtest_order(self) -> None:
+        t = rp.REQUIRED[2]
+        for order in (("FAIL", "PASS"), ("PASS", "FAIL")):
+            lines = "\n".join(f"    --- {r}: {t}/s{i} (0.00s)" for i, r in enumerate(order))
+            rec = rp.build(ALL.replace(f"--- PASS: {t} (0.01s)", f"{lines}\n--- PASS: {t} (0.01s)"))
+            self.assertEqual(rec["failed"], [t], order)
+
+    def test_a_skipped_subtest_is_not_hidden_by_a_passing_one(self) -> None:
+        t = rp.REQUIRED[3]
+        rec = rp.build(ALL.replace(f"--- PASS: {t} (0.01s)", f"    --- SKIP: {t}/a (0.00s)\n    --- PASS: {t}/b (0.00s)\n--- PASS: {t} (0.01s)"))
+        self.assertEqual(rec["skipped"], [t])
+        self.assertIn(t, rec["missing"])
+        self.assertEqual(rec["verdict"], "NOT_EVALUATED")
+
+    def test_a_failure_beats_a_skip_for_the_same_test(self) -> None:
+        t = rp.REQUIRED[4]
+        rec = rp.build(ALL.replace(f"--- PASS: {t} (0.01s)", f"    --- SKIP: {t}/a (0.00s)\n    --- FAIL: {t}/b (0.00s)\n--- FAIL: {t} (0.01s)"))
+        self.assertEqual((rec["failed"], rec["skipped"]), ([t], []))
+
+
+class TheRequiredListCoversWhatSR2Named(unittest.TestCase):  # SR2 finding 2: three mutants left all nine green
+    def test_the_tail_drop_chain_break_and_publisher_tests_are_required(self) -> None:
+        for name in ("TestEveryTamperingIsDetectedAlertedAndStopsThatTenantOnly", "TestAMissingOrStaleHeadStaysABreakWheneverTheTenantHasOrHadEvents",
+                     "TestTickAnchorsEveryTenantAndAMissedOneDoesNotStopTheOthers", "TestAnchoringRunsEndToEndAndAnOfflineRewriteIsDetectedAgainstTheAnchors",
+                     "TestAGenuinelySignedEventIsStoredForEveryPower", "TestWriterCannotReadOrListAndVerifierCannotWrite"):
+            self.assertIn(name, rp.REQUIRED)
+
+    def test_every_required_test_exists_in_the_go_tree_so_a_rename_cannot_turn_the_proof_into_nothing(self) -> None:
+        text = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in (ROOT / "services/core").rglob("*_test.go"))
+        for name in rp.REQUIRED:
+            self.assertIn(f"func {name}(", text, name)
+
+    def test_the_workflow_runs_every_required_test_in_the_packages_that_hold_them(self) -> None:
+        wf = (ROOT / ".github/workflows/g3-record-proof.yml").read_text(encoding="utf-8")
+        for name in rp.REQUIRED:
+            self.assertIn(name, wf, name)
+        self.assertIn("./cmd/record-anchor", wf)
+
+
+class TheRecordIsTiedToWhatWasTested(unittest.TestCase):  # SR2 finding 5
+    def test_the_record_carries_commit_run_database_and_time(self) -> None:
+        rec = rp.build(ALL, commit="0123abcd", run_id="9001", database_version="17.11", recorded_at="2026-12-26T00:00:00Z")
+        self.assertEqual((rec["commit"], rec["run_id"], rec["database_version"], rec["recorded_at"]), ("0123abcd", "9001", "17.11", "2026-12-26T00:00:00Z"))
+
+    def test_a_run_with_no_provenance_is_bad_input_and_writes_no_record(self) -> None:
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        d = Path(t.name)
+        (d / "log").write_text(ALL)
+        self.assertEqual(rp.main(["--log", str(d / "log"), "--out", str(d / "o.json")]), 2)
+        self.assertEqual(rp.main(["--log", str(d / "log"), "--out", str(d / "o.json"), "--commit", "", "--run-id", "1", "--database-version", "17.11", "--recorded-at", "t"]), 2)
+        self.assertFalse((d / "o.json").exists())
+
+
+class TheRecordSaysWhatIsStillOpen(unittest.TestCase):  # SR2 finding 4: heads anchored is not met by the product, and the record must not say it is
+    def test_the_open_items_are_named_and_the_g3_item_is_not_ticked(self) -> None:
+        rec = rp.build(ALL)
+        self.assertEqual(rec["g3_item"], "OPEN")
+        text = " ".join(rec["open_items"])
+        for word in ("run boundary", "publisher", "SEC-16"):
+            self.assertIn(word, text)
+
+    def test_nothing_run_is_not_evaluated_never_a_pass(self) -> None:
+        for log in ("", "ok  \tgithub.com/x/y\t0.1s [no tests to run]\n"):
+            rec = rp.build(log)
+            self.assertEqual(rec["verdict"], "NOT_EVALUATED")
+        self.assertEqual(rp.build(ALL)["verdict"], "PASS")
+
+
+class PlantedFaults(unittest.TestCase):  # A2323: each check proves it can fail, against the real Record path
+    def test_every_fault_targets_text_that_is_in_the_tree_exactly_once(self) -> None:
+        self.assertGreaterEqual(len(rpf.FAULTS), 9)
+        for name, f in rpf.FAULTS.items():
+            text = (ROOT / "services/core" / f.path).read_text(encoding="utf-8")
+            self.assertEqual(text.count(f.old), 1, name)
+            self.assertNotEqual(f.old, f.new, name)
+            self.assertTrue(f.expect, name)
+            for t in f.expect:
+                self.assertIn(t, rp.REQUIRED, name)
+
+    def test_the_faults_cover_forgery_wrong_writer_tail_drop_chain_break_truncation_anchor_and_publisher(self) -> None:
+        names = " ".join(rpf.FAULTS)
+        for word in ("forged", "writer", "tail", "chain_break", "truncat", "anchor_comparison", "publisher"):
+            self.assertIn(word, names)
+
+    def test_apply_changes_only_the_named_file_in_a_copy_and_a_rotted_fault_is_refused(self) -> None:
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        copy = Path(t.name)
+        name, f = next(iter(rpf.FAULTS.items()))
+        (copy / "services/core" / Path(f.path).parent).mkdir(parents=True)
+        (copy / "services/core" / f.path).write_text((ROOT / "services/core" / f.path).read_text(encoding="utf-8"), encoding="utf-8")
+        rpf.apply(copy, name)
+        self.assertIn(f.new, (copy / "services/core" / f.path).read_text(encoding="utf-8"))
+        with self.assertRaises(rpf.FaultError):
+            rpf.apply(copy, name)  # the old text is gone now: a rotted fault is an error, never a silent no-op
+        with self.assertRaises(rpf.FaultError):
+            rpf.apply(copy, "no_such_fault")
+
+    def test_a_planted_run_counts_only_when_a_named_test_failed_and_the_build_was_fine(self) -> None:
+        name, f = next(iter(rpf.FAULTS.items()))
+        red = ALL.replace(f"--- PASS: {f.expect[0]}", f"--- FAIL: {f.expect[0]}")
+        self.assertEqual(rpf.judge(name, red), 0)
+        self.assertEqual(rpf.judge(name, ALL), 1, "a planted fault that leaves every test green is a check that cannot fail")
+        self.assertEqual(rpf.judge(name, ""), 3, "nothing run is not a red")
+        self.assertEqual(rpf.judge(name, "FAIL\tgithub.com/x/y [build failed]\n" + red), 3, "a build that does not compile is refused as malformed, never a red")
+        other = next(t for t in rp.REQUIRED if t not in f.expect)
+        self.assertEqual(rpf.judge(name, ALL.replace(f"--- PASS: {other}", f"--- FAIL: {other}")), 1, "a failure of a test the fault does not target is not this fault being caught")
 
 
 if __name__ == "__main__":
