@@ -201,6 +201,30 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Files to read first: `services/core/orchestrator/portadapters/modegate/README.md`.
 - Do not touch: `record-event` stays at its version; no event type is added.
 
+
+# Session 2026-12-25 11:00 WAT · EXE-18 (A2125: the names of the pack's effect table)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2125: the naming defect at `cmd/core/compose_governed.go:143` | Trust asks by the core's twelve names; the pack's table has the four names A1067 replaced; the four rows were never found | the gate maps the core's name to the pack's row when it is built |
+
+## Session summary
+- What changed: `cmd/core/compose_governed.go` (`rowsByCoreName`, `declared`), `trust/lattice` (`Names`).
+- Why: a matter that is already corrected read as "not enough evidence", so the answer was WAIT. It is now REJECT with the pack's own reason. The three pending classes still answer WAIT, for their own state.
+- **It is logic, so SR reads it (A2125):** it changes which row a compared string finds.
+- Risks, and how they are contained: no class that was refused is allowed now; the test says so for each of the four. The pack's file, its hash and every stored name stay as they are.
+- Tests added (REQ-TRU-013, REQ-RES-001; INV-14, INV-32): `cmd/core/compose_governed_names_test.go`.
+- Regression cases added: the same file.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads it, after noema#1794.
+- Open questions (owner): none.
+- Files to read first: `trust/reconcile/legacy_names_test.go`.
+- Do not touch: the names in `packs/fintech/limits/effect_lattice.json`.
+
 # Session 2026-12-25 13:50 WAT · EXE-18 (release A: the migrations renumbered)
 
 ## Session summary
