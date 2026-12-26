@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
@@ -110,7 +111,7 @@ type IDs interface {
 
 // Writer writes Decision Records and grants.
 type Writer struct {
-	Keys       *grants.Keys
+	Signer     grants.Signer // Trust's signer (trust.ed25519.<N>): it signs the Decision Records; the Issuer holds the same one for grants
 	Issuer     *grants.Issuer
 	Appender   *chain.Appender
 	Clock      clock.Clock
@@ -122,6 +123,10 @@ type Writer struct {
 	RecordLifetime         time.Duration // how long a record is usable after issued_at (ruling A13); from configuration, never a literal here
 	// Reserver is the exposure meter (trust/exposure.Meter on Trust's own login). A request that carries a reservation is refused with ErrReservationNotWired when it is nil.
 	Reserver Reserver
+	// Handoffs answers which handoff setting an ESCALATE is bound to (EXE-18, TRU-25). The composition always sets it; a Writer built without one writes no binding, so nothing of that ESCALATE can be delivered.
+	Handoffs HandoffSettings
+	// HandoffModes gives the mode the ESCALATE names (EXE-18; A1855). Nil, which only a test uses, names none, and such a handoff is never opened.
+	HandoffModes HandoffModes
 	// Modes is the mode gate of grant issuance (TRU-21): asked for each write step before the first statement that writes, and told to bind each grant it issues. The composition always sets it; a
 	// Writer built without one issues grants with no mode check, which only a test of another rule does (cmd/core refuses to build one).
 	Modes ModeGate
@@ -167,6 +172,9 @@ type Request struct {
 	// approver saw were changed after approval). Only a REJECT names one, and never together with DeclinedRequestID. The writer rests the REJECT on that request, as a decline does, and appends
 	// SECURITY_EVENT CONFIRMATION_REFUSED in the same transaction, right after DECISION_MADE.
 	RefusedRequestID string
+	// RefusalReason is the refusal_reason of that SECURITY_EVENT (TRU-23): empty is CONFIRMATION_BINDING_MISMATCH (A897), the only value before TRU-23; otherwise confirm.RefusalReasonKnown. It is
+	// ErrRequest to name one without a RefusedRequestID.
+	RefusalReason string
 	// ConfirmationBindingEvidenceHash is the evidence component of the binding of the confirmation an ALLOW follows (A435): the content digest of the evidence the decision used, which the
 	// writer needs to recompute that binding (the contract's field is still named evidence_set_hash). It is NOT the grant's evidence_set_hash: a step's EvidenceSetHash stays the snapshot's
 	// set hash, and neither the grant nor the Decision Record carries this value. Required, in the Hash form, for an ALLOW that follows a confirmation; named with no confirmation it is ErrRequest.
@@ -185,6 +193,12 @@ type Request struct {
 	PlanInputs *PlanInputs
 	// Resolution is the candidate ranking of this evaluation (T7 to T9), when the evaluation ranked candidates; nil when it did not (A1290). The Writer appends CANDIDATES_RESOLVED with the decision.
 	Resolution *ResolutionRequest
+	// HandoffCapabilityID is the capability an ESCALATE is about, when the intent or the step names one (EXE-18): the setting of that capability, else the tenant's default, is the one the handoff is bound to.
+	HandoffCapabilityID string
+	// HandoffStepOf is the ESCALATE disposition whose step this ESCALATE was reached on: such an ESCALATE is not a handoff of its own. Empty for every other decision.
+	HandoffStepOf string
+	// HandoffMatter is what an ESCALATE of its own says of the matter it hands off, for the console to show (EXE-18; AGENT-13, A2044).
+	HandoffMatter HandoffMatter
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
 	Reconciliation *ReconciliationRequest
 }
@@ -217,6 +231,8 @@ type Result struct {
 	ConfirmationRequestID string
 	// ClarificationID is the clr_ ID the writer minted for a CLARIFY; empty for every other outcome and when a stored decision of the same input was returned (A186).
 	ClarificationID string
+	// Unopenable is set when this call wrote an ESCALATE whose handoff nobody can open (A2121). It is nil when a stored decision of the same input was returned, so each one is told once.
+	Unopenable *HandoffUnopenable
 }
 
 var (
@@ -241,7 +257,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if _, ok := ctx.Deadline(); !ok {
 		return Result{}, errors.New(errPrefix + "the context needs a deadline")
 	}
-	if w.Keys == nil || w.Issuer == nil || w.Appender == nil || w.Clock == nil || w.IDs == nil || w.RecordLifetime <= 0 {
+	if w.Signer == nil || w.Issuer == nil || w.Appender == nil || w.Clock == nil || w.IDs == nil || w.RecordLifetime <= 0 {
 		return Result{}, fmt.Errorf("%swriter is not configured", errPrefix)
 	}
 	d := r.Decision
@@ -250,6 +266,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		return Result{}, err
 	}
 	if err := w.checkStateEvents(r); err != nil {
+		return Result{}, err
+	}
+	if err := checkHandoff(r); err != nil {
 		return Result{}, err
 	}
 	if w.Reserver == nil && slices.ContainsFunc(r.StepReservations, func(x *Reservation) bool { return x != nil }) {
@@ -297,6 +316,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		if killed {
 			return Result{}, ErrWritesDisabled
 		}
+		if err := refuseIfScopeEngaged(ctx, tx, r.TenantID, r.Steps); err != nil { // the scoped brake (EXE-12): a capability or a principal, narrower than the tenant
+			return Result{}, err
+		}
 	}
 	// TRU-21: the capability's mode setting. Every step is asked before the first statement that writes, and the grant of each is bound to the setting it was issued under, below.
 	var bindings []modes.Binding
@@ -326,8 +348,11 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if found {
 		return stored, nil
 	}
-	if r.DispositionDecisionID != "" {
-		if err := requireEscalationDisposition(ctx, tx, r); err != nil {
+	for _, id := range []string{r.DispositionDecisionID, r.HandoffStepOf} {
+		if id == "" {
+			continue
+		}
+		if err := requireEscalationDisposition(ctx, tx, r, id); err != nil {
 			return Result{}, err
 		}
 	}
@@ -382,7 +407,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		rec.ReevaluateAt = &at
 	}
 	rec.Clarification = clarification // nil for every outcome but CLARIFY
-	if rec.Sig, err = w.Keys.SignRecord(rec); err != nil {
+	if rec.Sig, err = grants.SignRecordV2(w.Signer, rec); err != nil {
 		return Result{}, fmt.Errorf("%ssign: %w", errPrefix, err)
 	}
 	raw, err := json.Marshal(rec)
@@ -418,6 +443,10 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	} else if state != "" {
 		decisionMade["confirmation_request_id"] = state // the request this decision rests on (A366): an ALLOW's spent confirmation resolved it, a REJECT's was declined
 	}
+	unopenable, err := w.bindHandoff(ctx, tx, r, decisionMade)
+	if err != nil {
+		return Result{}, err
+	}
 	if err := w.appendStateEvents(ctx, tx, r); err != nil { // A1290: the steps' own events come first and commit with the decision, or not at all (EC-E16)
 		return Result{}, err
 	}
@@ -427,7 +456,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	}
 	if r.RefusedRequestID != "" {
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "SECURITY_EVENT", Kind: "CONFIRMATION_REFUSED",
-			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": "CONFIRMATION_BINDING_MISMATCH"}}); err != nil {
+			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": refusalReason(r.RefusalReason)}}); err != nil {
 			return Result{}, fmt.Errorf("%sappend SECURITY_EVENT: %w", errPrefix, err)
 		}
 	}
@@ -529,7 +558,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			return Result{}, fmt.Errorf("%sinsert the plan inputs: %w", errPrefix, err)
 		}
 	}
-	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID}
+	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID, Unopenable: unopenable}
 	reserved := false
 	for i, s := range r.Steps {
 		if !reserved && i < len(r.StepReservations) && r.StepReservations[i] != nil {
@@ -619,7 +648,8 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 		r.Evaluated == nil, r.DispositionDecisionID != "" && !decisionRe.MatchString(r.DispositionDecisionID),
 		r.ConfirmationEventID != "" && !confirmRe.MatchString(r.ConfirmationEventID),
 		r.DeclinedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.DeclinedRequestID)),
-		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""):
+		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""),
+		r.RefusalReason != "" && (r.RefusedRequestID == "" || !confirm.RefusalReasonKnown(r.RefusalReason)): // TRU-23: a reason belongs to a refusal and is one of the two Trust knows
 		return decide.Basis{}, "", false, ErrRequest
 	}
 	d := r.Decision
@@ -728,10 +758,10 @@ func (w *Writer) checkEarly(r Request) (decide.Basis, string, bool, error) {
 
 // requireEscalationDisposition checks, before anything is written, that the disposition a decision names is an existing ESCALATE decision of the same tenant (REQ-TRU-010). A
 // missing decision, another tenant's, one with another outcome and (A542) one of another intent or intent hash are one answer. The database's foreign key (migration 0012) says the first three behind it.
-func requireEscalationDisposition(ctx context.Context, tx pgx.Tx, r Request) error {
+func requireEscalationDisposition(ctx context.Context, tx pgx.Tx, r Request, id string) error {
 	var outcome, intentHash string
 	var intentID *string
-	err := tx.QueryRow(ctx, `SELECT outcome, intent_hash, json ->> 'intent_id' FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, r.TenantID, r.DispositionDecisionID).Scan(&outcome, &intentHash, &intentID)
+	err := tx.QueryRow(ctx, `SELECT outcome, intent_hash, json ->> 'intent_id' FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, r.TenantID, id).Scan(&outcome, &intentHash, &intentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrDispositionNotValid
 	}
@@ -823,4 +853,12 @@ func declinedByApprover(d decide.Decision) bool {
 		}
 	}
 	return false
+}
+
+// refusalReason is the refusal_reason of CONFIRMATION_REFUSED: empty is the binding mismatch, the only reason before TRU-23 (A897).
+func refusalReason(named string) string {
+	if named == "" {
+		return confirm.RefusalBindingMismatch
+	}
+	return named
 }

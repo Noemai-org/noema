@@ -27,7 +27,9 @@ func req(expected int64, read bool, w modes.WriteMode) modes.Request {
 }
 
 // ctx is a real tenant with no evidence, caps all open, the kill switch off.
-func ctx() modes.Context { return modes.Context{Now: t0, Caps: open} }
+func ctx() modes.Context {
+	return modes.Context{Now: t0, Caps: open, RealStanding: true, Governed: modes.GovernedBasis{Declaring: 1}, AssistedOpen: true}
+}
 
 func decideOK(t *testing.T, op modes.Operator, r modes.Request, p *modes.Config, c modes.Context) modes.Outcome {
 	t.Helper()
@@ -286,7 +288,7 @@ func TestAStrictLoweringIsAlwaysAccepted(t *testing.T) {
 		p := fromMode(pm, rapid.Int64Range(1, 1000).Draw(t, "version"))
 		r := fromModeReq(lower, rapid.Int64Range(0, 1000).Draw(t, "seen"))
 		c := modes.Context{Now: t0, Caps: modes.Caps{Pack: anyMode().Draw(t, "pack"), Tier: anyMode().Draw(t, "tier"), Policy: anyMode().Draw(t, "policy")}, KillSwitchOn: rapid.Bool().Draw(t, "kill"),
-			SyntheticTenant: rapid.Bool().Draw(t, "synthetic")}
+			SyntheticTenant: rapid.Bool().Draw(t, "synthetic"), AssistedOpen: true} // TestAssistedIsRefusedUntilItIsOpened is the other half
 		o, err := modes.Decide(weak(), r, p, c)
 		if err != nil || o.Next.Version != p.Version+1 || o.Direction != modes.DirectionLower {
 			t.Fatalf("lowering %s to %s: %+v %v", pm, lower, o, err)
@@ -299,7 +301,7 @@ func TestGovernedWithoutEvidenceIsAlwaysRefused(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		pm := rapid.SampledFrom([]modes.Mode{modes.Off, modes.Read, modes.Shadow, modes.Assisted}).Draw(t, "prior")
 		p := fromMode(pm, rapid.Int64Range(1, 1000).Draw(t, "version"))
-		c := modes.Context{Now: t0, Caps: modes.Caps{Pack: anyMode().Draw(t, "pack"), Tier: anyMode().Draw(t, "tier"), Policy: anyMode().Draw(t, "policy")}}
+		c := modes.Context{Now: t0, Caps: modes.Caps{Pack: anyMode().Draw(t, "pack"), Tier: anyMode().Draw(t, "tier"), Policy: anyMode().Draw(t, "policy")}, RealStanding: true}
 		o, err := modes.Decide(strong(), req(p.Version, true, modes.WriteGoverned), p, c)
 		if modes.CodeOf(err) != modes.CodeGovernedEvidence || o.Next != (modes.Config{}) {
 			t.Fatalf("from %s: %+v %v", pm, o, err)
@@ -335,44 +337,110 @@ func fromModeReq(m modes.Mode, expected int64) modes.Request {
 	return req(expected, true, modes.WriteGoverned)
 }
 
-// A1792 (e), REQ-TRU-017: a tenant bound to several packs is refused GOVERNED, whatever its class and whatever its evidence, until a design note says whose evidence counts. The refusal keeps the prior
-// mode (nothing is produced to store). ASSISTED, a lowering and a tenant of one pack are unaffected.
-func TestATenantBoundToSeveralPacksIsRefusedGoverned(t *testing.T) {
+// A2116, REQ-TRU-017: the evidence that counts is that of the one pack of the tenant's set that declares the capability. None, or two or more, or a bound pack that cannot be read, is refused GOVERNED, whatever the
+// tenant's class and its evidence, and the prior mode is kept (nothing is produced to store). A lowering and SHADOW are unaffected.
+func TestGovernedNeedsExactlyOneDeclaringPack(t *testing.T) {
 	for name, mk := range map[string]func() modes.Context{
 		"real with evidence": func() modes.Context { c := ctx(); c.Governed = realBasis(); return c },
 		"synthetic":          func() modes.Context { c := ctx(); c.SyntheticTenant = true; return c },
 	} {
-		for _, n := range []int{2, 3} {
+		if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, mk()); err != nil || o.Effective != modes.Governed {
+			t.Errorf("%s with one declaring pack: %+v %v", name, o, err)
+		}
+		for what, spoil := range map[string]func(*modes.GovernedBasis){
+			"none declares":       func(b *modes.GovernedBasis) { b.Declaring = 0 },
+			"two declare":         func(b *modes.GovernedBasis) { b.Declaring = 2 },
+			"three declare":       func(b *modes.GovernedBasis) { b.Declaring = 3 },
+			"a pack is not read":  func(b *modes.GovernedBasis) { b.SetUnread = true },
+			"a count that is not": func(b *modes.GovernedBasis) { b.Declaring = -1 },
+		} {
 			c := mk()
-			c.Governed.PacksBound = n
-			for _, p := range []*modes.Config{nil, prior(3, true, modes.WriteAssisted)} {
+			spoil(&c.Governed)
+			for _, p := range []*modes.Config{nil, prior(3, true, modes.WriteShadow)} {
 				var exp int64
 				if p != nil {
 					exp = p.Version
 				}
 				o, err := modes.Decide(strong(), req(exp, true, modes.WriteGoverned), p, c)
 				if modes.CodeOf(err) != modes.CodeGovernedEvidence || o.Next != (modes.Config{}) || o.Effective != modes.Off {
-					t.Errorf("%s with %d packs, prior %v: %+v %v", name, n, p != nil, o, err)
+					t.Errorf("%s, %s, prior %v: %+v %v", name, what, p != nil, o, err)
 				}
-				if err != nil && !strings.Contains(err.Error(), "packs") {
-					t.Errorf("%s: the reason does not say why: %v", name, err)
+				if err != nil && !strings.Contains(err.Error(), "pack") {
+					t.Errorf("%s, %s: the reason does not say why: %v", name, what, err)
+				}
+			}
+			if _, err := modes.Decide(strong(), req(0, true, modes.WriteShadow), nil, c); err != nil {
+				t.Errorf("%s, %s: SHADOW: %v", name, what, err)
+			}
+			if _, err := modes.Decide(strong(), req(4, true, modes.WriteShadow), prior(4, true, modes.WriteGoverned), c); err != nil {
+				t.Errorf("%s, %s: a lowering: %v", name, what, err)
+			}
+		}
+	}
+}
+
+// A2126 (REQ-TRU-017; TRU-23): until nobody can approve their own action, no setting is ASSISTED, on a synthetic tenant or a real one, whether it raises or lowers; the zero value refuses, and the prior mode is kept.
+// Every other mode can still be set.
+func TestAssistedIsRefusedUntilItIsOpened(t *testing.T) {
+	for _, synthetic := range []bool{true, false} {
+		c := ctx()
+		c.SyntheticTenant, c.AssistedOpen, c.Governed = synthetic, false, realBasis()
+		for name, p := range map[string]*modes.Config{"first": nil, "a raise": prior(3, true, modes.WriteShadow), "a lowering": prior(3, true, modes.WriteGoverned)} {
+			var exp int64
+			if p != nil {
+				exp = p.Version
+			}
+			o, err := modes.Decide(strong(), req(exp, true, modes.WriteAssisted), p, c)
+			if modes.CodeOf(err) != modes.CodeAssistedNotOpen || o.Next != (modes.Config{}) {
+				t.Errorf("synthetic %v, %s: %+v %v", synthetic, name, o, err)
+			}
+			for _, w := range []modes.WriteMode{modes.WriteOff, modes.WriteShadow, modes.WriteGoverned} {
+				if p != nil && p.WriteMode == w {
+					continue
+				}
+				if _, err := modes.Decide(strong(), req(exp, true, w), p, c); err != nil {
+					t.Errorf("synthetic %v, %s to %s: %v", synthetic, name, w, err)
 				}
 			}
 		}
-		for _, n := range []int{0, 1} {
-			c := mk()
-			c.Governed.PacksBound = n
-			if o, err := modes.Decide(strong(), req(0, true, modes.WriteGoverned), nil, c); err != nil || o.Effective != modes.Governed {
-				t.Errorf("%s with %d packs: %+v %v", name, n, o, err)
+	}
+}
+
+// A1787, REQ-TRU-017: a tenant of any class but SYNTHETIC cannot be set to ASSISTED or GOVERNED unless a real standing source is composed: nothing could show its approvers in force. The refusal keeps
+// the prior mode. SHADOW, READ and OFF need no approver, a lowering is always allowed, and a synthetic tenant runs on the labelled synthetic source.
+func TestARealTenantCannotBeRaisedToAssistedOrGovernedWithoutARealStandingSource(t *testing.T) {
+	c := ctx()
+	c.RealStanding = false
+	c.Governed = realBasis() // evidence is not what is missing here
+	for _, w := range []modes.WriteMode{modes.WriteAssisted, modes.WriteGoverned} {
+		for _, p := range []*modes.Config{nil, prior(3, true, modes.WriteShadow)} {
+			var exp int64
+			if p != nil {
+				exp = p.Version
+			}
+			o, err := modes.Decide(strong(), req(exp, true, w), p, c)
+			if modes.CodeOf(err) != modes.CodeInvalid || o.Next != (modes.Config{}) || !strings.Contains(err.Error(), "standing") {
+				t.Errorf("%s, prior %v: %+v %v", w, p != nil, o, err)
 			}
 		}
-		c := mk()
-		c.Governed.PacksBound = 2
-		if _, err := modes.Decide(strong(), req(0, true, modes.WriteAssisted), nil, c); err != nil {
-			t.Errorf("%s: ASSISTED with two packs: %v", name, err)
+	}
+	for _, w := range []modes.WriteMode{modes.WriteOff, modes.WriteShadow} {
+		if _, err := modes.Decide(strong(), req(0, w != modes.WriteOff, w), nil, c); err != nil {
+			t.Errorf("%s needs no approver: %v", w, err)
 		}
-		if _, err := modes.Decide(strong(), req(4, true, modes.WriteShadow), prior(4, true, modes.WriteGoverned), c); err != nil {
-			t.Errorf("%s: a lowering with two packs: %v", name, err)
+	}
+	if _, err := modes.Decide(strong(), req(4, true, modes.WriteShadow), prior(4, true, modes.WriteGoverned), c); err != nil {
+		t.Errorf("a lowering is never refused for this: %v", err)
+	}
+	syn := c
+	syn.SyntheticTenant = true
+	for _, w := range []modes.WriteMode{modes.WriteAssisted, modes.WriteGoverned} {
+		if _, err := modes.Decide(strong(), req(0, true, w), nil, syn); err != nil {
+			t.Errorf("a synthetic tenant, %s: %v", w, err)
 		}
+	}
+	c.RealStanding = true
+	if _, err := modes.Decide(strong(), req(0, true, modes.WriteAssisted), nil, c); err != nil {
+		t.Errorf("with a real source: %v", err)
 	}
 }

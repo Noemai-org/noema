@@ -58,6 +58,10 @@ This is Outcome's door to the database. It loads the receipt a verification star
 
 From `services/core/`: `go test ./outcome/store/` (the command in the earlier `outcome/README.md`, which runs against a real PostgreSQL through `internal/testpg`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). Tests that need PostgreSQL build a throwaway database through `internal/testpg`; they need a reachable PostgreSQL server. 
 
+## Stored receipt alarm (OBS-06, A1790(a); interim, relayed; migration 0102)
+
+`Store.RaiseStoredReceiptInvalid` appends ONE SECURITY_EVENT SIGNATURE_INVALID (written by `core-outcome`, object the receipt, payload `cause`, `receipt_id`, `attempt`) for a stored receipt that failed re-verification, once per receipt: it inserts a row in `outcome_receipt_refusal` (primary key tenant and receipt, insert-only, row security forced, `outcome_rw` alone) and appends the event in one transaction. A second or a concurrent call finds the row and appends nothing; a failed append rolls the row back, so a retry writes the event. Tests: `receipt_refusal_test.go`, `receipt_refusal_real_test.go`.
+
 ## Sources and gaps
 
 - Read: `doc.go`, function list, test list, importers.

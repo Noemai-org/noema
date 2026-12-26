@@ -11,7 +11,7 @@ import (
 )
 
 // REC-18, A1136 (D8; OD-P-187; AGENT-15): the generated lookup from a Record event type to the version that defines its payload, read from contracts/record-event-versions.json.
-// The generator writes it (tools/codegen); this test holds that it is the file, that it covers exactly the types of record-event.v4, and that the lookups answer as the rules in
+// The generator writes it (tools/codegen); this test holds that it is the file, that it covers exactly the types of record-event.v4 and the three types only record-event.v6 has (A1680), and that the lookups answer as the rules in
 // tools/contracts/test_rec18_record_event_versions.py say.
 
 var contractsDir = filepath.Join("..", "..", "..", "..", "contracts")
@@ -35,17 +35,35 @@ func recordEventTypes(t *testing.T, schema string) []string {
 	return doc.Defs.Type.Enum
 }
 
-func TestEventMinorCoversExactlyTheTypesOfRecordEventV4(t *testing.T) { // A1136: every record-event type, and no other
+// A1136: every record-event type, and no other; A1680 (BEN-39 P1d): with the three types only record-event.v6 has, each at 6.0.
+func TestEventMinorCoversExactlyTheTypesOfRecordEventV4AndTheTypesOnlyV6Has(t *testing.T) {
 	want := recordEventTypes(t, "record-event.v4.json")
+	v4 := map[string]bool{}
+	for _, e := range want {
+		v4[e] = true
+	}
+	var v6Only []string
+	for _, e := range recordEventTypes(t, "record-event.v6.json") {
+		if !v4[e] {
+			v6Only = append(v6Only, e)
+			if got, ok := contracts.EventMinor(e); !ok || got != "6.0" {
+				t.Errorf("EventMinor(%q) = %q, %v; a type only record-event.v6 has is written at 6.0", e, got, ok)
+			}
+		}
+	}
+	if len(v6Only) != 3 {
+		t.Fatalf("record-event.v6 has %d types v4 does not have (%v), want the three Mode 2 types", len(v6Only), v6Only)
+	}
+	want = append(want, v6Only...)
 	got := contracts.EventTypes()
 	sort.Strings(want)
 	sort.Strings(got)
 	if len(got) != len(want) {
-		t.Fatalf("the table has %d event types, record-event.v4 has %d", len(got), len(want))
+		t.Fatalf("the table has %d event types, record-event.v4 and the types only v6 has are %d", len(got), len(want))
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Fatalf("table type %q, record-event.v4 type %q", got[i], want[i])
+			t.Fatalf("table type %q, record-event.v4 or v6 type %q", got[i], want[i])
 		}
 	}
 }
@@ -94,7 +112,13 @@ func TestEventMinorAnswersTheRulesOfTheTable(t *testing.T) { // A1136, A1139, A1
 		"POST_REMEDY_WATCH_CLOSED": "4.4",
 		"INCIDENT_OPENED":          "4.4",
 		"REVALIDATION_FAILED":      "4.5",
-		"GRANT_VOIDED":             "4.5",
+		"GRANT_VOIDED":             "4.7",
+		"CIRCUIT_STATE_CHANGED":    "4.8",
+		"TRIPWIRE_FIRED":           "4.9",
+		"POLICY_EVALUATED":         "4.10",
+		"TRUST_REFUSED":            "4.11",
+		"SLA_EVALUATED":            "4.12",
+		"HANDOFF_OPENED":           "4.13",
 		"APPROVAL_GRANTED":         "4.0",
 		"GRANT_ISSUED":             "3.0",
 		"DISPATCH_ATTEMPTED":       "3.0",

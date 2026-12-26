@@ -62,3 +62,73 @@ Updated 2026-12-04. All data is SYNTHETIC. State: red head pushed (tests and fix
 - Exact next step: the Architect rules the `locale_formats` entry shape (locale form, format syntax, length, list bounds) and where the table's score-only feature ids live; the Steward opens the [OPEN] entry (AGENT-02 step 5).
 - Files to read first: `contracts/schemas/pack.v2.json`, `tools/contracts/test_a922_pack_v2.py`.
 - Do not touch: `pack.v1.json`, `policy-rule.v1.json` (bytes pinned).
+
+# Session 2026-12-18 19:40 WAT · PCK-06 (C2, A1477: audit; the display half is a stop; noema#1310 is superseded)
+
+## Audit (A1477 §1) against `done_when`, main `ae9161e2a`
+
+`done_when`: "A rule may carry control_refs; reconstruction and export show them with the label "reference, not a claim"; no validation against an external standard". REQ-AUD-003; needs PCK-01.
+
+| `done_when` item | What main already satisfies | What is missing |
+|---|---|---|
+| A rule may carry `control_refs` | noema#1174 (merge `6f1a87608`): `contracts/schemas/policy-rule.v2.json:63` (optional; 1 to 16 opaque strings, 1 to 120 characters, unique, no line break: ruling A896, OD-P-156 closed), `pack.v2.json` reads its rules at `policy-rule.v2`; generated Go and Pydantic; fixtures `valid/policy-rule.v2/{control_ref_longest,control_refs_most,dedupe,one_control_ref}.json`, `valid/pack.v2/with_control_refs.json`, 9 invalid policy-rule cases and `invalid/pack.v2/{control_refs_empty,control_ref_with_newline}.json`; tests `tools/contracts/test_pck06_control_refs.py` (9, run here: OK; `:47` bounds), `test_a922_pack_v2.py` (22, OK) | nothing |
+| The label "reference, not a claim" is attached | `policy-rule.v2.json:64` (the member's description), `contracts/README.md:447,466`, `test_pck06_control_refs.py:53` `test_the_description_says_a_reference_is_not_a_claim` | nothing at the contract |
+| No validation against an external standard | `test_pck06_control_refs.py:57` `test_a_reference_that_looks_like_a_standard_is_just_a_string`; `invalid/pack.v2/compliance_claim_member.json` (a compliance-claim member is refused) | nothing |
+| **Reconstruction and export show them** | the label exists; the values are served nowhere | **the whole half.** (1) The Record holds no rule: `POLICY_EVALUATED` is projected (`record/reconstruct/project.go:90`: `policy_id`, `policy_version`, `reason_codes`) but no code appends it (grep of `services/core`, main and `origin/integ/gw1`) and no payload names a rule, so a reconstruction cannot know which rule's `control_refs` to show. (2) "Export" is three different things on main: `record/export` (the neutral benchmark `audit_record`: digests, no payload text), `record/bundle` (the whole chain for offline verification) and `record/disclosure` (an allowlisted range: `DECISION_MADE`, `VERDICT` only); which of them shows a control reference, and where the label sits, is not decided. (3) The two ways to get the tags (the rule's id in the Record, looked up in the pack at the policy version; or the tags copied into the event) are a Record or a pack-lookup change: Tier 1 and a contract member (AGENT-15) |
+
+## noema#1310 is superseded and should be closed (not closed by this PR)
+#1310 "pack.v2 reads intent nodes at intent-node.v2 (A905)" was stacked on #1215, which merged on 9 Dec, and is `mergeable_state: dirty`. Its change edits `pack.v2.json` in place. `main` now has `pack.v3.json` (PCK-07, A1049 and A1051): "pack.v2 with `intent_nodes` read at `intent-node.v2` ... The old file is untouched" (`contracts/INVENTORY.md`). Merging main into #1310 conflicts in four files and, resolved, would put the same change into `pack.v2` that `pack.v3` carries, against the rule that an issued version is not edited in place (A889). Merge aborted; nothing pushed to #1310. I recommend closing it; the closing is the Founder's or SR's call, so I did not.
+
+## Why the display half is a stop and not built (AGENTS section 14; A1477 section 8)
+It needs: a producer for `POLICY_EVALUATED` that names the rule that decided (a Trust change, REC-14 slice 2's first point); a choice between a lookup by `policy_id` and `policy_version` and copying the tags into the event; and the choice of export. The smallest safe default (AGENT-02), for the Architect: the Record event names the rule IDs only (`rule_ids`); reconstruction serves them and, beside them, the `control_refs` of those rules read from the pack at the recorded policy version, as one fact `control_refs` whose text always carries the label `reference, not a claim` (so a reader of the JSON cannot drop it), and no export shows them until the Architect names which one. Invalidated by: a pack the reconstruction service cannot read at a past version (the pack's hash is in the Record, so it would need the pack archive), which would make copying the tags into the event the only option. It stacks on `integ/gw1` (A1440 in `record/reconstruct`) and on REC-14 slice 2.
+
+## Session summary
+- What changed (PR links): this audit section only. Why: A1477 section 1. Risks: none (documents only). Tests added: none. Debt entries: none. Conflicts raised: none (missing decision).
+
+## Adversarial QA (A1477 section 4)
+- (a) No code in this PR. Run here: `test_pck06_control_refs.py` 9 tests OK, `test_a922_pack_v2.py` 22 OK, `tools/codegen/generate.py --check` exact. (b), (c) not applicable. (d) `git diff --stat`: `status/PCK-06.md` only. (e) gitleaks, (g) trace check: in the PR. (f) CI: in the PR.
+
+## Not done
+- The display half; closing #1310.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's choice among the options above; then REC-14 slice 2 (the producer) and the projection, stacked on `integ/gw1`.
+- Do not touch: `pack.v2.json` (an issued version), `policy-rule.v2.json`.
+
+# Session 2026-12-23 20:40 WAT · PCK-06 · the core reads a pack whose rules carry `control_refs` (G2, A1845)
+
+## Audit against `done_when`, main `78a91b241`
+
+| `done_when` item | What main already satisfies | What is missing |
+|---|---|---|
+| A rule may carry `control_refs` | The contract (`policy-rule.v2.json:63`, `pack.v3`), its fixtures and tests | **The core refused such a pack.** `platform/packdoc` reduced rules to the version 1 view, which has no such member, and `trust/policy` refused an unknown field. The 18 Dec audit read the contract only. Built here. |
+| Reconstruction shows them | Rule IDs: #1667 (open) | The served contract has no member that ties a reference to its rule, and the core holds only the current version's policy document. See "Stopped" below. |
+| Export shows them | Nothing | A1754: no export until the Architect names one (OD-P-257). |
+| The label; no validation against a standard | The contract's text and tests | Nothing for the contract. |
+
+Overlap: no open pull request touches `trust/policy` or `platform/packdoc`. Cut from `main`.
+
+## Session summary
+- What changed: `platform/packdoc/control_refs.go` (new) holds the member to the contract; `trust/policy/load.go` accepts it and does not keep it; `packdoc.go` leaves it out of the view. The check is in `platform` because the lint keeps numbers out of decision code, and these two are bounds on a tag, not thresholds.
+- Why: no pack has the member today, so nothing was broken or hidden. The first pack to add one would have stopped the core from starting.
+- Risks, and how they are contained: a reference changes no decision, because the compiled rule does not keep it. It does change the policy document's hash, so a new tag needs a new publication, like any change of the document. A reference outside the bounds refuses the pack.
+- Tests added (REQ-AUD-003, REQ-TRU-004): `trust/policy/control_refs_test.go`, `platform/packdoc/control_refs_test.go` and `control_refs_contract_test.go` (the bounds are read from the schema file), `trust/intakeadapters/control_refs_test.go` (the shipped pack with tags on every rule).
+- Regression cases added: the red tests. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- 14 hand mutants, each caught: the empty, count, length, character-count, empty-string, line-break (two), repeat and null checks; the call removed in the loader and in the view; the view step removed; the view step made to drop other members; both bounds moved.
+- Boundary cases: 0, 1, 16 and 17 references; 120 and 121 characters of two bytes each; null; a member that is not a list; a reference on the policy or at the top of the pack; a version 1 pack, which still refuses the member.
+- Tenant, identity, replay and crash cases do not apply: this is a pure read of a document before the core starts.
+- Seen while testing, not changed: `policy.Parse` alone accepts a member name in another letter case, as Go's decoder does, for every member. The core's other pack reader refuses such a pack, so it cannot start with one.
+
+## Stopped: showing the references in the reconstruction
+Two things are missing, and both need the Architect (AGENT-02):
+1. **The served contract.** `reconstruction.v4.json` facts are single values or flat lists, so no fact can tie a reference to its rule. It needs a minor version (AGENT-15): `{rule_id, control_refs}` entries, the constant label, and a "not available" state.
+2. **A past version's document.** The database keeps the version and hash, not the document (DEBT-23), and the core loads the current pack only.
+- Smallest safe default: show references only when the core holds the recorded version and its hash equals the published one; otherwise say "not available". Never show another version's references. Until ruled, nothing is shown.
+- Also to rule: the reconstruction masks runs of five or more digits, so `ISO 27001` would show as `ISO *****`. The simplest answer is for `packcheck` to refuse such a reference; that narrows A896.
+- What would change the default: a ruling that the Record event carries the references itself. That amends A1752.
+
+## Pre-work for the next agent
+- Exact next step: the ruling above, then the contract minor on #1667.
+- Do not touch: `packs/` in this pull request (A1053).

@@ -8,7 +8,7 @@ import (
 )
 
 // Grant is the signed part of a Decision Grant that Execution reads (contracts/schemas/decision-grant.v1.json).
-// Its canonical JSON, without the signature, is what the HMAC covers (REQ-TRU-008). Only trust/grants builds one.
+// Its canonical JSON, without the signature, is what Trust's Ed25519 signature covers (REQ-TRU-008, SEC-20). Only trust/grants builds one.
 type Grant struct {
 	SchemaVersion   string          `json:"schema_version"`
 	GrantID         string          `json:"grant_id"`
@@ -49,7 +49,7 @@ type TargetVersion struct {
 	VersionToken string `json:"version_token"`
 }
 
-// Sig is a key ID and the lower-case hex HMAC-SHA-256 (contracts common Sig).
+// Sig is a key ID and the lower-case hex signature (Ed25519 for a new grant; contracts common Sig).
 type Sig struct {
 	KeyID string `json:"key_id"`
 	Value string `json:"value"`
@@ -88,6 +88,7 @@ const (
 	receiptSchemaVersion      = "1.0"
 	kindIdempotencyCollision  = "IDEMPOTENCY_COLLISION"
 	kindSignatureInvalid      = "SIGNATURE_INVALID"
+	kindCredentialRevoked     = "CREDENTIAL_REVOKED" // record-event.v6 (BEN-39 P4): an agent key or delegation revoked at the spend
 )
 
 // The cause carried by the SECURITY_EVENT SIGNATURE_INVALID of a receipt that did not verify (DEC-2026-10-28 section 7).
@@ -182,6 +183,9 @@ type Outcome struct {
 	// BudgetSpent: the database refused the spend because the key's dispatch budget is used up (ruling A153). Nothing was written, the grant is not spent
 	// and nothing was dispatched; the caller escalates, and no new dispatch of the key is authorised (REQ-RCV-003).
 	BudgetSpent bool
+	// AgentKeysInvalid: the agent key list was INVALID at the spend (BEN-39 P4; OD-P-228 point 4). Nothing was written, the grant is not spent and nothing was dispatched; it is never
+	// OUTCOME_UNKNOWN, and nothing is retried (Q7): a new attempt needs a new proposal.
+	AgentKeysInvalid bool
 	// SlotHeld: the effect slot of a governed write is not free for this grant (A888): REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED or SLOT_EPOCH_STALE (A1005). Nothing was written, the grant is not spent
 	// and nothing was dispatched (INV-37). It is an internal typed result, not a contract error code.
 	SlotHeld string

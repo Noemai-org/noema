@@ -35,3 +35,50 @@ Updated 2026-11-28. All data is SYNTHETIC. Owner: C2 (plan row RES-03; order of 
 - Open questions (owner): where the map lives (Architect); the wording (Founders, native speaker).
 - Files to read first: `services/core/explanation/factsource/rowreader/source.go`, `status/EXP-01-parts.md`.
 - Do not touch: `explanation-facts.v2.json` (it already has `advice`).
+
+# Session 2026-12-24 15:40 WAT · RES-03 (template keys for the unclear states and the decline; A1974, A1957, UND-07)
+
+| Item | On `main` | Added here |
+|---|---|---|
+| The parts of the answer (found, not known, advice, next) and its `done` sentence | keys exist: `<outcome>/<classification>` and `/<part>` | nothing |
+| The fallback text of the five unclear states | four can be keyed; `EVENT_ORDER_UNCERTAIN` was refused by packcheck, because no reconciliation rule produces it | `<outcome>/<state>` for each state `explanation_advice` names |
+| The decline text of an out-of-scope request (US-10, PUS-03) | refused: the node has no outcome to key it by | `<node_id>/REJECT_<REASON>` for a node with no outcome |
+
+Overlap: noema#1672 edits this status file, not `check_templates`.
+
+## Session summary
+- What changed (PR links): none open yet. `tools/packcheck/checks.py` (`check_templates`), its test and its README. No pack file and no sentence.
+- Why: the wording pull request could not hold these two texts.
+- Risks, and how they are contained: both keys are allowed and never required, so no pack becomes invalid; a key of an outcome, a node, a state or a part the pack does not have is still refused.
+- Tests added (REQ-RES-003, REQ-EXP-002, US-10, PUS-03): two in `TemplateCoverage`.
+- Red: the first commit of the branch: `template key fin.meta.out_of_scope/REJECT_SYN_REASON is not an outcome/classification (or one of its parts) of this pack`.
+- A correction to my own red test, disclosed: it asked that a decline's part be allowed with no decline sentence beside it. The rule for an outcome's refusal (A1650) refuses that, so the test now asks for the same here and checks the part beside its sentence.
+- Hand mutants, each killed by those two tests: the advice not read; any node may decline; any suffix is a decline; no parts for the new keys; an advised state required.
+- Regression cases, debt, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: the wording (Founder and a native speaker), then the renderer path that looks a decline up by the node's id.
+- Open questions (owner): the sentences (Founder).
+- Files to read first: `tools/packcheck/README.md`, `check_templates`.
+- Do not touch: `packs/*/templates` in the same pull request as core.
+
+# Session 2026-12-24 18:10 WAT · RES-03 (the texts of the OPTIONS and ATTRIBUTE questions; AMB-02, AMB-03, A1971)
+
+| Item | On the branch before | Added here |
+|---|---|---|
+| The text of a SLOT question (`slots[].question_key`) | allowed and required | nothing |
+| The text of an OPTIONS question (`disambiguation.options_key`) and of each ATTRIBUTE question (`attribute_order[].question_key`) | refused: "not an outcome/classification" | allowed, exactly the keys the pack names |
+
+## Session summary
+- What changed (PR links): noema#1747. `choice_question_keys` and `check_templates` in `tools/packcheck/checks.py`, one test, the README. No pack file and no sentence.
+- Why: the core asks with these texts, and no pack could hold them.
+- Risks, and how they are contained: the keys are allowed, not required, because the shipped pack has none today; the core hands off a question with no text (A1971). A key the pack does not name, a near miss and a part of a question stay refused, and an empty text is refused.
+- Tests added (REQ-EXP-002, INV-14): `test_the_options_and_attribute_questions_the_pack_names_may_have_a_text`. Red: `8438a2ad1`, "template key fin.clarify.options is not an outcome/classification (or one of its parts) of this pack".
+- Hand mutants, five, each killed: the keys not allowed; the keys required; a question given parts; the attribute questions left out; the options question left out.
+- Regression cases, debt, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: the wording of the five texts (Founder and a native speaker); then packcheck may require them, in a change of its own.
+- Open questions (owner): the sentences (Founder).
+- Files to read first: `choice_question_keys` in `tools/packcheck/checks.py`.
+- Do not touch: `packs/*/templates` in the same pull request as core.

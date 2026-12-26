@@ -25,12 +25,14 @@ type Pack interface {
 	Governed(capabilityID string) (connectorRef, command string, ok bool)
 	// Ref is the pack's reference as a grant carries it: `<pack id>@<version>`.
 	Ref() string
+	// ManifestSHA256 is the hash of the manifest the pack was verified against, the value a tenant's binding names (INV-16).
+	ManifestSHA256() string
 }
 
 // Config is everything a Sources needs.
 type Config struct {
 	Logins    modestore.Logins // each tenant's own admin emitter login, and no other tenant's
-	Pack      Pack
+	Packs     []Pack           // the process's own pack first, then the others of the tenants' sets (LoadPacks)
 	Evidence  Evidence
 	PolicyCap modes.Mode // Trust policy's cap, the composition's value (modegate.PackCaps)
 	Clock     clock.Clock
@@ -40,25 +42,37 @@ type Config struct {
 // Sources implements modestore.Sources.
 type Sources struct {
 	logins   modestore.Logins
-	pack     Pack
+	packs    []capped
 	evidence Evidence
-	caps     *modegate.PackCaps
 	clock    clock.Clock
 	timeout  time.Duration
+}
+
+// capped is a pack with its caps.
+type capped struct {
+	Pack
+	caps *modegate.PackCaps
 }
 
 var _ modestore.Sources = (*Sources)(nil)
 
 // New builds the sources.
 func New(c Config) (*Sources, error) {
-	if c.Logins == nil || c.Pack == nil || c.Clock == nil || c.Timeout <= 0 || c.PolicyCap < modes.Off || c.PolicyCap > modes.Governed {
+	if c.Logins == nil || len(c.Packs) == 0 || c.Clock == nil || c.Timeout <= 0 || c.PolicyCap < modes.Off || c.PolicyCap > modes.Governed {
 		return nil, ErrConfig
 	}
-	caps, err := modegate.NewPackCaps(c.Pack, c.Pack.Governed, c.PolicyCap, c.Clock)
-	if err != nil {
-		return nil, ErrConfig
+	s := &Sources{logins: c.Logins, evidence: c.Evidence, clock: c.Clock, timeout: c.Timeout}
+	for _, p := range c.Packs {
+		if p == nil {
+			return nil, ErrConfig
+		}
+		caps, err := modegate.NewPackCaps(p, p.Governed, c.PolicyCap, c.Clock)
+		if err != nil {
+			return nil, ErrConfig
+		}
+		s.packs = append(s.packs, capped{Pack: p, caps: caps})
 	}
-	return &Sources{logins: c.Logins, pack: c.Pack, evidence: c.Evidence, caps: caps, clock: c.Clock, timeout: c.Timeout}, nil
+	return s, nil
 }
 
 // read runs f in a read-only transaction of the tenant's own admin login, which is rolled back whatever f does: no source writes.
@@ -99,21 +113,35 @@ func (s *Sources) tier(ctx context.Context, tenantID string) modegate.TierReader
 	}
 }
 
-// Caps implements modestore.Sources.
+// Caps implements modestore.Sources: the caps under the one pack of the tenant's set that declares the capability. When none does, or two do, the cap of the pack is OFF.
 func (s *Sources) Caps(ctx context.Context, tenantID, capabilityID string) (modes.Caps, error) {
-	return s.caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID))
+	set, _, err := s.setOf(ctx, tenantID)
+	if err != nil {
+		return modes.Caps{}, err
+	}
+	if by := declaring(set, capabilityID); len(by) == 1 {
+		return by[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID))
+	}
+	caps, err := s.packs[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID))
+	caps.Pack = modes.Off
+	return caps, err
 }
 
-// Governed implements modestore.Sources: the committed record of the capability (nil when none), with the pack version, the connector and the tier it runs under now. The tier is empty when the
-// capability is not a governed write, or has no unexpired qualification: a record gathered under a tier cannot match no tier.
+// Governed implements modestore.Sources: how many packs of the tenant's set declare the capability and, when it is one, the committed record of the capability (nil when none) with that pack's version, the connector
+// and the tier it runs under now (A2116). Another pack's record is not that one's: a record names the pack version it was gathered under. The tier is empty when the capability is not a governed write, or has no
+// unexpired qualification: a record gathered under a tier cannot match no tier.
 func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (modes.GovernedBasis, error) {
-	b := modes.GovernedBasis{Evidence: s.evidence.For(capabilityID), PackVersion: s.pack.Ref()}
-	packs, err := s.packsBound(ctx, tenantID)
+	set, whole, err := s.setOf(ctx, tenantID)
 	if err != nil {
 		return modes.GovernedBasis{}, err
 	}
-	b.PacksBound = packs
-	connector, command, ok := s.pack.Governed(capabilityID)
+	by := declaring(set, capabilityID)
+	b := modes.GovernedBasis{Declaring: len(by), SetUnread: !whole}
+	if len(by) != 1 {
+		return b, nil
+	}
+	b.Evidence, b.PackVersion = s.evidence.For(capabilityID), by[0].Ref()
+	connector, command, ok := by[0].Governed(capabilityID)
 	if !ok {
 		return b, nil
 	}
@@ -128,18 +156,41 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 	return b, nil
 }
 
-// packsBound is how many packs the tenant is bound to, through the control plane's one function (migration 0084). A tenant with no binding has none.
-func (s *Sources) packsBound(ctx context.Context, tenantID string) (int, error) {
-	var n int
+// declaring are the packs that declare the capability, a prohibited one included.
+func declaring(set []capped, capabilityID string) (by []capped) {
+	for _, p := range set {
+		if p.Registered(capabilityID) || p.IsProhibited(capabilityID) {
+			by = append(by, p)
+		}
+	}
+	return by
+}
+
+// setOf is the tenant's packs: the loaded ones whose manifest is the one a binding of the tenant names, read through the control plane's one function (migration 0210). whole is false when a bound pack is not among
+// them. A tenant with no binding has the process's own pack.
+func (s *Sources) setOf(ctx context.Context, tenantID string) (set []capped, whole bool, err error) {
+	var bound []string
 	if err := s.read(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT capability_mode_pack_count_t()`).Scan(&n)
+		rows, err := tx.Query(ctx, `SELECT o_manifest_sha256 FROM capability_mode_pack_set_t()`)
+		if err != nil {
+			return err
+		}
+		bound, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
 	}); err != nil {
-		return 0, fmt.Errorf("modesource: the tenant's pack bindings could not be read: %w", err)
+		return nil, false, fmt.Errorf("modesource: the tenant's pack bindings could not be read: %w", err)
 	}
-	if n < 0 {
-		return 0, fmt.Errorf("modesource: the tenant's pack count is negative")
+	if len(bound) == 0 {
+		return s.packs[:1], true, nil
 	}
-	return n, nil
+	for _, hash := range bound {
+		for _, p := range s.packs {
+			if p.ManifestSHA256() == hash {
+				set = append(set, p)
+			}
+		}
+	}
+	return set, len(set) == len(bound), nil
 }
 
 // SyntheticTenant implements modestore.Sources: true only for a tenant provisioned as synthetic. A tenant with no row is real.

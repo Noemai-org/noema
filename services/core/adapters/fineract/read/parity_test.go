@@ -147,7 +147,7 @@ func TestTheTwoReadPathsGiveTheSameCandidatesAndLedgerForOneFixture(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	compared := 0
+	compared, suffixes := 0, 0
 	for principal := range doc.Standin.Principals {
 		who := adapters.Scope{TenantID: "ten_aa", PrincipalID: principal}
 		q := adapters.TransactionQuery{Limit: adapters.MaxCandidatePage}
@@ -155,6 +155,15 @@ func TestTheTwoReadPathsGiveTheSameCandidatesAndLedgerForOneFixture(t *testing.T
 		b, err2 := target.FindCandidates(deadline(t), who, q)
 		for i := range b.Items {
 			b.Items[i].TransactionRef = strings.TrimPrefix(b.Items[i].TransactionRef, kind)
+		}
+		for i := range a.Items { // AMB-03: the one thing only the stand-in states; the account system's posting has no account of the other party, so the target leaves it out
+			if i < len(b.Items) && b.Items[i].CounterpartySuffix != "" {
+				t.Fatalf("%s: the target states an account suffix nobody gave it", principal)
+			}
+			if a.Items[i].CounterpartySuffix != "" {
+				suffixes++
+				a.Items[i].CounterpartySuffix = ""
+			}
 		}
 		if err1 != nil || err2 != nil || a.Complete != b.Complete || !reflect.DeepEqual(a.Items, b.Items) {
 			t.Fatalf("%s candidates:\nstand-in %+v %v\ntarget   %+v %v", principal, a, err1, b, err2)
@@ -170,6 +179,9 @@ func TestTheTwoReadPathsGiveTheSameCandidatesAndLedgerForOneFixture(t *testing.T
 			}
 			compared++
 		}
+	}
+	if suffixes != 2 {
+		t.Errorf("the stand-in states %d account suffixes; want one for each of the 2 transactions with a payee", suffixes)
 	}
 	if compared < 4 {
 		t.Fatalf("only %d transactions compared", compared)
