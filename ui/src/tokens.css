@@ -84,3 +84,13 @@ button { min-height: var(--noema-touch-target); font: inherit; }
 .console-table th, .console-table td { border: 1px solid var(--noema-color-border); padding: var(--noema-space-small); text-align: left; }
 details > summary { min-height: var(--noema-touch-target); display: flex; align-items: center; cursor: pointer; }
 @media (max-width: 480px) { .console-facts { grid-template-columns: 1fr; } }
+/* UI-08 console slice 6: System health. A chip is always a word (Qualified, Expired, No source, No data, Active, Revoked): colour is never the only signal. */
+.console-section { border: 1px solid var(--noema-color-border); border-radius: var(--noema-space-small); padding: var(--noema-space-medium); margin: var(--noema-space-medium) 0; }
+.console-section h2 { margin-top: 0; font-size: var(--noema-type-heading); }
+.console-chip { display: inline-block; padding: 0 var(--noema-space-small); border: 1px solid currentColor; border-radius: var(--noema-space-small); font-size: var(--noema-type-label); font-weight: 600; }
+.console-chip-ok { color: var(--noema-color-ok); }
+.console-chip-bad { color: var(--noema-color-danger); }
+.console-chip-none { color: var(--noema-color-text); }
+.console-definition { font-size: var(--noema-type-label); margin-top: var(--noema-space-small); }
+.console-lost { color: var(--noema-color-warning); }
+.console-table-wrap { overflow-x: auto; }
