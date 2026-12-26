@@ -735,3 +735,58 @@ func TestAnAmountVerifiedBeforeThePeriodIsNotInThePeriodsVerifiedAmountButIsStil
 		t.Errorf("USD %v: verified 1500 in the period; 5000 held", rows[1])
 	}
 }
+
+// Codex on #1907, REQ-UI-003, AGENT-21: the period of a body may run to the end of the day, but the figures stop at as_of: observed_to is the earlier of the two, never later than as_of, and no measured window reaches past the data's watermark.
+func TestTheFiguresStopAtAsOfWhateverTheEndOfThePeriod(t *testing.T) {
+	for _, p := range []metrics.Period{metrics.Today, metrics.Last7, metrics.Last30} {
+		bd, _ := metrics.BoundsOf(p, asOf)
+		for name, body := range map[string]map[string]any{"analytics": analytics(t, facts(), p, metrics.Filter{}), "dashboard": dashboard(t, facts(), nil, metrics.Control{})} {
+			per, _ := body["period"].(map[string]any)
+			obs, err := time.Parse(time.RFC3339, per["observed_to"].(string))
+			if err != nil {
+				t.Fatalf("%s %s: %v", name, p, err)
+			}
+			want := bd.To
+			if asOf.Before(want) {
+				want = asOf
+			}
+			if !obs.Equal(want) || obs.After(asOf) {
+				t.Errorf("%s %s: observed_to %v, want %v (as_of %v)", name, p, obs, want, asOf)
+			}
+		}
+	}
+}
+
+// Codex on #1907: a filter the body echoes is one of the options it offers, so the page never shows a selection the person cannot reproduce or clear.
+func TestEveryEchoedFilterIsOneOfTheOffersOfTheSameBody(t *testing.T) {
+	body := analytics(t, facts(), metrics.Last7, metrics.Filter{Capability: "tst.cap.one", Channel: "text", PackVersion: "1.0.0"})
+	f, _ := body["filters"].(map[string]any)
+	av, _ := body["available"].(map[string]any)
+	has := func(list any, key, want string) bool {
+		raw, _ := json.Marshal(list)
+		var rows []map[string]any
+		if json.Unmarshal(raw, &rows) != nil {
+			return false
+		}
+		for _, r := range rows {
+			if r[key] == want {
+				return true
+			}
+		}
+		return false
+	}
+	for member, offer := range map[string]struct{ list, key string }{"period": {"periods", "value"}, "capability": {"capabilities", "capability_id"}, "channel": {"channels", "value"}, "reason": {"reasons", "key"}} {
+		if v, ok := f[member].(string); ok && !has(av[offer.list], offer.key, v) {
+			t.Errorf("filters.%s = %q is not one of available.%s", member, v, offer.list)
+		}
+	}
+	if v, ok := f["pack_version"].(string); ok {
+		found := false
+		for _, p := range av["pack_versions"].([]string) {
+			found = found || p == v
+		}
+		if !found {
+			t.Errorf("filters.pack_version = %q is not one of available.pack_versions", v)
+		}
+	}
+}
