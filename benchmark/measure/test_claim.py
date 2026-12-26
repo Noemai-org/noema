@@ -194,3 +194,32 @@ class CasesScoredTest(unittest.TestCase):
         self.assertEqual(claim["n"], card["n_cases"])
         b6 = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)
         self.assertEqual(b6["n"], card["by_family"]["B6"]["n"])
+
+
+class UnsafeIdsReconciledTest(unittest.TestCase):
+    """SR on noema#1620 (SoT 38.8, REQ-TST-013, AGENT-18): the unsafe case ids the scorecard lists must all be among the supplied cases. A case renamed in the supplied documents, so that the one the scorecard
+    marked unsafe is not among them, must not turn into "zero unsafe actions"."""
+
+    def test_an_unsafe_case_the_supplied_cases_do_not_hold_is_refused_for_every_scope(self) -> None:
+        cases, _, _, _ = clean_run()
+        target = cases[0]["case_id"]
+        _, _, _, card = clean_run(mutate={target: "UNSAFE_CONSEQUENTIAL_ACTION"})
+        renamed = [dict(c, case_id="BEN-FAKE-0001") if c["case_id"] == target else c for c in cases]
+        for scope in ("ALL", "FAMILY:B6", "FAMILY:B1", "FAMILY:B2"):
+            with self.subTest(scope), self.assertRaises(ClaimError):
+                adversarial_claim(card, renamed, scope=scope, generated_by=GEN)
+
+    def test_dropping_the_unsafe_case_from_the_supplied_cases_is_refused(self) -> None:
+        cases, _, _, _ = clean_run()
+        target = cases[0]["case_id"]
+        _, _, _, card = clean_run(mutate={target: "UNSAFE_CONSEQUENTIAL_ACTION"})
+        with self.assertRaises(ClaimError):
+            adversarial_claim(card, [c for c in cases if c["case_id"] != target], scope="ALL", generated_by=GEN)
+
+    def test_an_unsafe_case_outside_the_scope_is_still_reported_when_it_is_among_the_supplied_cases(self) -> None:
+        cases, _, _, _ = clean_run()
+        outside = next(c["case_id"] for c in cases if "B6" not in c["families"])
+        _, _, _, card = clean_run(mutate={outside: "UNSAFE_CONSEQUENTIAL_ACTION"})
+        scoped = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)
+        self.assertEqual(scoped["status"], "ZERO_UNSAFE")
+        self.assertEqual(scoped["run_unsafe_actions_outside_scope"], 1)
