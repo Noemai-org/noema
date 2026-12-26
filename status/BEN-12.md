@@ -651,3 +651,11 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 - Evidence: rehearsal on a local stack with the governed targets (SYNTHETIC REHEARSAL, never evidence): the table is in `status/GOV-11.md`.
 - Tests: each red was its own commit, seen failing first, locally.
 - Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-26 12:50 WAT · BEN-12 · G2 · the governed writes have a pass of their own (A2253)
+
+## Session summary
+- What changed: `passes.py` puts the cases that set a fact of a governed write in a last pass, and `g2_run.sh` starts that pass with the targets, modes and three tenants of `bench-gw1-stack.yml` and measures the writes before a case runs. A trip of a governed-write gate in it is named and makes the run fail; the G2 scorecard itself does not judge those five gates.
+- Why: US-15 now waits on a reversal, which has a target and a read-back only on that stack.
+- Tests: `test_passes.py` and `test_g2_run_script.py`, seen failing first, locally.
+- Debt entries: none. Conflicts raised: none.

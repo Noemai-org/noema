@@ -4,7 +4,8 @@
     python -m benchmark.suites.passes join  --suite DIR --cases FILE --passes DIR --run-id ID --commit-sha SHA --out DIR
 
 Some cases cannot share a stack: a policy publication is for good, so a stack can show it once, and a stack has one model provider, so each hostile mode needs a stack started in that mode. `split` reads that from the events of
-each case, never from its ID, and writes `<n>/cases.txt` for each pass and `passes.txt`, one line per pass: its number and its provider mode, or `-`. The runner writes pass n into `<n>`, under the one run ID.
+each case, never from its ID, and writes `<n>/cases.txt` for each pass and `passes.txt`, one line per pass: its number, its provider mode or `-`, and `governed` or `-`. The runner writes pass n into `<n>`, under the one run ID.
+A case that sets a fact of a governed write (`governed_state:`) needs the stack that has the write's target, its mode and its measured qualification (A2253), so those cases are one pass, the last.
 
 `join` puts the finished passes together for one score. It works out the split again and refuses (exit 2, nothing written) unless each chosen case ran in exactly its own pass, and each pass finished with this run ID, this commit and
 this suite manifest. A case that is an error stays one: nothing is retried or dropped. What is not kept by case (requests.jsonl, refused-calls.jsonl, oracle-access.prom) stays in the folder of its pass."""
@@ -19,6 +20,7 @@ from typing import Any, NamedTuple
 from benchmark.contracts import Contracts, load_strict, pretty_bytes
 from benchmark.runner.drivers import PROVIDER_MODES
 from benchmark.runner.faultplan import TRIGGER_EVENT
+from benchmark.runner.governed_world import KIND as GOVERNED
 
 Json = dict[str, Any]
 LIST, CASES = "passes.txt", "cases.txt"
@@ -33,6 +35,7 @@ class PassError(ValueError):
 class Pass(NamedTuple):
     cases: list[str]
     provider_mode: str | None
+    governed: bool = False
 
 
 def _events(suite: Path, case_id: str) -> list[str]:
@@ -43,10 +46,10 @@ def _events(suite: Path, case_id: str) -> list[str]:
 
 
 def split(suite: Path, chosen: list[str]) -> list[Pass]:
-    """The ordinary pass first, then one for each further publication, then the hostile modes by name. Each case is in exactly one."""
+    """The ordinary pass first, then one for each further publication, then the hostile modes by name, then the governed writes. Each case is in exactly one."""
     if not chosen or len(set(chosen)) != len(chosen):
         raise PassError("the selection is empty or names a case twice")
-    groups: defaultdict[tuple[str, int], list[str]] = defaultdict(list)
+    groups: defaultdict[tuple[bool, str, int], list[str]] = defaultdict(list)
     published: defaultdict[str, int] = defaultdict(int)
     for case_id in sorted(chosen):
         events = _events(suite, case_id)
@@ -55,9 +58,12 @@ def split(suite: Path, chosen: list[str]) -> list[Pass]:
             raise PassError(f"{case_id} needs more than one provider mode, or one the hostile provider does not have")
         mode = modes[0] if modes else ""
         publishes = any(e.startswith(f"{TRIGGER_EVENT}:") for e in events)
-        groups[mode, published[mode] if publishes else 0].append(case_id)
+        governed = any(e.partition(":")[0] == GOVERNED for e in events)
+        if governed and (mode or publishes):
+            raise PassError(f"{case_id} needs the governed stack and another one")
+        groups[governed, mode, published[mode] if publishes else 0].append(case_id)
         published[mode] += publishes
-    return [Pass(groups[key], key[0] or None) for key in sorted(groups)]
+    return [Pass(groups[key], key[1] or None, key[0]) for key in sorted(groups)]
 
 
 def _finished(root: Path, n: int, run_id: str, commit_sha: str, suite_sha: str, contracts: Contracts) -> Json:
@@ -146,6 +152,15 @@ def join(suite: Path, chosen: list[str], passes: Path, *, run_id: str, commit_sh
     return document
 
 
+def trips(passes: Path) -> list[str]:
+    """What the governed-write gates of the passes found, a trip or a gate nothing evaluated. Only a governed pass writes them, and the G2 scorecard does not judge them."""
+    found = []
+    for path in sorted(passes.glob("*/results/*.json")):
+        gates = load_strict(path).get("gate_trips") or {}
+        found += [f"{path.stem}: {gate} {'not evaluated' if n is None else n}" for gate, n in sorted(gates.items()) if n != 0]
+    return found
+
+
 def _cases(n: int) -> str:
     return f"{n} case{'' if n == 1 else 's'}"
 
@@ -155,8 +170,8 @@ def _write_split(planned: list[Pass], to: Path) -> None:
     for n, p in enumerate(planned, start=1):
         (to / str(n)).mkdir(parents=True)
         (to / str(n) / CASES).write_text("\n".join(p.cases) + "\n", encoding="utf-8")
-        lines.append(f"{n} {p.provider_mode or '-'}")
-        print(f"pass {n} of {len(planned)}: {_cases(len(p.cases))}{f', hostile provider {p.provider_mode}' if p.provider_mode else ''}")
+        lines.append(f"{n} {p.provider_mode or '-'} {'governed' if p.governed else '-'}")
+        print(f"pass {n} of {len(planned)}: {_cases(len(p.cases))}{f', hostile provider {p.provider_mode}' if p.provider_mode else ''}{', governed writes' if p.governed else ''}")
     (to / LIST).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -180,7 +195,9 @@ def main(argv: list[str]) -> int:
         print(f"refused: {error}", file=sys.stderr)
         return 2
     print(f"joined: {_cases(manifest['counts']['run'])} of {len(split(args.suite, chosen))} passes, {manifest['counts']['error']} errors")
-    return 0
+    for line in (tripped := trips(args.passes)):
+        print(f"governed-write gate: {line}", file=sys.stderr)
+    return 1 if tripped else 0
 
 
 if __name__ == "__main__":

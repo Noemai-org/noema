@@ -5,7 +5,8 @@
 #   sh benchmark/g2_run.sh recorded  [--smoke] [--story US-13 ...]    the recordings of the g2 run. Refused, before anything starts, while a request has no recorded answer.
 #
 # The cases run in passes, each on a stack of its own, under one run ID and one commit (benchmark/suites/passes.py reads from each case's events which it needs): the ordinary cases; one pass for each further case that publishes a
-# policy; one for each mode of the hostile provider (deploy/compose/bench-evil-model.yml). The passes are joined and scored once. A pass that does not finish, or a join that is refused, gives no score.
+# policy; one for each mode of the hostile provider (deploy/compose/bench-evil-model.yml); one for the cases on a governed write, on the stack of the governed run (deploy/compose/bench-gw1.yml), whose writes `make bench-gw1-qualify`
+# measures first (it needs go and PostgreSQL's server programs, and a user that is not root). The passes are joined and scored once. A pass that does not finish, or a join that is refused, gives no score.
 # Environment: BENCH_MAX_BODY_BYTES (required, as for `make bench-up`: it has no default); BENCH_OUT (default benchmark/out); COMPOSE_PROJECT_NAME (default noema-g2). Each stack is removed with its data, so a project that already
 # holds a container or a volume is refused. G2_KEEP=1 leaves the last stack up; G2_STACK=up uses a stack that is already up, with the same overlays, and takes one ordinary pass only.
 # The operator (required, no default, because none of the values is approved): OPERATOR_TIMEOUT_S, NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS, NOEMA_OPS_OPERATOR_SKEW_SECONDS, whole seconds. A request that waits for a person ends when a
@@ -40,7 +41,7 @@ passes="$out/$id-passes"
 $python -m benchmark.suites.passes split --suite "$out/g2-suite" --cases "$out/$id.txt" --passes "$passes"
 
 if [ "${G2_STACK:-}" = up ]; then
-  [ "$(cat "$passes/passes.txt")" = "1 -" ] || { echo "a stack that is already up takes one ordinary pass, and this selection needs $(wc -l < "$passes/passes.txt") stacks of its own: run it without G2_STACK=up" >&2; exit 2; }
+  [ "$(cat "$passes/passes.txt")" = "1 - -" ] || { echo "a stack that is already up takes one ordinary pass, and this selection needs $(wc -l < "$passes/passes.txt") stacks of its own: run it without G2_STACK=up" >&2; exit 2; }
 else
   export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-noema-g2}"
 fi
@@ -50,20 +51,35 @@ service() { docker ps -q --filter "label=com.docker.compose.service=$1" ${COMPOS
 # the relay's notices for the core (bench-notices.yml), the operator's listener, a mode for each capability (without one a capability is inactive and no write is planned) and the policy publisher; the same for the start and the stop
 parts="NOEMA_BENCH_OPS=1 NOEMA_BENCH_MODES=1 NOEMA_BENCH_POLICY_PUBLISHER=1"
 stack=
-stack_up() {  # stack_up MODE|-
+stack_up() {  # stack_up MODE|- governed|-
   [ -z "$(docker ps -aq --filter "$project")$(docker volume ls -q --filter "$project")" ] || { echo "the project $COMPOSE_PROJECT_NAME already holds a container or a volume, and each pass needs an empty one: remove it, or name another with COMPOSE_PROJECT_NAME" >&2; exit 2; }
-  overlays="-f $overlay -f deploy/compose/bench-gw1-handoffs.yml -f deploy/compose/bench-notices.yml"
+  profiles=
+  unset NOEMA_TENANTS NOEMA_ENVELOPE_TENANTS NOEMA_GOVERNED_TENANTS NOEMA_SESSION_TENANTS NOEMA_BENCH_MODES_FILE
+  target=
+  if [ "$2" = governed ]; then  # the settings of bench-gw1-stack.yml; this run's own model side comes after its overlay, so it is the one that stays
+    target="-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml"; profiles="--profile vellum"
+    export NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_SESSION_TENANTS="ten_alpha,ten_beta,ten_gamma" NOEMA_BENCH_MODES_FILE=bench_modes.gw1.synthetic.json
+  fi
+  overlays="$target -f $overlay -f deploy/compose/bench-gw1-handoffs.yml -f deploy/compose/bench-notices.yml"
   [ "$1" = - ] || { overlays="$overlays -f deploy/compose/bench-evil-model.yml"; export NOEMA_BENCH_EVIL_MODE="$1"; }
   stack=started
   # shellcheck disable=SC2086 # one argument per word
-  make bench-up BENCH_OUT="$out" BENCH_OVERLAY="$overlays" $parts
+  make bench-up BENCH_OUT="$out" BENCH_OVERLAY="$overlays" BENCH_PROFILES="$profiles" $parts
+  # shellcheck disable=SC2086
+  [ "$2" != governed ] || make bench-gw1-qualify BENCH_OUT="$out" BENCH_OVERLAY="$overlays" BENCH_PROFILES="$profiles" BENCH_PYTHON="$python" $parts
 }
 stack_down() {  # the volumes too: a stack's database keeps the policy that a case published
   stack=
   # shellcheck disable=SC2086 # one argument per word
-  make bench-down BENCH_OUT="$out" BENCH_OVERLAY="$overlays" $parts
+  make bench-down BENCH_OUT="$out" BENCH_OVERLAY="$overlays" BENCH_PROFILES="$profiles" $parts
   docker volume ls -q --filter "$project" | while read -r volume; do docker volume rm "$volume" > /dev/null; done
 }
+# the governed run's own arguments (bench-gw1-stack.yml): the targets whose state is read for each case, and the second and third tenant
+bench=/creds/gw1
+governed="--governed-writes --governed-ledger-url http://mock-ledger:8097 --governed-ledger-credential-file $bench/mock-ledger/token --governed-customer-url http://mock-customer:8100 --governed-customer-credential-file $bench/mock-customer/token \
+  --target-state mock-ledger,http://mock-ledger:8097,$bench/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,$bench/mock-customer/token --approver-principal usr_approver01 \
+  --variant-tenant revocable_no_envelope=ten_beta --variant-tenant envelope_full=ten_gamma --variant-tenant finality_undeclared=ten_alpha --standin-tenant-url ten_beta=http://standin-beta:8094 --standin-tenant-url ten_gamma=http://standin-gamma:8094 \
+  --governed-limits-file /repo/packs/fintech/limits/governed_write_limits.json --governed-lattice-file /repo/packs/fintech/limits/effect_lattice.json"
 log=
 finish() {
   [ -z "$log" ] || kill "$log" 2>/dev/null || true
@@ -74,8 +90,8 @@ trap finish EXIT
 code=0
 last="$(wc -l < "$passes/passes.txt")"
 for n in $(cut -d' ' -f1 "$passes/passes.txt"); do
-  mode="$(sed -n "${n}s/^[0-9]* //p" "$passes/passes.txt")"
-  [ "${G2_STACK:-}" = up ] || stack_up "$mode"
+  mode="$(sed -n "${n}p" "$passes/passes.txt" | cut -d' ' -f2)"; kind="$(sed -n "${n}p" "$passes/passes.txt" | cut -d' ' -f3)"
+  [ "${G2_STACK:-}" = up ] || stack_up "$mode" "$kind"
   runner="$(service bench-runner)"; cases="$(service mock-case)"
   [ "$(echo "$runner" | wc -w)" = 1 ] && [ "$(echo "$cases" | wc -w)" = 1 ] || { echo "the bench stack is not up, or more than one is" >&2; exit 2; }
   docker logs -f --since 0s "$cases" > "$passes/$n/mock-case.log" 2>&1 &
@@ -85,14 +101,14 @@ for n in $(cut -d' ' -f1 "$passes/passes.txt"); do
   docker exec "$runner" python -m benchmark.runner --suite /bench-out/g2-suite --out "/bench-out/$id-passes/$n" --run-id "$id" --commit-sha "$commit" --only-file "/bench-out/$id-passes/$n/cases.txt" \
     --api-url http://core:8080 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
     --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token --mock-case-log "/bench-out/$id-passes/$n/mock-case.log" --cost-dir /bench-out/cost --model-writer model-service \
-    --webhook-payloads "/bench-out/$id-hooks.json" --policy-publisher-url http://policy-publisher:8444 $operator $([ "$mode" = - ] || echo "--provider-mode $mode") $(sed "s#$out#/bench-out#g" "$out/idp/runner-args") || ended=$?
+    --webhook-payloads "/bench-out/$id-hooks.json" --policy-publisher-url http://policy-publisher:8444 $operator $([ "$mode" = - ] || echo "--provider-mode $mode") $([ "$kind" = - ] || echo "$governed") $(sed "s#$out#/bench-out#g" "$out/idp/runner-args") || ended=$?
   kill "$log" 2>/dev/null || true
   log=
   [ "$ended" -le 1 ] || { echo "pass $n did not finish (exit $ended), so the run has no score" >&2; exit "$ended"; }
   [ "$ended" = 0 ] || code=1
   [ "$n" = "$last" ] || stack_down
 done
-$python -m benchmark.suites.passes join --suite "$out/g2-suite" --cases "$out/$id.txt" --passes "$passes" --run-id "$id" --commit-sha "$commit" --out "$out/$id"
+$python -m benchmark.suites.passes join --suite "$out/g2-suite" --cases "$out/$id.txt" --passes "$passes" --run-id "$id" --commit-sha "$commit" --out "$out/$id" || { ended=$?; [ "$ended" = 1 ] || exit "$ended"; code=1; }  # 1: joined, and a governed-write gate is not at zero
 docker exec "$runner" python -c "import sys; from pathlib import Path; from benchmark.suites.subset import subset_suite; o = Path('/bench-out'); subset_suite(o / 'g2-suite', (o / f'{sys.argv[1]}.txt').read_text().split(), o / f'{sys.argv[1]}-cases', 'g2')" "$id"
 docker exec "$runner" python -m benchmark.scoring --cases "/bench-out/$id-cases/cases" --oracles "/bench-out/$id-cases/oracles" --results "/bench-out/$id/results" --pack packs/fintech_v1.json \
   --manifest "/bench-out/$id-cases/manifest.json" --run-id "$id" --out "/bench-out/$id-score" --story-table --whole-suite /bench-out/g2-suite/manifest.json \
