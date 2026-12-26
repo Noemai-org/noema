@@ -455,3 +455,19 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (owner): the minimum tier of the case commands (Founder).
 - Files to read first: `services/core/trust/modes/hold.go`.
 - Do not touch: migrations 0217 and 0218 once merged.
+
+# Session 2026-12-26 22:55 WAT · EXE-18, a pack Trust cannot decode refuses the handoff about nothing (HO; Codex's review of noema#1887)
+
+## Session summary
+- What changed (PR links): noema#1887. A pack of a version Trust does not decode used to be left out when a handoff about no capability asks every pack of the tenant. It now stays in the list, and the handoff is refused for that tenant (`modegate.ErrPackUnread`), whatever the other packs answer. A named capability is still answered by its own pack, and other tenants are not touched.
+- Why: Codex's P1. A malformed pack, and a minor of version 3 the core does not know, already stop the start (`errPackRouteLoad`). A `pack.v2` was the gap. No pack in the repository is one, so no tenant changes today.
+- Tests added (REQ-TRU-017, INV-12): `TestAHandoffAboutNothingIsRefusedWhenOnePackOfTheTenantCannotBeDecoded`, over PostgreSQL with the two real packs and one that cannot be decoded. Red: `50065e25728ee4c6b2a9e7e8073439546a1ebade`.
+- Hand mutants: 6, all caught.
+- Risks: a tenant given a `pack.v2` gets no handoff about nothing until the pack is replaced. That is the refusal asked for.
+- Debt entries, conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read once release C (noema#1794) has merged and the base is `main`.
+- Open questions (owner): none.
+- Files to read first: `orchestrator/portadapters/modegate/tenantmode.go`, `cmd/core/compose_modes.go`.
+- Do not touch: nothing in particular.

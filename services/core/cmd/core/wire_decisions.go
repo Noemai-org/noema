@@ -84,7 +84,7 @@ type decisionInputs struct {
 	OwnEscalationOnly bool
 	// Unopenable counts the handoffs that nobody can open and alerts on the ones of a live tenant (EXE-18, A2121). One for the process, whatever packs a tenant has.
 	Unopenable *unopenableHandoffs
-	// TenantPacks are the packs of each tenant's set (GW1, A1359): a handoff about no capability is open when any of them is live (EXE-18, A2121). Empty for the process's one pack.
+	// TenantPacks are the packs of each tenant's set (GW1, A1359): a handoff about no capability is open when any of them is live (EXE-18, A2121). A nil one could not be decoded. Empty for the process's one pack.
 	TenantPacks map[string][]*trustpack.Pack
 }
 
