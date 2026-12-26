@@ -108,7 +108,7 @@ func parseArgs(args []string) (settings, bool) {
 	fs.Var(&packBytes, "pack-max-bytes", "the bound on the manifest and each pack file")
 	fs.Var(&setRoot, "pack-set-root", "the directory of the packs of the tenants' sets, each under its ref; given with --pack-set-manifests or not at all")
 	fs.Var(&setManifests, "pack-set-manifests", "each ref and its manifest, relative to its own directory: REF=FILE, with a space between two")
-	fs.Var(&profile, "profile", "the run profile; without it, and in every profile but bench and test, the benchmark's synthetic login is refused (A2236)")
+	fs.Var(&profile, "profile", "the run profile; without it, and in every profile but bench and test, the synthetic login is refused (A2236)")
 	fs.Var(&evidence, "evidence-dir", "the directory of the committed capability evidence records (may be empty)")
 	fs.Var(&modesFile, "modes-file", "the JSON file of the initial settings")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {

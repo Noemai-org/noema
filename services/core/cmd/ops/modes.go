@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/cmd/internal/operatorkeys"
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
@@ -94,7 +95,7 @@ func operatorVerifier(env Env, clk clock.Clock, s *modeSettings) (*operator.Veri
 	if err != nil {
 		return nil, err
 	}
-	ver, err := operator.NewVerifier(operator.Config{Keys: keys, Issuer: s.issuer, MaxLifetime: s.maxLifetime, Skew: s.skew, Policy: s.policy, Profile: s.profile, Clock: clk})
+	ver, err := operatorkeys.NewVerifier(s.profile, operator.Config{Keys: keys, Issuer: s.issuer, MaxLifetime: s.maxLifetime, Skew: s.skew, Policy: s.policy, Clock: clk})
 	if err != nil {
 		return nil, fmt.Errorf("ops: the operator token settings are not usable: %w", err)
 	}
