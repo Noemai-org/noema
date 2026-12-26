@@ -41,7 +41,7 @@ type ListSystem interface {
 	Lists(subject, attached sourceread.Target) sourceread.Lister
 }
 
-// RecordSystem is the read side of the system that keeps a subject's records: the generic list port for Evidence and the Interpreter's epoch, and Outcome's two target readers (A1047, A1250, A1316). It
+// RecordSystem is the read side of the system that keeps a subject's records: the generic list port for Evidence and the Interpreter's epoch, and Outcome's three target readers (A1047, A1250, A1316, A1949). It
 // is made from the read token only (A1094); no execution credential is read here, and nothing it gives can write.
 type RecordSystem struct{ client *synthetic_tushe.CaseClient }
 
@@ -70,6 +70,11 @@ func (s *RecordSystem) Subjects() verifier.TargetReader { return targets.Cases{C
 // Attached is Outcome's read of the evidence a record holds (A1316).
 func (s *RecordSystem) Attached() verifier.TargetReader {
 	return targets.Attachments{Records: s.client}
+}
+
+// Referenced is Outcome's read of the references logged on a record (A1949).
+func (s *RecordSystem) Referenced() verifier.TargetReader {
+	return targets.References{Records: s.client}
 }
 
 // Adapter builds the tenant's Evidence adapter. A missing part, a timeout that is not positive or a source the pack does not give is an error, and nothing is built.

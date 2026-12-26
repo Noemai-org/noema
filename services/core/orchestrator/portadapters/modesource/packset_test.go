@@ -64,7 +64,7 @@ func (w *world) storeOf(files fstest.MapFS, packs ...modesource.Pack) (*modesour
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	return src, &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: src, Clock: w.clk, Timeout: 5 * time.Second}
+	return src, &modestore.Store{RealStanding: true, Logins: w.admins, Appender: w.appnd, Sources: src, Clock: w.clk, Timeout: 5 * time.Second}
 }
 
 func setOp(tenant string) modes.Operator {

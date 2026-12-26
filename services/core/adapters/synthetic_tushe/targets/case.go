@@ -1,4 +1,4 @@
-// Package targets is Outcome's read-only view of the case system (A1047, A1052; REQ-VER-001; INV-04, INV-14): the two readers of verifier.TargetReader over the case ports. It is a package of its
+// Package targets is Outcome's read-only view of the case system (A1047, A1052; REQ-VER-001; INV-04, INV-14): the three readers of verifier.TargetReader over the case ports. It is a package of its
 // own, and synthetic_tushe never imports it, because Execution imports synthetic_tushe and may not reach Outcome (BD-05). It has no write method and no retry.
 package targets
 

@@ -358,3 +358,12 @@ Overlap: noema#1846 (G2) adds the constant `MatterColumn` to `portread/cases.go`
 - Open questions (owner): none new.
 - Files to read first: `evidence/standinsource/adapter.go`.
 - Do not touch: nothing held.
+
+# Session 2026-12-26 20:00 WAT · EVD-07 (EXE-05's readers by archetype, met by slice 4)
+
+## Session summary
+- What changed: release C brings EXE-05 (A1949), which finds each write's reader by the archetype the pack binds and adds the reader of logged references. Slice 4 had moved the two older readers out of `evidence/caseread`. Both hold: the verifier picks by archetype, and all three readers are in `adapters/synthetic_tushe/targets`, given by `standinsource.RecordSystem`.
+- Taken out: `EnvVerifierRecordCapability` and `packOutcomes.readers`, which A1949 replaced. `evidence/caseread` stays removed.
+- Tests: EXE-05's reader tests moved with the reader, and its composition tests build from the record system. No assertion is weakened: the reader of an opened target is now checked against the real type, not a stub.
+- Neutrality: the baseline only falls.
+- Debt entries: none. Conflicts raised: none.
