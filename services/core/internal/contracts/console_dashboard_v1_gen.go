@@ -94,7 +94,7 @@ func (t *ConsoleDashboardV1NeedsAttentionApprovalsItem) UnmarshalJSON(b []byte) 
 }
 
 // ConsoleDashboardV1Period is generated from console-dashboard.v1.json#/properties/period.
-// The period as a half-open UTC interval [from, to) and the previous equal period [previous_from, previous_to), from the backend's clock (the page never reads its own).
+// The period as a half-open UTC interval [from, to) and the comparison window [previous_from, previous_to): the same elapsed part of the previous period, so it is as long as [from, observed_to) and ends at the same poin...
 type ConsoleDashboardV1Period struct {
 	Label        ConsoleCommonV1Label     `json:"label"`
 	From         CommonV2Timestamp        `json:"from"`
@@ -170,7 +170,7 @@ func (e *ConsoleDashboardV1SchemaVersion) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleDashboardV1Today is generated from console-dashboard.v1.json#/properties/today.
-// Today against the previous period (requests, verified resolutions, handoffs, refusals, unknown outcomes).
+// Today against the same part of the previous period (requests, verified resolutions, handoffs, refusals, unknown outcomes).
 type ConsoleDashboardV1Today struct {
 	Requests            ConsoleMeasureV1Comparison `json:"requests"`
 	VerifiedResolutions ConsoleMeasureV1Comparison `json:"verified_resolutions"`
@@ -197,7 +197,7 @@ func (t *ConsoleDashboardV1Today) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleDashboardV1 is generated from console-dashboard.v1.json.
-// UI-08 console wave 3 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-21; A1901 item 1, A1903, A1904). A RESPONSE only: what needs attention now, today against the previous equal period, the safety str...
+// UI-08 console wave 3 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-21; A1901 item 1, A1903, A1904). A RESPONSE only: what needs attention now, today against the same elapsed part of the previous per...
 type ConsoleDashboardV1 struct {
 	SchemaVersion  ConsoleDashboardV1SchemaVersion  `json:"schema_version"`
 	AsOf           CommonV2Timestamp                `json:"as_of"`

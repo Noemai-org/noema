@@ -31,7 +31,7 @@ test("the analytics has every section of the specification and the filters of th
   const filters = page.getByRole("form", { name: "Filters" });
   for (const f of ["Period", "Capability", "Mode", "Channel", "Reason", "Pack version"]) await expect(filters.getByLabel(f, { exact: true })).toBeVisible();
   await expect(filters.getByLabel("Period")).toHaveValue("LAST_7_DAYS");
-  await expect(page.getByText(/Compared with the previous equal period/u)).toBeVisible();
+  await expect(page.getByText(/Compared with the same part of the previous period/u)).toBeVisible();
   await assertAccessible(page);
 });
 

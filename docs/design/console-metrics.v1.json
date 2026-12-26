@@ -18,7 +18,7 @@
     "money": "Integer minor units, one figure per currency, never added across currencies. SHADOW, SYNTHETIC and REAL are never combined.",
     "no_value_claims": "No saving, return on investment or industry comparison: there is no source.",
     "period": "A period is a half-open UTC interval [from, to). Counts by event time use the time of the stored fact (the Record event's `at` or the row's own time column); a rate uses the end time of the actions in the period.",
-    "compare": "The default comparison is the previous equal period.",
+    "compare": "The default comparison is like with like: the same elapsed part of the previous period (A2306); the figures stop at the time the page was read, and so does the comparison, one period earlier.",
     "read_path": "The console reads through the read-only tenant role (docs/design/operator-console.md section 4). It never reads another tenant's row; row security keys on session_user.",
     "export": "CSV of the current view: aggregates only, with a header block that lists each metric id, its formula and its definition link. No action reference, no target, no operator, no free text."
   },

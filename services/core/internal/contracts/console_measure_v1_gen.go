@@ -72,7 +72,7 @@ func (t *ConsoleMeasureV1BreakdownRow) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleMeasureV1Comparison is generated from console-measure.v1.json#$defs/Comparison.
-// A figure for this period against the previous equal period. `change` is the backend's words (`Up 3`, `Down 2`, `No change`) and is `No comparison` when either side is not a VALUE: a missing figure is never taken as zero.
+// A figure for this period against the same elapsed part of the previous period (A2306). `change` is the backend's words (`Up 3`, `Down 2`, `No change`) and is `No comparison` when either side is not a VALUE: a missing...
 type ConsoleMeasureV1Comparison struct {
 	Name     ConsoleCommonV1Label    `json:"name"`
 	Current  ConsoleMeasureV1Measure `json:"current"`

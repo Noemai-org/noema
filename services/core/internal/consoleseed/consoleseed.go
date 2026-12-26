@@ -145,8 +145,8 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 			receipt: "rcp_3", verdict: "UNKNOWN", verdictAt: At(26, 8, 40)},
 		{n: 7, tenant: TenantA, state: "COMPLETED", requested: At(25, 22, 0), updated: At(25, 22, 10), channel: "text", pack: "1.0.0"},
 		{n: 8, tenant: TenantA, state: "EXPIRED", requested: At(26, 2, 0), updated: At(26, 3, 0), channel: "text", pack: "1.0.0", outcome: "CONFIRM", reasons: `[]`, approval: "EXPIRED", askedAt: At(26, 2, 5), expiresAt: At(26, 3, 0)},
-		{n: 9, tenant: TenantA, state: "COMPLETED", requested: At(25, 10, 0), updated: At(25, 10, 30), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(25, 10, 5), capability: "tst.item.one", mode: "GOVERNED",
-			receipt: "rcp_4", verdict: "ACHIEVED", verdictAt: At(25, 10, 20), exposureUnit: "USD", exposure: 500, released: true},
+		{n: 9, tenant: TenantA, state: "COMPLETED", requested: At(25, 7, 0), updated: At(25, 7, 30), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(25, 7, 5), capability: "tst.item.one", mode: "GOVERNED",
+			receipt: "rcp_4", verdict: "ACHIEVED", verdictAt: At(25, 7, 20), exposureUnit: "USD", exposure: 500, released: true},
 		{n: 10, tenant: TenantB, state: "COMPLETED", requested: At(26, 8, 0), updated: At(26, 8, 30), channel: "text", pack: "9.9.9", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 5), capability: "tst.item.one", mode: "GOVERNED",
 			receipt: "rcp_9", verdict: "ACHIEVED", verdictAt: At(26, 8, 20), exposureUnit: "USD", exposure: 9999},
 	}
@@ -162,11 +162,11 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 	for _, c := range actions {
 		evs = append(evs, ev{tenant: c.tenant, corr: fmt.Sprintf("corr_c%d", c.n), typ: "INPUT_RECEIVED", ref: "obj_in", by: "core-workflows", at: c.requested, actionN: c.n})
 	}
-	for _, h := range []struct{ id, corr, at, mode string }{{"h1", "corr_c4", At(26, 8, 55), "GOVERNED"}, {"h2", "corr_c3", At(26, 8, 56), "SHADOW"}, {"h3", "corr_c9", At(25, 11, 0), "ASSISTED"}} {
+	for _, h := range []struct{ id, corr, at, mode string }{{"h1", "corr_c4", At(26, 8, 55), "GOVERNED"}, {"h2", "corr_c3", At(26, 8, 56), "SHADOW"}, {"h3", "corr_c9", At(25, 8, 0), "ASSISTED"}} {
 		evs = append(evs, ev{tenant: TenantA, corr: h.corr, typ: "DECISION_MADE", ref: "dec_" + h.id, by: "core-trust", at: h.at,
 			payload: map[string]any{"decision_id": "dec_" + h.id, "decision_outcome": "ESCALATE", "mode": h.mode, "reason_codes": []string{"tst.reason.needs_person"}}})
 	}
-	evs = append(evs, ev{tenant: TenantA, typ: "OPEN", ref: "hof_h3", by: "admin", at: At(25, 11, 30)}) // an operator opens the third half an hour after it was made
+	evs = append(evs, ev{tenant: TenantA, typ: "OPEN", ref: "hof_h3", by: "admin", at: At(25, 8, 30)}) // an operator opens the third half an hour after it was made
 	sort.SliceStable(evs, func(i, j int) bool { return evs[i].at < evs[j].at })
 	events := map[int]string{}
 	clk := &seedClock{now: Instant(1, 0, 0)}
@@ -277,7 +277,7 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 	}
 	// a decision of a non-currency unit is not money and is left out; an envelope per unit
 	run(`INSERT INTO exposure_envelope (tenant_id, currency, limit_magnitude, provisioned_by, unit) VALUES ('ten_aa','USD',100000,'x','USD'),('ten_aa',NULL,50,'x','tst.unit.items')`)
-	run(`INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at) VALUES ('ten_aa','pol_1','2.0',policy_version_key('2.0'),'x',$1::timestamptz)`, At(25, 10, 0))
+	run(`INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at) VALUES ('ten_aa','pol_1','2.0',policy_version_key('2.0'),'x',$1::timestamptz)`, At(25, 7, 0))
 	if NoControlFacts {
 		return
 	}

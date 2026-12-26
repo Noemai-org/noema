@@ -46,7 +46,7 @@ func facts() read.Facts {
 			{ID: "inv_c6", Correlation: "corr_c6", State: "AWAITING_EXTERNAL_OUTCOME", RequestedAt: p(tm(26, 8, 10)), UpdatedAt: tm(26, 8, 45), Channel: s("text"), Capability: s("tst.cap.one"), PackVersion: s("1.0.0"), Mode: s("GOVERNED"), FirstDecisionAt: p(tm(26, 8, 12)), AllowIssuedAt: p(tm(26, 8, 12)), HasGrant: true, Receipts: 1, AllAchieved: b(false), LatestUnknown: b(true), Approval: "NONE"},
 			{ID: "inv_c7", Correlation: "corr_c7", State: "COMPLETED", RequestedAt: p(tm(25, 22, 0)), UpdatedAt: tm(25, 22, 10), Channel: s("text"), Approval: "NONE"},
 			{ID: "inv_c8", Correlation: "corr_c8", State: "EXPIRED", RequestedAt: p(tm(26, 2, 0)), UpdatedAt: tm(26, 3, 0), Channel: s("text"), Capability: s("tst.cap.two"), PackVersion: s("1.0.0"), FirstDecisionAt: p(tm(26, 2, 0).Add(10 * time.Second)), Approval: "EXPIRED", ApprovalRequestedAt: p(tm(26, 2, 5))},
-			{ID: "inv_c9", Correlation: "corr_c9", State: "COMPLETED", RequestedAt: p(tm(25, 10, 0)), UpdatedAt: tm(25, 10, 30), Channel: s("text"), Capability: s("tst.cap.one"), PackVersion: s("1.0.0"), Mode: s("GOVERNED"), FirstDecisionAt: p(tm(25, 10, 3).Add(20 * time.Second)), AllowIssuedAt: p(tm(25, 10, 5)), HasGrant: true, Receipts: 1, AllAchieved: b(true), LatestUnknown: b(false), FirstAchievedAt: p(tm(25, 10, 20)), Approval: "NONE"},
+			{ID: "inv_c9", Correlation: "corr_c9", State: "COMPLETED", RequestedAt: p(tm(25, 7, 0)), UpdatedAt: tm(25, 7, 30), Channel: s("text"), Capability: s("tst.cap.one"), PackVersion: s("1.0.0"), Mode: s("GOVERNED"), FirstDecisionAt: p(tm(25, 7, 3).Add(20 * time.Second)), AllowIssuedAt: p(tm(25, 7, 5)), HasGrant: true, Receipts: 1, AllAchieved: b(true), LatestUnknown: b(false), FirstAchievedAt: p(tm(25, 7, 20)), Approval: "NONE"},
 		},
 		Decisions: []read.DecisionFact{
 			{ID: "dec_c1", Correlation: "corr_c1", CreatedAt: tm(26, 8, 5), Outcome: "ALLOW", Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0"), Mode: s("GOVERNED")},
@@ -56,13 +56,13 @@ func facts() read.Facts {
 			{ID: "dec_c5", Correlation: "corr_c5", CreatedAt: tm(26, 8, 50), Outcome: "CONFIRM", Capability: s("tst.cap.two"), Channel: s("text"), PackVersion: s("1.0.0")},
 			{ID: "dec_c6", Correlation: "corr_c6", CreatedAt: tm(26, 8, 12), Outcome: "ALLOW", Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0"), Mode: s("GOVERNED")},
 			{ID: "dec_c8", Correlation: "corr_c8", CreatedAt: tm(26, 2, 0), Outcome: "CONFIRM", Capability: s("tst.cap.two"), Channel: s("text"), PackVersion: s("1.0.0")},
-			{ID: "dec_c9", Correlation: "corr_c9", CreatedAt: tm(25, 10, 5), Outcome: "ALLOW", Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0"), Mode: s("GOVERNED")},
+			{ID: "dec_c9", Correlation: "corr_c9", CreatedAt: tm(25, 7, 5), Outcome: "ALLOW", Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0"), Mode: s("GOVERNED")},
 		},
 		Receipts: []read.ReceiptFact{
 			{ID: "rcp_1", State: "ACKNOWLEDGED", Action: "TST", DispatchedAt: tm(26, 8, 10), LatestVerdict: s("ACHIEVED"), LatestVerifiedAt: p(tm(26, 8, 20)), Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0"), Mode: s("GOVERNED")},
 			{ID: "rcp_2", State: "ACKNOWLEDGED", Action: "TST", DispatchedAt: tm(26, 7, 30), LatestVerdict: s("ACHIEVED"), LatestVerifiedAt: p(tm(26, 7, 35)), Capability: s("tst.cap.two"), Channel: s("proposal"), PackVersion: s("1.0.0"), Mode: s("ASSISTED")},
 			{ID: "rcp_3", State: "OUTCOME_UNKNOWN", Action: "TST", DispatchedAt: tm(26, 8, 30), LatestVerdict: s("UNKNOWN"), LatestVerifiedAt: p(tm(26, 8, 40)), UnknownAt: []time.Time{tm(26, 8, 40)}, Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0"), Mode: s("GOVERNED")},
-			{ID: "rcp_4", State: "ACKNOWLEDGED", Action: "TST", DispatchedAt: tm(25, 10, 10), LatestVerdict: s("ACHIEVED"), LatestVerifiedAt: p(tm(25, 10, 20)), Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0"), Mode: s("GOVERNED")},
+			{ID: "rcp_4", State: "ACKNOWLEDGED", Action: "TST", DispatchedAt: tm(25, 7, 10), LatestVerdict: s("ACHIEVED"), LatestVerifiedAt: p(tm(25, 7, 20)), Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0"), Mode: s("GOVERNED")},
 		},
 		Approvals: []read.ApprovalFact{
 			{ID: "cfr_c2", RequestedAt: tm(26, 7, 10), ExpiresAt: tm(26, 19, 0), State: "ACCEPT", AnsweredAt: p(tm(26, 7, 20)), Capability: "tst.cap.two", Channel: s("proposal"), PackVersion: s("1.0.0"), Mode: s("ASSISTED")},
@@ -72,17 +72,17 @@ func facts() read.Facts {
 		Handoffs: []read.HandoffFact{
 			{At: tm(26, 5, 30), Mode: "GOVERNED", Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0")},
 			{At: tm(26, 6, 30), Mode: "SHADOW", Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0")},
-			{At: tm(25, 11, 0), Mode: "ASSISTED", OpenedAt: p(tm(25, 11, 30)), Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0")},
+			{At: tm(25, 8, 0), Mode: "ASSISTED", OpenedAt: p(tm(25, 8, 30)), Capability: s("tst.cap.one"), Channel: s("text"), PackVersion: s("1.0.0")},
 		},
 		Exposure: []read.ExposureFact{
 			{Unit: "USD", Magnitude: 1000, AchievedAt: p(tm(26, 8, 20)), Capability: s("tst.cap.one"), Channel: s("text"), Pack: s("1.0.0"), Mode: s("GOVERNED")},
 			{Unit: "EUR", Magnitude: 700, AchievedAt: p(tm(26, 7, 35)), Capability: s("tst.cap.two"), Channel: s("proposal"), Pack: s("1.0.0"), Mode: s("ASSISTED")},
-			{Unit: "USD", Magnitude: 500, Released: true, AchievedAt: p(tm(25, 10, 20)), Capability: s("tst.cap.one"), Channel: s("text"), Pack: s("1.0.0"), Mode: s("GOVERNED")},
+			{Unit: "USD", Magnitude: 500, Released: true, AchievedAt: p(tm(25, 7, 20)), Capability: s("tst.cap.one"), Channel: s("text"), Pack: s("1.0.0"), Mode: s("GOVERNED")},
 		},
 		Limits:     []read.LimitFact{{Unit: "USD", Limit: 100000}},
 		OtherUnits: 1,
 		Versions: []read.VersionFact{
-			{At: tm(25, 10, 0), Kind: "POLICY"},
+			{At: tm(25, 7, 0), Kind: "POLICY"},
 			{At: tm(25, 14, 0), Kind: "MODE", Capability: s("tst.cap.one"), ModeWord: s("GOVERNED")},
 		},
 	}
@@ -166,8 +166,8 @@ func wantNo(t *testing.T, m map[string]any, status, text string, path ...string)
 func TestTheDashboardCountsTodayAgainstTheDayBeforeFromTheFacts(t *testing.T) { // REQ-UI-003, A1901 item 1
 	d := dashboard(t, facts(), ptr(1), control())
 	wantCount(t, d, 7, "today", "requests", "current")
-	wantCount(t, d, 2, "today", "requests", "previous")
-	if c := at_(d, "today", "requests", "change"); c != "Up 5" {
+	wantCount(t, d, 1, "today", "requests", "previous")
+	if c := at_(d, "today", "requests", "change"); c != "Up 6" {
 		t.Errorf("requests change %v", c)
 	}
 	wantCount(t, d, 2, "today", "verified_resolutions", "current")  // c1 and c2 of the five that ended; c3, c4 and c8 ended otherwise
@@ -586,7 +586,7 @@ func TestThePeriodIsHalfOpenUTCAndThePreviousIsTheSameLengthJustBefore(t *testin
 		if !ok || !bd.From.Equal(w[0]) || !bd.To.Equal(w[1]) {
 			t.Errorf("%s: %v to %v", p, bd.From, bd.To)
 		}
-		if !bd.PrevTo.Equal(bd.From) || bd.To.Sub(bd.From) != bd.PrevTo.Sub(bd.PrevFrom) {
+		if !bd.PrevFrom.Equal(bd.From.AddDate(0, 0, -bd.Days)) || tm(26, 23, 59).Sub(bd.From) != bd.PrevTo.Sub(bd.PrevFrom) { // A2306: the previous window is as long as the part of this period that has passed
 			t.Errorf("%s: the previous period is %v to %v", p, bd.PrevFrom, bd.PrevTo)
 		}
 	}
@@ -806,10 +806,11 @@ func TestTheComparisonIsTheSameElapsedPartOfThePreviousPeriod(t *testing.T) { //
 }
 
 func TestAnEventYesterdayAfterTheSameTimeOfDayIsNotInTheComparison(t *testing.T) { // A2306
-	d := dashboard(t, facts(), ptr(1), control())
-	// c9 was requested yesterday at 10:00 and c7 at 22:00; at 09:00 today neither had happened yet in the previous period
-	wantCount(t, d, 0, "today", "requests", "previous")
-	wantCount(t, d, 0, "today", "verified_resolutions", "previous")
+	f := facts()
+	// one more request yesterday at 10:00: after 09:00, the point today has reached, so it is not in the comparison
+	f.Actions = append(f.Actions, read.ActionFact{ID: "inv_late", Correlation: "corr_late", State: "COMPLETED", RequestedAt: p(tm(25, 10, 0)), UpdatedAt: tm(25, 10, 30), Channel: s("text"), Approval: "NONE"})
+	d := dashboard(t, f, ptr(1), control())
+	wantCount(t, d, 1, "today", "requests", "previous") // c9 only (07:00); c7 (22:00) and the late one (10:00) came after 09:00
 	per := d["period"].(map[string]any)
 	from, _ := time.Parse(time.RFC3339, per["from"].(string))
 	obs, _ := time.Parse(time.RFC3339, per["observed_to"].(string))

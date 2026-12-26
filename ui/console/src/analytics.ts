@@ -1,5 +1,5 @@
 // UI-08 CONSOLE-5 (REQ-UI-003, AGENT-13; A1901 item 2, A1903, A1904): the page's view of console-analytics.v1: volume, resolution, autonomy, speed, why Noema stopped, approvals, reliability, value, SHADOW and version
-// changes over a period and the previous equal period, with the six filters the backend applied. Read-only; the page counts nothing. The query holds only the six filters, each at most once.
+// changes over a period and the same part of the previous period, with the six filters the backend applied. Read-only; the page counts nothing. The query holds only the six filters, each at most once.
 import { getParsed, type Loaded } from "./fetching.js";
 import { parseKill, parsePeriod, type KillSwitch, type Period } from "./dashboard.js";
 import {

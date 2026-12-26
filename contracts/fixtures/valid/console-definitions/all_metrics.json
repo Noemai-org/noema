@@ -39,35 +39,35 @@
     {
       "metric_id": "dash.requests",
       "name": "Requests",
-      "section": "Today against the previous period",
+      "section": "Today against the same part of the previous period",
       "definition": "Requests received in the period, one per investigation.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
       "metric_id": "dash.verified_resolutions",
       "name": "Verified resolutions",
-      "section": "Today against the previous period",
+      "section": "Today against the same part of the previous period",
       "definition": "Actions that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success.",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
       "metric_id": "dash.handoffs",
       "name": "Handoffs",
-      "section": "Today against the previous period",
+      "section": "Today against the same part of the previous period",
       "definition": "Handoffs created in the period (A1851: a governed ESCALATE delivers one verified handoff).",
       "computability": "COMPUTABLE_WITH_CAVEAT"
     },
     {
       "metric_id": "dash.refusals",
       "name": "Refusals",
-      "section": "Today against the previous period",
+      "section": "Today against the same part of the previous period",
       "definition": "Actions in which Trust decided REJECT.",
       "computability": "COMPUTABLE"
     },
     {
       "metric_id": "dash.unknown_outcomes",
       "name": "Unknown outcomes (new in period)",
-      "section": "Today against the previous period",
+      "section": "Today against the same part of the previous period",
       "definition": "Receipts that received an UNKNOWN verdict in the period.",
       "computability": "COMPUTABLE"
     },

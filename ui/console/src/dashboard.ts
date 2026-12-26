@@ -1,4 +1,4 @@
-// UI-08 CONSOLE-5 (REQ-UI-003, AGENT-13; A1901 item 1, A1903): the page's view of console-dashboard.v1: what needs attention, today against the previous period, the safety strip, capabilities by mode and the
+// UI-08 CONSOLE-5 (REQ-UI-003, AGENT-13; A1901 item 1, A1903): the page's view of console-dashboard.v1: what needs attention, today against the same part of the previous period, the safety strip, capabilities by mode and the
 // connectors. The page counts nothing and decides nothing: every figure is the backend's, and a figure it could not read says `No data` or `No source`.
 import { hasDigitRun } from "./digitrun.js";
 import { getParsed, type Loaded } from "./fetching.js";

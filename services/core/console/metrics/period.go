@@ -19,7 +19,7 @@ const (
 	Last30 Period = "LAST_30_DAYS"
 )
 
-// Bounds is a period as a half-open UTC interval [From, To) and the previous equal period [PrevFrom, PrevTo).
+// Bounds is a period as a half-open UTC interval [From, To), and the comparison window [PrevFrom, PrevTo): the same elapsed part of the previous period (A2306). At 09:00 of the 26th, Today is compared with the 25th from 00:00 to 09:00, and the last seven days with the seven days before them up to the same point. The comparison is never the whole of the previous period, which would set a part of a day against a whole one.
 type Bounds struct {
 	Label                      string
 	Days                       int
@@ -41,7 +41,12 @@ func BoundsOf(p Period, asOf time.Time) (Bounds, bool) {
 	}
 	to := midnight(asOf).AddDate(0, 0, 1)
 	from := to.AddDate(0, 0, -days)
-	return Bounds{Label: label, Days: days, From: from, To: to, PrevFrom: from.AddDate(0, 0, -days), PrevTo: from}, true
+	observed := to
+	if asOf.Before(observed) { // the figures stop at as_of; the comparison stops at the same elapsed point
+		observed = asOf
+	}
+	prevFrom := from.AddDate(0, 0, -days)
+	return Bounds{Label: label, Days: days, From: from, To: to, PrevFrom: prevFrom, PrevTo: prevFrom.Add(observed.Sub(from))}, true
 }
 
 // Filter is the six filters of the analytics; an empty member is not filtered. Reason is the opaque key of a reason, never its code.

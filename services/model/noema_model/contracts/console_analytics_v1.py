@@ -65,7 +65,7 @@ class ConsoleAnalyticsV1AvailableReasonsItem(ContractModel):
 
 
 class ConsoleAnalyticsV1Comparison(ContractModel):
-    """What the headline figures are compared with: the previous equal period. Source: console-analytics.v1.json#/properties/comparison"""
+    """What the headline figures are compared with: the same elapsed part of the previous period (A2306). Source: console-analytics.v1.json#/properties/comparison"""
 
     model_config = ConfigDict(extra="forbid")
     basis: ConsoleCommonV1Label
@@ -90,7 +90,7 @@ class ConsoleAnalyticsV1FiltersPeriod(StrEnum):
 
 
 class ConsoleAnalyticsV1Period(ContractModel):
-    """The period as a half-open UTC interval [from, to) and the previous equal period [previous_from, previous_to), from the backend's clock (the page never reads its own). Source: console-analytics.v1.json#/properties/period"""
+    """The period as a half-open UTC interval [from, to) and the comparison window [previous_from, previous_to): the same elapsed part of the previous period, so it is as long as [from, observed_to) and ends at the same poin... Source: console-analytics.v1.json#/properties/period"""
 
     model_config = ConfigDict(extra="forbid")
     label: ConsoleCommonV1Label

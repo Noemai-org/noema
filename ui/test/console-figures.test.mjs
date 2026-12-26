@@ -104,7 +104,7 @@ test("a dashboard that has an empty day says No data and not zero", () => {
 test("the analytics is read with its six filters, its comparison and every section", () => {
   const a = parseAnalytics(valid("console-analytics", "ops_filtered"));
   assert.deepEqual(a.filters, { period: "LAST_7_DAYS", capability: "tst.cap.example_write", mode: "GOVERNED", channel: "text", reason: "reasonkeyone", packVersion: "1.0.0" });
-  assert.equal(a.comparison.basis, "Previous equal period");
+  assert.equal(a.comparison.basis, "Compared with the same part of the previous period");
   for (const k of ["volume", "resolution", "autonomy", "speed", "whyStopped", "approvals", "reliability", "value", "shadow", "versions"]) assert.ok(a[k], k);
   assert.deepEqual(a.value.rows.map((r) => r.currency), ["USD", "NGN"]);
   assert.equal(a.value.rows[0].verifiedCorrectedMinor, 12345678);

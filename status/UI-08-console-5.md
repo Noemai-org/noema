@@ -69,3 +69,17 @@ The metrics note said four handoff metrics were not computable; EXE-18 has since
 
 ## Pre-work for the next agent
 Exact next step: wire the control facts in the browser harness (a pack for `ops` facts) so the capabilities and connector tiles carry values in Playwright; then Actions and Health on the same `read`/`metrics` pattern. Read first: `console/metrics/figures.go`, `console/read/analytics.go`, `migrations/0225`. Do not touch: the texts' rules (`everyText`), the definitions extract (generate, never edit).
+
+# Session 2026-12-26 · UI-08 CONSOLE-5 (R3: rename to actions, like-with-like comparison)
+
+## Session summary
+- What changed: merged the renamed console base (`feat/UI-08-console-handoffs`, 5d2f0a37e) into #1907 (A2307, A2308); the dashboard/analytics contracts, fixtures, metrics catalogue, Go, SQL (migration 0225 in place), seed and UI now say action (`console-actions-list`, `console-action-detail`, `open_actions`, `ActionFact`, `console_action_attrs`, `console_analytics_actions_t`). Generated types and `shape_refusals.json` regenerated, not hand-merged. A2306: the comparison window is the same elapsed part of the previous period (`BoundsOf`: `PrevTo = PrevFrom + (min(as_of, To) - From)`); no new contract member (`previous_to` now means that point); basis reads "Compared with the same part of the previous period"; section title "Today against the same part of the previous period".
+- Why: A2306, A2307, A2308.
+- Red first: `tools/contracts/test_console_no_case_word.py` code scan fails on 0d03e74d3 (first finding `services/core/console/metrics/analytics.go:22`); commit b16c235d9 is red for A2306 (`TestTheComparisonIsTheSameElapsedPartOfThePreviousPeriod`: "TODAY: the comparison window is 24h0m0s long, the figures' window is 9h0m0s"; Python `TheComparisonIsLikeWithLike`).
+- Seed and test facts of the 25th (c9, rcp_4, h3, the policy publication) moved from 10:00/11:00 to 07:00/08:00 so that the previous window (00:00 to 09:00) still holds them; the independent-query test compares with `[day25, as_of - 24h)`.
+- A period with no row in either window still says `No data`, never zero (existing tests, plus the new one).
+- Pre-existing red on #1907 (also on 0d03e74d3, not caused by this work, NOT fixed here): `platform/db` `TestEverySecurityDefinerFunctionThatTakesATenantArgumentHasBeenReviewed` (console_action_attrs, was console_case_attrs), `TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed` (console_exposure_limits_t, console_versions_t), `TestNoRuntimeCodeAltersTheSessionsTenantBinding` and `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` (internal/consoleseed). Each needs a reviewed entry with proof, the IO's call.
+
+## Pre-work for the next agent
+- Exact next step: IO pushes and decides the four pre-existing platform/db reviews above.
+- Do not touch: the period presets and NOEMA_CONSOLE_ANALYTICS_ROWS_MAX.

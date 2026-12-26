@@ -59,17 +59,17 @@ func benchFacts() read.Facts {
 			{ID: "inv_w1", Correlation: "corr_w1", State: "COMPLETED", RequestedAt: tp(day(24, 8, 0)), UpdatedAt: day(24, 8, 30), Channel: sp("text"), Capability: sp("tst.cap.example_write"), PackVersion: sp("1.0.0"), Mode: sp("GOVERNED"),
 				FirstDecisionAt: tp(day(24, 8, 1)), AllowIssuedAt: tp(day(24, 8, 1)), HasGrant: true, Receipts: 1, AllAchieved: bp(true), LatestUnknown: bp(false), FirstAchievedAt: tp(day(24, 8, 20)), Approval: "NONE"},
 			{ID: "inv_w2", Correlation: "corr_w2", State: "AWAITING_CONFIRMATION", RequestedAt: tp(day(24, 8, 40)), UpdatedAt: day(24, 8, 45), Channel: sp("text"), Capability: sp("tst.cap.example_write"), PackVersion: sp("1.0.0"), FirstDecisionAt: tp(day(24, 8, 41)), Approval: "WAITING"},
-			{ID: "inv_w3", Correlation: "corr_w3", State: "REJECTED", RequestedAt: tp(day(23, 9, 0)), UpdatedAt: day(23, 9, 5), Channel: sp("text"), PackVersion: sp("1.0.0"), FirstDecisionAt: tp(day(23, 9, 1)), Approval: "NONE"},
+			{ID: "inv_w3", Correlation: "corr_w3", State: "REJECTED", RequestedAt: tp(day(23, 8, 0)), UpdatedAt: day(23, 8, 5), Channel: sp("text"), PackVersion: sp("1.0.0"), FirstDecisionAt: tp(day(23, 8, 1)), Approval: "NONE"},
 		},
 		Decisions: []read.DecisionFact{
 			{ID: "dec_w1", Correlation: "corr_w1", CreatedAt: day(24, 8, 1), Outcome: "ALLOW", Capability: sp("tst.cap.example_write"), Channel: sp("text"), PackVersion: sp("1.0.0"), Mode: sp("GOVERNED")},
-			{ID: "dec_w3", Correlation: "corr_w3", CreatedAt: day(23, 9, 1), Outcome: "REJECT", Reasons: []string{"demo.reason.stale", "STALE_EVIDENCE"}, Channel: sp("text"), PackVersion: sp("1.0.0")},
+			{ID: "dec_w3", Correlation: "corr_w3", CreatedAt: day(23, 8, 1), Outcome: "REJECT", Reasons: []string{"demo.reason.stale", "STALE_EVIDENCE"}, Channel: sp("text"), PackVersion: sp("1.0.0")},
 		},
 		Receipts:  []read.ReceiptFact{{ID: "rcp_w1", State: "ACKNOWLEDGED", Action: "X", DispatchedAt: day(24, 8, 10), LatestVerdict: sp("ACHIEVED"), LatestVerifiedAt: tp(day(24, 8, 20)), Capability: sp("tst.cap.example_write"), Channel: sp("text"), PackVersion: sp("1.0.0"), Mode: sp("GOVERNED")}},
 		Approvals: []read.ApprovalFact{{ID: "cfr_wait01", RequestedAt: day(24, 8, 42), ExpiresAt: day(24, 12, 0), State: "WAITING", Capability: "tst.cap.example_write", Channel: sp("text"), PackVersion: sp("1.0.0")}},
 		Exposure:  []read.ExposureFact{{Unit: "USD", Magnitude: 1500, AchievedAt: tp(day(24, 8, 20)), Capability: sp("tst.cap.example_write"), Channel: sp("text"), Pack: sp("1.0.0"), Mode: sp("GOVERNED")}},
 		Limits:    []read.LimitFact{{Unit: "USD", Limit: 100000}},
-		Versions:  []read.VersionFact{{At: day(23, 10, 0), Kind: "POLICY"}},
+		Versions:  []read.VersionFact{{At: day(23, 8, 30), Kind: "POLICY"}},
 	}
 }
 
@@ -127,7 +127,7 @@ func TestTheAnalyticsDefaultsToSevenDaysAndEchoesTheFiltersItApplied(t *testing.
 	r, ff, _ := analyticsRig(t)
 	b := signedIn(t, r, "ops-person")
 	a := decode[contracts.ConsoleAnalyticsV1](t, b.get("/console/v1/analytics").Body)
-	if a.Filters.Period != contracts.ConsoleAnalyticsV1FiltersPeriodLAST7DAYS || a.Comparison.Basis != "Previous equal period" || a.Period.From != "2026-12-18T00:00:00Z" {
+	if a.Filters.Period != contracts.ConsoleAnalyticsV1FiltersPeriodLAST7DAYS || a.Comparison.Basis != "Compared with the same part of the previous period" || a.Period.From != "2026-12-18T00:00:00Z" {
 		t.Errorf("%+v %+v %+v", a.Filters, a.Comparison, a.Period)
 	}
 	if !ff.calls[0].from.Equal(day(11, 0, 0)) || !ff.calls[0].to.Equal(day(25, 0, 0)) {

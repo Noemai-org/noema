@@ -243,7 +243,7 @@ func (t *ConsoleAnalyticsV1AvailableReasonsItem) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleAnalyticsV1Comparison is generated from console-analytics.v1.json#/properties/comparison.
-// What the headline figures are compared with: the previous equal period.
+// What the headline figures are compared with: the same elapsed part of the previous period (A2306).
 type ConsoleAnalyticsV1Comparison struct {
 	Basis ConsoleCommonV1Label `json:"basis"`
 	From  CommonV2Timestamp    `json:"from"`
@@ -340,7 +340,7 @@ func (e *ConsoleAnalyticsV1FiltersPeriod) UnmarshalJSON(b []byte) error {
 }
 
 // ConsoleAnalyticsV1Period is generated from console-analytics.v1.json#/properties/period.
-// The period as a half-open UTC interval [from, to) and the previous equal period [previous_from, previous_to), from the backend's clock (the page never reads its own).
+// The period as a half-open UTC interval [from, to) and the comparison window [previous_from, previous_to): the same elapsed part of the previous period, so it is as long as [from, observed_to) and ends at the same poin...
 type ConsoleAnalyticsV1Period struct {
 	Label        ConsoleCommonV1Label     `json:"label"`
 	From         CommonV2Timestamp        `json:"from"`

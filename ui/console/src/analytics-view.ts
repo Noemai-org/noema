@@ -1,4 +1,4 @@
-// UI-08 CONSOLE-5 (REQ-UI-003; WCAG 2.2 AA; A1901 item 2, A1903, A1904): the analytics. Six filters (period, capability, mode, channel, reason, pack version), the previous equal period for the headline figures, and a
+// UI-08 CONSOLE-5 (REQ-UI-003; WCAG 2.2 AA; A1901 item 2, A1903, A1904): the analytics. Six filters (period, capability, mode, channel, reason, pack version), the same part of the previous period for the headline figures, and a
 // section for volume, resolution, autonomy, speed, why Noema stopped, approvals, reliability, value, SHADOW and version changes. Every chart has its table, every figure its definition, the export holds
 // aggregates only, and nothing here can change a decision: the page reads and draws. A rate always shows its numerator and denominator; money is one row for each currency.
 import { createElement as h, useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
@@ -83,7 +83,7 @@ export function AnalyticsScreen({ f, refreshSeconds, refreshKey }: Props) {
     const v = a.volume, r = a.resolution, au = a.autonomy, sp = a.speed, w = a.whyStopped, ap = a.approvals, rel = a.reliability;
     body = h("div", null,
       h(Filter, { a, filters, set: setFilters }),
-      h("p", { className: "console-sub" }, `${per}. ${upTo} Compared with the ${a.comparison.basis.toLowerCase()}, ${a.comparison.from.slice(0, 10)} to ${a.comparison.to.slice(0, 10)}. ${a.period.clockNote}`),
+      h("p", { className: "console-sub" }, `${per}. ${upTo} ${a.comparison.basis}, ${a.comparison.from.slice(0, 10)} to ${a.comparison.to.slice(0, 10)}. ${a.period.clockNote}`),
       h("p", null, h("a", { className: "console-button", href: exportPath(filters), download: "noema-analytics.csv" }, "Export this view as CSV"), h("span", { className: "console-sub" }, " Aggregates only, with each figure's definition.")),
       h(Section, { id: "ana-volume", title: "Volume" }, h("div", { className: "console-grid" }, h(CompareTile, { c: v.requests })),
         h(TrendChart, { t: v.perDay, period: per }), h(Chart, { b: v.byCapabilityAndChannel, period: per }), h(Chart, { b: v.howEnded, period: per })),

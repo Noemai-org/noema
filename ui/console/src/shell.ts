@@ -120,15 +120,15 @@ export function Console({ f = fetch, path = window.location.pathname }: { f?: ty
   }, [f]);
 
   switch (view.kind) {
-    action "loading": return h("main", { id: "main", className: "console-plain" }, h("p", null, "Loading the console"));
-    action "unavailable": return h(Plain, { title: "This is unavailable right now" }, h("p", null, "Try again in a moment."), h("button", { type: "button", onClick: () => void first() }, "Try again"));
-    action "ended": return h("div", { role: "alert" }, h(Plain, { title: "Your session has ended" }, h("p", null, "Sign in again to continue."), h(SignInLink, null)));
-    action "signedOut":
+    case "loading": return h("main", { id: "main", className: "console-plain" }, h("p", null, "Loading the console"));
+    case "unavailable": return h(Plain, { title: "This is unavailable right now" }, h("p", null, "Try again in a moment."), h("button", { type: "button", onClick: () => void first() }, "Try again"));
+    case "ended": return h("div", { role: "alert" }, h(Plain, { title: "Your session has ended" }, h("p", null, "Sign in again to continue."), h(SignInLink, null)));
+    case "signedOut":
       if (path === "/refused") {
         return h(Plain, { title: "This is unavailable" }, h("p", null, "This account cannot use the console. If you think this is wrong, ask your administrator."), h(SignInLink, null));
       }
       return h(Plain, { title: "Noema console" }, h("p", null, "Sign in with your company account to use the console."), h(SignInLink, null));
-    action "ready":
+    case "ready":
       return h("div", { className: "console-shell" },
         h(Chrome, { s: view.session, lost: view.lost, signOut, failed: signOutFailed, f, csrf: view.csrf }),
         h(Nav, { screens: view.session.screens, current: path }),

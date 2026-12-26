@@ -104,10 +104,10 @@ func TestTheActionsOfTheWindowAreTheLoginsOwnWithTheirFacts(t *testing.T) { // R
 	if n := len(w.dashCall(t, w.a, actionsSQL, dFrom, time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC), dAsOf)); n != 2 {
 		t.Errorf("the 25th has %d actions, want 2", n)
 	}
-	if n := len(w.dashCall(t, w.a, actionsSQL, dFrom, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), dAsOf)); n != 0 { // c9 was requested AT `to`: out
+	if n := len(w.dashCall(t, w.a, actionsSQL, dFrom, time.Date(2026, 12, 25, 7, 0, 0, 0, time.UTC), dAsOf)); n != 0 { // c9 was requested AT `to`: out
 		t.Errorf("a window ending at c9's request has %d actions, want 0", n)
 	}
-	if n := len(w.dashCall(t, w.a, actionsSQL, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 25, 10, 1, 0, 0, time.UTC), dAsOf)); n != 1 { // and AT `from`: in
+	if n := len(w.dashCall(t, w.a, actionsSQL, time.Date(2026, 12, 25, 7, 0, 0, 0, time.UTC), time.Date(2026, 12, 25, 7, 1, 0, 0, time.UTC), dAsOf)); n != 1 { // and AT `from`: in
 		t.Errorf("a window starting at c9's request has %d actions, want 1", n)
 	}
 }

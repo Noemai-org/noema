@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/console-dashboard.v1.json",
   "title": "Console dashboard (v1)",
-  "description": "UI-08 console wave 3 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-21; A1901 item 1, A1903, A1904). A RESPONSE only: what needs attention now, today against the previous equal period, the safety strip, capabilities by mode and connectors at a glance. Every figure is read from stored records, never from logs; missing data says `No data` and a figure with no stored fact says `No source`, never zero. It carries no member a page could write and no assignment, queue, priority or close. Analytics never influences a Trust decision (A1904). SYNTHETIC examples only.",
+  "description": "UI-08 console wave 3 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-21; A1901 item 1, A1903, A1904). A RESPONSE only: what needs attention now, today against the same elapsed part of the previous period (A2306), the safety strip, capabilities by mode and connectors at a glance. Every figure is read from stored records, never from logs; missing data says `No data` and a figure with no stored fact says `No source`, never zero. It carries no member a page could write and no assignment, queue, priority or close. Analytics never influences a Trust decision (A1904). SYNTHETIC examples only.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -56,7 +56,7 @@
         "clock_note"
       ],
       "additionalProperties": false,
-      "description": "The period as a half-open UTC interval [from, to) and the previous equal period [previous_from, previous_to), from the backend's clock (the page never reads its own)."
+      "description": "The period as a half-open UTC interval [from, to) and the comparison window [previous_from, previous_to): the same elapsed part of the previous period, so it is as long as [from, observed_to) and ends at the same point one period earlier (A2306), from the backend's clock (the page never reads its own)."
     },
     "needs_attention": {
       "type": "object",
@@ -145,7 +145,7 @@
         "unknown_outcomes"
       ],
       "additionalProperties": false,
-      "description": "Today against the previous period (requests, verified resolutions, handoffs, refusals, unknown outcomes)."
+      "description": "Today against the same part of the previous period (requests, verified resolutions, handoffs, refusals, unknown outcomes)."
     },
     "safety": {
       "type": "object",

@@ -30,7 +30,7 @@ class ConsoleDashboardV1NeedsAttentionApprovalsItem(ContractModel):
 
 
 class ConsoleDashboardV1Period(ContractModel):
-    """The period as a half-open UTC interval [from, to) and the previous equal period [previous_from, previous_to), from the backend's clock (the page never reads its own). Source: console-dashboard.v1.json#/properties/period"""
+    """The period as a half-open UTC interval [from, to) and the comparison window [previous_from, previous_to): the same elapsed part of the previous period, so it is as long as [from, observed_to) and ends at the same poin... Source: console-dashboard.v1.json#/properties/period"""
 
     model_config = ConfigDict(extra="forbid")
     label: ConsoleCommonV1Label
@@ -60,7 +60,7 @@ class ConsoleDashboardV1SchemaVersion(StrEnum):
 
 
 class ConsoleDashboardV1Today(ContractModel):
-    """Today against the previous period (requests, verified resolutions, handoffs, refusals, unknown outcomes). Source: console-dashboard.v1.json#/properties/today"""
+    """Today against the same part of the previous period (requests, verified resolutions, handoffs, refusals, unknown outcomes). Source: console-dashboard.v1.json#/properties/today"""
 
     model_config = ConfigDict(extra="forbid")
     requests: ConsoleMeasureV1Comparison
@@ -83,7 +83,7 @@ class ConsoleDashboardV1NeedsAttention(ContractModel):
 
 
 class ConsoleDashboardV1(ContractModel):
-    """UI-08 console wave 3 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-21; A1901 item 1, A1903, A1904). A RESPONSE only: what needs attention now, today against the previous equal period, the safety str... Source: console-dashboard.v1.json"""
+    """UI-08 console wave 3 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-21; A1901 item 1, A1903, A1904). A RESPONSE only: what needs attention now, today against the same elapsed part of the previous per... Source: console-dashboard.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
     schema_version: ConsoleDashboardV1SchemaVersion

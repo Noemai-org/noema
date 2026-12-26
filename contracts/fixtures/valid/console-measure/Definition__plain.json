@@ -1,7 +1,7 @@
 {
   "metric_id": "dash.requests",
   "name": "Requests",
-  "section": "Today against the previous period",
+  "section": "Today against the same part of the previous period",
   "definition": "Requests received.",
   "computability": "COMPUTABLE"
 }

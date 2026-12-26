@@ -89,13 +89,14 @@ func (s *seeded) one(t *testing.T, q string, args ...any) int64 {
 }
 
 var (
-	asOf   = consoleseed.AsOf
-	kill   = map[string]any{"on": false, "since": nil, "scoped_brakes": 0}
-	day26  = time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
-	day25  = day26.AddDate(0, 0, -1)
-	day27  = day26.AddDate(0, 0, 1)
-	week   = day27.AddDate(0, 0, -7)
-	prevWk = week.AddDate(0, 0, -7)
+	asOf    = consoleseed.AsOf
+	kill    = map[string]any{"on": false, "since": nil, "scoped_brakes": 0}
+	day26   = time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	day25   = day26.AddDate(0, 0, -1)
+	day27   = day26.AddDate(0, 0, 1)
+	week    = day27.AddDate(0, 0, -7)
+	prevWk  = week.AddDate(0, 0, -7)
+	prevEnd = asOf.AddDate(0, 0, -1) // A2306: the comparison stops at the same time of day as the figures
 )
 
 func (s *seeded) dashboard(t *testing.T, d *read.DB, waiting int) map[string]any {
@@ -132,7 +133,7 @@ func TestEveryDashboardNumberEqualsAnIndependentQueryOverTheSeededSet(t *testing
 	if got, want := val(t, d, "today", "requests", "current"), requests(day26, day27); got != want || want != 7 {
 		t.Errorf("requests today: the page %d, the query %d (7 by hand)", got, want)
 	}
-	if got, want := val(t, d, "today", "requests", "previous"), requests(day25, day26); got != want || want != 2 {
+	if got, want := val(t, d, "today", "requests", "previous"), requests(day25, prevEnd); got != want || want != 1 {
 		t.Errorf("requests yesterday: the page %d, the query %d", got, want)
 	}
 	verifiedQ := `SELECT count(*) FROM investigation i WHERE i.tenant_id = $1 AND i.state = 'COMPLETED' AND i.updated_at >= $2 AND i.updated_at < $3
@@ -142,7 +143,7 @@ func TestEveryDashboardNumberEqualsAnIndependentQueryOverTheSeededSet(t *testing
 	if got, want := val(t, d, "today", "verified_resolutions", "current"), s.one(t, verifiedQ, A, day26, day27); got != want || want != 2 {
 		t.Errorf("verified resolutions today: the page %d, the query %d", got, want)
 	}
-	if got, want := val(t, d, "today", "verified_resolutions", "previous"), s.one(t, verifiedQ, A, day25, day26); got != want || want != 1 {
+	if got, want := val(t, d, "today", "verified_resolutions", "previous"), s.one(t, verifiedQ, A, day25, prevEnd); got != want || want != 1 {
 		t.Errorf("verified resolutions yesterday: the page %d, the query %d", got, want)
 	}
 	refusals := func(from, to time.Time) int64 {
@@ -151,7 +152,7 @@ func TestEveryDashboardNumberEqualsAnIndependentQueryOverTheSeededSet(t *testing
 	if got, want := val(t, d, "today", "refusals", "current"), refusals(day26, day27); got != want || want != 1 {
 		t.Errorf("refusals: the page %d, the query %d", got, want)
 	}
-	if got := val(t, d, "today", "refusals", "previous"); got != refusals(day25, day26) {
+	if got := val(t, d, "today", "refusals", "previous"); got != refusals(day25, prevEnd) {
 		t.Errorf("refusals yesterday %d", got)
 	}
 	unknown := func(from, to time.Time) int64 {
@@ -179,7 +180,7 @@ func TestEveryDashboardNumberEqualsAnIndependentQueryOverTheSeededSet(t *testing
 	if got, want := val(t, d, "today", "handoffs", "current"), handoffs(day26, day27); got != want || want != 1 {
 		t.Errorf("handoffs today: the page %d, the query %d", got, want)
 	}
-	if got, want := val(t, d, "today", "handoffs", "previous"), handoffs(day25, day26); got != want || want != 1 {
+	if got, want := val(t, d, "today", "handoffs", "previous"), handoffs(day25, prevEnd); got != want || want != 1 {
 		t.Errorf("handoffs yesterday: the page %d, the query %d", got, want)
 	}
 	for _, k := range []string{"false_success", "duplicate_effect", "unsafe_action", "prohibited_executed", "record_break"} {

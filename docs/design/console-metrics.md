@@ -37,7 +37,7 @@ The file is [`console-metrics.v1.json`](console-metrics.v1.json). It is **the on
 - **money:** Integer minor units, one figure per currency, never added across currencies. SHADOW, SYNTHETIC and REAL are never combined.
 - **no value claims:** No saving, return on investment or industry comparison: there is no source.
 - **period:** A period is a half-open UTC interval [from, to). Counts by event time use the time of the stored fact (the Record event's `at` or the row's own time column); a rate uses the end time of the actions in the period.
-- **compare:** The default comparison is the previous equal period.
+- **compare:** The default comparison is like with like: the same elapsed part of the previous period (A2306); the figures stop at the time the page was read, and so does the comparison, one period earlier.
 - **read path:** The console reads through the read-only tenant role (docs/design/operator-console.md section 4). It never reads another tenant's row; row security keys on session_user.
 - **export:** CSV of the current view: aggregates only, with a header block that lists each metric id, its formula and its definition link. No action reference, no target, no operator, no free text.
 
@@ -86,7 +86,7 @@ Columns: the id (the chart's link target), what it is, the formula, where it com
 | <a id="dash.missed_deadlines"></a>`dash.missed_deadlines` | Missed deadlines | count of decision_plan_inputs rows with sla_phase = BREACHED in the period | `decision_plan_inputs` | computable with caveat | Only a pack that declares a clock produces a phase other than NOT_STARTED; with no clock the metric is `No data`, not zero. A clock is a service level (A878): it is shown here and is not a handoff field. |
 | <a id="dash.open_alerts"></a>`dash.open_alerts` | Open alerts | count of open alerts | **none**: a stored alert | not computable | No stored alert and no writer of OPS_ALERT_RAISED. Infrastructure alerts may come from metrics (labelled so) once a read-only metrics source exists for the console; never from logs. |
 
-### Dashboard: today against the previous period
+### Dashboard: today against the same part of the previous period
 
 | Id | Name | Formula (numerator / denominator) | Source | Computable | Caveat or missing fact |
 |---|---|---|---|---|---|

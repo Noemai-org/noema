@@ -1,4 +1,4 @@
-// UI-08 CONSOLE-5 (REQ-UI-003; WCAG 2.2 AA; A1901 item 1, A1903): the dashboard. What needs attention, today against the previous period, the safety strip, capabilities by mode and the connectors, each figure the
+// UI-08 CONSOLE-5 (REQ-UI-003; WCAG 2.2 AA; A1901 item 1, A1903): the dashboard. What needs attention, today against the same part of the previous period, the safety strip, capabilities by mode and the connectors, each figure the
 // backend's own with its definition one link away. A page that cannot be loaded says so and shows nothing; a lost connection keeps the last verified page and says so; an empty day says `No data`, never zero.
 import { createElement as h, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { loadDashboard, type Dashboard } from "./dashboard.js";
@@ -50,7 +50,7 @@ export function DashboardScreen({ f, refreshSeconds, refreshKey }: Props) {
         h("div", { className: "console-grid" },
           h(Tile, { m: na.approvalsWaiting, extra: na.approvals.length === 0 ? null : h("ul", { className: "console-list", "aria-label": "The approvals waiting, soonest expiry first" }, na.approvals.map((a) => h("li", { key: a.requestRef }, `${a.action}: expires in ${a.expiresIn} (${a.requestRef})`))) }),
           h(Tile, { m: na.handoffsWaiting }), h(Tile, { m: na.unknownOutcomes }), h(Tile, { m: na.missedDeadlines }), h(Tile, { m: na.openAlerts }))),
-      h(Section, { id: "dash-today", title: "Today against the previous period" },
+      h(Section, { id: "dash-today", title: "Today against the same part of the previous period" },
         h("div", { className: "console-grid" }, h(CompareTile, { c: d.today.requests }), h(CompareTile, { c: d.today.verifiedResolutions }), h(CompareTile, { c: d.today.handoffs }), h(CompareTile, { c: d.today.refusals }), h(CompareTile, { c: d.today.unknownOutcomes }))),
       h(Section, { id: "dash-safety", title: "Safety" },
         h("p", { className: "console-sub" }, "Each tile shows its count or says there is no source. A tile never shows a zero it did not read."),

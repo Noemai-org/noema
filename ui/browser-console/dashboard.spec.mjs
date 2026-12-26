@@ -29,7 +29,7 @@ const figure = (page, name) => tile(page, name).locator(".console-figure");
 test("the dashboard has every block of the specification, and each figure equals the stored records", async ({ page }) => {
   await openDashboard(page);
   const truth = await ctl("/truth", "GET");
-  for (const h of ["Needs attention", "Today against the previous period", "Safety", "Capabilities by mode", "Connectors"]) await expect(page.getByRole("heading", { name: h, level: 2 })).toBeVisible();
+  for (const h of ["Needs attention", "Today against the same part of the previous period", "Safety", "Capabilities by mode", "Connectors"]) await expect(page.getByRole("heading", { name: h, level: 2 })).toBeVisible();
   // approvals waiting: the number of requests with no answer and not yet expired, soonest expiry first
   expect(truth.approvals_waiting).toBeGreaterThanOrEqual(1);
   await expect(figure(page, "Approvals waiting")).toHaveText(grouped(truth.approvals_waiting));

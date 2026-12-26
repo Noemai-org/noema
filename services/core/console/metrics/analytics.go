@@ -73,7 +73,7 @@ func short(s string, max int) string {
 	return string(cut) + "…"
 }
 
-// Analytics counts the analytics (console-analytics.v1) of one period, with one filter, against the previous equal period.
+// Analytics counts the analytics (console-analytics.v1) of one period, with one filter, against the same part of the previous period.
 func Analytics(in AnalyticsIn) obj {
 	f, b, flt := in.Facts, in.Bounds, in.Filter
 	v := newView(f, flt)
@@ -324,7 +324,7 @@ func Analytics(in AnalyticsIn) obj {
 
 	body := obj{
 		"schema_version": "1.0", "as_of": stamp(in.AsOf), "kill_switch": in.Kill, "period": period(b, in.AsOf),
-		"comparison": obj{"basis": "Previous equal period", "from": stamp(b.PrevFrom), "to": stamp(b.PrevTo)},
+		"comparison": obj{"basis": "Compared with the same part of the previous period", "from": stamp(b.PrevFrom), "to": stamp(b.PrevTo)},
 		"filters":    filtersEcho(in), "available": available(in),
 		"volume": volume, "resolution": resolution, "autonomy": autonomy, "speed": speed, "why_stopped": whyStopped, "approvals": approvals, "reliability": rel,
 		"value":    valueOf(in, v),
