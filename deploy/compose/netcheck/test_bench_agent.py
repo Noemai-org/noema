@@ -100,6 +100,8 @@ class AgentHostileOverlay(unittest.TestCase):
         end = next(i for i in range(start, len(lines)) if lines[i] == "    steps:")
         env = dict(m.groups() for m in (re.match(r"^      ([A-Z_]+): (.*)$", line) for line in lines[start:end]) if m)
         required = set(re.findall(r"\$\{([A-Z_]+):\?", (COMPOSE / "bench-modes.yml").read_text(encoding="utf-8")))
+        bench_env = next(line for line in (REPO / "Makefile").read_text(encoding="utf-8").splitlines() if line.startswith("BENCH_ENV = "))
+        required -= set(re.findall(r"([A-Z_]+)=", bench_env))  # what the Makefile's BENCH_ENV gives every bench command itself
         self.assertTrue(required)
         self.assertEqual(env.get("NOEMA_BENCH_MODES"), '"1"')
         self.assertEqual(sorted(k for k in required if not env.get(k)), [])
