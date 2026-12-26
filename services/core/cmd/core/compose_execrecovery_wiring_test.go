@@ -23,6 +23,7 @@ func wholeCoreWith(t *testing.T, mutate func(envMap)) (*Process, string, int) {
 	clk := clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
 	var sink strings.Builder
 	d := productionDeps()
+	d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer the start-up class read (TRU-22); the real check runs against a real database in compose_standing_test.go (as compose_full_test.go)
 	var log []string
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) {
