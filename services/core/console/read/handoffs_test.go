@@ -42,6 +42,8 @@ func ctx(t testing.TB) context.Context {
 
 type world struct {
 	t       *testing.T
+	dsn     string
+	n       int
 	admin   *pgxpool.Pool
 	clk     *clock.Manual
 	rec     *chain.Appender
@@ -58,7 +60,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatalf("migrate: %v", err)
 	}
 	clk := clock.NewManual(time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC))
-	w := &world{t: t, admin: admin, clk: clk, trust: map[string]*pgxpool.Pool{}, opener: map[string]*pgxpool.Pool{}, console: map[string]*read.DB{}, raw: map[string]*pgxpool.Pool{}}
+	w := &world{t: t, dsn: dsn, admin: admin, clk: clk, trust: map[string]*pgxpool.Pool{}, opener: map[string]*pgxpool.Pool{}, console: map[string]*read.DB{}, raw: map[string]*pgxpool.Pool{}}
 	w.rec = &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "console-handoffs", nil)}
 	for _, tenant := range []string{tenantA, tenantB} {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, tenant); err != nil {

@@ -1,0 +1,409 @@
+package web_test
+
+// UI-08 slice 4 (REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-TRU-017; INV-04, INV-12, INV-25, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2022): the approvals and cases screens' routes. The read
+// side is a fake here (the real one is tested on a real database in console/read); what is tested is what the handler turns it into: contracts, words, masks, roles and the one answer for everything
+// that is not allowed. All data is SYNTHETIC.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/console/derive"
+	"github.com/Noemai-org/noema/services/core/console/read"
+	"github.com/Noemai-org/noema/services/core/console/web"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+)
+
+type fakeAC struct {
+	mu        sync.Mutex
+	approvals []derive.ApprovalFacts
+	cases     []derive.CaseFacts
+	err       error
+	filters   []string
+}
+
+func (f *fakeAC) Approvals(_ context.Context, filter string, _ *read.Cursor, size int) (read.ApprovalPage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.filters = append(f.filters, filter)
+	if f.err != nil {
+		return read.ApprovalPage{}, f.err
+	}
+	rows := f.approvals
+	if len(rows) > size {
+		rows = rows[:size]
+	}
+	return read.ApprovalPage{Rows: rows, Now: t0}, nil
+}
+
+func (f *fakeAC) Approval(_ context.Context, id string) (derive.ApprovalFacts, time.Time, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return derive.ApprovalFacts{}, time.Time{}, false, f.err
+	}
+	for _, a := range f.approvals {
+		if a.RequestID == id {
+			return a, t0, true, nil
+		}
+	}
+	return derive.ApprovalFacts{}, t0, false, nil
+}
+
+func (f *fakeAC) Cases(_ context.Context, _ *read.Cursor, size int) (read.CasePage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return read.CasePage{}, f.err
+	}
+	rows := f.cases
+	if len(rows) > size {
+		rows = rows[:size]
+	}
+	return read.CasePage{Rows: rows, Now: t0}, nil
+}
+
+func (f *fakeAC) Case(_ context.Context, ref string) (derive.CaseFacts, time.Time, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return derive.CaseFacts{}, time.Time{}, false, f.err
+	}
+	for _, c := range f.cases {
+		if c.Ref == ref {
+			return c, t0, true, nil
+		}
+	}
+	return derive.CaseFacts{}, t0, false, nil
+}
+
+type fakeLabels map[string]string
+
+func (l fakeLabels) Label(kind, code string) (string, bool) { s, ok := l[kind+"/"+code]; return s, ok }
+
+var packetLabels = fakeLabels{"capability/fin.refund_correction": "Correct a refund", "reason/fin.reason.charge_differs_from_refund": "The charge differs from the refund",
+	"slot_status/RESERVED": "Reserved", "connector_tier/A": "Verified connector", "risk_signal/new_payee": "New payee", "risk_signal/high_amount": "High amount", "actor_kind/AGENT": "An agent"}
+
+// storedPacket is the contract's fixture, made the bench tenant's, in the form the table holds: its text and the hash of that text.
+func storedPacket(t *testing.T, request string, edit func(map[string]any)) (text, hash string) {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../contracts/fixtures/valid/approval-packet/correction_over_threshold.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["tenant_id"], doc["confirmation_request_id"] = tenant, request
+	if edit != nil {
+		edit(doc)
+	}
+	canon, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(canon)
+	return string(canon), "sha256:" + hex.EncodeToString(sum[:])
+}
+
+func approvalRow(t *testing.T, id string, edit func(*derive.ApprovalFacts)) derive.ApprovalFacts {
+	text, hash := storedPacket(t, id, nil)
+	f := derive.ApprovalFacts{RequestID: id, CorrelationID: "corr_x1", Capability: "fin.refund_correction", RequestedAt: t0.Add(-time.Hour), ExpiresAt: t0.Add(time.Hour), PacketJSON: text, PacketHash: hash,
+		InvestigationID: "inv_x1", InvestigationState: "AWAITING_CONFIRMATION"}
+	if edit != nil {
+		edit(&f)
+	}
+	return f
+}
+
+func acRig(t *testing.T, f *fakeAC) *rig {
+	t.Helper()
+	return newRigWith(t, rigOpts{mutate: func(c *web.Config) { c.Approvals, c.Cases, c.Labels = f, f, packetLabels }})
+}
+
+var fiveDigits = regexp.MustCompile(`[0-9]{5}`)
+
+func TestTheApproverReadsTheApprovalsOfItsTenantInPlainWords(t *testing.T) {
+	f := &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_aa1", nil),
+		approvalRow(t, "cfr_aa2", func(a *derive.ApprovalFacts) { a.Response, a.Dispatched, a.Verdict = "ACCEPT", true, "ACHIEVED" }),
+		approvalRow(t, "cfr_aa3", func(a *derive.ApprovalFacts) { a.Response = "ACCEPT"; a.Dispatched = true })}}
+	r := acRig(t, f)
+	b := r.browser()
+	b.signIn("approver-person")
+	res := b.get("/console/v1/approvals?filter=ALL")
+	if res.StatusCode != 200 {
+		t.Fatalf("the list answered %d %s", res.StatusCode, res.Body)
+	}
+	var list contracts.ConsoleApprovalsListV1
+	if err := json.Unmarshal([]byte(res.Body), &list); err != nil { // the generated type is the contract: a body that is not it does not decode
+		t.Fatalf("the list is not console-approvals-list.v1: %v\n%s", err, res.Body)
+	}
+	if len(list.Items) != 3 || list.Items[0].State != contracts.ConsoleApprovalsListV1ItemsItemStateAWAITINGDECISION || list.Items[1].State != contracts.ConsoleApprovalsListV1ItemsItemStateAPPROVEDVERIFIED ||
+		list.Items[2].State != contracts.ConsoleApprovalsListV1ItemsItemStateAPPROVEDSENT {
+		t.Fatalf("the states: %+v", list.Items)
+	}
+	it := list.Items[0]
+	if it.Capability.Label != "Correct a refund" || !strings.Contains(string(it.TargetMasked), "2144") || it.Money == nil || it.Money.Currency != "NGN" || it.Money.AmountMinor != 2000000 || !it.PacketAvailable {
+		t.Errorf("the first item reads %+v", it)
+	}
+	// A sent action is never called verified (AGENT-21), and no word of the page is a code or holds five digits (AGENT-13).
+	if string(list.Items[2].StateText) == string(list.Items[1].StateText) || strings.Contains(strings.ToLower(string(list.Items[2].StateText)), "verified") {
+		t.Errorf("sent says %q, verified says %q", list.Items[2].StateText, list.Items[1].StateText)
+	}
+	if fiveDigits.MatchString(res.Body) || strings.Contains(res.Body, "AWAITING_") || strings.Contains(res.Body, "sha256:") || strings.Contains(res.Body, "usr_") {
+		t.Errorf("the body shows a digit run, a code, a hash or a subject:\n%s", res.Body)
+	}
+	if res.Header.Get("Cache-Control") != "no-store" {
+		t.Error("an approvals answer is cached")
+	}
+}
+
+func TestOnlyApproverAndAuditReadApprovalsAndEveryOtherAnswerIsTheSame(t *testing.T) {
+	f := &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_aa1", nil)}}
+	r := acRig(t, f)
+	var wrong []string
+	for _, c := range []struct {
+		person string
+		ok     bool
+	}{{"approver-person", true}, {"audit-person", true}, {"ops-person", false}} {
+		b := r.browser()
+		b.signIn(c.person)
+		res := b.get("/console/v1/approvals?filter=WAITING")
+		if (res.StatusCode == 200) != c.ok {
+			t.Errorf("%s: answered %d", c.person, res.StatusCode)
+		}
+		if !c.ok {
+			wrong = append(wrong, res.Body)
+		}
+		p := b.get("/console/v1/approvals/cfr_aa1/packet")
+		if (p.StatusCode == 200) != (c.person == "approver-person") { // the packet is the approver's own view (design note section 7)
+			t.Errorf("%s: the packet answered %d", c.person, p.StatusCode)
+		}
+	}
+	nobody := r.browser().get("/console/v1/approvals?filter=WAITING")
+	if nobody.StatusCode != 401 {
+		t.Errorf("no session: %d", nobody.StatusCode)
+	}
+	// a missing request, a request of another tenant and a role that has no packet are one answer
+	b := r.browser()
+	b.signIn("approver-person")
+	missing := b.get("/console/v1/approvals/cfr_zz9/packet")
+	bad := b.get("/console/v1/approvals/not-an-id/packet")
+	if missing.StatusCode != 404 || bad.StatusCode != 404 || !sameShape(missing.Body, bad.Body) || !sameShape(missing.Body, wrong[0]) {
+		t.Errorf("missing %d %q, malformed %d %q, wrong role %q", missing.StatusCode, missing.Body, bad.StatusCode, bad.Body, wrong[0])
+	}
+}
+
+var corrRe = regexp.MustCompile(`"correlation_id":"[^"]*"`)
+
+func sameShape(a, b string) bool { return corrRe.ReplaceAllString(a, "") == corrRe.ReplaceAllString(b, "") }
+
+// INV-25: a packet whose text no longer matches its hash is not shown, and neither is the item it belongs to.
+func TestAnApprovalWhosePacketDoesNotMatchItsHashIsNeverShown(t *testing.T) {
+	bad := approvalRow(t, "cfr_bb1", func(a *derive.ApprovalFacts) { a.PacketJSON = strings.Replace(a.PacketJSON, "2000000", "9000000", 1) })
+	f := &fakeAC{approvals: []derive.ApprovalFacts{bad}}
+	r := acRig(t, f)
+	b := r.browser()
+	b.signIn("approver-person")
+	if res := b.get("/console/v1/approvals?filter=ALL"); res.StatusCode != 503 || strings.Contains(res.Body, "9000000") {
+		t.Errorf("the list answered %d %s", res.StatusCode, res.Body)
+	}
+	if res := b.get("/console/v1/approvals/cfr_bb1/packet"); res.StatusCode != 503 || strings.Contains(res.Body, "9000000") {
+		t.Errorf("the packet answered %d %s", res.StatusCode, res.Body)
+	}
+}
+
+func TestAPacketOfAnotherTenantOrAnotherRequestIsNeverShown(t *testing.T) {
+	text, hash := storedPacket(t, "cfr_cc1", func(d map[string]any) { d["tenant_id"] = "ten_other1" })
+	other := approvalRow(t, "cfr_cc1", func(a *derive.ApprovalFacts) { a.PacketJSON, a.PacketHash = text, hash })
+	text2, hash2 := storedPacket(t, "cfr_zz1", nil)
+	mism := approvalRow(t, "cfr_cc2", func(a *derive.ApprovalFacts) { a.PacketJSON, a.PacketHash = text2, hash2 })
+	r := acRig(t, &fakeAC{approvals: []derive.ApprovalFacts{other, mism}})
+	b := r.browser()
+	b.signIn("approver-person")
+	for _, id := range []string{"cfr_cc1", "cfr_cc2"} {
+		if res := b.get("/console/v1/approvals/" + id + "/packet"); res.StatusCode == 200 {
+			t.Errorf("%s: the packet was shown: %s", id, res.Body)
+		}
+	}
+}
+
+func TestThePacketViewHasTheCodesLabelledAndNothingElse(t *testing.T) {
+	r := acRig(t, &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_dd1", nil)}})
+	b := r.browser()
+	b.signIn("approver-person")
+	res := b.get("/console/v1/approvals/cfr_dd1/packet")
+	if res.StatusCode != 200 {
+		t.Fatalf("answered %d %s", res.StatusCode, res.Body)
+	}
+	var v contracts.ApprovalPacketViewV1
+	if err := json.Unmarshal([]byte(res.Body), &v); err != nil {
+		t.Fatalf("not approval-packet-view.v1: %v", err)
+	}
+	if v.Action.Capability.Label != "Correct a refund" || v.Eligibility.Reason.Label != "The charge differs from the refund" || v.Safety.SlotStatus.Label != "Reserved" {
+		t.Errorf("the labels: %+v", v)
+	}
+	// a code with no label from the pack is not shown as a code: the whole packet is refused
+	r2 := newRigWith(t, rigOpts{mutate: func(c *web.Config) {
+		c.Approvals, c.Cases, c.Labels = &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_dd1", nil)}}, &fakeAC{}, fakeLabels{"capability/fin.refund_correction": "Correct a refund"}
+	}})
+	b2 := r2.browser()
+	b2.signIn("approver-person")
+	if res := b2.get("/console/v1/approvals/cfr_dd1/packet"); res.StatusCode != 503 {
+		t.Errorf("a packet with a code the pack has no label for answered %d", res.StatusCode)
+	}
+}
+
+func TestNoApprovalsIsAnEmptyListNotAZeroAndAnOutageIsAnOutage(t *testing.T) {
+	f := &fakeAC{}
+	r := acRig(t, f)
+	b := r.browser()
+	b.signIn("approver-person")
+	res := b.get("/console/v1/approvals?filter=WAITING")
+	var list contracts.ConsoleApprovalsListV1
+	if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &list) != nil || len(list.Items) != 0 || list.Page.Returned != 0 {
+		t.Fatalf("empty: %d %s", res.StatusCode, res.Body)
+	}
+	f.err = context.DeadlineExceeded
+	if res := b.get("/console/v1/approvals?filter=WAITING"); res.StatusCode != 503 || strings.Contains(res.Body, "deadline") {
+		t.Errorf("an outage answered %d %s", res.StatusCode, res.Body)
+	}
+}
+
+func TestTheListQueryIsClosed(t *testing.T) {
+	r := acRig(t, &fakeAC{})
+	b := r.browser()
+	b.signIn("approver-person")
+	for _, q := range []string{"filter=ALL&filter=WAITING", "filter=nope", "tenant=ten_other1", "limit=0", "limit=x", "limit=-1", "cursor=!!!", "cursor=" + strings.Repeat("a", 400)} {
+		if res := b.get("/console/v1/approvals?" + q); res.StatusCode != 400 {
+			t.Errorf("%q answered %d", q, res.StatusCode)
+		}
+	}
+}
+
+func caseRow(ref string, edit func(*derive.CaseFacts)) derive.CaseFacts {
+	s := t0.Add(-time.Hour)
+	c := derive.CaseFacts{Ref: ref, State: "EVALUATING", UpdatedAt: t0.Add(-time.Minute), StartedAt: &s, Capability: "fin.refund_correction", TargetMasked: "refund ending 2144"}
+	if edit != nil {
+		edit(&c)
+	}
+	return c
+}
+
+func TestCasesAreMaskedAndOpenCasesAreNeverFailures(t *testing.T) {
+	v := t0.Add(-time.Minute)
+	f := &fakeAC{cases: []derive.CaseFacts{caseRow("inv_aa1", nil),
+		caseRow("inv_aa2", func(c *derive.CaseFacts) { c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "COMPLETED", "ACHIEVED", &v, &v }),
+		caseRow("inv_aa3", func(c *derive.CaseFacts) { c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "BLOCKED_UNKNOWN", "UNKNOWN", &v, &v })}}
+	r := acRig(t, f)
+	for _, person := range []string{"ops-person", "audit-person"} {
+		b := r.browser()
+		b.signIn(person)
+		res := b.get("/console/v1/cases")
+		var list contracts.ConsoleCasesListV1
+		if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &list) != nil || len(list.Items) != 3 {
+			t.Fatalf("%s: %d %s", person, res.StatusCode, res.Body)
+		}
+		if list.Items[0].Status != contracts.ConsoleCasesListV1ItemsItemStatusINPROGRESS || list.Items[1].Status != contracts.ConsoleCasesListV1ItemsItemStatusVERIFIEDRESOLVED || list.Items[2].Status != contracts.ConsoleCasesListV1ItemsItemStatusOUTCOMEUNKNOWN {
+			t.Errorf("%s: statuses %+v", person, list.Items)
+		}
+		if fiveDigits.MatchString(res.Body) || strings.Contains(res.Body, "BLOCKED_UNKNOWN") || strings.Contains(res.Body, "usr_") {
+			t.Errorf("%s: the body shows a digit run, a code or a subject:\n%s", person, res.Body)
+		}
+	}
+}
+
+func TestTheCasesQueryFiltersByStateReferenceCapabilityAndDate(t *testing.T) {
+	v := t0.Add(-time.Minute)
+	f := &fakeAC{cases: []derive.CaseFacts{caseRow("inv_aa1", nil), caseRow("inv_aa2", func(c *derive.CaseFacts) { c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "COMPLETED", "ACHIEVED", &v, &v; c.TargetMasked = "refund ending 7788" }),
+		caseRow("inv_aa3", func(c *derive.CaseFacts) { c.Capability = "fin.other_thing"; s := t0.Add(-48 * time.Hour); c.StartedAt = &s })}}
+	r := acRig(t, f)
+	b := r.browser()
+	b.signIn("ops-person")
+	count := func(q string) int {
+		res := b.get("/console/v1/cases?" + q)
+		if res.StatusCode != 200 {
+			t.Fatalf("%q answered %d %s", q, res.StatusCode, res.Body)
+		}
+		var l contracts.ConsoleCasesListV1
+		if err := json.Unmarshal([]byte(res.Body), &l); err != nil {
+			t.Fatal(err)
+		}
+		return len(l.Items)
+	}
+	for q, want := range map[string]int{"state=VERIFIED_RESOLVED": 1, "state=IN_PROGRESS": 2, "reference=7788": 1, "capability=fin.other_thing": 1, "from=2026-12-24T08:00:00Z": 2, "to=2026-12-23T00:00:00Z": 1,
+		"state=REFUSED": 0, "reference=0000": 0} {
+		if got := count(q); got != want {
+			t.Errorf("%q: %d cases, want %d", q, got, want)
+		}
+	}
+	for _, q := range []string{"state=nope", "reference=1234567890", "reference=ab", "capability=Not A Cap", "from=yesterday", "to=2026-13-45T00:00:00Z", "state=A&state=B", "tenant=ten_x"} {
+		if res := b.get("/console/v1/cases?" + q); res.StatusCode != 400 {
+			t.Errorf("%q answered %d", q, res.StatusCode)
+		}
+	}
+}
+
+func TestOneCaseIsNineStagesAndTheApproverSeesOnlyCasesWithAnApproval(t *testing.T) {
+	v := t0.Add(-time.Minute)
+	req := t0.Add(-30 * time.Minute)
+	f := &fakeAC{cases: []derive.CaseFacts{
+		caseRow("inv_aa1", func(c *derive.CaseFacts) { c.State, c.ApprovalRequestedAt = "AWAITING_CONFIRMATION", &req }),
+		caseRow("inv_aa2", func(c *derive.CaseFacts) { c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "BLOCKED_UNKNOWN", "UNKNOWN", &v, &v }),
+	}}
+	r := acRig(t, f)
+	appr, ops, aud := r.browser(), r.browser(), r.browser()
+	appr.signIn("approver-person")
+	ops.signIn("ops-person")
+	aud.signIn("audit-person")
+	if res := appr.get("/console/v1/cases/inv_aa1"); res.StatusCode != 200 {
+		t.Fatalf("the approver's own case answered %d %s", res.StatusCode, res.Body)
+	}
+	if res := appr.get("/console/v1/cases/inv_aa2"); res.StatusCode != 404 {
+		t.Errorf("a case with no approval for an approver: %d", res.StatusCode)
+	}
+	var lst contracts.ConsoleCasesListV1
+	if res := appr.get("/console/v1/cases"); json.Unmarshal([]byte(res.Body), &lst) != nil || len(lst.Items) != 1 {
+		t.Errorf("the approver's list: %s", res.Body)
+	}
+	res := ops.get("/console/v1/cases/inv_aa2")
+	var c contracts.ConsoleCaseV1
+	if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &c) != nil || len(c.Stages) != 9 || c.Status != contracts.ConsoleCaseV1StatusOUTCOMEUNKNOWN {
+		t.Fatalf("ops reads the case: %d %s", res.StatusCode, res.Body)
+	}
+	if c.FullRecordAvailable || c.CheckAgain {
+		t.Errorf("ops: full record %v, check again %v (no governed read exists to start)", c.FullRecordAvailable, c.CheckAgain)
+	}
+	res = aud.get("/console/v1/cases/inv_aa2")
+	if json.Unmarshal([]byte(res.Body), &c) != nil || !c.FullRecordAvailable {
+		t.Errorf("audit reads the case: %s", res.Body)
+	}
+	for _, id := range []string{"inv_nope9", "bad id", "inv_" + strings.Repeat("a", 40)} {
+		if res := ops.get("/console/v1/cases/" + strings.ReplaceAll(id, " ", "%20")); res.StatusCode != 404 {
+			t.Errorf("%q answered %d", id, res.StatusCode)
+		}
+	}
+	if fiveDigits.MatchString(res.Body) || strings.Contains(res.Body, "hash") || strings.Contains(res.Body, "sha256") {
+		t.Errorf("a case shows a digit run or a hash: %s", res.Body)
+	}
+}
+
+func TestWithoutTheTwoSourcesTheRoutesAreTheOneAnswer(t *testing.T) {
+	r := newRig(t)
+	b := r.browser()
+	b.signIn("audit-person")
+	for _, p := range []string{"/console/v1/approvals", "/console/v1/approvals/cfr_aa1/packet", "/console/v1/cases", "/console/v1/cases/inv_aa1"} {
+		if res := b.get(p); res.StatusCode != 404 {
+			t.Errorf("%s answered %d", p, res.StatusCode)
+		}
+	}
+}
