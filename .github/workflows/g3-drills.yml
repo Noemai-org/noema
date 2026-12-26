@@ -1,18 +1,44 @@
-# G3 "drills done" (OPS-03, REQ-OPS-002, REQ-TST-007; PLT-12): a hand dispatch runs the drill tests of services/core/adapters/outcome_e2e on the pinned database (PostgreSQL 17.11 with pgsodium, as core.yml) and
-# turns their DRILL_RESULT lines into one drill record with timings (tools/ci/drill_records.py). A missing drill or a failed test fails the job; an empty run is NOT RUN (exit 3), never done.
-# The timings are a SYNTHETIC sandbox's, not an RTO (D-19). The incident playbook needs a person and is not run here. No secret is read; nothing is written to the repository.
+# G3 "drills done" (OPS-03, REQ-OPS-002, REQ-TST-007; PLT-12; A2323): runs the drill tests of services/core/adapters/outcome_e2e on the pinned database (PostgreSQL 17.11 with pgsodium, as core.yml) and turns their
+# `go test -v` output into one drill record with timings, a verdict, the commit, the run id and the time (tools/ci/drill_records.py). The record names what the drills do not cover.
+# Every run also proves the check can fail (A2323): three PLANTED faults are run against the real database and the real drill tests, and the job asserts that the tool goes red, with the exit code and
+# the verdict of the record named in the matrix: restore-damage (the dump loses a table's rows, so the restore drill fails: exit 1, FAIL), timeout (a test timeout of one second: exit 1, FAIL, panic) and
+# skip-drill (one drill is the only one run: exit 3, NOT_RUN). The row `none` runs everything with no fault and must be green: exit 0, PASS. A planted-fault row is green when the tool is red as planted.
+# The timings are a SYNTHETIC sandbox's, not an RTO (D-19). The incident playbook needs a person and is not run here. No secret is read; nothing is written to the repository. The model harness is not touched (A362).
 name: g3-drills
 on:
+  pull_request:
+    paths: ['.github/workflows/g3-drills.yml', 'tools/ci/drill_records.py', 'tools/ci/test_drill_records.py', 'services/core/adapters/outcome_e2e/**']
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
-  drills:
+  tool:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: The tool reads the real drill lines and refuses a failed, crashed, skipped or partial run
+        run: python3 -I tools/ci/test_drill_records.py
+  drills:
+    name: drills (${{ matrix.plant }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {plant: none, want_exit: 0, want_verdict: PASS, timeout: 40m}
+          - {plant: restore-damage, want_exit: 1, want_verdict: FAIL, timeout: 20m}
+          - {plant: timeout, want_exit: 1, want_verdict: FAIL, timeout: 1s}
+          - {plant: skip-drill, want_exit: 3, want_verdict: NOT_RUN, timeout: 20m}
     env:
       NOEMA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
       EXPECTED_POSTGRES: "17.11"
@@ -40,28 +66,44 @@ jobs:
           set -eu
           bin="$RUNNER_TEMP/pgbin"
           mkdir -p "$bin"
+          extra=""
+          # The planted fault of restore-damage (A2323): every dump leaves out the rows of the Record, as a broken backup would. The restore drill must go red on it.
+          if [ "${{ matrix.plant }}" = "restore-damage" ]; then extra="--exclude-table-data=public.record_event"; fi
           for prog in pg_dump pg_restore; do
-            printf '#!/bin/sh\nexec docker run --rm -i --network host --user "$(id -u):$(id -g)" --entrypoint %s -v /tmp:/tmp noema-pg-sig:ci "$@"\n' "$prog" > "$bin/$prog"
+            add=""; [ "$prog" = "pg_dump" ] && add="$extra"
+            printf '#!/bin/sh\nexec docker run --rm -i --network host --user "$(id -u):$(id -g)" --entrypoint %s -v /tmp:/tmp noema-pg-sig:ci "$@" %s\n' "$prog" "$add" > "$bin/$prog"
             chmod 0755 "$bin/$prog"
           done
           "$bin/pg_dump" --version | grep -q '(PostgreSQL) 17\.'
           "$bin/pg_restore" --version | grep -q '(PostgreSQL) 17\.'
           echo "NOEMA_PG_BIN=$bin" >> "$GITHUB_ENV"
-      - name: Run the drills
+      - name: Run the drills and read them with the tool
         working-directory: services/core
+        env:
+          PLANT: ${{ matrix.plant }}
+          WANT_EXIT: ${{ matrix.want_exit }}
+          WANT_VERDICT: ${{ matrix.want_verdict }}
+          GO_TIMEOUT: ${{ matrix.timeout }}
+          RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          set -eu
+          set -u
           server="$(psql "$NOEMA_TEST_DATABASE_URL" -tAc 'SHOW server_version' | cut -d' ' -f1)"
           test "$server" = "$EXPECTED_POSTGRES"
+          if [ "$PLANT" = "none" ]; then pattern="$(python3 -I ../../tools/ci/drill_records.py --print-run-pattern)"; else pattern="TestARestoredBackup"; fi
           status=0
-          go test -count=1 -v -timeout 40m -run 'TestTheKillSwitchOnAndOff|TestARolledBackPolicyRelease|TestAnOlderProgram|TestARestoredBackup|TestTheRestoreJudge|TestPointInTime|TestARestartedRelease|TestCrashMatrix|TestADatabaseFailure|TestARecordStore|TestAShortSoak' ./adapters/outcome_e2e/ > "$RUNNER_TEMP/drills.txt" || status=$?
+          go test -count=1 -v -timeout "$GO_TIMEOUT" -run "$pattern" ./adapters/outcome_e2e/ > "$RUNNER_TEMP/drills.txt" 2>&1 || status=$?
           tail -n 40 "$RUNNER_TEMP/drills.txt"
-          echo "go test exit: $status"
-          python3 -I ../../tools/ci/drill_records.py --log "$RUNNER_TEMP/drills.txt" --out "$RUNNER_TEMP/drill-record.json" || exit $?
-          test "$status" -eq 0
+          echo "plant: $PLANT; go test exit: $status"
+          got=0
+          python3 -I ../../tools/ci/drill_records.py --log "$RUNNER_TEMP/drills.txt" --out "$RUNNER_TEMP/drill-record.json" --commit "$RUN_SHA" --run-id "$GITHUB_RUN_ID" --generated-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" || got=$?
+          verdict="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["verdict"])' "$RUNNER_TEMP/drill-record.json")"
+          echo "tool exit: $got (want $WANT_EXIT); verdict: $verdict (want $WANT_VERDICT)"
+          test "$got" -eq "$WANT_EXIT"
+          test "$verdict" = "$WANT_VERDICT"
+          if [ "$PLANT" = "none" ]; then test "$status" -eq 0; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: g3-drill-record
+          name: g3-drill-record-${{ matrix.plant }}
           path: ${{ runner.temp }}/drill-record.json
           if-no-files-found: warn
