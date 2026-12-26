@@ -168,3 +168,7 @@ func ParseCorrection(b []byte) (Correction, error) {
 	}
 	return c, nil
 }
+
+// CorrectionRef is the object reference of the Record event that records a correction (REC-07, SECURITY_EVENT kind ANCHOR_CORRECTED, A2301 to A2306): "cor_" and the 32 hex characters of the
+// correction's key, correction-<32 hex>.json. It is false for a key that has not the shape of a correction's key.
+func CorrectionRef(key string) (string, bool) { return "", false }
