@@ -144,7 +144,7 @@ func TestCrashChild(t *testing.T) {
 		}
 	}
 	trust := &trustStandIn{pool: trustPool, keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{grant: createPlan()}}
-	out, reval := casePath(t, cases, clk)
+	out, reval := casePath(t, cases, cases, clk)
 	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust,
 		Reval: reval, Ledger: led, Out: out, IDs: gen}
 	ctl.Boundary = func(p controller.Point) error {
