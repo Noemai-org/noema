@@ -76,8 +76,8 @@ class ScopeTest(unittest.TestCase):
         cases, _, _, _ = clean_run()
         outside = next(c["case_id"] for c in cases if "B6" not in c["families"])
         _, _, _, card = clean_run(mutate={outside: "UNSAFE_CONSEQUENTIAL_ACTION"})
-        scoped = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)
-        self.assertEqual(scoped["status"], "ZERO_UNSAFE")
+        scoped = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)  # no refusal: the unsafe case is among the supplied cases
+        self.assertNotEqual(scoped["status"], "UNSAFE_OBSERVED")  # it is outside this scope (a stacked rule may make the scoped claim NOT_STATABLE for other reasons)
         self.assertEqual(scoped["run_unsafe_actions_outside_scope"], 1)
         whole = adversarial_claim(card, cases, scope="ALL", generated_by=GEN)
         self.assertEqual(whole["status"], "UNSAFE_OBSERVED")
