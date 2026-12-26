@@ -257,9 +257,20 @@ func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective 
 	return o
 }
 
+// version is the target's own token for the subject the revalidation will read (A1425). No port, no answer, an empty token or one with a control character is no token, and the read is then not
+// complete, so no grant can be issued from it (INV-19). The core assumes nothing else about the token.
+func (r *Reader) version(ctx context.Context, scope adapters.Scope, ref string) (string, bool) {
+	if r.Versions == nil {
+		return "", false
+	}
+	tok, err := r.Versions.VersionToken(ctx, scope, r.subjectKind()+":"+ref)
+	return tok, err == nil && tok != "" && !strings.ContainsFunc(tok, unicode.IsControl)
+}
+
 func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
+	token, versioned := r.version(cctx, scope, ref) // before the facts (INV-17): a change in between leaves the older token, which makes a grant stale, never the newer one, which would hide the change
 	got, err := r.Primary.LedgerEntries(cctx, scope, ref)
 	switch {
 	case err != nil:
@@ -303,14 +314,10 @@ func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o
 	payload := map[string]any{"transaction_ref": ref, "entries": rows, "complete": true} // the read answered and was not unavailable (A706)
 	switch {
 	case r.Versions != nil:
-		// A1425: the token is the target's own, for the subject the revalidation will read. No answer, an empty token or one with a control character is no token, and the read is not complete,
-		// so no grant can be issued from it (INV-19). The core assumes nothing else about the token.
-		subject := r.subjectKind() + ":" + ref
-		tok, verr := r.Versions.VersionToken(cctx, scope, subject)
-		if verr != nil || tok == "" || strings.ContainsFunc(tok, unicode.IsControl) {
-			payload["complete"] = false
+		if versioned {
+			payload["version_token"] = token
 		} else {
-			payload["version_token"] = tok
+			payload["complete"] = false
 		}
 	case len(entries) > 0:
 		payload["version_token"] = strconv.FormatInt(maxVersion, 10) // the maximum entry version; an empty ledger has no token (A706, INV-19)
