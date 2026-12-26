@@ -228,12 +228,17 @@ func decisionRecorderAndStores(in decisionInputs) (intake.Recorder, map[string]*
 	if !ok || len(in.RequestPools) == 0 {
 		return ra, nil, nil, nil
 	}
+	// A2276: the stores verify the signature Trust put on a request, with Trust's public key directory. A store without the two settings is not built (the answers would all be refused).
+	verifier, verr := newRequestVerifier(in.Env)
+	if verr != nil {
+		return ra, nil, []string{"the request verifier: " + verr.Error()}, nil
+	}
 	stores := make(map[string]*trustpg2.Requests, len(in.RequestPools))
 	for tenant, pool := range in.RequestPools {
 		if pool == nil {
 			continue
 		}
-		stores[tenant] = &trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: cfg.Appender}}
+		stores[tenant] = &trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: cfg.Appender}, Verifier: verifier}
 	}
 	return ra, stores, nil, nil
 }

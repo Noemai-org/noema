@@ -103,7 +103,7 @@ func (s confirmationStore) Latest(ctx context.Context, tenantID, principalID, in
 	if !found {
 		return trustport.StoredRequest{}, false, nil
 	}
-	out := trustport.StoredRequest{Request: rec.Request}
+	out := trustport.StoredRequest{Request: rec.Request, Signed: rec.Signed}
 	if rec.Answer != nil {
 		out.Answer = &trustport.StoredAnswer{EventID: rec.Answer.EventID, Event: rec.Answer.Event}
 	}

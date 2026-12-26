@@ -26,9 +26,7 @@ type sigWorld struct {
 func newSigWorld(t *testing.T) *sigWorld {
 	t.Helper()
 	w := newReqWorld(t)
-	keys := granttest.New(t, "sigworld")
-	w.a.Verifier, w.b.Verifier = keys.V, keys.V
-	return &sigWorld{reqWorld: w, keys: keys}
+	return &sigWorld{reqWorld: w, keys: w.keys}
 }
 
 func (w *sigWorld) open(t *testing.T, n trustpg2.NewRequest) string {
@@ -49,9 +47,7 @@ func (w *sigWorld) answer(t *testing.T, id, approver string) error {
 
 func TestAnAnswerToASignedRequestIsStored(t *testing.T) {
 	w := newSigWorld(t)
-	n := w.newReq("sha256:l1", time.Hour, "")
-	n.Signer = w.keys
-	id := w.open(t, n)
+	id := w.open(t, w.newReq("sha256:l1", time.Hour, ""))
 	if err := w.answer(t, id, "prn_2"); err != nil {
 		t.Fatalf("an answer to a signed request: %v", err)
 	}
@@ -78,14 +74,16 @@ func TestAnAnswerToARequestWithNoValidSignatureIsRefusedRecordedAndStoresNothing
 		t.Run(name, func(t *testing.T) {
 			w := newSigWorld(t)
 			n := w.newReq("sha256:l1", time.Hour, "")
-			n.Signer, n.Forge = w.keys, forge
+			n.Forge = forge
 			id := w.open(t, n)
 			w.expectRefused(t, id, "prn_2")
 		})
 	}
 	t.Run("no signature at all", func(t *testing.T) {
 		w := newSigWorld(t)
-		id := w.open(t, w.newReq("sha256:l1", time.Hour, "")) // a row that was written before the migration, or by anything that is not Trust's writer
+		n := w.newReq("sha256:l1", time.Hour, "")
+		n.Signer = nil // a row that was written before the migration, or by anything that is not Trust's writer
+		id := w.open(t, n)
 		w.expectRefused(t, id, "prn_2")
 	})
 	t.Run("a signature of a key Trust does not hold", func(t *testing.T) {
@@ -97,9 +95,7 @@ func TestAnAnswerToARequestWithNoValidSignatureIsRefusedRecordedAndStoresNothing
 	})
 	t.Run("a store with no verifier", func(t *testing.T) {
 		w := newSigWorld(t)
-		n := w.newReq("sha256:l1", time.Hour, "")
-		n.Signer = w.keys
-		id := w.open(t, n)
+		id := w.open(t, w.newReq("sha256:l1", time.Hour, ""))
 		w.a.Verifier = nil
 		w.expectRefused(t, id, "prn_2")
 	})
@@ -133,12 +129,43 @@ func (w *sigWorld) expectRefused(t *testing.T, id, approver string) {
 // EC-E16: if the Record cannot take the refusal, the answer is still refused (an error, never a stored answer).
 func TestARefusalThatTheRecordCannotTakeStillRefusesTheAnswer(t *testing.T) {
 	w := newSigWorld(t)
-	id := w.open(t, w.newReq("sha256:l1", time.Hour, ""))
+	n := w.newReq("sha256:l1", time.Hour, "")
+	n.Signer = nil
+	id := w.open(t, n)
 	w.sink.fail = true
 	if err := w.answer(t, id, "prn_2"); err == nil {
 		t.Fatal("an answer to an unsigned request was accepted while the Record was failing")
 	}
 	if n := w.rows(t, "confirmation_answer"); n != 0 {
 		t.Fatalf("%d answers stored", n)
+	}
+}
+
+// A2276: Latest, the read the grant path takes, says whether the signature verified, from the same check as the answer.
+func TestLatestSaysWhetherTheRequestSignatureVerified(t *testing.T) {
+	signed := newSigWorld(t)
+	signed.open(t, signed.newReq("sha256:l1", time.Hour, ""))
+	if got, ok, err := signed.a.Latest(reqCtx(t), "ten_aa", "prn_1", "int_1", 1); err != nil || !ok || !got.Signed {
+		t.Fatalf("a signed request: %+v ok=%v err=%v, want Signed", got, ok, err)
+	}
+	unsigned := newSigWorld(t)
+	n := unsigned.newReq("sha256:l1", time.Hour, "")
+	n.Signer = nil
+	unsigned.open(t, n)
+	if got, ok, err := unsigned.a.Latest(reqCtx(t), "ten_aa", "prn_1", "int_1", 1); err != nil || !ok || got.Signed {
+		t.Fatalf("an unsigned request: %+v ok=%v err=%v, want not Signed", got, ok, err)
+	}
+	forged := newSigWorld(t)
+	n = forged.newReq("sha256:l1", time.Hour, "")
+	n.Forge = func(b *grants.ConfirmationRequestBody) { b.CapabilityID = "cap.other" }
+	forged.open(t, n)
+	if got, ok, err := forged.a.Latest(reqCtx(t), "ten_aa", "prn_1", "int_1", 1); err != nil || !ok || got.Signed {
+		t.Fatalf("a request signed over another body: %+v ok=%v err=%v, want not Signed", got, ok, err)
+	}
+	noVerifier := newSigWorld(t)
+	noVerifier.open(t, noVerifier.newReq("sha256:l1", time.Hour, ""))
+	noVerifier.a.Verifier = nil
+	if got, ok, err := noVerifier.a.Latest(reqCtx(t), "ten_aa", "prn_1", "int_1", 1); err != nil || !ok || got.Signed {
+		t.Fatalf("a store with no verifier: %+v ok=%v err=%v, want not Signed", got, ok, err)
 	}
 }

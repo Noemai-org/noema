@@ -34,7 +34,7 @@ func TestTheRouterIsComposedWithNoRealSourceInProduction(t *testing.T) {
 
 func TestTheRouteAndTheGrantPathBothGetTheStandingSource(t *testing.T) {
 	clk := clock.NewManual(time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC))
-	env := osEnv(envMap{EnvConfirmationTimeout: "1000"})
+	env := osEnv(envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public", EnvGrantKeyMaxActive: "2"})
 	cfg, _, err := buildConfirmations(env, clk, ids.New(clk, nil), ccPools(t, "ten_aa"), &chain.Appender{}, nil)
 	if err != nil || cfg == nil || cfg.Standing == nil || cfg.Labels == nil || cfg.Refusals == nil {
 		t.Fatalf("route: %+v %v", cfg, err)

@@ -102,9 +102,34 @@ func TestAConfirmationRequestMadeWithNoPacketIsStillSigned(t *testing.T) {
 	}
 	s := w.storedRequestSig(t, res.ConfirmationRequestID)
 	if s.body.ApprovalPacketHash != "" {
-		t.Skipf("this world makes a packet: %q", s.body.ApprovalPacketHash)
+		t.Fatalf("a request made with no packet spec holds the packet hash %q", s.body.ApprovalPacketHash)
 	}
 	if err := w.keys.V.VerifyConfirmationRequestBody(s.body, s.sig()); err != nil {
 		t.Fatalf("a request with no packet: %v", err)
+	}
+}
+
+// A2276: a request made with a packet signs the packet's hash: the body rebuilt from the row names it and verifies, and the same body with the packet taken out, or another hash in, does not.
+func TestAConfirmationRequestMadeWithAPacketSignsThePacketHash(t *testing.T) {
+	w := newWorld(t)
+	r := confirmRequest(t, w, "evs_01ABC", true)
+	r.ConfirmationRequest.Packet = packetSpec()
+	res, err := w.write(t, r, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := w.storedRequestSig(t, res.ConfirmationRequestID)
+	if s.body.ApprovalPacketHash == "" {
+		t.Fatal("the request row holds no packet hash")
+	}
+	if err := w.keys.V.VerifyConfirmationRequestBody(s.body, s.sig()); err != nil {
+		t.Fatalf("a request with a packet: %v", err)
+	}
+	for name, hash := range map[string]string{"the packet taken out": "", "another packet": "sha256:" + letters(4) + letters(4)} {
+		b := s.body
+		b.ApprovalPacketHash = hash
+		if err := w.keys.V.VerifyConfirmationRequestBody(b, s.sig()); !errors.Is(err, grants.ErrSignature) {
+			t.Errorf("%s: %v, want ErrSignature", name, err)
+		}
 	}
 }

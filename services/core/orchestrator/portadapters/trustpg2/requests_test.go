@@ -20,6 +20,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 )
 
 func TestMain(m *testing.M) { testpg.Main(m) }
@@ -78,6 +79,7 @@ func (s *reqSink) Expired(_ context.Context, _ pgx.Tx, e trustpg2.ExpiredEvent) 
 }
 
 type reqWorld struct {
+	keys  *granttest.Keys // Trust's keys: they sign the requests Open makes and the stores verify with them (A2276)
 	admin *pgxpool.Pool
 	clk   *clock.Manual
 	sink  *reqSink
@@ -104,10 +106,11 @@ func newReqWorld(t *testing.T) *reqWorld {
 	}
 	clk := clock.NewManual(reqBase)
 	sink := &reqSink{}
+	keys := granttest.New(t, "requests")
 	mk := func(tenant string) trustpg2.Requests {
-		return trustpg2.Requests{Pool: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant), IDs: ids.New(clk, nil), Events: sink}
+		return trustpg2.Requests{Pool: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant), IDs: ids.New(clk, nil), Events: sink, Verifier: keys.V}
 	}
-	return &reqWorld{admin: admin, clk: clk, sink: sink, a: mk("ten_aa"), b: mk("ten_bb")}
+	return &reqWorld{keys: keys, admin: admin, clk: clk, sink: sink, a: mk("ten_aa"), b: mk("ten_bb")}
 }
 
 func reqBinding(plan string) confirm.BindingInput {
@@ -117,7 +120,7 @@ func reqBinding(plan string) confirm.BindingInput {
 
 func (w *reqWorld) newReq(plan string, ttl time.Duration, supersedes string) trustpg2.NewRequest {
 	return trustpg2.NewRequest{TenantID: "ten_aa", CorrelationID: "cor_1", IntentID: "int_1", Version: 1, Binding: reqBinding(plan), Requirement: "MAKER_CHECKER", RequesterID: "prn_1",
-		TTL: ttl, Supersedes: supersedes}
+		TTL: ttl, Supersedes: supersedes, Signer: w.keys}
 }
 
 // packet stores the packet of a request: an ACCEPT answers a stored packet (migration 0053, A1012), so a test that accepts a request stores one first (testpg.StorePacket).

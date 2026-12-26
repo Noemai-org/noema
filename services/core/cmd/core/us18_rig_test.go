@@ -47,6 +47,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -102,6 +103,7 @@ func us18Hash(seed string) string {
 
 // us18World is the rig. snap is the sealed snapshot the next evidence read answers with.
 type us18World struct {
+	keys            *sigtest.Ring // Trust's Ed25519 stand-in: it signs what the Writer writes and the store verifies it (A2276)
 	t               *testing.T
 	admin           *pgxpool.Pool
 	trust, evidence *pgxpool.Pool
@@ -141,7 +143,13 @@ func newUS18World(t *testing.T, terms trustport.ConfirmationPolicy) *us18World {
 	}
 	gen := ids.New(w.clk, rand.New(rand.NewSource(18)))
 	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.All(t, admin, "us18", nil)}
-	w.stores = confirmationStores{confTenant: trustpg2.Requests{Pool: w.trust, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}}
+	keys := sigtest.Synthetic("us18", "trust.ed25519.1")
+	w.keys = keys                                                 // Trust's Ed25519 stand-in (SEC-20; SYNTHETIC)
+	requestVerifier, err := grants.NewVerifier(keys.Authoriser()) // A2276: the store verifies the request signature the Writer below puts on it
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.stores = confirmationStores{confTenant: trustpg2.Requests{Pool: w.trust, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}, Verifier: requestVerifier}}
 	st := &investigations.Store{Pool: testpg.TenantLogin(t, admin, dsn, "orchestrator_rw", confTenant), Appender: app, Inputs: us18Inputs{}}
 	if _, _, err := st.Start(ctx, us18Session, investigations.StartRequest{InvestigationID: us18Inv, CorrelationID: us18Corr, InputReceivedRef: us18Input}); err != nil {
 		t.Fatal(err)
@@ -169,7 +177,6 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := sigtest.Synthetic("us18", "trust.ed25519.1") // Trust's Ed25519 stand-in (SEC-20; SYNTHETIC)
 	logins, err := trustpg.NewPools(pools)
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +193,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), Facts: facts, Signer: w.keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
 		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second})
 	if err != nil {
 		t.Fatal(err)

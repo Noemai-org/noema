@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
 // NewRequest is a confirmation request to store (the fields of trustport.NewConfirmationRequest).
@@ -26,6 +27,10 @@ type NewRequest struct {
 	// TTL is how long the request lives, counted by the DATABASE clock from the moment it is stored. There is no time field: the store never sends a time (A368 (ii)).
 	TTL        time.Duration
 	Supersedes string
+	// Signer, when set, signs the request's body as Trust's writer does (A2276): the expiry is read first and written with the signature. Forge, when set, changes the body before it is signed, so the
+	// signature stored is over another body than the row (a changed packet hash, a swapped request id, another capability, requirement or expiry). With no Signer the row has no signature.
+	Signer grants.Signer
+	Forge  func(*grants.ConfirmationRequestBody)
 }
 
 // RequestedEvent is what a test sink gets for a request opened by Open (production never appends it here: the Recorder's Writer does, A552).
@@ -54,11 +59,27 @@ func (r Requests) Open(ctx context.Context, n NewRequest) (string, error) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	b := n.Binding
+	var expires time.Time
+	if err := tx.QueryRow(ctx, `SELECT now() + make_interval(secs => $1::float8)`, n.TTL.Seconds()).Scan(&expires); err != nil {
+		return "", mapErr("read the expiry", err)
+	}
+	var sig, kid *string
+	if n.Signer != nil {
+		body := grants.ConfirmationRequestBody{TenantID: n.TenantID, ConfirmationRequestID: id, BindingHash: hash, CapabilityID: b.CapabilityID, ApproverRequirement: n.Requirement, ExpiresAt: grants.RequestExpiry(expires)}
+		if n.Forge != nil {
+			n.Forge(&body)
+		}
+		s, err := grants.SignConfirmationRequestBody(n.Signer, body)
+		if err != nil {
+			return "", fmt.Errorf("trustpg2: sign: %w", err)
+		}
+		sig, kid = &s.Value, &s.KeyId
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
-			target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, binding_hash, requirement, requester_id, expires_at, supersedes_request_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now() + make_interval(secs => $17::float8), NULLIF($18, ''))`,
+			target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, binding_hash, requirement, requester_id, expires_at, supersedes_request_id, signature, sig_key_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NULLIF($18, ''), $19, $20)`,
 		n.TenantID, id, n.CorrelationID, n.IntentID, n.Version, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion,
-		hash, n.Requirement, n.RequesterID, n.TTL.Seconds(), n.Supersedes); err != nil {
+		hash, n.Requirement, n.RequesterID, expires, n.Supersedes, sig, kid); err != nil {
 		return "", mapErr("store the request", err)
 	}
 	if sink, ok := r.Events.(interface {

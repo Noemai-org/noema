@@ -91,9 +91,14 @@ func buildConfirmations(env Env, clk clock.Clock, gen *idgen.Generator, logins m
 	if len(logins) == 0 || app == nil || gen == nil || clk == nil {
 		return nil, "confirmations: the Trust logins, the appender or the clock are not built", nil
 	}
+	// A2276: an answer is stored only for a request Trust signed, so the route needs what verifies it: Trust's public key directory and the rotation overlap. Without them the route is a named gap.
+	verifier, verr := newRequestVerifier(env)
+	if verr != nil {
+		return nil, "confirmations: " + verr.Error(), nil
+	}
 	stores := confirmationStores{}
 	for tenant, pool := range logins {
-		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
+		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}, Verifier: verifier}
 	}
 	cfg := &confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: timeout, Logger: log, Refusals: stores}
 	router, _, err := composeStanding(env, logins, timeout)

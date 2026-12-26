@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
@@ -101,6 +102,15 @@ func TestAConfirmationRequestBodyWithoutAValidSignatureIsRefused(t *testing.T) {
 func TestOnlyTrustsEd25519SignerSignsAConfirmationRequestBody(t *testing.T) {
 	if _, err := grants.SignConfirmationRequestBody(nil, requestBody()); err == nil {
 		t.Error("a nil signer signed")
+	}
+	for name, s := range map[string]grants.Signer{
+		"another identity": sigtest.NewRing(t, "other", "core-trust.ed25519.1"),
+		"execution":        sigtest.NewRing(t, "exe", "core-execution.ed25519.1"),
+		"HMAC":             hmacNamed{},
+	} {
+		if _, err := grants.SignConfirmationRequestBody(s, requestBody()); err == nil {
+			t.Errorf("%s signed a confirmation request body", name)
+		}
 	}
 	bad := requestBody()
 	bad.TenantID = ""

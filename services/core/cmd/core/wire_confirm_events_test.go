@@ -12,7 +12,11 @@ import (
 )
 
 func decInputsWithStores(t *testing.T, over map[string]string) decisionInputs {
-	in := decInputs(t, over)
+	merged := map[string]string{EnvGrantPublicKeyDir: "/synthetic/trust-public", EnvGrantKeyMaxActive: "2"} // A2276: the stores verify the requests Trust signed
+	for k, v := range over {
+		merged[k] = v
+	}
+	in := decInputs(t, merged)
 	in.RequestPools = tiPools(t, "ten_aa", "ten_bb")
 	return in
 }
@@ -27,7 +31,7 @@ func TestEachTenantsStoreGetsTheRecordEventsAndTheTenantsOwnLogin(t *testing.T) 
 		t.Fatalf("stores %v; want one for each of the two tenants", p.RequestStores)
 	}
 	for tenant, st := range p.RequestStores {
-		if st == nil || st.Pool != in.RequestPools[tenant] || st.IDs == nil {
+		if st == nil || st.Pool != in.RequestPools[tenant] || st.IDs == nil || st.Verifier == nil { // A2276: a store without a verifier would refuse every answer
 			t.Errorf("%s: store %+v is not over this tenant's own login and an ID source", tenant, st)
 			continue
 		}
