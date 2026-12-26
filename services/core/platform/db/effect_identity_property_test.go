@@ -63,6 +63,25 @@ var effectSeq atomic.Int64
 
 func next(prefix string) string { return fmt.Sprintf("%s%d", prefix, effectSeq.Add(1)) }
 
+// subjectOf is the subject of one run: its unique number, a mark that ends the number, then the drawn text. Without the mark a drawn digit continues the number.
+func subjectOf(unique, drawn string) string { return unique + "_" + drawn }
+
+// The regression of the failure in CI on noema#1688 (tests (0), job 159207009218): run 1 that draws "2" and run 12 that draws nothing named one subject, so the second run found the slot taken and counted no holder.
+func TestTwoRunsNeverNameOneSubjectWhateverTheyDraw(t *testing.T) {
+	seen := map[string]string{}
+	for run := 1; run <= 120; run++ {
+		for _, drawn := range []string{"", "0", "2", "12", "x", "0x", "_", "_2", "-2"} {
+			for _, subject := range []string{subjectOf(fmt.Sprintf("SUBJ%d", run), drawn), subjectOf(fmt.Sprintf("SUBJ%d", run), drawn) + "x"} { // the property also reserves the subject with an x
+				by := fmt.Sprintf("run %d", run)
+				if first, there := seen[subject]; there && first != by {
+					t.Fatalf("%s and %s both name the subject %q", first, by, subject)
+				}
+				seen[subject] = by
+			}
+		}
+	}
+}
+
 var correctionWords = []string{"please", "correct", "the", "failed", "charge", "on", "this", "item", "again", "now"}
 
 // wording draws a paraphrase of one correction: a random subset of the words, in a random order, in random casing, with extra words.
@@ -116,7 +135,7 @@ func TestA1054ThreeAgentsOnThreeChannelsResolveOneCorrectionToOneEffectSlot(t *t
 	w := newSlotWorld(t)
 	rapid.Check(t, func(rt *rapid.T) {
 		family := rapid.SampledFrom([]string{"orig", "fam.alpha", "fam-b"}).Draw(rt, "family")
-		subject := next("SUBJ") + rapid.StringMatching(`[A-Za-z0-9_-]{0,12}`).Draw(rt, "subject") // the evidence-resolved subject_ref, unique per run so the shared database never collides
+		subject := subjectOf(next("SUBJ"), rapid.StringMatching(`[A-Za-z0-9_-]{0,12}`).Draw(rt, "subject")) // the evidence-resolved subject_ref, unique per run so the shared database never collides
 		rs := threeRequests(rt)
 		order := rapid.SampledFrom([][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}).Draw(rt, "arrival order")
 
