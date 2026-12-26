@@ -7,7 +7,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -124,7 +126,12 @@ func TestTheStartedSweeperUsesTheSettingsAndLogsWithoutTheErrorText(t *testing.T
 	clk := clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
 	a, b := &recoverFake{written: 2}, &recoverFake{err: errors.New("secret-looking text 4111111111111111")}
 	var buf bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&lockedWriter{w: &buf}, nil))
+	logger := slog.New(slog.NewJSONHandler(&lockedWriter{w: &buf}, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+		if a.Key == slog.TimeKey {
+			return slog.Time(slog.TimeKey, clk.Now()) // A2280: the line is stamped from the test's fixed clock, not the wall clock
+		}
+		return a
+	}}))
 	rec, closeRec, err := startExecutionRecovery(t.Context(), time.Minute, 5*time.Second, 10*time.Second, clk, map[string]controller.Recoverer{"ten_aa": a, "ten_bb": b}, logger)
 	if err != nil || rec == nil {
 		t.Fatalf("(%v, %v)", rec, err)
@@ -256,8 +263,19 @@ func TestAMalformedActivityTimeoutIsRefusedByName(t *testing.T) {
 // sweeperLogLeak names the place in the sweeper's log where the recoverer's error text appears, or "" when it does not (AGENT-13: an error is logged by kind, never by text).
 func sweeperLogLeak(t *testing.T, out string) string {
 	t.Helper()
-	if strings.Contains(out, "secret-looking") || strings.Contains(out, "4111") {
-		return "the log"
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		var fields map[string]any
+		if err := json.Unmarshal([]byte(line), &fields); err != nil {
+			t.Fatalf("a log line is not JSON: %q", line)
+		}
+		for k, v := range fields {
+			if k == slog.TimeKey {
+				continue // the time is the handler's stamp, never the error
+			}
+			if text := fmt.Sprint(v); strings.Contains(text, "secret-looking") || strings.Contains(text, "4111") {
+				return "the field " + k
+			}
+		}
 	}
 	return ""
 }
