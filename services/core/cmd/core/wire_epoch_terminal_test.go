@@ -18,14 +18,15 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
-// servedEpoch is the epoch setup the composition builds from its settings, over a target that serves one record of the subject asked for, at epoch 1 and in the given status.
+// servedEpoch is the epoch setup the composition builds from its settings, over a target that serves one record of the subject asked for, at epoch 1 and in the given status. The record names
+// its subject by kind and id (A1313), so a read that asks for the id alone does not get it accepted.
 func servedEpoch(t *testing.T, status string) *epochport.Setup {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"complete": true, "items": []any{map[string]any{"case_id": "c1", "reference": "SYN-1", "status": status, "version_token": "v_1",
-			"created_at": "2026-12-01T09:00:00Z", "tenant_id": q.Get("tenant_id"), "principal_id": q.Get("principal_id"), "transaction_ref": q.Get("transaction_ref"), "epoch": 1}}})
+			"created_at": "2026-12-01T09:00:00Z", "tenant_id": q.Get("tenant_id"), "principal_id": q.Get("principal_id"), "transaction_ref": "syn.thing:T1", "epoch": 1}}})
 	}))
 	t.Cleanup(srv.Close)
 	e := epochSettings(t)

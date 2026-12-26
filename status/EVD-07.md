@@ -344,13 +344,13 @@ Overlap: noema#1846 (G2) adds the constant `MatterColumn` to `portread/cases.go`
 - What changed: see the table. `readseal`'s port method is now `ReadLists`.
 - Why: the evidence layer and the core no longer know what a case or a complaint is (INV-14, A1399).
 - Risks, and how they are contained: the bytes sealed as evidence and the epoch must not change. The parity test of noema#1872 compared both readers on 20,000 generated histories before the typed one was deleted. The typed reader's own tests now run against the generic reader over the real connector.
-- **Two changes of behaviour, both stricter.** (1) The epoch setup needs `NOEMA_EVIDENCE_SOURCE_CASE` and `NOEMA_EVIDENCE_CASE_KIND`; without them the Interpreter is a named gap, where it used to read a list nobody had named (AGENT-16). `deploy/compose/bench-stack.yml` sets both already. (2) A case list and a complaint list configured with the same source and the same kind are refused when the adapter is built, by the names of the settings.
+- **Two changes of behaviour, both stricter.** (1) The epoch setup needs `NOEMA_EVIDENCE_SOURCE_CASE` and `NOEMA_EVIDENCE_CASE_KIND`; without them the Interpreter is a named gap, where it used to read a list nobody had named (AGENT-16). `deploy/compose/bench-stack.yml` sets both already. (2) A case list and a complaint list configured with the same source and the same kind are refused when the adapter is built; the composition then names the source settings.
 - Tests added: `TestTheListTheEpochIsReadFromIsNamedBySettings` (red first), `standinsource/records_test.go`, `TestTwoListsUnderOneNameAreRefused` (REQ-CTX-001, REQ-VER-001, INV-04, INV-19, AGENT-13, AGENT-16).
 - Tests changed: the typed reader's tests build the generic reader. "No case port" and "no records port" are one case now, "no list source", because the reader has one source. The epoch in a row is compared as the number the connector wrote. With no setting, six are named and not four. The parity test goes with the reader it compared against, and `PortScoped`'s equality test with `PortScoped`.
 - Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
 
 ## Adversarial QA (AGENTS section 12)
-- Hand mutants: 20 on the builder and 8 on the epoch setup, all caught (two of the 20 by the compiler).
+- Hand mutants: 20 on the builder and 8 on the epoch setup, all caught (two of the 20 by the compiler). One on the epoch setup lived at first, because the test server echoed the subject it was asked for; it now names its own.
 - Try to break it: a token file or a URL that cannot be used is an error with no value in it; a list nobody named is never read; the four reads are GETs.
 
 ## Pre-work for the next agent

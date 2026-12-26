@@ -71,7 +71,7 @@ func ListSourcesFor(pack []byte, s Roles) (portread.ListSources, error) {
 		return portread.ListSources{}, err
 	}
 	if out.Subject.ID == out.Attached.ID && out.Subject.ResourceKind == out.Attached.ResourceKind { // one name for two lists: a read could not say which it is for
-		return portread.ListSources{}, fmt.Errorf("standinsource: %s and %s name one list; they need two sources or two kinds", NameCase, NameComplaint)
+		return portread.ListSources{}, errors.New("standinsource: the settings give both lists one source and one kind; they need two sources or two kinds")
 	}
 	return out, nil
 }

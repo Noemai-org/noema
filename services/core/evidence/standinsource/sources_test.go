@@ -127,8 +127,8 @@ func TestTheCaseListSourcesTakeTheirDescriptorsFromThePackAndTheirKindsFromTheRo
 func TestTwoListsUnderOneNameAreRefused(t *testing.T) {
 	r := roles()
 	r.ComplaintKind = r.CaseKind
-	if _, err := ListSourcesFor([]byte(sourcesPack), r); err == nil || !strings.Contains(err.Error(), NameCase) || !strings.Contains(err.Error(), NameComplaint) || strings.Contains(err.Error(), "acme.") {
-		t.Errorf("one source and one kind: err %v; want an error that names the two settings and no value", err)
+	if _, err := ListSourcesFor([]byte(sourcesPack), r); err == nil || strings.Contains(err.Error(), "acme.") {
+		t.Errorf("one source and one kind: err %v; want an error with no value in it", err)
 	}
 	r.Complaint = "acme.src.final"
 	if _, err := ListSourcesFor([]byte(sourcesPack), r); err != nil {
