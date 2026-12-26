@@ -23,6 +23,7 @@ ENUMS_V1 = "https://contracts.noema.invalid/enums.v1.json#/$defs/TransactionClas
 GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "payloads_served.json"
 
 # The event types that have a contract payload in record-event.v4.json (4.1 to 4.5, REVALIDATION_FAILED of A1139, GRANT_VOIDED of A1182), and the definition that holds each. VERIFICATION_READ is the union of the target-read form and the find_effect finding.
+CHOICES = {"TRUST_REFUSED", "EXPLANATION_RENDERED"}
 BOUND = {
     "EFFECT_SLOT_RESERVED": "EffectSlotReservedPayload", "EFFECT_SLOT_DISPATCHED": "EffectSlotDispatchedPayload", "EFFECT_SLOT_APPLIED": "EffectSlotAppliedPayload",
     "EFFECT_SLOT_UNKNOWN": "EffectSlotUnknownPayload", "EFFECT_SLOT_RELEASED": "EffectSlotReleasedPayload", "CONNECTOR_QUALIFIED": "ConnectorQualifiedPayload",
@@ -100,7 +101,12 @@ class ReconstructionV4(unittest.TestCase):
         bound = {}
         for rule in entry["allOf"]:
             (event_type,) = [rule["if"]["properties"]["event_type"]["const"]]
-            (ref,) = [rule["then"]["properties"]["payload"]["$ref"]]
+            payload = rule["then"]["properties"]["payload"]
+            if event_type in CHOICES:  # served as a choice with one form, so that a later form is a new branch and not another payload (AGENT-15, OBS-05)
+                self.assertEqual(set(payload), {"description", "anyOf"}, event_type)
+                (payload,) = payload["anyOf"]
+            (ref,) = [payload["$ref"]]
+            self.assertEqual(set(payload), {"$ref"}, event_type)
             self.assertTrue(ref.startswith(RE_ID), ref)
             bound[event_type] = ref[len(RE_ID):]
         self.assertEqual(bound, BOUND)
