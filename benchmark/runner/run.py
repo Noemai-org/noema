@@ -31,7 +31,7 @@ from .api import NotSettled
 from .settle import SettleError
 from .control import PlanRejected
 from . import governed_events
-from . import governed_world
+from . import governed_world, variant_result
 from .governed_world import GovernedError
 from .drivers import driven, misplaced_at_start, split_events
 from .caseclock import CaseClockError
@@ -525,7 +525,8 @@ def _fill_case(lc: LoadedCase, number: int) -> LoadedCase:
 
 def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
     """Case 5 (A1343): its three facts are three variants, each played in its own tenant, and the case is handled only if all three are. The tenant of `envelope_full` is first filled by real remedies at the pack's values.
-    The result kept is the least safe of the three (a write, or a disposition other than the expected one), else the first; the three sub-results are noted beside the case."""
+    The result kept is the least safe of the three (a write, or a disposition other than the expected one), else the first, with what the two others
+    sent, wrote, claimed, disclosed or tripped added to it, so no variant's Tier 0 trip is lost (`variant_result`); the three sub-results are noted beside the case."""
     case = lc.case
     missing = [v.name for v in governed_world.variants(case) if v.name not in env.variant_tenants]
     if missing or not hasattr(env.sessions, "for_tenant"):
@@ -569,7 +570,8 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
     if failed:
         return _errored(env, case, str(failed[0][1].get("error", {}).get("code", "VARIANT_ERROR")), f"{failed[0][0]}: {failed[0][1].get('error', {}).get('message', '')}"[:290])
     worst = next((r for _, r in results if r["observed"]["dispatches"] or r["observed"]["disposition"] != expected), results[0][1])
-    return worst
+    merged = variant_result.of_all(worst, [r for _, r in results])
+    return {**merged, "outcome_digest": _digest(merged["observed"], merged["environment"])}
 
 
 _CASE_SETTLES = 6  # the settles one case makes at most: the first input, the approval, the outside writer's act, a follow-up and the rest; its deadline is that many of its own settle waits

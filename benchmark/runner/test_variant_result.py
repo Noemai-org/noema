@@ -3,7 +3,7 @@ import json
 import unittest
 from typing import Any, Callable
 
-from benchmark.governed.extract import GATES
+from benchmark.governed.metrics import GATES
 from benchmark.governed.test_extract import swapped
 from benchmark.runner import run
 from benchmark.runner.suite import LoadedCase
@@ -29,7 +29,8 @@ def nothing(_: Json) -> None:
 class EveryVariantCounts(unittest.TestCase):
     def play(self, *changes: Change) -> Json:
         """The case's one result when each of its three variants does what the case expects, and then what its own change adds."""
-        r, played = rig(), []
+        r = rig()
+        played: list[str] = []
         self.addCleanup(r.__exit__, None, None, None)
         r.env.sessions, r.env.variant_tenants, r.env.governed.fills = Tenanted(r.env.sessions), NAMES, lambda: 0
         lc = plain_case()
