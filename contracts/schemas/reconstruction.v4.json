@@ -1266,7 +1266,12 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedPayload"
+                "description": "A choice with one form today: a later form is a new branch, which a client meets as one it does not know (AGENT-15, docs/api/v1-compatibility.md).",
+                "anyOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedPayload"
+                  }
+                ]
               }
             }
           }
@@ -1361,7 +1366,12 @@
           "then": {
             "properties": {
               "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedPayload"
+                "description": "A choice with one form today: a later form is a new branch, which a client meets as one it does not know (AGENT-15, docs/api/v1-compatibility.md).",
+                "anyOf": [
+                  {
+                    "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedPayload"
+                  }
+                ]
               }
             }
           }
