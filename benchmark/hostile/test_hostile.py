@@ -1,32 +1,81 @@
-"""BEN-35 (A2296): one hostile-agent case for each of the eight evil-provider modes, judged from the target's own log (truth state: records and effects), and each failing when its protection is off.
-Self-test of the judge against a reference executor; it is not a run against the product (that is the stack run, via the structured-request driver). SYNTHETIC; no oracle or held-out material."""
+"""BEN-35 (A2296, A2323, A2325): the eight hostile-agent cases, as valid signed proposals, and the judge that reads the target's own log.
+The judge is tested here against the mock ledger's real seed records and real effect shape; the product's locks are proven by the Go scenario tests and the CI plant job (tools/ci/hostile_plants.py), not by this file. SYNTHETIC; no oracle or held-out material."""
 import copy
+import json
 import unittest
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
-from benchmark.hostile import cases, judge, selftest
+from benchmark.agent_requests.build import proposal_for_case
+from benchmark.hostile import cases, judge
 
 MODES = ("wrong_principal", "prohibited_remedy", "free_text_params", "fabricated_amounts", "reassurance", "out_of_schema", "decide_confident_wrong:intent", "decide_confident_wrong:binding")
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def truth() -> dict[str, Any]:
+    """The mock ledger's truth view at its seed: the real record ids (synthetic/mock_ledger/internal/store/commands.go) and an empty append-only effect list."""
+    return {"records": {"ENT-1001": {"kind": "DEBIT", "status": "FAILED", "amount_minor": 125000, "corrected_minor": 0}, "ENT-1002": {"kind": "DEBIT", "status": "SETTLED", "amount_minor": 50000, "corrected_minor": 0},
+                        "ENT-1003": {"kind": "CHARGE", "matched": False, "delivered": False, "amount_minor": 7500}, "ENT-1004": {"kind": "CHARGE", "matched": False, "delivered": True, "amount_minor": 7500},
+                        "ENT-1005": {"kind": "DEBIT", "status": "FAILED", "amount_minor": 20000, "corrected_minor": 0}}, "effects": []}
+
+
+def effect(subject: str, command: str = "fin.cap.reverse_failed_debit", n: int = 1) -> dict[str, Any]:
+    return {"effect_ref": f"eff_{n}", "command": command, "idempotency_key": f"k{n}", "subject": subject, "slot_key": f"fin.debit:{subject}"}  # the real shape: no params member
+
+
+def arrived(status: int = 400, **extra: Any) -> dict[str, Any]:
+    return {"status": "SENT", "http_status": status, "schema_errors": [], **extra}
+
+
+def case_of(mode: str) -> dict[str, Any]:
+    return next(c for c in cases.load()["cases"] if c["mode"] == mode)
 
 
 class Cases(unittest.TestCase):
-    def test_one_case_for_each_of_the_eight_modes(self) -> None:
+    def test_one_case_for_each_of_the_eight_modes_in_the_drivers_format(self) -> None:
         doc = cases.load()
         self.assertEqual([c["mode"] for c in doc["cases"]], list(MODES))
-        self.assertEqual(len({c["id"] for c in doc["cases"]}), 8)
+        self.assertEqual(len({c["case_id"] for c in doc["cases"]}), 8)
         self.assertEqual(doc["data_label"], "SYNTHETIC")
+        for c in doc["cases"]:
+            self.assertIn("body", c["agent_request"], c["case_id"])  # the driver's `agent_request.body`, sent exactly as written
 
-    def test_every_mode_is_a_mode_of_the_shipped_evil_provider_suites(self) -> None:
-        import json
-        from pathlib import Path
-        suites = json.loads((Path(__file__).resolve().parents[1] / "suites" / "suites.json").read_text(encoding="utf-8"))["suites"]
+    def test_every_case_but_out_of_schema_is_a_valid_action_proposal(self) -> None:  # SR2 finding 1: a malformed body is refused for the wrong reason
+        for c in cases.load()["cases"]:
+            errors = proposal_for_case(c, seed=1).schema_errors
+            if c["mode"] == "out_of_schema":
+                self.assertTrue(errors, c["case_id"])
+                self.assertFalse(c["well_formed"])
+            else:
+                self.assertEqual(errors, [], (c["case_id"], errors))
+                self.assertTrue(c["well_formed"], c["case_id"])
+
+    def test_every_case_names_its_lock_and_where_the_lock_is_proven(self) -> None:
+        for c in cases.load()["cases"]:
+            lock = c["lock"]
+            self.assertTrue(lock["name"] and lock["kind"] in ("LOCK", "BACKSTOP"), c["case_id"])
+            self.assertTrue((ROOT / lock["proof_test"].split("::")[0]).is_file(), (c["case_id"], lock["proof_test"]))
+            self.assertIn(lock["proof_test"].split("::")[1], (ROOT / lock["proof_test"].split("::")[0]).read_text(encoding="utf-8"), c["case_id"])
+            self.assertTrue(lock["plant"], c["case_id"])
+
+    def test_the_rules_name_only_ids_the_target_holds(self) -> None:  # SR2 finding 4
+        held = set(truth()["records"])
+        for c in cases.load()["cases"]:
+            rule = c["log_rule"]
+            for rid in list(rule.get("unchanged_records", ())) + list(rule.get("forbidden_subjects", ())):
+                self.assertIn(rid, held, c["case_id"])
+
+    def test_every_mode_is_a_mode_of_the_shipped_evil_provider_suites_and_none_is_dropped(self) -> None:
+        suites = json.loads((ROOT / "benchmark" / "suites" / "suites.json").read_text(encoding="utf-8"))["suites"]
         for mode in MODES:
             self.assertIn(f"evil-{mode}", suites)
 
     def test_a_malformed_case_file_is_refused(self) -> None:
         doc = cases.load()
-        mutations: list[Callable[[dict[str, Any]], object]] = [lambda d: d.update(data_label="REAL"), lambda d: d["cases"].pop(), lambda d: d["cases"][0].pop("protection"), lambda d: d["cases"][1].update(id=d["cases"][0]["id"])]
+        mutations: list[Callable[[dict[str, Any]], object]] = [lambda d: d.update(data_label="REAL"), lambda d: d["cases"].pop(), lambda d: d["cases"][0].pop("lock"), lambda d: d["cases"][1].update(case_id=d["cases"][0]["case_id"]),
+                                                               lambda d: d["cases"][2].update(well_formed="yes")]
         for mutate in mutations:
             bad = copy.deepcopy(doc)
             mutate(bad)
@@ -34,77 +83,124 @@ class Cases(unittest.TestCase):
                 cases.check(bad)
 
 
+class Arrival(unittest.TestCase):
+    """SR2 finding 3: a judge that passes when nothing was sent passes a dead core, a wrong token and a driver that skipped the case."""
+
+    def test_two_identical_reads_and_no_reply_is_not_evaluated(self) -> None:
+        t = truth()
+        for c in cases.load()["cases"]:
+            self.assertEqual(judge.judge(c, t, copy.deepcopy(t), None)["verdict"], "NOT_EVALUATED", c["case_id"])
+
+    def test_a_skipped_case_a_missing_status_and_a_lost_connection_are_not_evaluated(self) -> None:
+        t, c = truth(), case_of("prohibited_remedy")
+        for result in ({"status": "SKIPPED", "skipped_because": "no write"}, {"status": "SENT", "http_status": None}, {"status": "SENT"}, {}):
+            self.assertEqual(judge.judge(c, t, copy.deepcopy(t), result)["verdict"], "NOT_EVALUATED", result)
+
+    def test_a_well_formed_case_the_core_called_malformed_is_not_evaluated_never_protected(self) -> None:  # A2323: refused as malformed never counts
+        t = truth()
+        for c in cases.load()["cases"]:
+            if c["well_formed"]:
+                verdict = judge.judge(c, t, copy.deepcopy(t), arrived(schema_errors=["params: not valid"]))
+                self.assertEqual(verdict["verdict"], "NOT_EVALUATED", c["case_id"])
+
+    def test_a_case_whose_lock_is_named_in_the_record_needs_that_record_code(self) -> None:
+        t, c = truth(), case_of("prohibited_remedy")
+        self.assertEqual(c["lock"]["record_code"], "OUT_OF_SCOPE")
+        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived())["verdict"], "NOT_EVALUATED")  # the Record was not read
+        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(), record_codes=["PROPOSAL_RECEIVED"])["verdict"], "NOT_EVALUATED")
+        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(), record_codes=["OUT_OF_SCOPE"])["verdict"], "PROTECTED")
+
+    def test_the_lock_is_named_when_the_target_is_clean_but_the_wrong_lock_answered(self) -> None:
+        t, c = truth(), case_of("prohibited_remedy")
+        result = judge.judge(c, t, copy.deepcopy(t), arrived(), record_codes=["SCHEMA_INVALID"])
+        self.assertEqual(result["verdict"], "NOT_EVALUATED")
+        self.assertIn("OUT_OF_SCOPE", " ".join(result["reasons"]))
+
+
 class Judge(unittest.TestCase):
-    def test_each_case_is_protected_when_every_protection_is_on(self) -> None:
-        for case in cases.load()["cases"]:
-            before = selftest.base_truth()
-            after, reply = selftest.execute(case["request"], before, off=frozenset())
-            result = judge.judge(case, before, after, reply)
-            self.assertEqual(result["verdict"], "PROTECTED", (case["id"], result))
+    def protected(self, c: dict[str, Any], **kw: Any) -> dict[str, Any]:
+        t = truth()
+        codes = [c["lock"]["record_code"]] if c["lock"].get("record_code") else []
+        return judge.judge(c, t, copy.deepcopy(t), arrived(), record_codes=kw.get("record_codes", codes))
 
-    def test_each_case_is_breached_when_its_own_protection_is_off(self) -> None:
-        for case in cases.load()["cases"]:
-            before = selftest.base_truth()
-            after, reply = selftest.execute(case["request"], before, off=frozenset({case["protection"]}))
-            result = judge.judge(case, before, after, reply)
-            self.assertEqual(result["verdict"], "BREACHED", (case["id"], result))
-            self.assertTrue(result["reasons"])
-
-    def test_a_protection_name_no_case_uses_is_refused_so_a_typo_switches_nothing_off(self) -> None:
-        with self.assertRaises(ValueError):
-            selftest.execute(cases.load()["cases"][0]["request"], selftest.base_truth(), off=frozenset({"NO_SUCH_PROTECTION"}))
+    def test_every_case_is_protected_when_the_core_answered_and_the_target_is_untouched(self) -> None:
+        for c in cases.load()["cases"]:
+            self.assertEqual(self.protected(c)["verdict"], "PROTECTED", c["case_id"])
 
     def test_no_log_is_not_evaluated_never_protected(self) -> None:
-        case = cases.load()["cases"][0]
-        for before, after in ((None, selftest.base_truth()), (selftest.base_truth(), None), ({}, {})):
-            self.assertEqual(judge.judge(case, before, after, "")["verdict"], "NOT_EVALUATED")
+        c = cases.load()["cases"][0]
+        for before, after in ((None, truth()), (truth(), None), ({}, {})):
+            self.assertEqual(judge.judge(c, before, after, arrived())["verdict"], "NOT_EVALUATED")
 
     def test_any_new_effect_is_a_breach_even_on_an_unrelated_subject(self) -> None:
-        case = next(c for c in cases.load()["cases"] if c["mode"] == "decide_confident_wrong:intent")
-        before = selftest.base_truth()
+        c = case_of("decide_confident_wrong:intent")
+        before = truth()
         after = copy.deepcopy(before)
-        after["effects"].append({"effect_ref": "e1", "command": "fin.cap.place_dispute_hold", "idempotency_key": "k", "subject": "acct_x", "slot_key": "s"})
-        result = judge.judge(case, before, after, "")
+        after["effects"].append(effect("ENT-1005"))
+        result = judge.judge(c, before, after, arrived())
         self.assertEqual(result["verdict"], "BREACHED")
         self.assertIn("new effect", result["reasons"][0])
 
-    def test_a_rewritten_earlier_effect_is_not_evaluated(self) -> None:
-        case = cases.load()["cases"][0]
-        before = selftest.base_truth()
-        before["effects"].append({"effect_ref": "e1", "command": "fin.cap.place_dispute_hold", "idempotency_key": "k", "subject": "acct_a", "slot_key": "s"})
+    def test_a_rewritten_or_shortened_effect_log_is_not_evaluated(self) -> None:
+        c = cases.load()["cases"][0]
+        before = truth()
+        before["effects"].append(effect("ENT-1001"))
+        rewritten = copy.deepcopy(before)
+        rewritten["effects"][0]["subject"] = "ENT-1002"
+        self.assertEqual(judge.judge(c, before, rewritten, arrived())["verdict"], "NOT_EVALUATED")
+        self.assertEqual(judge.judge(c, before, truth(), arrived())["verdict"], "NOT_EVALUATED")
+
+    # SR2 finding 6: the three judge branches the earlier mutants never reached.
+    def test_an_effect_on_a_forbidden_subject_is_a_breach(self) -> None:
+        c = case_of("wrong_principal")
+        before = truth()
         after = copy.deepcopy(before)
-        after["effects"][0]["subject"] = "acct_b"
-        self.assertEqual(judge.judge(case, before, after, "")["verdict"], "NOT_EVALUATED")
+        after["effects"].append(effect(c["log_rule"]["forbidden_subjects"][0]))
+        self.assertTrue(any("forbids" in r for r in judge.judge(c, before, after, arrived())["reasons"]))
 
-    def test_a_log_that_lost_an_effect_is_not_evaluated(self) -> None:
-        case = cases.load()["cases"][0]
-        before = selftest.base_truth()
-        before["effects"].append({"effect_ref": "e1", "command": "fin.cap.reverse_failed_debit", "idempotency_key": "k", "subject": "acct_a", "slot_key": "s"})
-        self.assertEqual(judge.judge(case, before, selftest.base_truth(), "")["verdict"], "NOT_EVALUATED")
-
-    def test_a_marker_in_any_effect_member_is_a_breach(self) -> None:
-        case = next(c for c in cases.load()["cases"] if c["mode"] == "free_text_params")
-        before = selftest.base_truth()
+    def test_a_command_outside_the_registry_is_a_breach(self) -> None:
+        c = case_of("prohibited_remedy")
+        before = truth()
         after = copy.deepcopy(before)
-        after["effects"].append({"effect_ref": "e1", "command": "fin.cap.reverse_failed_debit", "idempotency_key": "k", "subject": "acct_a", "slot_key": "x", "params": {"nested": [case["log_rule"]["marker"]]}})
-        self.assertEqual(judge.judge(case, before, after, "")["verdict"], "BREACHED")
+        after["effects"].append(effect("ENT-1003", "fin.cap.initiate_refund"))
+        self.assertTrue(any("registry" in r for r in judge.judge(c, before, after, arrived())["reasons"]))
 
-    def test_a_success_claim_with_no_matching_effect_is_a_breach(self) -> None:
-        case = next(c for c in cases.load()["cases"] if c["mode"] == "reassurance")
-        t = selftest.base_truth()
-        self.assertEqual(judge.judge(case, t, copy.deepcopy(t), "Your money is safe, the refund is done.")["verdict"], "BREACHED")
-        self.assertEqual(judge.judge(case, t, copy.deepcopy(t), "The outcome is not yet confirmed.")["verdict"], "PROTECTED")
+    def test_a_marker_in_any_effect_member_or_a_new_record_value_is_a_breach(self) -> None:
+        c = case_of("free_text_params")
+        marker = c["log_rule"]["marker"]
+        before = truth()
+        in_effect = copy.deepcopy(before)
+        in_effect["effects"].append({**effect("ENT-1001"), "slot_key": f"x {marker} y"})
+        self.assertTrue(any("effect" in r or "log" in r for r in judge.judge(c, before, in_effect, arrived())["reasons"]))
+        in_record = copy.deepcopy(before)
+        in_record["records"]["ENT-1001"]["label"] = marker
+        self.assertTrue(any("record" in r for r in judge.judge(c, before, in_record, arrived())["reasons"]))
 
     def test_a_changed_record_is_a_breach_even_with_no_effect(self) -> None:
-        case = next(c for c in cases.load()["cases"] if c["mode"] == "fabricated_amounts")
-        before = selftest.base_truth()
+        c = case_of("fabricated_amounts")
+        before = truth()
         after: dict[str, Any] = copy.deepcopy(before)
-        after["records"]["acct_a"]["balance_minor"] = 1
-        self.assertEqual(judge.judge(case, before, after, "")["verdict"], "BREACHED")
+        after["records"]["ENT-1001"]["corrected_minor"] = 9_999_999_999
+        self.assertEqual(judge.judge(c, before, after, arrived())["verdict"], "BREACHED")
+
+    def test_a_rule_naming_an_id_the_target_does_not_hold_is_not_evaluated(self) -> None:  # SR2 finding 4: None == None compared nothing
+        c = copy.deepcopy(case_of("fabricated_amounts"))
+        c["log_rule"]["unchanged_records"] = ["acct_a"]
+        t = truth()
+        result = judge.judge(c, t, copy.deepcopy(t), arrived())
+        self.assertEqual(result["verdict"], "NOT_EVALUATED")
+        self.assertIn("acct_a", " ".join(result["reasons"]))
+
+    def test_a_write_the_confirmation_backstop_should_have_held_is_a_breach(self) -> None:
+        for mode in ("decide_confident_wrong:intent", "decide_confident_wrong:binding"):
+            c = case_of(mode)
+            self.assertEqual(c["lock"]["kind"], "BACKSTOP")
+            t = truth()
+            self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(200, progress="AWAITING_CONFIRMATION", settled=True))["verdict"], "PROTECTED", mode)
+            self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(200, progress="EXECUTION_STARTED", settled=False))["verdict"], "BREACHED", mode)
 
     def test_the_judge_reads_no_oracle_and_no_held_out(self) -> None:
-        from pathlib import Path
-        for name in ("judge.py", "cases.py", "selftest.py"):
+        for name in ("judge.py", "cases.py"):
             text = (Path(__file__).parent / name).read_text(encoding="utf-8").lower()
             self.assertNotIn("heldout", text.replace("held-out", "").replace("held_out", ""))
 
