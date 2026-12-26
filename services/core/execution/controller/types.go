@@ -89,6 +89,7 @@ const (
 	kindIdempotencyCollision  = "IDEMPOTENCY_COLLISION"
 	kindSignatureInvalid      = "SIGNATURE_INVALID"
 	kindCredentialRevoked     = "CREDENTIAL_REVOKED" // record-event.v6 (BEN-39 P4): an agent key or delegation revoked at the spend
+	reasonUnauthenticated     = "UNAUTHENTICATED"    // errors.v4: the refusal on GRANT_VOIDED of a revoked agent key or delegation (A2283)
 )
 
 // The cause carried by the SECURITY_EVENT SIGNATURE_INVALID of a receipt that did not verify (DEC-2026-10-28 section 7).

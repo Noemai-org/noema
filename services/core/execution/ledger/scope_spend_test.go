@@ -361,8 +361,13 @@ func TestARevokeBetweenAdmissionAndSpendVoidsTheGrantWithoutWaitingOnTheRecord(t
 	g := w.issueSigned(t, 1, crypto.GrantV2SigningMessage, func(g *controller.Grant) { g.SchemaVersion = "2.0"; agentGrant(g) })
 	putList(t, dir, agentList(t, pemKey, 4, false)) // the revocation
 	out, err := w.ctl.Execute(ctx(t), tenant, g.GrantID)
-	if err != nil || out.Void != controller.VoidWritesDisabled || out.AgentKeysInvalid {
-		t.Fatalf("outcome %+v, err %v: want the grant voided as revoked", out, err)
+	if err != nil || out.Void != controller.VoidStateChanged || out.AgentKeysInvalid {
+		t.Fatalf("outcome %+v, err %v: want the grant voided as revoked (STATE_CHANGED, never the kill switch's WRITES_DISABLED)", out, err)
+	}
+	// EL finding 1 on noema#1588 (A2283): GRANT_VOIDED itself names the cause, in its own append: the reason STATE_CHANGED and the refusal UNAUTHENTICATED for the capability.
+	if n := w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND object_ref = $1 AND body->>'reason' = 'STATE_CHANGED'
+		AND payload->>'refusal_reason' = 'UNAUTHENTICATED' AND payload->>'capability_id' = $2`, g.GrantID, g.CapabilityID); n != 1 {
+		t.Fatalf("%d GRANT_VOIDED events naming the revocation, want 1", n)
 	}
 	if n := w.count(t, `SELECT count(*) FROM decision_grant WHERE grant_id = $1 AND status = 'VOID'`, g.GrantID); n != 1 {
 		t.Fatalf("%d void grants", n)
