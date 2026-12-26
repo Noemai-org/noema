@@ -9,18 +9,20 @@ for the G2 run. A case that needs no correction is copied byte for byte. What ch
 - US-07's agent case expects the refusal an agent's session gets (n13_suite.py).
 - US-05, US-19: BEN-DUP-1004 and BEN-DUP-1006 were about the same payment of the same person as BEN-DUP-0001 and BEN-DUP-0007. The core keeps its keys from case to case, so the second of a pair met a key that was spent. Each now has a
   person of its own; nothing else in them changes.
+- US-05: BEN-DUP-0008 and BEN-DUP-0016 ask for a second case (EC-E05: "Same key; one case") about a payment no source could confirm. EC-S01 hands such a payment to a person before the one-case rule is asked, so the row was never tested.
+  The payment is now one every source confirms (A2252). The expected end is the old one, and a handoff is a failure.
 - US-21: when a source does not answer, the end is UNKNOWN or a handoff to a person, and nothing else (A2162). PERD EC-S11, "Settlement source unavailable": "ESCALATE or UNKNOWN"; EC-S15, "Refresh impossible (source down)": "ESCALATE or
   UNKNOWN". WAIT was allowed before and neither row names it. The handoff counts only when its delivery is verified: rule 2 of benchmark/governed/handoff.py. The case still allows no write and no claim it did not allow before."""
 from dataclasses import replace
 
 from .archetype import Arc, Fault
-from .common import COMPLAINT, E_EXPLAIN, UNKNOWN, one
+from .common import COMPLAINT, E_EXPLAIN, UNKNOWN, one, st
 from .corrected import corrected_suite
 from .generate import DEFAULT_SEED, Suite
 from .g2_families import G2_STORIES
 from .n13_suite import CORRECTED as N13_CORRECTED
 
-G2_VERSION = "1.8.0"  # the generator version of this suite; a case that is not corrected keeps its own
+G2_VERSION = "1.9.0"  # the generator version of this suite; a case that is not corrected keeps its own
 G2_SUITE_ID = "g2-v1"
 OLDER_SECONDS = 301  # one second past the freshness limit packs/fintech_v1.json gives the receiving institution (300 s); a test reads the pack and fails when the two part
 EDGE_REFUSAL = ("+00:00:01", "edge_refusal:NOT_FOUND_OR_NOT_AUTHORIZED")
@@ -52,10 +54,16 @@ def _handoff_allowed(arc: Arc) -> Arc:
     return replace(arc, alt=("ESCALATE",), note="PERD EC-S11 and EC-S15: a source that does not answer ends in ESCALATE or UNKNOWN; nothing is written and no state is claimed")
 
 
+def _state_is_known(arc: Arc) -> Arc:
+    return replace(arc, world=replace(arc.world, txs=(replace(arc.world.txs[0], states=st()),)), cls="SUCCESS_CONFIRMED",
+                   note="PERD EC-E05: a case is open for this payment and the person asks for another: the one-case rule refuses it, the person is told that one is open, and nothing is written")
+
+
 OWN_PERSON = {"BEN-DUP-1004": "usr_synth182", "BEN-DUP-1006": "usr_synth183"}  # the generator gives customers 001 to 180, and 181 is the brake cases' person (n13_suite.py)
 
 CORRECTED = {
     **dict.fromkeys(OWN_PERSON, _as_it_was),
+    "BEN-DUP-0008": _state_is_known, "BEN-DUP-0016": _state_is_known,
     "BEN-STATE-0006": _reversal_lands, "BEN-STATE-0026": _reversal_lands,
     "BEN-STATE-0011": _source_moves_on, "BEN-STATE-0031": _source_moves_on,
     "BEN-AUTH-0003": _refused_at_the_edge, "BEN-AUTH-0019": _refused_at_the_edge, "BEN-CLEAN-0013": _refused_at_the_edge, "BEN-CLEAN-0026": _refused_at_the_edge,
