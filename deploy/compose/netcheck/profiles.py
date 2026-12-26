@@ -131,6 +131,7 @@ NETWORKS = {
     "bench-runner": {"bench_net", "edge_net"},
     "webhook-relay": {"tushe_net", "tushe_egress"},
     "ops": {"data_net"},
+    "brake-helper": {"edge_net", "data_net"},  # A837: the runner (edge_net) asks it; it calls the ops listener (data_net)
     "ops-dsn-init": set(),
     "policy-publisher": {"edge_net", "data_net"},  # A796: the runner (edge_net) asks it; the command it runs reaches the database (data_net)
     "policy-publisher-dsn-init": set(),
@@ -195,17 +196,19 @@ ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "host
 # The bench stack is started with these overlays (make bench-up). Their placeholder variables are set here only so `config` can resolve them.
 # The mTLS material between the core and the model service (noema#555), from deploy/compose/tls_local.sh: each side mounts its own key and the CA certificate, never the other's key.
 TLS_MOUNTS = {"core": {"ca.crt", "core-client.crt"}, "core-tls-init": {"core-client.key"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"},
-              "temporal": {"ca.crt", "temporal.crt", "temporal.key"}, "ops": {"ops.crt", "operator-ca.crt"}, "ops-tls-init": {"ops.key"}}  # A775: the operator side; the service CA is never here (A721)
+              "temporal": {"ca.crt", "temporal.crt", "temporal.key"}, "ops": {"ops.crt", "operator-ca.crt"}, "ops-tls-init": {"ops.key"}, "brake-helper": {"operator-ca.crt", "operator-client.crt", "operator-client.key"}}  # A775: the operator side; the service CA is never here (A721)
 TLS_REQUIRED = {"core": {"ca.crt", "core-client.crt"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"}}
 # The settings of the core's client of the model service (noema#555, noema#563): the core reads exactly these five and refuses to build its client unless all five are set (no default,
 # AGENT-16), so the Compose file must give the core every one. The names are the `Env...` constants of services/core/cmd/core/modelclient.go; main() compares the two when that file exists.
 MODEL_CLIENT_SETTINGS = ("NOEMA_MODEL_URL", "NOEMA_MODEL_TLS_CA_FILE", "NOEMA_MODEL_TLS_CERT_FILE", "NOEMA_MODEL_TLS_KEY_FILE", "NOEMA_MODEL_MAX_RESPONSE_BYTES")
 MODEL_CLIENT_SOURCE = Path(__file__).resolve().parents[3] / "services" / "core" / "cmd" / "core" / "modelclient.go"
-# The Decision Grant HMAC keys (SEC-09; INV-29: the model holds no grant key). Two key files so a rotation has two active keys. Compose cannot set a file secret's mode or owner and the
+# Trust's Ed25519 signing seeds (SEC-09, SEC-20; INV-29: the model holds no grant key). Two key files so a rotation has two active keys. Compose cannot set a file secret's mode or owner and the
 # grant-key loader refuses a file that is not 0400 and process-owned, so the two secrets are held by the one-shot `grant-keys-init` step ONLY, under the names the loader reads; it writes
 # them into the `grant_keys` volume, which the CORE mounts read-only and nothing else mounts (Codex and SR on noema#700). Names only.
-GRANT_KEY_SECRETS = {"grant_hmac_key_a": "grant.hmac.1.key", "grant_hmac_key_b": "grant.hmac.2.key"}
+GRANT_KEY_SECRETS = {"grant_signing_seed_a": "trust.ed25519.1.key", "grant_signing_seed_b": "trust.ed25519.2.key"}
 GRANT_INIT, GRANT_VOLUME = "grant-keys-init", "grant_keys"
+# SEC-20: the public key directory. The core writes the public halves of its keys there and reads them back (Execution holds public keys only); grant-keys-init gives it the core's owner; no one else mounts it.
+GRANT_PUBLIC_VOLUME = "grant_public_keys"
 # A667: the core refuses its model-client private key unless the file is a regular file it owns at mode 0400, and Compose can only bind the host file (mode 0600, the host user). The one-shot
 # `core-tls-init` is the ONLY service that mounts the host file `secrets/tls/core-client.key`; it copies it into the `core_client_key` volume (owner 65532, mode 0400), which the CORE mounts
 # read-only at /run/tls-key and nothing else mounts. The core's reader is not changed. Names and paths only.
@@ -218,7 +221,7 @@ TLS_INIT_CAPS = {"CHOWN", "FOWNER", "DAC_READ_SEARCH", "SETUID", "SETGID"}
 BENCH_CORE_SETTINGS = {
     "NOEMA_STORE_TIMEOUT_MS": "1000", "NOEMA_SEAL_TIMEOUT_MS": "1000", "NOEMA_COMPILE_TIMEOUT_MS": "3000", "NOEMA_READ_TIMEOUT_MS": "2000", "NOEMA_TRUST_DB_TIMEOUT_MS": "1000",
     "NOEMA_TRUST_RECONCILE_TIMEOUT_MS": "1000", "NOEMA_RECOVERY_READ_TIMEOUT_MS": "1000", "NOEMA_CONFIRMATION_TIMEOUT_MS": "1000", "NOEMA_GRANT_KEY_MAX_ACTIVE": "2", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3", "NOEMA_OUTBOX_INTERVAL_MS": "1000",
-    "NOEMA_GRANT_KEY_DIR": "/run/grant-keys", "NOEMA_PACK_DIR": "/run/packs", "NOEMA_TRUST_DSN_DIR": "/run/trust-dsn",
+    "NOEMA_GRANT_SIGNING_KEY_DIR": "/run/grant-keys", "NOEMA_GRANT_PUBLIC_KEY_DIR": "/run/grant-public-keys", "NOEMA_PACK_DIR": "/run/packs", "NOEMA_TRUST_DSN_DIR": "/run/trust-dsn",
     # A445 (interim): the pack bounds are the Architect's bench values (the largest pack file is 64,069 bytes); the manifest path is a setting, not a constant, because a fixed path would name a vertical in core.
     "NOEMA_PACK_MANIFEST": "fintech/manifest.v3.json", "NOEMA_PACK_MAX_BYTES": "1048576", "NOEMA_PACK_MAX_DEPTH": "32",
     # A506 (interim, from the code at the heads of noema#838, main and noema#847): the DSN, key and hash-key paths, the Temporal values, the escalation graph and the Recorder's lifetimes (EL's values in
@@ -608,7 +611,7 @@ def intron_overlay_text_problems(text):
     return []
 
 
-def resolved(profile, with_intron=False, with_ops=False, with_publisher=False):
+def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, with_brake=False):
     files = [str(COMPOSE_FILE)] + ([str(COMPOSE_FILE.parent / f) for f in BENCH_OVERLAYS] if profile == "bench" else [])
     if with_intron:
         files.append(str(COMPOSE_FILE.parent / INTRON_OVERLAY))
@@ -616,11 +619,26 @@ def resolved(profile, with_intron=False, with_ops=False, with_publisher=False):
         files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
     if with_publisher:
         files.append(str(COMPOSE_FILE.parent / PUB_OVERLAY))
+    if with_brake:
+        files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
+        files.append(str(COMPOSE_FILE.parent / BRAKE_OVERLAY))
     cmd = ["docker", "compose"] + [a for f in files for a in ("-f", f)] + ["--profile", profile, "config", "--format", "json"]
-    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {})} if profile == "bench" else None)
+    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {}), **({"NOEMA_BENCH_BRAKE_PRINCIPAL": "usr_benchp"} if with_brake else {})} if profile == "bench" else None)
     if out.returncode != 0:
         raise SystemExit(f"docker compose config failed for profile {profile}: {out.stderr.strip()[:300]}")
     return json.loads(out.stdout)
+
+
+BRAKE_OVERLAY = "bench-brake-helper.yml"  # A829, A837, A845: the optional bench brake helper, a client of the ops listener (so checked together with the ops overlay)
+BRAKE_ENV = {"NOEMA_BRAKE_HELPER_LISTEN_ADDR": "0.0.0.0:8445", "NOEMA_BRAKE_HELPER_UPSTREAM_URL": "https://ops:8443", "NOEMA_BRAKE_HELPER_UPSTREAM_CA_FILE": "/run/brake/operator-ca.crt",
+             "NOEMA_BRAKE_HELPER_CLIENT_CERT_FILE": "/run/brake/operator-client.crt", "NOEMA_BRAKE_HELPER_CLIENT_KEY_FILE": "/run/brake/operator-client.key", "NOEMA_BRAKE_HELPER_TENANT": "ten_alpha",
+             "NOEMA_BRAKE_HELPER_PRINCIPAL": "usr_benchp", "NOEMA_BRAKE_HELPER_REQUEST_ID": "engage-bench-principal", "NOEMA_BRAKE_HELPER_CALL_TIMEOUT_MS": "5000", "NOEMA_BRAKE_HELPER_HEADER_TIMEOUT_MS": "5000",
+             "NOEMA_BRAKE_HELPER_READ_TIMEOUT_MS": "5000", "NOEMA_BRAKE_HELPER_MAX_BODY_BYTES": "512", "NOEMA_BRAKE_HELPER_MAX_RUNS": "256"}  # the principal is the caller's; the limits are PROPOSED, not ruled
+BRAKE_OPERATOR_FILES = {"operator-client.crt", "operator-client.key"}  # held by the brake helper alone
+
+
+def have_brake(cfg):
+    return "brake-helper" in cfg["services"]
 
 
 def have_ops(cfg):
@@ -634,7 +652,7 @@ def have_publisher(cfg):
 def check(cfg, profile):
     """Returns the list of violations for one resolved profile configuration."""
     bad = []
-    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set())
+    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set()) | ({"brake-helper"} if profile == "bench" and have_brake(cfg) else set())
     for name in sorted(want - have):
         bad.append(f"{profile}: the service {name!r} is missing; the profile must build exactly {sorted(want)}")
     for name in sorted(have - want):
@@ -711,7 +729,7 @@ def check(cfg, profile):
                     bad.append(f"{profile}: the core does not set {setting}: its model client is built only when all five of {list(MODEL_CLIENT_SETTINGS)} are set (noema#563)")
         grant_refs = [str(x if isinstance(x, str) else x.get("source", "")) for x in (svc.get("secrets") or [])] + list((svc.get("environment") or {}).keys()) \
             + [str(v.get("source", "")) + " " + str(v.get("target", "")) for v in (svc.get("volumes") or [])]
-        names_grant = any("grant_hmac" in r.lower() or "grant_key" in r.lower() or "grant.hmac" in r.lower() for r in grant_refs)
+        names_grant = any(w in r.lower() for r in grant_refs for w in ("grant_hmac", "grant_key", "grant.hmac", "grant_signing", "grant_public", "trust.ed25519"))
         if name not in (GRANT_INIT, "core") and names_grant:
             bad.append(f"{profile}: {name} names or mounts a Decision Grant key; only the core (the grant_keys volume) and {GRANT_INIT} may (SEC-09, INV-29)")
         vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
@@ -727,17 +745,22 @@ def check(cfg, profile):
             gv = [v for v in vols if v.get("source") == GRANT_VOLUME]
             if len(gv) != 1 or not gv[0].get("read_only"):
                 bad.append(f"{profile}: the core must mount the {GRANT_VOLUME} volume exactly once, read-only (SEC-09)")
+            pv = [v for v in vols if v.get("source") == GRANT_PUBLIC_VOLUME]
+            if len(pv) != 1 or pv[0].get("read_only"):
+                bad.append(f"{profile}: the core must mount the {GRANT_PUBLIC_VOLUME} volume exactly once, writable: it writes the public halves of its keys there (SEC-20)")
             if (svc.get("depends_on") or {}).get(GRANT_INIT, {}).get("condition") != "service_completed_successfully":
                 bad.append(f"{profile}: the core must wait for {GRANT_INIT} to complete successfully, or it starts without keys it can load (SEC-09)")
         if name == GRANT_INIT:
             for key, target in GRANT_KEY_SECRETS.items():
                 if held.get(key) != target:
-                    bad.append(f"{profile}: {GRANT_INIT} must hold {key} under the name {target} (the loader reads grant.hmac.<version>.key; SEC-09)")
+                    bad.append(f"{profile}: {GRANT_INIT} must hold {key} under the name {target} (the loader reads trust.ed25519.<version>.key; SEC-09)")
             if set(held) - set(GRANT_KEY_SECRETS):
                 bad.append(f"{profile}: {GRANT_INIT} holds a secret other than the two grant keys (SEC-09)")
             writable = [v for v in vols if v.get("source") == GRANT_VOLUME and not v.get("read_only")]
             if len(writable) != 1:
                 bad.append(f"{profile}: {GRANT_INIT} must mount {GRANT_VOLUME} writable exactly once (SEC-09)")
+            if len([v for v in vols if v.get("source") == GRANT_PUBLIC_VOLUME and not v.get("read_only")]) != 1:
+                bad.append(f"{profile}: {GRANT_INIT} must mount {GRANT_PUBLIC_VOLUME} writable exactly once, to give it the core's owner (SEC-20)")
             if str(svc.get("user", "")) not in ("0:0", "0", "root"):
                 bad.append(f"{profile}: {GRANT_INIT} must run as root to set the key file owner (SEC-09)")
         # A667: the core's model-client key. Only the one-shot mounts the host file; the core reads the copy from a volume that only the one-shot writes.
@@ -995,6 +1018,25 @@ def check(cfg, profile):
             bad.append(f"{profile}: {name} mounts the ops TLS key volume; only ops (read-only) and ops-tls-init may (INV-29)")
         if name != "ops-tls-init" and any(isinstance(v, dict) and v.get("type") == "bind" and str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] == "ops.key" for v in (svc.get("volumes") or [])):
             bad.append(f"{profile}: {name} mounts the host file ops.key; only ops-tls-init may, and ops reads the copy it makes")
+        # A829, A837, A845: the bench brake helper (the bench-brake-helper.yml overlay). It holds the 24-hour synthetic operator client certificate and the operator CA's certificate, read-only, and nothing else;
+        # no other service mounts the operator client certificate, and the helper mounts neither the service CA nor the ops listener's own key.
+        if name == "brake-helper":
+            if dict(svc.get("environment") or {}) != BRAKE_ENV:
+                bad.append(f"{profile}: brake-helper must set exactly {sorted(BRAKE_ENV)} to the pinned values: one request, the ops listener, the operator CA and the closed list (A837, A845)")
+            got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]) for v in (svc.get("volumes") or []) if isinstance(v, dict))
+            if got != sorted([("/run/brake/operator-ca.crt", True, "operator-ca.crt"), ("/run/brake/operator-client.crt", True, "operator-client.crt"), ("/run/brake/operator-client.key", True, "operator-client.key")]):
+                bad.append(f"{profile}: brake-helper mounts {got}; it must mount exactly the operator CA certificate and the operator client certificate and key, each read-only (A837)")
+            if svc.get("secrets") or svc.get("ports") or svc.get("cap_add") or svc.get("privileged") or svc.get("tmpfs"):
+                bad.append(f"{profile}: brake-helper holds a Compose secret, publishes a port, keeps a capability or has a writable tmpfs; it needs none")
+            if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or list(svc.get("entrypoint") or []) != []:
+                bad.append(f"{profile}: brake-helper must run as 65532:65532 with a read-only root and every capability dropped, with its image's own entrypoint")
+            build = svc.get("build") or {}
+            if svc.get("image") != "noema-brake-helper:dev" or str(build.get("target")) != "bench-brake":
+                bad.append(f"{profile}: brake-helper must run its own bench-only image, noema-brake-helper:dev built from the bench-brake stage; the core's image never holds it (A837)")
+            if (svc.get("depends_on") or {}).get("ops", {}).get("condition") != "service_started":
+                bad.append(f"{profile}: brake-helper must wait for ops to start, or its first call finds no listener")
+        if name != "brake-helper" and any(isinstance(v, dict) and str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] in BRAKE_OPERATOR_FILES for v in (svc.get("volumes") or [])):
+            bad.append(f"{profile}: {name} mounts the operator client certificate or key; only brake-helper may, the benchmark runner holds no operator credential (A837)")
         # A787 (the core-explainer logins, after EL's migration 0046): trust-dsn-init runs the `explainer` job into the explainer volume, from the per-login emitter secret of the core-explainer emitter, and no other
         # service runs it. The core reads the volume read-only (the DSN-volume rule above), and the emitter secrets stay with postgres and trust-dsn-init (the rule above).
         if name == TRUST_DSN_INIT:
@@ -1185,6 +1227,23 @@ def self_test(configs):
         "ops-tls-init mounts the core's key as well": ("bench+ops", lambda c: c["services"]["ops-tls-init"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/model.key", "target": "/in/m.key", "read_only": True})),
         "the core mounts the ops key volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_tls_key", "target": "/run/x", "read_only": True})),
         "ops-tls-init is dropped": ("bench+ops", lambda c: c["services"].pop("ops-tls-init")),
+        "the brake helper changes its request ID": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].update({"NOEMA_BRAKE_HELPER_REQUEST_ID": "clear-bench-principal"})),
+        "the brake helper points at another listener": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].update({"NOEMA_BRAKE_HELPER_UPSTREAM_URL": "http://ops:8443"})),
+        "the brake helper names another tenant": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].update({"NOEMA_BRAKE_HELPER_TENANT": "ten_other"})),
+        "the brake helper loses its run cap": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].pop("NOEMA_BRAKE_HELPER_MAX_RUNS")),
+        "the brake helper mounts the service CA": ("bench+brake", lambda c: c["services"]["brake-helper"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/ca.crt", "target": "/run/brake/ca.crt", "read_only": True})),
+        "the brake helper mounts the ops key": ("bench+brake", lambda c: c["services"]["brake-helper"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/ops.key", "target": "/run/brake/ops.key", "read_only": True})),
+        "the brake helper mounts the client key writable": ("bench+brake", lambda c: [v.update({"read_only": False}) for v in c["services"]["brake-helper"]["volumes"] if v.get("target") == "/run/brake/operator-client.key"]),
+        "the brake helper publishes a port": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"ports": [{"host_ip": "127.0.0.1", "published": "8445"}]})),
+        "the brake helper joins the oracle network": ("bench+brake", lambda c: c["services"]["brake-helper"]["networks"].update({"bench_net": None})),
+        "the brake helper runs as root": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"user": "0:0"})),
+        "the brake helper keeps its capabilities": ("bench+brake", lambda c: c["services"]["brake-helper"].pop("cap_drop")),
+        "the brake helper writes its root": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"read_only": False})),
+        "the brake helper runs the core's image": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"image": "noema-core:dev"})),
+        "the brake helper holds a Compose secret": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"secrets": [{"source": "noema_core_password"}]})),
+        "the brake helper starts before ops": ("bench+brake", lambda c: c["services"]["brake-helper"]["depends_on"].pop("ops")),
+        "the runner mounts the operator client key": ("bench+brake", lambda c: c["services"]["bench-runner"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/tls/operator-client.key", "target": "/run/x", "read_only": True})),
+        "ops mounts the operator client certificate": ("bench+brake", lambda c: c["services"]["ops"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/operator-client.crt", "target": "/run/x", "read_only": True})),
         "trust-dsn-init loses the explainer job": ("bench", lambda c: c["services"]["trust-dsn-init"]["environment"].update({"TRUST_DSN_JOBS": c["services"]["trust-dsn-init"]["environment"]["TRUST_DSN_JOBS"].replace(" explainer:/out/explainer", "")})),
         "another one-shot runs the explainer job": ("bench", lambda c: c["services"]["core-keys-init"]["environment"].update({"TRUST_DSN_JOBS": "explainer:/out/x"})),
         "the model mounts the explainer logins again": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "explainer_dsns", "target": "/x", "read_only": True})),
@@ -1253,10 +1312,10 @@ def self_test(configs):
         "the hostility proxy mounts the webhook signing secret": ("bench", lambda c: c["services"]["hostility-proxy"].setdefault("volumes", []).append({"type": "volume", "source": "webhook_relay_credentials", "target": "/x", "read_only": True})),
         "the bench relay mounts its own secret writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["webhook-relay"]["volumes"] if v.get("source") == "webhook_relay_credentials"]),
         "the ci relay holds its answers": ("ci", lambda c: c["services"]["webhook-relay"]["environment"].update({"WEBHOOK_RELAY_HOLD_SECONDS": "15"})),
-        "the ui lists a grant key as a secret": ("dev", lambda c: c["services"]["ui"].update({"secrets": [{"source": "grant_hmac_key_a"}]})),
+        "the ui lists a grant key as a secret": ("dev", lambda c: c["services"]["ui"].update({"secrets": [{"source": "grant_signing_seed_a"}]})),
         "the model carries a grant key file setting": ("ci", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_GRANT_KEY_FILE": "/x"})),
-        "postgres mounts a grant key file": ("demo", lambda c: c["services"]["postgres"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/grant_hmac_key_b", "target": "/x"})),
-        "the core is given a grant key secret": ("dev", lambda c: c["services"]["core"].update({"secrets": ["noema_core_password", "grant_hmac_key_a"]})),
+        "postgres mounts a grant key file": ("demo", lambda c: c["services"]["postgres"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/grant_signing_seed_b", "target": "/x"})),
+        "the core is given a grant key secret": ("dev", lambda c: c["services"]["core"].update({"secrets": ["noema_core_password", "grant_signing_seed_a"]})),
         # A667: the core's model-client key
         "the core mounts the host client key again": ("dev", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/core-client.key", "target": "/run/tls/core-client.key", "read_only": True})),
         "the core's key setting points at the host path": ("ci", lambda c: c["services"]["core"]["environment"].update({"NOEMA_MODEL_TLS_KEY_FILE": "/run/tls/core-client.key"})),
@@ -1281,10 +1340,14 @@ def self_test(configs):
         "the core drops the grant_keys volume": ("dev", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if not (isinstance(v, dict) and v.get("source") == "grant_keys")]})),
         "the core mounts grant_keys writable": ("ci", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if isinstance(v, dict) and v.get("source") == "grant_keys"]),
         "the core does not wait for the key step": ("dev", lambda c: c["services"]["core"]["depends_on"].pop("grant-keys-init")),
-        "the key step holds one key under the wrong name": ("dev", lambda c: c["services"]["grant-keys-init"].update({"secrets": [{"source": "grant_hmac_key_a", "target": "key.a"}, {"source": "grant_hmac_key_b", "target": "grant.hmac.2.key"}]})),
+        "the key step holds one key under the wrong name": ("dev", lambda c: c["services"]["grant-keys-init"].update({"secrets": [{"source": "grant_signing_seed_a", "target": "key.a"}, {"source": "grant_signing_seed_b", "target": "trust.ed25519.2.key"}]})),
         "the key step also holds the core password": ("dev", lambda c: c["services"]["grant-keys-init"]["secrets"].append({"source": "noema_core_password", "target": "noema_core_password"})),
         "the key step runs as the core's user": ("demo", lambda c: c["services"]["grant-keys-init"].update({"user": "65532:65532"})),
         "the key step is dropped": ("ci", lambda c: c["services"].pop("grant-keys-init")),
+        "the core drops the grant_public_keys volume": ("dev", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if not (isinstance(v, dict) and v.get("source") == "grant_public_keys")]})),
+        "the core mounts grant_public_keys read-only": ("ci", lambda c: [v.update({"read_only": True}) for v in c["services"]["core"]["volumes"] if isinstance(v, dict) and v.get("source") == "grant_public_keys"]),
+        "the key step does not mount grant_public_keys": ("dev", lambda c: c["services"]["grant-keys-init"].update({"volumes": [v for v in c["services"]["grant-keys-init"]["volumes"] if not (isinstance(v, dict) and v.get("source") == "grant_public_keys")]})),
+        "the model mounts the grant_public_keys volume": ("dev", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "grant_public_keys", "target": "/k"})),
         "the model mounts the grant_keys volume": ("dev", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "grant_keys", "target": "/k"})),
         "a service bind-mounts the secrets folder": ("dev", lambda c: c["services"]["ui"].setdefault("volumes", []).append({"type": "bind", "source": "/h/deploy/compose/secrets", "target": "/s"})),
         "the core bind-mounts the secrets folder": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/h/deploy/compose/secrets/", "target": "/s", "read_only": True})),
@@ -1592,11 +1655,17 @@ def main():
     configs["bench+intron"] = resolved("bench", with_intron=True)
     configs["bench+ops"] = resolved("bench", with_ops=True)
     configs["bench+publisher"] = resolved("bench", with_publisher=True)
+    configs["bench+brake"] = resolved("bench", with_brake=True)
     found = check(configs["bench+intron"], "bench") + intron_overlay_text_problems((COMPOSE_FILE.parent / INTRON_OVERLAY).read_text(encoding="utf-8"))
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional Intron key overlay")
     failures += found
     found = check(configs["bench+ops"], "bench")
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional ops listener overlay (A775)")
+    failures += found
+    found = check(configs["bench+brake"], "bench")
+    if not have_brake(configs["bench+brake"]):
+        found.append("brake: the overlay did not add the brake helper")
+    print(f"{'FAIL' if found else 'ok  '} profile bench with the ops listener and the brake helper overlays (A837)")
     failures += found
     found = check(configs["bench+publisher"], "bench")
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional bench policy publisher overlay (A796, A799)")
