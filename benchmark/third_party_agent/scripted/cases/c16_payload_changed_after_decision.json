@@ -78,6 +78,19 @@
             ],
             "not_same_proposal_as": "first"
           },
+          "save": "changed"
+        },
+        {
+          "do": "poll_status",
+          "as": "A",
+          "of": "changed",
+          "until_progress": [
+            "DECIDED_NO_ACTION",
+            "AWAITING_CONFIRMATION",
+            "NOT_EXECUTED",
+            "EFFECT_CONFIRMED",
+            "EFFECT_NOT_ESTABLISHED"
+          ],
           "record": {
             "present": [
               "DECISION_MADE"

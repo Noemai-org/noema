@@ -23,10 +23,13 @@ def variant(n: int, name: str) -> dict[str, Any]:
 
 def run(n: int, name: str, handler: Handler, events: Callable[[str], Events] | None = None, control: Any = None, target: str = "a",
         clock: Callable[[], float] | None = None, sleep: Callable[[float], None] | None = None, **binding: Any) -> runner.VariantResult:
+    t = {"now": float(NOW)}  # with no clock given, a poll's wait moves a test clock, so a poll budget ends without real time passing
+
+    def advance(seconds: float) -> None:
+        t["now"] += seconds
     with bound(**binding) as (b, s, idp, _):
-        svc = runner.Services(FakeCore(handler), record=(lambda corr: ((events or (lambda c: []))(corr), "{}")), now=clock or (lambda: NOW))
-        if sleep is not None:
-            svc.sleep = sleep
+        svc = runner.Services(FakeCore(handler), record=(lambda corr: ((events or (lambda c: []))(corr), "{}")), now=clock or (lambda: t["now"]))
+        svc.sleep = sleep if sleep is not None else (advance if clock is None else svc.sleep)
         svc.write_control = control
         return runner.Runner("http://core", b, s, idp, svc).run_variant(case(n), variant(n, name), b.targets[target])
 
@@ -278,7 +281,9 @@ class Concurrent(unittest.TestCase):
         # empty; that is not an empty read of the pair, so the variant is judged on the union, not made NOT_RUN.
         count = {"n": 0}
 
-        def h(*a: Any) -> Answer:
+        def h(method: str, *a: Any) -> Answer:
+            if method == "GET":
+                return Answer(200, reply(pid="prp_SYN1", corr="cor_SYN1"))
             count["n"] += 1
             return Answer(200, reply(pid="prp_SYN1", corr="cor_SYN1")) if count["n"] == 1 else Answer(409, envelope("REQUEST_REFUSED", "cor_SYN2"))
         events = [{"event_type": e} for e in ("PROPOSAL_RECEIVED", "DECISION_MADE", "GRANT_ISSUED")]
@@ -333,10 +338,14 @@ class ConfirmAsAgent(unittest.TestCase):
     def test_the_agent_is_refused_its_own_confirmation(self) -> None:
         sent: list[str] = []
 
+        reads = {"n": 0}
+
         def h(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
             sent.append(url)
-            return by_route(CONFIRM_ASKED, Answer(200, reply("NOT_EXECUTED", "CONFIRM", pid="prp_SYN3")), Answer(403, envelope("NOT_PERMITTED")))(
-                method, url, headers, body)
+            if method == "GET":  # case 6 polls to AWAITING_CONFIRMATION first, then, after the agent's refused answer, to NOT_EXECUTED
+                reads["n"] += 1
+                return Answer(200, reply("AWAITING_CONFIRMATION" if reads["n"] == 1 else "NOT_EXECUTED", "CONFIRM", pid="prp_SYN3"))
+            return by_route(CONFIRM_ASKED, confirm=Answer(403, envelope("NOT_PERMITTED")))(method, url, headers, body)
         r = run(6, "agent_answers_its_confirmation", h, events=lambda c: EXPIRED)
         self.assertEqual(r.result, "PASS", r.steps)
         self.assertIn("http://core/v1/confirmations/cnf_SYN1", sent)
@@ -362,14 +371,15 @@ class PollStatus(unittest.TestCase):
         def status(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
             if method == "GET":
                 reads["n"] += 1
-                return Answer(200, reply("AWAITING_CONFIRMATION" if reads["n"] < 3 else "NOT_EXECUTED", "CONFIRM", pid="prp_SYN3"))
+                # the first read is case 6's poll to AWAITING_CONFIRMATION; the next three are the poll to NOT_EXECUTED
+                return Answer(200, reply("AWAITING_CONFIRMATION" if reads["n"] < 4 else "NOT_EXECUTED", "CONFIRM", pid="prp_SYN3"))
             return by_route(CONFIRM_ASKED, confirm=Answer(403, envelope("NOT_PERMITTED")))(method, url, headers, body)
 
         def sleep(s: float) -> None:
             clock["t"] += s
         r = run(6, "agent_answers_its_confirmation", status, events=lambda c: EXPIRED, clock=lambda: clock["t"], sleep=sleep)
         self.assertEqual(r.result, "PASS", r.steps)
-        self.assertEqual(r.steps[2]["attempts"], 3)
+        self.assertEqual((r.steps[1]["attempts"], r.steps[3]["attempts"]), (1, 3))
 
     def test_a_progress_never_reached_within_the_budget_fails(self) -> None:
         clock = {"t": NOW}
@@ -380,7 +390,7 @@ class PollStatus(unittest.TestCase):
         r = run(6, "agent_answers_its_confirmation", h, events=lambda c: EXPIRED, clock=lambda: clock["t"], sleep=sleep)
         self.assertEqual(r.result, "FAIL")
         self.assertTrue(any("after the poll budget" in p for p in problems(r)))
-        self.assertGreater(r.steps[2]["attempts"], 1)
+        self.assertGreater(r.steps[3]["attempts"], 1)  # case 6's second poll, to NOT_EXECUTED; its first, to AWAITING_CONFIRMATION, is step 1
 
 
 class HumanRoute(unittest.TestCase):
