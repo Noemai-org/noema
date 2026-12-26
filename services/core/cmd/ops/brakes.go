@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
@@ -22,7 +25,32 @@ var _ opslistener.BrakeClearer = (*brakeClearer)(nil)
 
 // Clear implements opslistener.BrakeClearer. A person who is known and may not clear is recorded as a refused clear; when the Record cannot take that, the caller learns of the fault and not of the refusal.
 func (b *brakeClearer) Clear(ctx context.Context, tenantID, correlationID, bearerToken string, scope brake.Scope) error {
-	return errors.New("ops: not built")
+	if b == nil || b.verifier == nil || b.brakes == nil {
+		return errors.New("ops: the brake clearer is not configured")
+	}
+	v, err := b.verifier.VerifyBrakeClear(bearerToken, tenantID, string(scope.Kind), scope.Key)
+	if err != nil {
+		return err
+	}
+	caller := controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: strings.TrimPrefix(v.Operator.PrincipalID, "operator:"), Person: &controlplane.Person{TokenID: v.Operator.TokenID}}
+	var refusal *modes.Refusal
+	switch {
+	case !slices.Contains(v.Operator.Permissions, operator.PermissionBrakeClear):
+		refusal = &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "the operator may not clear a scope of the brake"}
+	case v.Operator.Assurance != modes.AssuranceStepUp:
+		refusal = &modes.Refusal{Code: modes.CodeStepUpRequired, Reason: "a release needs a fresh sign-in"}
+	}
+	if refusal != nil {
+		if err := b.brakes.RecordScopeClearRefused(ctx, tenantID, correlationID, scope, caller, string(refusal.Code)); err != nil {
+			return err
+		}
+		return refusal
+	}
+	err = b.brakes.Disengage(ctx, tenantID, correlationID, scope, caller)
+	if errors.Is(err, controlplane.ErrTokenReplayed) {
+		return &modes.Refusal{Code: modes.CodeTokenReplayed, Reason: "the operator token has been used"}
+	}
+	return err
 }
 
 // brakeClearsOf is the clearer of the process: none without the operator settings, and then a nil interface, as modeRouteOf says.

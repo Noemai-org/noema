@@ -340,3 +340,18 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 
 ## Pre-work for the next agent
 - Exact next step: merge noema#1828 after this release; its `brakes.go` and `brakes_test.go` replace these.
+
+# Session 2026-12-26 11:35 WAT · EXE-12 · G2 · an authorised person clears a scoped brake (A2165, A2223)
+
+## Session summary
+- What changed: `POST …/brakes/{kind}/{key}:clear` clears one scope for the person whose operator token the request carries, beside the operator certificate. The token is the one that a mode change and the opening of a handoff already use (`trust/operator`, OD-P-321): permission `brake.clear`, bound to the tenant, the scope kind and the scope key, used once.
+- Why: A2165 stopped a certificate from clearing a scope, and no other route could. A scope that was engaged, by a person or by a tripwire, had no way back.
+- Fails closed: with no operator settings the answer is still 403 `PERSON_REQUIRED`; with no step-up policy it is 403 `STEP_UP_REQUIRED`. No value is set here (AGENT-16).
+- Record: a clear names `operator:<name>`; a known person who may not clear is recorded as `KILL_SWITCH_CLEAR_REFUSED` with the reason. The token is spent in the same transaction as the change (migration 0105, no new migration).
+- Tests: `cmd/ops/brakes_test.go` (real PostgreSQL), `cmd/ops/opslistener/brake_clear_test.go`, `trust/operator/brake_test.go`. `TestACertificateAloneNeverClearsAScope` is unchanged and passes.
+- Hand mutants, each caught: no permission check; no step-up check; the token not spent; the Record naming the certificate's role; the scope kind out of the hash; the certificate alone passed on; the route not wired.
+- Not changed: the tenant's own `kill-switch:clear` still takes a certificate alone, as on `main`. noema#1828 closes it.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1828 brings the console's own sign-in for the same act. Its `brakes.go` and `controlplane` changes overlap this one; the second to merge takes the first in.
