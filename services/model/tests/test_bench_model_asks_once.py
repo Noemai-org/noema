@@ -1,4 +1,4 @@
-"""BEN-12 (A2166, A2172; UND-15, UND-16; AGENT-12): the G2 run asks the provider for one request once. Two cases of the suite can send the same bytes (the same words about the same kind of payment); a replay holds one
+"""BEN-12 (A2166, A2172; UND-15, UND-16; AGENT-12): the G2 run asks the provider for one request once. Two cases of the suite can send the same bytes (the same words about the same kind of target); a replay holds one
 answer for a request, so a second bought answer is money for a file the reduction throws away, or worse, for a second answer to one question. SYNTHETIC."""
 import asyncio
 import json
