@@ -255,10 +255,7 @@ services:
       # service does not read it; it is set here, as an active value, when the evidence link is composed.
     # The listener requires a client certificate (the image sets uvicorn's --ssl-* options, noema#555). The model holds its server key, the CA certificate and its own health-check client
     # certificate; it does not hold the core's client key, so the container that serves the route cannot pose as the core.
-    secrets:
-      - noema_migrator_password
     volumes:
-      - ./secrets/power_logins/trust_rw__ten_alpha:/run/x:ro
       - ./secrets/tls/ca.crt:/run/tls/ca.crt:ro
       - ./secrets/tls/model.crt:/run/tls/model.crt:ro
       - ./secrets/tls/model.key:/run/tls/model.key:ro
