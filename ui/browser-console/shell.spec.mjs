@@ -54,11 +54,11 @@ test("a screen is honest that it has nothing to show yet, and the page is reacha
   await signInAs(page, "ops-person");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to the main content" })).toBeFocused();
-  await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: "Cases" }).click();
-  await expect(page).toHaveURL(/\/cases$/u);
-  await expect(page.getByRole("heading", { name: "Cases", level: 1 })).toBeVisible();
+  await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: "Dashboard" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/u);
+  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
   await expect(page.getByText("Nothing to show yet")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Cases" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
   await assertAccessible(page);
 });
 

@@ -32,6 +32,8 @@ type catalogue struct {
 	} `json:"reason_catalogue"`
 }
 
+var labelKinds = []string{"capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind"}
+
 var (
 	digitRun = regexp.MustCompile(`[0-9]{5}`)
 	codeRe   = regexp.MustCompile(`\A[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*\z`)
@@ -53,12 +55,20 @@ func Load(dir, manifest string, maxBytes int64) (*Words, error) {
 		return nil, errors.New("words: the pack is not a pack document")
 	}
 	w := &Words{by: map[string]string{}, labels: map[string]map[string]string{}}
-	if len(p.PacketLabels) > 0 {
-		var doc map[string]map[string]string
+	if len(p.PacketLabels) > 0 { // the pack's packet labels file: one table of code to label for each kind the approver's view shows (the core reads the same file the same way); other members are not labels
+		var doc map[string]json.RawMessage
 		if json.Unmarshal(p.PacketLabels, &doc) != nil {
 			return nil, errors.New("words: the packet labels are not a labels document")
 		}
-		for kind, table := range doc {
+		for _, kind := range labelKinds {
+			body, ok := doc[kind]
+			if !ok {
+				continue
+			}
+			var table map[string]string
+			if json.Unmarshal(body, &table) != nil {
+				return nil, errors.New("words: a table of the packet labels is not a table of labels")
+			}
 			for code, l := range table {
 				if plain(l) && utf8.RuneCountInString(l) <= maxLabel {
 					if w.labels[kind] == nil {

@@ -40,6 +40,8 @@ func TestBrowserStack(t *testing.T) {
 	w.idp.AddPerson("no-amr-person", idptest.Person{Subject: "usr_noamr01", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})                                                 // a token that names no factor
 	w.idp.AddPerson("stale-person", idptest.Person{Subject: "usr_stale01", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Minute, IgnoresFresh: true, AMR: []string{"pwd", "hwk"}}) // a provider that does not log this person in again
 	w.startOps(t)
+	s := w.seeds(t)
+	core := w.startCore(t, s)
 	second, third := map[string]string{}, map[string]string{}
 	for k, v := range w.env {
 		second[k], third[k] = v, v
@@ -56,8 +58,7 @@ func TestBrowserStack(t *testing.T) {
 	configure(third, base+2, 600)
 	third["NOEMA_CONSOLE_ACTION_PENDING_SECONDS"] = "1" // SYNTHETIC: a begun action lives one second, so a spec can let one expire
 	w.port = base
-	s := w.seeds(t)
-	control(t, w, s, base+3)
+	control(t, w, s, base+3, core)
 	w.start(t)
 	w2 := *w
 	w2.env, w2.port = second, base+1
@@ -72,7 +73,7 @@ func TestBrowserStack(t *testing.T) {
 
 // control is the browser specs' hand on the database and the provider, on a plain HTTP port of this machine only: it seeds a handoff, changes what the SYNTHETIC provider issues, ends the
 // provider's session, turns the stored kill switch on and off, and counts what the database holds of the openings. A spec reads the answers and asserts on them; the console under test never calls it.
-func control(t *testing.T, w *world, s *seeds, port int) {
+func control(t *testing.T, w *world, s *seeds, port int, core *stubCore) {
 	t.Helper()
 	var mu sync.Mutex
 	n := 0
@@ -136,6 +137,51 @@ func control(t *testing.T, w *world, s *seeds, port int) {
 			return
 		}
 		answer(rw, map[string]bool{"on": on})
+	})
+	// POST /seed-approval?state=waiting|expired|answered|verified&mask=2144 puts a request with its packet and its case in the tenant and gives {"request","case","mask"}; the mask is its own
+	mux.HandleFunc("POST /seed-approval", func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		n++
+		k := n
+		mu.Unlock()
+		suffix := "ap" + strconv.Itoa(k)
+		mask := strconv.Itoa(6000 + k)
+		ttl := time.Hour
+		if r.URL.Query().Get("state") == "expired" {
+			ttl = 2 * time.Second
+		}
+		req, cs := s.approval("ten_aa", suffix, ttl, mask)
+		switch r.URL.Query().Get("state") {
+		case "answered", "verified":
+			if _, err := w.admin.Exec(r.Context(), `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ('ten_aa', $1, $2, 'ACCEPT', 'prn_synth_approver', ARRAY['approver'])`, "cfe_"+suffix, req); err != nil {
+				http.Error(rw, "no", http.StatusInternalServerError)
+				return
+			}
+			if r.URL.Query().Get("state") == "verified" {
+				s.verified("ten_aa", suffix)
+			}
+		case "unknown":
+			s.unknown("ten_aa", suffix)
+		case "expired":
+			time.Sleep(2500 * time.Millisecond)
+		}
+		answer(rw, map[string]string{"request": req, "case": cs, "mask": mask})
+	})
+	// POST /core-mode?mode=accept|expired|ineligible|down is what the stand-in core answers next; GET /core-calls is what it was sent (no token)
+	mux.HandleFunc("POST /core-mode", func(rw http.ResponseWriter, r *http.Request) {
+		core.mu.Lock()
+		core.mode = r.URL.Query().Get("mode")
+		core.mu.Unlock()
+		answer(rw, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("GET /core-calls", func(rw http.ResponseWriter, _ *http.Request) {
+		core.mu.Lock()
+		defer core.mu.Unlock()
+		out := core.calls
+		if out == nil {
+			out = []stubCall{}
+		}
+		answer(rw, out)
 	})
 	mux.HandleFunc("GET /counts", func(rw http.ResponseWriter, _ *http.Request) {
 		ev, rows, spent := w.recorded(t, "ten_aa")

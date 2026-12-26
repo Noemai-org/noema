@@ -132,7 +132,7 @@ func TestADuplicateCodeIsRefusedNotChosen(t *testing.T) {
 // REQ-UI-003, AGENT-13, INV-14 (UI-08 slice 4): the labels the approver is shown for a code of an approval packet are the pack's own packet labels, loaded through the same verified manifest. A code with no
 // label, a label with a run of five digits, an empty one or one over 80 characters has none, and a code is never given back as its own label.
 func TestThePacketLabelsAreThePacksOwnAndNothingIsInvented(t *testing.T) {
-	labels := `{"capability":{"demo.cap.one":"Correct a thing","demo.cap.digits":"Thing 123456","demo.cap.empty":"","demo.cap.long":"` + strings.Repeat("x", 81) + `"},"reason":{"demo.reason.stale":"The evidence was too old"},"slot_status":{"RESERVED":"Reserved"}}`
+	labels := `{"schema_version":"1.0","pack_id":"demo","label":"SYNTHETIC","capability":{"demo.cap.one":"Correct a thing","demo.cap.digits":"Thing 123456","demo.cap.empty":"","demo.cap.long":"` + strings.Repeat("x", 81) + `"},"reason":{"demo.reason.stale":"The evidence was too old"},"slot_status":{"RESERVED":"Reserved"}}`
 	dir, manifest := packWith(t, catalogue, labels)
 	w, err := words.Load(dir, manifest, bound)
 	if err != nil {

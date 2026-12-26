@@ -41,11 +41,12 @@ func writePack(t *testing.T, dir string) (root, manifest string) {
 	t.Helper()
 	root = filepath.Join(dir, "pack")
 	files := map[string]string{
-		"demo_v1.json": packDoc, "demo/evidence_mapping/mapping.v1.json": `{"mapping_id":"demo.map.v1","version":1,"ruleset":"demo.rules@1"}`,
+		"demo/labels/packet_labels.json": packetLabels,
+		"demo_v1.json":                   packDoc, "demo/evidence_mapping/mapping.v1.json": `{"mapping_id":"demo.map.v1","version":1,"ruleset":"demo.rules@1"}`,
 		"demo/recon_rules/rules.v1.json":          `{"ruleset_id":"demo.rules","version":1}`,
 		"demo/context/injection_patterns.v1.json": `{"pack_id":"demo.ctx.injection_patterns","version":1,"label":"SYNTHETIC","note":"n","patterns":[]}`,
 	}
-	kinds := map[string]string{"demo_v1.json": "pack", "demo/evidence_mapping/mapping.v1.json": "evidence_mapping", "demo/recon_rules/rules.v1.json": "recon_rules", "demo/context/injection_patterns.v1.json": "injection_patterns"}
+	kinds := map[string]string{"demo/labels/packet_labels.json": "packet_labels", "demo_v1.json": "pack", "demo/evidence_mapping/mapping.v1.json": "evidence_mapping", "demo/recon_rules/rules.v1.json": "recon_rules", "demo/context/injection_patterns.v1.json": "injection_patterns"}
 	var list []map[string]string
 	for rel, body := range files {
 		p := filepath.Join(root, filepath.FromSlash(rel))
