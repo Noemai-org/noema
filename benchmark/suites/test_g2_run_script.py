@@ -106,6 +106,8 @@ if name == "make" and args[0] == "bench-up":
     (out / "idp" / "runner-args").write_text("--idp-kid k")
 elif args[:2] == ["ps", "-q"]:
     print("container")
+elif args[:1] == ["logs"] and "-f" not in args:
+    print("the model side's log")
 elif args[:2] == ["volume", "ls"]:
     calls = Path(os.environ["CALLS"]).read_text()
     print("a_volume" if calls.count("make bench-up") > calls.count("docker volume rm") else os.environ.get("HELD", ""))
@@ -170,6 +172,9 @@ class ThePasses(unittest.TestCase):
         self.assertIn(f"--results /bench-out/{joined.parent.name}/results", scorer)
         for flag in ("--whole-suite", "--escalate-rule 2", "--story-table"):
             self.assertIn(flag, scorer)
+        passes = next((self.dir / "out").glob("rehearsal-*-passes"))
+        for part in ("model", "evil-provider"):  # A2267: read before the stack is removed
+            self.assertEqual([(passes / n / f"provider-{part}.log").read_text() for n in "1234"], ["the model side's log\n"] * 4)
 
     def test_the_pass_on_governed_writes_has_the_governed_stack_and_measures_it_before_a_case_runs(self) -> None:
         """A2253, BD-08: a write needs a target, a mode and a measured qualification. The stack is the one of the governed run (bench-gw1-stack.yml), with this run's own model side after it."""
