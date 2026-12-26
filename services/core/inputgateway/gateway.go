@@ -145,6 +145,7 @@ type Gateway struct {
 	log     *slog.Logger
 	packs   func(tenantID, declared string) error
 	bind    Bind
+	packOf  PackOf
 }
 
 // New refuses a configuration with a missing part.
@@ -185,6 +186,9 @@ func (g *Gateway) Accept(ctx context.Context, id Identity, raw []byte) (Result, 
 		in.hash = inputHash(g.key, id.TenantID, in.canon)
 	}
 	if err != nil {
+		return Result{}, err
+	}
+	if in.packRef, err = g.packOfFollowUp(ctx, id, in); err != nil {
 		return Result{}, err
 	}
 	if g.packs != nil {
@@ -479,3 +483,6 @@ func (g *Gateway) SetLogger(l *slog.Logger) { g.log = l }
 
 // SetBind sets how a follow-up finds its investigation (Config.Bind) after construction; the composition root calls it once, before the route is served. It is not safe to call while serving.
 func (g *Gateway) SetBind(b Bind) { g.bind = b }
+
+// SetPackOf sets how the pack of a follow-up is found, once and before the route is served, like SetBind. Without it a follow-up runs in the pack its body declares.
+func (g *Gateway) SetPackOf(p PackOf) { g.packOf = p }

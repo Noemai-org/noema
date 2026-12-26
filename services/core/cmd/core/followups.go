@@ -50,15 +50,7 @@ type followRunner interface {
 
 // Bind implements inputgateway.Bind. A conversation that is not this session's own is inputgateway.ErrNoConversation, whatever the cause, and another person's is a SECURITY_EVENT (the resolver).
 func (f *followUps) Bind(ctx context.Context, id inputgateway.Identity, ref string) (string, error) {
-	r, err := f.resolvers(id.TenantID)
-	if err != nil {
-		return "", err
-	}
-	principalType, ok := session.PrincipalTypeOf(string(session.RoleEndUser)) // the route is an end user's only
-	if !ok || id.PrincipalKind != chain.StoredKind(principalType) {
-		return "", inputgateway.ErrNoConversation
-	}
-	prior, err := r.Open(ctx, understanding.Session{TenantID: id.TenantID, PrincipalID: id.PrincipalID, AuthnRef: id.SessionID, PrincipalType: principalType, AssertedBy: id.AssertedBy}, id.PrincipalKind+":"+id.PrincipalID, ref)
+	prior, _, err := f.open(ctx, id, ref)
 	switch {
 	case errors.Is(err, resume.ErrTerminal):
 		return "", nil
@@ -79,6 +71,20 @@ func (f *followUps) Bind(ctx context.Context, id inputgateway.Identity, ref stri
 		return "", err
 	}
 	return prior.CorrelationID, nil
+}
+
+// open resolves the conversation for the session that sends the message, with the reader of its tenant.
+func (f *followUps) open(ctx context.Context, id inputgateway.Identity, ref string) (intentstore.Admitted, resume.Reader, error) {
+	r, err := f.resolvers(id.TenantID)
+	if err != nil {
+		return intentstore.Admitted{}, nil, err
+	}
+	principalType, ok := session.PrincipalTypeOf(string(session.RoleEndUser)) // the route is an end user's only
+	if !ok || id.PrincipalKind != chain.StoredKind(principalType) {
+		return intentstore.Admitted{}, nil, inputgateway.ErrNoConversation
+	}
+	prior, err := r.Open(ctx, understanding.Session{TenantID: id.TenantID, PrincipalID: id.PrincipalID, AuthnRef: id.SessionID, PrincipalType: principalType, AssertedBy: id.AssertedBy}, id.PrincipalKind+":"+id.PrincipalID, ref)
+	return prior, r.Reader, err
 }
 
 // withoutIntent is a conversation the resolver has no admitted intent for: this person's own whose first message was not understood is continued in a new one; everything else is not found.
@@ -296,6 +302,7 @@ func buildFollowUps(c Components, svc *gatewayService, runner *orchestrator.Writ
 	f := &followUps{in: in, resolvers: c.Understanding.ResumeResolver, runner: runner}
 	svc.starter.follow = f
 	svc.Gateway.SetBind(f.Bind)
+	svc.Gateway.SetPackOf(f.packOf(c.Understanding.Packs))
 	routed := *c.Messages
 	routed.FollowUps = svc.Gateway
 	c.Messages = &routed
