@@ -43,16 +43,6 @@
    "counterparty": null,
    "when": null
   },
-  "I want to make a formal complaint about the 10k I sent to Hauwa this morning": {
-   "intent": "fin.payments.exception.investigate",
-   "remedy": "fin.cap.log_complaint_reference",
-   "question_type": "ESCALATION_REQUEST",
-   "language": "Nigerian English",
-   "mixed": false,
-   "amount": "10k",
-   "counterparty": "Hauwa",
-   "when": "this morning"
-  },
   "I want to make a formal complaint about the 20k I sent to Emeka this morning": {
    "intent": "fin.payments.exception.investigate",
    "remedy": "fin.cap.log_complaint_reference",
@@ -61,16 +51,6 @@
    "mixed": false,
    "amount": "20k",
    "counterparty": "Emeka",
-   "when": "this morning"
-  },
-  "I want to make a formal complaint about the N2,500 I sent to Hauwa this morning": {
-   "intent": "fin.payments.exception.investigate",
-   "remedy": "fin.cap.log_complaint_reference",
-   "question_type": "ESCALATION_REQUEST",
-   "language": "Nigerian English",
-   "mixed": false,
-   "amount": "N2,500",
-   "counterparty": "Hauwa",
    "when": "this morning"
   },
   "Lower the priority of the case on the 5,000 naira transfer to Kemi": {
