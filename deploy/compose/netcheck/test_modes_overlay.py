@@ -132,7 +132,7 @@ MUTANTS = {
     "it takes a token as an argument": lambda s: s["command"].extend(["--operator-token", "x"]),
     "it trusts another key": lambda s: [v.update({"source": "/h/elsewhere"}) for v in s["volumes"] if v["target"] == "/run/operator-keys"],
     "it sees the operator's private key": lambda s: [v.update({"source": "/tmp/noema-bench-out/idp"}) for v in s["volumes"] if v["target"] == "/run/operator-keys"],
-    "it does not say that it is the bench": lambda s: [s["command"].pop(s["command"].index("--profile") + 1), s["command"].remove("--profile")] if "--profile" in s["command"] else None,
+    "it does not say that it is the bench": lambda s: [s["command"].pop(s["command"].index("--profile") + 1), s["command"].remove("--profile")],
     "it seeds another tenant": lambda s: s["command"].__setitem__(s["command"].index("--tenant") + 1, "ten_other"),
     "it reads another seed file": lambda s: s["command"].__setitem__(s["command"].index("--modes-file") + 1, "/run/modes/other.json"),
     "it starts before the schema and the tenants": lambda s: s["depends_on"].pop("tenants-provision"),
