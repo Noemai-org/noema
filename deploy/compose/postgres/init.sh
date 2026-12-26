@@ -17,6 +17,10 @@ for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw"
   [ "$evidence_verify_pw" != "$other" ] || { echo "init: evidence_verify_password equals another login's secret; give it its own" >&2; exit 1; }
 done
 
+# A2323 (SR2 finding 4; SEC-15 done_when: no two logins share a secret): the service logins' secrets are pairwise different as well, so the core's password never opens the migration, verify, evidence or Temporal login.
+dup="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$evidence_verify_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)" | grep -v '^$' | sort | uniq -d | wc -l)"
+[ "$dup" = "0" ] || { echo "init: two service logins share one secret; give each its own" >&2; exit 1; }
+
 # A4 (Architect ruling, 6 Nov 2026): each emitter login has its own file-mounted secret, $secrets/emitter_logins/<tenant>__<emitter>. Checked
 # before anything is created: every file must exist, be non-empty and differ from every other secret, including the other emitter logins'.
 # A refusal names the file, never a value. SEC-15 (DEBT-13) extends it to the tenant and power logins below: power_logins/<group>__<tenant>, one file for each of the six groups and each tenant,
