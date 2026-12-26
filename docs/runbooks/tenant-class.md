@@ -28,4 +28,4 @@ Say what is true about a tenant's class, and what to do about a class that was s
 
 ## Source
 
-Migration 0083 (number is a placeholder until merge, A1811); `services/core/orchestrator/portadapters/modesource/` (`SyntheticTenant`); `deploy/compose/postgres/provision-tenants.sh`; SoT v1.18 §39.
+Migration 0204 (number is a placeholder until merge, A1811); `services/core/orchestrator/portadapters/modesource/` (`SyntheticTenant`); `deploy/compose/postgres/provision-tenants.sh`; SoT v1.18 §39.

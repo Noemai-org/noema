@@ -128,7 +128,7 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 	return b, nil
 }
 
-// packsBound is how many packs the tenant is bound to, through the control plane's one function (migration 0084). A tenant with no binding has none.
+// packsBound is how many packs the tenant is bound to, through the control plane's one function (migration 0205). A tenant with no binding has none.
 func (s *Sources) packsBound(ctx context.Context, tenantID string) (int, error) {
 	var n int
 	if err := s.read(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {

@@ -1,4 +1,4 @@
--- 0083: the class of a tenant (real or synthetic) as provisioning data, and the control plane's read of a connector's qualification tier (TRU-22, P1; REQ-TRU-017, REQ-SEC-004, REQ-EXE-010; INV-12, INV-34;
+-- 0204 (renumbered from the placeholder 0083, A2237): the class of a tenant (real or synthetic) as provisioning data, and the control plane's read of a connector's qualification tier (TRU-22, P1; REQ-TRU-017, REQ-SEC-004, REQ-EXE-010; INV-12, INV-34;
 -- SoT v1.18 §39 "No silent downgrade"; docs/design/operator-role.md section 9, item 4). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0083 is in the
 -- block the Integration Owner gave the modes slice (0080 to 0089); the later pull request to merge renumbers (A34), and `Migrate` accepts a gap.
 --

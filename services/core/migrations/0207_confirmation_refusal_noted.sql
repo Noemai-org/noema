@@ -1,4 +1,4 @@
--- 0101: the once-only mark of a refused confirmation answer (TRU-24, A1789; REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12, INV-25). Forward-only: never edited after merge. Number 0101 is in the "everything else"
+-- 0207 (renumbered from the placeholder 0101, A2237): the once-only mark of a refused confirmation answer (TRU-24, A1789; REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12, INV-25). Forward-only: never edited after merge. Number 0101 is in the "everything else"
 -- block (0100 and up); the later pull request to merge renumbers (A34), and `Migrate` accepts a gap.
 --
 -- confirmation_refusal_noted: one row for each (request, principal) whose refused answer the route has recorded as a SECURITY_EVENT CONFIRMATION_REFUSED. A refusal that is attributable to a verified

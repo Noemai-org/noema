@@ -1,4 +1,4 @@
--- 0084: the control plane's read of how many packs its own tenant is bound to (TRU-24 on TRU-22, A1792 (e); REQ-TRU-017, REQ-SEC-004; INV-12; SoT v1.18 §39). Forward-only: never edited after merge. No CREATE ROLE here
+-- 0205 (renumbered from the placeholder 0084, A2237): the control plane's read of how many packs its own tenant is bound to (TRU-24 on TRU-22, A1792 (e); REQ-TRU-017, REQ-SEC-004; INV-12; SoT v1.18 §39). Forward-only: never edited after merge. No CREATE ROLE here
 -- (TestNoMigrationAfter0001CreatesARole). Number 0084 is in the block the Integration Owner gave the modes slice (0080 to 0089); the later pull request to merge renumbers (A34), and `Migrate` accepts a gap.
 --
 -- A tenant bound to several packs (A1174, migration 0054) cannot be raised to GOVERNED until a design note says whose evidence counts. The mode store must therefore know the count, and the admin emitter login holds

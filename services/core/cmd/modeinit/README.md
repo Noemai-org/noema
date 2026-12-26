@@ -21,7 +21,7 @@ Output: one JSON line, `{"seeded":N,"already_set":M}`. Exit codes: 0 done (or al
 
 - Nothing is set that the file does not name: no default mode, never `GOVERNED` by default, no wildcard; an empty file sets nothing. Loading a pack activates nothing.
 - A capability that already has a setting is left exactly as it is (`ALREADY_SET`): provisioning never overrides an operator.
-- Every rule of a mode change holds: the caps, no raise while the kill switch is on, and no `GOVERNED` on a real tenant without a committed capability evidence record (no waiver path, A1792 (d)), and none for a tenant bound to several packs (A1792 (e)). The tenant's class (real or synthetic) is **not** set here: it is provisioning data only the migrating role writes (`provision-tenants.sh`, migration 0083), so a run cannot make its own tenant synthetic.
+- Every rule of a mode change holds: the caps, no raise while the kill switch is on, and no `GOVERNED` on a real tenant without a committed capability evidence record (no waiver path, A1792 (d)), and none for a tenant bound to several packs (A1792 (e)). The tenant's class (real or synthetic) is **not** set here: it is provisioning data only the migrating role writes (`provision-tenants.sh`, migration 0204), so a run cannot make its own tenant synthetic.
 - The whole file is read and checked before the database is opened.
 
 ## Who may run it, and the limit

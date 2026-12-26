@@ -105,7 +105,7 @@ type g2pTrust struct {
 	seeded map[string]bool
 }
 
-// bindToMode seeds the capability's synthetic setting on first use and binds the grant to version 1 of it, as the Writer does at issuance (migration 0081), so Execution's E6b finds the binding it asks for.
+// bindToMode seeds the capability's synthetic setting on first use and binds the grant to version 1 of it, as the Writer does at issuance (migration 0202), so Execution's E6b finds the binding it asks for.
 // A world with no admin login binds nothing (the grant is then refused at E6b: fail closed).
 func (s *g2pTrust) bindToMode(ctx context.Context, capability, grantID string) error {
 	if s.admin == nil {

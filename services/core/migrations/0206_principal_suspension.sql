@@ -1,4 +1,4 @@
--- 0100: the suspension of a principal inside Noema, and Trust's reads of a tenant's class (TRU-24, A1787; REQ-TRU-017, REQ-SEC-004, REQ-AUD-001; INV-12, INV-17; SoT v1.18 §39 approval invariants (b) and (d)).
+-- 0206 (renumbered from the placeholder 0100, A2237): the suspension of a principal inside Noema, and Trust's reads of a tenant's class (TRU-24, A1787; REQ-TRU-017, REQ-SEC-004, REQ-AUD-001; INV-12, INV-17; SoT v1.18 §39 approval invariants (b) and (d)).
 -- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0100 is in the "everything else" block the Integration Owner gave (0100 and up); the later
 -- pull request to merge renumbers (A34), and `Migrate` accepts a gap.
 --

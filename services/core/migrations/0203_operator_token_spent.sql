@@ -1,4 +1,4 @@
--- 0082: the once-only ids of operator tokens (TRU-22, P1; REQ-TRU-017, REQ-SEC-004, REQ-AUD-001; INV-12; SoT v1.18 §39; docs/design/operator-role.md section 4 "Once only"). Forward-only: never edited after merge.
+-- 0203 (renumbered from the placeholder 0082, A2237): the once-only ids of operator tokens (TRU-22, P1; REQ-TRU-017, REQ-SEC-004, REQ-AUD-001; INV-12; SoT v1.18 §39; docs/design/operator-role.md section 4 "Once only"). Forward-only: never edited after merge.
 -- No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0082 is in the block the Integration Owner gave the modes slice (0080 to 0089); the later pull request to merge renumbers (A34), and
 -- `Migrate` accepts a gap.
 --

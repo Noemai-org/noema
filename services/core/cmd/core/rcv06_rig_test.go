@@ -706,7 +706,7 @@ func (r *rcvRig) outageBeforeVerify(id string) {
 	r.beforeOnce = func() { r.tg.arm(r.t, id, "target_db_unavailable", r.subject, map[string]int64{"duration_ms": 6000}) }
 }
 
-// bindToMode binds the grant the stand-in issued to version 1 of the capability's setting, as trust_rw does (migration 0081); newRCVRig made the setting.
+// bindToMode binds the grant the stand-in issued to version 1 of the capability's setting, as trust_rw does (migration 0202); newRCVRig made the setting.
 func (r *rcvRig) bindToMode(ctx context.Context, tp *pgxpool.Pool, grantID string) error {
 	if _, err := tp.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, rcvTenant, grantID, r.cap); err != nil {
 		return fmt.Errorf("bind the grant to its mode setting: %w", err)

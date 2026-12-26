@@ -23,7 +23,7 @@ var ownerRegistry = map[string]string{
 	"tenant_login":      "login to tenant and power; read by the *_login_tenant() definers by session_user",
 	"exposure_envelope": "per-tenant exposure limit; provisioned by the migration login, read through exposure_read() and exposure_reserve()",
 	"tenant_pack_set":   "packs bound to a tenant; written by bind_tenant_pack(), read through tenant_pack_set_of_login()",
-	"tenant_class":      "REAL or SYNTHETIC; set once by tenant_class_set() (callable by the migrating login only, migration 0083), read through capability_mode_tenant_class_t() and tenant_class_of_login(), each by the connecting login's own tenant",
+	"tenant_class":      "REAL or SYNTHETIC; set once by tenant_class_set() (callable by the migrating login only, migration 0204), read through capability_mode_tenant_class_t() and tenant_class_of_login(), each by the connecting login's own tenant",
 }
 
 // reviewedGrants: every tenant table, and for each role the privileges it holds (S select, I insert, U update, D delete, T truncate, R references, G trigger). The owner roles
@@ -85,7 +85,7 @@ var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"provision_emitter_login":     {executors: "noema_migrator,record_append", guard: "provisioning; executable by the migrating role only (migration 0011, 0046, 0056)"},
 	"provision_exposure_envelope": {executors: "", guard: "provisioning; no runtime role can execute it (migration 0052)"},
 	"provision_tenant_login":      {executors: "record_append", guard: "provisioning; executable by the migrating role only (migration 0006, 0016)"},
-	"tenant_class_set":            {executors: "", guard: "provisioning; executable by the migrating login only (GRANT EXECUTE TO CURRENT_USER, migration 0083): no runtime role can execute it, the class is never an operator's to set, and tenant_class_test.go proves a second set fails"},
+	"tenant_class_set":            {executors: "", guard: "provisioning; executable by the migrating login only (GRANT EXECUTE TO CURRENT_USER, migration 0204): no runtime role can execute it, the class is never an operator's to set, and tenant_class_test.go proves a second set fails"},
 	"receipt_insert":              {executors: "execution_rw,noema_migrator", guard: "the receipt's tenant must be the login's tenant: the FORCE policy of execution_receipt refuses another, and the signature binds the receipt (migration 0013, 0018)", test: "platform/db/rls_tables_test.go: TestATenantAExecutionLoginCannotStoreAGenuineReceiptOfTenantB"},
 }
 

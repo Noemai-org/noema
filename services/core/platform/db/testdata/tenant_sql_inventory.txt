@@ -50,7 +50,7 @@ orchestrator/portadapters/trustpg/decisions.go|admitted_intent,decision_grant,de
 orchestrator/portadapters/trustpg/dispositions.go|decision_record|0|login
 orchestrator/portadapters/trustpg/records.go|admitted_intent,decision_grant,decision_record|0|login
 orchestrator/portadapters/trustpg2/clarifications.go|decision_record|0|login
-# trustpg2/requests.go: the Pool is each tenant's own Trust login (cmd/core/compose_confirmations.go: buildConfirmations over the Trust logins); approval_packet is read and confirmation_refusal_noted written there (0101).
+# trustpg2/requests.go: the Pool is each tenant's own Trust login (cmd/core/compose_confirmations.go: buildConfirmations over the Trust logins); approval_packet is read and confirmation_refusal_noted written there (0207).
 orchestrator/portadapters/trustpg2/requests.go|approval_packet,confirmation_answer,confirmation_expiry,confirmation_refusal_noted,confirmation_request|0|login
 outcome/postremedy/close.go|effect_slot_finding|0|login
 outcome/store/reader.go|admitted_intent,decision_grant,decision_record,execution_receipt|0|login

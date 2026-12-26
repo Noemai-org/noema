@@ -10,7 +10,7 @@
 //
 // Who may run it: whoever holds the tenant's admin emitter login (a DSN file, mode 0400) and the admin signing keys, which is the same authority as the ops process. The name given by --operator is the
 // author the Record shows; it is asserted by whoever runs the command and is not verified by a token (the operator token is for the route). The tenant's class, real or synthetic, is NOT set here: it is
-// provisioning data only the migrating role writes (migration 0083), so a run cannot make its own tenant synthetic.
+// provisioning data only the migrating role writes (migration 0204), so a run cannot make its own tenant synthetic.
 //
 // Nothing secret is an argument: the DSN and the keys are files. Output: on success one JSON line with two counts and nothing else. When the exit code is not 0, nothing on stdout and a fixed sentence on
 // stderr that names no path, DSN or value. Exit codes: 0 done (or already done); 1 refused by the rules (the sentence names the capability and the closed refusal code); 2 usage or a modes file that
