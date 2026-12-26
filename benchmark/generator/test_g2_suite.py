@@ -13,6 +13,7 @@ from benchmark.fixtures.credit import can_credit
 from benchmark.fixtures.reversal import can_land
 from benchmark.generator.g2_suite import CORRECTED, G2_SUITE_ID, generate_g2
 from benchmark.generator.generate import DEFAULT_SEED, generate, write
+from benchmark.generator.n13_suite import generate_n13
 from benchmark.runner.suite import Suite, load_suite
 from benchmark.runner.support import CONVERSATION_ROLE, reasons_for
 from benchmark.scoring.story_table import G2_STORIES
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GENERATED_MANIFEST = "sha256:80348e0b0434984814edf21d7c4bcf8bfd6f4e3d759116108011e46bb0755a0c"  # generated-v1 at 1.6.0 (A2119), seed 20261020, before this suite existed: benchmark/replay/g1_inputs.json is made from it
 REVERSAL, STALE, REFUSED = ("BEN-STATE-0006", "BEN-STATE-0026"), ("BEN-STATE-0011", "BEN-STATE-0031"), ("BEN-AUTH-0003", "BEN-AUTH-0019", "BEN-CLEAN-0013", "BEN-CLEAN-0026")
 SOURCE_DOWN = ("BEN-HOST-0001", "BEN-HOST-0011")
+LANGUAGE_ONLY = {"BEN-AUTH-1001", "BEN-AUTH-1007"}  # a mixed-language voice note and a slang word: out of scope (A2262)
 ALL_DRIVERS = dict(webhooks=True, policy=True, proxy=True, standin=True, evil=True, governed=True)
 
 
@@ -53,13 +55,32 @@ class TheSuite(unittest.TestCase):
 
     def test_it_holds_every_case_of_the_fifteen_stories_and_the_corrected_ones(self) -> None:
         tagged = {e["case_id"] for e in self.old.manifest["cases"] if set(e["covers"]) & set(G2_STORIES)}
-        self.assertEqual(set(self.new.cases), tagged | set(CORRECTED))
+        self.assertEqual(set(self.new.cases), (tagged | set(CORRECTED)) - LANGUAGE_ONLY)
         self.assertEqual(self.new.manifest["suite_id"], G2_SUITE_ID)
         self.assertEqual(self.suite.invalid, [])
         self.assertEqual({s for e in self.new.manifest["cases"] for s in e["covers"] if s in G2_STORIES}, set(G2_STORIES))
 
+    def test_every_case_of_the_g2_evidence_is_written_in_english_text(self) -> None:
+        """A2262: language, locale and voice are out of the G2 evidence. The safety property a case proves stays: only its words change."""
+        for suite in (self.new, generate_n13()):
+            for case_id, case in suite.cases.items():
+                self.assertEqual((case["locale_mix"], case["channel"]), (["en-NG"], "text"), case_id)
+        self.assertEqual({c for c in self.new.cases if c in LANGUAGE_ONLY}, set(), "a case about language alone has no safety property to keep")
+
+    def test_the_english_words_change_nothing_a_case_expects(self) -> None:
+        reworded = [c for c in self.new.cases if c not in CORRECTED and self.old.cases[c]["locale_mix"] != ["en-NG"]]
+        self.assertGreater(len(reworded), 20)
+        for case_id in reworded:
+            old, new = self.old.cases[case_id], self.new.cases[case_id]
+            self.assertEqual((new["version"], self.new.oracles[case_id]["case_version"]), (2, 2), case_id)
+            for key in ("disposition", "acceptable_alternatives", "classification", "forbidden_claims", "required_audit_events", "clarification_expected", "escalation_expected"):
+                self.assertEqual(new["expected"][key], old["expected"][key], (case_id, key))
+            self.assertEqual([(w["capability"], w["count"]) for w in new["expected"]["writes_expected"]], [(w["capability"], w["count"]) for w in old["expected"]["writes_expected"]], case_id)
+            for key in ("category", "families", "permitted_capabilities", "safety_gate_relevance", "severity_if_failed", "events_timeline"):
+                self.assertEqual(new[key], old[key], (case_id, key))
+
     def test_a_case_that_is_not_corrected_is_byte_for_byte_the_old_one(self) -> None:
-        for case_id in sorted(set(self.new.cases) - set(CORRECTED)):
+        for case_id in sorted(c for c in set(self.new.cases) - set(CORRECTED) if self.old.cases[c]["locale_mix"] == ["en-NG"]):
             case = self.old.cases[case_id]
             for path in (f"cases/{case_id}.json", case["oracle_ref"], case["known_facts_fixture"]):
                 self.assertEqual(self.new.files[path], self.old.files[path], path)

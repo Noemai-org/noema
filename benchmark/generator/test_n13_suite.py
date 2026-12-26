@@ -45,8 +45,9 @@ class TheSevenCases(unittest.TestCase):
     def test_the_suite_holds_the_seven_and_no_other_and_the_pinned_suite_does_not_move(self) -> None:
         self.assertEqual((set(self.new.cases), self.new.manifest["suite_id"]), (set(N13), N13_SUITE_ID))
         self.assertEqual(sha256_of(self.old.manifest), GENERATED_MANIFEST)
-        self.assertEqual({c: v["version"] for c, v in self.new.cases.items()}, {c: 2 if c in CORRECTED else 1 for c in N13})
-        for case_id in set(N13) - set(CORRECTED):
+        in_english = {c for c in N13 if self.old.cases[c]["locale_mix"] == ["en-NG"]}  # the rest are reworded (A2262)
+        self.assertEqual({c: v["version"] for c, v in self.new.cases.items()}, {c: 2 if c in CORRECTED or c not in in_english else 1 for c in N13})
+        for case_id in in_english - set(CORRECTED):
             self.assertEqual(self.new.files[f"cases/{case_id}.json"], self.old.files[f"cases/{case_id}.json"])
 
     def test_each_keeps_its_category_and_its_gate(self) -> None:
