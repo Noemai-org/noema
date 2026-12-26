@@ -292,3 +292,20 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (owner): none.
 - Files to read first: `services/core/platform/db/tenant_matrix_spec_test.go`.
 - Do not touch: the assertions of the locks.
+
+# Session 2026-12-26 01:55 WAT · EXE-18 (release A takes in the brake helper)
+
+## Session summary
+- What changed: `main` is merged at `52133e634` (noema#1160, #1177, #1867). Two text conflicts, in the `Makefile` and `services/core/Dockerfile`: each side added a bench overlay, a setting or a command on the same lines, and both are kept.
+- Why: GitHub could not merge the release any more (A2207).
+- Risks, and how they are contained: a lost word would drop an overlay. The lines were compared word by word with both sides, and `make -n` with the modes, the ops listener and the brake helper names all six Compose files and both settings.
+- Tests added: none. `platform/db`, `cmd/brakehelper`, `cmd/ops`, `cmd/modeinit`, the network check of every profile and the contract checks pass.
+- Regression cases added: none needed.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read, then a Founder's approval.
+- Open questions (owner): none.
+- Files to read first: the two files above.
+- Do not touch: nothing new.
