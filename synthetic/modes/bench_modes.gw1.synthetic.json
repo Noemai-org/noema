@@ -1,0 +1,10 @@
+[
+  {"schema_version":"1.0","capability_id":"acct.cap.update_contact_channel","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"},
+  {"schema_version":"1.0","capability_id":"fin.cap.create_escalation_case","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"},
+  {"schema_version":"1.0","capability_id":"fin.cap.log_complaint_reference","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"},
+  {"schema_version":"1.0","capability_id":"fin.cap.place_dispute_hold","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"},
+  {"schema_version":"1.0","capability_id":"fin.cap.record_investigation_evidence","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"},
+  {"schema_version":"1.0","capability_id":"fin.cap.refund_unmatched_charge","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"},
+  {"schema_version":"1.0","capability_id":"fin.cap.reverse_failed_debit","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"},
+  {"schema_version":"1.0","capability_id":"fin.cap.route_to_internal_owner","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"}
+]
