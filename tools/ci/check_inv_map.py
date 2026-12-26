@@ -2,7 +2,7 @@
 """TST-03 (REQ-TST-002, PERD 45.2): check the invariant-to-test map and list the property tests a deep run executes.
 
 `tools/ci/inv_map.json` names, for each of INV-01..INV-30, the tests that prove it (`path::TestName`, or a bare path for a static check) or a stated gap. A row marked `how: static` is proved by a lint, a network or a CI check (PERD 45.2 names it so), not by a property test. The kind of a Go test is read from its own body, never from
-the map: `rapid.Check`/`MakeCheck`/`Run` or a `*rapid.T` is a property test; a name with Every or Exhaustive is exhaustive; anything else is an example. A gap is never skipped: it carries its reason.
+the map: `rapid.Check`/`MakeCheck`/`Run` or a `*rapid.T` is a property test (deep mode scales it with `-rapid.checks`); `quick.Check` is a property test with a fixed count (`property-quick`, not scaled by deep mode); a name with Every or Exhaustive is exhaustive; anything else is an example. A gap is never skipped: it carries its reason.
 Usage: check_inv_map.py check | report | deep   (deep prints `dir TestA|TestB` lines for `go test -run`, one per package directory). Synthetic; reads no oracle or held-out material."""
 import json
 import re
@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 PROPERTY = re.compile(r"rapid\.(Check|MakeCheck|Run)\b|\*rapid\.T\b")
+QUICK = re.compile(r"quick\.(Check|CheckEqual)\b")
 
 
 def load(path: Path) -> dict[str, Any]:
@@ -37,6 +38,8 @@ def kind_of(path: Path, name: str) -> str:
         return "missing"
     if PROPERTY.search(body):
         return "property"
+    if QUICK.search(body):
+        return "property-quick"
     if "Every" in name or "Exhaustive" in name:
         return "exhaustive"
     return "example"
@@ -92,7 +95,7 @@ def report(doc: dict[str, Any], root: Path) -> dict[str, Any]:
             path, name = _split(ref)
             ks.append(kind_of(root / path, name) if name else "static")
         kinds[key] = ks
-        if "property" not in ks and doc["invariants"][key].get("how") != "static":
+        if not ({"property", "property-quick"} & set(ks)) and doc["invariants"][key].get("how") != "static":
             without.append(key)
     return {"total": len(doc["invariants"]), "with_property_test": len(doc["invariants"]) - len(without), "without_property_test": without, "kinds": kinds}
 

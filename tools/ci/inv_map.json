@@ -14,7 +14,9 @@
    "statement": "Fuzzed model outputs never reach the Planner unless schema-valid",
    "tests": [
     "services/core/understanding/interpreter/interpreter_test.go::TestACompiledIntentWithoutAUsableSourceIsRefusedAndNothingIsSaved",
-    "services/core/understanding/interpreter/follow_up_test.go::TestWhatTheModelWroteAboutTheVersionChainIsOverwritten"
+    "services/core/understanding/interpreter/follow_up_test.go::TestWhatTheModelWroteAboutTheVersionChainIsOverwritten",
+    "services/core/understanding/gate_test.go::TestEveryUnknownFieldIsRejectedOverTenThousandGeneratedObjects",
+    "services/core/understanding/gate_test.go::TestNoPrincipalOrTenantInTheModelOutputEverSurvives"
    ]
   },
   "03": {
@@ -27,7 +29,8 @@
   "04": {
    "statement": "Only Outcome writes ACHIEVED, and only after the settle window, using its own reads",
    "tests": [
-    "services/core/orchestrator/verdictlifecycle/table_test.go::TestOnlyAchievedIsSuccessAndUnknownNeverIs"
+    "services/core/orchestrator/verdictlifecycle/table_test.go::TestOnlyAchievedIsSuccessAndUnknownNeverIs",
+    "services/core/orchestrator/verdictlifecycle/inv04_property_test.go::TestINV04OnlyAnAchievedVerdictEverReachesAnAnsweredStateWhateverTheSequence"
    ]
   },
   "05": {
@@ -60,7 +63,8 @@
   "09": {
    "statement": "Every decision records its versions; AT_ADMISSION is honoured",
    "tests": [
-    "services/core/trust/policy/policy_test.go::TestAtDecisionNeverUsesARetiredVersion"
+    "services/core/trust/policy/policy_test.go::TestAtDecisionNeverUsesARetiredVersion",
+    "services/core/trust/decide/basis_binding_test.go::TestAnAllowOrConfirmNeedsBothStepsToHaveRecordedTheirSet"
    ]
   },
   "10": {
@@ -72,7 +76,8 @@
   "11": {
    "statement": "Any tamper is detected",
    "tests": [
-    "services/core/record/bundle/bundle_test.go::TestEveryTamperingIsAFindingAtTheEvent"
+    "services/core/record/bundle/bundle_test.go::TestEveryTamperingIsAFindingAtTheEvent",
+    "services/core/record/chain/property_test.go::TestAnySingleTamperingIsDetectedAtTheEventItTouches"
    ]
   },
   "12": {
@@ -97,7 +102,9 @@
   "15": {
    "statement": "Every non-ACHIEVED verdict leads to a RecoveryRequest to Trust; Execution never re-runs on its own",
    "tests": [
-    "services/core/orchestrator/recovery/no_dispatch_test.go::TestRecoveryCannotReachADispatchAGrantIssueOrAConnector"
+    "services/core/orchestrator/recovery/no_dispatch_test.go::TestRecoveryCannotReachADispatchAGrantIssueOrAConnector",
+    "services/core/execution/recovery/absence_test.go::TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow",
+    "services/core/execution/recovery/order_test.go::TestARetryWithoutAVerdictIsAViolation"
    ]
   },
   "16": {
@@ -115,7 +122,8 @@
   "18": {
    "statement": "Plans contain only registered, non-prohibited IDs",
    "tests": [
-    "services/core/execution/planner/planner_test.go::TestAPlanWithAProhibitedOrUnregisteredCapabilityCannotBeBuilt"
+    "services/core/execution/planner/planner_test.go::TestAPlanWithAProhibitedOrUnregisteredCapabilityCannotBeBuilt",
+    "services/core/execution/planner/path_test.go::TestEveryPlanIsAPathOfTheGraph"
    ]
   },
   "19": {
@@ -146,7 +154,8 @@
   "23": {
    "statement": "min(source, profile) is applied, measured from `read_at`",
    "tests": [
-    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceAgeIsRoundedUpAndAgreesWithTheStatusRule"
+    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceAgeIsRoundedUpAndAgreesWithTheStatusRule",
+    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceFreshnessProperty"
    ]
   },
   "24": {
