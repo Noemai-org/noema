@@ -166,6 +166,97 @@ class AnUnlabelledFieldIsRefused(unittest.TestCase):
         self.assertTrue(self.problems(lambda d: d.__setitem__("locale", "en_NG")))
 
 
+SCHEMA_V3 = PACKS / "schemas/packet_labels.v3.json"
+CONFIRMED = {"on_approve": "The work starts", "on_decline": "Nothing is done", "reason_code": "fin.reason.complaint_needs_confirmation", "connector_tier": "B"}
+
+
+class TheTextsOfAConfirmedWrite(unittest.TestCase):
+    """TRU-07 (A1967, A1597; REQ-TRU-009, REQ-TRU-015; INV-14): version 3 admits the optional `confirmed`, the texts of a write that is not governed and that a rule asks a person about. SYNTHETIC."""
+
+    CAP = "fin.cap.log_complaint_reference"
+
+    def doc(self, version="3.0", **entries):
+        shipped = {k: v for k, v in real().items() if k != "confirmed"}  # the shipped file may hold its own texts; each test brings its own
+        return dict(shipped, schema_version=version, **({"confirmed": entries["confirmed"]} if entries else {}))
+
+    def problems(self, entry=None, cap=None, version="3.0", mutate=None):
+        doc = self.doc(version, confirmed={cap or self.CAP: CONFIRMED | (entry or {})})
+        if mutate:
+            mutate(doc)
+        return checks.check_packet_labels(doc, pack())
+
+    def test_a_version_3_file_passes_with_the_texts_and_without_them(self):
+        self.assertEqual(checks.check_packet_labels(self.doc(), pack()), [])
+        self.assertEqual(self.problems(), [])
+
+    def test_a_version_2_file_stays_valid_and_never_holds_them(self):  # AGENT-15
+        self.assertEqual(checks.check_packet_labels(self.doc("2.0"), pack()), [])
+        self.assertTrue(any("confirmed" in m for _, m in self.problems(version="2.0")))
+
+    def test_another_version_is_refused(self):
+        for version in ("1.0", "3", "4.0", None, 3, ["3.0"]):
+            with self.subTest(version):
+                self.assertTrue(any("schema_version" in m for _, m in checks.check_packet_labels(self.doc(version), pack())))
+
+    def test_version_3_is_version_2_and_the_one_optional_member(self):
+        v2, v3 = (json.loads(f.read_text(encoding="utf-8")) for f in (SCHEMA, SCHEMA_V3))
+        confirmed = v3["properties"].pop("confirmed")
+        for doc, version in ((v2, "2.0"), (v3, "3.0")):
+            self.assertEqual(doc["properties"].pop("schema_version"), {"const": version})
+            for member in ("$id", "description"):
+                doc.pop(member)
+        self.assertEqual(v3, v2)
+        entry, governed = confirmed["additionalProperties"], v2["properties"]["governed"]
+        self.assertEqual((confirmed["propertyNames"], confirmed["minProperties"]), (governed["propertyNames"], 1))
+        self.assertIs(entry["additionalProperties"], False)
+        self.assertEqual((sorted(entry["required"]), sorted(entry["properties"])), (sorted(CONFIRMED), sorted(CONFIRMED)))
+        for member in ("on_approve", "on_decline"):
+            for bound in ("minLength", "maxLength", "pattern"):
+                self.assertEqual(entry["properties"][member][bound], governed["additionalProperties"]["properties"][member][bound])
+
+    def test_an_entry_has_all_four_members_and_no_other(self):
+        for member in CONFIRMED:
+            with self.subTest(member):
+                self.assertTrue(self.problems(mutate=lambda d, m=member: d["confirmed"][self.CAP].pop(m)))
+        for extra in ("approver_requirement", "derivation_label", "amount"):
+            with self.subTest(extra):
+                self.assertTrue(self.problems({extra: "SELF"}))
+        self.assertTrue(self.problems(mutate=lambda d: d["confirmed"].clear()))
+        self.assertTrue(self.problems(mutate=lambda d: d.__setitem__("confirmed", None)))
+
+    def test_the_capability_is_declared_not_prohibited_and_not_governed(self):
+        caps = pack()["capabilities"]
+        prohibited = next(c["capability_id"] for c in caps if c["prohibited"])
+        governed = next(c["capability_id"] for c in caps if "governed_write" in c)
+        for cap, words in (("fin.cap.made_up", "does not declare"), (prohibited, "prohibited"), (governed, "governed")):
+            with self.subTest(cap):
+                found = self.problems(cap=cap)
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0][0] == "packet_labels" and found[0][1].startswith("confirmed:") and cap in found[0][1] and words in found[0][1], found)
+
+    def test_the_reason_code_has_a_label_in_the_same_file(self):
+        found = self.problems({"reason_code": "fin.reason.made_up"})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn(self.CAP, found[0][1])
+        self.assertTrue(any(m.startswith("confirmed:") for _, m in self.problems(mutate=lambda d: d["reason"].pop(CONFIRMED["reason_code"]))))
+
+    def test_the_tier_is_one_the_file_declares(self):
+        for tier in ("D", "b", "", "AB", None):
+            with self.subTest(tier):
+                self.assertTrue(self.problems({"connector_tier": tier}))
+        self.assertTrue(any(m.startswith("confirmed:") for _, m in self.problems(mutate=lambda d: d["connector_tier"].pop("B"))))
+
+    def test_a_text_is_plain_language(self):  # AGENT-13; the message names the member, never the text
+        for member in ("on_approve", "on_decline"):
+            for text in ("CHECK_RESULT", "DONE", "send_once_then_verify", "", "   ", "Account 12345 held", "x" * 301):
+                with self.subTest(member=member, text=text[:20]):
+                    found = self.problems({member: text})
+                    self.assertTrue(found and all(member in m for _, m in found), found)
+            for text in ("CHECK_RESULT", "send_once_then_verify"):
+                self.assertFalse(any(text in m for _, m in self.problems({member: text})))
+            self.assertEqual(self.problems({member: "x" * 300}), [])
+
+
 class TheWholeRun(unittest.TestCase):
     def run_on_copy(self, mutate):
         with tempfile.TemporaryDirectory() as tmp:
