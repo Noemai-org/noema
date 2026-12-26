@@ -93,3 +93,38 @@ func TestTheConfirmationRouteIsAGapWithoutTrustsPublicKeyDirectoryAndTheOverlap(
 		}
 	}
 }
+
+// SR condition 6 (A2276; REQ-SEC-005, INV-29): a deployment without Trust's public key directory or the rotation overlap has no confirmation route, and /readyz says which setting is missing, in fixed
+// text and with no value, after "confirmation route", as it does for the Outcome watch. With both settings the list is empty.
+func TestReadyzNamesTheKeySettingsTheConfirmationRouteIsMissing(t *testing.T) {
+	clk := clock.NewManual(time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC))
+	for name, tc := range map[string]struct {
+		env  envMap
+		want []string
+	}{
+		"neither":      {envMap{EnvConfirmationTimeout: "1000"}, []string{EnvGrantPublicKeyDir, EnvGrantKeyMaxActive}},
+		"no directory": {envMap{EnvConfirmationTimeout: "1000", EnvGrantKeyMaxActive: "2"}, []string{EnvGrantPublicKeyDir}},
+		"no overlap":   {envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public"}, []string{EnvGrantKeyMaxActive}},
+		"both":         {envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public", EnvGrantKeyMaxActive: "2"}, nil},
+	} {
+		var c Components
+		if err := buildConfirmationRoute(context.Background(), osEnv(tc.env), clk, ids.New(clk, nil), ccPools(t, "ten_aa"), nil, nil, &c); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.Join(c.ConfirmationsUnbuilt, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: unbuilt %v, want %v", name, c.ConfirmationsUnbuilt, tc.want)
+		}
+		if c.Confirmations != nil {
+			t.Errorf("%s: the route was built over a composition with no appender", name)
+		}
+		_, reason := composeReadiness(c, nil)()
+		for _, n := range tc.want {
+			if !strings.Contains(reason, "confirmation route: "+n+" missing") {
+				t.Errorf("%s: /readyz says %q, want it to name %s", name, reason, n)
+			}
+		}
+		if len(tc.want) == 0 && strings.Contains(reason, "confirmation route: ") {
+			t.Errorf("%s: /readyz names a missing setting: %q", name, reason)
+		}
+	}
+}
