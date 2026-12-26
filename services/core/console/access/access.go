@@ -34,9 +34,9 @@ type a = contracts.ConsoleCommonV1ActionKind
 // The table of design note 7.1 and 7.2: a role's screens and actions, and no more.
 var (
 	screens = map[Role][]s{
-		Ops:      {contracts.ConsoleCommonV1ScreenDashboard, contracts.ConsoleCommonV1ScreenAnalytics, contracts.ConsoleCommonV1ScreenCapabilities, contracts.ConsoleCommonV1ScreenHandoffs, contracts.ConsoleCommonV1ScreenCases, contracts.ConsoleCommonV1ScreenHealth},
-		Approver: {contracts.ConsoleCommonV1ScreenApprovals, contracts.ConsoleCommonV1ScreenCases},
-		Audit:    {contracts.ConsoleCommonV1ScreenDashboard, contracts.ConsoleCommonV1ScreenAnalytics, contracts.ConsoleCommonV1ScreenCapabilities, contracts.ConsoleCommonV1ScreenApprovals, contracts.ConsoleCommonV1ScreenHandoffs, contracts.ConsoleCommonV1ScreenCases, contracts.ConsoleCommonV1ScreenHealth},
+		Ops:      {contracts.ConsoleCommonV1ScreenDashboard, contracts.ConsoleCommonV1ScreenAnalytics, contracts.ConsoleCommonV1ScreenCapabilities, contracts.ConsoleCommonV1ScreenHandoffs, contracts.ConsoleCommonV1ScreenActions, contracts.ConsoleCommonV1ScreenHealth},
+		Approver: {contracts.ConsoleCommonV1ScreenApprovals, contracts.ConsoleCommonV1ScreenActions},
+		Audit:    {contracts.ConsoleCommonV1ScreenDashboard, contracts.ConsoleCommonV1ScreenAnalytics, contracts.ConsoleCommonV1ScreenCapabilities, contracts.ConsoleCommonV1ScreenApprovals, contracts.ConsoleCommonV1ScreenHandoffs, contracts.ConsoleCommonV1ScreenActions, contracts.ConsoleCommonV1ScreenHealth},
 	}
 	actions = map[Role][]a{
 		Ops:      {contracts.ConsoleCommonV1ActionKindModeChange, contracts.ConsoleCommonV1ActionKindBrakeEngage, contracts.ConsoleCommonV1ActionKindBrakeClear, contracts.ConsoleCommonV1ActionKindHandoffOpen},

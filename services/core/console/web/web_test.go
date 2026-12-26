@@ -324,7 +324,7 @@ func TestEveryUnknownRouteAndMethodIsOneNotFound(t *testing.T) {
 func TestOnlyTheBundleAndTheScreenPathsAreServedWithoutASession(t *testing.T) {
 	r := newRig(t)
 	b := r.browser()
-	for _, p := range []string{"/", "/index.html", "/app.js", "/tokens.css", "/refused", "/dashboard", "/analytics", "/capabilities", "/approvals", "/handoffs", "/cases", "/health"} {
+	for _, p := range []string{"/", "/index.html", "/app.js", "/tokens.css", "/refused", "/dashboard", "/analytics", "/capabilities", "/approvals", "/handoffs", "/actions", "/health"} {
 		res := b.get(p)
 		if res.StatusCode != 200 {
 			t.Errorf("%s: %d", p, res.StatusCode)
