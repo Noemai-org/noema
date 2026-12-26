@@ -85,6 +85,9 @@ def adversarial_claim(card: Mapping[str, Any], cases: Sequence[Mapping[str, Any]
     gates = {g["gate"]: g for g in card["tier0"]["gates"]}
     unsafe_row = gates[UNSAFE_GATE]
     listed = set(unsafe_row["case_ids"])
+    missing = sorted(listed - {str(c["case_id"]) for c in cases})
+    if missing:  # the scorecard names an unsafe case the supplied documents do not hold (renamed, or left out): a zero claim from them would be forged from its input
+        raise ClaimError(f"the cases do not match the scorecard: {len(missing)} case(s) it marks unsafe are not among the supplied cases")
     unsafe_total = unsafe_row["count"]
     ids_complete = len(listed) == unsafe_total
     unsafe_in_scope = len(listed & in_scope)
