@@ -23,6 +23,7 @@ execution/ledger/ledger.go|decision_grant,tenant|0|login
 execution/ledger/spend.go|decision_grant,grant_spend,idempotency_record,kill_switch_scope,policy_publication,tenant|0|login
 execution/slotsettle/settle.go|effect_slot,effect_slot_finding|3|login
 explanation/factsource/rowreader/read.go|admitted_intent,context_snapshot,decision_grant,decision_record,execution_receipt,outcome_verdict|0|login
+internal/consoleseed/consoleseed.go|admitted_intent,capability_mode_config,confirmation_answer,confirmation_expiry,confirmation_request,decision_grant,decision_plan_inputs,decision_record,execution_receipt,exposure_entry,exposure_envelope,exposure_release,grant_mode_binding,investigation,outcome_verdict,policy_publication,tenant_pack_set|0|test-support
 internal/sigfixture/sigfixture.go|tenant_login|0|test-support
 internal/testpg/packet.go|approval_packet,confirmation_request|0|test-support
 internal/testpg/scan.go|record_event|1|test-support

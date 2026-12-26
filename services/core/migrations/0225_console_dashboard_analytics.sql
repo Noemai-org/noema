@@ -75,7 +75,7 @@ REVOKE ALL ON FUNCTION public.console_window_ok(timestamptz, timestamptz) FROM P
 
 -- What an action is about, once for each correlation: its capability (the grant's, else the approval request's, else the single capability its plan was made for; none when there is no single one), the
 -- channel of its latest admitted intent, the pack version of its latest decision and the mode its latest grant was bound to.
-CREATE FUNCTION public.console_action_attrs(p_tenant text)
+CREATE FUNCTION public.console_action_attrs()
 RETURNS TABLE (correlation_id text, capability text, channel text, pack_version text, mode text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   WITH cand AS (
@@ -83,13 +83,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       FROM public.decision_grant g
       JOIN public.grant_mode_binding b ON b.tenant_id = g.tenant_id AND b.grant_id = g.grant_id
       JOIN public.decision_record d ON d.tenant_id = g.tenant_id AND d.decision_id = g.decision_id
-     WHERE g.tenant_id = p_tenant
+     WHERE g.tenant_id = public.console_tenant_required()
     UNION ALL
-    SELECT q.correlation_id, 2, q.capability_id FROM public.confirmation_request q WHERE q.tenant_id = p_tenant
+    SELECT q.correlation_id, 2, q.capability_id FROM public.confirmation_request q WHERE q.tenant_id = public.console_tenant_required()
     UNION ALL
     SELECT d.json ->> 'correlation_id', 3, (p.capabilities ->> 0)
       FROM public.decision_plan_inputs p JOIN public.decision_record d ON d.tenant_id = p.tenant_id AND d.decision_id = p.decision_id
-     WHERE p.tenant_id = p_tenant AND jsonb_array_length(p.capabilities) = 1
+     WHERE p.tenant_id = public.console_tenant_required() AND jsonb_array_length(p.capabilities) = 1
   ), best AS (
     SELECT corr, min(prio) AS prio FROM cand WHERE corr IS NOT NULL GROUP BY corr
   ), cap AS (
@@ -97,23 +97,23 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       FROM cand c JOIN best b ON b.corr = c.corr AND b.prio = c.prio GROUP BY c.corr
   ), chan AS (
     SELECT DISTINCT ON (a.correlation_id) a.correlation_id AS corr, a.json #>> '{source,channel}' AS channel
-      FROM public.admitted_intent a WHERE a.tenant_id = p_tenant ORDER BY a.correlation_id, a.version DESC
+      FROM public.admitted_intent a WHERE a.tenant_id = public.console_tenant_required() ORDER BY a.correlation_id, a.version DESC
   ), pack AS (
     SELECT DISTINCT ON (d.json ->> 'correlation_id') d.json ->> 'correlation_id' AS corr, d.json ->> 'pack_version' AS pack_version
-      FROM public.decision_record d WHERE d.tenant_id = p_tenant ORDER BY d.json ->> 'correlation_id', d.created_at DESC
+      FROM public.decision_record d WHERE d.tenant_id = public.console_tenant_required() ORDER BY d.json ->> 'correlation_id', d.created_at DESC
   ), md AS (
     SELECT DISTINCT ON (d.json ->> 'correlation_id') d.json ->> 'correlation_id' AS corr, b.effective_mode AS mode
       FROM public.decision_grant g
       JOIN public.grant_mode_binding b ON b.tenant_id = g.tenant_id AND b.grant_id = g.grant_id
       JOIN public.decision_record d ON d.tenant_id = g.tenant_id AND d.decision_id = g.decision_id
-     WHERE g.tenant_id = p_tenant ORDER BY d.json ->> 'correlation_id', g.created_at DESC
+     WHERE g.tenant_id = public.console_tenant_required() ORDER BY d.json ->> 'correlation_id', g.created_at DESC
   )
   SELECT i.corr, cap.capability, chan.channel, pack.pack_version, md.mode
-    FROM (SELECT DISTINCT n.correlation_id AS corr FROM public.investigation n WHERE n.tenant_id = p_tenant) i
+    FROM (SELECT DISTINCT n.correlation_id AS corr FROM public.investigation n WHERE n.tenant_id = public.console_tenant_required()) i
     LEFT JOIN cap ON cap.corr = i.corr LEFT JOIN chan ON chan.corr = i.corr LEFT JOIN pack ON pack.corr = i.corr LEFT JOIN md ON md.corr = i.corr
 $$;
-ALTER FUNCTION public.console_action_attrs(text) OWNER TO record_append;
-REVOKE ALL ON FUNCTION public.console_action_attrs(text) FROM PUBLIC;
+ALTER FUNCTION public.console_action_attrs() OWNER TO record_append;
+REVOKE ALL ON FUNCTION public.console_action_attrs() FROM PUBLIC;
 
 CREATE FUNCTION public.console_analytics_actions_t(p_from timestamptz, p_to timestamptz, p_as_of timestamptz)
 RETURNS TABLE (o_investigation_id text, o_correlation_id text, o_state text, o_requested_at timestamptz, o_updated_at timestamptz, o_channel text, o_capability text, o_pack_version text, o_mode text,
@@ -125,7 +125,7 @@ BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   IF p_as_of IS NULL THEN RAISE EXCEPTION 'console: the instant is needed' USING ERRCODE = 'invalid_parameter_value'; END IF;
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant)),
+  WITH a AS (SELECT * FROM public.console_action_attrs()),
   lv AS (
     SELECT DISTINCT ON (v.receipt_id) v.correlation_id AS corr, v.receipt_id, v.verdict FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant ORDER BY v.receipt_id, v.verified_at DESC, v.verdict_id DESC
   ), vs AS (
@@ -173,7 +173,7 @@ DECLARE v_tenant text := public.console_tenant_required();
 BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant))
+  WITH a AS (SELECT * FROM public.console_action_attrs())
   SELECT d.decision_id, d.json ->> 'correlation_id', d.created_at, d.outcome,
          COALESCE((SELECT array_agg(r.code ORDER BY r.ord) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(d.json -> 'reason_codes') = 'array' THEN d.json -> 'reason_codes' ELSE '[]'::jsonb END) WITH ORDINALITY r(code, ord)), ARRAY[]::text[]),
          d.json ->> 'pack_version', a.capability, a.channel, a.mode, p.sla_phase
@@ -194,7 +194,7 @@ DECLARE v_tenant text := public.console_tenant_required();
 BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant)),
+  WITH a AS (SELECT * FROM public.console_action_attrs()),
   lv AS (
     SELECT DISTINCT ON (v.receipt_id) v.receipt_id, v.correlation_id AS corr, v.verdict, v.verified_at FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant ORDER BY v.receipt_id, v.verified_at DESC, v.verdict_id DESC
   ), fu AS (
@@ -220,7 +220,7 @@ BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   IF p_as_of IS NULL THEN RAISE EXCEPTION 'console: the instant is needed' USING ERRCODE = 'invalid_parameter_value'; END IF;
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant))
+  WITH a AS (SELECT * FROM public.console_action_attrs())
   SELECT q.confirmation_request_id, q.requested_at, q.expires_at,
          CASE WHEN an.confirmation_request_id IS NOT NULL THEN an.response
               WHEN ex.confirmation_request_id IS NOT NULL OR q.expires_at <= p_as_of THEN 'EXPIRED'
@@ -249,7 +249,7 @@ DECLARE v_tenant text := public.console_tenant_required();
 BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant))
+  WITH a AS (SELECT * FROM public.console_action_attrs())
   SELECT h.at, h.payload ->> 'mode', h.opened_at, a.capability, a.channel, a.pack_version
     FROM public.handoff_item h LEFT JOIN a ON a.correlation_id = h.correlation_id
    WHERE h.tenant_id = v_tenant AND ((h.at >= p_from AND h.at < p_to) OR (h.opened_at >= p_from AND h.opened_at < p_to))
@@ -266,7 +266,7 @@ DECLARE v_tenant text := public.console_tenant_required();
 BEGIN
   PERFORM public.console_window_ok(p_from, p_to);
   RETURN QUERY
-  WITH a AS (SELECT * FROM public.console_action_attrs(v_tenant)),
+  WITH a AS (SELECT * FROM public.console_action_attrs()),
   lv AS (
     SELECT DISTINCT ON (v.receipt_id) v.receipt_id, v.verdict, v.verified_at FROM public.outcome_verdict v WHERE v.tenant_id = v_tenant ORDER BY v.receipt_id, v.verified_at DESC, v.verdict_id DESC
   ), ach AS (
@@ -290,8 +290,11 @@ GRANT EXECUTE ON FUNCTION public.console_exposure_t(timestamptz, timestamptz) TO
 
 CREATE FUNCTION public.console_exposure_limits_t() RETURNS TABLE (o_unit text, o_limit bigint, o_other_units bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE v_tenant text := public.console_tenant_required();
+DECLARE v_tenant text := public.console_login_tenant();
 BEGIN
+  IF v_tenant IS NULL THEN
+    RAISE EXCEPTION 'console: this login is not a tenant''s console login' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   RETURN QUERY
   WITH o AS (SELECT count(*) AS n FROM public.exposure_envelope x WHERE x.tenant_id = v_tenant AND x.unit !~ '^[A-Z]{3}$'),
        c AS (SELECT x.unit, x.limit_magnitude FROM public.exposure_envelope x WHERE x.tenant_id = v_tenant AND x.unit ~ '^[A-Z]{3}$')
@@ -307,8 +310,11 @@ GRANT EXECUTE ON FUNCTION public.console_exposure_limits_t() TO console_read;
 CREATE FUNCTION public.console_versions_t(p_from timestamptz, p_to timestamptz)
 RETURNS TABLE (o_at timestamptz, o_kind text, o_capability text, o_mode_word text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE v_tenant text := public.console_tenant_required();
+DECLARE v_tenant text := public.console_login_tenant();
 BEGIN
+  IF v_tenant IS NULL THEN
+    RAISE EXCEPTION 'console: this login is not a tenant''s console login' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   PERFORM public.console_window_ok(p_from, p_to);
   RETURN QUERY
   SELECT u.at, u.kind, u.cap, u.word FROM (

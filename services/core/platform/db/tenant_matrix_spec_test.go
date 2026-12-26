@@ -107,6 +107,8 @@ var reviewedRegistryTouches = map[string]registryTouch{
 	"capability_mode_pack_set_t":       {how: "login_tenant", executors: "record_emitter"},
 	"console_login_tenant":             {how: "session_user", executors: "record_append"},
 	"console_shell_t":                  {how: "login_tenant", executors: "record_append"},
+	"console_exposure_limits_t":        {how: "login_tenant", executors: "record_append"},
+	"console_versions_t":               {how: "login_tenant", executors: "record_append"},
 	"capability_mode_tenant_class_t":   {how: "login_tenant", executors: "record_append,record_emitter"},
 	"confirmation_tenant_guard":        {how: "session_user"},
 	"context_snapshot_guard":           {how: "session_user"},
@@ -141,6 +143,9 @@ var reviewedTenantSQL = readTenantSQLInventory()
 // reviewedSessionStatements: file -> the exact literals that alter a session or a database setting and were reviewed.
 var reviewedSessionStatements = map[string][]string{
 	"internal/testpg/testpg.go": {"SET pgsodium.enable_event_trigger = 'off'"},
+	// UI-08 CONSOLE-5, test support only (tests import it, no production code does): Seed runs as the administrator of a throwaway test database, never a tenant's or the migration's login. It switches
+	// off the triggers and foreign keys for the length of the seeding (the rows are SYNTHETIC and carry only the columns the console functions read) and switches the receipt trigger back on, ALWAYS, before it returns.
+	"internal/consoleseed/consoleseed.go": {"SET session_replication_role = replica", "ALTER TABLE execution_receipt DISABLE TRIGGER execution_receipt_verify"},
 }
 
 // reviewedPoolOpeners: the only non-test files that open a database connection, and the login each connects as.

@@ -83,3 +83,20 @@ Exact next step: wire the control facts in the browser harness (a pack for `ops`
 ## Pre-work for the next agent
 - Exact next step: IO pushes and decides the four pre-existing platform/db reviews above.
 - Do not touch: the period presets and NOEMA_CONSOLE_ANALYTICS_ROWS_MAX.
+
+# Session 2026-12-26 · UI-08 CONSOLE-5 (R7: the four PLT-11 guard failures of #1907)
+
+## Session summary
+- Red first (the guards themselves, on 9c6bbb8c0, run with the pgsodium shim; first failing line of each):
+  1. `TestEverySecurityDefinerFunctionThatTakesATenantArgumentHasBeenReviewed`: `tenant_reach_test.go:131: console_action_attrs is SECURITY DEFINER, takes a tenant argument and has not been reviewed`
+  2. `TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed`: `tenant_reach_test.go:196: console_exposure_limits_t() reads or writes a registry table and has not been reviewed` (and console_versions_t)
+  3. `TestNoRuntimeCodeAltersTheSessionsTenantBinding`: `non-test code alters the session's binding: internal/consoleseed/consoleseed.go: "ALTER TABLE execution_receipt DISABLE TRIGGER ..."; "SET session_replication_role = replica"`
+  4. `TestEveryCoreStatementOverATenantTableIsInAReviewedFile`: `internal/consoleseed/consoleseed.go runs SQL over tenant tables (...) and is not reviewed`
+- Fixes:
+  1. console_action_attrs: chose to REMOVE the argument (migration 0225 is not merged, edited in place). It now takes no tenant: it reads `console_tenant_required()` (= console_login_tenant(), refused when none) inside, so nothing can hand it another tenant; it stays owner-only (REVOKE from PUBLIC, no grant to console_read, which the existing test TestNoFunctionOfTheDashboardMovesWhatItReads asserts). Its six callers pass nothing. A review entry would have kept a function that accepts a tenant; removing the argument is the safer reading.
+  2. console_exposure_limits_t and console_versions_t now call `console_login_tenant()` directly (and refuse a login with no mapping with 42501, the same text as console_tenant_required), so they match the guard's reviewed form "login_tenant"; reviewed entries added (executors record_append: owner; console_read's grant is outside the guard's role list, like console_shell_t). DB tests: B reads none of A's policy/pack rows through console_versions_t, B reads no limits of A, a trust login is refused (42501) for both.
+  3 and 4. `internal/consoleseed` is test support only (imported by _test.go files; Seed runs as the administrator of the throwaway test database). Followed the existing pattern: two exact literals in `reviewedSessionStatements` (the SET session_replication_role and the DISABLE TRIGGER; the ENABLE ALWAYS TRIGGER is not a forbidden statement) and one line in `testdata/tenant_sql_inventory.txt` with pool class test-support, the exact table list and 0 unfiltered statements the guard reported. No guard weakened, no blanket exemption.
+- Not run: browser Playwright suite (no UI change); the Python/TS checks are unaffected by this change but are listed in the report.
+
+## Pre-work for the next agent
+- Do not touch: the migration's number (the IO renumbers at merge, A2304).

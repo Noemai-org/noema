@@ -163,6 +163,9 @@ func TestMoneyIsPerCurrencyAndOnlyCurrenciesAreMoney(t *testing.T) { // A1903: m
 	if b := w.dashCall(t, w.b, `SELECT o_unit, o_limit, o_other_units FROM console_exposure_limits_t()`); len(b) != 1 || b[0][0] != nil || b[0][1] != nil || b[0][2] != int64(0) {
 		t.Fatalf("B has no envelope: one row with no unit and no other units, got %v", b)
 	}
+	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_exposure_limits_t()`); sqlState(err) != "42501" {
+		t.Errorf("a trust login ran console_exposure_limits_t: %v", err)
+	}
 	if b := w.dashCall(t, w.b, `SELECT o_magnitude FROM console_exposure_t($1, $2)`, dFrom, dTo); len(b) != 1 || b[0][0] != int64(9999) {
 		t.Fatalf("B reads %v", b)
 	}
@@ -174,6 +177,13 @@ func TestTheVersionChangesOfTheWindow(t *testing.T) {
 	got := w.dashCall(t, w.a, `SELECT o_kind, o_capability, o_mode_word FROM console_versions_t($1, $2) ORDER BY o_at`, dFrom, dTo)
 	if len(got) != 2 || got[0][0] != "POLICY" || got[1][0] != "MODE" || got[1][1] != "tst.item.one" || got[1][2] != "GOVERNED" { // the pack was bound on the 24th, before the window
 		t.Fatalf("A reads %v", got)
+	}
+	// REQ-SEC-004: the function reads tenant_pack_set and policy_publication for the console login's own tenant only; B has a mode change in the window and no policy publication, and sees none of A's
+	if b := w.dashCall(t, w.b, `SELECT o_kind, o_capability FROM console_versions_t($1, $2)`, dFrom, dTo); len(b) != 1 || b[0][0] != "MODE" {
+		t.Fatalf("B reads %v: A's policy publication or pack binding is not B's", b)
+	}
+	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_versions_t($1, $2)`, dFrom, dTo); sqlState(err) != "42501" {
+		t.Errorf("a trust login ran console_versions_t: %v", err)
 	}
 }
 
@@ -226,7 +236,7 @@ func TestNoFunctionOfTheDashboardMovesWhatItReads(t *testing.T) { // INV-03, INV
 			t.Errorf("%s: PUBLIC=%v trust_rw=%v console_read=%v volatile=%v", fn, pub, trust, console, vol)
 		}
 	}
-	for _, helper := range []string{"console_action_attrs(text)", "console_tenant_required()", "console_window_ok(timestamptz,timestamptz)"} {
+	for _, helper := range []string{"console_action_attrs()", "console_tenant_required()", "console_window_ok(timestamptz,timestamptz)"} {
 		var console bool
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege('console_read', $1::regprocedure, 'EXECUTE')`, helper).Scan(&console); err != nil {
 			t.Fatalf("%s: %v", helper, err)
