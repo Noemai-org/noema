@@ -131,7 +131,7 @@ func composeAdmit(t *testing.T, a proposalgateway.Admitter, body string) (string
 // pack's schema gate and stores it in the tenant's own intent store; no model is asked.
 func TestTheComposedAdmissionBuildsGatesAndStoresAProposalOfTheTenantsPack(t *testing.T) {
 	s := newComposeStores()
-	ref, err := composeAdmit(t, proposalAdmission(newPackRegistry(composeParts(t, composePack, nil)), s), composeProposal)
+	ref, err := composeAdmit(t, proposalAdmission(newPackRegistry(composeParts(t, composePack, nil)), s, nil), composeProposal)
 	if err != nil || ref != "int_SYNTH01@1" {
 		t.Fatalf("admitted %q, %v; want int_SYNTH01@1", ref, err)
 	}
@@ -151,7 +151,7 @@ func TestTheComposedAdmissionBuildsGatesAndStoresAProposalOfTheTenantsPack(t *te
 // one read for the session's tenant and principal; an epoch that cannot be read stores nothing (an epoch is never assumed for a subject).
 func TestTheComposedAdmissionReadsTheSubjectsEpochAsModeOneDoes(t *testing.T) {
 	s, e := newComposeStores(), &composeEpochs{n: 3}
-	if _, err := composeAdmit(t, proposalAdmission(newPackRegistry(composeParts(t, composePack, e)), s), composeProposal); err != nil {
+	if _, err := composeAdmit(t, proposalAdmission(newPackRegistry(composeParts(t, composePack, e)), s, nil), composeProposal); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.saver.saved) != 1 || s.saver.saved[0].SubjectRef != "work.item:IT-7" || s.saver.saved[0].LogicalResolutionEpoch != 3 {
@@ -161,7 +161,7 @@ func TestTheComposedAdmissionReadsTheSubjectsEpochAsModeOneDoes(t *testing.T) {
 		t.Fatalf("epochs asked %v; want the session's tenant and principal and the subject", e.asked)
 	}
 	s2, e2 := newComposeStores(), &composeEpochs{err: errors.New("SYNTHETIC: the case list cannot be read")}
-	if _, err := composeAdmit(t, proposalAdmission(newPackRegistry(composeParts(t, composePack, e2)), s2), composeProposal); err == nil || len(s2.saver.saved) != 0 {
+	if _, err := composeAdmit(t, proposalAdmission(newPackRegistry(composeParts(t, composePack, e2)), s2, nil), composeProposal); err == nil || len(s2.saver.saved) != 0 {
 		t.Fatalf("an unreadable epoch: %v, %d saved; want an error and nothing saved", err, len(s2.saver.saved))
 	}
 }
@@ -170,7 +170,7 @@ func TestTheComposedAdmissionReadsTheSubjectsEpochAsModeOneDoes(t *testing.T) {
 // tenant's packs register is not admitted at all (no pack is chosen for it).
 func TestACapabilityNoPackOrTwoPacksRegisterIsNeverAdmitted(t *testing.T) {
 	s := newComposeStores()
-	_, err := composeAdmit(t, proposalAdmission(newPackRegistry(composeParts(t, composePack, nil)), s), strings.Replace(composeProposal, "work.cap.move_item", "work.cap.nothing", 1))
+	_, err := composeAdmit(t, proposalAdmission(newPackRegistry(composeParts(t, composePack, nil)), s, nil), strings.Replace(composeProposal, "work.cap.move_item", "work.cap.nothing", 1))
 	var refusal *proposalgateway.Refusal
 	if !errors.As(err, &refusal) || len(s.rej.reasons) != 1 || len(s.rej.reasons[0]) != 1 || s.rej.reasons[0][0] != understanding.Reason(proposal.ReasonUnknownCapability) || len(s.saver.saved) != 0 {
 		t.Fatalf("an unknown capability: %v, refusals %v, %d saved; want the recorded UNKNOWN_CAPABILITY and nothing saved", err, s.rej.reasons, len(s.saver.saved))
@@ -179,7 +179,7 @@ func TestACapabilityNoPackOrTwoPacksRegisterIsNeverAdmitted(t *testing.T) {
 	reg := newPackRegistry(composeParts(t, composePack, nil))
 	reg.tenants = map[string]map[string]tenantPack{tenA: {"work@1.0.0": {Parts: composeParts(t, composePack, nil)}, "twin@1.0.0": {Parts: composeParts(t, twin, nil)}}}
 	s2 := newComposeStores()
-	if _, err := composeAdmit(t, proposalAdmission(reg, s2), composeProposal); err == nil || len(s2.saver.saved) != 0 {
+	if _, err := composeAdmit(t, proposalAdmission(reg, s2, nil), composeProposal); err == nil || len(s2.saver.saved) != 0 {
 		t.Fatalf("a capability of two packs: %v, %d saved; want no admission", err, len(s2.saver.saved))
 	}
 }
@@ -190,7 +190,7 @@ func TestATenantBoundToASetIsServedByItsOwnPacksOnly(t *testing.T) {
 	reg := newPackRegistry(composeParts(t, composePack, nil))
 	reg.tenants = map[string]map[string]tenantPack{tenA: {"other@1.0.0": {Parts: composeParts(t, other, nil)}}}
 	s := newComposeStores()
-	if _, err := composeAdmit(t, proposalAdmission(reg, s), composeProposal); err == nil || len(s.saver.saved) != 0 {
+	if _, err := composeAdmit(t, proposalAdmission(reg, s, nil), composeProposal); err == nil || len(s.saver.saved) != 0 {
 		t.Fatalf("the legacy pack served a bound tenant: %v, %d saved", err, len(s.saver.saved))
 	}
 }
@@ -357,7 +357,7 @@ func TestAProposalIsAdmittedAtTheGateOfThePackThatBuiltIt(t *testing.T) {
 	reg := newPackRegistry(composeParts(t, composePack, nil))
 	reg.tenants = map[string]map[string]tenantPack{tenA: {"other@1.0.0": {Parts: composeParts(t, other, nil)}}}
 	s := newComposeStores()
-	ref, err := composeAdmit(t, proposalAdmission(reg, s), strings.Replace(composeProposal, "work.cap.move_item", "other.cap.move_item", 1))
+	ref, err := composeAdmit(t, proposalAdmission(reg, s, nil), strings.Replace(composeProposal, "work.cap.move_item", "other.cap.move_item", 1))
 	if err != nil || ref != "int_SYNTH01@1" || len(s.saver.saved) != 1 || !strings.Contains(string(s.saver.saved[0].JSON), `"pack_id":"other"`) {
 		t.Fatalf("admitted %q, %v, saved %d; want the bound pack's intent admitted and saved", ref, err, len(s.saver.saved))
 	}
