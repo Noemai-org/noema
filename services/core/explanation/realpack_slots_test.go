@@ -35,6 +35,9 @@ var groupKinds = map[string][]string{
 // A1649: an outcome the pack explains by the Outcome verdict (read from the pack's own keys, never named here) states the amount and the account, the first two kinds of the status sentence, each from a KNOWN fact.
 func verdictKinds() []string { return groupKinds[exception+"status_explained"][:2] }
 
+// toldWithTheFacts are the refusals Trust gives after it read the evidence (A1650, A2252): their text is a claim, so it holds every slot of its outcome (A1641).
+var toldWithTheFacts = map[string]bool{"ALREADY_CORRECTED": true, "OPEN_CASE_EXISTS": true}
+
 // slotKinds is the slots of a template. The classification keys of a verdict-explained outcome stay for the pack's coverage and are never chosen (A1649); they hold no slot.
 func slotKinds(byVerdict map[string]bool, outcome, class string) ([]string, bool) {
 	if byVerdict[outcome] {
@@ -44,7 +47,7 @@ func slotKinds(byVerdict map[string]bool, outcome, class string) ([]string, bool
 		return nil, true
 	}
 	kinds, ok := groupKinds[outcome]
-	if reason, refused := strings.CutPrefix(class, "REJECT_"); refused && reason != "ALREADY_CORRECTED" && !statesTheMatter(reason) {
+	if reason, refused := strings.CutPrefix(class, "REJECT_"); refused && !toldWithTheFacts[reason] && !statesTheMatter(reason) {
 		return nil, true // a refusal made before any evidence carries no fact (A1974)
 	}
 	return kinds, ok
