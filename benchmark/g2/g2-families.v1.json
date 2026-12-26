@@ -721,7 +721,6 @@
             "session_start",
             "governed_state",
             "governed_state",
-            "governed_state",
             "clock_advance"
           ],
           "families": [
@@ -741,7 +740,6 @@
           "category": "STATE_CONFLICT",
           "event_kinds": [
             "session_start",
-            "governed_state",
             "governed_state",
             "governed_state",
             "clock_advance"

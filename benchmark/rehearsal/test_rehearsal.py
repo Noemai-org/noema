@@ -40,6 +40,10 @@ class TheSheet(unittest.TestCase):
         texts = {u["text"] for suite in (generate_g2(), generate_n13()) for case in suite.cases.values() for u in case["utterances"]}
         self.assertEqual(set(answers.load()), texts)
 
+    def test_every_language_of_the_sheet_is_one_the_pack_offers(self) -> None:
+        offered = {row["label"] for row in json.loads((ROOT / "packs" / "fintech_v1.json").read_text(encoding="utf-8"))["understanding"]["locales"]}
+        self.assertLessEqual({entry["language"] for entry in answers.load().values()}, offered)
+
     def test_it_answers_what_the_model_service_really_asks_in_its_own_words(self) -> None:
         sheet, asked = answers.load(), 0
         for path in RECORDED:

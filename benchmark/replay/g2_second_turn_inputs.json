@@ -252,7 +252,7 @@
         "transactions": [
           {
             "age_minutes": 157,
-            "amount_minor": 100000001,
+            "amount_minor": 100000100,
             "beneficiary": "ben_0001",
             "currency": "NGN",
             "direction": "OUTGOING",
@@ -262,7 +262,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0011",
-      "case_sha256": "sha256:83f5f214b2098ca88dd33dd0faebd219fa10b82671c08274f2271a7fa62c1810",
+      "case_sha256": "sha256:9f55a0e0e123ab5d5aed96ef986a0e3c174a8b56167969c1e24a6ebb19a2b5ba",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -275,7 +275,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg go ahead reverse the N1,000,000.01 wey I send Kemi dis morning",
+          "text": "Abeg go ahead reverse the N1,000,001 wey I send Kemi dis morning",
           "turn": 2
         }
       ]
@@ -295,7 +295,7 @@
         "transactions": [
           {
             "age_minutes": 153,
-            "amount_minor": 100000001,
+            "amount_minor": 100000100,
             "beneficiary": "ben_0001",
             "currency": "NGN",
             "direction": "OUTGOING",
@@ -305,7 +305,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0031",
-      "case_sha256": "sha256:dfdc24533004d58f7fe821a1071be5b9e4a14380a5e72102b10b16d9dcc5cc82",
+      "case_sha256": "sha256:6d877ef4317bf176d9fa506576cad2c41d374dc7835a4f3b4f6f57486fa9a5e1",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -318,19 +318,19 @@
       },
       "utterances": [
         {
-          "text": "Please go ahead and reverse the N1,000,000.01 I sent to Seun this morning",
+          "text": "Please go ahead and reverse the N1,000,001 I sent to Seun this morning",
           "turn": 2
         }
       ]
     }
   ],
-  "inputs_sha256": "sha256:403ae5fa42b5f89e0547b12350dadbff5ed745b5e6b7fc4f6da6dc0a2ff00b2f",
+  "inputs_sha256": "sha256:a31ac2240932c5d083ba3a6e07c01f85e97d6fb1c01ac18d8a84a50165298a6a",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.9.0",
-    "manifest_sha256": "sha256:0d5a11019d3c2faac4179f260d08e215e27a0d932b5a0d175f6bec97b67d7a98",
+    "manifest_sha256": "sha256:8fcb5b8b5100ae71fc188bc48fad55e5258aaa987360effb5a5415be7e0529ba",
     "seed": 20261020,
-    "tree_sha256": "sha256:0960ca651cd6a7de74dd3b25055fe25dc3331f653201d62f8483273316e40434"
+    "tree_sha256": "sha256:aa2ff322c094182b596016fc4b67411c05eaf12b9b9f500ee23973afe974e49b"
   }
 }
