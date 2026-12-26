@@ -20,6 +20,7 @@ The adapters between the orchestrator and Trust (package `trustport`). The Trust
 
 ## What is not done
 
+- TRU-23: `ConfirmationDeps.Standing` (optional) makes `ConfirmationPath.Status` show the approver's and the initiating principal's authority in force before it answers Given (`confirmations_standing.go`); a refusal is `intake.ConfirmationRefused` with `RefusalReason` APPROVER_NOT_ELIGIBLE, which the Recorder writes as the `refusal_reason` of SECURITY_EVENT CONFIRMATION_REFUSED. No production source is composed (`status/TRU-23.md`).
 - The candidate Ranker and Labeller exist as children (`ranker/`, `labeller/`), but no non-test code outside them imports them and no composition step was found, so the Candidates adapter is not wired into `cmd/core`. The Reader's state was not re-checked (see the Candidates section at the end).
 - Old open item: the sealed snapshot does not name its intent (a migration and contract change proposed in `status/TRU-07-evidence.md`).
 - TRU-14 handoffs and TRUST_REFUSED event are Backlog per tasks.csv.

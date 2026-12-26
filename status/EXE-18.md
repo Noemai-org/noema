@@ -381,3 +381,44 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (owner): none new.
 - Files to read first: `adapters/outcome_e2e/casepath_test.go`.
 - Do not touch: the removed `bridge` case adapters.
+# Session 2026-12-26 11:25 WAT · EXE-18 (release A: SR's conditions, and the last renumber)
+
+## Session summary
+- What changed (noema#1787): `main` at `ed479bcd2` is merged in, without a conflict. Then the migrations move from 0103 to 0114 to **0200 to 0211**, in the same order, because `main` now holds `0199_record_verification_result.sql` (SR's condition 1, A2151). Only file names, comments and documents changed; no SQL statement did. Older sections of the status files keep the old numbers.
+- SR's condition 4, where the coverage of `StoredName` went: nowhere, because the function is gone. The sealer writes the neutral names (`context-snapshot.v2`), which `evidence/snapshot/document_test.go` and `evidence/reconciler/reconciler_test.go` assert; the readers' tests cover the old names in a stored version 1 snapshot.
+- Risks, and how they are contained: a database that already holds 0199 now takes these after it, in name order.
+- Tests added: none. Regression cases added: none. Conflicts raised: none.
+- Debt entries: the overlay test that no workflow runs (SR's condition 2), in the register of the `docs` repository.
+
+## Pre-work for the next agent
+- Exact next step: the Founder's approval and the merge. Release C then renumbers its 0115 and 0116 to 0212 and 0213; its 0116 replaces a function of 0207, so it must run after it.
+- Open questions (owner): none new.
+- Files to read first: SR's read of 26 Dec 2026 on noema#1787, for the follow-ups that did not block.
+- Do not touch: the SQL of 0200 to 0211, which C1 has read.
+
+# Session 2026-12-26 13:40 WAT · EXE-18 · release B on release A's final head, and A2236
+
+## Session summary
+- What changed (noema#1792): release A at `5e7a2deda` is merged in, with `main`; and noema#1884, which makes the core refuse the synthetic login and the synthetic stacks' values in a deployment. The GW1 ops process now says that it runs in the profile `bench`.
+- Why: A2235 (one integration pass) and A2236 (the condition on OD-P-321's values).
+- Where A2236's test is: the core's refusal and its failing tests are noema#1884, because this pull request carries pack data and may not change the core (A1053). Here a case fails unless the GW1 ops process names the profile, and one holds that dev, ci and demo carry no operator setting, no synthetic factor and no such profile.
+- Found by the merge: `main`'s reconcile step asks whether the runner is ready (A2141), and this suite's stand-in docker did not answer, so the step made no call. The stand-in answers now; no assertion changed.
+- Migration names in comments follow release A's numbers (0205).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads noema#1884, then this. After release A merges, one GW1 run in free replay on the final head.
+- Do not touch: the three values.
+
+# Session 2026-12-26 14:20 WAT · EXE-18 · release C on release B's final head
+
+## Session summary
+- What changed (noema#1794): release B, with release A at `5e7a2deda`, `main` and noema#1884, is merged in (A2235). Migrations 0115 and 0116 are 0217 and 0218 (0212 and 0213 until 26 Dec 2026, 14:50 WAT; noema#1790 holds 0213 to 0216 and noema#1881 claims 0212, A2237): 0218 replaces a function of 0207, so it runs after it. `compose_verifier.go` takes `main`'s archetypes.
+- Found by the merge: `main` fixed the order in which a target's version is read (EXE-04, INV-17) on the reader that this release replaces. Taking either side of the conflict would have dropped the fix without a word. `main`'s regression test is kept on the new reader, where it failed (`version_token v2`, want v1), and `portread/transaction.go` now reads the version before the facts.
+- Adversarial QA: 5 hand mutants of the fix, all caught; the order itself is caught by the red. The version and the facts share one deadline, as on `main`: a version that never answers leaves the payload not complete, so no grant.
+- Debt entries: none. Conflicts raised: none.
+- Merge order: this release refuses GOVERNED for a capability whose pack declares no handoff, and the account pack declares none until noema#1831 (G2). Between the two merges the GW1 stack does not start (G2's rehearsal on noema#1794). That is a refusal, not a wrong write.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this after release B. noema#1840 and the EVD-07 stack take this head in.
+- Do not touch: the three values of docs#444.

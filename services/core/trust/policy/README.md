@@ -1,6 +1,6 @@
 # services/core/trust/policy
 
-Date: 2026-12-06 · Status: built: policy model, loader, evaluator
+Date: 2026-12-23 · Status: built: policy model, loader, evaluator
 
 ## What this is for
 
@@ -15,6 +15,7 @@ Policy decides what a given role may do on a given target and when. Here policy 
 ## What is done
 
 - Loader (`load.go`), evaluator (`evaluate.go`), model (`policy.go`) and the document hash (`dochash.go`, used for the drift check in `intakeadapters`).
+- A rule may carry `control_refs` (PCK-06). They are checked for form only (`platform/packdoc`), are not kept and change no decision. A reference is a tag, not a claim.
 - A winning CONFIRM with no matching PERMIT is REJECT `NO_PERMITTING_RULE` (INV-03).
 - A condition that cannot be evaluated is an error, never skipped (INV-16).
 - Tests: `policy_test.go`, `dochash_test.go`.

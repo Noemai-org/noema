@@ -516,6 +516,71 @@ class SlotQuestions(unittest.TestCase):
             self.assertTrue(checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs), f"{bad!r} is accepted")
 
 
+class ReadCapability(unittest.TestCase):
+    """CAP-01 (A1949; REQ-CAP-003; INV-14): an evidence source may name the read capability whose circuit guards its reads, so that no setting names a capability. SYNTHETIC."""
+
+    def problems(self, edit):
+        pack, _ = real()
+        edit(pack, {c["capability_id"]: c for c in pack["capabilities"]})
+        return checks.check_read_capabilities(pack)
+
+    def refused(self, edit, words):
+        found = self.problems(edit)
+        self.assertEqual(len(found), 1, found)  # one problem for the source, and it names the source
+        self.assertEqual(found[0][0], "read_capability")
+        for word in ("syn.src.first", words):
+            self.assertIn(word, found[0][1])
+
+    @staticmethod
+    def name(pack, capability, source=0):
+        pack["evidence_sources"][source].update(source_id=("syn.src.first", "syn.src.second")[source], read_capability=capability)
+
+    READ = "fin.cap.lookup_transaction"
+
+    def test_a_source_that_names_none_is_allowed(self):
+        self.assertEqual(self.problems(lambda pack, caps: [s.pop("read_capability", None) for s in pack["evidence_sources"]]), [])
+
+    def test_a_read_capability_is_allowed_and_two_sources_may_share_it(self):
+        def edit(pack, caps):
+            self.name(pack, self.READ)
+            self.name(pack, self.READ, 1)
+        self.assertEqual(self.problems(edit), [])
+
+    def test_a_capability_the_pack_does_not_declare_is_refused(self):
+        self.refused(lambda pack, caps: self.name(pack, "syn.cap.made_up"), "does not declare")
+
+    def test_a_prohibited_capability_is_refused(self):
+        def edit(pack, caps):
+            caps[self.READ]["prohibited"] = True
+            self.name(pack, self.READ)
+        self.refused(edit, "prohibited")
+
+    def test_a_capability_with_a_side_effect_is_refused(self):
+        writes = next(c["capability_id"] for c in real()[0]["capabilities"] if c["side_effect_class"] != "NONE" and not c["prohibited"])
+        self.refused(lambda pack, caps: self.name(pack, writes), "side effect")
+
+    def test_a_capability_with_no_circuit_breaker_is_refused(self):
+        def edit(pack, caps):
+            caps[self.READ]["limits"].pop("circuit_breaker")
+            self.name(pack, self.READ)
+        self.refused(edit, "circuit_breaker")
+
+    def test_each_bad_source_has_its_own_problem_and_a_capability_with_two_faults_has_one(self):
+        def edit(pack, caps):
+            self.name(pack, "fin.cap.transfer_funds")  # prohibited, and it has a side effect
+            self.name(pack, "syn.cap.made_up", 1)
+        found = self.problems(edit)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("syn.src.second", found[1][1])
+
+    def test_the_whole_run_makes_the_check(self):
+        for capability, expected in ((self.READ, 0), ("fin.cap.made_up", 1)):
+            pack, graphs = real()
+            pack["evidence_sources"][0]["read_capability"] = capability
+            found = checks.run(PACKS / "fintech_v1.json", pack=pack, graphs_override=graphs)
+            self.assertEqual([k for k, _ in found], ["read_capability"] * expected, found)
+
+
 class SubjectSlot(unittest.TestCase):
     """A520 (interim, DEBT-54). The subject of an intent is a pack-declared slot of its node: `subject_slot` names a slot of the SAME node that is a Resource slot. The core reads the name
     from the pack and never writes it in code (INV-14). A node with no Resource slot declares none."""
