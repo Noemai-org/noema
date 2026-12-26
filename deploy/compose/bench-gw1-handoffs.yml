@@ -14,6 +14,8 @@ services:
   ops:
     networks: [data_net, ops_net]
     environment:
+      # The core refuses the synthetic operator's login and these stacks' values in every profile but bench and test (A2236).
+      NOEMA_PROFILE: bench
       # The operator settings of cmd/ops, all or none. The issuer is a SYNTHETIC name; the two numbers have no default here: the workflow gives the approved SYNTHETIC ones (A2186).
       NOEMA_OPS_OPERATOR_KEY_DIR: /run/operator-keys
       NOEMA_OPS_OPERATOR_ISSUER: bench-operator-idp

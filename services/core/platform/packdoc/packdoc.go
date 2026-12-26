@@ -182,6 +182,9 @@ func viewV3(raw []byte, governed bool) (contracts.PackV1, error) {
 	if err := each(top, "intent_nodes", viewNode); err != nil {
 		return contracts.PackV1{}, err
 	}
+	if err := viewPolicy(top); err != nil {
+		return contracts.PackV1{}, err
+	}
 	reduced, err := json.Marshal(top)
 	if err != nil {
 		return contracts.PackV1{}, refusal{err.Error()}
@@ -214,6 +217,30 @@ func each(top object, name string, rewrite func(object) error) error {
 
 func viewOutcomeBinding(b object) error {
 	delete(b, "subject_variable")
+	return nil
+}
+
+// viewPolicy takes control_refs out of each policy rule (PCK-06, REQ-AUD-003): it is a tag that points to a control, never a claim, and nothing the core may do depends on it. A tag outside
+// the contract refuses the pack.
+func viewPolicy(top object) error {
+	var p object
+	if err := json.Unmarshal(top["policy"], &p); err != nil || p == nil {
+		return refusal{"policy is not an object"}
+	}
+	if err := each(p, "rules", func(r object) error {
+		if err := CheckControlRefs(r["control_refs"]); err != nil {
+			return refusal{err.Error()}
+		}
+		delete(r, "control_refs")
+		return nil
+	}); err != nil {
+		return err
+	}
+	out, err := json.Marshal(p)
+	if err != nil {
+		return refusal{err.Error()}
+	}
+	top["policy"] = out
 	return nil
 }
 

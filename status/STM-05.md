@@ -18,3 +18,94 @@ State: green held locally for the Engineering Lead (noema#836, draft). Tier 1 mi
 - Open questions (Engineering Lead): the independent migration read; whether the as-built line for 0036 goes in this PR.
 - Files to read first: `services/core/migrations/0036_investigation_session.sql`, `services/core/orchestrator/investigations/store.go`.
 - Do not touch: `orchestrator/ports.go` (noema#789), merged migrations.
+
+# Session 2026-12-23 · STM-05 · G2
+
+## Session summary
+- What changed (PR links): tests only, no PR opened by this session. `services/core/orchestrator/recovery/voided_test.go`.
+- Why: the row says a voided grant ends NEEDS_PERSON (A526), and no test drove a real void.
+- Risks, and how they are contained: test code only.
+- Tests added (REQ, INV, US or EC IDs): REQ-RCV-001, REQ-STM-001, INV-03, INV-17, AGENT-08.
+  - `TestRecoverAVoidedNeverSpentGrantAtPlannedNeedsAPerson`: the Executor voids the grant, the process dies before its next move is recorded, and the row stays PLANNED. Two recovery passes each end NEEDS_PERSON, with no execute, no verify, no question to Trust and no move.
+  - `TestRecoverAfterAVoidInEvaluatingNeverExecutes`: the same void with its move recorded. Nothing is executed or verified, and a new ALLOW ends NEEDS_PERSON.
+- Regression cases added: none; no defect was found. The tests passed at once, so no red commit exists; the mutants below stand in for it.
+- Debt entries: none.
+- Conflicts raised: one, for the Architect (below). No code was changed for it.
+
+## CONFLICT DETECTED
+The row's done_when says "recovery never asks Trust for a decision" and "a stored role is used only to resume work already decided and never satisfies Trust's authority step for a decision made afresh". A1434 says the recovery pass "picks up RECOVERING and EVALUATING and re-reads the verdict by its key, then asks Trust fresh. It never dispatches." The code follows A1434: `ResumeWrite` (`services/core/orchestrator/runwrite.go`) asks Trust with the session built from the stored row. The import guard (`no_trust_test.go`) still passes, because the call is in the orchestrator package. Safer reading meanwhile: only a handoff or a hold is taken on such a resume, and nothing is dispatched. The full block goes in the PR.
+
+## Audit
+| done_when item | what `main` satisfied | what this adds | what is missing |
+|---|---|---|---|
+| The crash points never re-spend or re-dispatch; UNKNOWN and COMPENSATED stop; an unspent grant is never spent | `recover_test.go` | nothing | nothing known |
+| A voided grant ends NEEDS_PERSON | by reading only | both tests | nothing known |
+| Recovery never asks Trust | the import guard | nothing | the conflict |
+| A stored role never satisfies the authority step of a fresh decision | not proved | nothing | the conflict |
+| Session columns, counts, settings | `session_columns_test.go`, `recover_test.go` | nothing | nothing known |
+
+Overlap: one new test file and this file. No non-test code is touched.
+
+## QA
+- Hand mutants, each restored after the run: (M1) the unspent check in `recover.go` is removed; (M2) it reports RESUMED: both fail the first test. (M3) the hold-only rule in `runwrite.go` is removed: the second test fails.
+- Replayed: two passes. Crash: after the void, before the next move is recorded.
+- Wrong tenant, wrong identity, concurrent passes: `recover_test.go` holds them; not repeated. Empty and huge input: not applicable.
+- Try to break: the recovery process holds an executor that would work, so only the check stops it.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's answer to the conflict; then either the row's text changes, or the stored-role clause gets its own proof.
+- Open questions (Architect): which of the two readings stands.
+- Files to read first: `services/core/orchestrator/recovery/recover.go`, `services/core/orchestrator/runwrite.go`.
+- Do not touch: `runwrite.go`, before the ruling.
+
+# Session 2026-12-24 · STM-05 · G2
+
+Ruling A1953 decides the conflict of 23 December: on recovery Trust may be asked again through one port, only a handoff or a hold may follow, and nothing is dispatched. The row's new wording is in the docs change request CR-2026-12-24-a1947. The word "escalation" below is the Trust outcome ESCALATE; what follows it is a handoff.
+
+## Session summary
+- What changed (PR links): noema#1653. The recovery pass now calls `WriteRunner.RecoverWrite` (`orchestrator/recoverwrite.go`) and no longer `ResumeWrite`. The structural test changed what it forbids. A behaviour test covers each answer Trust can give.
+- Why: the rule held only for a run that stopped in RECOVERING or EVALUATING. From PLANNED (spent), EXECUTING or AWAITING_VERIFICATION with a verdict of not achieved, a new ALLOW moved the investigation to PLANNED and asked the Executor to spend (only the refusing Executor stopped it), and an ALLOW of a read, a CONFIRM, a CLARIFY or a REJECT closed or parked an investigation whose write was not proved.
+- Risks, and how they are contained: `ResumeWrite` is unchanged for its other callers. The new path can only stop more often: anything but ESCALATE, WAIT and UNKNOWN ends NEEDS_PERSON.
+- Tests added (REQ, INV, US or EC IDs): REQ-RCV-001, REQ-STM-001, REQ-STM-002, INV-01, INV-03, INV-07, INV-15, AGENT-08.
+  - `TestRecoverTakesOnlyAHandoffOrAHoldFromEachAnswerOfTrust`: ten answers (the seven outcomes, an ALLOW of a read, an answer outside the contract, no answer) from each of the five states a pass takes up.
+  - `TestRecoverWriteOfAnUnspentGrantIsRefusedByTheRunnerItself`.
+  - `TestRecoveryCannotReachADispatchAGrantIssueOrAConnector` and `TestTheReachCheckFindsEachPlantedWayToAWrite` (eleven planted ways back to a write).
+- Regression cases added: the behaviour test is the regression case of the defect above.
+- Debt entries: none.
+- Conflicts raised: none new.
+
+## The structural test, old and new
+| | Old: `TestRecoveryImportsNoTrustPackage` (`no_trust_test.go`) | New: `TestRecoveryCannotReachADispatchAGrantIssueOrAConnector` (`no_dispatch_test.go`) |
+|---|---|---|
+| Says | recovery must never call Trust | Trust is asked through one port; a dispatch, a grant issue and a connector cannot be reached |
+| Source files | there is at least one, and each can be read and parsed | the same |
+| Direct imports | no path holds `/trust/`, ends in `/trust` or holds `portadapters/trust` | the same assertion, word for word |
+| Imports behind imports | not checked | no core package under `trust`, `execution`, `adapters`, `workflows`, `outcome`, `orchestrator/portadapters` or `cmd`, and no workflow engine, at any depth |
+| Names used | not checked | only listed names of the orchestrator; no runner, Executor, write port or Trust port; no call named as a spend, a dispatch, an issue or a decision |
+| Ports declared | not checked | exactly three, with one method each; Trust is behind `Resumer.RecoverWrite` only |
+| The Executor of the package | not checked here | it refuses everything |
+
+## Audit
+| done_when item (as A1953 rewords it) | what `main` satisfied | what this adds | what is missing |
+|---|---|---|---|
+| Never re-spends or re-dispatches at the two crash points; an unspent grant is never spent | `recover_test.go` | the runner refuses it too | nothing known |
+| Trust through one port; only a handoff or a hold; nothing dispatched | only from RECOVERING and EVALUATING | every state, every answer | nothing known |
+| Structural test | the import guard | the table above | nothing known |
+| A voided grant ends in a handoff or NEEDS_PERSON | by reading | `voided_test.go`: NEEDS_PERSON at PLANNED; in EVALUATING a handoff if Trust says ESCALATE | nothing known |
+| ESCALATED only after a verified handoff | recovery ends in ESCALATING | asserted | the state rule and its operator alert are EXE-18's |
+| A stored role never satisfies the authority step of a fresh decision | not proved | the stored role reaches Trust, but no ALLOW made on it has an effect | Trust may still record that ALLOW and issue a grant that expires unspent |
+| The pass's counts reach a person | a log line | nothing | NEEDS_PERSON raises no operator alert |
+
+Overlap: `orchestrator/runwrite.go` is also changed by EXE-18 (one comment line, another function). No other open branch of this wave changes `orchestrator/recovery`.
+
+## QA
+- Red first, seen locally on assertions: `trust_answers_test.go:108: recovery asked the Executor to spend 1 times, want 0`.
+- Hand mutants, each restored: the hold rule not set for a recovery; the unspent check in the runner off; `RecoverWrite` falling back to `ResumeWrite`; CONFIRM allowed as a hold: each fails a named test above. A second method on the `Resumer` port does not compile, and the port check names it.
+- Wrong tenant, wrong identity, replayed and concurrent passes: `recover_test.go`, still passing. Crash at each step: the five states are the crash points. Clock jump: the pass reads no clock.
+- Try to break: Trust says ALLOW with a real new grant; Trust is unavailable (FAILED, tried again by the next pass); Trust gives a word outside the contract (NEEDS_PERSON).
+
+## Pre-work for the next agent
+- Exact next step: review; the row's wording follows the change request.
+- Open questions (Architect): whether a NEEDS_PERSON count of the startup pass also raises the operator alert.
+- Files to read first: `services/core/orchestrator/recoverwrite.go`, `services/core/orchestrator/recovery/no_dispatch_test.go`.
+- Do not touch: `ResumeWrite`'s behaviour for its other callers.

@@ -1,6 +1,6 @@
 package db_test
 
-// TRU-25 (A1836; REQ-TRU-017, REQ-SEC-004; INV-12): a direct test of migration 0107, the control plane's one read of how many packs its own tenant is bound to, capability_mode_pack_count_t(). It runs in
+// TRU-25 (A1836; REQ-TRU-017, REQ-SEC-004; INV-12): a direct test of migration 0204, the control plane's one read of how many packs its own tenant is bound to, capability_mode_pack_count_t(). It runs in
 // the deployment's shape (migrated by the non-superuser migration login, A920), so the function that reads tenant_pack_set works as its owner and not as a superuser. All data is SYNTHETIC.
 
 import (
@@ -99,7 +99,7 @@ func TestThePackCountRefusesEveryOtherLogin(t *testing.T) {
 	}
 }
 
-// REQ-SEC-004: the function is exactly what 0107 says: no argument, one integer, SECURITY DEFINER, STABLE, a pinned search path, owned by the migrating role (never record_append, so the writer role's
+// REQ-SEC-004: the function is exactly what 0204 says: no argument, one integer, SECURITY DEFINER, STABLE, a pinned search path, owned by the migrating role (never record_append, so the writer role's
 // reach is unchanged); EXECUTE for record_emitter only, PUBLIC holds nothing; and no runtime role, record_append included, holds any privilege on tenant_pack_set.
 func TestThePackCountsPrivilegesAreExact(t *testing.T) {
 	w := newPackCountWorld(t)

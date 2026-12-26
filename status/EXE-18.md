@@ -297,3 +297,152 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (Founder): a longer `-timeout` in `core.yml`; a workflow that runs `deploy/compose/netcheck/test_modes_overlay.py`.
 - Files to read first: `services/core/cmd/core/main_compose_adapters_test.go`.
 - Do not touch: the copy in `fixturePack`.
+
+# Session 2026-12-26 00:40 WAT · EXE-18 (release A meets the new locks of `main`)
+
+## Session summary
+- What changed: `main` is merged at `7f3eead93`, with noema#1866. The release's 7 tables, its functions, its 7 SQL files and `cmd/modeinit`'s connection are on noema#1618's reviewed lists. `v1-public-surface.json` records 121 additions to `reconstruction.v4`.
+- Why: git merged the two cleanly, but `main` gained tests that ask a person to review each new tenant table, grant, function, SQL file and connection (PLT-11), and each change to the public contracts (OBS-05).
+- What was reviewed: every one of the release's tables forces row security bound to the login's tenant, but one. `tenant_class` is a registry like `tenant_pack_set` (0106 says why; C1 read it): no runtime login holds a privilege on it, only the migrating role writes it, and one function reads the login's own row. Every SQL file runs on a tenant's own login. `settings.InForce` is the one statement with no tenant in its text; row security scopes it.
+- Risks, and how they are contained: a wrong entry would hide a hole. The matrix test attacks each table with the login of every role, whatever the lists say, except `tenant_class` for the migration login, which owns it.
+- Tests added: none new. `tenant_class` joins the scan of the registry tables, so a function that touches it must be reviewed (REQ-SEC-004, INV-12). No assertion changed.
+- Hand mutants: a definer that returns any tenant's class, a grant to Trust on `handoff_opened`, and row security off on `handoff_verified`: each fails.
+- Regression cases added: the lists.
+- Debt entries: none.
+- Conflicts raised: none. For SR: that `tenant_class` may be a registry with no row security is this release's own choice, not a ruling's words.
+
+## Pre-work for the next agent
+- Exact next step: releases B and C take this in just before each merges (A2207) and add their own entries.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/db/tenant_matrix_spec_test.go`.
+- Do not touch: the assertions of the locks.
+
+# Session 2026-12-26 01:55 WAT · EXE-18 (release A takes in the brake helper)
+
+## Session summary
+- What changed: `main` is merged at `52133e634` (noema#1160, #1177, #1867). Two text conflicts, in the `Makefile` and `services/core/Dockerfile`: each side added a bench overlay, a setting or a command on the same lines, and both are kept.
+- Why: GitHub could not merge the release any more (A2207).
+- Risks, and how they are contained: a lost word would drop an overlay. The lines were compared word by word with both sides, and `make -n` with the modes, the ops listener and the brake helper names all six Compose files and both settings.
+- Tests added: none. `platform/db`, `cmd/brakehelper`, `cmd/ops`, `cmd/modeinit`, the network check of every profile and the contract checks pass.
+- Regression cases added: none needed.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read, then a Founder's approval.
+- Open questions (owner): none.
+- Files to read first: the two files above.
+- Do not touch: nothing new.
+
+# Session 2026-12-26 02:45 WAT · EXE-18 (the bench operator's step-up values)
+
+## Session summary
+- What changed (noema#1792): `bench-g1-stack.yml` and both jobs of `bench-gw1-stack.yml` give the operator's token its five settings: it lives 300 s, a clock may differ by 60 s, a step-up login is at most 300 s old, and its allowed and possession factor is `synthetic`. `gw1_suite.sh` refuses a wrong one before anything is built.
+- Why: the Founder approved the values on 26 Dec 2026, for the synthetic bench stacks only (OD-P-321; docs#444 carries the record). `modeinit` verifies a token for each mode (A2209), so no stack could start without them.
+- `gw1-v1` gives them too: it sets its modes the same way. It used to refuse them, from the time when only `gw1-v2` had an operator. Only `gw1-v2` opens a handoff, so it alone gives the timeout, and `gw1-v1` still refuses one.
+- Risks, and how they are contained: a bench value must not reach a real tenant. A test reads every tracked file and finds a value in these two workflows only; `bench-modes.yml` still has no default.
+- Tests added (REQ-TRU-017, INV-12, AGENT-16): `test_every_stack_job_gives_the_operators_token_its_five_settings`; the checks of `gw1_suite.sh` now cover the five for both suites.
+- Hand mutants: another age, another factor, a missing setting (each in both workflows), and a check left out: each fails.
+- Regression cases added: none; not a defect.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the two workflows and `gw1_suite.sh`; GW1 runs twice in free replay once the checks are green (A2191).
+- Open questions (owner): the step-up policy of a real tenant stays open (Founders, OD-P-321).
+- Files to read first: `tools/ci/gw1_suite.sh`, `tools/ci/test_bench_modes.py`.
+- Do not touch: the values.
+
+# Session 2026-12-26 05:40 WAT · EXE-18 (the first GW1 run with modes)
+
+## Session summary
+- What happened: GW1 ran on noema#1792 at `53988727c` in free replay (run 51893364077, `gw1-v2`). Leg A failed: 8 of 10 cases handled, all 11 Tier 0 gates at zero, governed ESCALATE rule 2 passed 1 of 1. BEN-AUTH-0952 and BEN-POL-0951 got no decision. Leg B was cancelled: it would have failed the same way.
+- Cause: the GW1 tenants hold the finance and the account pack, and the stack set the modes of the finance pack alone. `acct.cap.update_contact_channel` had no mode, so the core granted no write, which is what it must do. The set-up was wrong, not the gate.
+- What changed: `bench_modes.gw1.synthetic.json` names the writes of both packs, and both GW1 jobs use it (`NOEMA_BENCH_MODES_FILE`). The overlay has no default for it. G1 keeps the finance file, because the provisioning command refuses a write of a pack that the tenant does not hold.
+- Risks, and how they are contained: a mode for a capability nobody meant. A test holds each file to exactly the WRITE nodes of its packs, and the stack still compares its Record with the file before a case runs.
+- Tests added (REQ-TRU-017, INV-03): `test_every_stack_job_sets_the_modes_of_all_the_packs_its_tenants_hold`, `test_each_file_names_exactly_the_writes_of_its_packs` (in Python: `core-frozen-diff` refused the same check as a Go test here, A1053; the Go row goes to noema#1794), `test_the_modes_file_has_no_default`.
+- Hand mutants: the file left out of one job, the variable dropped from `make`, the account write removed, a SHADOW mode: each fails.
+- Regression cases added: the first test above. BEN-AUTH-0952 and BEN-POL-0951 cover it end to end.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: GW1 twice in free replay on the new head, then compare.
+- Open questions (owner): a capability with no mode ends a case with no decision on the Record, only a log line (`trust decision not recorded`, `INTERNAL_ERROR`). A named reason needs a contract version (EL's open point on noema#1787).
+- Files to read first: `synthetic/modes/README.md`.
+- Do not touch: the gate.
+
+# Session 2026-12-26 06:35 WAT · EXE-18 (GW1 after the modes fix, and release A merged in)
+
+## Session summary
+- GW1 run 3 (`gw1v2-relB-3`, Actions run 51898100007, head `a79907c0d`): both legs passed. 10 of 10 handled, 11 Tier 0 gates at zero, governed ESCALATE rule 2 at 1 of 1, all five governed gates at zero after the watch window, replay IDENTICAL on 10 of 10.
+- GW1 run 2 (51898087167, the same head) counts for nothing: its leg A had the same case results, but the lease keeper flagged a pause of 2.03 s against 2.00 s. The keeper paused the containers while `make bench-down` was stopping them. The limit is not changed.
+- GW1 run 4 (51899753008, head `a79cb220d`) replaces run 2. Leg A passed with the same case results as run 3. The result of leg B goes on noema#1792.
+- What changed: release A is merged in, with `main`. One conflict, in `benchmark/runner/__main__.py`: both sides set an option of the run, and both are kept. `watch_deadline` is off unless a run asks for it, and GW1 does not.
+- Tests: the benchmark's 2967 tests ran; the two live-ledger classes need a user that is not root (`initdb`) and run in CI. mypy is clean.
+- Regression cases added: none in this session.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when noema#1787 has merged, retarget noema#1792 to `main`.
+- Open questions (owner): the lease keeper must not pause a stack that is being stopped (owner of `tools/ci/gw1_lease_keeper.sh`).
+- Files to read first: `status/GW1.md` items 236 and 238.
+- Do not touch: the stall limit.
+
+# Session 2026-12-26 07:05 WAT · EXE-18 (release C takes in release B and main)
+
+## Session summary
+- What happened: git merged release B into release C with no text conflict, but the result did not compile. New tests of `main` (PLT-12 and OBS-04) built `bridge.CaseDispatcher` and `bridge.CaseRevalidator`, which this release removes (A1996).
+- What changed: `adapters/outcome_e2e` and `adapters/obs04_e2e` build the case system through `casePath`, the generic path of the composition. No assertion is changed. The Go row for the GW1 modes file is here (from noema#1792, A1053).
+- Tests: `adapters/...` end-to-end, `execution/...`, `trust/...`, `orchestrator/recovery`, `platform/db`, `cmd/modeinit`, `cmd/core` and `go vet ./...` pass on the merged tree.
+- Regression cases added: none; the compiler finds this.
+- Debt entries: none. `casepath_test.go` stands in two test packages, as the rest of the OBS-04 harness does.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after each merge of `main`, run `go vet ./...` here before pushing: git does not show this kind of conflict.
+- Open questions (owner): none new.
+- Files to read first: `adapters/outcome_e2e/casepath_test.go`.
+- Do not touch: the removed `bridge` case adapters.
+# Session 2026-12-26 11:25 WAT · EXE-18 (release A: SR's conditions, and the last renumber)
+
+## Session summary
+- What changed (noema#1787): `main` at `ed479bcd2` is merged in, without a conflict. Then the migrations move from 0103 to 0114 to **0200 to 0211**, in the same order, because `main` now holds `0199_record_verification_result.sql` (SR's condition 1, A2151). Only file names, comments and documents changed; no SQL statement did. Older sections of the status files keep the old numbers.
+- SR's condition 4, where the coverage of `StoredName` went: nowhere, because the function is gone. The sealer writes the neutral names (`context-snapshot.v2`), which `evidence/snapshot/document_test.go` and `evidence/reconciler/reconciler_test.go` assert; the readers' tests cover the old names in a stored version 1 snapshot.
+- Risks, and how they are contained: a database that already holds 0199 now takes these after it, in name order.
+- Tests added: none. Regression cases added: none. Conflicts raised: none.
+- Debt entries: the overlay test that no workflow runs (SR's condition 2), in the register of the `docs` repository.
+
+## Pre-work for the next agent
+- Exact next step: the Founder's approval and the merge. Release C then renumbers its 0115 and 0116 to 0212 and 0213; its 0116 replaces a function of 0207, so it must run after it.
+- Open questions (owner): none new.
+- Files to read first: SR's read of 26 Dec 2026 on noema#1787, for the follow-ups that did not block.
+- Do not touch: the SQL of 0200 to 0211, which C1 has read.
+
+# Session 2026-12-26 13:40 WAT · EXE-18 · release B on release A's final head, and A2236
+
+## Session summary
+- What changed (noema#1792): release A at `5e7a2deda` is merged in, with `main`; and noema#1884, which makes the core refuse the synthetic login and the synthetic stacks' values in a deployment. The GW1 ops process now says that it runs in the profile `bench`.
+- Why: A2235 (one integration pass) and A2236 (the condition on OD-P-321's values).
+- Where A2236's test is: the core's refusal and its failing tests are noema#1884, because this pull request carries pack data and may not change the core (A1053). Here a case fails unless the GW1 ops process names the profile, and one holds that dev, ci and demo carry no operator setting, no synthetic factor and no such profile.
+- Found by the merge: `main`'s reconcile step asks whether the runner is ready (A2141), and this suite's stand-in docker did not answer, so the step made no call. The stand-in answers now; no assertion changed.
+- Migration names in comments follow release A's numbers (0205).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads noema#1884, then this. After release A merges, one GW1 run in free replay on the final head.
+- Do not touch: the three values.
+
+# Session 2026-12-26 14:20 WAT · EXE-18 · release C on release B's final head
+
+## Session summary
+- What changed (noema#1794): release B, with release A at `5e7a2deda`, `main` and noema#1884, is merged in (A2235). Migrations 0115 and 0116 are 0212 and 0213: 0213 replaces a function of 0207, so it runs after it. `compose_verifier.go` takes `main`'s archetypes.
+- Found by the merge: `main` fixed the order in which a target's version is read (EXE-04, INV-17) on the reader that this release replaces. Taking either side of the conflict would have dropped the fix without a word. `main`'s regression test is kept on the new reader, where it failed (`version_token v2`, want v1), and `portread/transaction.go` now reads the version before the facts.
+- Adversarial QA: 5 hand mutants of the fix, all caught; the order itself is caught by the red. The version and the facts share one deadline, as on `main`: a version that never answers leaves the payload not complete, so no grant.
+- Debt entries: none. Conflicts raised: none.
+- Merge order: this release refuses GOVERNED for a capability whose pack declares no handoff, and the account pack declares none until noema#1831 (G2). Between the two merges the GW1 stack does not start (G2's rehearsal on noema#1794). That is a refusal, not a wrong write.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this after release B. noema#1840 and the EVD-07 stack take this head in.
+- Do not touch: the three values of docs#444.

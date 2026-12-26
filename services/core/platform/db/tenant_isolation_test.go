@@ -17,7 +17,7 @@ var registryTables = map[string]string{
 	"tenant_login":      "the map from a login to its tenant and power; read only by the SECURITY DEFINER *_login_tenant functions",
 	"exposure_envelope": "the per-tenant, per-unit limit of the exposure meter (A920): written by provision_exposure_envelope(), read through exposure_read() and exposure_reserve(), all SECURITY DEFINER; no power role holds a privilege on it",
 	"tenant_pack_set":   "the packs a tenant is bound to (A920): written by bind_tenant_pack() and read by tenant_pack_set_of_login(), both SECURITY DEFINER; no power role holds a privilege on it",
-	"tenant_class":      "whether a tenant is real or synthetic (TRU-22, migration 0106): written by tenant_class_set(), which only the migrating role may call, and read by capability_mode_tenant_class_t(), SECURITY DEFINER, which answers the admin login's own tenant; no power role holds a privilege on it",
+	"tenant_class":      "whether a tenant is real or synthetic (TRU-22, migration 0203): written by tenant_class_set(), which only the migrating role may call, and read by capability_mode_tenant_class_t(), SECURITY DEFINER, which answers the admin login's own tenant; no power role holds a privilege on it",
 }
 
 // powerReadOnlyTables are the tables a power login may SELECT and nothing more: the ledger reads its own tenant's kill switch (`tenant`, its rows bound to the login's tenant by 0030)
@@ -35,6 +35,13 @@ var registryReadable = map[string]bool{"tenant": true}
 // after a proven break and produce no other row (REC-05; migration 0030, tenant_verify_halt: USING true, WITH CHECK kill_switch; the column grant of 0006 is UPDATE (kill_switch) only).
 var verificationHalts = map[string]policyRow{
 	"tenant_verify_halt": {table: "tenant", name: "tenant_verify_halt", cmd: "w", roles: "record_verify", using: "true", check: "kill_switch"},
+}
+
+// verificationAppends is the one INSERT a verification login holds (REC-07; migration 0199): record_verify appends what it found, for any tenant, to record_verification_result and to no other table.
+// The policy is exactly `FOR INSERT TO record_verify WITH CHECK (true)`, the grant is INSERT and nothing else (no UPDATE, DELETE or TRUNCATE; the triggers of 0001 refuse them in any case), and
+// the table is named here with the reason. Any other table, role, command or expression fails the guards below.
+var verificationAppends = map[string]policyRow{
+	"record_verification_result_verify_append": {table: "record_verification_result", name: "record_verification_result_verify_append", cmd: "a", roles: "record_verify", using: "", check: "true"},
 }
 
 // verificationRoles read every tenant's chain to verify its hash links (REC-05, SEC-09): SELECT only, by policy and by grant.
@@ -105,6 +112,8 @@ func TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant(t *t
 				// the policy compares tenant_id with the tenant of the session's login: the only ways in are that tenant's own rows
 			case p.cmd == "r" && strings.TrimSpace(p.using) == "true" && p.check == "" && onlyVerificationRoles(p.roles):
 				// a verification login reads the chain of every tenant and can write nothing (SELECT-only policy, SELECT-only grant)
+			case isTheReviewedAppend(p):
+				// the verifier appends its own result, for any tenant, to the one result table: INSERT only, no row is read or changed through this policy
 			case isTheReviewedHalt(p):
 				// the one write a verification login has: it may only produce a tenant row whose kill switch is on (it cannot clear it, and cannot rename a tenant)
 			default:
@@ -201,6 +210,21 @@ func TestEveryTableWithNoTenantIDHasBeenReviewed(t *testing.T) {
 	}
 }
 
+// reviewedAppendPolicy names the reviewed append policy of a table, "" when the table has none.
+func reviewedAppendPolicy(table string) string {
+	for name, p := range verificationAppends {
+		if p.table == table {
+			return name
+		}
+	}
+	return ""
+}
+
+func isTheReviewedAppend(p policyRow) bool {
+	want, ok := verificationAppends[p.name]
+	return ok && p.table == want.table && p.cmd == want.cmd && p.roles == want.roles && strings.TrimSpace(p.using) == want.using && strings.TrimSpace(p.check) == want.check
+}
+
 func isTheReviewedHalt(p policyRow) bool {
 	want, ok := verificationHalts[p.name]
 	return ok && p.table == want.table && p.cmd == want.cmd && p.roles == want.roles && strings.TrimSpace(p.using) == want.using && strings.TrimSpace(p.check) == want.check
@@ -229,6 +253,9 @@ func TestTheVerificationLoginsCanOnlyReadAndThePowerLoginsCanOnlyReadTheRegistry
 			var tbl, priv string
 			if err := rows.Scan(&tbl, &priv); err != nil {
 				t.Fatal(err)
+			}
+			if _, reviewed := verificationAppends[reviewedAppendPolicy(tbl)]; role == "record_verify" && priv == "INSERT" && reviewed {
+				continue // the one reviewed append (REC-07)
 			}
 			t.Errorf("%s holds %s on %s: a verification login may only read", role, priv, tbl)
 		}
