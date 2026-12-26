@@ -75,7 +75,7 @@ Two more changes carry them: the slots `amount` and `counterparty` name their qu
 
 ## Pre-work for the next agent
 - Exact next step: a Founder reads the sentences. Merge last, after the pull requests named in the description.
-- Open questions (owner): the wording (Founders); translations into the other four locales (language owners).
+- Open questions (owner): the wording (Founders). No other language is written (A2262).
 - Files to read first: the table above.
 - Do not touch: the existing sentences.
 

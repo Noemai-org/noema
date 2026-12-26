@@ -121,3 +121,16 @@ Ready-to-paste block for `docs/open-decisions.md` (the Steward registers it; thi
 ## Pre-work for the next agent
 - Exact next step: SR's read of noema#1831.
 - Open questions (owner): OD-P-337 (the Architect).
+
+# Session 2026-12-26 17:10 WAT · PCK-08 · G2 · one language only (A2262, A2271)
+
+## Session summary
+- What changed (noema#1831): the six words of a second language leave `answer_words`, the words a typed answer to "which one?" may hold beside the part that chooses. The sixteen English words stay. Every sentence this pull request adds is English; none is a translation, and none is added here for another language.
+- Why: A2262 takes language and locale work out of scope; A2271 asks for the clean-up here.
+- Reading of the ruling, stated so it can be corrected: RES-03 keeps one sentence, in English, for "do not send it again". The other sentences of this pull request are not locale work: they are what the core says for a refusal, a question or an unclear state, and without them it hands the matter to a person. They stay, as DRAFT.
+- Risk: an answer that holds one of the six words matches nothing and the question is asked again. Nothing is chosen or written by it.
+- Tests: `packs/tests/test_conversation_values.py` holds the exact list; red `22e80732a`. The pins of the pack and the manifest move; the compile view does not hold these words, so no recorded model request changes.
+- Debt entries, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1831.

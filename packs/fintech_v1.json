@@ -67,7 +67,7 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
-        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please"],
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
         "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
@@ -172,7 +172,7 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
-        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please"],
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
         "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
@@ -252,7 +252,7 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
-        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please"],
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
         "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
@@ -332,7 +332,7 @@
         "party_matcher": {
           "matcher_ref": "fintech/lexicons/party_matcher.json"
         },
-        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please", "na", "dat", "wey", "di", "dey", "am"],
+        "answer_words": ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please"],
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to account ending {attr:recipient_last4}, {attr:occurred_at}",
         "display_template_fallback": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
