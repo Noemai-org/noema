@@ -8,7 +8,7 @@
   "role": "ops",
   "screens": [
     "dashboard",
-    "case-management"
+    "action-management"
   ],
   "actions": [
     "mode.change",

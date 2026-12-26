@@ -10,7 +10,7 @@
   "items": [
     {
       "confirmation_request_id": "request-1",
-      "case_ref": "inv_01A",
+      "action_ref": "inv_01A",
       "capability": {
         "code": "pack.cap.example",
         "label": "Example action"

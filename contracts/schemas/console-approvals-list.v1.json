@@ -29,7 +29,7 @@
           "confirmation_request_id": {
             "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/ConfirmationRequestId"
           },
-          "case_ref": {
+          "action_ref": {
             "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
           },
           "capability": {
@@ -96,7 +96,7 @@
         },
         "required": [
           "confirmation_request_id",
-          "case_ref",
+          "action_ref",
           "capability",
           "summary",
           "target_masked",

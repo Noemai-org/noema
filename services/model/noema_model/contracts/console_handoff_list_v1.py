@@ -97,7 +97,7 @@ class ConsoleHandoffListV1ItemsItem(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     handoff_ref: Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
-    case_ref: CommonV2InvestigationId
+    action_ref: CommonV2InvestigationId
     created_at: CommonV2Timestamp
     mode: ConsoleCommonV1Mode
     would_have: bool

@@ -101,6 +101,15 @@ jobs:
       - name: Every TEN_RESULT line is checked by a workflow (A274)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_ten_result_grep.py
+      - name: The contracts job compares each pack with its version on main (EXE-18)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_contracts_history.py
+      - name: The GW1 workflow plays gw1-v1 as it was, and gw1-v2 through the operator route (BEN-42)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_gw1_suite.py
+      - name: The G1 and GW1 stacks set their capability modes only through modeinit, and read them back from the Record (EXE-18, A2117)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_bench_modes.py
       - name: Leak scanner tests (SEC-03)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_leakscan.py
