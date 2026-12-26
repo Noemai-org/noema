@@ -25,7 +25,7 @@ func (s *Switch) Engage(ctx context.Context, tenantID, correlationID string, sc 
 
 // Disengage clears one scope and records KILL_SWITCH_CHANGED and SECURITY_EVENT KILL_SWITCH_CLEARED, both naming the person and the scope. Only a person who may clear and whose sign-in is fresh does it
 // (A1959, A2268, D5), as Clear says; any other caller is refused on the Record and nothing changes. It never clears the tenant's own switch or another scope, and it
-// brings no grant back: the clear moves the scope's mark, and a grant issued at or before it is not spent (migration 0123). Clearing a clear scope is allowed.
+// brings no grant back: the clear moves the scope's mark, and a grant issued at or before it is not spent (migration 0221). Clearing a clear scope is allowed.
 func (s *Switch) Disengage(ctx context.Context, tenantID, correlationID string, sc brake.Scope, c Caller) error {
 	if err := s.checkScope(sc, c); err != nil {
 		return err
