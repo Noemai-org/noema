@@ -458,3 +458,34 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The check at admission (point 1's first check point) is P6's route, through `KeySource.Current`.
   - The runbook in `docs/runbooks/` (the `docs` repository) is not written; the operator procedure is in `services/core/edge/agentkeys/README.md`.
   - The residual window of D13 stands as designed: a key removed between the E8 read and the commit is not seen by that one spend (`execution/controller/ports.go`, the `AgentKeys` comment).
+
+# Session 2026-12-26 16:10 WAT · BEN-39 · the A2194 refactor: no second worker
+
+## Session summary
+- What changed (PR links): `refactor/BEN-39-a2194-no-second-worker`, cut from `main` after release 1 (#1750) merged.
+  - Deleted `cmd/core/wire_worker.go` and its test. Nothing in production called `buildWorker`.
+  - Deleted from `wire_worker_ports.go`: `buildEscalatePorts`, `escalateDeps`, `loadWorkerGrantVerifier`, the drain setting and errors, and `fatalReporter`.
+  - Kept the route issuer (`newRouteGrantIssuer`, `RouteDecider`, `ErrRouteGrantRefused`), which `compose_workeracts.go` uses.
+- Why: A2194: "buildEscalatePorts: do not wire it. A second worker would be wrong. BO2 deletes it in its own small refactor PR after release 1 merges, with no behaviour change and tests proving it."
+- Risks, and how they are contained:
+  - No production path changes. The one worker is `buildComposedWorker` over `compose_workeracts.go`, as before.
+  - `go test ./cmd/core ./workflows/...` passes with Postgres, before and after.
+- Tests added: `TestTheCoreStartsItsWorkerFromOnePlaceOnly` (A2194; STM-04, REQ-EXE-006, INV-30).
+  - Red on `main`: startWorker is called from `buildComposedWorkerWith` and `buildWorker`.
+  - Green after the deletion.
+- Tests removed, with the code they tested:
+  - the tests of `buildWorker`, `buildEscalatePorts` and `loadWorkerGrantVerifier`;
+  - one map entry in `TestTheExecutionWiringHoldsNoHandleToTrustsPrivateKey` and one in the retired-setting test of `wire_trust_test.go`. These named the deleted types and loader. The checks of the code that remains are unchanged.
+- Regression cases added: the guard above.
+- Debt entries: none.
+- Conflicts raised: none.
+- Found, not changed:
+  - `NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS` was read only by the deleted `buildWorker`, so the running worker does not drain in-flight activities on stop.
+  - `deploy/compose/bench-stack.yml` and `deploy/compose/netcheck/profiles.py` still set the variable.
+  - Raised in the PR for the Architect to decide.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this PR. Then release 2 (A2250's order).
+- Open questions (owner): the drain on stop (the Architect).
+- Files to read first: `cmd/core/compose.go` (buildComposedWorkerWith), `cmd/core/compose_workeracts.go`, `cmd/core/worker_run.go`.
+- Do not touch: the route issuer, which the composition uses.

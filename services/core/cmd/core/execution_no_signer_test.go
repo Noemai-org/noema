@@ -60,8 +60,6 @@ func TestTheExecutionWiringHoldsNoHandleToTrustsPrivateKey(t *testing.T) {
 	roots := map[string]reflect.Type{
 		"executionSeams": reflect.TypeOf(executionSeams{}),
 		"executionSide":  reflect.TypeOf(executionSide{}),
-		"escalateDeps":   reflect.TypeOf(escalateDeps{}),
-		"workerPorts":    reflect.TypeOf(workerPorts{}),
 		"Controller":     reflect.TypeOf(controller.Controller{}),
 	}
 	names := make([]string, 0, len(roots))

@@ -18,7 +18,7 @@ Temporal workflows and activities of the core. Workflow code does no I/O and rea
 
 - `retry.go` (table of which activity retries how; a scanner test holds every `MaximumAttempts` to it), `options.go`, `escalate.go` and `activities.go` (the `EscalateCase` workflow and `GrantExecutor`, `CaseReader`, `RouteGrantIssuer` ports), `lapse.go` (`ClarificationLapse`, `ReadLapseDue`, `ApplyLapse`), `doc.go`.
 - Tests use the Temporal SDK in-process test environment: `escalate_test.go`, `escalate_disposition_test.go`, `lapse_test.go`, `retry_test.go`, `register_test.go`, `ten05_test.go`. `replay_test.go` runs `EscalateCase` through the SDK's history replayer: it proves determinism, not a live restart.
-- `cmd/core/worker.go` registers `EscalateCase`; `cmd/core/wire_worker.go` wires its ports.
+- `cmd/core/worker.go` registers `EscalateCase`; `cmd/core/compose_workeracts.go` builds its activities and `buildComposedWorker` (`cmd/core/compose.go`) starts the one worker (A2194).
 
 ## What is not done
 
