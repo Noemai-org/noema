@@ -128,10 +128,13 @@
   },
   "15": {
    "statement": "Every non-ACHIEVED verdict returns to Trust;",
-   "status": "GAP",
-   "reason": "no TestINV15 property (a failed verdict raising no RecoveryRequest stays green); not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV15 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/outcome/verifier/inv15_property_test.go::TestINV15EveryVerdictThatIsNotAchievedReturnsToTrustWithARecoveryRequest"
+   ],
+   "mutants": [
+    "m15-recovery"
+   ]
   },
   "16": {
    "statement": "Any dependency failure that prevents a safe decision results in ESCALATE or UNKNOWN, never ALLOW.",
@@ -182,10 +185,14 @@
   },
   "21": {
    "statement": "Replay determinism:",
-   "status": "GAP",
-   "reason": "no TestINV21 property that the verdict does not vary with the clock; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV21 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/outcome/verifier/inv21_property_test.go::TestINV21TheSameEvidenceGivesTheSameVerdictWhenItIsReplayedAtAnotherTime"
+   ],
+   "mutants": [
+    "m21-clock"
+   ],
+   "note": "the verdict half of INV-21 (replay at another time); the Trust-decision half is deterministic over its steps but has no property test yet"
   },
   "22": {
    "statement": "No runtime credential can read the benchmark oracle;",
@@ -196,10 +203,13 @@
   },
   "23": {
    "statement": "Trust and Execution apply the stricter of the source's freshness limit and the trust profile's limit (including any per-source override).",
-   "status": "GAP",
-   "reason": "no TestINV23 property; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV23 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/evidence/freshness/inv23_property_test.go::TestINV23TheStricterOfTheSourceAndTheProfileLimitAppliesIncludingAnOverride"
+   ],
+   "mutants": [
+    "m23-stricter"
+   ]
   },
   "24": {
    "statement": "A capability whose retry_safety is NONE is never retried automatically.",
@@ -462,6 +472,30 @@
    "find": "(r.Comparison == EqualsGrant && len(set) != 1)",
    "replace": "(r.Comparison == EqualsGrant && len(set) != 1 && false)",
    "test": "services/core/execution/binding/inv27_property_test.go::TestINV27AnyTargetVersionOtherThanTheSingleBoundOneIsChanged"
+  },
+  {
+   "id": "m15-recovery",
+   "inv": "15",
+   "file": "services/core/outcome/verifier/verdict.go",
+   "find": "if d.verdict != Achieved {\n\t\tw.RecoveryRequestID",
+   "replace": "if d.verdict == NotAchieved {\n\t\tw.RecoveryRequestID",
+   "test": "services/core/outcome/verifier/inv15_property_test.go::TestINV15EveryVerdictThatIsNotAchievedReturnsToTrustWithARecoveryRequest"
+  },
+  {
+   "id": "m23-stricter",
+   "inv": "23",
+   "file": "services/core/evidence/freshness/freshness.go",
+   "find": "l.Profile > 0 && l.Profile < limit",
+   "replace": "l.Profile > 0 && l.Profile > limit",
+   "test": "services/core/evidence/freshness/inv23_property_test.go::TestINV23TheStricterOfTheSourceAndTheProfileLimitAppliesIncludingAnOverride"
+  },
+  {
+   "id": "m21-clock",
+   "inv": "21",
+   "file": "services/core/outcome/verifier/verifier.go",
+   "find": "if !r.req.QueryableByKey {\n\t\treturn unknown(ReasonNotQueryableByKey)",
+   "replace": "if !r.req.QueryableByKey || r.v.cfg.Clock.Now().Second()%2 == 1 {\n\t\treturn unknown(ReasonNotQueryableByKey)",
+   "test": "services/core/outcome/verifier/inv21_property_test.go::TestINV21TheSameEvidenceGivesTheSameVerdictWhenItIsReplayedAtAnotherTime"
   }
  ]
 }
