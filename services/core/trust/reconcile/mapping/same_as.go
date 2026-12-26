@@ -7,10 +7,9 @@ package mapping
 import (
 	"encoding/json"
 	"errors"
-	"strconv"
 )
 
-// The kinds a compared member may have. An integer is a whole number above zero in its shortest form; a string is not empty.
+// The kinds a compared member may have. An integer is a whole number above zero, within 64 bits; a string is not empty.
 const (
 	comparedInteger = "integer"
 	comparedString  = "string"
@@ -88,6 +87,6 @@ func compared(v any, kind string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	i, err := strconv.ParseInt(n.String(), 10, 64)
-	return n.String(), err == nil && i > 0 && strconv.FormatInt(i, 10) == n.String()
+	i, err := n.Int64()
+	return n.String(), err == nil && i > 0
 }

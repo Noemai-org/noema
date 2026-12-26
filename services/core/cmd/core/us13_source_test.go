@@ -98,7 +98,7 @@ func (s *us13Source) undone(t *testing.T, at time.Time) {
 	s.says(t, s.words.StatusAfter, at)
 }
 
-// undoneInParts is the source after a change that did not undo the whole: the original stands, one undoing entry per amount follows it, and the status is the final one. The other end was credited.
+// undoneInParts is the source after a change that did not undo the whole: the original stands, one undoing entry per amount follows it, and the status is the final one..
 func (s *us13Source) undoneInParts(t *testing.T, at time.Time, amounts ...int64) {
 	t.Helper()
 	l := s.doc[s.words.Entries].(map[string]any)[s.words.Transaction].(map[string]any)
