@@ -168,6 +168,33 @@ func (v *Verifier) Verify(token, tenantID string, req contracts.ModeChangeReques
 	if err != nil {
 		return Verified{}, fmt.Errorf("operator: the request's action cannot be hashed: %w", err)
 	}
+	return v.forAction(c, tenantID, want)
+}
+
+// PermissionOpen is the permission a token needs to open a handoff. As with a mode change, the caller checks it: this package only says what the token holds.
+const PermissionOpen = "handoff.open"
+
+// OpenActionHash is the hash a token must carry to open one handoff of one tenant: the SHA-256 of the RFC 8785 text of the action, the reference and the tenant. No mode change has the same members, so a token
+// for one action is never a token for the other.
+func OpenActionHash(tenantID, handoffRef string) (string, error) {
+	return crypto.HashOf(map[string]any{"action": PermissionOpen, "handoff_ref": handoffRef, "tenant_id": tenantID})
+}
+
+// VerifyOpen checks the token as Verify does, and that it is for opening this handoff of this tenant (EXE-18, A2021).
+func (v *Verifier) VerifyOpen(token, tenantID, handoffRef string) (Verified, error) {
+	c, err := v.read(token)
+	if err != nil {
+		return Verified{}, err
+	}
+	want, err := OpenActionHash(tenantID, handoffRef)
+	if err != nil {
+		return Verified{}, fmt.Errorf("operator: the action cannot be hashed: %w", err)
+	}
+	return v.forAction(c, tenantID, want)
+}
+
+// forAction holds the token's claims to one tenant and one action, and gives the operator they name.
+func (v *Verifier) forAction(c claims, tenantID, want string) (Verified, error) {
 	if c.Tenant != tenantID || c.ActionHash != want {
 		return Verified{}, ErrNotForThisRequest
 	}

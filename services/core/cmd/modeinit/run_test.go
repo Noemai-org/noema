@@ -1,7 +1,7 @@
 package main
 
-// TRU-22 (REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12; SoT v1.18 §39): the provisioning command sets a tenant's initial modes through the same store and the same Record event as an operator, as a named
-// operator, and never overrides a setting that is there. The database is a real PostgreSQL with every migration; the store is the real one. SYNTHETIC.
+// TRU-22 (REQ-TRU-017, REQ-AUD-001, REQ-SEC-004; INV-12; SoT v1.18 §39): the provisioning command sets a tenant's initial modes through the same store and the same Record event as an operator, by
+// the operator the token shows, and never overrides a setting that is there. The database is a real PostgreSQL with every migration; the store is the real one. SYNTHETIC.
 
 import (
 	"context"
@@ -41,7 +41,7 @@ func (fixedSources) Caps(context.Context, string, string) (modes.Caps, error) {
 	return modes.Caps{Pack: modes.Governed, Tier: modes.Governed, Policy: modes.Governed}, nil
 }
 func (fixedSources) Governed(context.Context, string, string) (modes.GovernedBasis, error) {
-	return modes.GovernedBasis{}, nil
+	return modes.GovernedBasis{Declaring: 1}, nil
 }
 func (s fixedSources) SyntheticTenant(context.Context, string) (bool, error) { return s.synthetic, nil }
 
@@ -49,6 +49,7 @@ type world struct {
 	t     *testing.T
 	admin *pgxpool.Pool
 	store *modestore.Store
+	idp   *idp
 }
 
 func newWorld(t *testing.T, synthetic bool) *world {
@@ -67,8 +68,8 @@ func newWorld(t *testing.T, synthetic bool) *world {
 		}
 		l[id] = testpg.EmitterLogin(t, admin, dsn, id, "admin")
 	}
-	st := &modestore.Store{RealStanding: true, Logins: l, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modeinit", nil)}, Sources: fixedSources{synthetic}, Clock: clk, Timeout: 5 * time.Second}
-	return &world{t: t, admin: admin, store: st}
+	st := &modestore.Store{RealStanding: true, Logins: l, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modeinit", nil)}, Sources: fixedSources{synthetic}, Clock: clk, Timeout: 5 * time.Second, AssistedOpen: true}
+	return &world{t: t, admin: admin, store: st, idp: newIDP(t, clk.Now())}
 }
 
 func (w *world) count(q string, args ...any) int {
@@ -84,14 +85,21 @@ func opens(w *world) openFunc {
 	return func(context.Context, settings) (*modestore.Store, func(), error) { return w.store, func() {}, nil }
 }
 
+// runWith runs with a good token for each setting, for the tenant the arguments name.
 func (w *world) runWith(seedJSON string, args []string, open openFunc) (code int, out, errOut string) {
+	w.t.Helper()
+	s, _ := parseArgs(args)
+	return w.runWithTokens(seedJSON, w.idp.tokens(s.tenant, seedJSON), args, open)
+}
+
+func (w *world) runWithTokens(seedJSON, tokens string, args []string, open openFunc) (code int, out, errOut string) {
 	var o, e strings.Builder
 	read := func(string) ([]byte, error) { return []byte(seedJSON), nil }
-	code = runWith(args, &o, &e, open, read)
+	code = runWith(with(args, "--operator-key-dir", w.idp.dir), strings.NewReader(tokens), &o, &e, outside{open: open, readSeeds: read, clock: w.store.Clock})
 	return code, o.String(), e.String()
 }
 
-func TestTheInitialModesAreSetAsTheNamedOperatorAndAreOnTheRecord(t *testing.T) { // REQ-TRU-017, REQ-AUD-001
+func TestTheInitialModesAreSetByTheVerifiedOperatorAndAreOnTheRecord(t *testing.T) { // REQ-TRU-017, REQ-AUD-001
 	w := newWorld(t, true)
 	code, out, errOut := w.runWith(`[`+seedA+`,`+seedB+`]`, goodArgs(), opens(w))
 	if code != exitDone || out != `{"seeded":2,"already_set":0}`+"\n" || errOut != "" {
@@ -107,13 +115,13 @@ func TestTheInitialModesAreSetAsTheNamedOperatorAndAreOnTheRecord(t *testing.T) 
 		}
 	}
 	var actor, by string
-	if err := w.admin.QueryRow(context.Background(), `SELECT actor, written_by FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' ORDER BY seq LIMIT 1`).Scan(&actor, &by); err != nil {
+	if err := w.admin.QueryRow(context.Background(), `SELECT actor, written_by FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' AND payload ->> 'config' IS DISTINCT FROM 'HANDOFF_SETTING' ORDER BY seq LIMIT 1`).Scan(&actor, &by); err != nil {
 		t.Fatal(err)
 	}
 	if actor != "operator:provisioner_1" || by != "admin" {
 		t.Errorf("actor %q written_by %q", actor, by)
 	}
-	if n := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED'`); n != 2 {
+	if n := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' AND payload ->> 'config' IS DISTINCT FROM 'HANDOFF_SETTING'`); n != 2 {
 		t.Errorf("%d events: a setting without its Record event, or the reverse", n)
 	}
 	if n := w.count(`SELECT count(*) FROM capability_mode_config WHERE tenant_id = 'ten_bb'`); n != 0 {
@@ -131,7 +139,7 @@ func TestARunAgainChangesNothingAndNeverOverridesAnOperator(t *testing.T) { // R
 	if _, err := w.store.Set(context.Background(), "corr_modeinit01", op, modes.Request{CapabilityID: "tst.cap.example_write", ExpectedVersion: 1, WriteMode: modes.WriteOff}); err != nil {
 		t.Fatal(err)
 	}
-	events := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED'`)
+	events := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' AND payload ->> 'config' IS DISTINCT FROM 'HANDOFF_SETTING'`)
 	code, out, _ := w.runWith(`[`+seedA+`,`+seedB+`]`, goodArgs(), opens(w))
 	if code != exitDone || out != `{"seeded":1,"already_set":1}`+"\n" {
 		t.Fatalf("exit %d out %q", code, out)
@@ -140,8 +148,48 @@ func TestARunAgainChangesNothingAndNeverOverridesAnOperator(t *testing.T) { // R
 	if err := w.admin.QueryRow(context.Background(), `SELECT write_mode FROM capability_mode_config WHERE tenant_id = 'ten_aa' AND capability_id = 'tst.cap.example_write' ORDER BY config_version DESC LIMIT 1`).Scan(&write); err != nil || write != "OFF" {
 		t.Fatalf("the operator's setting is now %q (%v)", write, err)
 	}
-	if n := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED'`); n != events+1 {
+	if n := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' AND payload ->> 'config' IS DISTINCT FROM 'HANDOFF_SETTING'`); n != events+1 {
 		t.Errorf("%d events, want %d: only the new seed is on the Record", n, events+1)
+	}
+}
+
+// A2046: the same run records that the tenant's handoffs stay in the console, once, as the verified operator; a refused mode does not undo it, and a later run leaves what an operator chose.
+func TestTheRunSetsTheTenantUpForTheConsole(t *testing.T) { // REQ-TRU-010, REQ-AUD-001
+	w := newWorld(t, false)
+	governed := `{"schema_version":"1.0","capability_id":"tst.cap.example_write","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"}`
+	if code, _, _ := w.runWith(`[`+governed+`]`, goodArgs(), opens(w)); code != exitRefused {
+		t.Fatalf("exit %d; want a refused mode", code)
+	}
+	for i := 0; i < 2; i++ {
+		if code, _, e := w.runWith(`[`+seedB+`]`, goodArgs(), opens(w)); code != exitDone {
+			t.Fatalf("exit %d %q", code, e)
+		}
+	}
+	var capability, destination, by, actor, writer string
+	if err := w.admin.QueryRow(context.Background(), `SELECT s.capability_id, s.destination, s.changed_by, e.actor, e.written_by FROM handoff_setting s JOIN record_event e ON e.tenant_id = s.tenant_id AND e.event_id = s.event_id
+		WHERE s.tenant_id = 'ten_aa' AND s.config_version = 1 AND e.event_type = 'CONFIG_CHANGED'`).Scan(&capability, &destination, &by, &actor, &writer); err != nil {
+		t.Fatal(err)
+	}
+	if capability != "" || destination != "CONSOLE_ONLY" || by != "operator:provisioner_1" || actor != by || writer != "admin" {
+		t.Errorf("%q %s by %s; event of %s written by %s", capability, destination, by, actor, writer)
+	}
+	if n := w.count(`SELECT count(*) FROM handoff_setting`); n != 1 {
+		t.Errorf("%d settings; want one, of the tenant named", n)
+	}
+}
+
+// A set-up that cannot record where handoffs stay is a failed run, and it sets no mode.
+func TestARunThatCannotSetTheConsoleSetsNoMode(t *testing.T) {
+	w := newWorld(t, true)
+	if _, err := w.admin.Exec(context.Background(), `REVOKE EXECUTE ON FUNCTION handoff_setting_lock_t(text) FROM record_emitter`); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := w.runWith(`[`+seedA+`]`, goodArgs(), opens(w))
+	if code != exitFailure || out != "" || !strings.Contains(errOut, "handoff") {
+		t.Fatalf("exit %d out %q err %q", code, out, errOut)
+	}
+	if n := w.count(`SELECT count(*) FROM capability_mode_config`); n != 0 {
+		t.Errorf("%d modes", n)
 	}
 }
 
@@ -150,8 +198,8 @@ func TestNothingIsSetForACapabilityTheFileDoesNotName(t *testing.T) { // never a
 	if code, out, _ := w.runWith(`[]`, goodArgs(), opens(w)); code != exitDone || out != `{"seeded":0,"already_set":0}`+"\n" {
 		t.Fatalf("%d %q", code, out)
 	}
-	if n := w.count(`SELECT count(*) FROM capability_mode_config`); n != 0 {
-		t.Fatalf("%d settings from an empty file", n)
+	if n := w.count(`SELECT (SELECT count(*) FROM capability_mode_config) + (SELECT count(*) FROM handoff_setting)`); n != 0 {
+		t.Fatalf("%d settings from an empty file, which nobody signed", n)
 	}
 	if code, _, _ := w.runWith(`[`+seedA+`]`, goodArgs(), opens(w)); code != exitDone {
 		t.Fatal(code)

@@ -1,6 +1,6 @@
 # services/core/internal/predicate
 
-Date: 2026-12-06 · Status: built; no test files here (tested through `internal/corpus` and callers)
+Date: 2026-12-06 · Status: built; no test files here (tested through `internal/corpus` and callers; `OneOf` has its own test here)
 
 ## What this is for
 
@@ -18,7 +18,7 @@ The outcome predicate language: a small, deterministic expression language over 
 
 ## What is not done
 
-No unit tests live in this folder; behaviour is proven by `internal/corpus` (`TestPredicateCorpus`, `TestPredicateEvalGolden`, generated predicates). `outcome/predicate` is a separate package that binds predicates to outcomes.
+The language has no unit tests in this folder; its behaviour is proven by `internal/corpus` (`TestPredicateCorpus`, `TestPredicateEvalGolden`, generated predicates). `outcome/predicate` is a separate package that binds predicates to outcomes.
 
 ## Blockers and constraints
 
@@ -40,7 +40,7 @@ Nothing outstanding.
 
 ## How to run its tests
 
-`cd services/core && go test ./internal/corpus/` (this folder has no tests of its own).
+`cd services/core && go test ./internal/corpus/ ./internal/predicate/`.
 
 ## Sources and gaps
 

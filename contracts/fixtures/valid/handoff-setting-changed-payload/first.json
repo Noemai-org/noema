@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "config": "HANDOFF_SETTING",
+  "capability_id": "",
+  "changed_by": "operator:op_synthetic_1",
+  "after": {
+    "destination": "CONSOLE_ONLY",
+    "label": "Operator console",
+    "config_version": 1
+  }
+}

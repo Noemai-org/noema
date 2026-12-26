@@ -1260,25 +1260,6 @@
           "if": {
             "properties": {
               "event_type": {
-                "const": "DECISION_MADE"
-              }
-            },
-            "required": [
-              "event_type"
-            ]
-          },
-          "then": {
-            "properties": {
-              "payload": {
-                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/DecisionMadePayload"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "event_type": {
                 "const": "SLA_EVALUATED"
               }
             },
@@ -1309,6 +1290,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/HandoffOpenedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "DECISION_MADE"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/DecisionMadePayload"
               }
             }
           }

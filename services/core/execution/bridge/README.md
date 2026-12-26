@@ -22,6 +22,8 @@ The controller talks to the outside world only through ports. This package imple
 - A route is a conditional write: no expected version, no call. Revalidation reads the case fresh; an incomplete page is an error, never a pass.
 - Tests use a recording stand-in for the adapter; the adapter's behaviour under faults is in its own contract tests and `execution/e2e`.
 
+- `ConnectorDispatcher` and `ConnectorRevalidator` also carry writes that are not governed, when they have a `Scope` (`scoped_connector.go`, EXE-16, 24 Dec 2026): the binding table and the declared reads come from the pack and the target's words from its connector. The parity with the two types above is proved in `adapters/caseconnector`. Nothing composes this yet.
+
 ## What is not done
 
 - The earlier README says the revalidation is the first line only and the target's conditional create is the guard.

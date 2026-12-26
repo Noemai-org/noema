@@ -6,7 +6,7 @@
 # It also binds each tenant's packs (A1174, bench): NOEMA_TENANT_PACKS ("<tenant>=<ref>,<ref> ..."), NOEMA_TENANT_LOCALES ("<tenant>=<code> ...", one locale per tenant, no default), and the same
 # NOEMA_PACK_SET_ROOT and NOEMA_PACK_SET_MANIFESTS ("<ref>=<path under the ref's mount> ...") the core reads. Each pair is bound with bind_tenant_pack(tenant, ref, the SHA-256 of that manifest,
 # the tenant's locale). A pair already bound with the same hash and locale is left alone; one bound with another hash or locale stops the script. A setting out of form stops it before any connection.
-# It also gives each tenant its class (TRU-22, migration 0083): NOEMA_TENANT_CLASSES ("<tenant>=REAL|SYNTHETIC ..."), written with tenant_class_set(tenant, class), which only this migrating role may call. GOVERNED on
+# It also gives each tenant its class (TRU-22, migration 0203): NOEMA_TENANT_CLASSES ("<tenant>=REAL|SYNTHETIC ..."), written with tenant_class_set(tenant, class), which only this migrating role may call. GOVERNED on
 # a real tenant needs a committed capability evidence record, so the class is the one thing an operator must not be able to set: a tenant not named is real, a class is never changed once set, and a class that
 # differs from the one stored stops the script.
 set -eu

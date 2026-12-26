@@ -61,3 +61,23 @@ Updated 2026-11-28. All data is SYNTHETIC. Owner: C2 (plan row UND-08; order A77
 - Open questions (owner): should a missing `Failovers` stop the build of an Interpreter, so that this cannot happen again (Security Reviewer)? `failover_record_test.go` says today that it is allowed. How should a run end on UNAVAILABLE, MALFORMED or INPUT_INVALID from the model service (Architect; asked above)?
 - Files to read first: `services/core/cmd/core/wire_understanding.go`, `services/core/understanding/interpreter/interpreter.go` (`recordFailovers`).
 - Do not touch: the failover order, the timeouts and the harness's provider file.
+
+# Session 2026-12-24 14:50 WAT · UND-08 · G2, a core with no failover recorder does not start
+
+## Session summary
+- What changed: `services/core/cmd/core/wire_interpreter.go` (new) is the one place the composition makes an Interpreter, and it refuses a configuration with no `Failovers`. Both places in `wire_understanding.go` go through it.
+- Why: SR2's condition 1 on #1650. The Interpreter allows none and then drops the failovers with no error, which is how the recording was built, tested and off in the real core.
+- Risks, and how they are contained: the core stops at start instead of losing events. Today's composition always sets the recorder, so nothing changes in a run. The Interpreter's own rule is not changed: its tests still build one without a recorder.
+- Tests added (REQ-INT-002, REQ-AUD-001, EC-E16), `cmd/core/wire_interpreter_test.go`: the refusal, and a read of the package's own source that `interpreter.New` is called only there. Both seen failing first.
+- Regression case: `services/core/cmd/core/wire_interpreter_test.go`. Debt, conflicts: none.
+
+## Overlap
+- #1630 (draft, OBS-06) changes the line under one of the two calls, so whichever merges second has a one-line conflict: keep `composedInterpreter(` and #1630's `Compiler:` line. Stacking on it was not possible: its branch does not have #1650 yet.
+
+## Adversarial QA
+- Hand mutants, each killed: the check dropped (the red commit is that state); either place calling `interpreter.New` directly.
+- Boundary: the Interpreter's own refusal of a missing gate still holds. Not covered: a recorder that is a typed nil pointer; both places build it as a literal.
+
+## Pre-work for the next agent
+- Exact next step: none for this. The EC-E15 story is still open (see above).
+- Do not touch: the failover order.

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 )
 
 // dsnPassword is a SYNTHETIC value made at run time, so no key-like literal is in the file.
@@ -32,8 +34,8 @@ func files(t *testing.T) settings {
 	if err := os.Mkdir(evidence, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return settings{tenant: "ten_aa", operator: "operator:provisioner_1", dsnFile: dsn, keyDir: keys, keyMaxActive: 2, packDir: filepath.Join("..", "..", "..", "..", "packs"),
-		packManifest: "fintech/manifest.v3.json", packMaxBytes: 1 << 22, evidenceDir: evidence}
+	return settings{tenant: "ten_aa", dsnFile: dsn, keyDir: keys, keyMaxActive: 2,
+		packs: modesource.PackSettings{Dir: filepath.Join("..", "..", "..", "..", "packs"), Manifest: "fintech/manifest.v3.json", MaxBytes: 1 << 22}, evidenceDir: evidence}
 }
 
 func TestTheStoreIsBuiltFromCheckedFilesForTheOneTenant(t *testing.T) {
@@ -66,7 +68,7 @@ func TestAFileTheCommandCannotUseStopsItAndNamesNothing(t *testing.T) {
 			_ = os.Chmod(filepath.Join(s.keyDir, "admin.ed25519.1.key"), 0o600)
 			_ = os.WriteFile(filepath.Join(s.keyDir, "admin.ed25519.1.key"), []byte("SECRET-VALUE"), 0o400)
 		},
-		"no pack":               func(s *settings) { s.packDir = filepath.Join(filepath.Dir(s.dsnFile), "nopack") },
+		"no pack":               func(s *settings) { s.packs.Dir = filepath.Join(filepath.Dir(s.dsnFile), "nopack") },
 		"no evidence directory": func(s *settings) { s.evidenceDir = filepath.Join(filepath.Dir(s.dsnFile), "noevidence") },
 		"a bad evidence record": func(s *settings) {
 			_ = os.WriteFile(filepath.Join(s.evidenceDir, "tst.cap.example_write.json"), []byte("SECRET-VALUE"), 0o400)
@@ -79,7 +81,7 @@ func TestAFileTheCommandCannotUseStopsItAndNamesNothing(t *testing.T) {
 			t.Errorf("%s: opened", name)
 			continue
 		}
-		for _, leak := range []string{"SECRET-VALUE", dsnPassword, "postgres://", s.dsnFile, s.keyDir, s.packDir} {
+		for _, leak := range []string{"SECRET-VALUE", dsnPassword, "postgres://", s.dsnFile, s.keyDir, s.packs.Dir} {
 			if leak != "" && strings.Contains(err.Error(), leak) {
 				t.Errorf("%s: the error names %q: %v", name, leak, err)
 			}

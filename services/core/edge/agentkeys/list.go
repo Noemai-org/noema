@@ -14,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/record/payloadguard"
 )
 
 // Reason is why a list is INVALID: one value of record-event.v6's AgentKeyListInvalidReason. It is for operators only and is never shown to an agent
@@ -224,13 +225,14 @@ func checkShape(d contracts.AgentKeyListV1) error {
 		return invalid(ReasonSchemaInvalid)
 	}
 	for _, k := range d.Keys {
-		if !kidRe.MatchString(string(k.Kid)) || !agentRe.MatchString(string(k.AgentId)) || k.Alg != "ES256" || !pemRe.MatchString(k.PublicKeyPem) || len(k.PublicKeyPem) > maxPEM {
+		if !kidRe.MatchString(string(k.Kid)) || !agentRe.MatchString(string(k.AgentId)) || k.Alg != "ES256" || !pemRe.MatchString(k.PublicKeyPem) || len(k.PublicKeyPem) > maxPEM ||
+			longDigitRun(string(k.Kid)) || longDigitRun(string(k.AgentId)) {
 			return invalid(ReasonSchemaInvalid)
 		}
 	}
 	for _, g := range d.Delegations {
 		if !delegationRe.MatchString(string(g.DelegationId)) || !principalRe.MatchString(string(g.PrincipalId)) || !kidRe.MatchString(string(g.Kid)) ||
-			!timestampRe.MatchString(string(g.ExpiresAt)) || len(g.Capabilities) == 0 {
+			!timestampRe.MatchString(string(g.ExpiresAt)) || len(g.Capabilities) == 0 || longDigitRun(string(g.DelegationId)) || longDigitRun(string(g.Kid)) {
 			return invalid(ReasonSchemaInvalid)
 		}
 		seen := make(map[string]bool, len(g.Capabilities))
@@ -242,6 +244,23 @@ func checkShape(d contracts.AgentKeyListV1) error {
 		}
 	}
 	return nil
+}
+
+// longDigitRun reports whether id holds more than payloadguard.Limit digits in a row (A2051, A1985). The patterns above admit only ASCII letters and digits, so
+// a run is a run of ASCII digits. The limit is the Record guard's own constant, read and never restated; the guard itself is unchanged (A2052). These IDs are the
+// tenant's, not the core's, so no ID shape is exempt: a ULID-shaped ID with a long run is refused here although the guard would exempt the shape.
+func longDigitRun(id string) bool {
+	run := 0
+	for i := 0; i < len(id); i++ {
+		if id[i] < '0' || id[i] > '9' {
+			run = 0
+			continue
+		}
+		if run++; run > payloadguard.Limit {
+			return true
+		}
+	}
+	return false
 }
 
 // wellFormed is one JSON document with no member repeated at any depth and nothing after it. encoding/json keeps the last of two equal

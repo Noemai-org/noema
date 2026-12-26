@@ -68,13 +68,9 @@ func (m *modeChanger) Change(ctx context.Context, correlationID, tenantID, beare
 
 // buildModes makes the mode changer from the settings: the verifier of the operator tokens, the pack's facts, the committed evidence records and the store over the tenants' admin logins.
 func buildModes(env Env, clk clock.Clock, s *modeSettings, ps pools, app *chain.Appender, timeout time.Duration) (*modeChanger, error) {
-	keys, err := loadOperatorKeys(env, s.keyDir)
+	ver, err := operatorVerifier(env, clk, s)
 	if err != nil {
 		return nil, err
-	}
-	ver, err := operator.NewVerifier(operator.Config{Keys: keys, Issuer: s.issuer, MaxLifetime: s.maxLifetime, Skew: s.skew, Policy: s.policy, Clock: clk})
-	if err != nil {
-		return nil, fmt.Errorf("ops: the operator token settings are not usable: %w", err)
 	}
 	facts, err := loadPackFacts(s)
 	if err != nil {
@@ -85,11 +81,24 @@ func buildModes(env Env, clk clock.Clock, s *modeSettings, ps pools, app *chain.
 		return nil, fmt.Errorf("ops: %s: %w", EnvModeEvidenceDir, err)
 	}
 	logins := modeLogins{p: ps}
-	src, err := modesource.New(modesource.Config{Logins: logins, Pack: facts, Evidence: ev, PolicyCap: modegate.PolicyModeCap, Clock: clk, Timeout: timeout})
+	src, err := modesource.New(modesource.Config{Logins: logins, Packs: facts, Evidence: ev, PolicyCap: modegate.PolicyModeCap, Clock: clk, Timeout: timeout})
 	if err != nil {
 		return nil, fmt.Errorf("ops: the mode sources are not usable: %w", err)
 	}
 	return newModeChanger(ver, &modestore.Store{Logins: logins, Appender: app, Sources: src, Clock: clk, Timeout: timeout}), nil
+}
+
+// operatorVerifier makes the verifier of the operator tokens from the settings.
+func operatorVerifier(env Env, clk clock.Clock, s *modeSettings) (*operator.Verifier, error) {
+	keys, err := loadOperatorKeys(env, s.keyDir)
+	if err != nil {
+		return nil, err
+	}
+	ver, err := operator.NewVerifier(operator.Config{Keys: keys, Issuer: s.issuer, MaxLifetime: s.maxLifetime, Skew: s.skew, Policy: s.policy, Clock: clk})
+	if err != nil {
+		return nil, fmt.Errorf("ops: the operator token settings are not usable: %w", err)
+	}
+	return ver, nil
 }
 
 // modeRouteOf is the mode route of the process: none without the mode settings. It returns a nil interface then, never an interface that holds a nil pointer, because the listener serves the route exactly when

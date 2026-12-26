@@ -4,7 +4,7 @@ Date: 2026-12-23 · Owner: IO (TRU-25, Architect ruling A1836) · Status: Interi
 
 ## Purpose
 
-Say what is true about a tenant's class, and what to do about a class that was set wrongly. It describes the code of `migrations/0083_tenant_class_and_control_plane_tier.sql` (TRU-22) and `deploy/compose/postgres/provision-tenants.sh`. It adds no rule.
+Say what is true about a tenant's class, and what to do about a class that was set wrongly. It describes the code of `migrations/0203_tenant_class_and_control_plane_tier.sql` (TRU-22) and `deploy/compose/postgres/provision-tenants.sh`. It adds no rule.
 
 ## What is true
 
@@ -28,4 +28,4 @@ Say what is true about a tenant's class, and what to do about a class that was s
 
 ## Source
 
-Migration 0083 (number is a placeholder until merge, A1811); `services/core/orchestrator/portadapters/modesource/` (`SyntheticTenant`); `deploy/compose/postgres/provision-tenants.sh`; SoT v1.18 §39.
+Migration 0203; `services/core/orchestrator/portadapters/modesource/` (`SyntheticTenant`); `deploy/compose/postgres/provision-tenants.sh`; SoT v1.18 §39.

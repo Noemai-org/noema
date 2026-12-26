@@ -132,6 +132,14 @@ func (r *Reader) ReadTransaction(ctx context.Context, scope Scope, correlationID
 func (r *Reader) read(ctx context.Context, scope Scope, e Entity, o layer.Observation, id string) layer.Observation {
 	cctx, cancel := context.WithTimeout(ctx, r.ReadTimeout)
 	defer cancel()
+	// A1425: no answer, an empty token or one with a control character is no token, and the read is not complete, so no grant can be issued from it (INV-19). It is asked before the row (INV-17):
+	// a change in between leaves the older token, which makes a grant stale, never the newer one, which would hide the change.
+	var token string
+	versioned := false
+	if r.Versions != nil {
+		tok, verr := r.Versions.VersionToken(cctx, scope.TenantID, r.SubjectKind+":"+id)
+		token, versioned = tok, verr == nil && tok != "" && !strings.ContainsFunc(tok, unicode.IsControl)
+	}
 	got, err := r.Connector.ReadEntity(cctx, contracts.CommonV1TenantId(scope.TenantID), e.Name, r.SubjectKind+":"+id)
 	if err != nil {
 		o.Read = layer.Read{Class: layer.ClassifyError(err), ReadAt: r.Clock.Now()}
@@ -151,12 +159,8 @@ func (r *Reader) read(ctx context.Context, scope Scope, e Entity, o layer.Observ
 		payload[k] = v
 	}
 	if r.Versions != nil && len(got.Rows) == 1 {
-		// A1425: no answer, an empty token or one with a control character is no token, and the read is not complete, so no grant can be issued from it (INV-19).
-		tok, verr := r.Versions.VersionToken(cctx, scope.TenantID, r.SubjectKind+":"+id)
-		if verr != nil || tok == "" || strings.ContainsFunc(tok, unicode.IsControl) {
-			payload["complete"] = false
-		} else {
-			payload["complete"], payload["version_token"] = true, tok
+		if payload["complete"] = versioned; versioned {
+			payload["version_token"] = token
 		}
 	}
 	o.RawHash, o.DataSource, o.Synthetic, o.EffectiveAt, o.Payload = got.RawHash, r.DataSource, true, at.UTC(), payload

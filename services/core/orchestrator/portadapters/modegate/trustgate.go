@@ -114,6 +114,53 @@ func (g *TrustGate) Mode(ctx context.Context, tx pgx.Tx, tenantID, capabilityID 
 	return eff, true, nil
 }
 
+var _ recorder.HandoffModes = (*TrustGate)(nil)
+
+// ModeInForce implements recorder.HandoffModes: the lowest of the setting now and the caps, by the same rules as Authorize. A capability with no setting is inactive: OFF. It allows nothing.
+// An empty capability asks for the mode of a handoff that is about none; see tenantInForce.
+func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error) {
+	if g == nil || g.caps == nil || g.clock == nil {
+		return modes.Off, ErrConfig
+	}
+	if capabilityID == "" {
+		return g.tenantInForce(ctx, tx, tenantID)
+	}
+	caps, err := g.caps.Caps(ctx, tx, tenantID, capabilityID)
+	if err != nil {
+		return modes.Off, fmt.Errorf("modegate: the caps could not be read: %w", err)
+	}
+	cfg, err := currentConfig(ctx, tx, tenantID, capabilityID, "")
+	if err != nil || cfg == nil {
+		return modes.Off, err
+	}
+	m, _ := modes.Effective(cfg.Active(g.clock.Now()), caps)
+	return m, nil
+}
+
+// tenantInForce is the mode of a handoff that is about no capability (an unclear target, an outage before a plan): ASSISTED when one of the tenant's capabilities at least is in force at ASSISTED or GOVERNED, else
+// SHADOW, and never GOVERNED. The Architect confirmed it (A2121). Every setting is read, so one that cannot be is an error whatever the others say.
+func (g *TrustGate) tenantInForce(ctx context.Context, tx pgx.Tx, tenantID string) (modes.Mode, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT capability_id FROM capability_mode_config WHERE tenant_id = $1 AND segment = '' ORDER BY capability_id`, tenantID)
+	if err != nil {
+		return modes.Off, fmt.Errorf("modegate: the tenant's mode settings could not be read: %w", err)
+	}
+	set, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return modes.Off, fmt.Errorf("modegate: the tenant's mode settings could not be read: %w", err)
+	}
+	answer := modes.Shadow
+	for _, id := range set {
+		m, err := g.ModeInForce(ctx, tx, tenantID, id)
+		if err != nil {
+			return modes.Off, err
+		}
+		if m >= modes.Assisted {
+			answer = modes.Assisted
+		}
+	}
+	return answer, nil
+}
+
 // Bind implements recorder.ModeGate: the binding of one grant, in the grant's own transaction. The database refuses a version that does not exist for the tenant and capability, and a second binding.
 func (g *TrustGate) Bind(ctx context.Context, tx pgx.Tx, tenantID, grantID string, b modes.Binding) error {
 	if b.TenantID != tenantID {
