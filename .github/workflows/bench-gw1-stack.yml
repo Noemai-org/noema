@@ -58,10 +58,13 @@ jobs:
       # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
       # that synthetic/modes/bench_modes.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
       NOEMA_BENCH_MODES: "1"
-      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186): seconds. They stand here alone: a real tenant has no default, and its ops listener does not start without its own.
+      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186; the step-up login: OD-P-321, 26 Dec 2026), for the bench stacks alone: a real tenant has no default, and refuses to start without its own.
       OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
-      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: ${{ inputs.suite == 'gw1-v2' && '300' || '' }}
-      NOEMA_OPS_OPERATOR_SKEW_SECONDS: ${{ inputs.suite == 'gw1-v2' && '60' || '' }}
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
@@ -637,10 +640,13 @@ jobs:
       # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
       # that synthetic/modes/bench_modes.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
       NOEMA_BENCH_MODES: "1"
-      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186): seconds. They stand here alone: a real tenant has no default, and its ops listener does not start without its own.
+      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186; the step-up login: OD-P-321, 26 Dec 2026), for the bench stacks alone: a real tenant has no default, and refuses to start without its own.
       OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
-      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: ${{ inputs.suite == 'gw1-v2' && '300' || '' }}
-      NOEMA_OPS_OPERATOR_SKEW_SECONDS: ${{ inputs.suite == 'gw1-v2' && '60' || '' }}
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
