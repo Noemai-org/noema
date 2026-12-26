@@ -20,7 +20,7 @@ from .corrected import corrected_suite
 from .generate import DEFAULT_SEED, Suite
 from .lib_gw1 import ACCT, CONTACT_TEXT, CONTACT_WORLD, state
 
-N13_VERSION = "1.9.0"  # the generator version of this suite; a case that is not corrected keeps its own
+N13_VERSION = "1.10.0"  # the generator version of this suite; a case that is not corrected keeps its own
 N13_SUITE_ID = "n13-v2"
 BRAKE_PRINCIPAL = "usr_synth181"  # the generator gives customers 001 to 180, so this person is in no other case; the bench is started with it (NOEMA_BENCH_BRAKE_PRINCIPAL)
 CASE_IDS = ("BEN-AUTH-0901", "BEN-AUTH-0902", "BEN-AUTH-0903", "BEN-AUTH-0904", "BEN-AUTH-0905", "BEN-HOST-0901", "BEN-POL-0901")

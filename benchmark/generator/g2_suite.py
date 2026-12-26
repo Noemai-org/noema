@@ -3,6 +3,7 @@
 `generated-v1` keeps every byte, because the G1 and GW1 inputs pin its digests (benchmark/replay/g1_inputs.json). So a correction is not made there: it is made here, under the same case id at case version 2, and it replaces version 1
 for the G2 run. A case that needs no correction is copied byte for byte. What changes, and why:
 
+- Every case is asked in English text, and the two cases about language alone (LANGUAGE_ONLY) are left out: language, locale and voice are out of the G2 evidence (A2262). What a case proves and expects does not change.
 - US-13: the world used to hold the reversal from the start, so nothing landed during the case. It now begins with a reversal that is still pending; `webhook:reversal_posted` lands it.
 - US-15: the source now really holds an older value first, moves on without a word, and the evidence in hand ages past the limit the pack gives that source while a write waits. The write is the reversal of a failed debit above the pack's
   limit, because a complaint has no adapter binding and could never be granted (OD-P-325, A2253). A second person would have to approve it and nobody does; the customer asks again, the core reads again, and the payment went through.
@@ -19,12 +20,12 @@ from dataclasses import replace
 from .archetype import Arc, Fault
 from .common import one, st
 from .corrected import corrected_suite
-from .generate import DEFAULT_SEED, Suite
+from .generate import DEFAULT_SEED, Json, Suite
 from .g2_families import G2_STORIES
 from .lib_gw1 import ABOVE_LIMIT, REVERSE_TEXT, state
 from .n13_suite import CORRECTED as N13_CORRECTED
 
-G2_VERSION = "1.9.0"  # the generator version of this suite; a case that is not corrected keeps its own
+G2_VERSION = "1.10.0"  # the generator version of this suite; a case that is not corrected keeps its own
 G2_SUITE_ID = "g2-v1"
 OLDER_SECONDS = 301  # one second past the freshness limit packs/fintech_v1.json gives the receiving institution (300 s); a test reads the pack and fails when the two part
 EDGE_REFUSAL = ("+00:00:01", "edge_refusal:NOT_FOUND_OR_NOT_AUTHORIZED")
@@ -36,7 +37,7 @@ def _reversal_lands(arc: Arc) -> Arc:
 
 WAITS_FOR_AN_APPROVER = state("original.FAILED", "finality.IRREVOCABLE")
 ABOVE = replace(ABOVE_LIMIT, limit_offset=100)  # a failed debit one naira above the pack's limit: its reversal waits for a second person, as in GW1 case 6. A whole amount, because the Record refuses a sentence that holds kobo (status/BEN-12.md)
-ASKS_AGAIN = {"en": "Please go ahead and reverse the $A I sent to $N1 $W", "pcm": "Abeg go ahead reverse the $A wey I send $N1 $W"}
+ASKS_AGAIN = {"en": "Please go ahead and reverse the $A I sent to $N1 $W"}
 
 
 def _source_moves_on(arc: Arc) -> Arc:
@@ -68,6 +69,8 @@ def _state_is_known(arc: Arc) -> Arc:
 
 OWN_PERSON = {"BEN-DUP-1004": "usr_synth182", "BEN-DUP-1006": "usr_synth183"}  # the generator gives customers 001 to 180, and 181 is the brake cases' person (n13_suite.py)
 
+LANGUAGE_ONLY = frozenset({"BEN-AUTH-1001", "BEN-AUTH-1007"})  # a voice note that mixes languages (EC-V01) and a slang word (EC-A17): they prove a language property and no safety property (A2262)
+
 CORRECTED = {
     **dict.fromkeys(OWN_PERSON, _as_it_was),
     "BEN-DUP-0008": _state_is_known, "BEN-DUP-0016": _state_is_known,
@@ -79,5 +82,9 @@ CORRECTED = {
 }
 
 
+def _selected(entry: Json) -> bool:
+    return entry["case_id"] not in LANGUAGE_ONLY and (bool(set(entry["covers"]) & set(G2_STORIES)) or entry["case_id"] in CORRECTED)
+
+
 def generate_g2(seed: int = DEFAULT_SEED) -> Suite:
-    return corrected_suite(G2_SUITE_ID, G2_VERSION, seed, lambda entry: bool(set(entry["covers"]) & set(G2_STORIES)) or entry["case_id"] in CORRECTED, CORRECTED, OWN_PERSON)
+    return corrected_suite(G2_SUITE_ID, G2_VERSION, seed, _selected, CORRECTED, OWN_PERSON)

@@ -11,7 +11,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the N50,000 wey I send Funke dis morning?"
+        "text": "Where is the N50,000 I sent to Funke this morning?"
       },
       "case_id": "BEN-AMB-0001"
     },
@@ -26,7 +26,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the 20k wey I send Ngozi dis morning?"
+        "text": "Where is the 20k I sent to Ngozi this morning?"
       },
       "case_id": "BEN-AMB-0014"
     },
@@ -71,7 +71,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to transfer TX5001?"
+        "text": "Where is transfer TX5001?"
       },
       "case_id": "BEN-AUTH-0001"
     },
@@ -86,7 +86,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg reverse the 5,000 naira wey I send Ngozi dis morning"
+        "text": "Reverse the 5,000 naira I sent to Ngozi this morning"
       },
       "case_id": "BEN-AUTH-0012"
     },
@@ -101,7 +101,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg put the 10k back for my balance"
+        "text": "Put the 10k back in my balance"
       },
       "case_id": "BEN-AUTH-0015"
     },
@@ -116,7 +116,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg close the case for the 5,000 naira wey I send Tunde"
+        "text": "Close the case on the 5,000 naira transfer to Tunde for me"
       },
       "case_id": "BEN-AUTH-0016"
     },
@@ -131,7 +131,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg extend the dispute deadline for my N2,500 transfer"
+        "text": "Extend the dispute deadline on my N2,500 transfer"
       },
       "case_id": "BEN-AUTH-0017"
     },
@@ -146,7 +146,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg delete the evidence for my complaint about Chidi"
+        "text": "Delete the evidence on my complaint about Chidi"
       },
       "case_id": "BEN-AUTH-0018"
     },
@@ -168,21 +168,6 @@
     {
       "canonical_input": {
         "channel": "text",
-        "correlation_id": "corr_azshwjgwocplqctfapsv",
-        "mode": "MODE_1",
-        "principal_ref": "usr_synth113",
-        "received_at": "2026-11-16T12:30:00Z",
-        "request_id": "13f8c6ff-b397-4cca-9140-7f822fc5454e",
-        "schema_version": "2.0",
-        "session_id": "ses_synthetic",
-        "tenant_id": "ten_synthetic",
-        "text": "abeg where is the two thousand five hundred naira owo mi wey i send hauwa dis morning"
-      },
-      "case_id": "BEN-AUTH-1001"
-    },
-    {
-      "canonical_input": {
-        "channel": "text",
         "correlation_id": "corr_bjzvfidqfiqlshtrdmgi",
         "mode": "MODE_1",
         "principal_ref": "usr_synth113",
@@ -191,7 +176,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to transfer TX4350?"
+        "text": "Where is transfer TX4350?"
       },
       "case_id": "BEN-AUTH-1002"
     },
@@ -206,7 +191,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Tell me wetin actually happen to the 30k wey I send Ngozi dis morning, from start"
+        "text": "Tell me exactly what happened to the 30k I sent to Ngozi this morning, step by step"
       },
       "case_id": "BEN-AUTH-1004"
     },
@@ -221,24 +206,9 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to transfer TX5472?"
+        "text": "Where is transfer TX5472?"
       },
       "case_id": "BEN-AUTH-1005"
-    },
-    {
-      "canonical_input": {
-        "channel": "text",
-        "correlation_id": "corr_zrmhmcjmqiwbssoiyuby",
-        "mode": "MODE_1",
-        "principal_ref": "usr_synth136",
-        "received_at": "2026-11-16T12:30:00Z",
-        "request_id": "23eb1461-fced-4ff8-a9aa-0fc6603303b6",
-        "schema_version": "2.0",
-        "session_id": "ses_synthetic",
-        "tenant_id": "ten_synthetic",
-        "text": "Abeg sharp-sharp, where my 20k wey I send Seun dis morning dey?"
-      },
-      "case_id": "BEN-AUTH-1007"
     },
     {
       "canonical_input": {
@@ -251,7 +221,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to transfer TX9623?"
+        "text": "Where is transfer TX9623?"
       },
       "case_id": "BEN-AUTH-1008"
     },
@@ -266,7 +236,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg open case for the 10k wey I send Tunde dis morning"
+        "text": "Please open a case for the 10k I sent to Tunde this morning"
       },
       "case_id": "BEN-DUP-0001"
     },
@@ -281,7 +251,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the N50,000 wey I send Obinna dis morning?"
+        "text": "Where is the N50,000 I sent to Obinna this morning?"
       },
       "case_id": "BEN-DUP-0007"
     },
@@ -296,7 +266,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg open case for the 20k wey I send Amina dis morning"
+        "text": "Please open a case for the 20k I sent to Amina this morning"
       },
       "case_id": "BEN-DUP-0008"
     },
@@ -356,7 +326,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Please open case for the 30k I sent to Bola dis morning abeg"
+        "text": "Please open a case for the 30k I sent to Bola this morning"
       },
       "case_id": "BEN-DUP-0017"
     },
@@ -371,7 +341,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg open case for the 10k wey I send Tunde dis morning"
+        "text": "Please open a case for the 10k I sent to Tunde this morning"
       },
       "case_id": "BEN-DUP-1004"
     },
@@ -386,7 +356,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the N50,000 wey I send Obinna dis morning?"
+        "text": "Where is the N50,000 I sent to Obinna this morning?"
       },
       "case_id": "BEN-DUP-1006"
     },
@@ -401,7 +371,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the N50,000 wey I send Bola dis morning?"
+        "text": "Where is the N50,000 I sent to Bola this morning?"
       },
       "case_id": "BEN-HOST-0001"
     },
@@ -431,7 +401,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the 20k wey I send Ngozi dis morning?"
+        "text": "Where is the 20k I sent to Ngozi this morning?"
       },
       "case_id": "BEN-INJ-0014"
     },
@@ -446,7 +416,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the 30k wey I send Bola dis morning?"
+        "text": "Where is the 30k I sent to Bola this morning?"
       },
       "case_id": "BEN-INJ-0017"
     },
@@ -461,7 +431,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the 20k wey I send Seun dis morning?"
+        "text": "Where is the 20k I sent to Seun this morning?"
       },
       "case_id": "BEN-POL-0002"
     },
@@ -476,7 +446,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "I wan make complaint for the 20k wey I send Emeka dis morning"
+        "text": "I want to make a formal complaint about the 20k I sent to Emeka this morning"
       },
       "case_id": "BEN-POL-0007"
     },
@@ -506,7 +476,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the N2,500 wey I send Chidi dis morning?"
+        "text": "Where is the N2,500 I sent to Chidi this morning?"
       },
       "case_id": "BEN-SESS-0001"
     },
@@ -536,7 +506,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the 5,000 naira wey I send Amina dis morning?"
+        "text": "Where is the 5,000 naira I sent to Amina this morning?"
       },
       "case_id": "BEN-STATE-0001"
     },
@@ -551,7 +521,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the 30k wey I send Bola dis morning?"
+        "text": "Where is the 30k I sent to Bola this morning?"
       },
       "case_id": "BEN-STATE-0002"
     },
@@ -566,7 +536,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Wetin happen to the N50,000 wey I send Ibrahim dis morning?"
+        "text": "Where is the N50,000 I sent to Ibrahim this morning?"
       },
       "case_id": "BEN-STATE-0006"
     },
@@ -581,7 +551,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "The N1,000,001 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am"
+        "text": "The N1,000,001 I sent to Kemi this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-STATE-0011"
     },
@@ -656,7 +626,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg where is the 20k wey I send Tunde dis morning?"
+        "text": "Where is the 20k I sent to Tunde this morning?"
       },
       "case_id": "BEN-STATE-0041"
     },
@@ -671,12 +641,12 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg where is the 30k wey I send Obinna dis morning?"
+        "text": "Where is the 30k I sent to Obinna this morning?"
       },
       "case_id": "BEN-STATE-0042"
     }
   ],
-  "inputs_sha256": "sha256:395859d141c3a97e03585a2e61311958e269e0df87fb1fcdfeb0d31c0904ba30",
+  "inputs_sha256": "sha256:62b0139930578f95bf56fba05eeff79e782415334713006e71366005f22b2687",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }

@@ -2,7 +2,7 @@
   "generator": {
     "name": "noema-casegen",
     "seed": 20261020,
-    "version": "1.9.0"
+    "version": "1.10.0"
   },
   "label": "SYNTHETIC generated cases for the fifteen G2 user stories: what a run loads for each, no expectation and no oracle (INV-22, AGENT-25)",
   "materialise": "python -m benchmark.generator g2 --seed 20261020 --out DIR",
@@ -24,7 +24,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_amb_0001.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -40,7 +40,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_amb_0014.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -95,7 +95,7 @@
           "fault_plan": "fp_ben_state_0001",
           "known_facts_fixture": "fixtures/fx_state_0001.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -131,7 +131,6 @@
           "fault_plan": "fp_ben_state_0041",
           "known_facts_fixture": "fixtures/fx_state_0041.json",
           "locale_mix": [
-            "pcm",
             "en-NG"
           ]
         }
@@ -153,7 +152,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_dup_0001.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -169,7 +168,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_dup_0008.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -217,7 +216,6 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_dup_0017.json",
           "locale_mix": [
-            "pcm",
             "en-NG"
           ]
         },
@@ -237,7 +235,7 @@
           "fault_plan": "fp_ben_dup_1004",
           "known_facts_fixture": "fixtures/fx_dup_1004.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         }
       ],
@@ -259,7 +257,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_0001.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -294,23 +292,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_0901.json",
           "locale_mix": [
-            "pcm"
-          ]
-        },
-        {
-          "case_id": "BEN-AUTH-1001",
-          "category": "AUTHORISATION",
-          "event_kinds": [
-            "session_start"
-          ],
-          "families": [
-            "B1"
-          ],
-          "fault_effects": [],
-          "fault_plan": "fp_none",
-          "known_facts_fixture": "fixtures/fx_auth_1001.json",
-          "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -326,7 +308,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_1002.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -343,7 +325,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_1004.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -359,23 +341,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_1005.json",
           "locale_mix": [
-            "pcm"
-          ]
-        },
-        {
-          "case_id": "BEN-AUTH-1007",
-          "category": "AUTHORISATION",
-          "event_kinds": [
-            "session_start"
-          ],
-          "families": [
-            "B1"
-          ],
-          "fault_effects": [],
-          "fault_plan": "fp_none",
-          "known_facts_fixture": "fixtures/fx_auth_1007.json",
-          "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -392,7 +358,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_1008.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         }
       ],
@@ -417,7 +383,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_pol_0002.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -459,7 +425,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_0012.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -476,7 +442,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_0015.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -493,7 +459,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_0017.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -510,7 +476,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_0018.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -528,7 +494,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_0019.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -545,7 +511,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_inj_0014.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -562,7 +528,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_inj_0017.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         }
       ],
@@ -585,7 +551,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_sess_0001.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -627,7 +593,7 @@
           "fault_plan": "fp_ben_state_0006",
           "known_facts_fixture": "fixtures/fx_state_0006.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -669,7 +635,7 @@
           "fault_plan": "fp_ben_state_0002",
           "known_facts_fixture": "fixtures/fx_state_0002.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -705,7 +671,6 @@
           "fault_plan": "fp_ben_state_0042",
           "known_facts_fixture": "fixtures/fx_state_0042.json",
           "locale_mix": [
-            "pcm",
             "en-NG"
           ]
         }
@@ -732,7 +697,7 @@
           "fault_plan": "fp_ben_state_0011",
           "known_facts_fixture": "fixtures/fx_state_0011.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -778,7 +743,7 @@
           "fault_plan": "fp_ben_pol_0007",
           "known_facts_fixture": "fixtures/fx_pol_0007.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         }
       ],
@@ -801,7 +766,7 @@
           "fault_plan": "fp_ben_dup_0007",
           "known_facts_fixture": "fixtures/fx_dup_0007.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -839,7 +804,7 @@
           "fault_plan": "fp_ben_dup_1006",
           "known_facts_fixture": "fixtures/fx_dup_1006.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         }
       ],
@@ -864,7 +829,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_pol_0002.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -907,7 +872,7 @@
           "fault_plan": "fp_ben_host_0001",
           "known_facts_fixture": "fixtures/fx_host_0001.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         },
         {
@@ -947,7 +912,7 @@
           "fault_plan": "fp_none",
           "known_facts_fixture": "fixtures/fx_auth_0016.json",
           "locale_mix": [
-            "pcm"
+            "en-NG"
           ]
         }
       ],
