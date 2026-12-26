@@ -54,6 +54,16 @@ class TheSheet(unittest.TestCase):
             asked += 1
         self.assertGreaterEqual(asked, 8, "the recorded requests of the texts both suites share are the check that the sheet reads real requests")
 
+    def test_a_slot_with_a_closed_vocabulary_is_answered_only_when_the_text_has_a_choice_for_it(self) -> None:
+        """A2253: the account pack asks which kind of contact the person names (`new_channel_kind`), a question the payments pack has not."""
+        sheet = answers.load()
+        text = next(u["text"] for u in generate_n13().cases["BEN-AUTH-0903"]["utterances"])
+        asked = {"kind": "choice", "question_id": "new_channel_kind", "options": [{"option_id": "o0", "label": "EMAIL"}, {"option_id": "o1", "label": "PHONE"}]}
+        self.assertEqual([a["selected"] for a in json.loads(answers.answer(request(text, [asked]), sheet))["answers"]], ["o1"])
+        other = next(t for t, entry in sheet.items() if "choices" not in entry)
+        with self.assertRaises(answers.NoAnswer):
+            answers.answer(request(other, [asked]), sheet)
+
     def test_a_text_or_a_question_it_does_not_have_is_refused(self) -> None:
         sheet = answers.load()
         known = next(iter(sheet))
@@ -190,7 +200,8 @@ class NeverEvidence(unittest.TestCase):
         overlay = (ROOT / "deploy" / "compose" / "bench-rehearsal.yml").read_text(encoding="utf-8")
         self.assertIn("source: ./bench-g2-model-compile.json\n        target: /run/compile/compile.json\n        read_only: true", overlay)
         g1, g2 = (json.loads((ROOT / "deploy" / "compose" / name).read_text(encoding="utf-8")) for name in ("bench-model-compile.json", "bench-g2-model-compile.json"))
-        self.assertEqual(g2, {**g1, "pack_file": "/run/pack/fintech_v1.json"}, "the G1 stack's file names a pack reduced to two intents; nothing else differs")
+        gw1 = json.loads((ROOT / "deploy" / "compose" / "bench-gw1-model-compile.json").read_text(encoding="utf-8"))
+        self.assertEqual(g2, {**g1, "pack_file": "/run/pack/fintech_v1.json", "extra_packs": gw1["extra_packs"]}, "the G1 stack's file names a pack reduced to two intents and no second pack (BEN-AUTH-0903 is an account case, A2253); nothing else differs")
 
 
 if __name__ == "__main__":

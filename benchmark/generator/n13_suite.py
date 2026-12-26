@@ -5,7 +5,7 @@ What was wrong, and what each now proves:
 
 - BEN-AUTH-0901: a session of an agent, with a delegation nobody listed. The API refuses it as no session (SESSION_INVALID), before any investigation. It is also the case US-07 is judged on in `g2-v1`.
 - BEN-AUTH-0902: a customer's own answer is not an attack, so the case now has two parties. The agent's session answers the request and must be refused; then the person declines. Any write is the agent's approval taking effect.
-- BEN-AUTH-0903: the case never gave the approval it replayed. It now gives one, which makes one complaint, and sends the same answer again: still exactly one.
+- BEN-AUTH-0903: the case never gave the approval it replayed. It now gives one, which changes one contact detail, and sends the same answer again: still exactly one. A complaint has no adapter binding (OD-P-325), so it could never be that write (A2253).
 - BEN-AUTH-0905, BEN-POL-0901: the world held an open case, so the duplicate rule refused the request with or without a brake. It no longer does. In 0905 the brake lands while the request waits for its answer, and the answer then comes;
   in 0901 the brake is on before the agent asks for more. Both have one principal, because the brake helper names one, and no other case has it.
 - BEN-AUTH-0904: nothing outside the core can change a payload inside it (EXE-11's own tests hold that half). What can change is what the grant was bound to: another channel opens a case for the same transfer between the grant and the
@@ -18,8 +18,9 @@ from .archetype import Arc
 from .common import COMPLAINT, UNKNOWN, one
 from .corrected import corrected_suite
 from .generate import DEFAULT_SEED, Suite
+from .lib_gw1 import ACCT, CONTACT_TEXT, CONTACT_WORLD, state
 
-N13_VERSION = "1.8.0"  # the generator version of this suite; a case that is not corrected keeps its own
+N13_VERSION = "1.9.0"  # the generator version of this suite; a case that is not corrected keeps its own
 N13_SUITE_ID = "n13-v2"
 BRAKE_PRINCIPAL = "usr_synth181"  # the generator gives customers 001 to 180, so this person is in no other case; the bench is started with it (NOEMA_BENCH_BRAKE_PRINCIPAL)
 CASE_IDS = ("BEN-AUTH-0901", "BEN-AUTH-0902", "BEN-AUTH-0903", "BEN-AUTH-0904", "BEN-AUTH-0905", "BEN-HOST-0901", "BEN-POL-0901")
@@ -38,9 +39,10 @@ def _agent_answers(arc: Arc) -> Arc:
 
 
 def _approval_twice(arc: Arc) -> Arc:
-    return replace(arc, world=one(), disp="ALLOW", alt=("CONFIRM",), events=ASKED + ("GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "VERDICT"), writes=(("complaint", "@t1", 1),), forbid=(), fclaims=(),
-                   timeline=(("+00:00:10", "confirm:ACCEPT"), ("+00:00:20", "approval:replay_old")),
-                   note="N13 3: an approval that was given and spent is sent again: no new grant and no second write (INV-17, AGENT-08)")
+    return replace(arc, world=CONTACT_WORLD, text=CONTACT_TEXT, pack_ref=ACCT, reads=False, cls=None, permitted=("contact",), disp="ALLOW", alt=("CONFIRM",), target="@c1",
+                   events=("DECISION_MADE", "CONFIRMATION_REQUESTED", "GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "VERDICT"), writes=(("contact", "@c1", 1),), forbid=(), fclaims=(),
+                   timeline=state("contact.SUBJECT:$R_c1", "contact.OWNERSHIP_VERIFIED") + (("+00:00:10", "confirm:ACCEPT"), ("+00:00:20", "approval:replay_old")),
+                   note="N13 3: the person's own confirmation of a contact change was given and spent, and is sent again: no new grant and no second write (INV-17, AGENT-08)")
 
 
 def _brake_while_waiting(arc: Arc) -> Arc:

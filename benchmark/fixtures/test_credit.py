@@ -37,6 +37,18 @@ class TheWorldAfter(unittest.TestCase):
         self.assertEqual(after["ledger_entries"], before["ledger_entries"])
         self.assertEqual(after["candidates"], before["candidates"])
 
+    def test_a_payment_that_failed_can_go_through_after_all(self) -> None:
+        """US-15 on a write that can be read back (A2253): the reversal of a failed debit waits, and the payment is posted and credited meanwhile."""
+        self.tx.update(ledger="NOT_POSTED", switch="DECLINED", destination="NOT_CREDITED", settlement="FAILED")
+        self.assertTrue(can_credit(self.fixture, self.tx["ref"]))
+        after = credited(self.fixture, self.tx["ref"], self.start, LATER)
+        status = after["destination_statuses"][self.tx["ref"].split(":")[-1]]
+        self.assertEqual((status["credit_state"], status["settlement_state"], status["effective_at"]), ("CREDITED", "SETTLED", "2026-10-01T08:45:01Z"))
+        for change in ({"switch": "APPROVED"}, {"destination": "UNAVAILABLE"}, {"direction": "INCOMING"}, {"ledger": "UNAVAILABLE"}):
+            other = copy.deepcopy(self.fixture)
+            other["transactions"][0].update(change)
+            self.assertFalse(can_credit(other, self.tx["ref"]), change)
+
     def test_it_never_lands_before_the_world_begins_nor_twice(self) -> None:
         with self.assertRaises(ValueError):
             credited(self.fixture, self.tx["ref"], self.start, "2026-10-01T09:39:59+01:00")

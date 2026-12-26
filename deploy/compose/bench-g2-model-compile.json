@@ -2,6 +2,7 @@
   "pack_file": "/run/pack/fintech_v1.json",
   "lexicon_dir": "/run/pack/fintech/lexicons",
   "out_of_scope_node": "fin.meta.out_of_scope",
+  "extra_packs": [{"pack_file": "/run/pack/acct_v1.json", "lexicon_dir": "/run/pack/acct/lexicons", "out_of_scope_node": "acct.meta.out_of_scope"}],
   "timeout_s": 2.5,
   "max_proposal_bytes": 65536,
   "max_request_bytes": 65536,

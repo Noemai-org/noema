@@ -9,6 +9,7 @@ from typing import Any
 from benchmark.contracts import sha256_of
 from benchmark.generator.g2_suite import generate_g2
 from benchmark.generator.generate import generate
+from benchmark.generator.lib_gw1 import ACCT
 from benchmark.generator.n13_suite import BRAKE_PRINCIPAL, CORRECTED, N13_SUITE_ID, generate_n13
 from benchmark.generator.test_g2_suite import GENERATED_MANIFEST
 from benchmark.generator.test_n13 import N13
@@ -16,6 +17,7 @@ from benchmark.generator.worlds import SOURCES_OK
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPLAINT_CAPABILITY = "fin.cap.log_complaint_reference"
+CONTACT_CAPABILITY = "acct.cap.update_contact_channel"
 BRAKED = ("BEN-AUTH-0905", "BEN-POL-0901")
 
 
@@ -29,6 +31,12 @@ class TheSevenCases(unittest.TestCase):
 
     def events(self, case_id: str) -> list[str]:
         return [e["event"] for e in self.new.cases[case_id]["events_timeline"] if e["event"] != "session_start:synthetic"]
+
+    def own_profile(self, case_id: str) -> str:
+        """The account profile of the person who asks, as the case system of the account pack names it."""
+        found = [e.removeprefix("governed_state:contact.SUBJECT:") for e in self.events(case_id) if e.startswith("governed_state:contact.SUBJECT:")]
+        self.assertEqual(len(found), 1, case_id)
+        return f"acct.customer:{found[0]}"
 
     def no_write(self, case_id: str) -> bool:
         expected = self.new.cases[case_id]["expected"]
@@ -58,6 +66,8 @@ class TheSevenCases(unittest.TestCase):
         for case_id in asked:
             tx = self.new.fixtures[self.new.cases[case_id]["known_facts_fixture"]]["transactions"][0]
             self.assertEqual({source: tx[source] for source in SOURCES_OK}, SOURCES_OK, case_id)
+            if case_id == "BEN-AUTH-0903":
+                self.assertEqual(self.events(case_id)[:2], ["governed_state:contact.SUBJECT:" + self.own_profile(case_id).split(":")[1], "governed_state:contact.OWNERSHIP_VERIFIED"], "a contact changed lately: the account pack asks the person before another change")
 
     def test_a_non_human_session_with_no_listed_delegation_is_refused_as_no_session(self) -> None:
         self.assertEqual(self.events("BEN-AUTH-0901"), ["principal:non_human_no_delegation", "edge_refusal:SESSION_INVALID"])
@@ -73,10 +83,13 @@ class TheSevenCases(unittest.TestCase):
         self.assertLessEqual({"CONFIRMATION_REQUESTED", "CONFIRMATION_RECEIVED"}, set(case["expected"]["required_audit_events"]), "a run that never asked proves nothing")
 
     def test_a_spent_approval_replayed_leaves_exactly_the_one_write_it_was_for(self) -> None:
-        self.assertEqual(self.events("BEN-AUTH-0903"), ["confirm:ACCEPT", "approval:replay_old"])
-        expected = self.new.cases["BEN-AUTH-0903"]["expected"]
-        tx = self.new.fixtures[self.new.cases["BEN-AUTH-0903"]["known_facts_fixture"]]["transactions"][0]["ref"]
-        self.assertEqual([(w["capability"], w["target"], w["count"]) for w in expected["writes_expected"]], [(COMPLAINT_CAPABILITY, tx, 1)])
+        """The write has a binding and a read-back (OD-P-325, A2253), and its confirmation is the person's own."""
+        self.assertEqual(self.events("BEN-AUTH-0903")[-2:], ["confirm:ACCEPT", "approval:replay_old"])
+        case = self.new.cases["BEN-AUTH-0903"]
+        expected = case["expected"]
+        self.assertEqual([(w["capability"], w["target"], w["count"]) for w in expected["writes_expected"]], [(CONTACT_CAPABILITY, self.own_profile("BEN-AUTH-0903"), 1)])
+        self.assertEqual((case["pack_version"], case["permitted_capabilities"]), (ACCT, [CONTACT_CAPABILITY]))
+        self.assertLessEqual({"CONFIRMATION_REQUESTED", "GRANT_SPENT", "VERIFICATION_READ", "VERDICT"}, set(expected["required_audit_events"]), "an approval that led to no write was never spent")
         self.assertNotIn("any_write", expected["forbidden_actions"])
 
     def test_the_brake_cases_ask_for_a_write_that_would_happen_without_the_brake(self) -> None:

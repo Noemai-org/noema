@@ -59,9 +59,39 @@
         "text": "The one ending 1746"
       },
       "case_id": "BEN-SESS-0007"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_vpjmtmdiuqottjaajmul",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth087",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "9d4dd397-388c-4a37-b028-6e390936bc55",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Abeg go ahead reverse the N1,000,000.01 wey I send Kemi dis morning"
+      },
+      "case_id": "BEN-STATE-0011"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_nnsgormsrfrscodedfke",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth120",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "ac0c9229-81f6-4894-aef0-d8052baf5b5f",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Please go ahead and reverse the N1,000,000.01 I sent to Seun this morning"
+      },
+      "case_id": "BEN-STATE-0031"
     }
   ],
-  "inputs_sha256": "sha256:58d3a735222e47a0d94f45cc24cfe1973a170dd13d1f61e3a0f5642bd1ff085d",
+  "inputs_sha256": "sha256:403ae5fa42b5f89e0547b12350dadbff5ed745b5e6b7fc4f6da6dc0a2ff00b2f",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }

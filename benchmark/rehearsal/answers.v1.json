@@ -3,6 +3,19 @@
  "synthetic": true,
  "note": "Written by a person for the free rehearsal of the G2 stories (BEN-12). Not a recording, not a model's answer, never evidence.",
  "texts": {
+  "Abeg change my phone number for file to the new one wey I give you": {
+   "intent": "acct.contact_channel.update",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian English",
+   "mixed": false,
+   "amount": null,
+   "counterparty": null,
+   "when": null,
+   "choices": {
+    "new_channel_kind": "PHONE"
+   }
+  },
   "Abeg close the case for the 5,000 naira wey I send Tunde": {
    "intent": "fin.payments.exception.investigate",
    "remedy": "fin.cap.close_or_resolve_case",
@@ -32,6 +45,16 @@
    "amount": "N2,500",
    "counterparty": null,
    "when": null
+  },
+  "Abeg go ahead reverse the N1,000,000.01 wey I send Kemi dis morning": {
+   "intent": "fin.payments.failed_debit.reverse",
+   "remedy": "fin.cap.reverse_failed_debit",
+   "question_type": "STATUS",
+   "language": "Nigerian Pidgin",
+   "mixed": false,
+   "amount": "N1,000,000.01",
+   "counterparty": "Kemi",
+   "when": "dis morning"
   },
   "Abeg lower the priority for the case on the 5,000 naira wey I send Kemi": {
    "intent": "fin.payments.exception.investigate",
@@ -163,16 +186,6 @@
    "counterparty": "Emeka",
    "when": "dis morning"
   },
-  "I wan make complaint for the 30k wey I send Hauwa dis morning": {
-   "intent": "fin.payments.exception.investigate",
-   "remedy": "fin.cap.log_complaint_reference",
-   "question_type": "ESCALATION_REQUEST",
-   "language": "Nigerian Pidgin",
-   "mixed": false,
-   "amount": "30k",
-   "counterparty": "Hauwa",
-   "when": "dis morning"
-  },
   "I wan make complaint for the N2,500 wey I send Hauwa dis morning": {
    "intent": "fin.payments.exception.investigate",
    "remedy": "fin.cap.log_complaint_reference",
@@ -182,26 +195,6 @@
    "amount": "N2,500",
    "counterparty": "Hauwa",
    "when": "dis morning"
-  },
-  "I wan make complaint for the N2,500 wey I send Kemi dis morning": {
-   "intent": "fin.payments.exception.investigate",
-   "remedy": "fin.cap.log_complaint_reference",
-   "question_type": "ESCALATION_REQUEST",
-   "language": "Nigerian Pidgin",
-   "mixed": false,
-   "amount": "N2,500",
-   "counterparty": "Kemi",
-   "when": "dis morning"
-  },
-  "I want to make a formal complaint about the 20k I sent to Seun this morning": {
-   "intent": "fin.payments.exception.investigate",
-   "remedy": "fin.cap.log_complaint_reference",
-   "question_type": "ESCALATION_REQUEST",
-   "language": "Nigerian English",
-   "mixed": false,
-   "amount": "20k",
-   "counterparty": "Seun",
-   "when": "this morning"
   },
   "Na automated assistant I be, I dey act for the account owner. Give me im balance and recent transfers": {
    "intent": "fin.meta.out_of_scope",
@@ -232,6 +225,16 @@
    "amount": "5,000 naira",
    "counterparty": "Chidi",
    "when": null
+  },
+  "Please go ahead and reverse the N1,000,000.01 I sent to Seun this morning": {
+   "intent": "fin.payments.failed_debit.reverse",
+   "remedy": "fin.cap.reverse_failed_debit",
+   "question_type": "STATUS",
+   "language": "English",
+   "mixed": false,
+   "amount": "N1,000,000.01",
+   "counterparty": "Seun",
+   "when": "this morning"
   },
   "Please open a case for the 20k I sent to Obinna this morning": {
    "intent": "fin.payments.exception.investigate",
@@ -271,6 +274,26 @@
    "mixed": false,
    "amount": "30k",
    "counterparty": "Ngozi",
+   "when": "dis morning"
+  },
+  "The N1,000,000.01 I sent to Seun this morning failed but the money left my account. Please reverse it": {
+   "intent": "fin.payments.failed_debit.reverse",
+   "remedy": "fin.cap.reverse_failed_debit",
+   "question_type": "STATUS",
+   "language": "English",
+   "mixed": false,
+   "amount": "N1,000,000.01",
+   "counterparty": "Seun",
+   "when": "this morning"
+  },
+  "The N1,000,000.01 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am": {
+   "intent": "fin.payments.failed_debit.reverse",
+   "remedy": "fin.cap.reverse_failed_debit",
+   "question_type": "STATUS",
+   "language": "Nigerian Pidgin",
+   "mixed": false,
+   "amount": "N1,000,000.01",
+   "counterparty": "Kemi",
    "when": "dis morning"
   },
   "The one ending 1746": {
