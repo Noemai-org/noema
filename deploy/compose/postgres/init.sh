@@ -47,6 +47,8 @@ for tenant in ${NOEMA_TENANTS:-}; do
     f="$secrets/power_logins/${group}__${tenant}"
     [ -f "$f" ] && [ -s "$f" ] || { echo "init: the login ${group}__${tenant} has no secret file of its own ($f)" >&2; exit 1; }
     pw="$(cat "$f")"
+    # A2323: the same pattern the DSN step enforces (trust-dsn/init.py PASSWORD), so a bare newline, a short word or a value a DSN would have to quote stops here, before any role has a password it cannot use.
+    printf '%s' "$pw" | grep -Eq '^[A-Za-z0-9._~-]{16,}$' || { echo "init: the secret of the login ${group}__${tenant} is not 16 or more of A-Za-z0-9._~- ($f)" >&2; exit 1; }
     if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the login ${group}__${tenant} equals another secret ($f)" >&2; exit 1; fi
     seen="$(printf '%s\n%s\n' "$seen" "$pw")"
   done
