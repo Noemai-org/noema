@@ -81,6 +81,7 @@ func control(t *testing.T, w *world, s *seeds, port int) {
 		_ = json.NewEncoder(rw).Encode(v)
 	}
 	mux := http.NewServeMux()
+	healthControl(mux, t, w) // UI-08 console slice 6: the System health rows
 	// POST /seed?mode=GOVERNED&confirmed=1&reason=demo.reason.stale&tenant=ten_aa gives {"ref": "hof_...", "mask": "****5001"}: the mask is the last four of the handoff's target, one of its own, so a spec can tell its handoff
 	// on the page from every other one (the harness counts across the runs of a worker; a spec's own counter would start again with the worker)
 	mux.HandleFunc("POST /seed", func(rw http.ResponseWriter, r *http.Request) {

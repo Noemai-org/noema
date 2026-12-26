@@ -9,40 +9,21 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/record/chain"
-	"github.com/Noemai-org/noema/services/core/understanding"
-	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
 func (w *world) healthSeed(t *testing.T) {
 	t.Helper()
-	ctx := context.Background()
-	qual := func(tenant, connector, command, tier, from, until string) {
-		rec := `{"command":"` + command + `","connector_id":"` + connector + `","qualified_at":"` + from + `","tier":"` + tier + `","valid_until":"` + until + `"}`
-		if _, err := w.admin.Exec(ctx, `INSERT INTO connector_qualification (tenant_id, connector_id, command, tier, qualified_at, valid_until, record, record_sha256)
-			VALUES ($1,$2,$3,$4,$5::timestamptz,$6::timestamptz,convert_to($7,'UTF8'),'sha256:' || encode(sha256(convert_to($7,'UTF8')),'hex'))`, tenant, connector, command, tier, from, until, rec); err != nil {
-			t.Fatal(err)
-		}
-	}
-	qual("ten_aa", "bench-conn", "demo.cap.write", "A", "2026-12-20T08:00:00Z", "2099-01-20T08:00:00Z")
-	qual("ten_aa", "bench-conn", "demo.cap.old", "B", "2026-11-02T08:00:00Z", "2026-12-02T08:00:00Z")
-	qual("ten_bb", "secret-conn", "demo.cap.secret", "C", "2026-12-20T08:00:00Z", "2099-01-20T08:00:00Z")
-	rec := w.appender(t) // registers the Record's signing keys, which are the keys this screen shows
-	for tenant, n := range map[string]int{"ten_aa": 1, "ten_bb": 3} {
-		pool := testpg.TenantLogin(t, w.admin, w.baseDSN, "orchestrator_rw", tenant)
-		r := &interpreter.RecordRecorder{Pool: pool, Appender: rec, Timeout: 10 * time.Second}
-		for i := 0; i < n; i++ {
-			s := interpreter.Subject{TenantID: tenant, Actor: chain.StoredKind(chain.KindEndUser) + ":usr_synth1", CorrelationID: "corr_hf" + tenant[4:] + string(rune('a'+i))}
-			if err := r.Failover(ctx, s, understanding.Failover{FromProvider: "alpha", ToProvider: "beta", Reason: "TIMEOUT"}); err != nil {
-				t.Fatalf("failover: %v", err)
-			}
-		}
+	w.qualify(t, "ten_aa", "bench-conn", "demo.cap.write", "A", "2026-12-20T08:00:00Z", "2099-01-20T08:00:00Z")
+	w.qualify(t, "ten_aa", "bench-conn", "demo.cap.old", "B", "2026-11-02T08:00:00Z", "2026-12-02T08:00:00Z")
+	w.qualify(t, "ten_bb", "secret-conn", "demo.cap.secret", "C", "2026-12-20T08:00:00Z", "2099-01-20T08:00:00Z")
+	w.appender(t) // registers the Record's signing keys, which are the keys this screen shows
+	w.failover(t, "ten_aa", "corr_hfaa")
+	for _, c := range []string{"corr_hfba", "corr_hfbb", "corr_hfbc"} {
+		w.failover(t, "ten_bb", c)
 	}
 }
 
