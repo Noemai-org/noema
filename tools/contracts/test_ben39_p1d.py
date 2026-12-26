@@ -382,8 +382,9 @@ V5_ADDITIVE_MINORS = (
      " no v3 event changes; no event of the type existed before, so no stored event is invalidated. record-event.v5 carries the same type"
      " and definition byte for byte (A1062)."),
     ("4.11", "A205, A1828", "/$defs/RecordEventType/enum", "item", "TRUST_REFUSED"),
+    # the definition as 4.14 (A2285) left it: its reason list is that of enums.v5
     ("4.11", "A205, A1828", "/$defs/TrustRefusedPayload", "member", json.loads(r'''{
-         "description": "The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decision's own transaction, beside DECISION_MADE and never in place of it, once for each recorded decision whose outcome is REJECT, the outcome PERD 23.1 defines as not permitted; no other outcome has one. decision_id is that decision, the event's own object_ref; reason_codes are its reasons. No source names the members, so they are the minimum: no gate step, no outcome (DECISION_MADE carries it), no principal, target or capability, no time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+         "description": "The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15); its reason list is that of minor 4.14 (A2285). Written by Trust (core-trust) in the decision's own transaction, beside DECISION_MADE and never in place of it, once for each recorded decision whose outcome is REJECT, the outcome PERD 23.1 defines as not permitted; no other outcome has one. decision_id is that decision, the event's own object_ref; reason_codes are its reasons. No source names the members, so they are the minimum: no gate step, no outcome (DECISION_MADE carries it), no principal, target or capability, no time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
          "type": "object",
          "properties": {
              "decision_id": {
@@ -397,7 +398,7 @@ V5_ADDITIVE_MINORS = (
                      "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
                      "oneOf": [
                          {
-                             "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
+                             "$ref": "https://contracts.noema.invalid/enums.v5.json#/$defs/CoreReasonCode"
                          },
                          {
                              "type": "string",
@@ -542,6 +543,10 @@ V5_ADDITIVE_MINORS = (
          "type": "string",
          "pattern": "^hof_[0-9A-Za-z]{2,32}$"
      }''')),
+    ("4.14", "A2285, A1828", "/description", "text",
+     " Minor 4.14 (A2285; AGENT-15, additive; TRU-21): the reason_codes of TrustRefusedPayload read the closed list of enums.v5, which is that of enums.v3 a"
+     "nd one code more, CAPABILITY_MODE_NOT_SET: a write refused because its capability has no mode setting (REQ-TRU-017). No event type and no member is ad"
+     "ded, and a payload that was valid stays valid. record-event.v5 carries the same definition byte for byte (A1062)."),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}

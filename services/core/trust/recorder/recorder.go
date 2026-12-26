@@ -23,10 +23,11 @@ import (
 )
 
 const (
-	errPrefix  = "recorder: "
-	schemaV    = "2.0"
-	emitter    = "core-trust"
-	timeLayout = "2006-01-02T15:04:05.000Z"
+	errPrefix    = "recorder: "
+	schemaV      = "2.0"
+	schemaVModes = "2.1" // decision-record.v2 minor 2.1 (A2285): the reason CAPABILITY_MODE_NOT_SET
+	emitter      = "core-trust"
+	timeLayout   = "2006-01-02T15:04:05.000Z"
 
 	pgUniqueViolation     = "23505"
 	pgForeignKeyViolation = "23503"
@@ -391,7 +392,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		basisSnapshot, basisPolicy, basisFreshness = nil, nil, nil // the three required keys hold null: an outcome reached before the evaluation claims none (A574, A577)
 	}
 	rec := contracts.DecisionRecordV2{
-		SchemaVersion: schemaV, TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
+		SchemaVersion: recordVersion(d), TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
 		DecisionId: contracts.CommonV1DecisionId(decisionID), IntentId: contracts.CommonV1IntentId(r.IntentID), IntentHash: r.IntentHash,
 		Outcome: contracts.EnumsV1DecisionOutcome(d.Outcome()), ReasonCodes: reasonCodes(d),
 		Authority: contracts.DecisionRecordV2Authority{Technical: contracts.EnumsV1AuthorityResult(d.Authority().Technical), Policy: contracts.EnumsV1AuthorityResult(d.Authority().Policy),
@@ -789,6 +790,16 @@ func reasonStrings(d decide.Decision) []string {
 		out = append(out, c.String())
 	}
 	return out
+}
+
+// recordVersion is the contract version of the record: 2.1 only for one that states the reason that minor added, so every other record is what it was (AGENT-15).
+func recordVersion(d decide.Decision) string {
+	for _, c := range d.Reasons() {
+		if c.String() == decide.ReasonModeNotSet {
+			return schemaVModes
+		}
+	}
+	return schemaV
 }
 
 func reasonCodes(d decide.Decision) []contracts.DecisionRecordV2ReasonCodesItem {

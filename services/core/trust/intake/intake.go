@@ -37,6 +37,9 @@ type Service struct {
 	// Governed is optional (GW1, A1320): the finality and exposure gate of a governed write, asked once at the end of T11 for the plan's one write step. Nil means no capability is governed. The
 	// composition builds it whenever the pack declares a governed capability, and /readyz names the gap when it is missing, so a governed write never goes ungated.
 	Governed Governed
+	// Modes is optional (A2285, REQ-TRU-017): whether each capability of the plan has a mode setting, asked last at T11 of a write that would go on. One that has none is refused there with ReasonModeNotSet, and the
+	// refusal is recorded. Nil asks nothing; the Recorder's own mode gate then still issues no grant. The composition always sets it.
+	Modes ModeSettings
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).

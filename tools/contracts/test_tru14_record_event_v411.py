@@ -61,9 +61,9 @@ class TrustRefused(unittest.TestCase):
 
 
 class TheMinor(TrustRefused):
-    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts 4.11 on it
-        self.assertEqual(TABLE[TYPE], {"schema_version": "4.11", "payload": PAYLOAD})
-        self.assertEqual(drift.PAYLOAD_MINOR[PAYLOAD], "4.11")
+    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts on it the minor that last changed its payload, 4.14 since A2285 (one core code more)
+        self.assertEqual(TABLE[TYPE], {"schema_version": "4.14", "payload": PAYLOAD})
+        self.assertEqual(drift.PAYLOAD_MINOR[PAYLOAD], "4.14")
 
     def test_it_is_a_new_type_and_the_last_of_v4(self):  # AGENT-15: additive; a v3 event of the type never existed
         self.assertNotIn(TYPE, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
@@ -95,7 +95,8 @@ class TheDefinition(TrustRefused):
         props = defs("v4")[PAYLOAD]["properties"]
         self.assertEqual(props["decision_id"]["$ref"], "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId")
         policy = defs("v4")["PolicyEvaluatedPayload"]["properties"]["reason_codes"]
-        self.assertEqual({k: v for k, v in props["reason_codes"].items() if k != "description"}, {k: v for k, v in policy.items() if k != "description"})
+        at_4_14 = json.loads(json.dumps(policy).replace("/enums.v3.json#", "/enums.v5.json#"))  # A2285: the same shape over the list with one code more, which a policy never states
+        self.assertEqual({k: v for k, v in props["reason_codes"].items() if k != "description"}, {k: v for k, v in at_4_14.items() if k != "description"})
 
 
 class ThePayload(TrustRefused):
@@ -118,7 +119,7 @@ class ThePayload(TrustRefused):
                 self.refused(self.payload(reason_codes=reasons))
 
     def test_a_reason_is_a_core_or_a_pack_code_and_never_text(self):  # AGENT-09, AGENT-13
-        core = SCHEMAS["enums.v3.json"]["$defs"]["CoreReasonCode"]["enum"]
+        core = SCHEMAS["enums.v5.json"]["$defs"]["CoreReasonCode"]["enum"]
         self.assertEqual(self.errs(self.payload(reason_codes=core + ["synth.reason.not_permitted"])), [])
         for reason in ("the user said so", "NOT_A_CODE", "synth.not_permitted", "SYNTH.reason.x", "synth.reason.", "", 7, None):
             with self.subTest(reason):

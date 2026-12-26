@@ -16,7 +16,7 @@ REGISTRY = make_registry(SCHEMAS)
 SCHEMA_DIR = ROOT / "contracts" / "schemas"
 PINNED = {
     "common.v1.json": "f71ddaa3d2b1801b115f95f22ea7f41ba21449ca4f0821683a5f098105ea3f88",
-    "decision-record.v2.json": "efc51ee3282fea8cfe8dedf5c8fb7ce960a7e972bdd24b8945fb37984c33a2bd",
+    "decision-record.v2.json": "7cc2e53b84d302c1691241aee294b3a63f1ed34cf96c6b13aa37c6713c87d38a",  # was efc51ee3...: minor 2.1 (A2285), the reason list of enums.v5 and its note; test_a2285_enums_v5.py holds the change to that
 }
 # The text noema#1163 wrote for the two lists (A889: "exactly as noema#1163 wrote them").
 ACTOR_KIND_DESCRIPTION = ("N3 (CON-09, OD-P-151): what kind of actor stands behind a principal. An optional member; absent means unspecified and is never read as HUMAN. "
