@@ -28,6 +28,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
+	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -35,6 +36,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	explainerport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/explainer"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/handoffbind"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
@@ -46,6 +48,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 const (
@@ -105,6 +108,8 @@ type us18World struct {
 	clk             *clock.Manual
 	run             *orchestrator.WriteRunner
 	cont            *confirmationContinuation
+	svc             *intake.Service
+	rec             *orchestratorRecorder
 	h               http.Handler
 	iss             *edgetest.Issuer
 	stores          confirmationStores
@@ -142,7 +147,8 @@ func newUS18World(t *testing.T, terms trustport.ConfirmationPolicy) *us18World {
 		t.Fatal(err)
 	}
 	rec := &orchestratorRecorder{stores: map[string]*investigations.Store{confTenant: st}}
-	w.wire(rec, w.service(app, gen))
+	w.rec, w.svc = rec, w.service(app, gen)
+	w.wire(rec, w.svc)
 	return w
 }
 
@@ -176,7 +182,11 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
+	gate, err := modeGateOf(decPack(t), w.clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
 		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second})
 	if err != nil {
 		t.Fatal(err)
