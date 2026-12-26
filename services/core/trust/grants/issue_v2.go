@@ -21,6 +21,9 @@ type GovernedSlot struct {
 	Family     string
 	SubjectRef string
 	Epoch      int64
+	// Occurrence is the occurrence of the resource this write acts on, fixed from the state read before the action and stored (A1923; design v4.3 §12). Empty: the slot is
+	// keyed by the resource alone, as before.
+	Occurrence string
 }
 
 // IssueV2 builds, signs and returns the decision-grant.v2 for one write plan step of an ALLOW decision, carrying the slot key and the slot epoch of a governed write. It makes the same
