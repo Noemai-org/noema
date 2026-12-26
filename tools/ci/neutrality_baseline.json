@@ -352,6 +352,9 @@
   "workflow_term:escalat": 14,
   "workflow_term:queue": 4
  },
+ "services/core/cmd/core/compose_archetypes.go": {
+  "workflow_term:case": 4
+ },
  "services/core/cmd/core/compose_candidatedata.go": {
   "workflow_term:escalat": 2
  },
@@ -389,14 +392,14 @@
   "workflow_term:case": 18
  },
  "services/core/cmd/core/compose_explainer.go": {
-  "workflow_term:case": 6,
+  "workflow_term:case": 1,
   "workflow_term:queue": 5
  },
  "services/core/cmd/core/compose_explainer_facts.go": {
   "workflow_term:owner_queue": 1
  },
  "services/core/cmd/core/compose_explainer_packs.go": {
-  "workflow_term:case": 2,
+  "workflow_term:case": 1,
   "workflow_term:owner_queue": 1,
   "workflow_term:queue": 2
  },
@@ -477,7 +480,7 @@
   "term:fin": 1
  },
  "services/core/cmd/core/compose_verifier.go": {
-  "workflow_term:case": 34
+  "workflow_term:case": 12
  },
  "services/core/cmd/core/compose_workeracts.go": {
   "workflow_term:case": 5,
@@ -682,6 +685,10 @@
  "services/core/evidence/caseread/caseread.go": {
   "workflow_term:case": 22,
   "workflow_term:owner_queue": 3
+ },
+ "services/core/evidence/caseread/references.go": {
+  "workflow_term:case": 9,
+  "workflow_term:complaint": 2
  },
  "services/core/evidence/epochport/epochport.go": {
   "forbidden_import": 1,
@@ -1196,7 +1203,7 @@
  "services/core/migrations/0060_effect_slot_xid_cast.sql": {
   "term:ledger": 1
  },
- "services/core/migrations/0111_escalated_verified.sql": {
+ "services/core/migrations/0208_escalated_verified.sql": {
   "workflow_term:escalat": 1
  },
  "services/core/migrations/testdata/0002_grant_spent_void.noema94.sql": {

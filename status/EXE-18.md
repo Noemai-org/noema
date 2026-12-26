@@ -415,7 +415,7 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 ## Session summary
 - What changed (noema#1794): release B, with release A at `5e7a2deda`, `main` and noema#1884, is merged in (A2235). Migrations 0115 and 0116 are 0212 and 0213: 0213 replaces a function of 0207, so it runs after it. `compose_verifier.go` takes `main`'s archetypes.
 - Found by the merge: `main` fixed the order in which a target's version is read (EXE-04, INV-17) on the reader that this release replaces. Taking either side of the conflict would have dropped the fix without a word. `main`'s regression test is kept on the new reader, where it failed (`version_token v2`, want v1), and `portread/transaction.go` now reads the version before the facts.
-- Adversarial QA: 6 hand mutants of the fix, all caught. The version and the facts share one deadline, as on `main`: a version that never answers leaves the payload not complete, so no grant.
+- Adversarial QA: 5 hand mutants of the fix, all caught; the order itself is caught by the red. The version and the facts share one deadline, as on `main`: a version that never answers leaves the payload not complete, so no grant.
 - Debt entries: none. Conflicts raised: none.
 - Merge order: this release refuses GOVERNED for a capability whose pack declares no handoff, and the account pack declares none until noema#1831 (G2). Between the two merges the GW1 stack does not start (G2's rehearsal on noema#1794). That is a refusal, not a wrong write.
 
