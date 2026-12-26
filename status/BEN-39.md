@@ -428,3 +428,20 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Open questions (owner): A1781 names V as the reader and the 25 Dec prompt names C1. The Architect says which (BO2 asks in the PR).
 - Files to read first: `services/core/migrations/0010_record_tables_to_migrator.sql`, `0018_row_security.sql`, `0067_post_remedy_watch_closes_at.sql`.
 - Do not touch: the pinned contracts.
+
+# Session 2026-12-26 09:40 WAT · BEN-39 · A1781 migration renumbered 0103 → 0130 (BO2)
+
+## Session summary
+- What changed (PR links): noema#1837. The migration file is renamed `0130_record_proposal_signature_lookup.sql`, and its first comment line names the new file. No SQL statement changes.
+- Why: 0103 is taken. HO's #1787 holds `0103_capability_mode_config.sql`, and other branches use every number from 0100 to 0129 (EL and G2 on #1837, 25 Dec 2026). 0130 is the first number used on no branch of the repository, checked on 26 Dec 2026 against every remote branch (A113, A1952). A renumber needs no fresh independent read (AGENTS §11); C1's read at `a3f663fe1` stands.
+- Risks, and how they are contained: if another PR merges 0130 first, this file moves again at merge.
+- Tests added: none; the existing `platform/db/proposal_signature_lookup_test.go` is unchanged.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the caller's PR (P6, release 2) pins the replay boundary at exactly `now - replay_retention_s`, with `>=` (EL finding 2 on #1837; A1518). That PR's test holds it, not this migration.
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0130_record_proposal_signature_lookup.sql`.
+- Do not touch: other agents' migrations.
