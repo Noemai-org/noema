@@ -74,7 +74,7 @@ type Outcome struct {
 //
 // The order: the operator's identity and permission; the request is a config; the prior is this capability's, in this tenant; the direction; a change that changes nothing; for a raise, a strong
 // login and no kill switch; the version (a raise must name the version it saw; a lowering is judged against the current setting, so a stale view never holds one up); and for a raise to GOVERNED,
-// the evidence rule. Lowering needs only a valid operator with the permission.
+// the evidence rule and the handoff rule. Lowering needs only a valid operator with the permission.
 func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, error) {
 	if !operatorRe.MatchString(op.PrincipalID) || op.TenantID == "" || !slices.Contains(op.Permissions, PermissionModeChange) {
 		return Outcome{}, refuse(CodeNotPermitted, "the operator may not change a mode")

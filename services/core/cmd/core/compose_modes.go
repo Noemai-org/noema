@@ -6,6 +6,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // policyModeCap is the Trust policy's cap on a capability's mode (TRU-21). Trust policy has no per-capability mode ceiling today (status/TRU-21.md, OPEN), so the composition passes GOVERNED, which adds
@@ -28,10 +29,14 @@ func modeGateOf(pack *trustpack.Pack, clk clock.Clock) (*modegate.TrustGate, err
 			}
 		}
 	}
+	handoff, err := packdoc.HandoffOf(pack.PackBytes())
+	if err != nil {
+		return nil, fmt.Errorf("cmd/core: the mode gate needs the pack's handoff: %w", err)
+	}
 	caps, err := modegate.NewPackCaps(reg, func(id string) (string, string, bool) {
 		b, ok := bound[id]
 		return b.connector, b.command, ok
-	}, policyModeCap, clk)
+	}, handoff != nil, policyModeCap, clk)
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the mode caps: %w", err)
 	}

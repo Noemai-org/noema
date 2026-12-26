@@ -8,8 +8,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 )
@@ -25,6 +27,8 @@ type Pack interface {
 	Governed(capabilityID string) (connectorRef, command string, ok bool)
 	// Ref is the pack's reference as a grant carries it: `<pack id>@<version>`.
 	Ref() string
+	// Handoff is the handoff the pack declares, or nil.
+	Handoff() *packdoc.Handoff
 }
 
 // Config is everything a Sources needs.
@@ -54,7 +58,7 @@ func New(c Config) (*Sources, error) {
 	if c.Logins == nil || c.Pack == nil || c.Clock == nil || c.Timeout <= 0 || c.PolicyCap < modes.Off || c.PolicyCap > modes.Governed {
 		return nil, ErrConfig
 	}
-	caps, err := modegate.NewPackCaps(c.Pack, c.Pack.Governed, c.PolicyCap, c.Clock)
+	caps, err := modegate.NewPackCaps(c.Pack, c.Pack.Governed, c.Pack.Handoff() != nil, c.PolicyCap, c.Clock)
 	if err != nil {
 		return nil, ErrConfig
 	}
@@ -113,6 +117,14 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 		return modes.GovernedBasis{}, err
 	}
 	b.PacksBound = packs
+	if h := s.pack.Handoff(); false && h != nil && s.pack.Registered(capabilityID) {
+		b.HandoffDeclared = true
+		chosen, err := s.destination(ctx, tenantID, capabilityID)
+		if err != nil {
+			return modes.GovernedBasis{}, err
+		}
+		b.HandoffDestination = chosen == settings.ConsoleOnly && h.Console
+	}
 	connector, command, ok := s.pack.Governed(capabilityID)
 	if !ok {
 		return b, nil
@@ -126,6 +138,23 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 		b.Tier = tier
 	}
 	return b, nil
+}
+
+// destination is where the tenant's handoffs of the capability go: the capability's own setting, or else the tenant's default (settings.InForce, read here through the control plane's one function). It is empty
+// when there is neither. A setting may change after this read; it can only become another destination of the contract, and there is one.
+func (s *Sources) destination(ctx context.Context, tenantID, capabilityID string) (settings.Destination, error) {
+	for _, scope := range []string{capabilityID, ""} {
+		var chosen *string
+		if err := s.read(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT o_destination FROM handoff_setting_lock_t($1)`, scope).Scan(&chosen)
+		}); err != nil {
+			return "", fmt.Errorf("modesource: the tenant's handoff setting could not be read: %w", err)
+		}
+		if chosen != nil {
+			return settings.Destination(*chosen), nil
+		}
+	}
+	return "", nil
 }
 
 // packsBound is how many packs the tenant is bound to, through the control plane's one function (migration 0084). A tenant with no binding has none.

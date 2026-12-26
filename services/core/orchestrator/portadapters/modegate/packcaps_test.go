@@ -55,7 +55,7 @@ func (w *world) packCaps(p *modegate.PackCaps, tenant, capability string) (modes
 // The pack caps what it registers: an unregistered or a prohibited capability is OFF, a registered one is not capped by the pack.
 func TestThePackCapIsWhatItRegisters(t *testing.T) {
 	w := newWorld(t)
-	p, err := modegate.NewPackCaps(registry{capID: false, "tst.cap.banned": true}, govern(""), modes.Governed, w.clk)
+	p, err := modegate.NewPackCaps(registry{capID: false, "tst.cap.banned": true}, govern(""), true, modes.Governed, w.clk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,11 +67,39 @@ func TestThePackCapIsWhatItRegisters(t *testing.T) {
 	}
 }
 
+// A1996 (REQ-TRU-017; SoT §39 "No silent downgrade"): under a pack that declares no handoff a stored GOVERNED is held at ASSISTED, and the answer names the pack as what holds it. Every lower mode is as it was.
+func TestAPackWithNoHandoffHoldsAStoredGovernedAtAssistedAndSaysSo(t *testing.T) {
+	w := newWorld(t)
+	for _, hands := range []bool{true, false} {
+		p, err := modegate.NewPackCaps(registry{capID: false, "tst.cap.banned": true}, govern(""), hands, modes.Governed, w.clk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := w.packCaps(p, tenantA, capID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for m := modes.Off; m <= modes.Governed; m++ {
+			want, by := m, 0
+			if m == modes.Governed && !hands {
+				want, by = modes.Assisted, 1
+			}
+			got, held := modes.Effective(m, c)
+			if got != want || len(held) != by || (by == 1 && held[0] != modes.CapPack) {
+				t.Errorf("hands over %v, stored %s: in force %s held by %v, want %s", hands, m, got, held, want)
+			}
+		}
+		if c, err := w.packCaps(p, tenantA, "tst.cap.banned"); err != nil || c.Pack != modes.Off {
+			t.Errorf("hands over %v: a prohibited capability %+v %v", hands, c, err)
+		}
+	}
+}
+
 // A write that is not a governed write has no connector tier cap; the policy cap is the composition's value, whatever it is.
 func TestANonGovernedWriteHasNoTierCapAndThePolicyCapIsTheCompositions(t *testing.T) {
 	w := newWorld(t)
 	for _, pc := range []modes.Mode{modes.Off, modes.Assisted, modes.Governed} {
-		p, err := modegate.NewPackCaps(registry{capID: false}, govern(""), pc, w.clk)
+		p, err := modegate.NewPackCaps(registry{capID: false}, govern(""), true, pc, w.clk)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +113,7 @@ func TestANonGovernedWriteHasNoTierCapAndThePolicyCapIsTheCompositions(t *testin
 // REQ-EXE-010: a governed write is capped by its connector's newest qualification: A is GOVERNED, B is ASSISTED, C or none or expired is SHADOW; the newest record counts, not the best.
 func TestAGovernedWriteIsCappedByItsConnectorsTier(t *testing.T) {
 	w := newWorld(t)
-	p, err := modegate.NewPackCaps(registry{capID: false}, govern(capID), modes.Governed, w.clk)
+	p, err := modegate.NewPackCaps(registry{capID: false}, govern(capID), true, modes.Governed, w.clk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,16 +142,16 @@ func TestAGovernedWriteIsCappedByItsConnectorsTier(t *testing.T) {
 // The constructor refuses a missing part.
 func TestPackCapsRefusesAMissingPart(t *testing.T) {
 	w := newWorld(t)
-	if _, err := modegate.NewPackCaps(nil, govern(""), modes.Governed, w.clk); err == nil {
+	if _, err := modegate.NewPackCaps(nil, govern(""), true, modes.Governed, w.clk); err == nil {
 		t.Error("no registry")
 	}
-	if _, err := modegate.NewPackCaps(registry{}, nil, modes.Governed, w.clk); err == nil {
+	if _, err := modegate.NewPackCaps(registry{}, nil, true, modes.Governed, w.clk); err == nil {
 		t.Error("no governed binding")
 	}
-	if _, err := modegate.NewPackCaps(registry{}, govern(""), modes.Governed, nil); err == nil {
+	if _, err := modegate.NewPackCaps(registry{}, govern(""), true, modes.Governed, nil); err == nil {
 		t.Error("no clock")
 	}
-	if _, err := modegate.NewPackCaps(registry{}, govern(""), modes.Mode(9), w.clk); err == nil {
+	if _, err := modegate.NewPackCaps(registry{}, govern(""), true, modes.Mode(9), w.clk); err == nil {
 		t.Error("a policy cap that is not a mode")
 	}
 }
