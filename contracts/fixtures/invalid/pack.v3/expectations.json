@@ -31,5 +31,6 @@
   "handoff_terminal_statuses_empty.json": "minItems",
   "handoff_names_a_queue.json": "additionalProperties",
   "handoff_in_a_3_0_pack.json": "not",
-  "deliver_handoff_in_a_3_0_pack.json": "not"
+  "deliver_handoff_in_a_3_0_pack.json": "not",
+  "minimum_tier_in_a_3_1_pack.json": "not"
 }
