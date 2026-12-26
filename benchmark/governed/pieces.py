@@ -40,8 +40,8 @@ PIECES: tuple[Piece, ...] = (
     Piece("qualification record", "BEN-38, B", (("benchmark/connector_kit/qualify_gw1.py", "gwsyn"),), None,
           "qualify_gw1 measures the fin and acct packs' writes; gwsyn's capabilities carry no adapter_binding in the pack (the binding is the native connector's), so the kit cannot name them and no tier record exists for them. "
           "Without one the tier gate refuses to dispatch. Not built here: a wrong tier lookup would be a safety fault (AGENTS 14, a write through a connector with no qualification record)"),
-    Piece("scripted provider", "A1014, B", (("benchmark/scripted_provider/harness.json", "{"), ("benchmark/scripted_provider/Dockerfile", "FROM")), "soak_overlay.yml",
-          "benchmark/governed/soak_overlay.yml runs it and points the model's harness at it; text-wired only, no stack has run it yet"),
+    Piece("scripted provider", "A1014, B", (("benchmark/scripted_provider/harness.json", "{"), ("benchmark/scripted_provider/Dockerfile", "FROM")), "scripted_provider",
+          "NOT WIRED: pointing the model at it needs a model harness setting, which A362, A875 and A1233 close to everything that starts a run; the soak has no model path until the Founder decides (CONFLICT, status/BEN-36.md)"),
     Piece("soak entry", "BEN-36, B", (("benchmark/governed/soak.py", "def main"), ("benchmark/governed/ingress.py", "class IngressDriver")), "benchmark.governed.soak",
           "`make bench-soak` and the dispatch-only bench-soak.yml run it with --truth-url and a file credential; text-wired only. Gaps: the per-principal session tokens (SOAK_SESSION_DIR) and the synthetic clock span are not made by it"),
 )

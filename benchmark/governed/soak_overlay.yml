@@ -1,34 +1,8 @@
 # The soak overlay (BEN-36; REQ-TST-012, INV-31, INV-32, A957, A964, A1014, A1015). SYNTHETIC, bench profile only, NOT in the default stack: `make bench-soak` adds it to the GW1 composition.
-# It adds three things and nothing else: (1) the bench-only tenant `ten_gwsynbench`, bound to the gwsyn pack alone (benchmark/governed/bench_tenant.py: no other tenant gets gwsyn, the bench tenant gets no other pack);
-# (2) the scripted provider (benchmark/scripted_provider; no network but the model's provider_egress; no key), which the model service reaches through its harness configuration alone; (3) the manifest of gwsyn@1 and
-# its mount. No paid provider and no live call. The tenant list, its modes and its logins are made by `make bench-up` from NOEMA_TENANTS, as for the GW1 tenants.
+# It adds two things and nothing else: (1) the bench-only tenant, bound to the bench pack alone (benchmark/governed/bench_tenant.py: no other tenant gets that pack, the bench tenant gets no other pack);
+# (2) the manifest of that pack and its mount. It does NOT select a model harness configuration: A362, A875 and A1233 close that choice to everything that starts a run, so the scripted provider
+# (A1014) is not wired here; see status/BEN-36.md, CONFLICT DETECTED. The tenant list, its modes and its logins are made by `make bench-up` from NOEMA_TENANTS, as for the GW1 tenants.
 services:
-  scripted-provider:
-    image: noema-scripted-provider:dev
-    build:
-      context: ../../benchmark/scripted_provider
-    profiles: [bench]
-    networks: [provider_egress]
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    environment:
-      NOEMA_PROFILE: bench
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=2).status == 200 else 1)"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
-  model:
-    environment:
-      NOEMA_PROFILE: bench
-      NOEMA_MODEL_HARNESS_CONFIG: /etc/noema/scripted_provider/harness.json
-    volumes:
-      - ../../benchmark/scripted_provider/harness.json:/etc/noema/scripted_provider/harness.json:ro
-      - ../../benchmark/provider_modes/synthetic-credential.txt:/etc/noema/provider_modes/synthetic-credential.txt:ro
-    depends_on:
-      scripted-provider:
-        condition: service_healthy
   tenants-provision:
     environment:
       NOEMA_TENANT_PACKS: "ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1 ten_gwsynbench=gwsyn@1"

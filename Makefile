@@ -336,7 +336,7 @@ bench-modes-check:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-check: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
 	$(BENCH_ENV) $(BENCH_COMPOSE) exec -T postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres -d noema < tools/ci/bench_modes.sql | python3 -I tools/ci/bench_modes.py --seeds synthetic/modes/$(BENCH_MODES_FILE) --tenants "$(BENCH_TENANTS)"
 
-# BEN-36: the soak, inside the GW1 stack (bench-gw1.yml, bench-gw1-ops.yml) plus the soak overlay (benchmark/governed/soak_overlay.yml, which binds the bench tenant to the bench pack alone and adds the scripted provider; no paid or live call). The one
+# BEN-36: the soak, inside the GW1 stack (bench-gw1.yml, bench-gw1-ops.yml) plus the soak overlay (benchmark/governed/soak_overlay.yml, which binds the bench tenant to the bench pack alone; it selects no model harness, A362/A875/A1233; no paid or live call). The one
 # tenant rule is checked BEFORE the stack binds anything (benchmark.governed.soak_bindings). No deployment file names the bench pack (A964). The soak runs in the bench-runner container against the target's own bench listener (--truth-url) with a file-mounted credential, never an
 # argument. A run below 3000 writes is a DRY RUN. SOAK_SEED, SOAK_N and SOAK_SESSION_DIR (one token file per principal, inside the runner) have no default: nobody approved a value.
 SOAK_OVERLAY = -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f benchmark/governed/soak_overlay.yml

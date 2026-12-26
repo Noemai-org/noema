@@ -94,3 +94,13 @@ Overlap (3b): no open PR touches `benchmark/governed/observer.py`, `soak.py` or 
 ## Pre-work for the next agent
 - Exact next step: dispatch `bench-soak` with a small n (DRY RUN), read what the stack refuses; add the clock span step from bench-gw1-stack.yml if certificates fail.
 - Do not touch: core build areas.
+
+# Session 2026-12-26 · BEN-36 · BO1: CI findings on noema#1926
+
+## CONFLICT DETECTED
+- **Affected IDs:** A1014 (the soak runs through the normal ingress with a scripted provider) against A362, A875 and A1233 (no workflow, Compose or env file selects a model harness configuration; REQ-AGT-005, AGENT-16).
+- **Evidence:** `tools/ci/test_harness_selection_is_closed.py` failed on `deploy/compose/bench-soak.yml`: "a YAML key with `harness` in its name". The overlay set `NOEMA_MODEL_HARNESS_CONFIG` to the scripted provider's file. The guard allows that name in two overlays only (bench-model.yml, bench-provider-mode.yml).
+- **Safer reading applied meanwhile:** the overlay selects no harness and adds no provider. I did not move the setting to a path the guard does not scan to get green. The soak's tenant binding stays, and moved out of `deploy/` for a separate rule (A964: no deployment file names the bench pack).
+- **Proposed alternatives:** (a) the Founder records an exception for one more overlay, with its value held to the scripted provider's file, as A875 did for the evil provider; (b) the soak sends its 3,000 writes as structured agent requests through the proposal route (#1588, A2294), which needs no model, and the scripted provider is dropped; (c) keep both out until decided.
+- **Blast radius:** the soak's model path only. The `scripted provider` piece reads NOT WIRED in `benchmark/governed/pieces.py`. Nothing else changes.
+- **Decision required:** the Founder, between (a) and (b). Recommendation: (b), because A2294 already says the G3 suite runs with no model and (a) reopens a closed harness choice.

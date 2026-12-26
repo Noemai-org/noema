@@ -66,20 +66,19 @@ class TenantPackSet(unittest.TestCase):
 
 
 class ScriptedProvider(unittest.TestCase):
-    def test_overlay_runs_the_scripted_provider_and_points_the_model_at_it(self) -> None:
+    def test_overlay_selects_no_model_harness_and_adds_no_provider(self) -> None:  # A362, A875, A1233: the harness choice is closed to everything that starts a run
         text = _read(OVERLAY)
-        self.assertIn("scripted-provider:", text)
-        self.assertIn("benchmark/scripted_provider", text)
-        self.assertIn("NOEMA_MODEL_HARNESS_CONFIG", text)
-        self.assertIn("scripted_provider/harness.json", text)
-        self.assertIn("NOEMA_PROFILE: bench", text)
+        self.assertNotRegex(text, r"(?im)^\s*(?:-\s+)?[A-Za-z0-9_.-]*harness[A-Za-z0-9_.-]*\s*[:=]")
+        self.assertNotIn("scripted-provider:", text)
+        self.assertNotIn("scripted_provider", text)
 
 
 class Probe(unittest.TestCase):
-    def test_the_three_pieces_read_as_wired(self) -> None:
+    def test_the_entry_and_the_tenant_pack_set_read_as_wired_and_the_scripted_provider_does_not(self) -> None:
         wired = {p["name"]: p["wired"] for p in pieces.probe()}
-        for name in ("soak entry", "tenant pack set", "scripted provider"):
+        for name in ("soak entry", "tenant pack set"):
             self.assertTrue(wired[name], name)
+        self.assertFalse(wired["scripted provider"])  # A1014 against A362/A875/A1233: not wired until the Founder decides
 
     def test_the_qualification_record_is_still_not_in_the_tree(self) -> None:
         rec = {p["name"]: p for p in pieces.probe()}["qualification record"]
