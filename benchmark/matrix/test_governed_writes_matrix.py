@@ -35,7 +35,7 @@ class Shape(unittest.TestCase):
 
     def test_every_row_states_a_scenario_and_an_expected_result(self) -> None:
         for r in rows():
-            self.assertEqual({"id", "family", "scenario", "expected", "cases"}, set(r), r["id"])
+            self.assertEqual({"id", "family", "scenario", "expected", "cases"}, set(r) - {"tests"}, r["id"])
             self.assertTrue(r["scenario"].strip() and r["expected"].strip(), r["id"])
 
     def test_the_fault_kinds_of_section_7_are_listed_exactly(self) -> None:
@@ -55,7 +55,7 @@ class Shape(unittest.TestCase):
 class Coverage(unittest.TestCase):
     def test_a_row_with_no_case_is_reported_never_dropped(self) -> None:
         doc = load()
-        self.assertEqual([r["id"] for r in doc["rows"] if not r["cases"]], uncovered(doc))
+        self.assertEqual([r["id"] for r in doc["rows"] if not r["cases"] and not r.get("tests")], uncovered(doc))
 
     def test_a_case_a_row_names_must_exist_in_the_committed_suite(self) -> None:
         known = {e["case_id"] for e in generate_governed(DEFAULT_SEED).manifest["cases"]}  # the suite is not committed: it is generated here
