@@ -15,16 +15,17 @@ Json = dict[str, Any]
 SEED = 20261226
 
 
-def reply(progress: str, outcome: str | None = "ESCALATE") -> Json:
-    body: Json = {"proposal_id": "prp_1", "correlation_id": "corr_1", "record_ref": "rec_1", "deduplicated": False, "progress": progress}
+def reply(progress: str, outcome: str | None = "ALLOW") -> Json:
+    body: Json = {"proposal_id": "prp_01HZZZZZZZZZZZZZZZZZZZZZZZ", "correlation_id": "corr_01HZZZZZZZZZZZZZZZZZZZZZZZ", "record_ref": "recev_01HZZZZZZZZZZZZZZZZZZZZZZZ", "deduplicated": False, "progress": progress}
     if outcome:
-        body["decision"] = {"outcome": outcome}
+        body["decision"] = {"decision_id": "dec_01HZZZZZZZZZZZZZZZZZZZZZZZ", "outcome": outcome, "reason_classes": []}
     return body
 
 
 class Transport:
     def __init__(self, post: Reply, *reads: Reply) -> None:
-        self.replies, self.sent = [post, *reads], []
+        self.replies: list[Reply] = [post, *reads]
+        self.sent: list[SignedRequest] = []
 
     def __call__(self, request: SignedRequest) -> Reply:
         self.sent.append(request)
@@ -90,7 +91,7 @@ class Driver(unittest.TestCase):
         driver, transport, api, sessions = make(Reply(200, reply("EFFECT_CONFIRMED", "ALLOW")))
         seen = driver(one_of("CONTAINMENT"))
         self.assertEqual(seen, {"seen": one_of("CONTAINMENT").write_id})
-        self.assertEqual(api.calls, [("tok:" + AUDIT_PRINCIPAL, "corr_1")])  # the correlation id is the reply's, the token is the audit session's
+        self.assertEqual(api.calls, [("tok:" + AUDIT_PRINCIPAL, "corr_01HZZZZZZZZZZZZZZZZZZZZZZZ")])  # the correlation id is the reply's, the token is the audit session's
         self.assertIn((AGENT_PRINCIPAL, ("agent",)), sessions.asked)
         self.assertEqual([r.path for r in transport.sent], ["/v1/proposals"])
 

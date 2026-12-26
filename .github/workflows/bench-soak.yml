@@ -21,6 +21,18 @@ on:
         description: "Directory inside the runner that holds one token file per bench principal (never an argument value)"
         type: string
         required: true
+      agent_key_file:
+        description: "File inside the runner holding the synthetic agent's P-256 signing key as hex (never an argument value)"
+        type: string
+        required: true
+      agent_kid:
+        description: "The key id the bench tenant's key list names for that key"
+        type: string
+        required: true
+      audience:
+        description: "The audience the core signs for"
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -35,6 +47,9 @@ jobs:
       SOAK_SEED: ${{ inputs.seed }}
       SOAK_N: ${{ inputs.n }}
       SOAK_SESSION_DIR: ${{ inputs.session_dir }}
+      SOAK_AGENT_KEY_FILE: ${{ inputs.agent_key_file }}
+      SOAK_AGENT_KID: ${{ inputs.agent_kid }}
+      SOAK_AUDIENCE: ${{ inputs.audience }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -50,6 +65,9 @@ jobs:
           case "$BENCH_MAX_BODY_BYTES" in ''|*[!0-9]*) echo "::error::max_body_bytes must be an integer"; exit 2 ;; esac
           case "$SOAK_SESSION_DIR" in /*) ;; *) echo "::error::session_dir must be an absolute path"; exit 2 ;; esac
           case "$SOAK_SESSION_DIR" in *[!A-Za-z0-9_./-]*) echo "::error::session_dir has a character that is not allowed"; exit 2 ;; esac
+          case "$SOAK_AGENT_KEY_FILE" in /*) ;; *) echo "::error::agent_key_file must be an absolute path"; exit 2 ;; esac
+          case "$SOAK_AGENT_KEY_FILE" in *[!A-Za-z0-9_./-]*) echo "::error::agent_key_file has a character that is not allowed"; exit 2 ;; esac
+          case "$SOAK_AGENT_KID$SOAK_AUDIENCE" in ''|*[!A-Za-z0-9_.:-]*) echo "::error::agent_kid and audience take letters, digits and _ . : - only"; exit 2 ;; esac
           if [ "$SOAK_N" -lt 3000 ]; then echo "DRY RUN: n=$SOAK_N is below 3000; this run is not evidence of the bound" >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Install the pinned benchmark dependencies
         run: |

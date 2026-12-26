@@ -74,11 +74,11 @@ class ScriptedProvider(unittest.TestCase):
 
 
 class Probe(unittest.TestCase):
-    def test_the_entry_and_the_tenant_pack_set_read_as_wired_and_the_scripted_provider_does_not(self) -> None:
+    def test_the_entry_and_the_tenant_pack_set_read_as_wired_and_no_scripted_provider_is_a_piece(self) -> None:
         wired = {p["name"]: p["wired"] for p in pieces.probe()}
         for name in ("soak entry", "tenant pack set"):
             self.assertTrue(wired[name], name)
-        self.assertFalse(wired["scripted provider"])  # A1014 against A362/A875/A1233: not wired until the Founder decides
+        self.assertNotIn("scripted provider", wired)  # A2324: the soak has no model path; the harness choice stays closed (A362, A875, A1233)
 
     def test_the_qualification_record_is_still_not_in_the_tree(self) -> None:
         rec = {p["name"]: p for p in pieces.probe()}["qualification record"]

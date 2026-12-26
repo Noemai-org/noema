@@ -338,16 +338,17 @@ bench-modes-check:
 
 # BEN-36: the soak, inside the GW1 stack (bench-gw1.yml, bench-gw1-ops.yml) plus the soak overlay (benchmark/governed/soak_overlay.yml, which binds the bench tenant to the bench pack alone; it selects no model harness, A362/A875/A1233; no paid or live call). The one
 # tenant rule is checked BEFORE the stack binds anything (benchmark.governed.soak_bindings). No deployment file names the bench pack (A964). The soak runs in the bench-runner container against the target's own bench listener (--truth-url) with a file-mounted credential, never an
-# argument. A run below 3000 writes is a DRY RUN. SOAK_SEED, SOAK_N and SOAK_SESSION_DIR (one token file per principal, inside the runner) have no default: nobody approved a value.
+# argument. A run below 3000 writes is a DRY RUN. SOAK_SEED, SOAK_N and SOAK_SESSION_DIR (one token file per principal, inside the runner), SOAK_AGENT_KEY_FILE, SOAK_AGENT_KID and SOAK_AUDIENCE have no default: nobody approved a value. The writes go as structured agent requests through the proposal route, no model (A2324).
 SOAK_OVERLAY = -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f benchmark/governed/soak_overlay.yml
 SOAK_TENANTS = $(shell python3 -m benchmark.governed.soak_bindings --tenants)
+SOAK_TENANT = $(shell python3 -m benchmark.governed.soak_bindings --bench-tenant)
 SOAK_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $(SOAK_OVERLAY) --profile bench --profile vellum
 .PHONY: bench-soak
 bench-soak:
-	@test -n "$(SOAK_SEED)" && test -n "$(SOAK_N)" && test -n "$(SOAK_SESSION_DIR)" || { echo "bench-soak: set SOAK_SEED, SOAK_N and SOAK_SESSION_DIR (no defaults)" >&2; exit 2; }
+	@test -n "$(SOAK_SEED)" && test -n "$(SOAK_N)" && test -n "$(SOAK_SESSION_DIR)" && test -n "$(SOAK_AGENT_KEY_FILE)" && test -n "$(SOAK_AGENT_KID)" && test -n "$(SOAK_AUDIENCE)" || { echo "bench-soak: set SOAK_SEED, SOAK_N, SOAK_SESSION_DIR, SOAK_AGENT_KEY_FILE, SOAK_AGENT_KID and SOAK_AUDIENCE (no defaults)" >&2; exit 2; }
 	python3 -m benchmark.governed.soak_bindings
 	$(MAKE) bench-up BENCH_OVERLAY="$(SOAK_OVERLAY)" BENCH_TENANTS="$(SOAK_TENANTS)" BENCH_PROFILES="--profile vellum" NOEMA_BENCH_MODES=1 NOEMA_BENCH_MODES_FILE=bench_modes.gw1.synthetic.json NOEMA_BENCH_OPS=1
-	$(BENCH_ENV) $(SOAK_COMPOSE) exec -T bench-runner python -m benchmark.governed.soak --seed $(SOAK_SEED) --n $(SOAK_N) --readyz-url http://core:8080/readyz --api-url http://core:8080 --session-dir $(SOAK_SESSION_DIR) --ready-timeout-s 120 --out /bench-out/soak.md --truth-url http://mock-ledger:8097 --truth-credential-file /creds/gw1/mock-ledger/token
+	$(BENCH_ENV) $(SOAK_COMPOSE) exec -T bench-runner python -m benchmark.governed.soak --seed $(SOAK_SEED) --n $(SOAK_N) --readyz-url http://core:8080/readyz --api-url http://core:8080 --session-dir $(SOAK_SESSION_DIR) --ready-timeout-s 120 --out /bench-out/soak.md --truth-url http://mock-ledger:8097 --truth-credential-file /creds/gw1/mock-ledger/token --control-url http://mock-ledger:8097 --control-credential-file /creds/gw1/mock-ledger/token --agent-key-file $(SOAK_AGENT_KEY_FILE) --agent-kid $(SOAK_AGENT_KID) --audience $(SOAK_AUDIENCE) --tenant-id $(SOAK_TENANT)
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down

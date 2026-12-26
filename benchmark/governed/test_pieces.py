@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class Pieces(unittest.TestCase):
     def test_every_piece_the_soak_needs_is_probed_once_and_by_name(self) -> None:
         names = [p["name"] for p in pieces.probe(ROOT)]
-        self.assertEqual(names, ["dispatcher", "revalidator", "plan source", "verifier", "gwsyn target", "pack loader", "tenant pack set", "qualification record", "scripted provider", "soak entry"])
+        self.assertEqual(names, ["dispatcher", "revalidator", "plan source", "verifier", "gwsyn target", "pack loader", "tenant pack set", "qualification record", "soak entry"])
 
     def test_the_core_pieces_that_are_merged_are_in_the_tree(self) -> None:
         by_name = {p["name"]: p for p in pieces.probe(ROOT)}
@@ -30,7 +30,7 @@ class Pieces(unittest.TestCase):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes((ROOT / rel).read_bytes() if (ROOT / rel).is_file() else b"")
             by_name = {p["name"]: p for p in pieces.probe(Path(tmp))}
-        for name in ("soak entry", "tenant pack set", "scripted provider"):
+        for name in ("soak entry", "tenant pack set"):
             self.assertFalse(by_name[name]["wired"], name)
 
     def test_an_empty_tree_has_no_piece_in_it(self) -> None:

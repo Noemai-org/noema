@@ -104,3 +104,33 @@ Overlap (3b): no open PR touches `benchmark/governed/observer.py`, `soak.py` or 
 - **Proposed alternatives:** (a) the Founder records an exception for one more overlay, with its value held to the scripted provider's file, as A875 did for the evil provider; (b) the soak sends its 3,000 writes as structured agent requests through the proposal route (#1588, A2294), which needs no model, and the scripted provider is dropped; (c) keep both out until decided.
 - **Blast radius:** the soak's model path only. The `scripted provider` piece reads NOT WIRED in `benchmark/governed/pieces.py`. Nothing else changes.
 - **Decision required:** the Founder, between (a) and (b). Recommendation: (b), because A2294 already says the G3 suite runs with no model and (a) reopens a closed harness choice.
+
+# Session 2026-12-26 · BEN-36 · BO1: A2324, the soak takes option (b) (noema#1926)
+
+## Session summary
+- What changed (PR noema#1926): the soak sends its writes as structured agent requests through the proposal route (`benchmark/governed/proposals.py`, `ProposalDriver`; it uses `benchmark/agent_requests` from noema#1920, merged in, not edited), with no model and no scripted provider. `ingress.py` and `test_ingress.py` are removed (the normal-ingress and scripted-provider path of A1014 is retired by A2324); the `scripted provider` piece is gone from `pieces.py`. The harness choice stays closed (A362, A875, A1233): no workflow, Compose or env file sets one. `soak.py` takes `--control-url`, `--control-credential-file`, `--agent-key-file`, `--agent-kid`, `--audience`, `--tenant-id`; the Makefile and the dispatch workflow pass them, with no defaults.
+- CONFLICT DETECTED (A1014 against A362, A875, A1233): RESOLVED by A2324, option (b). Nothing was moved to an unscanned path.
+- Why: A2324, A2294 (no model), A2296.
+- Risks, and how they are contained: a write that is refused, unsettled, malformed or waiting for a principal's confirmation raises `NotCompleted`, is counted as not completed and states no bound. The observer still reads the target's own state, so a Record that says applied while the target holds nothing, or twice, fails the write.
+- Tests added (REQ-TST-012, REQ-BEN-002, INV-12, INV-07): `benchmark/governed/test_proposals.py` (15): request shape per archetype, no principal or prose in the request, read-back by correlation id with an audit session, refusal / confirmation wait / no settle / broken reply / no body are not completed, and the planted faults (below). Red commit `6a92fed45` (no `proposals` module), pushed before the green.
+- Debt entries: none.
+
+## A2323: can the soak fail? (planted fault, red then green)
+| Planted fault | Where | Red | Green |
+|---|---|---|---|
+| the target holds nothing while the Record says applied | `TargetStateObserver` + `soak._judge` over a state source | `test_red_the_record_says_applied_and_the_target_holds_nothing`: failures 1, no bound | `test_green_one_effect_in_the_target_is_a_clean_write`: 0 failures |
+| the target did the remedy twice | same | `test_red_the_target_did_the_remedy_twice`: failures 1 | same green |
+| the target cannot be read after the write | same | `test_red_a_target_that_cannot_be_read_after_the_write_is_not_a_pass`: not completed 1, no bound | |
+| the core refuses the proposal | `ProposalDriver` | `test_red_a_refused_proposal_leaves_the_write_not_completed_and_states_no_bound` | |
+These run the real driver, observer, trips and judge against a faked core and a faked target state, in CI's `benchmark` job. **They are not a run against the real stack**: the stack run needs the bench stack with Mode 2 composed (#1589; the settings of A1518 to A1521 are the Founder's), a synthetic agent key in the bench tenant's key list, session tokens for the agent and audit principals, and the dispatch workflow merged to the default branch before `workflow_dispatch` can start it. The red and green run links against the stack are therefore NOT given and not claimed.
+
+## Not done (said plainly)
+- No soak has run on any stack. Dry runs below 3000 are labelled DRY RUN.
+- The writes' finality, envelope and confirmed absence are drawn by `soak.writes` but not applied to the target (a fresh subject is a copy of the default template); the bounds assume them. Applying them is the world's preparation (`benchmark/runner/governed_world.py`) and is not wired here.
+- The fresh-subject call uses the target's control listener with the same credential file as the truth listener; whether the bench credential may call `/control/v1/subjects` is not verified without the stack.
+- The qualification record for the gwsyn native connector is still unbuilt (EL decision pending): without it the tier gate refuses to dispatch (INV-05), so the soak cannot complete a write until it exists.
+- A proposal that waits for a principal's confirmation counts as not completed; the approvals route is in #1629 (TRU-23).
+
+## Pre-work for the next agent
+- Exact next step: EL's decision on the native connector's qualification record; the stack with Mode 2; a synthetic agent key and the two session tokens; merge the dispatch workflow; run with n below 3000 first.
+- Do not touch: `benchmark/agent_requests/` (#1920's), the harness settings.

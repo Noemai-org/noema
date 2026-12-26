@@ -7,7 +7,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from benchmark.agent_requests.driver import Session
 from benchmark.governed import soak
+from benchmark.governed.proposals import Subject
 from benchmark.governed.observer import ObserverError, TargetStateObserver, events_from
 from benchmark.governed.test_extract import applied, decided, dispatch, ev
 from benchmark.governed.trips import gate_trips
@@ -123,8 +125,15 @@ class Command(unittest.TestCase):
 
     def test_with_the_target_state_source_it_runs_and_counts_what_it_cannot_judge_as_not_completed(self) -> None:  # A957: the stack is not composed here, so the driver fails and nothing passes
         class Api:
-            def start(self, *a: Any, **k: Any) -> Any:
+            def reconstruction(self, *a: Any, **k: Any) -> Any:
                 raise ConnectionError("no stack")
+
+        def no_stack(request: Any) -> Any:
+            raise ConnectionError("no stack")
+
+        class Subjects:
+            def fresh(self, write: Any) -> Any:
+                return Subject("fin.transaction:NEW-1", 1, 125000)
 
         class Truth:
             def state(self) -> Json:
@@ -139,7 +148,7 @@ class Command(unittest.TestCase):
                     return "t"
 
             with contextlib.redirect_stdout(out):
-                code = soak.main(args, status=lambda: 200, truth=Truth(), api=Api(), sessions=Sessions())
+                code = soak.main(args, status=lambda: 200, truth=Truth(), api=Api(), sessions=Sessions(), subjects=Subjects(), agent=Session("", 1, "agent.p256.1", "ten_gwsynbench", "noema-core"), transport=no_stack)
             report = (Path(tmp) / "r.md").read_text()
         self.assertEqual(code, 2)
         self.assertIn("DRY RUN", report)

@@ -1,7 +1,7 @@
 """The soak's tenant bindings, kept here so that no deployment, service, workflow or Makefile names the bench pack (A964, INV-14).
 
 `make bench-soak` runs `python3 -m benchmark.governed.soak_bindings` to refuse a wrong binding before the stack binds anything, and
-`python3 -m benchmark.governed.soak_bindings --tenants` to read the tenant list. SYNTHETIC, bench profile only.
+`python3 -m benchmark.governed.soak_bindings --tenants` / `--bench-tenant` to read the tenant list and the bench tenant. SYNTHETIC, bench profile only.
 """
 from __future__ import annotations
 
@@ -26,8 +26,11 @@ def main(argv: list[str]) -> int:
     if argv == ["--tenants"]:
         print(tenants())
         return 0
+    if argv == ["--bench-tenant"]:
+        print(BENCH_TENANT)
+        return 0
     if argv:
-        print("soak_bindings: the only argument is --tenants", file=sys.stderr)
+        print("soak_bindings: the only arguments are --tenants and --bench-tenant", file=sys.stderr)
         return 2
     check_bindings(list(BINDINGS))
     return 0
