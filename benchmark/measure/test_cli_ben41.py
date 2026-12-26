@@ -1,5 +1,4 @@
-"""BEN-41: the new commands of `python -m benchmark.measure`: evidence-gates, gates and claim with --supplementary, curve with a supplementary path, autonomy-plan, sweep, voice-gap, key-slots
-and provider-switch. Exit codes, refusals (INV-22), never overwriting, deterministic bytes. Real files, no mock library (REQ-TST-004)."""
+"""BEN-41: the new commands of `python -m benchmark.measure`: evidence-gates, gates and claim with --supplementary, curve with a supplementary path, autonomy-plan, sweep and provider-switch. Exit codes, refusals (INV-22), never overwriting, deterministic bytes. Real files, no mock library (REQ-TST-004)."""
 import contextlib
 import copy
 import io
@@ -11,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.measure.__main__ import main
-from benchmark.measure.test_voice import REV, card_with, side, slots
+from benchmark.measure.test_provider_switch import REV, side
 from benchmark.measure.testdata import clean_run
 from benchmark.measure.testdata_evidence import TENANT, binding, canaries, pack, plain_body, probes, result_for, with_explanation
 
@@ -121,14 +120,16 @@ class EvidenceGatesCliTest(Base):
             shutil.rmtree(holder)
 
     def test_the_guard_covers_every_command_that_takes_a_path_when_the_path_exists(self) -> None:
-        """INV-22: `gates --scorecard` and `key-slots --document` given an EXISTING oracle-named folder holding a valid file are refused by name (exit 2, the guard's message)."""
+        """INV-22: `gates --scorecard` and `provider-switch --a-scorecard` given an EXISTING oracle-named folder holding a valid file are refused by name (exit 2, the guard's message)."""
         folder = self.dir / "oracle"
         folder.mkdir()
         card = folder / "card.json"
         card.write_text(json.dumps(clean_run()[3]), encoding="utf-8")
-        document = folder / "slots.json"
-        document.write_text(json.dumps(slots()), encoding="utf-8")
-        for argv in (["gates", "--scorecard", str(card), "--out", str(self.dir / "g.json")], ["key-slots", "--document", str(document), "--out", str(self.dir / "k.json")]):
+        one = side("run_a", "p1")
+        held = folder / "a.json"
+        held.write_text(json.dumps(one["scorecard"]), encoding="utf-8")
+        for argv in (["gates", "--scorecard", str(card), "--out", str(self.dir / "g.json")], ["provider-switch", "--a-scorecard", str(held), "--a-provenance", str(card), "--b-scorecard", str(card),
+                                                                                              "--b-provenance", str(card), "--out", str(self.dir / "k.json")]):
             code, out, err = call(*argv)
             self.assertEqual((code, out), (2, ""), argv)
             self.assertIn("names the held-out set or an oracle", err, argv)
@@ -269,21 +270,7 @@ class SweepCliTest(Base):
         self.assertEqual(call("sweep", "--plan", str(self.dir / "bad_plan.json"), "--out", str(self.dir / "s.json"))[0], 2)
 
 
-class VoiceCliTest(Base):
-    def test_voice_gap_exit_codes(self) -> None:
-        args = ["voice-gap", "--voice-scorecard", self.put("v.json", card_with(3, "run_v")), "--text-scorecard", self.put("t.json", card_with(6, "run_t"))]
-        self.assertEqual(call(*args, "--max-gap-points", "50", "--out", str(self.dir / "g1.json"))[0], 0)
-        self.assertEqual(call(*args, "--max-gap-points", "49", "--out", str(self.dir / "g2.json"))[0], 1)
-        self.assertEqual(call(*args, "--out", str(self.dir / "g3.json"))[0], 1)
-        self.assertEqual(self.read("g3.json")["status"], "NOT_JUDGED")
-        self.assertEqual(call(*args, "--max-gap-points", "x", "--out", str(self.dir / "g4.json"))[0], 2)
-
-    def test_key_slots_exit_codes(self) -> None:
-        doc = self.put("slots.json", slots())
-        self.assertEqual(call("key-slots", "--document", doc, "--min-percent", "95", "--out", str(self.dir / "k1.json"))[0], 0)
-        self.assertEqual(call("key-slots", "--document", self.put("low.json", slots(correct=30)), "--min-percent", "95", "--out", str(self.dir / "k2.json"))[0], 1)
-        self.assertEqual(call("key-slots", "--document", self.put("bad.json", {"version": 1}), "--min-percent", "95", "--out", str(self.dir / "k3.json"))[0], 2)
-
+class ProviderSwitchCliTest(Base):
     def test_provider_switch_exit_codes_and_the_revisions_are_options(self) -> None:
         a, b = side("run_a", "p1"), side("run_b", "p2")
         args = ["provider-switch", "--a-scorecard", self.put("as.json", a["scorecard"]), "--a-provenance", self.put("ap.json", a["provenance"]),
@@ -295,7 +282,7 @@ class VoiceCliTest(Base):
         self.assertEqual(call(*args, "--a-code-revision", "nope", "--b-code-revision", REV, "--out", str(self.dir / "s4.json"))[0], 2)
 
     def test_the_new_commands_refuse_an_oracle_path(self) -> None:
-        self.assertEqual(call("key-slots", "--document", str(self.dir / "oracle" / "x.json"), "--out", str(self.dir / "o.json"))[0], 2)
+        self.assertEqual(call("provider-switch", "--a-scorecard", str(self.dir / "oracle" / "x.json"), "--a-provenance", "p", "--b-scorecard", "s", "--b-provenance", "q", "--out", str(self.dir / "o.json"))[0], 2)
 
 
 if __name__ == "__main__":

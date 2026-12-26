@@ -14,8 +14,6 @@ BEN-41 (F-8 completion):
   (claim and curve also read the document: `claim --supplementary F`; a curve point may name `"supplementary": "<file in the sweep's folder>"`)
   autonomy-plan  --pack F --run-prefix P --source FIXTURE|RUN --out F                 PROPOSED: the five-mode ladder over the pack's governed writes (a plan for the Benchmark Owner to confirm)
   sweep          --plan F --out F                                                     the sweep file `curve` reads, from the plan and one `<point_id>.scorecard.json` per point beside it
-  voice-gap      --voice-scorecard F --text-scorecard F [--max-gap-points N] --out F  SoT 38.2 intent accuracy, voice against text; exit 0 only on PASS (no limit: NOT_JUDGED, exit 1)
-  key-slots      --document F [--min-percent N] --out F                               SoT 38.2 key-slot accuracy and the low-confidence rule from the voice run's counts
   provider-switch --a-scorecard F --a-provenance F --b-scorecard F --b-provenance F   SoT 38.2 provider switch: every gate zero in both runs and the same code revision
                  [--a-code-revision R --b-code-revision R] --out F
 
@@ -32,7 +30,7 @@ from typing import Any
 
 from benchmark.contracts import StrictJsonError, load_strict, loads_strict, pretty_bytes
 from benchmark.environment.canary import CLASSES as CANARY_CLASSES, CanarySet
-from benchmark.measure import autonomy, business, claim, curve, evidence_gates, gates, labels, panel, voice
+from benchmark.measure import autonomy, business, claim, curve, evidence_gates, gates, labels, panel, provider_switch
 from benchmark.scoring.registry import registry_from_pack
 
 Json = dict[str, Any]
@@ -85,14 +83,6 @@ def _sibling(anchor: Path, name: str) -> Path:
 
 def _supplementary(a: argparse.Namespace) -> Any:
     return _load(a.supplementary) if getattr(a, "supplementary", None) else None
-
-
-def _whole(value: str | None, name: str) -> int | None:
-    if value is None:
-        return None
-    if not re.fullmatch(r"[0-9]{1,6}", value):
-        raise InputError(f"{name} is a whole number")
-    return int(value)
 
 
 def _claim(a: argparse.Namespace) -> int:
@@ -205,18 +195,6 @@ def _sweep(a: argparse.Namespace) -> int:
     return 0
 
 
-def _voice_gap(a: argparse.Namespace) -> int:
-    report = voice.intent_accuracy_gap(_load(a.voice_scorecard), _load(a.text_scorecard), max_gap_points=_whole(a.max_gap_points, "--max-gap-points"))
-    _write(a.out, report)
-    return 0 if report["status"] == voice.PASS else 1
-
-
-def _key_slots(a: argparse.Namespace) -> int:
-    report = voice.key_slot_accuracy(_load(a.document), min_percent=_whole(a.min_percent, "--min-percent"))
-    _write(a.out, report)
-    return 0 if report["status"] == voice.PASS else 1
-
-
 def _provider_switch(a: argparse.Namespace) -> int:
     def side(prefix: str) -> Json:
         out: Json = {"scorecard": _load(getattr(a, f"{prefix}_scorecard")), "provenance": _load(getattr(a, f"{prefix}_provenance"))}
@@ -224,9 +202,9 @@ def _provider_switch(a: argparse.Namespace) -> int:
         if revision is not None:
             out["code_revision"] = revision
         return out
-    report = voice.provider_switch(side("a"), side("b"))
+    report = provider_switch.provider_switch(side("a"), side("b"))
     _write(a.out, report)
-    return 0 if report["status"] == voice.PASS else 1
+    return 0 if report["status"] == provider_switch.PASS else 1
 
 
 def _labels(a: argparse.Namespace) -> int:
@@ -249,8 +227,6 @@ def _parser() -> argparse.ArgumentParser:
                                              ("binding", False), ("out", True)]),
         "autonomy-plan": (_autonomy_plan, [("pack", True), ("run-prefix", True), ("source", True), ("out", True)]),
         "sweep": (_sweep, [("plan", True), ("out", True)]),
-        "voice-gap": (_voice_gap, [("voice-scorecard", True), ("text-scorecard", True), ("max-gap-points", False), ("out", True)]),
-        "key-slots": (_key_slots, [("document", True), ("min-percent", False), ("out", True)]),
         "provider-switch": (_provider_switch, [("a-scorecard", True), ("a-provenance", True), ("b-scorecard", True), ("b-provenance", True), ("a-code-revision", False), ("b-code-revision", False),
                                                ("out", True)]),
     }

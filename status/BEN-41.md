@@ -241,3 +241,16 @@ The first E19 assertion also checks that a clean run with the same files exits 0
 - `n` counts the cases the scorecard scored: merged `feat/BEN-40-adversarial-suite-measured` at `7e1bab914` (no rebase, A771). A directory whose count for the scope differs from the scorecard's is refused (`ClaimError`, exit 2, nothing written), including with the A1791 all-rows rule and a supplementary document.
 - One test here changed by one expression: `test_no_cases_in_scope_keeps_its_reason_and_adds_the_rows_reason` now passes a scorecard that scored no case (`n_cases=0`) beside the empty case list, so the two agree; the reasons it asserts are unchanged. README conflict resolved by keeping the A1791 text and adding the new refusal.
 - Local: 258 tests in `benchmark/measure` and `mypy --strict benchmark/measure` pass.
+
+# Session 2026-12-26 · BEN-41 · A2257, A2259: voice-versus-text metrics removed
+
+## Session summary
+- What changed: voice is out of the POC (A2257, A2259). Removed `voice.py` and `test_voice.py` with the `voice-gap` and `key-slots` commands (the intent-accuracy gap and the 95% key-slot rule). Kept the Tier 0 scorer checks, including `provider-switch` (every gate zero in both runs, same code revision), now in `provider_switch.py` with `test_provider_switch.py`; README and the CLI tests follow. The voice code on main is untouched (it goes with the model service in ING-20). noema#1619 closed unmerged per the same ruling.
+- Decision recorded (A2223): `provider-switch` is a gate-zero check on the Understanding provider, not a voice-versus-text metric, so it stays. Its pinned `kind` values are data from the provenance contract and are unchanged.
+- Tests: red `d30e75101` (`test_voice_removed`: the two commands are refused, the module is gone, `provider-switch` stays); green is the next commit. 247 tests in `benchmark/measure` pass; `mypy --strict benchmark/measure` clean.
+- Regression cases added: `test_voice_removed`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads once at the green head. The voice-gap and key-slots history above (V1 to V19, K1) is history only; those mutants no longer apply.
+- Do not touch: the voice code on main.
