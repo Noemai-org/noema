@@ -36,9 +36,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/metrics"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
@@ -88,12 +90,9 @@ func (l *lap) report() {
 var obsEpoch = time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC) // SYNTHETIC
 
 // issuerFixture is the real Trust issuer over an ALLOW decision, with SYNTHETIC keys.
-func issuerFixture(tb testing.TB) (*grants.Keys, *grants.Issuer, decide.Decision, grants.Step) {
+func issuerFixture(tb testing.TB) (*granttest.Keys, *grants.Issuer, decide.Decision, grants.Step) {
 	tb.Helper()
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k1", Secret: bytes.Repeat([]byte{1}, 32)}})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	keys := granttest.New(tb, "obs04")
 	iss, err := grants.NewIssuer(keys, ids.New(clock.NewManual(obsEpoch), rand.New(rand.NewSource(1))), rand.New(rand.NewSource(2)), 10*time.Minute)
 	if err != nil {
 		tb.Fatal(err)
@@ -192,7 +191,7 @@ func newBenchWorld(tb testing.TB) *benchWorld {
 	signingtest.Register(tb, admin, ring)
 	signers := recordsig.All(tb, admin, "obs04-bench", map[string]chain.Signer{"core-execution": ring})
 	led := &ledger.Ledger{Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen, Signers: signers}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
-	execKeys := crypto.NewKeyRing(map[string][]byte{execKeyID: []byte("synthetic-test-key-not-a-secret")})
+	execKeys := sigtest.Synthetic("obs04-e2e", execKeyID)
 	return &benchWorld{led: led, exec: exec, clk: clk, trust: &trustStandIn{pool: trustPool, keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}}
 }
 
