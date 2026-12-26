@@ -89,7 +89,7 @@ CREATE ROLE record_read NOLOGIN;
 CREATE ROLE record_verify NOLOGIN;
 -- The Record-only role of a login bound to an emitter that is not a power (DEBT-07): migration 0004 grants it the append functions and nothing else.
 CREATE ROLE record_emitter NOLOGIN;
--- The operator console's read-only group (UI-08, migration 0219): it holds no table privilege and executes two functions. NOLOGIN; one login per tenant is a member of it (below, with its own secret).
+-- The operator console's read-only group (UI-08, migration 0220): it holds no table privilege and executes two functions. NOLOGIN; one login per tenant is a member of it (below, with its own secret).
 CREATE ROLE console_read NOLOGIN;
 -- The verification job logs in as this; migration 0006 grants record_verify its privileges.
 CREATE ROLE noema_verify LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verify_pw' IN ROLE record_verify;

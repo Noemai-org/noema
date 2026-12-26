@@ -1,4 +1,4 @@
--- 0219 (renumbered from the placeholder 0100, A2237; the number is a claim, the later pull request to merge renumbers): the console's read-only, tenant-isolated database role (UI-08 slice 1; REQ-UI-003, REQ-SEC-004, REQ-AUD-001; INV-03, INV-12, INV-25; A1901 item 3, A2028;
+-- 0220 (renumbered from the placeholder 0100, A2237; the number is a claim, the later pull request to merge renumbers): the console's read-only, tenant-isolated database role (UI-08 slice 1; REQ-UI-003, REQ-SEC-004, REQ-AUD-001; INV-03, INV-12, INV-25; A1901 item 3, A2028;
 -- docs/design/operator-console.md section 4). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole): the group role console_read is
 -- created beside the others in deploy/compose/postgres/init.sh, and this file only grants to it.
 --
