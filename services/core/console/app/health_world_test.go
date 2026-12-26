@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
@@ -113,7 +114,7 @@ func healthControl(mux *http.ServeMux, t *testing.T, w *world) {
 		case "failover":
 			w.failover(t, "ten_aa", "corr_hb"+strconv.Itoa(k))
 		case "acknowledged":
-			w.acknowledge(t, "ten_aa", "rcp_hb"+strconv.Itoa(k), time.Now().UTC().Format("2006-01-02T15:04:05Z"))
+			w.acknowledge(t, "ten_aa", "rcp_hb"+strconv.Itoa(k), clock.System{}.Now().UTC().Format("2006-01-02T15:04:05Z"))
 		default:
 			http.Error(rw, "no", http.StatusBadRequest)
 			return
