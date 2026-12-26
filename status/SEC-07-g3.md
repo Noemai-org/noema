@@ -18,3 +18,25 @@ Overlap (3b): none open on `tools/ci/g3_scanners*` or `g3-scanners.yml`.
 
 ## Pre-work for the next agent
 - Exact next step: dispatch `g3-scanners`, attach the run link to the G3 record.
+
+# Session 2026-12-27 · SEC-07 · BO1 fork: SR2's findings on noema#1921 (A2323)
+
+## SR2 findings, each with its fix and evidence
+| SR2 | Finding | Fix | Evidence |
+|---|---|---|---|
+| 1 | the workflow can never be CLEAN: PyYAML is not installed | `g3-scanners.yml` installs `tools/ci/requirements.lock` with `--require-hashes`, as `safeguards.yml` does | workflow step; the step's script names the failure when PyYAML is missing |
+| 2 | a vulnerable dependency and insecure code read CLEAN | `g3_scanners.ABSENT`: `dependency-vulnerability-scan` and `static-code-security-scan` are NOT_RUN rows in every log, so the verdict is never CLEAN and the job is red until a scanner exists. No scanner is added (AGENT-14). | `Aggregator.test_the_two_scans_the_repository_does_not_have_keep_the_verdict_off_clean`; mutant "no absent scans" killed |
+| 3 | CLEAN after scanning nothing | `g3_secret_guard.py`: NOT_RUN for a shallow clone, an unreadable repository, an error line, a missing or different commit count; CLEAN only when gitleaks scanned exactly `git rev-list --count HEAD` commits | `SecretScan` tests (7); five mutants killed |
+| 4 | `checks` red: test not wired | wired in the earlier push; `test_g3_planted_faults.py` is wired now with `GITLEAKS` | `test_safeguards_wires_every_ci_test` passes |
+| 5 | NOT_RUN unreachable | `result_of`: exit 0 CLEAN, 1 FINDINGS, anything else (2, 3, a missing script) NOT_RUN | `test_exit_codes_map_0_clean_1_findings_anything_else_not_run` |
+| 6 | probe named like a scan; no SHA or versions; 4 steps droppable | step renamed `planted-leak-probe-selftest`; the log carries the commit, the gitleaks version and Python's; the test pins all nine default step names | `test_the_log_names_the_commit_and_the_scanner_versions`, `test_every_default_step_is_named_...` |
+
+## A2323: each step shown red with its fault, then green without it (`tools/ci/test_g3_planted_faults.py`, real scripts, real pinned gitleaks)
+secret-scan: a secret committed then deleted -> exit 1, token never printed; a shallow clone with a secret one commit back, GIT_DIR nowhere, a blind scanner, a partial scan and an error line -> exit 3. dependency-pins: unpinned action / unpinned Python dependency -> 1, pinned -> 0.
+workflow-secret-refs: unlisted secret -> 1, listed -> 0. workflow-env-refs: another area's environment -> 1. workflow-permissions: `write-all` -> 1, `contents: read` -> 0. no-rapid-files: a committed `testdata/rapid` file -> 1, removed -> 0. planted-canaries: a blind scanner -> nonzero, the real one -> 0.
+Not re-proven here: `neutrality-guard` (its own tests, not this PR's check) and `planted-leak-probe-selftest` (its own `test_sec07_nightly.py`).
+Hand mutants killed (8): no shallow check, no count equality, no error-line check, no count-present check, exit 3 read as findings, no absent scans, a leak read as clean, a scan one commit short.
+
+## Not done
+- A real dependency-vulnerability scan and a code-security scan: need a scanner the founders approve (AGENT-14); an [OPEN] entry belongs in docs/open-decisions.md (the `docs` repository; not edited from here).
+- The red and green CI run links: red `fde5a3688`, green below (filled when the runs finish).

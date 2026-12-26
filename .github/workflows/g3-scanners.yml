@@ -1,6 +1,6 @@
 # G3 "Scanners clean" (SEC-07, SEC-03, PLT-05; REQ-SEC-003): a hand dispatch runs the repository's own pinned scanners together over the whole history (gitleaks from tools/ci/install_tools.sh, the planted canaries, the planted
-# leaks on every surface, the secret and environment references, the pins, the permissions, the neutrality guard) and records each step with tools/ci/g3_scanners.py. A finding is FINDINGS and a scanner that cannot start is
-# NOT_RUN: neither is clean. No new scanner is added. No secret is read; nothing is written to the repository or to issues.
+# leaks on every surface, the secret and environment references, the pins, the permissions, the neutrality guard) and records each step with tools/ci/g3_scanners.py. A finding is FINDINGS and a scanner that cannot start or scans nothing is
+# NOT_RUN: neither is clean. The dependency-vulnerability scan and the static code-security scan do not exist here, so their rows are NOT_RUN and this job is red until the founders approve a scanner (AGENT-14). No new scanner is added. No secret is read; nothing is written to the repository or to issues.
 name: g3-scanners
 on:
   workflow_dispatch:
@@ -23,6 +23,9 @@ jobs:
           python-version: "3.13"
       - name: Install the pinned scanners
         run: tools/ci/install_tools.sh "$RUNNER_TEMP/bin"
+      # Finding 1 of SR2 on noema#1921: the workflow-permissions step needs PyYAML; without it the job could never be clean. The one hash-pinned wheel of safeguards.yml, nothing else.
+      - name: Install the pinned YAML parser
+        run: python3 -m pip install --require-hashes "--only-binary=:all:" --no-deps -r tools/ci/requirements.lock
       - name: Run the scanners and record each step
         run: python3 -I tools/ci/g3_scanners.py "$RUNNER_TEMP/bin/gitleaks" "$RUNNER_TEMP/scanner-log.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
