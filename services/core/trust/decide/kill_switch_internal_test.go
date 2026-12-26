@@ -15,7 +15,7 @@ func TestOnlyTheKillSwitchsOwnUnknownIsItsDecision(t *testing.T) {
 	complete := Basis{
 		PackVersion: "sim.pack@1.0.0", EvidenceSnapshotID: "snap_01", EvaluatedAt: 1_700_000_100,
 		PolicyRules:       []PolicyRuleVersion{{RuleID: "sim.pol.default.permit_reads", PolicyID: "sim.pol", Version: "3.1"}},
-		EvidenceFreshness: []Freshness{{EvidenceID: "ev_1", EffectiveAt: 1_700_000_000, Source: "sim.src.ledger", AgeSeconds: 42, EffectiveLimitSeconds: 300, LimitSetBy: LimitByTrustProfile}},
+		EvidenceFreshness: []Freshness{{EvidenceID: "ev_1", EffectiveAt: 1_700_000_000, Source: "sim.src.first", AgeSeconds: 42, EffectiveLimitSeconds: 300, LimitSetBy: LimitByTrustProfile}},
 	}
 	for name, c := range map[string]struct {
 		d    Decision
