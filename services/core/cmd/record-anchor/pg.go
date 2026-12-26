@@ -52,7 +52,7 @@ func (d pgDatabase) Head(ctx context.Context, tenantID string) (anchor.Head, boo
 }
 
 func (d pgDatabase) verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock, results verify.ResultStore) runner {
-	return &verify.Verifier{DB: d.pool, Alerts: a, Metrics: m, Clock: clk, Anchors: anchors, Results: results}
+	return &verify.Verifier{DB: d.pool, Alerts: a, Metrics: m, Clock: clk, Anchors: anchors, Results: results, Corrections: verify.RecordEvidence{DB: d.pool}}
 }
 
 func (d pgDatabase) results() anchorstatus.Source { return anchorstatus.PGSource{DB: d.pool} }
