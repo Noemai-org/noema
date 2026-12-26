@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Noemai-org/noema/services/core/execution/planner"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -35,7 +36,7 @@ func named(err error) error {
 	}{
 		{ErrParamSource, "param_source"}, {ErrUnresolvedSlot, "unresolved_slot"}, {ErrTargetMismatch, "target_mismatch"}, {ErrWrongIntent, "wrong_intent"},
 		{ErrMapValue, "map_value"}, {ErrNotPlannable, "not_plannable"}, {ErrSlotKind, "slot_kind"}, {ErrFreeText, "free_text"}, {errRunnableNone, "no_runnable_none_named"},
-		{errRunnableNotInGraph, "no_runnable_not_in_graph"}, {ErrNoRunnable, "no_runnable"}, {ErrNoGraph, "no_graph"},
+		{errRunnableNotInGraph, "no_runnable_not_in_graph"}, {ErrNoRunnable, "no_runnable"}, {ErrAmbiguousNode, "ambiguous_node"}, {ErrNoGraph, "no_graph"},
 	} {
 		if errors.Is(err, c.is) {
 			var absent absentError
@@ -57,7 +58,7 @@ func (n namedRefusal) Error() string      { return n.err.Error() }
 func (n namedRefusal) Unwrap() error      { return n.err }
 func (n namedRefusal) PlanReason() string { return n.name }
 
-// GraphWith returns the RUNNABLE steps of the pack's action graph for the request's intent node, in the graph's order, each with its params built from the admitted intent's
+// GraphWith returns the RUNNABLE steps of the pack's action graph for the request's intent node, in the pack's order, with the graph's roots and edges for the planner to hold them to, each with its params built from the admitted intent's
 // RESOLVED slots, the pack's own values, and the policy params, facts and evidence packet of pc, and from nothing else (INV-02, AGENT-09). Every step's TargetRef is the stored
 // intent's target (plan.v1 has none; INV-18). A refusal wraps trustport.ErrPlanGraphInvalid, which the Planner maps to intake.ErrPlanInvalid; an error of a port is returned as a
 // dependency failure and is never ErrPlanGraphInvalid. Every returned value is a copy.
@@ -97,7 +98,7 @@ func (a Adapter) GraphWith(ctx context.Context, r intake.PlanRequest, pc PlanCon
 	if err != nil {
 		return trustport.PlanGraph{}, err
 	}
-	out := trustport.PlanGraph{GraphVersion: pg.GraphVersion, Steps: make([]trustport.PlanGraphStep, 0, len(runnable))}
+	out := trustport.PlanGraph{GraphVersion: pg.GraphVersion, Roots: append([]string{}, pg.Roots...), Edges: append([]planner.Edge{}, pg.Edges...), Steps: make([]trustport.PlanGraphStep, 0, len(runnable))}
 	for _, s := range pg.Steps {
 		if !runnable[s.CapabilityID] {
 			continue
@@ -115,19 +116,23 @@ func (a Adapter) GraphWith(ctx context.Context, r intake.PlanRequest, pc PlanCon
 	return out, nil
 }
 
-// runnableSet is the set of capability ids to plan. It must be non-empty and every id must be a capability of the graph: a runnable id the graph does not have is refused.
+// runnableSet is the set of capability ids to plan. It must be non-empty and every id must be the capability of exactly one node of the graph: a runnable id the graph does not have is refused, and so is
+// one that two nodes name.
 func runnableSet(pg PackGraph, ids []string) (map[string]bool, error) {
 	if len(ids) == 0 {
 		return nil, fmt.Errorf("%w: %w: the request names none", ErrNoRunnable, errRunnableNone)
 	}
-	inGraph := make(map[string]bool, len(pg.Steps))
+	inGraph := make(map[string]int, len(pg.Steps))
 	for _, s := range pg.Steps {
-		inGraph[s.CapabilityID] = true
+		inGraph[s.CapabilityID]++
 	}
 	set := make(map[string]bool, len(ids))
 	for _, id := range ids {
-		if !inGraph[id] {
+		if inGraph[id] == 0 {
 			return nil, fmt.Errorf("%w: %w: %q", ErrNoRunnable, errRunnableNotInGraph, id)
+		}
+		if inGraph[id] > 1 {
+			return nil, fmt.Errorf("%w: %q", ErrAmbiguousNode, id)
 		}
 		set[id] = true
 	}

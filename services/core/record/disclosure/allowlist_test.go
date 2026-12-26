@@ -217,7 +217,7 @@ func TestAnEventCarriesOnlyTheNamedFields(t *testing.T) { // A1025: the body, th
 	if err := json.Unmarshal(marshal(t, doc), &top); err != nil {
 		t.Fatal(err)
 	}
-	if got := keys(top); !reflect.DeepEqual(got, []string{"events", "format", "head", "tenant_id"}) {
+	if got := keys(top); !reflect.DeepEqual(got, []string{"events", "format", "head", "signatures", "tenant_id"}) {
 		t.Fatalf("document members %v", got)
 	}
 	var evs []map[string]json.RawMessage
@@ -430,6 +430,30 @@ func TestTheResultSaysTheAttestationWasNotChecked(t *testing.T) { // A1025: no s
 	res, err := disclosure.Verify(dj)
 	if err != nil || res.Attestation != disclosure.AttestationNotChecked || disclosure.AttestationNotChecked != "NOT_CHECKED" {
 		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+// The output itself says that the signatures are unchecked (A1753; the review of noema#1551), so a reader with no verifier sees it; a document that says nothing, or claims a check it cannot
+// show, is refused.
+func TestTheDocumentSaysItsSignaturesAreNotCheckedAndNoOtherWordIsAccepted(t *testing.T) { // A1753, REQ-AUD-004
+	doc, dj := cutAndMarshal(t, mixed, 1, 6)
+	if doc.Signatures != "NOT_CHECKED" || !strings.Contains(string(dj), `"signatures":"NOT_CHECKED"`) {
+		t.Errorf("the document says %q of its signatures; want NOT_CHECKED", doc.Signatures)
+	}
+	if res, err := disclosure.Verify(dj); err != nil || res.Signatures != "NOT_CHECKED" {
+		t.Errorf("the result says %q, %v; want NOT_CHECKED", res.Signatures, err)
+	}
+	for _, word := range []any{nil, "", "CHECKED", "not_checked"} {
+		var d map[string]any
+		if err := json.Unmarshal(dj, &d); err != nil {
+			t.Fatal(err)
+		}
+		d["signatures"] = word
+		if word == nil {
+			delete(d, "signatures")
+		}
+		_, err := disclosure.Verify(marshal(t, d))
+		wantFinding(t, err, bundle.KindFormat, 0)
 	}
 }
 
