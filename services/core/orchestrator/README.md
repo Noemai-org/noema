@@ -16,7 +16,7 @@ The orchestrator owns the investigation: a state machine of 21 states (PERD 28.2
 
 ## What is done
 
-- `table.go` + `transitions.yaml` (the table as data), `machine.go` (`Machine.Apply`: stale version, unlisted arrow and refusing guard are refused), `ports.go` (ports), `conversation.go` (read runner `RunRead`), `runwrite.go` (write runner `RunWrite`, `ResumeWrite`, recovery budget), `escalation.go` (starts the escalation workflow after a recorded ESCALATE, A827).
+- `table.go` + `transitions.yaml` (the table as data), `machine.go` (`Machine.Apply`: stale version, unlisted arrow and refusing guard are refused), `ports.go` (ports), `conversation.go` (read runner `RunRead`), `runwrite.go` (write runner `RunWrite`, `ResumeWrite`, recovery budget), `recoverwrite.go` (`RecoverWrite`, the recovery pass's resume: a handoff or a hold, never a dispatch, A1953), `escalation.go` (starts the escalation workflow after a recorded ESCALATE, A827).
 - Tests: `machine_test.go`, `table_internal_test.go`, `conversation_test.go`, `runwrite_test.go`, `runwrite_budget_property_test.go`, `stm02_test.go`, `collapse_test.go`, `escalation_test.go`, `session_role_test.go`, and `test_transitions.py` (run by `make contracts-validate`).
 - Built subfolders: `investigations/` (store), `lapse/` (timer rule), `publicstage/`, `recovery/`, `verdictlifecycle/`, `portadapters/` (adapters).
 
