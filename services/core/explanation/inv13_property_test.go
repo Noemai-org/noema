@@ -13,22 +13,22 @@ import (
 )
 
 func TestINV13NoFactThatIsNotKnownIsEverStatedAsCertainWhateverItsValue(t *testing.T) {
-	tpl := slotTemplates(t, "Your transfer of {fact:payment.amount} has settled.")
+	tpl := slotTemplates(t, "Your item of {fact:item.amount} has settled.")
 	rapid.Check(t, func(rt *rapid.T) {
-		value := fmt.Sprintf("NGN %d,%03d", rapid.IntRange(1, 999).Draw(rt, "thousands"), rapid.IntRange(0, 999).Draw(rt, "units"))
-		other := fmt.Sprintf("NGN %d,%03d", rapid.IntRange(1000, 9999).Draw(rt, "other thousands"), rapid.IntRange(0, 999).Draw(rt, "other units"))
+		value := fmt.Sprintf("CUR %d,%03d", rapid.IntRange(1, 999).Draw(rt, "thousands"), rapid.IntRange(0, 999).Draw(rt, "units"))
+		other := fmt.Sprintf("CUR %d,%03d", rapid.IntRange(1000, 9999).Draw(rt, "other thousands"), rapid.IntRange(0, 999).Draw(rt, "other units"))
 		status := rapid.SampledFrom([]string{"INFERRED", "UNKNOWN", "STALE", "CONTRADICTORY", "known", "", "ASSUMED"}).Draw(rt, "status")
-		good, err := explanation.Fallback(tpl, withFacts(fact("f1", "payment.amount", known, value)))
+		good, err := explanation.Fallback(tpl, withFacts(fact("f1", "item.amount", known, value)))
 		if err != nil {
 			rt.Fatal(err)
 		}
-		if problems := explanation.Validate(tpl, good, withFacts(fact("f1", "payment.amount", known, value)), nil); len(problems) != 0 {
+		if problems := explanation.Validate(tpl, good, withFacts(fact("f1", "item.amount", known, value)), nil); len(problems) != 0 {
 			rt.Fatalf("the text built from a KNOWN fact was blocked: %v", problems)
 		}
-		if problems := explanation.Validate(tpl, good, withFacts(fact("f1", "payment.amount", status, value)), nil); len(problems) == 0 {
+		if problems := explanation.Validate(tpl, good, withFacts(fact("f1", "item.amount", status, value)), nil); len(problems) == 0 {
 			rt.Fatalf("a slot filled from a fact whose status is %q passed", status)
 		}
-		if problems := explanation.Validate(tpl, good, withFacts(fact("f1", "payment.amount", known, other)), nil); len(problems) == 0 {
+		if problems := explanation.Validate(tpl, good, withFacts(fact("f1", "item.amount", known, other)), nil); len(problems) == 0 {
 			rt.Fatalf("a text with %q passed against the fact %q", value, other)
 		}
 	})

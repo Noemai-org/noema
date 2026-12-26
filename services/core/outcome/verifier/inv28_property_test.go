@@ -23,7 +23,7 @@ func TestINV28EveryPendingExternalVerdictHasAWatchWithAFutureCheckAndALaterDeadl
 			closed.Status = "CLOSED"
 			w.read.byKey, w.read.byTx = []step{complete(closed)}, []step{complete(closed)}
 			now := w.clk.Now()
-			p := &verifier.Pending{Predicate: "exists(case where case.status == 'CLOSED')", Triggers: []string{"fin.evt.settlement.updated"},
+			p := &verifier.Pending{Predicate: "exists(case where case.status == 'CLOSED')", Triggers: []string{"src.evt.case.updated"},
 				NextCheckAt: now.Add(time.Duration(nextSecs) * time.Second), DeadlineAt: now.Add(time.Duration(deadSecs) * time.Second)}
 			if noDeadline {
 				p.DeadlineAt = time.Time{}
