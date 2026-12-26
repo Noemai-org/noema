@@ -99,6 +99,8 @@ type Components struct {
 	// InjectionFailures counts noema_injection_record_failures_total (A704): a flagged payload whose Record event failed. It is not a component, and is nil while the injection screen is
 	// not built (a limit or the pack's patterns are missing, a named gap of the Trust adapters that read the screen).
 	InjectionFailures *recordFailureCounter
+	// UnopenableHandoffs counts noema_handoff_not_openable_total (EXE-18, A2121): the handoffs that nobody can open. Not a component.
+	UnopenableHandoffs *unopenableHandoffs
 	// OutcomeWatch is the sweep loop of the post-remedy watch, the REQ-VER-004 fallback of the Temporal timer (STM-01, A1191); it is required, and nil until it can be built whole.
 	OutcomeWatch *outcomeWatch
 	// OutcomeWatchUnbuilt names the Outcome watch settings that are missing (A1191): /readyz names each after "outcome watch" as "outcome watch: NAME missing" (fixed text, no value). Not a
@@ -382,6 +384,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		return Components{}, TrustParts{}, closeAll, err
 	}
 	c.InjectionFailures = screen.Failures
+	c.UnopenableHandoffs = &unopenableHandoffs{log: c.AccessLog}
 	var parts TrustParts
 	var ev evidenceFromTrust // what the Trust wiring leaves for the Evidence adapter (A1022)
 	if trustRequested(env) {
@@ -433,7 +436,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Signer: signer, Understanding: c.Understanding, Screen: screen.Deps,
+			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Signer: signer, Understanding: c.Understanding, Screen: screen.Deps, Unopenable: c.UnopenableHandoffs,
 				Read: firstRead(reads), MoreReads: moreReads(reads), ReadMissing: readMissing, ReadReport: reportCandidateReads(logger)})
 			if err != nil {
 				closeAll()
@@ -786,7 +789,8 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, logger) // A1191, A1323: the Outcome watch from its seven settings
+	orch, _ := c.Ports.Recorder.(*orchestratorRecorder)
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, orch, logger) // A1191, A1323: the Outcome watch from its seven settings
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -797,7 +801,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents = closeBoth(closeComponents, closeWatch)
 		p.Close = closeComponents
 	}
-	seams, caseGaps, err := completeCaseSeams(env, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037)
+	seams, caseGaps, err := completeCaseSeamsFor(env, d.Pack, c.PackSets, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037), with the served packs' finished statuses (EXE-18, A2036)
 	if err != nil {
 		closeExec()
 		closeComponents()

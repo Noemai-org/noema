@@ -6,6 +6,7 @@ package modesource_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,7 +65,10 @@ func (fakePack) Governed(id string) (string, string, bool) {
 	}
 	return "", "", false
 }
-func (fakePack) Ref() string { return packRef }
+func (fakePack) Ref() string            { return packRef }
+func (fakePack) ManifestSHA256() string { return hashOf("a") }
+
+func hashOf(hex string) string { return "sha256:" + strings.Repeat(hex, 64) }
 
 type world struct {
 	t      *testing.T

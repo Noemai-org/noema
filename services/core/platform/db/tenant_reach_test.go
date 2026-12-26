@@ -168,7 +168,7 @@ type registryTouch struct {
 	executors string
 }
 
-// REQ-SEC-004 (A920, PLT-11): the four registry tables (tenant_class of migration 0204 is the fourth) carry no row security (migrations 0052, 0054, and tenant_login of 0004: no runtime role holds a privilege on them). So the
+// REQ-SEC-004 (A920, PLT-11): the four registry tables carry no row security (migrations 0052, 0054, 0203, and tenant_login of 0004: no runtime role holds a privilege on them). So the
 // functions that touch them ARE the isolation: each reads the tenant of the connecting login, or is provisioning that no runtime role can execute. A new function over a registry fails here.
 func TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed(t *testing.T) {
 	pool := migrated(t)

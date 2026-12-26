@@ -69,3 +69,7 @@ From `services/core/`: `go test -race ./trust/recorder/` (the command in the ear
 
 - Read: `doc.go` (long), file and test lists, importers.
 - Not recorded: which rulings quoted as interim in the source have since been committed.
+
+## The matter of a handoff (EXE-18; A2044)
+
+`handoff_binding.go` writes `handoff` into the `DECISION_MADE` payload of an ESCALATE of its own: `target_confirmed` always; `unresolved`, `target_masked` and `evidence_ref` when known. The Writer refuses a target that is not masked, and any target or evidence of one that is not confirmed.

@@ -47,4 +47,16 @@ Read: `doc.go`, route registrations. Not run: tests.
 
 ## The mode route (TRU-22)
 
-`POST /v1/ops/tenants/{tenant}/modes` (`modes.go`) is served only when `Config.Modes` is set. It checks the client certificate (the console's backend), then the `Authorization: Bearer` operator token, and hands both to the `ModeChanger` with the tenant of the path and the decoded `mode-change-request.v1`; the changer verifies the token against that tenant and that exact request, so the tenant and the person are the token's, never the body's or the path's. The answers are a closed set: `200 {"mode_change":"applied",...}`; `401 not_authenticated` (no or bad token, no certificate); `403`/`409`/`422 {"error":"refused","code":"...","reason":"..."}` for a refusal of the rules (`NOT_PERMITTED`, `CROSS_TENANT`, `STEP_UP_REQUIRED`, `STALE_VERSION`, `KILL_SWITCH_ON`, `GOVERNED_EVIDENCE_REQUIRED`, `TOKEN_REPLAYED`, `UNCHANGED`, `INVALID_CONFIG`, `SEGMENT_UNSUPPORTED`, `TOKEN_NOT_FOR_REQUEST`); `400 bad_request`; `500 internal`. A refusal whose code is not in the set is `500`. A reason names no tenant, person or value.
+`POST /v1/ops/tenants/{tenant}/handoffs/{handoff_ref}/open` (`handoffs.go`; EXE-18, A2021) is served only when `Config.Handoffs` is set. It has no body and needs the client certificate and the operator token. The answers are this listener's own closed set, as the other routes' are, and no contract defines them:
+
+| Status | Body |
+|---|---|
+| 200 | `{"handoff":"opened","handoff_ref","opened_by","opened_at","first"}`; `first` is false when somebody had opened it already, and the facts are the first opening's |
+| 400, 401 | `bad_request`, `not_authenticated` |
+| 403 | `refused` with `TOKEN_NOT_FOR_REQUEST` or `NOT_PERMITTED` |
+| 404 | `not_found`: no such handoff, or another tenant's (the same answer) |
+| 409 | `refused` with `TOKEN_REPLAYED`, `HANDOFF_IN_SHADOW`, or `HANDOFF_NOT_OPENABLE` when the decision names no mode, OFF, READ or a word that is no mode |
+
+The token's `action_hash` is the SHA-256 of the RFC 8785 text of `{"action":"handoff.open","handoff_ref":…,"tenant_id":…}` (`operator.OpenActionHash`).
+
+`POST /v1/ops/tenants/{tenant}/modes` (`modes.go`) is served only when `Config.Modes` is set. It checks the client certificate (the console's backend), then the `Authorization: Bearer` operator token, and hands both to the `ModeChanger` with the tenant of the path and the decoded `mode-change-request.v1`; the changer verifies the token against that tenant and that exact request, so the tenant and the person are the token's, never the body's or the path's. The answers are a closed set: `200 {"mode_change":"applied",...}`; `401 not_authenticated` (no or bad token, no certificate); `403`/`409`/`422 {"error":"refused","code":"...","reason":"..."}` for a refusal of the rules (`NOT_PERMITTED`, `CROSS_TENANT`, `STEP_UP_REQUIRED`, `STALE_VERSION`, `KILL_SWITCH_ON`, `GOVERNED_EVIDENCE_REQUIRED`, `ASSISTED_NOT_AVAILABLE`, `TOKEN_REPLAYED`, `UNCHANGED`, `INVALID_CONFIG`, `SEGMENT_UNSUPPORTED`, `TOKEN_NOT_FOR_REQUEST`); `400 bad_request`; `500 internal`. A refusal whose code is not in the set is `500`. A reason names no tenant, person or value.

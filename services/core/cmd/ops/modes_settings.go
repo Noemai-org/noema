@@ -2,13 +2,12 @@ package main
 
 import (
 	"crypto/ecdsa"
-	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/cmd/internal/operatorkeys"
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
 	"github.com/Noemai-org/noema/services/core/trust/operator"
@@ -35,28 +34,25 @@ const (
 	EnvPackDir      = "NOEMA_PACK_DIR"
 	EnvPackManifest = "NOEMA_PACK_MANIFEST"
 	EnvPackMaxBytes = "NOEMA_PACK_MAX_BYTES"
-
-	keyFileMaxBytes = 4096
+	// The packs of the tenants' sets (A2116), the core's own settings too: both or neither. With neither, a tenant bound to another pack than the one above is refused GOVERNED.
+	EnvPackSetRoot      = "NOEMA_PACK_SET_ROOT"
+	EnvPackSetManifests = "NOEMA_PACK_SET_MANIFESTS"
 )
 
 var (
 	skewRe   = regexp.MustCompile(`\A(0|[1-9][0-9]{0,8})\z`)
 	issuerRe = regexp.MustCompile(`\A[\x21-\x7e]{1,256}\z`)
-	amrRe    = regexp.MustCompile(`\A[A-Za-z0-9._:-]{1,64}\z`)
-	kidFile  = regexp.MustCompile(`\A([A-Za-z0-9][A-Za-z0-9._-]{0,63})\.pem\z`)
 )
 
 // modeSettings is every setting of the mode route once all are given and valid.
 type modeSettings struct {
-	keyDir       string
-	issuer       string
-	maxLifetime  time.Duration
-	skew         time.Duration
-	policy       operator.Policy
-	evidenceDir  string
-	packDir      string
-	packManifest string
-	packMaxBytes int64
+	keyDir      string
+	issuer      string
+	maxLifetime time.Duration
+	skew        time.Duration
+	policy      operator.Policy
+	evidenceDir string
+	packs       modesource.PackSettings
 }
 
 // loadModeSettings reads the settings of the mode route. It returns nil and no error when none of them is set. A setting that is missing while others are set is named (all of them, in order); one that is present
@@ -107,8 +103,11 @@ func loadModeSettings(env Env) (*modeSettings, error) {
 	if !wholeRe.MatchString(env.Getenv(EnvPackMaxBytes)) || err != nil {
 		return nil, fmt.Errorf("ops: %s must be a whole positive number of bytes", EnvPackMaxBytes)
 	}
-	s.packMaxBytes = maxBytes
-	s.keyDir, s.evidenceDir, s.packDir, s.packManifest = env.Getenv(EnvOperatorKeyDir), env.Getenv(EnvModeEvidenceDir), env.Getenv(EnvPackDir), env.Getenv(EnvPackManifest)
+	s.packs = modesource.PackSettings{Dir: env.Getenv(EnvPackDir), Manifest: env.Getenv(EnvPackManifest), MaxBytes: maxBytes, SetRoot: env.Getenv(EnvPackSetRoot), SetManifests: env.Getenv(EnvPackSetManifests)}
+	if (s.packs.SetRoot == "") != (s.packs.SetManifests == "") {
+		return nil, fmt.Errorf("ops: %s and %s are both given or neither is", EnvPackSetRoot, EnvPackSetManifests)
+	}
+	s.keyDir, s.evidenceDir = env.Getenv(EnvOperatorKeyDir), env.Getenv(EnvModeEvidenceDir)
 	if anyPolicy {
 		age, err := strconv.Atoi(env.Getenv(EnvOperatorStepUpMaxAgeSeconds))
 		if !wholeRe.MatchString(env.Getenv(EnvOperatorStepUpMaxAgeSeconds)) || err != nil {
@@ -125,57 +124,29 @@ func loadModeSettings(env Env) (*modeSettings, error) {
 	return &s, nil
 }
 
-// factors reads a comma-separated list of authentication factors: no empty item, no space, no repeat. The error names the setting and never the value.
+// factors reads a list of authentication factors. The error names the setting and never the value.
 func factors(raw, name string) ([]string, error) {
-	items := strings.Split(raw, ",")
-	seen := map[string]bool{}
-	for _, f := range items {
-		if !amrRe.MatchString(f) || seen[f] {
-			return nil, fmt.Errorf("ops: %s must be a comma-separated list of distinct factor names, with no space", name)
-		}
-		seen[f] = true
+	items, ok := operatorkeys.Factors(raw)
+	if !ok {
+		return nil, fmt.Errorf("ops: %s must be a comma-separated list of distinct factor names, with no space", name)
 	}
 	return items, nil
 }
 
-// loadOperatorKeys reads the public keys of the operator identity provider: one regular file `<kid>.pem` each, read as a whole, a P-256 public key and nothing else. A directory with no key, a file that is
-// not named for a kid, a link, a directory, a private key or a key of another curve stops the start: a key is never skipped quietly.
+// loadOperatorKeys reads the public keys of the operator identity provider (operatorkeys.Load); the error names the setting.
 func loadOperatorKeys(env Env, dir string) (map[string]*ecdsa.PublicKey, error) {
-	if env.ReadDir == nil || env.ReadFile == nil {
-		return nil, errors.New("ops: the key reader is not configured")
-	}
-	entries, err := env.ReadDir(dir)
-	if err != nil || len(entries) == 0 {
-		return nil, fmt.Errorf("ops: %s cannot be read or holds no key", EnvOperatorKeyDir)
-	}
-	keys := map[string]*ecdsa.PublicKey{}
-	for _, e := range entries {
-		m := kidFile.FindStringSubmatch(e.Name())
-		if m == nil || !e.Type().IsRegular() {
-			return nil, fmt.Errorf("ops: %s: an entry is not a regular file named <kid>.pem", EnvOperatorKeyDir)
-		}
-		info, err := e.Info()
-		if err != nil || info.Size() > keyFileMaxBytes {
-			return nil, fmt.Errorf("ops: %s: a key file cannot be read within the bound", EnvOperatorKeyDir)
-		}
-		raw, err := env.ReadFile(dir + "/" + e.Name())
-		if err != nil || len(raw) > keyFileMaxBytes {
-			return nil, fmt.Errorf("ops: %s: a key file cannot be read within the bound", EnvOperatorKeyDir)
-		}
-		pub, err := session.ParsePublicKeyPEM(raw)
-		if err != nil {
-			return nil, fmt.Errorf("ops: %s: a key file is not a PKIX ECDSA P-256 public key", EnvOperatorKeyDir)
-		}
-		keys[m[1]] = pub
+	keys, err := operatorkeys.Load(env.ReadDir, env.ReadFile, dir)
+	if err != nil {
+		return nil, fmt.Errorf("ops: %s: %w", EnvOperatorKeyDir, err)
 	}
 	return keys, nil
 }
 
-// loadPackFacts reads the facts the caps need from the pack the settings name.
-func loadPackFacts(s *modeSettings) (modesource.Pack, error) {
-	facts, err := modesource.LoadPackFacts(s.packDir, s.packManifest, s.packMaxBytes)
+// loadPackFacts reads the facts the caps need from the packs the settings name.
+func loadPackFacts(s *modeSettings) ([]modesource.Pack, error) {
+	facts, err := modesource.LoadPacks(s.packs)
 	if err != nil {
-		return nil, fmt.Errorf("ops: %s: the pack cannot be used", EnvPackDir)
+		return nil, fmt.Errorf("ops: %s, %s: a pack cannot be used", EnvPackDir, EnvPackSetRoot)
 	}
 	return facts, nil
 }

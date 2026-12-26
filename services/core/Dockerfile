@@ -4,7 +4,7 @@ WORKDIR /src
 COPY go.mod ./
 COPY . .
 # The core and the operator commands that run from the same image with their own entrypoint (never as the image's): the SEC-09 rotation drill (a CI job, synthetic keys only), policypublish (the
-# bench stack's policy-publish one-shot, A445) and tenantinit (the bench stack's tenant-init one-shot, A484, A489) and migrate (the bench stack's migrate one-shot, A484, A521) and, in the separate bench-tools stage only, policypublisher (the bench-only policy publisher overlay, A796, A813). and modeinit (the provisioning command that gives a tenant its initial capability modes, TRU-22)
+# bench stack's policy-publish one-shot, A445) and tenantinit (the bench stack's tenant-init one-shot, A484, A489) and modeinit (the provisioning command that gives a tenant its initial capability modes, TRU-22) and migrate (the bench stack's migrate one-shot, A484, A521) and, in the separate bench-tools stage only, policypublisher (the bench-only policy publisher overlay, A796, A813).
 RUN CGO_ENABLED=0 GOFLAGS=-trimpath go build -o /out/ ./cmd/core ./cmd/grantdrill ./cmd/policypublish ./cmd/policypublisher ./cmd/brakehelper ./cmd/tenantinit ./cmd/migrate ./cmd/ops ./cmd/modeinit
 
 # The bench-only policy publisher image (A796, A813): `docker build --target bench-tools services/core`. It holds the publisher and the command it runs, and no core. It is NOT the last stage, so a

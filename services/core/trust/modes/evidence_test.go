@@ -30,14 +30,14 @@ func syntheticRecord() *contracts.CapabilityEvidenceRecordV1 {
 }
 
 func realBasis() modes.GovernedBasis {
-	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A"}
+	return modes.GovernedBasis{Evidence: syntheticRecord(), PackVersion: packVer, ConnectorID: connID, Tier: "A", Declaring: 1}
 }
 
 func waiverBasis() modes.GovernedBasis {
 	r := syntheticRecord()
 	r.EvidenceToEnterGoverned = contracts.CapabilityEvidenceRecordV1EvidenceToEnterGoverned{}
 	r.FounderWaiver = ptr("DEC-2026-12-22-example-waiver")
-	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@2.0", ConnectorID: "other-conn", Tier: "B"} // a waiver is for the capability: pack and connector may have moved
+	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@2.0", ConnectorID: "other-conn", Tier: "B", Declaring: 1} // a waiver is for the capability: pack and connector may have moved
 }
 
 // REQ-TRU-017: a record that is committed, labelled VALIDATED, for this capability, pack, connector and tier, with every D-25 value set, is the evidence. On a real tenant only.

@@ -21,7 +21,7 @@ var ErrConfig = errors.New("standing: a missing part")
 // ErrRealSourceRequired is the refusal to start: a tenant that is not of the SYNTHETIC class has ASSISTED or GOVERNED set and no real source is composed (A1787).
 var ErrRealSourceRequired = errors.New("standing: a real tenant runs ASSISTED or GOVERNED with no real standing source composed")
 
-// Class is the class of a tenant (migration 0204): REAL or SYNTHETIC. Any other value is not a class, and is treated as real.
+// Class is the class of a tenant (migration 0203): REAL or SYNTHETIC. Any other value is not a class, and is treated as real.
 type Class string
 
 // The two classes.

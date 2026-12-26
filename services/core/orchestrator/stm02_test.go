@@ -143,7 +143,7 @@ func TestNoRandomOrderOfReceiptsAndVerdictsCollapsesAPendingOrUnknownStateIntoAC
 		}
 		for i := 1; i < len(trail); i++ {
 			prev, cur := trail[i-1], trail[i]
-			if inSet(prev, pendingStates) && inSet(cur, closedStates) && !(prev == "BLOCKED_UNKNOWN" && cur == "ESCALATED") && !(prev == "AWAITING_EXTERNAL_OUTCOME" && cur == "COMPLETED") {
+			if inSet(prev, pendingStates) && inSet(cur, closedStates) && !(prev == "AWAITING_EXTERNAL_OUTCOME" && cur == "COMPLETED") {
 				t.Fatalf("trail %v: %s was followed by %s", trail, prev, cur)
 			}
 			if prev == "EXECUTING" && cur != "AWAITING_VERIFICATION" {

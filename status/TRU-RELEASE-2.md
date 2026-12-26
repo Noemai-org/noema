@@ -170,3 +170,9 @@ Unfiltered statement counts are 0 for all (every statement names `tenant_id`).
 - Not changed on purpose: the "0080 to 0089" and "0100 and up" block wording inside the migrations' own header comments (it describes why the placeholders had those numbers, as history).
 - Local: `go vet` clean; `platform/db` migration, tenant-isolation and class tests pass with the pgsodium shim except `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled` (its own message: "pgsodium installs no event trigger in this cluster", the shim) and the three `record_verification_result` guards that #1876 fixes on `main` (merge `main` after #1876).
 - C1: the independent migration read now covers these nine files under their new numbers.
+
+## Session 2026-12-26 · merge of main after noema#1787 (the release EXE-18) took migrations 0200 to 0211
+- main now holds, under the numbers 0200 to 0204, the five migrations this branch had renumbered to 0201 to 0205 (`capability_mode_config`, `grant_mode_binding`, `operator_token_spent`, `tenant_class_and_control_plane_tier`, `control_plane_pack_count`): same SQL, only the comment numbers differ. This branch takes main's files (a merged migration is never edited) and drops its own copies.
+- The four migrations main does not have follow main's highest, 0211, in their old order: `0213_confirmation_answer_approval_jti`, `0214_principal_suspension`, `0215_confirmation_refusal_noted`, `0216_principal_id_one_format`. 0212 is claimed by the result-writer migration of noema#1881; whichever of the two merges second renumbers (A2237).
+- Both gates stand in `modes.Context` and `modestore.Store`: `RealStanding` (TRU-24, A1787) from this branch and `AssistedOpen` (EXE-18, A2126) from main; each only refuses more, and the test composers set both.
+- Where main and this branch changed the same test rigs (`bindGrantToMode`, `modesource` packs set of A2116), main's version stands.

@@ -396,7 +396,7 @@ func rcvProvisionQualification(t *testing.T, admin *pgxpool.Pool, dsn string, s 
 	if _, err := adminLogin.Exec(rcvCtx(t), `SELECT connector_qualification_provision($1)`, raw); err != nil {
 		t.Fatalf("provision: %v", err)
 	}
-	// TRU-21: a synthetic GOVERNED setting for the capability (a SYNTHETIC tenant needs no evidence), made through the control plane's one function. Each grant the stand-in issues is bound to it (bindToMode).
+	// TRU-21: a synthetic GOVERNED setting for the capability (a SYNTHETIC tenant needs no evidence), made through the control plane's one function. Each grant the stand-in issues is bound to it (bindGrantToMode).
 	if _, err := adminLogin.Exec(rcvCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_rcv06', now())`, capability); err != nil {
 		t.Fatalf("seed the mode setting: %v", err)
 	}
@@ -529,7 +529,7 @@ func (r *rcvRig) rcvIssue(ctx context.Context, ttl time.Duration) (string, strin
 		return "", "", fmt.Errorf("record grant: %w", err)
 	}
 	// TRU-21: the stand-in binds each grant to the capability's mode setting as the Writer does, so E6b finds the binding it asks for. Without a setting nothing dispatches (fail closed).
-	if err := r.bindToMode(ctx, tp, g.GrantID); err != nil {
+	if err := bindGrantToMode(ctx, tp, rcvTenant, g.GrantID, r.cap); err != nil {
 		return "", "", err
 	}
 	// The original write the remedy corrects, as the planner stores it with the decision (A1338).
@@ -706,9 +706,9 @@ func (r *rcvRig) outageBeforeVerify(id string) {
 	r.beforeOnce = func() { r.tg.arm(r.t, id, "target_db_unavailable", r.subject, map[string]int64{"duration_ms": 6000}) }
 }
 
-// bindToMode binds the grant the stand-in issued to version 1 of the capability's setting, as trust_rw does (migration 0202); newRCVRig made the setting.
-func (r *rcvRig) bindToMode(ctx context.Context, tp *pgxpool.Pool, grantID string) error {
-	if _, err := tp.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, rcvTenant, grantID, r.cap); err != nil {
+// bindGrantToMode binds the grant a stand-in issued to version 1 of the capability's setting, as trust_rw does (migration 0201); the rig made the setting.
+func bindGrantToMode(ctx context.Context, tp *pgxpool.Pool, tenant, grantID, capability string) error {
+	if _, err := tp.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, tenant, grantID, capability); err != nil {
 		return fmt.Errorf("bind the grant to its mode setting: %w", err)
 	}
 	return nil
