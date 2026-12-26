@@ -5,14 +5,12 @@ package db_test
 // move a mode, change the kill switch or reach any other table, and each attempt is refused by the database, not by the console. All data is SYNTHETIC.
 
 import (
-	"errors"
 	"net/url"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -39,14 +37,6 @@ func newConsoleWorld(t *testing.T) *consoleWorld {
 		a: testpg.TenantLogin(t, admin, dsn, "console_read", "ten_a"), b: testpg.TenantLogin(t, admin, dsn, "console_read", "ten_b"),
 		trustA: testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_a")}
 	return w
-}
-
-func sqlState(err error) string {
-	var pe *pgconn.PgError
-	if err != nil && errors.As(err, &pe) {
-		return pe.Code
-	}
-	return ""
 }
 
 func TestTheConsoleRoleIsAReadOnlyGroupWithNoPowerAttribute(t *testing.T) {
@@ -146,7 +136,7 @@ func TestTheConsoleRoleMayExecuteExactlyItsReviewedFunctions(t *testing.T) {
 		got = append(got, s)
 	}
 	tz := "timestamp with time zone"
-	want := []string{"console_approvals_t(" + tz + "," + tz + "," + tz + ")", "console_capability_pending_t(text)", "console_capability_settings_t(integer)", "console_cases_t(" + tz + "," + tz + "," + tz + ")",
+	want := []string{"console_approvals_t(" + tz + "," + tz + "," + tz + ")", "console_capability_pending_t(text)", "console_capability_settings_t(integer)", "console_analytics_cases_t(" + tz + "," + tz + "," + tz + ")",
 		"console_decisions_t(" + tz + "," + tz + ")", "console_exposure_limits_t()", "console_exposure_t(" + tz + "," + tz + ")", "console_handoff_facts_t(" + tz + "," + tz + ")", "console_login_tenant()",
 		"console_receipts_t(" + tz + "," + tz + ")", "console_shell_t()", "console_versions_t(" + tz + "," + tz + ")", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()"}
 	sort.Strings(got)

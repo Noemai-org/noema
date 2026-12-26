@@ -93,7 +93,11 @@ func extraSources(sets map[string]packset.Set, primaryID, locale string, zone *t
 		if err != nil {
 			return nil, errors.New("cmd/core: the fact kinds or locale formats of a pack of a set cannot be used")
 		}
-		c := rowreader.Config{Facts: cfg, Label: base.Label, CaseCapability: base.CaseCapability, QueueParam: base.QueueParam, Locales: base.Locales, ExplainsByVerdict: base.ExplainsByVerdict, Outcomes: map[string]bool{}}
+		opens, err := archetypesOf(raw)
+		if err != nil {
+			return nil, err
+		}
+		c := rowreader.Config{Facts: cfg, Label: base.Label, CaseCapability: opens[opensTarget], OpensNoTarget: opens[opensTarget] == "", QueueParam: base.QueueParam, Locales: base.Locales, ExplainsByVerdict: base.ExplainsByVerdict, Outcomes: map[string]bool{}}
 		for _, o := range doc.Outcomes {
 			c.Outcomes[o.ID] = true
 		}

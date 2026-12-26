@@ -8,7 +8,7 @@ Requirements: REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-AUD-003; SoT v1.18 §39,
 | Item | On the base | Built here |
 |---|---|---|
 | Contracts for the two screens, fixtures valid and invalid, generated types | design note and nine contracts only (no dashboard, no analytics) | `console-measure`, `-dashboard`, `-analytics`, `-definitions` (+ fixtures, INVENTORY rows, `make codegen` output) |
-| Read side over the read-only role | `console_read`, shell, capabilities, handoffs functions (migrations 0100, 0101, 0103) | migration `0217_console_dashboard_analytics.sql` (placeholder number, above main's 0216): eight `SECURITY DEFINER` functions, column-listed grants and tenant-bound policies for the owner; `console/read/analytics.go` |
+| Read side over the read-only role | `console_read`, shell, capabilities, handoffs functions (migrations 0100, 0101, 0103) | migration `0225_console_dashboard_analytics.sql` (placeholder number, above main's 0216): eight `SECURITY DEFINER` functions, column-listed grants and tenant-bound policies for the owner; `console/read/analytics.go` |
 | Counting, "No data", never zero, per-currency money | none | `console/metrics` |
 | Routes, role gating, uniform 404, closed query, CSV export | none | `console/web/analytics.go`, `export.go` |
 | Page (React/TS strict, in-house SVG charts, table views, definitions links, lost-connection notice) | shell, capabilities, handoffs | `ui/console/src/{measure,dashboard,analytics,definitions,charts,figures-view,*-view}.ts`, tokens in the one `tokens.css` |
@@ -17,7 +17,7 @@ Requirements: REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-AUD-003; SoT v1.18 §39,
 | Playwright + axe per screen | shell, capabilities, handoffs | `ui/browser-console/dashboard.spec.mjs`, `analytics.spec.mjs` |
 
 ## Overlap check (AGENTS §3b)
-Open PRs read (list at the time): none touches `console/metrics`, `console/definitions`, `internal/consoleseed`, `ui/console/src/{dashboard,analytics,charts,measure}*`. #1797 (TRU-RELEASE-2b, DECISION_MADE gains `mode` and `write_needed`) is the fact the two named rates lack; not on this base, so the rates stay `No source` (Decision 3). Shared files touched on the stack: `console/web/web.go`, `console/app/app.go`, `console/read/read.go`, `console/settings/settings.go` (one new required setting), `cmd/console/boundary_test.go` (two packages added to the allow-list), `platform/db/{console_read,rls_paths}_test.go` (reviewed lists extended, nothing weakened), `ui/console/src/shell.ts`, `ui/src/tokens.css`, `docs/design/console-metrics.{md,v1.json}`, `contracts/INVENTORY.md`. Migration 0217 renumbers at merge (A34, A2008).
+Open PRs read (list at the time): none touches `console/metrics`, `console/definitions`, `internal/consoleseed`, `ui/console/src/{dashboard,analytics,charts,measure}*`. #1797 (TRU-RELEASE-2b, DECISION_MADE gains `mode` and `write_needed`) is the fact the two named rates lack; not on this base, so the rates stay `No source` (Decision 3). Shared files touched on the stack: `console/web/web.go`, `console/app/app.go`, `console/read/read.go`, `console/settings/settings.go` (one new required setting), `cmd/console/boundary_test.go` (two packages added to the allow-list), `platform/db/{console_read,rls_paths}_test.go` (reviewed lists extended, nothing weakened), `ui/console/src/shell.ts`, `ui/src/tokens.css`, `docs/design/console-metrics.{md,v1.json}`, `contracts/INVENTORY.md`. Migration 0225 renumbers at merge (A34, A2008).
 
 ## Decisions (each with what would invalidate it)
 1. **Empty view is `No data`, a zero only when the view is not empty.** Every count has a universe (the rows the metric ranges over in the period); empty universe is NO_DATA. Invalid if the Architect wants zero for "nothing happened today".
@@ -64,8 +64,8 @@ The metrics note said four handoff metrics were not computable; EXE-18 has since
 1. Zero versus `No data` for an empty day (Decision 1). 2. The three period presets and the 7-day default. 3. `NOEMA_CONSOLE_ANALYTICS_ROWS_MAX`: value from the first measured run (no default). 4. Accept the reservation as the "verified corrected" amount (note question 3). 5. Show the "verified then contradicted" proxy? (hidden). 6. #1797 first, so the two rates can be computed.
 
 ## Index rows to add (the IO adds them)
-- `docs/architecture.md`: `console/metrics`, `console/definitions`, `console/read/analytics.go`, `console/web/{analytics,export}.go`, `internal/consoleseed` (tests only) -> REQ-UI-003, REQ-AUD-003, REQ-SEC-004 -> SoT §39, INV-12, AGENT-21; migration 0217 -> REQ-SEC-004.
+- `docs/architecture.md`: `console/metrics`, `console/definitions`, `console/read/analytics.go`, `console/web/{analytics,export}.go`, `internal/consoleseed` (tests only) -> REQ-UI-003, REQ-AUD-003, REQ-SEC-004 -> SoT §39, INV-12, AGENT-21; migration 0225 -> REQ-SEC-004.
 - `services/core/README.md`: the same packages. `docs/db_schema.md`: the eight `console_*_t` functions.
 
 ## Pre-work for the next agent
-Exact next step: wire the control facts in the browser harness (a pack for `ops` facts) so the capabilities and connector tiles carry values in Playwright; then Cases and Health on the same `read`/`metrics` pattern. Read first: `console/metrics/figures.go`, `console/read/analytics.go`, `migrations/0217`. Do not touch: the texts' rules (`everyText`), the definitions extract (generate, never edit).
+Exact next step: wire the control facts in the browser harness (a pack for `ops` facts) so the capabilities and connector tiles carry values in Playwright; then Cases and Health on the same `read`/`metrics` pattern. Read first: `console/metrics/figures.go`, `console/read/analytics.go`, `migrations/0225`. Do not touch: the texts' rules (`everyText`), the definitions extract (generate, never edit).

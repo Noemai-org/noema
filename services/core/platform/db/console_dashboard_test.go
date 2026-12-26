@@ -57,7 +57,7 @@ func (w *consoleWorld) dashCall(t *testing.T, p *pgxpool.Pool, sql string, args 
 	return out
 }
 
-const casesSQL = `SELECT o_investigation_id, o_state, o_channel, o_capability, o_pack_version, o_mode, o_has_grant, o_receipts, o_all_achieved, o_latest_unknown, o_approval FROM console_cases_t($1, $2, $3) ORDER BY 1`
+const casesSQL = `SELECT o_investigation_id, o_state, o_channel, o_capability, o_pack_version, o_mode, o_has_grant, o_receipts, o_all_achieved, o_latest_unknown, o_approval FROM console_analytics_cases_t($1, $2, $3) ORDER BY 1`
 
 func TestTheCasesOfTheWindowAreTheLoginsOwnWithTheirFacts(t *testing.T) { // REQ-UI-003, REQ-AUD-003, INV-12, AGENT-21
 	w := newDashWorld(t)
@@ -199,7 +199,7 @@ func TestTheDashboardFunctionsRefuseWhatIsNotAWindowAndWhatIsNotAConsoleLogin(t 
 		"a reversed one":   `SELECT * FROM console_decisions_t(now(), now() - interval '1 day')`,
 		"an unbounded one": `SELECT * FROM console_decisions_t(now() - interval '2000 days', now())`,
 		"a null one":       `SELECT * FROM console_receipts_t(NULL, now())`,
-		"no instant":       `SELECT * FROM console_cases_t(now() - interval '1 day', now(), NULL)`,
+		"no instant":       `SELECT * FROM console_analytics_cases_t(now() - interval '1 day', now(), NULL)`,
 	} {
 		if _, err := w.a.Exec(ctx(t), sql); err == nil || sqlState(err) != "22023" {
 			t.Errorf("%s: %v", name, err)
@@ -208,14 +208,14 @@ func TestTheDashboardFunctionsRefuseWhatIsNotAWindowAndWhatIsNotAConsoleLogin(t 
 	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_decisions_t($1, $2)`, dFrom, dTo); err == nil || sqlState(err) != "42501" {
 		t.Errorf("a trust login ran console_decisions_t: %v", err)
 	}
-	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_cases_t($1, $2, $3)`, dFrom, dTo, dAsOf); err == nil || sqlState(err) != "42501" {
-		t.Errorf("a trust login ran console_cases_t: %v", err)
+	if _, err := w.trustA.Exec(ctx(t), `SELECT * FROM console_analytics_cases_t($1, $2, $3)`, dFrom, dTo, dAsOf); err == nil || sqlState(err) != "42501" {
+		t.Errorf("a trust login ran console_analytics_cases_t: %v", err)
 	}
 }
 
 func TestNoFunctionOfTheDashboardMovesWhatItReads(t *testing.T) { // INV-03, INV-25: the functions are read-only and not callable by anyone but the console
 	w := newDashWorld(t)
-	for _, fn := range []string{"console_cases_t(timestamptz,timestamptz,timestamptz)", "console_decisions_t(timestamptz,timestamptz)", "console_receipts_t(timestamptz,timestamptz)", "console_approvals_t(timestamptz,timestamptz,timestamptz)",
+	for _, fn := range []string{"console_analytics_cases_t(timestamptz,timestamptz,timestamptz)", "console_decisions_t(timestamptz,timestamptz)", "console_receipts_t(timestamptz,timestamptz)", "console_approvals_t(timestamptz,timestamptz,timestamptz)",
 		"console_handoff_facts_t(timestamptz,timestamptz)", "console_exposure_t(timestamptz,timestamptz)", "console_exposure_limits_t()", "console_versions_t(timestamptz,timestamptz)"} {
 		var pub, trust, console, vol bool
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE'), has_function_privilege('trust_rw', $1::regprocedure, 'EXECUTE'), has_function_privilege('console_read', $1::regprocedure, 'EXECUTE'),

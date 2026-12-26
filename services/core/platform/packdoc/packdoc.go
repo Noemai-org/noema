@@ -122,7 +122,7 @@ func DecodeGoverned(raw []byte) (contracts.PackV1, []string, error) {
 			ids = append(ids, string(c.CapabilityId))
 		}
 	}
-	doc, err := decodeV3Governed(raw)
+	doc, err := viewV3(raw, true)
 	return doc, ids, err
 }
 
@@ -149,14 +149,15 @@ func AdapterBindings(raw []byte) (map[string]contracts.CapabilityDescriptorV3Ada
 	return out, nil
 }
 
-func decodeV3(raw []byte) (contracts.PackV1, error) { return decodeV3With(raw, false) }
-
-func decodeV3Governed(raw []byte) (contracts.PackV1, error) { return decodeV3With(raw, true) }
-
-func decodeV3With(raw []byte, governed bool) (contracts.PackV1, error) {
+func decodeV3(raw []byte) (contracts.PackV1, error) {
 	if _, err := strictV3(raw); err != nil {
 		return contracts.PackV1{}, err
 	}
+	return viewV3(raw, false)
+}
+
+// viewV3 is the view of a pack that strictV3 has accepted: both callers ask that first, and once.
+func viewV3(raw []byte, governed bool) (contracts.PackV1, error) {
 	var top object
 	if err := strict(raw, &top); err != nil {
 		return contracts.PackV1{}, err
@@ -179,6 +180,9 @@ func decodeV3With(raw []byte, governed bool) (contracts.PackV1, error) {
 		return contracts.PackV1{}, err
 	}
 	if err := each(top, "intent_nodes", viewNode); err != nil {
+		return contracts.PackV1{}, err
+	}
+	if err := viewPolicy(top); err != nil {
 		return contracts.PackV1{}, err
 	}
 	reduced, err := json.Marshal(top)
@@ -213,6 +217,30 @@ func each(top object, name string, rewrite func(object) error) error {
 
 func viewOutcomeBinding(b object) error {
 	delete(b, "subject_variable")
+	return nil
+}
+
+// viewPolicy takes control_refs out of each policy rule (PCK-06, REQ-AUD-003): it is a tag that points to a control, never a claim, and nothing the core may do depends on it. A tag outside
+// the contract refuses the pack.
+func viewPolicy(top object) error {
+	var p object
+	if err := json.Unmarshal(top["policy"], &p); err != nil || p == nil {
+		return refusal{"policy is not an object"}
+	}
+	if err := each(p, "rules", func(r object) error {
+		if err := CheckControlRefs(r["control_refs"]); err != nil {
+			return refusal{err.Error()}
+		}
+		delete(r, "control_refs")
+		return nil
+	}); err != nil {
+		return err
+	}
+	out, err := json.Marshal(p)
+	if err != nil {
+		return refusal{err.Error()}
+	}
+	top["policy"] = out
 	return nil
 }
 

@@ -1,4 +1,4 @@
-"""PLT-02 (REQ-AGT-001; AGENTS section 11): the trace check accepts every task-ID prefix of the plan. The NEU prefix (NEU-01 to NEU-09, plan v1.46) is one of them; a prefix the
+"""PLT-02 (REQ-AGT-001; AGENTS section 11): the trace check accepts every task-ID prefix of the plan. The NEU prefix (NEU-01 to NEU-09, plan v1.46) and the ING prefix (ING-01 to ING-14, A1914) are among them; a prefix the
 plan does not have, and a NEU number outside two digits, are still refused."""
 import sys
 import unittest
@@ -22,6 +22,18 @@ class TaskPrefixes(unittest.TestCase):
         self.assertEqual(len(trace.missing(body("XYZ-03"))), 1)
         self.assertEqual(len(trace.missing(body("NEU-3"))), 1)
         self.assertEqual(len(trace.missing(body("NEU-003"))), 1)
+
+    def test_a_body_naming_an_ing_task_passes_the_trace_check(self):
+        # A1914: the agent-access tasks are ING-01 to ING-14 (the design's build order; A1946, owned by BO2).
+        for n in range(1, 15):
+            with self.subTest(task=f"ING-{n:02d}"):
+                self.assertEqual(trace.missing(body(f"ING-{n:02d}")), [])
+        self.assertEqual(len(trace.missing(body("ING-1"))), 1)
+        self.assertEqual(len(trace.missing(body("ING-001"))), 1)
+        # A2176 (SR on #1753): a longer word that ends in ING is not the ING prefix. Without the leading word boundary, KING-01 and XING-01 would pass as ING-01.
+        for word in ("KING-01", "XING-01"):
+            with self.subTest(refused=word):
+                self.assertEqual(len(trace.missing(body(word))), 1, f"{word} must not count as a task ID")
 
     def test_an_existing_prefix_still_passes(self):
         self.assertEqual(trace.missing(body("PCK-07")), [])

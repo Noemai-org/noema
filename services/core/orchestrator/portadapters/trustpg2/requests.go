@@ -23,7 +23,7 @@ var (
 	ErrRequestConflict = errors.New("trustpg2: the request or answer conflicts with what is stored")
 	// ErrAlreadyAnswered: the request already has an answer other than a replay of this one (A341: the first answer wins).
 	ErrAlreadyAnswered = errors.New("trustpg2: the request was already answered")
-	// ErrApprovalReplayed: the approval token's once-only id was already used for another answer in this tenant (A832, migration 0077). Nothing was recorded.
+	// ErrApprovalReplayed: the approval token's once-only id was already used for another answer in this tenant (A832, migration 0213). Nothing was recorded.
 	ErrApprovalReplayed = errors.New("trustpg2: the approval token was already used")
 	// ErrSelfApproval: the answerer is the request's requester and the requirement is not SELF (REQ-TRU-017 (a), INV-25). The store refuses it as a second line behind the route. Nothing was recorded.
 	ErrSelfApproval = errors.New("trustpg2: the requester cannot answer their own request")
@@ -125,7 +125,7 @@ const (
 )
 
 // mapErr turns a refusal of the database's integrity checks into ErrRequestConflict, and the two typed refusals of an answer into their errors; any other error is wrapped as it is.
-// approvalJTIKey is the unique constraint of migration 0077.
+// approvalJTIKey is the unique constraint of migration 0213.
 const approvalJTIKey = "confirmation_answer_approval_jti_key"
 
 func mapErr(what string, err error) error {

@@ -7,7 +7,7 @@
 //
 // May import: the standard library and the pgx driver.
 //
-// Must never: take a tenant from an argument or a request; write; call a function other than console_shell_t(), console_capability_settings_t(), console_capability_pending_t(), the handoff list's two and the eight console_*_t functions of migration 0217; put a driver message in an error.
+// Must never: take a tenant from an argument or a request; write; call a function other than console_shell_t(), console_capability_settings_t(), console_capability_pending_t(), the handoff list's two and the eight console_*_t functions of migration 0225; put a driver message in an error.
 package read
 
 import (
@@ -140,7 +140,7 @@ func (d *DB) Settings(ctx context.Context, perCapability int) ([]Version, error)
 	return out, nil
 }
 
-// Pending reads what a change to one capability would touch (migration 0103).
+// Pending reads what a change to one capability would touch (migration 0221).
 func (d *DB) Pending(ctx context.Context, capability string) (Pending, error) {
 	ctx, cancel := context.WithTimeout(ctx, d.timeout)
 	defer cancel()

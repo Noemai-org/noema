@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -183,6 +184,7 @@ func TestTheHandoffAnEscalateIsAStepOfMustBeItsOwnIntentsDisposition(t *testing.
 
 type fakeHandoffModes struct {
 	m     modes.Mode
+	of    map[string]modes.Mode // the mode of one name ("" is the tenant); any other has m
 	err   error
 	asked []string
 	noTx  bool
@@ -191,6 +193,9 @@ type fakeHandoffModes struct {
 func (f *fakeHandoffModes) ModeInForce(_ context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error) {
 	f.asked = append(f.asked, tenantID+" "+capabilityID)
 	f.noTx = f.noTx || tx == nil
+	if m, ok := f.of[capabilityID]; ok {
+		return m, f.err
+	}
 	return f.m, f.err
 }
 
@@ -208,7 +213,11 @@ func TestAnEscalateNamesTheModeOfTheCapabilityItIsAbout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p := w.madeOf(t, string(res.Record.DecisionId)); p["mode"] != m.String() || len(f.asked) != 1 || f.asked[0] != r.TenantID+" "+capability || f.noTx {
+		asked := []string{r.TenantID + " " + capability}
+		if m < modes.Shadow { // nobody can open it, so the tenant's own mode is asked for too (A2121)
+			asked = append(asked, r.TenantID+" ")
+		}
+		if p := w.madeOf(t, string(res.Record.DecisionId)); p["mode"] != m.String() || !slices.Equal(f.asked, asked) || f.noTx {
 			t.Errorf("%s: the event says %v (asked %q, without the transaction: %v)", m, p["mode"], f.asked, f.noTx)
 		}
 	}
@@ -335,4 +344,71 @@ func TestAnUnmaskedTargetIsNeverWritten(t *testing.T) {
 	if after := w.counts(t); after != before {
 		t.Errorf("rows went from %+v to %+v", before, after)
 	}
+}
+
+// A2121: a handoff of a capability that is OFF or READ can be opened by nobody. The Record says whether the tenant was live, which the console needs to raise it, and the caller is told, once. In a mode that can be opened,
+// and in SHADOW, there is nothing to tell.
+func TestAHandoffNobodyCanOpenSaysWhetherTheTenantWasLive(t *testing.T) {
+	w := escalationWorld(t)
+	n := 60
+	for _, c := range []struct {
+		capability, tenant modes.Mode
+		said               any
+		told               *recorder.HandoffUnopenable
+	}{
+		{modes.Off, modes.Assisted, "ASSISTED", &recorder.HandoffUnopenable{Mode: modes.Off, Raised: true}}, {modes.Read, modes.Assisted, "ASSISTED", &recorder.HandoffUnopenable{Mode: modes.Read, Raised: true}},
+		{modes.Off, modes.Shadow, "SHADOW", &recorder.HandoffUnopenable{Mode: modes.Off}}, {modes.Read, modes.Shadow, "SHADOW", &recorder.HandoffUnopenable{Mode: modes.Read}},
+		{modes.Shadow, modes.Assisted, nil, nil}, {modes.Assisted, modes.Assisted, nil, nil}, {modes.Governed, modes.Assisted, nil, nil},
+	} {
+		w.w.HandoffModes = &fakeHandoffModes{m: c.capability, of: map[string]modes.Mode{"": c.tenant}}
+		n++
+		r := escalateRequest(t, n)
+		r.HandoffCapabilityID = capability
+		res, err := w.writeAndCommit(t, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := w.madeOf(t, string(res.Record.DecisionId)); p["tenant_mode"] != c.said {
+			t.Errorf("%s in a tenant at %s: the event says %v, want %v", c.capability, c.tenant, p["tenant_mode"], c.said)
+		}
+		if (res.Unopenable == nil) != (c.told == nil) || c.told != nil && *res.Unopenable != *c.told {
+			t.Errorf("%s in a tenant at %s: the caller is told %+v, want %+v", c.capability, c.tenant, res.Unopenable, c.told)
+		}
+		again, err := w.writeAndCommit(t, r)
+		if err != nil || again.Record.DecisionId != res.Record.DecisionId || again.Unopenable != nil {
+			t.Errorf("the same decision again: %v, told %+v; want the stored one and nothing told", err, again.Unopenable)
+		}
+	}
+}
+
+func TestAHandoffWhoseTenantsModeCannotBeReadWritesNothing(t *testing.T) {
+	w := escalationWorld(t)
+	before := w.counts(t)
+	w.w.HandoffModes = tenantUnread{}
+	r := escalateRequest(t, 70)
+	r.HandoffCapabilityID = capability
+	tx, err := w.trust.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.w.Write(ctx(t), tx, r); !errors.Is(err, errTenantUnread) {
+		t.Errorf("%v, want the error of the read", err)
+	}
+	if err := tx.Rollback(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if after := w.counts(t); after != before {
+		t.Errorf("rows went from %+v to %+v", before, after)
+	}
+}
+
+var errTenantUnread = errors.New("synthetic: the tenant's settings could not be read")
+
+type tenantUnread struct{}
+
+func (tenantUnread) ModeInForce(_ context.Context, _ pgx.Tx, _, capabilityID string) (modes.Mode, error) {
+	if capabilityID == "" {
+		return modes.Off, errTenantUnread
+	}
+	return modes.Off, nil
 }

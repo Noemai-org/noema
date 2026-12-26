@@ -81,6 +81,8 @@ type decisionInputs struct {
 	// OwnEscalationOnly is set for the instance of ONE pack of a tenant's set (GW1, A1359): a pack that has no write in the process's escalation graph has an EMPTY escalation set (it
 	// allows no step) instead of stopping the process. Unset, such a pack is an error, as before.
 	OwnEscalationOnly bool
+	// Unopenable counts the handoffs that nobody can open and alerts on the ones of a live tenant (EXE-18, A2121). One for the process, whatever packs a tenant has.
+	Unopenable *unopenableHandoffs
 }
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.
@@ -300,7 +302,11 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	cfg.ConfirmationTTLCeiling = in.ConfirmationTTLCeiling
 	cfg.Appender = &chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
 	cfg.Reserver = &exposure.Meter{Rec: cfg.Appender} // the exposure meter inside the Recorder's own transaction (A1130): ReserveIn needs the appender and the caller's deadline only
-	cfg.Handoffs = handoffbind.Binder{}               // EXE-18: each ESCALATE is bound to the tenant's handoff setting
+	if in.Unopenable == nil {                         // a matter that is lost to every operator must not be lost in silence
+		return trustport.RecorderConfig{}, nil, errors.New("cmd/core: the Recorder needs the counter of the handoffs nobody can open: it is not configured")
+	}
+	cfg.Unopenable = in.Unopenable
+	cfg.Handoffs = handoffbind.Binder{} // EXE-18: each ESCALATE is bound to the tenant's handoff setting
 	gate, err := modeGateOf(in.Pack, in.Clock)
 	if err != nil { // TRU-21: no Recorder is built without the mode gate
 		return trustport.RecorderConfig{}, nil, err

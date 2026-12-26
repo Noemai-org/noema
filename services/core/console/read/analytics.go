@@ -1,7 +1,7 @@
 package read
 
 // UI-08 CONSOLE-5 (REQ-UI-003, REQ-SEC-004, REQ-AUD-003; INV-04, INV-12, INV-25, AGENT-21; A1901 items 1 and 2, A1903, A1904): the facts the dashboard and the analytics are counted from. Eight functions of
-// the console's login (migration 0217) give a row for each case, decision, receipt, approval, handoff, exposure and version change of the login's own tenant, in a window; this file reads all eight in ONE
+// the console's login (migration 0225) give a row for each case, decision, receipt, approval, handoff, exposure and version change of the login's own tenant, in a window; this file reads all eight in ONE
 // repeatable-read, read-only transaction, so every figure says one instant, and returns them as they are. Nothing here counts, words or judges: console/metrics does, from these rows, and a row holds no
 // document and no person. The tenant is the login's, never an argument (INV-12), and no figure is ever read from a log (A1903).
 
@@ -229,7 +229,7 @@ func readCases(ctx context.Context, tx pgx.Tx, from, to, asOf time.Time, max int
 			&c.FirstAchievedAt, &c.Approval, &c.ApprovalRequestedAt, &c.ApprovalAnsweredAt)
 		return c, err
 	}, `SELECT o_investigation_id, o_correlation_id, o_state, o_requested_at, o_updated_at, o_channel, o_capability, o_pack_version, o_mode, o_first_decision_at, o_allow_issued_at, o_has_grant, o_receipts, o_all_achieved,
-		o_latest_unknown, o_first_achieved_at, o_approval, o_approval_requested_at, o_approval_answered_at FROM console_cases_t($1, $2, $3)`, from, to, asOf)
+		o_latest_unknown, o_first_achieved_at, o_approval, o_approval_requested_at, o_approval_answered_at FROM console_analytics_cases_t($1, $2, $3)`, from, to, asOf)
 }
 
 func readDecisions(ctx context.Context, tx pgx.Tx, from, to time.Time, max int) ([]DecisionFact, error) {

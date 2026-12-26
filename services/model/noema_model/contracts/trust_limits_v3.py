@@ -70,11 +70,12 @@ class TrustLimitsV3(ContractModel):
     clarification_options_expiry_ms: Annotated[int, Field(ge=1)]
     clarification_dormancy_ms: Annotated[int, Field(ge=1)]
     clarification_expiry_ms: Annotated[int, Field(ge=1)]
+    speech_confidence_threshold_bp: IntentSlotV2BasisPoints | None = Field(default=None)
     escalation_reasons: Annotated[list[TrustLimitsV3EscalationReasonsItem], Field(min_length=1, max_length=12)] | None = Field(default=None)
     allowed_under_freeze: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*\\.cap\\.[a-z][a-z0-9_]*\\Z')]], Field(min_length=1, max_length=32)] | None = Field(default=None)
     phase_routes: Annotated[list[TrustLimitsV3PhaseRoutesItem], Field(min_length=1, max_length=4)] | None = Field(default=None)
     anchor_entities: Annotated[list[TrustLimitsV3AnchorEntitiesItem], Field(min_length=1, max_length=16)] | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['allowed_under_freeze', 'anchor_entities', 'escalation_reasons', 'phase_routes'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['allowed_under_freeze', 'anchor_entities', 'escalation_reasons', 'phase_routes', 'speech_confidence_threshold_bp'])
 
 
 TrustLimitsV3AnchorEntitiesItem.model_rebuild()
