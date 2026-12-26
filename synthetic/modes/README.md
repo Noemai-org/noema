@@ -23,7 +23,7 @@ A capability is inactive until an operator sets a mode for it (SoT v1.18 §39, T
 
 ## How it is checked
 
-`cd services/core && go test ./cmd/modeinit` reads each file through the command's own parser, and checks that it names exactly the capabilities of the WRITE nodes of its packs (a write a pack gains and the file lacks fails the test). `tools/ci/test_bench_modes.py` checks that each stack job uses the file of the packs its tenants hold.
+`cd services/core && go test ./cmd/modeinit` reads the finance file through the command's own parser. `python3 -I tools/ci/test_bench_modes.py` checks that each file names exactly the capabilities of the WRITE nodes of its packs (a write a pack gains and the file lacks fails the test), and that each stack job uses the file of the packs its tenants hold.
 
 ## How the bench proves the modes were set this way (A2117, 2026-12-25)
 

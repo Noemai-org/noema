@@ -17,7 +17,7 @@ import bench_modes  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SEEDS = ROOT / "synthetic" / "modes" / "bench_modes.synthetic.json"
-FILES = {frozenset({"fin@1"}): SEEDS.name, frozenset({"fin@1", "acct@1"}): "bench_modes.gw1.synthetic.json"}  # one file for each set of packs a stack's tenants are bound to; bench_seed_test.go holds what is in it
+FILES = {frozenset({"fin@1"}): SEEDS.name, frozenset({"fin@1", "acct@1"}): "bench_modes.gw1.synthetic.json"}  # one file for each set of packs a stack's tenants are bound to
 WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b")}
 Json = dict[str, Any]
 
@@ -84,12 +84,22 @@ class TheRecordOfTheModes(unittest.TestCase):
 
 class OnlyThroughModeinit(unittest.TestCase):
     def test_the_file_names_each_capability_once_with_its_mode_and_no_tenant(self) -> None:
-        seeds = json.loads(SEEDS.read_text())
-        self.assertEqual(len({s["capability_id"] for s in seeds}), len(seeds))
-        for s in seeds:
+        files = [json.loads((SEEDS.parent / name).read_text()) for name in FILES.values()]
+        for seeds in files:
+            self.assertEqual(len({s["capability_id"] for s in seeds}), len(seeds))
+        for s in (s for seeds in files for s in seeds):
             self.assertEqual((s["segment"], s["expected_version"], s["read_enabled"]), ("", 0, True), s["capability_id"])
             self.assertIn(s["write_mode"], ("OFF", "SHADOW", "GOVERNED"), "ASSISTED is not open (A2126)")
             self.assertNotIn("tenant_id", s)
+
+    def test_each_file_names_exactly_the_writes_of_its_packs(self) -> None:
+        """A write of a pack that the file leaves out has no mode, so the core grants it none; a write of another pack is refused at provisioning. Here and not in Go: a pack change may not touch the core (A1053)."""
+        for refs, name in FILES.items():
+            graphs = [p for ref in refs for p in (ROOT / "packs" / {"fin@1": "fintech", "acct@1": "acct"}[ref] / "graph").glob("*.json")]
+            self.assertGreaterEqual(len(graphs), len(refs), name)
+            writes = {node["capability_id"] for p in graphs for node in json.loads(p.read_text())["nodes"] if node["kind"] == "WRITE"}
+            seeds = json.loads((SEEDS.parent / name).read_text())
+            self.assertEqual({(c, "GOVERNED") for c in writes}, {(s["capability_id"], s["write_mode"]) for s in seeds}, name)
 
     def test_every_stack_job_sets_its_modes_whatever_the_dispatch_asks(self) -> None:
         for name, jobs in WORKFLOWS.items():

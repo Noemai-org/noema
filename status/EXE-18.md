@@ -290,7 +290,7 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Cause: the GW1 tenants hold the finance and the account pack, and the stack set the modes of the finance pack alone. `acct.cap.update_contact_channel` had no mode, so the core granted no write, which is what it must do. The set-up was wrong, not the gate.
 - What changed: `bench_modes.gw1.synthetic.json` names the writes of both packs, and both GW1 jobs use it (`NOEMA_BENCH_MODES_FILE`). The overlay has no default for it. G1 keeps the finance file, because the provisioning command refuses a write of a pack that the tenant does not hold.
 - Risks, and how they are contained: a mode for a capability nobody meant. A test holds each file to exactly the WRITE nodes of its packs, and the stack still compares its Record with the file before a case runs.
-- Tests added (REQ-TRU-017, INV-03): `test_every_stack_job_sets_the_modes_of_all_the_packs_its_tenants_hold`, the GW1 row of `TestTheBenchSeedFileNamesExactlyTheWritesOfThePacksGraphs`, `test_the_modes_file_has_no_default`.
+- Tests added (REQ-TRU-017, INV-03): `test_every_stack_job_sets_the_modes_of_all_the_packs_its_tenants_hold`, `test_each_file_names_exactly_the_writes_of_its_packs` (in Python: `core-frozen-diff` refused the same check as a Go test here, A1053; the Go row goes to noema#1794), `test_the_modes_file_has_no_default`.
 - Hand mutants: the file left out of one job, the variable dropped from `make`, the account write removed, a SHADOW mode: each fails.
 - Regression cases added: the first test above. BEN-AUTH-0952 and BEN-POL-0951 cover it end to end.
 - Debt entries: none.
