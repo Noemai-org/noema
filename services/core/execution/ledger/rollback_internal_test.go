@@ -395,3 +395,28 @@ func TestA1831TheSpendPassesTheGrantsPrincipal(t *testing.T) {
 		t.Fatalf("%d calls with principal %q; want one, with the grant's usr_SYNTH01", k.calls, k.principal)
 	}
 }
+
+// The commitment's window is half-open, as E2's (A2079; INV-03; decision-grant.v1): at exactly not_before a grant is inside it, at exactly expires_at it is outside,
+// and a bound that does not parse is no window. SR condition 3 on noema#1857.
+func TestTheCommitmentWindowIsHalfOpen(t *testing.T) {
+	nb, ex := "2026-10-27T09:00:00Z", "2026-10-27T10:00:00Z"
+	at := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
+	for name, c := range map[string]struct {
+		now     time.Time
+		nb, ex  string
+		outside bool
+	}{
+		"just before not_before": {at(nb).Add(-time.Nanosecond), nb, ex, true},
+		"exactly not_before":     {at(nb), nb, ex, false},
+		"inside":                 {at(nb).Add(time.Minute), nb, ex, false},
+		"just before expires_at": {at(ex).Add(-time.Nanosecond), nb, ex, false},
+		"exactly expires_at":     {at(ex), nb, ex, true},
+		"after expires_at":       {at(ex).Add(time.Second), nb, ex, true},
+		"not_before unparsable":  {at(nb).Add(time.Minute), "SYNTHETIC-not-a-time", ex, true},
+		"expires_at unparsable":  {at(nb).Add(time.Minute), nb, "SYNTHETIC-not-a-time", true},
+	} {
+		if got := outsideWindow(c.now, c.nb, c.ex); got != c.outside {
+			t.Errorf("%s: outside %v, want %v", name, got, c.outside)
+		}
+	}
+}

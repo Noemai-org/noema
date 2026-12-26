@@ -240,6 +240,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	switch {
 	case spend.Replay:
 		return Outcome{Replayed: true}, nil
+	case spend.Expired:
+		return c.void(ctx, g, VoidExpired) // the grant expired between E2 and its commitment (A2079): nothing was spent or sent
 	case spend.WritesDisabled:
 		return c.void(ctx, g, VoidWritesDisabled)
 	case spend.PolicySuperseded:
@@ -270,9 +272,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		req.ExpectedFrom = expected
 	}
 	dispatchedAt := c.Clock.Now()
-	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
-	result := c.Out.Dispatch(dctx, req)
-	cancel()
+	result := c.send(ctx, req, expires, dispatchedAt, time.Duration(step.TimeoutMS)*time.Millisecond)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
 	}
@@ -521,3 +521,24 @@ var policyShape = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]
 // policyBound reports whether v has the form the grant contract requires. Only then can it be compared; equality of two malformed values
 // proves nothing, so it fails closed.
 func policyBound(v string) bool { return policyShape.MatchString(v) }
+
+// send is E9's one call to the target, bounded by the commitment's deadline (A2080; design v4.3 §11.2; INV-03, AGENT-08). The deadline a commitment carries is the grant's
+// own expires_at, read at E2: no other send-by value exists in the product (A2101). The time left is measured on the clock interface, the same clock as E2 and the spend,
+// so a process that froze after the commitment and wakes past the deadline sends nothing, however long it slept; and the call's own time limit is the shorter of the step's
+// timeout and the time left, so a request still in flight at the deadline is abandoned by its context.
+//
+// A send that is not made is recorded as the transport's timeout, which classifies as OUTCOME_UNKNOWN (Classify): the attempt is spent, the receipt says nothing is known,
+// and Outcome settles it by the idempotency key, as it does after a crash between the spend and the send. Nothing is retried here (no retry without a new grant).
+func (c *Controller) send(ctx context.Context, req DispatchRequest, deadline, now time.Time, stepTimeout time.Duration) TransportResult {
+	left := deadline.Sub(now)
+	if left <= 0 {
+		c.Metrics.countLateSendRefused()
+		return unsentAfterDeadline()
+	}
+	if stepTimeout < left {
+		left = stepTimeout
+	}
+	dctx, cancel := context.WithTimeout(ctx, left)
+	defer cancel()
+	return c.Out.Dispatch(dctx, req)
+}

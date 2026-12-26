@@ -106,6 +106,12 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if nonce != g.Nonce {
 		return controller.SpendResult{}, errNonceDiffers
 	}
+	// The second window check, at the commitment itself (A2079; design v4.3 §11.1 step 1; INV-03; decision-grant.v1 not_before and expires_at): E2 checked
+	// not_before <= now < expires_at before the slow steps, and a grant outside that window now is never spent. The same clock as E2; a value that does not parse is
+	// no window, so nothing is spent. Expired names the refusal on either side, as E2's VoidExpired does.
+	if outsideWindow(l.Clock.Now(), g.NotBefore, g.ExpiresAt) {
+		return controller.SpendResult{Expired: true}, nil
+	}
 	var killed bool
 	if err := tx.QueryRow(ctx, `SELECT kill_switch FROM tenant WHERE tenant_id = $1`, g.TenantID).Scan(&killed); err != nil {
 		return controller.SpendResult{}, fixed("the kill switch could not be read", err)
@@ -354,4 +360,11 @@ func agentRefusal(ctx context.Context, keys controller.AgentKeys, g controller.G
 // the human path and never reads the list.
 func readsKeyList(g controller.Grant) bool {
 	return g.DelegationRef != nil || (g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT)
+}
+
+// outsideWindow says whether now is outside a grant's window, not_before <= now < expires_at (E2's rule; decision-grant.v1). A bound that does not parse is no window.
+func outsideWindow(now time.Time, notBefore, expiresAt string) bool {
+	nb, nerr := time.Parse(time.RFC3339, notBefore)
+	ex, eerr := time.Parse(time.RFC3339, expiresAt)
+	return nerr != nil || eerr != nil || now.Before(nb) || !now.Before(ex)
 }
