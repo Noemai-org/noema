@@ -72,7 +72,7 @@ class EnNgTemplates(unittest.TestCase):
         self.assertEqual({k for k in verdicts if k.split("/")[0].split(".")[2] in ("debit", "charge", "hold")}, verdicts, "only the three governed-write outcomes are explained by verdict")
         self.assertEqual({f"{o}/{v}" for o in ("fin.outcome.debit.reversed_once", "fin.outcome.charge.refunded_once", "fin.outcome.hold.present_once") for v in ("ACHIEVED", "NOT_ACHIEVED")}, verdicts)
         rejects = {k for k in templates() if "/REJECT_" in k}  # A1650: an explainable REJECT reason of the no-write outcome
-        self.assertEqual({"fin.outcome.exception.status_explained/REJECT_ALREADY_CORRECTED"}, rejects)
+        self.assertEqual({f"fin.outcome.exception.status_explained/REJECT_{r}" for r in ("ALREADY_CORRECTED", "OPEN_CASE_EXISTS")}, rejects)
         advised = {f"{o['outcome_id']}/{c}" for o in PACK["outcome_definitions"] for c in UNCERTAIN}  # A1974: every state of the unclear list has a sentence, produced by a rule or not yet
         self.assertEqual(want | advised | verdicts | rejects, set(templates()))
         # A757: the only other keys are the questions the pack names: a slot's own, the question that offers the choices, and one for each attribute that tells them apart. No more and no fewer.
@@ -170,6 +170,13 @@ class EnNgTemplates(unittest.TestCase):
                 continue  # an outcome explained by its verdict never shows its classification texts (A1649); the other parts are kept in the structured answer, not as claims
             slots = SLOT.findall(text)
             self.assertEqual(GROUP_SLOTS[outcome][:1] if is_advice else GROUP_SLOTS[outcome], slots, key)
+
+    def test_a_refused_second_case_says_that_one_is_open_and_claims_no_new_one(self) -> None:  # EC-E05, US-05 (A2252): the refusal of the rule that keeps one case for one payment is told, and never as a new case
+        text = templates()["fin.outcome.exception.status_explained/REJECT_OPEN_CASE_EXISTS"]
+        self.assertIn("already open", text)
+        self.assertNotRegex(text.lower(), r"new case|second case|successful|completed|has been (opened|created)")
+        self.assertIn("fin.reason.open_case_exists", {r["code"] for r in PACK["reason_catalogue"]})
+        self.assertIn("fin.reason.open_case_exists", {r["reason_code"] for r in PACK["policy"]["rules"]})
 
     def test_a_confirmed_classification_names_the_confirmed_state(self) -> None:
         got = templates()

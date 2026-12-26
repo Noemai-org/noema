@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "e794e4effea1273d8a65123c20d6f8e02296f44891e8a13b56b4dec3a7caa2d3"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+MANIFEST_SHA256 = "7d1f2e7ffbab245c5dca4e2b7ed12648ac7bb4586de0e5a417fcefc1bc642b69"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
 PACK_SHA256 = "7c76b01842f884e339d90debdb683d9c878620a916effa290699a8f8ca16c3b6"  # packs/fintech_v1.json: the pack the compile request carries
 
 
