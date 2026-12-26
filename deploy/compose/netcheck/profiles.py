@@ -391,7 +391,7 @@ def oneshot_problems(profile, name, svc, held, vols):
             bad.append(f"{profile}: {name} must be on data_net only (A353)")
         if [str(c).upper() for c in (svc.get("cap_drop") or [])] != ["ALL"] or svc.get("cap_add") or not svc.get("read_only"):
             bad.append(f"{profile}: {name} must drop ALL capabilities, add none and have a read-only root filesystem (A353)")
-        fixed = dict(PSQL_ENV_FIXED, PGUSER=want["pguser"], PGPASSFILE=want["passfile"])
+        fixed = dict(PSQL_ENV_FIXED, PGUSER=want["pguser"], PGPASSFILE=want["passfile"], **({"NOEMA_TENANT_TIMEZONE": TENANT_TIMEZONE} if name == TENANTS_CREATE else {}))
         extra = {"NOEMA_TENANTS"} | ({"NOEMA_EMITTERS", "NOEMA_POLICY_PUBLISHER", "NOEMA_TENANT_PACKS", "NOEMA_TENANT_LOCALES", "NOEMA_PACK_SET_ROOT", "NOEMA_PACK_SET_MANIFESTS", "NOEMA_TENANT_CLASSES"} if name == TENANTS_PROVISION else set())  # A799: the publisher's login mapping is asked for by the overlay only
         if not isinstance(env, dict) or set(env) != set(fixed) | extra or any(str(env.get(k)) != v for k, v in fixed.items()):
             bad.append(f"{profile}: {name}'s environment must be exactly {sorted(set(fixed) | extra)} with {fixed}: the login, the host and the password FILE, never a password (A527, A353)")
@@ -506,6 +506,7 @@ PSQL_ONESHOTS = {
     TENANTS_CREATE: {"entrypoint": ["/bin/sh", "/scripts/create-tenants.sh"], "script": "/scripts/create-tenants.sh", "pguser": "postgres", "passfile": "/run/operator-dsn/pgpass", "runuser": "core", "secrets": set()},
     TENANTS_PROVISION: {"entrypoint": PROVISION_WRAPPER, "script": "/scripts/provision-tenants.sh", "pguser": "noema_migration_login", "passfile": "/tmp/pgpass", "runuser": "bench", "secrets": {MIGRATOR_FILE_SECRET}},
 }
+TENANT_TIMEZONE = "Africa/Lagos"  # GOV-08, A2172: the SYNTHETIC tenants' time zone; it says nothing of the core
 PSQL_ENV_FIXED = {"PGHOST": "postgres", "PGPORT": "5432", "PGDATABASE": "noema"}
 ONESHOT_ENTRYPOINTS = {TENANT_INIT: "/usr/local/bin/tenantinit", "tenant-init-execution": "/usr/local/bin/tenantinit", "tenant-init-outcome": "/usr/local/bin/tenantinit", **{n: "/usr/local/bin/tenantinit" for n in ("tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "tenant-init-admin")}, POLICY_PUBLISH: "/usr/local/bin/policypublish", MIGRATE: "/usr/local/bin/migrate"}
 TENANT_INIT_FLAGS = {"--dsn-file": "/run/operator-dsn/dsn", "--key-dir": "/run/core-trust-keys", "--key-max-active": "1"}
@@ -1632,6 +1633,8 @@ def self_test(configs):
         "tenants-provision reads the superuser's password file": ("bench", lambda c: c["services"]["tenants-provision"]["environment"].update({"PGPASSFILE": "/run/operator-dsn/pgpass"})),
         "tenants-create logs in as the migration login": ("bench", lambda c: c["services"]["tenants-create"]["environment"].update({"PGUSER": "noema_migration_login"})),
         "tenants-provision logs in as the superuser": ("bench", lambda c: c["services"]["tenants-provision"]["environment"].update({"PGUSER": "postgres"})),
+        "tenants-create gives the tenants another time zone": ("bench", lambda c: c["services"]["tenants-create"]["environment"].update({"NOEMA_TENANT_TIMEZONE": "UTC"})),
+        "tenants-create gives the tenants no time zone": ("bench", lambda c: c["services"]["tenants-create"]["environment"].pop("NOEMA_TENANT_TIMEZONE")),
         "tenants-create holds the superuser's password itself": ("bench", lambda c: c["services"]["tenants-create"].setdefault("secrets", []).append({"source": "postgres_superuser_password", "target": "x"})),
         "tenants-provision holds the migration password itself": ("bench", lambda c: c["services"]["tenants-provision"].setdefault("secrets", []).append({"source": "noema_migrator_password", "target": "x"})),
         "tenants-provision mounts the operator DSN": ("bench", lambda c: c["services"]["tenants-provision"]["volumes"].append({"type": "volume", "source": "operator_dsn", "target": "/x", "read_only": True})),
