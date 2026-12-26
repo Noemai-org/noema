@@ -79,7 +79,7 @@ class Requests(unittest.TestCase):
         self.assertEqual(code, 1, "a case that is gone is a difference")
 
     def test_the_cost_says_the_most_it_can_be_what_was_spent_and_the_room(self) -> None:
-        worst = sum(r["projected_micros"] for rows in self.doc["cases"].values() for r in rows)
+        worst = sum({r["request_sha256"]: r["projected_micros"] for rows in self.doc["cases"].values() for r in rows}.values())  # one answer for one request
         code, out, _ = invoke("cost", str(self.tmp / "g2.json"), "--prior-spent-micros", "2800000")
         room = 5_000_000 - 2_800_000
         self.assertEqual(code, 0 if worst <= room else 1)
@@ -114,7 +114,7 @@ class Requests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             code = cli.main(argv, {"OPENAI_API_KEY": "synthetic-not-a-key"}, lambda dry, env, guard, recorder, args: build.build_backend(False, env, guard, recorder, args, inner=Sheet()))
         self.assertEqual(code, 0)
-        self.assertEqual(sorted(asked), sorted(r["request_sha256"] for rows in self.doc["cases"].values() for r in rows))
+        self.assertEqual(sorted(asked), sorted({r["request_sha256"] for rows in self.doc["cases"].values() for r in rows}), "each once, and no other")
         self.assertIn("## G2 cases (every one must be recorded)", (out / "summary.md").read_text(encoding="utf-8"))
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             cli.main([*argv, "--g1"], {})

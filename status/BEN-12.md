@@ -576,3 +576,15 @@ All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the
 - **Found, not fixed here (INV-13, AGENT-13): an answer that states an amount with kobo is never given.** The Record refuses any text with more than four digits in a row, and the money exemption (A331) is for a value on its own, not for a sentence: "NGN 1,000,000.01" inside one holds "000.01". The run ends without an answer; nothing false is said and nothing is written. The guard is not loosened here, because what it lets through is a ruling (A279, A331). US-15 asks about a whole amount, so it neither shows nor hides this. For the Architect: may the guard accept one whole money string inside a claim's text?
 - Tests: each red was its own commit, seen failing first, locally.
 - Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-26 13:20 WAT · BEN-12 · G2 · US-15 on the real stack, and the price of the recording
+
+## Session summary
+- Seen in the rehearsal (SYNTHETIC, free, 26 Dec 2026): US-15 2 of 2. BEN-STATE-0011 and BEN-STATE-0031 wait for an approver, the evidence passes the source's own limit, the core reads again (`EVIDENCE_REFRESHED`), finds the payment successful, answers REJECT and writes nothing. BEN-AUTH-0903: one granted, verified write, and its replay writes nothing.
+- The two new second messages made the worst case of the paid recording 910,886 micro-dollars, above the USD 0.90 approved (A2166). The cap was not touched. 34 of the 399 requests are byte-identical to another, and a replay holds one answer for a request. The G2 run now buys each request once: 365 requests, at most 833,386 micro-dollars.
+- Changed: `benchmark/compile_acceptance/build.py` (`once`, on for `--g2` only) and the price in `requests.py`. A repeat inside one turn is still sent, an answer of a failed turn is never reused, and only a 200 reply is. Every other recorded suite runs as before.
+- Tests added (UND-15, UND-16, A2166): `services/model/tests/test_bench_model_asks_once.py`, seen failing first, locally. Six hand mutants, each killed (one only after its test was made stronger). `test_bench_model_requests.py` now asks that each request is bought exactly once.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the dry run is repeated on `main` just before the paid run. A Founder starts the paid run; an agent never does.

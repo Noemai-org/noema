@@ -65,7 +65,8 @@ class OneAnswerForOneRequest(unittest.TestCase):
     def test_the_answers_of_a_turn_that_failed_are_not_given_to_another(self) -> None:
         transport, _, _, _ = self.world()
         self.turn(transport, b"a", finished=False)
-        self.assertEqual(self.turn(transport, b"a"), [2])
+        self.turn(transport, b"b")  # a turn that finishes keeps its own answers, not those of the one before it
+        self.assertEqual(self.turn(transport, b"a"), [3])
 
     def test_an_answer_that_is_no_success_is_never_reused(self) -> None:
         transport, _, _, _ = self.world(status=500)
