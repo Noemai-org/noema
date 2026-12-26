@@ -36,10 +36,9 @@ type Switcher interface {
 	Clear(ctx context.Context, tenantID, correlationID string, c controlplane.Caller) error
 }
 
-// Braker engages and clears one scope of the scoped emergency brake (A866, A1959). *controlplane.Switch implements it. The listener asks for no clear yet (A2165).
+// Braker engages one scope of the scoped emergency brake (A866). *controlplane.Switch implements it. It has no clear: that is BrakeClearer's, for a person (A2165).
 type Braker interface {
 	Engage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
-	Disengage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
 }
 
 // FreezeResolver clears a compensation freeze on a decision's authority (A799, A802; INV-12, INV-20). The caller is the verified certificate's identity; the resolver checks that the decision of the
@@ -105,6 +104,8 @@ type Config struct {
 	Modes ModeChanger
 	// Handoffs verifies an operator's token and opens a handoff (EXE-18, A2021). OPTIONAL, as Modes is and for the same reason: without the operator settings nobody can be known, so there is no route.
 	Handoffs HandoffOpener
+	// BrakeClears verifies an operator's token and clears one scope of the brake (A2165). OPTIONAL, as Modes is and for the same reason: without the operator settings every clear is refused.
+	BrakeClears BrakeClearer
 }
 
 var (

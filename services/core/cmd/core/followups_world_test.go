@@ -222,7 +222,7 @@ func (w *fupWorld) gateway() *inputgateway.Gateway {
 		Recorder: &inputgateway.RecordRecorder{Pool: testpg.EmitterLogin(w.t, w.admin, w.dsn, clzTenant, "core-edge"), Timeout: 5 * time.Second,
 			Appender: &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.For(w.t, w.admin, "inp01", nil, "core-edge")}},
 		Index: &inputgateway.RecordIndex{Pool: w.records[clzTenant], Clock: w.clk, Window: 24 * time.Hour, Timeout: 5 * time.Second},
-		Start: w.starter.Start, IDs: gen, MaxBody: 64 << 10, HashKey: bytes.Repeat([]byte{0x42}, 32)})
+		Start: w.starter.Start, IDs: gen, MaxBody: 64 << 10, HashKey: bytes.Repeat([]byte{0x42}, 32), PackAdmission: w.c.Understanding.PackAdmission()})
 	if err != nil {
 		w.t.Fatal(err)
 	}

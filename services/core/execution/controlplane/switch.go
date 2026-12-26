@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -25,6 +26,8 @@ const (
 type Caller struct {
 	Role        Role
 	PrincipalID string
+	// Person is set only when a signed-in person's own token authorised this act (A2165): PrincipalID is then the name the token carries. A certificate alone has no Person.
+	Person *Person
 }
 
 // Errors of the control plane. Their text names no tenant, person or value (AGENT-13).
@@ -52,6 +55,8 @@ type Switch struct {
 	Logins   Logins
 	Appender *chain.Appender
 	Timeout  time.Duration
+	// Clock is the time a person's token is spent at (INV-21). A person's act needs it and nothing else does.
+	Clock clock.Clock
 }
 
 const (
@@ -79,7 +84,7 @@ func (s *Switch) Clear(ctx context.Context, tenantID, correlationID string, c Ca
 	}
 	if c.Role != RoleAdmin {
 		werr := s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
-			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, map[string]any{"role": roleName(c.Role), "requested": "clear"})
+			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, map[string]any{"role": roleOf(c), "requested": "clear"})
 		})
 		return errors.Join(ErrForbidden, werr)
 	}
@@ -93,33 +98,32 @@ func (s *Switch) check(c Caller) error {
 	if (c.Role != RoleVerify && c.Role != RoleAdmin) || c.PrincipalID == "" {
 		return ErrCaller
 	}
-	return nil
+	return s.checkPerson(c)
 }
 
 // apply moves the switch through the database function and appends the events, in one transaction of the tenant's admin login.
 func (s *Switch) apply(ctx context.Context, tenantID, correlationID string, c Caller, on bool) error {
 	return s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		if err := s.spend(ctx, tx, c); err != nil {
+			return err
+		}
 		var previous bool
 		if err := tx.QueryRow(ctx, `SELECT kill_switch_apply_t($1)`, on).Scan(&previous); err != nil {
 			return fmt.Errorf("controlplane: the switch could not be changed: %w", err)
 		}
-		payload := map[string]any{"kill_switch": on, "previous": previous, "role": roleName(c.Role)}
+		payload := map[string]any{"kill_switch": on, "previous": previous, "role": roleOf(c)}
 		if err := s.record(ctx, tx, tenantID, correlationID, c, eventChanged, "", payload); err != nil {
 			return err
 		}
 		if !on {
-			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindCleared, map[string]any{"previous": previous, "role": roleName(c.Role)})
+			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindCleared, map[string]any{"previous": previous, "role": roleOf(c)})
 		}
 		return nil
 	})
 }
 
 func (s *Switch) record(ctx context.Context, tx pgx.Tx, tenantID, correlationID string, c Caller, eventType, kind string, payload map[string]any) error {
-	actor := emitter // C-VERIFY is a service: no authenticated person, so the emitter's own identity
-	if c.Role == RoleAdmin {
-		actor = "admin:" + c.PrincipalID
-	}
-	if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: emitter, Actor: actor, EventType: eventType, Kind: kind,
+	if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: emitter, Actor: actorOf(c), EventType: eventType, Kind: kind,
 		ObjectRef: tenantID, Payload: payload}); err != nil {
 		return fmt.Errorf("controlplane: the Record event could not be appended: %w", err)
 	}
