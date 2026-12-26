@@ -15,7 +15,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -148,48 +147,58 @@ func LowS(s *big.Int) *big.Int {
 }
 
 // b64 is strict: the unused trailing bits of a segment must be zero, so one token has exactly one spelling. A lenient decoder ignores them,
-// and a token with a respelled last character would verify as the same bytes (found by the fuzz test in CI, 4 Nov 2026).
-var b64 = base64.RawURLEncoding.Strict()
+// and a token with a respelled last character would verify as the same bytes (found by the fuzz test in CI, 4 Nov 2026). It also refuses CR and LF (strictdecoder.go).
+var b64 = strictDecoder{}
 
-// Verify returns the principal of a valid token, or an error that satisfies errors.Is(err, ErrInvalid).
-func (v *Verifier) Verify(token string) (Principal, error) {
+// checkSigned checks a token's form, header and ES256 signature and returns the header's kid and the decoded claims bytes; it checks no claim. Verify and
+// VerifyAgent share it, so the two token kinds have one header and signature check.
+func (v *Verifier) checkSigned(token string) (string, []byte, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return Principal{}, invalid("not three parts")
+		return "", nil, invalid("not three parts")
 	}
 	hb, err := b64.DecodeString(parts[0])
 	if err != nil {
-		return Principal{}, invalid("header encoding")
+		return "", nil, invalid("header encoding")
 	}
 	var h header
 	if json.Unmarshal(hb, &h) != nil {
-		return Principal{}, invalid("header")
+		return "", nil, invalid("header")
 	}
 	if !headerMembersAllowed(hb) {
-		return Principal{}, invalid("header member") // jwk, jku, x5u, x5c, crit and anything else that could name or change the key
+		return "", nil, invalid("header member") // jwk, jku, x5u, x5c, crit and anything else that could name or change the key
 	}
 	if h.Alg != "ES256" {
-		return Principal{}, invalid("algorithm")
+		return "", nil, invalid("algorithm")
 	}
 	key, ok := v.keys[h.Kid]
 	if !ok {
-		return Principal{}, invalid("key")
+		return "", nil, invalid("key")
 	}
 	sig, err := b64.DecodeString(parts[2])
 	if err != nil || len(sig) != sigLen {
-		return Principal{}, invalid("signature")
+		return "", nil, invalid("signature")
 	}
 	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	r, s := new(big.Int).SetBytes(sig[:sigLen/2]), new(big.Int).SetBytes(sig[sigLen/2:])
 	if s.Cmp(lowSMax()) > 0 {
-		return Principal{}, invalid("signature") // ECDSA accepts s and N-s alike: only the low form is one spelling of a token (Codex review of noema#198)
+		return "", nil, invalid("signature") // ECDSA accepts s and N-s alike: only the low form is one spelling of a token (Codex review of noema#198)
 	}
 	if !ecdsa.Verify(key, sum[:], r, s) {
-		return Principal{}, invalid("signature")
+		return "", nil, invalid("signature")
 	}
 	cb, err := b64.DecodeString(parts[1])
 	if err != nil {
-		return Principal{}, invalid("claims encoding")
+		return "", nil, invalid("claims encoding")
+	}
+	return h.Kid, cb, nil
+}
+
+// Verify returns the principal of a valid token, or an error that satisfies errors.Is(err, ErrInvalid).
+func (v *Verifier) Verify(token string) (Principal, error) {
+	kid, cb, err := v.checkSigned(token)
+	if err != nil {
+		return Principal{}, err
 	}
 	var c claims
 	if json.Unmarshal(cb, &c) != nil {
@@ -208,7 +217,7 @@ func (v *Verifier) Verify(token string) (Principal, error) {
 		return Principal{}, invalid("role")
 	}
 	return Principal{ID: c.Sub, Tenant: c.Tenant, Role: role, IssuedAt: iat, ExpiresAt: exp,
-		PrincipalType: principalTypes[role], AssertedBy: c.Iss, AuthnRef: authnRef(h.Kid, c.Sub, *c.Iat)}, nil
+		PrincipalType: principalTypes[role], AssertedBy: c.Iss, AuthnRef: authnRef(kid, c.Sub, *c.Iat)}, nil
 }
 
 // principalTypes maps the single role of a session to the principal kind of the Intent Object (ruling A149; end user is end_user, ops is operator, audit is auditor; ruling A1072). The Record

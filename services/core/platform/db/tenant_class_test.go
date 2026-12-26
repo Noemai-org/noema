@@ -1,6 +1,6 @@
 package db_test
 
-// TRU-25 (A1836; REQ-TRU-017, REQ-SEC-004; INV-12): what docs/runbooks/tenant-class.md says about migration 0083 is tested here, in the deployment's shape (the non-superuser migration login, A920): the
+// TRU-25 (A1836; REQ-TRU-017, REQ-SEC-004; INV-12): what docs/runbooks/tenant-class.md says about migration 0203 is tested here, in the deployment's shape (the non-superuser migration login, A920): the
 // class is written once, by the migrating role, through tenant_class_set; no runtime login can write or change it; no row reads as REAL. All data is SYNTHETIC.
 
 import (

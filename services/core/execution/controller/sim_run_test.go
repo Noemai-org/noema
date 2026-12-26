@@ -30,7 +30,7 @@ var simRing = sync.OnceValue(func() *signing.Ring {
 
 // controllerFor wires a controller to the world. boundary may be nil.
 func controllerFor(w *World, boundary func(controller.Point) error) *controller.Controller {
-	return &controller.Controller{Clock: w.Clock, Keys: w.Keys, Receipts: simRing(), Grants: w, Bind: w, Reval: w, Ledger: w, Out: w, IDs: w, Boundary: boundary}
+	return &controller.Controller{Clock: w.Clock, Keys: w.Registry(), Receipts: simRing(), Grants: w, Bind: w, Reval: w, Ledger: w, Out: w, IDs: w, Boundary: boundary}
 }
 
 func deadline() (context.Context, context.CancelFunc) {

@@ -76,7 +76,10 @@ type Request struct {
 	Binding     BindingInput
 	Requirement string // SELF, MAKER_CHECKER or ROLE:<role>
 	RequesterID string
-	ExpiresAt   int64
+	// AlsoInitiatedBy is every other principal that stands behind RequesterID in the delegation chain of the action (REQ-TRU-017, SoT §39 approval invariant (a)): the person an agent acts
+	// for, and anyone between them. None of them may approve the action either. Empty when the chain is not known or the requester acts alone.
+	AlsoInitiatedBy []string
+	ExpiresAt       int64
 }
 
 // StoredRequest is a request as the store holds it (A607, A612): with its expiry to the precision the database keeps, and whether the DATABASE's own clock says it has expired, that is,
@@ -85,6 +88,10 @@ type StoredRequest struct {
 	Request   Request
 	ExpiresAt time.Time
 	Expired   bool
+	// RequestedAt is when the database made the request (its clock, A368 (ii)); the approval evidence's login must be after it (TRU-15). DecisionID is the decision named by the request's
+	// approval packet, empty when the request has no packet. Both are read from the store with the request and never from the caller.
+	RequestedAt time.Time
+	DecisionID  string
 }
 
 // Response is the approver's reply.
@@ -145,9 +152,9 @@ func holds(roles []string, role string) bool {
 
 // eligible fails closed: no approver principal, an unknown requirement form or an empty role name is never eligible.
 //   - SELF: the requester.
-//   - MAKER_CHECKER: a principal who is not the requester and holds ApproverRole. A requester that was not recorded is a
+//   - MAKER_CHECKER: a principal who is not an initiator and holds ApproverRole. A requester that was not recorded is a
 //     malformed request, so nobody satisfies it.
-//   - ROLE:<role>: a holder of that role.
+//   - ROLE:<role>: a holder of that role who is not an initiator (REQ-TRU-017 (a): holding the role never lets the requester, or a principal behind them, approve their own action).
 func eligible(req Request, ev Event) bool {
 	if ev.ApproverID == "" {
 		return false
@@ -156,9 +163,9 @@ func eligible(req Request, ev Event) bool {
 	case req.Requirement == requirementSelf:
 		return ev.ApproverID == req.RequesterID
 	case req.Requirement == requirementMaker:
-		return req.RequesterID != "" && ev.ApproverID != req.RequesterID && holds(ev.ApproverRoles, ApproverRole)
+		return mayApprove(req, ev.ApproverID) && holds(ev.ApproverRoles, ApproverRole)
 	case strings.HasPrefix(req.Requirement, rolePrefix):
-		return holds(ev.ApproverRoles, strings.TrimPrefix(req.Requirement, rolePrefix))
+		return mayApprove(req, ev.ApproverID) && holds(ev.ApproverRoles, strings.TrimPrefix(req.Requirement, rolePrefix))
 	}
 	return false
 }

@@ -87,3 +87,32 @@ No change was built. Reproduce: `python -m benchmark.suites.g2_readiness --suite
 
 ## Result
 The table producer and its wiring are complete and tested. The table cannot be produced from a G2 run until the eight stories have drivable cases and TST-02's stack job exists. Nothing is built here; the missing items are decisions.
+
+# Session 2026-12-23 · BEN-12 · G2, first fault family: contradictory sources (A1554, A1845)
+
+## Session summary
+- What changed: `benchmark/runner/held_state.py` (new) and its use in `faultplan.py`, `support.py` and `run.py`. A `SPLIT_STATE` fault is supported when the case's own fixture, which the stand-in serves, holds the split in the source the fault names. Otherwise the case stays an ERROR (`FAULT_UNSUPPORTED`).
+- Why: the generator already writes the disagreement into each of these fixtures (for example BEN-STATE-0002: ledger POSTED, switch DECLINED, destination CREDITED), and `benchmark.fixtures.standin.derive` serves it. No fault producer was missing; the check was.
+- Effect: 154 of 327 cases can run (145 before). US-14 goes from 0 of 3 to 3 of 3 runnable. **Runnable is not passed**: no run of these cases exists yet.
+- Risks, and how they are contained: a case running "clean" under a hostile name. `holds` refuses no world, no transaction, two transactions, agreeing sources, the wrong source, a call-number match and any parameter.
+- Tests added: `benchmark/runner/test_held_state.py` (REQ-BEN-001, REQ-BEN-004, REQ-ENV-004, AGENT-12).
+- Tests changed: `test_run.py` and `test_run_artifacts.py` picked "any mock-ledger fault" as their example of an unsupported fault, which now finds a supported split. The selector names `STALE_READ`, still unsupported; no assertion changed.
+- Regression cases: none. Debt: none. Conflicts: none.
+- One point for the reader: the 18 Dec audit asked whether the reference enterprise is to hold such states. A1554 then ordered one fault family per PR, red until a real driver exists. This reads "real driver" as "the source really serves the state", proved on the stand-in's served answers. If the Architect reads it otherwise, the change is one entry in `_STATES`.
+
+## Audit table (A1845)
+| Done when | What `main` satisfied | What this adds | What is missing |
+|---|---|---|---|
+| Table produced from the run ID | The table producer, its wiring and the case list (18 Dec audit above) | US-14's cases can run | The run itself (TST-02, held by A1775; the model recordings are Founder-only). US-03, US-13, US-15, US-18, US-21 faults |
+
+Overlap: #1422 (`benchmark/runner/{support,run,drivers}.py`) adds a `watch` argument beside this one; the lines do not conflict in meaning.
+
+## Adversarial QA
+- Hand mutants, each killed: the credit condition dropped; the switch condition dropped; the ledger condition dropped; `exactly one` weakened to `any`; parameters ignored; extra match keys ignored; `support.py` not passing the fixture; `run.py` not passing the fixture. The last one survived at first, so `test_a_run_reads_the_cases_own_world_and_refuses_one_that_lost_the_split_before_any_input` was added.
+- Boundary: empty world, repeated transaction, missing match: covered. Huge, concurrent, replayed, crash, wrong tenant, wrong identity: not applicable, a pure function over one loaded fixture.
+- Try to break: a fixture healed after generation is refused before a session is asked for or a fixture is loaded.
+
+## Pre-work for the next agent
+- Exact next step: `DEBIT_WITHOUT_CREDIT` (US-03), then `HTTP_429` through the hostility proxy (US-21), one PR each.
+- Open questions: none new.
+- Do not touch: case expectations, the generator, the oracle.

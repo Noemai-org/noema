@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -63,8 +64,8 @@ const (
 	rcvCorr     = "corr_rcvsix"
 	rcvIntent   = "int_rcvsix"
 	rcvPolicy   = "pol_rcvsix"
-	rcvGrantKey = "k_rcvsix"
-	rcvRecordID = "ENT-1001" // a seeded subject of the synthetic target whose original write failed
+	rcvGrantKey = "trust.ed25519.1" // Trust's key ID: the rig signs grants the way Trust does (SEC-20)
+	rcvRecordID = "ENT-1001"        // a seeded subject of the synthetic target whose original write failed
 	rcvAmount   = int64(125000)
 )
 
@@ -117,7 +118,7 @@ type rcvRig struct {
 	tg                    *rcvTarget
 	conn                  *effectsource.Connector
 	ctl                   *controller.Controller
-	keys                  *crypto.KeyRing
+	keys                  *sigtest.Ring
 	gate                  *governedGate
 	dispatches            trustport.Dispatches
 	run                   *orchestrator.WriteRunner
@@ -253,7 +254,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	signingtest.Register(t, admin, execRing)
 	outRing := rcvOutcomeRing(t, admin)
 	signers := recordsig.All(t, admin, "rcv06", map[string]chain.Signer{executionWriter: execRing, outcomeIdentity: outRing})
-	r.keys = crypto.NewKeyRing(map[string][]byte{rcvGrantKey: []byte("synthetic-rcv06-grant-key-not-a-secret")})
+	r.keys = sigtest.Synthetic("rcv06", rcvGrantKey)
 	qs, qv := rcvQualKeys(t)
 	rcvProvisionQualification(t, admin, dsn, qs, r.connectorRef, r.command, r.cap)
 
@@ -264,7 +265,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 		t.Fatal(err)
 	}
 	env := envMap{EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3"}
-	side, err := buildExecutionSide(Env{Getenv: env.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, parts, executionSeams{Clock: r.clk, IDs: gen, Keys: r.keys, QualKeys: qv,
+	side, err := buildExecutionSide(Env{Getenv: env.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, parts, executionSeams{Clock: r.clk, IDs: gen, Keys: r.keys.Authoriser(), QualKeys: qv,
 		Dispatcher: route, Revalidator: route, Intents: rcvIntents{}, Plans: r, StepParams: stepParams, Verifier: rcvNoVerifier{}, Bindings: r})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
@@ -290,7 +291,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requests, gaps := buildOutcomeRequests(parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: gen})
+	requests, gaps := buildOutcomeRequests(parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: gen, Alarms: outcomeAlarms(parts, r.clk, gen, outRec, 5*time.Second)})
 	if requests == nil {
 		t.Fatalf("requests: %v", gaps)
 	}
@@ -395,7 +396,7 @@ func rcvProvisionQualification(t *testing.T, admin *pgxpool.Pool, dsn string, s 
 	if _, err := adminLogin.Exec(rcvCtx(t), `SELECT connector_qualification_provision($1)`, raw); err != nil {
 		t.Fatalf("provision: %v", err)
 	}
-	// TRU-21: a synthetic GOVERNED setting for the capability (a SYNTHETIC tenant needs no evidence), made through the control plane's one function. Each grant the stand-in issues is bound to it (bindToMode).
+	// TRU-21: a synthetic GOVERNED setting for the capability (a SYNTHETIC tenant needs no evidence), made through the control plane's one function. Each grant the stand-in issues is bound to it (bindGrantToMode).
 	if _, err := adminLogin.Exec(rcvCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_rcv06', now())`, capability); err != nil {
 		t.Fatalf("seed the mode setting: %v", err)
 	}
@@ -528,7 +529,7 @@ func (r *rcvRig) rcvIssue(ctx context.Context, ttl time.Duration) (string, strin
 		return "", "", fmt.Errorf("record grant: %w", err)
 	}
 	// TRU-21: the stand-in binds each grant to the capability's mode setting as the Writer does, so E6b finds the binding it asks for. Without a setting nothing dispatches (fail closed).
-	if err := r.bindToMode(ctx, tp, g.GrantID); err != nil {
+	if err := bindGrantToMode(ctx, tp, rcvTenant, g.GrantID, r.cap); err != nil {
 		return "", "", err
 	}
 	// The original write the remedy corrects, as the planner stores it with the decision (A1338).
@@ -705,9 +706,9 @@ func (r *rcvRig) outageBeforeVerify(id string) {
 	r.beforeOnce = func() { r.tg.arm(r.t, id, "target_db_unavailable", r.subject, map[string]int64{"duration_ms": 6000}) }
 }
 
-// bindToMode binds the grant the stand-in issued to version 1 of the capability's setting, as trust_rw does (migration 0081); newRCVRig made the setting.
-func (r *rcvRig) bindToMode(ctx context.Context, tp *pgxpool.Pool, grantID string) error {
-	if _, err := tp.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, rcvTenant, grantID, r.cap); err != nil {
+// bindGrantToMode binds the grant a stand-in issued to version 1 of the capability's setting, as trust_rw does (migration 0201); the rig made the setting.
+func bindGrantToMode(ctx context.Context, tp *pgxpool.Pool, tenant, grantID, capability string) error {
+	if _, err := tp.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, tenant, grantID, capability); err != nil {
 		return fmt.Errorf("bind the grant to its mode setting: %w", err)
 	}
 	return nil

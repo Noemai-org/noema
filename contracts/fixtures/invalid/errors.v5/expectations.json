@@ -1,0 +1,5 @@
+{
+  "AgentErrorEnvelope__rejects_a_code.json": "additionalProperties",
+  "AgentErrorEnvelope__rejects_a_digit_run.json": "pattern",
+  "AgentErrorEnvelope__rejects_a_non_class_value.json": "enum"
+}

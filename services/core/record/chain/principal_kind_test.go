@@ -48,3 +48,25 @@ func TestTheStoredKindOfTheEndUserIsAKindTheRecordAccepts(t *testing.T) {
 		t.Fatalf("the stored kind %q does not read back as %q", stored, chain.KindEndUser)
 	}
 }
+
+// A1680 (SR finding 3), A1072: a v1 to v4 event stores the end user under the stored name and a v6 event under end_user. A reader of either reads the kind through
+// KindOfStored and gets KindEndUser for both; the two rows verify, each under its own version. This pins the reader's rule: it never compares a stored kind with a
+// literal name. SYNTHETIC rows.
+func TestAReaderReadsTheEndUserOfV4AndOfV6AsTheSameKind(t *testing.T) {
+	for _, c := range []struct{ version, actor string }{
+		{"4.0", chain.StoredKind(chain.KindEndUser) + ":usr_SYN01"},
+		{"3.0", chain.StoredKind(chain.KindEndUser) + ":usr_SYN01"},
+		{"6.0", chain.KindEndUser + ":usr_SYN01"},
+	} {
+		if n, err := chain.VerifyRows("ten_ver", []chain.Row{v6Row(t, "GRANT_SPENT", c.actor, "", c.version, c.version)}); err != nil || n != 1 {
+			t.Fatalf("%s %s: verified %d, err %v; want OK", c.version, c.actor, n, err)
+		}
+		kind, _, ok := strings.Cut(c.actor, ":")
+		if !ok || chain.KindOfStored(kind) != chain.KindEndUser {
+			t.Errorf("%s: KindOfStored(%q) = %q, want %q", c.version, kind, chain.KindOfStored(kind), chain.KindEndUser)
+		}
+	}
+	if chain.StoredKind(chain.KindEndUser) == chain.KindEndUser {
+		t.Fatal("the v1 to v4 stored name equals end_user: the pin above would be vacuous")
+	}
+}

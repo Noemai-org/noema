@@ -1,18 +1,19 @@
 package grants
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
-// recordDomainV3 is the domain label of a Decision Record v3 signature (A942, A889). Each version has its own label, in the form of the one before: the
-// signed bytes are the label, one 0x00 byte and the RFC 8785 form of the record without sig.value, with sig.key_id kept. A signature made under another
-// version's label, v1 or v2, is never valid over the same document as v3, and the reverse holds. The nine optional members are bound when present
-// because the whole record is under the canonical form.
-const recordDomainV3 = "noema/decision-record/v3"
+// A Decision Record v3 signature (A942, A889) is over crypto.DecisionRecordLabelV3, one 0x00 byte and the RFC 8785 form of the record without sig.value, with sig.key_id kept. Each version has
+// its own label, in the form of the one before: a signature made under another version's label, v1 or v2, is never valid over the same document as v3, and the reverse holds. The nine optional
+// members are bound when present because the whole record is under the canonical form. It is signed with the same Trust key as every other object Trust signs (SoT §47.4).
 
 func policyVersionBoundV3(r contracts.DecisionRecordV3) bool {
 	if r.PolicyVersion == nil {
@@ -21,7 +22,7 @@ func policyVersionBoundV3(r contracts.DecisionRecordV3) bool {
 	return shapes["policy"].MatchString(*r.PolicyVersion)
 }
 
-func recordMessageV3(r contracts.DecisionRecordV3, keyID string) ([]byte, error) {
+func recordCanonV3(r contracts.DecisionRecordV3, keyID string) ([]byte, error) {
 	if !strings.HasPrefix(string(r.SchemaVersion), "3.") {
 		return nil, ErrRecordVersion
 	}
@@ -38,45 +39,32 @@ func recordMessageV3(r contracts.DecisionRecordV3, keyID string) ([]byte, error)
 	if err != nil {
 		return nil, fmt.Errorf("grants: canonical decision record: %w", err)
 	}
-	msg := append([]byte(recordDomainV3), 0)
-	return append(msg, body...), nil
+	return body, nil
 }
 
-// SignRecordV3 returns the signature of a Decision Record v3 under the signing key: HMAC-SHA-256 over the domain label "noema/decision-record/v3", one
-// 0x00 byte and the JCS form of the record with sig.value removed and sig.key_id kept. Only contract major 3 is signed (ErrRecordVersion); a record
-// missing a bound field, or with an empty window, is not (ErrRecordIncomplete). It does not read or change r.Sig.Value.
-func (k *Keys) SignRecordV3(r contracts.DecisionRecordV3) (contracts.CommonV1Sig, error) {
-	msg, err := recordMessageV3(r, k.signing)
+// SignRecordV3 returns the signature of a Decision Record v3 under the signer's key: Ed25519 over the label noema/decision-record/v3, one 0x00 byte and the JCS form of the record with
+// sig.value removed and sig.key_id kept. Only contract major 3 is signed (ErrRecordVersion); a record missing a bound field, or with an empty window, is not (ErrRecordIncomplete). It does
+// not read or change r.Sig.Value.
+func SignRecordV3(s Signer, r contracts.DecisionRecordV3) (contracts.CommonV1Sig, error) {
+	if s == nil || !IsTrustKeyID(s.KeyID()) || s.Algorithm() != AlgorithmEd25519 {
+		return contracts.CommonV1Sig{}, errors.New("grants: a Decision Record is signed by Trust's Ed25519 signer")
+	}
+	body, err := recordCanonV3(r, s.KeyID())
 	if err != nil {
 		return contracts.CommonV1Sig{}, err
 	}
-	sig, err := k.ring.SignWith(k.signing, msg)
+	sig, err := s.Sign(crypto.SigningMessage(crypto.DecisionRecordLabelV3, body))
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("grants: sign decision record: %w", err)
 	}
-	return contracts.CommonV1Sig{KeyId: k.signing, Value: sig}, nil
+	return contracts.CommonV1Sig{KeyId: s.KeyID(), Value: sig}, nil
 }
 
-// VerifyRecordV3 checks the signature of a Decision Record v3 under the key it names, which must be active. Any failure is ErrSignature, including a
-// record of another major and a signature made under another version's label.
-func (k *Keys) VerifyRecordV3(r contracts.DecisionRecordV3) error {
-	msg, err := recordMessageV3(r, r.Sig.KeyId)
-	if err != nil || !k.VerifyBytes(r.Sig, msg) {
-		return ErrSignature
+// SignedRecordV3 is SignedRecordV2 for a Decision Record v3.
+func SignedRecordV3(r contracts.DecisionRecordV3) (sigverify.Signed, error) {
+	body, err := recordCanonV3(r, r.Sig.KeyId)
+	if err != nil {
+		return sigverify.Signed{}, err
 	}
-	return nil
-}
-
-// VerifyRecordV3At is VerifyRecordV3, and also refuses the record before its issued_at and from its expires_at on, on the clock the caller supplies. The
-// signature is checked first, so the window is never read from a document that was not signed.
-func (k *Keys) VerifyRecordV3At(r contracts.DecisionRecordV3, now time.Time) error {
-	if err := k.VerifyRecordV3(r); err != nil {
-		return err
-	}
-	issued, err1 := time.Parse(time.RFC3339, string(r.IssuedAt))
-	expires, err2 := time.Parse(time.RFC3339, string(r.ExpiresAt))
-	if err1 != nil || err2 != nil || now.Before(issued) || !now.Before(expires) {
-		return ErrRecordExpired
-	}
-	return nil
+	return sigverify.Signed{Kind: sigverify.DecisionRecordV3, Tenant: string(r.TenantId), KeyID: r.Sig.KeyId, Value: r.Sig.Value, Canon: body}, nil
 }

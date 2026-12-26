@@ -17,6 +17,8 @@ The Trust intake's production adapters over the pack's data (package `trustpack`
 
 - `pack.go`, `capabilities.go`, `scope_authority.go`, `escalation.go`, `handoffs.go`, `accessors.go`, `nodeplans.go`, `graphdata.go`, `ownership.go`, `verified.go`, `writewhen.go`, `packbytes.go` and matching tests, run against the real pack file and changed copies. Imported by `cmd/core/wire_decisions.go`, `trust/writerule.go` and `runnableport`.
 
+- `assurance.go` (BEN-39 P8; A1557; OD-P-232 open): `StepUpActorKinds()` reads the CONFIRM rules' `required_assurance: STEP_UP` and `actor_kind` (assurance-requirement.v1) by capability, from the verified bytes, as a copy; ErrPack for any rule it cannot read soundly. The real pack sets none.
+
 ## What is not done
 
 - The old note lists interim decisions for the Architect (section "Decisions made"); their confirmation is not recorded here.
@@ -108,4 +110,4 @@ They run on the real the repository's pack file under `packs/` and its graph fil
 
 `Pack.ConfirmationRequirements()` is what the pack's CONFIRM rules ask of the approver, by capability (SELF, MAKER_CHECKER or ROLE:<role>); `Pack.Registry()` is a new capability registry built from the verified bytes on every call. Both read only the bytes the Pack was built from, return copies, name no id of any pack, and refuse the whole answer (`ErrPack`) when the data is not sound; a nil or zero Pack is `ErrConfig`. A pack that failed verification is never a Pack, so it yields none. Tests: `accessors_test.go`.
 
-`Pack.NodePlans()` (A551, A684; STM-01 Planner) gives, for each intent node whose `action_graph` the pack names and has, that graph's version, its nodes (capability, preconditions, postconditions and declared params as the pack file writes them) and the node's slot declarations with their resource kind. The map and every list in it are copies, read at load from the verified bytes; a node that names no graph, or one the pack lacks, has no entry; a nil or zero Pack is `ErrConfig`. It decides no param source and names no id of any pack (INV-14). Tests: `nodeplans_test.go`.
+`Pack.NodePlans()` (A551, A684; STM-01 Planner) gives, for each intent node whose `action_graph` the pack names and has, that graph's version, its roots and edges with their conditions (REQ-AG-003), its nodes (capability, preconditions, postconditions and declared params as the pack file writes them) and the node's slot declarations with their resource kind. The map and every list in it are copies, read at load from the verified bytes; a node that names no graph, or one the pack lacks, has no entry; a nil or zero Pack is `ErrConfig`. It decides no param source and names no id of any pack (INV-14). Tests: `nodeplans_test.go`.

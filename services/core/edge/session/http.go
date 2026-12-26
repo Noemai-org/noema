@@ -51,7 +51,7 @@ func FromContext(ctx context.Context) (Principal, bool) {
 // Middleware requires a valid bearer session on every request (REQ-API-004). A missing credential is 401 UNAUTHENTICATED, any other
 // failure is 401 SESSION_INVALID with one fixed message, so a forged token and an expired one look the same (REQ-API-002). The handler
 // runs only for an authenticated request and finds the principal in its context; no header other than the token names one (INV-12).
-func Middleware(v *Verifier, ids IDs) func(http.Handler) http.Handler {
+func Middleware(v Authenticator, ids IDs) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			corr, ok := correlationID(r, ids)
@@ -71,7 +71,7 @@ func Middleware(v *Verifier, ids IDs) func(http.Handler) http.Handler {
 				writeError(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
 				return
 			}
-			p, err := v.Verify(token)
+			p, err := authenticate(r.Context(), v, token)
 			if err != nil {
 				slog.Warn("session rejected", "correlation_id", corr)
 				writeError(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
@@ -80,6 +80,22 @@ func Middleware(v *Verifier, ids IDs) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, withPrincipal(r, p))
 		})
 	}
+}
+
+// authenticate asks the Authenticator and checks what it returns again: an absent Authenticator, an error, or a principal the rest of the core cannot use is a refusal, and a
+// principal that comes with an error is dropped. A half-filled identity never reaches a handler (INV-12, INV-16).
+func authenticate(ctx context.Context, a Authenticator, token string) (Principal, error) {
+	if NilAuthenticator(a) {
+		return Principal{}, errNoAuthenticator
+	}
+	p, err := a.Authenticate(ctx, token)
+	if err != nil {
+		return Principal{}, err
+	}
+	if err := ValidatePrincipal(p); err != nil {
+		return Principal{}, err
+	}
+	return p, nil
 }
 
 // RequireRole lets a request through only if its session carries one of the allowed roles (ruling A1). It is deny by default: a request with

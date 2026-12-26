@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -77,6 +78,9 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 	c, err := e.svc.Ports.Confirmations.Status(ctx, *e.intent, fresh)
 	if err != nil {
 		return decide.FailStep(err)
+	}
+	if c.RefusalReason != "" && (c.Status != ConfirmationRefused || !confirm.RefusalReasonKnown(c.RefusalReason)) { // TRU-23: a reason belongs to a refusal alone, and is one of the two Trust knows
+		return decide.FailStep(errAnswer)
 	}
 	switch c.Status {
 	case ConfirmationNotRequired:
@@ -299,7 +303,7 @@ func (e *evaluation) planRequest() PlanRequest {
 	}
 	switch {
 	case e.step != nil:
-		r.Capabilities, r.Facts, r.EvidencePacket = []string{e.step.capabilityID}, cloneStrings(e.step.facts), e.step.packet
+		r.Capabilities, r.Facts, r.EvidencePacket, r.Continuation = []string{e.step.capabilityID}, cloneStrings(e.step.facts), e.step.packet, true
 	case e.firstRead:
 		// A511: a first evaluation of a write names the capabilities Trust itself says may be planned now. firstCapabilities has already refused an empty set, so a list that is
 		// empty here never means "plan everything"; Facts and EvidencePacket stay empty, a first evaluation has no verified result to carry.
@@ -502,7 +506,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, Steps: steps,
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
-		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep})
+		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep, Agent: agentOf(a, len(steps))})
 	if err != nil {
 		return decide.FailStep(err)
 	}
@@ -569,6 +573,8 @@ func (e *evaluation) recordEscalate(ctx context.Context, d decide.Decision, trac
 	a := e.intent
 	req := RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest}
+	req.HandoffCapabilityID, req.HandoffStepOf = e.handoffFacts()
+	req.HandoffMatter = e.handoffMatter()
 	if !d.HasCompleteBasis() {
 		// A663, A581, A590 (interim, relayed): an ESCALATE reached before the evidence and the policy were evaluated is recorded with its basis null, keyed by the turn. A request that names no
 		// well-formed turn cannot be keyed, so nothing is recorded and the evaluation ends in UNKNOWN INTERNAL_ERROR (A578), never an ESCALATE nobody recorded.
@@ -583,6 +589,18 @@ func (e *evaluation) recordEscalate(ctx context.Context, d decide.Decision, trac
 	}
 	e.late.recorded = RecordResult{DecisionID: rec.DecisionID}
 	return d, trace
+}
+
+// handoffFacts is what an ESCALATE says of its handoff (EXE-18; REQ-TRU-010): the capability it is about, the step's own or the one the intent asks for, and, when it was reached on a step of the pack's
+// escalation plan, the disposition that step follows, so that it is never a second handoff. The Recorder checks that disposition and refuses one that is not this intent's (INV-25).
+func (e *evaluation) handoffFacts() (capabilityID, stepOf string) {
+	if e.step == nil {
+		return e.intent.RequestedCapability, ""
+	}
+	if e.svc.Escalation != nil && e.svc.Escalation.Contains(e.step.capabilityID) {
+		stepOf = e.step.disposition
+	}
+	return e.step.capabilityID, stepOf
 }
 
 // recordRefusal records a refusal at T1 to T9 (A680, interim, relayed; A574, A581, A590; EC-E16, INV-25): a REJECT whose basis is incomplete, because the evidence and the policy were not
@@ -658,6 +676,15 @@ func (e *evaluation) planWhy(name string) error {
 	return nil
 }
 
+// agentOf is the admitted intent's agent for the record request of an ALLOW (BEN-39 P5b): a copy, given only to a decision with steps, the only one that issues grants.
+func agentOf(a *AdmittedIntent, steps int) *AgentActor {
+	if a.Agent == nil || steps == 0 {
+		return nil
+	}
+	c := *a.Agent
+	return &c
+}
+
 // t13Refused is the Refused answer (A897, INV-25): an ACCEPT whose binding no longer matches the decision (the request or what the approver saw changed after approval) is never a grant and
 // never a new request on its own. The decision closes as REJECT NOT_AUTHORIZED, recorded first (PERD 32.4) with the refused request's ID, and the Recorder appends SECURITY_EVENT
 // CONFIRMATION_REFUSED in the same transaction. No request is opened, nothing is planned and no grant exists. If the Recorder fails, nothing else happens and the evaluation ends in UNKNOWN.
@@ -686,7 +713,7 @@ func (e *evaluation) t13Refused(ctx context.Context, c Confirmation) decide.Step
 	}
 	a := e.intent
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
-		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, RefusedRequestID: c.RequestID})
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, RefusedRequestID: c.RequestID, RefusalReason: c.RefusalReason})
 	if err != nil {
 		return decide.FailStep(err)
 	}

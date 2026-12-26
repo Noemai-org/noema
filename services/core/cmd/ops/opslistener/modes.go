@@ -49,6 +49,7 @@ var modeRefusals = map[modes.Code]int{
 	modes.CodeStaleVersion:       http.StatusConflict,
 	modes.CodeKillSwitchOn:       http.StatusConflict,
 	modes.CodeGovernedEvidence:   http.StatusConflict,
+	modes.CodeAssistedNotOpen:    http.StatusConflict,
 	modes.CodeTokenReplayed:      http.StatusConflict,
 	modes.CodeUnchanged:          http.StatusConflict,
 	modes.CodeInvalid:            http.StatusUnprocessableEntity,

@@ -3,6 +3,10 @@ package modesource
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -13,6 +17,49 @@ import (
 // The errors name no path and no content.
 func LoadPackFacts(dir, manifest string, maxBytes int64) (Pack, error) {
 	verified, err := packload.Load(dir, manifest, maxBytes)
+	return factsOf(verified, err)
+}
+
+// PackSettings locate the packs a process reads its caps and its evidence rule from: the one pack, and the packs of the tenants' sets (A2116), in the core's own form (`<SetRoot>/<ref>/<manifest of the ref>`).
+type PackSettings struct {
+	Dir, Manifest string
+	MaxBytes      int64
+	SetRoot       string // both given, or neither
+	SetManifests  string // `<ref>=<path under the ref's mount> ...`
+}
+
+// LoadPacks loads the one pack, and then every pack the set's setting names. A pack that cannot be loaded, or whose manifest names another pack than its ref (A1201), stops the load: none is skipped quietly.
+// Which of them a tenant is bound to is the database's to say (Sources).
+func LoadPacks(s PackSettings) ([]Pack, error) {
+	one, err := LoadPackFacts(s.Dir, s.Manifest, s.MaxBytes)
+	if err != nil {
+		return nil, err
+	}
+	if (s.SetRoot == "") != (s.SetManifests == "") {
+		return nil, errors.New("modesource: the pack set needs both its root and its manifests")
+	}
+	packs := []Pack{one}
+	if s.SetRoot == "" {
+		return packs, nil
+	}
+	manifests, err := packload.ParseManifests(s.SetManifests)
+	if err != nil {
+		return nil, fmt.Errorf("modesource: the pack set's manifests: %w", err)
+	}
+	for _, ref := range slices.Sorted(maps.Keys(manifests)) {
+		vertical, _, _ := strings.Cut(ref, "@")
+		p, err := factsOf(packload.LoadAs(filepath.Join(s.SetRoot, ref), manifests[ref], vertical+".manifest", s.MaxBytes))
+		if err != nil {
+			return nil, err
+		}
+		if p.ManifestSHA256() != one.ManifestSHA256() { // the one pack is usually one of the set
+			packs = append(packs, p)
+		}
+	}
+	return packs, nil
+}
+
+func factsOf(verified packload.Pack, err error) (Pack, error) {
 	if err != nil {
 		return nil, errors.New("modesource: the pack cannot be loaded")
 	}
@@ -20,7 +67,7 @@ func LoadPackFacts(dir, manifest string, maxBytes int64) (Pack, error) {
 	if err != nil {
 		return nil, errors.New("modesource: the pack cannot be built")
 	}
-	return FromTrustPack(p)
+	return FromTrustPack(p, verified.ManifestSHA256)
 }
 
 // trustPack is a Pack read from the Trust pack: the pack's own registry, the connector and command of each governed write (the descriptor's adapter binding, REQ-EXE-010) and the pack's reference.
@@ -28,11 +75,12 @@ type trustPack struct {
 	reg   *registry.Registry
 	bound map[string][2]string
 	ref   string
+	hash  string
 }
 
-// FromTrustPack builds the Pack from the loaded Trust pack, the way the grant path builds its own caps (cmd/core). A pack that cannot give its registry is an error: nothing is composed without it
+// FromTrustPack builds the Pack from the loaded Trust pack and the SHA-256 of the manifest it was verified against, the way the grant path builds its own caps (cmd/core). A pack that cannot give its registry is an error: nothing is composed without it
 // (fail closed).
-func FromTrustPack(p *trustpack.Pack) (Pack, error) {
+func FromTrustPack(p *trustpack.Pack, manifestSHA256 string) (Pack, error) {
 	reg, err := p.Registry()
 	if err != nil {
 		return nil, fmt.Errorf("modesource: the pack's registry: %w", err)
@@ -41,7 +89,7 @@ func FromTrustPack(p *trustpack.Pack) (Pack, error) {
 	if ref == "" {
 		return nil, fmt.Errorf("modesource: the pack has no reference")
 	}
-	t := &trustPack{reg: reg, bound: map[string][2]string{}, ref: ref}
+	t := &trustPack{reg: reg, bound: map[string][2]string{}, ref: ref, hash: manifestSHA256}
 	if descs, ok := p.DescriptorsV3(); ok {
 		for _, d := range descs {
 			if d.GovernedWrite != nil && d.AdapterBinding != nil {
@@ -55,6 +103,7 @@ func FromTrustPack(p *trustpack.Pack) (Pack, error) {
 func (t *trustPack) Registered(id string) bool   { return t.reg.Registered(id) }
 func (t *trustPack) IsProhibited(id string) bool { return t.reg.IsProhibited(id) }
 func (t *trustPack) Ref() string                 { return t.ref }
+func (t *trustPack) ManifestSHA256() string      { return t.hash }
 func (t *trustPack) Governed(id string) (string, string, bool) {
 	b, ok := t.bound[id]
 	return b[0], b[1], ok

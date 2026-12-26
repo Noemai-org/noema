@@ -1,6 +1,6 @@
 # services/core/platform
 
-Date: 2026-12-06 · Status: container folder of 17 shared helper packages (all with their own README)
+Date: 2026-12-06 · Status: container folder of 18 shared helper packages (all with their own README)
 
 ## What this is for
 
@@ -18,6 +18,7 @@ Date: 2026-12-06 · Status: container folder of 17 shared helper packages (all w
 |---|---|---|
 | [candidaterank](candidaterank/) | Deterministic candidate ranker in basis points | built, tested |
 | [ceilings](ceilings/) | Hard upper bounds a pack may tighten, never loosen | built, tested |
+| [classname](classname/) | Reads a classification name under its old or its new spelling (the four renames of A1067), over the closed twelve | built, tested |
 | [clock](clock/) | System and manual clocks | built, tested |
 | [config](config/) | Versioned configuration | empty boundary (`doc.go` only) |
 | [crypto](crypto/) | JCS canonical JSON, hashing, HMAC, idempotency key, key ring | built |
@@ -28,6 +29,7 @@ Date: 2026-12-06 · Status: container folder of 17 shared helper packages (all w
 | [outbox](outbox/) | Transactional outbox enqueue and dispatcher | built, no production importer |
 | [packload](packload/) | Manifest-verified pack loader | built, used by `cmd/core` |
 | [priorityrouting](priorityrouting/) | Parses the pack's priority routing member | built, no production importer |
+| [sigverify](sigverify/) | Version- and algorithm-aware verifier of grants and Record events (read-only for HMAC) | built, tested, no production importer yet |
 | [redaction](redaction/) | Digit-run and secret redactor for logs and traces | built, installed in `cmd/core` |
 | [resourceref](resourceref/) | The one parser of `<vertical>.<kind>:<id>` resource references | built, used by `outcome/request` |
 | [slotkey](slotkey/) | Forms an effect slot key from a slot family and an evidence-resolved subject reference | built, tested |

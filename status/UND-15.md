@@ -241,3 +241,48 @@ State (2026-11-19): the loader, the labels and the lookup of the recordings are 
 - No re-record: the compile ceiling is nearly spent.
 - Scorecard line of that run: `Cases: 5; complete: True; correct terminal handling: 5 of 5` (both legs).
 - A669 case 2 applies to this push: every changed file is under `status/`.
+
+# Session 2026-12-23 · UND-15 · G2, the evidence carries the replay label
+
+## Session summary
+- What changed: `benchmark/suites/g1_package.py` prints the label and the run id of the recordings the bench model answered from, read from their manifest.
+- Why: the task's "Done when" asks for evidence labelled "Understanding: recorded replay of live output". The label was in the recordings and in the service, and in no evidence of a run.
+- Risks, and how they are contained: a retyped or stale label. It is read from the manifest that `deploy/compose/bench-model.yml` mounts, and a test ties the path, the manifest and the service's constant together. No label or no run id: refused, nothing is written.
+- Tests added: `test_g1_package.UnderstandingLabel`, 4 (UND-15, REQ-INT-002, A188, A261). Regression cases, debt, conflicts: none.
+- Limit: the label names the committed recordings of the checkout the package is rendered from. Render at the dispatch SHA, as `tools/ci/g1_render_package.sh` expects.
+
+## Audit table (A1845)
+| Done when | What `main` satisfies | What is missing |
+|---|---|---|
+| Two G1 runs give identical decisions | bench-g1-stack run 50454479770 at `5848e8d7`: 5 identical, 0 different, of 5 | A run on current `main`, after GW1. Runs of `bench-*` are held (A1775), so none was started |
+| The evidence is labelled | Label in recordings and service only | This PR |
+| The service refuses this provider in the demo profile | `services/model/tests/test_provider_profile.py:119,223,232` | Nothing |
+| A request with no recording fails closed | `test_replay_transport.py:133`, `test_provider_profile.py:166` | Nothing |
+
+Overlap: no open pull request touches these files (file lists read on 23 Dec 2026).
+
+## Adversarial QA
+- Hand mutants, each killed: the label retyped as a constant; the run id not checked; an empty label accepted; a line break accepted; the outer label read; the refusal dropped.
+- Empty, wrong type, missing file: tested. Concurrent, replayed, crash, wrong tenant, wrong identity: not applicable, a pure renderer of files.
+
+## Pre-work for the next agent
+- Exact next step: when the hold on bench runs is lifted, dispatch bench-g1-stack (replay, no paid call) on current `main` and render the package.
+
+# Session 2026-12-24 14:20 WAT · UND-15 · G2, the label is the run's own
+
+## Session summary
+- What changed: `benchmark/suites/run_recordings.py` (new) reads, with git at the dispatch SHA, which recordings the bench model mounted; `g1_package.py` prints their label. The `--recordings` flag and its default path are gone.
+- Why: SR2's condition 1 on #1647. The label came from the checkout the package was rendered from, so a run on a live provider or on other recordings would still print "recorded replay".
+- What it refuses (exit 2, nothing written): a model that is not the replay one; no mount, two mounts or a directory elsewhere at `/run/replay`; the run's other overlay changing the provider or the recordings; a commit that is not in the clone; a SHA that is not full.
+- Risks, and how they are contained: the two overlays say what was asked for, not what ran. `deploy/compose/netcheck/profiles.py` fails the run when the resolved model differs, and a package whose artifacts carry another SHA says NOT MET.
+- Tests added (REQ-INT-002, A261): `benchmark/suites/test_run_recordings.py`, 11. Eight were written first; seven of them failed on the old code. Two tests of the removed flag moved there with the same checks (missing manifest; the service's label).
+- Regression case: `benchmark/suites/test_run_recordings.py`. Debt, conflicts: none.
+- Limit: the G1 package only. GW1 mounts three sets of recordings and has no package that prints a label. No bench run was started.
+
+## Adversarial QA
+- Hand mutants, each killed: the checkout read; `HEAD` read; the SHA form not checked; the other overlay ignored; the provider not checked; comments read as settings; the first of two mounts taken; the target count dropped. Two survived at first and got a test.
+- Boundaries: an uncommitted edit of the manifest, an unknown commit, a flag-like SHA, a path with `..`. Concurrent, wrong tenant, wrong identity: not applicable, it reads files.
+
+## Pre-work for the next agent
+- Exact next step: fetch the dispatch commit before `tools/ci/g1_render_package.sh` is run; the command says so when it is missing.
+- Do not touch: the recordings; the workflows.
