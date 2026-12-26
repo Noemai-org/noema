@@ -64,7 +64,7 @@ func newOwnWorld(t *testing.T) ownWorld {
 
 func (w ownWorld) admission(t *testing.T, s composeStores) proposalgateway.Admission {
 	t.Helper()
-	return proposalAdmission(newPackRegistry(composeParts(t, string(w.raw), nil)), s)
+	return proposalAdmission(newPackRegistry(composeParts(t, string(w.raw), nil)), s, ownCapabilityFrom(w.pk, nil))
 }
 
 func ownProposal(t *testing.T, capability, target string, params map[string]string) string {
@@ -105,5 +105,55 @@ func TestAProposalWithAParameterThatIsNoSlotIsStillRefused(t *testing.T) {
 		if len(s.saver.saved) != 0 || len(s.rej.reasons) != 1 {
 			t.Errorf("%s: %d saved, %d refusals recorded; want one recorded refusal", node, len(s.saver.saved), len(s.rej.reasons))
 		}
+	}
+}
+
+// ownCapabilityFrom answers as Trust reads: through the router for a tenant bound to a set (the pack that declares the node), and from the process's one pack
+// otherwise. An unknown node, and a tenant with neither, answer none.
+func TestTheOwnWriteIsReadFromTheSamePackTrustReads(t *testing.T) {
+	w := newOwnWorld(t)
+	single := ownCapabilityFrom(w.pk, nil)
+	for node := range w.nodes {
+		if got := single("ten_zz", node); got == "" || got != w.pk.OwnCapability(node) {
+			t.Errorf("the process's pack, %s: %q; want %q", node, got, w.pk.OwnCapability(node))
+		}
+	}
+	if got := single("ten_zz", "synth.no.such.node"); got != "" {
+		t.Errorf("an unknown node: %q; want none", got)
+	}
+	for node := range w.nodes {
+		if got := ownCapabilityFrom(nil, nil)("ten_zz", node); got != "" {
+			t.Errorf("no pack and no router, %s: %q; want none", node, got)
+		}
+	}
+	r, err := newPackRouter(routeWorld(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	routed := ownCapabilityFrom(nil, r)
+	seen := 0
+	for node := range w.nodes {
+		rp, err := r.PackOfNode("ten_aa", node)
+		if err != nil {
+			continue // the route world's packs need not declare every node of the repository's pack
+		}
+		tp, err := rp.TrustPack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := tp.OwnCapability(node)
+		if want == "" {
+			continue
+		}
+		seen++
+		if got := routed("ten_aa", node); got != want {
+			t.Errorf("a tenant bound to a set, %s: %q; want the route's own answer %q", node, got, want)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no node of the route world has an own write: the routed branch is not shown")
+	}
+	if got := ownCapabilityFrom(w.pk, r)("ten_aa", "synth.no.such.node"); got != "" {
+		t.Errorf("a node the tenant's set does not declare: %q; want none, never the process's pack", got)
 	}
 }
