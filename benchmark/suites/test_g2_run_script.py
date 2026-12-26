@@ -64,6 +64,11 @@ class TheStack(unittest.TestCase):
             self.assertEqual(sources[event["source"]], {"source": event["source"], "tenant_id": tenant.group(1), "subject_member": event["subject_member"], "subject_kind": event["subject_kind"]}, kind)
 
 
+# SYNTHETIC, for these tests alone, and none is an approved value: what the operator's settings must be is not tested here, only that the script asks for each of them (OD-P-321).
+OPERATOR = {"OPERATOR_TIMEOUT_S": "20", "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS": "60", "NOEMA_OPS_OPERATOR_SKEW_SECONDS": "0", "NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS": "60",
+            "NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR": "synthetic", "NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR": "synthetic"}
+
+
 class TheOperator(unittest.TestCase):
     """BEN-12 (A2043): a request that waits for a person ends when an operator opens its handoff, so the run has a simulated one. No value of its settings is approved, so none has a default (AGENT-16)."""
 
@@ -77,13 +82,12 @@ class TheOperator(unittest.TestCase):
         self.assertIn("SUITE=gw1-v2 bash tools/ci/gw1_suite.sh runner", SCRIPT)
 
     def test_a_run_without_the_operators_settings_stops_before_anything_starts(self) -> None:
-        whole = {"OPERATOR_TIMEOUT_S": "20", "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS": "60", "NOEMA_OPS_OPERATOR_SKEW_SECONDS": "0"}
-        for missing in whole:
+        for missing in OPERATOR:
             with self.subTest(missing), tempfile.TemporaryDirectory() as d:
-                env = {"PATH": "/usr/bin:/bin", "BENCH_OUT": d, "BENCH_PYTHON": "false", **{k: v for k, v in whole.items() if k != missing}}
+                env = {"PATH": "/usr/bin:/bin", "BENCH_OUT": d, "BENCH_PYTHON": "false", **{k: v for k, v in OPERATOR.items() if k != missing}}
                 done = subprocess.run(["sh", str(ROOT / "benchmark" / "g2_run.sh"), "rehearsal"], env=env, capture_output=True, text=True, timeout=30, check=False)
                 self.assertEqual((done.returncode, list(Path(d).iterdir())), (2, []), done.stdout + done.stderr)
-                self.assertIn("must be a whole number of seconds", done.stdout + done.stderr)
+                self.assertRegex(done.stdout + done.stderr, "must name the factors of a login" if missing.endswith("_AMR") else "must be a whole number of seconds")
 
 
 # In place of `docker` and `make`: it writes down each call, and stands for the runner, which leaves a finished pass with one result for each case of its file. No stack, no case and no score is real here.
@@ -139,7 +143,7 @@ class ThePasses(unittest.TestCase):
         out = self.dir / "out"
         out.mkdir()
         env = {"PATH": f"{self.dir}/bin:/usr/bin:/bin", "PYTHONPATH": str(ROOT), "HOME": os.environ.get("HOME", "/"), "BENCH_OUT": str(out), "BENCH_PYTHON": sys.executable, "BENCH_MAX_BODY_BYTES": "1", "CALLS": str(self.dir / "calls"),
-               "OPERATOR_TIMEOUT_S": "20", "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS": "60", "NOEMA_OPS_OPERATOR_SKEW_SECONDS": "0", **settings}
+               **OPERATOR, **settings}
         done = subprocess.run(["sh", str(ROOT / "benchmark" / "g2_run.sh"), "rehearsal", *args], env=env, capture_output=True, text=True, timeout=240, check=False)
         calls = [json.loads(line) for line in (self.dir / "calls").read_text(encoding="utf-8").splitlines()] if (self.dir / "calls").is_file() else []
         return done.returncode, done.stdout + done.stderr, calls
