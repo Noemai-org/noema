@@ -99,6 +99,11 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 		// target goes on only on a settled classification.
 		if rec.Frozen {
 			if e.capability != nil && freezeBlocks(rec, e.capability) {
+				if late, err := e.lateAcceptOverCompensation(ctx, rec); err != nil {
+					return decide.FailStep(err)
+				} else if late {
+					return decide.Continue() // to T13, which refuses it
+				}
 				return escalateCore(r, "TARGET_FROZEN", decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
 			}
 			if e.capability == nil && unclear(rec.Classification) {
@@ -273,6 +278,12 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	e.policyVersions = append([]decide.PolicyVersionRef(nil), res.Versions...)
 	if len(params) > 0 {
 		e.policyParams = params
+	}
+	if e.lateAccept != nil && (goOn || d.Outcome() == decide.Reject) { // T13 refuses the late acceptance by name whether or not the policy also rejects, so no gate of a write that could run is asked
+		if e.lateLayers = passed(); !goOn {
+			e.lateLayers = d.Authority()
+		}
+		return decide.Continue()
 	}
 	if goOn {
 		e.late.noPolicyConfirm = res.Effect == policy.Permit
