@@ -37,7 +37,7 @@ def gated(core: Path) -> set[tuple[str, str]]:
     found: set[tuple[str, str]] = set()
     for folder in sorted({p.parent for p in core.rglob("*_test.go")}):
         texts = {p: p.read_text(encoding="utf-8") for p in sorted(folder.glob("*_test.go"))}
-        names = {SETTING} | {m for text in texts.values() for m in CONST.findall(text)}
+        names = {SETTING} | {m for p in sorted(folder.glob("*.go")) for m in CONST.findall(p.read_text(encoding="utf-8"))}
         wanted = re.compile(r"\b(?:" + "|".join(sorted(names)) + r")\b")
         for path, text in texts.items():
             starts = list(FUNC.finditer(text))
