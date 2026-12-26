@@ -34,5 +34,9 @@
   "1777": {
     "ruling": "A2127",
     "reason": "SEC-24 changes the Signer signature (Sign takes a context, A2013); two test files in adapters/outcome_e2e/ call it and count as a connector (A1169); this pull request only, not a precedent"
+  },
+  "1881": {
+    "ruling": "A2240",
+    "reason": "the malformed-anchor slice adds the role record_verify_result in migration 0200; the point-in-time-recovery drill's one-line role list in adapters/outcome_e2e/pitr_test.go must name it, and that directory counts as a connector (A1169); this pull request only, not a precedent"
   }
 }
