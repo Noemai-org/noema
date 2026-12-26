@@ -15,7 +15,7 @@ The system explains outcomes and asks clarifying questions using fixed, pre-writ
 - REQ-EXP-002, REQ-EXP-003 (tasks.csv); PERD 31.2; rulings A155, A711, A676, A757.
 
 ## What is done
-- `en-NG.json` (194 keys): `<outcome_id>/<classification>` summaries, the fact-slot sentences and the SLOT question `fin.clarify.when`.
+- `en-NG.json` (195 keys): `<outcome_id>/<classification>` summaries, the fact-slot sentences and the SLOT question `fin.clarify.when`.
 - `en-NG.forbidden.json`: the forbidden-claim regular expressions (Go RE2) for PERD 31.2 check 3, loaded by `explanation.LoadForbidden`.
 - `packs/tests/test_templates_en_ng.py` and `explanation/realpack_slots_test.go` check the filled text against the forbidden list and the digit guard.
 - Details kept from earlier sessions:
