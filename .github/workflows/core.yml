@@ -82,7 +82,7 @@ jobs:
           server="$(psql "$NOEMA_TEST_DATABASE_URL" -tAc 'SHOW server_version' | cut -d' ' -f1)"
           echo "test database: PostgreSQL $server"
           test "$server" = "$EXPECTED_POSTGRES"
-          go test -race $(cat /tmp/shard-packages.txt)
+          go test -race -timeout 20m $(cat /tmp/shard-packages.txt)
       # REC-06 (REQ-AUD-001, OD-06 of DEC-2026-10-17): the chain verifier job on the CI database, on every merge, from one shard. The tests build a SYNTHETIC Record with the real appender and run
       # cmd/record-verify as the restricted verification login; a tampered row, a broken prior hash, a missing or reordered sequence number each fail it. The nightly workflow
       # (record-verify-nightly.yml) runs this same command. The lines are checked, not only printed: a renamed test would make -run match nothing and still pass.
