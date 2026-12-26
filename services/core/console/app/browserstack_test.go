@@ -61,6 +61,7 @@ func TestBrowserStack(t *testing.T) {
 	w.port = base
 	s := w.seeds(t)
 	consoleseed.Shift = clock.System{}.Now().UTC().Add(-time.Minute).Sub(consoleseed.AsOf)
+	consoleseed.NoControlFacts = true                                       // the capabilities specs own the pack and the mode settings of this database
 	consoleseed.Label = "console"                                           // the signing keys the world already registered for the Record's writers
 	consoleseed.Pools = func(group, tenant, emitter string) *pgxpool.Pool { // the logins the world made already
 		switch emitter {

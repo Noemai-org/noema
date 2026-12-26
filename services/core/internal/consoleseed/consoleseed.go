@@ -56,6 +56,10 @@ func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter string
 	return testpg.TenantLogin(t, admin, dsn, group, tenant)
 }
 
+// NoControlFacts leaves out the pack binding and the mode settings of the control plane. The browser specs share one database with the capabilities specs, which own those facts: a pack bound here changes
+// what a capability is held down by and breaks them. The database tests leave it false.
+var NoControlFacts bool
+
 // Label names the world whose signing keys the set's Record events are signed with (recordsig): a harness that already registered the keys under its own label gives it here.
 var Label = "dash"
 
@@ -256,6 +260,9 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 	// a decision of a non-currency unit is not money and is left out; an envelope per unit
 	run(`INSERT INTO exposure_envelope (tenant_id, currency, limit_magnitude, provisioned_by, unit) VALUES ('ten_aa','USD',100000,'x','USD'),('ten_aa',NULL,50,'x','tst.unit.items')`)
 	run(`INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at) VALUES ('ten_aa','pol_1','2.0',policy_version_key('2.0'),'x',$1::timestamptz)`, At(25, 10, 0))
+	if NoControlFacts {
+		return
+	}
 	run(`INSERT INTO tenant_pack_set (tenant_id, pack_ref, manifest_sha256, bound_by, bound_at) VALUES ('ten_aa','tst@1','sha256:'||repeat('a',64),'x',$1::timestamptz)`, At(24, 9, 0))
 	run(`INSERT INTO capability_mode_config (tenant_id, capability_id, segment, config_version, read_enabled, write_mode, changed_by, changed_at) VALUES ('ten_aa','tst.item.one','',1,true,'GOVERNED','operator:x',$1::timestamptz),('ten_bb','tst.item.one','',1,true,'GOVERNED','operator:x',$1::timestamptz)`, At(25, 14, 0))
 }
