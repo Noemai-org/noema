@@ -334,3 +334,14 @@ func TestTheOriginalWriteMembersAreOptionalAndEachIsCheckedWhenPresent(t *testin
 		t.Fatalf("a source that holds only the key leaves the others absent: %v", err)
 	}
 }
+
+// AMB-03 (AGENT-13): the other party's account is four digits or it is not stated; anything longer would be more of the account than anyone may see.
+func TestAMB03ACandidatesOtherAccountIsFourDigitsOrNotStated(t *testing.T) {
+	for suffix, ok := range map[string]bool{"": true, "3334": true, "0000": true, "334": false, "33340": false, "0123456789": false, "33a4": false, " 334": false, "٣٣٣٤": false} {
+		c := validCandidate()
+		c.CounterpartySuffix = suffix
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("%q: %v", suffix, err)
+		}
+	}
+}
