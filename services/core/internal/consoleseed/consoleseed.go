@@ -56,6 +56,24 @@ func login(t testing.TB, admin *pgxpool.Pool, dsn, group, tenant, emitter string
 	return testpg.TenantLogin(t, admin, dsn, group, tenant)
 }
 
+// seedClock is the clock of the seeding, SYNTHETIC: it stands where the Record's events are appended in the time order of the set, and moves only when the seeding moves it. It is a clock of this test-support
+// package alone (only tests import the package); the simulated clock of platform/clock is not built in non-test code (TestTEN05TheSimulatedClockIsBuiltOnlyInTestFiles), and this is not that clock: nothing
+// here waits, fires or is injected into a production path.
+type seedClock struct{ now time.Time }
+
+var _ clock.Clock = (*seedClock)(nil)
+
+func (c *seedClock) Now() time.Time { return c.now }
+
+func (c *seedClock) Advance(d time.Duration) { c.now = c.now.Add(d) }
+
+// After answers at once with the instant d later: the seeding never waits.
+func (c *seedClock) After(d time.Duration) <-chan time.Time {
+	ch := make(chan time.Time, 1)
+	ch <- c.now.Add(d)
+	return ch
+}
+
 // NoControlFacts leaves out the pack binding and the mode settings of the control plane. The browser specs share one database with the capabilities specs, which own those facts: a pack bound here changes
 // what a capability is held down by and breaks them. The database tests leave it false.
 var NoControlFacts bool
@@ -132,7 +150,7 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 		{n: 10, tenant: TenantB, state: "COMPLETED", requested: At(26, 8, 0), updated: At(26, 8, 30), channel: "text", pack: "9.9.9", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 5), capability: "tst.item.one", mode: "GOVERNED",
 			receipt: "rcp_9", verdict: "ACHIEVED", verdictAt: At(26, 8, 20), exposureUnit: "USD", exposure: 9999},
 	}
-	// the Record's events, appended with a real signature in time order (the Manual clock only moves forward): the INPUT_RECEIVED of each case, which is the time the case was requested, and the
+	// the Record's events, appended with a real signature in time order (the seeding clock only moves forward): the INPUT_RECEIVED of each case, which is the time the case was requested, and the
 	// ESCALATE decisions of three handoffs (one live and waiting, one SHADOW that only would have been made, one opened the day before)
 	type ev struct {
 		tenant, corr, typ, ref, by string
@@ -151,7 +169,7 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 	evs = append(evs, ev{tenant: TenantA, typ: "OPEN", ref: "hof_h3", by: "admin", at: At(25, 11, 30)}) // an operator opens the third half an hour after it was made
 	sort.SliceStable(evs, func(i, j int) bool { return evs[i].at < evs[j].at })
 	events := map[int]string{}
-	clk := clock.NewManual(Instant(1, 0, 0))
+	clk := &seedClock{now: Instant(1, 0, 0)}
 	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(7))), Signers: recordsig.For(t, admin, Label, nil, "core-workflows", "core-trust", "admin")}
 	logins := map[string]*pgxpool.Pool{}
 	for _, e := range evs {
