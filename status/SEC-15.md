@@ -22,7 +22,7 @@ Overlap (3b): no open PR touches `deploy/compose/postgres/init.sh`, `secrets_loc
 
 ## Red, then green
 - Red `e1a0703ec` (tests only). Local, before the code: `test_secrets_local.sh` failed with `power_logins: want 12 files (six groups, two tenants), got 1`; `test_init_publisher.sh` failed because init.sh read the missing `noema_tenant_login_password`; `trust-dsn/test_init.py` as a non-root user failed 9 and errored 1 (first: the DSN carried the old shared password). `test_init.sh` has no local server (PostgreSQL 17.11 with pgsodium is built by CI); its red is the CI job of that head, read below.
-- Green: this head.
+- Green: see the PR body for the head and run links (A2323). The first claim above, "this head", was written before CI had run and is withdrawn; netcheck needs no Docker daemon and its self-test crashed at the first green (KeyError), fixed in `95deb12e3`.
 
 ## Adversarial QA (AGENTS 12)
 - Hand mutants: (1) the DSN step's duplicate check removed: `test_two_power_logins_with_one_secret_stop_the_step` fails; (2) secrets_local.sh writes one value to every power file: `a power login shares a secret with another login`; (3) init.sh's "equals another secret" refusal turned off: `init.sh accepted: one secret for two power logins`; (4) the missing-file test turned off: survives, an equivalent mutant, because `cat` of a missing file stops `set -e` anyway, so the refusal still happens (and `test_init.sh` pins it). The netcheck rules were not run: no Docker here; CI's stack-check reads them.
@@ -35,3 +35,16 @@ Overlap (3b): no open PR touches `deploy/compose/postgres/init.sh`, `secrets_loc
 - Open questions (EL): none.
 - Files to read first: `deploy/compose/postgres/init.sh`, `deploy/compose/trust-dsn/init.py`.
 - Do not touch: `docs/poc/execution/debt.md` (`docs` repository; EL closes the entry).
+
+## Session 2026-12-26 · SEC-15 · BO1: SR2's findings on noema#1922 (A2323)
+
+| SR2 finding | Fix | Red commit | Green commit |
+|---|---|---|---|
+| 1 netcheck self-test crashes (KeyError 'secrets') | `setdefault("secrets", [])` in the old mutant | `57a159465` (mutants added; the crash was already red) | `95deb12e3` (557 of 557 caught locally) |
+| 2 netcheck lets one power login's secret FILE be mounted by any service | rule tests the path component (`_has_component`); a bind of a database or key credential file is refused (`BIND_NEVER`); 5 new mutants, 5 not caught at red | `57a159465` (5 survivors) | `95deb12e3` |
+| 3 empty or malformed power secret accepted | `init.sh` requires `^[A-Za-z0-9._~-]{16,}$`, the DSN step's own pattern | `2f7b6ed75` (4 cases, CI only) | `fef4112ee` |
+| 4 service logins may share a secret | `init.sh` refuses duplicates among core, temporal, migrator, verify, evidence verify and superuser | `5cbd34310` (3 cases, CI only) | `bbeebc547` |
+| 5 existing volume keeps the shared password | README says `make reset`; closure evidence must name a fresh volume | n/a (docs) | this commit |
+| 6 docs and claims | README line 162 and "not the each login's own secret" corrected; the "Green: this head" claim withdrawn; the red `e1a0703ec` had no CI run and its PR comment is posted | n/a | this commit |
+
+Not done, and why: SR2's non-blocking note 5 (passwords in `psql -v pw=` and `grep` argv) is a follow-up on the older pattern. The database cases (`test_init.sh`) need PostgreSQL 17.11 with pgsodium, so their first run is CI. The INV-29 rule "a database password mounted into the model service fails" is the netcheck self-test: planted as `the model holds the migration login's password as a Compose secret` and the others in the 5-plus-7 mutant list, each shown caught.
