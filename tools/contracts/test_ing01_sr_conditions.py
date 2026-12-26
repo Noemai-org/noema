@@ -55,5 +55,26 @@ class ReceiptSignature(unittest.TestCase):
                 self.assertNotEqual(errors("agent-receipt", {"key_id": key_id, "value": value}, name), [], (name, value))
 
 
+class Nonce(unittest.TestCase):
+    """A2248: the request signature's nonce is 22 to 128 base64url characters. The lower end guarantees at least 128 bits of randomness; the upper end
+    only stops oversized input. A format rule, like RFC 9421's own, not a safety threshold."""
+
+    def doc(self, nonce: str) -> dict:
+        d = json.loads((FIXTURES / "agent-request-signature" / "without_pass.json").read_text())
+        d["nonce"] = nonce
+        return d
+
+    def test_the_pattern_is_the_ruled_format(self):
+        nonce = SCHEMAS["agent-request-signature.v1.json"]["properties"]["nonce"]
+        self.assertEqual(nonce.get("pattern"), "^[A-Za-z0-9_-]{22,128}$")
+        self.assertIn("A2248", nonce.get("description", ""))
+
+    def test_the_bounds_and_the_alphabet(self):
+        for ok in ("A" * 22, "SYNTHETIC_nonce-0123456", "z" * 128):
+            self.assertEqual(errors("agent-request-signature", self.doc(ok)), [], ok)
+        for bad in ("A" * 21, "z" * 129, "SYNTHETICnonce01", "SYNTHETIC+nonce/0123456", "SYNTHETIC.nonce~0123456", "SYNTHETICnonce012345==", ""):
+            self.assertNotEqual(errors("agent-request-signature", self.doc(bad)), [], bad)
+
+
 if __name__ == "__main__":
     unittest.main()
