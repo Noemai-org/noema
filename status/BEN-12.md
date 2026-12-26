@@ -692,3 +692,23 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 ## Pre-work for the next agent
 - Exact next step: read the free rehearsal of the English suite and update `status/GOV-11.md`.
 - Do not touch: `generated-v1`, the paid recordings.
+
+# Session 2026-12-26 18:05 WAT · BEN-12 · G2 · a second person approves (US-18, A2274), and the evidence run on `main` (A2267)
+
+## Session summary
+- What changed (noema#1852):
+  - **US-18 is a case of its own reason now.** BEN-POL-0007 asks for a correction above the pack's threshold. The core asks another person. The payment is reversed, and then the person approves. The approval is refused by name, nothing is written, and the customer is told that the payment was reversed. The case expects REJECT with the explanation.
+  - **The approver has a channel of their own** (`benchmark/runner/approval_channel.py`). It tells the simulated approver which request waits, and its binding. The customer's stream shows no card when a decision has no reason code (`cmd/core/wire_events.go`), so the runner does not read it from there. How an enterprise's own channel learns this is OD-P-340.
+  - **The two values** (A2274): an approval lives 300 seconds, with a 60-second clock difference. SYNTHETIC, bench only (`deploy/compose/bench-approvals.yml`). The core refuses the pair in any deployable profile (noema#1830).
+  - **`.github/workflows/bench-g2-run.yml`** (A2267): started by hand, on `main` only, no inputs and no secrets. It refuses a dirty tree, a branch and a start outside 06:30 to 09:30 UTC (the suite's cases speak of the morning, OD-P-329). It runs `g2_run.sh recorded` with the whole suite and keeps the results, the story table, the report and the logs. The operator values are the GW1 column of OD-P-321's record (docs#444, merged).
+- Two defects of the core were found by running the case, and repaired in noema#1830 with failing tests first: a late approval of a reversed payment went to a person and was not refused by name, and the refusal had no text because the state was looked up under another name. The log is in `status/TRU-07.md`.
+- Tests added: `test_approval_channel.py`, `test_g2_run_script.py`, `test_g2_suite.py` (US-18), `test_reversal.py`, `test_idp_session.py`. Reds seen in CI: `98d136bbc` (A2267, job `benchmark`) and `848270a5f` (A2274, job `benchmark`; A2233, job `checks`).
+- Hand mutants: 12 of the approval code. 11 were caught; the twelfth showed a condition that could never matter, which is removed.
+- **Price of the recording:** 335 calls over 43 cases, **at most 764,892 micro-dollars (USD 0.77)**. Spent before: 2,790,475. Room under the USD 5 cap: 2,209,525. The run's own stop is 900,000. No provider was called. The dry run is repeated on `main` before the Founder starts it.
+- Risks: the approver, the identity issuer and the two values are simulated. They show the core's check, not a real tenant's channel.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of `bench-g2-run.yml`, `bench-approvals.yml` and `bench-g2-model-compile.json`.
+- After the Founder's recording: commit the recordings by pull request to `services/model/tests/fixtures/replay/g2-compile`, then start `bench-g2-run.yml` on `main`.
+- Do not touch: `generated-v1`, `g1-compile`.
