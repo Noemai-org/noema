@@ -196,6 +196,11 @@ bench-smoke-30: bench-venv
 	$(BENCH_PY) -m benchmark.generator generate --seed $(BENCH_SEED) --out $(BENCH_OUT)/suite > /dev/null || exit $$?; \
 	$(BENCH_PY) -m benchmark.suites run $$suite --suite $(BENCH_OUT)/suite --out $(BENCH_OUT)/$$suite --run-id "$$run_id" $$reset_flag -- --cost-dir $(BENCH_OUT)/cost $(BENCH_SUITE_ARGS)
 
+# BEN-29: every named suite in turn (smoke-30, us, chaos, evil, full, g1), each from `make reset`; one record, $(BENCH_OUT)/all-run.json, names each run ID and exit code. A suite that did not run fails the whole.
+.PHONY: bench-all
+bench-all: bench-venv
+	@$(BENCH_PY) -m benchmark.suites.all_suites --out $(BENCH_OUT) --run-id "$${BENCH_SUITE_RUN_ID:-$$(date -u +%Y%m%dT%H%M%SZ)}"
+
 # BEN-05, the G1 evidence run: the g1 suite (every case covering US-01 or US-06) twice, each leg from `make reset` with its own run ID and the same commit, then the replay diff
 # (benchmark/replay, noema#102) of the Trust decisions and verdicts with the named open exclusions. Needs OUT-01 and REC-03 on main and the environment; until then each leg is
 # NOT_RUN (exit 3) and the target stops. BENCH_G1_ID names the pair (default g1-<UTC date>); the legs are <id>-a and <id>-b. A rerun is a new pair with its own ID.

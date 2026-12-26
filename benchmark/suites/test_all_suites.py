@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from benchmark.suites import all_suites
 
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AllSuites(unittest.TestCase):
-    def run_all(self, codes: dict[str, int], out: Path) -> tuple[int, dict[str, object]]:
+    def run_all(self, codes: dict[str, int], out: Path) -> tuple[int, dict[str, Any]]:
         calls: list[list[str]] = []
 
         def fake(cmd: list[str]) -> int:
@@ -41,6 +42,11 @@ class AllSuites(unittest.TestCase):
             code, rec = self.run_all({"chaos": 3}, Path(d))
         self.assertEqual(code, 3)
         self.assertEqual({r["suite"]: r["status"] for r in rec["suites"]}["chaos"], "NOT_RUN")
+
+    def test_the_worst_exit_wins(self) -> None:
+        for codes, want in (({"us": 1, "chaos": 3}, 3), ({"us": 1, "evil": 2}, 2), ({"us": 3, "evil": 2}, 3)):
+            with tempfile.TemporaryDirectory() as d:
+                self.assertEqual(self.run_all(codes, Path(d))[0], want)
 
     def test_the_make_target_and_the_dispatch_option_exist_and_name_no_held_out_layer(self) -> None:
         make = (ROOT / "Makefile").read_text(encoding="utf-8")

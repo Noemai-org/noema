@@ -39,3 +39,26 @@ Updated 2026-11-03. Owner: the Founder (benchmark owner B). Needs: BEN-12, BEN-1
 
 ## Session 2026-11-29 · BEN-29 · A798: #1066 dispatch-only test
 - SR's condition: a test that nothing but a hand dispatch starts the smoke. `test_no_other_workflow_and_no_other_make_target_starts_it`: only `bench-suites.yml` names `smoke-30`; no Makefile line other than the target and `.PHONY` calls it; the workflow carries no `schedule` or `cron`. Two hand mutants killed (a mention in another workflow; another target calling it). Red not observed in CI (A770 queue).
+
+# Session 2026-12-26 · BEN-29 · BO1: `make bench-all` and the `all` dispatch option (A2295)
+
+## Audit (AGENTS 3a), at `origin/main` of 26 Dec
+| done_when ("one command runs each suite from `make reset`; run IDs recorded") | What `main` has | Missing |
+|---|---|---|
+| One command per suite from `make reset` | `Makefile`: `bench-us`, `bench-chaos`, `bench-evil`, `bench-full`, `bench-smoke-30`, `bench-g1`, `bench-evil-mode` (reset, stack, generate, run, score, record) | one command for all of them |
+| Run IDs recorded | each suite writes `suite-run.json` with its run ID | one record naming every suite's ID |
+| Dispatch workflow | `.github/workflows/bench-suites.yml` (dispatch only; us, chaos, evil, full, smoke-30, g1); `bench-evil-modes.yml`, `bench-g1-stack.yml`, `bench-gw1-stack.yml`, `bench-nightly.yml`, `bench-live.yml` (approval) | an `all` option |
+| Run results | `bench-suites` runs on `main` 7 Nov and 18 Dec: failure; 24 Dec: cancelled | no run is on record as passing |
+
+Overlap (3b): no open PR in the file list of `Makefile` or `bench-suites.yml` was checked beyond the branch diff; this PR adds a target and one option only. `.github/` is Tier 1 (SR).
+
+## Session summary
+- What changed: `benchmark/suites/all_suites.py` (+ `test_all_suites.py`, 5 tests), `make bench-all`, the `all` option of `bench-suites.yml`.
+- Why: A2295 / G3 item BEN-29; one command, one record (`all-run.json`), a suite that did not run fails the whole (never a pass).
+- Risks: still dispatch-only: no push, pull_request or schedule trigger is added (a test holds it). No model call, no paid run, no secret.
+- Tests: REQ-BEN-004, REQ-TST-005, INV-22. Red `a0` commit was pushed alone (module absent, error). Hand mutants: worst-exit priority reversed (caught after a test was added for mixed codes), status hard-coded PASSED (caught). `mypy --strict` clean.
+- Held-out: no command is committed in the repo and I did not write one. The Founder's held-out command must come from its custodian; this PR names nothing of that layer.
+
+## Pre-work for the next agent
+- Exact next step: dispatch `bench-suites` with suite `all` once the stack answers (`/readyz` 200) and record the run link here. Earlier dispatches failed or were cancelled.
+- Do not touch: held-out and oracle material.

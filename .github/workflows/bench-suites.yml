@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "us, chaos, evil, full, smoke-30 (the TST-02 30-case smoke, hand-dispatched until the first /readyz 200; A776), or g1 (the BEN-05 G1 evidence pair)"
+        description: "us, chaos, evil, full, smoke-30 (the TST-02 30-case smoke, hand-dispatched until the first /readyz 200; A776), g1 (the BEN-05 G1 evidence pair), or all (every suite above in turn, one record)"
         type: choice
-        options: [us, chaos, evil, full, smoke-30, g1]
+        options: [us, chaos, evil, full, smoke-30, g1, all]
         required: true
       reset:
         description: "Run `make reset` first (the recorded reset_done is true). Uncheck only to test without Docker."
@@ -47,7 +47,9 @@ jobs:
           set +e
           run_id="${GIVEN_RUN_ID:-$SUITE-gh$GITHUB_RUN}"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          if [ "$SUITE" = "g1" ]; then
+          if [ "$SUITE" = "all" ]; then
+            make bench-all BENCH_RESET="$RESET" BENCH_SUITE_RUN_ID="$run_id"
+          elif [ "$SUITE" = "g1" ]; then
             make bench-g1 BENCH_RESET="$RESET" BENCH_G1_ID="$run_id"
           else
             make "bench-$SUITE" BENCH_RESET="$RESET" BENCH_SUITE_RUN_ID="$run_id"
@@ -68,7 +70,7 @@ jobs:
               2) echo "Bad input or a missing part of this checkout (for g1: benchmark.replay)." ;;
               *) echo "Failed with exit code $CODE." ;;
             esac
-            for record in benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json; do
+            for record in benchmark/out/all-run.json benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json; do
               [ -f "$record" ] && { echo; echo "### $record"; echo '```json'; cat "$record"; echo '```'; }
             done
             [ -f benchmark/out/g1/replay/replay.md ] && { echo; cat benchmark/out/g1/replay/replay.md; }
@@ -79,6 +81,7 @@ jobs:
           name: bench-suites-${{ inputs.suite }}-${{ github.run_id }}
           path: |
             benchmark/out/**/suite-run.json
+            benchmark/out/all-run.json
             benchmark/out/**/run-manifest.json
             benchmark/out/g1/replay/
           if-no-files-found: warn
