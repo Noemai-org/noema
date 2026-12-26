@@ -69,8 +69,9 @@ var (
 
 // Env is what the process reads from outside, so a test gives it none of the real process.
 type Env struct {
-	Getenv  func(string) string
-	ReadDir func(string) ([]os.DirEntry, error)
+	Getenv   func(string) string
+	ReadDir  func(string) ([]os.DirEntry, error)
+	ReadFile func(string) ([]byte, error) // the operator identity provider's public keys (TRU-22); the mode route is not built without it
 }
 
 // settings is every setting once all are given and valid.
@@ -84,6 +85,7 @@ type settings struct {
 	switchTimeout, header, read, idle, write time.Duration
 	maxCertValidity                          time.Duration
 	maxHeaderBytes                           int
+	modes                                    *modeSettings // nil: no mode route (TRU-22)
 }
 
 func millis(env Env, name string) (time.Duration, error) {
@@ -141,6 +143,9 @@ func loadSettings(env Env) (settings, error) {
 	s.qualDir = env.Getenv(EnvQualificationKeyDir)
 	s.qualMaxActive, _ = strconv.Atoi(env.Getenv(EnvQualificationKeyMaxActive))
 	s.cert, s.key, s.ca = env.Getenv(opslistener.EnvServerCertFile), env.Getenv(opslistener.EnvServerKeyFile), env.Getenv(opslistener.EnvClientCAFile)
+	if s.modes, err = loadModeSettings(env); err != nil {
+		return settings{}, err
+	}
 	return s, nil
 }
 
@@ -220,12 +225,18 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 	gen := ids.New(clk, nil)
 	app := &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{adminIdentity: ring}}
 	sw := &controlplane.Switch{Logins: ps, Appender: app, Timeout: s.switchTimeout}
+	modeRoute, err := modeRouteOf(env, clk, s, ps, app)
+	if err != nil {
+		closePools()
+		return nil, nil, err
+	}
 	l, err := opslistener.New(opslistener.Config{
 		ServerCertFile: s.cert, ServerKeyFile: s.key, ClientCAFile: s.ca,
 		ReadFile: os.ReadFile, ReadSecret: func(p string) ([]byte, error) { return keyfiles.ReadFile(p, secretFileMaxBytes) },
 		Clock: clk, Switch: sw, Brakes: sw, Freezes: freezeResolver{Logins: ps, Appender: app, Timeout: s.switchTimeout},
 		Qualifications: &qualificationProvisioner{Logins: ps, Signer: qualSigner, Clock: clk, Timeout: s.switchTimeout}, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
 		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
+		Modes: modeRoute,
 	})
 	if err != nil {
 		closePools()
@@ -256,7 +267,7 @@ func run(ctx context.Context, env Env, out io.Writer) error {
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, Env{Getenv: os.Getenv, ReadDir: os.ReadDir}, os.Stdout); err != nil {
+	if err := run(ctx, Env{Getenv: os.Getenv, ReadDir: os.ReadDir, ReadFile: os.ReadFile}, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		stop()
 		os.Exit(1)

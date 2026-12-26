@@ -23,7 +23,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -102,7 +101,7 @@ func newSwtWorld(t *testing.T) *swtWorld {
 		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)
 	}
-	w.sw = &controlplane.Switch{Logins: swtLogins{testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), g2pTenant, "admin")},
+	w.sw = &controlplane.Switch{Logins: swtLogins{w.trust.admin},
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Timeout: 10 * time.Second}
 
 	reason, err := decide.Core("NOT_AUTHORIZED")
@@ -188,6 +187,10 @@ func (w *swtWorld) granted(t *testing.T, wr swtWrite) string {
 	res, err := w.record.Record(g2pCtx(t), wr.req)
 	if err != nil || len(res.GrantIDs) != 1 {
 		t.Fatalf("Trust's record: %+v, %v; want one grant", res, err)
+	}
+	// TRU-21 (E6b): the Writer of this rig has no mode gate, so the grant is bound to the capability's synthetic setting here, as the real Writer binds it at issuance.
+	if err := w.trust.bindToMode(g2pCtx(t), wr.plan.CapabilityID, res.GrantIDs[0]); err != nil {
+		t.Fatal(err)
 	}
 	w.trust.mu.Lock()
 	defer w.trust.mu.Unlock()

@@ -7,6 +7,9 @@ import (
 	"sort"
 	"strings"
 
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -42,10 +45,22 @@ type Finding struct {
 type Result struct {
 	Anchors  int
 	Findings []Finding
+	// Newest is the anchor with the latest stamp among those that match the live chain, or nil when none does (or none is stamped at or before the checker's clock).
+	Newest *Newest
+}
+
+// Newest names the latest matching anchor: its sequence number and the time the publisher stamped on it.
+type Newest struct {
+	Seq int64
+	At  time.Time
 }
 
 // Checker compares the live chain with every anchor of a tenant.
-type Checker struct{ Reader Reader }
+type Checker struct {
+	Reader Reader
+	// Clock is optional. When set, an anchor stamped after it is never the newest: a stamp from the future is a clock jump or a lying store, not evidence of currency.
+	Clock clock.Clock
+}
 
 // Check compares rows (the tenant's whole chain, already verified from genesis) with every stored anchor version. A grown chain still matches an older
 // anchor. An unreadable store is an error, never a pass; a tenant with no anchor returns Anchors 0 and the caller decides what that means.
@@ -69,6 +84,10 @@ func (c Checker) Check(ctx context.Context, tenantID string, rows []chain.Row) (
 		byHash[r.Seq] = r.Hash
 	}
 	var res Result
+	var now time.Time
+	if c.Clock != nil {
+		now = c.Clock.Now()
+	}
 	for _, v := range versions {
 		body, err := c.Reader.Get(ctx, v.Key, v.VersionID)
 		if err != nil {
@@ -89,7 +108,21 @@ func (c Checker) Check(ctx context.Context, tenantID string, rows []chain.Row) (
 			finding(FindingTruncated, doc.Seq)
 		case have != doc.HeadHash:
 			finding(FindingMismatch, doc.Seq)
+		default:
+			c.noteMatch(&res, doc, now)
 		}
 	}
 	return res, nil
+}
+
+// noteMatch keeps the matching anchor with the latest stamp (the higher sequence on a tie). A stamp after the checker's clock is skipped: a clock that jumped, or a store that lies, must never make a Record
+// look recently witnessed. Without a clock the bound is not applied.
+func (c Checker) noteMatch(res *Result, doc Document, now time.Time) {
+	at, err := time.Parse(stampLayout, doc.AnchoredAt)
+	if err != nil || (c.Clock != nil && at.After(now)) {
+		return
+	}
+	if res.Newest == nil || at.After(res.Newest.At) || (at.Equal(res.Newest.At) && doc.Seq > res.Newest.Seq) {
+		res.Newest = &Newest{Seq: doc.Seq, At: at}
+	}
 }
