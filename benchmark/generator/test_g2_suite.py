@@ -130,6 +130,9 @@ class TheCorrections(unittest.TestCase):
             self.assertEqual([len(lc.case["utterances"]), len({u["text"] for u in lc.case["utterances"]})], [2, 2], "the person asks again, in other words: the same words sent twice are one message (REQ-INP-003)")
             self.assertLessEqual({"CONFIRMATION_REQUESTED", "EVIDENCE_REFRESHED"}, set(expected["required_audit_events"]), "a run whose write never waited proves nothing, and the refresh stays required (REQ-CTX-003)")
             self.assertEqual(reasons_for(lc, landing=True, governed=True), set())
+            limit = json.loads((ROOT / "packs" / "fintech" / "limits" / "governed_write_limits.json").read_text(encoding="utf-8"))["approval"]["confirm_strictly_above"]["amount_minor"]
+            self.assertGreater(tx["amount_minor"], limit, "a second person must approve it")
+            self.assertEqual(tx["amount_minor"] % 100, 0, "the Record refuses a sentence that holds an amount with a minor part (status/BEN-12.md), and that is not what this case is about")
 
     def test_us_05_a_second_case_is_asked_for_a_payment_whose_state_is_known(self) -> None:
         """EC-E05 (A2252): "same key, one case". An unknown payment ends in a handoff by a rule of its own (EC-S01) before the pack's one-case rule is asked, so a case on one never tested EC-E05. The expected end does not move."""
