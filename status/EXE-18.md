@@ -273,3 +273,22 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 - Open questions (Founder): a longer `-timeout` in `core.yml`; a workflow that runs `deploy/compose/netcheck/test_modes_overlay.py`.
 - Files to read first: `services/core/cmd/core/main_compose_adapters_test.go`.
 - Do not touch: the copy in `fixturePack`.
+
+# Session 2026-12-26 00:40 WAT · EXE-18 (release A meets the new locks of `main`)
+
+## Session summary
+- What changed: `main` is merged at `7f3eead93`, with noema#1866. The release's 7 tables, its functions, its 7 SQL files and `cmd/modeinit`'s connection are on noema#1618's reviewed lists. `v1-public-surface.json` records 121 additions to `reconstruction.v4`.
+- Why: git merged the two cleanly, but `main` gained tests that ask a person to review each new tenant table, grant, function, SQL file and connection (PLT-11), and each change to the public contracts (OBS-05).
+- What was reviewed: every one of the release's tables forces row security bound to the login's tenant, but one. `tenant_class` is a registry like `tenant_pack_set` (0106 says why; C1 read it): no runtime login holds a privilege on it, only the migrating role writes it, and one function reads the login's own row. Every SQL file runs on a tenant's own login. `settings.InForce` is the one statement with no tenant in its text; row security scopes it.
+- Risks, and how they are contained: a wrong entry would hide a hole. The matrix test attacks each table with the login of every role, whatever the lists say, except `tenant_class` for the migration login, which owns it.
+- Tests added: none new. `tenant_class` joins the scan of the registry tables, so a function that touches it must be reviewed (REQ-SEC-004, INV-12). No assertion changed.
+- Hand mutants: a definer that returns any tenant's class, a grant to Trust on `handoff_opened`, and row security off on `handoff_verified`: each fails.
+- Regression cases added: the lists.
+- Debt entries: none.
+- Conflicts raised: none. For SR: that `tenant_class` may be a registry with no row security is this release's own choice, not a ruling's words.
+
+## Pre-work for the next agent
+- Exact next step: releases B and C take this in just before each merges (A2207) and add their own entries.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/db/tenant_matrix_spec_test.go`.
+- Do not touch: the assertions of the locks.
