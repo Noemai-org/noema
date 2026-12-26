@@ -117,7 +117,8 @@ class OnlyThroughModeinit(unittest.TestCase):
             for job in jobs:
                 env = yaml.safe_load(text)["jobs"][job]["env"]
                 self.assertEqual(want, {k: env.get(f"NOEMA_OPS_OPERATOR_{k}") for k in want}, f"{name} {job}")
-        self.assertIn('factor  = "synthetic"', (ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text(), "the only factor the bench's operator can name")
+        self.assertRegex((ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text(), r"\bfactor +(?:string +)?= operatorkeys\.SyntheticFactor\b", "the only factor the bench's operator can name")
+        self.assertIn('const SyntheticFactor = "synthetic"', (ROOT / "services/core/cmd/internal/operatorkeys/profile.go").read_text(), "the factor that a deployment refuses is that one (A2236)")
 
     def test_every_stack_job_sets_the_modes_of_all_the_packs_its_tenants_hold(self) -> None:
         """The first GW1 run with modes (26 Dec 2026): its tenants hold two packs and it set the modes of one, so the core rightly granted no write of the other, and two cases got no decision."""

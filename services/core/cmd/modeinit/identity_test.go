@@ -120,7 +120,7 @@ func TestTheStrengthOfTheLoginIsTheTokens(t *testing.T) { // the policy is the F
 	}{
 		"no policy":               {noPolicy, nil},
 		"a password only":         {goodArgs(), func(c map[string]any) { c["amr"] = []string{"pwd"} }},
-		"a factor nobody allowed": {goodArgs(), func(c map[string]any) { c["amr"] = []string{"hwk", "synthetic"} }},
+		"a factor nobody allowed": {goodArgs(), func(c map[string]any) { c["amr"] = []string{"hwk", "otp"} }},
 		"a login that is too old": {goodArgs(), func(c map[string]any) { c["auth_time"] = time.Date(2026, 12, 22, 8, 0, 0, 0, time.UTC).Unix() }},
 	} {
 		w := newWorld(t, true)

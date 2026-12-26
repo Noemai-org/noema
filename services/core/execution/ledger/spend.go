@@ -112,7 +112,7 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	// The scoped brake, in the fixed lock order: the tenant's switch above, then the capability's scope, then the principal's (A835, A866). It is read in this serializable transaction, so an engage that
 	// commits between this read and the commit makes one of the two fail with 40001 and the retry sees it.
-	// An engage voids the grants that were open (migration 0073 for a scope, 0123 for the whole tenant, A1959): a brake that was engaged and cleared since this grant was issued still stops it.
+	// An engage voids the grants that were open (migration 0073 for a scope, 0221 for the whole tenant, A1959): a brake that was engaged and cleared since this grant was issued still stops it.
 	marks, err := scopeMarks(ctx, tx, g.TenantID)
 	if err != nil {
 		return controller.SpendResult{}, fixed("the scoped brake could not be read", err)
@@ -132,6 +132,17 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	if superseded {
 		return controller.SpendResult{IntentSuperseded: true}, nil
+	}
+	// The mode, as the policy version above: E6b read it before the target was read, and an operator may have turned the capability off since (REQ-TRU-017; INV-17). A change that commits after this
+	// transaction took its snapshot is ordered after the spend, as a change of the kill switch or of the policy is.
+	if l.Modes != nil {
+		answer, err := l.Modes.CheckIn(ctx, tx, g)
+		if err != nil {
+			return controller.SpendResult{}, fixed("the capability's mode could not be read", err)
+		}
+		if reason := controller.ModeVoidOf(answer); reason != "" {
+			return controller.SpendResult{ModeVoid: reason}, nil
+		}
 	}
 	now := l.Clock.Now()
 	var attempt int64
