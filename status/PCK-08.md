@@ -108,3 +108,16 @@ Ready-to-paste block for `docs/open-decisions.md` (the Steward registers it; thi
 
 ## Pre-work for the next agent
 - Exact next step: the Architect rules on the partial reversal that reads as a full one.
+
+# Session 2026-12-26 13:05 WAT · PCK-08, EXE-18 · G2 · a second case is refused in words, and the account pack names its handoff (A2252)
+
+## Session summary
+- What changed (noema#1831): one DRAFT sentence for the refusal "a case is already open" (`REJECT_OPEN_CASE_EXISTS`), with the payment's three facts and no claim of a new case. Without it the core refused rightly and the person was told nothing. The account pack declares that what it does not finish goes to the operator console, as the finance pack does; without that its GOVERNED mode is refused and the governed bench stack does not start.
+- The manifest pins of the two packs move with their files. No recorded model request changes.
+- Tests: `packs/tests/test_templates_en_ng.py` and `packs/tests/test_exe18_acct_handoff.py`; each red was its own commit, seen failing first, locally.
+- Not changed: how the pack writes an amount. An answer that states an amount with kobo is refused by the Record (OD-P-337, docs#442).
+- Risks: the sentence is DRAFT until HO or a writer approves it. Debt entries, conflicts: none. No threshold, limit or capability changed.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1831.
+- Open questions (owner): OD-P-337 (the Architect).
