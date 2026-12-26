@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.0",
+  "schema_version": "3.1",
   "pack_id": "acct",
   "pack_version": "1.0.0",
   "name": "Account contact pack v1 (SYNTHETIC; email and phone only; every number in it is a synthetic placeholder, not a policy)",
@@ -473,5 +473,12 @@
       },
       "retry_safety": "QUERYABLE_BY_KEY"
     }
-  ]
+  ],
+  "handoff": {
+    "steps": [],
+    "destinations": [
+      "CONSOLE"
+    ],
+    "destination_has_status": false
+  }
 }
