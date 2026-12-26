@@ -26,7 +26,7 @@ const (
 // codePersonRequired answers a clear that a certificate alone asked for (A2165).
 const codePersonRequired = "PERSON_REQUIRED"
 
-// BrakeClearer verifies one operator's token and clears one scope (A2165). The person, the tenant, the permission and the freshness of the sign-in come from the verified token and from nothing else. It
+// BrakeClearer verifies one operator's token and clears one scope, or with the TENANT kind the tenant's own switch (A2165, A2268). The person, the tenant, the permission and the freshness of the sign-in come from the verified token and from nothing else. It
 // returns operator.ErrInvalid, operator.ErrNotForThisRequest, a *modes.Refusal for a person who may not, whose sign-in is not fresh or whose token was used, and any other error for a fault.
 type BrakeClearer interface {
 	Clear(ctx context.Context, tenantID, correlationID, bearerToken string, scope brake.Scope) error
@@ -62,8 +62,7 @@ func (l *Listener) changeScope(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
 		return
 	}
-	if !engage && (l.cfg.BrakeClears == nil || len(r.Header.Values("Authorization")) == 0) {
-		replyRefused(w, http.StatusForbidden, codePersonRequired, "a release needs a person's own sign-in; a certificate alone may stop and never release")
+	if !engage && !l.personAsked(w, r) {
 		return
 	}
 	corr, err := l.cfg.CorrelationIDs()
@@ -72,7 +71,7 @@ func (l *Listener) changeScope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !engage {
-		l.clearScope(w, r, tenantID, corr, scope)
+		l.clear(w, r, tenantID, corr, scope, `{"kill_switch":false,"scope":"`+string(scope.Kind)+`"}`)
 		return
 	}
 	switch err := l.cfg.Brakes.Engage(r.Context(), tenantID, corr, scope, caller); {
@@ -87,8 +86,25 @@ func (l *Listener) changeScope(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// clearScope clears one scope for the person of the request's token. A token that is present and not accepted is a refusal: it never falls back to the certificate.
-func (l *Listener) clearScope(w http.ResponseWriter, r *http.Request, tenantID, corr string, scope brake.Scope) {
+// clearSwitch clears the tenant's own switch for the person of the request's token (A2268), under the same rules as a scope.
+func (l *Listener) clearSwitch(w http.ResponseWriter, r *http.Request) {
+	tenantID, corr, _, ok := l.switchRequest(w, r, l.personAsked)
+	if ok {
+		l.clear(w, r, tenantID, corr, brake.Scope{Kind: brake.Tenant}, `{"kill_switch":false}`)
+	}
+}
+
+// personAsked answers a clear that no person asked for: the process knows no person (it has no operator settings), or the request carries a certificate alone (A2165, A2268).
+func (l *Listener) personAsked(w http.ResponseWriter, r *http.Request) bool {
+	if l.cfg.BrakeClears == nil || len(r.Header.Values("Authorization")) == 0 {
+		replyRefused(w, http.StatusForbidden, codePersonRequired, "a release needs a person's own sign-in; a certificate alone may stop and never release")
+		return false
+	}
+	return true
+}
+
+// clear clears the tenant's switch or one scope for the person of the request's token. A token that is present and not accepted is a refusal: it never falls back to the certificate.
+func (l *Listener) clear(w http.ResponseWriter, r *http.Request, tenantID, corr string, scope brake.Scope, cleared string) {
 	tok, ok := bearerOf(r)
 	if !ok {
 		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
@@ -99,7 +115,7 @@ func (l *Listener) clearScope(w http.ResponseWriter, r *http.Request, tenantID, 
 	status, known := clearRefusals[modes.CodeOf(err)]
 	switch {
 	case err == nil:
-		reply(w, http.StatusOK, `{"kill_switch":false,"scope":"`+string(scope.Kind)+`"}`)
+		reply(w, http.StatusOK, cleared)
 	case errors.Is(err, operator.ErrInvalid):
 		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
 	case errors.Is(err, operator.ErrNotForThisRequest):

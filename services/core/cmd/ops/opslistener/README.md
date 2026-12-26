@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built HTTP listener package with tests (library used
 
 ## What this is for
 
-The one door through which a person sets or clears a tenant's kill switch, engages one scope of the brake (a clear is the act of the person whose operator token the request carries, never the certificate's, A2165), or resolves a reversal freeze. A client must present a certificate that chains to the operator CA file, is valid now by the injected clock and is for client authentication. The certificate's common name becomes the principal of an admin `controlplane.Caller`; headers, query and body never name a person or role (INV-12). A request with a body is refused.
+The one door through which a person sets or clears a tenant's kill switch, engages one scope of the brake (every clear, of the switch or of a scope, is the act of the person whose operator token the request carries, never the certificate's, A2165, A2268), or resolves a reversal freeze. A client must present a certificate that chains to the operator CA file, is valid now by the injected clock and is for client authentication. The certificate's common name becomes the principal of an admin `controlplane.Caller`; headers, query and body never name a person or role (INV-12). A request with a body is refused.
 
 ## Tasks and requirements
 

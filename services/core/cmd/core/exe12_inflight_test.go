@@ -32,6 +32,13 @@ func (l ifLogins) For(tenantID string) (controlplane.Beginner, error) {
 
 var ifOperator = controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: "usr_opinflight"}
 
+// ifPerson is the operator with their own fresh sign-in, which a clear needs (A2268). Each test has its own database and clears once.
+func ifPerson() controlplane.Caller {
+	c := ifOperator
+	c.Person = &controlplane.Person{TokenID: "tok_inflight1", MayClear: true, FreshSignIn: true}
+	return c
+}
+
 func (r *rcvRig) brakes(t *testing.T) *controlplane.Switch {
 	t.Helper()
 	var login string // the operator's login of the tenant, which the rig made to provision the qualification
@@ -45,7 +52,7 @@ func (r *rcvRig) brakes(t *testing.T) *controlplane.Switch {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	return &controlplane.Switch{Logins: ifLogins{pool}, Timeout: 10 * time.Second,
+	return &controlplane.Switch{Logins: ifLogins{pool}, Timeout: 10 * time.Second, Clock: r.clk,
 		Appender: &chain.Appender{Clock: r.clk, IDs: ids.New(r.clk, nil), Signers: recordsig.Local("rcv06", nil, "admin")}}
 }
 
@@ -69,7 +76,7 @@ func (r *rcvRig) ifNeverAgain(t *testing.T, sw *controlplane.Switch, sc brake.Sc
 	t.Helper()
 	for _, step := range []string{"engaged", "cleared"} {
 		if step == "cleared" {
-			if err := sw.Disengage(rcvCtx(t), rcvTenant, "corr_ifclear", sc, ifOperator); err != nil {
+			if err := sw.Disengage(rcvCtx(t), rcvTenant, "corr_ifclear", sc, ifPerson()); err != nil {
 				t.Fatalf("clear: %v", err)
 			}
 		}
@@ -145,7 +152,7 @@ func TestAWriteQueuedWhenItsScopeIsEngagedIsCancelledAndStaysCancelledAfterTheCl
 	if err := sw.Engage(rcvCtx(t), rcvTenant, "corr_ifengage", sc, ifOperator); err != nil {
 		t.Fatal(err)
 	}
-	if err := sw.Disengage(rcvCtx(t), rcvTenant, "corr_ifclear", sc, ifOperator); err != nil {
+	if err := sw.Disengage(rcvCtx(t), rcvTenant, "corr_ifclear", sc, ifPerson()); err != nil {
 		t.Fatal(err)
 	}
 	out, err := r.ctl.Execute(rcvCtx(t), rcvTenant, d.GrantIDs[0])

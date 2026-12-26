@@ -63,7 +63,7 @@ Both kinds:
 |---|---|---|
 | **Operator token (`mode.change`)** | Raise (with STEP_UP) or lower any capability's mode in its own tenant. | Clear or set the kill switch. Approve an action. Read the Record's reconstructions unless it also holds `audit` through another token. |
 | **Kill switch, C-VERIFY** (the verification service, mTLS) | Set a tenant's switch. | Clear it. Change a mode. |
-| **Kill switch, C-ADMIN** (a person on the ops listener, operator CA certificate) | Set and clear the switch, engage a scope of the brake, resolve a freeze. | Change a mode, unless it also presents a valid `operator` token for the change. A client certificate alone is never an operator token. |
+| **Kill switch, C-ADMIN** (a person on the ops listener, operator CA certificate) | Set the switch, engage a scope of the brake, resolve a freeze. Clear either only with the person's own token too: `brake.clear` and a fresh sign-in (A2268). | Change a mode, unless it also presents a valid `operator` token for the change. A client certificate alone is never an operator token. |
 | **Session role `ops`** | Reads on the operator surfaces its routes allow. | Change a mode: the session token has no `mode.change`. |
 | **Session role `audit`** | Read the Record, the reconstruction and the mode history (the Record events below). | Change anything. |
 | **Approver token** | Approve one exact action in ASSISTED. | Change a mode. |

@@ -1,6 +1,6 @@
 # services/core/execution/controlplane
 
-Date: 2026-12-24 · Status: built: the tenant kill switch control plane (set and clear) and the scoped brake (engage and clear)
+Date: 2026-12-26 · Status: built: the tenant kill switch control plane (set and clear) and the scoped brake (engage and clear)
 
 ## What this is for
 
@@ -18,7 +18,8 @@ The kill switch stops all writes for one tenant. This package is the one place a
 ## What is done
 
 - `switch.go`: `Set` and `Clear` run as the tenant's own admin emitter login through the database function `kill_switch_apply_t`, which takes the tenant from the login only (migration 0011).
-- `scope.go`: `Engage` and `Disengage` change one capability or principal scope through `kill_switch_scope_apply_t` (EXE-12; A866, A1959). Only the admin role clears; a refused clear is recorded; a repeat writes nothing.
+- `scope.go`: `Engage` and `Disengage` change one capability or principal scope through `kill_switch_scope_apply_t` (EXE-12; A866, A1959). A repeat writes nothing.
+- `person.go`: only a person who may clear (`brake.clear`) and has a fresh sign-in clears a switch or a scope (A2268). The check is here, so a certificate alone, or a caller inside the process, cannot; a refused clear is recorded with its reason, and the person's token is spent in the transaction of the clear.
 - `person.go`: a person's own act (A2165): the Record names `operator:<name>`, and the once-only ID of the person's token is spent in the transaction of the change.
 - Tests: `switch_test.go`, `engage_test.go`, `disengage_test.go`, `world_test.go`.
 - Importers: `cmd/ops` and `cmd/ops/opslistener`.

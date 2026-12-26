@@ -77,8 +77,9 @@ func (us18Steps) StepFacts(_ context.Context, _ trustport.SealedSnapshot, s inta
 // us18Trust answers the intake's ports that this story does not exercise: a resolved intent of the principal that asks for one confirmable write, permitted and in scope.
 // With a remedy the policy permits the write and asks for nobody, the original failed for certain and the plan moves the remedy's amount: only the governed gate can ask for a person.
 type us18Trust struct {
-	intent intake.AdmittedIntent
-	remedy *intake.PlanMagnitude
+	intent   intake.AdmittedIntent
+	remedy   *intake.PlanMagnitude
+	reversed func() bool
 }
 
 func (d *us18Trust) Get(_ context.Context, tenant, id string, version int) (intake.AdmittedIntent, error) {
@@ -113,17 +114,24 @@ func (d *us18Trust) OwnsTarget(context.Context, string, string, intake.AdmittedI
 	return true, nil
 }
 func (d *us18Trust) Reconcile(context.Context, string, string) (intake.Reconciliation, error) {
+	if d.reversed() { // the sealed state says the original was undone: T10 freezes the target for every write (A789, A1965)
+		return intake.Reconciliation{Classification: reconcile.CompensationConfirmed, FactStatus: "KNOWN", FreezeBasis: reconcile.NewFreezeBasis("syn.recon.rules@1",
+			reconcile.Result{Classification: reconcile.CompensationConfirmed, RuleID: "R1@1", Contributing: []string{"evr_BB2a"}})}, nil
+	}
 	if d.remedy != nil {
 		return intake.Reconciliation{Classification: reconcile.RejectedConfirmed, OriginalMagnitude: d.remedy}, nil
 	}
 	return intake.Reconciliation{Classification: reconcile.SuccessConfirmed}, nil
 }
 func (d *us18Trust) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
-	effect := policy.Confirm
+	effect, reason := policy.Confirm, ""
 	if d.remedy != nil {
 		effect = policy.Permit
+		if d.reversed() { // the pack rejects a correction of what is already corrected
+			effect, reason = policy.Reject, "zz.reason.already_corrected"
+		}
 	}
-	return intake.PolicyEvaluation{Effect: effect, PermitMatched: true, Rules: []decide.PolicyRuleVersion{{RuleID: us18Pack.Policy + ".synthetic_confirm", PolicyID: us18Pack.Policy, Version: "3.1"}},
+	return intake.PolicyEvaluation{Effect: effect, ReasonCode: reason, PermitMatched: true, Rules: []decide.PolicyRuleVersion{{RuleID: us18Pack.Policy + ".synthetic_confirm", PolicyID: us18Pack.Policy, Version: "3.1"}},
 		Versions: []decide.PolicyVersionRef{{PolicyID: us18Pack.Policy, Version: "3.1"}}}, nil
 }
 func (d *us18Trust) Applicable(context.Context, intake.ClockQuery) (intake.ClockSet, error) {
