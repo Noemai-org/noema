@@ -32,16 +32,25 @@ func TestA2282AnEmptyBodyWriteIsOneRequestOnTheWire(t *testing.T) {
 	for name, client := range clients {
 		t.Run(name, func(t *testing.T) {
 			var mu sync.Mutex
-			var writes []string
+			var writes []string // the remote address of each write lost
+			answered := false   // the first write is answered: it leaves a connection a later write could reuse
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodGet {
 					_, _ = w.Write([]byte(`{}`))
 					return
 				}
 				mu.Lock()
-				writes = append(writes, r.RemoteAddr)
+				first := !answered
+				answered = true
+				if !first {
+					writes = append(writes, r.RemoteAddr)
+				}
 				mu.Unlock()
 				_, _ = io.Copy(io.Discard, r.Body)
+				if first {
+					_, _ = w.Write([]byte(`{}`))
+					return
+				}
 				if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
 					_ = conn.Close()
 				}
@@ -54,6 +63,9 @@ func TestA2282AnEmptyBodyWriteIsOneRequestOnTheWire(t *testing.T) {
 			}
 			if _, _, _, err := c.send(deadline(t), http.MethodGet, "/v1/cases/cas_1", nil, nil, nil); err != nil {
 				t.Fatalf("the warming read: %v", err)
+			}
+			if _, _, _, err := c.send(deadline(t), http.MethodPost, "/v1/cases", nil, map[string]string{keyHeader: "SYNTHETIC-k1"}, map[string]string{}); err != nil {
+				t.Fatalf("the warming write: %v", err) // an answered write warms the writes' own connections
 			}
 			_, _, _, err = c.send(deadline(t), http.MethodPost, "/v1/cases", nil, map[string]string{keyHeader: "SYNTHETIC-k3"}, nil)
 			mu.Lock()

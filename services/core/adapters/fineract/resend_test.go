@@ -114,7 +114,12 @@ func TestING01A2081EveryWriteLostOnAReusedConnectionReachesTheTargetOnce(t *test
 					lost, reads := append([]string(nil), s.writes...), append([]string(nil), s.reads...)
 					s.mu.Unlock()
 					// version() reads once and the adapter reads the subject again before writing: the second read's connection is the one the write reuses.
-					if len(reads) < 2 || len(lost) == 0 || lost[0] != reads[len(reads)-1] {
+					// Through a caller's *http.Transport every write opens its own connection (A2282): the read's is never reused, so there is nothing to resend on. Through
+					// a caller's wrapper the adapter cannot reach the keep-alives, so the write reuses the read's connection and the hazard is set up.
+					if header == "" && (len(reads) < 2 || len(lost) == 0 || lost[0] == reads[len(reads)-1]) {
+						t.Fatalf("the write reused the read's connection through a transport the adapter makes single-use (reads %v, writes %v)", reads, lost)
+					}
+					if header != "" && (len(reads) < 2 || len(lost) == 0 || lost[0] != reads[len(reads)-1]) {
 						t.Fatalf("the write did not reuse the read's connection (reads %v, writes %v): the hazard was not set up", reads, lost)
 					}
 					if len(lost) != 1 {

@@ -1,0 +1,60 @@
+# ING-17: one send is one request on the wire, for every connector (noema#1855)
+
+Date: 2026-12-26 · Owner: BO2 · Status: draft PR. This file records the work; it defines no requirement.
+
+## Audit against `main` (AGENTS §3a)
+
+| done_when item (ING-17, the one-send part) | What `main` has | What this PR adds |
+|---|---|---|
+| At most one send on the wire for every connector (A2081, design v4.3 §11.3) | The case client's writes reuse no connection for an `*http.Transport` (`noReuse`). | Native, Fineract and the case client: no write request is replayable (`GetBody = nil`). |
+| The same for a write with an empty body (A2282, SR condition 2) | Nothing. Go's transport treats a request with no body as replayable whatever its `GetBody`. | Native and Fineract writes also go through a transport that keeps no connection, as the case client's already do. Through a caller's RoundTripper that the connector cannot make single-use, an empty-body write is refused before it is sent. |
+
+**Overlap (AGENTS §3b):** #1828 edits `fineract/http.go` and `native.go`. Whichever merges second keeps `GetBody = nil` and the write client. Not stacked: neither PR depends on the other.
+
+# Session 2026-12-26 · ING-17
+
+## Session summary
+- **What changed:** the red `b92138eb1`, then the green: the dispatch transport fix of A2282.
+- **Why:** SR's condition 2. An empty-body write carrying an Idempotency-Key was sent twice to the target when a reused connection was lost.
+- **Risks, and how they are contained:**
+  - Writes no longer reuse connections, so each write opens a new TCP (and TLS) connection. This is the cost of one request per send.
+  - Reads are unchanged.
+  - Through a wrapped RoundTripper, only an empty-body write is refused, and none exists in the product today.
+- **Tests added:** `TestA2282AnEmptyBodyWriteIsOneRequestOnTheWire` in `native`, `fineract` and `synthetic_tushe` (ING-01, A2081, A2282, INV-07, AGENT-08). The count is the target's own log.
+- **Tests changed:** `TestING01A2081AWriteLostOnAReusedConnectionReachesTheTargetOnce` (native) and `TestING01A2081EveryWriteLostOnAReusedConnectionReachesTheTargetOnce` (Fineract).
+  - Their set-up check now pins the new behaviour. Through a caller's `*http.Transport`, the write must not reuse the warmed connection. Through a wrapper, it must, and the count check is unchanged.
+  - No assertion was dropped.
+- **Regression cases added:** the three tests above.
+- **Debt entries:** none.
+- **Conflicts raised:** none.
+
+## Adversarial QA
+- **Red seen failing locally:**
+  - Fineract, with both a caller's transport and a wrapped one: 2 requests.
+  - Native and the case client, with a wrapped transport: 2 requests.
+  - The revised tests, which warm the writes' own pool with an answered write, fail the same way on the old code.
+- **Hand mutants, each caught:**
+  - the native write on the read client;
+  - the native refusal removed;
+  - the native refusal applied to every empty write;
+  - the Fineract write on the read client;
+  - the Fineract refusal removed;
+  - Fineract's write transport keeping its connections;
+  - the case client's refusal removed;
+  - the case client's default write transport keeping its connections.
+- **One equivalent mutant: native's write transport keeping its connections.** Native sets no key header itself, so its POST is not replayable over HTTP/1.1 whatever the pool does. Single use is defence in depth there.
+- **Boundaries:**
+  - lost after the body, after the headers, and inside the answer (the existing tests);
+  - an empty body;
+  - a write after an answered write, which is the writes' own pool;
+  - the default, caller and wrapped transports.
+- **Try to break it:**
+  - a caller's tracing or gateway wrapper adds the key header. Covered: non-empty writes are not replayable, and empty ones are refused before sending.
+  - HTTP/2 GOAWAY or REFUSED_STREAM. Covered for the connector's own transports: with keep-alives off, Go makes each HTTP/2 connection single-use.
+- **Not run locally:** `outcome_e2e`'s restore tests need `pg_dump` 17, which this machine lacks. They don't involve these paths.
+
+## Pre-work for the next agent
+- **Exact next step:** SR reads the green. This is a non-test logic change in adapters, which are on the dispatch path.
+- **Open questions:** none.
+- **Files to read first:** `adapters/native/native.go` (`call`, `noReuse`), `adapters/fineract/http.go`, `adapters/synthetic_tushe/case_client.go` (`send`).
+- **Do not touch:** the `GetBody = nil` lines.

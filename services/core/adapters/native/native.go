@@ -128,6 +128,8 @@ type Reading struct {
 type target struct {
 	base, read, write string
 	http              *http.Client
+	writeHTTP         *http.Client // the writes' client: a transport that keeps no connection, so there is none to resend a write on (A2282)
+	singleUse         bool         // writeHTTP's transport is one the connector made single-use; a caller's other RoundTripper is used as it is
 }
 
 // Connector serves one tenant.
@@ -143,6 +145,29 @@ const (
 )
 
 var errConfig = errors.New("native: the connector is not completely configured")
+
+// errNotSendableOnce is an empty-body write through a transport the connector cannot make single-use: refused before it is sent (A2282).
+var errNotSendableOnce = errors.New("native: an empty-body write cannot be sent once through this transport, so it was not sent")
+
+// noReuse is a copy of hc whose transport opens a connection for each request and keeps none, and whether it is one: Go's transport resends a replayable request on a lost
+// reused connection, and with no connection to reuse there is nothing to resend on (A2081, A2282; design v4.3 §11.3). A caller's RoundTripper that is not an
+// *http.Transport is the caller's and is used as it is.
+func noReuse(hc *http.Client) (*http.Client, bool) {
+	w := *hc
+	switch t := hc.Transport.(type) {
+	case nil:
+		base := http.DefaultTransport.(*http.Transport).Clone()
+		base.DisableKeepAlives = true
+		w.Transport = base
+	case *http.Transport:
+		c := t.Clone()
+		c.DisableKeepAlives = true
+		w.Transport = c
+	default:
+		return &w, false
+	}
+	return &w, true
+}
 
 // New refuses a missing tenant, a kind with no target, a command or entity of an unbound kind, a target with no read credential, and a write credential that is the read credential.
 func New(tenant contracts.CommonV1TenantId, binding Binding, targets map[string]Target) (*Connector, error) {
@@ -171,6 +196,7 @@ func New(tenant contracts.CommonV1TenantId, binding Binding, targets map[string]
 		client := *in.HTTP
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse } // a credential never follows a redirect
 		out.http = &client
+		out.writeHTTP, out.singleUse = noReuse(&client)
 		c.targets[name] = out
 	}
 	for _, cmd := range binding.Commands {
@@ -233,7 +259,16 @@ func (c *Connector) call(ctx context.Context, t target, method, path, token stri
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, err := t.http.Do(req)
+	client := t.http
+	if method != http.MethodGet {
+		// A request with an empty body is replayable whatever its GetBody (A2282), so every write goes through a transport that keeps no connection. Through a caller's
+		// RoundTripper the connector cannot make single-use, an empty-body write is refused before it is sent: not sent is never an effect.
+		if !t.singleUse && len(body) == 0 {
+			return answer{}, errNotSendableOnce
+		}
+		client = t.writeHTTP
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return answer{}, err
 	}

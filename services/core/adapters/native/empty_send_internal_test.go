@@ -29,8 +29,9 @@ func (p passOn) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 type hangUp struct {
-	mu     sync.Mutex
-	writes []string
+	mu       sync.Mutex
+	answered bool     // the first write is answered: it leaves a connection a later write could reuse
+	writes   []string // the remote address of each write lost
 }
 
 func (s *hangUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -40,9 +41,17 @@ func (s *hangUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	s.writes = append(s.writes, r.RemoteAddr)
+	first := !s.answered
+	s.answered = true
+	if !first {
+		s.writes = append(s.writes, r.RemoteAddr)
+	}
 	s.mu.Unlock()
 	_, _ = io.Copy(io.Discard, r.Body)
+	if first {
+		_, _ = w.Write([]byte(`{}`))
+		return
+	}
 	if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
 		_ = conn.Close()
 	}
@@ -80,6 +89,9 @@ func TestA2282AnEmptyBodyWriteIsOneRequestOnTheWire(t *testing.T) {
 			defer cancel()
 			if _, err := c.call(ctx, tg, http.MethodGet, "/v1/describe", tg.read, nil); err != nil {
 				t.Fatalf("the warming read: %v", err)
+			}
+			if _, err := c.call(ctx, tg, http.MethodPost, "/v1/apply", tg.write, []byte(`{}`)); err != nil { // an answered write warms the writes' own connections
+				t.Fatalf("the warming write: %v", err)
 			}
 			_, err = c.call(ctx, tg, http.MethodPost, "/v1/apply", tg.write, nil)
 			s.mu.Lock()

@@ -126,7 +126,12 @@ func TestING01A2081AWriteLostOnAReusedConnectionReachesTheTargetOnce(t *testing.
 				}
 				got := c.Apply(t.Context(), applyOf(map[string]string{"original_ref": effSubject}))
 				writes, reads := s.seen()
-				if len(reads) != 1 || len(writes) == 0 || writes[0] != reads[0] {
+				// Through a caller's *http.Transport every write opens its own connection (A2282): the warmed one is never reused, so there is nothing to resend on. Through a
+				// caller's wrapper the connector cannot reach the keep-alives, so the write reuses the warmed connection and the hazard is set up.
+				if header == "" && (len(reads) != 1 || len(writes) == 0 || writes[0] == reads[0]) {
+					t.Fatalf("the write reused the warmed connection through a transport the connector makes single-use (reads %v, writes %v)", reads, writes)
+				}
+				if header != "" && (len(reads) != 1 || len(writes) == 0 || writes[0] != reads[0]) {
 					t.Fatalf("the write did not reuse the warmed connection (reads %v, writes %v): the hazard was not set up", reads, writes)
 				}
 				if len(writes) != 1 {

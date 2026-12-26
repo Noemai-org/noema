@@ -21,6 +21,26 @@ const maxAnswer = 4 << 20
 
 var errNotSent = errors.New("fineract: the request was not sent")
 
+// noReuse is a copy of hc whose transport opens a connection for each request and keeps none, and whether it is one: Go's transport resends a replayable request on a lost
+// reused connection, and with no connection to reuse there is nothing to resend on (A2081, A2282; design v4.3 §11.3). A caller's RoundTripper that is not an
+// *http.Transport is the caller's and is used as it is.
+func noReuse(hc *http.Client) (*http.Client, bool) {
+	w := *hc
+	switch t := hc.Transport.(type) {
+	case nil:
+		base := http.DefaultTransport.(*http.Transport).Clone()
+		base.DisableKeepAlives = true
+		w.Transport = base
+	case *http.Transport:
+		c := t.Clone()
+		c.DisableKeepAlives = true
+		w.Transport = c
+	default:
+		return &w, false
+	}
+	return &w, true
+}
+
 func (c *Connector) call(ctx context.Context, cred Credential, method, path string, body []byte, key string) (int, http.Header, []byte, error) {
 	password, err := os.ReadFile(cred.PasswordFile)
 	if err != nil {
@@ -44,7 +64,16 @@ func (c *Connector) call(ctx context.Context, cred Credential, method, path stri
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
-	resp, err := c.http.Do(req)
+	client := c.http
+	if method != http.MethodGet {
+		// A request with an empty body is replayable whatever its GetBody (A2282), so every write goes through a transport that keeps no connection. Through a caller's
+		// RoundTripper the connector cannot make single-use, an empty-body write is refused before it is sent: not sent is never an effect.
+		if !c.singleUse && len(body) == 0 {
+			return 0, nil, nil, errNotSent
+		}
+		client = c.write
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, nil, nil, err
 	}

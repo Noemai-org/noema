@@ -35,6 +35,8 @@ type CaseClient struct {
 	token string
 	http  *http.Client // reads
 	write *http.Client // writes: no connection reuse, so the transport has nothing to replay a keyed POST on (REQ-EXE-006)
+	// singleUse says write's transport is one the client made single-use; a caller's other RoundTripper is used as it is (A2282)
+	singleUse bool
 }
 
 var _ adapters.Case = (*CaseClient)(nil)
@@ -72,14 +74,18 @@ func NewCaseClient(baseURL, tokenFile string, httpClient *http.Client) (*CaseCli
 	}
 	hc := *httpClient
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &CaseClient{base: strings.TrimRight(baseURL, "/"), token: token, http: &hc, write: noReuse(&hc)}, nil
+	write, singleUse := noReuse(&hc)
+	return &CaseClient{base: strings.TrimRight(baseURL, "/"), token: token, http: &hc, write: write, singleUse: singleUse}, nil
 }
+
+// errNotSendableOnce is an empty-body write through a transport the client cannot make single-use: refused before it is sent (A2282).
+var errNotSendableOnce = errors.New("case client: an empty-body write cannot be sent once through this transport, so it was not sent")
 
 // noReuse is the client of the writes: a copy whose transport opens a connection for each request and keeps none. Go's net/http sends a request again, on its own, when a reused
 // keep-alive connection fails before any byte of the answer and the request is replayable, and a POST that carries an Idempotency-Key is (Request.isReplayable): so "one request per
 // write, never retried" (REQ-EXE-006, AGENT-08) would be false below the adapter. With no connection to reuse there is nothing to replay on. A caller-supplied RoundTripper that is
 // not an *http.Transport is the caller's and is used as it is.
-func noReuse(hc *http.Client) *http.Client {
+func noReuse(hc *http.Client) (*http.Client, bool) {
 	w := *hc
 	switch t := hc.Transport.(type) {
 	case nil:
@@ -90,8 +96,10 @@ func noReuse(hc *http.Client) *http.Client {
 		c := t.Clone()
 		c.DisableKeepAlives = true
 		w.Transport = c
+	default:
+		return &w, false
 	}
-	return &w
+	return &w, true
 }
 
 // wire shapes (synthetic/mock_case/internal/api/openapi.json). Unknown fields are refused: schema drift
@@ -322,6 +330,11 @@ func (c *CaseClient) send(ctx context.Context, method, path string, query url.Va
 	}
 	client := c.http
 	if method != http.MethodGet {
+		// A request with an empty body is replayable whatever its GetBody (A2282): through a caller's RoundTripper the client cannot make single-use, an empty-body write is
+		// refused before it is sent. Not sent is never an effect.
+		if !c.singleUse && body == nil {
+			return 0, nil, nil, errNotSendableOnce
+		}
 		client = c.write // every write, keyed or not, goes through the client that reuses no connection
 		// and is never replayable (A2081; design v4.3 §11.3): a caller's transport that is not an *http.Transport is used as it is, so a write that kept its
 		// GetBody and its Idempotency-Key would be resent by Go's transport on a lost reused connection.
