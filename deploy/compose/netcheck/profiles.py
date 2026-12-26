@@ -470,6 +470,14 @@ KEY_VOLUMES = ("orchestrator_keys", "edge_keys", "input_hash", "execution_keys",
 # A1024, A1046 (EXE-15): the connector qualification HMAC ring is the one key volume a second service reads: the ops process signs with it (read-only, the bench-ops.yml overlay) and the core verifies with it.
 KEY_VOLUME_READERS = {"qualification_keys": ("ops",)}
 KEY_SECRETS = ("core_workflows_ed25519_seed_1", "core_edge_ed25519_seed_1", "input_hash_key", "core_execution_ed25519_seed_1", "core_outcome_ed25519_seed_1", "core_evidence_ed25519_seed_1", "core_explainer_ed25519_seed_1", "core_qualification_hmac_1")
+# A2323: the files under secrets/ that hold a database login, Temporal or a signing seed; no service bind-mounts one of them by path.
+BIND_NEVER = frozenset(("postgres_superuser_password", "noema_core_password", "temporal_password", "noema_migrator_password", "noema_verify_password", "evidence_verify_password", "noema_tenant_login_password",
+                        "grant_signing_seed_a", "grant_signing_seed_b") + KEY_SECRETS)
+
+
+def _has_component(volume: dict, folder: str) -> bool:
+    """True when the mount's source path has `folder` as a path component: the folder itself or any single file under it (SEC-15; the older test matched only a source that ENDED in the folder)."""
+    return folder in str(volume.get("source", "")).replace("\\", "/").rstrip("/").split("/")
 NEVER_SET = {"NOEMA_TEMPORAL_TLS_CERT_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client certificate stays unset (A506)",
              "NOEMA_TEMPORAL_TLS_KEY_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client key stays unset (A506)",
              "NOEMA_WRITE_SWAP_DECISIONS": "a test-only switch for the proposer-swap fixture, never a Compose setting (A506)"}
@@ -778,6 +786,10 @@ def check(cfg, profile):
             src = str(v.get("source", "")).rstrip("/")
             if v.get("type") == "bind" and src.rsplit("/", 1)[-1] == "secrets":
                 bad.append(f"{profile}: {name} bind-mounts the secrets folder {src!r}, which holds the grant keys; mount single files only (SEC-09, INV-29)")
+        for v in vols:  # a database or key credential reaches a service as a Compose secret, never as a bind path (A2323, INV-29)
+            leaf = str(v.get("source", "")).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+            if v.get("type") == "bind" and leaf in BIND_NEVER:
+                bad.append(f"{profile}: {name} bind-mounts the credential file {leaf}; a credential reaches a service as a Compose secret held by name, never as a path (A2323, INV-29)")
         held = {str(x if isinstance(x, str) else x.get("source", "")): (x.get("target") if isinstance(x, dict) else None) for x in (svc.get("secrets") or [])}
         if name == "core":
             for key in GRANT_KEY_SECRETS:
@@ -861,9 +873,9 @@ def check(cfg, profile):
         for secret in KEY_SECRETS:
             if secret in held and name != KEYS_INIT:
                 bad.append(f"{profile}: {name} holds the secret {secret}; only {KEYS_INIT} may (INV-29, A506)")
-        if any(str(v.get("source", "")).rstrip("/").endswith("emitter_logins") for v in vols) and name not in ("postgres", TRUST_DSN_INIT, "ops-dsn-init"):
+        if any(_has_component(v, "emitter_logins") for v in vols) and name not in ("postgres", TRUST_DSN_INIT, "ops-dsn-init"):
             bad.append(f"{profile}: {name} mounts the per-login emitter secrets; only postgres, {TRUST_DSN_INIT} and ops-dsn-init (the admin job, A775) may (INV-29, A506)")
-        if any(str(v.get("source", "")).rstrip("/").endswith("power_logins") for v in vols) and name not in ("postgres", TRUST_DSN_INIT):
+        if any(_has_component(v, "power_logins") for v in vols) and name not in ("postgres", TRUST_DSN_INIT):
             bad.append(f"{profile}: {name} mounts the per-login power secrets; only postgres and {TRUST_DSN_INIT} may (SEC-15, INV-29)")
         for setting, why in NEVER_SET.items():
             if setting in (svc.get("environment") or {}):
@@ -1486,7 +1498,7 @@ def self_test(configs):
         "the bench core does not wait for trust-dsn-init": ("bench", lambda c: c["services"]["core"]["depends_on"].pop("trust-dsn-init")),
         "the bench core holds the tenant login password": ("bench", lambda c: c["services"]["core"].setdefault("secrets", []).append({"source": "noema_tenant_login_password", "target": "x"})),
         "the bench model mounts trust_dsns": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "trust_dsns", "target": "/x", "read_only": True})),
-        "trust-dsn-init also holds the core password": ("bench", lambda c: c["services"]["trust-dsn-init"]["secrets"].append({"source": "noema_core_password", "target": "x"})),
+        "trust-dsn-init also holds the core password": ("bench", lambda c: c["services"]["trust-dsn-init"].setdefault("secrets", []).append({"source": "noema_core_password", "target": "x"})),
         "trust-dsn-init keeps every capability": ("bench", lambda c: c["services"]["trust-dsn-init"].pop("cap_drop")),
         "trust-dsn-init adds a capability it does not need": ("bench", lambda c: c["services"]["trust-dsn-init"]["cap_add"].append("DAC_OVERRIDE")),
         "trust-dsn-init loses a capability it needs": ("bench", lambda c: c["services"]["trust-dsn-init"]["cap_add"].remove("SETGID")),
