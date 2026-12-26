@@ -7,7 +7,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -124,7 +126,12 @@ func TestTheStartedSweeperUsesTheSettingsAndLogsWithoutTheErrorText(t *testing.T
 	clk := clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
 	a, b := &recoverFake{written: 2}, &recoverFake{err: errors.New("secret-looking text 4111111111111111")}
 	var buf bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&lockedWriter{w: &buf}, nil))
+	logger := slog.New(slog.NewJSONHandler(&lockedWriter{w: &buf}, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+		if a.Key == slog.TimeKey {
+			return slog.Time(slog.TimeKey, clk.Now()) // A2280: the line is stamped from the test's fixed clock, not the wall clock
+		}
+		return a
+	}}))
 	rec, closeRec, err := startExecutionRecovery(t.Context(), time.Minute, 5*time.Second, 10*time.Second, clk, map[string]controller.Recoverer{"ten_aa": a, "ten_bb": b}, logger)
 	if err != nil || rec == nil {
 		t.Fatalf("(%v, %v)", rec, err)
@@ -152,8 +159,8 @@ func TestTheStartedSweeperUsesTheSettingsAndLogsWithoutTheErrorText(t *testing.T
 	if !strings.Contains(out, "ten_aa") || !strings.Contains(out, `"written":2`) {
 		t.Errorf("the log does not name the tenant and the count written: %s", out)
 	}
-	if strings.Contains(out, "secret-looking") || strings.Contains(out, "4111") {
-		t.Errorf("the log carries the error text: %s", out)
+	if leak := sweeperLogLeak(t, out); leak != "" {
+		t.Errorf("the log carries the error text in %s: %s", leak, out)
 	}
 	if !strings.Contains(out, "ten_bb") {
 		t.Errorf("the failed sweep of ten_bb is not logged: %s", out)
@@ -250,5 +257,48 @@ func TestAMalformedActivityTimeoutIsRefusedByName(t *testing.T) {
 	_, _, err := executionRecoveryPlan(env, sideWith(17*time.Second, "ten_aa"))
 	if err == nil || !strings.Contains(err.Error(), EnvTemporalActivityTimeout) || strings.Contains(err.Error(), "9x9") {
 		t.Errorf("error %v; want one that names the setting and not its value", err)
+	}
+}
+
+// sweeperLogLeak names the place in the sweeper's log where the recoverer's error text appears, or "" when it does not (AGENT-13: an error is logged by kind, never by text).
+func sweeperLogLeak(t *testing.T, out string) string {
+	t.Helper()
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		var fields map[string]any
+		if err := json.Unmarshal([]byte(line), &fields); err != nil {
+			t.Fatalf("a log line is not JSON: %q", line)
+		}
+		for k, v := range fields {
+			if k == slog.TimeKey {
+				continue // the time is the handler's stamp, never the error
+			}
+			if text := fmt.Sprint(v); strings.Contains(text, "secret-looking") || strings.Contains(text, "4111") {
+				return "the field " + k
+			}
+		}
+	}
+	return ""
+}
+
+// A2280: the leak check reads the logged fields, not the whole line, so a timestamp that holds a card-like run of digits is not a leak. The line is stamped with a fixed time.
+func TestTheSweeperLeakCheckDoesNotReadTheTimestamp(t *testing.T) {
+	var buf bytes.Buffer
+	stamp := time.Date(2026, 12, 24, 9, 0, 0, 411100000, time.UTC) // .4111: a card-like run inside the time field only
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+		if a.Key == slog.TimeKey {
+			return slog.Time(slog.TimeKey, stamp)
+		}
+		return a
+	}}))
+	logger.Warn("execution recovery failed for a tenant", "tenant_id", "ten_bb", "error_kind", "RECOVERY_FAILED")
+	if !strings.Contains(buf.String(), "4111") {
+		t.Fatalf("the fixture does not hold the run it tests: %s", buf.String())
+	}
+	if leak := sweeperLogLeak(t, buf.String()); leak != "" {
+		t.Fatalf("a timestamp was read as a leak (%s): %s", leak, buf.String())
+	}
+	logger.Warn("execution recovery failed for a tenant", "tenant_id", "ten_bb", "error", "secret-looking text 4111111111111111")
+	if sweeperLogLeak(t, buf.String()) == "" {
+		t.Fatal("an error text in a field was not found")
 	}
 }
