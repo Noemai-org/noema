@@ -134,10 +134,10 @@ func TestTheConsoleRoleMayExecuteExactlyItsEightReviewedFunctions(t *testing.T) 
 		_ = rows.Scan(&s)
 		got = append(got, s)
 	}
-	if strings.Join(got, ",") != "console_approvals_t(text,text,timestamp with time zone,text,integer),console_capability_pending_t(text),console_capability_settings_t(integer),console_cases_t(text,timestamp with time zone,text,integer),console_login_tenant(),console_shell_t(),handoff_list_t(boolean,bigint,integer),handoff_waiting_t()" {
+	if strings.Join(got, ",") != "console_actions_t(text,timestamp with time zone,text,integer),console_approvals_t(text,text,timestamp with time zone,text,integer),console_capability_pending_t(text),console_capability_settings_t(integer),console_login_tenant(),console_shell_t(),handoff_list_t(boolean,bigint,integer),handoff_waiting_t()" {
 		t.Fatalf("console_read may execute %v, want exactly the eight functions of its reviewed list", got)
 	}
-	for _, fn := range []string{"console_login_tenant()", "console_shell_t()", "console_capability_settings_t(integer)", "console_capability_pending_t(text)", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()", "console_approvals_t(text,text,timestamp with time zone,text,integer)", "console_cases_t(text,timestamp with time zone,text,integer)"} {
+	for _, fn := range []string{"console_login_tenant()", "console_shell_t()", "console_capability_settings_t(integer)", "console_capability_pending_t(text)", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()", "console_approvals_t(text,text,timestamp with time zone,text,integer)", "console_actions_t(text,timestamp with time zone,text,integer)"} {
 		var pub, trust bool
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE'), has_function_privilege('trust_rw', $1::regprocedure, 'EXECUTE')`, fn).Scan(&pub, &trust); err != nil {
 			t.Fatal(err)
