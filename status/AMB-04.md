@@ -31,3 +31,53 @@ The change record is the committed A757 (docs#252), named under State above: it 
 - Open questions (owner): who reviews the en-NG wording (Founders).
 - Files to read first: `contracts/README.md` (the A757 note), `tools/packcheck/checks.py` (`check_slot_questions`), `packs/fintech/templates/README.md`.
 - Do not touch: the pack's `fin.clarify.options` and `fin.clarify.by_*` keys (no text yet; not in this change).
+
+# Session 2026-12-24 15:10 WAT · AMB-04 (the contract member of the adopted threshold; A1970, OD-P-270)
+
+| Item | On `main` | Added here |
+|---|---|---|
+| Where the adopted threshold is stored (OD-P-270, A1970) | nowhere: `trust-limits.v3` is closed and has no member | the optional `speech_confidence_threshold_bp` |
+| The loader | none | `trustlimits.Limits.SpeechConfidenceThresholdBP()`: the value, whether it is set, `ErrNotLoaded` |
+| Its use | in noema#1669 (`understanding/interpreter/keyslot.go`), with a threshold passed in | not here |
+
+Overlap: noema#1669 (`feat/AMB-04-voice-confidence`) edits `status/AMB-04.md` and no file of the contract or of `platform/trustlimits`.
+
+## Session summary
+- What changed (PR links): none open yet. The contract, its generated types, the loader and the README sections.
+- Why: A1970 stores the adopted threshold in the pack; the contract had no place for it.
+- Risks, and how they are contained: a pack without the member says "not set", so a consumer can only read speech as unclear; a value under the adopted 0.85 is refused by the schema and by the loader (tighten-only, DEC-2026-10-17, OD-P-30).
+- Tests added (REQ-AMB-007, REQ-VOI-003, AGENT-15, AGENT-16): `platform/trustlimits/speech_test.go`; two valid and nine invalid fixtures.
+- Red: `359ce572e`: `l.SpeechConfidenceThresholdBP undefined`, and the schema refused `speech_threshold_at_the_bound.json` ("Additional properties are not allowed").
+- Hand mutants, each killed: the bound not checked, or lowered to 1 (`TestASpeechThresholdUnderTheAdoptedOneIsRefused`); an absent member read as the bound, and "set" for an absent member (`TestAnAbsentSpeechThresholdIsNotSetAndNeverDefaulted`); no minimum in the schema (`validate.py`, `speech_threshold_zero.json`).
+- Regression cases, debt, conflicts: none. The bound of 8500 in the contract follows A233's form for the ambiguity floor; the Architect may confirm it.
+
+## Pre-work for the next agent
+- Exact next step: Trust and the interpreter read the member (noema#1669's threshold argument); the pack owner stores the value in a pull request of its own (A1053).
+- Open questions (owner): the pack's value (pack owner).
+- Files to read first: `contracts/README.md`, the section on this member.
+- Do not touch: `packs/*/limits/trust_limits.json` in the same pull request as core.
+
+# Session 2026-12-24 18:50 WAT · CAP-01, on this branch by the lead's order (an evidence source names its read capability; A1949)
+
+| Item | On `main` | Added here |
+|---|---|---|
+| Which read capability's circuit guards a source's reads | noema#1548 names it in three settings, which A1949 forbids | the optional `evidence_sources[].read_capability` in `evidence-source.v1` |
+| The check | none | packcheck `read_capability` |
+| Its use | the core side, on noema#1548 | not here |
+
+Overlap: noema#1747 and `feat/TRU-07-packet-labels-v3` edit other functions of `tools/packcheck/checks.py`. No branch had this member.
+
+## Session summary
+- What changed (PR links): noema#1746 gains the member, its generated types, the packcheck rule and the README sections. No version moves: like the speech threshold, it is an optional member added in place, and `pack.v3` reads its sources through `evidence-source.v1`.
+- Why: A1949, core never finds a capability by a setting that names one.
+- Risks, and how they are contained: absent is allowed, so every pack stays valid; a wrong name is refused with one problem that names the source; a core built before this refuses a pack with the member, so this core is deployed first.
+- Tests added (REQ-CAP-003, REQ-CTX-001, INV-14, AGENT-15): `ReadCapability` in `tools/packcheck/test_packcheck.py` (absent, each of the four refusals, a shared capability, one problem for each source, the whole run); one valid and four invalid `evidence-source` fixtures.
+- Red: `c86bb07c5`, "Additional properties are not allowed ('read_capability' was unexpected)" and no `check_read_capabilities`.
+- Hand mutants, six, each killed: each of the four refusals dropped; the check not called; the source not named.
+- Regression cases, debt, conflicts: none. The pull request now carries two task cards (AMB-04 and CAP-01); the lead ordered it.
+
+## Pre-work for the next agent
+- Exact next step: noema#1548 reads the member and drops its three settings; the values are in noema#1780.
+- Open questions (owner): none.
+- Files to read first: `contracts/README.md`, "evidence-source.v1 gains `read_capability`".
+- Do not touch: pack values in the same pull request as core (A1053).

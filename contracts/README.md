@@ -345,6 +345,27 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Tests.** Fixtures `valid/trust-limits.v3/` and `invalid/trust-limits.v3/` (each of the three: missing, 0, negative, fractional, string, boolean, null; a v2 document with and without the three; a v1 document), `platform/trustlimits` (`TestTheShippedFileCarriesTheThreeClarificationTimes`, `TestAMissingOrIllegalClarificationTimeIsRefused`, `TestAV2DocumentIsRefusedWithNoCompatibilityPath`), `cmd/core` (`TestALimitsFileThatIsNotExactlyV3IsRefused`: a v2 document and each of the three missing), `platform/ceilings`, and the packcheck tests.
 - **Values.** Which values the pack file holds is pack data, not contract: see `packs/README.md`.
 
+## trust-limits.v3 gains `speech_confidence_threshold_bp` (AMB-04; A1970, Interim; OD-P-270, OD-P-30; AGENT-15)
+
+Date: 2026-12-24.
+
+- **What changed.** An additive change in place: one optional member, an integer in basis points, 8500 to 10000. It is the adopted key-slot speech threshold (REQ-AMB-007): speech heard at or above it is treated like typed text. Example: `"speech_confidence_threshold_bp": 9000`.
+- **The bound.** The PERD's table of decided values says the 0.85 threshold is tighten-only (DEC-2026-10-17, OD-P-30), so a pack may raise it and never lower it, as with the ambiguity floor. `platform/ceilings.MinSpeechConfidenceThresholdBP` is the same number.
+- **Absent.** The pack stores no threshold. `platform/trustlimits` says "not set" and never a number, and a consumer then treats no speech as heard well.
+- **Migration note.** Nothing to migrate: every v3 document stays valid and its meaning is unchanged. No shipped pack holds the member: the value is pack data, set by the pack owner in a pull request of its own (A1053). A loader built before this change refuses a pack that holds the member, so the core with this change is deployed first.
+- **Tests.** Fixtures `{valid,invalid}/trust-limits.v3/speech_threshold_*.json`; `platform/trustlimits/speech_test.go`.
+
+## evidence-source.v1 gains `read_capability` (CAP-01; A1949, Interim; REQ-CAP-003; INV-14; AGENT-15)
+
+Date: 2026-12-24.
+
+- **What changed.** An additive change in place: one optional member, a capability ID. It names the read capability whose circuit guards the reads of that source. Example: `"read_capability": "syn.cap.read_ledger"`. `pack.v1` to `pack.v3` read their sources through this schema, so each may hold it.
+- **Why.** A1949: core finds a capability by what the pack says, never by a setting that names one.
+- **The rules a schema cannot say.** packcheck (`read_capability`) refuses a capability the pack does not declare, a prohibited one, one with a side effect and one with no `limits.circuit_breaker`, with one problem that names the source. Two sources may share a capability.
+- **Absent.** The pack names no capability for the source. What the core then does is the core's (noema#1548).
+- **Migration note.** Nothing to migrate: every pack stays valid and its meaning is unchanged, and the file keeps its name and version. No shipped pack holds the member in this change; the values are a pull request of their own (A1053). The generated types are closed, so a core built before this change refuses a pack that holds the member: the core with this change is deployed first.
+- **Tests.** Fixtures `{valid,invalid}/evidence-source/read_capability*.json`; `ReadCapability` in `tools/packcheck/test_packcheck.py`.
+
 ## pack.v1 gains `handoff_routes` (A531, interim, relayed, not yet committed; PCK-07)
 
 - **What changed.** `pack.v1` gains an optional `handoff_routes`: a non-empty list of `{reason_code, owner_queue, intent_nodes?}`. `reason_code` is a `CoreReasonCode` (the `enums.v1` enum, `$ref`), `owner_queue` is a queue id, and `intent_nodes` is an optional non-empty, unique list of node ids; absent means every node. It is the data behind `Handoffs.Routed` (noema#896): Trust asks whether the pack routes a reason to a handoff; the orchestrator raises the alert on the reason. Additive and optional, so the file keeps its name (the rule of the `case_reasons` entry above); no new version file. Regenerated: the Go and Pydantic models and `tools/codegen/shape_refusals.json`.
