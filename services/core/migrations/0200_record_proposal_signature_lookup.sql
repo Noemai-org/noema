@@ -1,4 +1,4 @@
--- 0130_record_proposal_signature_lookup.sql (BEN-39; the Architect's ruling A1781, DEC-2026-12-22-rulings-a1765-a1777; A1518 "replay and idempotency", DEC-2026-12-19-rulings-a1518-a1521;
+-- 0200_record_proposal_signature_lookup.sql (BEN-39; the Architect's ruling A1781, DEC-2026-12-22-rulings-a1765-a1777; A1518 "replay and idempotency", DEC-2026-12-19-rulings-a1518-a1521;
 -- REQ-AUD-001, REQ-SEC-004, REQ-DATA-001; INV-12; Tier 1: migration and Record).
 -- Forward-only: this file is never edited after merge (AGENTS.md section 7). Its number is the next free one on main when it merges (A113, A1952).
 --

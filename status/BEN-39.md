@@ -445,3 +445,17 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0130_record_proposal_signature_lookup.sql`.
 - Do not touch: other agents' migrations.
+
+# Session 2026-12-26 10:40 WAT · BEN-39 · A1781 migration renumbered 0130 → 0200 (BO2, A2249)
+
+## Session summary
+- What changed (PR links): noema#1837. The file is now `0200_record_proposal_signature_lookup.sql`, and its first comment line names it. No SQL statement changes.
+- Why: A2249 (A2237 applied). #1837 and HO's #1787 range (0103 to 0129) renumber from 0200 onward, at merge, in merge order. This replaces the 0130 of the section above. If another migration merges at 0200 first, this file takes the next number at its own merge. C1's read stands; a renumber needs no new read.
+- Risks, and how they are contained: none beyond the merge order above.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: at merge, confirm that 0200 is still the next free number in A2249's range.
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0200_record_proposal_signature_lookup.sql`.
+- Do not touch: other agents' migrations.
