@@ -66,6 +66,17 @@ class TheOverlay(unittest.TestCase):
         self.assertIn(f"{names['EnvAgentKeyListDir']}: {KEYS_TARGET}", core)
         self.assertEqual({b["target"] for b in _binds(core)}, {SETTINGS_TARGET, KEYS_TARGET})
 
+    def test_the_core_gets_its_public_address_the_one_the_harness_sends_to(self) -> None:
+        """ING-01 release 2, A2214: Mode 2 needs Noema's public address, and the agent request signature binds it. On the bench it is the address the harness
+        is given (--base-url in the bench workflow), so the harness signs for the address the core checks."""
+        name = re.search(r'EnvPublicAddress\s*=\s*"(NOEMA_[A-Z_]+)"', MOUNT_GO.read_text(encoding="utf-8"))
+        self.assertIsNotNone(name, "cmd/core names no public address setting")
+        assert name is not None
+        workflow = _text(ROOT / ".github" / "workflows" / "bench-gw1-stack.yml")
+        bases = set(re.findall(r"scripted [^\n]*--base-url (\S+)", workflow))
+        self.assertEqual(len(bases), 1, bases)
+        self.assertIn(f"{name.group(1)}: {bases.pop()}", _service(_text(OVERLAY), "core"))
+
     def test_every_bind_is_read_only_and_never_creates_its_host_path(self) -> None:
         text = _text(OVERLAY)
         binds = _binds(_service(text, "core")) + _binds(_service(text, "bench-runner"))
