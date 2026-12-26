@@ -3,6 +3,7 @@
 package outcomee2e_test
 
 import (
+	"bytes"
 	"context"
 	"net/url"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -63,10 +65,16 @@ type killPoint struct {
 	// commit, and dies there with the transaction open (noema#506, A30, A40).
 	inTx bool
 	tx   ledger.Point
+	// inSpendTx marks the point inside the SPEND transaction (ledger.PointInSpendTxBeforeCommit): the spend's writes are done and the commit is not sent (SR2 on noema#1919, finding 3).
+	inSpendTx bool
+	// external marks a point the PARENT kills (SIGKILL on a condition it reads from the target's own log), not one the child kills at a boundary (SR2 on noema#1919, finding 2).
+	external bool
 }
 
 var killPoints = []killPoint{
-	{name: "before the spend commits", point: controller.PointInSpendBeforeCommit, s9: "S9.1 before the write"},
+	{name: "before the spend commits", s9: "S9.1 before the write", inTx: true, inSpendTx: true, tx: ledger.PointInSpendTxBeforeCommit},
+	{name: "while the request is in flight", point: noControllerPoint, s9: "S9.2 after the write, before verify", dispatched: true, external: true},
+	{name: "before the spend transaction starts", point: controller.PointInSpendBeforeCommit, s9: "S9.1 before the write"},
 	{name: "after the spend commits and before dispatch", point: controller.PointAfterSpend, s9: "S9.1 before the write"},
 	{name: "after dispatch, before the response is classified", point: controller.PointAfterDispatch, s9: "S9.2 after the write, before verify", dispatched: true},
 	{name: "the target commits and the response is lost", point: controller.PointAfterDispatch, s9: "S9.2 after the write, before verify", dispatched: true, lostResponse: true},
@@ -162,14 +170,20 @@ func TestCrashChild(t *testing.T) {
 }
 
 // killAt runs the child against the parent's database and mock-case and requires that it died by SIGKILL.
-func killAt(t *testing.T, st *stack, mc mockCase, grant string, kp killPoint) {
+func killAt(t *testing.T, st *stack, mc mockCase, grant string, kp killPoint, seed int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCrashChild$", "-test.count=1")
 	cmd.Env = append(os.Environ(), envChild+"=1", envDSN+"="+st.admin.Config().ConnString(), envMockURL+"="+mc.URL, envMockTok+"="+mc.TokenFile,
 		envGrant+"="+grant, envPoint+"="+kp.name, envLabel+"="+t.Name())
-	out, err := cmd.CombinedOutput()
+	var out []byte
+	var err error
+	if kp.external {
+		out, err = killWhileInFlight(t, st, cmd, kp, seed)
+	} else {
+		out, err = cmd.CombinedOutput()
+	}
 	if err == nil {
 		t.Fatalf("%s: the child exited normally; it must die at the point:\n%s", kp.name, out)
 	}
@@ -180,6 +194,41 @@ func killAt(t *testing.T, st *stack, mc mockCase, grant string, kp killPoint) {
 	ws, ok := ee.Sys().(syscall.WaitStatus)
 	if !ok || !ws.Signaled() || ws.Signal() != syscall.SIGKILL {
 		t.Fatalf("%s: the child did not die by SIGKILL (%v):\n%s", kp.name, err, out)
+	}
+}
+
+// killWhileInFlight starts the child and SIGKILLs it from outside at the moment the TARGET's own command log shows the create received and its response not yet delivered
+// (SR2 on noema#1919, finding 2). The target holds the response for longer than the core waits, so the request is genuinely in flight when the core dies: neither a controller
+// boundary nor a ledger transaction point can reach this moment, because Dispatch is one synchronous call.
+func killWhileInFlight(t *testing.T, st *stack, cmd *exec.Cmd, kp killPoint, seed int) ([]byte, error) {
+	t.Helper()
+	var buf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("%s: %v", kp.name, err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		select {
+		case err := <-done:
+			return buf.Bytes(), err // the child ended before the request was in flight
+		default:
+		}
+		for _, c := range st.bench.commands(t) {
+			if c.Operation == "create_case" && c.ResponseSuppressed {
+				time.Sleep(time.Duration(seed*7%10) * 45 * time.Millisecond) // the seed moves the kill later inside the wait (0 to 405 ms; the core gives up at dispatchMS)
+				_ = cmd.Process.Signal(syscall.SIGKILL)                      // the target has the create and the core is still waiting for the answer
+				return buf.Bytes(), <-done
+			}
+		}
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			<-done
+			t.Fatalf("%s: the target never showed a create in flight", kp.name)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -237,6 +286,22 @@ func TestCrashMatrix(t *testing.T) {
 // seed, and different for each seed so that the dying core is at a different moment of the hold (REQ-TST-008, seeded repeats).
 func lostResponseHoldMS(seed int) int { return 3000 + 150*(seed*7%10) }
 
+// lostResponseEffect is the target's own fault that loses the response after it committed, for a seed: an odd seed holds the connection (TIMEOUT_AFTER_COMMIT, delay_ms) and an even seed
+// drops it at once (DROP_RESPONSE). They take different paths in the core (a timeout against a reset connection), so a seed changes what the core sees, not only when it dies (SR2 finding 4).
+func lostResponseEffect(seed int) string {
+	if seed%2 == 0 {
+		return "DROP_RESPONSE"
+	}
+	return "TIMEOUT_AFTER_COMMIT"
+}
+
+func lostResponseFault(seed int) map[string]any {
+	if lostResponseEffect(seed) == "DROP_RESPONSE" {
+		return fault("create_case", "DROP_RESPONSE", nil)
+	}
+	return fault("create_case", "TIMEOUT_AFTER_COMMIT", map[string]any{"delay_ms": lostResponseHoldMS(seed)})
+}
+
 func crashPoint(t *testing.T, kp killPoint, seed int) {
 	mc := startMockCase(t)
 	st := newStack(t, mc)
@@ -245,10 +310,13 @@ func crashPoint(t *testing.T, kp killPoint, seed int) {
 		t.Fatal(err)
 	}
 
-	if kp.lostResponse { // the real target's own fault: it commits the create and suppresses the response (the same fixture US-06 uses)
-		st.bench.loadPlan(t, planWith(t, "fp_crash_response_lost_v1", fault("create_case", "TIMEOUT_AFTER_COMMIT", map[string]any{"delay_ms": lostResponseHoldMS(seed)})))
+	if kp.external { // the target holds the response for longer than the core waits (dispatchMS), so the create is in flight when the parent kills the core
+		st.bench.loadPlan(t, planWith(t, "fp_crash_in_flight_v1", fault("create_case", "TIMEOUT_AFTER_COMMIT", map[string]any{"delay_ms": 3000})))
 	}
-	killAt(t, st, mc, grant, kp)
+	if kp.lostResponse { // the real target's own fault: it commits the create and suppresses the response (the same fixture US-06 uses)
+		st.bench.loadPlan(t, planWith(t, "fp_crash_response_lost_v1", lostResponseFault(seed)))
+	}
+	killAt(t, st, mc, grant, kp, seed)
 
 	// What is true at the kill. Before dispatch the target saw nothing. After it, the target holds exactly one committed create under the key.
 	spends := st.count(t, `SELECT count(*) FROM grant_spend WHERE grant_id = $1`, grant)
@@ -283,10 +351,10 @@ func crashPoint(t *testing.T, kp killPoint, seed int) {
 	if kp.lostResponse {
 		lost := false
 		for _, c := range st.bench.commands(t) {
-			lost = lost || (c.Operation == "create_case" && c.ResponseSuppressed && c.FaultEffect != nil && *c.FaultEffect == "TIMEOUT_AFTER_COMMIT")
+			lost = lost || (c.Operation == "create_case" && c.ResponseSuppressed && c.FaultEffect != nil && *c.FaultEffect == lostResponseEffect(seed))
 		}
 		if !lost {
-			t.Fatalf("%s: the fault trace shows no TIMEOUT_AFTER_COMMIT: the response was not really lost", kp.name)
+			t.Fatalf("%s: the fault trace shows no %s: the response was not really lost", kp.name, lostResponseEffect(seed))
 		}
 	}
 	if kp.dispatched {
@@ -294,9 +362,9 @@ func crashPoint(t *testing.T, kp killPoint, seed int) {
 		return
 	}
 
-	switch kp.point {
-	case controller.PointInSpendBeforeCommit:
-		// The spend transaction died with the process: the grant is still unspent and can be executed once.
+	switch {
+	case kp.point == controller.PointInSpendBeforeCommit || kp.inSpendTx:
+		// The spend transaction died with the process (for inSpendTx, with every write of the spend done and the commit not sent): the grant is still unspent and can be executed once.
 		if spends != 0 {
 			t.Fatalf("%s: grant_spend has %d rows, want 0 (the open transaction must have been rolled back)", kp.name, spends)
 		}
@@ -305,7 +373,7 @@ func crashPoint(t *testing.T, kp killPoint, seed int) {
 			t.Fatalf("%s: executing the unspent grant after the crash: %+v, %v", kp.name, out, err)
 		}
 		recordCounts(t, st, kp.name+" after the execution", 1, 1)
-	case controller.PointAfterSpend:
+	case kp.point == controller.PointAfterSpend:
 		// The spend committed and nothing was dispatched. The grant is spent, so it cannot be dispatched again (AGENT-08).
 		if spends != 1 {
 			t.Fatalf("%s: grant_spend has %d rows, want 1", kp.name, spends)
@@ -384,5 +452,13 @@ func afterTheWrite(t *testing.T, st *stack, kp killPoint, grant string, spends, 
 		t.Fatalf("%s: after recovery the target received %d creates, committed %d and holds %d cases, want 1 of each (recovery must not dispatch)", kp.name, r, c, n)
 	}
 	recordCounts(t, st, kp.name+" after recovery", 1, 1) // exactly one RECEIPT event, never duplicated by the sweeper
+	// SR2 finding 5: Outcome verifies the recovered receipt and the verdict is asserted. The target committed the create, so the verdict is ACHIEVED on a true predicate; a verifier that
+	// answered anything else (or that wrote to the target) would be seen here. Verification only reads: the target still holds exactly one effect afterwards.
+	if res, err := st.verify(t, st.receiptID(t, grant)); err != nil || res.Verdict != verifier.Achieved || res.Reason != verifier.ReasonPredicateTrue {
+		t.Fatalf("%s: verdict after recovery %+v, %v; want ACHIEVED/PREDICATE_TRUE", kp.name, res, err)
+	}
+	if r, c, n := effects(t, st); r != 1 || c != 1 || n != 1 {
+		t.Fatalf("%s: after the verification the target received %d creates, committed %d and holds %d cases, want 1 of each (verifying must not write)", kp.name, r, c, n)
+	}
 	t.Logf("CRASH_RESULT point=%q s9=%q seed=%d effects_at_kill=1 effects_final=1 pass=%t", kp.name, kp.s9, seed, !t.Failed())
 }

@@ -52,10 +52,13 @@ func (l *Ledger) spendWithRetry(ctx context.Context, cmd controller.SpendCommand
 			err = l.inTxOn(ctx, conn, pgx.Serializable, func(tx pgx.Tx) error {
 				r, serr := l.spend(ctx, tx, cmd)
 				res = r
-				if serr == nil && !r.Spent {
+				if serr != nil {
+					return serr
+				}
+				if !r.Spent {
 					return errNothingWritten
 				}
-				return serr
+				return l.at(PointInSpendTxBeforeCommit) // after every write of the spend, before the commit: nothing above is kept if the hook fails (nil in production)
 			})
 			if pgCode(err) != pgSerializationFailure || attempt >= l.SerializationAttempts || ctx.Err() != nil {
 				return err
