@@ -212,7 +212,7 @@ Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
 - Record: `EFFECT_SLOT_DISPATCHED` now carries what the spend's own read found.
 - Two minimums that conflict: `capability-descriptor.v3` and the core's loader refuse a pack that declares both `governed_write.min_connector_tier` and `adapter_binding.min_connector_tier` on one capability, whatever their values (`TestAnUnsoundMinimumTierNeverLoads`, "beside a governed write"). There is one source, so no precedence rule is needed.
 - Residual: a record that commits after the spend's snapshot is ordered after the spend, as a change of the mode, the policy or the kill switch is.
-- Tests added (REQ-EXE-001, REQ-EXE-010; INV-03, INV-17, INV-34): `cmd/core/qualification_race_test.go` (the composed race, five changes and two that must stop nothing), `execution/ledger/spend_tier_test.go`, `qualstore/reader_tx_test.go`, one in `tier_floor_test.go`. Red: `8da488351ba885287b735bb769dd1c90d6cc779a`.
+- Tests added (REQ-EXE-001, REQ-EXE-010; INV-03, INV-17, INV-34): `cmd/core/qualification_race_test.go` (the composed race, five changes and two that must stop nothing), three in `execution/ledger/spend_policy_test.go`, `qualstore/reader_tx_test.go`, one in `tier_floor_test.go`. Red: `8da488351ba885287b735bb769dd1c90d6cc779a`.
 - Hand mutants: 17. 16 caught, two of them only after a test was added (the read made outside the transaction; an expired record reported as current). One did not compile.
 - Regression cases added: the same. Debt entries, conflicts raised: none. No threshold changes and no value is added.
 

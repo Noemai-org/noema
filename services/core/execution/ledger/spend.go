@@ -146,7 +146,7 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	// The connector's qualification, as the mode above: E7 read it, and an operator may have lowered or withdrawn it since, or it may have expired (REQ-EXE-010; INV-03, INV-34). What is recorded with the
 	// effect slot is then what this read found.
 	if cmd.Tier != nil {
-		verdict, facts, err := l.tierIn(ctx, tx, g.TenantID, *cmd.Tier, now)
+		verdict, facts, err := tierIn(ctx, tx, l.Quals, g.TenantID, *cmd.Tier, now)
 		if err != nil {
 			return controller.SpendResult{}, fixed("the connector's qualification could not be read", err)
 		}
@@ -219,11 +219,11 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 var errNoQualificationReader = newFixed("the grant store has no qualification reader")
 
 // tierIn asks the tier gate's question again in the spend's transaction.
-func (l *Ledger) tierIn(ctx context.Context, tx pgx.Tx, tenantID string, t controller.TierCheck, now time.Time) (connector.Verdict, controller.DispatchFacts, error) {
-	if l.Quals == nil {
+func tierIn(ctx context.Context, tx pgx.Tx, quals QualificationReader, tenantID string, t controller.TierCheck, now time.Time) (connector.Verdict, controller.DispatchFacts, error) {
+	if quals == nil {
 		return connector.Verdict{}, controller.DispatchFacts{}, errNoQualificationReader
 	}
-	q, err := l.Quals.QualificationIn(ctx, tx, tenantID, t.ConnectorRef, t.Command)
+	q, err := quals.QualificationIn(ctx, tx, tenantID, t.ConnectorRef, t.Command)
 	if err != nil {
 		return connector.Verdict{}, controller.DispatchFacts{}, err
 	}
