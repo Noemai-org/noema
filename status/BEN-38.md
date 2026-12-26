@@ -83,3 +83,22 @@
 # Session 2026-12-11 · BEN-38 · after noema#1481
 
 - The live test failed 3 of 7 on the merged tree (old expectations). Updated: every probe holds, in-flight horizon measured at 2 s, tier A, nothing missing. 31 kit tests pass locally against PostgreSQL 17.
+
+# Session 2026-12-26 UTC · BEN-38, audit against main (AGENTS §3a; BO1)
+
+## Audit against REQ-TST-012
+| item | satisfied on main by | missing |
+|---|---|---|
+| tiers A, B, C | `kit.qualify`, `B_ALLOWS` (`kit.py`), `test_tier_vectors.py`, `test_kit.py::test_the_tier_rule` | none |
+| absence authority | probes `in_flight_horizon`, `authoritative_absence`, `finality`; defects `absence_late_in_flight`, `expired_still_lands`, `absence_lapses` etc. in `test_kit.py` | none |
+| lying acknowledgement | `_independent` (INV-38); `lying_status`, `lying_find_only`, `lie_control_ignored_and_hidden` | none |
+| hold enforcement on all writers | `_fenced` runs the bench writer and each declared writer; defects `hold_ignored_by_staff`, `bench_writer_ignores_hold`, `unfenced_writer` | writers nobody declared and the bench cannot play stay uncovered (stated in the README) |
+| self-tested against the reference target | `test_live.py` against the live `mock_ledger`; in-memory double in `reference.py` | `test_live` needs PostgreSQL: one of its two tests errors here without it (environment, not a defect) |
+| oracle unreachable from runtime | nothing named it | **built here**: `test_surfaces.py` pins that the connector's calls use only the runtime surface and the read/write credentials, the harness's own view only the bench surface and credential, and that no kit module imports the oracle, scorer or generator or names the held-out set |
+| tier record for gwsyn native capabilities | `qualify_gw1.py` measures fin and acct packs with `adapter_binding` only | none can be built: those capabilities have no `adapter_binding`, so no record, so no write (INV-05). Needs a pack or decision change (Architect) |
+
+Tests: `test_surfaces.py`, 5 tests, pass. They guard a property that already held, so they were green when first run; no red was observed. Mutant check: not run (a mutant needs the transport swapped, which the tests do by construction).
+
+## Pre-work for the next agent
+- Exact next step: the Architect decides how native-connector capabilities are qualified (OPEN proposal exists).
+- Do not touch: the oracle and held-out paths.

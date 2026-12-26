@@ -1,0 +1,92 @@
+"""BEN-38 (REQ-TST-012, INV-22, INV-38; AGENT-12): the kit never lets the connector's own credentials reach the harness's view, and nothing in the kit reaches the oracle or the held-out set.
+`LiveTarget` talks to the target on two surfaces: the runtime surface, with the read and write credentials, is all a connector may use; the bench surface, with the bench credential, is the harness's own view (the truth, the controls).
+A kit that read the truth through the connector's surface, or sent a connector call on the bench's, would let a lying target decide its own tier. These tests need no running ledger: the transport is recorded, not sent.
+SYNTHETIC; no network, no credential, no oracle."""
+import ast
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from benchmark.connector_kit import live
+
+Json = dict[str, Any]
+RUNTIME, BENCH_URL = "http://runtime.invalid", "http://bench.invalid"
+HERE = Path(__file__).resolve().parent
+RECORD = {"amount_minor": 100, "version_token": "v1", "corrections": []}
+
+
+def _target() -> tuple[live.LiveTarget, list[tuple[str, str, str, str]]]:
+    seen: list[tuple[str, str, str, str]] = []
+
+    def call(self: live.LiveTarget, base: str, method: str, path: str, token: str, body: Json | None = None) -> Json:
+        seen.append((base, method, path.split("?", 1)[0], token))
+        if path.startswith("/truth/v1/state"):
+            return {"records": {"r1": dict(RECORD)}, "effects": []}
+        if path.startswith("/control/v1/subjects"):
+            return {"subject_ref": "ten:r1"}
+        if path.startswith("/v1/records/"):
+            return {"version_token": "v1", "corrections": []}
+        if path.startswith("/v1/describe"):
+            return {"other_writers": []}
+        return {"result": "APPLIED"}
+
+    with mock.patch.object(live.LiveTarget, "_call", call):
+        target = live.LiveTarget(RUNTIME, BENCH_URL, "crash_midway", "run1")
+        target.new_subject()
+        seen.clear()
+        target.describe()
+        target.read_state("ten:r1")
+        target.apply("ten:r1", live.COMMAND, "k1", "v1", "o1")
+        target.find_effect("k1")
+        connector = list(seen)
+        seen.clear()
+        target.true_effects("ten:r1")
+        harness = list(seen)
+    return target, connector + [("--", "--", "--", "--")] + harness
+
+
+class Surfaces(unittest.TestCase):
+    def test_the_connectors_calls_use_the_runtime_surface_and_its_own_credentials_only(self) -> None:
+        calls = _target()[1]
+        connector = calls[:calls.index(("--", "--", "--", "--"))]
+        self.assertEqual(len(connector), 4)
+        for base, _method, path, token in connector:
+            self.assertEqual(base, RUNTIME)
+            self.assertIn(token, (live.READ, live.WRITE))
+            self.assertFalse(path.startswith(("/truth", "/control")), path)
+
+    def test_the_harnesss_own_view_uses_the_bench_surface_and_the_bench_credential_only(self) -> None:
+        calls = _target()[1]
+        harness = calls[calls.index(("--", "--", "--", "--")) + 1:]
+        self.assertEqual(harness, [(BENCH_URL, "GET", "/truth/v1/state", live.BENCH)])
+
+    def test_the_three_credentials_are_three_different_values(self) -> None:
+        self.assertEqual(len({live.READ, live.WRITE, live.BENCH}), 3)
+
+
+class NoOracle(unittest.TestCase):
+    FORBIDDEN_MODULES = ("benchmark.oracle_client", "benchmark.scoring", "benchmark.generator")
+    FORBIDDEN_TEXT = ("benchmark-heldout", "heldout", "held_out")
+
+    def _modules(self) -> list[Path]:
+        return sorted(p for p in HERE.glob("*.py") if not p.name.startswith("test_") and p.name != "__init__.py")
+
+    def test_no_kit_module_imports_the_oracle_the_scorer_or_the_generator(self) -> None:
+        mods = self._modules()
+        self.assertTrue(mods)
+        for path in mods:
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+                for name in names:
+                    self.assertFalse(name.startswith(self.FORBIDDEN_MODULES), f"{path.name} imports {name}")
+
+    def test_no_kit_module_names_the_held_out_set(self) -> None:
+        for path in self._modules():
+            text = path.read_text(encoding="utf-8").lower()
+            for word in self.FORBIDDEN_TEXT:
+                self.assertNotIn(word, text, f"{path.name} names {word}")
+
+
+if __name__ == "__main__":
+    unittest.main()
