@@ -2,8 +2,8 @@
 // in the write-once store without deleting anything. The operator, signed in with step-up, names the wrong anchor by key and version ID and gives a reason; the correction is signed with the
 // Record key (identity core-record), recorded, and only then stored. The verifier (record/verify) voids the named anchor once the correction verifies.
 //
-// This is the function and its seams. The console screen, the operator token's verifier and the Record event's adapter are not built here: Actor is plain data that the route's adapter fills from the
-// verified token (the tenant comes from it and from nothing the operator typed), and the event type is awaiting a ruling (status/REC-07-correction.md, Q1).
+// This is the function and its seams. The console screen and the operator token's verifier are not built here: Actor is plain data that the route's adapter fills from the verified token (the
+// tenant comes from it and from nothing the operator typed). The Record event is SECURITY_EVENT kind ANCHOR_CORRECTED (A2301 to A2306) and RecordWriter appends it.
 //
 // May import: execution/signing (the key ring and the tag), platform/clock, record/{anchor,chain,payloadguard}. Must never: delete or overwrite an object, take the tenant from the request, hold a
 // credential that can read the Record, store before the Record holds the event.
@@ -63,7 +63,7 @@ type Signer interface {
 	SignJCS(tag signing.Tag, jcs []byte) (signing.Signed, error)
 }
 
-// Recorder appends the Record event of a correction, before anything is stored (PERD 32.4: if the append fails, nothing is dispatched). Its adapter is not built: the event type awaits a ruling.
+// Recorder appends the Record event of a correction, before anything is stored (PERD 32.4: if the append fails, nothing is dispatched). RecordWriter is the production adapter.
 type Recorder interface {
 	RecordCorrection(ctx context.Context, actor Actor, c anchor.Correction) error
 }

@@ -220,3 +220,27 @@ func TestAnotherTenantsCorrectionAtItsOwnKeyListedForThisTenantIsMalformed(t *te
 		t.Fatalf("err %v %+v: the other tenant's correction must be one malformed object and no correction", err, res)
 	}
 }
+
+// REC-07 (A2301 to A2306): the Record reference of a correction is "cor_" and the 32 hex characters of the correction's key, read from the key and from nothing else. The vector is fixed (SYNTHETIC
+// tenant, key and version ID; the hash was computed outside this code), so a change to the derivation cannot move the writer and the reader together.
+func TestTheCorrectionsRecordReferenceIsFixedByItsKey(t *testing.T) {
+	c := Correction{Version: CorrectionVersion, TenantID: "ten_Aaaa1111", WrongKey: "anchors/v1/ten_Aaaa1111/00000000000000000042-SCHEDULED.json", WrongVersionID: "3sL4kTh-Abcd.EfGh"}
+	want := "cor_12995e70fa5c2e1fbad7124cc6bd0c4e"
+	if got, ok := CorrectionRef(c.Key()); !ok || got != want {
+		t.Fatalf("CorrectionRef(%q) = %q, %v; want %q", c.Key(), got, ok, want)
+	}
+	for name, key := range map[string]string{
+		"empty":                "",
+		"an anchor's key":      "anchors/v1/ten_Aaaa1111/00000000000000000042-SCHEDULED.json",
+		"upper-case hex":       "anchors/v1/ten_Aaaa1111/correction-12995E70FA5C2E1FBAD7124CC6BD0C4E.json",
+		"31 hex":               "anchors/v1/ten_Aaaa1111/correction-12995e70fa5c2e1fbad7124cc6bd0c4.json",
+		"a nested path":        "anchors/v1/ten_Aaaa1111/x/correction-12995e70fa5c2e1fbad7124cc6bd0c4e.json",
+		"a bad tenant":         "anchors/v1/nope/correction-12995e70fa5c2e1fbad7124cc6bd0c4e.json",
+		"another root":         "other/v1/ten_Aaaa1111/correction-12995e70fa5c2e1fbad7124cc6bd0c4e.json",
+		"a suffix after .json": "anchors/v1/ten_Aaaa1111/correction-12995e70fa5c2e1fbad7124cc6bd0c4e.json.bak",
+	} {
+		if got, ok := CorrectionRef(key); ok || got != "" {
+			t.Fatalf("%s: CorrectionRef = %q, %v; want none", name, got, ok)
+		}
+	}
+}

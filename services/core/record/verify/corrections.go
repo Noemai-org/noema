@@ -19,7 +19,7 @@ import (
 const recordKeyIdentity = "core-record"
 
 // CorrectionEvidence says whether the Record holds the event that records a correction (REC-07, PERD 32.4: the Record comes first). It is the verifier's only way to learn that, and it answers for
-// the tenant under verification (INV-12). The Record event is not built yet (A2241 Q1, Q4 are open), so no adapter exists: with none wired corrections are not honoured.
+// the tenant under verification (INV-12). RecordEvidence is the production adapter (SECURITY_EVENT kind ANCHOR_CORRECTED, A2301 to A2306): with no port wired corrections are not honoured.
 type CorrectionEvidence interface {
 	Holds(ctx context.Context, tenantID string, c anchor.FoundCorrection) (bool, error)
 }
