@@ -265,7 +265,7 @@ func TestTenantForcesRowSecurityWithOnePolicyPerRoleGroup(t *testing.T) {
 		t.Errorf("tenant: row security enabled=%v forced=%v, want both", enabled, forced)
 	}
 	want := []tenantPolicy{
-		// UI-08 slice 1 (migration 0219): record_append, the owner of console_shell_t(), reads the console login's own tenant row and no other (console_login_tenant() reads session_user).
+		// UI-08 slice 1 (migration 0220): record_append, the owner of console_shell_t(), reads the console login's own tenant row and no other (console_login_tenant() reads session_user).
 		{"tenant_console_read", "r", "record_append", "(tenant_id = console_login_tenant())", ""},
 		{"tenant_control_plane_apply", "w", "record_append", "(tenant_id = admin_login_tenant())", "(tenant_id = admin_login_tenant())"},
 		{"tenant_control_plane_read", "r", "record_append", "(tenant_id = admin_login_tenant())", ""},
