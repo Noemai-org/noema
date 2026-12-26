@@ -21,11 +21,18 @@ func TestINV16ADependencyFailureAtAnyStepNeverYieldsAnAllow(t *testing.T) {
 			// weight "continue" so that a long clean prefix is reached often enough to exercise the late steps
 			seed[i] = rapid.OneOf(rapid.Just(0), rapid.Just(0), rapid.IntRange(0, kinds-1)).Draw(rt, "behaviour")
 		}
-		if rapid.Bool().Draw(rt, "a clean run into T15") {
+		switch rapid.IntRange(0, 2).Draw(rt, "shape") {
+		case 1: // a clean run into T15, whatever T15 does
 			for i := 0; i < 14; i++ {
 				seed[i] = 0
 			}
 			seed[14] = rapid.IntRange(0, kinds-1).Draw(rt, "T15")
+		case 2: // SR2 on noema#1917, finding 3: every step continues and T15 allows, except ONE step, drawn, that fails, panics or cancels the context
+			for i := range seed {
+				seed[i] = 0
+			}
+			seed[14] = 4
+			seed[rapid.IntRange(0, 14).Draw(rt, "failing step")] = rapid.IntRange(1, 3).Draw(rt, "failure")
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()

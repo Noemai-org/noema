@@ -1,4 +1,4 @@
-# TST-03 · deep property run of all 30 invariants; invariant-to-test map complete
+# TST-03 · deep property run of every invariant in the current SoT (38, A2326); invariant-to-test map complete
 
 # Session 2026-12-26 · TST-03 · BO1 fork: the map, its checker and the deep-mode dispatch (G3)
 
@@ -23,3 +23,25 @@ Overlap (3b): open PR #1629 (TRU-23) touches approval code, not these paths.
 ## Pre-work for the next agent
 - Exact next step: write rapid property tests for the INV the report lists, one package at a time, and move each into `inv_map.json`.
 - Do not touch: `testdata/rapid` (never commit a `.fail` file).
+
+
+# Session 2026-12-26 · TST-03 · BO1 fork: SR2's findings on noema#1917 and A2326 (38 invariants)
+
+## SR2 findings: audit table (each finding, the fix, the evidence)
+| SR2 finding | Fix | Evidence |
+|---|---|---|
+| 1 deep run fails at its default (record/chain: one 10-minute context for 10000 cases; 10 of 18 packages never ran) | `record/chain/property_test.go`: each case gets its own 2-minute deadline. `property-deep.yml` runs through `tools/ci/inv_mutants.py unmutated`, which runs every deep test, never stops at the first failure, and exits 1 at the end | the workflow runs at the default 10000 on dispatch and nightly; INV-11 stays a GAP until its database job exists, so the record/chain test is not counted |
+| 2 rows count though the test stays green with the rule broken (02, 04, 09, 10, 15, 18, 19, 21, 14/22/29/30, 17) | a row is TESTED only with a named `TestINV<nn>` rapid test AND a planted fault that turns it red (`inv_mutants.py`, 14 faults now). Rows with no such test are GAP (not counted): 02, 10, 15, 18, 21 and the static 22/29/30. INV-04 (settle window, answered state), 09 (snapshot), 17 (a changed fact) and 19 (read failure) now have a fault each | `python3 tools/ci/inv_mutants.py run`: 14 of 14 RED; run links in the PR body |
+| 3 INV-16 generator rarely detects a violation | a third shape: every step continues and T15 allows, except one step drawn at random that fails, panics or cancels | `m16-failstep` RED ("seed [1 0 0 ... 4]: outcome ALLOW") |
+| 4 the checker trusts the map | checker v2: duplicate keys refused; `_test.go` only; no build constraint; comments and strings blanked before reading; a real `func TestINV<nn>...(t *testing.T)`; no skip; a rapid call in its code; statuses with required fields; a mutant per TESTED row that names the row's test and applies exactly once | `tools/ci/test_check_inv_map.py` (26 tests; red commit `e14f5a558`) |
+| 5 workflow passes with checks=0, a `-run` that matches nothing, a gap | `--checks` below 100 refused; a `--- PASS: <name>` required per test; nightly and dispatch fail while a GAP exists (`check_inv_map.py gaps`); PR runs also run on the map/mutant/property paths | `.github/workflows/property-deep.yml` |
+| 6 30 vs 38 | A2326: 38. `SOT_INVARIANTS = 38` (SoT §45 v1.23); the checker fails on a missing or extra INV; `sot.invariants` must equal 38 | `test_it_holds_all_thirty_eight...`, `test_an_invariant_missing_from_the_map_is_a_problem` |
+| 7 INV-21 repoint claimed in this file but not done | INV-21 is a GAP (no TestINV21; the old row pointed at a freshness test) | map |
+| 8 last step greps `testdata/rapid` only | the step now refuses any `testdata/` entry in `git status` and runs `check_no_rapid_files.py` | workflow |
+
+## Honest result (not a pass)
+INV-01..INV-38: TESTED 14, STATIC 1, GAP 23. 23 invariants are GAP with a reason, owner and what closes them (`check_inv_map.py report`). That is not "all 38 green in deep mode": A2326 is NOT met. INV-24 closes with #1927; the approval-binding half of INV-25 waits on #1629 (the INV-25 row proves only that a grant is issued exactly for an ALLOW). INV-27's test runs against the test world's own revalidation, so no fault can be planted in production code: GAP. No invariant is recorded NOT_APPLICABLE.
+
+## Pre-work for the next agent
+- Exact next step: for each GAP, write `TestINV<nn>` (rapid) over the real code, add its fault to `inv_mutants.json` in the map (the `mutants` list), and move the row to TESTED; `python3 tools/ci/inv_mutants.py run` must show RED. INV-11 needs the database job (Postgres image `noema-pg-sig:ci`, `NOEMA_TEST_DATABASE_URL`) in `property-deep.yml`.
+- Do not touch: `testdata/rapid`.

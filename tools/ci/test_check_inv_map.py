@@ -93,8 +93,7 @@ class TheMapMustNotTrustItself(unittest.TestCase):
         self.assertTrue(self.check(lambda d: d["invariants"]["24"].update({"status": "SKIPPED"})))
 
         def blank(d: dict[str, Any]) -> None:
-            row = next(r for r in d["invariants"].values() if r["status"] == "NOT_APPLICABLE")
-            row["reason"] = " "
+            d["invariants"]["24"].update({"status": "NOT_APPLICABLE", "reason": " "})
         self.assertTrue(self.check(blank))
 
         def gap(d: dict[str, Any]) -> None:
