@@ -44,6 +44,11 @@
     "sensitivity": {
       "type": "string",
       "minLength": 1
+    },
+    "read_capability": {
+      "description": "A1949 (interim; CAP-01, REQ-CAP-003): the read capability of the pack whose circuit guards the reads of this source. Optional: absent means the pack names none. Two sources may name the same one. packcheck requires that the pack declares it, that it is not prohibited, that its side_effect_class is NONE and that it carries limits.circuit_breaker.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*\\.cap\\.[a-z][a-z0-9_]*$"
     }
   },
   "required": [

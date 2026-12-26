@@ -29,6 +29,9 @@ type Controller struct {
 	Ledger   Ledger
 	Out      Dispatcher
 	IDs      IDs
+	// Modes is the mode gate of E6b (TRU-21, REQ-TRU-017): the setting a grant was bound to must still be the one in force before it is revalidated and spent. The composition always sets it. A Controller
+	// built without one has no mode check, which only a test of another rule does; nothing in a deployment is composed that way (cmd/core refuses to build one).
+	Modes ModeGate
 	// Quals is the tier gate's source (REQ-EXE-010): the current signed qualification of the plan step's connector command. Required for a governed write: with none, a governed write is refused at bind.
 	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
@@ -150,6 +153,12 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	// E6: the tenant kill switch is off and the circuit is closed. An unreadable switch counts as on.
 	if on, err := c.Bind.WritesEnabled(ctx, tenantID); err != nil || !on {
 		return c.void(ctx, g, VoidWritesDisabled)
+	}
+	// E6b: the capability's mode setting is the one the grant was bound to (TRU-21). A setting that changed, is gone or cannot be read refuses the grant; nothing is spent.
+	if c.Modes != nil {
+		if r := c.modeVoid(ctx, g); r != "" {
+			return c.void(ctx, g, r)
+		}
 	}
 	if err := c.at(PointAfterE6); err != nil {
 		return Outcome{}, err

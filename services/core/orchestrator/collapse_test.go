@@ -73,8 +73,8 @@ func TestNoOrderOfVerdictsCollapsesAPendingOrUnknownOutcomeIntoATerminalState(tt
 	})
 }
 
-// The table itself: the only arrows from a pending or unknown state into a terminal one are the listed ones, each on a verified ACHIEVED or a handoff, never on
-// a timeout, silence or an unknown (REQ-STM-002).
+// The table itself: the only arrows from a pending or unknown state into a terminal one are the listed ones, each on a verified ACHIEVED, never on
+// a handoff that is not verified (A1882), a timeout, silence or an unknown (REQ-STM-002).
 func TestTheTableLeavesAPendingOrUnknownStateOnlyByTheListedArrows(t *testing.T) {
 	tab, err := orchestrator.LoadTable()
 	if err != nil {
@@ -83,13 +83,30 @@ func TestTheTableLeavesAPendingOrUnknownStateOnlyByTheListedArrows(t *testing.T)
 	pending := []orchestrator.State{"AWAITING_EXTERNAL_OUTCOME", "BLOCKED_UNKNOWN", "RECOVERING"}
 	allowed := map[orchestrator.Transition]bool{
 		{From: "AWAITING_EXTERNAL_OUTCOME", To: "COMPLETED"}: true, // on ACHIEVED
-		{From: "BLOCKED_UNKNOWN", To: "ESCALATED"}:           true, // a handoff, not a result
 	}
 	for _, p := range pending {
 		for s := range terminal {
 			if tab.Allowed(p, s) && !allowed[orchestrator.Transition{From: p, To: s}] {
 				t.Errorf("%s to %s is allowed and is not on the list of arrows that carry a verified result or a handoff", p, s)
 			}
+		}
+	}
+}
+
+// A1882 (EXE-18; REQ-STM-001, REQ-TRU-010): no path reaches ESCALATED except from ESCALATING. What used to hand off directly goes to ESCALATING first, where the handoff is delivered and verified.
+func TestOnlyEscalatingReachesEscalated(t *testing.T) {
+	tab, err := orchestrator.LoadTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range tab.States() {
+		if got, want := tab.Allowed(s, "ESCALATED"), s == "ESCALATING"; got != want {
+			t.Errorf("%s to ESCALATED allowed: %v; want %v", s, got, want)
+		}
+	}
+	for _, s := range []orchestrator.State{"REJECTED_AT_GATE", "AWAITING_CLARIFICATION", "BLOCKED_UNKNOWN", "EXPLAINING", "EVALUATING", "EXPLAINING_BLOCKED"} {
+		if !tab.Allowed(s, "ESCALATING") {
+			t.Errorf("%s has no way to ESCALATING", s)
 		}
 	}
 }

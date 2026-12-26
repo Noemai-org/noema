@@ -59,7 +59,7 @@ func tiUnit() string {
 
 func tiPack(t *testing.T) *trustpack.Pack {
 	t.Helper()
-	p, err := trustpack.LoadPack(os.DirFS(tiRoot()), "fintech_v1.json")
+	p, err := fixturePack(Env{})
 	if err != nil {
 		t.Fatalf("the real pack does not load: %v", err)
 	}

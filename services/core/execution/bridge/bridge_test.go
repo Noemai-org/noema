@@ -295,3 +295,30 @@ func TestCreateAcceptsTheEpochAsACanonicalDecimalString(t *testing.T) {
 		}
 	}
 }
+
+// Regression, REQ-EXE-003, INV-17, A1303: the plan carries the epoch as a canonical decimal string, and E7 compares the open cases with that epoch, not with 0. An open case of the plan's epoch voids
+// the create, one of another epoch does not, and an epoch that cannot be read is an error, never epoch 0.
+func TestCreateRevalidationReadsTheEpochAsThePlanCarriesIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		epoch  any
+		held   int64
+		passed bool
+		isErr  bool
+	}{
+		"an open case of the plan's epoch":        {epoch: "2", held: 2},
+		"an open case of epoch 0, plan epoch 2":   {epoch: "2", held: 0, passed: true},
+		"an open case of epoch 0, plan epoch 0":   {epoch: "0", held: 0},
+		"the same epoch as an integer":            {epoch: int64(2), held: 2},
+		"an epoch with a leading zero":            {epoch: "02", held: 1, isErr: true},
+		"an epoch of a type no plan carries":      {epoch: true, held: 1, isErr: true},
+		"no epoch in the plan":                    {epoch: nil, held: 1, isErr: true},
+		"an open case of epoch 2, plan epoch 200": {epoch: "200", held: 2, passed: true},
+	} {
+		r := &recorder{page: adapters.CasePage{Complete: true, Items: []adapters.CaseRecord{{Status: "OPEN", Epoch: c.held}}}}
+		step := controller.PlanStep{CapabilityID: bridge.CapCreateEscalationCase, Params: map[string]any{"transaction_ref": "TX1", "epoch": c.epoch}}
+		got, err := bridge.CaseRevalidator{Case: r}.Revalidate(context.Background(), grant(), step)
+		if (err != nil) != c.isErr || got.Passed != c.passed {
+			t.Errorf("%s: %+v, %v; want passed %v, error %v", name, got, err, c.passed, c.isErr)
+		}
+	}
+}
