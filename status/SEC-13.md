@@ -1,0 +1,33 @@
+# SEC-13 · DEBT-01 closure evidence
+
+Task: SEC-13 (owner SR; REQ-AUD-006; needs EXE-08). Done when: "DEBT-01 closed by EL with the evidence, or kept open with the gap named" (G3).
+
+# Session 2026-12-26 · SEC-13 (BO1 fork; Tier 1 paths: key and identity, SR reads)
+
+## Audit (AGENTS 3a) against `main` at `8cdc71000`, DEBT-01's six closure criteria
+| Criterion (docs/poc/execution/debt.md, DEBT-01) | What `main` satisfies | Missing |
+|---|---|---|
+| (1) Founders decide the receipt-signature design, a PERD version and a decision record adopt it | `DEC-2026-11-01-receipt-and-record-signing` (docs#80, merged 3 Nov per the register). Whether PERD v1.20 carries it was not re-read here | Confirm PERD amendment is merged (Steward) |
+| (2) Receipts reach `execution_receipt` only through a verifier holding a public key, INSERT out of `execution_rw`'s reach | migration `0013_receipt_signature.sql`: `receipt_insert`, `execution_receipt_verify` trigger `ENABLE ALWAYS`, `noema_sig.verify`; direct INSERT refused: `platform/db/sig_test.go` `TestAForgedReceiptIsRefusedByEveryPath` | A catalog pin that nothing else can write a receipt: **added here** (`platform/db/debt01_closure_test.go`, 2 tests) |
+| (3) Failing-first test: `execution_rw` cannot void a grant with a forged well-formed receipt, by INSERT or any function | `sig_test.go` `TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`; `grant_void_test.go` `TestAForgedReceiptDoesNotVoidASpentGrant`, `TestMoreThanOneReceiptDoesNotVoidASpentGrant`, `TestAGenuinelySignedAcknowledgementDoesNotVoidASpentGrant` | CI run link at the head (not read here) |
+| (4) Rotation test of REQ-SEC-005 for the receipt key | `sig_test.go` `TestRotationAcceptsTwoActiveKeysAndRefusesARetiredOne`, `TestARevokedKeyIsRefusedAndRemembered`, `TestConcurrentKeyRegistrationNeverLeavesThreeActiveKeys` | Receipt-key rotation drill (SEC-09) evidence: a run, not named here |
+| (5) Outcome verifies the receipt's signature too (SoT 13.1, OUT-01) | `outcome/receiptsig/receiptsig.go` and its tests; `outcome/request/reader.go:38,100` calls `Signatures.Check` and refuses a store with none (`:87`) | CI link at the head |
+| (6) EL closes the entry with the evidence | not done | **EL's act**: this task cannot close it |
+| (7) `noema#94` and `noema#90` merge only after (1) to (6) | both are CLOSED, not merged. The `SPENT -> VOID` transition is in migration `0014_grant_spent_void.sql` on `main` | EL/Steward: record that #94/#90 were superseded by `0013`/`0014` |
+
+Reading: criteria 2 to 5 have code and tests on `main`; 1, 6 and 7 are recorded decisions or EL acts. **The entry stays open until EL closes it**, with the gap named: the CI run link at the final head of each test above, the SEC-09 rotation drill run, and the Steward's note that #94/#90 were superseded.
+
+Overlap (3b): no open PR touches `platform/db/debt01_closure_test.go`; the file is new, tests only, no migration.
+
+## Session summary
+- What changed: `services/core/platform/db/debt01_closure_test.go` (2 catalog tests), this file.
+- Why: criterion 2 had tests for the forged insert, but none that a second writer or a privilege grant would fail; these fail if a later migration adds one.
+- Risks: tests only; no production code. They need the pgsodium test cluster (CI); **no PostgreSQL server in this container, so they were compiled and vetted (`go vet`) but not run here, and no red was observed.** They pin an existing control, so they are expected green at once; a mutant (a second `INSERT INTO execution_receipt` function, or `GRANT INSERT ... TO execution_rw`) should fail them, but that was not run.
+- Tests added: REQ-AUD-006, REQ-EXE-004, INV-04.
+- Regression cases added: the two tests. Debt entries: none new; DEBT-01 stays open. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read CI on this PR's head and link it in DEBT-01's closure evidence; run the mutants above in CI or on a cluster with pgsodium; EL decides closure.
+- Open questions (EL): does the PERD amendment (criterion 1) merge state satisfy; supersede record for #94/#90.
+- Files to read first: `services/core/migrations/0013_receipt_signature.sql`, `platform/db/sig_test.go`.
+- Do not touch: held-out/oracle, migrations 0013/0014.
