@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -133,8 +135,13 @@ func newWorld(t *testing.T) *world {
 }
 
 func op(tenant string, a modes.Assurance, perms ...string) modes.Operator {
-	return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: perms, Assurance: a}
+	return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: perms, Assurance: a, TokenID: nextToken()}
 }
+
+var tokens atomic.Int64
+
+// nextToken is a verified token's once-only id: a new one for each operator action, as a person's sign-in gives.
+func nextToken() string { return fmt.Sprintf("jti_op_%d", tokens.Add(1)) }
 
 func strong(tenant string) modes.Operator {
 	return op(tenant, modes.AssuranceStepUp, modes.PermissionModeChange)

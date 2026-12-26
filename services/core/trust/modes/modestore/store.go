@@ -62,19 +62,16 @@ type Result struct {
 	CappedBy  []modes.Cap
 }
 
-// Set is the one authenticated operator action. It returns the stored version, or a typed refusal of trust/modes (errors.Is(err, modes.ErrRefused)), or a fault. A refusal and a fault leave the
+// Set is the one authenticated operator action. An operator with no verified token is refused, here and in Seed (INV-12, A2209). It returns the stored version, or a typed refusal of trust/modes (errors.Is(err, modes.ErrRefused)), or a fault. A refusal and a fault leave the
 // capability's setting exactly as it was and write nothing, not even a Record event.
 func (s *Store) Set(ctx context.Context, correlationID string, op modes.Operator, req modes.Request) (Result, error) {
 	return s.run(ctx, correlationID, op, req, false)
 }
 
 // Seed is Set for a capability that has no setting yet, and for nothing else: it is the one way the provisioning command gives a tenant its initial modes (TRU-22). It follows every rule of Set, writes the
-// same Record event, and spends the token of the operator who makes it: an operator with no token is refused (INV-12, A2209). If the capability already has a setting, even one that a lowering would replace, it changes nothing and returns a refusal with
+// same Record event, and spends the token of the operator who makes it. If the capability already has a setting, even one that a lowering would replace, it changes nothing and returns a refusal with
 // CodeAlreadySet, so provisioning never overrides what an operator set.
 func (s *Store) Seed(ctx context.Context, correlationID string, op modes.Operator, req modes.Request) (Result, error) {
-	if op.TokenID == "" {
-		return Result{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "a seed is made by an operator whose token was verified"}
-	}
 	return s.run(ctx, correlationID, op, req, true)
 }
 
@@ -84,6 +81,9 @@ func (s *Store) run(ctx context.Context, correlationID string, op modes.Operator
 	}
 	if !chain.ValidTenantID(op.TenantID) {
 		return Result{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "the operator has no tenant"}
+	}
+	if op.TokenID == "" {
+		return Result{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "a setting is changed by an operator whose token was verified"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
@@ -139,8 +139,9 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 		return Result{}, &modes.Refusal{Code: modes.CodeAlreadySet, Reason: "the capability has a setting already: provisioning does not change it"}
 	}
 	now := s.Clock.Now().UTC().Truncate(time.Microsecond) // the database keeps microseconds: what is stored is what was judged
-	if op.TokenID != "" && op.PrincipalID != "" {
+	if op.PrincipalID != "" {
 		// Spent first, in this transaction: a replay is a replay whatever else is wrong with the request, and a refusal below rolls the spend back with everything else.
+		// An operator with no name is refused there, by Decide.
 		if err := SpendToken(ctx, tx, op, now); err != nil {
 			return Result{}, err
 		}

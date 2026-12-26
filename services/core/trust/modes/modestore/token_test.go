@@ -96,13 +96,20 @@ func TestATokenIdIsTheTenantsOwn(t *testing.T) { // REQ-SEC-004: another tenant'
 	}
 }
 
-func TestAChangeWithNoTokenSpendsNone(t *testing.T) { // the store's own rule: Set spends the token it is given; its callers verify one first
+// INV-12 (SR's read of noema#1787, 26 Dec 2026): the store itself refuses a change by an operator no token shows, a raise and a lowering alike. It does not lean on its caller to have verified one.
+func TestAChangeNeedsAnOperatorToken(t *testing.T) {
 	w := newWorld(t)
+	if _, err := w.set(t, withToken(strong(tenantA), ""), req(capID, 0, true, modes.WriteShadow)); modes.CodeOf(err) != modes.CodeNotPermitted {
+		t.Errorf("a first setting by an operator no token shows: %v, want NOT_PERMITTED", err)
+	}
 	if _, err := w.set(t, strong(tenantA), req(capID, 0, true, modes.WriteAssisted)); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.spent(t, tenantA); len(got) != 0 {
-		t.Fatalf("spent %v", got)
+	if _, err := w.set(t, withToken(op(tenantA, modes.AssuranceSession, modes.PermissionModeChange), ""), req(capID, 1, true, modes.WriteOff)); modes.CodeOf(err) != modes.CodeNotPermitted {
+		t.Errorf("a lowering by an operator no token shows: %v, want NOT_PERMITTED", err)
+	}
+	if rows, events, spent := w.rows(tenantA, capID), w.events(tenantA, "CONFIG_CHANGED"), w.spent(t, tenantA); len(rows) != 1 || len(events) != 1 || len(spent) != 1 {
+		t.Errorf("%d settings, %d events and %d tokens spent; want those of the one change with a token", len(rows), len(events), len(spent))
 	}
 }
 
@@ -209,7 +216,7 @@ func TestSeedKeepsEveryRuleOfTheOneAction(t *testing.T) { // the same Decide: no
 // A2209 (INV-12): a seed is a change as any other, so it is made by an operator whose token was verified, and it spends that token.
 func TestASeedNeedsAnOperatorTokenAndSpendsIt(t *testing.T) {
 	w := newWorld(t)
-	if _, err := w.store.Seed(ctx(t), corr, strong(tenantA), req(capID, 0, true, modes.WriteShadow)); modes.CodeOf(err) != modes.CodeNotPermitted {
+	if _, err := w.store.Seed(ctx(t), corr, withToken(strong(tenantA), ""), req(capID, 0, true, modes.WriteShadow)); modes.CodeOf(err) != modes.CodeNotPermitted {
 		t.Errorf("a seed by an operator no token shows: %v, want NOT_PERMITTED", err)
 	}
 	if got := w.rows(tenantA, capID); len(got) != 0 {

@@ -268,3 +268,26 @@ Free text only, no behaviour change. This branch already refuses a record that c
 - Exact next step: the Founder's step-up values for the synthetic benchmark, then the two workflows of release B give them.
 - Not done here (EL's lesser findings on noema#1628): a refused change leaves no Record event (design note section 9, item 5: no event kind is decided), and the evidence directory is trusted as mounted.
 - Do not touch: the verifier's rules in `trust/operator`.
+
+# Session 2026-12-26 12:00 WAT · TRU-22 (the store itself needs a token; SR's note on noema#1787)
+
+## Audit before building
+
+| What is asked | On the base (noema#1787) | Built here |
+|---|---|---|
+| No setting changes without a verified operator (INV-12) | `Seed` refuses an operator with no token; `Set` accepts one and spends nothing. Its one caller, `cmd/ops`, verifies first | the check is one, for both |
+| The README of the bench modes names a Founder waiver | yes, and the code has none (A1792 (d), A1895) | the sentence is corrected |
+
+## Session summary
+- What changed: `Store.run` refuses an operator with no token id. Behaviour of the running commands does not change, because both verify a token first.
+- Why: the store must not depend on its caller for the rule (SR, 26 Dec 2026).
+- Tests added: `TestAChangeNeedsAnOperatorToken` (INV-12, REQ-TRU-017), red first.
+- Tests changed: it replaces `TestAChangeWithNoTokenSpendsNone`, which asserted the opposite. The other tests' operators now carry a token each, a new one for each action.
+- Hand mutants: 4, all caught (the check is dropped; it covers a seed only; it covers a change only; a token is never spent).
+- Risks: none new; it refuses more than before. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Not done here: `modeinit` records the console as the place of a new tenant's handoffs before it spends a token. The token is verified first, the value is the only one there is, and a tenant that has a setting keeps it. `modeinit` also holds its two time limits in code; they need a setting and an owner for the values.
+- Open questions (owner): the two time limits (Founder).
+- Files to read first: `trust/modes/modestore/store.go`.
+- Do not touch: the order in which a token is spent.

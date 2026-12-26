@@ -5,11 +5,13 @@ package modesource_test
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -67,8 +69,13 @@ func (w *world) storeOf(files fstest.MapFS, packs ...modesource.Pack) (*modesour
 }
 
 func setOp(tenant string) modes.Operator {
-	return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+	return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp, TokenID: nextToken()}
 }
+
+var tokens atomic.Int64
+
+// nextToken is a verified token's once-only id: a new one for each operator action.
+func nextToken() string { return fmt.Sprintf("jti_op_%d", tokens.Add(1)) }
 
 // The evidence that counts is that of the one pack of the tenant's set that declares the capability (A2116). Tenant A is bound to `bound`; both are real tenants unless said.
 func TestTheEvidenceOfTheOneDeclaringPackCounts(t *testing.T) {

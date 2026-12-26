@@ -135,7 +135,7 @@ func TestARunAgainChangesNothingAndNeverOverridesAnOperator(t *testing.T) { // R
 		t.Fatalf("%d %q", code, e)
 	}
 	// an operator lowers the capability to OFF afterwards
-	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: "ten_aa", Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceSession}
+	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: "ten_aa", Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceSession, TokenID: "jti_lower_1"}
 	if _, err := w.store.Set(context.Background(), "corr_modeinit01", op, modes.Request{CapabilityID: "tst.cap.example_write", ExpectedVersion: 1, WriteMode: modes.WriteOff}); err != nil {
 		t.Fatal(err)
 	}
