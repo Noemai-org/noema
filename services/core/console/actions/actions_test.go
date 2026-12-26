@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/console/actions"
+	"github.com/Noemai-org/noema/services/core/console/coreclient"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -536,5 +537,114 @@ func TestAnOpeningWithAStaleLoginNoAmrOrAWrongFactorIsStoppedHereAndNothingIsSen
 		if !c.ok && len(w.ops.openCall) != 0 {
 			t.Errorf("%s: sent to the control plane", name)
 		}
+	}
+}
+
+// UI-08 slice 4 (REQ-TRU-009, REQ-SEC-001; INV-12, INV-25; A1905, A2022): an approver's answer rides the same mechanism as every other action: a fresh three-part sign-in whose nonce is the hash of THIS
+// request, THIS answer and THIS packet, the person's own token, one confirmation, never sent twice. What receives it is the core's confirmation route (the Core), not the ops process.
+type fakeCore struct {
+	mu    sync.Mutex
+	calls []coreCall
+	ans   coreclient.Answer
+	err   error
+}
+
+type coreCall struct{ token, request, response, packet string }
+
+func (f *fakeCore) Answer(_ context.Context, tok, req, resp, packet string) (coreclient.Answer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, coreCall{tok, req, resp, packet})
+	return f.ans, f.err
+}
+
+const packetHash = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+func answerIt(resp string) actions.Start {
+	return actions.Start{Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: resp, PacketHash: packetHash}
+}
+
+func withCore(t *testing.T, w *world, core *fakeCore) *actions.Manager {
+	t.Helper()
+	m, err := actions.New(actions.Config{Clock: w.clk, SignIn: w.si, Ops: w.ops, Core: core, TenantID: tenant, Pending: 5 * time.Minute, FreshAge: 5 * time.Minute, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}, MaxPending: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestAnAnswerIsBoundToItsHashAndAsksForAFreshLoginAndGoesToTheCoreOnce(t *testing.T) {
+	w := newWorld(t)
+	core := &fakeCore{ans: coreclient.Answer{Recorded: true}}
+	m := withCore(t, w, core)
+	s, err := m.Start(t.Context(), "usr_opsone", "sess1", answerIt("ACCEPT"))
+	if err != nil || s.RefusedCode != "" || !s.Fresh || len(w.si.begun) != 1 || !w.si.begun[0].fresh {
+		t.Fatalf("%+v %v %+v", s, err, w.si.begun)
+	}
+	if _, err := m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := m.Confirm(t.Context(), "sess1")
+	if err != nil || out.Kind != operatoraction.ApprovalAnswer || out.Approval == nil || !out.Approval.Recorded || out.Mode != nil || out.Handoff != nil || out.Brake != nil {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if len(core.calls) != 1 || core.calls[0] != (coreCall{"aaa.bbb.ccc", "cfr_01A", "ACCEPT", packetHash}) || len(w.ops.openCall)+len(w.ops.modeCall) != 0 {
+		t.Fatalf("sent %+v (ops: %d)", core.calls, len(w.ops.openCall)+len(w.ops.modeCall))
+	}
+	// the nonce the provider was given is the hash of exactly this answer: another answer, request or packet is another hash
+	hashOf := func(req, resp, packet string, id string) string {
+		a, err := operatoraction.New(operatoraction.ApprovalAnswer, tenant, id, operatoraction.ApprovalAnswerParams(req, resp, packet))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Hash()
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(core.calls) != 1 {
+		t.Errorf("a second confirmation: %v, %d calls", err, len(core.calls))
+	}
+	if got := w.si.begun[0].hash; got == "" || !strings.HasPrefix(got, "sha256:") || got == hashOf("cfr_01A", "DECLINE", packetHash, "ota_AAAAAAAAAAAAAAAAAAAAAA") {
+		t.Errorf("the nonce is %q", got)
+	}
+}
+
+func TestAnAnswerWithNoCoreSetUpIsRefusedBeforeAnySignInIsAsked(t *testing.T) {
+	w := newWorld(t) // no Core
+	s, err := w.m.Start(t.Context(), "usr_opsone", "sess1", answerIt("DECLINE"))
+	if err != nil || s.RefusedCode != "NOT_SET_UP" || s.CookieValue != "" || len(w.si.begun) != 0 || w.m.Len() != 0 {
+		t.Errorf("%+v %v begun %d", s, err, len(w.si.begun))
+	}
+	for name, in := range map[string]actions.Start{
+		"a request that is not one": {Kind: operatoraction.ApprovalAnswer, RequestID: "x", Response: "ACCEPT", PacketHash: packetHash},
+		"an answer that is not one": {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "MAYBE", PacketHash: packetHash},
+		"no packet":                 {Kind: operatoraction.ApprovalAnswer, RequestID: "cfr_01A", Response: "ACCEPT"},
+	} {
+		m := withCore(t, newWorld(t), &fakeCore{})
+		if _, err := m.Start(t.Context(), "usr_opsone", "sess1", in); err == nil {
+			t.Errorf("%s: started", name)
+		}
+	}
+}
+
+func TestAnAnswerTheCoreDidNotClearlyAcceptIsNeverSentAgain(t *testing.T) {
+	w := newWorld(t)
+	core := &fakeCore{err: errors.New("timeout")}
+	m := withCore(t, w, core)
+	s, _ := m.Start(t.Context(), "usr_opsone", "sess1", answerIt("ACCEPT"))
+	if _, err := m.Callback(t.Context(), s.CookieValue, "state", "code"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNotConfirmed) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(core.calls) != 1 {
+		t.Errorf("a second confirmation: %v, %d calls", err, len(core.calls))
+	}
+	// another person's sign-in cannot answer for this session's approver
+	w2 := newWorld(t)
+	core2 := &fakeCore{ans: coreclient.Answer{Recorded: true}}
+	m2 := withCore(t, w2, core2)
+	s2, _ := m2.Start(t.Context(), "usr_other01", "sess2", answerIt("ACCEPT"))
+	if _, err := m2.Callback(t.Context(), s2.CookieValue, "state", "code"); !errors.Is(err, actions.ErrSignIn) || len(core2.calls) != 0 {
+		t.Errorf("another person: %v, %d calls", err, len(core2.calls))
 	}
 }
