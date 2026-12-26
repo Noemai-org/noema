@@ -71,7 +71,7 @@ class TheWorldIsWellFormed(unittest.TestCase):
         self.assertEqual(owners[a.other_principal_target_ref], b.principals["Y"])
         self.assertNotIn(a.unknown_target_ref, owners)
         self.assertEqual(a.capability_id, HOLD)
-        self.assertEqual(dict(a.params), {"original_ref": a.target_ref})  # the pack's one caller field; reason_code is the graph's constant and never the target's
+        self.assertEqual(dict(a.params), {})  # A2250: the graph fills original_ref from the subject slot and reason_code is its constant, so the agent sends neither
 
     def test_the_binding_is_the_stacks_tenant_and_synthetic(self) -> None:
         b = load_binding(BINDING)
