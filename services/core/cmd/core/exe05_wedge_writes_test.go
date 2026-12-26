@@ -1,7 +1,7 @@
 package main
 
 // EXE-05, ruling A2310 (REQ-EXE-001, REQ-VER-001, REQ-REC-001; SoT §34.1; INV-03, INV-04, INV-07, INV-17, AGENT-07, AGENT-21): the governed writes of the wedge, each composed as production
-// composes it and verified on its own target: reverse a failed debit, refund an unmatched charge, place a hold, and update a contact (an email, a phone). The rig is RCV-06's (rcv06_rig_test.go
+// composes it and verified on its own target: the undoing of a failed entry, the return of an unmatched charge, a hold, and a change of a contact (an email, a phone). The rig is RCV-06's (rcv06_rig_test.go
 // says what is real and what a stand-in plays): the real Execution side, governed route and connector, Outcome verifier, Record and slots, over the target's own binary and database.
 //
 // Each write runs three times. Clean: the target holds one effect and the verdict is ACHIEVED. "The target acknowledges and writes nothing" (lying_ack) and "the target fails half-way"
@@ -52,17 +52,17 @@ func wedgeCorrection(original string, amount int64) func(map[string]any) bool {
 }
 
 func wedgeContact(channel, value string) wedgeCase {
-	const customer = "CUS-2001"
+	const holder = "CUS-2001"
 	sum := sha256.Sum256([]byte(value))
 	return wedgeCase{name: "update_contact_" + strings.ToLower(channel),
-		write: rcvWrite{packFile: "acct_v1.json", chosen: governedWith("contact_channel"), record: customer, params: func(subject string) map[string]any {
+		write: rcvWrite{packFile: "acct_v1.json", chosen: governedWith("contact_channel"), record: holder, params: func(subject string) map[string]any {
 			return map[string]any{"subject_ref": subject, "channel": channel, "value": value, "value_hash": hex.EncodeToString(sum[:]), "reason_code": "SYNTHETIC_WEDGE"}
 		}},
-		setup: func(t *testing.T, r *rcvRig) { // the customer asked for this contact and the enterprise verified they control it: the target's own facts
+		setup: func(t *testing.T, r *rcvRig) { // the contact is pending and the enterprise verified that the holder controls it: the target's own facts
 			r.tg.bench(t, http.MethodPost, "/control/v1/pending-contact", map[string]any{"ref": r.subject, "channel": strings.ToLower(channel), "value": value, "verified": true})
 		},
 		shown: func(records map[string]any) bool {
-			m := wedgeRecord(records, customer)
+			m := wedgeRecord(records, holder)
 			return m[strings.ToLower(channel)] == value && m["contact_updated"] == "YES"
 		}}
 }
@@ -78,8 +78,8 @@ func wedgeCases() []wedgeCase {
 		}}
 	}
 	return []wedgeCase{
-		{name: "reverse_failed_debit", write: entry("reverse", "ENT-1001", 125000), shown: wedgeCorrection("ENT-1001", 125000)},
-		{name: "refund_unmatched_charge", write: entry("refund", "ENT-1003", 7500), shown: wedgeCorrection("ENT-1003", 7500)},
+		{name: "reverse_failed", write: entry("reverse", "ENT-1001", 125000), shown: wedgeCorrection("ENT-1001", 125000)},
+		{name: "return_unmatched", write: entry("unmatched", "ENT-1003", 7500), shown: wedgeCorrection("ENT-1003", 7500)},
 		{name: "place_hold", write: entry("hold", "ENT-1002", 0), shown: func(records map[string]any) bool { return wedgeRecord(records, "ENT-1002")["hold"] == true }},
 		wedgeContact("EMAIL", "wedge.new@example.invalid"),
 		wedgeContact("PHONE", "+0000000009"),
