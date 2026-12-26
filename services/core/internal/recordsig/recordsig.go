@@ -94,6 +94,12 @@ func For(t testing.TB, admin *pgxpool.Pool, label string, base map[string]chain.
 	return out
 }
 
+// SignDoc signs jcs under tag with the SYNTHETIC key of an identity in a world named label (the key All or For registered), as a signer of a document that is not a Record event would:
+// the domain tag, then the bytes. It returns the key ID and the signature in hex. A test aid for documents the Record's own signers do not sign (REC-07, A2241).
+func SignDoc(label, identity, tag string, jcs []byte) (keyID, sigHex string) {
+	return identity + ".ed25519.1", hex.EncodeToString(ed25519.Sign(synthKey(label, identity), append([]byte(tag), jcs...)))
+}
+
 // synthKey is the SYNTHETIC private key of an identity in a world named label. The seed is fixed by label and identity, so a second process of the same test (the crash
 // child of TST-05, which cannot reach the administrator pool) derives the same key the parent registered.
 func synthKey(label, id string) ed25519.PrivateKey {

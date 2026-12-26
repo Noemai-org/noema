@@ -57,3 +57,7 @@ The Founder's store values (SEC-16); the run-boundary call in the benchmark runn
 ## Sources and gaps
 
 Read: old README, `checker.go`, `status/REC-07-anchor.md`, tasks.csv, workflow header. tasks.csv says REC-07 is Backlog while code and tests are on main: the plan record lags the code.
+
+## The correction anchor (A2241, approved as A2243)
+
+`Correction` is a document of its own kind, stored under the same tenant prefix, that names a wrong anchor by key and store version ID, gives a reason and carries the Record key's signature (`correction.go`). `Checker` reads an object at a correction's key apart from the anchors: it is not counted as an anchor and is never the newest; one that is not a valid correction of this tenant at its own key is a malformed object (`Result.Findings`); the valid ones are returned in `Result.Corrections`. The checker holds no key, so it checks the form only: the signature and the key are the verifier's (`record/verify/corrections.go`). The operator's action that writes one is `record/anchorcorrect`.

@@ -34,10 +34,12 @@ const (
 	RecordEventTag    Tag = "noema/record-event/v1\n"
 	RecordEventV6Tag  Tag = "noema/record-event/v6\n"
 	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
+	// AnchorCorrectionTag is the label of a correction anchor (REC-07, A2241; ruling A2243): core-record signs it, so a signature over a correction can never be replayed as an event, a receipt or a verdict (D6).
+	AnchorCorrectionTag Tag = "noema/anchor-correction/v1\n"
 )
 
 func (t Tag) known() bool {
-	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag
+	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag || t == AnchorCorrectionTag
 }
 
 // RecordEventTagFor is the label a Record event is signed and verified under, chosen by the schema_version inside its signed body (A1089, A1680): major 6

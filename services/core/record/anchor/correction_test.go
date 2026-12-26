@@ -1,0 +1,197 @@
+package anchor
+
+// REC-07 / REQ-AUD-007 (A2241, approved as A2243; INV-11, INV-21): the correction anchor. A document of its own kind that names a wrong anchor by key and version id, gives a reason and carries the
+// Record key's signature; the checker reads it apart from the anchors, counts it as no anchor and never lets it be the newest. The signature is checked by the verifier, which holds the keys.
+// Every value is SYNTHETIC.
+
+import (
+	"strings"
+	"testing"
+)
+
+const wrongVersion = "3sL4kTh-Abcd.EfGh"
+
+// sigHex is 128 lower-case hex characters, the shape of a signature (not a real one).
+var sigHex = strings.Repeat("ab12cd34", 16)
+
+func wrongAnchorKey() string { return goodDoc().Key() }
+
+func goodCorrection() Correction {
+	return Correction{Version: CorrectionVersion, TenantID: testTenant, WrongKey: wrongAnchorKey(), WrongVersionID: wrongVersion,
+		Reason: "The head was written for another run by mistake.", CorrectedAt: "2026-12-26T10:00:00Z", KeyID: "core-record.ed25519.1", Sig: sigHex}
+}
+
+func TestACorrectionIsTheRFC8785FormWithItsSignatureAndTheSigningBytesLeaveItOut(t *testing.T) {
+	c := goodCorrection()
+	got, err := c.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"corrected_at":"2026-12-26T10:00:00Z","key_id":"core-record.ed25519.1","reason":"The head was written for another run by mistake.","sig":"` + sigHex +
+		`","tenant_id":"ten_Aaaa1111","version":1,"wrong_key":"anchors/v1/ten_Aaaa1111/00000000000000000042-SCHEDULED.json","wrong_version_id":"3sL4kTh-Abcd.EfGh"}`
+	if string(got) != want {
+		t.Fatalf("canonical bytes\n got %s\nwant %s", got, want)
+	}
+	sb, err := c.SigningBytes()
+	if err != nil || strings.Contains(string(sb), `"sig"`) || !strings.Contains(string(sb), `"wrong_version_id"`) {
+		t.Fatalf("signing bytes %s (%v): must be the document without sig", sb, err)
+	}
+	unsigned := c
+	unsigned.Sig = ""
+	if sb2, err := unsigned.SigningBytes(); err != nil || string(sb2) != string(sb) {
+		t.Fatalf("the signing bytes of an unsigned document differ: %s %v", sb2, err)
+	}
+	if _, err := unsigned.Canonical(); err == nil {
+		t.Fatal("an unsigned correction has a canonical stored form")
+	}
+}
+
+func TestACorrectionsKeyIsUnderTheTenantsPrefixAndNamesTheVersionItCorrects(t *testing.T) {
+	k := goodCorrection().Key()
+	if !strings.HasPrefix(k, TenantPrefix(testTenant)+"correction-") || !strings.HasSuffix(k, ".json") || !IsCorrectionKey(k) {
+		t.Fatalf("key %q", k)
+	}
+	if len(k) != len(TenantPrefix(testTenant))+len("correction-")+32+len(".json") {
+		t.Fatalf("key %q has the wrong length", k)
+	}
+	other := goodCorrection()
+	other.WrongVersionID = "another-version"
+	if other.Key() == k {
+		t.Fatal("two versions of one anchor share a correction key")
+	}
+	other = goodCorrection()
+	other.Reason = "another reason"
+	if other.Key() != k {
+		t.Fatal("the key depends on the reason")
+	}
+	for _, notCorrection := range []string{wrongAnchorKey(), TenantPrefix(testTenant) + "correction.json", TenantPrefix(testTenant) + "correction-abc.json", "anchors/v1/ten_Aaaa1111/x/correction-" + strings.Repeat("a", 32) + ".json"} {
+		if IsCorrectionKey(notCorrection) {
+			t.Errorf("%q is read as a correction key", notCorrection)
+		}
+	}
+}
+
+func TestACorrectionThatIsNotExactlyWhatTheOperatorActionWritesIsRefused(t *testing.T) {
+	cases := map[string]func(*Correction){
+		"another version":             func(c *Correction) { c.Version = 2 },
+		"a bad tenant":                func(c *Correction) { c.TenantID = "tenant" },
+		"a key of another tenant":     func(c *Correction) { c.WrongKey = strings.Replace(c.WrongKey, testTenant, "ten_Bbbb2222", 1) },
+		"a key outside the prefix":    func(c *Correction) { c.WrongKey = "other/" + c.WrongKey },
+		"a key that climbs":           func(c *Correction) { c.WrongKey = TenantPrefix(testTenant) + "../ten_Bbbb2222/x.json" },
+		"a key with a slash":          func(c *Correction) { c.WrongKey = TenantPrefix(testTenant) + "sub/x.json" },
+		"an empty key name":           func(c *Correction) { c.WrongKey = TenantPrefix(testTenant) },
+		"no version id":               func(c *Correction) { c.WrongVersionID = "" },
+		"a version id with a space":   func(c *Correction) { c.WrongVersionID = "a b" },
+		"a version id too long":       func(c *Correction) { c.WrongVersionID = strings.Repeat("a", 513) },
+		"no reason":                   func(c *Correction) { c.Reason = "" },
+		"a blank reason":              func(c *Correction) { c.Reason = "   " },
+		"a reason too long":           func(c *Correction) { c.Reason = strings.Repeat("a", 501) },
+		"a reason with a newline":     func(c *Correction) { c.Reason = "one\ntwo" },
+		"a reason with a control":     func(c *Correction) { c.Reason = "one\x01two" },
+		"a time with a zone":          func(c *Correction) { c.CorrectedAt = "2026-12-26T10:00:00+01:00" },
+		"a time with fractions":       func(c *Correction) { c.CorrectedAt = "2026-12-26T10:00:00.5Z" },
+		"no key id":                   func(c *Correction) { c.KeyID = "" },
+		"a key id that is a path":     func(c *Correction) { c.KeyID = "../core-record.ed25519.1" },
+		"a key id with no version":    func(c *Correction) { c.KeyID = "core-record.ed25519." },
+		"a signature that is short":   func(c *Correction) { c.Sig = sigHex[:127] },
+		"a signature in upper case":   func(c *Correction) { c.Sig = strings.ToUpper(sigHex) },
+		"a signature that is not hex": func(c *Correction) { c.Sig = strings.Repeat("z", 128) },
+	}
+	for name, mutate := range cases {
+		c := goodCorrection()
+		mutate(&c)
+		if c.Validate() == nil {
+			t.Errorf("%s was accepted", name)
+		}
+		if name != "a signature that is short" && name != "a signature in upper case" && name != "a signature that is not hex" {
+			if _, err := c.SigningBytes(); err == nil {
+				t.Errorf("%s has signing bytes", name)
+			}
+		}
+	}
+	if err := goodCorrection().Validate(); err != nil {
+		t.Fatalf("the good correction was refused: %v", err)
+	}
+}
+
+func TestParseCorrectionReadsOnlyTheCanonicalDocument(t *testing.T) {
+	canon, err := goodCorrection().Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ParseCorrection(canon)
+	if err != nil || got != goodCorrection() {
+		t.Fatalf("round trip %+v %v", got, err)
+	}
+	bad := map[string]string{
+		"white space":    strings.Replace(string(canon), `{"corrected_at"`, `{ "corrected_at"`, 1),
+		"trailing bytes": string(canon) + "\n",
+		"unknown member": strings.Replace(string(canon), `{"corrected_at"`, `{"admin":true,"corrected_at"`, 1),
+		"a duplicate":    strings.Replace(string(canon), `"version":1`, `"version":1,"version":1`, 1),
+		"not json":       "not a correction",
+		"an anchor":      `{"anchored_at":"2026-12-02T08:00:00Z","head_hash":"sha256:000000000000000000000000000000000000000000000000000000000000002a","kind":"SCHEDULED","seq":42,"tenant_id":"ten_Aaaa1111","version":1}`,
+	}
+	for name, b := range bad {
+		if _, err := ParseCorrection([]byte(b)); err == nil {
+			t.Errorf("%s was parsed", name)
+		}
+	}
+}
+
+// The checker reads a correction apart from the anchors: it is not an anchor (not counted, never the newest), it is listed with where it was found, and one that does not parse is a malformed
+// object (an ERROR, A2240), never a correction.
+func TestTheCheckerReadsACorrectionApartFromTheAnchors(t *testing.T) {
+	r := newRig(t)
+	rows := chainRows(t, testTenant, 12, "")
+	publishAt(t, r, rows, KindScheduled, "")
+	c := goodCorrection()
+	canon, err := c.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := r.f.writer(t, r.clk)
+	rc, err := w.Put(tctx(t), c.Key(), canon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := checker(r, t).Check(tctx(t), testTenant, rows)
+	if err != nil || res.Anchors != 1 || len(res.Findings) != 0 || len(res.Corrections) != 1 {
+		t.Fatalf("err %v %+v", err, res)
+	}
+	if got := res.Corrections[0]; got.Doc != c || got.Key != c.Key() || got.VersionID != rc.VersionID {
+		t.Fatalf("correction %+v, want the document found at %s version %s", got, c.Key(), rc.VersionID)
+	}
+	if res.Newest == nil || res.Newest.Seq != 12 {
+		t.Fatalf("newest %+v: a correction must not change it", res.Newest)
+	}
+
+	// A correction-shaped object that is not a correction, and one that belongs to another tenant or sits at another key, is malformed.
+	junk := TenantPrefix(testTenant) + "correction-" + strings.Repeat("0", 32) + ".json"
+	if _, err := w.Put(tctx(t), junk, []byte("not a correction")); err != nil {
+		t.Fatal(err)
+	}
+	foreign := goodCorrection()
+	foreign.TenantID = "ten_Bbbb2222"
+	foreign.WrongKey = strings.Replace(foreign.WrongKey, testTenant, "ten_Bbbb2222", 1)
+	fb, _ := foreign.Canonical()
+	if _, err := w.Put(tctx(t), TenantPrefix(testTenant)+"correction-"+strings.Repeat("1", 32)+".json", fb); err != nil {
+		t.Fatal(err)
+	}
+	moved := goodCorrection()
+	mb, _ := moved.Canonical()
+	if _, err := w.Put(tctx(t), TenantPrefix(testTenant)+"correction-"+strings.Repeat("2", 32)+".json", mb); err != nil {
+		t.Fatal(err)
+	}
+	res, err = checker(r, t).Check(tctx(t), testTenant, rows)
+	if err != nil || res.Anchors != 4 || len(res.Corrections) != 1 {
+		t.Fatalf("err %v %+v: the anchor and the three malformed objects are read, the correction is not an anchor", err, res)
+	}
+	if len(res.Findings) != 3 {
+		t.Fatalf("findings %+v, want three malformed objects (junk, another tenant's, one at the wrong key)", res.Findings)
+	}
+	for _, f := range res.Findings {
+		if f.Kind != FindingMalformed {
+			t.Errorf("finding %+v is not malformed", f)
+		}
+	}
+}
