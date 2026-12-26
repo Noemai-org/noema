@@ -97,7 +97,7 @@ class TheG2Run(unittest.TestCase):
                 return await sheet.post(url, headers, body, timeout_s, max_bytes)
             raw = json.loads((build.ROOT / requests.HARNESS).read_text(encoding="utf-8"))
             environ = {build.provider_env_name(raw, name): build.DRY_PLACEHOLDER for name in raw["providers"]}
-            recorder = Recorder(Path(tmp), "g2", "openai", "unpinned", lambda: datetime.now(UTC))
+            recorder = Recorder(Path(tmp), "g2", "openai", "unpinned", lambda: datetime(2026, 12, 26, tzinfo=UTC))
             backend = build.build_backend(False, environ, BudgetGuard(limit_micros=PRIOR + RUN_CAP, spent_micros=PRIOR), recorder,
                                           SimpleNamespace(harness_config=requests.HARNESS, pack_ref=requests.PACK_REF, g2=True), inner=SimpleNamespace(post=post))
             for item in inputs:

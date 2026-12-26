@@ -628,3 +628,7 @@ A local run with synthetic data, never evidence, on a combined copy of open bran
 
 ## Pre-work for the next agent
 - Do not change a value: the Founder rules them (A2186 covers the operator values only).
+
+# Session 2026-12-26 13:35 WAT · ENV-04 · G2 · a flaky test of the hostile provider
+
+- `services/model/tests/test_provider_mode_attacks.py` failed now and then: the hostile provider wrote its log line after its reply, and the test reads the log as soon as it has the reply. The line now comes first (`benchmark/evil_provider/server.py`). Regression case: `LogOrderTest` in `benchmark/evil_provider/test_server.py`, seen failing first, locally. The attacks and the replies are unchanged.

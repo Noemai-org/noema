@@ -1,6 +1,7 @@
 """The HTTP surface: OpenAI-compatible chat completions and responses, the decision shape, errors, and what it never does."""
 import json
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -186,6 +187,27 @@ class NoOutboundTest(unittest.TestCase):
                 modules = [a.name for a in node.names] if isinstance(node, ast.Import) else ([node.module or ""] if isinstance(node, ast.ImportFrom) else [])
                 for module in modules:
                     self.assertNotIn(module, banned, f"{name} imports {module}")
+
+
+class LogOrderTest(unittest.TestCase):
+    """ENV-04 (plan §12: a flaky test is a bug): whoever holds the reply can read the request's line in the log."""
+
+    def test_a_reply_is_never_ahead_of_its_line_in_the_log(self) -> None:
+        lines: list[dict[str, Any]] = []
+
+        def slow(line: dict[str, Any]) -> None:
+            time.sleep(0.2)
+            lines.append(line)
+        server = make_server("127.0.0.1", 0, Config(), {}, slow)
+        thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
+        thread.start()
+        try:
+            status, _, _ = call(f"http://127.0.0.1:{server.server_address[1]}", "/healthz", method="GET")
+            self.assertEqual((status, [line["path"] for line in lines]), (200, ["/healthz"]))
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(5)
 
 
 if __name__ == "__main__":
