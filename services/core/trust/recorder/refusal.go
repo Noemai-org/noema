@@ -38,7 +38,7 @@ type RefusalSummary struct {
 }
 
 // Refusals writes TRUST_REFUSED at minor 4.15, the one that adds its two payloads (the contract's table answers 4.11, the form that names a decision), for a refusal
-// with no admitted intent, and the summary of those over the limit the enterprise sets (migration 0128). It never commits or rolls back, and holds no limit: the database reads the tenant's own setting, and with none every refusal has its event.
+// with no admitted intent, and the summary of those over the limit the enterprise sets (migration 0226). It never commits or rolls back, and holds no limit: the database reads the tenant's own setting, and with none every refusal has its event.
 type Refusals struct {
 	Appender *chain.Appender
 	IDs      chain.IDSource

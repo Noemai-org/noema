@@ -1,4 +1,4 @@
--- 0128: the limit of the refusals of one principal that have an event of their own (TRU-14; A2156, Interim; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001, REQ-SEC-004; INV-12; AGENT-16). Forward-only: never edited after
+-- 0226: the limit of the refusals of one principal that have an event of their own (TRU-14; A2156, Interim; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001, REQ-SEC-004; INV-12; AGENT-16). Forward-only: never edited after
 -- merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). `Migrate` accepts the gap below this number.
 --
 -- A refusal at T1 with no admitted intent is one TRUST_REFUSED event. The enterprise may set, for its tenant, how many such events one principal has in one period; one summary event counts the rest. There is no

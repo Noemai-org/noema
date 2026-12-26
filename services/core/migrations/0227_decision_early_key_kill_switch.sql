@@ -1,4 +1,4 @@
--- 0129: an UNKNOWN whose one reason is the tenant's kill switch may name a turn and a verified principal (TRU-14; A2161, Interim; REQ-TRU-001, REQ-TRU-010, REQ-OPS-002, REQ-AUD-001; INV-03, INV-17, INV-21).
+-- 0227: an UNKNOWN whose one reason is the tenant's kill switch may name a turn and a verified principal (TRU-14; A2161, Interim; REQ-TRU-001, REQ-TRU-010, REQ-OPS-002, REQ-AUD-001; INV-03, INV-17, INV-21).
 -- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
 -- A write that is asked for while the tenant's kill switch is on is UNKNOWN WRITES_DISABLED at T3, before any evidence is read. A2161: its DECISION_MADE names the kill switch, so the decision is stored, and like

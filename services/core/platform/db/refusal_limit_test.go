@@ -1,6 +1,6 @@
 package db_test
 
-// TRU-14, A2156 (Interim; migration 0128; REQ-TRU-001, REQ-AUD-001, REQ-SEC-004; INV-12, AGENT-16): the enterprise's limit of the refusals of one principal that have an event of their own, and the period it is
+// TRU-14, A2156 (Interim; migration 0226; REQ-TRU-001, REQ-AUD-001, REQ-SEC-004; INV-12, AGENT-16): the enterprise's limit of the refusals of one principal that have an event of their own, and the period it is
 // counted in. With no limit, or half of one, every refusal is written. Real PostgreSQL, one login for each tenant and power. The tests age a window instead of waiting for it. All data is SYNTHETIC.
 
 import (
@@ -281,7 +281,7 @@ func TestA2151ADatabaseAt0104UpgradedEqualsANewOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	later, err := db.Migrate(ctx(t), upgraded, migrations.FS)
-	if err != nil || !strings.Contains(strings.Join(later, ","), "0128_refusal_limit.sql,0129_decision_early_key_kill_switch.sql") {
+	if err != nil || !strings.Contains(strings.Join(later, ","), "0226_refusal_limit.sql,0227_decision_early_key_kill_switch.sql") {
 		t.Fatalf("the upgrade applied %v (%v)", later, err)
 	}
 	if d := diff(catalog(t, upgraded), catalog(t, migrated(t))); len(d) > 0 {

@@ -38,7 +38,7 @@ func TestAnEarlyEscalateRejectOrClarifyMayNameATurnAndAPrincipal(t *testing.T) {
 	}
 }
 
-// A2161 (Interim; migration 0129): an UNKNOWN names a turn only when the kill switch is its one reason. Every other UNKNOWN, and that reason on any other outcome, is refused as before.
+// A2161 (Interim; migration 0227): an UNKNOWN names a turn only when the kill switch is its one reason. Every other UNKNOWN, and that reason on any other outcome, is refused as before.
 func TestA2161OnlyTheKillSwitchsUnknownMayNameATurn(t *testing.T) {
 	pool := basisWorld(t)
 	for i, c := range []struct {

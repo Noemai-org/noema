@@ -14,10 +14,10 @@
 // the generated decoder does not know them: SLOT offers nothing and names no candidate set (A582, A593); OPTIONS and ATTRIBUTE name theirs. A CLARIFY with an incomplete basis (a question
 // asked before the evidence is read) is not written: the early key of migration 0040 and its CHECK (0043) allow only ESCALATE and REJECT (listed for a ruling).
 //
-// An UNKNOWN is not written, but for one: the kill switch's (T3, WRITES_DISABLED alone, reached before the evidence; A2161, migration 0129). It is an early decision like the others: DECISION_MADE names the reason, and it
+// An UNKNOWN is not written, but for one: the kill switch's (T3, WRITES_DISABLED alone, reached before the evidence; A2161, migration 0227). It is an early decision like the others: DECISION_MADE names the reason, and it
 // has no TRUST_REFUSED, which is for a REJECT, and no grant.
 //
-// A refusal at T1 with no admitted intent has no decision to write. Refusals (refusal.go; A2156, migration 0128) writes its one TRUST_REFUSED, with the hash of the raw reference, and the summary of a principal's
+// A refusal at T1 with no admitted intent has no decision to write. Refusals (refusal.go; A2156, migration 0226) writes its one TRUST_REFUSED, with the hash of the raw reference, and the summary of a principal's
 // refusals beyond the limit the enterprise sets.
 //
 // Order inside Write, which is the order of the Record-first rule (PERD §32.4, EC-E16): the request and the basis are checked; POLICY_EVALUATED is appended, one for
