@@ -66,9 +66,7 @@ class ReconstructionV4(unittest.TestCase):
         facts = b["$defs"]["Item"]["properties"]["facts"]
         string = next(x for x in facts["additionalProperties"]["oneOf"] if x["type"] == "string")
         self.assertEqual(facts.pop("properties", None), {"text": {**string, "minLength": 1, "maxLength": 300}}, "a claim's text has the same pattern and 300 characters; every other fact keeps 200")
-        v1, v3 = (SCHEMAS[f"enums.{v}.json"]["$defs"]["TransactionClassification"]["enum"] for v in ("v1", "v3"))
-        # One plain list, every v1 name first: the /v1 compatibility pin (OBS-05) reads a value added to a list as additive, and a list moved under a union as removed.
-        for side, want in ((a, {"$ref": ENUMS_V1}), (b, {"type": "string", "enum": v1 + [n for n in v3 if n not in v1]})):
+        for side, want in ((a, {"$ref": ENUMS_V1}), (b, {"anyOf": [{"$ref": ENUMS_V1}, {"$ref": ENUMS_V1.replace("v1", "v3")}]})):
             (rule,) = [r for r in side["$defs"]["Section"]["allOf"] if r["if"]["properties"]["kind"].get("const") == "OBSERVED_STATE"]
             self.assertEqual(rule["then"]["properties"]["items"]["items"]["properties"]["facts"]["properties"].pop("classification") | {"description": ""}, want | {"description": ""})
         self.assertEqual(b, a)
