@@ -72,10 +72,13 @@ type executionSeams struct {
 type executionSide struct {
 	Controllers map[string]*controller.Controller
 	// Metrics are the counters every Controller of the side shares (A1734: noema_agent_key_list_spend_refusals_total); a registry reads them here when one exists (A722).
-	Metrics  *controller.Metrics
-	Executor orchestrator.Executor
-	Verifier orchestrator.Verifier
-	Bindings orchestrator.Bindings
+	Metrics *controller.Metrics
+	// ExecuteTimeout is the required bound of one Execute (EnvExecutionExecuteTimeout), set once the side is built. A live Execute cannot hold an attempt longer; with the worker's
+	// activity timeout (a workflow activity may hold a write longer) it sets the minimum age of the sweeper (A2030; compose_execrecovery.go).
+	ExecuteTimeout time.Duration
+	Executor       orchestrator.Executor
+	Verifier       orchestrator.Verifier
+	Bindings       orchestrator.Bindings
 	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
 	Slots map[string]slotReader
 	Gaps  []string
@@ -179,7 +182,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		ctls[t] = ctl
 		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
 	}
-	side.Controllers, side.Executor, side.Slots = ctls, &tenantExecutor{byTenant: byTenant}, slots
+	side.Controllers, side.Executor, side.Slots, side.ExecuteTimeout = ctls, &tenantExecutor{byTenant: byTenant}, slots, execute
 	return side, nil
 }
 

@@ -582,3 +582,21 @@ func TestAQueryWithNoCounterpartySendsNoCounterpartyParameter(t *testing.T) {
 		t.Fatalf("query = %s, want no counterparty parameter", f.seen[0].query)
 	}
 }
+
+// AMB-03: the last four digits of the other party's account are taken as the stand-in states them. Absent stays absent, and more than four digits is no answer.
+func TestAMB03TheOtherPartysAccountSuffixIsTakenOnlyWhenItIsStated(t *testing.T) {
+	for stated, want := range map[string]string{``: "", `"counterparty_account_last4":"3334",`: "3334", `"counterparty_account_last4":"0123456789",`: "refused"} {
+		f := newFakeStandin(t)
+		f.body("/standin/v1/transactions", 200, strings.Replace(candBody, `"counterparty":`, stated+`"counterparty":`, 1))
+		page, err := newStandinClient(t, f).FindCandidates(sdl(t, 5*time.Second), sScope, adapters.TransactionQuery{AccountRef: "acc_usr_aa", Limit: 10})
+		if want == "refused" {
+			if re := sFail(t, err); re.Failure != adapters.ReadMalformed || strings.Contains(err.Error(), "0123456789") {
+				t.Errorf("%s: %v; want MALFORMED that repeats nothing", stated, err)
+			}
+			continue
+		}
+		if err != nil || len(page.Items) != 1 || page.Items[0].CounterpartySuffix != want {
+			t.Errorf("%s: %+v, %v; want %q", stated, page.Items, err, want)
+		}
+	}
+}
