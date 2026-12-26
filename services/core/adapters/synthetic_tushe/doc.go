@@ -3,7 +3,8 @@
 //
 // Implements: REQ-ENV-001, REQ-NFR-006, REQ-EXE-007, REQ-CTX-008.
 //
-// May import: platform/{clock,config,telemetry,redaction}, internal/contracts.
+// May import: adapters, platform/{clock,config,crypto,sourceread,telemetry,redaction}, internal/contracts, and
+// outcome/verifier for the read port it answers (TargetReader; A1052), never for a verdict.
 //
 // Must never: expose a monetary call (BD-08); be imported by anything but execution and evidence (import-
 // adapters); hold an oracle credential (INV-22).
