@@ -71,6 +71,83 @@ Overlap with #1516 (`git diff origin/main...origin/integ/gw1`): `services/core/r
 - Exact next step: when C1's `POLICY_EVALUATED` producer carries `rule_ids`, add the key to its projection (red first), then PCK-06's `control_refs` fact as a pointer, never a claim (A896).
 - Do not touch: `transitions.yaml`.
 
+# Session 2026-12-23 · REC-14 · G2
+
+## Audit (`done_when`)
+
+| done_when item | What `main` already satisfied | What this adds | What is missing |
+|---|---|---|---|
+| The reconstruction shows the five parts together | pre and post state; the evidence snapshot is in noema#1601, under this branch | the policy rule: `POLICY_EVALUATED` serves `rule_ids`, one item for each policy version (`record/reconstruct/project.go`, `rule_ids.go`) | the producer is noema#1658, not merged; the delegation waits for a producer (Mode 2, A1752); `control_refs` (below) |
+| The mapping table adds no state and points to the SoT | noema#1171 | nothing | nothing |
+| Tests show UNKNOWN and CONTRADICTORY never become success | UNKNOWN: `verdictlifecycle/table_test.go` | three named tests for CONTRADICTORY (below) | one open point: a CONTRADICTORY fact beside KNOWN ones (below) |
+
+## Session summary
+- What changed: `rule_ids` is served in POLICY and nothing else is new. A decision under two policy versions shows two items, each with its own rules. An older event without `rule_ids` shows none. An empty list, a list over the contract's 50, or an item that is not a rule ID (`PackId`, `policy-rule` contract) is refused. That refusal, like every fact outside its contract, stops the whole reconstruction.
+- Why: A1546, A1752; REQ-AUD-001, REQ-AUD-003; INV-09, INV-10.
+- No contract change: the facts map of `reconstruction` is open. The new golden body is valid under it (`tools/contracts/test_reconstruction_golden.py`).
+- Surfaces that gain nothing, each with a test: the audit principal's `payloads`, `record/disclosure` and `record/export`.
+- CONTRADICTORY: `outcome/verifier/contradictory_test.go` (contradictory reads are never ACHIEVED), `orchestrator/verdictlifecycle/contradictory_test.go` (no path to COMPLETED without a fresh decision or a verdict), `trust/reconcile/contradictory_test.go` (no settled answer rests on a CONTRADICTORY fact). They passed at once, so there is no red for them; mutants stand in.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Open point found: a CONTRADICTORY fact beside KNOWN ones is ignored
+- With the shipped rule set, two KNOWN facts that settle the question plus a third, required fact with the status CONTRADICTORY give a confirmed success. A contradiction is built only from KNOWN facts that disagree (`isKnown`, `trust/reconcile/reconcile.go`), and the rule set guards only KNOWN and UNAVAILABLE facts.
+- It is latent: `evidence/layer/status.go` never assigns CONTRADICTORY, so no core path is known to produce it. Two KNOWN facts that disagree do give CONTRADICTORY_STATE.
+- Not fixed here: it is Trust logic or pack rule data, outside this card. Decision needed (Architect): should a required CONTRADICTORY fact stop a settled answer? The safer reading is yes.
+- Related and already ruled (A225, A254): when a pack routes no escalation for a contradiction, a read on the frozen target goes on, so it can be explained and completed. That is an answer to a question, not an achieved outcome.
+
+## PCK-06 `control_refs`: stopped, not built
+A1754 asks for the pack's `control_refs` at the recorded policy version, labelled "reference, not a claim". It cannot be built within this card:
+1. **No source.** No Record event holds them, and REQ-AUD-003 builds every element only from Record events and the objects they reference. The database keeps only a policy version's document hash (migration 0035), and the `record_read` login may read the Record only. The core holds the pack it loaded, which may not be the recorded version, and its view of a rule (`PolicyRuleV1`) drops the member.
+2. **The contract cannot carry them as written.** A fact is a string, a number, a boolean or a list of strings: it cannot tie a reference to its rule. Its pattern refuses a run of more than four digits, and masking would change a reference such as a standard number with five digits.
+3. **Smallest way I see, for the Architect:** Trust writes each applied rule's `control_refs` in `POLICY_EVALUATED` (so the Record proves what the version said), and a `reconstruction` minor adds a closed member of rule ID, references and a constant label. Until then nothing is served. No shipped pack has a `control_refs`, so nothing is hidden today. Which export shows them is OD-P-257.
+
+## Overlap
+- noema#1601: this branch is cut from its head `37c2234e`. noema#1594 also edits `project.go`: the textual conflict is in noema#1601's own line (`idShapes`), not in this change; its golden files change too, so whichever merges second regenerates `policy_versions.golden.json` if the body changes.
+- noema#1658 (the producer), #1586, #1607, #1625, #1551: merge with no textual conflict.
+- After noema#1658, a test that builds a reconstruction must use rule IDs of the contract's form: `r_permit` in `adapters/outcome_e2e/real_grant_test.go` is refused. No test of that package, `execution/e2e` or `cmd/core` fails today with both changes together.
+
+## QA
+- Red `a32b94d71`, seen failing locally (nothing was pushed): `project_policy_test.go:48: item 0: rule_ids <nil>, want [test.pol.default.permit_case_writes test.pol.workflow.case_dedupe]`.
+- Hand mutants, 13 of 13 killed, each restored: key dropped; `control_refs` served; `rule_ids` required; typed case dropped; empty list accepted; pattern dropped; mask dropped; disclosure allow-list widened; Outcome's reads not compared; UNKNOWN marked success; an arrow from BLOCKED_UNKNOWN to EXPLAINING; CONTRADICTORY counted as KNOWN; CONTRADICTORY read by the rules as KNOWN.
+- With the real producer: a scratch copy of noema#1658 plus this change, Trust's writer under two policy versions, then `Build`: both versions served, each with its rule. `adapters/outcome_e2e` (reconstruction and policy tests), `execution/e2e`, `trust/policystore` and `cmd/core` pass there. The probe is not committed.
+- Empty, huge (50 and 51), wrong types: tested. Concurrent, replayed, crash: not applicable, a pure read of verified rows. Wrong tenant and identity: unchanged, the existing tests of the package pass.
+- Try to break: free text in the list is refused; a long digit run is masked.
+- Runs: `./record/reconstruct ./record/disclosure/... ./record/export ./trust/reconcile ./outcome/verifier ./orchestrator/verdictlifecycle` ok; lint OK; neutrality guard clean; gitleaks clean over the range.
+
+## Pre-work for the next agent
+- Exact next step: after noema#1601 and noema#1658 merge, retarget to `main`; then the ruling on `control_refs`.
+- Open questions (owner): the open point and the `control_refs` source and contract (Architect).
+- Files to read first: `record/reconstruct/rule_ids.go`, `trust/recorder/policy_evaluated.go`.
+- Do not touch: `transitions.yaml`.
+
+# Session 2026-12-24 · REC-14 · G2 (A1974; the parts together)
+
+## Audit (`done_when`)
+
+| done_when item | Shown by | What is missing |
+|---|---|---|
+| The reconstruction shows the five parts together | `record/reconstruct/five_parts_test.go` `TestOneReconstructionShowsTheStatesTheSnapshotAndTheRuleTogetherAndAnUnknownVerdictStaysUnknown`: one body, real PostgreSQL, each part citing its own event | the delegation: no event carries one yet (Mode 2, BEN-39). The test holds that the body does not make one up. The rule's producer is noema#1658 |
+| The mapping table adds no state and points to the SoT | noema#1171, unchanged | nothing |
+| UNKNOWN and CONTRADICTORY never become success | the tests of 23 Dec, and `trust/reconcile/contradictory_test.go`: a required CONTRADICTORY fact beside KNOWN ones stops a settled answer | nothing |
+
+## Session summary
+- What changed: the open point of 23 Dec is closed by A1974. `trust/reconcile/contradicted.go`: a required fact whose status is CONTRADICTORY turns a settled answer into the rule set's fallback, INSUFFICIENT_EVIDENCE, and the answer cites that fact.
+- Two readings, both the safer one (AGENT-20), for the Architect to confirm. (1) "Settled" covers the three terminal classifications and the three pending ones, because the intake lets a pending one go on (the reading A659 made for a disagreement inside its window). (2) The answer is INSUFFICIENT_EVIDENCE and not CONTRADICTORY_STATE, because a freeze names a pair of facts and one fact names none. An answer that already says the state is open stays as it is.
+- No threshold, rule set or pack changes. No evidence layer assigns CONTRADICTORY today, so no live answer changes.
+- Regression cases added: the red test. Debt entries: none. Conflicts raised: none.
+
+## Overlap
+- No other branch edits `trust/reconcile`. noema#1594 as before.
+
+## QA
+- Red `87367fc20`, failing locally: `contradictory_test.go:72: set 29: COMPENSATION_CONFIRMED, and with a required CONTRADICTORY fact beside it {Classification:COMPENSATION_CONFIRMED ...}; want INSUFFICIENT_EVIDENCE that cites the fact`.
+- Hand mutants, 6 of 6 caught: a fact that is not required stops too; nothing stops; a duplicate hidden; a contradiction hidden; a pending correction counted as open; the fact not cited.
+- Order of arrival: the permutation test covers the new path. Tenant, identity, replay and crash do not apply to a pure function.
+- Runs: `./trust/... ./evidence/... ./record/reconstruct`.
+
+## Pre-work for the next agent
+- `ruleIDsFact` serves an empty list, "evaluated, no rule matched" (TRU-08). It refused one before, and such a decision's whole reconstruction with it; a run of all the gate's branches together showed it.
+- The control references are PCK-06's own pull request, stacked on this one.
 # Session 2026-12-24 21:00 WAT · REC-14 · G2 (the rehearsal: a digest fact broke the reconstruction's own contract)
 
 ## Session summary

@@ -91,7 +91,7 @@ var projections = map[string]projection{
 	"CONTRADICTION_FREEZE_CLEARED": {secObserved, basisEvidence, observedKeys, nil},
 	"SLA_EVALUATED":                {secObserved, basisEvidence, observedKeys, nil},
 	"INBOUND_EVENT_RECEIVED":       {secObserved, basisEvidence, observedKeys, nil},
-	"POLICY_EVALUATED":             {secPolicy, basisRule, []string{"policy_id", "policy_version", "reason_codes"}, nil},
+	"POLICY_EVALUATED":             {secPolicy, basisRule, []string{"policy_id", "policy_version", "rule_ids", "reason_codes"}, nil},
 	"CONFIRMATION_REQUESTED":       {secAuthority, basisRule, authorityKeys, nil},
 	"CONFIRMATION_RECEIVED":        {secAuthority, basisPrincipal, []string{"confirmation_id", "accepted"}, nil},
 	"CONFIRMATION_EXPIRED":         {secAuthority, basisRule, authorityKeys, nil},
@@ -266,6 +266,8 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 			return nil, projErr("%s is not a string of 1 to %d characters", key, maxClaimText)
 		}
 		return maskText(s), nil
+	case "rule_ids":
+		return ruleIDsFact(key, v)
 	case "disclosed_refs":
 		list, err := listFact(key, v)
 		if err != nil {
