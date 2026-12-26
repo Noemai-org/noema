@@ -56,6 +56,10 @@ type evaluation struct {
 	// waitUntil is the end of the convergence window T10 saw (REQ-RES-005): zero when the answer does not wait; T11 then ends in WAIT.
 	waitUntil          int64
 	allowedUnderFreeze []string
+	// lateAccept is the refusal T10 found owed to a person who accepted this write before a confirmed compensation froze its target (US-18); T13 gives it, with the layers
+	// the policy left. Nil on every other path.
+	lateAccept *Confirmation
+	lateLayers decide.Authority
 	// authorized is the capabilities the intent and the tenant's policy authorize (Capabilities.Authorized plus the intent's own capability), sorted, read once per evaluation
 	// by the first step that needs it (T11 for a write): T11 asks the policy about each (A306), T12 asks the dispatch budget for each, T14 refuses a plan step outside it
 	// (Codex P1 and P2 on noema#572). nil until first read.

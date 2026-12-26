@@ -137,6 +137,7 @@ type us18World struct {
 
 	mu               sync.Mutex
 	snap             string
+	class            string // the classification the latest sealed snapshot carries
 	executed, verify int
 	results          []orchestrator.Result
 	failures         []error
@@ -209,7 +210,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 		t.Fatalf("evidence %v, %v", ev, err)
 	}
 	d := &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: us18Intent, Version: 1, IntentNode: us18Pack.IntentNode, IntentHash: us18Hash("intent"), CorrelationID: us18Corr, PrincipalID: us18User,
-		TargetRef: us18Pack.Target, RequestedCapability: us18Pack.Capability, View: decide.IntentView{Version: 1}}}
+		TargetRef: us18Pack.Target, RequestedCapability: us18Pack.Capability, View: decide.IntentView{Version: 1}}, reversed: w.reversed}
 	if w.remedy != nil {
 		d.remedy = &w.remedy.amount
 	}
@@ -523,8 +524,15 @@ func (w *us18World) seal(id string, state us18State) {
 		t.Fatal(err)
 	}
 	w.mu.Lock()
-	w.snap = "evs_" + id
+	w.snap, w.class = "evs_"+id, state.Classification
 	w.mu.Unlock()
+}
+
+// reversed says whether the latest sealed snapshot shows that the original was undone.
+func (w *us18World) reversed() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.class == us18Pack.After.Classification
 }
 
 func (w *us18World) count(q string, args ...any) int {

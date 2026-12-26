@@ -9,14 +9,25 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/Noemai-org/noema/services/core/execution/brake"
 )
 
-// Person is what a verified sign-in token of a person gives the control plane: the token's once-only ID, which is spent in the transaction of the change (A2165).
+// Person is what a verified sign-in token of a person gives the control plane (A2165, A2268): the token's once-only ID, which is spent in the transaction of the change, whether the token holds the
+// permission to clear, and whether the sign-in is fresh. The zero value may clear nothing.
 type Person struct {
-	TokenID string
+	TokenID     string
+	MayClear    bool
+	FreshSignIn bool
 }
+
+// Refusals of a clear (A2268). Each is ErrForbidden, and each is on the Record with its reason.
+var (
+	// ErrPersonRequired: a certificate alone asked for the clear. It may stop Noema and never restart it.
+	ErrPersonRequired = fmt.Errorf("%w: a clear needs a person's own sign-in", ErrForbidden)
+	// ErrNotPermitted: the person's token does not hold the permission to clear.
+	ErrNotPermitted = fmt.Errorf("%w: the person may not clear", ErrForbidden)
+	// ErrStepUpRequired: the person's sign-in is not fresh.
+	ErrStepUpRequired = fmt.Errorf("%w: a clear needs a fresh sign-in", ErrForbidden)
+)
 
 // ErrTokenReplayed: the once-only ID of the person's token was spent already. Nothing changed and nothing was written.
 var ErrTokenReplayed = errors.New("controlplane: the person's token has been used")
@@ -25,10 +36,9 @@ var ErrTokenReplayed = errors.New("controlplane: the person's token has been use
 const uniqueViolation = "23505"
 
 var (
-	// personNameRe is the name part of the Record's `operator:<id>`; tokenIDRe is the stored shape of a once-only ID (migration 0105); reasonRe is a closed word.
+	// personNameRe is the name part of the Record's `operator:<id>`; tokenIDRe is the stored shape of a once-only ID (migration 0105).
 	personNameRe = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
 	tokenIDRe    = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\z`)
-	reasonRe     = regexp.MustCompile(`\A[A-Z][A-Z_]{0,39}\z`)
 )
 
 func (s *Switch) checkPerson(c Caller) error {
@@ -59,18 +69,34 @@ func (s *Switch) spend(ctx context.Context, tx pgx.Tx, c Caller) error {
 	return fmt.Errorf("controlplane: the person's token could not be spent: %w", err)
 }
 
-// RecordScopeClearRefused records that a person asked for a scope's clear and was refused, with the reason as a closed word, and changes nothing: SECURITY_EVENT KILL_SWITCH_CLEAR_REFUSED (A1959). The
-// person's token is not spent.
-func (s *Switch) RecordScopeClearRefused(ctx context.Context, tenantID, correlationID string, sc brake.Scope, c Caller, reason string) error {
-	if err := s.checkScope(sc, c); err != nil {
-		return err
+// mayClear says why a caller may not start again what was stopped, or nil (A2268). The check is here, behind every caller, so nothing inside the process clears without a person: the role alone is not enough.
+func mayClear(c Caller) (reason string, err error) {
+	switch {
+	case c.Role != RoleAdmin:
+		return "", ErrForbidden
+	case c.Person == nil:
+		return "PERSON_REQUIRED", ErrPersonRequired
+	case !c.Person.MayClear:
+		return "NOT_PERMITTED", ErrNotPermitted
+	case !c.Person.FreshSignIn:
+		return "STEP_UP_REQUIRED", ErrStepUpRequired
 	}
-	if !reasonRe.MatchString(reason) {
-		return ErrCaller
+	return "", nil
+}
+
+// refuseClear records a refused clear as SECURITY_EVENT KILL_SWITCH_CLEAR_REFUSED, with the reason as a closed word when there is one, and changes nothing: the person's token is not spent. It returns the refusal
+// itself, or the refusal joined with the fault when the Record cannot take it.
+func (s *Switch) refuseClear(ctx context.Context, tenantID, correlationID string, c Caller, refusal error, reason string, payload map[string]any) error {
+	payload["requested"] = "clear"
+	if reason != "" {
+		payload["reason"] = reason
 	}
-	return s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
-		return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, scopePayload(sc, c, map[string]any{"requested": "clear", "reason": reason}))
-	})
+	if werr := s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, payload)
+	}); werr != nil {
+		return errors.Join(refusal, werr)
+	}
+	return refusal
 }
 
 // actorOf is the Record's actor: the person a verified token names, the operator of a certificate, or the emitter itself for the verification service, which is no person (INV-12).
