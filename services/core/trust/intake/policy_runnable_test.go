@@ -65,3 +65,22 @@ func TestA363WithNoRunnablePortTheWholeAuthorizedSetIsAskedAbout(t *testing.T) {
 		t.Errorf("%s, asked about %v; want ALLOW after the whole set", res.Decision.Outcome(), p.queried())
 	}
 }
+
+// The intent's own capability is asked about also when only another step can run: a person who asks for one thing is never answered by the rules of another alone.
+func TestA363TheIntentsOwnCapabilityIsAskedAboutBesideWhatCanRun(t *testing.T) {
+	_, p, ev := firstEval(t, &runFake{ids: []string{capRoute}})
+	ev.run(tctx(t), ev.policySteps())
+	if !slices.Equal(p.queried(), []string{capCase, capRoute}) {
+		t.Errorf("asked about %v; want the intent's own %s too", p.queried(), capCase)
+	}
+}
+
+// A later step is judged after the one before it was verified, so nothing is left out of its question: what can run "now" is a question of a first evaluation only.
+func TestA363ALaterStepAsksAboutAllOfItsCapabilities(t *testing.T) {
+	r := &runFake{ids: []string{capCase}}
+	_, _, ev := firstEval(t, r)
+	ev.step = &stepScope{}
+	if got, err := ev.askedCapabilities(tctx(t), []string{capCase, capRoute}); err != nil || !slices.Equal(got, []string{capCase, capRoute}) {
+		t.Errorf("asks about %v, %v; want both", got, err)
+	}
+}
