@@ -126,8 +126,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if !bound(g, step) {
 		return c.void(ctx, g, VoidBindingMismatch)
 	}
-	// REQ-EXE-010: a governed write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
-	if step.GovernedWrite {
+	// REQ-EXE-010: a governed write dispatches only through a connector whose current qualification places the command at a tier the write may use, and a handoff only through one qualified for it (A1889). A shortfall is a refusal that goes back to Trust.
+	if step.qualified() {
 		v, err := c.tierVerdict(ctx, tenantID, g, step)
 		switch {
 		case errors.Is(err, errTierUnbound):
@@ -176,12 +176,14 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	}
 	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
 	var facts *DispatchFacts
-	if step.GovernedWrite {
+	if step.qualified() {
 		v, read, err := c.tierGate(ctx, tenantID, g, step)
 		if err != nil {
 			return c.void(ctx, g, VoidRevalidationFailed)
 		}
-		facts = &read
+		if step.GovernedWrite {
+			facts = &read
+		}
 		if v.Action != connector.ActionDispatch {
 			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
 				return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)

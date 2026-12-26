@@ -73,9 +73,10 @@ class ConnectorQualificationRecordV1(ContractModel):
     absence_conditions: ConnectorQualificationRecordV1AbsenceConditions
     missing_guarantees: Annotated[list[ConnectorQualificationRecordV1MissingGuaranteesItem], Field(max_length=10)]
     attestations: Annotated[list[ConnectorQualificationRecordV1AttestationsItem], Field(min_length=1, max_length=2)] | None = Field(default=None)
+    safety_checks_passed: bool | None = Field(default=None)
     kit_run_sha256: CommonV1Hash
     sig: CommonV1Sig
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['attestations'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['attestations', 'safety_checks_passed'])
 
 
 ConnectorQualificationRecordV1AbsenceConditions.model_rebuild()

@@ -3,6 +3,7 @@ package connector
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -10,6 +11,14 @@ import (
 
 // ErrRecord is a qualification record the gate cannot read; the caller treats it as no qualification.
 var ErrRecord = errors.New("connector: qualification record is not readable")
+
+// safetySchema is the one minor version that may state safety_checks_passed (A1889): an older record never does.
+const safetySchema = "1.2"
+
+// safetyFailed says whether the record states that a safety check of its run failed or was not run.
+func safetyFailed(r *contracts.ConnectorQualificationRecordV1) bool {
+	return r.SafetyChecksPassed != nil && !*r.SafetyChecksPassed
+}
 
 // FromRecord reads the gate's input from a signed connector qualification record (A864, A884). The signature is verified before this is called. It returns the tier the gate may act on and the
 // instant the qualification stops counting: tier B holds only when the missing guarantees are NO_PER_ORIGINAL_RULE and UNFENCED_OTHER_WRITERS, tier A only with none, and anything else is tier C.
@@ -22,6 +31,9 @@ func FromRecord(r *contracts.ConnectorQualificationRecordV1, wantConnector, want
 	}
 	if r.ConnectorId != wantConnector || r.Command != wantCommand {
 		return nil, fmt.Errorf("%w: record is for another connector or command", ErrRecord)
+	}
+	if r.SafetyChecksPassed != nil && r.SchemaVersion != safetySchema {
+		return nil, fmt.Errorf("%w: safety_checks_passed in a record of another version", ErrRecord)
 	}
 	exp, err := time.Parse(time.RFC3339, string(r.ValidUntil))
 	if err != nil {
@@ -60,5 +72,10 @@ func FromRecord(r *contracts.ConnectorQualificationRecordV1, wantConnector, want
 			}
 		}
 	}
-	return &Qualification{Tier: tier, ExpiresAt: exp}, nil
+	if safetyFailed(r) {
+		tier = TierC // a connector that failed a safety check never dispatches (INV-34)
+	}
+	return &Qualification{Tier: tier, ExpiresAt: exp, SafetyChecksPassed: r.SafetyChecksPassed != nil && *r.SafetyChecksPassed,
+		VerifiedIndependently: !slices.Contains(r.MissingGuarantees, contracts.ConnectorQualificationRecordV1MissingGuaranteesItemNOINDEPENDENTVERIFICATION),
+		AbsenceProvable:       !slices.Contains(r.MissingGuarantees, contracts.ConnectorQualificationRecordV1MissingGuaranteesItemNOAUTHORITATIVEABSENCE)}, nil
 }

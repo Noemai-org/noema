@@ -25,5 +25,10 @@
   "attestation_called_measured.json": "additionalProperties",
   "attestation_list_empty.json": "minItems",
   "attestation_in_a_1_0_record.json": "const",
-  "attestation_of_finality.json": "enum"
+  "attestation_of_finality.json": "enum",
+  "safety_statement_in_a_1_0_record.json": "const",
+  "safety_statement_in_a_1_1_record.json": "const",
+  "safety_statement_as_text.json": "type",
+  "safety_statement_null.json": "type",
+  "tier_b_with_a_failed_safety_check.json": "const"
 }

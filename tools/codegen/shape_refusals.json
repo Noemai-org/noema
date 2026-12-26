@@ -225,6 +225,8 @@
  "connector-qualification-record/attestation_without_an_expiry.json": "required",
  "connector-qualification-record/fractional_window.json": "type",
  "connector-qualification-record/no_expiry.json": "required",
+ "connector-qualification-record/safety_statement_as_text.json": "type",
+ "connector-qualification-record/safety_statement_null.json": "type",
  "connector-qualification-record/tier_d.json": "enum",
  "connector-qualification-record/tier_lower_case.json": "enum",
  "connector-qualification-record/unknown_member.json": "additionalProperties",

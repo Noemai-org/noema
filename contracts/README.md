@@ -804,6 +804,20 @@ Four new schemas; no existing file is edited.
 
 `schemas/approval-packet.v2.json` is the approval packet with two changes from v1: `schema_version` is major 2, and `policy.policy_version` also accepts `sha256:<64 hex>`. Why: a confirmation request is bound to the composite of every policy version of its decision (trust/decide.CompositePolicyVersion), which has the hash form, and the database requires the packet's policy version to equal the request's (migration 0053), so a v1 packet could never agree with a real request. Nothing else is widened and the view (approval-packet-view.v1) is unchanged. Migration note: a producer sets schema_version to 2.0; v1 is kept and nothing is removed. Fixtures under `fixtures/valid|invalid/approval-packet.v2`; types regenerated (`make codegen`).
 
+## 2026-12-24 · connector-qualification-record.v1 minor 1.2 (EXE-18, ruling A1889; REQ-OPS-006, REQ-EXE-010; INV-34; AGENT-15)
+
+**What changed.** One optional boolean, `safety_checks_passed`: every safety check of the conformance run passed. It lets a connector that ranks tier C (for example, a target with no deduplication window) deliver a handoff, and nothing else: a `DELIVER_HANDOFF` command dispatches without the tier rule only when the signed, unexpired record of that connector and command says `true` and `NO_INDEPENDENT_VERIFICATION` is absent from `missing_guarantees`. Every other write keeps its tier.
+
+| Record | Reader before 1.2 | Reader of 1.2 |
+|---|---|---|
+| 1.0 or 1.1 | reads it as today | reads it as today; a handoff is not qualified |
+| 1.0 or 1.1 with the member | refused | refused |
+| 1.2 without the member | read as today; not signed (unknown minor) | read; a handoff is not qualified |
+| 1.2 with the member | refused (unknown member): the command has no qualification and does not dispatch | read |
+| 1.2, `false`, tier A or B | refused | refused by the schema and before signing; read as tier C |
+
+**Migration.** None for stored records: they are never rewritten or signed again. Deploy the core before the first 1.2 record is signed. A handoff connector needs a new conformance run and a new signed record. `attestations` may appear in 1.1 and 1.2. The table (migration 0050) checks named members only, so it stores a 1.2 record unchanged.
+
 ## 2026-12-19 · approval-packet.v3 (UND-GW1, ruling A1598; REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15)
 
 `schemas/approval-packet.v3.json` is the approval packet of version 2 with two changes: `schema_version` is major 3, and `value` is optional. Every other member is byte for byte the same. Why: a write that moves no money (the acct contact-channel change, whose pack-declared risk class is non-monetary and which declares no magnitude parameter) has no amount to show, and the database refuses an ACCEPT of a request with no stored packet (migration 0071). The packet of such a write omits `value`; it never carries a made-up zero amount. Trust builds a version 3 packet only when the capability's pack-declared risk class is non-monetary and the capability declares no magnitude parameter. A monetary class, or a capability that declares a magnitude, with no magnitude in its plan still fails closed (A1337), and a write with an amount still produces version 2, byte for byte as before.
