@@ -1,0 +1,106 @@
+# STM-04, A2164 (INV-30, REQ-EXE-006): the core's tests that need a real Temporal server, run against one. In core.yml they skip, because no server runs there.
+# The server is the image and digest deploy/compose/docker-compose.yml pins, read from that file, so there is no second pin. The database is the one core.yml builds (ruling A16). Both are throwaway and
+# job-local and hold SYNTHETIC data; no secret is read, no port is open beyond the runner.
+# The job is green only if tools/ci/temporal_gate.py finds a pass for every such test in the `go test -json` log: a skip, a failure or a test that did not run fails it.
+# Not proven here: mutual TLS to Temporal (cmd/core/worker_mtls_test.go and the bench stack). The final job `core-temporal` always reports, as in core.yml.
+name: core-temporal
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  changed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: changed
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            if git diff --name-only "$base" HEAD | grep -qE '^(services/core/|deploy/spike/pgsodium/|deploy/compose/docker-compose\.yml|\.github/workflows/core-temporal\.yml|tools/ci/temporal_gate\.py)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          else
+            echo run=true >> "$GITHUB_OUTPUT"
+          fi
+
+  real-server:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NOEMA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+      NOEMA_TEST_TEMPORAL_ADDRESS: 127.0.0.1:7233
+      EXPECTED_POSTGRES: "17.11"
+      DATABASE: noema-pg-sig
+      TEMPORAL: noema-temporal
+      DATABASE_PORT: "5432"
+      TEMPORAL_PORT: "7233"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      # As core.yml does (ruling A16). Trust authentication is for this throwaway container only.
+      - name: Start the database
+        run: |
+          set -eu
+          docker network create "$TEMPORAL"
+          docker build -q -t noema-pg-sig:ci deploy/spike/pgsodium
+          docker run -d --name "$DATABASE" --network "$TEMPORAL" -e POSTGRES_HOST_AUTH_METHOD=trust -p "127.0.0.1:$DATABASE_PORT:5432" noema-pg-sig:ci
+          for _ in $(seq 1 60); do docker exec "$DATABASE" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          server="$(docker exec "$DATABASE" psql -h 127.0.0.1 -U postgres -tAc 'SHOW server_version' | cut -d' ' -f1)"
+          echo "test database: PostgreSQL $server"
+          test "$server" = "$EXPECTED_POSTGRES"
+      # As deploy/compose does: Temporal has a role and two databases of its own, which no Noema code reads (INV-30).
+      - name: Start the Temporal server that deploy/compose pins
+        run: |
+          set -eu
+          image="$(python3 -I tools/ci/temporal_gate.py image)"
+          docker exec "$DATABASE" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c 'CREATE ROLE temporal LOGIN' -c 'CREATE DATABASE temporal OWNER temporal' -c 'CREATE DATABASE temporal_visibility OWNER temporal'
+          docker run -d --name "$TEMPORAL" --network "$TEMPORAL" -e DB=postgres12 -e DB_PORT=5432 -e POSTGRES_SEEDS="$DATABASE" -e POSTGRES_USER=temporal \
+            -e DBNAME=temporal -e VISIBILITY_DBNAME=temporal_visibility -e SKIP_DB_CREATE=true -p "127.0.0.1:$TEMPORAL_PORT:7233" "$image"
+          ready() { docker exec "$TEMPORAL" sh -c 'temporal operator cluster health --address "$(hostname -i):7233" && temporal operator namespace describe default --address "$(hostname -i):7233"' >/dev/null 2>&1; }
+          for _ in $(seq 1 90); do ready && break; sleep 2; done
+          ready || { echo "::error::the Temporal server did not start"; docker logs --tail 50 "$TEMPORAL"; exit 1; }
+      - name: Run the tests that need the server, and refuse a run in which one of them did not pass
+        run: |
+          set -eu
+          run="$(python3 -I tools/ci/temporal_gate.py run)"
+          pattern="${run%% *}"
+          packages="${run#* }"
+          status=0
+          (cd services/core && go test -race -count=1 -json -run "$pattern" $packages) > "$RUNNER_TEMP/temporal.json" || status=$?
+          python3 -I -c 'import json, sys; [sys.stdout.write(json.loads(l).get("Output", "")) for l in sys.stdin if l.startswith("{")]' < "$RUNNER_TEMP/temporal.json"
+          python3 -I tools/ci/temporal_gate.py check "$RUNNER_TEMP/temporal.json"
+          test "$status" -eq 0
+
+  # The one check to read: it passes when nothing it covers changed, or when the real run passed. A run that fails, is cancelled or is skipped by mistake fails it.
+  core-temporal:
+    needs: [changed, real-server]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RUN: ${{ needs.changed.outputs.run }}
+          CHANGED: ${{ needs.changed.result }}
+          REAL: ${{ needs.real-server.result }}
+        run: |
+          if [ "$CHANGED" != "success" ]; then echo "::error::the change detection did not succeed ($CHANGED)"; exit 1; fi
+          if [ "$RUN" != "true" ]; then echo "nothing that this check covers changed"; exit 0; fi
+          if [ "$REAL" != "success" ]; then echo "::error::the run against a real Temporal server ended as $REAL"; exit 1; fi
+          echo "every test that needs a real Temporal server passed on one"
