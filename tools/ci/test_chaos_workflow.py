@@ -21,7 +21,7 @@ SUBSET_POINTS = (
     "after_dispatch,_before_the_response_is_classified",
     "the_target_commits_and_the_response_is_lost",
 )
-ALLOWED = re.compile(r"^(github\.workflow|github\.event\.pull_request\.number \|\| github\.run_id|github\.event\.pull_request\.head\.sha \|\| github\.run_id|github\.event_name == 'pull_request'|github\.(event_name|event\.pull_request\.base\.sha|run_id|run_attempt|sha)|needs\.[a-z-]+\.(outputs\.[a-z_]+|result)|steps\.[a-z_]+\.outputs\.[a-z_]+|matrix\.[a-z_]+|job\.status|runner\.temp)$")
+ALLOWED = re.compile(r"^(github\.workflow|github\.event\.pull_request\.number \|\| github\.run_id|github\.event\.pull_request\.head\.sha|github\.event_name == 'pull_request'|github\.(event_name|event\.pull_request\.base\.sha|run_id|run_attempt|sha)|needs\.[a-z-]+\.(outputs\.[a-z_]+|result)|steps\.[a-z_]+\.outputs\.[a-z_]+|matrix\.[a-z_]+|job\.status|runner\.temp)$")
 
 
 class ChaosWorkflow(unittest.TestCase):
@@ -53,14 +53,14 @@ class ChaosWorkflow(unittest.TestCase):
         self.assertIn("TestCrashMatrix", TEXT)
         self.assertIn("^TestTEN06", TEXT)
         self.assertRegex(TEXT, r"TEN_RESULT id=TEN-06 seed=\[0-9\]\+ families=5 pass=true")
-        self.assertIn("--- PASS: TestCrashMatrix/", TEXT, "the passes are counted, not assumed: a renamed point would make -run match nothing")
+        self.assertIn("--- PASS: TestCrashMatrix/$point", TEXT, "each named point is counted, not assumed: a renamed point would make -run match nothing")
 
     def test_the_nightly_runs_the_whole_matrix_and_records_the_run_id(self) -> None:
         nightly = DOC["jobs"]["nightly"]
         self.assertIn("schedule", nightly["if"])
         self.assertIn("workflow_dispatch", nightly["if"])
         text = "\n".join(step["run"] for step in nightly["steps"] if "run" in step)
-        self.assertRegex(text, r"go test [^\n]*-count=3[^\n]*-run '\^TestCrashMatrix\$'")
+        self.assertRegex(text, r"go test [^\n]*-count=3[^\n]*-run '\^\(TestCrashMatrix\|TestCrashAfterVerdictStored\)\$'")
         self.assertIn("github.run_id", TEXT)
         self.assertIn("GITHUB_STEP_SUMMARY", TEXT)
         self.assertIn("actions/upload-artifact", TEXT)
