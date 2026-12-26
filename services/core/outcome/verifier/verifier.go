@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -398,6 +399,10 @@ func variableValue(t ip.Type, s string) (ip.Value, bool) {
 		return ip.Str(s), true
 	case ip.KindEnum:
 		return ip.Enum(s), contains(t.Values, s)
+	case ip.KindInteger:
+		// The canonical decimal form only (an EPOCH binding is one, A740): a sign, a leading zero, a space or a value over the language's bound is not a number the plan or the intent wrote.
+		n, err := strconv.Atoi(s)
+		return ip.Int(int64(n)), err == nil && n >= 0 && int64(n) <= ip.MaxInteger && strconv.Itoa(n) == s
 	}
 	return ip.Value{}, false
 }

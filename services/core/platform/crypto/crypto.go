@@ -19,6 +19,9 @@ import (
 // maxSafeInt is 2^53-1, the integer ceiling of every Noema contract.
 const maxSafeInt = 9007199254740991
 
+// MaxSafeInt is that ceiling for a caller that checks a contract integer against it (the bound of mode-change-request.v1 `expected_version`).
+const MaxSafeInt = maxSafeInt
+
 // CanonicalJSON returns the RFC 8785 form of v for the value types Noema contracts use: objects, arrays,
 // strings, integers within 2^53-1, booleans and null. A fractional or exponent number is refused, so a float
 // can never reach a hash or a signature.
@@ -267,6 +270,10 @@ const (
 	GrantLabelV2             = "noema/decision-grant/v2"
 	IntentObjectLabelV4      = "noema/intent-object/v4"
 	ConfirmationRequestLabel = "noema/confirmation-request/v1"
+	// DecisionRecordLabelV2 and DecisionRecordLabelV3 are the labels of a Decision Record's signature (rulings A5, A13, A942, A889). The signed bytes are the label, a 0x00 byte and the JCS
+	// form of the record with sig.value removed and sig.key_id kept.
+	DecisionRecordLabelV2 = "noema/decision-record/v2"
+	DecisionRecordLabelV3 = "noema/decision-record/v3"
 )
 
 // SigningMessage returns label, a 0x00 byte, then canon: the bytes an HMAC covers for that object type.

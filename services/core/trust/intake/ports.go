@@ -61,6 +61,14 @@ type AdmittedIntent struct {
 	// gave none; a stored epoch is at least one.
 	LogicalResolutionEpoch int
 	View                   decide.IntentView
+	// Agent is set for an intent a third-party agent proposed (Mode 2; A1490 D5, BEN-39 P5b): the delegation the agent acted under, read by the adapter from the stored, hashed document and
+	// never from the request (AGENT-09). Every grant of the intent's ALLOW is issued as the agent's, so Execution's last check before the commit reads it (A1490 D13, S4). nil for every other intent.
+	Agent *AgentActor
+}
+
+// AgentActor is the agent an admitted intent was proposed by, as Trust carries it into the grant: the delegation reference (dlg_...), which the grant signs.
+type AgentActor struct {
+	DelegationRef string
 }
 
 // Intents reads admitted intents. Get returns ErrNotFound for an unknown intent and for another tenant's, the same answer for both.

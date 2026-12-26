@@ -108,12 +108,14 @@ def derive(fixture: Json, start: str = CLOCK_START) -> Json:
     principals = {p["principal_id"]: {"display_name": p["display_name"], "roles": list(p["roles"]), "accounts": [_acct(p['principal_id'])],
                                       "beneficiaries": [b for b in fixture["beneficiaries"] if b["owner"] == p["principal_id"]]} for p in fixture["principals"]}
     names = {b["beneficiary_id"]: b["name"] for b in fixture["beneficiaries"]}  # the stored counterparty is the payee's NAME: the core's matcher scores a name, never an id (A1248)
+    suffixes = {b["beneficiary_id"]: b["account_last4"] for b in fixture["beneficiaries"] if "account_last4" in b}  # AMB-03: by the payee's id, never by a name: two may share one
     candidates: dict[str, list[Json]] = {pid: [] for pid in principals}
     for tx in transactions:
         if tx["owner"] not in candidates:
             raise ValueError(f"transaction {tx['ref']} belongs to {tx['owner']}, who is not a principal of the fixture")
         candidates[tx["owner"]].append({"transaction_ref": _tail(tx["ref"]), "account_ref": _acct(tx['owner']), "direction": tx["direction"], "amount_minor": tx["amount_minor"],
-                                        "currency": tx["currency"], "counterparty": names.get(tx["beneficiary"], tx["beneficiary"]), "occurred_at": _at(tx["age_minutes"], start)})
+                                        "currency": tx["currency"], "counterparty": names.get(tx["beneficiary"], tx["beneficiary"]), "occurred_at": _at(tx["age_minutes"], start),
+                                        **({"counterparty_account_last4": suffixes[tx["beneficiary"]]} if tx["beneficiary"] in suffixes else {})})
     return {
         "data_source": LABEL, "synthetic": True, "fixture_id": fixture["fixture_id"], "clock_start": start, "existing_cases": len(fixture["cases"]),
         "principals": principals, "candidates": candidates, "candidate_lists_complete": True,

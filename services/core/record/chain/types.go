@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 )
 
 // actorsJSON is the one machine-readable source of the emitter and principal-kind sets (PERD v1.17 section 32.1). The writer and the
@@ -230,4 +231,10 @@ func InvalidField(err error) string {
 		return e.Field
 	}
 	return ""
+}
+
+// AboutHandoff reports whether a row is Outcome's verdict on the opening of a handoff (A1879, A1891; handoff-verdict-payload.v1) and not the verdict of a receipt. Its object_ref is the handoff's
+// reference, which no verdict of a receipt has. A reader that asks what a governed write came to must leave it out.
+func (r Row) AboutHandoff() bool {
+	return r.EventType == "VERDICT" && strings.HasPrefix(r.ObjectRef, "hof_")
 }

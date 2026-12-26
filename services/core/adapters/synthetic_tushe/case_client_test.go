@@ -329,7 +329,7 @@ func TestReadTransportFailureIsUnavailable(t *testing.T) {
 	}
 }
 
-// Schema drift is UNKNOWN, never a guess (EVD-05): an unknown field, a missing token, an unknown status or an
+// Schema drift is UNKNOWN, never a guess (EVD-05): an unknown field, a missing token, an empty status or an
 // incoherent page is malformed on a read and an unrecognised, unknown-outcome answer on a write.
 func TestSchemaDriftIsUnknown(t *testing.T) {
 	serve := func(status int, body string) *CaseClient {
@@ -344,7 +344,7 @@ func TestSchemaDriftIsUnknown(t *testing.T) {
 	reads := []string{
 		`{` + good + `,"surprise":1}`,
 		`{"case_id":"c1","reference":"CMP-1","status":"OPEN"}`,
-		`{"case_id":"c1","reference":"CMP-1","status":"CLOSED","version_token":"v1"}`,
+		`{"case_id":"c1","reference":"CMP-1","status":"","version_token":"v1"}`,
 		`not json`,
 	}
 	for _, b := range reads {

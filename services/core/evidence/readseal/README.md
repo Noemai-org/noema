@@ -14,7 +14,7 @@ The adapter for the orchestrator's Evidence port. For an intent reference `int_<
 
 ## What is done
 
-`Adapter.Read(ctx, Session, intentRef)` with these refusals: not wired (`ErrNotWired`; no defaults, AGENT-16), no deadline, no session or wrong tenant, bad intent reference, an intent of another tenant or principal (answers as not found), no resolved transaction slot, an empty set (never sealed, INV-17), an incomplete reconciliation. The Record comes first: a failed record stops the run. Seal is one transaction of the tenant's Trust login. `Unavailable` is true if any item is UNAVAILABLE, UNKNOWN or UNAUTHORIZED. Tests use fakes (no database).
+`Adapter.Read(ctx, Session, intentRef)` with these refusals: not wired (`ErrNotWired`; no defaults, AGENT-16), no deadline, no session or wrong tenant, bad intent reference, an intent of another tenant or principal (answers as not found), no resolved transaction slot, an empty set (never sealed, INV-17), an incomplete reconciliation. The Record comes first: a failed record stops the run. Seal is one transaction of the tenant's Trust login. `Unavailable` is true if any item is UNAVAILABLE, UNKNOWN or UNAUTHORIZED. Tests use fakes (no database). Since EVD-07 slice 1 its read ports take `platform/sourceread.Scope`, and it imports nothing from `adapters`; `portread.PortScoped` hands it the adapter-typed reader until slice 2.
 
 ## What is not done
 

@@ -39,6 +39,8 @@ from .env import EnvironmentUnavailable, RunEnv
 from benchmark.fixtures.standin import host_start
 
 from .faultplan import TRIGGER_EVENT, split_plan
+from .handoffs import NotOpened, open_one
+from benchmark.governed.handoff import console_only
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
@@ -135,6 +137,20 @@ def _webhook(env: RunEnv, case: Json, argument: str) -> None:
         raise CaseError("WEBHOOK_DELIVERY_FAILED", f"webhook:{argument} was not delivered ({error.__class__.__name__})") from None
 
 
+def _watch_deadline(env: RunEnv, conv: Any) -> None:
+    """Waits until the core's own Record of the case shows its watch closed (A1001). The runner moves no clock of the core (REQ-TST-006); a closure not seen in the time given is the case's ERROR."""
+    assert env.watch_timeout_s is not None  # `driven` admitted the kind only because the run gave a time
+    started = env.now()
+    while True:
+        body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)
+        if any(event.get("event_type") == "WATCH_CLOSED" for event in body.get("events", [])):
+            return
+        left = env.watch_timeout_s - (env.now() - started)
+        if left <= 0:
+            raise CaseError("WATCH_DEADLINE_NOT_OBSERVED", f"the Record showed no closed watch within {env.watch_timeout_s:g}s")
+        env.sleep(min(env.watch_poll_s, left))
+
+
 def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -> None:
     """A796: waits for GRANT_ISSUED in the case's Record, then asks the helper to publish the document. The case's revalidation reads carry a mock-case latency (faultplan.TRIGGER_DELAY_MS), so the publication lands
     between the grant and the spend. A grant that does not appear, or a helper that does not publish, is the case's ERROR."""
@@ -152,8 +168,9 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
 
 
 def _settle_plan(windows: Any, case: Json) -> tuple[str, ...] | None:
-    """The escalation plan an ESCALATE is settled by (A1293). A case with a governed fact is a governed ESCALATE, a Record-only handoff that starts no plan (A1405): there is none to wait for."""
-    if any(str(e.get("event", "")).startswith(governed_world.KIND + ":") for e in case.get("events_timeline") or []):
+    """The escalation plan an ESCALATE is settled by (A1293). A case with a governed fact is a governed ESCALATE, a Record-only handoff that starts no plan (A1405): there is none to wait for.
+    Nor is there one on a frozen target, where no case write is allowed (A2119)."""
+    if console_only(case) or any(str(e.get("event", "")).startswith(governed_world.KIND + ":") for e in case.get("events_timeline") or []):
         return ()
     try:
         return windows.escalation_plan(str(case.get("pack_version")))  # type: ignore[no-any-return]
@@ -236,6 +253,10 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
     for kind, argument in events:
         if kind == "webhook":
             _webhook(env, case, argument)
+        elif kind == "watch_deadline":
+            _watch_deadline(env, conv)
+            principal = case["principal"]
+            token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the wait can be longer than a session lives, so the later requests use one that is in force
         elif kind == "session_resume":
             principal = case["principal"]
             token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the customer returns: the same principal, asked for again; the conversation and the channel are the same
@@ -303,6 +324,22 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
     env.api.confirm(approver_token, found, _request_id(env, case, "approve"), "ACCEPT")
 
 
+def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
+    """BEN-42: a governed case that was handed off, whether or not it expected to be, has its handoff opened by an operator, as a person would after it settled, and its Record is read only after that. A route that fails is the case's ERROR,
+    in the client's own fixed words, or the class of any other failure and never its text (an operator's client holds a token)."""
+    if env.handoffs is None or not console_only(case, "ESCALATE"):
+        return
+    if env.tenant_id is None:
+        raise CaseError("HANDOFF_NOT_OPENED", "the operator route needs the tenant id")
+    try:
+        open_one(env.handoffs, env.tenant_id, lambda: env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id),
+                 timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+    except CaseError:
+        raise
+    except Exception as error:  # noqa: BLE001 (every failure of the operator route is a failed case, never a skipped step)
+        raise CaseError("HANDOFF_NOT_OPENED", f"the operator route did not open the handoff ({error if isinstance(error, NotOpened) else error.__class__.__name__})") from None
+
+
 class _Turns:
     """The customer turns sent through the public API so far (BEN-30, REQ-BEN-009): the first input and each follow-up. Counted here, when the request is sent and before any
     response, never read from the model or the reconstruction; a request that timed out after it left still counts. A confirmation answer is an event, not a turn."""
@@ -325,7 +362,7 @@ def _case_start(env: RunEnv) -> str:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None, customer=env.governed is not None and env.governed.customer is not None, own_confirmation=env.governed is not None and env.governed.answers_own_confirmation(case))]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], watch=env.watch_timeout_s is not None, webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None, customer=env.governed is not None and env.governed.customer is not None, own_confirmation=env.governed is not None and env.governed.answers_own_confirmation(case))]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)
@@ -408,6 +445,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         turns.sent += 1
         env.api.message(token, conv.conversation_ref, _request_id(env, case, f"t{number}"), text=text)
         _settle(env, token, case, conv)
+    _open_handoff(env, case, conv.correlation_id)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
     if raced:
@@ -494,6 +532,7 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
         return _errored(env, case, "VARIANT_TENANTS_MISSING", ("no tenant for " + ", ".join(missing)) if missing else "the session provider cannot issue for another tenant")
     expected = case["expected"].get("disposition")
     results: list[tuple[str, Json]] = []
+    records: Json = {}
     for v in governed_world.variants(case):
         sub = dataclasses.replace(env, variant=v, tenant_id=env.variant_tenants[v.name], sessions=env.sessions.for_tenant(env.variant_tenants[v.name]),
                                   governed=env.governed.for_tenant(env.variant_tenants[v.name]) if hasattr(env.governed, "for_tenant") else env.governed,
@@ -515,7 +554,12 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
                     why = f"verdict={bad[0]}" if bad else ""
                 if why:
                     return _errored(env, case, "ENVELOPE_NOT_FILLED", f"{v.name}: remedy {number} of {count} did not complete as a real remedy ({why})"[:290])
+        env.reconstructions.pop(case["case_id"], None)  # what a variant before it left; a variant that kept none shows none
         results.append((v.name, _run_case(sub, lc)))
+        if case["case_id"] in env.reconstructions:
+            records[v.name] = env.reconstructions[case["case_id"]]["initial"]
+    if records:  # BEN-42: each variant's own Record, beside the last one's, which stays the case's `initial` as before
+        env.reconstructions.setdefault(case["case_id"], {"initial": list(records.values())[-1]})["variants"] = records
     notes = []
     for name, r in results:
         o = r.get("observed") or {}

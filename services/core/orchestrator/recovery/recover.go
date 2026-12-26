@@ -24,7 +24,7 @@ import (
 type Outcome string
 
 const (
-	// Resumed: ResumeWrite ran to the end of its path (completed, awaiting an external outcome, or ended in a state the machine allows).
+	// Resumed: RecoverWrite ran to the end of its path (completed, awaiting an external outcome, or ended in a state the machine allows).
 	Resumed Outcome = "RESUMED"
 	// NeedsPerson: nothing more may be done by a machine (unknown or compensated outcome, a grant not spent, a state the write path does not resume, a spent budget).
 	NeedsPerson Outcome = "NEEDS_PERSON"
@@ -77,9 +77,9 @@ type SessionReader interface {
 	SessionOf(ctx context.Context, sess orchestrator.Session, investigationID string) (investigations.RecordedSession, error)
 }
 
-// Resumer is the write runner's ResumeWrite.
+// Resumer is the write runner's RecoverWrite, the one port through which a recovery may ask Trust again (A1953). It takes only a handoff or a hold from the answer and dispatches nothing.
 type Resumer interface {
-	ResumeWrite(ctx context.Context, s orchestrator.Session, t orchestrator.Turn, inv orchestrator.Investigation, d orchestrator.Decision) (orchestrator.Result, error)
+	RecoverWrite(ctx context.Context, s orchestrator.Session, t orchestrator.Turn, inv orchestrator.Investigation, d orchestrator.Decision) (orchestrator.Result, error)
 }
 
 // Activity is RecoverInvestigations. Build it with New.
@@ -197,7 +197,7 @@ func (a *Activity) one(ctx context.Context, tenantID string, c Candidate) Outcom
 	}
 	t := orchestrator.Turn{InvestigationID: c.Investigation.ID, CorrelationID: c.CorrelationID, Text: recoveryText, InputReceivedRef: c.InputReceivedRef, RequestID: adm.RequestID}
 	if c.Investigation.State == "PLANNED" && len(c.Decision.GrantIDs) == 1 {
-		// Recovery never spends a grant (INV-03, AGENT-08): at PLANNED, ResumeWrite would execute one the Record does not show as spent, so it is not called for it.
+		// Recovery never spends a grant (INV-03, AGENT-08): at PLANNED, the runner refuses one the Record does not show as spent, and it is not asked.
 		p, err := a.journal.Progress(ctx, s, c.Investigation.ID, c.Decision.GrantIDs[0])
 		if err != nil {
 			return Failed
@@ -206,7 +206,7 @@ func (a *Activity) one(ctx context.Context, tenantID string, c Candidate) Outcom
 			return NeedsPerson
 		}
 	}
-	_, err = a.resumer.ResumeWrite(ctx, s, t, c.Investigation, c.Decision)
+	_, err = a.resumer.RecoverWrite(ctx, s, t, c.Investigation, c.Decision)
 	switch {
 	case err == nil:
 		return Resumed

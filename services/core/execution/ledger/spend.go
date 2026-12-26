@@ -33,7 +33,24 @@ const (
 // database's own: nothing was spent and the grant is still ISSUED.
 func (l *Ledger) Spend(ctx context.Context, cmd controller.SpendCommand) (controller.SpendResult, error) {
 	res, err := l.spendOnce(ctx, cmd)
+	settleKeyList(ctx, l.AgentKeys, cmd.Grant)
 	return res, publicSpendError(err)
+}
+
+// keyListSettler is the half of the agent key list that records, outside any spend transaction, a transition the spend's check saw (A1674, SR B1): the check
+// inside the transaction appends nothing, because the transaction holds the Record's chain head.
+type keyListSettler interface {
+	Settle(ctx context.Context, tenant string)
+}
+
+// settleKeyList runs after the spend transaction has ended, committed or rolled back, for a grant whose spend read the key list.
+func settleKeyList(ctx context.Context, keys controller.AgentKeys, g controller.Grant) {
+	if !readsKeyList(g) {
+		return
+	}
+	if s, ok := keys.(keyListSettler); ok {
+		s.Settle(ctx, g.TenantID)
+	}
 }
 
 // spendOnce is Spend before its error is given its fixed public text (publicSpendError): the errors inside it still carry what the classification below reads.
@@ -113,6 +130,17 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if superseded {
 		return controller.SpendResult{PolicySuperseded: true}, nil
 	}
+	// The mode, as the policy version above: E6b read it before the target was read, and an operator may have turned the capability off since (REQ-TRU-017; INV-17). A change that commits after this
+	// transaction took its snapshot is ordered after the spend, as a change of the kill switch or of the policy is.
+	if l.Modes != nil {
+		answer, err := l.Modes.CheckIn(ctx, tx, g)
+		if err != nil {
+			return controller.SpendResult{}, fixed("the capability's mode could not be read", err)
+		}
+		if reason := controller.ModeVoidOf(answer); reason != "" {
+			return controller.SpendResult{ModeVoid: reason}, nil
+		}
+	}
 	now := l.Clock.Now()
 	var attempt int64
 	err = tx.QueryRow(ctx, `INSERT INTO idempotency_record AS ir (tenant_id, idempotency_key, logical_action, params_hash, attempt, status, last_grant_id, created_at, updated_at)
@@ -135,6 +163,12 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 		return controller.SpendResult{}, fixed("the grant could not be marked spent", err)
 	}
 	if cmd.GovernedWrite || g.SlotKey != "" {
+		// SR condition (3) on noema#1584: an agent's grant is checked before its slot is reserved, so a revoked agent is voided whatever the slot answers; the same
+		// check runs again below as the last read before the commit. DelegationStatus has no side effect (A1674), so the second read changes nothing but the answer's
+		// freshness. A grant with no slot reads the list once, at the end, as before.
+		if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
+			return refused, nil
+		}
 		// A1005: a decision-grant.v2 grant that names a slot key needs its slot whatever the plan step says. A943, A888: the slot of a governed write is reserved in the transaction that spends the grant (the database checks that the grant_spend row above is this transaction's own).
 		// Any answer but RESERVED means the write must not be sent: the result is returned with nothing spent, which rolls the whole transaction back (spendWithRetry) and leaves the grant ISSUED.
 		answer, err := reserveSlot(ctx, tx, cmd)
@@ -157,6 +191,11 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 		map[string]any{"idempotency_key": cmd.IdempotencyKey, "attempt": attempt, "params_hash": g.ParamsHash, "logical_action": cmd.LogicalAction,
 			"capability": g.CapabilityID, "target_ref": g.TargetRef}); err != nil {
 		return controller.SpendResult{}, fixed("the Record event DISPATCH_ATTEMPTED could not be appended", err)
+	}
+	// BEN-39 P4 (OD-P-228 point 4, S4, INV-03): for an agent's grant the key list is the last read before the commit. A non-Spent result rolls the whole transaction back
+	// (spendWithRetry), so the grant stays ISSUED and nothing above is kept; the Controller then refuses (INVALID) or voids (revoked).
+	if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
+		return refused, nil
 	}
 	return controller.SpendResult{Spent: true, Attempt: attempt}, nil
 }
@@ -282,4 +321,37 @@ func scopeMarks(ctx context.Context, tx pgx.Tx, tenantID string) ([]brake.Mark, 
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// agentRefusal answers the agent key-list check for g, and the zero result when the spend may commit. A grant that is not an agent's (readsKeyList) never reads the list. An agent grant
+// with no delegation, or with no list wired, is refused (fail closed): nothing can authorise it.
+func agentRefusal(ctx context.Context, keys controller.AgentKeys, g controller.Grant, now time.Time) controller.SpendResult {
+	if !readsKeyList(g) {
+		return controller.SpendResult{}
+	}
+	if g.DelegationRef == nil {
+		return controller.SpendResult{AgentCredentialRevoked: true}
+	}
+	if keys == nil {
+		return controller.SpendResult{AgentKeysInvalid: true}
+	}
+	listValid, authorized := keys.DelegationStatus(ctx, g.TenantID, string(*g.DelegationRef), g.PrincipalID, g.CapabilityID, now) // the grant's principal, from the session (INV-12, A1831)
+	switch {
+	case !listValid:
+		return controller.SpendResult{AgentKeysInvalid: true}
+	case !authorized:
+		return controller.SpendResult{AgentCredentialRevoked: true}
+	case g.ActorKind == nil || *g.ActorKind != contracts.EnumsV2ActorKindAGENT:
+		// A1677: "Missing means refuse, not human." The revocation is read above whatever the kind; a delegated grant whose signed kind is missing or not AGENT
+		// never spends, even on an authorised delegation.
+		return controller.SpendResult{AgentCredentialRevoked: true}
+	}
+	return controller.SpendResult{}
+}
+
+// readsKeyList: the spend reads the agent key list for g. A grant is an agent's when its signed actor_kind says AGENT or when it carries a delegation (A1677):
+// a delegation ties it to an agent whatever its kind says, and a missing kind is never read as human. A grant with neither (a human grant, v1 or v2) keeps
+// the human path and never reads the list.
+func readsKeyList(g controller.Grant) bool {
+	return g.DelegationRef != nil || (g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT)
 }

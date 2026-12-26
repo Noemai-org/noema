@@ -11,11 +11,14 @@ It checks that every tenant's Record chain is intact: no hash, signature, payloa
 - REC-05 – Chain verification: nightly job and on-demand endpoint – In progress, blocked=true (tasks.csv)
 - REC-06 – Chain verifier run in CI on every merge and nightly – Ready
 - REC-08 – Authenticated Record writers (signature check lives here) – Done
-- REC-07 – anchoring (not yet checked here) – Backlog, blocked=true
+- REC-07 – anchoring (checked here when an anchor checker is configured; run by `cmd/record-anchor`)
 - EDG-01 – Core edge (the endpoint would be wired there) – In progress, blocked=true
 - PERD REQs: REQ-AUD-005, REQ-AUD-001, REQ-AUD-006. SoT: INV-10, INV-11. DEBT-04 is a debt entry.
 
 ## What is done
+
+- With `Verifier.Anchors` set (REC-07), each tenant's chain, read in the same snapshot, is also compared with every stored anchor: `ANCHOR_MISMATCH` and `ANCHOR_TRUNCATED` are breaks like the others (counted, tenant stopped, alerted); `ANCHOR_MALFORMED` is alerted and counted but does not stop the tenant (the store is write-once, so the object can never be removed). A store that cannot be read is `ERROR`, never a pass.
+- With `Verifier.Results` set, one row per tenant per run is appended to `record_verification_result` (the chain outcome alone, the anchor outcome, the counts, the newest matching anchor); a result that cannot be stored is an error and the tenant is not reported clean. Both fields are nil in `cmd/record-verify`, which behaves as before.
 
 - `Verifier.Run(ctx)` verifies every tenant that has a tenant row, a chain head or an event; `RunTenant(ctx, id)` verifies one.
 - Per tenant, in one read-only REPEATABLE READ snapshot: `chain.Verify`; every event's Ed25519 signature (`signatures.go`, in Go with the public keys of `signing_key`; a retired key still verifies what it signed; a revoked key's events at or after `compromised_since` are `UNTRUSTED_KEY`); and the head row against the newest event (`HEAD_MISMATCH`).
@@ -25,7 +28,6 @@ It checks that every tenant's Record chain is intact: no hash, signature, payloa
 ## What is not done
 
 - The on-demand HTTP endpoint (`doc.go`: "EDG-01 wires it"); no endpoint is wired.
-- Signed, exported checkpoints and the anchor comparison: `record/anchor.Checker` exists, but this package does not call it (no reference to anchors beyond a comment in `verify.go`).
 - Replay of each decision from recorded inputs (REQ-AUD-005, later slice).
 
 ## Blockers and constraints
@@ -44,7 +46,9 @@ The `record_verify` login (created in `deploy/compose/postgres/init.sh`, checked
 |---|---|---|
 | `record/chain` | `Verify` and `ReadChain` do the hash work | [../chain](../chain/README.md) |
 | `cmd/record-verify` | the job that runs it | [../../cmd/record-verify](../../cmd/record-verify/README.md) |
-| `record/anchor` | will supply anchor checks (not called yet) | [../anchor](../anchor/README.md) |
+| `record/anchor` | supplies the anchor check | [../anchor](../anchor/README.md) |
+| `record/anchorstatus` | reads the stored results | [../anchorstatus](../anchorstatus/README.md) |
+| `cmd/record-anchor` | runs the anchor check and stores the result | [../../cmd/record-anchor](../../cmd/record-anchor/README.md) |
 | `record/keyannounce` | its tests import this package | [../keyannounce](../keyannounce/README.md) |
 | CI | core job and nightly | [core.yml](../../../../.github/workflows/core.yml), [record-verify-nightly.yml](../../../../.github/workflows/record-verify-nightly.yml) |
 

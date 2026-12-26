@@ -1,0 +1,8 @@
+{
+  "no_who.json": "required",
+  "no_after.json": "required",
+  "after_without_version.json": "required",
+  "unknown_cap.json": "enum",
+  "repeated_cap.json": "uniqueItems",
+  "bad_change.json": "enum"
+}
