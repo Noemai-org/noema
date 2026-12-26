@@ -267,9 +267,6 @@
  "contracts/schemas/trust-limits.v3.json": {
   "workflow_term:escalat": 1
  },
- "packs/schemas/fin/create_escalation_case.v1.json": {
-  "term:fin": 1
- },
  "packs/schemas/fin/evaluate_sla_status.v1.json": {
   "term:fin": 1
  },

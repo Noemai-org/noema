@@ -11,7 +11,10 @@ has none, so the member is gone. Only that file's hash moved in the manifest; th
 
 Both pins move in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and again in the one of the DRAFT wording, each only if a Founder merges it: three evidence sources gain
 `read_capability` (A1949), and two slots gain the key of the question that asks for them. No model request carries a source or a question key, and the tests of the recorded G1 and GW1 requests find every
-request served as before."""
+request served as before.
+
+Both pins move again on 26 Dec 2026, by ruling A2309 (Interim, relayed, not yet committed): the POC has no case system, so the pack loses its four capabilities, their bindings, graphs, reasons and texts, and
+the clock that started from that system's record. The label and the policy version stay. No model request changes: the served and compiled requests are pinned by their own tests."""
 import hashlib
 import json
 import unittest
@@ -19,8 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "35b6709b7ddc720656088e022a916db4a532f6dc83efc010a9a8c4baf6d32c6e"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
-PACK_SHA256 = "eacaf8f4164b1aaffd263c917e39a44bd8f869fefa9568175a53659cdd6fbd0f"  # packs/fintech_v1.json: the pack the compile request carries
+MANIFEST_SHA256 = "190f4db004ca34204d3e074e35a549d8cedeab210e09630afaa4f5353663f8e1"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+PACK_SHA256 = "ad133e8b1eb74ba35a7e44777042b029e9c1f3234074a36ad04231183e4e3490"  # packs/fintech_v1.json: the pack the compile request carries
 
 
 def sha256(path: str) -> str:
