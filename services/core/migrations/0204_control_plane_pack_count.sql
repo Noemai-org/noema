@@ -1,5 +1,5 @@
--- 0107: the control plane's read of how many packs its own tenant is bound to (TRU-24 on TRU-22, A1792 (e); REQ-TRU-017, REQ-SEC-004; INV-12; SoT v1.18 §39). Forward-only: never edited after merge. No CREATE ROLE here
--- (TestNoMigrationAfter0001CreatesARole). Number 0107 was given just before the merge, above main's highest (A2151).
+-- 0204: the control plane's read of how many packs its own tenant is bound to (TRU-24 on TRU-22, A1792 (e); REQ-TRU-017, REQ-SEC-004; INV-12; SoT v1.18 §39). Forward-only: never edited after merge. No CREATE ROLE here
+-- (TestNoMigrationAfter0001CreatesARole). Number 0204 was given just before the merge, above main's highest (A2151).
 --
 -- A tenant bound to several packs (A1174, migration 0054) cannot be raised to GOVERNED until a design note says whose evidence counts. The mode store must therefore know the count, and the admin emitter login holds
 -- no privilege on tenant_pack_set (only the migrating role writes it, only Trust's login reads it). This is one read of the admin login's own tenant, through one SECURITY DEFINER function, which takes no tenant

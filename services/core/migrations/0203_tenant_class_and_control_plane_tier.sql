@@ -1,5 +1,5 @@
--- 0106: the class of a tenant (real or synthetic) as provisioning data, and the control plane's read of a connector's qualification tier (TRU-22, P1; REQ-TRU-017, REQ-SEC-004, REQ-EXE-010; INV-12, INV-34;
--- SoT v1.18 §39 "No silent downgrade"; docs/design/operator-role.md section 9, item 4). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0106 was given just before the merge, above main's highest (A2151).
+-- 0203: the class of a tenant (real or synthetic) as provisioning data, and the control plane's read of a connector's qualification tier (TRU-22, P1; REQ-TRU-017, REQ-SEC-004, REQ-EXE-010; INV-12, INV-34;
+-- SoT v1.18 §39 "No silent downgrade"; docs/design/operator-role.md section 9, item 4). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0203 was given just before the merge, above main's highest (A2151).
 --
 -- tenant_class: whether a tenant is REAL or SYNTHETIC. GOVERNED on a real tenant needs the committed capability evidence record (the only route), and a synthetic tenant needs neither, so the class decides
 -- whether that rule applies. It must therefore be a thing the operator CANNOT set: it is written by tenant_class_set() only, which only the migrating role may call (the way bind_tenant_pack is, migration

@@ -20,7 +20,7 @@ var allTenantReaders = map[string]map[string]bool{
 // used only by cmd/migrate and the operator's provisioning). They carry no row security by that ruling: no runtime role holds a privilege on them (reviewedGrants) and every
 // function that touches them is reviewed (reviewedRegistryTouches). The matrix does not attack the migration login on them.
 var ownerRegistry = map[string]string{
-	"tenant_class":      "whether a tenant is real or synthetic; written by tenant_class_set(), read through capability_mode_tenant_class_t() (migration 0106)",
+	"tenant_class":      "whether a tenant is real or synthetic; written by tenant_class_set(), read through capability_mode_tenant_class_t() (migration 0203)",
 	"tenant_login":      "login to tenant and power; read by the *_login_tenant() definers by session_user",
 	"exposure_envelope": "per-tenant exposure limit; provisioned by the migration login, read through exposure_read() and exposure_reserve()",
 	"tenant_pack_set":   "packs bound to a tenant; written by bind_tenant_pack(), read through tenant_pack_set_of_login()",
@@ -82,15 +82,15 @@ var reviewedGrants = map[string]map[string]string{
 // reviewedTenantArgDefiners: SECURITY DEFINER functions that take a tenant argument, who can execute them, why a login of another tenant is refused, and the test that shows it.
 var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"bind_tenant_pack":            {executors: "", guard: "provisioning data written by the migration login; no runtime role can execute it (migration 0054)"},
-	"handoff_one":                 {executors: "record_append", guard: "only its owner can execute it, inside functions that take the tenant from the login (migration 0108)"},
-	"handoff_open_lock_t":         {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0108)", test: "orchestrator/handoff/openstore/store_test.go: TestWhatCannotBeOpened"},
-	"handoff_setting_lock_t":      {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0109)", test: "orchestrator/handoff/settings/settings_test.go: TestARefusedChangeWritesNothing"},
+	"handoff_one":                 {executors: "record_append", guard: "only its owner can execute it, inside functions that take the tenant from the login (migration 0205)"},
+	"handoff_open_lock_t":         {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0205)", test: "orchestrator/handoff/openstore/store_test.go: TestWhatCannotBeOpened"},
+	"handoff_setting_lock_t":      {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0206)", test: "orchestrator/handoff/settings/settings_test.go: TestARefusedChangeWritesNothing"},
 	"outcome_record_verdict":      {executors: "outcome_rw", guard: "p_tenant is ignored for the write: the tenant is the login's (record_login_tenant) and the FORCE policy of outcome_verdict refuses another (migration 0007, 0018)", test: "outcome/store/tenant_binding_test.go: TestAnOutcomeLoginCannotRecordAVerdictForAnotherTenant"},
 	"provision_emitter_login":     {executors: "noema_migrator,record_append", guard: "provisioning; executable by the migrating role only (migration 0011, 0046, 0056)"},
 	"provision_exposure_envelope": {executors: "", guard: "provisioning; no runtime role can execute it (migration 0052)"},
 	"provision_tenant_login":      {executors: "record_append", guard: "provisioning; executable by the migrating role only (migration 0006, 0016)"},
 	"receipt_insert":              {executors: "execution_rw,noema_migrator", guard: "the receipt's tenant must be the login's tenant: the FORCE policy of execution_receipt refuses another, and the signature binds the receipt (migration 0013, 0018)", test: "platform/db/rls_tables_test.go: TestATenantAExecutionLoginCannotStoreAGenuineReceiptOfTenantB"},
-	"tenant_class_set":            {executors: "", guard: "provisioning data written by the migration login; no runtime role can execute it (migration 0106)"},
+	"tenant_class_set":            {executors: "", guard: "provisioning data written by the migration login; no runtime role can execute it (migration 0203)"},
 }
 
 // reviewedRegistryTouches: every function whose body names tenant_login, exposure_envelope, tenant_pack_set or tenant_class.

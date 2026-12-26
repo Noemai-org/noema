@@ -287,7 +287,7 @@ BENCH_TENANT ?= ten_alpha
 BENCH_TENANTS = $(shell sh deploy/compose/bench_tenants.sh "$(BENCH_TENANT)")
 # A1195: a locale for each bench tenant, set explicitly (SYNTHETIC; en-NG is declared by the fin and acct packs). provision-tenants.sh binds it with the tenant's packs; a tenant is never given a default in the core.
 BENCH_TENANT_LOCALES ?= $(foreach t,$(BENCH_TENANTS),$(t)=en-NG)
-# TRU-22: every bench tenant is SYNTHETIC. The class is provisioning data (migration 0106, written only by provision-tenants.sh as the migrating role): it is what lets a bench tenant take GOVERNED with no evidence record, as SoT §39 allows for a synthetic tenant only. A tenant not named here is real.
+# TRU-22: every bench tenant is SYNTHETIC. The class is provisioning data (migration 0203, written only by provision-tenants.sh as the migrating role): it is what lets a bench tenant take GOVERNED with no evidence record, as SoT §39 allows for a synthetic tenant only. A tenant not named here is real.
 BENCH_TENANT_CLASSES ?= $(foreach t,$(BENCH_TENANTS),$(t)=SYNTHETIC)
 # A1174, A1180, A1187 (SYNTHETIC bench values, set explicitly; the core has no default): every bench tenant is bound to the fin pack set. The mounts are in bench-stack.yml; the manifest path only locates the manifest, and provision-tenants.sh pins its hash.
 BENCH_TENANT_PACKS ?= $(foreach t,$(BENCH_TENANTS),$(t)=fin@1)

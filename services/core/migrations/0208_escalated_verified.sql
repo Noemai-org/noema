@@ -1,11 +1,11 @@
--- 0111: an investigation is ESCALATED only when its handoff was verified, and only from ESCALATING (EXE-18; REQ-TRU-010, REQ-STM-001, REQ-SEC-004; INV-04, INV-30; A1869, A1879, A1882, A1891,
--- DEC-2026-12-24-rulings-a1850-a1876). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0111 was given just before the merge, above main's highest (A2151).
+-- 0208: an investigation is ESCALATED only when its handoff was verified, and only from ESCALATING (EXE-18; REQ-TRU-010, REQ-STM-001, REQ-SEC-004; INV-04, INV-30; A1869, A1879, A1882, A1891,
+-- DEC-2026-12-24-rulings-a1850-a1876). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0208 was given just before the merge, above main's highest (A2151).
 --
 -- What it changes: investigation_guard (0025) keeps its two rules (a new row is RECEIVED at version 0; a row moves by exactly one version) and gains one for a move to ESCALATED. The code asks first
 -- and leaves the investigation ESCALATING when nothing is verified; this holds every other writer to the same rule. A row that is ESCALATED already is not read again and nothing stored is rewritten.
 --
--- Which handoff is the investigation's: the one that the latest ESCALATE disposition Trust recorded for its correlation belongs to (handoff_one, 0108; A2037). An earlier one for another reason that arrived
--- proves nothing about it. An ESCALATE of a step of a handoff is no disposition (0108) and is passed over.
+-- Which handoff is the investigation's: the one that the latest ESCALATE disposition Trust recorded for its correlation belongs to (handoff_one, 0205; A2037). An earlier one for another reason that arrived
+-- proves nothing about it. An ESCALATE of a step of a handoff is no disposition (0205) and is passed over.
 
 GRANT CREATE ON SCHEMA public TO record_append;
 

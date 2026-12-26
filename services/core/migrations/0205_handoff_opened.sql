@@ -1,5 +1,5 @@
--- 0108: the once-only opening of a handoff (EXE-18; REQ-TRU-010, REQ-SEC-004, REQ-AUD-001; INV-12, INV-30; A1875, A1879, A1891, DEC-2026-12-24-rulings-a1850-a1876). Forward-only: never edited after
--- merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0108 was given just before the merge, above main's highest (A2151).
+-- 0205: the once-only opening of a handoff (EXE-18; REQ-TRU-010, REQ-SEC-004, REQ-AUD-001; INV-12, INV-30; A1875, A1879, A1891, DEC-2026-12-24-rulings-a1850-a1876). Forward-only: never edited after
+-- merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0205 was given just before the merge, above main's highest (A2151).
 --
 -- What a handoff is. There is no handoff table: a handoff is the ESCALATE disposition decision the Record already holds (A1906: no second handoff record). Its reference is the decision's own, with the prefix
 -- changed: `hof_X` is the handoff of `dec_X`. The decisions of one matter for one reason are one handoff (handoff_one, A2037), so each of their references names it. A reference that names no ESCALATE decision of
@@ -25,7 +25,7 @@ CREATE TABLE public.handoff_opened (
   CONSTRAINT handoff_opened_event_key UNIQUE (tenant_id, event_id)
 );
 
--- The modes of a decision in which its matter is handed off, for the opening, the verification (0110) and the count of what waits (0112). It names what is allowed: anything else, NULL included, is false, never NULL.
+-- The modes of a decision in which its matter is handed off, for the opening, the verification (0207) and the count of what waits (0209). It names what is allowed: anything else, NULL included, is false, never NULL.
 CREATE FUNCTION public.handoff_mode_live(p_mode text) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$ SELECT COALESCE(p_mode IN ('ASSISTED', 'GOVERNED'), false) $$;
 REVOKE ALL ON FUNCTION public.handoff_mode_live(text) FROM PUBLIC;
@@ -45,8 +45,8 @@ REVOKE ALL ON public.handoff_decision FROM PUBLIC;
 -- rewritten: the decisions of one correlation with the same first reason are one handoff, and this function alone says which of them stands for it. It is the first one that can arrive: decided in a live mode
 -- before any that was not, bound to a setting before any that was not (opening one with no setting proves nothing), and then the oldest. So a later decision takes the place of an earlier one only when that one
 -- could never arrive. A decision that gives no reason is one of its own. NULL: the reference names no handoff of the tenant.
--- 0110 puts one rule before these, once there is a verification to ask about: a handoff that arrived stands for its matter for good.
--- The list, the count, the opening, the verification and the move of the investigation all ask here (0110 to 0112). Index: record_event_correlation_idx (0001). No login may call it.
+-- 0207 puts one rule before these, once there is a verification to ask about: a handoff that arrived stands for its matter for good.
+-- The list, the count, the opening, the verification and the move of the investigation all ask here (0207 to 0209). Index: record_event_correlation_idx (0001). No login may call it.
 CREATE FUNCTION public.handoff_one(p_tenant text, p_handoff_ref text) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT s.handoff_ref

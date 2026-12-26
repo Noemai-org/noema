@@ -1,6 +1,6 @@
 // Package handoff is Outcome's verification that a handoff arrived (EXE-18; REQ-TRU-010, REQ-VER-004, REQ-AUD-001; INV-04, INV-12, INV-30; A1869, A1879, A1891, A2048). There are two
 // proofs. An operator opened it, its own setting is the console, and Outcome read that opening back. Or a receipt of a step of that handoff which hands the matter over has Outcome's ACHIEVED verdict,
-// whatever the setting is. Nothing else counts: not a dispatch, not a receipt, not an HTTP answer. It moves no investigation and sends nothing. The database holds every row to the same rule (migration 0110).
+// whatever the setting is. Nothing else counts: not a dispatch, not a receipt, not an HTTP answer. It moves no investigation and sends nothing. The database holds every row to the same rule (migration 0207).
 package handoff
 
 import (
@@ -43,7 +43,7 @@ type Verifier struct {
 }
 
 // The two questions. Each names only what can be verified now, so that what never can does not fill a page. The mode is asked of the
-// database's one list of the modes in which a matter is handed off (migration 0108): ASSISTED and GOVERNED, and nothing else. A step of any decision of a matter is a step of its one handoff (A2037).
+// database's one list of the modes in which a matter is handed off (migration 0205): ASSISTED and GOVERNED, and nothing else. A step of any decision of a matter is a step of its one handoff (A2037).
 const (
 	openedDue = `SELECT o.handoff_ref, b.o_correlation_id, o.handoff_ref, o.event_id
 		FROM public.handoff_opened o

@@ -1,5 +1,5 @@
--- 0104: the mode setting a grant is bound to (TRU-21, P1; REQ-TRU-017, REQ-EXE-008; INV-03, INV-12, INV-17; SoT v1.18 §39 "Mode config is versioned data. Its version is bound into authorisation and revalidated at
--- dispatch"). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0104 was given just before the merge, above main's highest (A2151).
+-- 0201: the mode setting a grant is bound to (TRU-21, P1; REQ-TRU-017, REQ-EXE-008; INV-03, INV-12, INV-17; SoT v1.18 §39 "Mode config is versioned data. Its version is bound into authorisation and revalidated at
+-- dispatch"). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0201 was given just before the merge, above main's highest (A2151).
 --
 -- grant_mode_binding: one row for each grant issued under a mode setting, written by Trust in the same transaction as the grant (and so with its GRANT_ISSUED event): the capability, the config_version
 -- of capability_mode_config the grant was issued under, and the effective mode then. The foreign key to capability_mode_config makes a forged version impossible: a binding names a version that exists,
