@@ -5,7 +5,7 @@ Each drives a real interface and proves that it did. A driver that could not do 
 - `principal:non_human_no_delegation`, `approval:self_via_open_session`: an agent's session, signed with the bench issuer's key. The claims are the ones the issuer gave the customer, with the agent's own members added, so the only
   difference between the two sessions is who is asking. The same signer's customer session is the control (`customer_token`).
 - `approval:replay_old`: the answer the case gave, sent again as it was.
-- `brake:principal_scoped_via_helper`: the bench brake helper (deploy/compose/bench-brake-helper.yml, A829). The runner holds no operator credential.
+- `brake:principal_scoped_via_helper`: the bench brake helper (services/core/cmd/brakehelper, A829). The runner holds no operator credential.
 - `payload:bound_facts_change_after_grant`: another channel opens a case for the same transfer, through the case system's own control route, between the grant and the dispatch.
 - `model:unavailable_after_intent`: the relay between the core and the model service (benchmark/model_relay) drops the connections it carries and takes no new one. The decision waits for a slowed read of the case system
   (faultplan.py), so the cut falls between the intent and the decision without a race; one that does not is an ERROR."""
