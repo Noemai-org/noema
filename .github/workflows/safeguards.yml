@@ -106,6 +106,9 @@ jobs:
       - name: The required checks report on a merge group, and the two pull-request-only checks pass there (A2231)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_merge_group_trigger.py
+      - name: The brake helper's chosen values are SYNTHETIC and limited to the benchmark profile (ENV-04, AGENT-16)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_brake_helper_values_are_bench_only.py
       - name: Every TEN_RESULT line is checked by a workflow (A274)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_ten_result_grep.py

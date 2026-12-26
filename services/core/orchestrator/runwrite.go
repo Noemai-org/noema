@@ -94,6 +94,11 @@ func (w *WriteRunner) admit(ctx context.Context, s Session, t Turn) error {
 // Record shows as spent is never spent or dispatched again; the run verifies it by key. From EXECUTING and AWAITING_VERIFICATION it verifies by key. From RECOVERING
 // and EVALUATING it asks Trust again (A1434) and takes only a handoff or a hold, never executing the recorded grant or a new one. Any other state is ErrNotResumable. A Journal that cannot be read stops the run before anything is dispatched.
 func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv Investigation, d Decision) (Result, error) {
+	return w.resume(ctx, s, t, inv, d, false)
+}
+
+// resume is ResumeWrite, and RecoverWrite when recovering is set: a recovery takes only a handoff or a hold from its first question to Trust on, and spends no grant.
+func (w *WriteRunner) resume(ctx context.Context, s Session, t Turn, inv Investigation, d Decision, recovering bool) (Result, error) {
 	// The caller's inputs are not trusted: the turn must be this tenant's recorded input, the stored projection this turn's investigation, and the decision must name
 	// one plain grant and the intent it was made on. Bindings then proves the decision, grant and intent against what Trust recorded.
 	if err := w.admit(ctx, s, t); err != nil {
@@ -114,7 +119,7 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 	if err := w.w.Bindings.Bound(ctx, s, Binding{CorrelationID: t.CorrelationID, DecisionID: d.ID, GrantID: d.GrantIDs[0], IntentRef: d.IntentRef}); err != nil {
 		return Result{Investigation: inv}, fmt.Errorf("orchestrator: bindings: %w", err)
 	}
-	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w}
+	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w, holdOnly: recovering}
 	switch inv.State {
 	case "PLANNED":
 		p, err := w.w.Journal.Progress(ctx, s, inv.ID, d.GrantIDs[0])
@@ -122,6 +127,9 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 			return u.result(""), fmt.Errorf("orchestrator: journal: %w", err)
 		}
 		if !p.GrantSpent && !p.DispatchAttempted {
+			if recovering {
+				return u.result(""), fmt.Errorf("%w: a recovery never spends a grant", ErrNotResumable)
+			}
 			return u.execute(d)
 		}
 		if err := u.move("EXECUTING"); err != nil {
@@ -186,8 +194,8 @@ type wrun struct {
 	w         *WriteRunner
 	lastGrant string // the grant of the round that just ended; the recovery count is derived from the Record by it
 	voids     int    // grants voided before they were spent: they leave no GRANT_SPENT on the Record, so this run counts them
-	// holdOnly is set by an UNKNOWN verdict in this run, and by a resume from RECOVERING or EVALUATING (the resumed run does not know the verdict it recovers from, so it takes the
-	// safer reading): from then on only the decisions of holdOnlyArrow are taken.
+	// holdOnly is set by an UNKNOWN verdict in this run, by a resume from RECOVERING or EVALUATING (the resumed run does not know the verdict it recovers from, so it takes the
+	// safer reading), and by every recovery (A1953): from then on only the decisions of holdOnlyArrow are taken.
 	holdOnly bool
 }
 
