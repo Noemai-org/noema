@@ -326,7 +326,7 @@ func (s *Source) declineFacts(ctx context.Context, sub explanation.Subject, rows
 // lateConfirmation is the template token of a refused late ACCEPT (A1967): the contract's error code for it and the classification of the snapshot the refusal was decided on, which is the new state.
 // So the pack writes one sentence per state, and a state it wrote none for is not explained: a person is never told that something changed without being told what it is now.
 func lateConfirmation(classification string) string {
-	return string(contracts.ErrorsV3ErrorCodeCONFIRMATIONBINDINGMISMATCH) + "_" + classification
+	return string(contracts.ErrorsV3ErrorCodeCONFIRMATIONBINDINGMISMATCH) + "_" + packKey(classification) // a snapshot of version 2 stores the neutral name (A1544)
 }
 
 // rejectToken is the template token of a stored reason code: the text after its last dot, upper-cased (`<pack>.reason.already_corrected` is ALREADY_CORRECTED). A code that does not make a legal
