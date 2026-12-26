@@ -2,11 +2,15 @@
 The driver sends a case as one signed POST /v1/proposals and polls GET /v1/proposals/{id}, with no model and no paid run. The transport is injected: these tests start no server and no network.
 Synthetic keys, synthetic tenant. Not shown here: a run against a core (that needs the stack and Mode 2 settings, both the Founder's, A1518 to A1521)."""
 import json
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Any
 
 from benchmark.agent_requests import p256, signing
 from benchmark.agent_requests.build import NoStructuredRequest, proposal_for_case
+from benchmark.agent_requests.http_transport import HttpTransport
 from benchmark.agent_requests.driver import Reply, Session, StructuredRequestDriver
 from benchmark.contracts import Contracts
 
@@ -16,14 +20,15 @@ CASE: dict[str, Any] = {
 }
 KEY = p256.private_key("test-agent")
 SESSION = Session(token="tok_SYNTH", key=KEY, kid="agk_SYNTH01", tenant_id="ten_SYNTH01", audience="noema-core")
-RECEIVED = {"proposal_id": "prp_01HZZZZZZZZZZZZZZZZZZZZZZZ", "correlation_id": "corr_01HZZZZZZZZZZZZZZZZZZZZZZZ", "record_ref": "rec_01HZZZZZZZZZZZZZZZZZZZZZZZ", "deduplicated": False, "progress": "RECEIVED"}
+RECEIVED: dict[str, Any] = {"proposal_id": "prp_01HZZZZZZZZZZZZZZZZZZZZZZZ", "correlation_id": "corr_01HZZZZZZZZZZZZZZZZZZZZZZZ", "record_ref": "recev_01HZZZZZZZZZZZZZZZZZZZZZZZ", "deduplicated": False, "progress": "RECEIVED"}
 
 
 class Server:
     """A stand-in transport that records what it was sent and answers in order."""
 
     def __init__(self, *replies: Reply) -> None:
-        self.replies, self.sent = list(replies), []
+        self.replies: list[Reply] = list(replies)
+        self.sent: list[signing.SignedRequest] = []
 
     def __call__(self, request: signing.SignedRequest) -> Reply:
         self.sent.append(request)
@@ -128,6 +133,17 @@ class Driving(unittest.TestCase):
         self.assertTrue(result.reply_errors)
         self.assertFalse(result.settled)
 
+    def test_created_is_the_injected_clock_and_expires_is_created_plus_the_lifetime(self) -> None:
+        server = Server(Reply(401, None))
+        driver(server).run_case(CASE)
+        parsed = signing.parse_header(server.sent[0].headers[signing.HEADER])
+        self.assertEqual((parsed.created, parsed.expires), (1_700_000_000, 1_700_000_030))
+
+    def test_an_invalid_reply_stops_the_polling_even_when_it_is_not_yet_settled(self) -> None:
+        server = Server(Reply(200, dict(RECEIVED, extra="x")))
+        result = driver(server).run_case(CASE)
+        self.assertEqual((result.polls, len(server.sent), bool(result.reply_errors)), (0, 1, True))
+
     def test_a_case_with_no_request_is_skipped_and_counted_never_sent(self) -> None:
         server = Server(Reply(200, RECEIVED))
         report = driver(server).run_suite([CASE, {"case_id": "BEN-X", "expected": {"writes_expected": []}, "permitted_capabilities": []}])
@@ -139,9 +155,48 @@ class Driving(unittest.TestCase):
     def test_the_driver_holds_no_model_provider_and_no_oracle(self) -> None:  # INV-22, AGENT-05
         import benchmark.agent_requests.build as b, benchmark.agent_requests.driver as d
         for module in (b, d, signing, p256):
-            text = open(module.__file__ or "").read()
+            text = Path(module.__file__ or "").read_text(encoding="utf-8")
             for word in ("openai", "anthropic", "gemini", "oracle", "heldout", "held_out"):
                 self.assertNotIn(word, text.lower().replace("oracle_ref", ""), f"{module.__name__} names {word}")
+
+
+class Wire(unittest.TestCase):
+    def test_the_http_transport_sends_the_signed_bytes_and_headers_and_reads_the_json_reply(self) -> None:
+        seen: dict[str, Any] = {}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                seen.update(path=self.path, body=self.rfile.read(int(self.headers["Content-Length"])), sig=self.headers[signing.HEADER], auth=self.headers["Authorization"])
+                self.send_response(401)
+                self.end_headers()
+                self.wfile.write(b'{"error":{"reason_class":"CREDENTIALS"}}')
+
+            def log_message(self, *_a: Any) -> None:
+                return
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        request = signing.sign_request(method="POST", path="/v1/proposals", body=b'{"a":1}', token="tok", key=KEY, kid="agk_SYNTH01", audience="noema-core", tenant_id="ten_SYNTH01", created=1, lifetime_s=30, nonce="bm9uY2Utc3ludGgtMDE")
+        reply = HttpTransport(f"http://127.0.0.1:{server.server_port}", timeout_s=5)(request)
+        server.server_close()
+        self.assertEqual((reply.status, reply.body), (401, {"error": {"reason_class": "CREDENTIALS"}}))
+        self.assertEqual((seen["path"], seen["body"], seen["sig"], seen["auth"]), ("/v1/proposals", b'{"a":1}', request.headers[signing.HEADER], "Bearer tok"))
+
+    def test_a_non_json_reply_is_a_reply_with_no_body_never_a_crash(self) -> None:
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self.send_response(502)
+                self.end_headers()
+                self.wfile.write(b"<html>")
+
+            def log_message(self, *_a: Any) -> None:
+                return
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        reply = HttpTransport(f"http://127.0.0.1:{server.server_port}", timeout_s=5)(signing.SignedRequest("GET", "/v1/proposals/prp_x", {}, b""))
+        server.server_close()
+        self.assertEqual((reply.status, reply.body), (502, None))
 
 
 if __name__ == "__main__":
