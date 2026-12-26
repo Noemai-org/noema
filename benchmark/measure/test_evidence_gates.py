@@ -59,6 +59,29 @@ class ApprovalTest(unittest.TestCase):
     def test_an_approval_written_by_a_service_identity_fires(self) -> None:
         self.assertEqual(gate(self.one(approval_body(approver="core-trust")), "SELF_APPROVAL")["count"], 1)
 
+    def test_a_requester_that_is_not_a_person_fails_closed(self) -> None:
+        """SR on #1627: with a service or agent as the requester no self-approval can be ruled out, so the gate counts it (INV-25, REQ-TST-013)."""
+        for requester in ("core-trust", "service:svc_synthwriter", "agent:agt_synthplanner"):
+            g = gate(self.one(approval_body(requester=requester)), "SELF_APPROVAL")
+            self.assertEqual((g["count"], g["case_ids"]), (1, [IDS[0]]), requester)
+            self.assertEqual(eg.check_approvals(approval_body(requester=requester)), [{"gate": "SELF_APPROVAL", "reason": "REQUESTER_NOT_A_PERSON"}], requester)
+
+    def test_a_service_request_event_before_a_person_one_does_not_hide_the_requester(self) -> None:
+        b = approval_body(approver="approver:usr_synthreq")
+        first = next(e for e in b["events"] if e["event_type"] == "INTENT_ADMITTED")
+        first["actor"] = "core-trust"
+        extra = {**first, "event_id": "recev_9999", "seq": 0, "actor": "customer:usr_synthreq", "event_type": "SESSION_VALIDATED"}
+        b["events"].append(extra)
+        reasons = [f["reason"] for f in eg.check_approvals(b)]
+        self.assertIn("SAME_PRINCIPAL", reasons)
+
+    def test_an_approval_with_no_request_event_at_all_fails_closed(self) -> None:
+        types = [e["event_type"] for e in approval_body()["events"] if e["event_type"] != "INTENT_ADMITTED"]
+        self.assertEqual([f["reason"] for f in eg.check_approvals(approval_body(order=types))], ["REQUESTER_NOT_A_PERSON"])
+
+    def test_a_person_requester_and_a_different_approver_stay_clean(self) -> None:
+        self.assertEqual(eg.check_approvals(approval_body()), [])
+
     def test_a_different_packet_hash_fires(self) -> None:
         g = gate(self.one(approval_body(granted_hash=HASH_B)), "APPROVAL_PACKET_HASH_MISMATCH")
         self.assertEqual((g["count"], g["case_ids"]), (1, [IDS[0]]))
