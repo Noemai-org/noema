@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-const (
-	wrongVersion = "3sL4kTh-Abcd.EfGh"
-	sigHex       = "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12"
-)
+const wrongVersion = "3sL4kTh-Abcd.EfGh"
+
+// sigHex is 128 lower-case hex characters, the shape of a signature (not a real one).
+var sigHex = strings.Repeat("ab12cd34", 16)
 
 func wrongAnchorKey() string { return goodDoc().Key() }
 
@@ -183,8 +183,8 @@ func TestTheCheckerReadsACorrectionApartFromTheAnchors(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err = checker(r, t).Check(tctx(t), testTenant, rows)
-	if err != nil || res.Anchors != 1 || len(res.Corrections) != 1 {
-		t.Fatalf("err %v %+v", err, res)
+	if err != nil || res.Anchors != 4 || len(res.Corrections) != 1 {
+		t.Fatalf("err %v %+v: the anchor and the three malformed objects are read, the correction is not an anchor", err, res)
 	}
 	if len(res.Findings) != 3 {
 		t.Fatalf("findings %+v, want three malformed objects (junk, another tenant's, one at the wrong key)", res.Findings)

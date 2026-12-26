@@ -264,7 +264,7 @@ func TestWhenTheStoreFailsAfterTheRecordTheErrorSaysSoAndARetryIsSafe(t *testing
 // A signer that fails (no key, or a key that is not the Record key) stores and records nothing.
 func TestAFailingSignerRecordsAndStoresNothing(t *testing.T) {
 	r := newRig(t)
-	r.c.Signer = failingSigner{}
+	r.c.Signer = failingSigner{r.r}
 	if _, err := r.c.Correct(tctx(t), operator(), request()); err == nil || len(r.lg.steps) != 0 {
 		t.Fatalf("err %v, steps %v", err, r.lg.steps)
 	}
@@ -275,17 +275,18 @@ func TestAFailingSignerRecordsAndStoresNothing(t *testing.T) {
 	}
 }
 
-type failingSigner struct{}
+// failingSigner names the Record key and then fails to sign.
+type failingSigner struct{ *signing.Ring }
 
 func (failingSigner) SignJCS(signing.Tag, []byte) (signing.Signed, error) {
 	return signing.Signed{}, errors.New("no key")
 }
 
 // wrongIdentity answers with a key ID of another identity.
-type wrongIdentity struct{ r *signing.Ring }
+type wrongIdentity struct{ *signing.Ring }
 
 func (w wrongIdentity) SignJCS(tag signing.Tag, jcs []byte) (signing.Signed, error) {
-	s, err := w.r.SignJCS(tag, jcs)
+	s, err := w.Ring.SignJCS(tag, jcs)
 	s.KeyID = strings.Replace(s.KeyID, "core-record", "core-trust", 1)
 	return s, err
 }

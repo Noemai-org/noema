@@ -112,6 +112,10 @@ func (v *Verifier) checkAnchors(ctx context.Context, q chain.Queryer, tenantID s
 	if err != nil {
 		return AnchorReport{Outcome: AnchorError}, nil, fmt.Errorf("%scheck the anchors of %s: %w", errPrefix, tenantID, err)
 	}
+	res, err = applyCorrections(ctx, q, tenantID, res)
+	if err != nil {
+		return AnchorReport{Outcome: AnchorError}, nil, err
+	}
 	rep := AnchorReport{Outcome: AnchorOK, Anchors: res.Anchors, Findings: len(res.Findings), Newest: res.Newest}
 	switch {
 	case len(res.Findings) > 0:
