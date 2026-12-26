@@ -97,7 +97,7 @@ func TestTheSessionAnswerIsTheContractAndHoldsNoSecret(t *testing.T) {
 	if s.Tenant.Name != "Synthetic bench tenant" || !s.Tenant.Synthetic || s.Role != contracts.ConsoleCommonV1RoleOps || string(s.SignedInAs) != "You" {
 		t.Errorf("shell: %+v", s)
 	}
-	if !sameStrings(screensOf(s), []string{"dashboard", "analytics", "capabilities", "handoffs", "cases", "health"}) {
+	if !sameStrings(screensOf(s), []string{"dashboard", "analytics", "capabilities", "handoffs", "actions", "health"}) {
 		t.Errorf("screens %v", screensOf(s))
 	}
 	if len(s.Actions) != 4 {
@@ -143,9 +143,9 @@ func sameStrings(a, b []string) bool {
 
 func TestEachRoleSeesItsOwnScreens(t *testing.T) {
 	want := map[string][]string{
-		"ops-person":      {"dashboard", "analytics", "capabilities", "handoffs", "cases", "health"},
-		"approver-person": {"approvals", "cases"},
-		"audit-person":    {"dashboard", "analytics", "capabilities", "approvals", "handoffs", "cases", "health"},
+		"ops-person":      {"dashboard", "analytics", "capabilities", "handoffs", "actions", "health"},
+		"approver-person": {"approvals", "actions"},
+		"audit-person":    {"dashboard", "analytics", "capabilities", "approvals", "handoffs", "actions", "health"},
 	}
 	for person, screens := range want {
 		r := newRig(t)
@@ -324,7 +324,7 @@ func TestEveryUnknownRouteAndMethodIsOneNotFound(t *testing.T) {
 func TestOnlyTheBundleAndTheScreenPathsAreServedWithoutASession(t *testing.T) {
 	r := newRig(t)
 	b := r.browser()
-	for _, p := range []string{"/", "/index.html", "/app.js", "/tokens.css", "/refused", "/dashboard", "/analytics", "/capabilities", "/approvals", "/handoffs", "/cases", "/health"} {
+	for _, p := range []string{"/", "/index.html", "/app.js", "/tokens.css", "/refused", "/dashboard", "/analytics", "/capabilities", "/approvals", "/handoffs", "/actions", "/health"} {
 		res := b.get(p)
 		if res.StatusCode != 200 {
 			t.Errorf("%s: %d", p, res.StatusCode)

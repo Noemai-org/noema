@@ -11,7 +11,7 @@
   "items": [
     {
       "handoff_ref": "hof_02B",
-      "case_ref": "inv_01A",
+      "action_ref": "inv_01A",
       "created_at": "2026-12-24T08:58:12Z",
       "mode": "GOVERNED",
       "would_have": false,
@@ -23,7 +23,7 @@
         "text": "The evidence disagreed, so a person must look."
       },
       "target": {
-        "pack_label": "Case reference",
+        "pack_label": "Reference",
         "reference_masked": "••••1234"
       },
       "evidence": [
@@ -45,7 +45,7 @@
     },
     {
       "handoff_ref": "hof_01A",
-      "case_ref": "inv_01A",
+      "action_ref": "inv_01A",
       "created_at": "2026-12-24T08:58:12Z",
       "mode": "GOVERNED",
       "would_have": false,
@@ -57,7 +57,7 @@
         "text": "The evidence disagreed, so a person must look."
       },
       "target": {
-        "pack_label": "Case reference",
+        "pack_label": "Reference",
         "reference_masked": "••••1234"
       },
       "evidence": [

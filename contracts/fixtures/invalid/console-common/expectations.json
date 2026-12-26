@@ -4,7 +4,7 @@
   "MaskedReference__long_run.json": "pattern",
   "Role__customer.json": "enum",
   "Role__admin.json": "enum",
-  "ActionKind__open_case.json": "enum",
+  "ActionKind__unknown_operator_action.json": "enum",
   "KillSwitchView__no_since.json": "required",
   "KillSwitchView__negative_brakes.json": "minimum",
   "LiveIntervals__zero.json": "minimum",

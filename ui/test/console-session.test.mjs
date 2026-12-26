@@ -8,7 +8,7 @@ import { parseSession, screenLabel, roleLabel, SCREEN_ORDER, emptyState } from "
 
 const good = () => ({
   schema_version: "1.0", tenant: { name: "Synthetic tenant A", synthetic: true }, signed_in_as: "You", role: "ops",
-  screens: ["dashboard", "cases"], actions: ["brake.engage"], as_of: "2026-12-24T09:00:00Z",
+  screens: ["dashboard", "actions"], actions: ["brake.engage"], as_of: "2026-12-24T09:00:00Z",
   kill_switch: { on: false, since: null, scoped_brakes: 0 }, live: { heartbeat_interval_seconds: 15, refresh_interval_seconds: 10 }, session_expires_at: "2026-12-24T10:00:00Z",
 });
 
@@ -16,7 +16,7 @@ test("a response that is console-session.v1 is a session", () => {
   const s = parseSession(good());
   assert.equal(s?.tenant.name, "Synthetic tenant A");
   assert.equal(s?.tenant.synthetic, true);
-  assert.deepEqual(s?.screens, ["dashboard", "cases"]);
+  assert.deepEqual(s?.screens, ["dashboard", "actions"]);
   assert.equal(s?.killSwitch.on, false);
   assert.equal(s?.refreshSeconds, 10);
 });
@@ -45,7 +45,7 @@ test("anything else is no session", () => {
 });
 
 test("every screen and role has a plain label, and the order is the design's", () => {
-  assert.deepEqual(SCREEN_ORDER, ["dashboard", "analytics", "capabilities", "approvals", "handoffs", "cases", "health"]);
+  assert.deepEqual(SCREEN_ORDER, ["dashboard", "analytics", "capabilities", "approvals", "handoffs", "actions", "health"]);
   for (const s of SCREEN_ORDER) assert.match(screenLabel(s), /^[A-Z][a-z]+( [a-z]+)*$/u);
   assert.equal(roleLabel("ops"), "Operations");
   assert.equal(roleLabel("approver"), "Approver");
