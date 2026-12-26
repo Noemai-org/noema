@@ -85,6 +85,17 @@ type capability struct {
 type Builder struct {
 	packID, packVersion string
 	caps                map[string]capability
+	// own answers the one write a node asks for by being the node it is (GW1, A1390, A1394), as Trust reads it; nil answers none.
+	own func(node string) string
+}
+
+// WithOwnCapability returns a copy of the builder that reads a node's own write with own: the answer Trust reads for an intent whose node names no capability slot
+// (A1390). A proposal on such a node is built only when the capability it names is exactly that write, so Trust is asked for nothing but what the agent named.
+// Any other capability, and a node own gives no write for, stays NO_CAPABILITY_SLOT (SR on #1585: refused, never guessed). A2250, case 35.
+func (b *Builder) WithOwnCapability(own func(node string) string) *Builder {
+	c := *b
+	c.own = own
+	return &c
 }
 
 type packFile struct {
@@ -200,7 +211,8 @@ func (b *Builder) Build(p contracts.ActionProposalV1, s understanding.AgentSessi
 	if c.node.id == "" {
 		return nil, refuse(ReasonNoNode)
 	}
-	slots, err := c.node.slotsFor(p)
+	ownWrite := b.own != nil && b.own(c.node.id) == string(p.CapabilityId)
+	slots, err := c.node.slotsFor(p, ownWrite)
 	if err != nil {
 		return nil, err
 	}
@@ -238,12 +250,13 @@ func (b *Builder) Build(p contracts.ActionProposalV1, s understanding.AgentSessi
 // vocabulary when it has one; a capability slot holds the proposal's capability. A parameter the node lacks, a parameter naming the subject, a non-string value and a slot of any
 // other type are refused. A required slot with no parameter is left out: Trust asks for it (CLARIFY), as for any intent. A node with no capability slot is refused, and the capability slot
 // the builder fills is held to its vocabulary (SR and EL on #1585).
-func (n node) slotsFor(p contracts.ActionProposalV1) (map[string]contracts.IntentSlotV3Slot, error) {
+func (n node) slotsFor(p contracts.ActionProposalV1, ownWrite bool) (map[string]contracts.IntentSlotV3Slot, error) {
 	if n.subject == "" {
 		return nil, refuse(ReasonTargetKind)
 	}
-	if !n.hasCapabilitySlot() {
-		// SR condition 2 on #1585: with no capability slot Trust would ask for the node's own write, not the capability the agent named. Refused, never guessed.
+	if !n.hasCapabilitySlot() && !ownWrite {
+		// SR condition 2 on #1585: with no capability slot Trust would ask for the node's own write, not the capability the agent named. Refused, never guessed,
+		// unless the capability named is that own write (A1390, A2250).
 		return nil, refuse(ReasonNoCapabilitySlot)
 	}
 	subject := n.slots[n.subject]
