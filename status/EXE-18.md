@@ -334,3 +334,17 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): none new.
 - Files to read first: SR's read of 26 Dec 2026 on noema#1787, for the follow-ups that did not block.
 - Do not touch: the SQL of 0200 to 0211, which C1 has read.
+
+# Session 2026-12-26 13:40 WAT · EXE-18 · release B on release A's final head, and A2236
+
+## Session summary
+- What changed (noema#1792): release A at `5e7a2deda` is merged in, with `main`; and noema#1884, which makes the core refuse the synthetic login and the synthetic stacks' values in a deployment. The GW1 ops process now says that it runs in the profile `bench`.
+- Why: A2235 (one integration pass) and A2236 (the condition on OD-P-321's values).
+- Where A2236's test is: the core's refusal and its failing tests are noema#1884, because this pull request carries pack data and may not change the core (A1053). Here a case fails unless the GW1 ops process names the profile, and one holds that dev, ci and demo carry no operator setting, no synthetic factor and no such profile.
+- Found by the merge: `main`'s reconcile step asks whether the runner is ready (A2141), and this suite's stand-in docker did not answer, so the step made no call. The stand-in answers now; no assertion changed.
+- Migration names in comments follow release A's numbers (0205).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads noema#1884, then this. After release A merges, one GW1 run in free replay on the final head.
+- Do not touch: the three values.
