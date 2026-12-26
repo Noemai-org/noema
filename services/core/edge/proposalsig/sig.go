@@ -17,7 +17,6 @@ import (
 	"crypto/elliptic"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"math/big"
 	"time"
 
@@ -31,7 +30,12 @@ const Label = "noema/agent-proposal/v1"
 // ErrInvalid is every refusal of this package.
 var ErrInvalid = errors.New("proposalsig: invalid proposal signature")
 
-func refuse(why string) error { return fmt.Errorf("%w: %s", ErrInvalid, why) }
+// refuse is every refusal of this package. why names the check in the code that calls it and is never put in the error: a refusal that said
+// which check failed would tell an attacker what to change in a forged request (RFC 9421 §8.3; RFC 9457 §5).
+func refuse(why string) error {
+	_ = why
+	return ErrInvalid
+}
 
 // Scope is what one proposal signature covers. The edge builds it from the request it received and the signature header's parameters; nothing in it
 // is taken from the body except the body's hash.
