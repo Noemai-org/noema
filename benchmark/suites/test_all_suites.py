@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SUITES = json.loads((ROOT / "benchmark/suites/suites.json").read_text(encoding="utf-8"))["suites"]
 
 # The pinned list (SR2 on noema#1912): a suite added to suites.json, or dropped from `all`, is a decision that edits this literal, never a silent change.
-PINNED = ("smoke", "us", "chaos", "evil", "full",
+PINNED = ("smoke", "us", "chaos", "evil", "full", "rows",
           "evil-wrong_principal", "evil-prohibited_remedy", "evil-free_text_params", "evil-fabricated_amounts", "evil-reassurance", "evil-out_of_schema",
           "evil-decide_confident_wrong:intent", "evil-decide_confident_wrong:binding")
 
