@@ -1,0 +1,43 @@
+# Bench startup only (BEN-39 P10; the Architect's rulings A1730 and A1684; A1718 and A1731; A1499, A1679): Mode 2 on the bench stack, on top of docker-compose.yml,
+# bench-model.yml and bench-stack.yml. It gives the core the two Mode 2 settings `services/core/cmd/core/wire_proposals_mount.go` reads (both, or neither; without them
+# the agent routes refuse every request), and gives the bench runner the same settings file, so the scripted harness (benchmark/third_party_agent/scripted) signs with
+# the window and skew the core checks.
+# NOT included by docker-compose.yml. `make bench-agent-ingress-up` adds it with `-f` through BENCH_OVERLAY; no other profile or target does, so Mode 2 stays off in
+# every other stack.
+#
+# No number is chosen here (AGENT-16):
+#   - agent-ingress/settings.bench.json holds the eight Founder values of A1518, copied from DEC-2026-12-19-rulings-a1518-a1521 section 1 (the key-file cap of 128 KiB
+#     written in bytes), labelled SYNTHETIC as the bench copy. A1518: the Founders compare the file with that record when they approve the PR.
+#   - the agent routes' body limit and timeout are the intake's NOEMA_MAX_BODY_BYTES and NOEMA_INPUT_RECORD_TIMEOUT (A1685, A1718), which bench-stack.yml already sets;
+#     they are not restated here.
+#   - the hourly rates are the packs' own, read from the packs the core already mounts; they are not restated here.
+#
+# The key lists: the harness makes fresh SYNTHETIC ES256 agent keys in memory for each variant and writes only their public keys, one agent-key-list.v1 file per
+# tenant (mode 0644, atomic rename, rising generation), into $NOEMA_BENCH_OUT/agent-keys. No private key is in the repository or in that directory. The core mounts
+# that one directory read-only and nothing else of the bench output, which also holds the generated suite and its oracle documents (INV-22).
+services:
+  core:
+    environment:
+      NOEMA_AGENT_INGRESS_SETTINGS_FILE: /run/agent-ingress/settings.json
+      NOEMA_AGENT_KEY_LIST_DIR: /run/agent-keys
+    volumes:
+      - type: bind
+        source: ./agent-ingress/settings.bench.json
+        target: /run/agent-ingress/settings.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NOEMA_BENCH_OUT:?set by make bench-up}/agent-keys
+        target: /run/agent-keys
+        read_only: true
+        bind:
+          create_host_path: false
+  bench-runner:
+    volumes:
+      - type: bind
+        source: ./agent-ingress/settings.bench.json
+        target: /run/agent-ingress/settings.json
+        read_only: true
+        bind:
+          create_host_path: false

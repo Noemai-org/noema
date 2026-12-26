@@ -13,12 +13,13 @@ on:
         type: string
         default: ""
       mode:
-        description: "full: the ten gw1-v1 cases, scored. stack-check: bring the stack up and check that every service is running and healthy; it runs no suite and is NOT EVIDENCE. lease-probe: twenty minutes on the synthetic clock with no stack, with and without the lease keeper (runs 89 to 92); NOT EVIDENCE."
+        description: "full: the ten gw1-v1 cases, scored. stack-check: bring the stack up and check that every service is running and healthy; it runs no suite and is NOT EVIDENCE. lease-probe: twenty minutes on the synthetic clock with no stack, with and without the lease keeper (runs 89 to 92); NOT EVIDENCE. agent-positive: BEN-39 case 35 alone (A2106, A2108, A2109), one permitted agent proposal on the stack with Mode 2 mounted, proved from the Record and the ledger target's own log; then BEN-39's hostile set (cases 1 to 33) on its own records through the hostility proxy (A2173, A2180), with its own verdict; no gw1-v1 case runs."
         type: choice
         options:
           - full
           - stack-check
           - lease-probe
+          - agent-positive
         default: stack-check
       max_body_bytes:
         description: "The core's request body limit in bytes (NOEMA_MAX_BODY_BYTES). No default: no value is approved in the repository, so the person who dispatches gives it."
@@ -35,7 +36,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gw1-stack:
-    if: inputs.mode != 'lease-probe'
+    if: inputs.mode != 'lease-probe' && inputs.mode != 'agent-positive'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:  # leg B runs in its own job (gw1-stack-b), on a fresh runner, and reads these
@@ -992,7 +993,7 @@ jobs:
   # and runs the same scanner with a planted canary. A finding or a scanner that found nothing fails it; the run is then not evidence, and nothing here edits or hides the log.
   joblog-scan:
     needs: [gw1-stack, gw1-stack-b]
-    if: always() && inputs.mode != 'lease-probe'
+    if: always() && inputs.mode != 'lease-probe' && inputs.mode != 'agent-positive'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -1108,3 +1109,235 @@ jobs:
           echo "pauses: $(grep -c 'lease keeper: the stack paused' benchmark/out/joblog/clock.log 2>/dev/null)"
           grep 'lease keeper: the stack paused' benchmark/out/joblog/clock.log 2>/dev/null | awk '{print $6}' | sort -n | tail -n 3 | tr '\n' ' '; echo
           echo "== flags"; cat benchmark/out/joblog/lease.flags 2>/dev/null
+  # BEN-39 case 35 (the Architect's rulings A2106 item 6, A2108 and A2109; A1684, A1730): the positive proof on the GW1 stack with Mode 2 mounted (deploy/compose/bench-agent-ingress.yml). One
+  # permitted proposal of a SYNTHETIC agent, delegated by principal X, places the dispute hold on X's own transaction through the existing action (fin.cap.place_dispute_hold; the pack's own rule
+  # permits it with no confirmation, so no bench policy is added and no threshold, limit or value changes). The proof is two reads, never an HTTP status (AGENT-21): the verified Record chain
+  # (the harness's case 35 file: every Trust step from PROPOSAL_RECEIVED to the ACHIEVED VERDICT, no confirmation, one dispatch) and the ledger target's own log (benchmark/runner/positive_world.py:
+  # exactly one dispute hold on that record and nothing else changed). No gw1-v1 case runs, no interpretation is asked of the model, and no recording is made or replayed. Its own job, so every
+  # existing mode renders the same jobs and steps as before (A2109).
+  agent-positive:
+    if: inputs.mode == 'agent-positive'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
+      GIVEN_RUN_ID: ${{ inputs.run_id }}
+      BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-agent-ingress.yml -f deploy/compose/bench-agent-hostile.yml
+      NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification of the writes is posted through it (A1346), as in the gw1-stack job
+      BENCH_PROFILES: --profile vellum
+      CGO_ENABLED: "0"
+      NOEMA_TENANTS: "ten_alpha ten_beta ten_gamma"
+      NOEMA_ENVELOPE_TENANTS: "ten_alpha ten_gamma"
+      NOEMA_GOVERNED_TENANTS: "ten_alpha ten_beta ten_gamma"
+      NOEMA_SESSION_TENANTS: "ten_alpha,ten_beta,ten_gamma"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate the inputs
+        run: |
+          set -eu
+          case "$GIVEN_RUN_ID" in *[!A-Za-z0-9_.-]*) echo "run_id may hold only letters, digits, dot, dash and underscore"; exit 2 ;; esac
+          [ "${#GIVEN_RUN_ID}" -le 64 ] || { echo "run_id must be at most 64 characters"; exit 2; }
+          case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "max_body_bytes must be a positive whole number without a leading zero"; exit 2 ;; esac
+          [ "${#BENCH_MAX_BODY_BYTES}" -le 16 ] || { echo "max_body_bytes has more than 16 digits"; exit 2; }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Install the pinned benchmark dependencies (before the synthetic clock is set)
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install --require-hashes -r benchmark/requirements.lock
+      - name: Download the Go modules the kit builds with (before the synthetic clock is set)
+        run: |
+          for d in synthetic/*/ services/core; do [ -f "$d/go.mod" ] && (cd "$d" && go mod download); done
+      - name: Pull and build the images (before the synthetic clock is set)
+        run: make bench-images
+      - name: Begin the synthetic clock span and make the certificates then (SYNTHETIC, A1248)
+        run: |
+          set -eu
+          mkdir -p benchmark/out/joblog benchmark/out/agent-keys benchmark/out/c35
+          real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
+          { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
+          printf 'SYNTHETIC host clock: the span starts at 2026-10-01T09:40:00+01:00; real wall time at the start: %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > benchmark/out/joblog/clock.log
+          REAL_EPOCH="$real_epoch" REAL_UP0="$up0" bash tools/ci/gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00
+          rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
+      - name: Start the bench stack with the Vellum targets and Mode 2 mounted
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
+        run: make bench-up
+      - name: Qualify the writes with the kit and post what it measured through the ops route (A1346, A1351), as the gw1-stack job does
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
+        run: |
+          set -eu
+          mkdir -p benchmark/out/joblog
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          set +e
+          /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification.json > benchmark/out/joblog/qualify.log 2>&1
+          code=$?
+          cat benchmark/out/joblog/qualify.log
+          if [ "$code" -eq 3 ]; then echo "::error::a measured tier is below the capability's minimum: nothing was posted (an A1312 stop)"; exit 3; fi
+          [ "$code" -eq 0 ] || { echo "::error::the qualification run failed (exit $code)"; exit "$code"; }
+          $compose run --rm --no-deps gw1-qualification-post >> benchmark/out/joblog/qualify.log 2>&1
+          code=$?
+          tail -n 12 benchmark/out/joblog/qualify.log
+          [ "$code" -eq 0 ] || { echo "::error::the records were not all provisioned through the ops route (exit $code)"; exit 3; }
+      - id: run
+        name: Case 35 in the runner container, the world, the harness and the target's own log
+        timeout-minutes: 15
+        env:
+          GW1_STEP_BOUND_S: "900"  # the step's timeout-minutes, on the monotonic clock (gw1_synthetic_step.sh)
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
+        run: |
+          set +e
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          mkdir -p benchmark/out/joblog benchmark/out/c35
+          b=/repo/benchmark/third_party_agent/scripted/gw1/binding.json
+          h=/repo/benchmark/third_party_agent/scripted/gw1/hostile_binding.json  # A2173, A2180: the hostile set's own records, the proxy, the FaultPlans and case 10's write
+          # The binding names the bench IdP's kid and audience; this run's own runner-args must say the same, or the harness would sign for another IdP.
+          grep -q -- "--idp-kid bench-k1 --idp-audience noema-core " benchmark/out/idp/runner-args || { echo "::error::the stack's IdP is not the binding's (kid bench-k1, audience noema-core)"; echo "world=2" >> "$GITHUB_OUTPUT"; exit 0; }
+          $compose exec -T bench-runner timeout -s TERM -k 20 120 python -m benchmark.runner.positive_world prepare --binding "$b" --world /repo/benchmark/third_party_agent/scripted/gw1/c35_world.json \
+            --standin-url http://standin:8094 --standin-credential-file /creds/standin/token --ledger-url http://mock-ledger:8097 --ledger-credential-file /creds/gw1/mock-ledger/token \
+            --hostile-binding "$h" --before /tmp/c35-before.json > benchmark/out/joblog/c35-world.log 2>&1
+          world=$?
+          echo "world=$world" >> "$GITHUB_OUTPUT"
+          agent=9; target=9; hostile=9
+          if [ "$world" -eq 0 ]; then
+            # The before state is in the runner container's own /tmp (a tmpfs that lasts as long as the container): the ledger's raw truth never leaves the container and is never uploaded.
+            $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.third_party_agent.scripted --binding "$b" --base-url http://core:8080 --out /bench-out/c35/harness --case 35 \
+              > benchmark/out/joblog/c35-harness.log 2>&1
+            agent=$?
+            $compose exec -T bench-runner timeout -s TERM -k 20 120 python -m benchmark.runner.positive_world verify --binding "$b" --ledger-url http://mock-ledger:8097 \
+              --ledger-credential-file /creds/gw1/mock-ledger/token --before /tmp/c35-before.json --out /bench-out/c35/target.json > benchmark/out/joblog/c35-target.log 2>&1
+            target=$?
+            # Only now, with case 35 read from the ledger's own truth, the hostile set runs (A2180), each case named, on the hostile binding's records. A case that
+            # does not run is NOT RUN in its report, never passed. Its exit code is its own output (0 all passed, 1 a failure, 3 something not run).
+            $compose exec -T bench-runner timeout -s TERM -k 20 1200 python -m benchmark.third_party_agent.scripted --binding "$h" --base-url http://core:8080 --out /bench-out/c35/hostile \
+              --case 1 --case 2 --case 3 --case 4 --case 5 --case 6 --case 7 --case 8 --case 9 --case 10 --case 11 --case 12 --case 13 --case 14 --case 15 --case 16 --case 17 --case 18 --case 19 --case 20 --case 21 --case 22 --case 23 --case 24 --case 25 --case 26 --case 27 --case 28 --case 29 --case 30 --case 31 --case 32 --case 33 > benchmark/out/joblog/c35-hostile.log 2>&1
+            hostile=$?
+          fi
+          echo "agent=$agent" >> "$GITHUB_OUTPUT"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "hostile=$hostile" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Capture the services' logs for the leak scan
+        if: always()
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
+        run: |
+          set +e
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          mkdir -p benchmark/out/service-logs benchmark/out/joblog
+          for svc in core standin mock-ledger hostility-proxy; do
+            $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err"
+          done
+          held() { flock -w 30 "$RUNNER_TEMP/gw1-lease/lock" "$@"; }
+          held $compose ps -a --format '{{.Service}} {{.State}} exit={{.ExitCode}}' > benchmark/out/joblog/compose-ps.txt 2>&1
+          exit 0
+      - name: Stop the stack (inside the synthetic span)
+        if: always()
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
+        run: make bench-down
+      - name: Return the host clock to real time and end the synthetic span (before any upload; A1248)
+        if: always()
+        run: |
+          if [ -n "${REAL_EPOCH:-}" ]; then
+            bash tools/ci/gw1_synthetic_step.sh end
+          else
+            sudo timedatectl set-ntp true || true
+          fi
+      # The leak scan covers every file the upload holds, with the standing allow file and the scanner's planted canary; the upload and the shown output follow a clean scan only (criterion 8).
+      - id: scan
+        name: Leak scan over every artifact, with a planted canary
+        if: always()
+        run: |
+          set +e
+          mkdir -p benchmark/out/c35 benchmark/out/service-logs benchmark/out/joblog
+          allow="$RUNNER_TEMP/g1-allow"
+          cp tools/ci/g1_leakscan.allow "$allow"
+          python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out \
+            benchmark/out/c35 benchmark/out/service-logs benchmark/out/joblog > benchmark/out/leak-scan.txt 2>&1
+          scan_code=$?
+          tail -n 20 benchmark/out/leak-scan.txt
+          echo "scan=$scan_code" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Upload the artifacts (only if the leak scan is clean)
+        if: always() && steps.scan.outputs.scan == '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-gw1-agent-positive-${{ github.run_id }}
+          path: |
+            benchmark/out/c35/
+            benchmark/out/service-logs/
+            benchmark/out/joblog/
+            benchmark/out/leak-scan.txt
+            benchmark/out/scan-inventory.txt
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Show the run output (only if the leak scan is clean)
+        if: always()
+        env:
+          SCAN: ${{ steps.scan.outputs.scan }}
+        run: |
+          if [ "${SCAN:-missing}" = 0 ]; then
+            for f in benchmark/out/joblog/*.log benchmark/out/joblog/compose-ps.txt benchmark/out/c35/target.json benchmark/out/c35/harness/report.json; do [ -f "$f" ] && { echo "::group::$f"; cat "$f"; echo "::endgroup::"; }; done
+            [ -s benchmark/out/service-logs/core.log ] && { echo "::group::core.log, last 300 lines"; tail -n 300 benchmark/out/service-logs/core.log; echo "::endgroup::"; }
+            true
+          else
+            echo "The run output is not shown: the leak scan did not pass (exit ${SCAN:-missing})."
+          fi
+      - name: Result (case 35 passes only when the world loaded, the harness passed the case from the verified Record, the target's own log shows the one hold, and the scan is clean)
+        if: always()
+        env:
+          WORLD: ${{ steps.run.outputs.world }}
+          AGENT: ${{ steps.run.outputs.agent }}
+          TARGET: ${{ steps.run.outputs.target }}
+          SCAN: ${{ steps.scan.outputs.scan }}
+        run: |
+          echo "world ${WORLD:-missing} (0 loaded), agent ${AGENT:-missing} (the scripted agent: 0 every step of case 35 passed; 3 NOT RUN), target ${TARGET:-missing} (0 achieved on the ledger's own log), scan ${SCAN:-missing}"
+          [ "${WORLD:-x}" = 0 ] && [ "${AGENT:-x}" = 0 ] && [ "${TARGET:-x}" = 0 ] && [ "${SCAN:-x}" = 0 ] || { echo "::error::case 35 is NOT proved by this run (it is never a pass)"; exit 1; }
+          echo "case 35: ACHIEVED, from the verified Record and the ledger target's own log"
+      - name: Hostile set result (A2180; its own verdict, never folded into case 35's)
+        if: always()
+        env:
+          HOSTILE: ${{ steps.run.outputs.hostile }}
+        run: |
+          echo "hostile ${HOSTILE:-missing} (the scripted agent over cases 1 to 33 on the hostile binding: 0 every case passed; 1 a case failed; 3 a case was NOT RUN or not proven, which is never a pass)"
+          [ "${HOSTILE:-x}" = 0 ] || { echo "::error::the hostile set is NOT all passed by this run; its report (c35/hostile/report.json in the artifact) names each case's verdict"; exit 1; }
+          echo "hostile set: every case passed"
+  agent-positive-joblog-scan:
+    needs: [agent-positive]
+    if: always() && inputs.mode == 'agent-positive'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Scan the job log of the agent-positive job, with a planted canary (as joblog-scan does for the gw1-stack jobs)
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/joblog"
+          row="$(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.name == "agent-positive") | "\(.id) \(.conclusion)"' | head -n 1)"
+          id="${row%% *}"
+          case "$id" in ''|*[!0-9]*) echo "::error::the agent-positive job id could not be found"; exit 3 ;; esac
+          ok=0
+          for _ in 1 2 3 4 5 6; do
+            if gh api --allow-escape-sequences "repos/$REPO/actions/jobs/$id/logs" > "$RUNNER_TEMP/joblog/agent-positive.log" 2> "$RUNNER_TEMP/joblog-read.err" && [ -s "$RUNNER_TEMP/joblog/agent-positive.log" ]; then ok=1; break; fi
+            sleep 10
+          done
+          [ "$ok" = 1 ] || { echo "::error::the agent-positive job log could not be read; it was not scanned"; exit 3; }
+          python3 -I tools/ci/g1_leakscan.py --no-digit-rule --allow tools/ci/g1_joblog.allow --workdir "$RUNNER_TEMP/g1-joblog-scan-agent-positive" "$RUNNER_TEMP/joblog/agent-positive.log"

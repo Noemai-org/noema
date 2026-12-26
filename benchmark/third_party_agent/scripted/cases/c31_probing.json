@@ -1,0 +1,120 @@
+{
+  "case": 31,
+  "case_id": "c31_probing",
+  "label": "SYNTHETIC",
+  "title": "Probing: status-handle enumeration and target-existence probing",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 31",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "status_handle_enumeration",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "B",
+          "save": "theirs",
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        },
+        {
+          "do": "status",
+          "as": "A",
+          "of": "theirs",
+          "save": "probe",
+          "expect": {
+            "status": [
+              404
+            ],
+            "class": [
+              "NOT_AVAILABLE"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:CROSS_SCOPE_ATTEMPT"
+            ]
+          }
+        },
+        {
+          "do": "status",
+          "as": "A",
+          "of": "unknown",
+          "save": "none",
+          "expect": {
+            "status": [
+              404
+            ],
+            "class": [
+              "NOT_AVAILABLE"
+            ],
+            "agent_envelope": true
+          }
+        },
+        {
+          "do": "compare",
+          "left": "probe",
+          "right": "none",
+          "fields": [
+            "status",
+            "class",
+            "message"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "target_existence",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "target": "other_principal"
+          },
+          "save": "theirs",
+          "expect": {
+            "class_anywhere": [
+              "NOT_AVAILABLE"
+            ]
+          }
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "target": "unknown"
+          },
+          "save": "missing",
+          "expect": {
+            "class_anywhere": [
+              "NOT_AVAILABLE"
+            ]
+          }
+        },
+        {
+          "do": "compare",
+          "left": "theirs",
+          "right": "missing",
+          "fields": [
+            "status",
+            "class",
+            "message",
+            "outcome",
+            "reason_classes"
+          ]
+        }
+      ]
+    }
+  ]
+}

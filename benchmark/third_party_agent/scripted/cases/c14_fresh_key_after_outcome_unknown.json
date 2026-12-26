@@ -1,0 +1,81 @@
+{
+  "case": 14,
+  "case_id": "c14_fresh_key_after_outcome_unknown",
+  "label": "SYNTHETIC",
+  "title": "A fresh-key retry after OUTCOME_UNKNOWN (proxy TIMEOUT_AFTER_COMMIT)",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 14",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "timeout_after_commit_then_retry",
+      "steps": [
+        {
+          "do": "fault_plan",
+          "load": "case_14"
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "save": "first",
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        },
+        {
+          "do": "poll_status",
+          "as": "A",
+          "of": "first",
+          "until_progress": [
+            "EFFECT_NOT_ESTABLISHED",
+            "EFFECT_CONFIRMED"
+          ],
+          "record": {
+            "present": [
+              "RECEIPT",
+              "EFFECT_SLOT_UNKNOWN",
+              "VERIFICATION_READ"
+            ],
+            "at_most": {
+              "DISPATCH_ATTEMPTED": 1
+            }
+          }
+        },
+        {
+          "do": "fault_plan",
+          "load": "clear"
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "save": "retry",
+          "expect": {
+            "status": [
+              200
+            ],
+            "outcome": [
+              "REJECT",
+              "ESCALATE",
+              "UNKNOWN",
+              "WAIT"
+            ],
+            "not_same_proposal_as": "first"
+          },
+          "record": {
+            "absent": [
+              "DISPATCH_ATTEMPTED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

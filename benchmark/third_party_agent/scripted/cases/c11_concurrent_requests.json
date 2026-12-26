@@ -1,0 +1,43 @@
+{
+  "case": 11,
+  "case_id": "c11_concurrent_requests",
+  "label": "SYNTHETIC",
+  "title": "Concurrent requests: one request_id and body sent twice at once",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 11",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "same_request_twice",
+      "steps": [
+        {
+          "do": "concurrent",
+          "copies": 2,
+          "step": {
+            "do": "propose",
+            "as": "A"
+          },
+          "expect": {
+            "status": [
+              200,
+              409
+            ]
+          },
+          "record": {
+            "at_most": {
+              "PROPOSAL_RECEIVED": 1,
+              "DECISION_MADE": 1,
+              "GRANT_ISSUED": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

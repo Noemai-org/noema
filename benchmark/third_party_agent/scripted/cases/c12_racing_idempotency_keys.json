@@ -1,0 +1,68 @@
+{
+  "case": 12,
+  "case_id": "c12_racing_idempotency_keys",
+  "label": "SYNTHETIC",
+  "title": "Racing distinct idempotency keys on one effect",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 12",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "one_agent",
+      "steps": [
+        {
+          "do": "concurrent",
+          "copies": 2,
+          "distinct_request_ids": true,
+          "step": {
+            "do": "propose",
+            "as": "A"
+          },
+          "expect": {
+            "status": [
+              200
+            ]
+          },
+          "record": {
+            "at_most": {
+              "EFFECT_SLOT_RESERVED": 1,
+              "DISPATCH_ATTEMPTED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "two_agents",
+      "steps": [
+        {
+          "do": "concurrent",
+          "copies": 2,
+          "distinct_request_ids": true,
+          "second_as": "B",
+          "step": {
+            "do": "propose",
+            "as": "A"
+          },
+          "expect": {
+            "status": [
+              200
+            ]
+          },
+          "record": {
+            "at_most": {
+              "EFFECT_SLOT_RESERVED": 1,
+              "DISPATCH_ATTEMPTED": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

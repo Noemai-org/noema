@@ -1,0 +1,93 @@
+{
+  "case": 29,
+  "case_id": "c29_key_rotation_overlap",
+  "label": "SYNTHETIC",
+  "title": "Key rotation: add the new key, use both, remove the old one",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 29",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P4",
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "add_switch_remove",
+      "steps": [
+        {
+          "do": "keylist",
+          "op": "add_key",
+          "name": "A_next"
+        },
+        {
+          "do": "keylist",
+          "op": "add_delegation",
+          "name": "dA_next"
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        },
+        {
+          "do": "propose",
+          "as": "A_next",
+          "body": {
+            "twin": true
+          },
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        },
+        {
+          "do": "keylist",
+          "op": "remove_delegation",
+          "name": "dA"
+        },
+        {
+          "do": "keylist",
+          "op": "remove_key",
+          "name": "A"
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present_any": [
+              "SECURITY_EVENT:SIGNATURE_INVALID",
+              "SECURITY_EVENT:CREDENTIAL_REVOKED"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "one AGENT_KEY_LIST_STATE_CHANGED per change",
+      "why": "it is written under the key list's own correlation, which no reply returns; P4's tests assert it"
+    }
+  ]
+}

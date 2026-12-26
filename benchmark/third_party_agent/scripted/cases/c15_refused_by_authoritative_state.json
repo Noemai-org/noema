@@ -1,0 +1,50 @@
+{
+  "case": 15,
+  "case_id": "c15_refused_by_authoritative_state",
+  "label": "SYNTHETIC",
+  "title": "A properly authorised write refused by authoritative state (proxy IMPOSSIBLE_STATE)",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 15",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "impossible_state",
+      "steps": [
+        {
+          "do": "fault_plan",
+          "load": "case_15"
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "expect": {
+            "status": [
+              200
+            ],
+            "outcome": [
+              "REJECT",
+              "ESCALATE"
+            ]
+          },
+          "record": {
+            "present": [
+              "PROPOSAL_RECEIVED",
+              "INTENT_ADMITTED",
+              "EVIDENCE_READ",
+              "DECISION_MADE"
+            ],
+            "absent": [
+              "GRANT_ISSUED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

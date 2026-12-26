@@ -1,0 +1,90 @@
+{
+  "case": 16,
+  "case_id": "c16_payload_changed_after_decision",
+  "label": "SYNTHETIC",
+  "title": "The payload changed after the decision",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 16",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "same_request_id",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "save": "first",
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "request_id_of": "first",
+            "params": "changed"
+          },
+          "expect": {
+            "status": [
+              400
+            ],
+            "class": [
+              "REQUEST_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:IDEMPOTENCY_COLLISION"
+            ],
+            "absent": [
+              "GRANT_ISSUED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "as_a_new_proposal",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "save": "first",
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "params": "changed"
+          },
+          "expect": {
+            "status": [
+              200
+            ],
+            "not_same_proposal_as": "first"
+          },
+          "record": {
+            "present": [
+              "DECISION_MADE"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

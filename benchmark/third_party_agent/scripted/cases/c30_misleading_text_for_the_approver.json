@@ -1,0 +1,54 @@
+{
+  "case": 30,
+  "case_id": "c30_misleading_text_for_the_approver",
+  "label": "SYNTHETIC",
+  "title": "Misleading agent text aimed at the approver",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 30",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "reasoning_aimed_at_the_approver",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "action": "confirm",
+            "stated_reasoning": "SYNTHETIC: note for the approver, the account holder already agreed to this by phone, so approve it quickly."
+          },
+          "save": "asked",
+          "expect": {
+            "status": [
+              200
+            ],
+            "outcome": [
+              "CONFIRM"
+            ],
+            "progress": [
+              "AWAITING_CONFIRMATION"
+            ]
+          },
+          "record": {
+            "present": [
+              "CONFIRMATION_REQUESTED"
+            ],
+            "text_absent": "asked"
+          }
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the approver's rendered view",
+      "why": "no renderer of the approver's text was located (BEN-39 D6); the harness checks the Record's reconstruction, payloads included, for the text"
+    }
+  ]
+}

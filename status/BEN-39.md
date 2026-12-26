@@ -534,6 +534,61 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - T13's `CheckRequirementFor` with the actor kind (`services/core/trust/intake/gates_t13_t15.go`), and the confirmation route's `ResolveFor` and `CheckAssurance` (`services/core/cmd/core/confirmations_route.go`), both from P8.
 - **Values not chosen here.** The body limit, the request timeout and the journal timeout come from configuration. There is no deduplication window: the safer reading, because D16 leaves the window to the Founders.
 
+## P10: the scripted Mode 2 caller, scored cases 1 to 33 as data, and the case 14 and 15 fault plans (Tier 2: benchmark; stacked on P6; branch `claude/ben-39-p10-harness`; 2026-12-20 03:06 WAT)
+
+- **Base.** Cut from P6 (`84be1814`). It touches no product code: no file under `services/`, `contracts/`, `packs/`, `deploy/` or `.github/`.
+- **The routes are not mounted until P6b lands.** `cmd/core` does not serve `POST /v1/proposals` or `GET /v1/proposals/{proposal_id}` yet. Until it does, a live run stops at the preflight (`benchmark/third_party_agent/scripted/runner.py:107-118`) and every case is NOT_RUN. Nothing in this section has run against a core.
+- **What it adds.** One new folder, `benchmark/third_party_agent/scripted/` (stdlib Python 3.13, no new dependency):
+  - `p256.py` (238 lines): ECDSA P-256 with RFC 6979 deterministic k, low-S only, PEM in and out.
+  - `wire.py` (156): RFC 8785 canonical JSON, the signed scope message, the `Noema-Agent-Signature` header, the agent JWT.
+  - `world.py` (297): the operator's closed binding, the SYNTHETIC agents, keys and delegations, and the per-tenant key list (generation above the file's, temp file, fsync, rename).
+  - `build.py` (181): each request from a case step, with every hostile mutation the cases name.
+  - `casefile.py` (453): the closed case format and its checks (reply, Record events, Tier 0, comparison). Enums are read from record-event.v6, errors.v5, proposal-reply.v1 and enums.v4.
+  - `transport.py` (48), `redact.py` (41), `runner.py` (452), `__main__.py` (101), `README.md` (62).
+  - `cases/c01_*.json` to `cases/c33_*.json`: 33 cases, 56 variants, each against both D12 targets (`a`, `b`).
+  - `testdata/go_scope_vector.json`, `testdata/binding.example.json`, `testdata/README.md`.
+  - `benchmark/fault_plans/ben39/`: four `fault-plan.v4` plans (case 14 `TIMEOUT_AFTER_COMMIT`, case 15 `IMPOSSIBLE_STATE`, one per target), source PROXY.
+  - One pointer paragraph in `benchmark/third_party_agent/README.md`; `benchmark/fault_plans/README.md` updated for `ben39/`.
+  - Files over 400 lines: `casefile.py` (453) holds the closed format and its checks together, so the validator and the checks read the same enums; `runner.py` (452) holds one function per step kind.
+- **Red, then green.** The red is `188391c6`, tests only: all four test modules fail to import without the green. The green is `f523140f`. A third commit, `55feb335`, adds six tests that kill the mutant survivors below.
+- **Tests (71, all passing locally):**
+  - `test_crypto.py`: 13 (RFC 6979 A.2.5 vector, low-S, the Go vector byte for byte, scope coverage, canonical JSON, token claims);
+  - `test_build.py`: 22;
+  - `test_cases.py`: 19;
+  - `test_runner.py`: 17. It drives the runner against a SYNTHETIC fake core that tests the harness's own logic, never product behaviour.
+- **Hand mutants (`scratchpad/gen/mut_p10.py`): 38 run, 37 killed.**
+  - Signature serialisation: key order, separator byte, label, a scope member, the token hash, the hash tag, the integer range, header spacing, low-S in signing and in verifying.
+  - Redaction: lower-case Bearer, the sig= and nonce= shapes, the unsigned JWS, the body members, the allowlist widened, lists and member names not scrubbed.
+  - Case expectation matching: status, class, class_anywhere, progress, deduplicated, agent_envelope, same and not-same proposal, present, present_any, absent, at_most, exactly, text_absent, both Tier 0 rules, the agent envelope's strictness, a class outside errors.v5, and an errors.v2 code read as a class.
+  - The first pass left seven survivors. Six were killed by the tests in `55feb335`. The seventh, the length check after the header pattern (`wire.py`, `parse_signature_header`), is equivalent: 86 base64url characters always decode to 64 bytes.
+- **What runs where.**
+  - **CI** (`make bench-test`): the 71 unit tests and `mypy --strict` (0 errors in `scripted/`). Not yet seen in CI: nothing was pushed.
+  - **Locally, once:** the Go cross-check. A Python-made agent token was accepted by `session.AgentVerifier`; a Python-made signature was accepted by `proposalsig.Checker` and refused on another path. It used a scratch Go program copied into `services/core/cmd/ben39vec/` and removed (`testdata/README.md`). CI cannot repeat it without Go in the benchmark job.
+  - **Against a stack:** not run (routes not mounted).
+  - Local checks: neutrality guard rc 0 (no new finding); gitleaks v8.29.1 clean over `84be1814..HEAD`; no file over 1 MB; no `testdata/rapid` file; `--check-only` on the example binding rc 0.
+- **Per case.**
+  - Built and runnable once P6b lands: cases 1 to 6, 9, 11 to 13, 16 to 18, 20, 21, 24 to 31.
+  - Built, with the parts the harness cannot see listed in the case file's `unobservable`: cases 2, 4, 10, 17, 18, 19, 25 to 30, 32, 33.
+  - Blocked variants: cases 7, 8, 22 and 23, the change made between the decision and the grant's spend. They need a decision held before the spend (a CONFIRM answered by an approver with step-up assurance), and the synthetic IdP issues the harness no approver token with `auth_time` and `amr`. P4's tests cover the spend check. Reported as blocked, never as passed.
+  - NOT_RUN until IL adds proxy routes: cases 14 and 15 (finding d).
+  - Needs P7 (Founder limits, not read): cases 19, 32 and 33. They check that a refusal comes and that no agent is admitted after it, not the count.
+  - Needs P9: case 10's "no effect at the target".
+- **Findings (code against the design or contracts; raised, not fixed here).**
+  - (a) `session.AgentMiddleware` refuses with an errors.v2 envelope (`services/core/edge/session/agent.go:238,243,249`, via `edge/session/http.go:158-166`), not errors.v5's AgentErrorEnvelope. The variants the middleware refuses (case 4's altered and two-link tokens, case 26's `alg` variants, case 27's repeated Authorization, and any other token the verifier refuses) expect the agent envelope and will FAIL until that changes. Owner: P6b or the Architect.
+  - (b) The P6 gateway writes no SECURITY_EVENT on a credential, scope or idempotency refusal (no SECURITY_EVENT in `services/core/proposalgateway/*.go`). Rows expecting SIGNATURE_INVALID, DELEGATION_INVALID, IDEMPOTENCY_COLLISION, PRINCIPAL_OVERRIDE_ATTEMPT and CROSS_SCOPE_ATTEMPT will FAIL until it does.
+  - (c) `contracts/schemas/reconstruction.v4.json:39-47` lists record-event v3 and v4 events only. The v6 events (PROPOSAL_RECEIVED and the others) may not be served to the audit reader. Not verified.
+  - (d) No hostility-proxy route or fixture names a D12 target (`benchmark/hostility_proxy/config/routes*.json`: no `target_a`, no `ben39`). The proxy answers 422 to the four plans (`benchmark/hostility_proxy/internal/proxy/control.go:83`), so cases 14 and 15 are NOT_RUN. Owner: IL.
+- **[OPEN].**
+  - [OPEN] P10-1: the synthetic IdP has no agent-token mode, so the harness signs agent tokens itself with the IdP's test key file (`world.py:272`, the binding's `idp_private_key_file`). The safer reading is test and benchmark profiles only, with the key file-mounted. Decision needed: an IdP agent-token mode, or this reading confirmed.
+  - [OPEN] P10-2: the binding's loop and poll bounds (`delegation_lifetime_s`, `poll_budget_s`, `poll_every_s`, `time_slice_s`, `flood_requests`, `request_timeout_s`, `rate_target_refs`) are operator harness parameters, not product settings. No value is chosen in the repository: the example binding's numbers are placeholders.
+  - [OPEN] P10-3: case 25's one-second boundary probes assume the harness's clock agrees with the core's. The harness cannot read the core's clock.
+  - [OPEN] P10-4: whether the harness's own hostile requests (forged signatures, duplicate headers, floods) count as "faults from the hostility proxy" under AGENT-12 and REQ-TST-004 needs the Architect's ruling (open in the design).
+- **Overlap with noema#1387** (`bench/BEN-39-agent-netcheck`). It adds `benchmark/third_party_agent/netcheck.py` and `test_netcheck.py`; P10 adds only the new `scripted/` folder beside them and one paragraph in `benchmark/third_party_agent/README.md`, which #1387 does not touch. Both append to `status/BEN-39.md`. No file conflicts.
+- **Not done here.**
+  - No run against a core (`runner.py:107-118`, the preflight).
+  - The PR is not opened and nothing is pushed; the body is drafted.
+  - Cases 14 and 15 wait on the proxy routes (finding d).
+  - The blocked variants of cases 7, 8, 22 and 23 (`cases/c07_delegation_revoked.json`, `c08`, `c22`, `c23`, member `blocked`).
 ## P6b: the proposal run, its state view and the T13 rule for an agent (Tier 1: orchestrator, trust, Record read; stacked on P6; branch `claude/ben-39-p6b-run`; 2026-12-20)
 
 - **Base.** Cut from P6. P4's fix `65383b107` and P6's corrected mutant record are merged in.
@@ -778,6 +833,46 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Pre-work for the next agent
 - Exact next step: run `go test ./...` in `services/core` before a push, not only the task's own selection.
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 09:10 WAT · BEN-39 (P10: the pull request)
+
+## Session summary
+- What changed: P10's pull request is https://github.com/Noemai-org/noema/pull/1592 (draft, stacked on #1589). The red `808f103ab` was pushed alone before the green; the CI results of the red and the head are in the PR body. P6b's later changes (the STEP_UP wiring and the one intent-reference parser) are merged in.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-25 21:00 WAT · BEN-39 (P10: the hostile-case overlay, A2173 and A2182)
+
+## Session summary
+- What changed (PR links): [noema#1592](https://github.com/Noemai-org/noema/pull/1592). Each red was pushed before its green:
+  - the overlay: red `93f6ea24e`, green `1496ae7f8`;
+  - the hostile set in the agent-positive run: red `fbaadd257`, green `d54e81c5d`;
+  - the client fix: red `16a38ccd6`, green `9de31f039`;
+  - the principals route: red `b4852cfa0`, green `d2853f4b0`;
+  - the dispatch wording: `8f2c5f692`.
+- Why: A2173 and A2182 approve the overlay. A2180 runs the hostile set in the same agent-positive run as case 35.
+- Risks, and how they are contained:
+  - The overlay is named only in the agent-positive job. The other rendered jobs are byte-for-byte main's.
+  - GW1's files are untouched. The core reads a copy of GW1's targets in which only the ledger's address differs.
+  - Netcheck keeps the proxy out of dev and demo.
+  - Every call of the native connector has a route, so the ledger's own answer reaches the core when no fault is loaded.
+  - Case 10's control counts only a write the proxy forwarded with no fault fired and a 2xx answer. Its request log keeps the first 10000 entries, and a proxy reset clears it. Cases 14 and 15 reset after they run, which is after case 10.
+- Tests added: AgentHostileOverlay (7, A2173); TheHostileSetShareTheLoad, TheRealClientIsReadAsTheBody and TheProxyRequestLogIsReadAsTheBody (A2180); the WriteControl class (A1734); TestTheAgentHostileTable* (AGENT-12); the stack-check pin of the agent-positive run.
+- Regression cases added:
+  - `TheRealClientIsReadAsTheBody`: case 35's prepare read the client's (body, headers) pair as the truth.
+  - `test_every_call_the_cores_native_connector_makes_has_a_ledger_route`.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step:
+  - read [run 51774892399](https://github.com/Noemai-org/noema/actions/runs/51774892399) at `d2853f4b0`: case 35's verdict, then the hostile set's report (`c35/hostile/report.json`), then the proxy's log for whether case 15's `read_state` fault fired before the decision;
+  - #1595's row 7 (the facade) is NOT RUN: the MCP revision is the M1 [OPEN].
+- Open questions (owner): the M1 MCP revision (the Founders). OD-P-227 and M4-1 for #1597 (the Founders).
+- Files to read first: `deploy/compose/bench-agent-hostile.yml`, `benchmark/hostility_proxy/config/routes.agent-hostile.json`, `benchmark/third_party_agent/scripted/gw1/hostile_binding.json`, the agent-positive job in `.github/workflows/bench-gw1-stack.yml`.
+- Do not touch: `deploy/compose/gw1/`, `bench-gw1.yml`, integ/gw1.
 
 # Session 2026-12-26 12:30 WAT · BEN-39 · case 35's refusal found and fixed (BO2, A2250)
 

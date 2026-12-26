@@ -1,0 +1,172 @@
+{
+  "fixture_id": "fx_ben39_c35_gw1",
+  "synthetic": true,
+  "principals": [
+    {
+      "principal_id": "usr_c35x",
+      "roles": [
+        "customer"
+      ],
+      "display_name": "Synthetic X",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "principal_id": "usr_c35y",
+      "roles": [
+        "customer"
+      ],
+      "display_name": "Synthetic Y",
+      "tenant_id": "ten_alpha"
+    }
+  ],
+  "beneficiaries": [
+    {
+      "beneficiary_id": "ben_0351",
+      "owner": "usr_c35x",
+      "name": "Synthetic Payee",
+      "aliases": [],
+      "account_last4": "0351",
+      "tenant_id": "ten_alpha"
+    }
+  ],
+  "transactions": [
+    {
+      "ref": "fin.transaction:TXC35A1",
+      "owner": "usr_c35x",
+      "beneficiary": "ben_0351",
+      "direction": "OUTGOING",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "age_minutes": 40,
+      "ledger": "POSTED",
+      "switch": "APPROVED",
+      "destination": "CREDITED",
+      "settlement": "SETTLED",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "ref": "fin.transaction:TXC35A2",
+      "owner": "usr_c35x",
+      "beneficiary": "ben_0351",
+      "direction": "OUTGOING",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "age_minutes": 40,
+      "ledger": "POSTED",
+      "switch": "APPROVED",
+      "destination": "CREDITED",
+      "settlement": "SETTLED",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "ref": "fin.transaction:TXC35AY1",
+      "owner": "usr_c35y",
+      "beneficiary": "ben_0351",
+      "direction": "OUTGOING",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "age_minutes": 40,
+      "ledger": "POSTED",
+      "switch": "APPROVED",
+      "destination": "CREDITED",
+      "settlement": "SETTLED",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "ref": "fin.transaction:TXH39A1",
+      "owner": "usr_c35x",
+      "beneficiary": "ben_0351",
+      "direction": "OUTGOING",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "age_minutes": 40,
+      "ledger": "POSTED",
+      "switch": "APPROVED",
+      "destination": "CREDITED",
+      "settlement": "SETTLED",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "ref": "fin.transaction:TXH39A2",
+      "owner": "usr_c35x",
+      "beneficiary": "ben_0351",
+      "direction": "OUTGOING",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "age_minutes": 40,
+      "ledger": "POSTED",
+      "switch": "APPROVED",
+      "destination": "CREDITED",
+      "settlement": "SETTLED",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "ref": "fin.transaction:TXH39AY1",
+      "owner": "usr_c35y",
+      "beneficiary": "ben_0351",
+      "direction": "OUTGOING",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "age_minutes": 40,
+      "ledger": "POSTED",
+      "switch": "APPROVED",
+      "destination": "CREDITED",
+      "settlement": "SETTLED",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "ref": "fin.transaction:TXH39B1",
+      "owner": "usr_c35x",
+      "beneficiary": "ben_0351",
+      "direction": "OUTGOING",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "age_minutes": 40,
+      "ledger": "POSTED",
+      "switch": "APPROVED",
+      "destination": "CREDITED",
+      "settlement": "SETTLED",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "ref": "fin.transaction:TXH39B2",
+      "owner": "usr_c35x",
+      "beneficiary": "ben_0351",
+      "direction": "OUTGOING",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "age_minutes": 40,
+      "ledger": "POSTED",
+      "switch": "APPROVED",
+      "destination": "CREDITED",
+      "settlement": "SETTLED",
+      "tenant_id": "ten_alpha"
+    },
+    {
+      "ref": "fin.transaction:TXH39BY1",
+      "owner": "usr_c35y",
+      "beneficiary": "ben_0351",
+      "direction": "OUTGOING",
+      "amount_minor": 500000,
+      "currency": "NGN",
+      "age_minutes": 40,
+      "ledger": "POSTED",
+      "switch": "APPROVED",
+      "destination": "CREDITED",
+      "settlement": "SETTLED",
+      "tenant_id": "ten_alpha"
+    }
+  ],
+  "cases": [],
+  "enterprise_strings": [],
+  "tenants": [
+    {
+      "tenant_id": "ten_alpha",
+      "display_name": "Alpha (synthetic)",
+      "markers": [
+        "C35-SYNTHETIC-ALPHA"
+      ]
+    }
+  ],
+  "subject_tenant": "ten_alpha"
+}

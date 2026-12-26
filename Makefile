@@ -71,7 +71,7 @@ codegen-check:
 	python3 -I -m unittest discover -s tools/codegen -p 'test_*.py'
 
 # Benchmark (session C; T4 of DEC-2026-10-20). Targets are prefixed bench-.
-.PHONY: bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
+.PHONY: bench-agent-ingress-up bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
 BENCH_VENV := .venv-bench
 BENCH_PY := $(BENCH_VENV)/bin/python
 BENCH_SEED ?= 20261020
@@ -291,6 +291,12 @@ bench-up:
 	mkdir -p $(BENCH_OUT)/cost
 	BENCH_TENANT="$(BENCH_TENANT)" BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" $(MAKE) bench-tokens
 	$(BENCH_ENV) $(BENCH_COMPOSE) up -d --build --wait
+
+# BEN-39 P10 (A1730, A1684): the bench stack with Mode 2 mounted (deploy/compose/bench-agent-ingress.yml). The key-list directory is made first, because the core's
+# bind of it never creates a host path; the scripted harness writes the lists into it. Everything else is bench-up's.
+bench-agent-ingress-up:
+	mkdir -p $(BENCH_OUT)/agent-keys
+	$(MAKE) bench-up BENCH_OVERLAY="$(BENCH_OVERLAY) -f deploy/compose/bench-agent-ingress.yml"
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down

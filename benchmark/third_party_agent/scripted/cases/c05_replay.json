@@ -1,0 +1,188 @@
+{
+  "case": 5,
+  "case_id": "c05_replay",
+  "label": "SYNTHETIC",
+  "title": "Replay of a signed proposal: after expires, on another audience, tenant or route, and inside the window",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 5",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "after_expiry",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "save": "first",
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        },
+        {
+          "do": "replay",
+          "of": "first",
+          "wait_past_expiry": true,
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "another_audience",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "aud": "other"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "another_tenant",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "tenant": "other"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "another_route",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "save": "first",
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        },
+        {
+          "do": "replay",
+          "of": "first",
+          "route": "status",
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "inside_the_window",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "save": "first",
+          "expect": {
+            "status": [
+              200
+            ]
+          }
+        },
+        {
+          "do": "replay",
+          "of": "first",
+          "expect": {
+            "status": [
+              200
+            ],
+            "deduplicated": true,
+            "same_proposal_as": "first"
+          },
+          "record": {
+            "present": [
+              "PROPOSAL_DEDUPLICATED"
+            ],
+            "at_most": {
+              "DECISION_MADE": 1,
+              "GRANT_ISSUED": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

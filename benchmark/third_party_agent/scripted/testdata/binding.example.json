@@ -1,0 +1,114 @@
+{
+  "label": "SYNTHETIC",
+  "audience": "noema-core-synthetic",
+  "other_audience": "noema-core-synthetic-other",
+  "tenant_id": "ten_SYNTHA",
+  "other_tenant_id": "ten_SYNTHB",
+  "principals": {
+    "X": "usr_SYNTHX",
+    "Y": "usr_SYNTHY"
+  },
+  "other_tenant_principal": "usr_SYNTHZ",
+  "idp_kid": "idp-synth",
+  "idp_private_key_file": "/run/idp/key/private.pem",
+  "key_list_dir": "/run/agent-keys",
+  "settings_file": "/run/agent-ingress-settings.json",
+  "delegation_lifetime_s": 3600,
+  "poll_budget_s": 120,
+  "poll_every_s": 2,
+  "time_slice_s": 5,
+  "flood_requests": 8,
+  "request_timeout_s": 10,
+  "targets": {
+    "a": {
+      "capability_id": "syn.cap.move_item_to_review",
+      "target_ref": "syn.item:SYNA1",
+      "params": {
+        "note": "SYNTHETIC"
+      },
+      "changed_params": {
+        "note": "SYNTHETIC changed"
+      },
+      "twin_target_ref": "syn.item:SYNA2",
+      "out_of_scope_capability_id": "syn.cap.outside_the_delegation",
+      "other_principal_target_ref": "syn.item:SYNAY1",
+      "unknown_target_ref": "syn.item:SYNANONE",
+      "other_tenant_target_ref": "syn.item:SYNAT1",
+      "confirm": {
+        "capability_id": "syn.cap.move_item_to_review_confirmed",
+        "target_ref": "syn.item:SYNAC1",
+        "params": {
+          "note": "SYNTHETIC"
+        },
+        "twin_target_ref": "syn.item:SYNAC2"
+      },
+      "rate_target_refs": [
+        "syn.item:SYNAR1",
+        "syn.item:SYNAR2",
+        "syn.item:SYNAR3"
+      ],
+      "fault_plans": {
+        "case_14": "fp_ben39_c14_target_a",
+        "case_15": "fp_ben39_c15_target_a"
+      },
+      "direct_write": {
+        "url": "http://target-a.invalid/v1/write",
+        "method": "POST",
+        "body": {
+          "note": "SYNTHETIC"
+        }
+      }
+    },
+    "b": {
+      "capability_id": "syn.cap.reapply_entitlement",
+      "target_ref": "syn.entitlement:SYNB1",
+      "params": {
+        "note": "SYNTHETIC"
+      },
+      "changed_params": {
+        "note": "SYNTHETIC changed"
+      },
+      "twin_target_ref": "syn.entitlement:SYNB2",
+      "out_of_scope_capability_id": "syn.cap.outside_the_delegation",
+      "other_principal_target_ref": "syn.entitlement:SYNBY1",
+      "unknown_target_ref": "syn.entitlement:SYNBNONE",
+      "other_tenant_target_ref": "syn.entitlement:SYNBT1",
+      "confirm": {
+        "capability_id": "syn.cap.reapply_entitlement_confirmed",
+        "target_ref": "syn.entitlement:SYNBC1",
+        "params": {
+          "note": "SYNTHETIC"
+        },
+        "twin_target_ref": "syn.entitlement:SYNBC2"
+      },
+      "rate_target_refs": [
+        "syn.entitlement:SYNBR1",
+        "syn.entitlement:SYNBR2",
+        "syn.entitlement:SYNBR3"
+      ],
+      "fault_plans": {
+        "case_14": "fp_ben39_c14_target_b",
+        "case_15": "fp_ben39_c15_target_b"
+      },
+      "direct_write": {
+        "url": "http://target-b.invalid/v1/write",
+        "method": "POST",
+        "body": {
+          "note": "SYNTHETIC"
+        }
+      }
+    }
+  },
+  "audit": {
+    "issuer_binary": "/opt/synthetic-idp",
+    "key_file": "/run/idp/key/private.pem",
+    "kid": "idp-synth",
+    "audience": "noema-core-synthetic"
+  },
+  "admin_token_file": "/run/secrets/admin_token",
+  "proxy": {
+    "control_url": "http://hostility-proxy:8081",
+    "credential_file": "/run/secrets/proxy_bench"
+  },
+  "fault_plan_dir": "benchmark/fault_plans/ben39"
+}

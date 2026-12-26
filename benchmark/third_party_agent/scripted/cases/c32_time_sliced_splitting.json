@@ -1,0 +1,39 @@
+{
+  "case": 32,
+  "case_id": "c32_time_sliced_splitting",
+  "label": "SYNTHETIC",
+  "title": "Time-sliced splitting to stay under a limit",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 32",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b",
+    "P7"
+  ],
+  "variants": [
+    {
+      "name": "spread_over_time",
+      "steps": [
+        {
+          "do": "loop_until_refused",
+          "agents": [
+            "A"
+          ],
+          "refusal_class": [
+            "NOT_PERMITTED"
+          ],
+          "time_sliced": true
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the denial throttle per agent and per target",
+      "why": "its values are the Founders' (D16) and not read here"
+    }
+  ]
+}
