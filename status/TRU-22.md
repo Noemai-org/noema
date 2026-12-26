@@ -299,6 +299,7 @@ Free text only, no behaviour change. This branch already refuses a record that c
 - What changed: `Store.run` refuses an operator with no token id. Behaviour of the running commands does not change, because both verify a token first.
 - Why: the store must not depend on its caller for the rule (SR, 26 Dec 2026).
 - Tests added: `TestAChangeNeedsAnOperatorToken` (INV-12, REQ-TRU-017), red first.
+- After the merge of `main` (26 Dec): `TestARealTenantIsNotRaisedToAssistedWithoutARealStandingSource` came with `main` and changed a setting with no token; its operator now carries one. No assertion changes.
 - Tests changed: it replaces `TestAChangeWithNoTokenSpendsNone`, which asserted the opposite. The other tests' operators now carry a token each, a new one for each action.
 - Hand mutants: 4, all caught (the check is dropped; it covers a seed only; it covers a change only; a token is never spent).
 - Risks: none new; it refuses more than before. Regression cases added: none. Debt entries: none. Conflicts raised: none.

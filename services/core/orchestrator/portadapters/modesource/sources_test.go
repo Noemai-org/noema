@@ -362,7 +362,7 @@ func TestARealTenantIsNotRaisedToAssistedWithoutARealStandingSource(t *testing.T
 	w.classify(tenantB, "SYNTHETIC")
 	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, nil, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second, AssistedOpen: true} // RealStanding: false
 	op := func(tenant string) modes.Operator {
-		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp, TokenID: nextToken()}
 	}
 	for _, m := range []modes.WriteMode{modes.WriteAssisted, modes.WriteGoverned} {
 		if _, err := st.Set(ctx(t), corr, op(tenantA), modes.Request{CapabilityID: capPlain, ReadEnabled: true, WriteMode: m}); modes.CodeOf(err) != modes.CodeInvalid {
