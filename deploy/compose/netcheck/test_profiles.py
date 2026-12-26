@@ -98,6 +98,16 @@ class LiveFindings(unittest.TestCase):
             bad = dict(profiles.BENCH_CORE_SETTINGS, NOEMA_TRUST_GRANT_LIFETIME_MS=grant, NOEMA_TRUST_RECORD_LIFETIME_MS=record)
             self.assertTrue(profiles.settings_order_problems(bad), (grant, record))
 
+    # A2128, A2147 (EXE-02, noema#1748): the Execution sweeper's two required settings, SYNTHETIC bench values pinned by number; no base or other-profile file may carry them (a real tenant has no default).
+    def test_the_execution_sweeper_settings_are_pinned_and_only_in_the_bench_setup(self) -> None:
+        want = {'NOEMA_EXECUTION_RECOVER_INTERVAL_MS': '60000', 'NOEMA_EXECUTION_RECOVER_TIMEOUT_MS': '5000'}
+        for name, value in want.items():
+            self.assertEqual(profiles.BENCH_CORE_SETTINGS.get(name), value, name)
+        compose = pathlib.Path(profiles.__file__).resolve().parent.parent
+        for f in sorted(compose.glob('*.yml')):
+            carried = [n for n in want if n in f.read_text(encoding='utf-8')]
+            self.assertEqual(carried, list(want) if f.name == 'bench-stack.yml' else [], f.name)
+
     def test_a_table_that_breaks_an_ordering_is_found(self) -> None:
         table = dict(profiles.BENCH_CORE_SETTINGS)
         for name, value in (("NOEMA_TEMPORAL_ACTIVITY_TIMEOUT_MS", "180000"), ("NOEMA_TEMPORAL_ACTIVITY_TIMEOUT_MS", "100000"), ("NOEMA_STM_RECOVERY_IDLE_MS", "180000"), ("NOEMA_STM_RECOVERY_IDLE_MS", "1"),
@@ -108,6 +118,13 @@ class LiveFindings(unittest.TestCase):
     def test_the_run_profiles_are_exactly_the_ones_with_a_live_check(self) -> None:
         self.assertEqual(set(matrix.LIVE_PROFILES), {"ci", "bench", "demo"})
         self.assertNotIn("dev", matrix.LIVE_PROFILES)  # dev is the stack every other check runs on
+
+
+class Mode2TLSFiles(unittest.TestCase):  # EL's finding 1 on noema#1634 (A2056): rule 9 refuses the script's files by name
+    def test_rule_9_names_exactly_the_files_mode2_tls_local_writes(self) -> None:
+        script = (pathlib.Path(__file__).resolve().parents[1] / "mode2_tls_local.sh").read_text(encoding="utf-8")
+        line = next(line for line in script.splitlines() if line.startswith("files="))
+        self.assertEqual(set(line.split("=", 1)[1].strip('"').split()), set(profiles.MODE2_TLS_FILES))
 
 
 class LiveExpectation(unittest.TestCase):
