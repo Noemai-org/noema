@@ -95,7 +95,7 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 	if err := admin.QueryRow(ctx, `SELECT date_trunc('microseconds', now() + interval '1 hour')`).Scan(&expires); err != nil {
 		t.Fatal(err)
 	}
-	sig, kid := requestSignature(t, keys, confTenant, confRequestID, h, "", b.CapabilityID, requirement, expires)
+	sig, kid := requestSignature(t, keys, confTenant, confRequestID, b.PrincipalID, b.PrincipalID, "int_1", h, "", b.CapabilityID, requirement, expires)
 	if _, err := trust.Exec(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
 		target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, binding_hash, requirement, requester_id, expires_at, signature, sig_key_id)
 		VALUES ($1, $2, 'cor_1', 'int_1', 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $3, $13, $14, $15)`,

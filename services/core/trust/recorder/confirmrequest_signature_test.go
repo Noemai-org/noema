@@ -28,9 +28,9 @@ func (w *world) storedRequestSig(t *testing.T, requestID string) storedRequestSi
 		sig, kid *string
 		packet   string
 	)
-	if err := w.admin.QueryRow(ctx(t), `SELECT tenant_id, confirmation_request_id, binding_hash, COALESCE(approval_packet_hash, ''), capability_id, requirement, expires_at, signature, sig_key_id
+	if err := w.admin.QueryRow(ctx(t), `SELECT tenant_id, principal_id, requester_id, intent_id, confirmation_request_id, binding_hash, COALESCE(approval_packet_hash, ''), capability_id, requirement, expires_at, signature, sig_key_id
 		FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, tenant, requestID).
-		Scan(&s.body.TenantID, &s.body.ConfirmationRequestID, &s.body.BindingHash, &packet, &s.body.CapabilityID, &s.body.ApproverRequirement, &expires, &sig, &kid); err != nil {
+		Scan(&s.body.TenantID, &s.body.PrincipalID, &s.body.RequesterID, &s.body.IntentID, &s.body.ConfirmationRequestID, &s.body.BindingHash, &packet, &s.body.CapabilityID, &s.body.ApproverRequirement, &expires, &sig, &kid); err != nil {
 		t.Fatal(err)
 	}
 	s.body.ApprovalPacketHash = packet
@@ -56,6 +56,9 @@ func TestAConfirmationRequestIsStoredWithTrustsSignatureOverItsBody(t *testing.T
 		t.Fatal(err)
 	}
 	s := w.storedRequestSig(t, res.ConfirmationRequestID)
+	if s.body.PrincipalID == "" || s.body.RequesterID == "" || s.body.IntentID == "" {
+		t.Fatalf("the row names principal %q, requester %q, intent %q, want all three", s.body.PrincipalID, s.body.RequesterID, s.body.IntentID)
+	}
 	if s.signature == "" || s.keyID == "" {
 		t.Fatalf("the request row holds signature %q and key %q, want both", s.signature, s.keyID)
 	}
@@ -74,6 +77,9 @@ func TestAStoredConfirmationRequestSignatureRefusesAChangedBodyAndAWrongKey(t *t
 	s := w.storedRequestSig(t, res.ConfirmationRequestID)
 	for name, mutate := range map[string]func(*grants.ConfirmationRequestBody){
 		"a packet hash":    func(b *grants.ConfirmationRequestBody) { b.ApprovalPacketHash = "sha256:" + letters(4) + letters(4) },
+		"the principal":    func(b *grants.ConfirmationRequestBody) { b.PrincipalID = "prn_other" },
+		"the requester":    func(b *grants.ConfirmationRequestBody) { b.RequesterID = "prn_other" },
+		"the intent":       func(b *grants.ConfirmationRequestBody) { b.IntentID = "int_other" },
 		"a request id":     func(b *grants.ConfirmationRequestBody) { b.ConfirmationRequestID = "cfr_swapped01" },
 		"the capability":   func(b *grants.ConfirmationRequestBody) { b.CapabilityID = "synth.cap.other" },
 		"the requirement":  func(b *grants.ConfirmationRequestBody) { b.ApproverRequirement = "MAKER_CHECKER" },

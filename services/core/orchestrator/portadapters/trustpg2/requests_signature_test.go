@@ -65,6 +65,9 @@ func TestAnAnswerToARequestWithNoValidSignatureIsRefusedRecordedAndStoresNothing
 		"another capability":   func(b *grants.ConfirmationRequestBody) { b.CapabilityID = "cap.other" },
 		"another requirement":  func(b *grants.ConfirmationRequestBody) { b.ApproverRequirement = "SELF" },
 		"another expiry":       func(b *grants.ConfirmationRequestBody) { b.ExpiresAt = "2099-01-01T00:00:00.000000Z" },
+		"another principal":    func(b *grants.ConfirmationRequestBody) { b.PrincipalID = "prn_other" },
+		"another requester":    func(b *grants.ConfirmationRequestBody) { b.RequesterID = "prn_other" },
+		"another intent":       func(b *grants.ConfirmationRequestBody) { b.IntentID = "int_other" },
 		"another tenant":       func(b *grants.ConfirmationRequestBody) { b.TenantID = "ten_bb" },
 		"another binding hash": func(b *grants.ConfirmationRequestBody) {
 			b.BindingHash = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

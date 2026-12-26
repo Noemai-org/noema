@@ -36,7 +36,7 @@ func trustKeys(t *testing.T) (signer grants.Signer, signing, public string) {
 }
 
 func requestVerifierBody() grants.ConfirmationRequestBody {
-	return grants.ConfirmationRequestBody{TenantID: "ten_aa", ConfirmationRequestID: "cfr_01SYNTH", BindingHash: "sha256:" + strings.Repeat("ab", 32), CapabilityID: "synth.cap.apply_effect",
+	return grants.ConfirmationRequestBody{TenantID: "ten_aa", PrincipalID: "prn_1", RequesterID: "prn_1", IntentID: "int_1", ConfirmationRequestID: "cfr_01SYNTH", BindingHash: "sha256:" + strings.Repeat("ab", 32), CapabilityID: "synth.cap.apply_effect",
 		ApproverRequirement: "MAKER_CHECKER", ExpiresAt: grants.RequestExpiry(time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC))}
 }
 

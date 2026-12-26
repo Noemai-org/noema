@@ -21,7 +21,7 @@ var expiry0 = time.Date(2026, 10, 1, 9, 58, 0, 123456000, time.UTC)
 
 func requestBody() grants.ConfirmationRequestBody {
 	return grants.ConfirmationRequestBody{
-		TenantID: tenant, ConfirmationRequestID: "cfr_2Q8", BindingHash: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		TenantID: tenant, PrincipalID: "prn_1", RequesterID: "prn_req", IntentID: "int_1", ConfirmationRequestID: "cfr_2Q8", BindingHash: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 		ApprovalPacketHash: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", CapabilityID: "synth.cap.apply_effect",
 		ApproverRequirement: "MAKER_CHECKER", ExpiresAt: grants.RequestExpiry(expiry0),
 	}
@@ -58,6 +58,9 @@ func TestEveryMemberOfAConfirmationRequestBodyIsCoveredByTheSignature(t *testing
 		"approval_packet_hash": func(b *grants.ConfirmationRequestBody) {
 			b.ApprovalPacketHash = "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 		},
+		"principal_id":                 func(b *grants.ConfirmationRequestBody) { b.PrincipalID = "prn_other" },
+		"requester_id":                 func(b *grants.ConfirmationRequestBody) { b.RequesterID = "prn_1" },
+		"intent_id":                    func(b *grants.ConfirmationRequestBody) { b.IntentID = "int_other" },
 		"approval_packet_hash_removed": func(b *grants.ConfirmationRequestBody) { b.ApprovalPacketHash = "" },
 		"capability_id":                func(b *grants.ConfirmationRequestBody) { b.CapabilityID = "synth.cap.other" },
 		"approver_requirement":         func(b *grants.ConfirmationRequestBody) { b.ApproverRequirement = "SELF" },
@@ -115,10 +118,17 @@ func TestOnlyTrustsEd25519SignerSignsAConfirmationRequestBody(t *testing.T) {
 			t.Errorf("%s signed a confirmation request body", name)
 		}
 	}
-	bad := requestBody()
-	bad.TenantID = ""
-	if _, err := grants.SignConfirmationRequestBody(edRing(t), bad); err == nil {
-		t.Error("a body with no tenant was signed")
+	for name, mutate := range map[string]func(*grants.ConfirmationRequestBody){
+		"no tenant":    func(b *grants.ConfirmationRequestBody) { b.TenantID = "" },
+		"no principal": func(b *grants.ConfirmationRequestBody) { b.PrincipalID = "" },
+		"no requester": func(b *grants.ConfirmationRequestBody) { b.RequesterID = "" },
+		"no intent":    func(b *grants.ConfirmationRequestBody) { b.IntentID = "" },
+	} {
+		bad := requestBody()
+		mutate(&bad)
+		if _, err := grants.SignConfirmationRequestBody(edRing(t), bad); err == nil {
+			t.Errorf("a body with %s was signed", name)
+		}
 	}
 }
 
@@ -130,7 +140,8 @@ func TestTheKindMemberOfAConfirmationRequestBodyIsSigned(t *testing.T) {
 	v, _ := verifier(t, r, nil)
 	members := func(kind *string) map[string]string {
 		m := map[string]string{"tenant_id": body.TenantID, "confirmation_request_id": body.ConfirmationRequestID, "binding_hash": body.BindingHash, "approval_packet_hash": body.ApprovalPacketHash,
-			"capability_id": body.CapabilityID, "approver_requirement": body.ApproverRequirement, "expires_at": body.ExpiresAt}
+			"capability_id": body.CapabilityID, "approver_requirement": body.ApproverRequirement, "expires_at": body.ExpiresAt, "principal_id": body.PrincipalID,
+			"requester_id": body.RequesterID, "intent_id": body.IntentID}
 		if kind != nil {
 			m["kind"] = *kind
 		}

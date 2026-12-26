@@ -129,7 +129,7 @@ func (w *n13World) requestFor(tenant, n, capability string) n13Request {
 	if r.binding, err = confirm.BindingHash(b); err != nil {
 		t.Fatal(err)
 	}
-	sig, kid := requestSignature(t, w.keys, tenant, r.id, r.binding, r.packet, b.CapabilityID, "MAKER_CHECKER", expires)
+	sig, kid := requestSignature(t, w.keys, tenant, r.id, b.PrincipalID, b.PrincipalID, "int_"+n, r.binding, r.packet, b.CapabilityID, "MAKER_CHECKER", expires)
 	if _, err := w.trust[tenant].Exec(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
 		target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, approval_packet_hash, binding_hash, requirement, requester_id, expires_at, signature, sig_key_id)
 		VALUES ($1, $2, 'corr_N13', $3, 1, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'MAKER_CHECKER', $4, $14, $15, $16)`,

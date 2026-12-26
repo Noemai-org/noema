@@ -65,7 +65,7 @@ func (r Requests) Open(ctx context.Context, n NewRequest) (string, error) {
 	}
 	var sig, kid *string
 	if n.Signer != nil {
-		body := grants.ConfirmationRequestBody{TenantID: n.TenantID, ConfirmationRequestID: id, BindingHash: hash, CapabilityID: b.CapabilityID, ApproverRequirement: n.Requirement, ExpiresAt: grants.RequestExpiry(expires)}
+		body := grants.ConfirmationRequestBody{TenantID: n.TenantID, PrincipalID: b.PrincipalID, RequesterID: n.RequesterID, IntentID: n.IntentID, ConfirmationRequestID: id, BindingHash: hash, CapabilityID: b.CapabilityID, ApproverRequirement: n.Requirement, ExpiresAt: grants.RequestExpiry(expires)}
 		if n.Forge != nil {
 			n.Forge(&body)
 		}
