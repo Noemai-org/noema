@@ -167,10 +167,15 @@ func TestAnAgentsRequestNeverReachesARoleConfirmation(t *testing.T) {
 					t.Fatalf("%s answered by %s (%s) for an agent: %s %v", requirement, approver, resp, got, err)
 				}
 			}
-			if got, err := confirm.ResolveFor(req, "HUMAN", event(approver, []string{role}, confirm.Accept, 10), base); err != nil || got != confirm.Proceed {
+			// TRU-23 (SoT section 39, no initiator approves their own request): the requester is refused whatever their kind and role, so a human's role request is answered by another holder.
+			want := confirm.Proceed
+			if approver == "prn_req" {
+				want = confirm.NotEligible
+			}
+			if got, err := confirm.ResolveFor(req, "HUMAN", event(approver, []string{role}, confirm.Accept, 10), base); err != nil || got != want {
 				t.Fatalf("%s answered by %s for a human: %s %v", requirement, approver, got, err)
 			}
-			if got, err := confirm.ResolveFor(req, "", event(approver, []string{role}, confirm.Accept, 10), base); err != nil || got != confirm.Proceed {
+			if got, err := confirm.ResolveFor(req, "", event(approver, []string{role}, confirm.Accept, 10), base); err != nil || got != want {
 				t.Fatalf("%s answered by %s with no kind: %s %v", requirement, approver, got, err)
 			}
 		}

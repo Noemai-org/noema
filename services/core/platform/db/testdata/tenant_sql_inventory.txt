@@ -32,6 +32,8 @@ orchestrator/investigations/bycorrelation.go|investigation|0|login
 orchestrator/investigations/handedoff.go|handoff_verified,investigation|0|login
 orchestrator/investigations/store.go|investigation|0|login
 orchestrator/lapse/pgread/pgread.go|investigation|0|login
+# modegate (TRU-21, reviewed for the Release 2 chain): executiongate.go runs on the tenant's own Execution pool (cmd/core/execution_side.go: parts.ExecutionPools[t]); packcaps.go and trustgate.go run on the
+# tx the Trust recorder opens on the tenant's own Trust login (trustBegin(in.Pools)); none opens a pool, and the control plane's tier read goes through capability_mode_tier_t(), not this file.
 orchestrator/portadapters/modegate/executiongate.go|grant_mode_binding|0|login
 orchestrator/portadapters/modegate/packcaps.go|connector_qualification|0|login
 orchestrator/portadapters/modegate/trustgate.go|capability_mode_config,confirmation_answer,confirmation_request,grant_mode_binding|0|login
@@ -51,7 +53,8 @@ orchestrator/portadapters/trustpg/decisions.go|admitted_intent,decision_grant,de
 orchestrator/portadapters/trustpg/dispositions.go|decision_record|0|login
 orchestrator/portadapters/trustpg/records.go|admitted_intent,decision_grant,decision_record|0|login
 orchestrator/portadapters/trustpg2/clarifications.go|decision_record|0|login
-orchestrator/portadapters/trustpg2/requests.go|confirmation_answer,confirmation_expiry,confirmation_request|0|login
+# trustpg2/requests.go: the Pool is each tenant's own Trust login (cmd/core/compose_confirmations.go: buildConfirmations over the Trust logins); approval_packet is read and confirmation_refusal_noted written there (0215).
+orchestrator/portadapters/trustpg2/requests.go|approval_packet,confirmation_answer,confirmation_expiry,confirmation_refusal_noted,confirmation_request|0|login
 outcome/handoff/handoff.go|decision_grant,decision_record,execution_receipt,handoff_opened,handoff_setting,handoff_verified,outcome_verdict|0|login
 outcome/postremedy/close.go|effect_slot_finding|0|login
 outcome/store/reader.go|admitted_intent,decision_grant,decision_record,execution_receipt|0|login
