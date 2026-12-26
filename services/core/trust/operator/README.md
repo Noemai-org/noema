@@ -17,6 +17,8 @@ REQ-TRU-017, REQ-SEC-001; INV-12, INV-25; SoT v1.18 §39; `docs/design/operator-
 - The strength of the login is `STEP_UP` only when the deployment's `Policy` (age, allowed factors, at least one possession factor) holds; otherwise `SESSION`. With no policy no login is `STEP_UP`, so every raise is refused and a lowering is not. A partly set policy does not start.
 - It does not remember a token. The `jti` is spent by `modestore` in the change's own transaction (migration 0202).
 
+- `Config.RefusedAMR` lists factors that prove nobody: a token whose login used one is invalid for every action, and a policy that names one does not start. The two commands fill it for a deployment with the synthetic factor (`cmd/internal/operatorkeys`, A2236); this package does not know the run profile.
+
 ## What it does not do
 
 It does not decide whether a change is allowed (`trust/modes.Decide` does), call the identity provider, or know a revocation: the token's expiry is the window (design note, section 8). No number is in it; the lifetime ceiling of `edge/session` is held by the composition (`cmd/ops`), because Trust imports nothing of the edge. The claim names are a proposal that the issuer of the operator token must agree to before either side merges (AGENT-15).
