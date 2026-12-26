@@ -5,6 +5,8 @@ package metrics_test
 
 import (
 	"encoding/json"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -662,4 +664,65 @@ func (longNames) Reason(code string) (string, bool) {
 		return strings.Repeat("The payment cannot be reversed by Noema because ", 3), true
 	}
 	return names{}.Reason(code)
+}
+
+// the shared digit-run rule of the contracts (tools/contracts/digit_run.py, ui/console/src/digitrun.ts): five digits of any script joined by any number of separators. The generated Go types check the
+// shape of a body, not the pattern or the length of a text, so every text of every body is held to the contract's rules here.
+var digitRunRule = regexp.MustCompile(`\p{Nd}(?:[\t\n\f\r \x0b\x1c-\x1f\x{85}\p{Z}\p{Cf}\p{M}\p{Pd}\p{Ps}\p{Pe}.\-/_:\x{2212}\x{b7}\x{30fb}\x{ff0e}\x{ff0f}\x{ff1a}\x{ff3f}]*\p{Nd}){4}`)
+
+var textMax = map[string]int{"text": 80, "name": 80, "label": 80, "unit": 80, "change": 80, "share": 80, "basis": 80, "section": 80, "expires_in": 80, "action": 80, "why": 200, "clock_note": 200, "other_units": 200, "definition": 200}
+
+// everyText walks a body and holds each text member to the contract's type: 1 to the maximum characters, and no run of five digits.
+func everyText(t *testing.T, body any, path string) {
+	t.Helper()
+	switch v := body.(type) {
+	case map[string]any:
+		for k, x := range v {
+			if s, ok := x.(string); ok {
+				if max, isText := textMax[k]; isText && (len([]rune(s)) < 1 || len([]rune(s)) > max || digitRunRule.MatchString(s)) {
+					t.Errorf("%s/%s is %q: a text of 1 to %d characters with no run of five digits", path, k, s, max)
+				}
+				continue
+			}
+			everyText(t, x, path+"/"+k)
+		}
+	case []map[string]any:
+		for i, x := range v {
+			everyText(t, x, path+"/"+strconv.Itoa(i))
+		}
+	case []any:
+		for i, x := range v {
+			everyText(t, x, path+"/"+strconv.Itoa(i))
+		}
+	}
+}
+
+func TestEveryTextOfEveryBodyIsOneToItsMaximumLongAndHasNoRunOfFiveDigits(t *testing.T) { // AGENT-13
+	f := facts()
+	f.Approvals[1].Capability = "tst.cap.unlabelled" // the control service gave no label for it
+	for _, ctl := range []metrics.Control{control(), {}} {
+		everyText(t, dashboard(t, f, ptr(1), ctl), "dashboard")
+	}
+	for _, flt := range []metrics.Filter{{}, {Capability: "tst.cap.one"}, {Channel: "proposal"}} {
+		everyText(t, analytics(t, f, metrics.Last30, flt), "analytics")
+	}
+	everyText(t, analytics(t, read.Facts{From: tm(1, 0, 0), To: tm(27, 0, 0), AsOf: asOf}, metrics.Today, metrics.Filter{}), "empty")
+}
+
+func TestAnApprovalWhoseCapabilityHasNoLabelIsNamedFromItsIdAndNeverEmpty(t *testing.T) {
+	f := facts()
+	f.Approvals[1].Capability = "tst.cap.unlabelled"
+	d := dashboard(t, f, ptr(1), metrics.Control{})
+	items := at_(d, "needs_attention", "approvals").([]map[string]any)
+	if len(items) != 1 || items[0]["action"] != "tst cap unlabelled" {
+		t.Errorf("the action of an approval with no label: %v", items)
+	}
+}
+
+func TestACountOfOneUsesTheSingularOfItsUnit(t *testing.T) {
+	one := metrics.Control{OK: true, Caps: []metrics.CapFact{{ID: "tst.cap.one", Label: "One", Effective: "GOVERNED", SettingVersion: 1}}}
+	d := dashboard(t, facts(), ptr(0), one)
+	if at_(d, "capabilities", "text") != "1 capability" || at_(d, "capabilities", "unit") != "capabilities" {
+		t.Errorf("%v", at_(d, "capabilities", "text"))
+	}
 }
