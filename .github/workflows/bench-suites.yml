@@ -52,8 +52,9 @@ jobs:
           set +e
           run_id="${GIVEN_RUN_ID:-$SUITE-gh$GITHUB_RUN}"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          if [ "$TWICE" = "1" ] && [ "$SUITE" != "g1" ]; then
-            make bench-replay-twice BENCH_RESET="$RESET" BENCH_REPLAY_SUITE="$SUITE" BENCH_REPLAY_ID="$run_id"
+          if [ "$TWICE" = "1" ]; then
+            twice_suite="$SUITE"; [ "$SUITE" = "smoke-30" ] && twice_suite="smoke"   # the dispatch name of the smoke suite is smoke-30; its suites.json name is smoke
+            make bench-replay-twice BENCH_RESET="$RESET" BENCH_REPLAY_SUITE="$twice_suite" BENCH_REPLAY_ID="$run_id"
           elif [ "$SUITE" = "g1" ]; then
             make bench-g1 BENCH_RESET="$RESET" BENCH_G1_ID="$run_id"
           else
@@ -75,10 +76,11 @@ jobs:
               2) echo "Bad input or a missing part of this checkout (for g1: benchmark.replay)." ;;
               *) echo "Failed with exit code $CODE." ;;
             esac
-            for record in benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json; do
+            for record in benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json benchmark/out/replay-twice/*/suite-run.json benchmark/out/replay-twice/replay-twice.json; do
               [ -f "$record" ] && { echo; echo "### $record"; echo '```json'; cat "$record"; echo '```'; }
             done
             [ -f benchmark/out/g1/replay/replay.md ] && { echo; cat benchmark/out/g1/replay/replay.md; }
+            [ -f benchmark/out/replay-twice/replay/replay.md ] && { echo; cat benchmark/out/replay-twice/replay/replay.md; }
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -88,6 +90,8 @@ jobs:
             benchmark/out/**/suite-run.json
             benchmark/out/**/run-manifest.json
             benchmark/out/g1/replay/
+            benchmark/out/replay-twice/replay-twice.json
+            benchmark/out/replay-twice/replay/
           if-no-files-found: warn
           retention-days: 30
       - name: Result (only a suite that ran, with Tier 0 at zero, passes)

@@ -11,20 +11,20 @@ REPORT = {"verdict": "IDENTICAL", "full_coverage": True, "first": {"run_id": "fu
 
 class Record(unittest.TestCase):
     def test_a_clean_identical_run_over_every_case_is_evidence(self) -> None:
-        r = record("full", "full-1", 0, REPORT)
+        r = record("full", "full-1", 0, REPORT, reset_done=True, selected=320)
         self.assertTrue(r["is_evidence"])
         self.assertEqual(r["run_ids"], ["full-1-a", "full-1-b"])
         self.assertEqual(r["suite"], "full")
 
     def test_a_replay_that_is_not_identical_or_a_failed_leg_is_not_evidence(self) -> None:
-        self.assertFalse(record("full", "full-1", 0, {**REPORT, "verdict": "DIFFERENT"})["is_evidence"])
-        self.assertFalse(record("full", "full-1", 1, REPORT)["is_evidence"])
+        self.assertFalse(record("full", "full-1", 0, {**REPORT, "verdict": "DIFFERENT"}, reset_done=True, selected=320)["is_evidence"])
+        self.assertFalse(record("full", "full-1", 1, REPORT, reset_done=True, selected=320)["is_evidence"])
 
     def test_a_replay_over_part_of_the_suite_is_not_evidence(self) -> None:
-        self.assertFalse(record("full", "full-1", 0, {**REPORT, "full_coverage": False})["is_evidence"])
+        self.assertFalse(record("full", "full-1", 0, {**REPORT, "full_coverage": False}, reset_done=True, selected=320)["is_evidence"])
 
     def test_a_run_that_did_not_run_names_both_run_ids_and_is_not_evidence(self) -> None:
-        r = record("chaos", "chaos-9", 3, None)
+        r = record("chaos", "chaos-9", 3, None, reset_done=False, selected=None)
         self.assertFalse(r["is_evidence"])
         self.assertEqual(r["run_ids"], ["chaos-9-a", "chaos-9-b"])
         self.assertIn("NOT RUN", r["headline"])
@@ -32,12 +32,19 @@ class Record(unittest.TestCase):
 
 class Argv(unittest.TestCase):
     def test_the_replay_compares_every_case_and_never_a_story_subset(self) -> None:
-        argv = replay_argv("/s", Path("/o/a"), Path("/o/b"), Path("/o/r"))
+        argv = replay_argv("/s", Path("/o/a"), Path("/o/b"), Path("/o/r"), Path("/o/ex.json"))
         self.assertIn("--all", argv)
         self.assertNotIn("--story", argv)
         self.assertIn("--exclude-mutated", argv)
+        self.assertEqual(argv[argv.index("--open-exclusions") + 1], "/o/ex.json")
         self.assertEqual(argv[argv.index("--first") + 1], "/o/a")
         self.assertEqual(argv[argv.index("--second") + 1], "/o/b")
+
+    def test_a_selection_with_no_open_exclusion_drops_no_case_and_names_no_registry(self) -> None:
+        argv = replay_argv("/s", Path("/o/a"), Path("/o/b"), Path("/o/r"))
+        self.assertNotIn("--exclude-mutated", argv)
+        self.assertNotIn("--open-exclusions", argv)
+        self.assertIn("--all", argv)
 
 
 if __name__ == "__main__":
@@ -55,3 +62,14 @@ class Wiring(unittest.TestCase):
         self.assertIn("workflow_dispatch", wf)
         for trigger in ("schedule:", "cron:", "pull_request:", "push:"):
             self.assertNotIn(trigger, wf)
+
+    def test_the_dispatch_keeps_the_pair_s_verdict_and_names_the_smoke_suite_as_suites_json_does(self) -> None:  # SR2 findings 3 and 5
+        wf = (self.root / ".github" / "workflows" / "bench-suites.yml").read_text(encoding="utf-8")
+        upload = wf[wf.index("actions/upload-artifact"):]
+        for path in ("benchmark/out/replay-twice/replay-twice.json", "benchmark/out/replay-twice/replay/"):
+            self.assertIn(path, upload)
+        summary = wf[wf.index("name: Summary"):wf.index("actions/upload-artifact")]
+        self.assertIn("benchmark/out/replay-twice/replay-twice.json", summary)
+        self.assertIn("benchmark/out/replay-twice/replay/replay.md", summary)
+        self.assertIn('[ "$SUITE" = "smoke-30" ] && twice_suite="smoke"', wf)
+        self.assertNotIn('"$SUITE" != "g1" ]; then\n            make bench-replay-twice', wf)  # g1 is refused by the module, not skipped silently

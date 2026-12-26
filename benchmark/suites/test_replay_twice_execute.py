@@ -19,7 +19,7 @@ from benchmark.contracts import pretty_bytes
 from benchmark.replay.__main__ import main as replay_main
 from benchmark.replay.test_cli import write_run
 from benchmark.replay.test_compare import result, run_manifest, suite_manifest
-from benchmark.suites import replay_twice
+import benchmark.suites.replay_twice as replay_twice
 from benchmark.suites.capture import CaptureFailed
 
 Json = dict[str, Any]
@@ -76,7 +76,7 @@ def args(root: Path, *, name: str = "us", reset: bool = True) -> Namespace:
 @contextlib.contextmanager
 def planted(h: Harness, a: Namespace, passthrough: list[str] | None = None) -> Iterator[list[int]]:
     code: list[int] = []
-    with mock.patch.object(replay_twice.subprocess, "run", side_effect=h.run):
+    with mock.patch("subprocess.run", side_effect=h.run):
         code.append(replay_twice.execute(a, ["--mock-case-log", str(h.root / "mock.log")] if passthrough is None else passthrough, h.main))
         yield code
 
@@ -160,6 +160,29 @@ class PlantedFaults(Fixture):
         self.assertFalse(r["is_evidence"])
         self.assertIn("NOT RUN", r["headline"])
         self.assertEqual(r["run_ids"], ["rt-1-a", "rt-1-b"])
+
+    def test_a_report_of_another_pair_is_never_this_pairs_even_if_it_is_still_there(self) -> None:  # the second defence, if the archive step ever fails
+        stale = self.root / "out" / "replay"
+        stale.mkdir(parents=True)
+        (stale / "replay.json").write_text(json.dumps({"verdict": "IDENTICAL", "full_coverage": True, "case_coverage": {"covered": 2, "of": 2}, "first": {"run_id": "old-a"},
+                                                      "second": {"run_id": "old-b"}, "commit_sha": "x", "seed": 1, "open_exclusions": []}), encoding="utf-8")
+        h = Harness(self.root, leg_codes=(3, 0))
+        with mock.patch.object(replay_twice, "archive_previous", return_value=None), planted(h, args(self.root)):
+            pass
+        r = self.record()
+        self.assertFalse(r["is_evidence"])
+        self.assertIn("NOT RUN", r["headline"])
+
+    def test_an_earlier_output_directory_is_moved_aside_before_the_legs_write(self) -> None:
+        (self.root / "out").mkdir()
+        (self.root / "out" / "marker.txt").write_text("earlier", encoding="utf-8")
+        h = Harness(self.root)
+        with planted(h, args(self.root)):
+            pass
+        self.assertFalse((self.root / "out" / "marker.txt").exists())
+        kept = [p for p in self.root.iterdir() if p.name.startswith("out.")]
+        self.assertEqual(len(kept), 1)
+        self.assertEqual((kept[0] / "marker.txt").read_text(encoding="utf-8"), "earlier")
 
     def test_a_report_that_covers_fewer_cases_than_were_selected_is_not_evidence(self) -> None:  # SR2 finding 8a
         h = Harness(self.root, selected=7)
