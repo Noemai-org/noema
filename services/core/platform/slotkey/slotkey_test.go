@@ -5,6 +5,7 @@ package slotkey_test
 // key. All values here are SYNTHETIC.
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
@@ -151,6 +152,22 @@ func TestAResourceOrAnOccurrenceHoldingTheSeparatorFormsNoKey(t *testing.T) {
 	for name, c := range map[string][2]string{"resource": {"synth.record:R1|Q1", "Q2"}, "occurrence": {"synth.record:R1", "Q1|Q2"}} {
 		if k, err := slotkey.ForOccurrence("synth.slot.f", c[0], c[1]); err == nil || k != "" {
 			t.Errorf("a separator in the %s: %q, %v; want ErrKey", name, k, err)
+		}
+	}
+}
+
+// SR's condition 3 on noema#1776: the family is checked as Derive checks it, and no part may be empty. An empty family, a family holding `|` or `:`,
+// and an empty resource each form no key, so the three parts are always recovered from the key. ING-10, A1923. SYNTHETIC.
+func TestAnEmptyOrSeparatorBearingFamilyOrAnEmptyResourceFormsNoKey(t *testing.T) {
+	for name, c := range map[string][3]string{
+		"an empty family":          {"", "synth.record:R1", "Q1"},
+		"a family holding |":       {"synth.slot|f", "synth.record:R1", "Q1"},
+		"a family holding :":       {"synth.slot:f", "synth.record:R1", "Q1"},
+		"an empty resource":        {"synth.slot.f", "", "Q1"},
+		"a family holding a space": {"synth slot", "synth.record:R1", "Q1"},
+	} {
+		if k, err := slotkey.ForOccurrence(c[0], c[1], c[2]); !errors.Is(err, slotkey.ErrKey) || k != "" {
+			t.Errorf("%s: key %q, err %v; want ErrKey and no key", name, k, err)
 		}
 	}
 }
