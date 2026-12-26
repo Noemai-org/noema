@@ -156,7 +156,7 @@ func (e *evaluation) t3(ctx context.Context) decide.StepResult {
 		}
 		needs = d != nil
 	}
-	e.late.needsWrite = needs
+	e.late.needsWrite, e.late.writeAsked = needs, true
 	if !needs {
 		if e.step != nil {
 			return decide.FailStep(errStepNotWrite) // a continuation decides a write step; an intent that leads to none has no next step
@@ -267,6 +267,10 @@ func failureName(err error) string {
 // decision reached before a step carries no event for it.
 func (e *evaluation) record(ctx context.Context, r RecordRequest) (RecordResult, error) {
 	r.Resolution, r.Reconciliation = e.resolution, e.reconciliation
+	if e.late.writeAsked { // A2026: the Record says whether a write was needed, when the evaluation got as far as asking; a decision reached before T3 says nothing
+		needed := e.late.needsWrite
+		r.WriteNeeded = &needed
+	}
 	res, err := e.svc.Ports.Recorder.Record(ctx, r)
 	if err != nil && e.failedErr == nil {
 		if e.failedBecause == "" {

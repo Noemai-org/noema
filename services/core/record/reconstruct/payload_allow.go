@@ -13,8 +13,14 @@ var reasonCodes = shape{kind: "array", minItems: 1, unique: true, items: &shape{
 	"ROUNDS_EXHAUSTED",
 }}}
 
+// reasonCodesOrNone is reasonCodes with no lower bound: a decision may state no reason (DecisionMadePayload, A2026).
+var reasonCodesOrNone = func() shape { s := reasonCodes; s.minItems = 0; return s }()
+
 // payloadTable is the static restatement; payloadAllow is it with its patterns compiled (see payload.go).
 var payloadTable = map[string][]payloadForm{
+	"PLAN_CREATED":          planCreated,
+	"CONFIRMATION_RECEIVED": confirmationReceived,
+	"EXPLANATION_RENDERED":  explanationRendered,
 	"CIRCUIT_STATE_CHANGED": {
 		{def: "CircuitStateChangedPayload",
 			members: map[string]shape{
@@ -163,7 +169,7 @@ var payloadTable = map[string][]payloadForm{
 				"grant_id":       {kind: "string", pats: []string{`^grt_[0-9A-Za-z]{2,32}$`}},
 				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
 				"principal_ref":  {kind: "string", pats: []string{`^usr_[0-9A-Za-z]{2,32}$`}},
-				"reason":         {kind: "string", enum: []string{"INTENT_SUPERSEDED", "STATE_CHANGED", "POLICY_SUPERSEDED", "SIGNATURE_INVALID", "EXPIRED", "BINDING_MISMATCH", "WRITES_DISABLED", "REVALIDATION_UNAVAILABLE", "REJECTED_STALE_VERSION"}},
+				"reason":         {kind: "string", enum: []string{"INTENT_SUPERSEDED", "STATE_CHANGED", "POLICY_SUPERSEDED", "SIGNATURE_INVALID", "EXPIRED", "BINDING_MISMATCH", "WRITES_DISABLED", "REVALIDATION_UNAVAILABLE", "REJECTED_STALE_VERSION", "CIRCUIT_OPEN"}},
 				"receipt_id":     {kind: "string", pats: []string{`^rcp_[0-9A-Za-z]{2,32}$`}},
 				"refusal_reason": {kind: "string", enum: []string{"INPUT_INVALID", "SCHEMA_INVALID", "UNKNOWN_ENUM_VALUE", "SESSION_INVALID", "UNAUTHENTICATED", "NOT_FOUND_OR_NOT_AUTHORIZED", "REQUEST_ID_REUSED", "AMBIGUOUS_TARGET", "STALE_CANDIDATE_SET", "EVIDENCE_UNAVAILABLE", "EVIDENCE_STALE", "CONTRADICTORY_STATE", "POLICY_STALE", "GRANT_INVALID", "GRANT_EXPIRED", "GRANT_ALREADY_SPENT", "CONFIRMATION_EXPIRED", "CONFIRMATION_BINDING_MISMATCH", "APPROVER_NOT_ELIGIBLE", "CAPABILITY_PROHIBITED", "CAPABILITY_NOT_REGISTERED", "IDEMPOTENCY_CONFLICT", "DUPLICATE_CREATE", "REJECTED_STALE_VERSION", "TARGET_RATE_LIMITED", "TARGET_TIMEOUT", "OUTCOME_UNKNOWN", "POSTCONDITION_UNVERIFIED", "RECORD_INTEGRITY_FAILURE", "WRITES_DISABLED", "PROVIDER_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "CALLBACK_DELIVERY_FAILED", "INTERNAL_SAFETY_BLOCK", "REMEDY_SLOT_TAKEN", "ORIGINAL_EFFECT_CONFIRMED", "ALREADY_CORRECTED", "FINALITY_NOT_ESTABLISHED", "EXPOSURE_ENVELOPE_FULL", "CONNECTOR_TIER_INSUFFICIENT", "CONTACT_OWNERSHIP_UNVERIFIED", "MAGNITUDE_EXCEEDS_BOUND", "AMBIGUOUS_SUBJECT"}},
 				"to_status":      {kind: "string", enum: []string{"VOID"}},
@@ -261,7 +267,7 @@ var payloadTable = map[string][]payloadForm{
 				"policy_id":      {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
 				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
 				"reason_codes":   reasonCodes,
-				"rule_ids":       {kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
+				"rule_ids":       {kind: "array", unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
 			},
 			required: []string{"policy_id", "policy_version", "rule_ids"},
 		},
@@ -285,6 +291,26 @@ var payloadTable = map[string][]payloadForm{
 		{def: "HandoffOpenedPayload",
 			members:  map[string]shape{"handoff_ref": {kind: "string", pats: []string{`^hof_[0-9A-Za-z]{2,32}$`}}},
 			required: []string{"handoff_ref"},
+		},
+	},
+	"DECISION_MADE": {
+		{def: "DecisionMadePayload",
+			members: map[string]shape{
+				"clarification_id":          {kind: "string", pats: []string{`^clr_[0-9A-Za-z]{2,32}$`}},
+				"confirmation_binding_hash": {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
+				"confirmation_event_id":     {kind: "string", pats: []string{`^cfe_[0-9A-Za-z]{2,32}$`}},
+				"confirmation_request_id":   {kind: "string", pats: []string{`^cfr_[0-9A-Za-z]{2,32}$`}},
+				"decision_id":               {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
+				"decision_outcome":          {kind: "string", enum: []string{"ALLOW", "CLARIFY", "CONFIRM", "WAIT", "ESCALATE", "REJECT", "UNKNOWN"}},
+				"disposition_decision_id":   {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
+				"mode":                      {kind: "string", enum: []string{"OFF", "SHADOW", "ASSISTED", "GOVERNED"}},
+				"policy_id":                 {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"policy_version":            {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
+				"reason_codes":              reasonCodesOrNone,
+				"sig_key_id":                {kind: "string", pats: []string{`^trust\.ed25519\.[1-9][0-9]{0,5}$`}, text: textKeyID},
+				"write_needed":              {kind: "boolean"},
+			},
+			required: []string{"decision_id", "decision_outcome"},
 		},
 	},
 	"TRUST_REFUSED": {

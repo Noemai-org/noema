@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0",
-  "description": "The one table, a document of record-event-versions.v2.json (A1732), from every Record event type of record-event.v4 to the schema_version a writer puts on an event of that type (A1136, D8; OD-P-187; AGENT-15; [REC] until a decision record adopts it). An event carries the minor version that defines its payload. A type whose payload a payload definition of the minors 4.1 to 4.13 defines carries that minor and names the definition in payload. A type with no such definition carries the version the chain writer gives it when the caller names none (record/chain/version.go): 3.0 for a type of record-event.v3, whose hashed bytes do not change (A1089), 4.0 for a type only record-event.v4 has, and 6.0 for a type only record-event.v6 has (the three Mode 2 types PROPOSAL_RECEIVED, PROPOSAL_DEDUPLICATED and AGENT_KEY_LIST_STATE_CHANGED, BEN-39 P1d, A1680; their payloads are defined by record-event.v6 at 6.0, so they name no record-event.v4 definition). The seven served subsets of minor 4.4 (served) describe what the reconstruction view serves of payloads that writers already store as 3.0; they are not a version of the writer. VERIFICATION_READ has two payload forms, the find_effect finding (4.5, which adds its predicate_result, A1192; a 4.2 finding is still read) and the target read of the verifier (3.0), so it carries 4.5 and lists 3.0 in also_written_as. Checked by tools/contracts/drift.py and test_rec18_record_event_versions.py against record-event.v4 and record-event.v6, and, for every writer of the core, by services/core/record/chain/writer_versions_test.go. The Go and Python lookups are generated from this file by tools/codegen. A change to a payload is a new minor of record-event.v4 and a change here, in the same pull request (AGENT-15).",
+  "description": "The one table, a document of record-event-versions.v2.json (A1732), from every Record event type of record-event.v4 to the schema_version a writer puts on an event of that type (A1136, D8; OD-P-187; AGENT-15; [REC] until a decision record adopts it). An event carries the minor version that defines its payload. A type whose payload a payload definition of the minors 4.1 to 4.14 defines carries that minor and names the definition in payload. A type with no such definition carries the version the chain writer gives it when the caller names none (record/chain/version.go): 3.0 for a type of record-event.v3, whose hashed bytes do not change (A1089), 4.0 for a type only record-event.v4 has, and 6.0 for a type only record-event.v6 has (the three Mode 2 types PROPOSAL_RECEIVED, PROPOSAL_DEDUPLICATED and AGENT_KEY_LIST_STATE_CHANGED, BEN-39 P1d, A1680; their payloads are defined by record-event.v6 at 6.0, so they name no record-event.v4 definition). The seven served subsets of minor 4.4 (served) describe what the reconstruction view serves of payloads that writers already store as 3.0; they are not a version of the writer. VERIFICATION_READ has two payload forms, the find_effect finding (4.5, which adds its predicate_result, A1192; a 4.2 finding is still read) and the target read of the verifier (3.0), so it carries 4.5 and lists 3.0 in also_written_as. CONFIRMATION_RECEIVED and EXPLANATION_RENDERED list 3.0 there too: 4.14 defines the payload their writers already store, and the writers may write 4.14 later. POLICY_EVALUATED carries 4.14, which admits an empty rule_ids (evaluated, no rule matched; TRU-08), and lists 4.10, whose events have at least one rule. SECURITY_EVENT has no payload definition and stays 3.0; it lists 4.14 because the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3. Checked by tools/contracts/drift.py and test_rec18_record_event_versions.py against record-event.v4 and record-event.v6, and, for every writer of the core, by services/core/record/chain/writer_versions_test.go. The Go and Python lookups are generated from this file by tools/codegen. A change to a payload is a new minor of record-event.v4 and a change here, in the same pull request (AGENT-15).",
   "versions": {
     "INPUT_RECEIVED": {
       "schema_version": "3.0"
@@ -58,29 +58,38 @@
       "payload": "SlaEvaluatedPayload"
     },
     "POLICY_EVALUATED": {
-      "schema_version": "4.10",
-      "payload": "PolicyEvaluatedPayload"
+      "schema_version": "4.14",
+      "payload": "PolicyEvaluatedPayload",
+      "also_written_as": [
+        "4.10"
+      ]
     },
     "DECISION_MADE": {
-      "schema_version": "3.0"
+      "schema_version": "4.15",
+      "payload": "DecisionMadePayload"
     },
     "CONFIRMATION_REQUESTED": {
       "schema_version": "3.0"
     },
     "CONFIRMATION_RECEIVED": {
-      "schema_version": "3.0"
+      "schema_version": "4.14",
+      "payload": "ConfirmationReceivedPayload",
+      "also_written_as": [
+        "3.0"
+      ]
     },
     "CONFIRMATION_EXPIRED": {
       "schema_version": "3.0"
     },
     "PLAN_CREATED": {
-      "schema_version": "3.0"
+      "schema_version": "4.14",
+      "payload": "PlanCreatedPayload"
     },
     "GRANT_ISSUED": {
       "schema_version": "3.0"
     },
     "GRANT_VOIDED": {
-      "schema_version": "4.7",
+      "schema_version": "4.14",
       "payload": "GrantVoidedPayload"
     },
     "REVALIDATION_PASSED": {
@@ -142,7 +151,11 @@
       "schema_version": "3.0"
     },
     "EXPLANATION_RENDERED": {
-      "schema_version": "3.0"
+      "schema_version": "4.14",
+      "payload": "ExplanationRenderedPayload",
+      "also_written_as": [
+        "3.0"
+      ]
     },
     "EXPLANATION_BLOCKED": {
       "schema_version": "3.0"
@@ -169,7 +182,10 @@
       "schema_version": "3.0"
     },
     "SECURITY_EVENT": {
-      "schema_version": "3.0"
+      "schema_version": "3.0",
+      "also_written_as": [
+        "4.14"
+      ]
     },
     "PROVIDER_FAILOVER": {
       "schema_version": "3.0"

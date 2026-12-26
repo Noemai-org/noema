@@ -542,6 +542,398 @@ V5_ADDITIVE_MINORS = (
          "type": "string",
          "pattern": "^hof_[0-9A-Za-z]{2,32}$"
      }''')),
+    ("4.14", "A1956, A1957, A1960, A1828", "/description", "text",
+     " Minor 4.14 (A1956, A1957, A1960, Interim; TRU-15; CAP-01; AGENT-15, additive): the payloads of three types no minor defined,"
+     " PlanCreatedPayload for PLAN_CREATED, ConfirmationReceivedPayload for CONFIRMATION_RECEIVED (with the optional signed approval"
+     " evidence, ConfirmationApproval and ApprovalSignature) and ExplanationRenderedPayload for EXPLANATION_RENDERED (with ShownText, the"
+     " text of a claim, and the optional structured answer); the SecurityKind TRIPWIRE_RULES_REFUSED, for a tripwire document refused at"
+     " load; the GrantVoidReason CIRCUIT_OPEN, so a void by an open circuit is told apart from the kill switch; and an empty rule_ids in"
+     " PolicyEvaluatedPayload, which 4.10 refused: evaluated, no rule matched (TRU-08). No event type is"
+     " added. The payload is not part of the hashed event body, only its hash is, so an event of the three types recorded as 3.0 stays"
+     " valid, and so do a GRANT_VOIDED of 4.7 and a POLICY_EVALUATED of 4.10. record-event.v3 has neither the kind nor the reason, so an event that carries one is"
+     " written at 4.14 or later. record-event.v5 carries the same definitions and values byte for byte (A1062)."),
+    ("4.14", "TRU-08, A1828", "/$defs/PolicyEvaluatedPayload/description", "text",
+     " until minor 4.14, which records it with an empty rule_ids (evaluated, no rule matched, which an absent event does not say)"),
+    ("4.14", "TRU-08, A1828", "/$defs/PolicyEvaluatedPayload/description", "text", " until minor 4.14, and none when no rule matched"),
+    ("4.14", "TRU-08, A1828", "/$defs/PolicyEvaluatedPayload/properties/rule_ids", "relaxed", (json.loads(r'''{
+         "description": "The IDs of the rules of this version that applied (policy-rule.v2 rule_id), each once. Empty since minor 4.14: evaluated, no rule matched.",
+         "type": "array",
+         "items": {
+             "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+         },
+         "uniqueItems": true
+     }'''), json.loads(r'''{
+         "description": "The IDs of the rules of this version that applied (policy-rule.v2 rule_id), at least one, each once.",
+         "type": "array",
+         "items": {
+             "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+         },
+         "minItems": 1,
+         "uniqueItems": true
+     }'''))),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/SecurityKind/enum", "item", "TRIPWIRE_RULES_REFUSED"),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/GrantVoidReason/description", "text",
+     " Minor 4.14 adds CIRCUIT_OPEN, a tenth value: E6 (PERD §27.1, REQ-CAP-003): the capability's circuit does not admit the call (it is"
+     " open, a probe is in flight, or the capability has none). Once Execution writes it, WRITES_DISABLED stands for the kill switch"
+     " only; an event with WRITES_DISABLED from before may stand for either."),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/GrantVoidReason/enum", "item", "CIRCUIT_OPEN"),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/GrantVoidedPayload/description", "text",
+     " Minor 4.14 admits the reason CIRCUIT_OPEN."),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/PlanCreatedPayload", "member", json.loads(r'''{
+         "description": "The payload of a PLAN_CREATED event: the plan a decision admitted, by its hash, its steps and the graph edges that admitted each step (PLN-03; REQ-PLN-001, REQ-AG-003, REQ-AUD-001, REQ-AUD-002; A1956, Interim). Minor 4.14 of record-event.v4 (AGENT-15). Written by Trust (core-trust), in the decision's own transaction; the event's own object_ref is the plan. plan.v1 and its hash are unchanged: plan_hash is the hash the grants of the plan carry, so a grant is traced to this event. The steps carry no parameter value. No writer wrote the type before this minor.",
+         "type": "object",
+         "properties": {
+             "plan_id": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PlanId"
+             },
+             "decision_id": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+             },
+             "plan_hash": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+             },
+             "graph_id": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+             },
+             "graph_version": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Semver"
+             },
+             "intent_node": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+             },
+             "steps": {
+                 "description": "The plan's steps in order, each with its capability.",
+                 "type": "array",
+                 "minItems": 1,
+                 "items": {
+                     "type": "object",
+                     "properties": {
+                         "step": {
+                             "description": "plan.v1 step.",
+                             "type": "integer",
+                             "minimum": 0,
+                             "maximum": 9007199254740991
+                         },
+                         "node_id": {
+                             "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SlotName"
+                         },
+                         "capability_id": {
+                             "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+                         }
+                     },
+                     "required": [
+                         "step",
+                         "node_id",
+                         "capability_id"
+                     ],
+                     "additionalProperties": false
+                 }
+             },
+             "admitting_edges": {
+                 "description": "The declared graph edges that admitted the steps, in step order (A1956). A step that depends on several nodes has one entry for each; a step that is a declared root has none, so an empty list says every step is a root. Absent means the edges were not recorded.",
+                 "type": "array",
+                 "uniqueItems": true,
+                 "items": {
+                     "type": "object",
+                     "properties": {
+                         "step_index": {
+                             "description": "The step of the plan this edge admitted.",
+                             "type": "integer",
+                             "minimum": 0,
+                             "maximum": 9007199254740991
+                         },
+                         "from_node": {
+                             "description": "The node the step depends on (action-graph.v2 depends_on).",
+                             "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SlotName"
+                         },
+                         "to_node": {
+                             "description": "The step's own node (action-graph.v2 node_id).",
+                             "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SlotName"
+                         }
+                     },
+                     "required": [
+                         "step_index",
+                         "from_node",
+                         "to_node"
+                     ],
+                     "additionalProperties": false
+                 }
+             }
+         },
+         "required": [
+             "plan_id",
+             "decision_id",
+             "plan_hash",
+             "graph_version",
+             "intent_node",
+             "steps"
+         ],
+         "additionalProperties": false
+     }''')),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/ApprovalSignature", "member", json.loads(r'''{
+         "description": "Trust's Ed25519 signature of the approval facts, in the envelope every signed object has (common.v1 Sig), with the key ID and the value narrowed to the form Trust signs with: an Ed25519 key of the identity trust, and 64 bytes as lower-case hex. Never an HMAC: a reader with the public key alone checks it.",
+         "type": "object",
+         "properties": {
+             "key_id": {
+                 "description": "The key of the identity trust that signed; its public half verifies.",
+                 "type": "string",
+                 "pattern": "^trust\\.ed25519\\.[1-9][0-9]{0,5}$"
+             },
+             "value": {
+                 "description": "The signature, 64 bytes as lower-case hex.",
+                 "type": "string",
+                 "pattern": "^[0-9a-f]{128}$"
+             }
+         },
+         "required": [
+             "key_id",
+             "value"
+         ],
+         "additionalProperties": false
+     }''')),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/ConfirmationApproval", "member", json.loads(r'''{
+         "description": "The approval evidence a STEP_UP confirmation was admitted on (TRU-15), signed by Trust. The signature is Ed25519 over the UTF-8 label noema/confirmation-approval/v1, one 0x00 byte, and the RFC 8785 (JCS) form of the object with exactly these members: tenant_id, correlation_id and actor of the event (its actor member, the approver as the session named them); confirmation_request_id, confirmation_id and accepted of the payload; method, authenticated_at, channel and binding_hash of approval; and key_id of sig. Every one of them is in the event or in this payload, so the event and Trust's public key are enough to verify it, and a signature cannot be moved to another tenant, request, confirmation, answer, approver or key.",
+         "type": "object",
+         "properties": {
+             "method": {
+                 "description": "How the approver authenticated: the amr codes of the approval token (RFC 8176), as the token gave them, at least one, each once.",
+                 "type": "array",
+                 "minItems": 1,
+                 "uniqueItems": true,
+                 "items": {
+                     "type": "string",
+                     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                 }
+             },
+             "authenticated_at": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+             },
+             "channel": {
+                 "description": "The declared id of the approval channel (confirmation-event.v2 channel).",
+                 "type": "string",
+                 "pattern": "^[a-z][a-z0-9_]*$"
+             },
+             "binding_hash": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+             },
+             "sig": {
+                 "$ref": "#/$defs/ApprovalSignature"
+             }
+         },
+         "required": [
+             "method",
+             "authenticated_at",
+             "channel",
+             "binding_hash",
+             "sig"
+         ],
+         "additionalProperties": false
+     }''')),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/ConfirmationReceivedPayload", "member", json.loads(r'''{
+         "description": "The payload of a CONFIRMATION_RECEIVED event: one answer to one confirmation request, admitted by Trust (REQ-TRU-008, REQ-TRU-011, REQ-AUD-001; TRU-15). Minor 4.14 of record-event.v4 (AGENT-15). Written by Trust (core-trust); the event's own actor is the approver and its object_ref the confirmation request. The three required members are those the writer stores today, so an event recorded as 3.0 has a payload of this definition. approval is present only when the confirmation was admitted on approval evidence of its own; absent means none was recorded, never that it was checked and found missing.",
+         "type": "object",
+         "properties": {
+             "confirmation_request_id": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationRequestId"
+             },
+             "confirmation_id": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationEventId"
+             },
+             "accepted": {
+                 "description": "True when the approver confirmed, false when the approver declined.",
+                 "type": "boolean"
+             },
+             "approval": {
+                 "$ref": "#/$defs/ConfirmationApproval"
+             }
+         },
+         "required": [
+             "confirmation_request_id",
+             "confirmation_id",
+             "accepted"
+         ],
+         "additionalProperties": false
+     }''')),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/ShownText", "member", json.loads(r'''{
+         "description": "A text a person was shown, as the Record's payload guard admits it at the text of a claim (REQ-SEC-003, A154, A331): 1 to 300 characters with no run of five or more digits, whatever joins them, or a whole money string (three capital letters, one space, at most nine integer digits grouped by commas, and two decimals or none).",
+         "anyOf": [
+             {
+                 "type": "string",
+                 "pattern": "^[A-Z]{3} [0-9]{1,3}(,[0-9]{3}){0,2}(\\.[0-9]{2})?$"
+             },
+             {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300,
+                 "pattern": "^(?![\\s\\S]*[0-9٠-٩۰-۹߀-߉०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯෦-෯๐-๙໐-໙༠-༩၀-၉႐-႙០-៩᠐-᠙᥆-᥏᧐-᧙᪀-᪉᪐-᪙᭐-᭙᮰-᮹᱀-᱉᱐-᱙꘠-꘩꣐-꣙꤀-꤉꧐-꧙꧰-꧹꩐-꩙꯰-꯹０-９𐒠-𐒩𐴰-𐴹𑁦-𑁯𑃰-𑃹𑄶-𑄿𑇐-𑇙𑋰-𑋹𑑐-𑑙𑓐-𑓙𑙐-𑙙𑛀-𑛉𑜰-𑜹𑣠-𑣩𑥐-𑥙𑱐-𑱙𑵐-𑵙𑶠-𑶩𑽐-𑽙𖩠-𖩩𖫀-𖫉𖭐-𖭙𝟎-𝟿𞅀-𞅉𞋰-𞋹𞓰-𞓹𞥐-𞥙🯰-🯹](?:[\t-\r\u001c- (-)\\--/:\\[\\]_{} ­·̀-ͯ҃-҉֊֑-ֿׁ-ׂׄ-ׇׅ؀-؅ؐ-ؚ؜ً-ٰٟۖ-۝۟-ۤۧ-۪ۨ-ۭ܏ܑܰ-݊ަ-ް߫-߽߳ࠖ-࠙ࠛ-ࠣࠥ-ࠧࠩ-࡙࠭-࡛࢐-࢑࢘-࢟࣊-ःऺ-़ा-ॏ॑-ॗॢ-ॣঁ-ঃ়া-ৄে-ৈো-্ৗৢ-ৣ৾ਁ-ਃ਼ਾ-ੂੇ-ੈੋ-੍ੑੰ-ੱੵઁ-ઃ઼ા-ૅે-ૉો-્ૢ-ૣૺ-૿ଁ-ଃ଼ା-ୄେ-ୈୋ-୍୕-ୗୢ-ୣஂா-ூெ-ைொ-்ௗఀ-ఄ఼ా-ౄె-ైొ-్ౕ-ౖౢ-ౣಁ-ಃ಼ಾ-ೄೆ-ೈೊ-್ೕ-ೖೢ-ೣೳഀ-ഃ഻-഼ാ-ൄെ-ൈൊ-്ൗൢ-ൣඁ-ඃ්ා-ුූෘ-ෟෲ-ෳัิ-ฺ็-๎ັິ-ຼ່-໎༘-༹༙༵༷-༿ཱ-྄྆-྇ྍ-ྗྙ-ྼ࿆ါ-ှၖ-ၙၞ-ၠၢ-ၤၧ-ၭၱ-ၴႂ-ႍႏႚ-ႝ፝-፟᐀ ᚛-᚜ᜒ-᜕ᜲ-᜴ᝒ-ᝓᝲ-ᝳ឴-៓៝᠆᠋-᠏ᢅ-ᢆᢩᤠ-ᤫᤰ-᤻ᨗ-ᨛᩕ-ᩞ᩠-᩿᩼᪰-ᫎᬀ-ᬄ᬴-᭄᭫-᭳ᮀ-ᮂᮡ-ᮭ᯦-᯳ᰤ-᰷᳐-᳔᳒-᳨᳭᳴᳷-᳹᷀-᷿ -―‚„ - ⁅-⁆ -⁤⁦-⁯⁽-⁾₍-₎⃐-⃰−⌈-⌋〈-〉❨-❵⟅-⟆⟦-⟯⦃-⦘⧘-⧛⧼-⧽⳯-⵿⳱ⷠ-ⷿ⸗⸚⸢-⸩⸺-⸻⹀⹂⹕-⹝　〈-】〔-〟〪-〰゙-゚゠・꙯-꙲ꙴ-꙽ꚞ-ꚟ꛰-꛱ꠂ꠆ꠋꠣ-ꠧ꠬ꢀ-ꢁꢴ-ꣅ꣠-꣱ꣿꤦ-꤭ꥇ-꥓ꦀ-ꦃ꦳-꧀ꧥꨩ-ꨶꩃꩌ-ꩍꩻ-ꩽꪰꪲ-ꪴꪷ-ꪸꪾ-꪿꫁ꫫ-ꫯꫵ-꫶ꯣ-ꯪ꯬-꯭ﬞ﴾-﴿︀-️︗-︘︠-︯︱-︲︵-﹄﹇-﹈﹘-﹞﹣﻿（-）－-／：［］＿｛｝｟-｠｢-｣￹-￻𐇽𐋠𐍶-𐍺𐨁-𐨃𐨅-𐨆𐨌-𐨏𐨸-𐨿𐨺𐫥-𐫦𐴤-𐴧𐺫-𐺭𐻽-𐻿𐽆-𐽐𐾂-𐾅𑀀-𑀂𑀸-𑁆𑁰𑁳-𑁴𑁿-𑂂𑂰-𑂺𑂽𑃂𑃍𑄀-𑄂𑄧-𑄴𑅅-𑅆𑅳𑆀-𑆂𑆳-𑇀𑇉-𑇌𑇎-𑇏𑈬-𑈷𑈾𑉁𑋟-𑋪𑌀-𑌃𑌻-𑌼𑌾-𑍄𑍇-𑍈𑍋-𑍍𑍗𑍢-𑍣𑍦-𑍬𑍰-𑍴𑐵-𑑆𑑞𑒰-𑓃𑖯-𑖵𑖸-𑗀𑗜-𑗝𑘰-𑙀𑚫-𑚷𑜝-𑜫𑠬-𑠺𑤰-𑤵𑤷-𑤸𑤻-𑤾𑥀𑥂-𑥃𑧑-𑧗𑧚-𑧠𑧤𑨁-𑨊𑨳-𑨹𑨻-𑨾𑩇𑩑-𑩛𑪊-𑪙𑰯-𑰶𑰸-𑰿𑲒-𑲧𑲩-𑲶𑴱-𑴶𑴺𑴼-𑴽𑴿-𑵅𑵇𑶊-𑶎𑶐-𑶑𑶓-𑶗𑻳-𑻶𑼀-𑼁𑼃𑼴-𑼺𑼾-𑽂𓐰-𓑀𓑇-𓑕𖫰-𖫴𖬰-𖬶𖽏𖽑-𖾇𖾏-𖾒𖿤𖿰-𖿱𛲝-𛲞𛲠-𛲣𜼀-𜼭𜼰-𜽆𝅥-𝅩𝅭-𝆂𝆅-𝆋𝆪-𝆭𝉂-𝉄𝨀-𝨶𝨻-𝩬𝩵𝪄𝪛-𝪟𝪡-𝪯𞀀-𞀆𞀈-𞀘𞀛-𞀡𞀣-𞀤𞀦-𞀪𞂏𞄰-𞄶𞊮𞋬-𞋯𞓬-𞣐𞓯-𞣖𞥄-𞥊󠀁󠀠-󠁿󠄀-󠇯]*[0-9٠-٩۰-۹߀-߉०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯෦-෯๐-๙໐-໙༠-༩၀-၉႐-႙០-៩᠐-᠙᥆-᥏᧐-᧙᪀-᪉᪐-᪙᭐-᭙᮰-᮹᱀-᱉᱐-᱙꘠-꘩꣐-꣙꤀-꤉꧐-꧙꧰-꧹꩐-꩙꯰-꯹０-９𐒠-𐒩𐴰-𐴹𑁦-𑁯𑃰-𑃹𑄶-𑄿𑇐-𑇙𑋰-𑋹𑑐-𑑙𑓐-𑓙𑙐-𑙙𑛀-𑛉𑜰-𑜹𑣠-𑣩𑥐-𑥙𑱐-𑱙𑵐-𑵙𑶠-𑶩𑽐-𑽙𖩠-𖩩𖫀-𖫉𖭐-𖭙𝟎-𝟿𞅀-𞅉𞋰-𞋹𞓰-𞓹𞥐-𞥙🯰-🯹]){4})[\\s\\S]*$"
+             }
+         ]
+     }''')),
+    ("4.14", "A1956, A1957, A1960, A1828", "/$defs/ExplanationRenderedPayload", "member", json.loads(r'''{
+         "description": "The payload of an EXPLANATION_RENDERED event: the text a person was shown, the facts each claim rests on, the template it came from and, from minor 4.14, the structured answer (EDG-02; REQ-EXP-002, REQ-EXP-003, REQ-UI-001, REQ-AUD-001; A1957, Interim). Minor 4.14 of record-event.v4 (AGENT-15). Written by the explainer (core-explainer) after the validator passed; the event's own object_ref is the explanation. claims, validator_result, template_id and template_version are the members the writer stores today, so an event recorded as 3.0 by that writer has a payload of this definition. answer, when present, is the answer document that was sent (investigation-response.v1 last_answer), whole; the Record's payload guard (REQ-SEC-003) holds every text of it to the digit rule.",
+         "type": "object",
+         "properties": {
+             "claims": {
+                 "description": "The claims of the explanation, at least one.",
+                 "type": "array",
+                 "minItems": 1,
+                 "items": {
+                     "type": "object",
+                     "properties": {
+                         "text": {
+                             "$ref": "#/$defs/ShownText"
+                         },
+                         "disclosed_refs": {
+                             "description": "The resources the claim discloses.",
+                             "type": "array",
+                             "uniqueItems": true,
+                             "items": {
+                                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+                             }
+                         },
+                         "bound_fact_status": {
+                             "description": "KNOWN when the claim rests on a fact, null when it rests on none (INV-13).",
+                             "oneOf": [
+                                 {
+                                     "type": "string",
+                                     "enum": [
+                                         "KNOWN"
+                                     ]
+                                 },
+                                 {
+                                     "type": "null"
+                                 }
+                             ]
+                         },
+                         "fact_ids": {
+                             "description": "The facts the claim rests on.",
+                             "type": "array",
+                             "minItems": 1,
+                             "uniqueItems": true,
+                             "items": {
+                                 "type": "string",
+                                 "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                             }
+                         },
+                         "fact_id": {
+                             "description": "The fact, when there is exactly one.",
+                             "type": "string",
+                             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+                         }
+                     },
+                     "required": [
+                         "text",
+                         "disclosed_refs",
+                         "bound_fact_status"
+                     ],
+                     "additionalProperties": false
+                 }
+             },
+             "validator_result": {
+                 "description": "An explanation is rendered only when the validator passed it.",
+                 "type": "string",
+                 "enum": [
+                     "PASSED"
+                 ]
+             },
+             "template_id": {
+                 "type": "string",
+                 "pattern": "^[A-Za-z][A-Za-z0-9-]*/[a-z][a-z0-9._]*/[A-Z][A-Z0-9_]*$"
+             },
+             "template_version": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+             },
+             "answer": {
+                 "$ref": "https://contracts.noema.invalid/investigation-response.v1.json#/properties/last_answer"
+             }
+         },
+         "required": [
+             "claims",
+             "validator_result",
+             "template_id",
+             "template_version"
+         ],
+         "additionalProperties": false
+     }''')),
+    ("4.15", "A2026, A1828", "/description", "text", " Minor 4.15 (A2026, A1828, Interim; TRU-RELEASE-2b; AGENT-15, additive; REQ-TRU-001, REQ-TRU-017): the payload of DECISION_MADE, DecisionMadePayload, which no minor defined (it was written as 3.0, free-form under the payload guard). It names every member the writer has written, closed, and adds two: write_needed (whether the request led to a write, when the evaluation got as far as asking) and mode (the write mode in force for the capability when one was asked about, so a SHADOW decision, which records the decision it would have made and issues no grant, says so). The two members are in the Record event only: decision-record.v1, v2 and v3 are not touched, so a signed decision record verifies as before. No event type is added; the writer writes 4.15, and a DECISION_MADE of 3.0 stays valid."),
+    ("4.15", "A2026, A1828", "/$defs/DecisionMadePayload", "member", json.loads(r'''{
+    "description": "The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.15 of record-event.v4 (AGENT-15): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating; a DECISION_MADE written before this minor is 3.0 and has no write_needed. Written by Trust (core-trust) in the decision's own transaction; the decision is the event's own object_ref. decision_id and decision_outcome are always present; the writer also always writes reason_codes and sig_key_id (the key that signed the Decision Record), which a DECISION_MADE stored before SEC-20 does not have, so the definition does not require them (the writer's tests do); policy_id and policy_version are absent for an early decision, which binds no policy (A574); disposition_decision_id names the ESCALATE disposition an action decision links; confirmation_event_id and confirmation_binding_hash name the confirmation an ALLOW spent; confirmation_request_id the request a decision rests on; clarification_id the question of a CLARIFY. write_needed says whether the request led to a write (the pack's rule for the intent). mode is the write mode in force for the capability the decision asked about, after the caps: present only when the decision needed a write and a capability was asked about, never for one that needed none or did not ask (the schema cannot say so; the writer's tests do). In SHADOW the decision is the one Trust would have made: the Record carries it with mode SHADOW and no GRANT_ISSUED follows, no confirmation request is made and nobody is prompted. Neither member is in the signed Decision Record (A2026). No time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+    "type": "object",
+    "properties": {
+        "decision_id": {
+            "description": "The decision (decision-record.v3 decision_id); also the event's object_ref.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "decision_outcome": {
+            "description": "The outcome of the decision. In SHADOW it is the outcome the decision would have had.",
+            "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/DecisionOutcome"
+        },
+        "reason_codes": {
+            "description": "The decision's reasons, as the Decision Record states them (decision-record.v3 reason_codes), each once; empty when the decision states none.",
+            "type": "array",
+            "items": {
+                "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
+                "oneOf": [
+                    {
+                        "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
+                    },
+                    {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+                    }
+                ]
+            },
+            "uniqueItems": true
+        },
+        "sig_key_id": {
+            "description": "The ID of the key that signed the Decision Record (SEC-20): Trust's Ed25519 key, trust.ed25519.<N> (SoT §47.4).",
+            "type": "string",
+            "pattern": "^trust\\.ed25519\\.[1-9][0-9]{0,5}$"
+        },
+        "policy_id": {
+            "description": "The policy the decision binds; absent for an early decision (A574).",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        },
+        "policy_version": {
+            "description": "The policy version the decision binds, \"<policy_id>@<version>\" (decision-record.v3 policy_version); absent for an early decision (A574).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "disposition_decision_id": {
+            "description": "The ESCALATE disposition an action decision links (A503).",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "confirmation_event_id": {
+            "description": "The confirmation an ALLOW spent.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationEventId"
+        },
+        "confirmation_binding_hash": {
+            "description": "The binding the spent confirmation was given for (SoT 43.2a).",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        },
+        "clarification_id": {
+            "description": "The question of a CLARIFY.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ClarificationId"
+        },
+        "confirmation_request_id": {
+            "description": "The confirmation request the decision rests on (A366): an ALLOW's spent confirmation resolved it, a REJECT's was declined, a CONFIRM's was created.",
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationRequestId"
+        },
+        "write_needed": {
+            "description": "Whether the request led to a write (the pack's write rule for the intent, T3). A read, an explanation or a refusal of one has false. Absent for an early decision, which was reached before T3 asked: unknown, never false.",
+            "type": "boolean"
+        },
+        "mode": {
+            "description": "The write mode in force for the capability the decision asked about, after the caps (mode-config.v1 WriteMode). Present only when write_needed is true and a capability was asked about.",
+            "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/WriteMode"
+        }
+    },
+    "required": [
+        "decision_id",
+        "decision_outcome"
+    ],
+    "additionalProperties": false
+}''')),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}
@@ -566,9 +958,11 @@ def strip_additive_minors(doc, minors):
     """A1828: undo each reviewed additive minor on a copy of doc; refuse an entry whose addition is not there exactly as reviewed.
     ("member", value): a member the minor added to the object at the pointer's parent, with exactly this value. ("item", value): a value the
     minor added to the array at the pointer, present exactly once. ("text", s): a run of text the minor inserted into the string at the pointer,
-    present exactly once."""
+    present exactly once. ("relaxed", (now, before)): a member whose bound the minor dropped: exactly now, put back to before, which differs from
+    now by its description and by the lower bounds now no longer has, and by nothing else. The minors are undone newest first, so a later
+    minor's change of an earlier minor's member is undone before that member is compared."""
     doc = copy.deepcopy(doc)
-    for minor, ruling, pointer, kind, added in minors:
+    for minor, ruling, pointer, kind, added in reversed(minors):
         parts = [part.replace("~1", "/").replace("~0", "~") for part in pointer.split("/")[1:]]
         if kind == "item":
             node = doc
@@ -586,6 +980,15 @@ def strip_additive_minors(doc, minors):
             if node.get(leaf) != added:
                 raise AssertionError(f"{minor} ({ruling}): {pointer} is not the reviewed member")
             del node[leaf]
+        elif kind == "relaxed":
+            now, before = added
+            if node.get(leaf) != now:
+                raise AssertionError(f"{minor} ({ruling}): {pointer} is not the reviewed member")
+            bounds = {k for k in before if k not in now}
+            if not bounds or not bounds <= {"minItems", "minLength", "minimum"} or {k: v for k, v in before.items() if k not in bounds | {"description"}} != {
+                    k: v for k, v in now.items() if k != "description"}:
+                raise AssertionError(f"{minor} ({ruling}): {pointer} is not relaxed by a lower bound only")
+            node[leaf] = before
         elif kind == "text":
             if not isinstance(node.get(leaf), str) or node[leaf].count(added) != 1:
                 raise AssertionError(f"{minor} ({ruling}): the reviewed text is not in {pointer} exactly once")
@@ -617,12 +1020,31 @@ class Ben39P1d(unittest.TestCase):
         v5 = json.loads((SCHEMA_DIR / "record-event.v5.json").read_bytes())
         for entry in V5_ADDITIVE_MINORS:
             minor, ruling, pointer, kind, added = entry
-            wrong = (minor, ruling, pointer, kind, added + "x" if kind == "text" else {"$ref": "x"} if kind == "member" else "X_NOT_A_MEMBER")
+            other = {"text": lambda: added + "x", "member": lambda: {"$ref": "x"}, "item": lambda: "X_NOT_A_MEMBER", "relaxed": lambda: (dict(added[0], uniqueItems=False), added[1])}
+            wrong = (minor, ruling, pointer, kind, other[kind]())
             with self.subTest(pointer=pointer, kind=kind), self.assertRaises(AssertionError):
                 strip_additive_minors(v5, [wrong])
         for kind, value in (("item", "TRIPWIRE_FIRED"), ("member", {"x": 1}), ("text", "never in the file")):
             with self.subTest(kind=kind), self.assertRaises(AssertionError):
                 strip_additive_minors({"a": ["TRIPWIRE_FIRED", "TRIPWIRE_FIRED"], "b": {}, "c": "text"}, [("0.0", "test", {"item": "/a", "member": "/b/m", "text": "/c"}[kind], kind, value)])
+
+    def test_a_relaxed_member_differs_by_a_dropped_lower_bound_only(self):
+        """TRU-08, AGENT-15: the kind undoes a dropped bound. It cannot hide a tightened, retyped or renamed member, and a wrong earlier form fails at the member the earlier minor pinned."""
+        now, before = {"type": "array", "uniqueItems": True, "description": "b"}, {"type": "array", "uniqueItems": True, "description": "a", "minItems": 1}
+        strip = lambda present, pair: strip_additive_minors({"m": present}, [("0.0", "test", "/m", "relaxed", pair)])
+        self.assertEqual(strip(now, (now, before)), {"m": before})
+        for present, pair in ((before, (now, before)), (now, (now, dict(now, description="a"))), (now, (now, dict(before, type="string"))), (now, (now, dict(before, maxItems=3))),
+                              (now, (now, dict(before, uniqueItems=False))), (before, (before, now)), (now, (now, {"minItems": 1}))):
+            with self.subTest(present=present, pair=pair), self.assertRaises(AssertionError):
+                strip(present, pair)
+        v5 = json.loads((SCHEMA_DIR / "record-event.v5.json").read_bytes())
+        relaxed = [i for i, entry in enumerate(V5_ADDITIVE_MINORS) if entry[3] == "relaxed"]
+        self.assertEqual([V5_ADDITIVE_MINORS[i][2] for i in relaxed], ["/$defs/PolicyEvaluatedPayload/properties/rule_ids"])
+        for i in relaxed:
+            entry = V5_ADDITIVE_MINORS[i]
+            wrong = (*entry[:4], (entry[4][0], dict(entry[4][1], minItems=2)))
+            with self.assertRaises(AssertionError):
+                strip_additive_minors(v5, [*V5_ADDITIVE_MINORS[:i], wrong, *V5_ADDITIVE_MINORS[i + 1:]])
 
     def test_v6_carries_every_v5_definition_unchanged(self):
         """AGENT-15, A1062: v6 is v5 plus the Mode 2 additions; nothing else changes (common.v1 read from common.v3, which carries the same definitions)."""

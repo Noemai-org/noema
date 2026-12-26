@@ -180,7 +180,7 @@ func TestTheServedBodyIsReconstructionV3AndTheSessionsTenantNeverTheOneTheReques
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", name, rec.Code, rec.Body.String())
 		}
-		var got contracts.ReconstructionV3 // the generated type is closed: an unknown member, a missing one or a value outside its enum or pattern is an error
+		var got contracts.ReconstructionV4 // v3 plus the payloads of the events that have one (A1110; DECISION_MADE has one since minor 4.15, A2026); the generated type is closed: an unknown member, a missing one or a value outside its enum or pattern is an error
 		dec := json.NewDecoder(bytes.NewReader(rec.Body.Bytes()))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&got); err != nil {

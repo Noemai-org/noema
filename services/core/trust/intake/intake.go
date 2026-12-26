@@ -54,6 +54,9 @@ type Result struct {
 	GrantIDs   []string
 	// ConfirmationRequestID is set only for a CONFIRM that T13 recorded: the confirmation request the approver answers, created by this evaluation or already open.
 	ConfirmationRequestID string
+	// Shadow is true when the Recorder said the capability is in SHADOW (A2026): the ALLOW or CONFIRM is the decision Trust would have made, with no grant and no confirmation request. The caller must not
+	// act on it as a decision to write or to ask anybody.
+	Shadow bool
 	// FailedBecause names the intake error that failed a step (a fixed vocabulary, never error text); empty when no step failed.
 	FailedBecause string
 	// FailedError is the error that failed the step, for a report that describes it by type and static text only (A1310); nil when no step failed with an error.
@@ -125,7 +128,7 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	res := Result{Decision: d, Trace: trace, FailedBecause: e.failedBecause, FailedError: e.failedErr}
 	switch d.Outcome() {
 	case decide.Allow, decide.Confirm:
-		res.DecisionID, res.GrantIDs, res.ConfirmationRequestID = e.late.recorded.DecisionID, append([]string(nil), e.late.recorded.GrantIDs...), e.late.requestID
+		res.DecisionID, res.GrantIDs, res.ConfirmationRequestID, res.Shadow = e.late.recorded.DecisionID, append([]string(nil), e.late.recorded.GrantIDs...), e.late.requestID, e.late.recorded.Shadow
 	case decide.Escalate:
 		// A534 (interim, relayed, not yet committed): an ESCALATE the evaluation accepted was recorded before it was returned (recordEscalate in run), with no step and no grant; its decision ID is what the action decisions
 		// that follow it name as their disposition.

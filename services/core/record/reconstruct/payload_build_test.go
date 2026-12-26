@@ -72,7 +72,7 @@ func memChain(t *testing.T, tenantID, corr string, evs []memEvent) []chain.Row {
 	return rows
 }
 
-// payloadGovernedStory is one event of every type that has a contract-defined payload (twenty-eight), beside events that have none, in the order the writers would write them.
+// payloadGovernedStory is one event of every type that has a contract-defined payload (thirty-one), beside events that have none, in the order the writers would write them.
 func payloadGovernedStory() []memEvent {
 	p := validPayloads()
 	by := map[string]string{"EFFECT_SLOT_RESERVED": "core-execution", "EFFECT_SLOT_DISPATCHED": "core-execution", "EFFECT_SLOT_APPLIED": "core-execution", "EFFECT_SLOT_UNKNOWN": "core-execution",
@@ -80,16 +80,19 @@ func payloadGovernedStory() []memEvent {
 		"EXPOSURE_RECORDED": "core-trust", "POST_REMEDY_WATCH_OPENED": "core-outcome", "POST_REMEDY_WATCH_CLOSED": "core-outcome", "INCIDENT_OPENED": "core-outcome",
 		"DISPATCH_ATTEMPTED": "core-execution", "GRANT_SPENT": "core-execution", "RECEIPT": "core-execution", "VERIFICATION_READ": "core-outcome", "VERDICT": "core-outcome",
 		"WATCH_CREATED": "core-outcome", "RECOVERY_REQUESTED": "core-outcome", "REVALIDATION_FAILED": "core-execution", "GRANT_VOIDED": "core-execution", "CIRCUIT_STATE_CHANGED": "core-execution", "TRIPWIRE_FIRED": "core-execution",
-		"POLICY_EVALUATED": "core-trust", "TRUST_REFUSED": "core-trust", "SLA_EVALUATED": "core-trust", "HANDOFF_OPENED": "admin"}
+		"POLICY_EVALUATED": "core-trust", "TRUST_REFUSED": "core-trust", "SLA_EVALUATED": "core-trust",
+		"HANDOFF_OPENED": "admin", "PLAN_CREATED": "core-trust", "CONFIRMATION_RECEIVED": "core-trust", "EXPLANATION_RENDERED": "core-explainer"}
 	ref := map[string]string{"EFFECT_SLOT_RESERVED": "grt_synth0001", "EFFECT_SLOT_DISPATCHED": "grt_synth0001", "EFFECT_SLOT_APPLIED": "grt_synth0001", "EFFECT_SLOT_UNKNOWN": "grt_synth0001",
 		"EFFECT_SLOT_RELEASED": "grt_synth0002", "CONNECTOR_QUALIFIED": "con_synthcore", "WORK_ORDER_ISSUED": "grt_synth0002", "EXPOSURE_RESERVED": "dec_synth0001", "EXPOSURE_RELEASED": "dec_synth0001",
 		"EXPOSURE_RECORDED": "dec_synth0001", "POST_REMEDY_WATCH_OPENED": "prw_synth0001", "POST_REMEDY_WATCH_CLOSED": "prw_synth0001", "INCIDENT_OPENED": "inc_synth0001",
 		"DISPATCH_ATTEMPTED": "grt_synth0001", "GRANT_SPENT": "grt_synth0001", "RECEIPT": "grt_synth0001", "VERIFICATION_READ": "ver_synth0001", "VERDICT": "ver_synth0001",
 		"WATCH_CREATED": "wat_synth0001", "RECOVERY_REQUESTED": "rrq_synth0001", "REVALIDATION_FAILED": "grt_synth0001", "GRANT_VOIDED": "grt_synth0001", "CIRCUIT_STATE_CHANGED": "cap_synthapply", "TRIPWIRE_FIRED": "cap_synthapply",
-		"POLICY_EVALUATED": "dec_synth0001", "TRUST_REFUSED": "dec_synth0001", "SLA_EVALUATED": "corr_synth001", "HANDOFF_OPENED": "hof_synth0001"}
+		"POLICY_EVALUATED": "dec_synth0001", "TRUST_REFUSED": "dec_synth0001", "SLA_EVALUATED": "corr_synth001",
+		"HANDOFF_OPENED": "hof_synth0001", "PLAN_CREATED": "pln_synth0001", "CONFIRMATION_RECEIVED": "cfr_synth0001", "EXPLANATION_RENDERED": "exp_synth0001"}
 	order := []string{"CONNECTOR_QUALIFIED", "EXPOSURE_RESERVED", "REVALIDATION_FAILED", "GRANT_VOIDED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "VERIFICATION_READ", "VERDICT",
 		"WATCH_CREATED", "RECOVERY_REQUESTED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_RELEASED", "WORK_ORDER_ISSUED", "POST_REMEDY_WATCH_OPENED", "POST_REMEDY_WATCH_CLOSED",
-		"INCIDENT_OPENED", "EXPOSURE_RECORDED", "EXPOSURE_RELEASED", "CIRCUIT_STATE_CHANGED", "TRIPWIRE_FIRED", "POLICY_EVALUATED", "TRUST_REFUSED", "SLA_EVALUATED", "HANDOFF_OPENED"}
+		"INCIDENT_OPENED", "EXPOSURE_RECORDED", "EXPOSURE_RELEASED", "CIRCUIT_STATE_CHANGED", "TRIPWIRE_FIRED", "POLICY_EVALUATED", "TRUST_REFUSED", "SLA_EVALUATED", "HANDOFF_OPENED",
+		"PLAN_CREATED", "CONFIRMATION_RECEIVED", "EXPLANATION_RENDERED"}
 	var out []memEvent
 	for i, et := range order {
 		stored := p[et]
@@ -112,7 +115,7 @@ func payloadGovernedStory() []memEvent {
 // grantStory adds the events the projection needs around a dispatch and a receipt (the grant issued before the spend).
 func grantStory() []memEvent {
 	return append([]memEvent{{"core-trust", "GRANT_ISSUED", "grt_synth0001", map[string]any{"grant_id": "grt_synth0001", "capability_id": capA, "expires_at": "2026-12-11T00:00:00Z"}}},
-		append(payloadGovernedStory(), memEvent{"core-trust", "DECISION_MADE", "dec_synth0001", map[string]any{"decision_outcome": "ALLOW", "decision_id": "dec_synth0001"}})...)
+		append(payloadGovernedStory(), memEvent{"core-trust", "DECISION_MADE", "dec_synth0001", validPayloads()["DECISION_MADE"]})...)
 }
 
 func served(t *testing.T, rows []chain.Row, tenantID, corr string, opts Options) Result {
@@ -187,7 +190,7 @@ func TestTheViewServesThePayloadOfEveryEventTypeThatHasOneInChainOrder(t *testin
 			t.Errorf("%s: served %v, want %v", p.EventType, p.Payload, want)
 		}
 	}
-	for _, none := range []string{"GRANT_ISSUED", "EVIDENCE_READ", "DECISION_MADE"} {
+	for _, none := range []string{"GRANT_ISSUED", "EVIDENCE_READ"} {
 		for _, p := range b.Payloads {
 			if p.EventType == none {
 				t.Errorf("%s has a payload in the answer", none)
@@ -210,6 +213,12 @@ func normaliseNumbers(m map[string]any) map[string]any {
 			out[k] = json.Number(strconv.FormatInt(x, 10))
 		case map[string]any:
 			out[k] = normaliseNumbers(x)
+		case []any:
+			items := make([]any, 0, len(x))
+			for _, item := range x {
+				items = append(items, normaliseNumbers(map[string]any{"item": item})["item"])
+			}
+			out[k] = items
 		default:
 			out[k] = v
 		}
@@ -221,7 +230,7 @@ func normaliseNumbers(m map[string]any) map[string]any {
 func TestAViewWithNoPayloadsHasNoPayloadsMember(t *testing.T) {
 	rows := memChain(t, "ten_synth01", "corr_none0001", []memEvent{
 		{"core-evidence", "EVIDENCE_READ", "evr_synth0001", map[string]any{"fact_status": "KNOWN", "source": "synth-source"}},
-		{"core-trust", "DECISION_MADE", "dec_synth0001", map[string]any{"decision_outcome": "ALLOW", "decision_id": "dec_synth0001"}},
+		{"core-trust", "CANDIDATES_RESOLVED", "dec_synth0001", map[string]any{"decision_outcome": "ALLOW", "decision_id": "dec_synth0001"}},
 	})
 	for _, opts := range []Options{{}, {Payloads: true}} {
 		res := served(t, rows, "ten_synth01", "corr_none0001", opts)

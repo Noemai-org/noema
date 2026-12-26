@@ -370,6 +370,10 @@ func longestRun(s string) int {
 	return longest
 }
 
+// CommaJoinedRun is the number of digits in the longest run that separators or ASCII commas join. This guard does not refuse by it: the outward contracts do, at ten (tools/contracts/digit_run.py, A317),
+// and the view that serves an answer holds it to its contract.
+func CommaJoinedRun(s string) int { return longestRun(strings.ReplaceAll(s, ",", " ")) }
+
 // targetReference is the shape of a reference the target system minted, accepted by ruling A193 at two paths for the POC only: the acknowledgement of a receipt
 // (`external_ack`, execution-receipt.v1: any non-empty string) and the target of a grant (`target_ref`). One token of at most 64 characters with no space. A bare number
 // passes it: the Architect accepted that knowingly (DEBT-30: before the pilot these get an adapter-declared shape, or a masked reference plus its hash), because the case

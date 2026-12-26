@@ -8,10 +8,12 @@ from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v2 import CommonV2SlotKey
-from .common_v3 import CommonV3AgentId, CommonV3AgentKeyId, CommonV3ClientRequestId, CommonV3CorrelationId, CommonV3DecisionId, CommonV3DelegationId, CommonV3EvidenceId, CommonV3GrantId, CommonV3Hash, CommonV3Id, CommonV3IdempotencyKeyId, CommonV3PackId, CommonV3PositiveInt, CommonV3PrincipalId, CommonV3ProposalId, CommonV3ReceiptId, CommonV3RecordEventId, CommonV3RecoveryRequestId, CommonV3ResourceRef, CommonV3TenantId, CommonV3Timestamp, CommonV3VerdictId, CommonV3WatchId
-from .enums_v3 import EnumsV3Verdict
+from .common_v3 import CommonV3AgentId, CommonV3AgentKeyId, CommonV3ClarificationId, CommonV3ClientRequestId, CommonV3ConfirmationEventId, CommonV3ConfirmationRequestId, CommonV3CorrelationId, CommonV3DecisionId, CommonV3DelegationId, CommonV3EvidenceId, CommonV3GrantId, CommonV3Hash, CommonV3Id, CommonV3IdempotencyKeyId, CommonV3PackId, CommonV3PlanId, CommonV3PositiveInt, CommonV3PrincipalId, CommonV3ProposalId, CommonV3ReceiptId, CommonV3RecordEventId, CommonV3RecoveryRequestId, CommonV3ResourceRef, CommonV3Semver, CommonV3SlotName, CommonV3TenantId, CommonV3Timestamp, CommonV3VerdictId, CommonV3WatchId
+from .customer_answer_v1 import CustomerAnswerV1
+from .enums_v3 import EnumsV3DecisionOutcome, EnumsV3Verdict
 from .enums_v4 import EnumsV4AgentVerificationFact
 from .errors_v4 import ErrorsV4ErrorCode
+from .mode_config_v1 import ModeConfigV1WriteMode
 
 class RecordEventV6AgentKeyListInvalidReason(StrEnum):
     """OD-P-228 point 5: why a list is INVALID, for operators only (never shown to an agent). Source: record-event.v6.json#$defs/AgentKeyListInvalidReason"""
@@ -48,6 +50,14 @@ class RecordEventV6AgentKeyListStateChangedPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['digest', 'from_state', 'generation', 'reason'])
 
 
+class RecordEventV6ApprovalSignature(ContractModel):
+    """Trust's Ed25519 signature of the approval facts, in the envelope every signed object has (common.v1 Sig), with the key ID and the value narrowed to the form Trust signs with: an Ed25519 key of the identity trust, and ... Source: record-event.v6.json#$defs/ApprovalSignature"""
+
+    model_config = ConfigDict(extra="forbid")
+    key_id: Annotated[str, StringConstraints(pattern='\\Atrust\\.ed25519\\.[1-9][0-9]{0,5}\\Z')]
+    value: Annotated[str, StringConstraints(pattern='\\A[0-9a-f]{128}\\Z')]
+
+
 class RecordEventV6CircuitChangeReason(StrEnum):
     """Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reac... Source: record-event.v6.json#$defs/CircuitChangeReason"""
 
@@ -78,12 +88,38 @@ class RecordEventV6CircuitStateChangedPayload(ContractModel):
     window_failures: Annotated[int, Field(ge=0, le=9007199254740991)]
 
 
+class RecordEventV6ConfirmationApproval(ContractModel):
+    """The approval evidence a STEP_UP confirmation was admitted on (TRU-15), signed by Trust. The signature is Ed25519 over the UTF-8 label noema/confirmation-approval/v1, one 0x00 byte, and the RFC 8785 (JCS) form of the o... Source: record-event.v6.json#$defs/ConfirmationApproval"""
+
+    model_config = ConfigDict(extra="forbid")
+    method: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\\Z')]], Field(min_length=1)]
+    authenticated_at: CommonV3Timestamp
+    channel: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*\\Z')]
+    binding_hash: CommonV3Hash
+    sig: RecordEventV6ApprovalSignature
+
+
+class RecordEventV6ConfirmationReceivedPayload(ContractModel):
+    """The payload of a CONFIRMATION_RECEIVED event: one answer to one confirmation request, admitted by Trust (REQ-TRU-008, REQ-TRU-011, REQ-AUD-001; TRU-15). Minor 4.14 of record-event.v4 (AGENT-15). Written by Trust (core... Source: record-event.v6.json#$defs/ConfirmationReceivedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    confirmation_request_id: CommonV3ConfirmationRequestId
+    confirmation_id: CommonV3ConfirmationEventId
+    accepted: bool
+    approval: RecordEventV6ConfirmationApproval | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['approval'])
+
+
 class RecordEventV6ConnectorQualifiedPayloadTier(StrEnum):
     """RecordEventV6ConnectorQualifiedPayloadTier Source: record-event.v6.json#$defs/ConnectorQualifiedPayload/properties/tier"""
 
     A = 'A'
     B = 'B'
     C = 'C'
+
+
+# RecordEventV6DecisionMadePayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v6.json#$defs/DecisionMadePayload/properties/reason_codes/items
+RecordEventV6DecisionMadePayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV6DispatchAttemptedServedPayload(ContractModel):
@@ -157,6 +193,18 @@ class RecordEventV6Emitter(StrEnum):
     MOCK_SOURCE = 'mock-source'
 
 
+class RecordEventV6ExplanationRenderedPayloadClaimsItemBoundFactStatus(StrEnum):
+    """KNOWN when the claim rests on a fact, null when it rests on none (INV-13). Source: record-event.v6.json#$defs/ExplanationRenderedPayload/properties/claims/items/properties/bound_fact_status"""
+
+    KNOWN = 'KNOWN'
+
+
+class RecordEventV6ExplanationRenderedPayloadValidatorResult(StrEnum):
+    """An explanation is rendered only when the validator passed it. Source: record-event.v6.json#$defs/ExplanationRenderedPayload/properties/validator_result"""
+
+    PASSED = 'PASSED'
+
+
 class RecordEventV6ExposureReleasedPayloadReason(StrEnum):
     """The closed set of exposure_release reasons: the two of migration 0063, GRANT_EXPIRED (A1130, a third release trigger that needs its own migration) and, from minor 4.5, GRANT_VOIDED (A1182: the grant the room was reser... Source: record-event.v6.json#$defs/ExposureReleasedPayload/properties/reason"""
 
@@ -195,6 +243,7 @@ class RecordEventV6GrantVoidReason(StrEnum):
     WRITES_DISABLED = 'WRITES_DISABLED'
     REVALIDATION_UNAVAILABLE = 'REVALIDATION_UNAVAILABLE'
     REJECTED_STALE_VERSION = 'REJECTED_STALE_VERSION'
+    CIRCUIT_OPEN = 'CIRCUIT_OPEN'
 
 
 class RecordEventV6GrantVoidedPayloadFromStatus(StrEnum):
@@ -216,6 +265,24 @@ class RecordEventV6IncidentOpenedPayloadKind(StrEnum):
     """The kind of incident; only a late success opens one. Source: record-event.v6.json#$defs/IncidentOpenedPayload/properties/kind"""
 
     LATE_SUCCESS = 'LATE_SUCCESS'
+
+
+class RecordEventV6PlanCreatedPayloadAdmittingEdgesItem(ContractModel):
+    """RecordEventV6PlanCreatedPayloadAdmittingEdgesItem Source: record-event.v6.json#$defs/PlanCreatedPayload/properties/admitting_edges/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    step_index: Annotated[int, Field(ge=0, le=9007199254740991)]
+    from_node: CommonV3SlotName
+    to_node: CommonV3SlotName
+
+
+class RecordEventV6PlanCreatedPayloadStepsItem(ContractModel):
+    """RecordEventV6PlanCreatedPayloadStepsItem Source: record-event.v6.json#$defs/PlanCreatedPayload/properties/steps/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    step: Annotated[int, Field(ge=0, le=9007199254740991)]
+    node_id: CommonV3SlotName
+    capability_id: CommonV3PackId
 
 
 # RecordEventV6PolicyEvaluatedPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v6.json#$defs/PolicyEvaluatedPayload/properties/reason_codes/items
@@ -408,6 +475,11 @@ class RecordEventV6SecurityKind(StrEnum):
     DELEGATION_INVALID = 'DELEGATION_INVALID'
     CREDENTIAL_REVOKED = 'CREDENTIAL_REVOKED'
     PROPOSAL_REPLAYED = 'PROPOSAL_REPLAYED'
+    TRIPWIRE_RULES_REFUSED = 'TRIPWIRE_RULES_REFUSED'
+
+
+# RecordEventV6ShownText. Source: record-event.v6.json#$defs/ShownText
+RecordEventV6ShownText: TypeAlias = str
 
 
 class RecordEventV6SlaEvaluatedPayloadLabel(StrEnum):
@@ -512,6 +584,26 @@ class RecordEventV6ConnectorQualifiedPayload(ContractModel):
     qualification_hash: CommonV3Hash
 
 
+class RecordEventV6DecisionMadePayload(ContractModel):
+    """The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.15 of record-event.v4 (AGENT... Source: record-event.v6.json#$defs/DecisionMadePayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV3DecisionId
+    decision_outcome: EnumsV3DecisionOutcome
+    reason_codes: list[RecordEventV6DecisionMadePayloadReasonCodesItem] | None = Field(default=None)
+    sig_key_id: Annotated[str, StringConstraints(pattern='\\Atrust\\.ed25519\\.[1-9][0-9]{0,5}\\Z')] | None = Field(default=None)
+    policy_id: CommonV3PackId | None = Field(default=None)
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
+    disposition_decision_id: CommonV3DecisionId | None = Field(default=None)
+    confirmation_event_id: CommonV3ConfirmationEventId | None = Field(default=None)
+    confirmation_binding_hash: CommonV3Hash | None = Field(default=None)
+    clarification_id: CommonV3ClarificationId | None = Field(default=None)
+    confirmation_request_id: CommonV3ConfirmationRequestId | None = Field(default=None)
+    write_needed: bool | None = Field(default=None)
+    mode: ModeConfigV1WriteMode | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification_id', 'confirmation_binding_hash', 'confirmation_event_id', 'confirmation_request_id', 'disposition_decision_id', 'mode', 'policy_id', 'policy_version', 'reason_codes', 'sig_key_id', 'write_needed'])
+
+
 class RecordEventV6EffectFindingPayload(ContractModel):
     """The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is no... Source: record-event.v6.json#$defs/EffectFindingPayload"""
 
@@ -563,6 +655,18 @@ class RecordEventV6EffectSlotReleasedPayload(ContractModel):
     grant_id: CommonV3GrantId
     decision_id: CommonV3DecisionId
     finding_id: RecordEventV6FindingId
+
+
+class RecordEventV6ExplanationRenderedPayloadClaimsItem(ContractModel):
+    """RecordEventV6ExplanationRenderedPayloadClaimsItem Source: record-event.v6.json#$defs/ExplanationRenderedPayload/properties/claims/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    text: RecordEventV6ShownText
+    disclosed_refs: list[CommonV3ResourceRef]
+    bound_fact_status: RecordEventV6ExplanationRenderedPayloadClaimsItemBoundFactStatus | None
+    fact_ids: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\\Z')]], Field(min_length=1)] | None = Field(default=None)
+    fact_id: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\\Z')] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['fact_id', 'fact_ids'])
 
 
 class RecordEventV6ExposureRecordedPayload(ContractModel):
@@ -636,13 +740,28 @@ class RecordEventV6IncidentOpenedPayload(ContractModel):
     kind: RecordEventV6IncidentOpenedPayloadKind
 
 
+class RecordEventV6PlanCreatedPayload(ContractModel):
+    """The payload of a PLAN_CREATED event: the plan a decision admitted, by its hash, its steps and the graph edges that admitted each step (PLN-03; REQ-PLN-001, REQ-AG-003, REQ-AUD-001, REQ-AUD-002; A1956, Interim). Minor ... Source: record-event.v6.json#$defs/PlanCreatedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    plan_id: CommonV3PlanId
+    decision_id: CommonV3DecisionId
+    plan_hash: CommonV3Hash
+    graph_id: CommonV3PackId | None = Field(default=None)
+    graph_version: CommonV3Semver
+    intent_node: CommonV3PackId
+    steps: Annotated[list[RecordEventV6PlanCreatedPayloadStepsItem], Field(min_length=1)]
+    admitting_edges: list[RecordEventV6PlanCreatedPayloadAdmittingEdgesItem] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['admitting_edges', 'graph_id'])
+
+
 class RecordEventV6PolicyEvaluatedPayload(ContractModel):
     """The payload of a POLICY_EVALUATED event: the rules of one policy version that the decision applied (TRU-08; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09; A1593, A1546, A1752, A1754, Interim). Minor 4.10 of record-eve... Source: record-event.v6.json#$defs/PolicyEvaluatedPayload"""
 
     model_config = ConfigDict(extra="forbid")
     policy_id: CommonV3PackId
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
-    rule_ids: Annotated[list[CommonV3PackId], Field(min_length=1)]
+    rule_ids: list[CommonV3PackId]
     reason_codes: Annotated[list[RecordEventV6PolicyEvaluatedPayloadReasonCodesItem], Field(min_length=1)] | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['reason_codes'])
 
@@ -787,13 +906,29 @@ class RecordEventV6WorkOrderIssuedPayload(ContractModel):
 RecordEventV6: TypeAlias = RecordEventV6RecordEvent
 
 
+class RecordEventV6ExplanationRenderedPayload(ContractModel):
+    """The payload of an EXPLANATION_RENDERED event: the text a person was shown, the facts each claim rests on, the template it came from and, from minor 4.14, the structured answer (EDG-02; REQ-EXP-002, REQ-EXP-003, REQ-UI... Source: record-event.v6.json#$defs/ExplanationRenderedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    claims: Annotated[list[RecordEventV6ExplanationRenderedPayloadClaimsItem], Field(min_length=1)]
+    validator_result: RecordEventV6ExplanationRenderedPayloadValidatorResult
+    template_id: Annotated[str, StringConstraints(pattern='\\A[A-Za-z][A-Za-z0-9-]*/[a-z][a-z0-9._]*/[A-Z][A-Z0-9_]*\\Z')]
+    template_version: CommonV3Hash
+    answer: CustomerAnswerV1 | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['answer'])
+
+
 # RecordEventV6VerificationReadServedPayload: one of several shapes. Source: record-event.v6.json#$defs/VerificationReadServedPayload
 RecordEventV6VerificationReadServedPayload: TypeAlias = Union[RecordEventV6VerificationReadTargetServedPayload, RecordEventV6EffectFindingPayload]
 
 
 RecordEventV6AgentKeyListStateChangedPayload.model_rebuild()
+RecordEventV6ApprovalSignature.model_rebuild()
 RecordEventV6CircuitStateChangedPayload.model_rebuild()
+RecordEventV6ConfirmationApproval.model_rebuild()
+RecordEventV6ConfirmationReceivedPayload.model_rebuild()
 RecordEventV6ConnectorQualifiedPayload.model_rebuild()
+RecordEventV6DecisionMadePayload.model_rebuild()
 RecordEventV6DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV6EffectFindingPayload.model_rebuild()
 RecordEventV6EffectSlotAppliedPayload.model_rebuild()
@@ -801,6 +936,8 @@ RecordEventV6EffectSlotDispatchedPayload.model_rebuild()
 RecordEventV6EffectSlotReleasedPayload.model_rebuild()
 RecordEventV6EffectSlotReservedPayload.model_rebuild()
 RecordEventV6EffectSlotUnknownPayload.model_rebuild()
+RecordEventV6ExplanationRenderedPayload.model_rebuild()
+RecordEventV6ExplanationRenderedPayloadClaimsItem.model_rebuild()
 RecordEventV6ExposureRecordedPayload.model_rebuild()
 RecordEventV6ExposureReleasedPayload.model_rebuild()
 RecordEventV6ExposureReservedPayload.model_rebuild()
@@ -808,6 +945,9 @@ RecordEventV6GrantSpentServedPayload.model_rebuild()
 RecordEventV6GrantVoidedPayload.model_rebuild()
 RecordEventV6HandoffOpenedPayload.model_rebuild()
 RecordEventV6IncidentOpenedPayload.model_rebuild()
+RecordEventV6PlanCreatedPayload.model_rebuild()
+RecordEventV6PlanCreatedPayloadAdmittingEdgesItem.model_rebuild()
+RecordEventV6PlanCreatedPayloadStepsItem.model_rebuild()
 RecordEventV6PolicyEvaluatedPayload.model_rebuild()
 RecordEventV6PostRemedyWatchClosedPayload.model_rebuild()
 RecordEventV6PostRemedyWatchOpenedPayload.model_rebuild()

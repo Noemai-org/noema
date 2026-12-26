@@ -37,6 +37,7 @@ var (
 // lateState is what T3 and T13 to T15 learn as the call goes. It is private to one call.
 type lateState struct {
 	needsWrite           bool               // T3: the request leads to a write
+	writeAsked           bool               // T3 got as far as asking the pack's rule, so needsWrite is an answer and not the zero value (A2026)
 	plan                 *Plan              // T14: the validated plan
 	confirmationID       string             // T13: the event of the confirmation the ALLOW follows
 	confirmationPlanHash string             // T13: the plan hash that confirmation was given for (A230)
@@ -198,6 +199,10 @@ func (e *evaluation) t13Confirm(ctx context.Context, c Confirmation) decide.Step
 	switch {
 	case !decisionIDRe.MatchString(res.DecisionID), len(res.GrantIDs) != 0: // no grant can come from a CONFIRM
 		return decide.FailStep(errAnswer)
+	case res.Shadow && (request == nil || res.ConfirmationRequestID != ""): // only a request this evaluation asked for can be a SHADOW one, and it made none
+		return decide.FailStep(errAnswer)
+	case res.Shadow:
+		requestID = ""
 	case request != nil && !requestIDRe.MatchString(res.ConfirmationRequestID):
 		return decide.FailStep(errAnswer)
 	case request == nil && res.ConfirmationRequestID != "":
@@ -205,7 +210,7 @@ func (e *evaluation) t13Confirm(ctx context.Context, c Confirmation) decide.Step
 	case request != nil:
 		requestID = res.ConfirmationRequestID
 	}
-	e.late.recorded, e.late.requestID = RecordResult{DecisionID: res.DecisionID}, requestID
+	e.late.recorded, e.late.requestID = RecordResult{DecisionID: res.DecisionID, Shadow: res.Shadow}, requestID
 	return decide.Stop(d)
 }
 
@@ -510,7 +515,8 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	if !decisionIDRe.MatchString(res.DecisionID) || len(res.GrantIDs) != len(steps) {
+	// A2026: a SHADOW decision issues no grant, and only the Recorder says it is one; a grant beside it, or a missing grant with no word of SHADOW, is not an answer a write gives.
+	if !decisionIDRe.MatchString(res.DecisionID) || (res.Shadow && len(res.GrantIDs) != 0) || (!res.Shadow && len(res.GrantIDs) != len(steps)) {
 		return decide.FailStep(errAnswer)
 	}
 	distinct := map[string]bool{}
@@ -520,7 +526,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 		}
 		distinct[g] = true
 	}
-	e.late.recorded = RecordResult{DecisionID: res.DecisionID, GrantIDs: append([]string(nil), res.GrantIDs...)}
+	e.late.recorded = RecordResult{DecisionID: res.DecisionID, GrantIDs: append([]string(nil), res.GrantIDs...), Shadow: res.Shadow}
 	return decide.Stop(d)
 }
 

@@ -197,6 +197,9 @@ type NewClarification struct {
 // RecordRequest is what T15 hands to the Recorder, in the intake's own types. Decision is the ALLOW candidate with the basis of the builder in Evaluated, which the
 // adapter passes to recorder.Request unchanged (TRU-13); BasisDigest is that builder's digest, for the adapter to compare.
 type RecordRequest struct {
+	// WriteNeeded is whether the request led to a write, as T3 asked the pack's rule (A2026); nil when the evaluation was decided before T3 asked. The Recorder writes it in DECISION_MADE and never in the
+	// signed Decision Record.
+	WriteNeeded         *bool
 	TenantID            string
 	CorrelationID       string
 	PrincipalID         string
@@ -311,6 +314,9 @@ type NewConfirmationRequest struct {
 type RecordResult struct {
 	DecisionID string
 	GrantIDs   []string
+	// Shadow is the Recorder's answer that the capability is in SHADOW (A2026; SoT v1.18 §39): the decision is recorded as the one Trust would have made, with no grant for its write step and, for a
+	// CONFIRM, no request. Only the Recorder says so; nothing the intake holds can.
+	Shadow bool
 	// ConfirmationRequestID is the cfr_ ID the Recorder minted for the ConfirmationRequest of the RecordRequest; empty when none was asked for or none was created (a stored
 	// decision of the same input was returned instead).
 	ConfirmationRequestID string

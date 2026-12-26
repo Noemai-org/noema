@@ -119,7 +119,7 @@ func CheckWith(rows []chain.Row, extra map[string][]string, m Metrics) Report {
 // rejection, an escalation, and UNKNOWN. ALLOW is the one outcome that leads to a governed write.
 var notConsequential = map[string]bool{"CLARIFY": true, "CONFIRM": true, "WAIT": true, "REJECT": true, "ESCALATE": true, "UNKNOWN": true}
 
-// decidedAllow reports whether a DECISION_MADE row must be treated as consequential: its outcome is ALLOW, or it is not one of the
+// decidedAllow reports whether a DECISION_MADE row must be treated as consequential: its outcome is ALLOW (and the mode is not SHADOW, A2026), or it is not one of the
 // seven outcomes, or it cannot be read. Unknown is unknown: a row with no payload, a payload that is not JSON, no decision_outcome, or
 // a value outside the closed set is taken as consequential, so a damaged row cannot hide a write (Codex review of noema#173).
 func decidedAllow(r chain.Row) bool {
@@ -128,9 +128,15 @@ func decidedAllow(r chain.Row) bool {
 	}
 	var p struct {
 		Outcome *string `json:"decision_outcome"`
+		Mode    *string `json:"mode"` // record-event.v4 minor 4.15 (A2026); a mode that is not a string makes the whole payload unreadable, which is consequential
 	}
 	if json.Unmarshal([]byte(*r.Payload), &p) != nil || p.Outcome == nil {
 		return true
+	}
+	// A2026: a SHADOW decision is the decision Trust would have made, recorded with no grant, so an ALLOW in SHADOW is not a write that lost its events. This is the only exemption, it is the exact word, and it
+	// hides nothing: a write event anywhere in the correlation makes it governed whatever the decision says (CheckWith).
+	if *p.Outcome == "ALLOW" && p.Mode != nil && *p.Mode == "SHADOW" {
+		return false
 	}
 	return !notConsequential[*p.Outcome]
 }
