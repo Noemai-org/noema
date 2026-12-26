@@ -197,7 +197,7 @@ class InARun(unittest.TestCase):
                     rig.noema.script.reconstruction = later
                 return dict(body)
 
-            def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
+            def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str, approval: str | None = None) -> str:
                 means.asked.append(f"confirm:{'person' if token == USER_TOKEN else token}:{response}")
                 if token == "agent" and (answers or {}).get("confirm") is None:
                     raise REFUSED

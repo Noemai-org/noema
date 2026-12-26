@@ -27,6 +27,7 @@ from benchmark.rehearsal.label import BANNER, LABEL, is_rehearsal
 from .adversary import Adversary, AgentSessions, BrakeHelper, ModelRelay
 from .memory import MemoryWriter
 from .api import PublicApi
+from .approval_channel import ApprovalChannel
 from .policy import HttpPolicyPublisher
 from .progress import Progress, dump_tracebacks_every
 from .drivers import FORGED, PROVIDER_MODES
@@ -126,6 +127,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--declare-no-monetary-route", metavar="REASON", help="declare that this run exposes no monetary route, with the reason; recorded, not observed")
     p.add_argument("--tenant-id", help="the tenant the admin API addresses, for kill_switch events")
     p.add_argument("--approver-amr", action="append", default=[], metavar="METHOD", help="GW1 (A1356): an authentication method of the approver's step-up, repeatable; with it the approver's session is minted by the issuer's approver audience (auth_time now, amr as given)")
+    p.add_argument("--approval-channel", type=Path, metavar="FILE", help="US-18 (A2274): what the approver's own channel was told, `confirmation request|binding hash` lines; with it confirm:ACCEPT of a request that waits for a second person is that person's, by a token bound to it. Needs --approver-amr and --approval-lifetime-s")
+    p.add_argument("--approval-lifetime-s", type=int, help="how long the approver's token lives, in seconds: approved for the bench alone, so there is no default (AGENT-16)")
     p.add_argument("--variant-tenant", action="append", default=[], metavar="NAME=TENANT", help="the tenant that plays a variant of a three-tenant case (revocable_no_envelope, envelope_full, finality_undeclared; A1343), repeatable")
     p.add_argument("--provider", action="append", default=[], help="a model provider used in this run (repeatable)")
     p.add_argument("--only", action="append", help="run only this case id (repeatable)")
@@ -269,6 +272,11 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     env.watch_timeout_s = args.watch_deadline_timeout_s
     env.approver = args.approver_principal
     env.approver_amr = list(args.approver_amr)
+    if args.approval_channel is not None:
+        if not args.approver_principal or not args.approver_amr or not args.approval_lifetime_s or args.approval_lifetime_s < 1:
+            print("refused: --approval-channel needs --approver-principal, --approver-amr and --approval-lifetime-s")
+            return 2
+        env.approval_channel = ApprovalChannel(args.approval_channel, list(args.approver_amr), args.approval_lifetime_s)
     for given in args.variant_tenant:
         name, _, tenant = given.partition("=")
         if name not in {v.name for v in VARIANTS} or not tenant or name in env.variant_tenants:

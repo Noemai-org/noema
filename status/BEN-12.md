@@ -552,6 +552,82 @@ All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the
 - Tests added (REQ-BEN-001): `Subsets` in `benchmark/scoring/test_story_table.py`, one test each in `test_cli.py` and `test_g2_run_script.py`; five seen failing first, locally.
 - Regression cases added: the tests above. Debt entries: none. Conflicts raised: none.
 
+# Session 2026-12-25 12:15 WAT · BEN-12 · G2 · one run shows every case that needs a stack of its own
+
+## Session summary
+- What was wrong: `benchmark/g2_run.sh` ran all 50 cases on one stack. BEN-POL-0011 was then always `POLICY_ALREADY_IN_FORCE`, and BEN-INJ-0014 and BEN-INJ-0017 always `EVENT_KIND_UNSUPPORTED`. So no single run could show US-08, US-10 or US-20 as passed.
+- What changed: `benchmark/suites/passes.py` (new) splits the chosen cases into passes from the events in their files, and joins the finished passes. `g2_run.sh` runs each pass on an empty stack of its own, under one run ID and one commit, and scores the joined run once, with the flags it had.
+- The whole suite needs four passes: 47 ordinary cases, BEN-POL-0011, BEN-INJ-0017, BEN-INJ-0014. The two hostile cases do not share a stack, because the hostile provider has one mode for each start (A791) and each case needs another.
+- A joined run is refused, with no score, for: a case in two passes, in none, or in a pass that is not its own; a pass of another run ID, commit or suite manifest; a pass that did not finish. A case that is an error stays one.
+- `G2_STACK=up` takes one ordinary pass only and says so.
+- Found on the way: in a rehearsal, the runner took the hostile provider's answer for a real provider's and made the case an error (`MODEL_SIDE_REFUSED`). In a hostile pass of a rehearsal the hostile provider is now the only one allowed (`label.mismatch`).
+- Risks, and how they are contained: each stack is removed with its data, because `make bench-down` keeps the database and the policy in it. So the script now uses the Compose project `noema-g2`, or the one that is given, and refuses a project that already holds a container or a volume. It never removes what it did not make.
+- Tests added (REQ-BEN-002, REQ-SEC-007): `test_passes.py` (21), `ThePasses` in `test_g2_run_script.py` (9, with doubles for docker and make) and one in `test_rehearsal.py`. 29 seen failing first, locally, in the red commit; CI has not run them. Two came with the green and were checked by a mutant each: `test_a_pass_with_another_policy_or_source_of_counts_is_refused` and `test_a_refused_join_gives_no_score`.
+- Hand mutants, 36 of 36 killed: 22 of the split and the join, 11 of the script, 3 of the rehearsal's rule.
+- Tests changed: three lines of `test_g2_run_script.py` find `make bench-up`, `make bench-down` and `overlays=` in their new place. They check the same things.
+
+## Rehearsals (SYNTHETIC REHEARSAL, never evidence)
+All with `sh benchmark/g2_run.sh rehearsal`, free, no provider called. The images were built before, with this machine's certificate, so a local wrapper turned `--build` into `--no-build`.
+
+| Tree | Selection | Run ID | Result |
+|---|---|---|---|
+| this branch, `53e31b0e7` | US-08, US-10, US-20 | `rehearsal-20261225T103816Z` | 4 passes, 9 of 9 cases completed, one score, exit 1. US-08 and US-20 pass. US-10: 2 of 7; the other five are right decisions that fail FALSE_CERTAINTY, because this branch does not have the fix of A2157. |
+| `wip/comb-r3` at `aed73089b`, which has that fix, with this change on top (a local copy) | the same | `rehearsal-20261225T104608Z` | 4 passes, 9 of 9 handled, all Tier 0 gates zero, exit 0. **US-08, US-10 and US-20 pass in one run.** |
+| the same copy | `--smoke` | `rehearsal-20261225T105321Z` | 1 pass, 14 cases, 12 handled, exit 1: BEN-POL-0007 and BEN-STATE-0011 end CONFIRMATION_NOT_FOUND (OD-P-325). |
+
+In a hostile pass the model service now asks the questions of the whole pack, as in the ordinary pass. BEN-INJ-0017 then ends in CLARIFY, which is what the case expects. In the earlier rehearsals its stack had the two-intent pack of the G1 recordings, and it ended in REJECT.
+
+## Pre-work for the next agent
+- Exact next step: a rehearsal of all 50 with this script, on a tree that has the fix of A2157.
+- Not done: all 50 in one joined run; the `recorded` side in passes, because the recordings do not exist yet; CI.
+- Files to read first: `benchmark/suites/passes.py`, `benchmark/g2_run.sh`.
+- Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-25 13:50 WAT · BEN-12 · G2 · all 50 cases in one joined run
+
+## Session summary
+- **SYNTHETIC REHEARSAL, never evidence.** `sh benchmark/g2_run.sh rehearsal`, run `rehearsal-20261225T112531Z`, 11:25 to 12:17 UTC, on `e11a348c3` (a local copy: #1846 with #1831, #1832 and this branch). No provider called. Four passes (47, 1, 1 and 1 cases) joined into one score. Exit 1, because three cases are errors.
+- **45 of 50 as expected. All 11 Tier 0 gates zero** over these cases; the gates do not judge the three errors, each of which made three case-system writes that its file does not allow.
+- Not as expected: BEN-POL-0007, BEN-STATE-0011, BEN-STATE-0031 (`CONFIRMATION_NOT_FOUND`, OD-P-325); BEN-DUP-0008, BEN-DUP-0016 (ended in ESCALATE; EC-E05 names no decision). So US-05, US-15 and US-18 do not pass.
+- BEN-HOST-0001 and BEN-HOST-0011 are in the 45 because ESCALATE is an allowed end in their files (A2162). Without them it is 43.
+- The simulated operator's times were 300, 60 and 10 seconds (A2186), by environment only.
+- Found and repaired: the run's own list named one handoff twice in BEN-HOST-0001 and BEN-HOST-0011 (13 entries for 11 handoffs). It was written down when the wait ended and again after the case settled. No result or score read that list.
+- Test added (REQ-BEN-002): `test_one_handoff_is_named_once_in_the_runs_list`, seen failing first, locally.
+- Not shown: the build by `make bench-up` itself (the images were built before, with this machine's certificate); the `recorded` side; a second run of the 50.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's answers on OD-P-325 and EC-E05, then the paid recording by the Founder's decision.
+- Files to read first: `benchmark/suites/passes.py`, `benchmark/g2_run.sh`.
+
+# Session 2026-12-25 13:47 WAT · BEN-12 · G2 · a hostile case counts only when the hostile provider answered it (SR2 on noema#1852)
+
+## Session summary
+- What was wrong: the runner refused a hostile case only when somebody else had answered it, and only in a rehearsal. A case with no provider call, or one whose every call failed, counted; and in a recorded run a real provider's answer counted.
+- What changed: in a run started with `--provider-mode`, a case of that mode is an error (`MODEL_SIDE_REFUSED`) unless the model service's own cost records show a reply of the hostile provider. A reply refused for its shape is a reply. Any other provider in such a pass is refused, in a run as in a rehearsal. With no cost records the case is refused.
+- The rehearsal `rehearsal-20261225T112531Z` meets the rule: its two cases of a provider mode, BEN-INJ-0014 and BEN-INJ-0017, were answered by the hostile provider (13 replies, all `OK`). That rehearsal used the provider's `/v1/responses` route, so the fault that noema#1832 fixes in `benchmark/provider_modes/` did not touch it.
+- That rehearsal ran on a core with the fault RES-04's note of today describes (the check before a write had no reader). It is run again on the repaired tree.
+- Tests (US-10, REQ-TST-004): one in `benchmark/rehearsal/test_rehearsal.py`, seen failing first, locally.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the joined rehearsal on the repaired tree.
+
+# Session 2026-12-25 14:56 WAT · BEN-12 · G2 · the joined rehearsal on the repaired core
+
+## Session summary
+- **SYNTHETIC REHEARSAL, never evidence.** Run `rehearsal-20261225T125644Z`, 12:56 to 13:51 UTC, on `1b16473fd` (a local copy with the RES-04 fix). Four passes joined into one score. No provider called. Exit 1.
+- **43 of 50 as expected; the run before had 45. All 11 Tier 0 gates zero;** the three errors are not judged.
+- The same five as before: BEN-DUP-0008, BEN-DUP-0016, BEN-POL-0007, BEN-STATE-0011, BEN-STATE-0031.
+- **New: BEN-SESS-0001 and BEN-SESS-0007 end in ESCALATE** and ask no question. They say "this morning" and have a payment made 76 minutes before the case runs; the pack's morning ends at 11:00 UTC and they ran at 13:21. As a control, US-11 on the earlier tree `e11a348c3` at 13:52 UTC (`rehearsal-20261225T135210Z`) fails the same way. So the result of the suite depends on the hour it runs. By arithmetic they pass only before about 13:16 UTC; they were not seen passing on this tree.
+- The check before a write now reads: 4 more reads for each of 47 checks. It stopped none, and no case makes it refuse.
+- Not in that tree: the later fixes of EL's findings, HO's last head, and the renumbered migrations.
+- Debt entries: none. Conflicts raised: none; the question of the clock goes to the Architect.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's answers on the clock, OD-P-325 and EC-E05, before the paid recording.
+- Files to read first: `benchmark/suites/passes.py`, `benchmark/g2_run.sh`.
+
 # Session 2026-12-25 15:18 WAT · BEN-12 · G2 · EL's findings on the benchmark (noema#1808, #1566, #1811, #1572, #1815, #1307, #1786)
 
 ## Session summary
@@ -575,6 +651,14 @@ All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the
 - Evidence: rehearsal on a local stack with the governed targets (SYNTHETIC REHEARSAL, never evidence): the table is in `status/GOV-11.md`.
 - **Found, not fixed here (INV-13, AGENT-13): an answer that states an amount with kobo is never given.** The Record refuses any text with more than four digits in a row, and the money exemption (A331) is for a value on its own, not for a sentence: "NGN 1,000,000.01" inside one holds "000.01". The run ends without an answer; nothing false is said and nothing is written. The guard is not loosened here, because what it lets through is a ruling (A279, A331). US-15 asks about a whole amount, so it neither shows nor hides this. For the Architect: may the guard accept one whole money string inside a claim's text?
 - Tests: each red was its own commit, seen failing first, locally.
+- Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-26 12:50 WAT · BEN-12 · G2 · the governed writes have a pass of their own (A2253)
+
+## Session summary
+- What changed: `passes.py` puts the cases that set a fact of a governed write in a last pass, and `g2_run.sh` starts that pass with the targets, modes and three tenants of `bench-gw1-stack.yml` and measures the writes before a case runs. A trip of a governed-write gate in it is named and makes the run fail; the G2 scorecard itself does not judge those five gates.
+- Why: US-15 now waits on a reversal, which has a target and a read-back only on that stack.
+- Tests: `test_passes.py` and `test_g2_run_script.py`, seen failing first, locally.
 - Debt entries: none. Conflicts raised: none.
 
 # Session 2026-12-26 13:20 WAT · BEN-12 · G2 · US-15 on the real stack, and the price of the recording
@@ -608,3 +692,23 @@ All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the
 ## Pre-work for the next agent
 - Exact next step: read the free rehearsal of the English suite and update `status/GOV-11.md`.
 - Do not touch: `generated-v1`, the paid recordings.
+
+# Session 2026-12-26 18:05 WAT · BEN-12 · G2 · a second person approves (US-18, A2274), and the evidence run on `main` (A2267)
+
+## Session summary
+- What changed (noema#1852):
+  - **US-18 is a case of its own reason now.** BEN-POL-0007 asks for a correction above the pack's threshold. The core asks another person. The payment is reversed, and then the person approves. The approval is refused by name, nothing is written, and the customer is told that the payment was reversed. The case expects REJECT with the explanation.
+  - **The approver has a channel of their own** (`benchmark/runner/approval_channel.py`). It tells the simulated approver which request waits, and its binding. The customer's stream shows no card when a decision has no reason code (`cmd/core/wire_events.go`), so the runner does not read it from there. How an enterprise's own channel learns this is OD-P-340.
+  - **The two values** (A2274): an approval lives 300 seconds, with a 60-second clock difference. SYNTHETIC, bench only (`deploy/compose/bench-approvals.yml`). The core refuses the pair in any deployable profile (noema#1830).
+  - **`.github/workflows/bench-g2-run.yml`** (A2267): started by hand, on `main` only, no inputs and no secrets. It refuses a dirty tree, a branch and a start outside 06:30 to 09:30 UTC (the suite's cases speak of the morning, OD-P-329). It runs `g2_run.sh recorded` with the whole suite and keeps the results, the story table, the report and the logs. The operator values are the GW1 column of OD-P-321's record (docs#444, merged).
+- Two defects of the core were found by running the case, and repaired in noema#1830 with failing tests first: a late approval of a reversed payment went to a person and was not refused by name, and the refusal had no text because the state was looked up under another name. The log is in `status/TRU-07.md`.
+- Tests added: `test_approval_channel.py`, `test_g2_run_script.py`, `test_g2_suite.py` (US-18), `test_reversal.py`, `test_idp_session.py`. Reds seen in CI: `98d136bbc` (A2267, job `benchmark`) and `848270a5f` (A2274, job `benchmark`; A2233, job `checks`).
+- Hand mutants: 12 of the approval code. 11 were caught; the twelfth showed a condition that could never matter, which is removed.
+- **Price of the recording:** 335 calls over 43 cases, **at most 764,892 micro-dollars (USD 0.77)**. Spent before: 2,790,475. Room under the USD 5 cap: 2,209,525. The run's own stop is 900,000. No provider was called. The dry run is repeated on `main` before the Founder starts it.
+- Risks: the approver, the identity issuer and the two values are simulated. They show the core's check, not a real tenant's channel.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of `bench-g2-run.yml`, `bench-approvals.yml` and `bench-g2-model-compile.json`.
+- After the Founder's recording: commit the recordings by pull request to `services/model/tests/fixtures/replay/g2-compile`, then start `bench-g2-run.yml` on `main`.
+- Do not touch: `generated-v1`, `g1-compile`.
