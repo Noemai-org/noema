@@ -46,6 +46,10 @@ rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/noema_core_
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/emitter_logins/ten_aa__core-edge" "$work/bad/power_logins/record_read__ten_aa"; refuses "a power login secret equal to an emitter login's"
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/power_logins/trust_rw__ten_aa" "$work/bad/power_logins/trust_rw__ten_bb"; refuses "the same power login secret for two tenants"
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/power_logins/trust_rw__ten_aa" "$work/bad/power_logins/execution_rw__ten_aa"; refuses "one secret for two power logins of one tenant"
+# A2323 (SR2 finding 4): no two SERVICE logins share a secret either. The migration, verify and Temporal logins used to pass with the core's password, and the core's password then opened the migration login.
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/noema_core_password" "$work/bad/noema_migrator_password"; refuses "the migration login's password equal to the core's"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/noema_core_password" "$work/bad/noema_verify_password"; refuses "the verify login's password equal to the core's"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/noema_core_password" "$work/bad/temporal_password"; refuses "Temporal's password equal to the core's"
 # A2323 (SR2 on noema#1922, finding 3): a power login's secret is a real password, never a bare newline, a short word or a value the DSN step would later refuse. The first case needs the superuser's
 # password file to exist, as it does on an upgraded folder: with no such file the empty line already matches the empty superuser value and hides the fault.
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; echo "synthetic-postgres_superuser_password" > "$work/bad/postgres_superuser_password"; printf '\n' > "$work/bad/power_logins/trust_rw__ten_aa"; refuses "a power login secret that is only a newline"
