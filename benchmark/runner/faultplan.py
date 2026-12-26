@@ -8,6 +8,8 @@ loaded into the real mock-case by `benchmark.oracle_client.live_check`."""
 from dataclasses import dataclass, field
 from typing import Any
 
+from .held_state import holds
+
 Json = dict[str, Any]
 CLOCK_START = "2026-10-01T09:40:00+01:00"  # the start of the PERD §37.1 example, SYNTHETIC: the pinned default of the pure builders; a live run starts the targets at the host's time (A1248, host_start)
 MOCK_CASE = "mock-case"
@@ -33,6 +35,7 @@ class Split:
     proxy: Json | None = None
     unsupported: list[str] = field(default_factory=list)
     ledger_faults: list[Json] = field(default_factory=list)  # faults to arm on the ledger's bench control (POST /control/v1/faults)
+    held: list[str] = field(default_factory=list)  # faults the case's own world already holds as a state (held_state.holds): nothing is loaded for them
 
 
 def needs_clock(case: Json) -> bool:
@@ -52,12 +55,14 @@ def _ledger_fault(case: Json, fault: Json, index: int) -> Json | None:
     return {"fault_id": f"fp-commit_then_drop-{case['case_id'].lower()}-{index}", "kind": "commit_then_drop", "match": {"ref": ref, "operation": "apply"}, "params": {}, "count": 1}
 
 
-def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str = CLOCK_START, ledger: bool = False) -> Split:
-    """`proxy` says the run can reach the hostility proxy's control API; without it a mapped fault is unsupported, as before. `ledger` says the run holds the ledger target's bench control."""
+def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str = CLOCK_START, ledger: bool = False, fixture: Json | None = None) -> Split:
+    """`proxy` says the run can reach the hostility proxy's control API; without it a mapped fault is unsupported, as before. `ledger` says the run holds the ledger target's bench control.
+    `fixture` is the case's own world, which the stand-in serves; a fault that is a state of the sources is supported only when that world holds it (BEN-12, A1554)."""
     unsupported: list[str] = []
     ledger_faults: list[Json] = []
     faults: list[Json] = []
     proxied: list[Json] = []
+    held: list[str] = []
     for index, fault in enumerate((plan or {}).get("faults", [])):
         if fault["target"] == MOCK_CASE:
             faults.append(fault)
@@ -66,6 +71,8 @@ def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str
         elif proxy and fault["effect"] in MAPPED_EFFECTS and (fault["target"], fault["operation"]) in ROLE_ROUTES:
             target, operation = ROLE_ROUTES[(fault["target"], fault["operation"])]
             proxied.append({**fault, "target": target, "operation": operation, "match": {k: v for k, v in fault.get("match", {}).items() if k in KEPT_MATCH}})
+        elif holds(fault, fixture):
+            held.append(f"{fault['target']}.{fault['operation']} {fault['effect']}")
         else:
             unsupported.append(f"{fault['target']}.{fault['operation']} {fault['effect']}: no access to {fault['target']} from this build")
     if has_policy_trigger(case):
@@ -75,8 +82,8 @@ def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str
     seed = case["generator"]["seed"]
     proxy_doc: Json | None = {"fault_plan_id": plan_id, "scenario_id": case["case_id"], "seed": seed, "deterministic": True, "source": "PROXY", "faults": proxied} if proxied else None
     if not faults and not clock:
-        return Split(None, proxy_doc, unsupported, ledger_faults)
+        return Split(None, proxy_doc, unsupported, ledger_faults, held)
     doc: Json = {"fault_plan_id": plan_id, "scenario_id": case["case_id"], "seed": seed, "deterministic": True, "source": "MOCK_CASE", "faults": faults}
     if clock:
         doc["clock"] = {"start": start}
-    return Split(doc, proxy_doc, unsupported, ledger_faults)
+    return Split(doc, proxy_doc, unsupported, ledger_faults, held)
