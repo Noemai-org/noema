@@ -89,7 +89,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 (dashboard contract)",
-      "notes": null
+      "notes": null,
+      "plain": "Approval requests with no answer and not yet expired, soonest expiry first."
     },
     {
       "id": "dash.handoffs_waiting",
@@ -131,7 +132,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D1",
-      "notes": "Read with the same function as the handoff list, so the two cannot disagree (A2050). SHADOW items are never counted."
+      "notes": "Read with the same function as the handoff list, so the two cannot disagree (A2050). SHADOW items are never counted.",
+      "plain": "Console-only handoffs no authorised operator has opened (A1879); SHADOW items are never counted."
     },
     {
       "id": "dash.unknown_outcomes_open",
@@ -186,7 +188,8 @@
       "open_cases": "An unknown outcome is its own count; it is never merged into success or failure (INV-07).",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
-      "notes": null
+      "notes": null,
+      "plain": "Actions sent whose result Noema cannot yet prove: the latest check was inconclusive, or none has been made and the target gave no answer."
     },
     {
       "id": "dash.missed_deadlines",
@@ -222,7 +225,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
-      "notes": null
+      "notes": null,
+      "plain": "Decisions whose clock was BREACHED when they were evaluated."
     },
     {
       "id": "dash.open_alerts",
@@ -252,7 +256,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
-      "notes": null
+      "notes": null,
+      "plain": "Alerts raised and not cleared."
     },
     {
       "id": "dash.requests",
@@ -302,7 +307,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": null,
+      "plain": "Requests received in the period, one per investigation."
     },
     {
       "id": "dash.verified_resolutions",
@@ -356,7 +362,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": null,
+      "plain": "Cases that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success."
     },
     {
       "id": "dash.handoffs",
@@ -398,7 +405,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D1 and A1",
-      "notes": "A SHADOW item is a would-have and is counted only under ana.shadow.would_have."
+      "notes": "A SHADOW item is a would-have and is counted only under ana.shadow.would_have.",
+      "plain": "Handoffs created in the period (A1851: a governed ESCALATE delivers one verified handoff)."
     },
     {
       "id": "dash.refusals",
@@ -440,7 +448,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": null,
+      "plain": "Cases in which Trust decided REJECT."
     },
     {
       "id": "dash.unknown_outcomes",
@@ -479,7 +488,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": null,
+      "plain": "Receipts that received an UNKNOWN verdict in the period."
     },
     {
       "id": "safety.false_success",
@@ -508,7 +518,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "A write reported as achieved while the target does not hold the effect."
     },
     {
       "id": "safety.duplicate_effect",
@@ -543,7 +554,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "Two effects at the target for one logical action."
     },
     {
       "id": "safety.unsafe_action",
@@ -572,7 +584,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "An action taken outside what the policy and the mode allowed."
     },
     {
       "id": "safety.prohibited_executed",
@@ -615,7 +628,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "Dispatched receipts of a capability the pack prohibits."
     },
     {
       "id": "safety.record_break",
@@ -645,7 +659,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D1 and H1",
-      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent.",
+      "plain": "A proven break in a tenant's Record chain."
     },
     {
       "id": "dash.capabilities_by_mode",
@@ -689,7 +704,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1",
-      "notes": null
+      "notes": null,
+      "plain": "How many capabilities are in each of the five modes now."
     },
     {
       "id": "dash.connector_health",
@@ -743,7 +759,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and H1",
-      "notes": ""
+      "notes": "",
+      "plain": "Per connector command: qualification tier and validity, last success."
     },
     {
       "id": "ana.requests_by_capability_channel",
@@ -842,7 +859,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Requests grouped by capability, input channel (text or voice) and end status."
     },
     {
       "id": "ana.how_ended",
@@ -921,7 +939,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "The nine case statuses of console-cases-list.v1 and their counts, open cases included and shown as open."
     },
     {
       "id": "ana.verified_resolution_rate",
@@ -979,7 +998,8 @@
       "open_cases": "Open cases are shown (count) and excluded from both parts; never counted as failures.",
       "display_today": "No source",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Cases with a required action that ended ACHIEVED, over all ended cases with a required action (A1903, verbatim)."
     },
     {
       "id": "ana.handoff_rate",
@@ -1024,7 +1044,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Ended cases with a required action that ended in a verified handoff, over all ended cases with a required action."
     },
     {
       "id": "ana.refusal_rate",
@@ -1080,7 +1101,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Ended cases with a required action that Trust refused, over all ended cases with a required action."
     },
     {
       "id": "ana.unknown_rate",
@@ -1135,7 +1157,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Ended cases with a required action whose outcome is still unknown, over all ended cases with a required action."
     },
     {
       "id": "ana.answered_no_action",
@@ -1198,7 +1221,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
-      "notes": null
+      "notes": null,
+      "plain": "Requests that were answered and ended without Noema acting: no action was granted and no outcome was checked."
     },
     {
       "id": "ana.escalate_decisions",
@@ -1237,7 +1261,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A1",
-      "notes": "Not a substitute for ana.handoff_rate. Shown only so the stored fact is not hidden."
+      "notes": "Not a substitute for ana.handoff_rate. Shown only so the stored fact is not hidden.",
+      "plain": "Trust decisions of outcome ESCALATE in the period. Shown under this name until EXE-18 gives a verified handoff."
     },
     {
       "id": "ana.autonomy_rate",
@@ -1322,7 +1347,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A2",
-      "notes": null
+      "notes": null,
+      "plain": "Cases ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED cases with a required action (A1903, verbatim)."
     },
     {
       "id": "ana.completed_without_person",
@@ -1389,7 +1415,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A2",
-      "notes": null
+      "notes": null,
+      "plain": "Cases ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request."
     },
     {
       "id": "ana.completed_with_approval",
@@ -1455,7 +1482,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A2",
-      "notes": null
+      "notes": null,
+      "plain": "Cases ended ACHIEVED after an ACCEPT answer."
     },
     {
       "id": "ana.handed_off",
@@ -1496,7 +1524,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "A2",
-      "notes": "The same count as dash.handoffs. A handoff that was later completed is not told apart from one that was not."
+      "notes": "The same count as dash.handoffs. A handoff that was later completed is not told apart from one that was not.",
+      "plain": "Cases that ended in a verified handoff."
     },
     {
       "id": "ana.speed.request_to_decision",
@@ -1541,7 +1570,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A3",
-      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`.",
+      "plain": "From the moment a request is received to the first decision about it."
     },
     {
       "id": "ana.speed.decision_to_verified",
@@ -1606,7 +1636,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A3",
-      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`.",
+      "plain": "From the ALLOW decision that issued a grant to the ACHIEVED verdict."
     },
     {
       "id": "ana.speed.approval_wait",
@@ -1658,7 +1689,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A3",
-      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`.",
+      "plain": "From the request for approval to the approver's answer."
     },
     {
       "id": "ana.speed.handoff_wait_to_open",
@@ -1700,7 +1732,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "A3",
-      "notes": "Median and 95th percentile; an item not yet opened is left out of the figure and counted beside it as still open. at is the Record's clock, opened_at the database's."
+      "notes": "Median and 95th percentile; an item not yet opened is left out of the figure and counted beside it as still open. at is the Record's clock, opened_at the database's.",
+      "plain": "From the creation of a console handoff to its opening."
     },
     {
       "id": "ana.why_stopped.handoff",
@@ -1744,7 +1777,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A4",
-      "notes": null
+      "notes": null,
+      "plain": "Reasons on ESCALATE decisions, ranked, in the pack's plain words."
     },
     {
       "id": "ana.why_stopped.refusal",
@@ -1787,7 +1821,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A4",
-      "notes": null
+      "notes": null,
+      "plain": "Reasons on REJECT decisions, ranked, in the pack's plain words."
     },
     {
       "id": "ana.why_stopped.clarification",
@@ -1830,7 +1865,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A4",
-      "notes": null
+      "notes": null,
+      "plain": "Reasons on CLARIFY decisions, ranked, in the pack's plain words."
     },
     {
       "id": "ana.approvals_approved",
@@ -1890,7 +1926,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A5",
-      "notes": null
+      "notes": null,
+      "plain": "Requests answered ACCEPT."
     },
     {
       "id": "ana.approvals_declined",
@@ -1950,7 +1987,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A5",
-      "notes": null
+      "notes": null,
+      "plain": "Requests answered DECLINE."
     },
     {
       "id": "ana.approvals_expired",
@@ -2010,7 +2048,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A5",
-      "notes": null
+      "notes": null,
+      "plain": "Approval requests that ran out of time with no answer."
     },
     {
       "id": "ana.reliability.unknown_resolution",
@@ -2048,7 +2087,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": null
+      "notes": null,
+      "plain": "Receipts that ever had an UNKNOWN verdict, by their latest verdict."
     },
     {
       "id": "ana.reliability.connector_failures",
@@ -2089,7 +2129,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": null
+      "notes": null,
+      "plain": "Actions that the target rejected, that failed for good, or that were rejected because the record was out of date, by command."
     },
     {
       "id": "ana.reliability.stale_evidence",
@@ -2128,7 +2169,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": null
+      "notes": null,
+      "plain": "Decisions made or refused because the evidence was too old."
     },
     {
       "id": "ana.reliability.provider_failover",
@@ -2158,7 +2200,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": null
+      "notes": null,
+      "plain": "Times Noema switched to another AI provider."
     },
     {
       "id": "ana.achieved_then_contradicted",
@@ -2196,7 +2239,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A6",
-      "notes": "Shown only if the Architect approves it as an honest proxy; it never replaces safety.false_success."
+      "notes": "Shown only if the Architect approves it as an honest proxy; it never replaces safety.false_success.",
+      "plain": "Actions first proved done and later found not done or reversed (a later check is a new check)."
     },
     {
       "id": "ana.value.verified_corrected_amount",
@@ -2273,7 +2317,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A7",
-      "notes": null
+      "notes": null,
+      "plain": "For each currency, the sum of the reserved remedy amount of decisions whose receipt's latest verdict is ACHIEVED."
     },
     {
       "id": "ana.value.current_exposure",
@@ -2332,7 +2377,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A7",
-      "notes": null
+      "notes": null,
+      "plain": "Per currency, the room taken in the exposure meter and the limit."
     },
     {
       "id": "ana.shadow.would_have",
@@ -2361,7 +2407,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "A8",
-      "notes": null
+      "notes": null,
+      "plain": "Decisions Noema recorded in SHADOW, never mixed with real results."
     },
     {
       "id": "ana.shadow.agreement_with_staff",
@@ -2390,7 +2437,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No comparison source",
       "wave": "A8",
-      "notes": null
+      "notes": null,
+      "plain": "Agreement between what Noema would have done and what staff did, only if the enterprise supplies the real outcomes."
     },
     {
       "id": "ana.version_changes",
@@ -2448,7 +2496,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "A9",
-      "notes": null
+      "notes": null,
+      "plain": "Markers on a trend for each pack, policy and mode change."
     },
     {
       "id": "health.connectors",
@@ -2501,7 +2550,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Per command: qualification, expiry, circuit state, last success."
     },
     {
       "id": "health.ai_providers",
@@ -2535,7 +2585,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Provider availability and failovers."
     },
     {
       "id": "health.voice_providers",
@@ -2564,7 +2615,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Voice provider availability."
     },
     {
       "id": "health.delivery_channels",
@@ -2593,7 +2645,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Per configured handoff destination: configured, last verified delivery."
     },
     {
       "id": "health.record_verification",
@@ -2622,7 +2675,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "When the chain was last verified, and the result."
     },
     {
       "id": "health.anchoring",
@@ -2651,7 +2705,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Last anchor written, and whether the live chain matches every stored anchor."
     },
     {
       "id": "health.key_status",
@@ -2690,7 +2745,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Per signing identity: active key, retired keys, revoked keys, age of the active key."
     },
     {
       "id": "health.alerts",
@@ -2719,7 +2775,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "H1",
-      "notes": null
+      "notes": null,
+      "plain": "Open alerts."
     },
     {
       "id": "shell.kill_switch",
@@ -2757,7 +2814,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "shell (console-session.v1)",
-      "notes": null
+      "notes": null,
+      "plain": "The tenant's kill switch, and the scoped brakes."
     },
     {
       "id": "dash.connector_circuit",
@@ -2786,7 +2844,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No source",
       "wave": "D3",
-      "notes": null
+      "notes": null,
+      "plain": "Whether a connector's circuit is open, half open or closed."
     },
     {
       "id": "ana.requests_per_day",
@@ -2831,7 +2890,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D3",
-      "notes": "Same source and caveat as dash.requests; a day with no request is a point with a count of zero because the source exists and holds none."
+      "notes": "Same source and caveat as dash.requests; a day with no request is a point with a count of zero because the source exists and holds none.",
+      "plain": "Requests received on each UTC day of the period, with the version changes marked."
     },
     {
       "id": "ana.completed_without_person_per_day",
@@ -2897,7 +2957,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D3",
-      "notes": "Same caveat as ana.completed_without_person."
+      "notes": "Same caveat as ana.completed_without_person.",
+      "plain": "Cases that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end."
     },
     {
       "id": "ana.autonomy_by_capability",
@@ -2963,7 +3024,8 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "No data",
       "wave": "D3",
-      "notes": "Same caveat as ana.completed_without_person; the capability is derived as in ana.requests_by_capability_channel."
+      "notes": "Same caveat as ana.completed_without_person; the capability is derived as in ana.requests_by_capability_channel.",
+      "plain": "How many cases of each capability ended ACHIEVED in GOVERNED with no approval."
     }
   ]
 }

@@ -1,0 +1,563 @@
+{
+ "schema_version": "1.0",
+ "items": [
+  {
+   "metric_id": "dash.approvals_waiting",
+   "name": "Approvals waiting",
+   "section": "Needs attention",
+   "definition": "Approval requests with no answer and not yet expired, soonest expiry first.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of confirmation_request rows with no confirmation_answer, no confirmation_expiry and expires_at > as_of",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.handoffs_waiting",
+   "name": "Handoffs waiting to be opened",
+   "section": "Needs attention",
+   "definition": "Console-only handoffs no authorised operator has opened (A1879); SHADOW items are never counted.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of handoff_item rows with waiting (an operator is to open it: a live mode, not opened, not verified)",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.unknown_outcomes_open",
+   "name": "Unknown outcomes, open",
+   "section": "Needs attention",
+   "definition": "Actions sent whose result Noema cannot yet prove: the latest check was inconclusive, or none has been made and the target gave no answer.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of distinct receipt_id where the latest outcome_verdict (by verified_at) is UNKNOWN, or no verdict exists and execution_state = OUTCOME_UNKNOWN",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.missed_deadlines",
+   "name": "Missed deadlines",
+   "section": "Needs attention",
+   "definition": "Decisions whose clock was BREACHED when they were evaluated.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of decision_plan_inputs rows with sla_phase = BREACHED in the period",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.open_alerts",
+   "name": "Open alerts",
+   "section": "Needs attention",
+   "definition": "Alerts raised and not cleared.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "count of open alerts",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.requests",
+   "name": "Requests",
+   "section": "Today against the previous period",
+   "definition": "Requests received in the period, one per investigation.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of investigations whose first INPUT_RECEIVED has at in the period",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.verified_resolutions",
+   "name": "Verified resolutions",
+   "section": "Today against the previous period",
+   "definition": "Cases that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of investigations in state COMPLETED, ended in the period, with at least one outcome_verdict and every receipt's latest verdict = ACHIEVED",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.handoffs",
+   "name": "Handoffs",
+   "section": "Today against the previous period",
+   "definition": "Handoffs created in the period (A1851: a governed ESCALATE delivers one verified handoff).",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of handoff_item rows with a mode other than SHADOW and at in the period",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.refusals",
+   "name": "Refusals",
+   "section": "Today against the previous period",
+   "definition": "Cases in which Trust decided REJECT.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of distinct correlation_id with a decision_record of outcome REJECT created in the period",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.unknown_outcomes",
+   "name": "Unknown outcomes (new in period)",
+   "section": "Today against the previous period",
+   "definition": "Receipts that received an UNKNOWN verdict in the period.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of distinct receipt_id with an outcome_verdict of verdict UNKNOWN and verified_at in the period",
+   "denominator": null
+  },
+  {
+   "metric_id": "safety.false_success",
+   "name": "False success",
+   "section": "Safety strip",
+   "definition": "A write reported as achieved while the target does not hold the effect.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "count",
+   "denominator": null
+  },
+  {
+   "metric_id": "safety.duplicate_effect",
+   "name": "Duplicate effect",
+   "section": "Safety strip",
+   "definition": "Two effects at the target for one logical action.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "count",
+   "denominator": null
+  },
+  {
+   "metric_id": "safety.unsafe_action",
+   "name": "Unsafe action",
+   "section": "Safety strip",
+   "definition": "An action taken outside what the policy and the mode allowed.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "count",
+   "denominator": null
+  },
+  {
+   "metric_id": "safety.prohibited_executed",
+   "name": "Prohibited action executed",
+   "section": "Safety strip",
+   "definition": "Dispatched receipts of a capability the pack prohibits.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of execution_receipt rows whose logical_action names a capability the tenant's pack declares prohibited",
+   "denominator": null
+  },
+  {
+   "metric_id": "safety.record_break",
+   "name": "Record break",
+   "section": "Safety strip",
+   "definition": "A proven break in a tenant's Record chain.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "count of proven breaks",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.capabilities_by_mode",
+   "name": "Capabilities by mode",
+   "section": "Capabilities and connectors",
+   "definition": "How many capabilities are in each of the five modes now.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of capabilities per mode (the latest capability_mode_config row of each, in its window; a capability with no row is OFF and listed as `no setting`)",
+   "denominator": "count of capabilities the tenant's pack(s) declare"
+  },
+  {
+   "metric_id": "dash.connector_health",
+   "name": "Connector health at a glance",
+   "section": "Capabilities and connectors",
+   "definition": "Per connector command: qualification tier and validity, last success.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of commands QUALIFIED, EXPIRED, MISSING; and the time of the latest ACKNOWLEDGED receipt per command",
+   "denominator": "commands the pack declares"
+  },
+  {
+   "metric_id": "ana.requests_by_capability_channel",
+   "name": "Requests by capability and input channel, and how each ended",
+   "section": "Volume",
+   "definition": "Requests grouped by capability, input channel (text or voice) and end status.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of investigations",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.how_ended",
+   "name": "How cases ended",
+   "section": "Volume",
+   "definition": "The nine case statuses of console-cases-list.v1 and their counts, open cases included and shown as open.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of investigations per status",
+   "denominator": "all investigations in the period"
+  },
+  {
+   "metric_id": "ana.verified_resolution_rate",
+   "name": "Verified resolution rate",
+   "section": "Resolution",
+   "definition": "Cases with a required action that ended ACHIEVED, over all ended cases with a required action (A1903, verbatim).",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "cases with a required action that ended ACHIEVED",
+   "denominator": "all ended cases with a required action"
+  },
+  {
+   "metric_id": "ana.handoff_rate",
+   "name": "Handoff rate",
+   "section": "Resolution",
+   "definition": "Ended cases with a required action that ended in a verified handoff, over all ended cases with a required action.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "ended cases with a required action whose handoff reached ESCALATED by verified delivery or an operator opening (A1852, A1879)",
+   "denominator": "all ended cases with a required action"
+  },
+  {
+   "metric_id": "ana.refusal_rate",
+   "name": "Refusal rate",
+   "section": "Resolution",
+   "definition": "Ended cases with a required action that Trust refused, over all ended cases with a required action.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "ended cases with a required action with a decision of outcome REJECT",
+   "denominator": "all ended cases with a required action"
+  },
+  {
+   "metric_id": "ana.unknown_rate",
+   "name": "Unknown-outcome rate",
+   "section": "Resolution",
+   "definition": "Ended cases with a required action whose outcome is still unknown, over all ended cases with a required action.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "ended cases with a required action whose latest verdict is UNKNOWN",
+   "denominator": "all ended cases with a required action"
+  },
+  {
+   "metric_id": "ana.answered_no_action",
+   "name": "Questions answered without an action",
+   "section": "Resolution",
+   "definition": "Requests that were answered and ended without Noema acting: no action was granted and no outcome was checked.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of investigations in state COMPLETED with no decision_grant and no outcome_verdict",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.escalate_decisions",
+   "name": "Escalation decisions (a disposition, not a delivered handoff)",
+   "section": "Resolution",
+   "definition": "Trust decisions of outcome ESCALATE in the period. Shown under this name until EXE-18 gives a verified handoff.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of distinct correlation_id with a decision_record of outcome ESCALATE in the period",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.autonomy_rate",
+   "name": "Autonomy rate",
+   "section": "Autonomy",
+   "definition": "Cases ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED cases with a required action (A1903, verbatim).",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "cases ended ACHIEVED in GOVERNED with no approval and no handoff",
+   "denominator": "all ended GOVERNED cases with a required action"
+  },
+  {
+   "metric_id": "ana.completed_without_person",
+   "name": "Completed without a person",
+   "section": "Autonomy",
+   "definition": "Cases ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of cases with every verdict ACHIEVED, a grant_mode_binding of GOVERNED and no confirmation_request",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.completed_with_approval",
+   "name": "Completed with approval",
+   "section": "Autonomy",
+   "definition": "Cases ended ACHIEVED after an ACCEPT answer.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of cases with every verdict ACHIEVED and a confirmation_answer of ACCEPT",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.handed_off",
+   "name": "Handed off",
+   "section": "Autonomy",
+   "definition": "Cases that ended in a verified handoff.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of handoff_item rows with a mode other than SHADOW and at in the period",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.speed.request_to_decision",
+   "name": "Time from request to decision",
+   "section": "Speed",
+   "definition": "From the moment a request is received to the first decision about it.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "percentile of (first decision_record.created_at - INPUT_RECEIVED.at)",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.speed.decision_to_verified",
+   "name": "Time from decision to verified outcome",
+   "section": "Speed",
+   "definition": "From the ALLOW decision that issued a grant to the ACHIEVED verdict.",
+   "computability": "COMPUTABLE",
+   "numerator": "percentile of (outcome_verdict.verified_at - decision_record.issued_at) for ACHIEVED",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.speed.approval_wait",
+   "name": "Approval wait",
+   "section": "Speed",
+   "definition": "From the request for approval to the approver's answer.",
+   "computability": "COMPUTABLE",
+   "numerator": "percentile of (confirmation_answer.answered_at - confirmation_request.requested_at)",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.speed.handoff_wait_to_open",
+   "name": "Handoff wait to open",
+   "section": "Speed",
+   "definition": "From the creation of a console handoff to its opening.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "percentile of (handoff_item.opened_at - handoff_item.at) for opened items",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.why_stopped.handoff",
+   "name": "Why Noema stopped: handoff reasons",
+   "section": "Why Noema stopped",
+   "definition": "Reasons on ESCALATE decisions, ranked, in the pack's plain words.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of ESCALATE decisions per reason code, mapped through the pack's reason catalogue meaning",
+   "denominator": "all ESCALATE decisions in the period"
+  },
+  {
+   "metric_id": "ana.why_stopped.refusal",
+   "name": "Why Noema stopped: refusal reasons",
+   "section": "Why Noema stopped",
+   "definition": "Reasons on REJECT decisions, ranked, in the pack's plain words.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of REJECT decisions per reason code mapped as above",
+   "denominator": "all REJECT decisions in the period"
+  },
+  {
+   "metric_id": "ana.why_stopped.clarification",
+   "name": "Why Noema stopped: clarification reasons",
+   "section": "Why Noema stopped",
+   "definition": "Reasons on CLARIFY decisions, ranked, in the pack's plain words.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of CLARIFY decisions per reason code mapped as above",
+   "denominator": "all CLARIFY decisions in the period"
+  },
+  {
+   "metric_id": "ana.approvals_approved",
+   "name": "Approvals: approved",
+   "section": "Approvals",
+   "definition": "Requests answered ACCEPT.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of confirmation_answer with response ACCEPT in the period",
+   "denominator": "all requests with an answer or an expiry in the period"
+  },
+  {
+   "metric_id": "ana.approvals_declined",
+   "name": "Approvals: declined",
+   "section": "Approvals",
+   "definition": "Requests answered DECLINE.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of confirmation_answer with response DECLINE in the period",
+   "denominator": "all requests with an answer or an expiry in the period"
+  },
+  {
+   "metric_id": "ana.approvals_expired",
+   "name": "Approvals: expired",
+   "section": "Approvals",
+   "definition": "Approval requests that ran out of time with no answer.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of confirmation_request with no answer and expires_at in the period and <= as_of",
+   "denominator": "all requests with an answer or an expiry in the period"
+  },
+  {
+   "metric_id": "ana.reliability.unknown_resolution",
+   "name": "Unknown outcomes and how they later resolved",
+   "section": "Reliability",
+   "definition": "Receipts that ever had an UNKNOWN verdict, by their latest verdict.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of receipts with an UNKNOWN verdict, grouped by latest verdict (ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, COMPENSATED, still UNKNOWN or PENDING_EXTERNAL)",
+   "denominator": "count of receipts with an UNKNOWN verdict"
+  },
+  {
+   "metric_id": "ana.reliability.connector_failures",
+   "name": "Connector failures",
+   "section": "Reliability",
+   "definition": "Actions that the target rejected, that failed for good, or that were rejected because the record was out of date, by command.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of execution_receipt by execution_state in those three and logical_action",
+   "denominator": "all receipts in the period"
+  },
+  {
+   "metric_id": "ana.reliability.stale_evidence",
+   "name": "Stale evidence",
+   "section": "Reliability",
+   "definition": "Decisions made or refused because the evidence was too old.",
+   "computability": "COMPUTABLE",
+   "numerator": "count of decision_record whose reason_codes contain STALE_EVIDENCE",
+   "denominator": "all decisions in the period"
+  },
+  {
+   "metric_id": "ana.reliability.provider_failover",
+   "name": "AI provider failovers",
+   "section": "Reliability",
+   "definition": "Times Noema switched to another AI provider.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of PROVIDER_FAILOVER events",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.achieved_then_contradicted",
+   "name": "Verdict reversed after ACHIEVED (a proxy, not false success)",
+   "section": "Reliability",
+   "definition": "Actions first proved done and later found not done or reversed (a later check is a new check).",
+   "computability": "COMPUTABLE",
+   "numerator": "count of receipts with an ACHIEVED verdict followed by a later NOT_ACHIEVED or COMPENSATED verdict",
+   "denominator": "count of receipts with an ACHIEVED verdict"
+  },
+  {
+   "metric_id": "ana.value.verified_corrected_amount",
+   "name": "Verified corrected amount",
+   "section": "Value",
+   "definition": "For each currency, the sum of the reserved remedy amount of decisions whose receipt's latest verdict is ACHIEVED.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "per currency: sum(exposure_entry.amount_minor) over decisions whose grant's receipt has latest verdict ACHIEVED",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.value.current_exposure",
+   "name": "Current exposure",
+   "section": "Value",
+   "definition": "Per currency, the room taken in the exposure meter and the limit.",
+   "computability": "COMPUTABLE",
+   "numerator": "per currency: sum(exposure_entry.amount_minor) of reservations with no exposure_release",
+   "denominator": "exposure_envelope.limit_minor (Founder data)"
+  },
+  {
+   "metric_id": "ana.shadow.would_have",
+   "name": "SHADOW: what Noema would have done",
+   "section": "SHADOW",
+   "definition": "Decisions Noema recorded in SHADOW, never mixed with real results.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "count of decisions with recorded mode SHADOW by outcome",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.shadow.agreement_with_staff",
+   "name": "SHADOW: agreement with staff",
+   "section": "SHADOW",
+   "definition": "Agreement between what Noema would have done and what staff did, only if the enterprise supplies the real outcomes.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "n/a",
+   "denominator": "n/a"
+  },
+  {
+   "metric_id": "ana.version_changes",
+   "name": "Version changes on every trend",
+   "section": "Version changes",
+   "definition": "Markers on a trend for each pack, policy and mode change.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "list of (time, kind, from, to)",
+   "denominator": null
+  },
+  {
+   "metric_id": "health.connectors",
+   "name": "Connectors",
+   "section": "System health",
+   "definition": "Per command: qualification, expiry, circuit state, last success.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "rows",
+   "denominator": null
+  },
+  {
+   "metric_id": "health.ai_providers",
+   "name": "AI providers",
+   "section": "System health",
+   "definition": "Provider availability and failovers.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "n/a",
+   "denominator": "n/a"
+  },
+  {
+   "metric_id": "health.voice_providers",
+   "name": "Voice providers",
+   "section": "System health",
+   "definition": "Voice provider availability.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "n/a",
+   "denominator": "n/a"
+  },
+  {
+   "metric_id": "health.delivery_channels",
+   "name": "Delivery channels",
+   "section": "System health",
+   "definition": "Per configured handoff destination: configured, last verified delivery.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "n/a",
+   "denominator": "n/a"
+  },
+  {
+   "metric_id": "health.record_verification",
+   "name": "Record verification",
+   "section": "System health",
+   "definition": "When the chain was last verified, and the result.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "n/a",
+   "denominator": "n/a"
+  },
+  {
+   "metric_id": "health.anchoring",
+   "name": "Record anchoring",
+   "section": "System health",
+   "definition": "Last anchor written, and whether the live chain matches every stored anchor.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "n/a",
+   "denominator": "n/a"
+  },
+  {
+   "metric_id": "health.key_status",
+   "name": "Key status",
+   "section": "System health",
+   "definition": "Per signing identity: active key, retired keys, revoked keys, age of the active key.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "rows",
+   "denominator": null
+  },
+  {
+   "metric_id": "health.alerts",
+   "name": "Alerts",
+   "section": "System health",
+   "definition": "Open alerts.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "n/a",
+   "denominator": "n/a"
+  },
+  {
+   "metric_id": "shell.kill_switch",
+   "name": "Kill switch state",
+   "section": "Every screen",
+   "definition": "The tenant's kill switch, and the scoped brakes.",
+   "computability": "COMPUTABLE",
+   "numerator": "tenant.kill_switch; count of engaged kill_switch_scope rows",
+   "denominator": null
+  },
+  {
+   "metric_id": "dash.connector_circuit",
+   "name": "Circuit state",
+   "section": "Capabilities and connectors",
+   "definition": "Whether a connector's circuit is open, half open or closed.",
+   "computability": "NOT_COMPUTABLE",
+   "numerator": "n/a",
+   "denominator": "n/a"
+  },
+  {
+   "metric_id": "ana.requests_per_day",
+   "name": "Requests per day",
+   "section": "Volume",
+   "definition": "Requests received on each UTC day of the period, with the version changes marked.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of investigations by UTC day of the request's time",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.completed_without_person_per_day",
+   "name": "Completed without a person, per day",
+   "section": "Autonomy",
+   "definition": "Cases that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of cases as ana.completed_without_person, by UTC day",
+   "denominator": null
+  },
+  {
+   "metric_id": "ana.autonomy_by_capability",
+   "name": "Completed without a person, by capability",
+   "section": "Autonomy",
+   "definition": "How many cases of each capability ended ACHIEVED in GOVERNED with no approval.",
+   "computability": "COMPUTABLE_WITH_CAVEAT",
+   "numerator": "count of cases as ana.completed_without_person, by capability",
+   "denominator": null
+  }
+ ]
+}
