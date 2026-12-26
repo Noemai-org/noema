@@ -95,6 +95,9 @@ jobs:
       - name: The docs-only skip of the heavy jobs is safe by default (A770)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_docs_only.py
+      - name: The brake helper's chosen values are SYNTHETIC and limited to the benchmark profile (ENV-04, AGENT-16)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_brake_helper_values_are_bench_only.py
       - name: Every TEN_RESULT line is checked by a workflow (A274)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_ten_result_grep.py
@@ -110,7 +113,7 @@ jobs:
       - name: Regression-link check and its workflow guard (MEM-02)
         if: github.event.action != 'edited'
         # Not -I: these tests import `tools.ci...` from the checkout root (a namespace package), which isolated mode would hide.
-        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow tools.ci.test_stack_check_services tools.ci.test_bench_stack_suite_workflow
+        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow tools.ci.test_stack_check_services tools.ci.test_gw1_reconcile_waits_for_ready tools.ci.test_bench_stack_suite_workflow
       - name: The database image is built with nothing fetched from github.com (A1036)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pgsodium_dockerfile.py
@@ -153,6 +156,9 @@ jobs:
       - name: pr-base-guard reads the base live (A818)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pr_base_guard_workflow.py
+      - name: The stranded stacked-merge check and its workflow (PLT-13, A941)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_stacked_merge_audit.py
       - name: Neutrality guards' own tests (PCK-07)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_neutrality_guard.py
