@@ -116,7 +116,7 @@ ALTER FUNCTION public.console_case_attrs(text) OWNER TO record_append;
 REVOKE ALL ON FUNCTION public.console_case_attrs(text) FROM PUBLIC;
 
 CREATE FUNCTION public.console_cases_t(p_from timestamptz, p_to timestamptz, p_as_of timestamptz)
-RETURNS TABLE (o_investigation_id text, o_state text, o_requested_at timestamptz, o_updated_at timestamptz, o_channel text, o_capability text, o_pack_version text, o_mode text,
+RETURNS TABLE (o_investigation_id text, o_correlation_id text, o_state text, o_requested_at timestamptz, o_updated_at timestamptz, o_channel text, o_capability text, o_pack_version text, o_mode text,
                o_first_decision_at timestamptz, o_allow_issued_at timestamptz, o_has_grant boolean, o_receipts integer, o_all_achieved boolean, o_latest_unknown boolean, o_first_achieved_at timestamptz,
                o_approval text, o_approval_requested_at timestamptz, o_approval_answered_at timestamptz)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -151,7 +151,7 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM public.confirmation_request n WHERE n.tenant_id = q.tenant_id AND n.supersedes_request_id = q.confirmation_request_id)
      ORDER BY q.correlation_id, q.requested_at DESC
   )
-  SELECT i.investigation_id, i.state, e.at, i.updated_at, a.channel, a.capability, a.pack_version, a.mode, dec.first_at, dec.allow_at, (gr.corr IS NOT NULL),
+  SELECT i.investigation_id, i.correlation_id, i.state, e.at, i.updated_at, a.channel, a.capability, a.pack_version, a.mode, dec.first_at, dec.allow_at, (gr.corr IS NOT NULL),
          COALESCE(vs.n, 0), vs.all_ach, vs.unk, fa.at, COALESCE(ap.st, 'NONE'), ap.requested_at, ap.answered_at
     FROM public.investigation i
     LEFT JOIN public.record_event e ON e.tenant_id = i.tenant_id AND e.event_id = i.input_received_ref
@@ -293,8 +293,12 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp A
 DECLARE v_tenant text := public.console_tenant_required();
 BEGIN
   RETURN QUERY
-  SELECT e.unit, e.limit_magnitude, (SELECT count(*) FROM public.exposure_envelope o WHERE o.tenant_id = v_tenant AND o.unit !~ '^[A-Z]{3}$')
-    FROM public.exposure_envelope e WHERE e.tenant_id = v_tenant AND e.unit ~ '^[A-Z]{3}$' ORDER BY e.unit;
+  WITH o AS (SELECT count(*) AS n FROM public.exposure_envelope x WHERE x.tenant_id = v_tenant AND x.unit !~ '^[A-Z]{3}$'),
+       c AS (SELECT x.unit, x.limit_magnitude FROM public.exposure_envelope x WHERE x.tenant_id = v_tenant AND x.unit ~ '^[A-Z]{3}$')
+  SELECT c.unit, c.limit_magnitude, o.n FROM c CROSS JOIN o
+  UNION ALL
+  SELECT NULL::text, NULL::bigint, o.n FROM o WHERE NOT EXISTS (SELECT 1 FROM c)
+  ORDER BY 1;
 END $$;
 ALTER FUNCTION public.console_exposure_limits_t() OWNER TO record_append;
 REVOKE ALL ON FUNCTION public.console_exposure_limits_t() FROM PUBLIC;

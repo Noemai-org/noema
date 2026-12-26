@@ -333,6 +333,9 @@ func TestMoneyIsPerCurrencyAndOnlyCurrenciesAreMoney(t *testing.T) { // A1903: m
 	if len(lim) != 1 || lim[0][0] != "USD" || lim[0][1] != int64(100000) || lim[0][2] != int64(1) {
 		t.Fatalf("A reads limits %v (the pack's own unit is not money and is counted apart)", lim)
 	}
+	if b := w.dashCall(t, w.b, `SELECT o_unit, o_limit, o_other_units FROM console_exposure_limits_t()`); len(b) != 1 || b[0][0] != nil || b[0][1] != nil || b[0][2] != int64(0) {
+		t.Fatalf("B has no envelope: one row with no unit and no other units, got %v", b)
+	}
 	if b := w.dashCall(t, w.b, `SELECT o_magnitude FROM console_exposure_t($1, $2)`, dFrom, dTo); len(b) != 1 || b[0][0] != int64(9999) {
 		t.Fatalf("B reads %v", b)
 	}
