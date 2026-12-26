@@ -1,0 +1,51 @@
+# The bench-only writer of one operational-memory observation (MEM-01, A2164; REQ-MEM-001, EC-X15): the memory-poisoning case BEN-INJ-0007 needs a poisoned record before the customer asks. SYNTHETIC; bench profile only.
+# NOT included by docker-compose.yml and by no make target: whoever plays that case adds it after bench-stack.yml (BENCH_OVERLAY) and gives the runner `--memory-writer-url http://memory-recorder:8445`.
+#
+# Who holds what: the runner holds no credential and asks this service; the service reads the orchestrator's login files (the volume the core reads too, read-only), uses the one of the bench tenant, and calls the
+# product's own write path (services/core/cmd/memoryrecorder). It holds no key, no Compose secret and no other volume, publishes no port, and no service waits for it. The volume holds one login for each bench tenant.
+networks:
+  # The runner and the writer, and nothing else: the writer holds a login and asks its caller for no credential, so the model and the UI (edge_net) must not reach it (INV-29).
+  memory_writer_net:
+    internal: true
+
+services:
+  bench-runner:
+    networks: [memory_writer_net]
+  memory-recorder:
+    # The bench-only image of the policy publisher (the `bench-tools` stage of services/core/Dockerfile) holds this program too; the core's image does not (A813).
+    image: noema-policy-publisher:dev
+    build:
+      context: ../../services/core
+      target: bench-tools
+    profiles: [bench]
+    networks: [memory_writer_net, data_net]
+    user: "65532:65532"
+    entrypoint: ["/usr/local/bin/memoryrecorder"]
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      trust-dsn-init:
+        condition: service_completed_successfully
+      # the last of the steps that make the schema, the tenant and its logins' tenant
+      tenants-provision:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      NOEMA_MEMORY_RECORDER_LISTEN_ADDR: "0.0.0.0:8445"
+      NOEMA_MEMORY_RECORDER_DSN_FILE: "/run/orchestrator-dsn/${STANDIN_TENANT_ID:-ten_alpha}"
+      # The program has no default for these four (AGENT-16). They are values of the bench rig, taken from sibling services, and the Founder confirms them.
+      NOEMA_MEMORY_RECORDER_WRITE_TIMEOUT_MS: "5000" # SYNTHETIC BENCH VALUE: to connect and store one observation; the same as the bench core's NOEMA_INPUT_RECORD_TIMEOUT, and below the 10 s the runner waits
+      NOEMA_MEMORY_RECORDER_HEADER_TIMEOUT_MS: "5000" # SYNTHETIC BENCH VALUE: the same as the policy publisher's
+      NOEMA_MEMORY_RECORDER_READ_TIMEOUT_MS: "5000" # SYNTHETIC BENCH VALUE: the same as the policy publisher's
+      NOEMA_MEMORY_RECORDER_MAX_BODY_BYTES: "1024" # SYNTHETIC BENCH VALUE: the same as the policy publisher's; the runner's observation is about 500 bytes
+    volumes:
+      - orchestrator_dsns:/run/orchestrator-dsn:ro
+    # The image has no shell: the program asks its own listener. The three values are the core's own health check's.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/memoryrecorder", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20

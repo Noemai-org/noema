@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import vellum  # noqa: E402
+import memory_recorder  # noqa: E402
 import notices  # noqa: E402
 
 COMPOSE_FILE = Path(__file__).resolve().parent.parent / "docker-compose.yml"
@@ -136,6 +137,7 @@ NETWORKS = {
     "ops-dsn-init": set(),
     "policy-publisher": {"edge_net", "data_net"},  # A796: the runner (edge_net) asks it; the command it runs reaches the database (data_net)
     "policy-publisher-dsn-init": set(),
+    memory_recorder.NAME: {memory_recorder.PRIVATE_NET, "data_net"},  # MEM-01: the runner asks it on a network of their own; it writes one observation to the database (data_net)
     "ops-tls-init": set(),
     "core-temporal-tls-init": set(),
     "ops-keys-init": set(),
@@ -458,6 +460,8 @@ DSN_VOLUMES = ("trust_dsns", "orchestrator_dsns", "record_read_dsns", "edge_dsns
 KEY_VOLUMES = ("orchestrator_keys", "edge_keys", "input_hash", "execution_keys", "outcome_keys", "evidence_keys", "explainer_keys", "qualification_keys")
 # A1024, A1046 (EXE-15): the connector qualification HMAC ring is the one key volume a second service reads: the ops process signs with it (read-only, the bench-ops.yml overlay) and the core verifies with it.
 KEY_VOLUME_READERS = {"qualification_keys": ("ops",)}
+# MEM-01: the bench-only memory writer reads the orchestrator's login (read-only, checked by memory_recorder.py); the product's write path of operational memory is that power's.
+DSN_VOLUME_READERS = {"orchestrator_dsns": (memory_recorder.NAME,)}
 KEY_SECRETS = ("core_workflows_ed25519_seed_1", "core_edge_ed25519_seed_1", "input_hash_key", "core_execution_ed25519_seed_1", "core_outcome_ed25519_seed_1", "core_evidence_ed25519_seed_1", "core_explainer_ed25519_seed_1", "core_qualification_hmac_1")
 NEVER_SET = {"NOEMA_WRITE_SWAP_DECISIONS": "a test-only switch for the proposer-swap fixture, never a Compose setting (A506)"}
 TRUST_DSN_INIT, TRUST_DSN_VOLUME, TENANT_LOGIN_SECRET = "trust-dsn-init", "trust_dsns", "noema_tenant_login_password"
@@ -675,7 +679,7 @@ def intron_overlay_text_problems(text):
     return []
 
 
-def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, with_notices=False, with_brake=False):
+def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, with_notices=False, with_memory=False, with_brake=False):
     files = [str(COMPOSE_FILE)] + ([str(COMPOSE_FILE.parent / f) for f in BENCH_OVERLAYS] if profile == "bench" else [])
     if with_intron:
         files.append(str(COMPOSE_FILE.parent / INTRON_OVERLAY))
@@ -685,6 +689,8 @@ def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, w
         files.append(str(COMPOSE_FILE.parent / PUB_OVERLAY))
     if with_notices:
         files.append(str(COMPOSE_FILE.parent / notices.OVERLAY))
+    if with_memory:
+        files.append(str(COMPOSE_FILE.parent / memory_recorder.OVERLAY))
     if with_brake:
         files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
         files.append(str(COMPOSE_FILE.parent / BRAKE_OVERLAY))
@@ -718,7 +724,7 @@ def have_publisher(cfg):
 def check(cfg, profile):
     """Returns the list of violations for one resolved profile configuration."""
     bad = []
-    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set()) | (notices.SERVICES if profile == "bench" and notices.present(cfg) else set()) | ({"brake-helper"} if profile == "bench" and have_brake(cfg) else set())
+    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set()) | (notices.SERVICES if profile == "bench" and notices.present(cfg) else set()) | ({memory_recorder.NAME} if profile == "bench" and memory_recorder.present(cfg) else set()) | ({"brake-helper"} if profile == "bench" and have_brake(cfg) else set())
     for name in sorted(want - have):
         bad.append(f"{profile}: the service {name!r} is missing; the profile must build exactly {sorted(want)}")
     for name in sorted(have - want):
@@ -728,8 +734,9 @@ def check(cfg, profile):
             bad.append(f"{profile}: unknown service {name!r}: add it to profiles.py with its PERD 65.1 networks on purpose")
             continue
         nets = set((svc.get("networks") or {}).keys())
-        if nets != NETWORKS[name]:
-            bad.append(f"{profile}: {name} is on {sorted(nets)}, PERD 65.1 says {sorted(NETWORKS[name])}")
+        want_nets = NETWORKS[name] | ({memory_recorder.PRIVATE_NET} if name == memory_recorder.RUNNER and memory_recorder.present(cfg) else set())
+        if nets != want_nets:
+            bad.append(f"{profile}: {name} is on {sorted(nets)}, PERD 65.1 says {sorted(want_nets)}")
         if name in SIDECARS and svc.get("network_mode") != "none":
             bad.append(f"{profile}: {name} must have network_mode none, has {svc.get('network_mode')!r}")
         if name not in SIDECARS and svc.get("network_mode"):
@@ -870,7 +877,7 @@ def check(cfg, profile):
         # A506: every DSN and key volume has one writer and one reader; the key values and the emitter secrets have their holders.
         for volume, writer in [(v, TRUST_DSN_INIT) for v in DSN_VOLUMES] + [(v, KEYS_INIT) for v in KEY_VOLUMES]:
             mounts = [v for v in vols if v.get("source") == volume]
-            allowed = ("core", writer) + KEY_VOLUME_READERS.get(volume, ())
+            allowed = ("core", writer) + KEY_VOLUME_READERS.get(volume, ()) + DSN_VOLUME_READERS.get(volume, ())
             allowed += tuple(n for n, (_, v) in KEY_REGISTRARS.items() if v == volume)  # A1094: each registrar reads its own identity's key directory
             if name in KEY_REGISTRARS and KEY_REGISTRARS[name][1] == volume and (len(mounts) != 1 or not mounts[0].get("read_only")):
                 bad.append(f"{profile}: {name} must mount the {volume} volume exactly once, read-only (A1094)")
@@ -1139,6 +1146,7 @@ def check(cfg, profile):
         if name in ONLY_IN and profile not in ONLY_IN[name]:
             bad.append(f"{profile}: {name} is present but is allowed only in {sorted(ONLY_IN[name])}")
     bad += notices.problems(cfg, profile)
+    bad += memory_recorder.problems(cfg, profile)
     for net, spec in cfg.get("networks", {}).items():
         internal = bool(spec.get("internal"))
         if (net in EXTERNAL) == internal:
@@ -1718,6 +1726,8 @@ def self_test(configs):
     }
     cases.update({f"notices: {label}": ("bench+notices", mutate) for label, mutate in notices.MUTANTS.items()})
     cases["notices: the token step appears in ci"] = ("ci", lambda c: c["services"].update({notices.INIT: copy.deepcopy(configs["bench+notices"]["services"][notices.INIT])}))
+    cases.update({f"memory writer: {label}": ("bench+memory", mutate) for label, mutate in memory_recorder.MUTANTS.items()})
+    cases.update({f"memory writer: it appears in {p}": (p, lambda c: c["services"].update({memory_recorder.NAME: copy.deepcopy(configs["bench+memory"]["services"][memory_recorder.NAME])})) for p in ("dev", "ci", "demo")})
     missed = []
     overlay_text = (COMPOSE_FILE.parent / INTRON_OVERLAY).read_text(encoding="utf-8")
     if intron_overlay_text_problems("") == [] or intron_overlay_text_problems("services: {}") == []:
@@ -1766,6 +1776,7 @@ def main():
     configs["bench+ops"] = resolved("bench", with_ops=True)
     configs["bench+publisher"] = resolved("bench", with_publisher=True)
     configs["bench+notices"] = resolved("bench", with_ops=True, with_publisher=True, with_notices=True)
+    configs["bench+memory"] = resolved("bench", with_memory=True)
     configs["bench+brake"] = resolved("bench", with_brake=True)
     found = check(configs["bench+intron"], "bench") + intron_overlay_text_problems((COMPOSE_FILE.parent / INTRON_OVERLAY).read_text(encoding="utf-8"))
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional Intron key overlay")
@@ -1783,6 +1794,9 @@ def main():
     failures += found
     found = check(configs["bench+notices"], "bench")
     print(f"{'FAIL' if found else 'ok  '} profile bench as the G2 run starts it: the ops listener, the policy publisher and the notices (BEN-12)")
+    failures += found
+    found = check(configs["bench+memory"], "bench")
+    print(f"{'FAIL' if found else 'ok  '} profile bench with the optional memory writer overlay (MEM-01)")
     failures += found
     # The vellum targets (ENV-23, ENV-24, ENV-25) are in no profile above: their own rule reads their resolved profile.
     found = vellum.problems(resolved("vellum"))
