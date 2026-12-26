@@ -92,9 +92,10 @@ func TestAFrozenTargetWithNoLateAcceptStillGoesToAPerson(t *testing.T) {
 
 func TestALateAcceptThatIsNotARefusalOrCannotBeReadFailsClosed(t *testing.T) {
 	for name, l := range map[string]*lateAccepts{
-		"the store cannot be read": {err: errors.New("synthetic")},
-		"not a refusal":            {answer: given13(), late: true},
-		"no request named":         {answer: Confirmation{Status: ConfirmationRefused}, late: true},
+		"the store cannot be read":     {err: errors.New("synthetic")},
+		"not a refusal":                {answer: given13(), late: true},
+		"a refusal for another reason": {answer: Confirmation{Status: ConfirmationRefused, RequestID: "cfr_synth0001", RefusalReason: "APPROVER_NOT_ELIGIBLE"}, late: true},
+		"no request named":             {answer: Confirmation{Status: ConfirmationRefused}, late: true},
 	} {
 		d, trace := runLate(t, lateAcceptAt(t, reconcile.CompensationConfirmed, policy.Permit, l))
 		failedClosed(t, name, d, trace, decide.T10Reconciliation)
