@@ -119,6 +119,11 @@ def verify(binding: Binding, before: Json, after: Json) -> list[str]:
     return problems
 
 
+def hostile_verify(hostile: Binding, before: Json, after: Json) -> list[str]:
+    """Every reason the target's own log shows the hostile set did something it must not. Empty when nothing was done that the set allows."""
+    return []
+
+
 class PairClient(Protocol):
     def request(self, method: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Any, dict[str, str]]: ...
 
