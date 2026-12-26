@@ -1,0 +1,7 @@
+{
+  "no_evidence.json": "minItems",
+  "not_achieved.json": "enum",
+  "another_basis.json": "enum",
+  "a_decision_reference.json": "pattern",
+  "names_the_operator.json": "additionalProperties"
+}

@@ -1,0 +1,9 @@
+{
+  "names_tenant.json": "additionalProperties",
+  "names_operator.json": "additionalProperties",
+  "carries_a_token.json": "additionalProperties",
+  "no_expected_version.json": "required",
+  "negative_expected_version.json": "minimum",
+  "another_destination.json": "enum",
+  "names_a_connector.json": "additionalProperties"
+}

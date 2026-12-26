@@ -96,18 +96,15 @@ func Prioritise(st Status, current Priority, table PriorityLookup) (Evaluation, 
 // Reroute is true when the routing names an owner queue. An empty queue is no re-route.
 func (e Evaluation) Reroute() bool { return e.OwnerQueue != "" }
 
-// EventPayload is the payload of the SLA_EVALUATED Record event (PERD 23.5, 32.2: all fields): the clock, its label, the phase, the times in Unix seconds, the elapsed and remaining
-// seconds, and the routing. Members with no value are left out: a clock with no anchor has no started_at, deadline_at or remaining (never assumed), and no queue is no owner_queue.
-// Numbers are int64 and the rest strings and booleans, so the canonical form holds integers only (PERD 32.1).
+// EventPayload is the payload of the SLA_EVALUATED Record event, sla-evaluated-payload.v2 (PERD 23.5, 32.2; A1862, A1887, Interim): the clock, its label, the phase, the times in Unix
+// seconds, the elapsed and remaining seconds. The routing (Priority, OwnerQueue, Raised) is not in it: it stays in the pack and is never recorded. Members with no value are left out:
+// a clock with no anchor has no started_at, deadline_at or remaining (never assumed). Numbers are int64 and the rest strings, so the canonical form holds integers only (PERD 32.1).
 func (e Evaluation) EventPayload() map[string]any {
 	p := map[string]any{
-		"clock_id":        string(e.Status.ClockID),
-		"label":           string(e.Status.Label),
-		"phase":           string(e.Status.Phase),
-		"elapsed":         e.Status.Elapsed,
-		"priority":        string(e.Priority),
-		"priority_raised": e.Raised,
-		"reroute":         e.Reroute(),
+		"clock_id": string(e.Status.ClockID),
+		"label":    string(e.Status.Label),
+		"phase":    string(e.Status.Phase),
+		"elapsed":  e.Status.Elapsed,
 	}
 	if e.Status.StartedAt != nil {
 		p["started_at"] = *e.Status.StartedAt
@@ -117,9 +114,6 @@ func (e Evaluation) EventPayload() map[string]any {
 	}
 	if e.Status.Remaining != nil {
 		p["remaining"] = *e.Status.Remaining
-	}
-	if e.OwnerQueue != "" {
-		p["owner_queue"] = e.OwnerQueue
 	}
 	return p
 }

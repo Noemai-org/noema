@@ -10,8 +10,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
-	"github.com/Noemai-org/noema/services/core/trust/grants/keyfiles"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -23,10 +21,10 @@ import (
 const (
 	// envWorkerShutdownDrain is how long Stop waits for in-flight activities before it stops the worker anyway, in milliseconds.
 	envWorkerShutdownDrain = "NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS"
-	// envWorkerGrantKeyDir is the directory of the grant key files (SEC-09); envWorkerGrantKeyMax is the rotation overlap, one or two keys.
-	envWorkerGrantKeyDir = "NOEMA_GRANT_KEY_DIR"
-	envWorkerGrantKeyMax = "NOEMA_GRANT_KEY_MAX_ACTIVE"
-	// workerGrantKeysCeiling mirrors the most keys a grants.Keys ring holds (one, or two during a rotation).
+	// envWorkerGrantKeyDir is the directory of Trust's public keys (SEC-20; the worker's Controller verifies with them and holds no private key); envWorkerGrantKeyMax is the rotation overlap, one or two keys.
+	envWorkerGrantKeyDir = EnvGrantPublicKeyDir
+	envWorkerGrantKeyMax = EnvGrantKeyMaxActive
+	// workerGrantKeysCeiling is the most keys that may be active at once (one, or two during a rotation).
 	workerGrantKeysCeiling = 2
 )
 
@@ -95,15 +93,12 @@ func (i routeGrantIssuer) IssueRouteGrant(ctx context.Context, req workflows.Rou
 	return res.GrantIDs[0], nil
 }
 
-// grantKeyVerifier adapts the key ring to the Controller's KeyVerifier (E1): the signature is checked under the key it names, which must be active.
-type grantKeyVerifier struct{ keys *grants.Keys }
-
-func (v grantKeyVerifier) VerifyWith(keyID string, msg []byte, sigHex string) bool {
-	return v.keys.VerifyBytes(contracts.CommonV1Sig{KeyId: keyID, Value: sigHex}, msg)
-}
-
-// loadWorkerGrantKeys reads the grant key ring from NOEMA_GRANT_KEY_DIR. Both settings are required and have no default; the overlap is one key or two. An error never holds a key.
-func loadWorkerGrantKeys(env Env) (*grants.Keys, error) {
+// loadWorkerGrantVerifier reads Trust's public keys from NOEMA_GRANT_PUBLIC_KEY_DIR for the worker's Controller (E1). Both settings are required and have no default; the overlap is one key or two. The
+// worker is given the public key directory and nothing of Trust's signing directory (SEC-20, SoT §47.4). An error never holds a key.
+func loadWorkerGrantVerifier(env Env) (controller.KeyVerifier, error) {
+	if err := refuseRetiredGrantSetting(env); err != nil {
+		return nil, err
+	}
 	dir := env.Getenv(envWorkerGrantKeyDir)
 	if dir == "" {
 		return nil, fmt.Errorf("cmd/core: %s is required", envWorkerGrantKeyDir)
@@ -112,11 +107,11 @@ func loadWorkerGrantKeys(env Env) (*grants.Keys, error) {
 	if err != nil || n < 1 || n > workerGrantKeysCeiling {
 		return nil, fmt.Errorf("cmd/core: %s must be 1 or 2", envWorkerGrantKeyMax)
 	}
-	keys, err := keyfiles.Load(dir, keyfiles.Options{MaxActive: n})
+	v, err := loadGrantVerifier(dir, n)
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: %s: %w", envWorkerGrantKeyDir, err)
 	}
-	return keys, nil
+	return v, nil
 }
 
 // escalateDeps are what the composition supplies: the Execution Controller's own parts (clock, receipt signer, grant source, binder, revalidator, ledger, dispatcher, IDs), the case
@@ -133,6 +128,8 @@ type escalateDeps struct {
 	Reader   workflows.CaseReader
 	Decider  RouteDecider
 	Metrics  *controller.Metrics // A1734, A2053: the counters the worker's Controller shares, kept by the caller so its refusal count can be read
+	// Modes is the mode gate of E6b (TRU-21). The production caller sets it; a test of another rule may leave it nil.
+	Modes controller.ModeGate
 }
 
 // buildEscalatePorts builds the three activity ports: the bridge's executor over a Controller whose grant keys come from the key files, the supplied case read-back, and the route
@@ -155,7 +152,7 @@ func buildEscalatePorts(env Env, d escalateDeps) (workerPorts, error) {
 	if missing != "" {
 		return workerPorts{}, fmt.Errorf("cmd/core: the escalation ports need %s", missing)
 	}
-	keys, err := loadWorkerGrantKeys(env)
+	keys, err := loadWorkerGrantVerifier(env)
 	if err != nil {
 		return workerPorts{}, err
 	}
@@ -163,8 +160,8 @@ func buildEscalatePorts(env Env, d escalateDeps) (workerPorts, error) {
 	if err != nil {
 		return workerPorts{}, err
 	}
-	ctl := &controller.Controller{Clock: d.Clock, Keys: grantKeyVerifier{keys: keys}, Receipts: d.Receipts, Grants: d.Grants, Bind: d.Bind, Reval: d.Reval, Ledger: d.Ledger,
-		Out: d.Out, IDs: d.IDs, Metrics: d.Metrics} // A1734, A2053: the worker's Controller counts an INVALID-list refusal into the composition's counters
+	ctl := &controller.Controller{Clock: d.Clock, Keys: keys, Receipts: d.Receipts, Grants: d.Grants, Bind: d.Bind, Reval: d.Reval, Ledger: d.Ledger,
+		Out: d.Out, IDs: d.IDs, Modes: d.Modes, Metrics: d.Metrics} // A1734, A2053: the worker's Controller counts an INVALID-list refusal into the composition's counters
 	return workerPorts{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: d.Reader, Issuer: issuer, Metrics: d.Metrics}, nil
 }
 

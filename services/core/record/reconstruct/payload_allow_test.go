@@ -125,6 +125,10 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 		out.items = &sh
 	}
 	out.unique, _ = node["uniqueItems"].(bool)
+	if v, ok := node["minItems"].(json.Number); ok { // rule_ids and reason_codes (minor 4.10, A1593)
+		n, _ := v.Int64()
+		out.minItems = int(n)
+	}
 	if props, ok := node["properties"].(map[string]any); ok && out.kind == "object" {
 		out.members = map[string]shape{}
 		for k, v := range props {
@@ -241,11 +245,22 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 			if cond, ok := def["if"].(map[string]any); ok {
 				when := keysOf(cond["properties"].(map[string]any))[0]
 				want = &conditional{when: when, value: cond["properties"].(map[string]any)[when].(map[string]any)["const"].(string)}
+				requires, refuses := def["then"].(map[string]any), def["else"].(map[string]any)
+				if _, inverse := refuses["required"]; inverse { // SlaEvaluatedPayload (A1862): the times are refused with NOT_STARTED and required otherwise, and elapsed is 0 with it
+					requires, refuses = refuses, requires
+					want.unless = true
+					for name, v := range refuses["properties"].(map[string]any) {
+						if v.(map[string]any)["const"] != json.Number("0") || want.zero != "" {
+							t.Errorf("%s (%s): a rule on %s that the core does not model", et, f.def, name)
+						}
+						want.zero = name
+					}
+				}
 				var thenReq, elseRefused []string
-				for _, r := range def["then"].(map[string]any)["required"].([]any) {
+				for _, r := range requires["required"].([]any) {
 					thenReq = append(thenReq, r.(string))
 				}
-				for _, alt := range def["else"].(map[string]any)["not"].(map[string]any)["anyOf"].([]any) {
+				for _, alt := range refuses["not"].(map[string]any)["anyOf"].([]any) {
 					for _, r := range alt.(map[string]any)["required"].([]any) {
 						elseRefused = append(elseRefused, r.(string))
 					}
@@ -302,8 +317,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 22 {
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 22", n)
+	if n := len(payloadAllow); n != 28 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891)
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 28", n)
 	}
 }
 
@@ -366,6 +381,14 @@ func validPayloads() map[string]map[string]any {
 		"EFFECT_SLOT_RELEASED": {"slot_key": slotKeyA, "slot_epoch": jn("1"), "capability_id": capA, "grant_id": "grt_synth0002", "decision_id": "dec_synth0001",
 			"finding_id": "fnd_synth0001"},
 		"CONNECTOR_QUALIFIED": {"connector_id": "synth-core", "command": "synth.cap.apply_effect", "tier": "A", "qualified_at": tsA, "valid_until": tsB, "qualification_hash": digestA},
+		"CIRCUIT_STATE_CHANGED": {"capability_id": capA, "from_state": "CLOSED", "to_state": "OPEN", "reason": "ERROR_RATE_REACHED",
+			"window_calls": jn("4"), "window_failures": jn("2")},
+		"TRIPWIRE_FIRED": {"rule_id": "synth.stale_burst", "signal": "STALE_VERSION_REJECTIONS", "scope_kind": "CAPABILITY", "scope_ref": capA, "rules_hash": digestA},
+		"POLICY_EVALUATED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1", "rule_ids": []any{"synth.pol.default.permit_reads", "synth.pol.tenant.hold"},
+			"reason_codes": []any{"NOT_AUTHORIZED", "synth.reason.hold"}},
+		"SLA_EVALUATED":  {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
+		"HANDOFF_OPENED": {"handoff_ref": "hof_synth0001"},
+		"TRUST_REFUSED":  {"decision_id": "dec_synth0001", "reason_codes": []any{"NOT_AUTHORIZED"}},
 		"WORK_ORDER_ISSUED": {"grant_id": "grt_synth0002", "capability_id": capA, "connector_id": "synth-core", "tier": "C", "slot_key": slotKeyA,
 			"slot_epoch": jn("1")},
 		"EXPOSURE_RESERVED": meter,

@@ -62,3 +62,41 @@ State: slice 1 in review (Draft, stacked on noema#163). Owner per tasks.csv: C1;
 - Tests added (REQ-TRU-005, REQ-EXE-001; INV-03, INV-17): `TestAGrantWithNoPolicyVersionIsRefusedAtTheSpendAndNothingIsWritten` (empty, no `@`, no policy id, no version: no `grant_spend`, no idempotency record, grant still ISSUED, no `GRANT_SPENT` or `DISPATCH_ATTEMPTED`). Regression cases: the red at `69a3762d7`. Debt entries: none. Conflicts raised: none.
 - Hand mutant: dropping the new check (the old `!ok` return) fails three of the four cases. The "no version" case (`<policy>@`) already refused through the publication comparison before this change, so a mutant that keeps only `id == ""` survives that one case by design.
 - This is a code push after a possible READY: it needs a fresh SR READY at the new head.
+
+# Session 2026-12-23 · TRU-08 · G2 (the contract of POLICY_EVALUATED, record-event.v4 minor 4.10)
+
+## Session summary
+- What changed: `PolicyEvaluatedPayload` (`policy_id`, `policy_version`, `rule_ids`, optional `reason_codes`) in `record-event.v4`, byte for byte in v5 and carried into v6; the version table gives POLICY_EVALUATED 4.10; `reconstruction.v4` and the view's allow-list serve it to the audit principal; generated Go and Python types; the migration note in `contracts/README.md`. Stacked on noema#1607 (minor 4.9).
+- Why: A1593: the contract pull request comes before the producer when the payload lacks `rule_ids`. A1546, A1752 and A1754 say the event names the rule IDs.
+- Risks, and how they are contained: an event recorded as 3.0 still verifies (only the payload's hash is in the hashed body); a payload that is not of the definition is omitted and counted by the view, never served in part. If an earlier minor is dropped, 4.10 is renumbered.
+- Tests added (REQ-TRU-005, REQ-TRU-007, REQ-AUD-001, REQ-AUD-003, INV-09, AGENT-15): `tools/contracts/test_tru08_record_event_v410.py`, `record/reconstruct/payload_policy_test.go`, eleven fixtures in v4 and the same in v6.
+- Regression cases added: none (no defect).
+- Debt entries: none.
+- Conflicts raised: none.
+
+### Audit
+| Item | What the base had | What this adds | What is missing |
+|---|---|---|---|
+| The contract names `rule_ids` (A1593) | the type since v1, no payload definition | the definition at 4.10 | nothing |
+| v5 and v6 carry it (A1062, A1828) | 4.9 carried | 4.10 carried, the v5 hash unchanged | nothing |
+| Reconstruction serves the rule IDs (A1754) | policy ID, version and reasons in the policy section | the whole payload in `payloads`, to the audit principal | the pack's `control_refs` beside them (PCK-06) |
+| A producer writes the event | none on `main` | nothing: not in this change | the producer's own pull request must write the version of the table |
+
+### Overlap
+- noema#1607: this is stacked on it. noema#1570, noema#1568 and noema#1548 edit the same lists in `contracts/record-event-versions.json`, the three record-event schemas, `tools/contracts/drift.py`, the pins in `tools/contracts/`, `record/reconstruct/payload_allow.go`, its tests and the two goldens. A merge keeps both sides' entries, counts the types served again, and regenerates the types and the goldens.
+- noema#1601 edits `record/reconstruct/project.go`, which this does not touch.
+
+### Adversarial QA (AGENTS §12)
+- Red: `'PolicyEvaluatedPayload' not found in` the definitions of `record-event.v4`, and `EventMinor("POLICY_EVALUATED") = "3.0", true; want "4.10"`.
+- Hand mutants, fifteen, each caught: in v4, `minItems` or `uniqueItems` of `rule_ids` dropped, `rule_ids` optional, the object opened; v5's definition different; v6's absent; the table at 3.0 and at 4.1; the view bound to another definition; in the allow-list, `minItems` ignored, `minItems` of the rules absent, the rules optional, a reason code missing; the chain refusing 3.0; the chain reading one-digit minors only.
+- Boundary: no rule, a rule twice, an ID that is text, a null, a version without its policy, an empty list of reasons, a reason that is text, every core reason at once, a member the contract does not name: refused or dropped as the tests say.
+- Huge: a list has no limit in this contract (no precedent, AGENT-16). The view's bound on the number of payloads (`reconstruction.v4`, 1000) is unchanged. No large list was run.
+- Concurrent, replayed, a crash at each step: not applicable, nothing here writes. Wrong tenant and wrong identity: unchanged; the view's own tests cover them, and the payload names no principal and no tenant.
+- Try to break: a payload cannot carry the outcome, a second version or free text (closed object, one version string, coded reasons). A rule ID with a long run of digits is not served (the guard of A184). The schema cannot check that `policy_version` names the event's own `policy_id`: the writer builds one from the other.
+- The probe with the producer's file: as it stands, `writer_versions_test.go` refuses it (`writes POLICY_EVALUATED as schema_version "3.0"; the table says [4.10]`); with the version named, it passes.
+
+## Pre-work for the next agent
+- Exact next step: the producer's branch merges this one and writes the table's version.
+- Open questions (owner): one event for one policy version is the safer reading, not a ruling (Architect).
+- Files to read first: `contracts/README.md` (minor 4.10), `tools/contracts/test_tru08_record_event_v410.py`.
+- Do not touch: `V5_SHA256`; the 4.9 entries (noema#1607).

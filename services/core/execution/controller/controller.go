@@ -11,6 +11,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 // Controller runs the spend-and-dispatch protocol of PERD section 27.1, steps E1 to E11, for one grant.
@@ -28,6 +29,9 @@ type Controller struct {
 	Ledger   Ledger
 	Out      Dispatcher
 	IDs      IDs
+	// Modes is the mode gate of E6b (TRU-21, REQ-TRU-017): the setting a grant was bound to must still be the one in force before it is revalidated and spent. The composition always sets it. A Controller
+	// built without one has no mode check, which only a test of another rule does; nothing in a deployment is composed that way (cmd/core refuses to build one).
+	Modes ModeGate
 	// Quals is the tier gate's source (REQ-EXE-010): the current signed qualification of the plan step's connector command. Required for a governed write: with none, a governed write is refused at bind.
 	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
@@ -61,10 +65,10 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	}
 	g := sg.Grant
 
-	// E1: signature, under any active key ID and the signing label of the grant's own major (A889): a v1 signature never verifies as v2 and the reverse.
-	canon, err := crypto.CanonicalJSON(g)
-	signing := grantSigningMessage(g.SchemaVersion)
-	if err != nil || signing == nil || !c.Keys.VerifyWith(sg.Sig.KeyID, signing(canon), sg.Sig.Value) {
+	// E1: the signature, as Trust's public keys verify it to authorise (SEC-20): an Ed25519 key of Trust that is ACTIVE, the label of the grant's own major (A889: a v1 signature never
+	// verifies as v2 and the reverse), and a signed body that names a tenant (the one it carries). Anything else, and a controller with no verifier, voids the grant: it fails closed.
+	// Whether that tenant is the caller's is E2's check, so that a grant that is signed and addressed to another tenant is a BINDING_MISMATCH, not a bad signature (REQ-SEC-004).
+	if !c.signatureAuthorises(sg, g) {
 		return c.void(ctx, g, VoidSignatureInvalid)
 	}
 	if err := c.at(PointAfterE1); err != nil {
@@ -149,6 +153,12 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	// E6: the tenant kill switch is off and the circuit is closed. An unreadable switch counts as on.
 	if on, err := c.Bind.WritesEnabled(ctx, tenantID); err != nil || !on {
 		return c.void(ctx, g, VoidWritesDisabled)
+	}
+	// E6b: the capability's mode setting is the one the grant was bound to (TRU-21). A setting that changed, is gone or cannot be read refuses the grant; nothing is spent.
+	if c.Modes != nil {
+		if r := c.modeVoid(ctx, g); r != "" {
+			return c.void(ctx, g, r)
+		}
 	}
 	if err := c.at(PointAfterE6); err != nil {
 		return Outcome{}, err
@@ -298,15 +308,29 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	return Outcome{Receipt: &rc}, nil
 }
 
-// grantSigningMessage is the message a grant's signature covers, by the major of its schema_version (A889); nil for a major this controller does not know, which verifies as nothing.
-func grantSigningMessage(schemaVersion string) func([]byte) []byte {
+// grantKind is the signed kind of a grant, by the major of its schema_version (A889); false for a major this controller does not know, which verifies as nothing.
+func grantKind(schemaVersion string) (sigverify.Kind, bool) {
 	switch major, _, _ := strings.Cut(schemaVersion, "."); major {
 	case "1":
-		return crypto.GrantSigningMessage
+		return sigverify.GrantV1, true
 	case "2":
-		return crypto.GrantV2SigningMessage
+		return sigverify.GrantV2, true
 	}
-	return nil
+	return "", false
+}
+
+// signatureAuthorises is E1: the grant's signature verifies, through the public keys of Trust, to authorise this tenant's write. The signed bytes are the JCS form of the grant as read, without
+// its sig, so a member the grant carries that Trust did not sign breaks the signature.
+func (c *Controller) signatureAuthorises(sg SignedGrant, g Grant) bool {
+	kind, ok := grantKind(g.SchemaVersion)
+	if !ok || c.Keys == nil {
+		return false
+	}
+	canon, err := crypto.CanonicalJSON(g)
+	if err != nil {
+		return false
+	}
+	return c.Keys.Authorise(sigverify.Signed{Kind: kind, Tenant: g.TenantID, KeyID: sg.Sig.KeyID, Value: sg.Sig.Value, Canon: canon}) == nil
 }
 
 // slotBound is the slot rule of E5 (A943, A890): the slot members exist only on a grant of major 2, and a step that declares `governed_write` needs both, a slot key and an epoch of at least 1.

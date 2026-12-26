@@ -16,13 +16,15 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 )
 
 // Fixed synthetic identifiers: one logical action on one transaction.
 const (
 	TenantID    = "ten_sim"
 	PrincipalID = "usr_sim"
-	KeyID       = "sim-key-1"
+	KeyID       = "trust.ed25519.1" // Trust's key ID: the simulation signs the way Trust signs (SEC-20)
 	Capability  = "sim.cap.create_case"
 	TargetRef   = "sim.transaction:TX1"
 )
@@ -84,7 +86,7 @@ const (
 type World struct {
 	mu    sync.Mutex
 	Clock *clock.Manual
-	Keys  *crypto.KeyRing
+	Keys  *sigtest.Ring
 
 	// Authoritative state read by E3 to E7 (the test mutates these).
 	IntentHash      string
@@ -129,6 +131,8 @@ type World struct {
 	// Network.
 	faults func() FaultMode // next fault for each dispatch
 	nextID int
+	// SpentAtOverride, when set, is the spent time that Dispatching reports for every attempt (A2030's age tests); nil: the clock's now.
+	SpentAtOverride *time.Time
 	// IDErr, when set, makes the ID source fail (the entropy source is unavailable).
 	IDErr  error
 	stored map[string]controller.SignedGrant
@@ -138,7 +142,7 @@ type World struct {
 func NewWorld(secret []byte) *World {
 	w := &World{
 		Clock:           clock.NewManual(time.Date(2026, 10, 1, 9, 50, 0, 0, time.UTC)),
-		Keys:            crypto.NewKeyRing(map[string][]byte{KeyID: secret}),
+		Keys:            sigtest.Synthetic(string(secret), KeyID, "trust.ed25519.2"),
 		IntentHash:      hashOf("intent-1"),
 		DecisionAllowed: true,
 		ActivePolicies:  map[string]string{"sim.pol": "1.0"},
@@ -155,6 +159,15 @@ func (w *World) SetFaults(f func() FaultMode) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.faults = f
+}
+
+// Registry is what the Controller holds of Trust's keys: the verifying registry of the world's ring, public keys only.
+func (w *World) Registry() *sigverify.Registry {
+	reg, err := w.Keys.RegistryOf(nil)
+	if err != nil {
+		panic(err)
+	}
+	return reg
 }
 
 func hashOf(s string) string {
@@ -520,6 +533,14 @@ func (w *World) confirmedRefusalLocked(grant string) bool {
 	return false
 }
 
+// spentAtOf is the spent time reported for an attempt; the caller holds w.mu.
+func (w *World) spentAtOf() time.Time {
+	if w.SpentAtOverride != nil {
+		return *w.SpentAtOverride
+	}
+	return w.Clock.Now()
+}
+
 // Dispatching implements controller.Ledger.
 func (w *World) Dispatching(context.Context, string) ([]controller.Pending, error) {
 	w.mu.Lock()
@@ -528,7 +549,7 @@ func (w *World) Dispatching(context.Context, string) ([]controller.Pending, erro
 	for _, rec := range w.idem {
 		for _, a := range rec.Attempts {
 			if _, done := w.receipts[fmt.Sprintf("%s#%d", a.GrantID, a.Number)]; !done {
-				out = append(out, controller.Pending{GrantID: a.GrantID, TenantID: TenantID, CorrelationID: "corr_sim01", IdempotencyKey: rec.Key, CapabilityID: Capability, SpentAt: w.Clock.Now(), Attempt: a.Number})
+				out = append(out, controller.Pending{GrantID: a.GrantID, TenantID: TenantID, CorrelationID: "corr_sim01", IdempotencyKey: rec.Key, CapabilityID: Capability, SpentAt: w.spentAtOf(), Attempt: a.Number})
 			}
 		}
 	}

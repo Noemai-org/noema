@@ -29,7 +29,7 @@ func TestTheRecordersConfigurationIsTheSettingsTheKeysTheSeamsAndThePacksEscalat
 	if cfg.GrantLifetime != 7*time.Second || cfg.RecordLifetime != 8*time.Second || cfg.TxTimeout != 900*time.Millisecond {
 		t.Errorf("lifetimes %v %v %v; want the settings' own (7000, 8000, 900 ms)", cfg.GrantLifetime, cfg.RecordLifetime, cfg.TxTimeout)
 	}
-	if cfg.Keys != in.Keys || cfg.Appender == nil || cfg.Begin != in.Begin || cfg.Facts != in.Facts || cfg.Clock != in.Clock {
+	if cfg.Signer != in.Signer || cfg.Appender == nil || cfg.Begin != in.Begin || cfg.Facts != in.Facts || cfg.Clock != in.Clock {
 		t.Errorf("a seam was dropped or replaced: %+v", cfg)
 	}
 	if cfg.IDs == nil || cfg.Entropy == nil {
@@ -67,5 +67,27 @@ func TestFillOfAGappedLaneKeepsAFieldThatWasAlreadySet(t *testing.T) {
 	a := p.fill(TrustAdapters{Intents: full.Intents, Recorder: full.Recorder})
 	if a.Intents != full.Intents || a.Recorder != full.Recorder {
 		t.Errorf("a gapped lane replaced a field that was set: %+v", a)
+	}
+}
+
+// EXE-18 (REQ-TRU-010): the Recorder of the production composition binds each ESCALATE to the tenant's handoff setting. Without the binder no handoff could ever be delivered.
+func TestTheRecorderBindsHandoffsToTheTenantsSetting(t *testing.T) {
+	cfg, missing, err := decisionRecorderConfig(decInputs(t, nil))
+	if err != nil || len(missing) > 0 {
+		t.Fatalf("config: %v, %v", err, missing)
+	}
+	if cfg.HandoffModes == nil { // EXE-18 (A1855): an ESCALATE names the mode in force
+		t.Error("no Recorder may be built without the reader of the mode a handoff names")
+	}
+	if cfg.Handoffs == nil {
+		t.Fatal("the Recorder is composed without the handoff binder")
+	}
+	if cfg.Unopenable == nil { // A2121: a matter nobody can open is counted, and raised on a live tenant
+		t.Error("the Recorder is composed without the counter of the handoffs nobody can open")
+	}
+	in := decInputs(t, nil)
+	in.Unopenable = nil
+	if _, _, err := decisionRecorderConfig(in); err == nil {
+		t.Error("a Recorder is configured with nothing to tell of a handoff nobody can open")
 	}
 }

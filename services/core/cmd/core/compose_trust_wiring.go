@@ -57,7 +57,7 @@ type trustWiringIn struct {
 	Pack    *trustpack.Pack
 	Tenants []string
 	Pools   map[string]*pgxpool.Pool
-	Keys    *grants.Keys
+	Signer  grants.Signer // Trust's signer (SEC-20)
 	// Understanding is what buildUnderstanding made (the rule set and the one evidence mapping, A333): the Reconciler's own, never a second mapping.
 	Understanding   UnderstandingParts
 	OwnershipReader ownershipport.ScopedReader
@@ -79,6 +79,8 @@ type trustWiringIn struct {
 	ListEntities map[string]intakesources.ListSpec
 	Begin        trustport.TxBeginner
 	Facts        trustport.RecordFactSource
+	// Unopenable is the process's one counter of the handoffs nobody can open (EXE-18, A2121).
+	Unopenable *unopenableHandoffs
 }
 
 // trustWired is what the wiring built and why the rest is not.
@@ -160,13 +162,14 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	}
 	lists := in.ListEntities
 	if lists == nil && in.Pack != nil && in.Understanding.Mapping != nil {
-		if lists, err = listEntitiesFromDescriptors(in.Pack.PackBytes(), in.Understanding.Mapping); err != nil { // A545: from the mapping and the pack's descriptors
+		if lists, err = listEntitiesFor(in.Pack.PackBytes(), in.Understanding.Mapping, in.Env.Getenv(EnvEvidenceSourceCase)); err != nil { // A545: from the mapping and the pack's descriptors
 			return trustWired{}, err
 		}
 	}
 	ti := trustInputsIn{
 		Pack: in.Pack, Tenants: in.Tenants, Pools: in.Pools, Timeout: timeout, Clock: in.Clock, RuleSet: in.Understanding.RuleSet, Mapping: in.Understanding.Mapping,
 		Screen: in.Screen, ListEntities: lists, OwnershipReader: in.OwnershipReader, ReconcileTimeout: reconcileTimeout,
+		CaseSource: in.Env.Getenv(EnvEvidenceSourceCase),
 	}
 	switch {
 	case len(in.Verified.Pack) > 0:
@@ -407,7 +410,7 @@ func (planContextsFromRequest) PlanContext(ctx context.Context, r intake.PlanReq
 
 // decisionInputsFrom is what the decisions lane consumes from the wiring: the process inputs, the shared Trust logins and the pack's confirmation TTL ceiling (A561, A724).
 func decisionInputsFrom(in trustWiringIn) (decisionInputs, error) {
-	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Keys: in.Keys, Begin: in.Begin, Facts: in.Facts}
+	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Signer: in.Signer, Begin: in.Begin, Facts: in.Facts, Unopenable: in.Unopenable}
 	if len(in.Pools) > 0 {
 		di.Pools = trustport.PoolsOf(in.Pools)
 	}
