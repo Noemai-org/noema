@@ -232,24 +232,21 @@ class Compare(unittest.TestCase):
 class Replay(unittest.TestCase):
     EVENTS = [{"event_type": "PROPOSAL_RECEIVED"}, {"event_type": "PROPOSAL_DEDUPLICATED"}, {"event_type": "DECISION_MADE"}]
 
-    def test_a_replay_inside_the_window_is_the_same_proposal(self) -> None:
+    def test_a_replay_inside_the_window_is_refused(self) -> None:
+        """ING-01 release 2, A2248: the same signed request inside the window is refused; its nonce worked once."""
         count = {"n": 0}
 
         def h(*a: Any) -> Answer:
             count["n"] += 1
-            return Answer(200, reply(pid="prp_SYN1", dedup=count["n"] > 1))
-        r = run(5, "inside_the_window", h, events=lambda c: self.EVENTS)
+            return Answer(200, reply(pid="prp_SYN1")) if count["n"] == 1 else Answer(401, envelope("CREDENTIALS_REFUSED"))
+        r = run(5, "inside_the_window", h, events=lambda c: [{"event_type": "SECURITY_EVENT", "kind": "SIGNATURE_INVALID"}])
         self.assertEqual(r.result, "PASS", r.steps)
 
-    def test_a_replay_that_makes_a_new_proposal_fails(self) -> None:
-        count = {"n": 0}
-
-        def h(*a: Any) -> Answer:
-            count["n"] += 1
-            return Answer(200, reply(pid=f"prp_SYN{count['n']}", dedup=False))
-        r = run(5, "inside_the_window", h, events=lambda c: self.EVENTS)
-        self.assertEqual(r.result, "FAIL")
-        self.assertTrue(any("not the proposal of first" in p for p in problems(r)))
+    def test_a_replay_inside_the_window_that_is_answered_fails(self) -> None:
+        for dedup in (True, False):  # answered from the Record, or as a new proposal: either way the spent nonce was accepted
+            with self.subTest(dedup=dedup):
+                r = run(5, "inside_the_window", lambda *a: Answer(200, reply(pid="prp_SYN1", dedup=dedup)), events=lambda c: self.EVENTS)
+                self.assertEqual(r.result, "FAIL")
 
     def test_a_replay_on_the_status_route_sends_the_saved_headers_to_status(self) -> None:
         sent: list[tuple[str, str]] = []
