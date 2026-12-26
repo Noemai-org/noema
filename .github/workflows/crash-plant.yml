@@ -1,5 +1,5 @@
-# TST-05 (REQ-TST-008, A2323): proof that the crash-point checks can fail. With the marker file `.plant/crash-blind-resend` present, this job applies tools/ci/plants/blind-resend.patch to the
-# execution controller INSIDE THE JOB (production source is never edited in git): a revalidation that fails sends the target a second create under a new key. The same crash tests that
+# TST-05 (REQ-TST-008, A2323): proof that the crash-point checks can fail. With a marker file `.plant/<name>` present, this job applies tools/ci/plants/<name>.patch to the
+# core INSIDE THE JOB (production source is never edited in git): a revalidation that fails sends the target a second create under a new key. The same crash tests that
 # are green without the plant (TestCrashMatrix, all points; TestCrashAfterVerdictStored) must then be RED. The job reports the tests' own result: red with the marker, green without it.
 # A red run of this job with the marker is the evidence, not a defect. Remove the marker and it is green. The patch is checked to apply to the current tree by tools/ci/test_crash_plant.py,
 # so the plant cannot rot. Real SIGKILL, real PostgreSQL 17.11 with pgsodium, real mock-case; no secret, no provider. SYNTHETIC (AGENT-25).
@@ -26,22 +26,25 @@ jobs:
         run: |
           set -eu
           base="${{ github.event.pull_request.base.sha }}"
-          if [ -f .plant/crash-blind-resend ]; then echo "plant=blind-resend" >> "$GITHUB_OUTPUT"; echo run=true >> "$GITHUB_OUTPUT"
-          elif git diff --name-only --no-renames "$base" HEAD | grep -qE '^(services/core/(execution|adapters/outcome_e2e)/|tools/ci/plants/|\.github/workflows/crash-plant\.yml)'; then echo "plant=none" >> "$GITHUB_OUTPUT"; echo run=true >> "$GITHUB_OUTPUT"
-          else echo "plant=none" >> "$GITHUB_OUTPUT"; echo run=false >> "$GITHUB_OUTPUT"; fi
+          plant=none
+          if [ -d .plant ]; then plant="$(ls .plant | grep -v '^README' | head -1)"; plant="${plant:-none}"; fi
+          echo "plant=$plant" >> "$GITHUB_OUTPUT"
+          if [ "$plant" != none ]; then echo run=true >> "$GITHUB_OUTPUT"
+          elif git diff --name-only --no-renames "$base" HEAD | grep -qE '^(services/core/(execution|outcome|adapters/outcome_e2e)/|tools/ci/plants/|\.github/workflows/crash-plant\.yml)'; then echo run=true >> "$GITHUB_OUTPUT"
+          else echo run=false >> "$GITHUB_OUTPUT"; fi
       - if: steps.scope.outputs.run == 'true'
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: services/core/go.mod
           cache-dependency-path: services/core/go.mod
-      - name: Plant the fault (only when the marker is present)
-        if: steps.scope.outputs.run == 'true' && steps.scope.outputs.plant == 'blind-resend'
+      - name: Plant the fault (only when a marker is present)
+        if: steps.scope.outputs.run == 'true' && steps.scope.outputs.plant != 'none'
         run: |
           set -eu
-          git apply --check tools/ci/plants/blind-resend.patch
-          git apply tools/ci/plants/blind-resend.patch
+          git apply --check "tools/ci/plants/${{ steps.scope.outputs.plant }}.patch"
+          git apply "tools/ci/plants/${{ steps.scope.outputs.plant }}.patch"
           git diff --stat
-          echo "PLANTED: blind-resend (a failed revalidation sends a second create under a new key)" >> "$GITHUB_STEP_SUMMARY"
+          echo "PLANTED: ${{ steps.scope.outputs.plant }}" >> "$GITHUB_STEP_SUMMARY"
       - name: Build and start the database image
         if: steps.scope.outputs.run == 'true'
         run: |
@@ -56,6 +59,22 @@ jobs:
         working-directory: services/core
         run: |
           set -eu
-          echo "plant=${{ steps.scope.outputs.plant }}"
-          go test -race -count=1 -v -timeout 30m -run '^(TestCrashMatrix|TestCrashAfterVerdictStored)$' ./adapters/outcome_e2e/ 2>&1 | tee "$RUNNER_TEMP/crash.txt"
-          if grep -q -- '--- SKIP' "$RUNNER_TEMP/crash.txt"; then echo "a crash point was skipped"; exit 1; fi
+          plant="${{ steps.scope.outputs.plant }}"
+          echo "plant=$plant"
+          # Each plant runs only the check it targets, so a red run is attributable to that check. No plant (and the blind re-send) runs every crash check.
+          e2e='^(TestCrashMatrix|TestCrashAfterVerdictStored)$'
+          ledger=''
+          case "$plant" in
+            none) ledger='^TestAKillInside' ;;
+            blind-resend) ;;
+            recover-resend) e2e='^TestCrashMatrix$/^while_the_request_is_in_flight' ;;
+            spend-hook-after-commit) e2e='^TestCrashMatrix$/^before_the_spend_commits' ; ledger='^TestAKillInsideTheSpendTransaction' ;;
+            verdict-wrong) e2e='^TestCrashMatrix$/^the_target_commits_and_the_response_is_lost' ;;
+            *) echo "unknown plant $plant"; exit 1 ;;
+          esac
+          rc=0
+          go test -race -count=1 -v -timeout 30m -run "$e2e" ./adapters/outcome_e2e/ 2>&1 | tee "$RUNNER_TEMP/crash.txt" || rc=1
+          if [ -n "$ledger" ]; then go test -race -count=1 -v -timeout 20m -run "$ledger" ./execution/ledger/ 2>&1 | tee -a "$RUNNER_TEMP/crash.txt" || rc=1; fi
+          if grep -q -- '--- SKIP' "$RUNNER_TEMP/crash.txt"; then echo "a crash point was skipped"; rc=1; fi
+          if ! grep -q -- '--- PASS' "$RUNNER_TEMP/crash.txt" && [ "$rc" = 0 ]; then echo "no test ran"; rc=1; fi
+          exit "$rc"

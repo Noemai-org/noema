@@ -1,4 +1,4 @@
-"""The crash-plant proof can run (TST-05, REQ-TST-008, A2323): the plant applies to the current tree, the marker is the only switch, and the workflow reports the tests' own result.
+"""The crash-plant proof can run (TST-05, REQ-TST-008, A2323): every plant applies to the current tree, a marker file is the only switch, and the workflow reports the tests' own result.
 
 A plant that no longer applies would turn "the check can fail" into a job that fails for the wrong reason, or never plants. These checks run in the required `checks` job on every pull request."""
 import subprocess
@@ -6,35 +6,47 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PATCH = ROOT / "tools/ci/plants/blind-resend.patch"
+PLANTS = ROOT / "tools/ci/plants"
 WORKFLOW = ROOT / ".github/workflows/crash-plant.yml"
+# plant name: (the one file it changes, text that shows what it plants)
+EXPECTED = {
+    "blind-resend": ("services/core/execution/controller/controller.go", ["c.Out.Dispatch(", '"retry-"', "Params: step.Params"]),
+    "recover-resend": ("services/core/execution/controller/recover.go", ["c.Out.Dispatch(", '"recover-"', "transaction_ref"]),
+    "spend-hook-after-commit": ("services/core/execution/ledger/retry.go", ["PointInSpendTxBeforeCommit", "res.Spent"]),
+    "verdict-wrong": ("services/core/outcome/verifier/verifier.go", ["verdict: NotAchieved"]),
+}
 
 
 class CrashPlant(unittest.TestCase):
-    def test_the_plant_applies_to_the_current_controller(self) -> None:
-        done = subprocess.run(["git", "apply", "--check", str(PATCH)], cwd=ROOT, capture_output=True, text=True)
-        self.assertEqual(done.returncode, 0, done.stderr)
+    def test_there_is_a_patch_for_exactly_the_expected_plants(self) -> None:
+        self.assertEqual(sorted(p.stem for p in PLANTS.glob("*.patch")), sorted(EXPECTED))
 
-    def test_the_plant_sends_a_second_create_under_a_new_key_and_touches_one_file(self) -> None:
-        text = PATCH.read_text(encoding="utf-8")
-        files = [line for line in text.splitlines() if line.startswith("+++ ")]
-        self.assertEqual(len(files), 1)
-        self.assertIn("services/core/execution/controller/controller.go", files[0])
-        self.assertIn("c.Out.Dispatch(", text)
-        self.assertIn('"retry-"', text)
+    def test_every_plant_applies_to_the_current_tree_and_touches_one_file(self) -> None:
+        for name, (path, texts) in EXPECTED.items():
+            patch = PLANTS / f"{name}.patch"
+            done = subprocess.run(["git", "apply", "--check", str(patch)], cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, f"{name}: {done.stderr}")
+            text = patch.read_text(encoding="utf-8")
+            files = [line for line in text.splitlines() if line.startswith("+++ ")]
+            self.assertEqual(len(files), 1, name)
+            self.assertIn(path, files[0], name)
+            for want in texts:
+                self.assertIn(want, text, f"{name}: {want}")
 
-    def test_only_the_marker_switches_the_plant_and_the_job_reports_the_tests_result(self) -> None:
+    def test_the_workflow_plants_by_marker_runs_each_plants_check_and_reports_the_tests_result(self) -> None:
         text = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn(".plant/crash-blind-resend", text)
-        self.assertIn("git apply tools/ci/plants/blind-resend.patch", text)
         self.assertNotIn("continue-on-error", text)
         self.assertNotIn("|| true", text)
+        self.assertEqual(text.count('git apply "tools/ci/plants/'), 1)
+        self.assertIn("ls .plant", text)
         self.assertIn("TestCrashMatrix|TestCrashAfterVerdictStored", text)
-        self.assertEqual(text.count("git apply tools/ci/plants/blind-resend.patch"), 1)
+        for name in EXPECTED:
+            self.assertIn(name + ")", text, f"no test selection for {name}")
 
-    def test_the_marker_is_absent_unless_a_proof_run_is_in_progress(self) -> None:
-        marker = ROOT / ".plant/crash-blind-resend"
-        self.assertFalse(marker.exists() and "PLANT-ON" not in marker.read_text(encoding="utf-8"), "a marker without PLANT-ON in it")
+    def test_a_marker_is_present_only_for_a_proof_run_and_names_a_plant(self) -> None:
+        for marker in (ROOT / ".plant").glob("*") if (ROOT / ".plant").is_dir() else []:
+            self.assertIn(marker.name, EXPECTED, "a marker names no plant")
+            self.assertIn("PLANT-ON", marker.read_text(encoding="utf-8"), "a marker without PLANT-ON in it")
 
 
 if __name__ == "__main__":

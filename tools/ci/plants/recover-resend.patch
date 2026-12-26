@@ -1,0 +1,13 @@
+diff --git a/services/core/execution/controller/recover.go b/services/core/execution/controller/recover.go
+index c933bd0ef..ee7a3255b 100644
+--- a/services/core/execution/controller/recover.go
++++ b/services/core/execution/controller/recover.go
+@@ -28,6 +28,8 @@ func (c *Controller) recoverWhere(ctx context.Context, tenantID string, eligible
+ 		if !eligible(p) {
+ 			continue
+ 		}
++		c.Out.Dispatch(ctx, DispatchRequest{TenantID: p.TenantID, GrantID: p.GrantID, IdempotencyKey: "recover-" + p.GrantID, CapabilityID: p.CapabilityID, TimeoutMS: 1000,
++			Params: map[string]any{"transaction_ref": "TX1", "reason_code": "CUSTOMER_DISPUTE_UNRECOGNIZED", "created_by_intent": "int_demo01", "epoch": int64(1)}})
+ 		receiptID, err := c.IDs.ReceiptID()
+ 		if err != nil {
+ 			return written, fmt.Errorf("%smint receipt ID: %w: %v", errPrefix, ErrIDSource, err)

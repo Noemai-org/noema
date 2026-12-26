@@ -1,0 +1,19 @@
+diff --git a/services/core/execution/ledger/retry.go b/services/core/execution/ledger/retry.go
+index ae8ed15dc..ebb0502e8 100644
+--- a/services/core/execution/ledger/retry.go
++++ b/services/core/execution/ledger/retry.go
+@@ -58,8 +58,13 @@ func (l *Ledger) spendWithRetry(ctx context.Context, cmd controller.SpendCommand
+ 				if !r.Spent {
+ 					return errNothingWritten
+ 				}
+-				return l.at(PointInSpendTxBeforeCommit) // after every write of the spend, before the commit: nothing above is kept if the hook fails (nil in production)
++				return nil
+ 			})
++			if err == nil && res.Spent {
++				if cerr := l.at(PointInSpendTxBeforeCommit); cerr != nil {
++					return cerr
++				}
++			}
+ 			if pgCode(err) != pgSerializationFailure || attempt >= l.SerializationAttempts || ctx.Err() != nil {
+ 				return err
+ 			}
