@@ -356,3 +356,40 @@ func withAction(a string) map[string]string {
 	m[settings.EnvOIDCActionRedirectURI] = a
 	return m
 }
+
+// UI-08 slice 4 (REQ-TRU-009; AGENT-16, A2022): the core's confirmation route is where an approver's answer goes. Its address, its certificate authority and its timeout are all given or none: with none,
+// answering from the console is off (the answer is refused in plain words before any sign-in), and a partial set refuses to start, naming the missing setting and no value. A real tenant takes https only.
+func TestTheCoreRouteSettingsAreAllGivenOrNone(t *testing.T) {
+	s, err := settings.Load(get(bench()))
+	if err != nil || s.CoreURL != "" || s.CoreCAFile != "" || s.CoreTimeout != 0 {
+		t.Fatalf("no core settings: %+v %v", s, err)
+	}
+	e := bench()
+	e[settings.EnvCoreURL], e[settings.EnvCoreCAFile], e[settings.EnvCoreTimeoutMS] = "https://127.0.0.1:9443", "/run/console/core_ca.pem", "4000"
+	s, err = settings.Load(get(e))
+	if err != nil || s.CoreURL != "https://127.0.0.1:9443" || s.CoreCAFile != "/run/console/core_ca.pem" || s.CoreTimeout.Milliseconds() != 4000 {
+		t.Fatalf("all three: %+v %v", s, err)
+	}
+	for _, drop := range []string{settings.EnvCoreURL, settings.EnvCoreCAFile, settings.EnvCoreTimeoutMS} {
+		p := bench()
+		for k, v := range e {
+			p[k] = v
+		}
+		delete(p, drop)
+		if _, err := settings.Load(get(p)); err == nil || !strings.Contains(err.Error(), "core") && !strings.Contains(err.Error(), "CORE") {
+			t.Errorf("without %s: %v", drop, err)
+		}
+	}
+	for name, url := range map[string]string{"plain http": "http://127.0.0.1:9443", "a path": "https://127.0.0.1:9443/v1", "a user": "https://u@127.0.0.1:9443", "a query": "https://127.0.0.1:9443?x=1"} {
+		p := bench()
+		for k, v := range e {
+			p[k] = v
+		}
+		p[settings.EnvCoreURL] = url
+		if _, err := settings.Load(get(p)); err == nil {
+			t.Errorf("%s: accepted", name)
+		} else if strings.Contains(err.Error(), url) {
+			t.Errorf("%s: the error names the value: %v", name, err)
+		}
+	}
+}

@@ -27,6 +27,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/console/access"
 	"github.com/Noemai-org/noema/services/core/console/actions"
+	"github.com/Noemai-org/noema/services/core/console/coreclient"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/console/read"
@@ -197,7 +198,23 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 		return nil, fmt.Errorf("%s does not match the class the database holds for the tenant", settings.EnvTenantClass)
 	}
 
-	mgr, err := actions.New(actions.Config{Clock: clk, SignIn: login, Ops: ops, TenantID: s.TenantID, Pending: s.ActionPending, FreshAge: s.FreshLoginMaxAge, AllowedAMR: s.FreshAllowedAMR, PossessionAMR: s.FreshPossessionAMR, MaxPending: s.MaxSessions})
+	var core actions.Core // the core's confirmation route: all three settings or none (nil is "answering from the console is off")
+	if s.CoreURL != "" {
+		coreCA, err := secretfile.ReadPublic(s.CoreCAFile, maxPublicDoc)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", settings.EnvCoreCAFile, err)
+		}
+		coreRoots := x509.NewCertPool()
+		if !coreRoots.AppendCertsFromPEM(coreCA) {
+			return nil, fmt.Errorf("%s holds no PEM certificate", settings.EnvCoreCAFile)
+		}
+		cc, err := coreclient.New(coreclient.Config{BaseURL: s.CoreURL, Roots: coreRoots, Timeout: s.CoreTimeout})
+		if err != nil {
+			return nil, err
+		}
+		core = cc
+	}
+	mgr, err := actions.New(actions.Config{Clock: clk, SignIn: login, Ops: ops, Core: core, TenantID: s.TenantID, Pending: s.ActionPending, FreshAge: s.FreshLoginMaxAge, AllowedAMR: s.FreshAllowedAMR, PossessionAMR: s.FreshPossessionAMR, MaxPending: s.MaxSessions})
 	if err != nil {
 		return nil, err
 	}

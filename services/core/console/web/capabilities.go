@@ -51,6 +51,9 @@ var refusalWords = map[string]string{
 	"INVALID_CONFIG":             "That setting is not allowed.",
 	"SEGMENT_UNSUPPORTED":        "A setting for one part of a capability is not supported yet.",
 	"UNAVAILABLE":                "We could not reach Noema's control service. Nothing was changed.",
+	"NOT_WAITING":                approvalRefusalsText("NOT_WAITING"),
+	"REQUEST_EXPIRED":            approvalRefusalsText("REQUEST_EXPIRED"),
+	"NOT_SET_UP":                 approvalRefusalsText("NOT_SET_UP"),
 }
 
 func refusalText(code string) string {
@@ -352,3 +355,5 @@ func modeChangeRequest(capability, mode string, expected int64) (contracts.ModeC
 	}
 	return r, true
 }
+
+func approvalRefusalsText(code string) string { return approvalRefusals[code] }

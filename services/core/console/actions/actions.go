@@ -31,6 +31,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/console/coreclient"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -54,6 +55,11 @@ type Ops interface {
 	OpenHandoff(ctx context.Context, idToken, oneTimeID, handoffRef string) (opsclient.HandoffAnswer, error)
 }
 
+// Core is the core's confirmation route (*coreclient.Client): where an approver's answer goes, with the approver's own token (UI-08 slice 4). Optional: with none the answer is refused before any sign-in.
+type Core interface {
+	Answer(ctx context.Context, idToken, requestID, response, packetHash string) (coreclient.Answer, error)
+}
+
 // Errors. Their text names no token, one-time ID or person.
 var (
 	// ErrNoAction: there is no action of this session waiting: none was started, it was already confirmed, it expired or it ended. One answer for each.
@@ -71,6 +77,7 @@ type Config struct {
 	Clock    clock.Clock
 	SignIn   SignIn
 	Ops      Ops
+	Core     Core // optional
 	TenantID string
 	Pending  time.Duration // how long a begun action lives, the sign-in at the provider included (the enterprise's value)
 	FreshAge time.Duration // how old the signed login time of a fresh action may be (the enterprise's value)
@@ -88,6 +95,9 @@ type Start struct {
 	ScopeKind    string // brake.*: tenant, capability or principal
 	ScopeKey     string
 	HandoffRef   string // handoff.open: the handoff to open
+	// approval.answer: the confirmation request, the answer (ACCEPT or DECLINE) and the hash of the packet the approver was shown. The web layer checked that the request is waiting and took the hash from
+	// the stored packet; the sign-in is bound to all three.
+	RequestID, Response, PacketHash string
 }
 
 // Started is where the person goes next, or why they do not.
@@ -106,6 +116,8 @@ type Outcome struct {
 	Brake *opsclient.BrakeAnswer
 	// Handoff is set for the opening of a handoff.
 	Handoff *opsclient.HandoffAnswer
+	// Approval is set for an approver's answer: what the core said.
+	Approval *coreclient.Answer
 }
 
 type pending struct {
@@ -115,6 +127,8 @@ type pending struct {
 	mode                    *contracts.ModeChangeRequestV1
 	scopeKind, scopeKey     string
 	handoffRef              string
+	requestID, response     string
+	packetHash              string
 	fresh                   bool
 	created                 time.Time
 	token                   string // set by the callback; held for one confirmation
@@ -225,6 +239,12 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 		// opening a handoff needs the fresh three-part sign-in like every action (A2138.2: the signed login time, only allowed factors, at least one possession factor); the control plane checks the handoff
 		// itself, so a SHADOW one is refused there in plain words
 		ref, params, fresh = in.HandoffRef, operatoraction.HandoffOpenParams(in.HandoffRef), true
+	case operatoraction.ApprovalAnswer:
+		if m.cfg.Core == nil {
+			return Started{RefusedCode: "NOT_SET_UP"}, nil // no core route is set up: nothing is asked of the person
+		}
+		// an approver's answer asks for the fresh three-part sign-in like every action (A2138.2), bound to this request, this answer and this packet
+		params, fresh = operatoraction.ApprovalAnswerParams(in.RequestID, in.Response, in.PacketHash), true
 	default:
 		return Started{}, errors.New("actions: the kind is not one this console starts")
 	}
@@ -241,7 +261,7 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 		return Started{RefusedCode: "UNAVAILABLE"}, nil
 	}
 	now := m.cfg.Clock.Now()
-	p := &pending{id: id, sessionKey: key(sessionToken), subject: subject, action: act, kind: in.Kind, mode: mode, scopeKind: sk, scopeKey: kk, handoffRef: ref, fresh: fresh, created: now}
+	p := &pending{id: id, sessionKey: key(sessionToken), subject: subject, action: act, kind: in.Kind, mode: mode, scopeKind: sk, scopeKey: kk, handoffRef: ref, requestID: in.RequestID, response: in.Response, packetHash: in.PacketHash, fresh: fresh, created: now}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(now)
@@ -365,6 +385,12 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 			return Outcome{Kind: p.kind}, ErrNotConfirmed
 		}
 		return Outcome{Kind: p.kind, Handoff: &a}, nil
+	case operatoraction.ApprovalAnswer:
+		a, err := m.cfg.Core.Answer(ctx, token, p.requestID, p.response, p.packetHash)
+		if err != nil {
+			return Outcome{Kind: p.kind}, ErrNotConfirmed
+		}
+		return Outcome{Kind: p.kind, Approval: &a}, nil
 	default:
 		a, err := m.cfg.Ops.Brake(ctx, token, p.action.OneTimeID, p.kind, p.scopeKind, p.scopeKey)
 		if err != nil {

@@ -21,6 +21,9 @@ class ConsoleActionStartV1RefusedCode(StrEnum):
     UNCHANGED = 'UNCHANGED'
     INVALID_CONFIG = 'INVALID_CONFIG'
     UNAVAILABLE = 'UNAVAILABLE'
+    NOT_WAITING = 'NOT_WAITING'
+    REQUEST_EXPIRED = 'REQUEST_EXPIRED'
+    NOT_SET_UP = 'NOT_SET_UP'
 
 
 class ConsoleActionStartV1Result(StrEnum):

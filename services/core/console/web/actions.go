@@ -11,12 +11,15 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 
 	"github.com/Noemai-org/noema/services/core/console/actions"
+	"github.com/Noemai-org/noema/services/core/console/coreclient"
+	"github.com/Noemai-org/noema/services/core/console/derive"
 	"github.com/Noemai-org/noema/services/core/console/opsclient"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/operatoraction"
@@ -27,6 +30,8 @@ type startBody struct {
 	CapabilityID string `json:"capability_id"`
 	Mode         string `json:"mode"`
 	HandoffRef   string `json:"handoff_ref"`
+	RequestID    string `json:"request_id"`
+	Response     string `json:"response"`
 }
 
 func decodeStart(b []byte) (startBody, bool) {
@@ -62,7 +67,7 @@ func (h *handler) startAction(w http.ResponseWriter, r *http.Request) {
 	}
 	var kind operatoraction.Kind
 	switch in.Kind {
-	case "mode.change", "brake.engage", "brake.clear", "handoff.open":
+	case "mode.change", "brake.engage", "brake.clear", "handoff.open", "approval.answer":
 		kind = operatoraction.Kind(in.Kind)
 	default:
 		h.notFound(w)
@@ -72,11 +77,26 @@ func (h *handler) startAction(w http.ResponseWriter, r *http.Request) {
 	for _, a := range s.Role.ActionsFor(s.Permissions) {
 		permitted = permitted || string(a) == in.Kind
 	}
-	if !permitted || (kind != operatoraction.ModeChange && (in.CapabilityID != "" || in.Mode != "")) || (kind == operatoraction.HandoffOpen) != (in.HandoffRef != "") || (in.HandoffRef != "" && !handoffRefRe.MatchString(in.HandoffRef)) {
+	approval := kind == operatoraction.ApprovalAnswer
+	if !permitted || (approval && (!h.approvalsOn() || !requestRe.MatchString(in.RequestID) || (in.Response != "ACCEPT" && in.Response != "DECLINE") || in.CapabilityID != "" || in.Mode != "" || in.HandoffRef != "")) ||
+		(!approval && (in.RequestID != "" || in.Response != "")) || (kind != operatoraction.ModeChange && (in.CapabilityID != "" || in.Mode != "")) || (kind == operatoraction.HandoffOpen) != (in.HandoffRef != "") || (in.HandoffRef != "" && !handoffRefRe.MatchString(in.HandoffRef)) {
 		h.notFound(w)
 		return
 	}
-	st, err := h.c.Actions.Start(r.Context(), s.Subject, token, actions.Start{Kind: kind, CapabilityID: in.CapabilityID, Mode: in.Mode, ScopeKind: "tenant", HandoffRef: in.HandoffRef})
+	start := actions.Start{Kind: kind, CapabilityID: in.CapabilityID, Mode: in.Mode, ScopeKind: "tenant", HandoffRef: in.HandoffRef}
+	if approval {
+		code, packetHash, ok := h.answerable(r.Context(), in.RequestID)
+		if !ok {
+			h.unavailable(w, "answer")
+			return
+		}
+		if code != "" { // not waiting: one refusal in plain words and no sign-in is asked
+			h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "result": "REFUSED", "redirect_to": nil, "fresh_login": false, "refused": map[string]any{"code": code, "text": refusalText(code)}}, &contracts.ConsoleActionStartV1{})
+			return
+		}
+		start.RequestID, start.Response, start.PacketHash = in.RequestID, in.Response, packetHash
+	}
+	st, err := h.c.Actions.Start(r.Context(), s.Subject, token, start)
 	if err != nil {
 		h.notFound(w)
 		return
@@ -126,6 +146,8 @@ func (h *handler) actionCallback(w http.ResponseWriter, r *http.Request) {
 		to = "/capabilities?action=ready&kind=" + string(kind)
 	case operatoraction.HandoffOpen:
 		to = "/handoffs?action=ready&kind=" + string(kind)
+	case operatoraction.ApprovalAnswer:
+		to = "/approvals?action=ready&kind=" + string(kind)
 	}
 	w.Header().Set("Location", to)
 	w.WriteHeader(http.StatusSeeOther)
@@ -159,6 +181,10 @@ func (h *handler) confirmAction(w http.ResponseWriter, r *http.Request) {
 	}
 	if out.Handoff != nil {
 		h.sendHandoffResult(w, *out.Handoff, s.Subject)
+		return
+	}
+	if out.Approval != nil {
+		h.sendApprovalResult(w, *out.Approval)
 		return
 	}
 	h.sendBrakeResult(w, out.Kind, *out.Brake)
@@ -223,4 +249,50 @@ func (h *handler) sendHandoffResult(w http.ResponseWriter, a opsclient.HandoffAn
 		return
 	}
 	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "handoff.open", "result": "UNCHANGED", "text": by + " it at " + a.At.UTC().Format("15:04") + " UTC. Nothing was changed.", "refused": nil}, &contracts.ConsoleActionResultV1{})
+}
+
+// answerable says whether a request can be answered now, as the database reads it: a code of the refusal when it cannot (NOT_WAITING: answered before, replaced, not the tenant's, not there; REQUEST_EXPIRED),
+// and the hash of the stored packet the sign-in will be bound to. ok is false when the request could not be read, or its packet is not the tenant's, the request's and the stored hash's.
+func (h *handler) answerable(ctx context.Context, id string) (code, packetHash string, ok bool) {
+	f, _, found, err := h.c.Approvals.Approval(ctx, id)
+	if err != nil {
+		return "", "", false
+	}
+	if !found {
+		return "NOT_WAITING", "", true
+	}
+	switch derive.ApprovalOf(f) {
+	case derive.AwaitingDecision:
+	case derive.ApprovalExpired:
+		return "REQUEST_EXPIRED", "", true
+	default:
+		return "NOT_WAITING", "", true
+	}
+	if _, ok := h.verifiedPacket(f); !ok {
+		return "", "", false
+	}
+	return "", f.PacketHash, true
+}
+
+// approvalRefusals are the words of each way the core can refuse an answer. None names a code, a person or a check.
+var approvalRefusals = map[string]string{
+	"NOT_ELIGIBLE":      "Noema did not accept this answer. You may not answer this request, or the approval evidence it needs is missing.",
+	"ANSWERED_BEFORE":   "This request was answered before. Nothing was changed.",
+	"REQUEST_EXPIRED":   "This request expired before it was answered. Nothing was changed.",
+	"NOT_WAITING":       "This request is not waiting for an answer. Nothing was changed.",
+	"NOT_PERMITTED":     "Your sign-in does not allow this answer. Nothing was changed.",
+	"EVIDENCE_REQUIRED": "Approving needs evidence that this console cannot get for you yet. Nothing was changed.",
+	"NOT_SET_UP":        "Answering from the console is not set up for this tenant. Nothing was changed.",
+}
+
+func (h *handler) sendApprovalResult(w http.ResponseWriter, a coreclient.Answer) {
+	if !a.Recorded {
+		code, text := a.Code, approvalRefusals[a.Code]
+		if text == "" {
+			code, text = "NOT_PERMITTED", approvalRefusals["NOT_PERMITTED"]
+		}
+		h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "approval.answer", "result": "REFUSED", "text": "Not recorded.", "refused": map[string]any{"code": code, "text": text}}, &contracts.ConsoleActionResultV1{})
+		return
+	}
+	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "approval.answer", "result": "APPLIED", "text": "Your answer was recorded. Noema checks again before anything is sent.", "refused": nil}, &contracts.ConsoleActionResultV1{})
 }

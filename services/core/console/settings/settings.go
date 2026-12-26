@@ -72,6 +72,10 @@ const (
 	EnvOpsClientCertFile     = "NOEMA_CONSOLE_OPS_CLIENT_CERT_FILE"
 	EnvOpsClientKeyFile      = "NOEMA_CONSOLE_OPS_CLIENT_KEY_FILE"
 	EnvOpsTimeoutMS          = "NOEMA_CONSOLE_OPS_TIMEOUT_MS"
+	// The core's confirmation route, where an approver's answer goes (UI-08 slice 4). All three are given or none: with none, answering from the console is off.
+	EnvCoreURL       = "NOEMA_CONSOLE_CORE_URL"
+	EnvCoreCAFile    = "NOEMA_CONSOLE_CORE_CA_FILE"
+	EnvCoreTimeoutMS = "NOEMA_CONSOLE_CORE_TIMEOUT_MS"
 	// UI-08 slice 3: the pack the page's reason words come from.
 	EnvPackDir              = "NOEMA_CONSOLE_PACK_DIR"
 	EnvPackManifest         = "NOEMA_CONSOLE_PACK_MANIFEST"
@@ -138,6 +142,8 @@ type Settings struct {
 
 	OpsURL, OpsCAFile, OpsClientCertFile, OpsClientKeyFile string
 	OpsTimeout, ActionPending                              time.Duration
+	CoreURL, CoreCAFile                                    string // empty when answering from the console is off
+	CoreTimeout                                            time.Duration
 	FreshAllowedAMR, FreshPossessionAMR                    []string
 }
 
@@ -273,6 +279,7 @@ func Load(get func(string) string) (Settings, error) {
 	}
 	s.OpsURL, s.OpsCAFile, s.OpsClientCertFile, s.OpsClientKeyFile = l.opsURL(EnvOpsURL), get(EnvOpsCAFile), get(EnvOpsClientCertFile), get(EnvOpsClientKeyFile)
 	s.OpsTimeout = l.millis(EnvOpsTimeoutMS)
+	l.core(&s)
 	s.ActionPending = time.Duration(l.whole(EnvActionPendingSeconds, 86400)) * time.Second
 
 	s.Pack = Pack{Dir: get(EnvPackDir), Manifest: get(EnvPackManifest), MaxBytes: int64(l.whole(EnvPackMaxBytes, 1<<30))}
@@ -373,4 +380,29 @@ func loopback(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// core reads the three settings of the core's confirmation route: all given, or none. A partial set names the missing setting; the address is https://host[:port] and nothing more, for a SYNTHETIC tenant
+// as for a real one.
+func (l *loader) core(s *Settings) {
+	names := []string{EnvCoreURL, EnvCoreCAFile, EnvCoreTimeoutMS}
+	given := 0
+	for _, n := range names {
+		if l.get(n) != "" {
+			given++
+		}
+	}
+	if given == 0 {
+		return
+	}
+	for _, n := range names {
+		if l.get(n) == "" {
+			l.bad(n, "is required when any setting of the core's confirmation route is given")
+		}
+	}
+	if given != len(names) {
+		return
+	}
+	s.CoreURL, s.CoreCAFile = l.opsURL(EnvCoreURL), l.get(EnvCoreCAFile)
+	s.CoreTimeout = l.millis(EnvCoreTimeoutMS)
 }

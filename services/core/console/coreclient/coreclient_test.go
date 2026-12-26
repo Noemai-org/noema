@@ -71,7 +71,7 @@ func TestTheAnswerIsOnePostWithTheApproversOwnCredentialAndNothingElse(t *testin
 		t.Fatalf("%+v %v", a, err)
 	}
 	if s.method != "POST" || s.path != "/v1/confirmations/cfr_01A" || s.auth != "Bearer "+token || s.cookie != "" || s.ev != "" || !strings.HasPrefix(s.ctype, "application/json") || s.n != 1 {
-		t.Errorf("the core was sent %+v", s)
+		t.Errorf("the core was sent %s %s auth=%q cookie=%q evidence=%q type=%q n=%d", s.method, s.path, s.auth, s.cookie, s.ev, s.ctype, s.n)
 	}
 	var body map[string]string
 	if err := json.Unmarshal([]byte(s.body), &body); err != nil || len(body) != 2 || body["request_id"] != "cfr_01A" || body["response"] != "DECLINE" {
