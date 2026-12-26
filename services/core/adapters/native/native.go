@@ -224,6 +224,11 @@ func (c *Connector) call(ctx context.Context, t target, method, path, token stri
 	if err != nil {
 		return answer{}, errors.New("native: the request cannot be built")
 	}
+	// One apply is one request on the wire (A2081, AGENT-08; design v4.3 §11.3). Go's transport resends a replayable request by itself when a reused
+	// connection is lost: one with a GetBody that is idempotent by method or carries an Idempotency-Key or X-Idempotency-Key header (which a caller's
+	// transport may add), and over HTTP/2 after GOAWAY or REFUSED_STREAM whatever its headers. So no request is left replayable; a write whose answer is
+	// lost is an unknown outcome, found afterwards by its key. A read without a body stays replayable by method, which resends no effect.
+	req.GetBody = nil
 	req.Header.Set("Authorization", "Bearer "+token)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
