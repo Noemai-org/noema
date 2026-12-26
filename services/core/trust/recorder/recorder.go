@@ -350,7 +350,11 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		}
 	} else if len(r.Steps) == 0 && r.ConfirmationRequest != nil && writeNeeded != nil && *writeNeeded && w.Modes != nil {
 		// A CONFIRM has no step, so the capability it asks the approver about is the one whose mode counts. A SHADOW capability prompts nobody (SoT v1.18 §39), so no request is made for it.
-		if rd, ok := w.Modes.(ModeReader); ok {
+		rd, ok := w.Modes.(ModeReader)
+		if !ok { // a gate that cannot say what mode the capability is in cannot say it is not SHADOW: no request is made (INV-03, AGENT-20; SR on #1797)
+			return Result{}, fmt.Errorf("%smode gate, the capability of the confirmation: the gate cannot read a mode", errPrefix)
+		}
+		{
 			m, configured, err := rd.Mode(ctx, tx, r.TenantID, r.ConfirmationRequest.CapabilityID)
 			if err != nil {
 				return Result{}, fmt.Errorf("%smode gate, the capability of the confirmation: %w", errPrefix, err)
