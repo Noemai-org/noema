@@ -122,7 +122,7 @@ as_ev() { PGPASSWORD="synthetic-evidence_verify_password" psql -X -q -tA -U evid
 for stmt in "delete from context_snapshot" "delete from evidence_item" "select * from evidence_payload" "select * from record_event" "select * from tenant_login" "create temp table t(i int)" "create table t(i int)" "set role trust_rw"; do
   if as_ev "$stmt" | grep -q "^ERROR"; then :; else echo "evidence_verify was allowed: $stmt"; exit 1; fi
 done
-# After 0212 (REC-07, A2240): the verification result is written by a login of its own. The reader holds no INSERT on the result table, the writer holds INSERT on it and nothing it could read.
+# After 0217 (REC-07, A2240): the verification result is written by a login of its own. The reader holds no INSERT on the result table, the writer holds INSERT on it and nothing it could read.
 as_vr() { PGPASSWORD="synthetic-noema_verify_result_password" psql -X -q -tA -U noema_verify_result -d noema -c "$1" 2>&1; }
 as_vf() { PGPASSWORD="synthetic-noema_verify_password" psql -X -q -tA -U noema_verify -d noema -c "$1" 2>&1; }
 [ "$(as_vr "select has_table_privilege('record_verification_result', 'INSERT')")" = "t" ] || { echo "noema_verify_result cannot insert a verification result"; exit 1; }

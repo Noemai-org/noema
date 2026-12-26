@@ -1,5 +1,5 @@
--- 0212_record_verification_result_writer.sql (REC-07; REQ-AUD-007, REQ-AUD-005, REQ-SEC-004, REQ-DATA-001; INV-11, INV-12, INV-21; Tier 1: migration; rulings A2237, A2240).
--- A merged migration is never edited (AGENTS section 7): 0199 stays as merged, and this one changes what it set up. Numbered the next above main's highest, 0212 (A2237); renumbered from 0200 when noema#1787 took 0200 to 0211.
+-- 0217_record_verification_result_writer.sql (REC-07; REQ-AUD-007, REQ-AUD-005, REQ-SEC-004, REQ-DATA-001; INV-11, INV-12, INV-21; Tier 1: migration; rulings A2237, A2240).
+-- A merged migration is never edited (AGENTS section 7): 0199 stays as merged, and this one changes what it set up. Numbered the next above main's highest, 0217 (A2237); renumbered from 0200, then 0212, when noema#1787 and noema#1790 took 0200 to 0216.
 --
 -- What it changes, in two parts.
 --

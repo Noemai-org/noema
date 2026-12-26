@@ -87,7 +87,7 @@ BEGIN
   END IF;
 
   -- The verification result's writer (REC-07, A2240): a login of its own, a member of record_verify_result alone (never of record_verify, which reads), holding no attribute, able to connect and
-  -- create nothing. Migration 0212 grants the group INSERT on record_verification_result and nothing else.
+  -- create nothing. Migration 0217 grants the group INSERT on record_verification_result and nothing else.
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'noema_verify_result' AND rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
                  AND NOT rolreplication AND NOT rolbypassrls) THEN
     RAISE EXCEPTION 'noema_verify_result is missing, cannot log in, or holds an attribute';

@@ -37,7 +37,7 @@ var verificationHalts = map[string]policyRow{
 	"tenant_verify_halt": {table: "tenant", name: "tenant_verify_halt", cmd: "w", roles: "record_verify", using: "true", check: "kill_switch"},
 }
 
-// verificationAppends is the one INSERT a verification-side login holds (REC-07; migrations 0199 and 0212, A2240): the result writer (record_verify_result, a login of its own and not the verifier)
+// verificationAppends is the one INSERT a verification-side login holds (REC-07; migrations 0199 and 0217, A2240): the result writer (record_verify_result, a login of its own and not the verifier)
 // appends what the verifier found, for any tenant, to record_verification_result and to no other table. The policy is exactly `FOR INSERT TO record_verify_result WITH CHECK (true)`, the grant is
 // INSERT and nothing else (no UPDATE, DELETE or TRUNCATE; the triggers of 0001 refuse them in any case), and the table is named here with the reason. record_verify holds no write on it. Any other
 // table, role, command or expression fails the guards below.
