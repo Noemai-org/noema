@@ -108,10 +108,13 @@ func TestAKillInsideTheStaleVersionReceiptTransactionKeepsNeitherTheVoidNorTheRe
 	verifyChain(t, w)
 }
 
-// The boundary exists and is named: one point, with a name for the harness's log, and a nil hook changes nothing (the other tests of this package run with none).
-func TestTheLedgerBoundaryHasOnePointAndAName(t *testing.T) {
-	if got := ledger.Points(); len(got) != 1 || got[0] != ledger.PointInCompleteTxBeforeCommit {
+// The boundary exists and is named: two points (the receipt transaction and the spend transaction), each with a name for the harness's log, and a nil hook changes nothing (the other tests of this package run with none).
+func TestTheLedgerBoundaryHasTwoPointsAndTheirNames(t *testing.T) {
+	if got := ledger.Points(); len(got) != 2 || got[0] != ledger.PointInCompleteTxBeforeCommit || got[1] != ledger.PointInSpendTxBeforeCommit {
 		t.Fatalf("Points() = %v", got)
+	}
+	if s := ledger.PointInSpendTxBeforeCommit.String(); s != "IN_SPEND_TX_BEFORE_COMMIT" {
+		t.Fatalf("name %q", s)
 	}
 	if s := ledger.PointInCompleteTxBeforeCommit.String(); s != "IN_COMPLETE_TX_BEFORE_COMMIT" {
 		t.Fatalf("name %q", s)
