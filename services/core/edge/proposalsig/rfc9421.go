@@ -57,8 +57,9 @@ var alwaysCovered = []string{"@method", "@target-uri", "content-digest", "conten
 // fieldOf is the header each covered field component is read from.
 var fieldOf = map[string]string{"content-digest": ContentDigestHeader, "content-type": "Content-Type", "authorization": "Authorization", passComponent: PassHeader}
 
-// nonceRe is the contract's nonce pattern (agent-request-signature.v1).
-var nonceRe = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]+$`)
+// nonceRe is the contract's nonce format (agent-request-signature.v1, A2248): 22 to 128 base64url characters, so at least 128 bits of randomness; the
+// upper end only stops oversized input. A format rule, like RFC 9421's own, not a safety threshold.
+var nonceRe = regexp.MustCompile(`^[A-Za-z0-9_-]{22,128}$`)
 
 // ErrUnavailable means a check could not be made (the nonce memory did not answer). It is never an acceptance.
 var ErrUnavailable = errors.New("proposalsig: the signature could not be checked")

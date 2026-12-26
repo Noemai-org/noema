@@ -38,7 +38,7 @@ then both exist, and no route calls `Verifier`.
 | Item | Rule |
 |---|---|
 | Covered | `@method`, `@target-uri`, `content-digest`, `content-type`, `authorization`, and `noema-attestation-pass` exactly when the `Noema-Attestation-Pass` header is present (A2213). A closed list, each once, in the signer's order, with no component parameters |
-| Parameters | `keyid`, `created`, `expires`, `nonce`, `tag`: each once, nothing else. `tag` is exactly `noema-agent-v1` (A2215). There is no `alg` |
+| Parameters | `keyid`, `created`, `expires`, `nonce`, `tag`: each once, nothing else. `tag` is exactly `noema-agent-v1` (A2215). `nonce` is 22 to 128 base64url characters (A2248). There is no `alg` |
 | Algorithm | `ecdsa-p256-sha256` (RFC 9421 §3.3.4), from the registered key, never the request. r‖s, 64 bytes, low-S only (as edge/session) |
 | Token link | `keyid` must be the key the token is tied to; the caller passes that key |
 | Body | A POST with a non-empty `application/json` body. `Content-Digest` (RFC 9530) is one `sha-256` member, recomputed over the exact bytes received |
