@@ -7,7 +7,7 @@
 --
 -- What it does.
 --   * agent_request_nonce: one row per (tenant_id, key_id, nonce). The primary key is the single-use rule: a second claim of a pair conflicts. held_until is the first claim's,
---     never moved by a later one. No role holds a grant on the table; row security is forced, and its one policy lets only this migration's owner insert, for the login's tenant.
+--     never moved by a later one. No role holds a grant on the table; row security is forced, and its two policies let only this migration's owner insert and read, for the login's tenant.
 --   * edge_login_tenant(): the tenant of the calling login, only when that login is the edge's own emitter login (power record_emitter, emitter core-edge, migration 0011's mapping);
 --     NULL for any other session, as decision_login_tenant(). The claim refuses a NULL tenant (42501). The tenant comes from the login, never from an argument (DEBT-04).
 --   * agent_request_nonce_claim_t(p_key_id, p_nonce, p_until): true for a first claim, false for a pair already held. An empty or NULL argument is refused (22004). It is SECURITY
@@ -42,6 +42,9 @@ REVOKE ALL ON FUNCTION public.edge_login_tenant() FROM PUBLIC;
 
 ALTER TABLE public.agent_request_nonce ENABLE ROW LEVEL SECURITY;
 CREATE POLICY agent_request_nonce_claim ON public.agent_request_nonce FOR INSERT TO CURRENT_USER WITH CHECK (tenant_id = edge_login_tenant());
+-- INSERT ... ON CONFLICT reads the conflicting row, so the claim also needs to see its own tenant's rows (SR2 on #1902). Only this migration's owner, the function's definer, holds
+-- the policy, and only for the edge login's own tenant: no role reads the table directly.
+CREATE POLICY agent_request_nonce_claim_read ON public.agent_request_nonce FOR SELECT TO CURRENT_USER USING (tenant_id = edge_login_tenant());
 ALTER TABLE public.agent_request_nonce FORCE ROW LEVEL SECURITY;
 
 CREATE FUNCTION public.agent_request_nonce_claim_t(p_key_id text, p_nonce text, p_until timestamptz)
