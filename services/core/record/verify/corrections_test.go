@@ -370,12 +370,12 @@ func TestASignedCorrectionTheRecordDoesNotHoldChangesNothing(t *testing.T) {
 			key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
 			w.correction(t, store, "ten_aa", key, version, nil) // a valid signature by the Record key
 			rep, err := w.v.Run(ctx(t))
-			if err != nil {
-				t.Fatal(err)
+			if (err != nil) != c.wantErr {
+				t.Fatalf("Run error %v, want an error: %v", err, c.wantErr)
 			}
 			r := rep.Results[0]
 			if c.wantErr {
-				if r.Status != verify.StatusError || r.Anchor.Outcome != verify.AnchorError || rep.Clean() {
+				if !strings.Contains(err.Error(), "unavailable") || r.Status != verify.StatusError || r.Anchor.Outcome != verify.AnchorError || rep.Clean() {
 					t.Fatalf("result %+v: an evidence port that cannot answer must be an error, never a pass", r)
 				}
 				return

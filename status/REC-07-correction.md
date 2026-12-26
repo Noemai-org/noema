@@ -1,7 +1,7 @@
 # REC-07: the correction anchor, recovery from a well-formed but wrong anchor (A2241, approved as A2243)
 
 ## State
-Design written first; red tests, then the build. Local only (not pushed). Stacked on `feat/REC-07-malformed-error-and-result-writer` (the A2240 slice, noema PR 1): it uses its migration 0200, the `anchor_malformed` count and `anchorstatus`. The [OPEN] entry is OD-P-328 in the `docs` repository (branch `docs/OD-record-correction-anchor`, commit `c4e7274`); the Founder approved A2241 as A2243 (Interim, not committed until the Steward commits it).
+Design written first; red tests, then the build. Local only (not pushed). Stacked on `feat/REC-07-malformed-error-and-result-writer` (the A2240 slice, noema PR 1): it uses its migration 0219 (was 0200), the `anchor_malformed` count and `anchorstatus`. The [OPEN] entry is OD-P-328 in the `docs` repository (branch `docs/OD-record-correction-anchor`, commit `c4e7274`); the Founder approved A2241 as A2243 (Interim, not committed until the Steward commits it).
 
 ## The rule (A2241, as ruled)
 Recovery from a well-formed but wrong anchor in a write-once store. Nothing is deleted. The operator, signed in with step-up, appends a **correction anchor** that names the wrong one, gives a reason and is signed with the Record key. A Record event records it. The verifier treats a corrected anchor as void, and only once the correction itself verifies. The tenant stays halted until then.
@@ -101,4 +101,29 @@ Overlap check (section 3b): no open PR touches `record/anchor`, `record/anchorco
 ## Pre-work for the next agent
 - Exact next step: the Architect's ruling on Q1 (the Record event), then the `Recorder` adapter in the `ops` composition and the contract change (AGENT-15), then the cross-check "a correction is honoured only if the Record holds its event" (Q4), then the route and the console screen.
 - Files to read first: `record/anchorcorrect/correct.go`, `record/verify/corrections.go`, `record/anchor/correction.go`.
-- Do not touch: migrations 0199 and 0200.
+- Do not touch: migrations 0199 and 0219.
+
+## SR's blockers on #1882 (head 87b08f60c), fixed 26 Dec 2026
+Red commit `c1151467346a75e022cddbf96faf1cfadd555725` (tests plus a typed stub: the `CorrectionEvidence` interface and the `Verifier.Corrections` field, no behaviour). Red not observed in CI (A1737): run locally with the pgsodium shim (never committed) at that SHA; failing: `TestASignedCorrectionTheRecordDoesNotHoldChangesNothing` (all three cases; first assertion `corrections_test.go:384`, "a correction the Record does not hold voided nothing it may"), `TestTheRecordIsAskedAboutTheCorrectionOfTheTenantUnderVerification` (`asked [] for []`), `TestARevokedKeyCannotBackdateACorrection` (`dated before the compromise, read after it`: voided true, want false).
+- **B1 (fail closed).** `applyCorrections` honours a correction only after it verifies AND `Verifier.Corrections.Holds(ctx, tenant, correction)` says the Record holds its event. Nil port (the default, and the only state until the Record event exists, Q1/Q4 open): nothing is voided and the correction is no finding; the wrong anchor stays a finding and the tenant stays stopped. A port that says no: same. A port that errors: the anchor report is ERROR and `Run` returns the error (never a pass). A correction that does not verify is never put to the port. No adapter is built: the Record event type is the Architect's ruling (Q1).
+- **B2.** The revoked-key rule uses `readAt`, the verifier's own clock at the read (`Verifier.Clock.Now()`); the store's `anchor.Reader` gives no object time, and `corrected_at` (written by the signer) is never used for the rule. Consequence to be aware of (safer reading): a correction made legitimately before a key was revoked, read after the revocation with `compromised_since` already past, no longer verifies; the operator re-signs it with the new key. A revoked key with `compromised_since` after the read time still verifies.
+- **C. Surviving mutants.** `TestACorrectionThatIsNotExactlyWhatTheOperatorActionWritesIsRefused` gains a bare `x.json` and a bare anchor file name as `wrong_key` (kills the dropped `HasPrefix(WrongKey, tenant prefix)`). `TestAnotherTenantsCorrectionAtItsOwnKeyListedForThisTenantIsMalformed` kills the checker's tenant/prefix guard pair. Each of the two clauses alone (`c.TenantID != tenantID`, `!HasPrefix(v.Key, TenantPrefix(tenantID))`) is equivalent: with `c.Key() == v.Key`, either one implies the other, so a mutant that drops only one cannot be killed by any test; dropping both is killed. I kept both (defence in depth).
+
+### Hand mutants (edit, killing test, observed failure)
+| # | edit | killed by | observed |
+|---|---|---|---|
+| M1 | `evidence == nil` replaced by `false` (nil port honoured) | `TestASignedCorrectionTheRecordDoesNotHoldChangesNothing/no_evidence_port...` | panic (nil interface) in the test run, FAIL |
+| M2 | `if !held` made never true | same test, `the_Record_does_not_hold_the_event` | `corrections_test.go:384` voided |
+| M3 | evidence error swallowed (`held, _ :=`) | same test, `the_Record_cannot_be_read` | `corrections_test.go:374: Run error <nil>, want an error: true` |
+| M4 | `Holds` asked for another tenant | `TestTheRecordIsAskedAboutTheCorrectionOfTheTenantUnderVerification` | `corrections_test.go:405: asked [...]` |
+| M5 | the revoked-key rule reads `c.CorrectedAt` again | `TestARevokedKeyCannotBackdateACorrection` | `dated_before_the_compromise, read_after_it: voided true, want false` |
+| M6 | `readAt.After(compromised)` for `!readAt.Before` | `TestACorrectionSignedUnderARevokedKeyOnlyVerifiesFromBeforeItWasCompromised/...instant` | `corrections_test.go:342 voided true, want false` |
+| M7 | drop `HasPrefix(WrongKey, tenant prefix)` in `validateBody` | `TestACorrectionThatIsNotExactlyWhatTheOperatorActionWritesIsRefused` | `a bare key name, no prefix was accepted` |
+| M8 | drop both tenant guards in `checker.go` correction branch | `TestAnotherTenantsCorrectionAtItsOwnKeyListedForThisTenantIsMalformed` | `correction_test.go:220` (one correction, no finding) |
+| M8a/M8b | drop only one of the two | none | SURVIVED: equivalent (see C) |
+Mutants were applied one at a time with `sed` and restored; M2's first form failed to compile and was redone as `!held && false`; M5's first form failed to compile and was redone.
+
+### Commands run (observed)
+- `gofmt -l services/core/record` (Go 1.24.13 first on PATH): empty. `go vet ./record/... ./cmd/record-anchor/... ./platform/db/` and `go build ./...`: clean.
+- With the shim: `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./record/... ./cmd/record-anchor/... ./platform/db/ -run 'Result|Verification|Anchor|Tenant|Reader|Correct|Revoked|Record'`: 15 packages ok; FAIL only `TestAForgedUnsignedRecordEventIsRefusedForEveryRuntimeCredential` (`record/chain`) and `TestWhenVerificationIsUnavailableTheInsertFailsClosed` (`platform/db`): both fail identically on the base `02f843661` with the shim (they expect a forged signature to be refused, which the shim accepts). Full `./record/verify/` (not filtered) ok under `-race`.
+- Not run: gitleaks, the full `go test ./...`, CI.
