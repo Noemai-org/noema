@@ -79,7 +79,7 @@ func buildConfirmations(env Env, clk clock.Clock, gen *idgen.Generator, logins m
 	for tenant, pool := range logins {
 		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
 	}
-	return &confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: timeout, Logger: log}, "", nil
+	return &confirmationRouteConfig{Requests: kindStores{confirmationStores: stores, Timeout: timeout}, Answers: stores, Clock: clk, Timeout: timeout, Logger: log}, "", nil
 }
 
 // buildConfirmationRoute sets Components.Confirmations over the tenants' Trust logins and the core-trust appender, on whichever path builds Trust. Without the appender key, the bound or the

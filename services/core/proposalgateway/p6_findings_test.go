@@ -282,8 +282,8 @@ func TestARepeatResumesAnUnstartedRunAndAnswersARecordedRefusal(t *testing.T) {
 	w.j.receipt = &Receipt{ProposalID: "prp_ORIG01", CorrelationID: "corr_ORIG01", EventID: "evt_ORIG01", Deduplicated: true, DelegationRef: "dlg_SYNTH01"}
 	w.j.progress = &Progress{IntentRef: "int_ORIG01@1"}
 	w.r.view = View{Progress: contracts.ProposalReplyV1ProposalProgressRECEIVED}
-	if _, r := w.propose(w.good()); r != nil || w.r.runs != 1 || w.a.calls != 0 || w.r.lastIntent != "int_ORIG01@1" {
-		t.Fatalf("refusal %+v, runs %d (%q), admit %d; want one run of the recorded intent", r, w.r.runs, w.r.lastIntent, w.a.calls)
+	if _, r := w.propose(w.good()); r != nil || w.r.runs != 1 || w.a.calls != 0 || w.r.last.IntentRef != "int_ORIG01@1" {
+		t.Fatalf("refusal %+v, runs %d (%q), admit %d; want one run of the recorded intent", r, w.r.runs, w.r.last.IntentRef, w.a.calls)
 	}
 	w = newWorld(t, true)
 	w.j.receipt = &Receipt{ProposalID: "prp_ORIG01", CorrelationID: "corr_ORIG01", EventID: "evt_ORIG01", Deduplicated: true, DelegationRef: "dlg_SYNTH01"}

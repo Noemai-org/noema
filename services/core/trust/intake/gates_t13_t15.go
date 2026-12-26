@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -143,6 +144,41 @@ func (e *evaluation) t13Declined(ctx context.Context, c Confirmation) decide.Ste
 	return decide.Stop(d)
 }
 
+// t13AgentIneligible closes an agent's intent whose confirmation the pack asks of SELF or a ROLE as REJECT NOT_AUTHORIZED (BEN-39 P6b item 9; A1678): recorded first, with no
+// request, no steps and no grant (INV-03), as t13Declined records its REJECT. If the Recorder fails, nothing else happens and the evaluation ends in UNKNOWN.
+func (e *evaluation) t13AgentIneligible(ctx context.Context) decide.StepResult {
+	reason, err := decide.Core("NOT_AUTHORIZED")
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	r, err := e.resolved()
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	d, err := r.Reject(passed(), reason)
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	if d, err = e.withBasis(d); err != nil {
+		return decide.FailStep(err)
+	}
+	digest, err := e.bb.Digest()
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	a := e.intent
+	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest})
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	if !decisionIDRe.MatchString(res.DecisionID) || len(res.GrantIDs) != 0 || res.ConfirmationRequestID != "" {
+		return decide.FailStep(errAnswer)
+	}
+	e.late.recorded = RecordResult{DecisionID: res.DecisionID}
+	return decide.Stop(d)
+}
+
 // t13Confirm is the Pending answer: a request is open (RequestID) or Trust must create one (NewRequest), never both and never neither. The CONFIRM is built on the evaluated set,
 // then recorded with the Recorder, and returned only if the Recorder wrote it. A request to make is bound to the eight values of SoT 43.2a (INV-25) and is created by the same
 // Record call, in the decision's own transaction; an open request is named and no second one is made.
@@ -220,6 +256,14 @@ func (e *evaluation) newRequest(ctx context.Context, spec RequestSpec) (NewConfi
 		return NewConfirmationRequest{}, nil, errAnswer
 	case !bindingValueRe.MatchString(a.PrincipalID), !hashRe.MatchString(a.IntentHash):
 		return NewConfirmationRequest{}, nil, errAnswer
+	}
+	// A1490, A1678, A1496, BEN-39 P8: SELF and every ROLE requirement are ineligible for an agent's request, because the person the agent acts for may answer it. No request is
+	// made; the refusal is a recorded REJECT (BEN-39 P6b item 9), so the proposal's status reads a decision.
+	if a.Agent != nil {
+		if err := confirm.CheckRequirementFor(spec.Requirement, confirm.ActorKindAgent); err != nil {
+			stop := e.t13AgentIneligible(ctx)
+			return NewConfirmationRequest{}, &stop, nil
+		}
 	}
 	p, ok, err := e.validPlan(ctx)
 	if err != nil {

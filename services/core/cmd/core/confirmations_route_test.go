@@ -35,14 +35,18 @@ const (
 )
 
 type confRequests struct {
-	req     confirm.Request
-	expires time.Time // the store's expiry at full precision; zero means req.ExpiresAt seconds
-	expired bool      // the store's own verdict (A607, A612)
-	found   bool
-	err     error
-	calls   int
-	tenant  string
-	id      string
+	kind      string // the requester's actor kind the stored intent says (AGENT, or none for a person's intent)
+	kindErr   error
+	kindCalls int
+	kindAt    string // tenant/request the kind was read for
+	req       confirm.Request
+	expires   time.Time // the store's expiry at full precision; zero means req.ExpiresAt seconds
+	expired   bool      // the store's own verdict (A607, A612)
+	found     bool
+	err       error
+	calls     int
+	tenant    string
+	id        string
 }
 
 func (f *confRequests) Lookup(_ context.Context, tenant, id string) (confirm.StoredRequest, bool, error) {
@@ -53,6 +57,12 @@ func (f *confRequests) Lookup(_ context.Context, tenant, id string) (confirm.Sto
 		at = time.Unix(f.req.ExpiresAt, 0).UTC()
 	}
 	return confirm.StoredRequest{Request: f.req, ExpiresAt: at, Expired: f.expired}, f.found, f.err
+}
+
+func (f *confRequests) RequesterKind(_ context.Context, tenant, id string) (string, error) {
+	f.kindCalls++
+	f.kindAt = tenant + "/" + id
+	return f.kind, f.kindErr
 }
 
 // confAnswers is a SYNTHETIC store with the first-answer-wins rule: one answer per request; the same approver with the same response again returns the stored event ID.
@@ -539,3 +549,63 @@ func TestAnAcceptedAnswerAndANilLoggerLogNothing(t *testing.T) {
 
 // A550: the store of confirmation requests is the route's request finder (the request-by-id read), checked at compile time.
 var _ ConfirmationRequests = trustpg2.Requests{}
+
+// BEN-39 P6b item 10 (A1678, A1496, A1490; REQ-TRU-009, INV-12, INV-25): the route resolves an answer with confirm.ResolveFor and the requester's actor kind the stored intent says.
+// An agent's request under SELF or any ROLE requirement is APPROVER_NOT_ELIGIBLE whoever answers, and nothing is recorded; MAKER_CHECKER goes to the approver channel as before. A
+// person's request (no kind) is answered exactly as before (TestEligibilityMatrix).
+func TestAnAgentsSelfOrRoleRequestIsRefusedAtTheRoute(t *testing.T) {
+	for _, c := range []struct {
+		requirement string
+		role        session.Role
+		sub         string
+		want        int
+	}{
+		{"SELF", session.RoleEndUser, confRequester, http.StatusForbidden},
+		{"SELF", session.RoleApprover, confRequester, http.StatusForbidden},
+		{"ROLE:" + string(session.RoleEndUser), session.RoleEndUser, "prn_other", http.StatusForbidden},
+		{"ROLE:approver", session.RoleApprover, "prn_apr", http.StatusForbidden},
+		{"MAKER_CHECKER", session.RoleApprover, "prn_apr", http.StatusAccepted},
+		{"MAKER_CHECKER", session.RoleApprover, confRequester, http.StatusForbidden},
+	} {
+		for _, response := range []string{"ACCEPT", "DECLINE"} {
+			h, iss, _, rq, rc := confSetup(t, c.requirement)
+			rq.kind = confirm.ActorKindAgent
+			rec := confPost(h, confToken(iss, c.role, c.sub), confPath, confAnswer(confRequestID, response))
+			if rec.Code != c.want || (len(rc.got) == 1) != (c.want == http.StatusAccepted) {
+				t.Errorf("%+v %s: %d %s, recorded %d", c, response, rec.Code, rec.Body.String(), len(rc.got))
+				continue
+			}
+			if code, _ := errBody(t, rec); c.want == http.StatusForbidden && code != "APPROVER_NOT_ELIGIBLE" {
+				t.Errorf("%+v %s: code %s", c, response, code)
+			}
+			if rq.kindCalls != 1 || rq.kindAt != confTenant+"/"+confRequestID {
+				t.Errorf("%+v %s: the kind was read %d times, for %q", c, response, rq.kindCalls, rq.kindAt)
+			}
+		}
+	}
+}
+
+// The kind is the stored intent's: a kind that cannot be read, or a store that cannot read one, answers nothing (fail closed, 503), never as a person's request.
+func TestARequesterKindThatCannotBeReadAnswersNothing(t *testing.T) {
+	h, iss, _, rq, rc := confSetup(t, "SELF")
+	rq.kindErr = errors.New("SYNTHETIC: the intent cannot be read")
+	rec := confPost(h, confToken(iss, session.RoleEndUser, confRequester), confPath, confAnswer(confRequestID, "ACCEPT"))
+	if code, _ := errBody(t, rec); rec.Code != http.StatusServiceUnavailable || code != "DEPENDENCY_UNAVAILABLE" || rc.calls != 0 {
+		t.Fatalf("%d %s, answered %d", rec.Code, rec.Body.String(), rc.calls)
+	}
+	iss = edgetest.NewIssuer(t)
+	clk := clock.NewManual(apiEpoch)
+	rc = &confAnswers{}
+	h = confAPI(t, iss, clk, confLookupOnly{confRequest("SELF")}, rc)
+	rec = confPost(h, confToken(iss, session.RoleEndUser, confRequester), confPath, confAnswer(confRequestID, "ACCEPT"))
+	if code, _ := errBody(t, rec); rec.Code != http.StatusServiceUnavailable || code != "DEPENDENCY_UNAVAILABLE" || rc.calls != 0 {
+		t.Fatalf("a store with no kind: %d %s, answered %d", rec.Code, rec.Body.String(), rc.calls)
+	}
+}
+
+// confLookupOnly is a request store that cannot say the requester's kind.
+type confLookupOnly struct{ r *confRequests }
+
+func (c confLookupOnly) Lookup(ctx context.Context, tenant, id string) (confirm.StoredRequest, bool, error) {
+	return c.r.Lookup(ctx, tenant, id)
+}

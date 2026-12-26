@@ -5,8 +5,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -109,6 +115,55 @@ func TestWithTheStoresThePlannerAndTheCeilingConfirmationsIsBuiltAndNotNamed(t *
 	}
 	if g, ok := decGap(none, "Confirmations"); !ok || len(g.Missing) == 0 {
 		t.Errorf("with no stores the gap is not named: %+v", g)
+	}
+}
+
+// stepUpFS is the real packs folder with the CONFIRM rule's params given a STEP_UP requirement for agents (A1557's shape; no real pack sets one).
+type stepUpFS struct{ t *testing.T }
+
+func (f stepUpFS) Open(name string) (fs.File, error) {
+	if name != "fintech_v1.json" {
+		return os.DirFS(tiRoot()).Open(name)
+	}
+	raw, err := os.ReadFile(filepath.Join(tiRoot(), name))
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	for _, r := range doc["policy"].(map[string]any)["rules"].([]any) {
+		rule := r.(map[string]any)
+		if rule["effect"] == "CONFIRM" {
+			params, _ := rule["params"].(map[string]any)
+			params["required_assurance"], params["actor_kind"] = "STEP_UP", "AGENT"
+		}
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return nil, err
+	}
+	return fstest.MapFS{name: &fstest.MapFile{Data: out}}.Open(name)
+}
+
+// BEN-39 P8 wiring (A1557, OD-P-232 open; REQ-TRU-009, AGENT-16): the pack's STEP_UP actor kinds of a capability reach the confirmation terms; the real pack names none.
+func TestTheConfirmationTermsCarryThePacksStepUpKinds(t *testing.T) {
+	p, err := trustpack.LoadPack(stepUpFS{t}, "fintech_v1.json")
+	if err != nil {
+		t.Fatalf("the step-up pack does not load: %v", err)
+	}
+	pol, err := newPackConfirmationPolicy(p, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: firstPackID("cap.log_complaint_reference")})
+	if err != nil || !got.Required || !slices.Equal(got.StepUpKinds, []string{confirm.ActorKindAgent}) {
+		t.Fatalf("terms %+v, %v; want STEP_UP for AGENT", got, err)
+	}
+	realTerms, err := cpPolicy(t, time.Minute).Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: firstPackID("cap.log_complaint_reference")})
+	if err != nil || len(realTerms.StepUpKinds) != 0 {
+		t.Fatalf("the real pack: terms %+v, %v; want no step-up kind (A1557: no default)", realTerms, err)
 	}
 }
 

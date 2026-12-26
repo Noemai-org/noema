@@ -52,16 +52,25 @@ type Lookuper interface {
 }
 
 // ConfirmWith turns a Lookuper into Inputs: the event must exist and be an INPUT_RECEIVED of the session's tenant and principal and the request's correlation.
-func ConfirmWith(l Lookuper) Inputs { return lookupInputs{l} }
+func ConfirmWith(l Lookuper) Inputs { return lookupInputs{l: l, eventType: "INPUT_RECEIVED"} }
 
-type lookupInputs struct{ l Lookuper }
+// ConfirmProposalWith is ConfirmWith for Mode 2 (BEN-39 P6b, A1490 D3): the event must be a PROPOSAL_RECEIVED of the session's tenant and principal and the
+// request's correlation. Neither confirmation takes the other's event, and a PROPOSAL_DEDUPLICATED never starts an investigation.
+func ConfirmProposalWith(l Lookuper) Inputs {
+	return lookupInputs{l: l, eventType: "PROPOSAL_RECEIVED"}
+}
+
+type lookupInputs struct {
+	l         Lookuper
+	eventType string
+}
 
 func (c lookupInputs) Confirm(ctx context.Context, sess orchestrator.Session, ref, correlationID string) error {
 	r, err := c.l.Lookup(ctx, sess.TenantID, ref)
 	if err != nil {
 		return fmt.Errorf("%w: lookup: %w", ErrNoRecordedInput, err)
 	}
-	if r.EventType != "INPUT_RECEIVED" || r.TenantID != sess.TenantID || r.PrincipalID == "" || r.PrincipalID != sess.PrincipalID || r.CorrelationID != correlationID {
+	if r.EventType != c.eventType || r.TenantID != sess.TenantID || r.PrincipalID == "" || r.PrincipalID != sess.PrincipalID || r.CorrelationID != correlationID {
 		return ErrNoRecordedInput
 	}
 	return nil

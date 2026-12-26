@@ -138,6 +138,8 @@ type startJob struct {
 	key     string
 	session orchestrator.Session
 	turn    orchestrator.Turn
+	// do, when set, is the job's run in place of RunWrite (BEN-39 P6b: a proposal's RunProposal on the same one pool); turn.InvestigationID names it for the failure report.
+	do func(ctx context.Context) error
 }
 
 // turnStarter is the Start of the gateway over one bounded pool. It holds no state that outlives the process: what has run is read from the investigation's own row.
@@ -190,6 +192,12 @@ func (s *turnStarter) run(base context.Context, j startJob) {
 	}()
 	ctx, cancel := context.WithTimeout(base, s.cfg.Run)
 	defer cancel()
+	if j.do != nil {
+		if err := j.do(ctx); err != nil {
+			s.failed(j.turn.InvestigationID, err)
+		}
+		return
+	}
 	if _, err := s.runner.RunWrite(ctx, j.session, j.turn); err != nil {
 		s.failed(j.turn.InvestigationID, err)
 	}
@@ -253,6 +261,26 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	}
 }
 
+// submit queues one job unless the same key is in flight in this process: nil when it is queued or already running, ErrStartBusy for a full queue and
+// ErrStartClosed after the shutdown began. It is Start's queueing, for a caller that has made or found the investigation itself (BEN-39 P6b).
+func (s *turnStarter) submit(job startJob) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return ErrStartClosed
+	}
+	if _, running := s.inflight[job.key]; running {
+		return nil
+	}
+	select {
+	case s.queue <- job:
+		s.inflight[job.key] = struct{}{}
+		return nil
+	default:
+		return ErrStartBusy
+	}
+}
+
 func (s *turnStarter) isClosed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -285,6 +313,7 @@ func closeInReverse(closers ...func()) func() {
 // gatewayService is the Input Gateway with its Start, its pools and its readiness. Open is true from the end of buildGatewayService until Close.
 type gatewayService struct {
 	Gateway *inputgateway.Gateway
+	starter *turnStarter // the one bounded pool of investigation workers; Mode 2's runs use it too (BEN-39 P6b, wire_proposals_compose.go)
 	closeFn func()
 	open    atomic.Bool
 }
@@ -342,7 +371,7 @@ func buildGatewayService(ctx context.Context, env Env, clk clock.Clock, ids chai
 		}
 		return nil, nil
 	}
-	svc := &gatewayService{Gateway: g, closeFn: closeInReverse(starter.Shutdown, closePools)}
+	svc := &gatewayService{Gateway: g, starter: starter, closeFn: closeInReverse(starter.Shutdown, closePools)}
 	svc.open.Store(true)
 	return svc, nil
 }

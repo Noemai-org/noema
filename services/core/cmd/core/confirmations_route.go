@@ -142,7 +142,8 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 			publicError(w, http.StatusBadRequest, contracts.ErrorsV3ErrorCodeINPUTINVALID, "The request is not acceptable.", corr)
 			return
 		}
-		if c.Requests == nil || c.Answers == nil || c.Clock == nil || c.Timeout <= 0 {
+		kinds, hasKinds := c.Requests.(requesterKinds) // A1678: the requester's kind is the stored intent's; a store that cannot say it answers nothing
+		if c.Requests == nil || !hasKinds || c.Answers == nil || c.Clock == nil || c.Timeout <= 0 {
 			publicError(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The service is not available now.", corr)
 			return
 		}
@@ -170,9 +171,15 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 			publicError(w, http.StatusConflict, contracts.ErrorsV3ErrorCodeCONFIRMATIONEXPIRED, "This confirmation has expired.", corr)
 			return
 		}
+		kind, err := kinds.RequesterKind(ctx, p.Tenant, pathID)
+		if err != nil {
+			publicError(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The service is not available now.", corr)
+			return
+		}
 		at := c.Clock.Now().Unix()
 		// The binding is compared by the fresh evaluation, not here: the request's own binding stands in so only the reply, the approver and the time are judged. Identity and roles are the session's.
-		res, err := confirm.Resolve(req, confirm.Event{RequestID: ans.RequestID, ApproverID: p.ID, ApproverRoles: []string{string(p.Role)}, Response: ans.Response, At: req.ExpiresAt}, req.Binding) // At: expiry was judged by the database above, so the event is never late here
+		// ResolveFor (A1678): an agent's request under SELF or any ROLE requirement is APPROVER_NOT_ELIGIBLE whoever answers; a person's request (no kind) resolves as Resolve does.
+		res, err := confirm.ResolveFor(req, kind, confirm.Event{RequestID: ans.RequestID, ApproverID: p.ID, ApproverRoles: []string{string(p.Role)}, Response: ans.Response, At: req.ExpiresAt}, req.Binding) // At: expiry was judged by the database above, so the event is never late here
 		if err == nil && p.Role != session.RoleApprover && req.Requirement != "SELF" {
 			res = confirm.NotEligible // an end-user session answers only a request that asks for the requester themselves
 		}

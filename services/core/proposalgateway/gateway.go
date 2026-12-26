@@ -112,9 +112,19 @@ type View struct {
 	Codes      []string
 }
 
+// RunRequest names one admitted proposal's run. ProposalReceivedRef and RequestID are what the orchestrator confirms against the Record before it starts
+// (the PROPOSAL_RECEIVED event of this tenant, principal, correlation and request); IntentRef is the stored, admitted intent (int_…@1).
+type RunRequest struct {
+	CorrelationID       string
+	ProposalID          string
+	ProposalReceivedRef string
+	RequestID           string
+	IntentRef           string
+}
+
 // Runner runs an admitted proposal through the same path as a Mode 1 intent (evidence, Trust, Execution, verification) and reads its state.
 type Runner interface {
-	Run(ctx context.Context, s understanding.AgentSession, correlationID, proposalID, intentRef string) (View, error)
+	Run(ctx context.Context, s understanding.AgentSession, q RunRequest) (View, error)
 	State(ctx context.Context, s understanding.AgentSession, correlationID, proposalID string) (View, error)
 }
 
@@ -231,7 +241,8 @@ func (g *Gateway) advance(ctx context.Context, v Verified, p contracts.ActionPro
 			return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
 		}
 	}
-	view, err := g.c.Run.Run(ctx, v.Session, got.CorrelationID, got.ProposalID, intentRef)
+	view, err := g.c.Run.Run(ctx, v.Session, RunRequest{CorrelationID: got.CorrelationID, ProposalID: got.ProposalID, ProposalReceivedRef: got.EventID,
+		RequestID: string(p.RequestId), IntentRef: intentRef})
 	if err != nil {
 		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
 	}

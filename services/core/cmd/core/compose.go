@@ -73,6 +73,8 @@ type Components struct {
 	// than the single one (GW1, A1359). Nil without a pack set.
 	packRoutes *packRouter
 	packFacts  map[string]intakeadapters.FactSource
+	// ownCapability is the node's own write as Trust reads it for each tenant (A1390), for Mode 2's builder (A2250). Nil when Trust is not wired: none is answered.
+	ownCapability ownCapabilityOf
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
 	AccessLog *slog.Logger
 	// TrustUnbuilt names the Trust adapters that are not yet built when Trust is configured but cannot be plugged (the named, expected gaps of UnbuiltAdaptersError). It is not a
@@ -461,6 +463,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				}
 			}
 			c.PackSets = wired.PackSets
+			c.ownCapability = ownCapabilityFrom(pack, c.packRoutes)                                    // A2250: Mode 2's builder reads a node's own write as Trust does
 			if c.EventLabels, err = eventLabelsOf(verified.PacketLabels, wired.PackSets); err != nil { // A1573: the single pack's labels and every pack of every tenant's set
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
@@ -879,7 +882,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		w, werr := LoadWorkerConfig(env)
 		plugEscalationStarter(lateEsc, steps, wc, w, werr, logger)
 	}
-	if c.Proposals, err = proposalHandler(ingress, nil, nil, ids, ids, clk); err != nil {
+	if c.Proposals, err = modeTwoHandler(ingress, c, surf, env, clk, ids); err != nil {
 		logger.Warn("Mode 2 is configured but not composed; the proposal routes refuse every request", "reason", err.Error()) // fixed text, no value
 		c.Proposals = nil
 	}

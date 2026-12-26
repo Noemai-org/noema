@@ -534,6 +534,71 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - T13's `CheckRequirementFor` with the actor kind (`services/core/trust/intake/gates_t13_t15.go`), and the confirmation route's `ResolveFor` and `CheckAssurance` (`services/core/cmd/core/confirmations_route.go`), both from P8.
 - **Values not chosen here.** The body limit, the request timeout and the journal timeout come from configuration. There is no deduplication window: the safer reading, because D16 leaves the window to the Founders.
 
+## P6b: the proposal run, its state view and the T13 rule for an agent (Tier 1: orchestrator, trust, Record read; stacked on P6; branch `claude/ben-39-p6b-run`; 2026-12-20)
+
+- **Base.** Cut from P6. P4's fix `65383b107` and P6's corrected mutant record are merged in.
+- **Red, then green.** All seven red commits come first, `5eb1b9717` to `3085f1a1f`, test files only; the packages do not build or do not pass without the greens. The greens are `54688be5d` to `3b3a3d4c2`. Then `d3b6f32df` adds the cases that killed four mutants that survived the first pass, and `4024df919` removes an assignment that no outcome depended on.
+- **What it adds.**
+  - `orchestrator/runproposal.go`: `WriteRunner.RunProposal`. It admits only on the Record's `PROPOSAL_RECEIVED` for this tenant, principal, correlation and request. It records INTERPRETING (the builder's interpretation, with no model and no Interpreter) and EVALUATING, then takes RunWrite's write path (`u.evaluate`).
+  - `orchestrator/investigations/store.go`: `ConfirmProposalWith`. A proposal's investigation starts only on that `PROPOSAL_RECEIVED`. `ConfirmWith` (Mode 1) still takes `INPUT_RECEIVED` only, so neither door opens for the other's event, and a `PROPOSAL_DEDUPLICATED` starts nothing.
+  - `trust/intake/gates_t13_t15.go`: for an agent's intent, T13 asks `confirm.CheckRequirementFor(requirement, AGENT)`. SELF is refused there: no request is made and nothing is recorded (fail closed; P8's rule, now read where T13 builds the request).
+  - `proposalgateway/gateway.go`: `Runner.Run` takes a `RunRequest` carrying the `PROPOSAL_RECEIVED` event id and the proposal's request id, which the orchestrator confirms against the Record.
+  - `cmd/core/wire_proposals_view.go`: `proposalView`. A reply's progress, decision id, outcome and codes are read from the verified rows of the proposal's correlation, never from the investigation row alone:
+    - ALLOW never reads as done;
+    - only an ACHIEVED verdict is EFFECT_CONFIRMED; every other verdict, an unknown effect slot or a recovery request is EFFECT_NOT_ESTABLISHED;
+    - a voided grant with nothing spent is NOT_EXECUTED, and so is an expired confirmation;
+    - a receipt is not an outcome;
+    - a later decision supersedes what followed the earlier one;
+    - a decision or verdict whose payload is missing or off the contract is an error (UNDETERMINED), never progress.
+  - `cmd/core/wire_proposals_run.go`: `proposalRuns`, the gateway's production Runner.
+    - It starts the investigation through the tenant's proposal store, as the verified agent session's principal with the end-user role. The end-user principal type is the only one accepted; the session must be complete and carry a verified issuer.
+    - It runs `RunProposal` once, on the same one bounded pool as Mode 1, with no new worker and no new setting. The store call and the Record read are bounded by the existing start setting.
+    - `recordRows` reads the tenant's chain through `record_read`, in one read-only REPEATABLE READ transaction, and verifies it from genesis before the view reads it.
+  - `cmd/core/wire_gateway_start.go`: the pool's `submit`, and a job that brings its own run. Mode 1's `Start` is unchanged.
+  - `cmd/core/recorder.go`: each tenant's proposal store over the same pool and signer (`ProposalsFor`, `proposalStarts`).
+- **Tests.**
+  - `orchestrator/runproposal_test.go`;
+  - `orchestrator/investigations/proposal_confirm_test.go`;
+  - `trust/intake/t13_agent_test.go`;
+  - `cmd/core/wire_proposals_view_test.go`: 28 progress cases, the latest decision, 8 unreadable payloads;
+  - `cmd/core/wire_proposals_run_test.go`: run once as the principal, not run again once moved, not queued twice, refused before the store (10 cases), another tenant, a store error, a full or closed pool, a failure reported, the state of its own correlation and tenant, an incomplete composition;
+  - `cmd/core/recorder_test.go`: the proposal store per tenant;
+  - `proposalgateway/gateway_test.go`: the RunRequest fields.
+- **Hand mutants (`scratchpad/gen/mut_p6b.py`, `mut_p6b_again.py`): 32 written, 28 killed, 1 removed with the code it tested, 3 equivalent.**
+  - The `cmd/core` mutants use an exact test pattern. The package's Postgres tests fail locally (pgsodium), and a pattern that includes them would read every mutant as killed. That happened on the first pass and was caught: the pattern was checked to pass unmutated before the re-run.
+  - Killed, among them:
+    - the event type, request or principal not checked at RunProposal;
+    - a proposal confirmed as an input;
+    - T13's agent rule off;
+    - the received reference taken from the proposal id;
+    - any verdict read as confirmed;
+    - an unknown slot or a recovery ignored;
+    - a void read as started;
+    - a decision that does not reset;
+    - a confirmation always proceeding, or its expiry ignored;
+    - an operator, an incomplete session, or bad references accepted;
+    - a moved investigation run again;
+    - the role taken from the principal type;
+    - no deadline on the store call;
+    - the state read for a fixed tenant, or its error ignored;
+    - the in-flight check off;
+    - a run's error not reported;
+    - the proposal store confirming inputs.
+  - Removed: "a verdict clears unknown off" tested `unknown = false` after a verdict, which no outcome depends on (the verdict is read first), so the assignment was removed.
+  - Equivalent:
+    - a missing payload accepted: the decision-id pattern and the empty-verdict check refuse it next;
+    - the issuer check off: `AgentSession.Complete` already checks the same pattern;
+    - `ProposalsFor`'s tenant pattern off: no login file outside the pattern reaches the map. It mirrors `For`.
+- **Checks run.** gofmt and vet clean; lint OK; neutrality rc 0. The `cmd/core` Postgres-backed tests fail locally with the Record unavailable (pgsodium): 22 of them, all present before this change and none of them new. CI runs them.
+- **Not done (with file:line).**
+  - **The mount.** `proposalgateway.Routes` is not mounted, and `cmd/core` builds no `proposalgateway.Gateway`. It needs:
+    - (a) the Architect's row for a `proposals` public area: `services/core/edge/edge.go:62`, `publicAreas`, and the authorization matrix row;
+    - (b) A1518's settings file, which comes after GW1 (`edge/agentkeys/settings.go`);
+    - (c) an [OPEN] for the routes' body limit, request timeout and journal timeout. No committed record gives them, and they are never chosen here.
+  - **The `Subjects` and `TenantStores` adapters** of `proposalgateway/admit.go:43-51`. In production, Mode 1's epoch is still a named gap (`cmd/core/wire_epoch.go:9-12`, status/UND-04-epoch-wiring.md). The Mode 2 adapter should mirror it: no subject, so the creation epoch. It is built with the mount.
+  - **A confirmation the principal refuses** leaves the view at AWAITING_CONFIRMATION until Trust records a new decision or the confirmation expires (`cmd/core/wire_proposals_view.go`, the CONFIRM case). Whether a refusal records its own event that the view should read is open.
+  - **The state read verifies the tenant's whole chain on every status poll** (`recordRows.Rows`), as the reconstruction does. P7's rates bound the polling; the PERD §47 cost is not measured here.
+  - **T13's refusal for an agent's SELF request fails closed with nothing recorded.** Whether it should be a recorded APPROVER_NOT_ELIGIBLE is open (P8's point).
 ### P6, 2026-12-20: the middleware's refusals answer the agent envelope (P10's finding (a))
 
 - **Found by** P10's harness: `session.AgentMiddleware` answered its own refusals (no token, two `Authorization` headers, not a token, not `Bearer`) with errors.v2's body (`SESSION_INVALID` / `UNAUTHENTICATED`), not errors.v5's `AgentErrorEnvelope` the design requires on every agent route.
@@ -633,3 +698,102 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Green** `1b07167e5`: `actorOf` uses `chain.StoredKind`, as `cmd/core/gatewayidentity.go` does for Mode 1. The two admission tests that asserted the v6 spelling now assert the stored one.
 - **Mutant:** `chain.KindOfStored` in place of `chain.StoredKind` (the build holds) is killed by the new test and both admission tests. The unmutated selection passes.
 - **Lesson for the mutant runs:** a mutant that breaks the build is not a kill. An audit of every earlier mutant script for this is running; its result goes in the final report.
+
+# Session 2026-12-20 05:00 WAT · BEN-39 (the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of every hand-mutant script on its branch (424 mutants; report kept outside the repository). It found 20 kills, 16 unique, that were build failures, not test failures (an unused variable or import, one syntax error), and 9 survivors. Each build-failure mutant was re-written so it builds; 14 of the 16 are then killed. The two that survive join the 9, so 11 survivors in all. Each is now either killed by a new test or shown equivalent:
+  - **killed by a new test:**
+    - p6#32: `proposalgateway/admit.go:88`, the gate's own SESSION_INVALID; `TestTheGatesIncompleteSessionIsNotARecordedRejection`, P6 `ec4e0c29a`.
+    - p6b#32: `cmd/core/recorder.go:61`, the tenant-name check of `ProposalsFor`; `TestAProposalStoreIsNeverFoundUnderANameThatIsNotATenantID`, P6b `05ca8a7bf`.
+    - p8#18: `tools/packcheck/checks.py:1637`, the registration of `check_required_assurance`; `test_the_whole_check_refuses_a_fault`, P8 `94c82fc92`.
+    - m4#20: `demo/driver.py:196`, the report's scrub; `test_a_secret_in_an_answer_is_scrubbed_from_the_report`, M4 `12bc8889e`.
+  - **equivalent (kept as defence in depth, no test can tell the mutant apart):**
+    - p2#12 `edge/agentkeys/list.go:159`: `Parse` applies the same cap again (list.go:170).
+    - p3#20 `edge/session/agent.go:133`: `noRepeatedMembers` already refuses trailing data with the same decoder (agent.go:169-170).
+    - p4#11 `edge/agentkeys/reload.go:268`: a `List` comes only from `Parse`, which refuses a dangling key (list.go:205).
+    - p6b#19 `cmd/core/wire_proposals_view.go:121`: a nil payload still fails the empty decision id (:59) or the empty verdict (:79) check.
+    - p6b#21 `cmd/core/wire_proposals_run.go:73`: `AgentSession.Complete` checks the issuer with the same pattern (understanding/gate.go:85, :116).
+    - p10#9 `scripted/wire.py:120`: 86 base64url characters always decode to 64 bytes.
+    - m3#29 `scripted/mcpcases.py:113`: every required kind is in `DECLARABLE`, so another kind fails the equality check (:131).
+  - Two mutants no longer apply because the code moved: p4#19 and p6b#16.
+  - The p6 scripts ran the whole package with no `-skip`, and their baseline fails locally on two pgsodium tests. Every kill was re-run with those two skipped, and all hold.
+- Why: a kill counted from a build failure proves nothing (AGENTS §12, the hand mutants).
+- Risks, and how they are contained: the earlier mutant counts in this file and in the PR bodies included those build failures. The corrected counts are the audit's. The PR bodies are updated at each branch's next push.
+- Tests added: the four above (INV-12, REQ-SEC-004, REQ-TRU-011, REQ-TRU-009, AGENT-13).
+- Regression cases added: none (no defect in the code; the gaps were in the tests).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: a hand mutant counts as killed only on a `--- FAIL` (or a Python test failure), never on `[build failed]`; check the baseline of each selection first.
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 06:30 WAT · BEN-39 (P6b: STEP_UP fails closed)
+
+## Session summary
+- What changed: P8 built `confirm.RequiredAssurance`, `confirm.CheckAssurance` and `trustpack.StepUpActorKinds`, and left their call sites to P5 and P6. P6b wired the SELF rule at T13 but not STEP_UP, so a pack's STEP_UP rule was read by nothing (fail-open, latent: no pack sets one, A1557). Now:
+  - `cmd/core/wire_decisions_confirmations.go`: `packConfirmationPolicy` reads `StepUpActorKinds` and passes the capability's kinds in `ConfirmationTerms.StepUpKinds` (a copy).
+  - `orchestrator/portadapters/trust/confirmations.go`: `Status` calls `stepUpMet` before it asks for a request or reads the store. The requester's kind is AGENT for an agent's intent. A person's intent has no kind, never read as HUMAN. Nothing in production earns STEP_UP (TRU-15's evidence check has no caller), so a requirement is refused with `confirm.ErrAssuranceNotMet`: no request is made and no answer is given. T13 ends UNKNOWN, as for SELF. A kind outside the contract is `confirm.ErrActorKind`.
+  - Red `81d6e0507`, green `534224701`.
+- Why: A1557 and REQ-TRU-009, fail closed. The P8 card's "fail-closed STEP_UP" had no call site.
+- Risks, and how they are contained: when TRU-15's check gets a caller, the check moves to the approval's evidence (the earned value stops being nothing); until then every confirmation such a rule governs is refused. The real pack names none (`TestTheConfirmationTermsCarryThePacksStepUpKinds` asserts it).
+- Tests added (REQ-TRU-009, INV-25, AGENT-16):
+  - `TestAStepUpRequirementForAnAgentIsRefusedBeforeAnyRequestOrAnswer` (no request, an open request, an accepted answer; no store read);
+  - `TestAStepUpRequirementForAnotherKindOrNoneLeavesTheConfirmationAsItWas`;
+  - `TestAStepUpListOutsideTheContractIsAnErrorNeverARequest`;
+  - `TestTheConfirmationTermsCarryThePacksStepUpKinds` (a pack with the rule through an overlay of the real pack folder, and the real pack).
+- Hand mutants, 6 of 6 killed by a test failure (each build checked):
+  - the refusal ignored;
+  - the agent read as HUMAN;
+  - earned equal to required;
+  - the check moved after the store read;
+  - a kind error ignored;
+  - the terms read for another capability.
+  - The selection `-run 'Status|StepUp|NewRequestFor'` passes unmutated with the one pgsodium test skipped (`TestARequiredSlotWithNoStatusIsResolvedOnlyWhenItIsAReference`).
+- Local checks: `cmd/core` has the same 22 local failures (compared by name), the neutrality guard is unchanged (exit 0, the same counts) and the hard-code guard is OK.
+- Not done:
+  - `cmd/core/confirmations_route.go:172` still records an approver's answer with `confirm.Resolve` and never reads the requirement. No grant can follow, because `Status` refuses first. Whether the route should also refuse to record the answer is a question for SR.
+  - `ResolveFor` and `CheckEvidenceFor` (P8) still have no production caller. T13's `CheckRequirementFor` makes SELF for an agent unreachable.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when TRU-15's evidence check gets a production caller, pass the approval's earned assurance to `stepUpMet` in place of nothing.
+- Do not touch: integ/gw1, noema#1516.
+- P6b's pull request: https://github.com/Noemai-org/noema/pull/1589 (draft, stacked on #1588). In CI, the first red push (`081eebbe1`) failed in `static` for the right reason (the greens' symbols undefined, e.g. `orchestrator.ProposalTurn`, `investigations.ConfirmProposalWith`, `RunRequest`). The STEP_UP red (`81d6e0507`) failed in `static` for the right reason (`ConfirmationTerms` has no `StepUpKinds`). The head's CI result is in the PR body.
+
+# Session 2026-12-20 07:15 WAT · BEN-39 (P6b: one parser of the intent reference)
+
+## Session summary
+- What changed:
+  - P6b's head `9cf74a45d` failed in CI (`tests (2)`, job 156073934523): `TestNoSecondParserOfTheIntentReferenceExists` (CON-08, A337) found two copied patterns of the intent reference, in `cmd/core/wire_proposals_run.go` and `orchestrator/runproposal.go`. That guard was not in the local selections. The fix (`d77589d9e`) reads the reference with `contracts.ParseIntentRef` and requires version 1 (A1490 D6) in both places.
+  - A new case refuses a later intent version before the store (`cmd/core`). The orchestrator already had one.
+  - Hand mutants:
+    - the version check in each place is killed, written to build: the natural edit leaves `version` unused and does not build, so it is not counted.
+    - the parse error ignored in `orchestrator/runproposal.go` is equivalent, because a failed parse gives version 0.
+- Why: AGENTS §8, the bug order. The reproduction is the CON-08 guard, already in the repository and seen failing in CI; the regression case is that guard plus the new version case.
+- Risks, and how they are contained: before the next push the whole `services/core` suite is run locally, and every failure is checked to be a local pgsodium one.
+- Tests added: the version case (REQ-API-001, A1490 D6). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: run `go test ./...` in `services/core` before a push, not only the task's own selection.
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-26 12:30 WAT · BEN-39 · case 35's refusal found and fixed (BO2, A2250)
+
+## Session summary
+- What changed (PR links): noema#1589 (the builder and its wiring) and noema#1592 (the GW1 bindings).
+- Why: A2250. Run 51774892399's artifact was downloaded, and its `core.log` records the step 0 refusal as `INTENT_INVALID` (`corr_01M3VA0NSG8FHPSV4KMNJAT0CR`). The harness dropped no id: the core refused the proposal, so no id was ever returned. The cause is in the core's builder and in the binding.
+  1. **Core:** the builder refused every write node of the pack with `NO_CAPABILITY_SLOT`. Those nodes name no capability slot; Trust reads them as asking for their own graph's one write (A1390, A1394). The builder now reads the same answer (`WithOwnCapability`, wired from `ownCapabilityFrom`: the route's pack for a tenant bound to a set, the process's pack otherwise) and builds a proposal only when it names exactly that write. Any other capability, and a node with no single write, stays `NO_CAPABILITY_SLOT`.
+  2. **Binding:** each hold target sent `params: {original_ref}`. That is the action graph's parameter, filled from the subject slot, not a slot of the intent node, so the builder would refuse it with `UNKNOWN_PARAM`. The bindings now send `{}`.
+- Risks, and how they are contained: the change admits no capability the agent did not name, because Trust asks for the same write the builder checked. Without Trust wired, nothing is answered and the old refusal stands.
+- Tests added (REQ, INV, US or EC IDs): `TestAProposalNamingItsNodesOwnWriteIsAdmitted`, `TestAProposalWithAParameterThatIsNoSlotIsStillRefused` and `TestTheOwnWriteIsReadFromTheSamePackTrustReads` (cmd/core); `TestANodeWithNoCapabilitySlotIsBuiltOnlyForItsOwnWrite` and `TestWithOwnCapabilityLeavesTheOriginalBuilderUnchanged` (understanding/proposal); `test_gw1_binding_params` (#1592). REQ-TRU-011, REQ-INT-001; INV-01, INV-02, INV-14.
+- Mutants caught: an equality test that is not an equality, an own write always granted, the copy made in place, and the router branch skipped.
+- Regression cases added: the red tests above. Debt entries: none. Conflicts raised: none.
+- Not fixed here: the two US18 tests of `cmd/core` fail with 503 at this PR's head before the change too. That is the known US18 red on this PR.
+
+## Pre-work for the next agent
+- Exact next step: one more agent-positive run of `bench-gw1-stack` on #1592's branch (A2250 step 5). Case 35 and the hostile set stay NOT PROVEN until then.
+- Open questions (owner): none.
+- Files to read first: `services/core/understanding/proposal/builder.go`, `services/core/cmd/core/wire_proposals_compose.go`, `services/core/orchestrator/portadapters/trustpack/pack.go` (OwnCapability).
+- Do not touch: other agents' branches.

@@ -36,7 +36,7 @@ func (poolAdmitter) Reject(context.Context, understanding.AgentSession, string, 
 
 type poolRunner struct{}
 
-func (poolRunner) Run(context.Context, understanding.AgentSession, string, string, string) (View, error) {
+func (poolRunner) Run(context.Context, understanding.AgentSession, RunRequest) (View, error) {
 	return View{Progress: contracts.ProposalReplyV1ProposalProgressRECEIVED}, nil
 }
 

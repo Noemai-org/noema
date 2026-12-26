@@ -19,6 +19,7 @@ This is the Noema core process. `main.go` serves `GET /healthz` and `GET /readyz
 - Routes (each mounted only when its component is wired): `POST /v1/conversations` (Input Gateway), `POST /v1/conversations/{conversation_ref}/messages` (slot answer, A786), `GET /v1/conversations/{conversation_ref}/events` (server-sent events), `POST /v1/confirmations/{confirmation_request_id}`, `GET /v1/investigations/{id}`, and the Record reconstruction route.
 - Composition: pack loading and Trust limits, Trust adapters from the verified pack, injection screen, recorder, write path, surfaces, Temporal worker settings (a missing worker setting is a named gap, not fatal, A486).
 - 101 test files in this folder, including `main_compose_*` and route tests.
+- Mode 2 (BEN-39 P6b, A1679, A1684; 2026-12-21): with `NOEMA_AGENT_INGRESS_SETTINGS_FILE` and `NOEMA_AGENT_KEY_LIST_DIR`, `wire_proposals_compose.go` gives the proposal gateway its admission (the builder and schema gate of the one pack of the tenant that registers the capability; the tenant's intent store on its orchestrator login with `NOEMA_STORE_TIMEOUT_MS`; subject and epoch as Mode 1) and its run (`proposalRuns` over Mode 1's workers and write runner). Any part missing composes nothing and the routes refuse every request. Not done: the database-backed proof that a proposal reaches an ACHIEVED verdict through the mounted stack (A1684).
 
 ## What is not done
 

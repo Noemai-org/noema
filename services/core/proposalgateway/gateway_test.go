@@ -132,12 +132,12 @@ func (a *admitter) Admit(_ context.Context, _ contracts.ActionProposalV1, s unde
 type runner struct {
 	runs, states int
 	view         View
-	lastIntent   string
+	last         RunRequest
 }
 
-func (r *runner) Run(_ context.Context, _ understanding.AgentSession, _, _, intentRef string) (View, error) {
+func (r *runner) Run(_ context.Context, _ understanding.AgentSession, q RunRequest) (View, error) {
 	r.runs++
-	r.lastIntent = intentRef
+	r.last = q
 	return r.view, nil
 }
 
@@ -303,6 +303,11 @@ func TestAVerifiedProposalIsRecordedFirstWithHashesOnly(t *testing.T) {
 	}
 	if len(w.a.session.Facts) != 9 || w.a.session.AgentID != "agt_SYNTH01" || w.a.session.PrincipalID != "usr_SYNTH01" || w.a.ref.RawRef != "evt_SYNTH01" {
 		t.Fatalf("admitted with %+v %+v", w.a.session, w.a.ref)
+	}
+	// P6b: the run is started on the Record's PROPOSAL_RECEIVED and the proposal's own request id, which the orchestrator confirms against the Record.
+	if q := w.r.last; q.ProposalReceivedRef != "evt_SYNTH01" || q.RequestID != string(p.RequestId) || q.RequestID == "" || q.IntentRef != "int_SYNTH01@1" ||
+		q.CorrelationID != rec.CorrelationID || q.ProposalID != string(pl.ProposalId) {
+		t.Fatalf("run request %+v", q)
 	}
 	if got.Progress != contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION || got.Decision == nil || got.Deduplicated || got.RecordRef != "evt_SYNTH01" ||
 		len(got.Decision.ReasonClasses) != 1 || got.Decision.ReasonClasses[0] != contracts.ErrorsV5AgentReasonClassNOTPERMITTED {

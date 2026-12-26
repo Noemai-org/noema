@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
@@ -181,5 +182,51 @@ func TestOneOrchestratorLoginInTwoTenantFilesIsRefused(t *testing.T) {
 	rec, _, err := build(t, orchEnv(d, "2"), fakeDBs{})
 	if err == nil || rec != nil || !strings.Contains(err.Error(), EnvOrchestratorDSNDir) || strings.Contains(err.Error(), "workflows_shared") || strings.Contains(err.Error(), synthPassword) {
 		t.Fatalf("got %v, %v; want an error that names the setting and no login", rec, err)
+	}
+}
+
+// BEN-39 P6b (A161 for Mode 2, A1490 D3): each tenant has a proposal store over the same pool and signer whose input check is not Mode 1's (it takes the Record's
+// PROPOSAL_RECEIVED only, investigations.ConfirmProposalWith); a tenant with no file has none and never another's.
+func TestEachTenantHasAProposalStoreThatConfirmsAProposalNotAnInput(t *testing.T) {
+	d := newOrchDirs(t, "ten_aa", "ten_bb")
+	rec, closer, err := build(t, orchEnv(d, "2"), fakeDBs{})
+	if err != nil || rec == nil {
+		t.Fatalf("got %v, %v", rec, err)
+	}
+	defer closer()
+	a, _ := rec.For("ten_aa")
+	pa, errA := rec.ProposalsFor("ten_aa")
+	pb, errB := rec.ProposalsFor("ten_bb")
+	if errA != nil || errB != nil || pa == nil || pb == nil || pa == a || pa.Pool != a.Pool || pb.Pool == pa.Pool {
+		t.Fatalf("the proposal stores: %v %v %v %v", pa, pb, errA, errB)
+	}
+	if pa.Appender == nil || pa.Appender.Signers["core-workflows"] == nil || len(pa.Appender.Signers) != 1 || pa.Inputs == nil || pa.Inputs == a.Inputs {
+		t.Fatalf("the proposal store must sign as core-workflows only and confirm a proposal, not an input: %+v", pa)
+	}
+	for _, bad := range []string{"ten_cc", "", "TEN_AA", "../ten_aa"} {
+		if s, err := rec.ProposalsFor(bad); err == nil || s != nil {
+			t.Errorf("ProposalsFor(%q) gave %v, %v; want an error and no store", bad, s, err)
+		}
+	}
+	st, err := proposalStarts{rec}.StarterFor("ten_bb")
+	if err != nil || st != investigationStarter(pb) {
+		t.Fatalf("proposalStarts gave %v, %v", st, err)
+	}
+	if st, err := (proposalStarts{rec}).StarterFor("ten_cc"); err == nil || st != nil {
+		t.Fatalf("proposalStarts for no tenant gave %v, %v", st, err)
+	}
+}
+
+// INV-12, REQ-SEC-004: the tenant's proposal store is found only under a tenant ID of the contract's shape, even if a store were held under another name.
+func TestAProposalStoreIsNeverFoundUnderANameThatIsNotATenantID(t *testing.T) {
+	held := &investigations.Store{}
+	rec := &orchestratorRecorder{proposals: map[string]*investigations.Store{"../ten_aa": held, "TEN_AA": held, "ten_aa": held}}
+	for _, bad := range []string{"../ten_aa", "TEN_AA"} {
+		if s, err := rec.ProposalsFor(bad); !errors.Is(err, ErrNoStoreForTenant) || s != nil {
+			t.Errorf("ProposalsFor(%q) gave %v, %v; want ErrNoStoreForTenant and no store", bad, s, err)
+		}
+	}
+	if s, err := rec.ProposalsFor("ten_aa"); err != nil || s != held {
+		t.Fatalf("ProposalsFor(ten_aa) gave %v, %v", s, err)
 	}
 }
