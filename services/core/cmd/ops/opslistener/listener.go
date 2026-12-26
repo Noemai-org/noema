@@ -111,6 +111,8 @@ type Config struct {
 	ClearRefusals ClearRefusalRecorder
 	// Views serves the read-only mode preview and the facts of the capabilities. OPTIONAL: without it neither route is served.
 	Views ModeViews
+	// Handoffs verifies an operator's token and opens a handoff (EXE-18, A2021). OPTIONAL, as Modes is and for the same reason: without the operator settings nobody can be known, so there is no route.
+	Handoffs HandoffOpener
 }
 
 var (
@@ -171,7 +173,7 @@ func New(cfg Config) (*Listener, error) {
 // TLSConfig is the listener's TLS configuration: client certificates required and verified against the operator CA only.
 func (l *Listener) TLSConfig() *tls.Config { return l.tls.Clone() }
 
-// Handler serves the two routes. It checks the client certificate itself, whatever the TLS layer did.
+// Handler serves the routes. It checks the client certificate itself, whatever the TLS layer did.
 func (l *Listener) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:set", l.serve(true))
@@ -185,6 +187,9 @@ func (l *Listener) Handler() http.Handler {
 	if l.cfg.Views != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes:preview", l.previewRoute)
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/capabilities:facts", l.factsRoute)
+	}
+	if l.cfg.Handoffs != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/handoffs/{handoff}/open", l.openHandoff)
 	}
 	return mux
 }

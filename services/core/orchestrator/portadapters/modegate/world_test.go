@@ -52,11 +52,19 @@ func (l logins) For(tenant string) (modestore.Beginner, error) {
 }
 
 // caps are the caps the store is told, and the caps the Trust gate reads; the test sets them.
-type caps struct{ c modes.Caps }
+type caps struct {
+	c    modes.Caps
+	fail string // the capability whose caps cannot be read
+}
 
-func (s *caps) Caps(context.Context, string, string) (modes.Caps, error) { return s.c, nil }
+func (s *caps) Caps(_ context.Context, _, capabilityID string) (modes.Caps, error) {
+	if s.fail != "" && s.fail == capabilityID {
+		return modes.Caps{}, errors.New("synthetic: the caps could not be read")
+	}
+	return s.c, nil
+}
 func (s *caps) Governed(context.Context, string, string) (modes.GovernedBasis, error) {
-	return modes.GovernedBasis{}, nil
+	return modes.GovernedBasis{Declaring: 1}, nil
 }
 func (s *caps) SyntheticTenant(context.Context, string) (bool, error) { return true, nil }
 
@@ -105,7 +113,7 @@ func newWorld(t *testing.T) *world {
 		}
 		w.egate[id] = g
 	}
-	w.store = &modestore.Store{RealStanding: true, Logins: admins, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.All(t, admin, "modegate", nil)}, Sources: w.caps, Clock: clk, Timeout: 5 * time.Second}
+	w.store = &modestore.Store{RealStanding: true, Logins: admins, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.All(t, admin, "modegate", nil)}, Sources: w.caps, Clock: clk, Timeout: 5 * time.Second, AssistedOpen: true}
 	tg, err := modegate.NewTrustGate(trustCaps{w.caps}, clk)
 	if err != nil {
 		t.Fatal(err)

@@ -36,7 +36,7 @@ type Logins interface {
 type Sources interface {
 	// Caps are the highest mode the pack, the connector qualification tier and Trust policy each allow for the capability.
 	Caps(ctx context.Context, tenantID, capabilityID string) (modes.Caps, error)
-	// Governed is the committed capability evidence record of the capability and the count of packs the tenant is bound to, with the pack version, connector and tier it runs under now.
+	// Governed is the committed capability evidence record of the capability and how many packs of the tenant's set declare it, with the pack version, connector and tier it runs under now.
 	Governed(ctx context.Context, tenantID, capabilityID string) (modes.GovernedBasis, error)
 	// SyntheticTenant is true only for a tenant provisioned as synthetic. Every other tenant is real.
 	SyntheticTenant(ctx context.Context, tenantID string) (bool, error)
@@ -51,6 +51,8 @@ type Store struct {
 	Timeout  time.Duration
 	// RealStanding is true only when a real standing source is composed (A1787). The zero value is false, which refuses ASSISTED and GOVERNED for any tenant that is not synthetic.
 	RealStanding bool
+	// AssistedOpen is modes.Context.AssistedOpen. No composition sets it until noema#1629 merges (A2126).
+	AssistedOpen bool
 }
 
 // Result is an accepted change.
@@ -69,11 +71,11 @@ func (s *Store) Set(ctx context.Context, correlationID string, op modes.Operator
 }
 
 // Seed is Set for a capability that has no setting yet, and for nothing else: it is the one way the provisioning command gives a tenant its initial modes (TRU-22). It follows every rule of Set, writes the
-// same Record event as the named operator and spends no token (a seed has none). If the capability already has a setting, even one that a lowering would replace, it changes nothing and returns a refusal with
+// same Record event, and spends the token of the operator who makes it: an operator with no token is refused (INV-12, A2209). If the capability already has a setting, even one that a lowering would replace, it changes nothing and returns a refusal with
 // CodeAlreadySet, so provisioning never overrides what an operator set.
 func (s *Store) Seed(ctx context.Context, correlationID string, op modes.Operator, req modes.Request) (Result, error) {
-	if op.TokenID != "" {
-		return Result{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "a seed is made by the provisioning command, which has no token"}
+	if op.TokenID == "" {
+		return Result{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "a seed is made by an operator whose token was verified"}
 	}
 	return s.run(ctx, correlationID, op, req, true)
 }
@@ -141,7 +143,7 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 	now := s.Clock.Now().UTC().Truncate(time.Microsecond) // the database keeps microseconds: what is stored is what was judged
 	if op.TokenID != "" && op.PrincipalID != "" {
 		// Spent first, in this transaction: a replay is a replay whatever else is wrong with the request, and a refusal below rolls the spend back with everything else.
-		if err := spendToken(ctx, tx, op, now); err != nil {
+		if err := SpendToken(ctx, tx, op, now); err != nil {
 			return Result{}, err
 		}
 	}
@@ -149,7 +151,7 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 	if err := tx.QueryRow(ctx, `SELECT capability_mode_kill_switch_t()`).Scan(&killed); err != nil {
 		return Result{}, fmt.Errorf("modestore: the kill switch could not be read: %w", err)
 	}
-	out, err := modes.Decide(op, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, RealStanding: s.RealStanding, KillSwitchOn: killed, Governed: k.basis})
+	out, err := modes.Decide(op, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, RealStanding: s.RealStanding, KillSwitchOn: killed, Governed: k.basis, AssistedOpen: s.AssistedOpen})
 	if err != nil {
 		return Result{}, err
 	}
@@ -173,8 +175,8 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 	return Result{Config: n, Prior: prior, Direction: out.Direction, Effective: out.Effective, CappedBy: out.CappedBy}, nil
 }
 
-// spendToken records the operator token's once-only id. A second use is the primary key's unique violation, read as a replay.
-func spendToken(ctx context.Context, tx pgx.Tx, op modes.Operator, now time.Time) error {
+// SpendToken records the operator token's once-only id in the caller's transaction, which is the one of the action the token is for. A second use is the primary key's unique violation, read as a replay.
+func SpendToken(ctx context.Context, tx pgx.Tx, op modes.Operator, now time.Time) error {
 	_, err := tx.Exec(ctx, `SELECT operator_token_spend_t($1, $2, $3)`, op.TokenID, op.PrincipalID, now)
 	var pg *pgconn.PgError
 	switch {

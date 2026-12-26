@@ -104,3 +104,75 @@ State: built, draft PR stacked on noema#1625 (the signing release). SYNTHETIC da
 - Exact next step: after #1625 merges, retarget this PR to `main`, take the next free migration numbers (A2008) for 0077, 0080 to 0084 and 0100 to 0102 (renumber in order, and the CHECK comments that name `0100`/`0101`/`0102`), and re-run `go test ./platform/db`. Then RELEASE 2b (A2026, A2029) and RELEASE 4's A2017.
 - Files to read first: `status/TRU-24.md`, `docs/design/operator-role.md`, `orchestrator/portadapters/standing/README.md`, `platform/principalid/principalid.go`.
 - Do not touch: other agents' branches.
+
+# Session 2026-12-25 · TRU-RELEASE-2 · PLT-11 guards on the Release 2 chain (slice agent under IO)
+
+Base `d9a388f31`. Two commits: the guard entries (`cfe615a5e`) and the readiness test stand-in (`5c19696e0`). The red is the existing red of `tests (0)` at `d9a388f31`, reproduced locally (pgsodium shim applied, never committed).
+
+## Failing tests and the answer to each
+| Test | Cause | Answer |
+|---|---|---|
+| `TestEveryTenantTableHasOnlyTheReviewedGrants` | 6 new tables unreviewed; `connector_qualification` `record_append` holds `SI` (0083 adds `GRANT SELECT` for `capability_mode_tier_t`) | entries below |
+| `TestEverySecurityDefinerFunctionThatTakesATenantArgumentHasBeenReviewed` | `tenant_class_set(p_tenant, p_class)` | listed, executors `""`: `GRANT EXECUTE ... TO CURRENT_USER` (the migrating login), no runtime role; `tenant_class_test.go` proves a second set fails |
+| `TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed` | `capability_mode_pack_count_t` (reads `tenant_pack_set`) | listed `login_tenant` (`admin_login_tenant()`), executable by `record_emitter`; it is owned by the migrating role, no grant on the table (0084) |
+| `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` | `modegate/{executiongate,packcaps,trustgate}.go`; `trustpg2/requests.go` gained `approval_packet` and `confirmation_refusal_noted` | inventory entries with the pool named in a comment (below) |
+| `...RefusesCrossTenantAccess.../NonSuperuserMigrated` | `tenant_class`: the migration login saw and changed every tenant's row | decision (a), below |
+| `TestTheWholeCoreFollowsItsDependenciesThroughReadyz` | the new standing check at start reads `tenant_class` on lazy pools | `d.StandingStart = noStandingStart` in that test only, as `compose_full_test.go`; production keeps nil = the real check (`compose.go:535`) and `compose_standing_test.go` tests it against a database |
+
+NOT done here, by IO's instruction: `outcome_receipt_refusal` (reviewedGrants) and `outcome/store/receipt_refusal.go` (inventory) belong to migration 0102 already on `main`; IO fixes them in a separate PR to `main`. Those two guard failures stay red on this branch until that PR is merged in.
+
+## Decision: `tenant_class` is a registry table (a), not a tenant table that failed to close
+Evidence: 0083's header says it is "a registry like tenant_pack_set (A920): no row security, because the migrating role is NOT a superuser in the deployment and a forced policy that admits a provisioning write for any tenant cannot be bound to a login's tenant". It must be a thing the operator cannot set: written by `tenant_class_set()` only, executable by the migrating login only; no runtime role holds any privilege except `record_append` SELECT (owner of the two readers); UPDATE, DELETE and TRUNCATE are refused by trigger for every role. Both readers (`capability_mode_tenant_class_t`, `tenant_class_of_login`) take no tenant argument and read the connecting login's own tenant (`admin_login_tenant()` / `decision_login_tenant()`); a login with no mapping is refused 42501. `tenant_pack_set` is held the same way. The migration login's access is the provisioning role by design, so it goes in `ownerRegistry` with the reason. No hole found; the migration is unchanged. I also made the registry-touch guard scan for `tenant_class` (its regex was `tenant_login|exposure_envelope|tenant_pack_set`): this strengthens the guard, and without it the three class functions would have been outside the guard (the review of every function that touches a registry).
+
+## Grant review (each privilege read against its migration and the code that uses it)
+| Table | Entry | Why each privilege is needed |
+|---|---|---|
+| `capability_mode_config` | trust_rw S, execution_rw S, record_append SI | Trust (grant issuance) and Execution (dispatch) read their tenant (policy `decision_login_tenant()`); record_append owns `capability_mode_lock_t`/`_apply_t` (INSERT, new version row; SELECT, version check, and 0100's count policy); policies bind it to the admin login's tenant. No U, D, T: trigger forbids. |
+| `grant_mode_binding` | trust_rw SI, execution_rw S | Trust inserts the binding at issuance (`TrustGate.Bind`), Execution reads it at dispatch; no update. |
+| `operator_token_spent` | record_append SI | owner of `operator_token_spend_t`, the one writer; policies bind to the admin login's tenant. |
+| `principal_suspension` | record_append SI | owner of `principal_suspend_t` and `principal_suspended_of_login`; no runtime login holds a privilege. |
+| `confirmation_refusal_noted` | trust_rw SI | `trustpg2.NoteRefusal` inserts `ON CONFLICT DO NOTHING` (needs SELECT for the conflict check); no update. |
+| `tenant_class` | record_append S | owner of the two readers; no other role. |
+| `connector_qualification` | record_append S added (now SI) | `capability_mode_tier_t` reads the admin login's own tenant's newest row; policy `connector_qualification_control_plane_read` is bound to `admin_login_tenant()`. S is the minimum for that read; `I` is the existing grant. |
+Nothing was narrowed: no grant is wider than its code needs (checked against the migrations' GRANT lines and the functions above).
+
+## Reviewed SQL files and their pool
+- `modegate/executiongate.go`: the tenant's own Execution pool (`cmd/core/execution_side.go:160-172`, `parts.ExecutionPools[t]`). No unfiltered statement.
+- `modegate/trustgate.go`, `modegate/packcaps.go`: run on the `tx` the Trust recorder opens on the tenant's own Trust login (`trustBegin(in.Pools)`); neither opens a pool; the control plane's tier read is `capability_mode_tier_t`, not this file.
+- `trustpg2/requests.go`: each tenant's own Trust login (`buildConfirmations`); now also `approval_packet` (read) and `confirmation_refusal_noted` (insert).
+Unfiltered statement counts are 0 for all (every statement names `tenant_id`).
+
+## Hand mutants (run, each killed; the file restored after each)
+1. remove `tenant_class` from `ownerRegistry`: `TestEveryTenantTableRefusesCrossTenant...` fails ("migration-login on tenant_class: sees rows ... must fail closed").
+2. delete the `grant_mode_binding` grants entry: `TestEveryTenantTableHasOnlyTheReviewedGrants`: "grant_mode_binding holds a tenant_id and has no reviewed grants".
+3. entry `operator_token_spent` S instead of SI: same test: `holds "SI", reviewed "S"`.
+4. widen 0082 to `GRANT SELECT, INSERT, UPDATE ... TO record_append`: same test: `holds "SIU", reviewed "SI"`.
+5. delete the `tenant_class_of_login` registry review: `TestEveryFunctionThatTouchesARegistryTable...`: "tenant_class_of_login() reads or writes a registry table and has not been reviewed".
+6. delete the `modegate/trustgate.go` inventory line: `TestEveryCoreStatementOverATenantTable...`: "runs SQL over tenant tables ... and is not reviewed".
+7. take `tenant_class` out of the registry-touch regex: the same test fails ("reviewedRegistryTouches names tenant_class_of_login, which no longer touches a registry table", and two more).
+
+## 2026-12-25 · IO: one guard the agent's run missed (`TestPoolsAreOpenedOnlyInTheReviewedFiles`)
+- CI at `2c3b941c9` (`tests (0)`): `cmd/modeinit/main.go opens a database connection (1 calls) and is not reviewed`. The agent saw this test fail locally and put it down to the pgsodium shim; that was wrong (the shim only edits `internal/testpg/testpg.go`, which is itself reviewed). The test passes without the shim once the entry exists. My mistake in accepting the report without comparing against CI.
+- Review: `cmd/modeinit` opens one pool from the tenant's admin emitter login DSN file (a regular file the process owns, mode 0400, read by the checked secret reader; `oneTenant` hands out that one login and no other tenant's), never an admin or migration pool; the same authority as `cmd/ops`. Added to `reviewedPoolOpeners` with that reason. Red: the CI failure above.
+
+## 2026-12-26 · IO: migration number collision with `main` (A2008, A2220)
+- `main` took `0102_outcome_receipt_refusal` (OBS-06b) and the placeholder `0199_record_verification_result` (REC-07, #1793, merged as 0199). This chain's `0102_principal_id_one_format` collided with the first. A placeholder is renumbered to the next free number at merge, so it is now `0103_principal_id_one_format.sql` (file, README row, the comments and the comment on the 0032 tables that name it). Its content is unchanged; no merged migration was edited. The other numbers of this chain (0077, 0080 to 0084, 0100, 0101) are free on `main`.
+- Open for the Steward: `0199_record_verification_result` merged under its placeholder number (the merge did not renumber it); migrations are never edited after merge, so the ledger must record it as 0199 or a new rule is needed. The runner orders by file name, so 0103 applies before 0199.
+- Evidence: the migration tests of `platform/db` and the tenant-isolation guards run on the renamed file (below).
+
+## 2026-12-26 · IO: the sweeper's whole-core tests (#1748, now on `main`) beside this chain's start-up class read
+- CI at `46305a175` (`tests (2)`): `TestTheWholeCoreStartsTheExecutionSweeperWhenBothSettingsAreGiven` and `TestTheWholeCoreWithoutASweeperSettingIsNotReadyAndNamesIt` stopped with "standing: the class of tenant ten_alpha could not be read" (the start-up class read, TRU-22, needs a database). They compose the whole core with `productionDeps` and were written on `main` before this check existed there; the combination of the two is what fails (the PR is tested merged with `main`).
+- Fix: `d.StandingStart = noStandingStart` in their shared helper, with the reason in a comment, as `compose_full_test.go`, `approval_packs_test.go` and `readiness_dependencies_test.go` do. The real check stays covered by `compose_standing_test.go`; production is untouched. Red: that CI run. Whole `./cmd/core` passes locally with the shim (66 s).
+
+## 2026-12-26 · IO: the chain takes the numbers above `main`'s highest (A2237)
+- Ruling: 0199 stays as merged (a merged migration is never edited); every new migration takes the next number above the highest on `main` (0200 today), so a database upgraded with 0199 applied before this chain's migrations ends in the same order as a fresh one. The 0103 placeholder was wrong for that reason.
+- Renamed, order kept: `0077_confirmation_answer_approval_jti` -> `0200`, `0080_capability_mode_config` -> `0201`, `0081_grant_mode_binding` -> `0202`, `0082_operator_token_spent` -> `0203`, `0083_tenant_class_and_control_plane_tier` -> `0204`, `0084_control_plane_pack_count` -> `0205`, `0100_principal_suspension` -> `0206`, `0101_confirmation_refusal_noted` -> `0207`, `0103_principal_id_one_format` -> `0208`. Each file's first line says what it was; no other SQL changed. Live references (README ledger row, code and test comments, test names, bench Compose and provisioning script comments, the tenant-class runbook, the SQL inventory comment) follow the new numbers; the `status/` files of earlier sessions keep the numbers they were written with (they are a record of what was said then).
+- Not changed on purpose: the "0080 to 0089" and "0100 and up" block wording inside the migrations' own header comments (it describes why the placeholders had those numbers, as history).
+- Local: `go vet` clean; `platform/db` migration, tenant-isolation and class tests pass with the pgsodium shim except `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled` (its own message: "pgsodium installs no event trigger in this cluster", the shim) and the three `record_verification_result` guards that #1876 fixes on `main` (merge `main` after #1876).
+- C1: the independent migration read now covers these nine files under their new numbers.
+
+## Session 2026-12-26 · merge of main after noema#1787 (the release EXE-18) took migrations 0200 to 0211
+- main now holds, under the numbers 0200 to 0204, the five migrations this branch had renumbered to 0201 to 0205 (`capability_mode_config`, `grant_mode_binding`, `operator_token_spent`, `tenant_class_and_control_plane_tier`, `control_plane_pack_count`): same SQL, only the comment numbers differ. This branch takes main's files (a merged migration is never edited) and drops its own copies.
+- The four migrations main does not have follow main's highest, 0211, in their old order: `0213_confirmation_answer_approval_jti`, `0214_principal_suspension`, `0215_confirmation_refusal_noted`, `0216_principal_id_one_format`. 0212 is claimed by the result-writer migration of noema#1881; whichever of the two merges second renumbers (A2237).
+- Both gates stand in `modes.Context` and `modestore.Store`: `RealStanding` (TRU-24, A1787) from this branch and `AssistedOpen` (EXE-18, A2126) from main; each only refuses more, and the test composers set both.
+- Where main and this branch changed the same test rigs (`bindGrantToMode`, `modesource` packs set of A2116), main's version stands.

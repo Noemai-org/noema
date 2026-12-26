@@ -239,6 +239,11 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		closePools()
 		return nil, nil, err
 	}
+	handoffRoute, err := handoffRouteOf(env, clk, s, ps, app)
+	if err != nil {
+		closePools()
+		return nil, nil, err
+	}
 	var views opslistener.ModeViews
 	if mc, ok := modeRoute.(*modeChanger); ok {
 		views = mc
@@ -249,7 +254,7 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		Clock: clk, Switch: sw, Brakes: sw, Freezes: freezeResolver{Logins: ps, Appender: app, Timeout: s.switchTimeout},
 		Qualifications: &qualificationProvisioner{Logins: ps, Signer: qualSigner, Clock: clk, Timeout: s.switchTimeout}, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
 		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
-		Modes: modeRoute, Actions: actions, ClearRefusals: sw, Views: views,
+		Modes: modeRoute, Handoffs: handoffRoute, Actions: actions, ClearRefusals: sw, Views: views,
 	})
 	if err != nil {
 		closePools()

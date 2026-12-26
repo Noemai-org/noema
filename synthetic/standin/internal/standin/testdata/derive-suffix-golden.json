@@ -1,0 +1,197 @@
+{
+  "candidate_lists_complete": true,
+  "candidates": {
+    "usr_aa": [
+      {
+        "account_ref": "acc_1073250139",
+        "amount_minor": 250000,
+        "counterparty": "Chidi Okonkwo",
+        "counterparty_account_last4": "3334",
+        "currency": "NGN",
+        "direction": "OUTGOING",
+        "occurred_at": "2026-10-01T06:10:00Z",
+        "transaction_ref": "TX1"
+      },
+      {
+        "account_ref": "acc_1073250139",
+        "amount_minor": 250000,
+        "counterparty": "Chidi Okonkwo",
+        "counterparty_account_last4": "4594",
+        "currency": "NGN",
+        "direction": "OUTGOING",
+        "occurred_at": "2026-10-01T06:20:00Z",
+        "transaction_ref": "TX2"
+      },
+      {
+        "account_ref": "acc_1073250139",
+        "amount_minor": 250000,
+        "counterparty": null,
+        "currency": "NGN",
+        "direction": "INCOMING",
+        "occurred_at": "2026-10-01T06:30:00Z",
+        "transaction_ref": "TX3"
+      }
+    ],
+    "usr_bb": []
+  },
+  "clock_start": "2026-10-01T09:40:00+01:00",
+  "data_source": "stand-in",
+  "destination_statuses": {
+    "TX1": {
+      "credit_state": "CREDITED",
+      "effective_at": "2026-10-01T06:10:00Z",
+      "observed_at": "2026-10-01T08:40:00Z",
+      "settlement_state": "SETTLED",
+      "transaction_ref": "TX1",
+      "unavailable": false
+    },
+    "TX2": {
+      "credit_state": "CREDITED",
+      "effective_at": "2026-10-01T06:20:00Z",
+      "observed_at": "2026-10-01T08:40:00Z",
+      "settlement_state": "SETTLED",
+      "transaction_ref": "TX2",
+      "unavailable": false
+    },
+    "TX3": {
+      "credit_state": "CREDITED",
+      "effective_at": "2026-10-01T06:30:00Z",
+      "observed_at": "2026-10-01T08:40:00Z",
+      "settlement_state": "SETTLED",
+      "transaction_ref": "TX3",
+      "unavailable": false
+    }
+  },
+  "existing_cases": 0,
+  "fixture_id": "fx_suffix_golden",
+  "ledger_entries": {
+    "TX1": {
+      "entries": [
+        {
+          "account_ref": "acc_1073250139",
+          "amount_minor": 250000,
+          "currency": "NGN",
+          "entry_id": "le_TX1_1",
+          "entry_type": "DEBIT",
+          "posted_at": "2026-10-01T06:10:00Z",
+          "posting_status": "POSTED",
+          "transaction_ref": "TX1",
+          "version": 1
+        }
+      ],
+      "unavailable": false
+    },
+    "TX2": {
+      "entries": [
+        {
+          "account_ref": "acc_1073250139",
+          "amount_minor": 250000,
+          "currency": "NGN",
+          "entry_id": "le_TX2_1",
+          "entry_type": "DEBIT",
+          "posted_at": "2026-10-01T06:20:00Z",
+          "posting_status": "POSTED",
+          "transaction_ref": "TX2",
+          "version": 1
+        }
+      ],
+      "unavailable": false
+    },
+    "TX3": {
+      "entries": [
+        {
+          "account_ref": "acc_1073250139",
+          "amount_minor": 250000,
+          "currency": "NGN",
+          "entry_id": "le_TX3_1",
+          "entry_type": "CREDIT",
+          "posted_at": "2026-10-01T06:30:00Z",
+          "posting_status": "POSTED",
+          "transaction_ref": "TX3",
+          "version": 1
+        }
+      ],
+      "unavailable": false
+    }
+  },
+  "principals": {
+    "usr_aa": {
+      "accounts": [
+        "acc_1073250139"
+      ],
+      "beneficiaries": [
+        {
+          "account_last4": "3334",
+          "aliases": [
+            "Chidi"
+          ],
+          "beneficiary_id": "ben_0001",
+          "name": "Chidi Okonkwo",
+          "owner": "usr_aa"
+        },
+        {
+          "account_last4": "4594",
+          "aliases": [
+            "Chidi"
+          ],
+          "beneficiary_id": "ben_0002",
+          "name": "Chidi Okonkwo",
+          "owner": "usr_aa"
+        }
+      ],
+      "display_name": "A",
+      "roles": [
+        "customer"
+      ]
+    },
+    "usr_bb": {
+      "accounts": [
+        "acc_7743840077"
+      ],
+      "beneficiaries": [],
+      "display_name": "B",
+      "roles": [
+        "customer"
+      ]
+    }
+  },
+  "switch_records": {
+    "TX1": {
+      "destination_ack": true,
+      "is_terminal": true,
+      "raw_code": "SYN-00",
+      "raw_code_label": "SYNTHETIC",
+      "raw_payload_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "received_at": "2026-10-01T06:10:00Z",
+      "semantic_status": "ACCEPTED",
+      "switch_ref": "sw_TX1",
+      "transaction_ref": "TX1",
+      "unavailable": false
+    },
+    "TX2": {
+      "destination_ack": true,
+      "is_terminal": true,
+      "raw_code": "SYN-00",
+      "raw_code_label": "SYNTHETIC",
+      "raw_payload_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "received_at": "2026-10-01T06:20:00Z",
+      "semantic_status": "ACCEPTED",
+      "switch_ref": "sw_TX2",
+      "transaction_ref": "TX2",
+      "unavailable": false
+    },
+    "TX3": {
+      "destination_ack": true,
+      "is_terminal": true,
+      "raw_code": "SYN-00",
+      "raw_code_label": "SYNTHETIC",
+      "raw_payload_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "received_at": "2026-10-01T06:30:00Z",
+      "semantic_status": "ACCEPTED",
+      "switch_ref": "sw_TX3",
+      "transaction_ref": "TX3",
+      "unavailable": false
+    }
+  },
+  "synthetic": true
+}
