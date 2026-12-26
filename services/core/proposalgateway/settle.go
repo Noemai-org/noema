@@ -69,7 +69,9 @@ func (g *Gateway) Oversized(ctx context.Context, a session.AgentPrincipal, h htt
 		return refusedModeOff
 	}
 	var v Verified
-	if params, err := proposalsig.ParseHeader(h.Values(proposalsig.Header)); err == nil {
+	if _, sig, err := proposalsig.Peek(h); err == nil { // a proposal's profile signature (release 2)
+		v.SignatureSHA256 = sigHash(sig)
+	} else if params, err := proposalsig.ParseHeader(h.Values(proposalsig.Header)); err == nil { // a status read's legacy header
 		v.SignatureSHA256 = sigHash(params.Signature)
 	}
 	return g.recordedRefusal(ctx, g.c.Journal, Inbound{Agent: a}, v, correlationID, kindSignatureInvalid, refusedRequest("INPUT_INVALID"))

@@ -349,7 +349,7 @@ func TestEveryCredentialFaultIsOneClassAndNothingIsRecorded(t *testing.T) {
 		},
 		"a signature for another route": func(w *world) Inbound {
 			in := w.signed(w.key, "agk_SYNTH01", http.MethodPost, "/v1/other", []byte(tBody))
-			in.Path = tPath
+			in.Path, in.Request.URL.Path = tPath, tPath
 			return in
 		},
 		"another token": func(w *world) Inbound { in := w.good(); in.Header.Set("Authorization", "Bearer other"); return in },

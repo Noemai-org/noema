@@ -156,10 +156,10 @@ type Gateway struct {
 
 // New refuses a composition with a member missing.
 func New(c Config) (*Gateway, error) {
-	if c.Audience == "" || c.Keys == nil || c.Signatures == nil || c.Journal == nil || c.Admit == nil || c.Run == nil || c.IDs == nil || c.Now == nil {
+	if c.Audience == "" || c.Keys == nil || c.Signatures == nil || c.Requests == nil || c.Journal == nil || c.Admit == nil || c.Run == nil || c.IDs == nil || c.Now == nil {
 		return nil, errors.New("proposalgateway: every member of the configuration is required")
 	}
-	return &Gateway{c: c, v: verifier{audience: c.Audience, keys: c.Keys, sigs: c.Signatures, now: c.Now}}, nil
+	return &Gateway{c: c, v: verifier{audience: c.Audience, keys: c.Keys, sigs: c.Signatures, requests: c.Requests, now: c.Now}}, nil
 }
 
 // Propose handles POST /v1/proposals. correlationID is the one the edge minted for this request; a deduplicated reply carries the original's.

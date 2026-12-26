@@ -69,7 +69,7 @@ func (h handler) inbound(w http.ResponseWriter, r *http.Request) (Inbound, conte
 		return Inbound{}, nil, nil, false
 	}
 	// The signed path is the path as sent (EscapedPath), so a percent-encoded variant of the route is a different path and fails the signature.
-	return Inbound{Agent: a, Method: r.Method, Path: r.URL.EscapedPath(), Header: r.Header, Body: body, CorrelationID: corr}, ctx, cancel, true
+	return Inbound{Request: r, Agent: a, Method: r.Method, Path: r.URL.EscapedPath(), Header: r.Header, Body: body, CorrelationID: corr}, ctx, cancel, true
 }
 
 func (h handler) propose(w http.ResponseWriter, r *http.Request) {

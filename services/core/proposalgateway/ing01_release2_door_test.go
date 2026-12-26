@@ -109,3 +109,29 @@ func TestING01Release2PeekReadsTheProfileKeyID(t *testing.T) {
 		t.Fatal("a request with no signature was peeked")
 	}
 }
+
+// The gateway acts only on the request it verified: a method or path that is not the verified request's own is refused.
+func TestING01Release2TheGatewayActsOnlyOnTheRequestItVerified(t *testing.T) {
+	for name, edit := range map[string]func(in *Inbound){
+		"another path":   func(in *Inbound) { in.Path = "/v1/other" },
+		"another method": func(in *Inbound) { in.Method = http.MethodPut },
+		"no request":     func(in *Inbound) { in.Request = nil },
+	} {
+		w := newWorld(t, true)
+		in := w.good()
+		edit(&in)
+		if _, r := w.propose(in); r == nil || r.Class != contracts.ErrorsV5AgentReasonClassCREDENTIALSREFUSED || w.a.calls != 0 {
+			t.Errorf("%s: %+v, admitted %d; want CREDENTIALS_REFUSED and nothing admitted", name, r, w.a.calls)
+		}
+	}
+}
+
+// The gateway is not composed without the RFC 9421 check: there is no proposal path on the legacy header alone.
+func TestING01Release2TheGatewayNeedsTheRequestCheck(t *testing.T) {
+	w := newWorld(t, true)
+	c := w.g.c
+	c.Requests = nil
+	if _, err := New(c); err == nil {
+		t.Fatal("a gateway was composed without the RFC 9421 check")
+	}
+}

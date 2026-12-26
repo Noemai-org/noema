@@ -54,6 +54,8 @@ func refuse(status int, code string) *Refusal {
 var (
 	refusedModeOff     = refuse(http.StatusForbidden, "MODE_NOT_ENABLED")
 	refusedCredentials = refuse(http.StatusUnauthorized, "SESSION_INVALID")
+	// refusedUnavailable is a check that could not be made (the nonce memory did not answer): TRY_LATER, never an acceptance (release 2).
+	refusedUnavailable = refuse(http.StatusServiceUnavailable, "DEPENDENCY_UNAVAILABLE")
 	refusedRequest     = func(code string) *Refusal { return refuse(http.StatusBadRequest, code) }
 	// refusedScope is a capability outside the delegation. It is answered exactly as a body outside the contract (SCHEMA_INVALID: its status, class and
 	// message), so the reply is no oracle of the delegation's ceiling (SR on noema#1588; A1679; A1490 D15, "no probing"). OUT_OF_SCOPE is the code the Record
@@ -147,34 +149,32 @@ func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verifi
 	if longRun(a.AgentID, a.DelegationRef, a.KeyID, a.ID) { // A2052: refused before anything is recorded, so the reference is never stored
 		return Verified{}, &failure{r: refusedCredentials}
 	}
-	params, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header))
+	kid, sigValue, err := signatureOf(in, proposal)
 	if err != nil { // after the session: recorded (A1510 item 2), with no signature to name
 		return Verified{}, refusedAs(refusedCredentials, kindSignatureInvalid)
 	}
-	if longRun(params.Kid) { // A2052, as above: the header's kid is the agent's
+	if longRun(kid) { // A2052, as above: the header's kid is the agent's
 		return Verified{}, &failure{r: refusedCredentials}
 	}
-	out := Verified{Kid: params.Kid, SignatureSHA256: sigHash(params.Signature), Body: in.Body}
+	out := Verified{Kid: kid, SignatureSHA256: sigHash(sigValue), Body: in.Body}
 	list, err := v.keys.Current(ctx, a.Tenant)
 	if err != nil || list == nil || list.Tenant() != a.Tenant {
 		return out, refusedAs(refusedCredentials, kindCredentialRevoked)
 	}
-	key, ok := list.Key(params.Kid)
+	key, ok := list.Key(kid)
 	if !ok {
 		return out, refusedAs(refusedCredentials, kindCredentialRevoked)
 	}
-	if key.AgentID != a.AgentID || a.KeyID != params.Kid {
+	if key.AgentID != a.AgentID || a.KeyID != kid {
 		return out, refusedAs(refusedCredentials, kindSignatureInvalid)
 	}
-	scope := proposalsig.Scope{Audience: v.audience, Tenant: a.Tenant, Method: in.Method, Path: in.Path, BodySHA256: crypto.Hash(in.Body),
-		TokenSHA256: crypto.Hash([]byte(token)), Kid: params.Kid, Created: params.Created, Expires: params.Expires, Nonce: params.Nonce}
 	// The signature before the delegation (as P7b orders it, A1683): both refusals read the same, but a request the agent's key did not sign is recorded as
 	// SIGNATURE_INVALID whatever else is wrong with it.
-	if err := v.sigs.Verify(key.Public, scope, params.Signature); err != nil {
-		return out, refusedAs(refusedCredentials, kindSignatureInvalid)
+	if f := v.checkSignature(ctx, in, proposal, token, key); f != nil {
+		return out, f
 	}
 	d, ok := list.Delegation(a.DelegationRef)
-	if !ok || d.Kid != params.Kid || d.PrincipalID != a.ID || !v.now().Before(d.ExpiresAt) {
+	if !ok || d.Kid != kid || d.PrincipalID != a.ID || !v.now().Before(d.ExpiresAt) {
 		return out, refusedAs(refusedCredentials, kindDelegationInvalid)
 	}
 	out.Session = understanding.AgentSession{Session: understanding.Session{TenantID: a.Tenant, PrincipalID: a.ID, PrincipalType: a.PrincipalType, AuthnRef: a.AuthnRef,
@@ -192,6 +192,48 @@ func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verifi
 		return out, &failure{r: refusedScope, kind: kindDelegationInvalid, code: codeOutOfScope}
 	}
 	return out, nil
+}
+
+// signatureOf is the keyid and signature value a request was signed under, unverified: a proposal's from the RFC 9421 profile (release 2; the legacy header
+// no longer admits one), a status read's from the legacy header until the follow verb, a POST with a body, replaces it (A2064, A2068).
+func signatureOf(in Inbound, proposal bool) (string, []byte, error) {
+	if proposal {
+		// The profile signs the request as received; the method and path the gateway acts on must be that request's own.
+		if in.Request == nil || in.Request.URL == nil || in.Request.Method != in.Method || in.Request.URL.EscapedPath() != in.Path {
+			return "", nil, proposalsig.ErrInvalid
+		}
+		return proposalsig.Peek(in.Request.Header)
+	}
+	p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header))
+	if err != nil {
+		return "", nil, err
+	}
+	return p.Kid, p.Signature, nil
+}
+
+// checkSignature verifies the request's signature with the registered key. A proposal is checked under the profile against the public address and the tenant's
+// nonce memory: a memory that cannot answer is DEPENDENCY_UNAVAILABLE (TRY_LATER), never an acceptance, and is not a credential fault.
+func (v verifier) checkSignature(ctx context.Context, in Inbound, proposal bool, token string, key agentkeys.Key) *failure {
+	if proposal {
+		_, err := v.requests.Verify(ctx, in.Agent.Tenant, in.Request, in.Body, proposalsig.RegisteredKey{ID: key.Kid, Public: key.Public})
+		switch {
+		case errors.Is(err, proposalsig.ErrUnavailable):
+			return &failure{r: refusedUnavailable}
+		case err != nil:
+			return refusedAs(refusedCredentials, kindSignatureInvalid)
+		}
+		return nil
+	}
+	p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header))
+	if err != nil {
+		return refusedAs(refusedCredentials, kindSignatureInvalid)
+	}
+	scope := proposalsig.Scope{Audience: v.audience, Tenant: in.Agent.Tenant, Method: in.Method, Path: in.Path, BodySHA256: crypto.Hash(in.Body),
+		TokenSHA256: crypto.Hash([]byte(token)), Kid: p.Kid, Created: p.Created, Expires: p.Expires, Nonce: p.Nonce}
+	if err := v.sigs.Verify(key.Public, scope, p.Signature); err != nil {
+		return refusedAs(refusedCredentials, kindSignatureInvalid)
+	}
+	return nil
 }
 
 func firstOf(v []string) string {
@@ -331,5 +373,9 @@ type TenantVerifiers map[string]*proposalsig.Verifier
 
 // Verify checks r under the tenant's Verifier.
 func (t TenantVerifiers) Verify(ctx context.Context, tenant string, r *http.Request, body []byte, key proposalsig.RegisteredKey) (proposalsig.Verified, error) {
-	return proposalsig.Verified{}, errors.New("not built")
+	v, ok := t[tenant]
+	if !ok || v == nil {
+		return proposalsig.Verified{}, proposalsig.ErrInvalid
+	}
+	return v.Verify(ctx, r, body, key)
 }

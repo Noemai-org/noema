@@ -57,7 +57,8 @@ func TestAProposalInFlightIsRecordedBeforeItIsRefused(t *testing.T) {
 		t.Fatalf("events %+v; want one IDEMPOTENCY_COLLISION with PROPOSAL_IN_FLIGHT, naming no signature", w.j.security)
 	}
 	w.j.held = nil
-	if got, r := w.propose(in); r != nil || got.ProposalId == "" {
+	// The same proposal, signed again: its nonce worked once (A2248), so the agent's retry is a new signature over the same request_id and body.
+	if got, r := w.propose(w.good()); r != nil || got.ProposalId == "" {
 		t.Fatalf("the same request once the key is free: %+v %+v; want it received", got, r)
 	}
 

@@ -117,6 +117,12 @@ func NewVerifier(c VerifierConfig) (*Verifier, error) {
 	return &Verifier{origin: origin, window: c.FreshnessWindow, skew: c.Skew, clock: c.Clock, nonces: c.Nonces}, nil
 }
 
+// CheckPublicAddress refuses a public address the Verifier would refuse (A2214), so a deployment can name the setting before it builds anything else.
+func CheckPublicAddress(s string) error {
+	_, err := parseOrigin(s)
+	return err
+}
+
 // parseOrigin accepts one spelling of an origin: http or https, a lowercase host, a port only when it is not the scheme's own, nothing else.
 func parseOrigin(s string) (*url.URL, error) {
 	bad := fmt.Errorf("proposalsig: the public address must be an origin such as https://noema.example, written one way (A2214); got %q", s)
@@ -428,5 +434,9 @@ func freshness(createdUnix, expiresUnix int64, window, skew time.Duration, now t
 // Peek reads the profile signature's keyid and signature value from h without verifying anything (release 2, the door): the door needs the keyid to find the
 // registered key before Verify, and the value's hash for the Record of a refusal. Nothing Peek returns is trusted: Verify checks all of it.
 func Peek(h http.Header) (keyID string, signature []byte, err error) {
-	return "", nil, refuse("not built")
+	sp, sig, err := profileSignature(h)
+	if err != nil {
+		return "", nil, err
+	}
+	return sp.keyID, sig, nil
 }
