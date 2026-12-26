@@ -76,11 +76,16 @@ func TestA2285TheStepsOwnRefusalComesFirst(t *testing.T) {
 	}
 }
 
-// A read writes nothing, so it has no mode to ask about here (READ needs no Trust decision, SoT §39), and a service with no port asks nothing.
+type noPlan struct{}
+
+func (noPlan) Plan(context.Context, PlanRequest) (Plan, error) { return Plan{}, errFault }
+
+// A read writes nothing, so it has no mode to ask about here (READ needs no Trust decision, SoT §39): not even its plan is asked for, so a planner that fails cannot stop it. A service with no port asks nothing.
 func TestA2285AReadAndAServiceWithNoPortAskNothing(t *testing.T) {
 	m := &modesFake{}
 	ev, _ := governedEv(t, nil)
 	ev.svc.Governed, ev.svc.Modes, ev.late.needsWrite = nil, m, false
+	ev.svc.Ports.Planner = noPlan{}
 	_, trace := run(t, ev, decide.T11Policy)
 	wentOn(t, "a read", trace, decide.T11Policy)
 	if len(m.asked) != 0 {

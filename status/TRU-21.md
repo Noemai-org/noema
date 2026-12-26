@@ -207,7 +207,13 @@ Free text only, no behaviour change: refusal messages, comments, README, migrati
 - Regression cases added: the same.
 - Tests changed, none weakened: the pins that name the newest list, the minor of `TRUST_REFUSED` (4.11 to 4.14), the hash of `decision-record.v2`, and the golden `governed_body.v4.json` (the version of one event and the hashes that follow from it).
 - Not done here: a write refused because the mode is OFF, READ or SHADOW, or because an ASSISTED step has no named approver, still leaves a log line only (A2285 names the missing mode alone). `errors.v5` maps no class to the code, so an agent is shown `UNDETERMINED`; the class is the Founder's (A1717).
+- The registry of the docs repository gets the same line in docs#449.
 - Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, 20, each caught (one needed a stricter test: a read must not even ask for its plan): the question skipped, asked of a read, asked of another tenant, a failed read taken as set and as not set, the answer inverted, only the first step asked, another code, another authority, the refusal not stopping the step, the call removed from T11; the reader with no time limit, with no name, for another capability, with an error dropped, with OFF taken as not set, with everything set; the record always at 2.0 and always at 2.1; the composition without the reader.
+- Boundary and fault cases: no setting, OFF, a tenant with no login, an empty name, an ended context, a plan of two steps in both orders, a plan that is not valid (left to T14), a read whose planner fails, no reader, the Record failing (UNKNOWN, no ID).
+- Try to break it: a client cannot name the tenant or the capability asked about (the session's and the plan's). A setting made between T11 and T15 lets the next turn go on; one removed does not exist, settings are only added. A replay of the turn evaluates again and records again, as every refusal does.
 
 ## Pre-work for the next agent
 - Exact next step: SR reads noema#1895 after release C (noema#1794) has merged.
