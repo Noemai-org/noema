@@ -28,7 +28,7 @@ mock-case is the fake case system of the POC test environment. Tushe has no case
 - Prohibited operations (close, resolve, downgrade priority, change an SLA or clock, edit or delete evidence, money) are absent by design and stay absent.
 - No snapshot or restore (PERD §34.4).
 - How Tushe's own create behaves is an open item for the founders; the create-if-absent guarantee holds for mock-case only.
-- Epoch cannot advance against mock-case, because nothing closes a case; a benchmark that needs epoch 1 creates the case with `epoch: 1`.
+- Epoch cannot advance against mock-case, because nothing closes a case; a benchmark that needs epoch 1 creates the case with `epoch: 1`. A case put in through the bench seed route is of epoch 1, the first epoch the core names (A520).
 - Not in the `dev` Compose profile (see reference detail).
 
 ## Blockers and constraints

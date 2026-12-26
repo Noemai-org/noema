@@ -518,6 +518,22 @@ func TestAMalformedVerdictIsAnErrorAndMovesNothing(t *testing.T) {
 	}
 }
 
+// EXE-18 (A1891): Outcome's verdict that a handoff of the same correlation was opened is about no receipt: it is no malformed verdict, and it settles no slot.
+func TestAVerdictAboutAHandoffNeitherStopsNorSettles(t *testing.T) {
+	w := newWorld(t)
+	a := w.tenant(t, "ten_ssa1")
+	s := a.newSlot(t)
+	a.receipt(t, s)
+	a.append(t, a.out, chain.Event{TenantID: a.id, CorrelationID: s.Corr, WrittenBy: "core-outcome", Actor: "core-outcome", EventType: "VERDICT", ObjectRef: "hof_ssopen1",
+		Payload: map[string]any{"schema_version": "1.0", "handoff_ref": "hof_ssopen1", "basis": "OPENED", "verdict": map[string]any{"verdict": "ACHIEVED", "evidence_reads": []string{"recev_ssopen1"}, "verified_at": "2026-12-24T09:00:00.000Z"}}})
+	if _, err := a.settler().Settle(ctx(t), s.Corr); err != nil {
+		t.Fatalf("the settling stopped at a verdict about a handoff: %v", err)
+	}
+	if st := a.state(t, s); st != "DISPATCHED" || a.slotEvents(t, s.Corr) != 0 {
+		t.Fatalf("the slot is %s with %d events, want DISPATCHED and none", st, a.slotEvents(t, s.Corr))
+	}
+}
+
 // The wiring and the request are checked before anything is read or written.
 func TestAnUnwiredSettlerOrABadRequestDoesNothing(t *testing.T) {
 	w := newWorld(t)

@@ -11,6 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/classname"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
@@ -26,13 +27,15 @@ var (
 )
 
 // Config is the pack's and the deployment's data; nothing here has a default (AGENT-16). Facts is the units, formats, fact kinds, zone and owner-queue names (factsource.Config). Label is the
-// source label of the case facts. CaseCapability is the pack's capability whose receipt acknowledges a case. QueueParam names the step_params member that holds the owner queue
+// source label of the case facts. CaseCapability is the pack's capability whose receipt acknowledges a case, or OpensNoTarget is set for
+// a pack that has none (A1949): its case row is then never known. Exactly one of the two is given. QueueParam names the step_params member that holds the owner queue
 // of the case, as the pack's binding gives it; empty means no source for the queue. NoWriteOutcome is the pack's outcome that explains a decision with no write (A727); empty means a
 // decision with no verdict is not explained.
 type Config struct {
 	Facts          factsource.Config
 	Label          string
 	CaseCapability string
+	OpensNoTarget  bool
 	QueueParam     string
 	NoWriteOutcome string
 	// Advice maps a sealed classification to the advice codes the explanation facts carry for it (REQ-RES-003: DO_NOT_RESEND for the classes the pack lists). It is pack data and has no
@@ -106,7 +109,7 @@ func NewSource(cfg Config, reader RowsReader, movements Movements, locales Local
 			return nil, ErrConfig
 		}
 	}
-	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Validate() != nil {
+	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || (cfg.CaseCapability == "") != cfg.OpensNoTarget || cfg.Facts.Validate() != nil {
 		return nil, ErrConfig
 	}
 	advice, err := adviceOf(cfg.Advice)
@@ -138,7 +141,7 @@ func localesOf(in []string) (map[string]bool, error) {
 const maxLocale = 35 // explanation-facts.v3 locale
 
 // adviceOf validates the pack's advice by classification and returns a sorted private copy: a key is a classification, a code is an upper-case code, a class has at least one code and a
-// code is listed once (explanation-facts.v3: advice items are unique codes).
+// code is listed once (explanation-facts.v3: advice items are unique codes). The copy is keyed by packKey.
 func adviceOf(in map[string][]string) (map[string][]string, error) {
 	out := make(map[string][]string, len(in))
 	for class, codes := range in {
@@ -152,9 +155,22 @@ func adviceOf(in map[string][]string) (map[string][]string, error) {
 				return nil, ErrConfig
 			}
 		}
-		out[class] = sorted
+		key := packKey(class)
+		if _, twice := out[key]; twice { // one class under both of its names (A1067): neither is chosen
+			return nil, ErrConfig
+		}
+		out[key] = sorted
 	}
 	return out, nil
+}
+
+// packKey is the name the packs' keys use for a sealed classification: a snapshot of version 1 stores it, and a snapshot of version 2 stores the neutral name of the same class (A1544; the pack
+// keys are not renamed, DEBT-77). The facts carry this one name for both, so they do not change with the version of the snapshot. A word outside the twelve is itself.
+func packKey(stored string) string {
+	if old, ok := classname.Old(stored); ok {
+		return old
+	}
+	return stored
 }
 
 var (
@@ -208,7 +224,8 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
 	}
-	variant := rows.Classification
+	class := packKey(rows.Classification)
+	variant := class
 	if reject != "" {
 		variant = reject
 	} else if s.cfg.ExplainsByVerdict[outcome] {
@@ -229,7 +246,7 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	return contracts.ExplanationFactsV3{
 		SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
 		Facts: append(facts, cf...), Unknowns: append(unknowns, cu...),
-		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
+		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[class]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
 		OutcomeId: contracts.CommonV1PackId(outcome), Classification: variant,
 	}, nil
 }
@@ -361,7 +378,7 @@ func verdictOf(rows Rows, outcome string) (string, error) {
 func (s *Source) caseRow(rows Rows) (factsource.CaseRow, error) {
 	var found *Execution
 	for i := range rows.Executions {
-		if rows.Executions[i].CapabilityID != s.cfg.CaseCapability {
+		if s.cfg.OpensNoTarget || rows.Executions[i].CapabilityID != s.cfg.CaseCapability {
 			continue
 		}
 		if found != nil {
