@@ -91,7 +91,7 @@ class NamedSuites(unittest.TestCase):
         cls.suites = load_suites(SUITES)
 
     def test_the_named_suites_exist(self) -> None:
-        self.assertEqual({"us", "chaos", "evil", "full", "g1", "smoke"} | {f"evil-{m}" for m in PROVIDER_MODES}, set(self.suites))  # A791: a suite per evil-provider mode
+        self.assertEqual({"us", "chaos", "evil", "full", "g1", "smoke", "rows"} | {f"evil-{m}" for m in PROVIDER_MODES}, set(self.suites))  # A791: a suite per evil-provider mode
 
     def test_g1_is_every_case_covering_us_01_or_us_06_and_nothing_else(self) -> None:
         # BEN-05: the G1 evidence run. All six, mutated included; the open exclusion is named by benchmark/replay, never dropped here.

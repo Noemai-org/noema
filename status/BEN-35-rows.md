@@ -20,3 +20,9 @@ Overlap: no open PR touches `lib_rows.py`, `generate.py`'s new function or the m
 ## Pre-work for the next agent
 - Exact next step: a driver for the `governed_*` events; add `rows` to `suites.json` and the dispatch workflows once drivers exist.
 - Do not touch: held-out and oracle material, gw1-v1.
+
+# Session 2026-12-26 · BEN-35 · BO1 fork: rows-v1 registered and dispatchable (coordinator's order)
+- What changed: `rows` in `benchmark/suites/suites.json` (select all, min_cases 39), make target `bench-rows` (its own `generator rows` command, then `suites run rows`), `rows` option in `bench-suites.yml` (workflow_dispatch only, no push, schedule or pull_request trigger), `test_select.py` suite-name set, `test_rows_suite.py` (5 tests; red `3ef796c13`: 4 failed).
+- Kind of change for SR: `.github/` (a dispatch option and two comment lines) and Makefile wiring, no logic.
+- Overlap: #1912 and #1918 also edit `bench-suites.yml` or the Makefile; this is one small last commit, and I merge their branches in when they move (no rebase).
+- Limit: `suites run` scores every suite with `packs/fintech_v1.json`; rows cases on acct and gwsyn are scored against it, which only matters once a driver exists (each case is an ERROR today).
