@@ -126,6 +126,9 @@ func NewRegistry(keys []Key) (*Registry, error) {
 		m[k.ID] = Key{ID: k.ID, LegacyID: k.LegacyID, Algorithm: k.Algorithm, Status: k.Status, CompromisedSince: k.CompromisedSince,
 			Secret: append([]byte(nil), k.Secret...), Public: append(ed25519.PublicKey(nil), k.Public...)}
 	}
+	if err := refuseDuplicatePublicKeys(m); err != nil {
+		return nil, err
+	}
 	return &Registry{keys: m}, nil
 }
 
