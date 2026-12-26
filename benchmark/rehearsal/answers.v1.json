@@ -43,7 +43,7 @@
    "counterparty": null,
    "when": null
   },
-  "I want to make a formal complaint about the 20k I sent to Emeka this morning": {
+  "The N1,000,001 I sent to Emeka this morning failed but the money left my account. Please reverse it": {
    "intent": "fin.payments.exception.investigate",
    "remedy": "fin.cap.log_complaint_reference",
    "question_type": "ESCALATION_REQUEST",

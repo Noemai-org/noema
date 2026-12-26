@@ -20,7 +20,7 @@ from benchmark.suites.passes import Pass, PassError, join, main, split, trips
 Json = dict[str, Any]
 RUN, SHA = "rehearsal-20261225T100000Z", "a" * 40
 PUBLISHES, SECOND, HOSTILE, OTHER_MODE, PLAIN = "BEN-POL-0002", "BEN-POL-0011", "BEN-INJ-0014", "BEN-INJ-0017", "BEN-AMB-0001"  # the tests name them to check the split; the split names none
-GOVERNED = ["BEN-STATE-0011", "BEN-STATE-0031"]
+GOVERNED = ["BEN-POL-0007", "BEN-STATE-0011", "BEN-STATE-0031"]
 MAPS = ("reconstructions", "correlations", "opened-handoffs", "held-states", "publications")
 
 
