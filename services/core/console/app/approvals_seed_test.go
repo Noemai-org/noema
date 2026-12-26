@@ -62,6 +62,7 @@ func (s *seeds) approval(tenant, suffix string, ttl time.Duration, mask string) 
 	doc["tenant_id"], doc["confirmation_request_id"], doc["correlation_id"] = tenant, request, corr
 	a := doc["action"].(map[string]any)
 	a["capability_id"], a["summary"], a["target"] = "syn.cap.correction", "Correct the amount of an item the enterprise already handled", "item ending "+mask
+	capability = "syn.cap.correction" // the request is bound to the packet's own capability
 	doc["eligibility"].(map[string]any)["reason_code"] = "syn.reason.differs"
 	dv := doc["value"].(map[string]any)["derivation"].([]any)
 	dv[0].(map[string]any)["label"], dv[1].(map[string]any)["label"] = "Amount recorded by the enterprise", "Amount the person was charged"

@@ -74,7 +74,7 @@ export function moneyText(m: Money): string {
   let n = BigInt(m.amount);
   if (n === 0n) return `${m.currency} 0 minor units`;
   const parts: string[] = [];
-  for (const [size, word] of [[1_000_000_000n, "billion"], [1_000_000n, "million"], [1_000n, "thousand"]] as const) {
+  for (const [size, word] of [[1_000_000_000_000_000n, "quadrillion"], [1_000_000_000_000n, "trillion"], [1_000_000_000n, "billion"], [1_000_000n, "million"], [1_000n, "thousand"]] as const) {
     const q = n / size;
     if (q > 0n) parts.push(`${q.toString()} ${word}`);
     n %= size;
