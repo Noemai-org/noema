@@ -183,3 +183,10 @@ Overlap (3b): `.github/workflows/*` and `tools/ci/*` are touched by no other ope
 - Changed an existing test, narrowing it: `test_regression_link_workflow.py` asserted that the file has no `if:`; it now asserts that every `if:` is an event-name condition and none reads the action, so no pull request event is skipped.
 - What the Founder does next (A2231): turn on the protection with the required checks, "Require merge queue" with merge commits, and one approval. Agents change none of those settings (AGENTS 11). The queue's behaviour on a real merge group is not observable until then: this PR proves the workflows' shape, and the first queued merge is the live check.
 - Hand mutants (7), each caught: no trigger on `model`; the guard accepting any base; the guard's pull request step not gated; the range head not read from the merge group; the regression step running on a merge group; a job skipped on a merge group; a branch filter on `merge_group`.
+
+### A2231 result in CI (26 Dec 2026)
+
+- The two earlier heads of this change (`f705dbbd4` red, `865fd1374` green) started no workflow run at all: the pull request was `dirty` (a conflict with `main` in `safeguards.yml`'s step list), and GitHub starts no pull_request run on a conflicted pull request. Merging `main` in (`b9ca1c602`, one conflict, both sides' steps kept) fixed it. Lesson for the next agent: a head with no check-runs at all and `mergeable_state: dirty` is a conflict, not a queue.
+- Green head `b9ca1c602`: 32 of 32 check-runs success, `core` aggregate included (safeguards run 51899270853; its `checks` job ran `test_merge_group_trigger.py`). The cancel job ran on that head and cancelled 0 runs (the two earlier heads had none to cancel), so an observed cancel of a superseded run is still not shown.
+- Red `f705dbbd4`: it got no CI run of its own. Re-run locally in a clean checkout of that commit: `test_merge_group_trigger.py` fails 7 of 11 (3 errors, 4 failures). Posted on the pull request.
+- Not observed: a real queued merge; it needs the repository's merge-queue setting, which agents do not change.
