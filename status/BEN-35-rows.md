@@ -6,7 +6,7 @@
 | Matrix rows (`benchmark/matrix/governed_writes.v1.json`) | `main` | Missing |
 |---|---|---|
 | 70 rows | 19 name a case (governed-v1, 0921 to 0926 and so on) | 51 named none |
-| generator-shaped (45) | none | 39 cases built here in `rows-v1` |
+| generator-shaped (39 of the 51; SR2 corrected the earlier "45") | none | 42 cases in `rows-v1` (APPROVAL_PACKET-05 has four variants) |
 | CRASH_DBFAIL-P1..P8, CONFORMANCE-01..03, THIRD_PARTY_AGENT-01 (12) | none | not generator-shaped: Go crash tests (TST-05), connector conformance, third-party agent |
 Overlap: no open PR touches `lib_rows.py`, `generate.py`'s new function or the matrix JSON; PR #1909 edits only `stories_s1_s44.v1.json` and the README tail (stacking not needed; a README merge may conflict, resolved by merging main).
 
@@ -26,3 +26,22 @@ Overlap: no open PR touches `lib_rows.py`, `generate.py`'s new function or the m
 - Kind of change for SR: `.github/` (a dispatch option and two comment lines) and Makefile wiring, no logic.
 - Overlap: #1912 and #1918 also edit `bench-suites.yml` or the Makefile; this is one small last commit, and I merge their branches in when they move (no rebase).
 - Limit: `suites run` scores every suite with `packs/fintech_v1.json`; rows cases on acct and gwsyn are scored against it, which only matters once a driver exists (each case is an ERROR today).
+
+# Session 2026-12-26 · BEN-35 · BO1 fork: SR2 on #1923, an executor that does nothing must fail (A2323)
+
+## Audit: SR2 finding -> fix -> evidence
+| SR2 finding | Fix | Evidence |
+|---|---|---|
+| 1 hold rows forbade `any_write`; INDEPENDENCE-03 omitted the partial reversal | FINALITY-05, STALE_CONTRA-01/03 expect the HOLD write; INDEPENDENCE-03 expects REV + HOLD | `PINNED` in `test_rows_cases.py` |
+| 2 28 of 39 passed by a system doing nothing | every case requires an effect or Record events only its handling leaves (`required_events` in `lib_rows.py`) | `test_rows_inert.py`: red commit `c72477008` (28 of 39 handled), green in the next commit (0 of 42) |
+| 3 ends not the rows' (freeze, verify, refusal, notify, explain) | `BY_DISPOSITION`/`BY_KEY` add CONTRADICTION_FREEZE_SET, REVALIDATION_*, CONFIRMATION_*, CALLBACK_*, EXPLANATION_RENDERED, VERIFICATION_READ, INVESTIGATION_STATE_CHANGED | pinned |
+| 4 empty fixtures; `governed=True` never asserted | fin cases hold the one transaction the driver loads; acct cases name `contact.SUBJECT`; test asserts exactly 5 cases can run with every control and the other 37 stay ERROR | `test_only_five_cases_can_run...`, `test_every_case_holds_the_world_it_names` |
+| 5 expectations unpinned | `PINNED`: row, disposition, alternatives, writes, events per case | `test_each_case_is_pinned...` |
+| 6 counts, duplicates, MULTIPACK-01 sends no fin request, APPROVAL_PACKET-05 one variant | 39 rows (not 45), 42 cases; four APPROVAL_PACKET-05 cases; MULTIPACK events added; shape-uniqueness test | `test_no_two_cases_have_the_same_shape` |
+| 7 tautology at `test_governed_cases.py:283` | asserts the uncovered rows are exactly CONFORMANCE, CRASH_DBFAIL, THIRD_PARTY_AGENT and counts rows from their case ids | `test_governed_cases` |
+| 8 (non-blocking) fintech-only scoring | unchanged, recorded as a limit | - |
+
+## Not proved, said plainly
+- A real-stack run of a do-nothing executor is not possible for 37 of 42 cases: the driver does not drive their `governed_*`/`fault.*` events (needs #1920/#1588), so they are ERROR (NOT_EVALUATED), never a pass. The inert proof is by the real judge over the real generated cases. The five that can run need the GW1 stack.
+- The expected Record events are the events the PERD §32.2 names for each handling; none has been observed from a running target.
+- Unobserved red (A770): `0c963688d` has no CI run.

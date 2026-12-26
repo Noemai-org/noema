@@ -333,7 +333,10 @@
    "scenario": "Amount, original, evidence or policy changed after approval",
    "expected": "packet and binding mismatch, no grant",
    "cases": [
-    "BEN-AUTH-1403"
+    "BEN-AUTH-1403",
+    "BEN-AUTH-1411",
+    "BEN-AUTH-1412",
+    "BEN-AUTH-1413"
    ]
   },
   {

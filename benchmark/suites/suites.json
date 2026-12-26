@@ -193,7 +193,7 @@
       "select": {
         "all": true
       },
-      "min_cases": 39
+      "min_cases": 42
     }
   }
 }
