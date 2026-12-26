@@ -165,6 +165,9 @@ jobs:
       - name: pr-base-guard reads the base live (A818)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pr_base_guard_workflow.py
+      - name: The stranded stacked-merge check and its workflow (PLT-13, A941)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_stacked_merge_audit.py
       - name: Neutrality guards' own tests (PCK-07)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_neutrality_guard.py

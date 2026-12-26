@@ -1,6 +1,6 @@
 package obs04e2e_test
 
-// The case path of this harness (the same as outcome_e2e) is the generic one the composition builds (execution/casesource, EXE-16): the ConnectorDispatcher and the ConnectorRevalidator over the case connector, bound by the
+// The case path of this harness is the generic one the composition builds (execution/casesource, EXE-16): the ConnectorDispatcher and the ConnectorRevalidator over the case connector, bound by the
 // shipped pack's own descriptors.
 
 import (
@@ -8,8 +8,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/adapters/caseconnector"
-	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/execution/binding"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
@@ -24,10 +24,10 @@ const (
 
 const fintechPack = "../../../../packs/fintech_v1.json"
 
-// casePath is the two ports of the Execution side over one client of the case system.
-func casePath(t testing.TB, cases *synthetic_tushe.CaseClient, clk clock.Clock) (controller.Dispatcher, controller.Revalidator) {
+// casePath is the two ports of the Execution side over one client of the case system. Without records, a write of a record is refused.
+func casePath(t testing.TB, cases adapters.Case, records adapters.CaseRecords, clk clock.Clock) (controller.Dispatcher, controller.Revalidator) {
 	t.Helper()
-	site := casesource.Over(caseconnector.System{Case: cases, Records: cases, Clock: clk}, casesource.Served{Bindings: bindingsOf(), Finished: func(string) packdoc.FinishedStatuses { return packdoc.FinishedStatuses{} }})
+	site := casesource.Over(caseconnector.System{Case: cases, Records: records, Clock: clk}, casesource.Served{Bindings: bindingsOf(), Finished: func(string) packdoc.FinishedStatuses { return packdoc.FinishedStatuses{} }})
 	d, err := site.Dispatcher()
 	if err != nil {
 		t.Fatal(err)
