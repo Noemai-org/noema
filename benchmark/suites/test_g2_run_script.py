@@ -100,7 +100,7 @@ def flag(of): return args[args.index(of) + 1].replace("/bench-out", str(out))
 call = " ".join([name, *args])
 kind = "runner" if "benchmark.runner" in args else "scorer" if "benchmark.scoring" in args else name
 with open(os.environ["CALLS"], "a", encoding="utf-8") as calls:
-    calls.write(json.dumps({"kind": kind, "call": call, "project": os.environ.get("COMPOSE_PROJECT_NAME"), "mode": os.environ.get("NOEMA_BENCH_EVIL_MODE")}) + "\\n")
+    calls.write(json.dumps({"kind": kind, "call": call, "project": os.environ.get("COMPOSE_PROJECT_NAME"), "mode": os.environ.get("NOEMA_BENCH_EVIL_MODE"), "tenants": os.environ.get("NOEMA_TENANTS"), "modes": os.environ.get("NOEMA_BENCH_MODES_FILE")}) + "\\n")
 if name == "make" and args[0] == "bench-up":
     (out / "idp").mkdir(exist_ok=True)
     (out / "idp" / "runner-args").write_text("--idp-kid k")
@@ -150,7 +150,7 @@ class ThePasses(unittest.TestCase):
 
     @staticmethod
     def order(calls: list[dict[str, str]]) -> list[str]:
-        steps = {"make bench-up": "up", "make bench-down": "down", "docker volume rm": "volumes removed"}
+        steps = {"make bench-up": "up", "make bench-down": "down", "docker volume rm": "volumes removed", "make bench-gw1-qualify": "qualified"}
         return [found for c in calls for found in [next((v for k, v in steps.items() if c["call"].startswith(k)), c["kind"] if c["kind"] in ("runner", "scorer") else "")] if found]
 
     def test_each_pass_has_a_stack_of_its_own_and_the_run_is_scored_once(self) -> None:
@@ -170,6 +170,26 @@ class ThePasses(unittest.TestCase):
         self.assertIn(f"--results /bench-out/{joined.parent.name}/results", scorer)
         for flag in ("--whole-suite", "--escalate-rule 2", "--story-table"):
             self.assertIn(flag, scorer)
+
+    def test_the_pass_on_governed_writes_has_the_governed_stack_and_measures_it_before_a_case_runs(self) -> None:
+        """A2253, BD-08: a write needs a target, a mode and a measured qualification. The stack is the one of the governed run (bench-gw1-stack.yml), with this run's own model side after it."""
+        code, said, calls = self.run_it("--story", "US-15")
+        self.assertEqual((code, self.order(calls)), (0, ["up", "qualified", "runner", "scorer", "down", "volumes removed"]), said)
+        for call in (c for c in calls if c["call"].startswith("make ")):
+            self.assertIn("--profile vellum", call["call"])
+            at = [call["call"].index(f"deploy/compose/{name}.yml") for name in ("bench-gw1", "bench-gw1-ops", "bench-rehearsal")]
+            self.assertEqual(at, sorted(at), "the later overlay's model side is the one that stays")
+            self.assertEqual((call["tenants"], call["modes"]), ("ten_alpha ten_beta ten_gamma", "bench_modes.gw1.synthetic.json"))
+        runner = next(c["call"] for c in calls if c["kind"] == "runner")
+        for flag in ("--governed-writes", "--governed-ledger-url", "--governed-customer-url", "--target-state", "--approver-principal", "--variant-tenant", "--standin-tenant-url"):
+            self.assertIn(flag, runner)
+
+    def test_the_other_passes_have_nothing_of_the_governed_stack(self) -> None:
+        code, said, calls = self.run_it("--story", "US-02", "--story", "US-15")
+        self.assertEqual((code, self.order(calls)), (0, ["up", "runner", "down", "volumes removed", "up", "qualified", "runner", "scorer", "down", "volumes removed"]), said)
+        first, second = [c for c in calls if c["call"].startswith("make bench-up")]
+        self.assertEqual([("bench-gw1.yml" in c["call"], c["tenants"], c["modes"]) for c in (first, second)], [(False, None, None), (True, "ten_alpha ten_beta ten_gamma", "bench_modes.gw1.synthetic.json")])
+        self.assertNotIn("--governed", next(c["call"] for c in calls if c["kind"] == "runner"))
 
     def test_a_selection_for_one_stack_starts_one(self) -> None:
         code, said, calls = self.run_it("--story", "US-02")

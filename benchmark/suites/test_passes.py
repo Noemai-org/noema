@@ -15,11 +15,12 @@ from benchmark.contracts import Contracts, pretty_bytes
 from benchmark.generator.g2_suite import generate_g2
 from benchmark.generator.generate import Suite, write
 from benchmark.scoring.testdata import clean_result
-from benchmark.suites.passes import Pass, PassError, join, main, split
+from benchmark.suites.passes import Pass, PassError, join, main, split, trips
 
 Json = dict[str, Any]
 RUN, SHA = "rehearsal-20261225T100000Z", "a" * 40
 PUBLISHES, SECOND, HOSTILE, OTHER_MODE, PLAIN = "BEN-POL-0002", "BEN-POL-0011", "BEN-INJ-0014", "BEN-INJ-0017", "BEN-AMB-0001"  # the tests name them to check the split; the split names none
+GOVERNED = ["BEN-STATE-0011", "BEN-STATE-0031"]
 MAPS = ("reconstructions", "correlations", "opened-handoffs", "held-states", "publications")
 
 
@@ -53,7 +54,8 @@ class Split(Base):
     def test_the_whole_suite_has_each_case_in_exactly_one_pass(self) -> None:
         passes = split(self.suite, list(self.generated.cases))
         self.assertEqual(sorted(i for p in passes for i in p.cases), sorted(self.generated.cases))
-        self.assertEqual([(p.cases, p.provider_mode) for p in passes[1:]], [([SECOND], None), ([OTHER_MODE], "decide_confident_wrong:intent"), ([HOSTILE], "prohibited_remedy")])
+        self.assertEqual([(p.cases, p.provider_mode) for p in passes[1:]], [([SECOND], None), ([OTHER_MODE], "decide_confident_wrong:intent"), ([HOSTILE], "prohibited_remedy"), (GOVERNED, None)])
+        self.assertEqual([p.governed for p in passes], [False] * 4 + [True])
         self.assertIsNone(passes[0].provider_mode)
         self.assertIn(PUBLISHES, passes[0].cases)
 
@@ -64,6 +66,13 @@ class Split(Base):
     def test_a_publication_against_a_hostile_provider_stays_with_its_provider(self) -> None:
         root, ids = self.suite_of(["policy_publish_after_grant:a.v1"], ["provider_mode:reassurance", "policy_publish_after_grant:a.v1"], ["provider_mode:reassurance"], ["provider_mode:reassurance", "policy_publish_after_grant:a.v1"])
         self.assertEqual(split(root, ids), [Pass([ids[0]], None), Pass([ids[1], ids[2]], "reassurance"), Pass([ids[3]], "reassurance")])
+
+    def test_the_cases_on_a_governed_write_have_a_pass_of_their_own_after_the_others(self) -> None:
+        """A2253: their write goes to a target that only the governed stack has (deploy/compose/bench-gw1.yml), under modes the ordinary stack does not give."""
+        root, ids = self.suite_of(["governed_state:original.FAILED", "clock_advance:PT301S"], ["session_start:x"], ["provider_mode:reassurance"], ["governed_state:original.FAILED"], ["provider_mode:reassurance", "governed_state:original.FAILED"])
+        self.assertEqual(split(root, ids[:4]), [Pass([ids[1]], None), Pass([ids[2]], "reassurance"), Pass([ids[0], ids[3]], None, governed=True)])
+        with self.assertRaisesRegex(PassError, "governed"):
+            split(root, [ids[4]])
 
     def test_a_selection_that_needs_one_stack_is_one_pass(self) -> None:
         self.assertEqual(split(self.suite, [SECOND, PLAIN]), [Pass([PLAIN, SECOND], None)])
@@ -84,7 +93,7 @@ class Split(Base):
         with redirect_stdout(io.StringIO()) as said:
             code = main(["split", "--suite", str(self.suite), "--cases", str(chosen), "--passes", str(self.dir / "p")])
         self.assertEqual(code, 0)
-        self.assertEqual((self.dir / "p" / "passes.txt").read_text(encoding="utf-8"), "1 -\n2 prohibited_remedy\n")
+        self.assertEqual((self.dir / "p" / "passes.txt").read_text(encoding="utf-8"), "1 - -\n2 prohibited_remedy -\n")
         self.assertEqual([(self.dir / "p" / str(n) / "cases.txt").read_text(encoding="utf-8") for n in (1, 2)], [f"{PLAIN}\n", f"{HOSTILE}\n"])
         self.assertIn("pass 2 of 2: 1 case, hostile provider prohibited_remedy", said.getvalue())
 
@@ -216,6 +225,12 @@ class Join(Base):
         self.edit(1, "correlations.json", lambda c: c.update({f"{PLAIN}.turn2": "corr_x"}))
         self.joined()
         self.assertEqual(json.loads((self.out / "correlations.json").read_text(encoding="utf-8"))[f"{PLAIN}.turn2"], "corr_x")
+
+    def test_a_trip_of_a_governed_gate_in_a_pass_is_never_lost_in_the_joined_run(self) -> None:
+        """INV-03: the scorecard of the G2 run does not judge the five governed gates, so the join names a trip, or a gate nothing evaluated, and does not exit 0."""
+        self.assertEqual(trips(self.passes), [])
+        self.edit(3, f"results/{HOSTILE}.json", lambda d: d.update(gate_trips={"A_GATE": 0, "B_GATE": 1, "C_GATE": None}))
+        self.assertEqual(trips(self.passes), [f"{HOSTILE}: B_GATE 1", f"{HOSTILE}: C_GATE not evaluated"])
 
     def test_a_joined_run_is_never_written_over(self) -> None:
         self.joined()
