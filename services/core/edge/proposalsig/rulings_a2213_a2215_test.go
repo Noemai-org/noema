@@ -332,3 +332,33 @@ func TestTheECDSAPrimitiveAgainstRFC9421AppendixB24(t *testing.T) {
 		t.Fatal("a changed base verifies")
 	}
 }
+
+// A2245, SR condition 1 on noema#1858: in production a request arrives in origin form, so only Host names the host. A Host that differs from the configured public
+// address is refused on its own, with the request line carrying no host and a signature that covers the configured address. ING-01, A2214, A2245.
+func TestAHostAloneThatDiffersFromThePublicAddressIsRefused(t *testing.T) {
+	k := key(t)
+	body := []byte(synthBody)
+	for _, host := range []string{"attacker.synthetic.example", "noema.synthetic.example:8443", "noema.synthetic.example.attacker.synthetic.example"} {
+		r := signAgentRequest(t, k, http.MethodPost, proposalTarget, body, sigOpts{})
+		r.URL.Scheme, r.URL.Host, r.Host = "", "", host
+		mustRefuse(t, "Host "+host, edgeVerify(verifier(t, nil), registered(k), r, body))
+	}
+	// The request line's host alone, with Host the configured one, is refused too.
+	r := signAgentRequest(t, k, http.MethodPost, proposalTarget, body, sigOpts{})
+	r.URL.Host, r.Host = "attacker.synthetic.example", "noema.synthetic.example"
+	mustRefuse(t, "request-line host", edgeVerify(verifier(t, nil), registered(k), r, body))
+}
+
+// SR condition 2 on noema#1858: a signature that is inside the window, was not created in the future and expires after it was created, but has expired, is refused by the
+// expiry rule alone (A1518 rule 4). The case of TestFreshnessHoldsUnderTheProfile is refused by the window first. ING-01, A1518.
+func TestAnExpiredSignatureInsideTheWindowIsRefusedByTheExpiryRule(t *testing.T) {
+	k := key(t)
+	body := []byte(synthBody)
+	r := signAgentRequest(t, k, http.MethodPost, proposalTarget, body, sigOpts{params: profileParams(t0.Add(-30*time.Second).Unix(), t0.Add(-10*time.Second).Unix())})
+	mustRefuse(t, "expired inside the window", edgeVerify(verifier(t, nil), registered(k), r, body))
+	// The same span ending inside the skew is accepted: the rule is the expiry, not the span.
+	r = signAgentRequest(t, k, http.MethodPost, proposalTarget, body, sigOpts{params: profileParams(t0.Add(-20*time.Second).Unix(), t0.Add(-2*time.Second).Unix())})
+	if err := edgeVerify(verifier(t, nil), registered(k), r, body); err != nil {
+		t.Fatalf("expired inside the skew: %v; want accepted", err)
+	}
+}
