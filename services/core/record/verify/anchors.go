@@ -46,6 +46,8 @@ type AnchorReport struct {
 	Outcome  AnchorOutcome
 	Anchors  int
 	Findings int
+	// Malformed is how many of the findings are malformed objects (a subset of Findings).
+	Malformed int
 	// Newest is the latest anchor that matches the live chain, nil when none does.
 	Newest *anchor.Newest
 }

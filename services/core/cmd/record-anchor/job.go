@@ -34,17 +34,19 @@ type runner interface {
 // database is the login's view of the Record: the heads to anchor, a verifier, and the stored results.
 type database interface {
 	anchor.Heads
-	verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock) runner
+	verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock, results verify.ResultStore) runner
 	results() anchorstatus.Source
 }
 
 // deps is everything the command reaches outside itself, so a test can stand in for each.
 type deps struct {
-	open   func(ctx context.Context, dsn string) (database, func(), error)
-	writer func(anchor.StoreSettings, clock.Clock) (anchor.Putter, error)
-	reader func(anchor.StoreSettings, clock.Clock) (anchor.Reader, error)
-	wait   func(ctx context.Context, d time.Duration) error
-	base   func() (context.Context, context.CancelFunc)
+	open func(ctx context.Context, dsn string) (database, func(), error)
+	// openResults opens the separate login that writes verification results (A2240).
+	openResults func(ctx context.Context, dsn string) (verify.ResultStore, func(), error)
+	writer      func(anchor.StoreSettings, clock.Clock) (anchor.Putter, error)
+	reader      func(anchor.StoreSettings, clock.Clock) (anchor.Reader, error)
+	wait        func(ctx context.Context, d time.Duration) error
+	base        func() (context.Context, context.CancelFunc)
 }
 
 // out writes one JSON line per call. A line that cannot be written is an error the caller returns, never swallowed.
@@ -328,7 +330,7 @@ func verifyRun(env func(string) string, readFile func(string) ([]byte, error), o
 	}
 	defer closeDB()
 	m := metrics{n: map[string]int{}}
-	rep, runErr := db.verifier(alerts{o}, m, anchor.Checker{Reader: reader, Clock: clk}, clk).Run(ctx)
+	rep, runErr := db.verifier(alerts{o}, m, anchor.Checker{Reader: reader, Clock: clk}, clk, verify.PGResultStore{}).Run(ctx)
 	doc := verifyResultDoc{Msg: "RECORD_ANCHOR_VERIFY_RESULT", Result: "clean", RunAt: clk.Now().Format(time.RFC3339), Tenants: len(rep.Results), ChainBreakTotal: m.n}
 	allAnchored := len(rep.Results) > 0
 	for _, r := range rep.Results {

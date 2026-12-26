@@ -51,7 +51,7 @@ func (d pgDatabase) Head(ctx context.Context, tenantID string) (anchor.Head, boo
 	return h, true, nil
 }
 
-func (d pgDatabase) verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock) runner {
+func (d pgDatabase) verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock, _ verify.ResultStore) runner {
 	return &verify.Verifier{DB: d.pool, Alerts: a, Metrics: m, Clock: clk, Anchors: anchors, Results: verify.PGResultStore{DB: d.pool}}
 }
 

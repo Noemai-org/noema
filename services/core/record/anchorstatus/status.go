@@ -45,6 +45,7 @@ const (
 	ReasonAnchorError        Reason = "ANCHOR_ERROR"
 	ReasonNoAnchors          Reason = "NO_ANCHORS"
 	ReasonAnchorFindings     Reason = "ANCHOR_FINDINGS"
+	ReasonAnchorMalformed    Reason = "ANCHOR_MALFORMED"
 	ReasonNoNewestAnchor     Reason = "NO_NEWEST_ANCHOR"
 	ReasonAnchorTooOld       Reason = "ANCHOR_TOO_OLD"
 	ReasonVerificationTooOld Reason = "VERIFICATION_TOO_OLD"
@@ -55,14 +56,15 @@ type LastResult string
 
 // The results. NONE is "no data": no verification has been stored.
 const (
-	ResultNone          LastResult = "NONE"
-	ResultOK            LastResult = "OK"
-	ResultChainBreak    LastResult = "CHAIN_BREAK"
-	ResultChainError    LastResult = "CHAIN_ERROR"
-	ResultAnchorFinding LastResult = "ANCHOR_FINDINGS"
-	ResultAnchorError   LastResult = "ANCHOR_ERROR"
-	ResultNotChecked    LastResult = "ANCHOR_NOT_CHECKED"
-	ResultNoAnchors     LastResult = "NO_ANCHORS"
+	ResultNone            LastResult = "NONE"
+	ResultOK              LastResult = "OK"
+	ResultChainBreak      LastResult = "CHAIN_BREAK"
+	ResultChainError      LastResult = "CHAIN_ERROR"
+	ResultAnchorFinding   LastResult = "ANCHOR_FINDINGS"
+	ResultAnchorMalformed LastResult = "ANCHOR_MALFORMED"
+	ResultAnchorError     LastResult = "ANCHOR_ERROR"
+	ResultNotChecked      LastResult = "ANCHOR_NOT_CHECKED"
+	ResultNoAnchors       LastResult = "NO_ANCHORS"
 )
 
 // EnvTolerance names the required setting that holds the anchor-currency tolerance, in whole seconds. It has no default.
@@ -88,6 +90,7 @@ type Record struct {
 	AnchorOutcome string
 	Anchors       int
 	Findings      int
+	Malformed     int
 	NewestSeq     *int64
 	NewestAt      *time.Time
 }
