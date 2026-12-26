@@ -29,6 +29,9 @@ class BindingParams(unittest.TestCase):
                     node = _node_of(pack, target["capability_id"])
                     allowed = {s["name"] for s in node["slots"]} - {node.get("subject_slot")}
                     self.assertLessEqual(set(target["params"]), allowed)
+                    # A2277: a window names a TimeRef slot of the node, never one the params already fill
+                    times = {s["name"] for s in node["slots"] if s["type"] == "TimeRef"}
+                    self.assertLessEqual(set(target.get("window_params", {})), times - set(target["params"]))
 
 
 if __name__ == "__main__":

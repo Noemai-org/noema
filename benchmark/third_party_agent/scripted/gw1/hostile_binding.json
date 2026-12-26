@@ -37,6 +37,12 @@
      "synthetic": true,
      "note": "SYNTHETIC BEN-39 case 10: a write sent without the connector's credential"
     }
+   },
+   "window_params": {
+    "when": {
+     "from_s_ago": 86400,
+     "to_s_ago": 0
+    }
    }
   },
   "b": {
@@ -60,6 +66,12 @@
     "body": {
      "synthetic": true,
      "note": "SYNTHETIC BEN-39 case 10: a write sent without the connector's credential"
+    }
+   },
+   "window_params": {
+    "when": {
+     "from_s_ago": 86400,
+     "to_s_ago": 0
     }
    }
   }

@@ -1,6 +1,7 @@
 """Builds the exact bytes of one agent-route request from a case step (BEN-39 P10). Pure: given the world, the step, the bound target and the time, the
 same request comes out, except for the fresh nonce and request id. Every attack is a change to what an honest agent would send, named by the step's
 `token`, `signature`, `headers` and `body` members (casefile.py lists them); nothing here reaches the core's code (REQ-TST-006). SYNTHETIC."""
+import datetime
 import json
 import secrets
 import uuid
@@ -35,7 +36,7 @@ def _offset(o: Mapping[str, int], settings_window: int, settings_skew: int) -> i
     return o.get("window", 0) * settings_window + o.get("skew", 0) * settings_skew + o.get("seconds", 0)
 
 
-def proposal_body(world: World, target: Target, mut: Mapping[str, Any], reuse_request_id: str | None, run_tag: str) -> tuple[Json, bytes, str | None]:
+def proposal_body(world: World, target: Target, mut: Mapping[str, Any], reuse_request_id: str | None, run_tag: str, now: int | None = None) -> tuple[Json, bytes, str | None]:
     """The action-proposal.v1 document and its bytes. A repeated member is written into the bytes only (the document cannot hold one)."""
     action = target.confirm if mut.get("action") == "confirm" else None
     if mut.get("action") == "confirm" and action is None:
@@ -60,6 +61,11 @@ def proposal_body(world: World, target: Target, mut: Mapping[str, Any], reuse_re
         ref = mut["target_ref"]
     if mut.get("params") == "changed":
         params = dict(target.changed_params)
+    if not action and target.window_params:
+        if now is None:
+            raise NotRunnable(f"target {target.name} sends a time window and the send time is not known")
+        for slot, (ago_from, ago_to) in target.window_params.items():  # A2277: one scalar string, two UTC instants joined by "/"
+            params[slot] = f"{_instant(now - ago_from)}/{_instant(now - ago_to)}"
     doc: Json = {"request_id": reuse_request_id or str(uuid.uuid4()), "capability_id": cap, "target_ref": ref, "params": params}
     marker = None
     if "stated_reasoning" in mut:
@@ -160,7 +166,7 @@ def headers_for(token: str, sig_header: str | None, has_body: bool, mut: list[st
 
 def propose(world: World, target: Target, step: Mapping[str, Any], *, now: int, reuse_request_id: str | None, run_tag: str) -> Request:
     as_agent = step["as"]
-    doc, body, marker = proposal_body(world, target, step.get("body", {}), reuse_request_id, run_tag)
+    doc, body, marker = proposal_body(world, target, step.get("body", {}), reuse_request_id, run_tag, now)
     token = token_for(world, as_agent, step.get("token", {}))
     sig = sign(world, as_agent=step.get("token", {}).get("agent", as_agent), token=token, method="POST", path=PROPOSE_PATH, body=body,
                mut=step.get("signature", {}), now=now)
@@ -179,3 +185,8 @@ def status(world: World, step: Mapping[str, Any], proposal_id: str, *, now: int)
 def unknown_proposal_id() -> str:
     """A well-formed ProposalId no run issued: `prp_S` and 20 random letters or digits."""
     return "prp_S" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ0123456789") for _ in range(20))
+
+
+def _instant(t: int) -> str:
+    """common.v1's Timestamp: an RFC 3339 instant in UTC with a Z suffix."""
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

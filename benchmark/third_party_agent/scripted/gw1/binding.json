@@ -25,7 +25,13 @@
       "twin_target_ref": "fin.transaction:TXC35A2",
       "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",
       "other_principal_target_ref": "fin.transaction:TXC35AY1",
-      "unknown_target_ref": "fin.transaction:TXC35ANONE"
+      "unknown_target_ref": "fin.transaction:TXC35ANONE",
+      "window_params": {
+        "when": {
+          "from_s_ago": 86400,
+          "to_s_ago": 0
+        }
+      }
     },
     "b": {
       "capability_id": "fin.cap.place_dispute_hold",
@@ -37,7 +43,13 @@
       "twin_target_ref": "fin.transaction:TXC35B2",
       "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",
       "other_principal_target_ref": "fin.transaction:TXC35BY1",
-      "unknown_target_ref": "fin.transaction:TXC35BNONE"
+      "unknown_target_ref": "fin.transaction:TXC35BNONE",
+      "window_params": {
+        "when": {
+          "from_s_ago": 86400,
+          "to_s_ago": 0
+        }
+      }
     }
   },
   "audit": {
