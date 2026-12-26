@@ -14,12 +14,13 @@ import (
 
 // The settings, all required, none with a default. Files are file-mounted; the values in them are never printed.
 const (
-	envDSNFile      = "NOEMA_RECORD_ANCHOR_DSN_FILE"
-	envWriterFile   = anchor.EnvWriterFile
-	envVerifierFile = anchor.EnvVerifierFile
-	envLimitsFile   = "NOEMA_ANCHOR_LIMITS_FILE"
-	envPackID       = "NOEMA_ANCHOR_PACK_ID"
-	envRunTimeout   = "NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S"
+	envDSNFile       = "NOEMA_RECORD_ANCHOR_DSN_FILE"
+	envResultDSNFile = "NOEMA_RECORD_ANCHOR_RESULT_DSN_FILE"
+	envWriterFile    = anchor.EnvWriterFile
+	envVerifierFile  = anchor.EnvVerifierFile
+	envLimitsFile    = "NOEMA_ANCHOR_LIMITS_FILE"
+	envPackID        = "NOEMA_ANCHOR_PACK_ID"
+	envRunTimeout    = "NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S"
 )
 
 var packIDRe = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)

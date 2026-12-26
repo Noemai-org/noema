@@ -25,6 +25,7 @@ import (
 // Markers stand for a credential and for stored content: no run of the command, on any path, may print one.
 const (
 	dsnMarker    = "SYNTHETIC-DSN-PASSWORD-QZX"
+	resMarker    = "SYNTHETIC-RESULT-DSN-PASSWORD-QZX"
 	secretMarker = "SYNTHETIC-STORE-SECRET-QZX"
 	keyMarker    = "SYNTHETICKEYIDQZX"
 	storeErrText = "SYNTHETIC-STORE-ERROR-TEXT-QZX"
@@ -99,6 +100,7 @@ type fakeRunner struct {
 	alerts   verify.Alerts
 	metrics  verify.Metrics
 	anchors  verify.AnchorChecker
+	results  verify.ResultStore
 	findings []verify.Finding
 	report   verify.Report
 	err      error
@@ -151,8 +153,8 @@ func (d *fakeDB) Head(_ context.Context, id string) (anchor.Head, bool, error) {
 	return h, ok, d.headsErr
 }
 
-func (d *fakeDB) verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, _ clock.Clock, _ verify.ResultStore) runner {
-	d.runner.alerts, d.runner.metrics, d.runner.anchors = a, m, anchors
+func (d *fakeDB) verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, _ clock.Clock, results verify.ResultStore) runner {
+	d.runner.alerts, d.runner.metrics, d.runner.anchors, d.runner.results = a, m, anchors, results
 	return d.runner
 }
 
@@ -166,6 +168,10 @@ type harness struct {
 	files     map[string]string
 	read      []string // the files the command read, in order
 	opened    []string // the DSNs the database was opened with
+	openedRes []string // the DSNs the result writer was opened with
+	resDB     *fakeResults
+	resErr    error
+	resClosed int
 	writerFor []anchor.StoreSettings
 	readerFor []anchor.StoreSettings
 	waits     []time.Duration
@@ -175,11 +181,12 @@ type harness struct {
 }
 
 const (
-	dsnPath      = "/run/secrets/record-anchor-dsn"
-	writerPath   = "/run/secrets/anchor-writer.json"
-	verifierPath = "/run/secrets/anchor-verifier.json"
-	limitsPath   = "/etc/noema/anchor_limits.json"
-	packID       = "synthetic-pack"
+	dsnPath       = "/run/secrets/record-anchor-dsn"
+	resultDSNPath = "/run/secrets/record-anchor-result-dsn"
+	writerPath    = "/run/secrets/anchor-writer.json"
+	verifierPath  = "/run/secrets/anchor-verifier.json"
+	limitsPath    = "/etc/noema/anchor_limits.json"
+	packID        = "synthetic-pack"
 )
 
 func storeDoc(id string) string {
@@ -193,12 +200,12 @@ func newHarness() *harness {
 	return &harness{
 		db:       &fakeDB{heads: map[string]anchor.Head{"ten_aa": {Seq: 4, Hash: "sha256:" + strings.Repeat("a", 64)}, "ten_bb": {Seq: 2, Hash: "sha256:" + strings.Repeat("b", 64)}}, runner: &fakeRunner{}},
 		writerSt: st, readerSt: st,
-		files: map[string]string{dsnPath: "postgres://record_verify:" + dsnMarker + "@db.synthetic.invalid:5432/noema\n", writerPath: storeDoc("W" + keyMarker), verifierPath: storeDoc("V" + keyMarker), limitsPath: limitsDoc},
+		files: map[string]string{dsnPath: "postgres://record_verify:" + dsnMarker + "@db.synthetic.invalid:5432/noema\n", resultDSNPath: "postgres://record_verify_result:" + resMarker + "@db.synthetic.invalid:5432/noema\n", writerPath: storeDoc("W" + keyMarker), verifierPath: storeDoc("V" + keyMarker), limitsPath: limitsDoc},
 	}
 }
 
 func (h *harness) env(extra ...string) map[string]string {
-	e := map[string]string{envDSNFile: dsnPath, envWriterFile: writerPath, envVerifierFile: verifierPath, envLimitsFile: limitsPath, envPackID: packID, envRunTimeout: "600"}
+	e := map[string]string{envDSNFile: dsnPath, envResultDSNFile: resultDSNPath, envWriterFile: writerPath, envVerifierFile: verifierPath, envLimitsFile: limitsPath, envPackID: packID, envRunTimeout: "600"}
 	for i := 0; i+1 < len(extra); i += 2 {
 		if extra[i+1] == "" {
 			delete(e, extra[i])
@@ -209,8 +216,24 @@ func (h *harness) env(extra ...string) map[string]string {
 	return e
 }
 
+// fakeResults is the result writer's store as the command sees it.
+type fakeResults struct{ stored []verify.StoredResult }
+
+func (f *fakeResults) Store(_ context.Context, r verify.StoredResult) error {
+	f.stored = append(f.stored, r)
+	return nil
+}
+
 func (h *harness) deps(openErr error) deps {
+	h.resDB = &fakeResults{}
 	return deps{
+		openResults: func(_ context.Context, dsn string) (verify.ResultStore, func(), error) {
+			h.openedRes = append(h.openedRes, dsn)
+			if h.resErr != nil {
+				return nil, nil, h.resErr
+			}
+			return h.resDB, func() { h.resClosed++ }, nil
+		},
 		open: func(_ context.Context, dsn string) (database, func(), error) {
 			h.opened = append(h.opened, dsn)
 			if openErr != nil {
@@ -257,7 +280,7 @@ func (h *harness) exec(t *testing.T, env map[string]string, args ...string) (cod
 		return []byte(s), nil
 	}
 	code = run(args, func(k string) string { return env[k] }, readFile, &out, &errw, h.deps(nil), clock.NewManual(fixedNow))
-	for _, m := range []string{dsnMarker, secretMarker, keyMarker, storeErrText} {
+	for _, m := range []string{dsnMarker, resMarker, secretMarker, keyMarker, storeErrText} {
 		if strings.Contains(out.String()+errw.String(), m) {
 			t.Fatalf("the command printed %q (AGENT-13): stdout %q stderr %q", m, out.String(), errw.String())
 		}
@@ -273,7 +296,7 @@ func TestARunRefusesWhenAnyRequiredSettingIsAbsent(t *testing.T) {
 	}{
 		{"publish", envDSNFile}, {"publish", envWriterFile}, {"publish", envLimitsFile}, {"publish", envPackID},
 		{"publish-once", envDSNFile}, {"publish-once", envWriterFile}, {"publish-once", envLimitsFile}, {"publish-once", envPackID}, {"publish-once", envRunTimeout},
-		{"verify", envDSNFile}, {"verify", envVerifierFile}, {"verify", envRunTimeout},
+		{"verify", envDSNFile}, {"verify", envResultDSNFile}, {"verify", envVerifierFile}, {"verify", envRunTimeout},
 		{"status", envDSNFile}, {"status", envRunTimeout},
 	}
 	for _, c := range cases {
@@ -309,6 +332,8 @@ func TestARunRefusesWhenAFileIsAbsentEmptyOrIncompleteAndInventsNoValue(t *testi
 		"limits of another pack":       {"publish-once", limitsPath, strings.Replace(limitsDoc, "synthetic-pack", "another-pack", 1), false},
 		"limits with a zero interval":  {"publish-once", limitsPath, strings.Replace(limitsDoc, `"interval_s":3600`, `"interval_s":0`, 1), false},
 		"dsn file absent":              {"verify", dsnPath, "", true},
+		"result dsn file absent":       {"verify", resultDSNPath, "", true},
+		"result dsn file empty":        {"verify", resultDSNPath, "  \n", false},
 		"dsn file empty":               {"verify", dsnPath, "  \n", false},
 	}
 	for name, c := range cases {
@@ -575,3 +600,72 @@ func ptr(n int64) *int64          { return &n }
 func ptrT(t time.Time) *time.Time { return &t }
 
 var _ = chain.GenesisHash
+
+// A2240 (REQ-AUD-007; OD-06): verify reads the verification login's string to READ and the result writer's own string to write, and hands the verifier the writer's store, not its reading connection.
+func TestVerifyWritesItsResultsThroughTheResultWritersOwnLogin(t *testing.T) {
+	h := newHarness()
+	h.db.runner.report = verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Checked: 4, Status: verify.StatusOK, Anchor: verify.AnchorReport{Outcome: verify.AnchorOK, Anchors: 1}}}}
+	if code, _, stderr := h.exec(t, h.env(), "verify"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if len(h.opened) != 1 || len(h.openedRes) != 1 || strings.Contains(h.opened[0], resMarker) || strings.Contains(h.openedRes[0], dsnMarker) {
+		t.Fatalf("reader opened with %v, writer opened with %v: each login uses its own string", h.opened, h.openedRes)
+	}
+	if h.db.runner.results != verify.ResultStore(h.resDB) {
+		t.Fatalf("the verifier's result store is %#v, want the result writer's", h.db.runner.results)
+	}
+	if h.resClosed != 1 || h.db.closed != 1 {
+		t.Fatalf("closed writer %d, reader %d times, want once each", h.resClosed, h.db.closed)
+	}
+}
+
+// A2240: the other verbs have no use for the writer's string: publish and status never read it nor open it (least privilege per process).
+func TestPublishAndStatusNeverReadOrOpenTheResultWritersLogin(t *testing.T) {
+	for _, verb := range []string{"publish-once", "status"} {
+		h := newHarness()
+		h.exec(t, h.env(), verb)
+		for _, p := range h.read {
+			if p == resultDSNPath {
+				t.Fatalf("%s read the result writer's connection string", verb)
+			}
+		}
+		if len(h.openedRes) != 0 {
+			t.Fatalf("%s opened the result writer", verb)
+		}
+	}
+}
+
+// A2240: verify refuses the same connection string for both: a verifier that can write its own results is the take-over the separate login prevents. Nothing is opened.
+func TestVerifyRefusesTheSameConnectionStringForReadingAndWriting(t *testing.T) {
+	h := newHarness()
+	h.files[resultDSNPath] = h.files[dsnPath]
+	code, _, stderr := h.exec(t, h.env(), "verify")
+	if code != 2 || !strings.Contains(stderr, envResultDSNFile) {
+		t.Fatalf("exit %d, stderr %q, want exit 2 naming %s", code, stderr, envResultDSNFile)
+	}
+	if len(h.opened)+len(h.openedRes) != 0 || h.db.runner.calls != 0 {
+		t.Fatal("the command opened a connection or ran with one login for both")
+	}
+}
+
+// A2240: a result writer that cannot be opened (refused by its preflight, or down) is not verified: exit 2, the verifier does not run, no credential printed.
+func TestVerifyDoesNotRunWhenTheResultWriterCannotBeOpened(t *testing.T) {
+	h := newHarness()
+	h.resErr = errors.New("could not connect to " + resMarker)
+	code, _, stderr := h.exec(t, h.env(), "verify")
+	if code != 2 || h.db.runner.calls != 0 || strings.Contains(stderr, resMarker) {
+		t.Fatalf("exit %d, %d runs, stderr %q", code, h.db.runner.calls, stderr)
+	}
+}
+
+// A2240 (design A2090): a malformed anchor is an ERROR and not a halt. The operator is alerted (the finding line), no tenant is stopped by the command, and the result is not a clean one.
+func TestAMalformedAnchorIsAlertedAndTheRunIsNotCleanAndStopsNoOne(t *testing.T) {
+	mal := verify.Finding{TenantID: "ten_aa", Seq: 0, Kind: verify.BreakAnchorMalformed, Detail: storeErrText}
+	h := newHarness()
+	h.db.runner.report = verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Checked: 4, Status: verify.StatusBreak, Finding: &mal, Anchor: verify.AnchorReport{Outcome: verify.AnchorFindings, Anchors: 2, Findings: 1, Malformed: 1}}}}
+	h.db.runner.findings = []verify.Finding{mal}
+	code, stdout, _ := h.exec(t, h.env(), "verify")
+	if code == 0 || !strings.Contains(stdout, `"msg":"RECORD_CHAIN_BREAK"`) || !strings.Contains(stdout, `"kind":"ANCHOR_MALFORMED"`) || strings.Contains(stdout, `"result":"clean"`) {
+		t.Fatalf("exit %d, stdout %q: the malformed anchor must be alerted and the run not clean", code, stdout)
+	}
+}

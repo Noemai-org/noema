@@ -4,9 +4,12 @@ package db_test
 // writer and can write nothing else; a tenant's trust login reads its own rows and no other's; no other power touches the table. Every value is SYNTHETIC.
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
@@ -25,10 +28,14 @@ func TestTheVerificationLoginAppendsAResultForAnyTenantAndCanChangeNoneOfThem(t 
 		}
 	}
 	ver := testpg.VerifierLogin(t, admin, dsn)
+	wr := testpg.ResultWriterLogin(t, admin, dsn)
 	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 	for _, id := range []string{"ten_a", "ten_b"} {
-		if _, err := ver.Exec(ctx(t), insertResult, id, at, "OK", 5, "OK", 2, 0, int64(5), at); err != nil {
-			t.Fatalf("the verification login could not append for %s: %v", id, err)
+		if _, err := ver.Exec(ctx(t), insertResult, id, at, "OK", 5, "OK", 2, 0, int64(5), at); err == nil {
+			t.Fatalf("the verification login (a reader) appended a result for %s: A2240 gives the append to a separate login", id)
+		}
+		if _, err := wr.Exec(ctx(t), insertResult, id, at, "OK", 5, "OK", 2, 0, int64(5), at); err != nil {
+			t.Fatalf("the result writer could not append for %s: %v", id, err)
 		}
 	}
 	for _, q := range []string{
@@ -36,8 +43,12 @@ func TestTheVerificationLoginAppendsAResultForAnyTenantAndCanChangeNoneOfThem(t 
 		`DELETE FROM record_verification_result`,
 		`TRUNCATE record_verification_result`,
 	} {
-		if _, err := ver.Exec(ctx(t), q); err == nil {
-			t.Errorf("the verification login ran %q", q)
+		for who, pool := range map[string]interface {
+			Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+		}{"the verification login": ver, "the result writer": wr} {
+			if _, err := pool.Exec(ctx(t), q); err == nil {
+				t.Errorf("%s ran %q", who, q)
+			}
 		}
 		if _, err := admin.Exec(ctx(t), q); err == nil || !strings.Contains(err.Error(), "append-only") && !strings.Contains(err.Error(), "immutable") && !strings.Contains(err.Error(), "not allowed") && !strings.Contains(err.Error(), "reject") {
 			t.Errorf("even the administrator ran %q (%v): the table is append-only", q, err)
@@ -94,7 +105,7 @@ func TestNoOtherRoleHasAnyPrivilegeOnTheResultTable(t *testing.T) {
 			}
 		}
 	}
-	for _, priv := range []string{"UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"} {
+	for _, priv := range []string{"INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"} {
 		var can bool
 		if err := pool.QueryRow(ctx(t), `SELECT has_table_privilege('record_verify', 'public.record_verification_result', $1)`, priv).Scan(&can); err != nil || can {
 			t.Errorf("record_verify holds %s on record_verification_result (err %v)", priv, err)
