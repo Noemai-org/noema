@@ -21,8 +21,80 @@ func step(tenant string) recorder.ModeStep {
 	return recorder.ModeStep{TenantID: tenant, CapabilityID: capID}
 }
 
+// checkGrant asks both of Execution's questions, E6b's and the spend's in its own transaction, and holds that they answer alike.
 func checkGrant(w *world, tenant, grantID string) (controller.ModeAnswer, error) {
-	return w.egate[tenant].Check(ctx(w.t), controller.Grant{GrantID: grantID, TenantID: tenant, CapabilityID: capID})
+	w.t.Helper()
+	g := controller.Grant{GrantID: grantID, TenantID: tenant, CapabilityID: capID}
+	a, err := w.egate[tenant].Check(ctx(w.t), g)
+	in, inErr := w.checkIn(tenant, g)
+	if in != a || (inErr == nil) != (err == nil) {
+		w.t.Errorf("E6b says %q, %v; the spend says %q, %v", a, err, in, inErr)
+	}
+	return a, err
+}
+
+func (w *world) checkIn(tenant string, g controller.Grant) (controller.ModeAnswer, error) {
+	w.t.Helper()
+	tx, err := w.exec[tenant].BeginTx(ctx(w.t), pgx.TxOptions{IsoLevel: pgx.Serializable})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(w.t)) }()
+	return w.egate[tenant].CheckIn(ctx(w.t), tx, g)
+}
+
+// countedTx counts the reads made in a transaction.
+type countedTx struct {
+	pgx.Tx
+	reads int
+}
+
+func (c *countedTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	c.reads++
+	return c.Tx.QueryRow(ctx, sql, args...)
+}
+
+// Both reads, the binding's and the setting's, are made in the spend's transaction: one made on the pool would take a second connection while the spend holds the first.
+func TestBothReadsOfTheSpendAreInItsTransaction(t *testing.T) {
+	w := newWorld(t)
+	w.set(tenantA, 0, true, modes.WriteGoverned)
+	id, _, err := w.issue(tenantA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := w.exec[tenantA].Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	c := &countedTx{Tx: tx}
+	if a, err := w.egate[tenantA].CheckIn(ctx(t), c, controller.Grant{GrantID: id, TenantID: tenantA, CapabilityID: capID}); err != nil || a != controller.ModeInForce || c.reads != 2 {
+		t.Errorf("%q, %v, %d reads in the transaction; want IN_FORCE from two", a, err, c.reads)
+	}
+}
+
+// The spend's question is answered from the spend's own transaction: one that is over gives an error, although the tenant's pool could still be read. No transaction is refused.
+func TestTheSpendsQuestionIsReadInTheSpendsTransaction(t *testing.T) {
+	w := newWorld(t)
+	w.set(tenantA, 0, true, modes.WriteGoverned)
+	id, _, err := w.issue(tenantA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := controller.Grant{GrantID: id, TenantID: tenantA, CapabilityID: capID}
+	tx, err := w.exec[tenantA].Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := w.egate[tenantA].CheckIn(ctx(t), tx, g); err == nil || a != "" {
+		t.Errorf("a transaction that is over: %q, %v; want an error", a, err)
+	}
+	if a, err := w.egate[tenantA].CheckIn(ctx(t), nil, g); !errors.Is(err, modegate.ErrConfig) || a != "" {
+		t.Errorf("no transaction: %q, %v", a, err)
+	}
 }
 
 // issue is what Writer.Write does for one step: authorize, insert the grant, bind it.

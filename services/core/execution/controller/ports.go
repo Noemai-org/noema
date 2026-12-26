@@ -134,6 +134,9 @@ type SpendResult struct {
 	// AgentCredentialRevoked: the list was VALID and the grant's delegation, or its one key, is absent, expired or out of scope (revocation is the absence of the entry). Nothing was written; the
 	// Controller voids the grant, as a brake hit does.
 	AgentCredentialRevoked bool
+	// ModeVoid: the capability's setting, read inside the transaction, is no longer the one the grant is bound to (REQ-TRU-017; INV-17). It is the reason the Controller voids the grant for; nothing was
+	// written. Empty when the setting stands.
+	ModeVoid VoidReason
 }
 
 // AgentKeys is the agent key list's check at the E8 spend (BEN-39 P4; A1509 as amended; S4). The spend calls it as the last read inside the spend transaction, for a grant whose actor_kind is
