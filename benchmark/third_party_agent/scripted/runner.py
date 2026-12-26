@@ -15,6 +15,7 @@ Each variant starts from a fresh world: new SYNTHETIC agent keys and delegations
 the proxy is reset at the end of a variant that set them.
 """
 import json
+import math
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -116,6 +117,15 @@ class Runner:
     def _now(self) -> int:
         return int(self.svc.now())
 
+    def _at_a_whole_second(self, step: Mapping[str, Any]) -> None:
+        """A step whose signature times sit on the skew boundary is built at the start of a second (case 25, run 51994399142). The clock is read in whole seconds
+        and the core compares with its own later clock, so a one-second margin would otherwise be lost to where in the second the request began."""
+        sig = step.get("signature") or {}
+        if any("skew" in (sig.get(k) or {}) for k in ("created", "expires")):
+            now = self.svc.now()
+            if now != math.ceil(now):
+                self.svc.sleep(math.ceil(now) - now)
+
     def _world(self) -> World:
         w = World.build(self.binding, self.settings, self.idp_key, self._now)
         w.public_address = self.base_url.rstrip("/")
@@ -215,6 +225,7 @@ class Runner:
         reuse = None
         if "request_id_of" in body:
             reuse = ctx.requests[body["request_id_of"]].request_id
+        self._at_a_whole_second(step)
         req = build.propose(ctx.world, ctx.target, {**step, "body": body}, now=self._now(), reuse_request_id=reuse, run_tag=self.run_tag)
         if "save" in step:
             ctx.requests[step["save"]] = req

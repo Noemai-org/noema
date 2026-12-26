@@ -409,3 +409,43 @@ class HumanRoute(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ABoundaryTimeIsSentAtTheStartOfASecond(unittest.TestCase):
+    """Case 25 (hostile run 51994399142: future_just_outside answered 200 on target b, refused on a). The harness truncates the clock to whole seconds, and the core
+    compares the signature's times with its own later clock. A one-second boundary variant therefore landed on either side of the core's rule, depending on where in
+    the second the request started. A step that sets the signature's times waits for the start of the next second, so only the request's own latency is inside the
+    one-second margin. No value is changed: the window and the skew are the binding's settings. SYNTHETIC."""
+
+    def test_a_step_with_signature_times_waits_for_the_next_second_and_signs_from_it(self) -> None:
+        t = {"now": NOW + 0.7}
+        sent: list[tuple[float, list[tuple[str, str]]]] = []
+
+        def handler(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
+            sent.append((t["now"], list(headers)))
+            return Answer(401, envelope("CREDENTIALS_REFUSED"))
+
+        def sleep(seconds: float) -> None:
+            t["now"] += seconds
+
+        run(25, "future_just_outside", handler, clock=lambda: t["now"], sleep=sleep)
+        self.assertEqual(1, len(sent))
+        at, headers = sent[0]
+        self.assertEqual(NOW + 1, at, "the request was not sent at the start of the next second")
+        created = [int(v.split("created=")[1].split(";")[0]) for k, v in headers if k.lower() == "signature-input" and "created=" in v]
+        if not created:  # the legacy header form carries created in the Signature header itself
+            created = [int(v.split("created=")[1].split(",")[0].split(";")[0]) for k, v in headers if "created=" in v]
+        self.assertTrue(created, headers)
+        with bound() as (_, s, _idp, _w):
+            self.assertEqual(NOW + 1 + s.skew_s + 1, created[0], "the signature's time was not taken from the start of that second")
+
+    def test_a_step_without_signature_times_does_not_wait(self) -> None:
+        t = {"now": NOW + 0.7}
+        slept: list[float] = []
+
+        def sleep(seconds: float) -> None:
+            slept.append(seconds)
+            t["now"] += seconds
+
+        run(25, "longer_than_the_window", lambda m, u, h, b: Answer(401, envelope("CREDENTIALS_REFUSED")), clock=lambda: t["now"], sleep=sleep)
+        self.assertEqual([], [s for s in slept if 0 < s < 1], "a step whose times are not near a boundary waited for a second")
