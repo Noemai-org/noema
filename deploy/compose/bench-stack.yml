@@ -100,6 +100,8 @@ services:
       # `make bench-tokens` makes under $NOEMA_BENCH_OUT/idp/key and the core mounts one by one, read-only (below); the directory is the service's loopback listener in the core's own network namespace
       # (the adapter sends its credential over plain http to a loopback address only). The two numbers are the Founder-approved SYNTHETIC bench values (A2128, A2147): a real tenant has no default and the core
       # refuses to start without all twelve. No NOEMA_SESSION_* verifier setting stands beside them (the core refuses two sources); the session limits file, the clock difference, is the pack's.
+      # A2239: the core refuses the synthetic login service's identity (the `.invalid` issuer, the loopback directory) unless its profile is `test` or `bench`; the bench core says so (netcheck pins it, as for the model).
+      NOEMA_PROFILE: "bench"
       NOEMA_IDP_ISSUER: "${BENCH_IDP_ISSUER:-https://idp.synthetic.invalid/bench}"
       NOEMA_IDP_AUDIENCE: "${BENCH_AUDIENCE:-noema-core}"
       NOEMA_IDP_ALG: ES256

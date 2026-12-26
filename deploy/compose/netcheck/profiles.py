@@ -991,6 +991,11 @@ def check(cfg, profile):
             got_profile = (svc.get("environment") or {}).get("NOEMA_PROFILE") if isinstance(svc.get("environment"), dict) else None
             if (profile == "bench") != (got_profile == "bench"):
                 bad.append(f"{profile}: the model's NOEMA_PROFILE is {got_profile!r}; it must be 'bench' in the bench profile and never 'bench' in dev, ci or demo (A812)")
+        # A2239: the core refuses the synthetic login service's identity unless its profile is `test` or `bench`; the bench core says `bench`, and no other profile's core says `bench` or `test`.
+        if name == "core":
+            got_core = (svc.get("environment") or {}).get("NOEMA_PROFILE") if isinstance(svc.get("environment"), dict) else None
+            if (profile == "bench") != (got_core == "bench") or got_core == "test":
+                bad.append(f"{profile}: the core's NOEMA_PROFILE is {got_core!r}; it must be 'bench' in the bench profile and never 'bench' or 'test' in dev, ci or demo (A2239)")
         if profile == "bench" and name == "model" and "--no-access-log" not in (svc.get("entrypoint") or []):
             # The G1 workflow captures the model's log and scans it (criterion 8). Uvicorn's access log names the client's ephemeral port on every request, and the health check makes one
             # every three seconds: five-digit ports are digit runs, so a clean run would fail its own scan (Codex P1 on noema#591).
@@ -1458,6 +1463,10 @@ def self_test(configs):
         "the bench model loses its environment profile": ("bench", lambda c: c["services"]["model"]["environment"].pop("NOEMA_PROFILE")),
         "the bench model has another environment profile": ("bench", lambda c: c["services"]["model"]["environment"].update({"NOEMA_PROFILE": "ci"})),
         "the demo model gets the bench profile": ("demo", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_PROFILE": "bench"})),
+        "the bench core loses its environment profile": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_PROFILE")),
+        "the bench core has another environment profile": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_PROFILE": "test"})),
+        "the dev core gets the bench profile": ("dev", lambda c: c["services"]["core"].setdefault("environment", {}).update({"NOEMA_PROFILE": "bench"})),
+        "the demo core gets the test profile": ("demo", lambda c: c["services"]["core"].setdefault("environment", {}).update({"NOEMA_PROFILE": "test"})),
         "the dev model gets the bench profile": ("dev", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_PROFILE": "bench"})),
         "ops loses a setting": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_OPS_TLS_KEY_FILE")),
         "ops names an extra setting": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_X": "1"})),
