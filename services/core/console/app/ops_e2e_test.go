@@ -131,6 +131,7 @@ func (examplePack) Registered(id string) bool              { return id == exampl
 func (examplePack) IsProhibited(string) bool               { return false }
 func (examplePack) Governed(string) (string, string, bool) { return "", "", false }
 func (examplePack) Ref() string                            { return "tst@1.0.0" }
+func (examplePack) ManifestSHA256() string                 { return "sha256:" + strings.Repeat("ab", 32) }
 func (examplePack) Capabilities() []modesource.Capability {
 	return []modesource.Capability{{ID: exampleCap, Label: "Example write"}}
 }
@@ -159,11 +160,11 @@ func (w *world) startOps(t *testing.T) *opsStack {
 	gen := ids.New(clk, nil)
 	app := w.appender(t)
 	sw := &controlplane.Switch{Logins: cpLogins{"ten_aa": admin}, Appender: app, Timeout: 10 * time.Second, Clock: clk}
-	src, err := modesource.New(modesource.Config{Logins: msLogins{"ten_aa": admin}, Pack: examplePack{}, Evidence: modesource.Evidence{}, PolicyCap: modes.Governed, Clock: clk, Timeout: 10 * time.Second})
+	src, err := modesource.New(modesource.Config{Logins: msLogins{"ten_aa": admin}, Packs: []modesource.Pack{examplePack{}}, Evidence: modesource.Evidence{}, PolicyCap: modes.Governed, Clock: clk, Timeout: 10 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &modestore.Store{Logins: msLogins{"ten_aa": admin}, Appender: app, Sources: src, Clock: clk, Timeout: 10 * time.Second, RealStanding: true}
+	store := &modestore.Store{Logins: msLogins{"ten_aa": admin}, Appender: app, Sources: src, Clock: clk, Timeout: 10 * time.Second, RealStanding: true, AssistedOpen: true}
 	views := &opsmodes.Views{Store: store, Clock: clk, Lister: examplePack{}}
 	v, err := oidc.NewVerifier(oidc.VerifierConfig{Issuer: w.idp.Issuer(), ClientID: w.idp.ClientID, Alg: "ES256", GroupsClaim: "groups", Keys: w.idp.KeysJSON(), MaxLifetime: 5 * time.Minute, Skew: 30 * time.Second, Clock: clk})
 	if err != nil {

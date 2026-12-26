@@ -6,7 +6,7 @@ The console is the only destination (A2043). Adding another later is a new minor
 | Item (tasks.csv, TRU-25; A2043, A2046) | On `main` | Built here |
 |---|---|---|
 | A stored, versioned setting for each tenant, for a capability if wanted | No | `handoff-setting.v1` and two more contracts, migration 0091, `orchestrator/handoff/settings`. The only value is `CONSOLE_ONLY` |
-| Every tenant gets it at set-up, as a recorded change | No | `cmd/modeinit/handoffs.go`: the same `CONFIG_CHANGED` event, by the named operator, once; before any mode |
+| Every tenant gets it at set-up, as a recorded change | No | `cmd/modeinit/handoffs.go`: the same `CONFIG_CHANGED` event, by the operator whose token was verified for the first setting, once; before any mode |
 | A tenant with none is safe | No | `settings.InForce` returns `ErrNone`; its handoffs stay `ESCALATING` and are listed as `NOT_CONFIGURED` |
 | An operator route that changes the setting | No | Not built: there is one value, so there is nothing to change |
 

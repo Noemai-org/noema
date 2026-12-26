@@ -114,7 +114,7 @@ func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabi
 }
 
 // tenantInForce is the mode of a handoff that is about no capability (an unclear target, an outage before a plan): ASSISTED when one of the tenant's capabilities at least is in force at ASSISTED or GOVERNED, else
-// SHADOW, and never GOVERNED. It is HO's safer reading of A1891, for the Architect to confirm. Every setting is read, so one that cannot be is an error whatever the others say.
+// SHADOW, and never GOVERNED. The Architect confirmed it (A2121). Every setting is read, so one that cannot be is an error whatever the others say.
 func (g *TrustGate) tenantInForce(ctx context.Context, tx pgx.Tx, tenantID string) (modes.Mode, error) {
 	rows, err := tx.Query(ctx, `SELECT DISTINCT capability_id FROM capability_mode_config WHERE tenant_id = $1 AND segment = '' ORDER BY capability_id`, tenantID)
 	if err != nil {

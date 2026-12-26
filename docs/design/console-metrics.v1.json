@@ -649,7 +649,7 @@
             "changed_by",
             "changed_at"
           ],
-          "evidence": "services/core/migrations/0080_capability_mode_config.sql:17"
+          "evidence": "services/core/migrations/0200_capability_mode_config.sql:17"
         },
         {
           "kind": "other",
@@ -1265,7 +1265,7 @@
             "config_version",
             "effective_mode"
           ],
-          "evidence": "services/core/migrations/0081_grant_mode_binding.sql:17",
+          "evidence": "services/core/migrations/0201_grant_mode_binding.sql:17",
           "note": "effective_mode is ASSISTED or GOVERNED only: a decision that issues no grant has no recorded mode."
         },
         {
@@ -1337,7 +1337,7 @@
             "config_version",
             "effective_mode"
           ],
-          "evidence": "services/core/migrations/0081_grant_mode_binding.sql:17",
+          "evidence": "services/core/migrations/0201_grant_mode_binding.sql:17",
           "note": "effective_mode is ASSISTED or GOVERNED only: a decision that issues no grant has no recorded mode."
         },
         {
@@ -2389,7 +2389,7 @@
             "changed_by",
             "changed_at"
           ],
-          "evidence": "services/core/migrations/0080_capability_mode_config.sql:17"
+          "evidence": "services/core/migrations/0200_capability_mode_config.sql:17"
         }
       ],
       "computability": "COMPUTABLE_WITH_CAVEAT",

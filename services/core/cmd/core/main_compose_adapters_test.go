@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,8 +30,18 @@ import (
 const syntheticEscalationGraph = "fin.graph.escalate"
 
 func fixturePack(Env) (*trustpack.Pack, error) {
-	return trustpack.LoadPack(os.DirFS(filepath.Join("..", "..", "..", "..", "packs")), "fintech_v1.json")
+	p, err := loadedPack()
+	if err != nil {
+		return nil, err
+	}
+	own := *p // WithPacketLabels writes to a Pack, so no test is given another's; the rest of a loaded Pack is only read, and its accessors answer with copies
+	return &own, nil
 }
+
+// loadedPack reads the repository's pack once for all tests of this package: under the race detector a load takes a tenth of a second or more, and hundreds of tests need one.
+var loadedPack = sync.OnceValues(func() (*trustpack.Pack, error) {
+	return trustpack.LoadPack(os.DirFS(filepath.Join("..", "..", "..", "..", "packs")), "fintech_v1.json")
+})
 
 func mustPack(t *testing.T) *trustpack.Pack {
 	t.Helper()
@@ -39,6 +50,14 @@ func mustPack(t *testing.T) *trustpack.Pack {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// One test's packet labels are never another's, although all read the pack once.
+func TestTheFixturePackOfATestIsItsOwn(t *testing.T) {
+	mustPack(t).WithPacketLabels([]byte(`{}`))
+	if got := mustPack(t).PacketLabels(); got != nil {
+		t.Fatalf("the next test's pack carries %q", got)
+	}
 }
 
 func adaptersAt(t *testing.T, pack PackSource, e envMap) (TrustAdapters, error) {

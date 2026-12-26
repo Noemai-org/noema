@@ -238,6 +238,10 @@ services:
       NOEMA_EVENTS_MAX_BATCH: "100"
       NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS: "10000"
       NOEMA_EXECUTION_ROLLBACK_TIMEOUT_MS: "5000"
+      # A2128, A2147 (the Founder approved): the Execution sweeper's caller (EXE-02, noema#1748). SYNTHETIC bench values, no default in code (AGENT-16): a 60 s interval between rounds and a 5 s deadline for
+      # one tenant's sweep. The minimum age of an attempt is the Execute timeout above, not a setting. A real tenant has no default: the core is not ready without them. netcheck pins both.
+      NOEMA_EXECUTION_RECOVER_INTERVAL_MS: "60000"
+      NOEMA_EXECUTION_RECOVER_TIMEOUT_MS: "5000"
       NOEMA_PLAN_TEXT_MAX_BYTES: "256"
       NOEMA_TEMPORAL_NAMESPACE: default
       NOEMA_TEMPORAL_TASK_QUEUE: noema-investigations
@@ -511,7 +515,7 @@ services:
       NOEMA_TENANT_LOCALES: "${NOEMA_TENANT_LOCALES:-}"
       NOEMA_PACK_SET_ROOT: "${NOEMA_PACK_SET_ROOT:-}"
       NOEMA_PACK_SET_MANIFESTS: "${NOEMA_PACK_SET_MANIFESTS:-}"
-      # TRU-22 (migration 0083): `<tenant>=REAL|SYNTHETIC`, the class of each tenant, written by provision-tenants.sh as the migrating role; a tenant not named is real, and GOVERNED on a real tenant needs a committed evidence record. The bench tenants are SYNTHETIC (the Makefile sets them).
+      # TRU-22 (migration 0203): `<tenant>=REAL|SYNTHETIC`, the class of each tenant, written by provision-tenants.sh as the migrating role; a tenant not named is real, and GOVERNED on a real tenant needs a committed evidence record. The bench tenants are SYNTHETIC (the Makefile sets them).
       NOEMA_TENANT_CLASSES: "${NOEMA_TENANT_CLASSES:-}"
     secrets: [migrator_password_file]
     depends_on:

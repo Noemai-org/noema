@@ -116,3 +116,125 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): none for this change.
 - Files to read first: `services/core/migrations/0090_handoff_opened.sql`, `0092_handoff_verified.sql`.
 - Do not touch: `record-event.v3.json`.
+
+# Session 2026-12-25 05:30 WAT · EXE-18 (release A: A2116, A2121 (b) and (c), A2126)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2116: GOVERNED for a tenant with several packs | any tenant bound to more than one pack was refused | the evidence of the one pack of the set that declares the capability counts; none, or two, is refused |
+| A2126: no ASSISTED until noema#1629 merges | nothing refused it | refused for every tenant; a test reads the repository so that no composition opens it and no committed seed file asks for it |
+| A2121 (b): a handoff about no capability is never above ASSISTED | built (`modegate.TrustGate`), with its test | only the comments: it is confirmed |
+| A2121 (c): NOT_OPENABLE is listed, counted, measured and raised on a live tenant | listed | the count, the metric, the alert, and the tenant's mode on the decision |
+| A2121 (a): GOVERNED with no destination | in release C (noema#1794) | there |
+
+## Session summary
+- What changed (noema#1787): migrations 0095 and 0096; `trust/modes` (`CheckDeclaring`, `AssistedOpen`); `modesource` reads a pack set; `trust/recorder` puts `tenant_mode` on an ESCALATE nobody can open; `cmd/core/unopenable_handoffs.go`; `handoff/list.CountUnopenable`.
+- Why: the Architect's rulings A2116, A2121 and A2126.
+- Risks, and how they are contained: a pack that is bound and not loaded refuses GOVERNED, so a process that was not given the pack set can only be too strict. The two settings of the pack set are optional, both or neither.
+- Tests added (REQ-TRU-017, REQ-TRU-010, REQ-AUD-001; INV-12, INV-16): `TestGovernedNeedsExactlyOneDeclaringPack`, `TestTheEvidenceOfTheOneDeclaringPackCounts`, `TestTheCapsAreThoseOfTheDeclaringPack`, `TestAssistedIsRefusedUntilItIsOpened`, `TestTheCommandSetsNoAssistedMode`, `TestThePackSetIsTheLoginsOwnTenants`, `TestAHandoffNobodyCanOpenSaysWhetherTheTenantWasLive`, `TestAHandoffWhoseTenantsModeCannotBeReadWritesNothing`, `TestAHandoffNobodyCanOpenIsToldOnlyOnceItIsOnTheRecord`, `TestWhatNobodyCanOpenIsCountedAndRaisedOnALiveTenant`, `TestA2121AMatterNobodyCanOpenIsCountedAndRaisedOnALiveTenant`.
+- Red commits: `2546c0fdb` (A2116, A2126) and `b1a4aa023` (A2121 (c)).
+- Changed assertion: `TestAnEscalateNamesTheModeOfTheCapabilityItIsAbout` expected one question to the mode source. For OFF and READ there are now two, and it names both; it is stricter.
+- Hand mutants: 16, 15 caught after two gaps were closed (a second pack that prohibits the capability; the process's own pack winning over another declarer). One is equal to the code: the tenant condition of the count, because row security holds the same rule.
+- Debt entries: none. The metric is in the process until noema#1630 registers it (A722).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this head; C1 reads migrations 0080 to 0084 and 0090 to 0096.
+- Open questions (owner): UI-08's page says "Nothing was handed off in this mode" for a matter nobody can open; the number and the raise need `CountUnopenable` there (IO, posted on noema#1829).
+- Files to read first: `docs/design/operator-role.md` section 6, `services/core/orchestrator/handoff/README.md`.
+- Do not touch: `trust/modes.Context.AssistedOpen` stays unset until noema#1629 is on `main`.
+
+# Session 2026-12-25 13:50 WAT · EXE-18 (release A: the migrations renumbered)
+
+## Session summary
+- What changed (noema#1787): renumber only (A2151, A2190). The twelve migrations now follow `main`'s highest, 0102, in the same order as before. Their SQL is unchanged; only the numbers in file names, comments and documents moved. Older sections of the status files keep the old numbers.
+
+| Old | New | Old | New |
+|---|---|---|---|
+| 0080 | 0103 | 0091 | 0109 |
+| 0081 | 0104 | 0092 | 0110 |
+| 0082 | 0105 | 0093 | 0111 |
+| 0083 | 0106 | 0094 | 0112 |
+| 0084 | 0107 | 0095 | 0113 |
+| 0090 | 0108 | 0096 | 0114 |
+
+- Why: every number merges above `main`'s highest. It is done before the last CI run, so that the head that is tested is the head that merges.
+- Risks, and how they are contained: `main`'s 0102 now runs before these, not after. It names no table, function or trigger that these name.
+- Tests added: none; a renumber changes no behaviour.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: release C renumbers its 0097 and 0098 to 0115 and 0116 when it takes this in; its 0098 replaces a function of 0110, so it must run after it.
+- Open questions (owner): noema#1817 also holds a 0104 (`0104_inbound_event_inbox.sql`); the later to merge renumbers (A34).
+- Files to read first: `services/core/migrations/README.md`.
+- Do not touch: the SQL of 0103 to 0114, which C1 has read.
+
+# Session 2026-12-25 18:40 WAT · EXE-18 (the time of the `cmd/core` tests)
+
+## Session summary
+- What changed (noema#1787): the tests of `cmd/core` read the repository's pack from disk once, and each test gets a copy of its own. `packdoc.DecodeGoverned` holds a pack to its rules once, not twice.
+- Why: four CI runs of the three releases were stopped at the 10 minutes of `go test`, on older heads. No assertion failed and nothing hung.
+- Evidence: on one machine, under the race detector, 363 s before and 226 s after; `main` took 268 s. CI has not confirmed it yet.
+- Risks, and how they are contained: `WithPacketLabels` writes to a Pack, so a shared one would carry labels from test to test. `TestTheFixturePackOfATestIsItsOwn` fails when the copy is taken out.
+- Tests: none removed, skipped or shortened.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read the time of `cmd/core` in the next CI runs.
+- Open questions (Founder): a longer `-timeout` in `core.yml`; a workflow that runs `deploy/compose/netcheck/test_modes_overlay.py`.
+- Files to read first: `services/core/cmd/core/main_compose_adapters_test.go`.
+- Do not touch: the copy in `fixturePack`.
+
+# Session 2026-12-26 00:40 WAT · EXE-18 (release A meets the new locks of `main`)
+
+## Session summary
+- What changed: `main` is merged at `7f3eead93`, with noema#1866. The release's 7 tables, its functions, its 7 SQL files and `cmd/modeinit`'s connection are on noema#1618's reviewed lists. `v1-public-surface.json` records 121 additions to `reconstruction.v4`.
+- Why: git merged the two cleanly, but `main` gained tests that ask a person to review each new tenant table, grant, function, SQL file and connection (PLT-11), and each change to the public contracts (OBS-05).
+- What was reviewed: every one of the release's tables forces row security bound to the login's tenant, but one. `tenant_class` is a registry like `tenant_pack_set` (0106 says why; C1 read it): no runtime login holds a privilege on it, only the migrating role writes it, and one function reads the login's own row. Every SQL file runs on a tenant's own login. `settings.InForce` is the one statement with no tenant in its text; row security scopes it.
+- Risks, and how they are contained: a wrong entry would hide a hole. The matrix test attacks each table with the login of every role, whatever the lists say, except `tenant_class` for the migration login, which owns it.
+- Tests added: none new. `tenant_class` joins the scan of the registry tables, so a function that touches it must be reviewed (REQ-SEC-004, INV-12). No assertion changed.
+- Hand mutants: a definer that returns any tenant's class, a grant to Trust on `handoff_opened`, and row security off on `handoff_verified`: each fails.
+- Regression cases added: the lists.
+- Debt entries: none.
+- Conflicts raised: none. For SR: that `tenant_class` may be a registry with no row security is this release's own choice, not a ruling's words.
+
+## Pre-work for the next agent
+- Exact next step: releases B and C take this in just before each merges (A2207) and add their own entries.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/db/tenant_matrix_spec_test.go`.
+- Do not touch: the assertions of the locks.
+
+# Session 2026-12-26 01:55 WAT · EXE-18 (release A takes in the brake helper)
+
+## Session summary
+- What changed: `main` is merged at `52133e634` (noema#1160, #1177, #1867). Two text conflicts, in the `Makefile` and `services/core/Dockerfile`: each side added a bench overlay, a setting or a command on the same lines, and both are kept.
+- Why: GitHub could not merge the release any more (A2207).
+- Risks, and how they are contained: a lost word would drop an overlay. The lines were compared word by word with both sides, and `make -n` with the modes, the ops listener and the brake helper names all six Compose files and both settings.
+- Tests added: none. `platform/db`, `cmd/brakehelper`, `cmd/ops`, `cmd/modeinit`, the network check of every profile and the contract checks pass.
+- Regression cases added: none needed.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read, then a Founder's approval.
+- Open questions (owner): none.
+- Files to read first: the two files above.
+- Do not touch: nothing new.
+
+# Session 2026-12-26 11:25 WAT · EXE-18 (release A: SR's conditions, and the last renumber)
+
+## Session summary
+- What changed (noema#1787): `main` at `ed479bcd2` is merged in, without a conflict. Then the migrations move from 0103 to 0114 to **0200 to 0211**, in the same order, because `main` now holds `0199_record_verification_result.sql` (SR's condition 1, A2151). Only file names, comments and documents changed; no SQL statement did. Older sections of the status files keep the old numbers.
+- SR's condition 4, where the coverage of `StoredName` went: nowhere, because the function is gone. The sealer writes the neutral names (`context-snapshot.v2`), which `evidence/snapshot/document_test.go` and `evidence/reconciler/reconciler_test.go` assert; the readers' tests cover the old names in a stored version 1 snapshot.
+- Risks, and how they are contained: a database that already holds 0199 now takes these after it, in name order.
+- Tests added: none. Regression cases added: none. Conflicts raised: none.
+- Debt entries: the overlay test that no workflow runs (SR's condition 2), in the register of the `docs` repository.
+
+## Pre-work for the next agent
+- Exact next step: the Founder's approval and the merge. Release C then renumbers its 0115 and 0116 to 0212 and 0213; its 0116 replaces a function of 0207, so it must run after it.
+- Open questions (owner): none new.
+- Files to read first: SR's read of 26 Dec 2026 on noema#1787, for the follow-ups that did not block.
+- Do not touch: the SQL of 0200 to 0211, which C1 has read.

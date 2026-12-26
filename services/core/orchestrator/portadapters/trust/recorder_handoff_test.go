@@ -5,7 +5,9 @@ package trustport
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand"
+	"slices"
 	"testing"
 	"time"
 
@@ -13,8 +15,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
-	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
@@ -56,14 +58,47 @@ func (recSources) ModeInForce(context.Context, pgx.Tx, string, string) (modes.Mo
 
 // A source that the adapter dropped would leave a matter in SHADOW with no mode on the Record, and nobody would notice.
 func TestTheAdapterGivesTheWriterBothSourcesOfAHandoff(t *testing.T) {
-	keys := sigtest.Synthetic("rec-handoff", "trust.ed25519.1") // Trust's Ed25519 stand-in (SEC-20; SYNTHETIC)
-	clk := clock.NewManual(recEpoch)
+	keys := granttest.New(t, "recorder")
+	clk, told := clock.NewManual(recEpoch), recTold{}
 	a, err := NewRecorderAdapter(RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Signer: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
-		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second, Handoffs: recSources{}, HandoffModes: recSources{}})
+		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second, Handoffs: recSources{}, HandoffModes: recSources{}, Unopenable: &told})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w, ok := a.writer.(*recorder.Writer); !ok || w.Handoffs != (recSources{}) || w.HandoffModes != (recSources{}) {
 		t.Errorf("the writer is %T; want both sources", a.writer)
+	}
+	if a.unopenable != &told {
+		t.Error("the adapter dropped who is told of a handoff nobody can open")
+	}
+}
+
+type recTold []string
+
+func (r *recTold) HandoffUnopenable(_ context.Context, tenantID, decisionID string, h recorder.HandoffUnopenable) {
+	*r = append(*r, fmt.Sprintf("%s %s %s %v", tenantID, decisionID, h.Mode, h.Raised))
+}
+
+// A2121: what nobody can open is told after the commit, once, and never for a decision that is not on the Record.
+func TestAHandoffNobodyCanOpenIsToldOnlyOnceItIsOnTheRecord(t *testing.T) {
+	unopenable := recGrants(0)
+	unopenable.Unopenable = &recorder.HandoffUnopenable{Mode: modes.Read, Raised: true}
+	r := escalateDisposition(t, 1)
+	for name, c := range map[string]struct {
+		res  recorder.Result
+		tx   *recTx
+		want recTold
+	}{
+		"nobody can open it":      {unopenable, &recTx{}, recTold{r.TenantID + " " + string(unopenable.Record.DecisionId) + " READ true"}},
+		"it can be opened":        {recGrants(0), &recTx{}, nil},
+		"the commit did not hold": {unopenable, &recTx{commitErr: errors.New("synthetic")}, nil},
+	} {
+		var told recTold
+		a := recAdapter(t, &recBegin{tx: c.tx}, newRecFacts(), &recWriter{res: c.res})
+		a.unopenable = &told
+		_, err := a.Record(recCtx(t), r)
+		if (err != nil) != (c.tx.commitErr != nil) || !slices.Equal(told, c.want) {
+			t.Errorf("%s: %v, told %q, want %q", name, err, told, c.want)
+		}
 	}
 }

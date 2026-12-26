@@ -22,12 +22,17 @@ var readAt = time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC) // SYNTHETIC
 
 // failingIDs fails the nth Record event ID, so the append of that event fails (EC-E16).
 type failingIDs struct {
-	inner chain.IDSource
-	fail  bool
+	inner    chain.IDSource
+	fail     bool
+	failFrom int // when positive: the first event whose append fails, counted from 1
+	events   int
 }
 
 func (f *failingIDs) ID(prefix string) (string, error) {
-	if f.fail && prefix == "recev" {
+	if prefix == "recev" {
+		f.events++
+	}
+	if prefix == "recev" && (f.fail || f.failFrom > 0 && f.events >= f.failFrom) {
 		return "", errors.New("synthetic: the Record refused the event")
 	}
 	return f.inner.ID(prefix)

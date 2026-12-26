@@ -1,6 +1,6 @@
 package main
 
-// BEN-42 (REQ-SEC-001, REQ-TRU-010; INV-12; A1891, A2021): the synthetic identity provider of the benchmark's operator. Its tokens open one handoff and do nothing else, the core's own verifier accepts them,
+// BEN-42 (REQ-SEC-001, REQ-TRU-010; INV-12; A1891, A2021): the synthetic identity provider of the benchmark's operator. Each token is for one handoff or one setting of a modes file and nothing else, the core's own verifier accepts them,
 // and no image and no profile but the benchmark's knows its key. SYNTHETIC.
 
 import (
@@ -163,7 +163,7 @@ func TestTheKeyIsMadeOnceForAStackAndOnlyItsOwnerReadsIt(t *testing.T) {
 	}
 }
 
-func TestItSignsNothingButTheOpeningOfOneNamedHandoff(t *testing.T) {
+func TestItOpensOnlyOneNamedHandoffAtATime(t *testing.T) {
 	dir := initialised(t)
 	for name, args := range map[string][]string{
 		"nothing": nil, "a mode change": {"-action=mode.change", "-tenant=" + tenant, "-handoff=" + handoff}, "no action": {"-tenant=" + tenant, "-handoff=" + handoff},
@@ -173,6 +173,53 @@ func TestItSignsNothingButTheOpeningOfOneNamedHandoff(t *testing.T) {
 	} {
 		var out bytes.Buffer
 		if err := run(args, dir, &out, clock.NewManual(epoch)); err == nil || out.Len() > 0 {
+			t.Errorf("%s: %v, %d bytes printed", name, err, out.Len())
+		}
+	}
+}
+
+// EXE-18 (A2209, INV-12): modeinit takes no operator's name, so the benchmark's modes are set by its synthetic operator, with one token for each setting of the committed file.
+func TestItSignsTheSettingsOfAModesFileOneTokenEach(t *testing.T) {
+	clk := clock.NewManual(epoch)
+	dir := initialised(t)
+	file := filepath.Join("..", "..", "..", "..", "synthetic", "modes", "bench_modes.synthetic.json")
+	raw, err := os.ReadFile(file)
+	var seeds []contracts.ModeChangeRequestV1
+	if err != nil || json.Unmarshal(raw, &seeds) != nil || len(seeds) == 0 {
+		t.Fatalf("%d settings, %v", len(seeds), err)
+	}
+	var out bytes.Buffer
+	if err := run([]string{"-action=mode.change", "-tenant=" + tenant, "-modes-file=" + file}, dir, &out, clk); err != nil {
+		t.Fatal(err)
+	}
+	tokens := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(tokens) != len(seeds) {
+		t.Fatalf("%d tokens for %d settings", len(tokens), len(seeds))
+	}
+	v, ids := verifier(t, dir, "bench-operator-idp", clk), map[string]bool{}
+	for i, tok := range tokens {
+		got, err := v.Verify(tok, tenant, seeds[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Operator.PrincipalID != "operator:op_synthetic_bench" || !slices.Equal(got.Operator.Permissions, []string{modes.PermissionModeChange}) || got.Operator.Assurance != modes.AssuranceSession {
+			t.Errorf("%+v: only a policy that names the synthetic factor makes its login a step-up", got.Operator)
+		}
+		if _, err := v.Verify(tok, "ten_other", seeds[i]); !errors.Is(err, operator.ErrNotForThisRequest) {
+			t.Errorf("another tenant: %v", err)
+		}
+		ids[got.Operator.TokenID] = true
+	}
+	if len(ids) != len(tokens) {
+		t.Errorf("%d ids for %d tokens", len(ids), len(tokens))
+	}
+	for name, args := range map[string][]string{
+		"no file": {"-action=mode.change", "-tenant=" + tenant}, "a file that is not there": {"-action=mode.change", "-tenant=" + tenant, "-modes-file=" + file + "x"},
+		"a file that is no modes file": {"-action=mode.change", "-tenant=" + tenant, "-modes-file=main.go"}, "a handoff too": {"-action=mode.change", "-tenant=" + tenant, "-handoff=" + handoff, "-modes-file=" + file},
+		"an opening with a file": append(asked(tenant, handoff), "-modes-file="+file), "a tenant of another form": {"-action=mode.change", "-tenant=tenant", "-modes-file=" + file},
+	} {
+		var out bytes.Buffer
+		if err := run(args, dir, &out, clk); err == nil || out.Len() > 0 {
 			t.Errorf("%s: %v, %d bytes printed", name, err, out.Len())
 		}
 	}
