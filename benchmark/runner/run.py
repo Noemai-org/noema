@@ -365,7 +365,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             if ages is not None and argument == ages[1]:
                 _move_source(env, ages[0])
             _advance(env, argument)
-        elif kind == "confirm" and argument == "ACCEPT" and env.approval_channel is not None and env.governed is not None and not env.governed.answers_own_confirmation(case):
+        elif kind == "confirm" and argument == "ACCEPT" and env.approval_channel is not None and env.governed is not None:
             _approve(env, case, token, conv)  # US-18 (A2274): the write that waits needs a second person, and the answer keeps its place in the timeline
         elif kind == "confirm":
             found = _confirmation_found(env, token, conv, "")
