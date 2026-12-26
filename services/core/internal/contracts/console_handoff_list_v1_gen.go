@@ -33,7 +33,7 @@ func (e *ConsoleHandoffListV1Filter) UnmarshalJSON(b []byte) error {
 // One handoff. One row per handoff, from the ESCALATE decision, the delivery verdict and HANDOFF_OPENED; no second handoff record (A1906 Q3).
 type ConsoleHandoffListV1ItemsItem struct {
 	HandoffRef  string                                   `json:"handoff_ref"`
-	CaseRef     CommonV2InvestigationId                  `json:"case_ref"`
+	ActionRef   CommonV2InvestigationId                  `json:"action_ref"`
 	CreatedAt   CommonV2Timestamp                        `json:"created_at"`
 	Mode        ConsoleCommonV1Mode                      `json:"mode"`
 	WouldHave   bool                                     `json:"would_have"`
@@ -46,7 +46,7 @@ type ConsoleHandoffListV1ItemsItem struct {
 	Opened      *ConsoleHandoffListV1ItemsItemOpened     `json:"opened"`
 }
 
-var ConsoleHandoffListV1ItemsItemShape = objectShape{name: "ConsoleHandoffListV1ItemsItem", props: map[string]bool{"handoff_ref": true, "case_ref": true, "created_at": true, "mode": true, "would_have": true, "unresolved": true, "why": true, "target": true, "evidence": true, "destination": true, "delivery": true, "opened": true}, required: []string{"handoff_ref", "case_ref", "created_at", "mode", "would_have", "unresolved", "why", "target", "evidence", "destination", "delivery", "opened"}, nonNull: map[string]bool{"handoff_ref": true, "case_ref": true, "created_at": true, "mode": true, "would_have": true, "unresolved": true, "why": true, "target": true, "evidence": true, "destination": true, "delivery": true}, closed: true}
+var ConsoleHandoffListV1ItemsItemShape = objectShape{name: "ConsoleHandoffListV1ItemsItem", props: map[string]bool{"handoff_ref": true, "action_ref": true, "created_at": true, "mode": true, "would_have": true, "unresolved": true, "why": true, "target": true, "evidence": true, "destination": true, "delivery": true, "opened": true}, required: []string{"handoff_ref", "action_ref", "created_at", "mode", "would_have", "unresolved", "why", "target", "evidence", "destination", "delivery", "opened"}, nonNull: map[string]bool{"handoff_ref": true, "action_ref": true, "created_at": true, "mode": true, "would_have": true, "unresolved": true, "why": true, "target": true, "evidence": true, "destination": true, "delivery": true}, closed: true}
 
 func (t *ConsoleHandoffListV1ItemsItem) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleHandoffListV1ItemsItemShape.check(b)

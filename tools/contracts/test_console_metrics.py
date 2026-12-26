@@ -17,7 +17,7 @@ from validate import load_strict  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent.parent
 FILE = ROOT / "docs" / "design" / "console-metrics.v1.json"
 NOTE = ROOT / "docs" / "design" / "console-metrics.md"
-KEYS = {"id", "name", "group", "screens", "definition", "formula", "sources", "computability", "missing_fact", "exclusions", "group_by", "separation", "open_cases", "display_today", "wave", "notes"}
+KEYS = {"id", "name", "group", "screens", "definition", "formula", "sources", "computability", "missing_fact", "exclusions", "group_by", "separation", "open_actions", "display_today", "wave", "notes"}
 COMPUTABILITY = {"COMPUTABLE", "COMPUTABLE_WITH_CAVEAT", "NOT_COMPUTABLE"}
 ID = re.compile(r"^(dash|ana|safety|health|shell)\.[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
 
@@ -92,15 +92,15 @@ class TheArchitectsFormulas(unittest.TestCase):
 
     def test_verified_resolution_rate(self):
         f = by_id()["ana.verified_resolution_rate"]["formula"]
-        self.assertEqual(f["numerator"], "cases with a required action that ended ACHIEVED")
-        self.assertEqual(f["denominator"], "all ended cases with a required action")
+        self.assertEqual(f["numerator"], "actions with a required action that ended ACHIEVED")
+        self.assertEqual(f["denominator"], "all ended actions with a required action")
 
     def test_autonomy_rate(self):
         f = by_id()["ana.autonomy_rate"]["formula"]
-        self.assertEqual(f["numerator"], "cases ended ACHIEVED in GOVERNED with no approval and no handoff")
-        self.assertEqual(f["denominator"], "all ended GOVERNED cases with a required action")
+        self.assertEqual(f["numerator"], "actions ended ACHIEVED in GOVERNED with no approval and no handoff")
+        self.assertEqual(f["denominator"], "all ended GOVERNED actions with a required action")
 
-    def test_both_are_not_computable_until_the_per_case_fact_exists_and_say_so(self):
+    def test_both_are_not_computable_until_the_per_action_fact_exists_and_say_so(self):
         for i in ("ana.verified_resolution_rate", "ana.autonomy_rate"):
             m = by_id()[i]
             self.assertEqual(m["computability"], "NOT_COMPUTABLE")
@@ -114,11 +114,11 @@ class MoneyAndSeparation(unittest.TestCase):
                 self.assertIn("never added across currencies", by_id()[i]["separation"])
                 self.assertIn("per currency", by_id()[i]["formula"]["numerator"])
 
-    def test_every_metric_says_how_shadow_synthetic_and_real_are_kept_apart_and_how_open_cases_are_treated(self):
+    def test_every_metric_says_how_shadow_synthetic_and_real_are_kept_apart_and_how_open_actions_are_treated(self):
         for m in metrics():
             with self.subTest(m["id"]):
                 self.assertTrue(m["separation"])
-                self.assertTrue(m["open_cases"])
+                self.assertTrue(m["open_actions"])
 
     def test_the_shadow_metrics_never_mix_with_real_results(self):
         self.assertIn("never added to a real count", by_id()["ana.shadow.would_have"]["separation"])

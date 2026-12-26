@@ -9,7 +9,7 @@
   },
   "items": [
     {
-      "case_ref": "inv_01A",
+      "action_ref": "inv_01A",
       "started_at": "2026-12-24T07:30:00Z",
       "status": "VERIFIED_RESOLVED",
       "status_text": "Resolved and verified",
@@ -20,7 +20,7 @@
       "target_masked": "••••1234",
       "mode": "GOVERNED",
       "input_channel": "text",
-      "priority": "high"
+      "assigned_to": "operator"
     }
   ],
   "page": {

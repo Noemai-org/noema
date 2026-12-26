@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.noema.invalid/console-cases-list.v1.json",
-  "title": "Console cases list (v1)",
-  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The cases screen's list. The query carries `reference` (a masked reference), `state` (a status), `capability` and a date range, `cursor` and `limit`. No assignment, queue or priority exists.",
+  "$id": "https://contracts.noema.invalid/console-actions-list.v1.json",
+  "title": "Console actions list (v1)",
+  "description": "UI-08 console phase 1 (REQ-UI-003, REQ-TRU-017; SoT v1.18 §39, INV-12; A1901 to A1906). A RESPONSE only: every member is something the backend verified and the page shows, and the page can write none of them (no assignment, queue, priority, category or close member exists, A1875). Tenant and person come from the verified session, never from a request (INV-12). PROVISIONAL until SR and the Founder review the pull request. SYNTHETIC examples only. The Actions screen's list. The query carries `reference` (a masked reference), `state` (a status), `capability` and a date range, `cursor` and `limit`. No assignment, queue or priority exists.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -23,17 +23,17 @@
     "items": {
       "type": "array",
       "items": {
-        "description": "One case (one investigation) in the list. Masked.",
+        "description": "One action (one investigation) in the list. Masked.",
         "type": "object",
         "properties": {
-          "case_ref": {
+          "action_ref": {
             "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
           },
           "started_at": {
             "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
           },
           "status": {
-            "description": "Open cases are never counted as failures (A1903 rules); OUTCOME_UNKNOWN is its own status and never success.",
+            "description": "Open actions are never counted as failures (A1903 rules); OUTCOME_UNKNOWN is its own status and never success.",
             "type": "string",
             "enum": [
               "IN_PROGRESS",
@@ -111,7 +111,7 @@
           }
         },
         "required": [
-          "case_ref",
+          "action_ref",
           "started_at",
           "status",
           "status_text",

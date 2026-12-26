@@ -186,8 +186,8 @@ Responses only: no member a page could write (no assignment, queue, priority, ca
 | `console-mode-preview.v1.json` | §39, BD-17 | §23 (REQ-TRU-017) | REQ-UI-003, REQ-TRU-017 | UI-08: what a mode change would do (before, after, caps, fresh login needed, effect on pending work, the refusal in plain words), a dry run that writes nothing. |
 | `console-mode-change-result.v1.json` | §39, BD-17 | §23 (REQ-TRU-017) | REQ-UI-003, REQ-TRU-017 | UI-08: the answer to one mode change (the ops route's answer, as a contract): applied or refused. |
 | `console-approvals-list.v1.json` | §43.2a | §23 (REQ-TRU-015) | REQ-UI-003, REQ-TRU-015 | UI-08: approval requests, soonest expiry first; after approval the real state (checking again, sent, verified, refused because something changed, unknown). The detail is the existing `approval-packet-view.v1`. |
-| `console-cases-list.v1.json` | §39, INV-12 | §40.2 | REQ-UI-003, REQ-AUD-003 | UI-08: the case list (masked); nine statuses; open cases are never failures. |
-| `console-case.v1.json` | §39, INV-12 | §40.2, §32 (REQ-AUD-003) | REQ-UI-003, REQ-AUD-003 | UI-08: one case as nine stages in a fixed order (request, understanding, evidence, decision, approval, grant, action, outcome, proof), masked; the full reconstruction stays with the audit role (A110). |
+| `console-actions-list.v1.json` | §39, INV-12 | §40.2 | REQ-UI-003, REQ-AUD-003 | UI-08: the action list (masked); nine statuses; open actions are never failures. Named `console-cases-list` until A2307 (not on `main`, so renamed in place). |
+| `console-action-detail.v1.json` | §39, INV-12 | §40.2, §32 (REQ-AUD-003) | REQ-UI-003, REQ-AUD-003 | UI-08: one action as nine stages in a fixed order (request, understanding, evidence, decision, approval, grant, action, outcome, proof), masked; the full reconstruction stays with the audit role (A110). |
 
 ## T2 · Action Graph, evidence descriptors, memory observation and integration contract
 

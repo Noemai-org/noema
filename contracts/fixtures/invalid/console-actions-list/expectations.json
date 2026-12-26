@@ -4,5 +4,5 @@
   "priority.json": "additionalProperties",
   "channel_voice_call.json": "enum",
   "target_unmasked.json": "pattern",
-  "case_ref_not_inv.json": "pattern"
+  "action_ref_not_inv.json": "pattern"
 }

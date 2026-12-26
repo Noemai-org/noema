@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
   "as_of": "2026-12-24T09:00:00Z",
-  "case_ref": "inv_01A",
-  "status": "VERIFIED_RESOLVED",
-  "status_text": "Resolved and verified",
+  "action_ref": "inv_01A",
+  "status": "OUTCOME_UNKNOWN",
+  "status_text": "Outcome not yet known",
   "kill_switch": {
     "on": false,
     "since": null,
@@ -96,17 +96,19 @@
     },
     {
       "kind": "OUTCOME",
-      "state": "DONE",
-      "at": "2026-12-24T07:30:05Z",
-      "text": "The result was read back and matched.",
-      "facts": [
-        {
-          "label": "Reference",
-          "value_masked": "••••1234"
-        }
-      ]
+      "state": "UNKNOWN",
+      "at": "2026-12-24T07:31:00Z",
+      "text": "The write was sent; its result could not be read back.",
+      "facts": []
+    },
+    {
+      "kind": "PROOF",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Nothing to prove yet.",
+      "facts": []
     }
   ],
-  "check_again": false,
+  "check_again": true,
   "full_record_available": false
 }

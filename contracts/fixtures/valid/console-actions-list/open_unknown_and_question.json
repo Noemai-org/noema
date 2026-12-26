@@ -9,7 +9,7 @@
   },
   "items": [
     {
-      "case_ref": "inv_01A",
+      "action_ref": "inv_01A",
       "started_at": "2026-12-24T07:30:00Z",
       "status": "IN_PROGRESS",
       "status_text": "In progress",
@@ -22,7 +22,7 @@
       "input_channel": "text"
     },
     {
-      "case_ref": "inv_02B",
+      "action_ref": "inv_02B",
       "started_at": "2026-12-24T07:30:00Z",
       "status": "OUTCOME_UNKNOWN",
       "status_text": "Outcome not yet known",
@@ -35,7 +35,7 @@
       "input_channel": null
     },
     {
-      "case_ref": "inv_03C",
+      "action_ref": "inv_03C",
       "started_at": "2026-12-24T07:30:00Z",
       "status": "ANSWERED_NO_ACTION",
       "status_text": "Resolved and verified",

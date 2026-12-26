@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "as_of": "2026-12-24T09:00:00Z",
-  "case_ref": "inv_01A",
+  "action_ref": "inv_01A",
   "status": "VERIFIED_RESOLVED",
   "status_text": "Resolved and verified",
   "kill_switch": {
@@ -20,7 +20,8 @@
           "label": "Reference",
           "value_masked": "••••1234"
         }
-      ]
+      ],
+      "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "kind": "UNDERSTANDING",
@@ -117,13 +118,6 @@
           "value_masked": "••••1234"
         }
       ]
-    },
-    {
-      "kind": "PROOF",
-      "state": "DONE",
-      "at": null,
-      "text": "Again.",
-      "facts": []
     }
   ],
   "check_again": false,
