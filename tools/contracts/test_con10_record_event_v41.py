@@ -49,6 +49,9 @@ class TheFourPointZeroContentIsUntouched(unittest.TestCase):
         types = rest["$defs"]["RecordEventType"]["enum"]
         self.assertEqual(types[-3:], ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"])  # minors 4.9 (A1768), 4.11 (A205) and 4.13 (A1891) append one type each and change no other (test_exe13_record_event_v49.py, test_tru14_record_event_v411.py)
         rest["$defs"]["RecordEventType"] = dict(rest["$defs"]["RecordEventType"], enum=types[:-3])
+        kinds = rest["$defs"]["SecurityKind"]["enum"]
+        self.assertEqual(kinds[-1], "ANCHOR_CORRECTED")  # a kind of SECURITY_EVENT added in place (REC-07, REQ-AUD-007; AGENT-15), not an event type
+        rest["$defs"]["SecurityKind"] = dict(rest["$defs"]["SecurityKind"], enum=kinds[:-1])
         self.assertEqual(hashlib.sha256(json.dumps(rest, sort_keys=True, separators=(",", ":")).encode()).hexdigest(), V4_0_DIGEST)
 
     def test_the_description_names_the_minor_and_the_two_events(self):

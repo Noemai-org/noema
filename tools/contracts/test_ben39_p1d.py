@@ -18,6 +18,7 @@ V5_SHA256 = "c010e4dffc529b0412cee7ec3b862dce3488d095b1b55d1263fed3352d473827"
 # same hash: the test strips this reviewed list from v5 and compares what is left to V5_SHA256. Each entry names its minor, its ruling, the JSON
 # Pointer it touches and exactly what the minor added there (see strip_additive_minors). Nothing else may differ from the pinned bytes.
 V5_ADDITIVE_MINORS = (
+    ("kind", "REC-07, REQ-AUD-007", "/$defs/SecurityKind/enum", "item", "ANCHOR_CORRECTED"),
     ("4.7", "A1530, A1586, A1828", "/description", "text",
      " Minor 4.7 (A1530, A1586; AGENT-15, in place; [REC] until a decision record adopts it): GrantVoidedPayload gains the optional principal_ref,"
      " a PrincipalId, the verified principal a void belongs to, so that a rule that counts distinct principals never counts a service or a session;"

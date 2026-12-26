@@ -85,7 +85,7 @@ class FieldTruncatedKind(unittest.TestCase):
     it is the last value of the list, so every earlier value keeps its place; its event carries no field content (AGENT-13): the usual members and the empty-object body."""
 
     def test_it_is_the_last_security_kind_and_not_an_event_type(self):
-        self.assertEqual(V3["SecurityKind"]["enum"][-1], "FIELD_TRUNCATED")
+        self.assertEqual(V3["SecurityKind"]["enum"][-2], "FIELD_TRUNCATED")  # ANCHOR_CORRECTED (REC-07) follows it
         self.assertNotIn("FIELD_TRUNCATED", V3["RecordEventType"]["enum"])
 
     def test_it_has_a_valid_synthetic_security_event_fixture_with_no_body_content(self):

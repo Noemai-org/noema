@@ -651,6 +651,7 @@
  "record-event.v2/tenant_id_missing.json": "required",
  "record-event.v2/unknown_event_type.json": "enum",
  "record-event.v3/actor_missing.json": "required",
+ "record-event.v3/anchor_corrected_as_an_event_type.json": "enum",
  "record-event.v3/free_text_field.json": "additionalProperties",
  "record-event.v3/payload_hash_missing.json": "required",
  "record-event.v3/prev_hash_missing.json": "required",

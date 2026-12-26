@@ -67,7 +67,7 @@ var (
 		"SECURITY_EVENT", "PROVIDER_FAILOVER", "MEMORY_OBSERVATION_RECORDED",
 	)
 	securityKinds = setOf("INJECTION_DETECTED", "PRINCIPAL_OVERRIDE_ATTEMPT", "SIGNATURE_INVALID", "CROSS_SCOPE_ATTEMPT", "REQUEST_ID_REUSED", "IDEMPOTENCY_COLLISION", "CHAIN_BREAK", "CONFIRMATION_REFUSED",
-		"KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED")
+		"KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED", "ANCHOR_CORRECTED")
 	// eventTypesV4 are the Record event types of contracts/schemas/record-event.v4.json: the v3 set, the sixteen types of governed writes (CON-10, A870, A879), TRIPWIRE_FIRED (minor 4.9, A1768) and
 	// TRUST_REFUSED (minor 4.11, A205).
 	// A test (schema_versions_test.go) requires this set to equal the schema's enum. A type that is in both sets is written as "3.0" unless the caller names a v4 minor.
