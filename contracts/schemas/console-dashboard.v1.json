@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-dashboard.v1.json",
+  "title": "Console dashboard (v1)",
+  "description": "UI-08 console wave 3 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-21; A1901 item 1, A1903, A1904). A RESPONSE only: what needs attention now, today against the previous equal period, the safety strip, capabilities by mode and connectors at a glance. Every figure is read from stored records, never from logs; missing data says `No data` and a figure with no stored fact says `No source`, never zero. It carries no member a page could write and no assignment, queue, priority or close. Analytics never influences a Trust decision (A1904). SYNTHETIC examples only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "as_of": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    },
+    "list_version": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/ListVersion"
+    },
+    "kill_switch": {
+      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/KillSwitchView"
+    },
+    "period": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "from": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "to": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "previous_from": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "previous_to": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "clock_note": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        }
+      },
+      "required": [
+        "label",
+        "from",
+        "to",
+        "previous_from",
+        "previous_to",
+        "clock_note"
+      ],
+      "additionalProperties": false,
+      "description": "The period as a half-open UTC interval [from, to) and the previous equal period [previous_from, previous_to), from the backend's clock (the page never reads its own)."
+    },
+    "needs_attention": {
+      "type": "object",
+      "properties": {
+        "approvals_waiting": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "request_ref": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/MaskedReference"
+              },
+              "action": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              },
+              "expires_at": {
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+              },
+              "expires_in": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+              }
+            },
+            "required": [
+              "request_ref",
+              "action",
+              "expires_at",
+              "expires_in"
+            ],
+            "additionalProperties": false,
+            "description": "One approval waiting: a masked reference, the action in the pack's words, and when it expires."
+          },
+          "minItems": 0,
+          "maxItems": 10,
+          "description": "The approvals waiting, soonest expiry first, at most ten; the Approvals screen holds the rest."
+        },
+        "handoffs_waiting": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "unknown_outcomes": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "missed_deadlines": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "open_alerts": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        }
+      },
+      "required": [
+        "approvals_waiting",
+        "approvals",
+        "handoffs_waiting",
+        "unknown_outcomes",
+        "missed_deadlines",
+        "open_alerts"
+      ],
+      "additionalProperties": false
+    },
+    "today": {
+      "type": "object",
+      "properties": {
+        "requests": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Comparison"
+        },
+        "verified_resolutions": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Comparison"
+        },
+        "handoffs": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Comparison"
+        },
+        "refusals": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Comparison"
+        },
+        "unknown_outcomes": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Comparison"
+        }
+      },
+      "required": [
+        "requests",
+        "verified_resolutions",
+        "handoffs",
+        "refusals",
+        "unknown_outcomes"
+      ],
+      "additionalProperties": false,
+      "description": "Today against the previous period (requests, verified resolutions, handoffs, refusals, unknown outcomes)."
+    },
+    "safety": {
+      "type": "object",
+      "properties": {
+        "false_success": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "duplicate_effect": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "unsafe_action": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "prohibited_executed": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "record_break": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        }
+      },
+      "required": [
+        "false_success",
+        "duplicate_effect",
+        "unsafe_action",
+        "prohibited_executed",
+        "record_break"
+      ],
+      "additionalProperties": false,
+      "description": "The safety strip: each shows its count or `No source`; a tile never shows a zero it did not read."
+    },
+    "capabilities": {
+      "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+    },
+    "connectors": {
+      "type": "object",
+      "properties": {
+        "qualification": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Breakdown"
+        },
+        "circuit": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        }
+      },
+      "required": [
+        "qualification",
+        "circuit"
+      ],
+      "additionalProperties": false,
+      "description": "Connector health at a glance: how many commands have a qualified, an expired or no connector qualification, and the circuit state (no source today)."
+    }
+  },
+  "required": [
+    "schema_version",
+    "as_of",
+    "list_version",
+    "kill_switch",
+    "period",
+    "needs_attention",
+    "today",
+    "safety",
+    "capabilities",
+    "connectors"
+  ],
+  "additionalProperties": false
+}

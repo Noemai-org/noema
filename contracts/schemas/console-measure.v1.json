@@ -1,0 +1,1013 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/console-measure.v1.json",
+  "title": "Console figures: the shapes of a count, a rate, a duration, a trend and money (v1)",
+  "description": "UI-08 console wave 3 (REQ-UI-003, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-21; A1901 to A1904). Definitions only: the shapes every dashboard and analytics figure takes. A figure is a VALUE, `No data` or `No source`, never a zero that was not read (A1903). Every rate carries its numerator and denominator. Money is integer minor units, one row per currency, never added. Free text is console-common's Label or PlainText (no run of five digits). SYNTHETIC examples only.",
+  "$defs": {
+    "MetricId": {
+      "description": "The id of a metric in the one definitions file (docs/design/console-metrics.v1.json), such as `dash.requests`. A figure links to its definition by this id (A1903).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+      "maxLength": 64
+    },
+    "Status": {
+      "description": "VALUE: the source exists and the figure is a number (zero only when the source exists and the count is zero). NO_DATA: the source exists and holds nothing for this view, or a denominator is zero. NO_SOURCE: no stored fact exists to compute it from. The page shows the words, never a zero, for the last two (A1903).",
+      "type": "string",
+      "enum": [
+        "VALUE",
+        "NO_DATA",
+        "NO_SOURCE"
+      ]
+    },
+    "Measure": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MetricId"
+        },
+        "name": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "status": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Status"
+        },
+        "value": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "why": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opens": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Screen"
+                },
+                "filter": {
+                  "oneOf": [
+                    {
+                      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "screen",
+                "filter"
+              ],
+              "additionalProperties": false,
+              "description": "The list behind this figure: the screen it opens and the filter words it opens with (null when no list stands behind it). The page links to it and decides nothing."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "name",
+        "status",
+        "value",
+        "text",
+        "why",
+        "opens"
+      ],
+      "additionalProperties": false,
+      "description": "One count: its metric, its name, VALUE with an integer and its text (grouped by commas, never a run of five digits), NO_DATA (`No data`) or NO_SOURCE (`No source`, or `No comparison source` where the enterprise supplies the comparison, with the reason in plain words).",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "VALUE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "integer"
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_DATA"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              },
+              "text": {
+                "const": "No data"
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_SOURCE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              },
+              "text": {
+                "enum": [
+                  "No source",
+                  "No comparison source"
+                ]
+              },
+              "why": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Rate": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MetricId"
+        },
+        "name": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "status": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Status"
+        },
+        "numerator": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "denominator": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "why": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opens": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "screen": {
+                  "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Screen"
+                },
+                "filter": {
+                  "oneOf": [
+                    {
+                      "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "screen",
+                "filter"
+              ],
+              "additionalProperties": false,
+              "description": "The list behind this figure: the screen it opens and the filter words it opens with (null when no list stands behind it). The page links to it and decides nothing."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "name",
+        "status",
+        "numerator",
+        "denominator",
+        "text",
+        "why",
+        "opens"
+      ],
+      "additionalProperties": false,
+      "description": "One rate: always its numerator and its denominator (A1903). VALUE needs a denominator of at least one; a denominator of zero is NO_DATA; no stored fact is NO_SOURCE. Open cases are never counted as failures. The percentage is in the text, computed by the backend.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "VALUE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "numerator": {
+                "type": "integer"
+              },
+              "denominator": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_DATA"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "numerator": {
+                "type": "null"
+              },
+              "denominator": {
+                "type": "null"
+              },
+              "text": {
+                "const": "No data"
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_SOURCE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "numerator": {
+                "type": "null"
+              },
+              "denominator": {
+                "type": "null"
+              },
+              "text": {
+                "enum": [
+                  "No source",
+                  "No comparison source"
+                ]
+              },
+              "why": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Spread": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MetricId"
+        },
+        "name": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "status": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Status"
+        },
+        "median_seconds": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "p95_seconds": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sample": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "still_open": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "why": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clock_note": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "name",
+        "status",
+        "median_seconds",
+        "p95_seconds",
+        "sample",
+        "still_open",
+        "text",
+        "why",
+        "clock_note"
+      ],
+      "additionalProperties": false,
+      "description": "The median and the 95th percentile of a duration, in whole seconds, with how many pairs they come from and how many were still open and left out of the figure (never counted as zero). `clock_note` says which clocks the two times come from where they differ.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "VALUE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "median_seconds": {
+                "type": "integer"
+              },
+              "p95_seconds": {
+                "type": "integer"
+              },
+              "sample": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "still_open": {
+                "type": "integer"
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_DATA"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "median_seconds": {
+                "type": "null"
+              },
+              "p95_seconds": {
+                "type": "null"
+              },
+              "sample": {
+                "type": "null"
+              },
+              "still_open": {
+                "type": "null"
+              },
+              "text": {
+                "const": "No data"
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_SOURCE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "median_seconds": {
+                "type": "null"
+              },
+              "p95_seconds": {
+                "type": "null"
+              },
+              "sample": {
+                "type": "null"
+              },
+              "still_open": {
+                "type": "null"
+              },
+              "text": {
+                "enum": [
+                  "No source",
+                  "No comparison source"
+                ]
+              },
+              "why": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Comparison": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "current": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "previous": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Measure"
+        },
+        "change": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        }
+      },
+      "required": [
+        "name",
+        "current",
+        "previous",
+        "change"
+      ],
+      "additionalProperties": false,
+      "description": "A figure for this period against the previous equal period. `change` is the backend's words (`Up 3`, `Down 2`, `No change`) and is `No comparison` when either side is not a VALUE: a missing figure is never taken as zero."
+    },
+    "BreakdownRow": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "share": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        }
+      },
+      "required": [
+        "label",
+        "count",
+        "share"
+      ],
+      "additionalProperties": false,
+      "description": "One row: the label in the pack's or the console's own words, its count, and its share of the total in words (the backend's)."
+    },
+    "Breakdown": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MetricId"
+        },
+        "name": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "status": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Status"
+        },
+        "unit": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "total": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/BreakdownRow"
+          },
+          "minItems": 0,
+          "maxItems": 60
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "why": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "name",
+        "status",
+        "unit",
+        "total",
+        "rows",
+        "text",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "Counts split by a label, largest first. The rows add up to the total. NO_DATA and NO_SOURCE have no rows. Never mixes SHADOW, synthetic and real, and never adds currencies.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "VALUE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "rows": {
+                "minItems": 1
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_DATA"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "total": {
+                "type": "null"
+              },
+              "rows": {
+                "maxItems": 0
+              },
+              "text": {
+                "const": "No data"
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_SOURCE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "total": {
+                "type": "null"
+              },
+              "rows": {
+                "maxItems": 0
+              },
+              "text": {
+                "enum": [
+                  "No source",
+                  "No comparison source"
+                ]
+              },
+              "why": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Marker": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "PACK",
+            "POLICY",
+            "MODE"
+          ]
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        }
+      },
+      "required": [
+        "at",
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "A change of the pack, the policy or a mode, marked on every trend (A1901 item 2). The words are the backend's; the time is the stored time of the change."
+    },
+    "TrendPoint": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "start",
+        "count"
+      ],
+      "additionalProperties": false,
+      "description": "One UTC day of a trend: its start and its count."
+    },
+    "Trend": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MetricId"
+        },
+        "name": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "status": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Status"
+        },
+        "unit": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/TrendPoint"
+          },
+          "minItems": 0,
+          "maxItems": 62
+        },
+        "markers": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/Marker"
+          },
+          "minItems": 0,
+          "maxItems": 60
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "why": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "name",
+        "status",
+        "unit",
+        "points",
+        "markers",
+        "text",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "A count per UTC day over the period, with the version markers inside it. Every chart has a title (the name), a unit, the period and a table view; the table is these points.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "VALUE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "points": {
+                "minItems": 1
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_DATA"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "points": {
+                "maxItems": 0
+              },
+              "text": {
+                "const": "No data"
+              },
+              "why": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "NO_SOURCE"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "points": {
+                "maxItems": 0
+              },
+              "text": {
+                "enum": [
+                  "No source",
+                  "No comparison source"
+                ]
+              },
+              "why": {
+                "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "MoneyRow": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/CurrencyCode"
+        },
+        "verified_corrected_minor": {
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/MinorAmount"
+        },
+        "current_exposure_minor": {
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/MinorAmount"
+        },
+        "limit": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        }
+      },
+      "required": [
+        "currency",
+        "verified_corrected_minor",
+        "current_exposure_minor",
+        "limit",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "One currency, never added to another: the verified corrected amount and the current exposure in integer minor units, and the tenant's limit as a money amount when one is set (null when none). The text says the same in words, with commas and no decimal point."
+    },
+    "Definition": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "$ref": "https://contracts.noema.invalid/console-measure.v1.json#/$defs/MetricId"
+        },
+        "name": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "section": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/Label"
+        },
+        "definition": {
+          "$ref": "https://contracts.noema.invalid/console-common.v1.json#/$defs/PlainText"
+        },
+        "computability": {
+          "type": "string",
+          "enum": [
+            "COMPUTABLE",
+            "COMPUTABLE_WITH_CAVEAT",
+            "NOT_COMPUTABLE"
+          ]
+        }
+      },
+      "required": [
+        "metric_id",
+        "name",
+        "section",
+        "definition",
+        "computability"
+      ],
+      "additionalProperties": false,
+      "description": "One metric of the one definitions file, in plain words. Internal table and column names stay in the file and are never served."
+    }
+  }
+}

@@ -89,7 +89,7 @@ class EveryRateShowsItsNumeratorAndDenominator(unittest.TestCase):
 
 class MoneyIsIntegerMinorUnitsPerCurrencyAndNeverAdded(unittest.TestCase):
     def row(self, **over):
-        base = {"currency": "USD", "verified_corrected_minor": 123456, "current_exposure_minor": 100, "limit_minor": None, "text": "USD: 123,456 minor units verified"}
+        base = {"currency": "USD", "verified_corrected_minor": 123456, "current_exposure_minor": 100, "limit": None, "text": "USD: 123,456 minor units verified"}
         base.update(over)
         return base
 
@@ -102,7 +102,7 @@ class MoneyIsIntegerMinorUnitsPerCurrencyAndNeverAdded(unittest.TestCase):
     def test_there_is_no_member_that_adds_currencies(self):
         names = {k for _, n in walk(SCHEMAS["console-analytics.v1.json"]) if isinstance(n, dict) for k in n.get("properties", {})}
         self.assertEqual({k for k in names if k.startswith("total") and k.endswith("minor")}, set())
-        self.assertEqual(set(SCHEMAS["console-measure.v1.json"]["$defs"]["MoneyRow"]["properties"]), {"currency", "verified_corrected_minor", "current_exposure_minor", "limit_minor", "text"})
+        self.assertEqual(set(SCHEMAS["console-measure.v1.json"]["$defs"]["MoneyRow"]["properties"]), {"currency", "verified_corrected_minor", "current_exposure_minor", "limit", "text"})
 
 
 class EveryMetricNamedIsDefinedInTheOneFile(unittest.TestCase):
@@ -113,7 +113,7 @@ class EveryMetricNamedIsDefinedInTheOneFile(unittest.TestCase):
         for name in ("console-dashboard", "console-analytics"):
             for path in sorted((FIXTURES / "valid" / name).glob("*.json")):
                 for key, node in walk(load_strict(path)):
-                    if key.endswith("/metric_id"):
+                    if key.endswith("metric_id"):
                         seen.add(node)
                         self.assertIn(node, METRIC_IDS, f"{path.name}: {node}")
         self.assertTrue(seen)
@@ -123,7 +123,7 @@ class EveryMetricNamedIsDefinedInTheOneFile(unittest.TestCase):
         in_response = set()
         for name in ("console-dashboard", "console-analytics"):
             for path in sorted((FIXTURES / "valid" / name).glob("*.json")):
-                in_response |= {n for k, n in walk(load_strict(path)) if k.endswith("/metric_id")}
+                in_response |= {n for k, n in walk(load_strict(path)) if k.endswith("metric_id")}
         wanted = {m["id"] for m in METRICS if m["group"] in {"needs_attention", "today_vs_previous", "safety_strip", "volume", "resolution", "autonomy", "speed", "why_stopped", "approvals", "reliability", "value", "shadow"}
                   or m["id"] in {"dash.capabilities_by_mode", "dash.connector_health"}}
         # ana.achieved_then_contradicted is a proxy the Architect has not approved (console-metrics.md section 7, question 4): it is not shown

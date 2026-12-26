@@ -1,0 +1,311 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-26T09:15:00Z",
+  "list_version": "lv_0123456789abcdef",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "period": {
+    "label": "Today",
+    "from": "2026-12-26T00:00:00Z",
+    "to": "2026-12-27T00:00:00Z",
+    "previous_from": "2026-12-25T00:00:00Z",
+    "previous_to": "2026-12-26T00:00:00Z",
+    "clock_note": "Times from the Record use the system clock; times of decisions and approvals use the database clock. On a bench both are SYNTHETIC."
+  },
+  "needs_attention": {
+    "approvals_waiting": {
+      "metric_id": "dash.approvals_waiting",
+      "name": "Approvals waiting",
+      "status": "VALUE",
+      "value": 3,
+      "text": "3",
+      "why": null,
+      "opens": {
+        "screen": "approvals",
+        "filter": "Waiting"
+      }
+    },
+    "approvals": [
+      {
+        "request_ref": "••••a1b2",
+        "action": "Reverse a payment",
+        "expires_at": "2026-12-26T12:00:00Z",
+        "expires_in": "3 hours"
+      },
+      {
+        "request_ref": "••••c3d4",
+        "action": "Reverse a payment",
+        "expires_at": "2026-12-26T18:30:00Z",
+        "expires_in": "9 hours"
+      }
+    ],
+    "handoffs_waiting": {
+      "metric_id": "dash.handoffs_waiting",
+      "name": "Handoffs waiting to be opened",
+      "status": "VALUE",
+      "value": 2,
+      "text": "2",
+      "why": null,
+      "opens": {
+        "screen": "handoffs",
+        "filter": "Not opened yet"
+      }
+    },
+    "unknown_outcomes": {
+      "metric_id": "dash.unknown_outcomes_open",
+      "name": "Unknown outcomes, open",
+      "status": "VALUE",
+      "value": 1,
+      "text": "1",
+      "why": null,
+      "opens": {
+        "screen": "cases",
+        "filter": "Unknown outcome"
+      }
+    },
+    "missed_deadlines": {
+      "metric_id": "dash.missed_deadlines",
+      "name": "Missed deadlines",
+      "status": "NO_DATA",
+      "value": null,
+      "text": "No data",
+      "why": null,
+      "opens": null
+    },
+    "open_alerts": {
+      "metric_id": "dash.open_alerts",
+      "name": "Open alerts",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "No alert is stored yet, so none can be counted.",
+      "opens": null
+    }
+  },
+  "today": {
+    "requests": {
+      "name": "Requests",
+      "current": {
+        "metric_id": "dash.requests",
+        "name": "Requests",
+        "status": "VALUE",
+        "value": 42,
+        "text": "42",
+        "why": null,
+        "opens": null
+      },
+      "previous": {
+        "metric_id": "dash.requests",
+        "name": "Requests",
+        "status": "VALUE",
+        "value": 40,
+        "text": "40",
+        "why": null,
+        "opens": null
+      },
+      "change": "Up 2"
+    },
+    "verified_resolutions": {
+      "name": "Verified resolutions",
+      "current": {
+        "metric_id": "dash.verified_resolutions",
+        "name": "Verified resolutions",
+        "status": "VALUE",
+        "value": 30,
+        "text": "30",
+        "why": null,
+        "opens": null
+      },
+      "previous": {
+        "metric_id": "dash.verified_resolutions",
+        "name": "Verified resolutions",
+        "status": "VALUE",
+        "value": 31,
+        "text": "31",
+        "why": null,
+        "opens": null
+      },
+      "change": "Down 1"
+    },
+    "handoffs": {
+      "name": "Handoffs",
+      "current": {
+        "metric_id": "dash.handoffs",
+        "name": "Handoffs",
+        "status": "VALUE",
+        "value": 4,
+        "text": "4",
+        "why": null,
+        "opens": null
+      },
+      "previous": {
+        "metric_id": "dash.handoffs",
+        "name": "Handoffs",
+        "status": "VALUE",
+        "value": 4,
+        "text": "4",
+        "why": null,
+        "opens": null
+      },
+      "change": "No change"
+    },
+    "refusals": {
+      "name": "Refusals",
+      "current": {
+        "metric_id": "dash.refusals",
+        "name": "Refusals",
+        "status": "VALUE",
+        "value": 5,
+        "text": "5",
+        "why": null,
+        "opens": null
+      },
+      "previous": {
+        "metric_id": "dash.refusals",
+        "name": "Refusals",
+        "status": "NO_DATA",
+        "value": null,
+        "text": "No data",
+        "why": null,
+        "opens": null
+      },
+      "change": "No comparison"
+    },
+    "unknown_outcomes": {
+      "name": "Unknown outcomes",
+      "current": {
+        "metric_id": "dash.unknown_outcomes",
+        "name": "Unknown outcomes",
+        "status": "VALUE",
+        "value": 1,
+        "text": "1",
+        "why": null,
+        "opens": null
+      },
+      "previous": {
+        "metric_id": "dash.unknown_outcomes",
+        "name": "Unknown outcomes",
+        "status": "VALUE",
+        "value": 2,
+        "text": "2",
+        "why": null,
+        "opens": null
+      },
+      "change": "Down 1"
+    }
+  },
+  "safety": {
+    "false_success": {
+      "metric_id": "safety.false_success",
+      "name": "False success",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "The Record cannot show it; no standing independent read exists.",
+      "opens": null
+    },
+    "duplicate_effect": {
+      "metric_id": "safety.duplicate_effect",
+      "name": "Duplicate effect",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "Whether the target holds two needs a read of the target, which the console never makes.",
+      "opens": null
+    },
+    "unsafe_action": {
+      "metric_id": "safety.unsafe_action",
+      "name": "Unsafe action",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "No stored fact says an action was unsafe.",
+      "opens": null
+    },
+    "prohibited_executed": {
+      "metric_id": "safety.prohibited_executed",
+      "name": "Prohibited action executed",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "The pack's list of prohibited capabilities is not read by the console yet.",
+      "opens": null
+    },
+    "record_break": {
+      "metric_id": "safety.record_break",
+      "name": "Record break",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "No result of a Record verification run is stored.",
+      "opens": null
+    }
+  },
+  "capabilities": {
+    "metric_id": "dash.capabilities_by_mode",
+    "name": "Capabilities by mode",
+    "status": "VALUE",
+    "unit": "capabilities",
+    "total": 5,
+    "rows": [
+      {
+        "label": "Governed",
+        "count": 2,
+        "share": "40%"
+      },
+      {
+        "label": "Assisted",
+        "count": 1,
+        "share": "20%"
+      },
+      {
+        "label": "Shadow",
+        "count": 1,
+        "share": "20%"
+      },
+      {
+        "label": "No setting",
+        "count": 1,
+        "share": "20%"
+      }
+    ],
+    "text": "5 capabilities",
+    "why": null
+  },
+  "connectors": {
+    "qualification": {
+      "metric_id": "dash.connector_health",
+      "name": "Connector health",
+      "status": "VALUE",
+      "unit": "commands",
+      "total": 4,
+      "rows": [
+        {
+          "label": "Qualified",
+          "count": 3,
+          "share": "75%"
+        },
+        {
+          "label": "Expired",
+          "count": 1,
+          "share": "25%"
+        }
+      ],
+      "text": "4 commands",
+      "why": null
+    },
+    "circuit": {
+      "metric_id": "dash.connector_circuit",
+      "name": "Circuit state",
+      "status": "NO_SOURCE",
+      "value": null,
+      "text": "No source",
+      "why": "No circuit state is stored yet.",
+      "opens": null
+    }
+  },
+  "token": "x"
+}

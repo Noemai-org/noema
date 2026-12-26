@@ -101,25 +101,37 @@
       ],
       "definition": "Console-only handoffs no authorised operator has opened (A1879); SHADOW items are never counted.",
       "formula": {
-        "numerator": "count of handoff rows with mode <> SHADOW, destination CONSOLE_ONLY and opened IS NULL",
+        "numerator": "count of handoff_item rows with waiting (an operator is to open it: a live mode, not opened, not verified)",
         "denominator": null
       },
       "sources": [
         {
-          "kind": "none",
-          "what": "a handoff row and the HANDOFF_OPENED event",
-          "would_create_it": "EXE-18 (the handoff core, HO) and the open route of this console's build slice (migration number 0100 or above)"
+          "kind": "table",
+          "name": "handoff_item",
+          "columns": [
+            "tenant_id",
+            "seq",
+            "at",
+            "handoff_ref",
+            "payload (mode)",
+            "opened_by",
+            "opened_at",
+            "verified_at",
+            "waiting"
+          ],
+          "evidence": "services/core/migrations/0094_handoff_list.sql:23",
+          "note": "A view over the ESCALATE decision, its opening and Outcome's verification of the Record (EXE-18). The console reads it through one function of its own (the migration of CONSOLE-5)."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No handoff record, no HANDOFF_OPENED event type and no open route exist (status/UI-08.md audit; A1891 names the event, EXE-18 builds it).",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "No data",
       "wave": "D1",
-      "notes": null
+      "notes": "Read with the same function as the handoff list, so the two cannot disagree (A2050). SHADOW items are never counted."
     },
     {
       "id": "dash.unknown_outcomes_open",
@@ -356,25 +368,37 @@
       ],
       "definition": "Handoffs created in the period (A1851: a governed ESCALATE delivers one verified handoff).",
       "formula": {
-        "numerator": "count of handoff rows created in the period",
+        "numerator": "count of handoff_item rows with a mode other than SHADOW and at in the period",
         "denominator": null
       },
       "sources": [
         {
-          "kind": "none",
-          "what": "the handoff row",
-          "would_create_it": "EXE-18"
+          "kind": "table",
+          "name": "handoff_item",
+          "columns": [
+            "tenant_id",
+            "seq",
+            "at",
+            "handoff_ref",
+            "payload (mode)",
+            "opened_by",
+            "opened_at",
+            "verified_at",
+            "waiting"
+          ],
+          "evidence": "services/core/migrations/0094_handoff_list.sql:23",
+          "note": "A view over the ESCALATE decision, its opening and Outcome's verification of the Record (EXE-18). The console reads it through one function of its own (the migration of CONSOLE-5)."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No handoff record exists. The ESCALATE decision (decision_record.outcome = ESCALATE) is a disposition, not a delivered handoff, and is reported separately as ana.escalate_decisions.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "No data",
       "wave": "D1 and A1",
-      "notes": null
+      "notes": "A SHADOW item is a would-have and is counted only under ana.shadow.would_have."
     },
     {
       "id": "dash.refusals",
@@ -719,7 +743,7 @@
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "D1 and H1",
-      "notes": null
+      "notes": ""
     },
     {
       "id": "ana.requests_by_capability_channel",
@@ -993,7 +1017,7 @@
         }
       ],
       "computability": "NOT_COMPUTABLE",
-      "missing_fact": "Both: no handoff record (EXE-18) and no `needs_write`. OPEN QUESTION: the spec names the denominator only for the verified resolution and autonomy rates; I use the same one for the four resolution rates.",
+      "missing_fact": "No stored per-case `needs_write` (the pack's write_when over the admitted slots). The handoff itself is now stored (EXE-18). A decision that records `write_needed` is on noema#1797 (TRU-RELEASE-2b), not merged.",
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
@@ -1442,25 +1466,37 @@
       ],
       "definition": "Cases that ended in a verified handoff.",
       "formula": {
-        "numerator": "count",
+        "numerator": "count of handoff_item rows with a mode other than SHADOW and at in the period",
         "denominator": null
       },
       "sources": [
         {
-          "kind": "none",
-          "what": "the handoff row",
-          "would_create_it": "EXE-18"
+          "kind": "table",
+          "name": "handoff_item",
+          "columns": [
+            "tenant_id",
+            "seq",
+            "at",
+            "handoff_ref",
+            "payload (mode)",
+            "opened_by",
+            "opened_at",
+            "verified_at",
+            "waiting"
+          ],
+          "evidence": "services/core/migrations/0094_handoff_list.sql:23",
+          "note": "A view over the ESCALATE decision, its opening and Outcome's verification of the Record (EXE-18). The console reads it through one function of its own (the migration of CONSOLE-5)."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No handoff record.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "No data",
       "wave": "A2",
-      "notes": null
+      "notes": "The same count as dash.handoffs. A handoff that was later completed is not told apart from one that was not."
     },
     {
       "id": "ana.speed.request_to_decision",
@@ -1634,25 +1670,37 @@
       ],
       "definition": "From the creation of a console handoff to its opening.",
       "formula": {
-        "numerator": "percentile of (HANDOFF_OPENED.at - handoff.created_at)",
+        "numerator": "percentile of (handoff_item.opened_at - handoff_item.at) for opened items",
         "denominator": null
       },
       "sources": [
         {
-          "kind": "none",
-          "what": "the handoff row and HANDOFF_OPENED",
-          "would_create_it": "EXE-18 and the open route"
+          "kind": "table",
+          "name": "handoff_item",
+          "columns": [
+            "tenant_id",
+            "seq",
+            "at",
+            "handoff_ref",
+            "payload (mode)",
+            "opened_by",
+            "opened_at",
+            "verified_at",
+            "waiting"
+          ],
+          "evidence": "services/core/migrations/0094_handoff_list.sql:23",
+          "note": "A view over the ESCALATE decision, its opening and Outcome's verification of the Record (EXE-18). The console reads it through one function of its own (the migration of CONSOLE-5)."
         }
       ],
-      "computability": "NOT_COMPUTABLE",
-      "missing_fact": "No handoff record, no HANDOFF_OPENED.",
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
       "exclusions": [],
       "group_by": [],
       "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
       "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
-      "display_today": "No source",
+      "display_today": "No data",
       "wave": "A3",
-      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+      "notes": "Median and 95th percentile; an item not yet opened is left out of the figure and counted beside it as still open. at is the Record's clock, opened_at the database's."
     },
     {
       "id": "ana.why_stopped.handoff",
@@ -2710,6 +2758,212 @@
       "display_today": "a value, or `No data` when the source exists and holds no row for the period",
       "wave": "shell (console-session.v1)",
       "notes": null
+    },
+    {
+      "id": "dash.connector_circuit",
+      "name": "Circuit state",
+      "group": "capabilities",
+      "screens": [
+        "dashboard"
+      ],
+      "definition": "Whether a connector's circuit is open, half open or closed.",
+      "formula": {
+        "numerator": "n/a",
+        "denominator": "n/a"
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a stored alert",
+          "would_create_it": "OBS-04 and OBS-06 (noema#1615, noema#1630) route alerts to metrics and Alertmanager; OPS_ALERT_RAISED is in the Record type list and no non-test code writes it (grep of services/core)"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "Circuit state has no source (CAP-01, noema#1548 and #1568, open; CIRCUIT_STATE_CHANGED has no writer).",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "D3",
+      "notes": null
+    },
+    {
+      "id": "ana.requests_per_day",
+      "name": "Requests per day",
+      "group": "volume",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Requests received on each UTC day of the period, with the version changes marked.",
+      "formula": {
+        "numerator": "count of investigations by UTC day of the request's time",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "record_event",
+          "type": "INPUT_RECEIVED",
+          "evidence": "services/core/inputgateway/record.go:18",
+          "note": "The first one per correlation is the request; INPUT_DEDUPLICATED is a duplicate and is never a request."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [
+        "UTC day"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No data",
+      "wave": "D3",
+      "notes": "Same source and caveat as dash.requests; a day with no request is a point with a count of zero because the source exists and holds none."
+    },
+    {
+      "id": "ana.completed_without_person_per_day",
+      "name": "Completed without a person, per day",
+      "group": "autonomy",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Cases that ended ACHIEVED in GOVERNED with no approval, by UTC day of their end.",
+      "formula": {
+        "numerator": "count of cases as ana.completed_without_person, by UTC day",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "table",
+          "name": "grant_mode_binding",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "capability_id",
+            "config_version",
+            "effective_mode"
+          ],
+          "evidence": "services/core/migrations/0081_grant_mode_binding.sql:17",
+          "note": "effective_mode is ASSISTED or GOVERNED only: a decision that issues no grant has no recorded mode."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [
+        "UTC day"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No data",
+      "wave": "D3",
+      "notes": "Same caveat as ana.completed_without_person."
+    },
+    {
+      "id": "ana.autonomy_by_capability",
+      "name": "Completed without a person, by capability",
+      "group": "autonomy",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "How many cases of each capability ended ACHIEVED in GOVERNED with no approval.",
+      "formula": {
+        "numerator": "count of cases as ana.completed_without_person, by capability",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "table",
+          "name": "grant_mode_binding",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "capability_id",
+            "config_version",
+            "effective_mode"
+          ],
+          "evidence": "services/core/migrations/0081_grant_mode_binding.sql:17",
+          "note": "effective_mode is ASSISTED or GOVERNED only: a decision that issues no grant has no recorded mode."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [
+        "capability"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No data",
+      "wave": "D3",
+      "notes": "Same caveat as ana.completed_without_person; the capability is derived as in ana.requests_by_capability_channel."
     }
   ]
 }
