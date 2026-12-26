@@ -30,6 +30,7 @@ type evaluation struct {
 	freeze         *reconcile.FreezeSet // the freeze row T10 asks for (freeze_set.go); nil when it asks for none
 	classification reconcile.Classification
 	sealedFacts    map[string]string // the facts the pack declares from sealed evidence (A1377); nil when the reconciliation gave none
+	matterReason   string            // the reason of the matter a continuation acts on, from its sealed record (A2158); empty when its key takes none
 	original       *PlanMagnitude    // the sealed original's magnitude (GW1); nil when the reconciliation gave none // T10: the classification the reconciliation derived, for the governed gate of T11
 	now            int64
 	bb             *decide.BasisBuilder

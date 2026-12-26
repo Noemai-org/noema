@@ -355,6 +355,16 @@ Date: 2026-12-24.
 - **Migration note.** Nothing to migrate: every v3 document stays valid and its meaning is unchanged. No shipped pack holds the member: the value is pack data, set by the pack owner in a pull request of its own (A1053). A loader built before this change refuses a pack that holds the member, so the core with this change is deployed first.
 - **Tests.** Fixtures `{valid,invalid}/trust-limits.v3/speech_threshold_*.json`; `platform/trustlimits/speech_test.go`.
 
+## trust-limits.v3 gains `failed_evaluation_repeats` (OUT-04; A2160, Interim; OD-P-315; REQ-RES-005, REQ-STM-001; AGENT-15)
+
+Date: 2026-12-25.
+
+- **What changed.** An additive change in place: one optional member, an integer of at least 1. A wait ends, by its time or by a notice, and the evaluation that follows fails because a source or a store cannot be read or the move cannot be recorded. The member says how many times that evaluation is run again before the investigation goes to ESCALATING with an operator alert. Example: `"failed_evaluation_repeats": 3`.
+- **Absent.** The pack states no number: the first repeat that fails is the last. `platform/trustlimits` says "not set" and never a number.
+- **The bounds.** 0 and a negative number are refused, because A2160 has at least one repeat before a person is asked. No upper bound is ruled, so none is set. PERD 28.2's "at most 2 times" is for an evaluation Trust answered with UNKNOWN and is not this number.
+- **Migration note.** Nothing to migrate: every v3 document stays valid. No shipped pack holds the member: the value is the enterprise's, set by the pack owner in a pull request of its own (A1053). A loader built before this change refuses a pack that holds the member, so the core with this change is deployed first.
+- **Tests.** Fixtures `{valid,invalid}/trust-limits.v3/failed_evaluation_repeats_*.json`; `platform/trustlimits/repeats_test.go`; `cmd/core/wait_repeats_test.go`.
+
 ## evidence-source.v1 gains `read_capability` (CAP-01; A1949, Interim; REQ-CAP-003; INV-14; AGENT-15)
 
 Date: 2026-12-24.
@@ -717,6 +727,32 @@ Date: 2026-12-24. Status: ruled by A1862 (the queue and the priority leave the p
 - **Writers.** One, in the same change: `trust/recorder` `AppendSLAEvaluated` writes version 2 at 4.12, and `trust/clocks` `Evaluation.EventPayload` no longer returns the routing. They move together because `record/chain/writer_versions_test.go` refuses a writer whose version is not the table's. Nothing on `main` calls the writer; noema#1674 is its first caller.
 - **What the schema cannot say.** That the deadline is after the start, that the elapsed and remaining time agree with them, and that one decision records a clock once: the evaluation and the writer do, and their tests check it.
 - **Tests.** `tools/contracts/test_tru06_record_event_v412.py` (no version of the payload admits a queue, a priority or a re-route); `record/reconstruct/payload_sla_test.go`; `trust/recorder/sla_event_test.go` (no stored event holds a queue or a priority) and `trust/clocks/routing_test.go`; fixtures `fixtures/{valid,invalid}/sla-evaluated-payload.v2/` and `fixtures/{valid,invalid}/record-event.v{4,6}/SlaEvaluatedPayload__*.json`. The pins that list the definitions follow in `test_ben39_p1d.py`, `test_con10_record_event_v41.py`, `test_rec18_record_event_v44.py`, `test_rec18_record_event_versions.py`, `test_rec19_reconstruction_v4.py`, `internal/contracts/record_event_versions_test.go` and the reconstruction tests; the goldens gain the one event. No assertion is weakened.
+
+## record-event.v4, minor 4.15: a refusal with no intent, its summary, and an explanation with no claim (CON-10; A2156, A2157, A1062, A1828, Interim; TRU-14; AGENT-15)
+
+Date: 2026-12-25. Status: the rulings are **Interim**; one Founder approves this pull request (A111). One minor carries both, because both add a payload form to a type that exists.
+
+- **What changed.** A minor change in place (the file keeps its name) in `record-event.v4.json`, `record-event.v5.json` (byte for byte, A1062) and `record-event.v6.json` (references read from `common.v3`, A1828). No event type is added, and no earlier definition changes.
+
+| Addition | What it is |
+|---|---|
+| `TrustRefusedNoIntentPayload` (TRUST_REFUSED) | `reason_codes`, `principal_ref`, `reference_hash`: a refusal at gate step T1 with no admitted intent (A2156) |
+| `TrustRefusedSummaryPayload` (TRUST_REFUSED) | `principal_ref`, `refused_count`, `counted_from`, `counted_to`: how many refusals of one principal in one period, from its start to its end, are beyond the limit the enterprise sets (A2156) |
+| `ExplanationNoClaimPayload` (EXPLANATION_RENDERED) | `decision_id`, `claims` (always empty), `validator_result`, `template_id`, `template_version`; optional `answer`: a refusal with no evidence read and no slot (A2157) |
+| `TrustRefusedServedPayload`, `ExplanationRenderedServedPayload` | The forms of each type together, as `VerificationReadServedPayload` does for VERIFICATION_READ; `reconstruction.v4.json` binds them |
+
+- **Why existing types and not new ones.** Every reader keeps working. The timeline, the export (`record/export/table.go`: DECIDE and EXPLAIN) and the completeness check go by the event type, and an investigation shown to a person is EXPLANATION_RENDERED for all of them. A new type would need a row in each before its first event, or the export refuses the whole case.
+- **Telling the forms apart.** A payload is of exactly one form. `reference_hash` selects the refusal with no intent, `refused_count` the summary, and `decision_id` the explanation with no claim. A payload with none of them is the form of 4.11 or 4.14.
+- **Why `claims` is an empty list and not absent.** The reconstruction reads the list and makes one EXPLANATION item for each claim. An empty list gives no item, so there is no empty fact status for a judge to find. An absent list would refuse the whole reconstruction.
+- **What is stored once.** The tenant and the correlation are in the signed event body, so the payload does not repeat them. There is no raw reference: `reference_hash` is SHA-256 of its raw bytes. Example: `{"principal_ref":"usr_synth0001","reason_codes":["INTENT_INVALID"],"reference_hash":"sha256:…"}`.
+- **A reference of another tenant.** It gives the same event as one that does not exist. The payload says neither (AGENT-13).
+- **The limit is not in the summary.** It is the enterprise's setting (AGENT-16). `refused_count` counts only the refusals that have no event of their own.
+- **What the schema cannot say.** That the refusal was at T1 with no admitted intent; that the decision an explanation names is a REJECT with no evidence read and that its text has no slot; that every other text with no fact keeps its claim and its empty status; and that a refusal is counted once. The writers do and their tests check them.
+- **Versions.** `record-event-versions.json` keeps 4.11 and 4.14 for the two types, because their writers do not change, and lists 4.15 in `also_written_as`. `contracts.EventMinor` therefore still answers 4.11 and 4.14: **a writer of an added form names 4.15 itself**.
+- **Reconstruction.** `record/reconstruct` serves each form by its own members (`payload_allow_415.go`), to the audit principal only.
+- **Writers.** None in this change.
+- **Migration note.** Additive for every stored event: each payload valid at 4.11 or 4.14 is valid and is of the same form. A reader that knows 4.11 only refuses the two new forms of TRUST_REFUSED, which have no `decision_id`. No database migration is needed for the contract. The Go and Python types are regenerated (`make codegen`).
+- **Tests.** `tools/contracts/test_g2_record_event_v415.py`; `record/reconstruct/payload_415_test.go`; fixtures `fixtures/{valid,invalid}/record-event.v{4,6}/{TrustRefusedNoIntent,TrustRefusedSummary,ExplanationNoClaim}Payload__*.json`. The pins that list the definitions or the versions follow by name; no assertion is weakened.
 
 ## record-event.v4, minor 4.14: three payloads, one security kind, one void reason and an empty rule list (CON-10; A1956, A1957, A1960, A1062, A1828, Interim; TRU-08; TRU-15; CAP-01; AGENT-15)
 

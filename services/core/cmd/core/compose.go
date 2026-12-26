@@ -508,13 +508,20 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
+			parts.Service.MatterReasons = wired.MatterReasons // A2158
 			clar = clarificationsIn{Records: records, Verified: verified, Router: wired.packRoutes(), IDs: ids, Logger: logger, Questions: packQuestions(wordsOfTenants(wired.PackSets, d.Explainer.TemplatesOfSets, nil))}
 			if err := composeClarifications(clar, parts.Service); err != nil { // AMB-02
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			c.eventQuestions = newEventQuestions(eventQuestionsIn{Clock: clk, Logins: logins, Sets: wired.PackSets, Texts: d.Explainer.TemplatesOfSets, Clar: clar, Logger: c.AccessLog}) // EDG-02
-			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger))                                                                                                   // OBS-06: the Trust decision stage; the Bindings face is kept
+
+			// A2156: where a refusal at T1 with no admitted intent is recorded.
+			if parts.Refusals, parts.Trust, err = composeRefusals(refusalsIn{Clock: clk, IDs: ids, Signer: c.trustRecordSigner, Logins: logins, TxTimeout: timeout, Obs: d.Obs, Logger: logger}, parts.Service, parts.Trust); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger)) // OBS-06: the Trust decision stage; the Bindings face is kept
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, err
@@ -859,7 +866,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	orch, _ := c.Ports.Recorder.(*orchestratorRecorder)
-	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, orch, deliverersOfServed(env, d.Pack, c.PackSets), logger) // A1191, A1323: the Outcome watch from its seven settings
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins, Refusals: parts.Refusals}, orch, deliverersOfServed(env, d.Pack, c.PackSets), logger) // A1191, A1323: the Outcome watch from its seven settings
 	if err != nil {
 		closeExec()
 		closeComponents()

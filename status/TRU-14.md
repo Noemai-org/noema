@@ -150,6 +150,81 @@ The second kind named here before, a later step refused before the policy, is re
 - Files to read first: `trust/intake/early_key.go`, `recordRefusal` in `trust/intake/gates_t13_t15.go`.
 - Do not touch: the members of the key: a change of them records a refused step twice.
 
+# Session 2026-12-25 09:30 WAT · TRU-14 · G2 (a refusal with no intent; the kill switch's UNKNOWN)
+
+## Session summary
+- What changed: a refusal at T1 with no admitted intent leaves one `TRUST_REFUSED` (A2156). An UNKNOWN that the kill switch made leaves one `DECISION_MADE` that names it (A2161). The contract is minor 4.15 (`status/CON-10.md`).
+- Why: until now neither left anything on the Record.
+- **Two migrations, each its own commit, each needs the independent migration read (A685): `0128_refusal_limit.sql` and `0129_decision_early_key_kill_switch.sql`.**
+- Example (A2156): a session of `ten_aa` names an intent of another tenant. The answer is the one for an intent that does not exist. The Record of `ten_aa` holds the code, the session's principal, the asking investigation and the SHA-256 of the raw reference; it does not say that the intent exists.
+- Example (A2161): a write asked twice in one turn while the switch is on is one decision, UNKNOWN for `WRITES_DISABLED`, with no grant and no `TRUST_REFUSED`. The same turn asked after the switch is off is another decision.
+- Risks, and how they are contained: if the Record fails, the intake answers UNKNOWN `INTERNAL_ERROR` and the Trust port returns the refusal joined with `ErrRefusalNotRecorded`; both are logged. Nothing is ever accepted.
+- Debt entries: none. Regression cases added: none (no defect). Conflicts raised: none.
+
+### Where each kind of T1 refusal is recorded
+| Refusal | Recorded by |
+|---|---|
+| A malformed reference; an intent the store does not hold; a stored intent with no correlation | `Port.Decide` (`port.go`), before the intake is asked; it returns the same error as before |
+| The same, for a caller that asks the intake directly or for a later step; an intent of another investigation; one whose signature or hash does not verify | the intake (`trust/intake/refusal.go`) |
+| A replaced version of a verified intent | unchanged: a Decision Record and its `TRUST_REFUSED` (A1955) |
+
+### My readings of A2156 (readings, not decided text)
+- **The limit** is a new setting of the tenant (`refusal_limit_setting`): a count and a period in seconds. No existing mechanism fits: the capability's hourly rate counts decisions of a capability, the tripwire engages a brake, the finality limits belong to a pack. There is no default and no seed. With neither value, or only one, every refusal is written.
+- **The period** starts with the principal's first refusal, not with the clock. It ends after the set seconds, or when the setting changes, whichever is first. It is judged by the setting in force at its start.
+- **When the summary is written:** in the transaction of the principal's next refusal after the end, or by the Outcome watch's maintenance round (its cadence, deadline and page), whichever comes first. No scheduler is added.
+- **A last period that no later refusal closes** is closed by that round. **If the Outcome watch is not composed, or does not serve the tenant, the summary waits for the principal's next refusal and can stay unwritten for ever. The count is then in `refusal_window`, and not on the Record.** A process that runs with a limit set must run the Outcome watch.
+- **A replay** of a refusal that has its event is one event, and takes no place of the limit. A replay of a refusal that was only counted is counted again: the row may hold no hash, so nothing can tell it from a new one. The summary can therefore be higher than the number of different requests, never lower than the number of refusals.
+- **If the count fails**, the refusal is written on its own without the limit, and the failure is logged. If only the answer to the commit is lost, nothing more is written, because the refusal may be counted already.
+- **The summary's correlation** is a new one: its refusals can belong to many investigations.
+
+### My readings of A2161
+- The key of the decision is made from the turn and the reason, not the turn itself. The Record holds one decision for each key, and the turn must be decided again when the switch is off.
+- If the switch goes on between T3 and the write of an ALLOW, the answer stays UNKNOWN `INTERNAL_ERROR` and is not recorded, as before.
+
+### Tests
+- A2156: `platform/db/refusal_limit_test.go`, `orchestrator/portadapters/trust/refusals_db_test.go`, `trust/intake/refusal_test.go`, `cmd/core/compose_refusals_test.go`, `platform/ids/name_id_test.go`.
+- A2161: `orchestrator/portadapters/trust/kill_switch_recorded_db_test.go`, and new cases in `trust/recorder/early_reject_test.go`, `trust/intake/every_reject_recorded_test.go` and `platform/db/decision_early_key_test.go`.
+- Upgrade: `TestA2151ADatabaseAt0104UpgradedEqualsANewOne`.
+- **Tests changed because the ruling changes what they state:** `TestTheKillSwitchIsUnknownAndIsNeverRecordedAsAReject` held that nothing is recorded; it now holds that one UNKNOWN is, never a REJECT. `TestAnEarlyUnknownWithATurnIsStillRefused` used the kill switch as its example; it now uses a failed step.
+
+### Adversarial QA
+- Red, seen locally only (nothing is pushed): `86a124351`, 23 of 25 tests fail over stubs; `87f969748`, the A2161 tests fail ("recorded 0 times"; the CHECK refuses the row).
+- Hand mutants, 31, each killed by a named test. In 0128: no lock, the limit or the rest off by one, a late end of the period, half a setting that limits, a replay counted, a setting change ignored, the sweep closing an open period, Trust reading the table, PUBLIC execute. In 0129: every UNKNOWN allowed. In the adapter: the summary dropped, no fallback, a second write after a lost commit, a silent fallback, a sweep past its page. In the intake and the port: the reference hashed as text, each place not recording, a step keyed by its turn, a silent failure, a store error taken for a refusal. In the writer: a random event ID, one without the turn, any early UNKNOWN written, a `TRUST_REFUSED` for the kill switch. In the composition: the port left out, the round left out. The kill switch's decision not recorded, or keyed by the turn.
+- Faults tried on PostgreSQL: a failed append, a failed count, a lost commit answer, a new process in the middle of a period, 24 counts at once at a limit of 5, 8 copies of one request at once, 8 refusals at once after a period ended, an empty, malformed, non-text and 1 MiB reference, another tenant's login, an open period in the sweep.
+
+### Not done
+- No console route and no operator command sets the limit: `refusal_limit_set_t` exists and only a tenant's admin emitter login may call it. A change of the setting writes no Record event, because no contract form names it.
+- `buildTrust`, the other way to compose Trust, sets no `Refusals`: production does not reach it, because its adapters always name what is unbuilt.
+- A session with no tenant or no principal leaves no event: there is no Record to write to. A session whose principal is not of the contract's form (`usr_<id>`) cannot be recorded; its refusal is answered as UNKNOWN, or as the refusal with `ErrRefusalNotRecorded`.
+- A read run asks Evidence before Trust, so an unknown intent can end there and Trust refuses nothing.
+- A first evaluation that names no well-formed turn stays unrecorded when the kill switch stops it (A680's rule).
+
+## Pre-work for the next agent
+- Exact next step: the independent read of 0128 and 0129, then SR.
+- Open questions (owner): the readings above (Architect); who sets the limit, and how a change of it is recorded (Architect).
+- Files to read first: `migrations/0128_refusal_limit.sql`, `orchestrator/portadapters/trust/refusals.go`, `trust/intake/kill_switch.go`.
+- Do not touch: the members of a refusal's event ID (`trust/recorder/refusal.go`): a change of them writes a replayed refusal twice.
+
+# Session 2026-12-25 14:34 WAT · TRU-14 (EL's review of noema#1846)
+
+## Session summary
+- What changed: a refusal period whose tenant has no setting in force is now refused by the database; the count and the sweep both stop with an error. Before, the period stayed open without a word, so a summary could be lost.
+- Why: EL's finding on noema#1846. The limit's setting is never deleted, so this state should not exist; it is refused, not guessed at.
+- Also: the release of HO's work (0103 to 0116) is merged in. The comment of `0128_refusal_limit.sql` names the file's new neighbour, 0119. `0129` now says why the principal of a recorded refusal keeps the `usr_` form: Trust's writer has the same form, and an existing test holds that another form is refused.
+- Risks, and how they are contained: a refusal is still answered, and written without the limit when the count fails, as before.
+- Tests added: `TestA2156APeriodWithNoSettingIsRefused` (REQ-TRU-001, REQ-AUD-001), for the count and for the sweep.
+- Regression cases added: the same test.
+- Debt entries: none.
+- Conflicts raised: none.
+- Red: `802f300a7`, seen failing locally only; green: `71f513728`.
+
+## Pre-work for the next agent
+- Exact next step: the independent read of 0128 and 0129; their SQL changed after the last read.
+- Open questions (owner): as in the section above.
+- Files to read first: `migrations/0128_refusal_limit.sql`, `migrations/0129_decision_early_key_kill_switch.sql`.
+- Do not touch: the members of a refusal's event ID.
+||||||| 596299891
+
 # Session 2026-12-26 13:00 WAT · TRU-14 · G2 · T11 asks only about what can run now (A363, A2252)
 
 ## Session summary

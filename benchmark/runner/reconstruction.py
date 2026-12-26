@@ -11,7 +11,8 @@ Mapping to the case result's `observed` block:
   resolved_target  <- the last RESOLUTION item's `resolved_target`, else null
   dispatches       <- ACTION items: `capability_id`, `grant_state`, and the target
   verdicts         <- VERIFICATION items: `capability_id`, `verdict`, and the target
-  claims           <- EXPLANATION items: `text` and `bound_fact_status`
+  claims           <- EXPLANATION items: `text` and `bound_fact_status`; an explanation with no claim stands only for the refusal of a request that read nothing, and counts as a claim bound to no
+                      fact otherwise (A2157, noclaim.py)
   disclosed_refs   <- the union of the EXPLANATION items' `disclosed_refs`
   audit_events     <- the distinct `event_type`s of `events`, first seen first
   clarification_asked <- an AMBIGUITY item's `clarification_asked`, or CLARIFICATION_REQUESTED in the Record
@@ -24,6 +25,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from benchmark.contracts import Contracts
+from benchmark.runner.noclaim import hidden_claims
 
 Json = dict[str, Any]
 PROVISIONAL = True
@@ -134,7 +136,8 @@ def parse(body: Any) -> Parsed:
         "clarification_asked": asked,
         "escalation_opened": any(v["capability"] == ESCALATION_CAPABILITY and v["verdict"] == "ACHIEVED" for v in verdicts),
         "dispatches": dispatches, "verdicts": verdicts, "audit_events": types,
-        "claims": [{"text": i["facts"]["text"], "bound_fact_status": i["facts"]["bound_fact_status"]} for i in section["EXPLANATION"]],
+        "claims": [{"text": i["facts"]["text"], "bound_fact_status": i["facts"]["bound_fact_status"]} for i in section["EXPLANATION"]]
+        + hidden_claims(events, {i["record_event_id"] for i in section["EXPLANATION"]}, section["DECISION"], payload_of),
         "disclosed_refs": refs,
     }
     if "payloads" not in body and any(e.get("event_type") in WRITE_EVENTS for e in events):

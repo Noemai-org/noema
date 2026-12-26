@@ -122,7 +122,7 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 	}
 	if v, ok := node["maxItems"].(json.Number); ok {
 		n, _ := v.Int64()
-		out.maxItems = int(n)
+		out.maxItems, out.empty = int(n), n == 0
 	}
 	if v, ok := node["maxLength"].(json.Number); ok { // changed_fact (minor 4.5, A1202)
 		n, _ := v.Int64()
@@ -297,7 +297,7 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 			}
 		}
 	}
-	// The other direction: every payload definition of the contract is served (the union of VERIFICATION_READ has no members of its own: its two alternatives are).
+	// The other direction: every payload definition of the contract is served (a union has no members of its own: its alternatives are).
 	defs := s.file(t, "record-event.v4.json")["$defs"].(map[string]any)
 	for name, d := range defs {
 		if !strings.HasSuffix(name, "Payload") {
@@ -310,19 +310,22 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 			t.Errorf("record-event.v4.json defines %s and no event type of the allow-list is served from it", name)
 		}
 	}
-	union := defNamed(t, s, "VerificationReadServedPayload")["anyOf"].([]any)
-	var alts []string
-	for _, a := range union {
-		alts = append(alts, strings.TrimPrefix(a.(map[string]any)["$ref"].(string), "#/$defs/"))
-	}
-	var have []string
-	for _, f := range payloadAllow["VERIFICATION_READ"] {
-		have = append(have, f.def)
-	}
-	sort.Strings(alts)
-	sort.Strings(have)
-	if !reflect.DeepEqual(alts, have) {
-		t.Errorf("VERIFICATION_READ is served in the forms %v, the contract's union is %v", have, alts)
+	for et, name := range map[string]string{"VERIFICATION_READ": "VerificationReadServedPayload", "TRUST_REFUSED": "TrustRefusedServedPayload", "EXPLANATION_RENDERED": "ExplanationRenderedServedPayload"} {
+		var alts, have []string
+		for _, a := range defNamed(t, s, name)["anyOf"].([]any) {
+			alts = append(alts, strings.TrimPrefix(a.(map[string]any)["$ref"].(string), "#/$defs/"))
+		}
+		for i, f := range payloadAllow[et] {
+			have = append(have, f.def)
+			if last := i == len(payloadAllow[et])-1; last != (f.when == "") { // the form with no selector is the default, so it is the last and the only one
+				t.Errorf("%s: form %d (%s) has the selector %q", et, i, f.def, f.when)
+			}
+		}
+		sort.Strings(alts)
+		sort.Strings(have)
+		if !reflect.DeepEqual(alts, have) {
+			t.Errorf("%s is served in the forms %v, the contract's union is %v", et, have, alts)
+		}
 	}
 }
 

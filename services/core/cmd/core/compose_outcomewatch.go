@@ -181,7 +181,7 @@ func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.
 	}
 	w.Sweeper = &postremedy.Sweeper{
 		Clock: clk, Every: set.SweepEvery, Timeout: set.SweepTimeout, Tenants: tenants,
-		Sweep: watchSweep(w.Writers, drivers, w.Arrivals, clk, set.PageLimit),
+		Sweep: withRefusals(watchSweep(w.Writers, drivers, w.Arrivals, clk, set.PageLimit), trust.Refusals, set.PageLimit),
 		OnError: func(tenantID string, err error) {
 			logger.Error("outcome watch sweep", "tenant_id", tenantID, "error_class", fmt.Sprintf("%T", err)) // the error text is never logged (AGENT-13)
 		},
@@ -212,6 +212,8 @@ type dueSweeper interface {
 type exposureIn struct {
 	Signer chain.Signer
 	Logins map[string]*pgxpool.Pool
+	// Refusals closes the ended periods of the refusals with no admitted intent (A2156); nil closes none.
+	Refusals refusalPeriods
 }
 
 // driver is the tenant's exposure driver on its trust_rw login (the meter) and its record_read login (the rows). With no signer or no login there is none, and the sweep runs Outcome's side alone.

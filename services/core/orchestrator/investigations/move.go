@@ -21,9 +21,8 @@ func (s *Store) move(ctx context.Context, tx pgx.Tx, tenantID, corr string, ch o
 	}
 	if ch.Contradicted {
 		// PERD 28.2, A1964: the operator is told in this transaction, by the alert the Record already names. The compare and swap below lets a move happen once, and the alert with it.
-		if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: emitter, Actor: emitter, EventType: eventOpsAlert, ObjectRef: ch.ID,
-			Payload: map[string]any{"reason": reasonContradicted}}); err != nil {
-			return fmt.Errorf("%sappend %s: %w", errPrefix, eventOpsAlert, err)
+		if err := s.alert(ctx, tx, tenantID, corr, ch.ID, map[string]any{"reason": reasonContradicted}); err != nil {
+			return err
 		}
 	}
 	tag, err := tx.Exec(ctx, `UPDATE investigation SET state = $1, state_version = $2, updated_at = now() WHERE tenant_id = $3 AND investigation_id = $4 AND state_version = $5`,
@@ -43,6 +42,14 @@ func (s *Store) move(ctx context.Context, tx pgx.Tx, tenantID, corr string, ch o
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO wait_time (tenant_id, investigation_id, state_version, reevaluate_at) VALUES ($1, $2, $3, $4)`, tenantID, ch.ID, ch.ToVersion, ch.WaitUntil); err != nil {
 		return fmt.Errorf("%skeep the time of the wait: %w", errPrefix, err)
+	}
+	return nil
+}
+
+// alert appends the operator's alert about an investigation, in the transaction of the move it is about: a fixed reason and counts, never a value of the request (AGENT-13).
+func (s *Store) alert(ctx context.Context, tx pgx.Tx, tenantID, corr, investigationID string, payload map[string]any) error {
+	if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: emitter, Actor: emitter, EventType: eventOpsAlert, ObjectRef: investigationID, Payload: payload}); err != nil {
+		return fmt.Errorf("%sappend %s: %w", errPrefix, eventOpsAlert, err)
 	}
 	return nil
 }

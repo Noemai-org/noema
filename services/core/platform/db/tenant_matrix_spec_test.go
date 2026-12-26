@@ -76,6 +76,8 @@ var reviewedGrants = map[string]map[string]string{
 	"record_chain_head":          {"record_verify": "S", "record_append": "SIU", "noema_migrator": "SIUDTRG"},
 	"record_event":               {"record_verify": "S", "record_append": "SI", "noema_migrator": "SIUDTRG"},
 	"recovery_request":           {"trust_rw": "SU", "execution_rw": "SI", "outcome_rw": "S"},
+	"refusal_limit_setting":      {"record_append": "SI"},
+	"refusal_window":             {"record_append": "SIUD"}, // 0128: the owner of the functions alone; Trust counts through them
 	"tenant":                     {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "evidence_rw": "S", "orchestrator_rw": "S", "record_verify": "SU", "record_append": "SU"},
 	"tenant_class":               {"record_append": "S"},
 	"tenant_login":               {"record_append": "SIUDTRG"},
@@ -96,6 +98,7 @@ var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"provision_exposure_envelope": {executors: "", guard: "provisioning; no runtime role can execute it (migration 0052)"},
 	"provision_tenant_login":      {executors: "record_append", guard: "provisioning; executable by the migrating role only (migration 0006, 0016)"},
 	"receipt_insert":              {executors: "execution_rw,noema_migrator", guard: "the receipt's tenant must be the login's tenant: the FORCE policy of execution_receipt refuses another, and the signature binds the receipt (migration 0013, 0018)", test: "platform/db/rls_tables_test.go: TestATenantAExecutionLoginCannotStoreAGenuineReceiptOfTenantB"},
+	"refusal_window_bounds":       {executors: "record_append", guard: "no login may call it: only the owner of refusal_count_t and refusal_window_close_t, which pass the tenant of the Trust login (decision_login_tenant); the FORCE policies admit no other tenant (migration 0128)", test: "platform/db/refusal_limit_test.go: TestA2156TheTablesOfTheLimitHaveTheExactPrivileges"},
 	"tenant_class_set":            {executors: "", guard: "provisioning data written by the migration login; no runtime role can execute it (migration 0106)"},
 }
 

@@ -75,6 +75,8 @@ type TrustParts struct {
 	Service    *intake.Service
 	// Logins is the one set of per-tenant Trust logins buildTrust opened, kept so the composition shares it (the confirmation route, recovery) and never opens a second (A798).
 	Logins map[string]*pgxpool.Pool
+	// Refusals records the refusals with no admitted intent (A2156), kept so the Outcome watch's round closes their periods. Nil when the wiring built none.
+	Refusals *trustport.RefusalAdapter
 }
 
 // TrustAdapters are the intake ports buildTrust does not build itself (every port of intake.Ports but Dispatches, which it builds from the Record reader), the service clock

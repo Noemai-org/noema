@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built and used by `cmd/core` (limits and clarificati
 
 ## What this is for
 
-Reads `trust-limits.v3`, the pack's document of limits Trust needs as data: the ambiguity absolute floor, the clock AT_RISK share, the confirmation TTL ceiling, three clarification times, the optional speech confidence threshold (A1970; "not set" when the pack has none), and four optional routing members. `Load(r, packID)` has no default and refuses a document that is not exactly the contract or is for another pack. The zero `Limits` is "not loaded" and its accessors return an error, never a number. `LoadPackFile(files, path, wantPackID)` is the start-up form over `Pack.Limits`.
+Reads `trust-limits.v3`, the pack's document of limits Trust needs as data: the ambiguity absolute floor, the clock AT_RISK share, the confirmation TTL ceiling, three clarification times, the optional speech confidence threshold (A1970; "not set" when the pack has none), the optional number of repeats of a failed evaluation (A2160; "not set" when the pack has none), and four optional routing members. `Load(r, packID)` has no default and refuses a document that is not exactly the contract or is for another pack. The zero `Limits` is "not loaded" and its accessors return an error, never a number. `LoadPackFile(files, path, wantPackID)` is the start-up form over `Pack.Limits`.
 
 ## Tasks and requirements
 

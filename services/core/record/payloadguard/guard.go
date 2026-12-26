@@ -298,12 +298,19 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error { return ErrDigitRun }
 
 // Check refuses a payload (JSON) that holds a string with a digit run over Limit, unless the string as a whole is exempt. A payload that is not JSON is an error.
-func Check(payload []byte) error {
+func Check(payload []byte) error { return CheckEvent("", payload) }
+
+// CheckEvent is Check for the payload of an event of the named type, which is what the Record appends: a resolution may name a reference the target minted (A2159, dropResolvedReferences). In every other
+// type, and with no type, the rule is Check's.
+func CheckEvent(eventType string, payload []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(payload))
 	dec.UseNumber()
 	var v any
 	if err := dec.Decode(&v); err != nil {
 		return fmt.Errorf("payloadguard: the payload is not JSON: %w", err)
+	}
+	if eventType == candidatesResolved {
+		dropResolvedReferences(v)
 	}
 	var out []Violation
 	walk("", v, &out)
@@ -375,11 +382,35 @@ func longestRun(s string) int {
 func CommaJoinedRun(s string) int { return longestRun(strings.ReplaceAll(s, ",", " ")) }
 
 // targetReference is the shape of a reference the target system minted, accepted by ruling A193 at two paths for the POC only: the acknowledgement of a receipt
-// (`external_ack`, execution-receipt.v1: any non-empty string) and the target of a grant (`target_ref`). One token of at most 64 characters with no space. A bare number
+// (`external_ack`, execution-receipt.v1: any non-empty string) and the target of a grant (`target_ref`); A2159 adds the record of a resolution (dropResolvedReferences). One token of at most 64 characters with no space. A bare number
 // passes it: the Architect accepted that knowingly (DEBT-30: before the pilot these get an adapter-declared shape, or a masked reference plus its hash), because the case
 // system's reference form is not known until G0-T and a stricter rule could refuse a real receipt, which is an unknown outcome after the target acted (A201). They appear on
 // audit and ops surfaces only, never on the customer overlay or in an arm.
 var targetReference = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\z`)
+
+// candidatesResolved is the one event type whose payload names the reference at places of its own (A2159): the ranker's result, platform/candidaterank AuditPayload.
+const candidatesResolved = "CANDIDATES_RESOLVED"
+
+// dropResolvedReferences empties, in the decoded copy of a CANDIDATES_RESOLVED payload, the strings A193's rule accepts there too (A2159, OD-P-314): the top-level `resolved_target` and
+// `resolved_candidate_id`, and the `candidate_id` of each item of the top-level `candidates` list, each only when it has the shape of targetReference. It goes by the structure and not by a path, so a
+// member whose name holds a slash cannot stand for one of them. Every other string stays for the walk. The reader masks what it serves of them (record/reconstruct); the payload itself is not changed.
+func dropResolvedReferences(payload any) {
+	drop := func(v any, member string) {
+		if m, ok := v.(map[string]any); ok {
+			if s, ok := m[member].(string); ok && targetReference.MatchString(s) {
+				m[member] = ""
+			}
+		}
+	}
+	drop(payload, "resolved_target")
+	drop(payload, "resolved_candidate_id")
+	if m, ok := payload.(map[string]any); ok {
+		candidates, _ := m["candidates"].([]any)
+		for _, c := range candidates {
+			drop(c, "candidate_id")
+		}
+	}
+}
 
 // exempt reports whether the whole string is a typed value of the contract (an ID, a hash, a nonce), an RFC 3339 timestamp, a money string at a customer-visible text path (A279, A270, A331), the transport class of a receipt at its two exact paths (A231 as narrowed), the value of a
 // signature at /sig/value or the target's acknowledgement reference at /external_ack.
@@ -414,7 +445,7 @@ func isRFC3339(s string) bool {
 func ScanEvent(eventType, objectRef string, payload []byte) []string {
 	var out []string
 	if len(payload) > 0 {
-		if err := Check(payload); err != nil {
+		if err := CheckEvent(eventType, payload); err != nil {
 			var e *Error
 			if errors.As(err, &e) {
 				for _, v := range e.Violations {

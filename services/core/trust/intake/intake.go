@@ -42,6 +42,10 @@ type Service struct {
 	// Governed is optional (GW1, A1320): the finality and exposure gate of a governed write, asked once at the end of T11 for the plan's one write step. Nil means no capability is governed. The
 	// composition builds it whenever the pack declares a governed capability, and /readyz names the gap when it is missing, so a governed write never goes ungated.
 	Governed Governed
+	// Refusals is optional (A2156): where a refusal at T1 with no admitted intent is recorded. Nil means it is returned and not recorded, as before; the composition always sets it.
+	Refusals Refusals
+	// MatterReasons is optional (A2158): the reason of the case a step logs a reference on, from the sealed evidence. Nil means none is read, and Execution refuses such a write for want of a key.
+	MatterReasons MatterReasons
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).
@@ -104,7 +108,12 @@ func (s *Service) evaluate(ctx context.Context, r Request, step *stepScope) (Res
 		if err != nil {
 			return Result{}, fmt.Errorf("intake: %w", err)
 		}
-		return Result{Decision: d, Trace: []decide.TraceEntry{{Step: decide.T1AdmittedIntent, Result: decide.StepTerminal}}}, nil
+		trace := []decide.TraceEntry{{Step: decide.T1AdmittedIntent, Result: decide.StepTerminal}}
+		if err := s.refuseWithoutIntent(ctx, r, step); err != nil {
+			d, trace = unproven(0, trace)
+			return Result{Decision: d, Trace: trace, FailedBecause: "RECORD", FailedError: err}, nil
+		}
+		return Result{Decision: d, Trace: trace}, nil
 	}
 	ev, err := s.newEvaluation(r, intentID, version)
 	if err != nil {
@@ -127,6 +136,9 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	if d.Outcome() == decide.Reject && e.late.recorded.DecisionID == "" {
 		d, trace = e.recordRefusal(ctx, d, trace)
 	}
+	if d.StoppedByKillSwitch() && e.intent != nil {
+		d, trace = e.recordKillSwitch(ctx, d, trace)
+	}
 	if d.Outcome() == decide.Clarify {
 		d, trace = e.recordClarify(ctx, d, trace)
 	}
@@ -142,6 +154,10 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	case decide.Clarify:
 		// A803 (interim, relayed): a CLARIFY the evaluation accepted was recorded before it was returned (recordClarify in run), early, with no step and no grant; with no ClarificationFacts it carries no ID.
 		res.DecisionID = e.late.recorded.DecisionID
+	case decide.Unknown:
+		if d.StoppedByKillSwitch() { // A2161: the one UNKNOWN that is recorded (recordKillSwitch in run)
+			res.DecisionID = e.late.recorded.DecisionID
+		}
 	case decide.Reject:
 		// A435 (interim, relayed, not yet committed): a decline that T13 recorded carries its decision ID, no grant and no request; so does a refusal at T1 to T9 that recordRefusal recorded (A680).
 		res.DecisionID = e.late.recorded.DecisionID

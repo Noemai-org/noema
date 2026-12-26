@@ -23,7 +23,7 @@ ENUMS_V1 = "https://contracts.noema.invalid/enums.v1.json#/$defs/TransactionClas
 GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "payloads_served.json"
 
 # The event types that have a contract payload in record-event.v4.json (4.1 to 4.5, REVALIDATION_FAILED of A1139, GRANT_VOIDED of A1182), and the definition that holds each. VERIFICATION_READ is the union of the target-read form and the find_effect finding.
-CHOICES = {"TRUST_REFUSED", "EXPLANATION_RENDERED"}
+CHOICES = set()  # minor 4.15 gives each of the two its own definition with every form (TrustRefusedServedPayload, ExplanationRenderedServedPayload)
 BOUND = {
     "EFFECT_SLOT_RESERVED": "EffectSlotReservedPayload", "EFFECT_SLOT_DISPATCHED": "EffectSlotDispatchedPayload", "EFFECT_SLOT_APPLIED": "EffectSlotAppliedPayload",
     "EFFECT_SLOT_UNKNOWN": "EffectSlotUnknownPayload", "EFFECT_SLOT_RELEASED": "EffectSlotReleasedPayload", "CONNECTOR_QUALIFIED": "ConnectorQualifiedPayload",
@@ -36,9 +36,9 @@ BOUND = {
     "TRIPWIRE_FIRED": "TripwireFiredPayload",  # minor 4.9 (A1768)
     "POLICY_EVALUATED": "PolicyEvaluatedPayload",  # minor 4.10 (A1593)
     "HANDOFF_OPENED": "HandoffOpenedPayload",  # minor 4.13 (A1891)
-    "TRUST_REFUSED": "TrustRefusedPayload",  # minor 4.11 (A205)
+    "TRUST_REFUSED": "TrustRefusedServedPayload",  # minor 4.11 (A205); the union of its three forms at 4.15 (A2156)
     "SLA_EVALUATED": "SlaEvaluatedPayload",  # minor 4.12 (A1862, A1887)
-    "PLAN_CREATED": "PlanCreatedPayload", "CONFIRMATION_RECEIVED": "ConfirmationReceivedPayload", "EXPLANATION_RENDERED": "ExplanationRenderedPayload",  # minor 4.14 (A1956, TRU-15, A1957)
+    "PLAN_CREATED": "PlanCreatedPayload", "CONFIRMATION_RECEIVED": "ConfirmationReceivedPayload", "EXPLANATION_RENDERED": "ExplanationRenderedServedPayload",  # minor 4.14 (A1956, TRU-15, A1957); the union of its two forms at 4.15 (A2157)
 }
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 

@@ -15,6 +15,7 @@ Record-first: before any grant exists, the decision that justifies it must be in
 - TRU-13 – Basis binding: the Decision's basis (policy rule versions, evidence snapshot, freshness) is built by ... – tasks.csv says Done
 - TRU-06 – Clocks and SLA evaluation: transaction time, complaint time, configured SLA (SYNTHETIC), elapsed ... – tasks.csv says In progress (blocked: true)
 - TRU-14 – The TRUST_REFUSED Record event: a Trust refusal is a Record event of its own kind (A205, Q4) – tasks.csv says Backlog (blocked: true)
+  - `refusal.go` (A2156): the `TRUST_REFUSED` of a refusal with no admitted intent, and the summary of those over the limit the enterprise sets (migration 0128). The caller owns the transaction. Tests: `orchestrator/portadapters/trust/refusals_db_test.go`.
 - EXE-06 – Tenant kill switch: no grant issued and no write dispatched while on – tasks.csv says Backlog
 - TRU-17 (A1130): the reservation at grant issue; REQ-TRU-014, INV-32.
 - PERD REQs in code: REQ-TRU-008, REQ-TRU-001, REQ-TRU-009, REQ-TRU-010, REQ-AUD-001, REQ-EXE-008, REQ-OPS-002, REQ-AMB-004, REQ-SEC-005. SoT: INV-12, INV-25, EC-E16.

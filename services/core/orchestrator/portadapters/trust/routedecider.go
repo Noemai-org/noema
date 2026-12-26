@@ -10,6 +10,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
+// MatterFact is the fact of a step that names the open case it acts on. It is the step's own, never a slot of the intent.
+const MatterFact = "case_id"
+
 // ErrRouteRequest is returned for a route request that does not name what the decision needs.
 var ErrRouteRequest = errors.New("trustport: the route request is incomplete")
 
@@ -160,7 +163,7 @@ func (d RouteDecider) decideStep(ctx context.Context, r RouteRequest, dispositio
 	}
 	facts := map[string]string{}
 	if r.CaseID != "" {
-		facts["case_id"] = r.CaseID
+		facts[MatterFact] = r.CaseID
 	}
 	packet := ""
 	if withEvidencePacket {
