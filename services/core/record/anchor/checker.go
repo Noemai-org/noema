@@ -45,6 +45,8 @@ type Finding struct {
 type Result struct {
 	Anchors  int
 	Findings []Finding
+	// Corrections are the correction anchors that parsed, with where each was found. They are not counted in Anchors.
+	Corrections []FoundCorrection
 	// Newest is the anchor with the latest stamp among those that match the live chain, or nil when none does (or none is stamped at or before the checker's clock).
 	Newest *Newest
 }

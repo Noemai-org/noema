@@ -34,6 +34,8 @@ const (
 	RecordEventTag    Tag = "noema/record-event/v1\n"
 	RecordEventV6Tag  Tag = "noema/record-event/v6\n"
 	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
+	// AnchorCorrectionTag is the label of a correction anchor (REC-07, A2241).
+	AnchorCorrectionTag Tag = "noema/anchor-correction/v1\n"
 )
 
 func (t Tag) known() bool {
