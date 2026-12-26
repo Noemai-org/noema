@@ -8,13 +8,13 @@
 -- Written by principal_suspend_t(), a SECURITY DEFINER function owned by record_append that only a tenant's admin emitter login may call (migration 0042); the tenant, the suspending login and the time are the database's, never arguments (TRU-25, A1836).
 -- Read by Trust through principal_suspended_of_login(), whose tenant is the Trust login's (decision_login_tenant()), never an argument.
 --
--- tenant_class_of_login(): the class (REAL or SYNTHETIC, migration 0106) of the Trust login's own tenant, REAL when there is no row. The core reads it to choose which standing source answers for a tenant
+-- tenant_class_of_login(): the class (REAL or SYNTHETIC, migration 0083) of the Trust login's own tenant, REAL when there is no row. The core reads it to choose which standing source answers for a tenant
 -- and to refuse to start with a real tenant in ASSISTED or GOVERNED and no real source (A1787). capability_mode_write_modes_of_login(): how many capabilities of the Trust login's tenant have ASSISTED
 -- or GOVERNED as their newest setting (the window is not read: a setting that could become active counts).
 
 CREATE TABLE principal_suspension (
   tenant_id    text NOT NULL REFERENCES tenant (tenant_id),
-  principal_id text NOT NULL CHECK (principal_id ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'),   -- the one principal id format (platform/principalid, migrations 0215 and 0216): the Record's actor id grammar
+  principal_id text NOT NULL CHECK (principal_id ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'),   -- the one principal id format (platform/principalid, migrations 0101 and 0102): the Record's actor id grammar
   suspended_by text NOT NULL CHECK (suspended_by <> ''),   -- the login that suspended (session_user), never a caller's word; the operator is in the Record event
   suspended_at timestamptz NOT NULL,
   -- the primary key is the one index of the one query path (is this principal suspended?) and enforces one suspension for each principal
