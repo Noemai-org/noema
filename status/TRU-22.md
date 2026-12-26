@@ -268,3 +268,20 @@ Free text only, no behaviour change. This branch already refuses a record that c
 - Exact next step: the Founder's step-up values for the synthetic benchmark, then the two workflows of release B give them.
 - Not done here (EL's lesser findings on noema#1628): a refused change leaves no Record event (design note section 9, item 5: no event kind is decided), and the evidence directory is trusted as mounted.
 - Do not touch: the verifier's rules in `trust/operator`.
+
+# Session 2026-12-26 · TRU-22 · a deployment refuses the benchmark's login (A2236)
+
+## Session summary
+- What changed: `cmd/internal/operatorkeys` makes the verifier for both commands and reads the run profile. Outside `bench` and `test` it refuses the factor `synthetic`, the synthetic stacks' three values as a set, and every token of a synthetic login. `trust/operator` takes a list of refused factors and never learns the profile. `cmd/modeinit` gives it `--profile`, `cmd/ops` gives it `NOEMA_PROFILE`, and `bench-modes.yml` says `bench`.
+- Why: the Founder approved OD-P-321's values for the synthetic stacks only (A2236).
+- Audit: `main` and the release refused nothing by profile; the only guard was a repository scan that keeps the values in the bench files. Missing, and built here: the refusal in the core.
+- A first red (`c5661fef7`) put the profile inside `trust/operator`; the core lint refused that, rightly (REQ-TST-006, no benchmark-only branch in decision code), and the second red (`1cc161a00`) replaces it.
+- Tests added: `trust/operator/refused_test.go`, `cmd/internal/operatorkeys/profile_test.go`, `cmd/modeinit/profile_test.go`, `cmd/ops/profile_test.go` (REQ-TRU-017, INV-12), and a netcheck case that no deployable profile names either.
+- Adversarial QA: 15 hand mutants, all caught. One test holds that no command makes the verifier without the profile. Near misses of `bench` (case, spaces, a newline, a list) are deployments. Two `--profile` arguments are refused. A lowering by a synthetic login is refused too, though it needs no step-up.
+- What it cannot stop: a person who configures a deployment with the profile `bench`. The netcheck case refuses that in this repository's own files.
+- Overlap (AGENTS 3b): #1792 reads the same overlay values and stacks on this. #1829 will replace the synthetic operator login and must keep the refusal.
+- Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read; it merges after #1787 and before #1792.
+- Do not touch: the three values; they are the Founder's (docs#444).

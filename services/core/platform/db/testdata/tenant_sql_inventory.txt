@@ -1,6 +1,6 @@
 # PLT-11: the reviewed inventory of non-test Go files that run SQL over a tenant table (tenant_sql_inventory_test.go).
 # Columns, separated by |: file (relative to services/core) | tenant tables it names | statements with no tenant_id predicate (scoped by the login's row security alone) | pool class
-# pool class: login = a pool handed in by the composition root, one per tenant, from that tenant's own DSN file; verify = an all-tenant READ-ONLY verification login;
+# pool class: login = a pool handed in by the composition root, one per tenant, from that tenant's own DSN file; verify = an all-tenant verification login, READ-ONLY on tenants' data (record_verify also appends its own results: 0199, REC-07);
 # test-support = a non-test file that only tests import. A new file, table or unfiltered statement fails the test until a person reviews it and edits this file.
 cmd/core/compose_approval_packet.go|approval_packet|0|login
 cmd/core/compose_governed_outcome_build.go|decision_grant,decision_plan_inputs|0|login
@@ -9,6 +9,7 @@ cmd/core/compose_packroute_decisions.go|admitted_intent|0|login
 cmd/core/compose_planinputs.go|admitted_intent,decision_plan_inputs,decision_record|0|login
 cmd/core/compose_planner.go|admitted_intent|0|login
 cmd/core/payloadreader.go|evidence_payload|0|login
+cmd/record-anchor/pg.go|record_chain_head,record_event,tenant|0|verify
 evidence/layer/builder.go|evidence_item,evidence_payload|0|login
 evidence/layer/refresh.go|evidence_item|0|login
 evidence/snapshot/recompute.go|context_snapshot,evidence_item|0|verify
@@ -57,7 +58,7 @@ orchestrator/portadapters/trustpg/decisions.go|admitted_intent,decision_grant,de
 orchestrator/portadapters/trustpg/dispositions.go|decision_record|0|login
 orchestrator/portadapters/trustpg/records.go|admitted_intent,decision_grant,decision_record|0|login
 orchestrator/portadapters/trustpg2/clarifications.go|decision_record|0|login
-# trustpg2/requests.go: the Pool is each tenant's own Trust login (cmd/core/compose_confirmations.go: buildConfirmations over the Trust logins); approval_packet is read and confirmation_refusal_noted written there (0118).
+# trustpg2/requests.go: the Pool is each tenant's own Trust login (cmd/core/compose_confirmations.go: buildConfirmations over the Trust logins); approval_packet is read and confirmation_refusal_noted written there (0215).
 orchestrator/portadapters/trustpg2/requests.go|approval_packet,confirmation_answer,confirmation_expiry,confirmation_refusal_noted,confirmation_request|0|login
 outcome/handoff/handoff.go|decision_grant,decision_record,execution_receipt,handoff_opened,handoff_setting,handoff_verified,outcome_verdict|0|login
 outcome/postremedy/close.go|effect_slot_finding|0|login
@@ -67,8 +68,10 @@ outcome/store/store.go|decision_grant,execution_receipt,outbox_event,outcome_ver
 outcome/store/verdicts.go|outcome_verdict|0|login
 platform/outbox/dispatcher.go|outbox_event|0|login
 platform/outbox/event.go|outbox_event|0|login
+record/anchorstatus/pg.go|record_verification_result|0|verify
 record/bundle/export.go|record_chain_head,record_event|0|verify
 record/chain/verify.go|record_event|0|login
+record/verify/anchors.go|record_verification_result|0|verify
 record/verify/signatures.go|record_event|0|verify
 record/verify/verify.go|record_chain_head,record_event,tenant|0|verify
 trust/exposure/expiry.go|decision_grant,exposure_entry,exposure_release,grant_spend|0|login
