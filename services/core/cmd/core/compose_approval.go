@@ -77,6 +77,9 @@ func buildApprovalEvidence(env Env, clk clock.Clock, v packload.Pack, sets map[s
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseBenchApprovalValues(env, life, skew); err != nil {
+		return nil, err
+	}
 	if env.ReadFile == nil {
 		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvApprovalKeyFile)
 	}

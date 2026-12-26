@@ -75,6 +75,9 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 	if e.intent == nil {
 		return decide.FailStep(errNoIntent)
 	}
+	if e.lateAccept != nil {
+		return e.t13Refused(ctx, *e.lateAccept, e.lateLayers)
+	}
 	fresh := e.freshBinding()
 	c, err := e.svc.Ports.Confirmations.Status(ctx, *e.intent, fresh)
 	if err != nil {
@@ -103,7 +106,7 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 	case ConfirmationDeclined:
 		return e.t13Declined(ctx, c)
 	case ConfirmationRefused:
-		return e.t13Refused(ctx, c)
+		return e.t13Refused(ctx, c, passed())
 	}
 	return decide.FailStep(errAnswer)
 }
@@ -706,7 +709,7 @@ func agentOf(a *AdmittedIntent, steps int) *AgentActor {
 // t13Refused is the Refused answer (A897, INV-25): an ACCEPT whose binding no longer matches the decision (the request or what the approver saw changed after approval) is never a grant and
 // never a new request on its own. The decision closes as REJECT NOT_AUTHORIZED, recorded first (PERD 32.4) with the refused request's ID, and the Recorder appends SECURITY_EVENT
 // CONFIRMATION_REFUSED in the same transaction. No request is opened, nothing is planned and no grant exists. If the Recorder fails, nothing else happens and the evaluation ends in UNKNOWN.
-func (e *evaluation) t13Refused(ctx context.Context, c Confirmation) decide.StepResult {
+func (e *evaluation) t13Refused(ctx context.Context, c Confirmation, evaluated decide.Authority) decide.StepResult {
 	if c.NewRequest != nil || !requestIDRe.MatchString(c.RequestID) {
 		return decide.FailStep(errAnswer)
 	}
@@ -718,7 +721,7 @@ func (e *evaluation) t13Refused(ctx context.Context, c Confirmation) decide.Step
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	d, err := r.Reject(passed(), reason)
+	d, err := r.Reject(evaluated, reason)
 	if err != nil {
 		return decide.FailStep(err)
 	}
