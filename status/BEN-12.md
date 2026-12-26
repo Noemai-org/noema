@@ -660,7 +660,6 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 - Why: US-15 now waits on a reversal, which has a target and a read-back only on that stack.
 - Tests: `test_passes.py` and `test_g2_run_script.py`, seen failing first, locally.
 - Debt entries: none. Conflicts raised: none.
-||||||| 7016b0cac
 
 # Session 2026-12-26 13:20 WAT · BEN-12 · G2 · US-15 on the real stack, and the price of the recording
 
