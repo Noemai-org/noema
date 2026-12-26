@@ -10,7 +10,7 @@ import (
 // the migrations and the code; a test fails when the catalog or the tree no longer matches, in either direction, so a list cannot rot or be outrun. All names are SYNTHETIC test data.
 
 // allTenantReaders are the roles that read every tenant's rows ON PURPOSE, by a SELECT-only `true` policy, and only on the tables named: the chain verifier (REC-05: migrations
-// 0018 and 0030) and the nightly evidence recompute (EVD-03: migration 0020, evidence_item of 0008). Both hold SELECT only (TestEveryAllTenantReaderHoldsSelectOnly), with one reviewed exception: the chain verifier's set-only halt of the kill switch (reviewedReaderWrites; migrations 0006, 0017, 0030). The verifier's result INSERT moved to record_verify_result (migration 0217, A2240). Anything else that sees tenant B's row fails.
+// 0018 and 0030) and the nightly evidence recompute (EVD-03: migration 0020, evidence_item of 0008). Both hold SELECT only (TestEveryAllTenantReaderHoldsSelectOnly), with one reviewed exception: the chain verifier's set-only halt of the kill switch (reviewedReaderWrites; migrations 0006, 0017, 0030). The verifier's result INSERT moved to record_verify_result (migration 0219, A2240). Anything else that sees tenant B's row fails.
 var allTenantReaders = map[string]map[string]bool{
 	"record_verify":   {"tenant": true, "record_event": true, "record_chain_head": true, "record_verification_result": true},
 	"evidence_verify": {"context_snapshot": true, "evidence_item": true},
@@ -148,7 +148,7 @@ var reviewedPoolOpeners = map[string]string{
 	"cmd/tenantinit/main.go":            "the operator's login that may call key_register (migration 0013)",
 	"cmd/modeinit/main.go":              "the tenant's own admin emitter login, from a DSN file (mode 0400); one tenant for each run",
 	"cmd/record-anchor/pg.go":           "the restricted all-tenant verification login (record_verify): refused unless it is not a superuser, is a member of record_verify and holds no write privilege on the Record tables or on the result table (preflight, OD-06, A2240); it reads and appends nothing",
-	"cmd/record-anchor/resultwriter.go": "the verification-result writer's own login (record_verify_result, A2240): refused unless it is not a superuser, is a member of record_verify_result and of no other role, and holds INSERT on the result table and no other privilege on any Record table; it appends the stored verification result (migration 0217)",
+	"cmd/record-anchor/resultwriter.go": "the verification-result writer's own login (record_verify_result, A2240): refused unless it is not a superuser, is a member of record_verify_result and of no other role, and holds INSERT on the result table and no other privilege on any Record table; it appends the stored verification result (migration 0219)",
 	"cmd/migrate/main.go":               "the migration login (noema_migration_login, a member of noema_migrator)",
 	"cmd/record-verify/job.go":          "the all-tenant read-only verification login (record_verify)",
 	"internal/testpg/testpg.go":         "test support: the superuser of the throwaway server and the logins it creates",
