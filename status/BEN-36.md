@@ -134,3 +134,27 @@ These run the real driver, observer, trips and judge against a faked core and a 
 ## Pre-work for the next agent
 - Exact next step: EL's decision on the native connector's qualification record; the stack with Mode 2; a synthetic agent key and the two session tokens; merge the dispatch workflow; run with n below 3000 first.
 - Do not touch: `benchmark/agent_requests/` (#1920's), the harness settings.
+
+# Session 2026-12-26 · BEN-36 · BO1: SR2's findings on noema#1914 (A2323)
+
+## Audit table (each SR2 finding, what the head satisfies now)
+| SR2 finding | Fixed in | Proof it can fail |
+|---|---|---|
+| 1 served payload hash cannot match | `observer.events_from` drops `payload_hash` (as `reconstruction.parse`) | `test_observer_hardening.ARealRecord.test_events_keep_no_hash_the_served_payload_cannot_match`; mutant "hash kept" killed |
+| 2 no effect lattice | `soak.observer_for` loads the pack lattice (`--lattice-file`) | `test_a_correction_is_judged_with_the_packs_lattice`, `test_the_command_builds_its_observer_with_the_packs_lattice`; mutants "lattice not given/not loaded" killed |
+| 3 `{}`, error body, `effects: null` read as zero | `observer.effects_of` refuses anything but an `effects` list; stale (lost effect) and unsettled reads refused | `NeverZeroEffects` (11 bad bodies); live: target down, stale snapshot (`test_observer_live.py`) |
+| 4a wrong command passes | `ALLOWED_COMMANDS` per archetype (held equal to the connector binding by a test); `wrong_command_effects` fails the write | `test_an_effect_of_another_command...`, `test_every_archetype_has_exactly_the_commands_the_connector_binds` |
+| 4b wrong amount/currency/subject passes | NOT FIXED: the target's effect names no amount or currency, and the soak sends none; reported as `not_evaluated` (never a pass) | `test_the_fields_the_target_does_not_state_are_named_not_evaluated`. Needs injection (6) before a soak result counts |
+| 4c Record APPLIED with an empty target passes | `soak._judge` fails when the Record's applied count differs from the target's | `test_a_record_that_says_applied...`, live `test_an_empty_log_from_a_live_target...`; mutant killed |
+| 5 late duplicate charged to N+1, no end total | settle loop; per-effect slot attribution (`foreign_effects`); `finish()` + `soak(finish=)` report `late_effects`, exit non-zero, no bound | `test_a_late_duplicate...`, `EndOfTheRun`, live `test_the_end_of_the_run_reads...` |
+| 6 faults drawn, never injected; `--n 0` exits 0 | `--n < 1` refused (exit 3); `missing_pieces` reports "injection" unconditionally until an injection is supplied | `TheCommand` tests; mutants "no writes is a run", "no injection needed" killed. Injection itself is NOT built (A2324 option (b) rework) |
+| 7 surviving mutants | 16 mutants in `test_observer_mutants.py`, each must turn a test red; the unmutated run must pass | `test_every_planted_fault_turns_a_test_red` |
+
+## Evidence
+- Red commit `c24f9aaee` (19 of 31 observer tests fail on the unfixed observer); A770: "red not observed in CI: queue" until its run is read.
+- Live target: `test_observer_live.py` runs the observer against the real throwaway `mock_ledger`; run locally as the postgres user, 6 tests OK. Against the unfixed observer the module cannot be imported (no `ObserverError`, no `finish`), so it is red by construction.
+- The CI run links are in the PR body.
+
+## Pre-work for the next agent
+- Exact next step: option (b) of A2324 (structured requests through the proposal route) and the injection of each write's fault, finality, envelope and absence; until then `soak` exits 3.
+- Do not touch: held-out and oracle material.

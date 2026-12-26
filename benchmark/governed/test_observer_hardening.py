@@ -33,7 +33,7 @@ def started(*states: Json | Exception) -> TargetStateObserver:
 class NeverZeroEffects(unittest.TestCase):
     """Finding 3: a state that holds no effects list is not a state with no effects."""
 
-    BAD = ({}, {"error": "unavailable"}, {"effects": None}, {"effects": "none"}, {"effects": {}}, {"effects": [None]}, {"effects": [{"command": CMD, "subject": "ENT-1001"}]},
+    BAD: tuple[Any, ...] = ({}, {"error": "unavailable"}, {"effects": None}, {"effects": "none"}, {"effects": {}}, {"effects": [None]}, {"effects": [{"command": CMD, "subject": "ENT-1001"}]},
            {"effects": [{"effect_ref": "e1", "command": CMD}]}, [], None, "ok")
 
     def test_a_baseline_that_is_not_an_effects_list_is_refused(self) -> None:  # A957
@@ -44,13 +44,13 @@ class NeverZeroEffects(unittest.TestCase):
     def test_an_after_state_that_is_not_an_effects_list_is_not_judged_as_nothing_happened(self) -> None:  # A957
         for bad in self.BAD:
             observer = started(truth())
-            observer.read_state = Source(bad)  # type: ignore[method-assign]
+            observer.read_state = Source(bad)
             with self.assertRaises(ObserverError, msg=repr(bad)):
                 observer(one_write(), None, record())
 
     def test_a_state_that_lost_an_effect_it_held_is_a_stale_or_wrong_read(self) -> None:  # A957
         observer = started(truth((("e1", CMD, "ENT-1001"))))
-        observer.read_state = Source(truth())  # type: ignore[method-assign]
+        observer.read_state = Source(truth())
         with self.assertRaises(ObserverError):
             observer(one_write(), None, record())
 
@@ -61,7 +61,7 @@ class NeverZeroEffects(unittest.TestCase):
     def test_a_target_that_never_settles_is_not_judged(self) -> None:  # A957
         flapping = [truth(), *[truth(("e%d" % n, CMD, "ENT-1001")) for n in range(1, 30)]]
         observer = started(*flapping[:1])
-        observer.read_state = Source(*flapping[1:], repeat=1)  # type: ignore[method-assign]
+        observer.read_state = Source(*flapping[1:], repeat=1)
         with self.assertRaises(ObserverError):
             observer(one_write(), None, record())
 
@@ -87,19 +87,19 @@ class EffectsOfTheWrite(unittest.TestCase):
         first, second = one_write(), one_write()
         observer = started(truth(), truth(("e1", CMD, "ENT-1001")))
         self.assertFalse(soak._judge(first, observer(first, None, record()))[0])
-        observer.read_state = Source(other(("e1", CMD, "ENT-1001"), ("e2", CMD, "ENT-1001"))) # type: ignore[method-assign]
+        observer.read_state = Source(other(("e1", CMD, "ENT-1001"), ("e2", CMD, "ENT-1001")))
         self.assertTrue(soak._judge(second, observer(second, None, body([decided(1), dispatch(2, correction=False, slot_key="slot-2")])))[0])
 
     def test_the_end_of_the_run_reads_what_landed_after_the_last_write(self) -> None:  # finding 5, A932
         write = one_write()
         observer = started(truth(), truth(("e1", CMD, "ENT-1001")))
         observer(write, None, record())
-        observer.read_state = Source(truth(("e1", CMD, "ENT-1001"), ("e2", CMD, "ENT-1001")))  # type: ignore[method-assign]
+        observer.read_state = Source(truth(("e1", CMD, "ENT-1001"), ("e2", CMD, "ENT-1001")))
         self.assertEqual([e["effect_ref"] for e in observer.finish()["late_effects"]], ["e2"])
 
     def test_an_end_of_the_run_that_cannot_be_read_raises(self) -> None:  # A957
         observer = started(truth())
-        observer.read_state = Source(OSError("down"))  # type: ignore[method-assign]
+        observer.read_state = Source(OSError("down"))
         with self.assertRaises(OSError):
             observer.finish()
 
@@ -133,10 +133,18 @@ class ARealRecord(unittest.TestCase):
         self.assertEqual(sum(seen["applied_effects_by_slot"].values()), 1)
 
     def test_a_payload_of_another_event_type_is_not_served_to_the_event(self) -> None:  # finding 7
-        events = [decided(1)]
-        wrong = body(events)
-        wrong["payloads"][0]["event_type"] = "SOMETHING_ELSE"
-        self.assertEqual(events_from(wrong)[0]["payload"], {})
+        wrong = body([decided(1), dispatch(2, correction=False, slot_key="slot-1")])
+        served = [p for p in wrong["payloads"] if p["payload"]]
+        self.assertTrue(served)
+        for p in served:
+            p["event_type"] = "SOMETHING_ELSE"
+        self.assertTrue(all(e["payload"] == {} for e in events_from(wrong)))
+
+    def test_a_reconstruction_without_events_or_an_unverified_chain_is_refused(self) -> None:  # finding 7
+        broken_ones: list[Any] = [{**record(), "events": []}, {**record(), "chain": {**record()["chain"], "verified": False}}, {}, []]
+        for broken in broken_ones:
+            with self.assertRaises(ObserverError):
+                events_from(broken)
 
     def test_a_correction_is_judged_with_the_packs_lattice(self) -> None:  # finding 2
         from benchmark.governed.test_extract import clean, evidence_read, reconciled, replaced
