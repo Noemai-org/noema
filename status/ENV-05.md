@@ -182,3 +182,10 @@ Built from the governing documents only (A682); stop and list what they do not s
 
 ## Pre-work for the next agent
 - Exact next step: merge the port's pull request, then #1821.
+
+# Session 2026-12-26 02:45 WAT · ENV-05
+
+- **What changed:** #1842 merged on 26 Dec 2026, so #1821 now targets `main` and holds `main` at `95f34a9fb`. No conflict and no change to this pull request's own code.
+- **Checked here:** `core_frozen_diff.py scope` against `main` passes (13 files, none in the core, the model service or the contracts), as do the adapters' tests on PostgreSQL 17, the simulator's tests, lint, the neutrality guard and the secret scan.
+- **CI at `bfb1d9025`:** `core-frozen-diff` was red because its event carried the old base; the `core` gate was red because two sets of runs, one second apart, cancelled each other. Neither is a defect of the change.
+- **Exact next step:** CI green at the new head, then the Founder's approval again (the push dismissed the earlier one).
