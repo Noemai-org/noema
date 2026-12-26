@@ -67,6 +67,7 @@ type Config struct {
 	MaxLifetime time.Duration // the longest a token may live (exp - iat); positive. The composition holds it to the session ceiling (Trust imports nothing of the edge)
 	Skew        time.Duration // the leeway on iat and exp; zero or more, below MaxLifetime
 	Policy      Policy
+	RefusedAMR  []string // factors that make a token invalid for every action, a lowering included; a policy may not name one
 	Clock       clock.Clock
 }
 
@@ -77,6 +78,7 @@ type Verifier struct {
 	maxLife time.Duration
 	skew    time.Duration
 	policy  Policy
+	refused []string // factors that make a token invalid
 	clock   clock.Clock
 }
 
@@ -91,7 +93,12 @@ func NewVerifier(c Config) (*Verifier, error) {
 	if !c.Policy.zero() && !c.Policy.valid() {
 		return nil, errors.New("operator: the step-up policy is partly set: it needs an age, the allowed factors and a possession factor that is one of them, or nothing at all")
 	}
-	v := &Verifier{keys: make(map[string]*ecdsa.PublicKey, len(c.Keys)), issuer: c.Issuer, maxLife: c.MaxLifetime, skew: c.Skew, clock: c.Clock,
+	for _, f := range c.RefusedAMR {
+		if f == "" || slices.Contains(c.Policy.AllowedAMR, f) || slices.Contains(c.Policy.PossessionAMR, f) {
+			return nil, errors.New("operator: a refused factor has no name, or the step-up policy names it")
+		}
+	}
+	v := &Verifier{refused: slices.Clone(c.RefusedAMR), keys: make(map[string]*ecdsa.PublicKey, len(c.Keys)), issuer: c.Issuer, maxLife: c.MaxLifetime, skew: c.Skew, clock: c.Clock,
 		policy: Policy{MaxAge: c.Policy.MaxAge, AllowedAMR: slices.Clone(c.Policy.AllowedAMR), PossessionAMR: slices.Clone(c.Policy.PossessionAMR)}}
 	for kid, k := range c.Keys {
 		if kid == "" || k == nil || k.Curve != elliptic.P256() {
@@ -244,7 +251,7 @@ func (v *Verifier) read(token string) (claims, error) {
 		return claims{}, invalid("claims")
 	}
 	for _, f := range c.AMR {
-		if f == "" {
+		if f == "" || slices.Contains(v.refused, f) {
 			return claims{}, invalid("factors")
 		}
 	}

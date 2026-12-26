@@ -37,6 +37,8 @@ const (
 	// The packs of the tenants' sets (A2116), the core's own settings too: both or neither. With neither, a tenant bound to another pack than the one above is refused GOVERNED.
 	EnvPackSetRoot      = "NOEMA_PACK_SET_ROOT"
 	EnvPackSetManifests = "NOEMA_PACK_SET_MANIFESTS"
+	// EnvProfile is the run profile of the process. It is optional: without it, and in every profile but bench and test, the benchmark's synthetic login is refused (A2236).
+	EnvProfile = "NOEMA_PROFILE"
 )
 
 var (
@@ -51,6 +53,7 @@ type modeSettings struct {
 	maxLifetime time.Duration
 	skew        time.Duration
 	policy      operator.Policy
+	profile     string // empty is a deployment
 	evidenceDir string
 	packs       modesource.PackSettings
 }
@@ -81,7 +84,7 @@ func loadModeSettings(env Env) (*modeSettings, error) {
 	if anyPolicy && len(missingPolicy) > 0 {
 		return nil, fmt.Errorf("ops: the operator step-up policy is all given or none, and these are missing: %v", missingPolicy)
 	}
-	var s modeSettings
+	s := modeSettings{profile: env.Getenv(EnvProfile)}
 	lifetime, err := strconv.Atoi(env.Getenv(EnvOperatorMaxLifetimeSeconds))
 	if !wholeRe.MatchString(env.Getenv(EnvOperatorMaxLifetimeSeconds)) || err != nil {
 		return nil, fmt.Errorf("ops: %s must be a whole positive number of seconds", EnvOperatorMaxLifetimeSeconds)
