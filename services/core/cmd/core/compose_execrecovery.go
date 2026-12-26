@@ -61,7 +61,7 @@ func buildExecutionRecovery(ctx context.Context, env Env, clk clock.Clock, side 
 	return rec, nil, stop, nil
 }
 
-// recoveryPlan is what the loop is started with: the two settings and the minimum age (the side's Execute timeout).
+// recoveryPlan is what the loop is started with: the two settings and the minimum age (the larger of the side's Execute timeout and the worker's activity timeout).
 type recoveryPlan struct{ every, timeout, minAge time.Duration }
 
 // executionRecoveryPlan reads the settings. No plan and no gap when there is no side to sweep; the gaps (fixed text, no value) when one is missing; an error that names the setting when one
@@ -72,6 +72,10 @@ func executionRecoveryPlan(env Env, side *executionSide) (*recoveryPlan, []strin
 		return nil, nil, err
 	}
 	timeout, haveTimeout, err := millis(env, EnvExecutionRecoverTimeoutMS)
+	if err != nil {
+		return nil, nil, err
+	}
+	activity, _, err := millis(env, EnvTemporalActivityTimeout)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -91,7 +95,9 @@ func executionRecoveryPlan(env Env, side *executionSide) (*recoveryPlan, []strin
 	if len(gaps) > 0 {
 		return nil, gaps, nil
 	}
-	return &recoveryPlan{every: every, timeout: timeout, minAge: side.ExecuteTimeout}, nil, nil
+	// A workflow activity holds a write for up to the activity timeout, which is a separate setting and may exceed the Execute timeout; the sweeper must not write OUTCOME_UNKNOWN over an
+	// attempt a live activity still holds (INV-07, EC-E09). With no worker configured the activity timeout is unset (zero) and the Execute timeout alone bounds a live attempt.
+	return &recoveryPlan{every: every, timeout: timeout, minAge: max(side.ExecuteTimeout, activity)}, nil, nil
 }
 
 // startExecutionRecovery starts the loop over the given sweepers, one for each tenant, in sorted tenant order. An incomplete loop is refused before anything starts. A sweep that wrote
