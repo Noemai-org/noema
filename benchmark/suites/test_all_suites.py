@@ -147,7 +147,8 @@ class Run(unittest.TestCase):
         self.assertEqual(rec["suites"][0]["status"], "PASSED")
         self.assertEqual(rec["suites"][1]["status"], "PASSED")
         self.assertEqual({r["status"] for r in rec["suites"][2:]}, {"NOT_RUN"})  # the suites that never started are NOT_RUN in the file already
-        self.assertTrue(all(s[0] == "NOT_RUN" for s in seen))  # the stale PASSED of the old file was gone before the first suite
+        self.assertEqual(seen[0][0], "NOT_RUN")  # the stale PASSED of the old file was gone before the first suite ran
+        self.assertEqual(seen[1][0], "PASSED")  # and the file is rewritten after each suite
 
     def test_main_runs_the_runner_it_is_given_and_a_dead_runner_fails_it(self) -> None:
         with tempfile.TemporaryDirectory() as d:
