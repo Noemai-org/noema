@@ -355,3 +355,19 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 
 ## Pre-work for the next agent
 - Exact next step: noema#1828 brings the console's own sign-in for the same act. Its `brakes.go` and `controlplane` changes overlap this one; the second to merge takes the first in.
+
+# Session 2026-12-26 17:00 WAT · EXE-12, EXE-10 (A2268: only a person clears a stop)
+
+## Session summary
+- What changed (PR noema#1830): red `51d01bd18`, then the green. The tenant's `kill-switch:clear` accepted the operator's certificate alone. It now needs the person's own token (`brake.clear`, a fresh sign-in, made for that clear), as a scope's clear does: 403 `PERSON_REQUIRED` without one. The check is in the control plane (`controlplane.Switch.Clear` and `Disengage`, `person.go`), so code inside the process cannot clear without a person either.
+- Why: A2268; REQ-EXE-008, REQ-OPS-002, INV-03, INV-12.
+- Risks, and how they are contained: a process with no operator settings clears nothing (AGENT-16); it can still stop. The token is spent in the transaction of the clear (INV-17). A refused clear is on the Record with its reason and spends nothing.
+- Tests added: `execution/controlplane/person_clear_test.go`; `cmd/core/exe12_brake_no_restart_test.go` (the composed core stops and resumes for a capability and for a principal with no restart); the tenant's clear in `cmd/ops/brakes_test.go` and `cmd/ops/opslistener`. The EXE-10 no-restart test, the in-flight tests and the drills now clear as a person. One test went: a certificate alone clears the switch, which was the defect; the test that it never does replaces it.
+- Mutants: twelve, each caught (the four conditions of the check, the joined fault, the scope's check, the tenant branch, the permission, the fresh sign-in, the two route guards, the scope the route asks for).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the change (Tier 1: execution and the ops listener).
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/ops/SCOPED_BRAKE.md`, `services/core/execution/controlplane/person.go`.
+- Do not touch: the certificate's right to stop.
