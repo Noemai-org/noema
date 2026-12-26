@@ -42,7 +42,8 @@ def session(token: str = "tok_ONE", principal: str | None = None) -> Session:
 
 
 def drive(wire: Wire, sessions: Any = None, **kw: Any) -> StructuredRequestDriver:
-    return StructuredRequestDriver(wire, sessions if sessions is not None else session(), seed=7, now=lambda: 1_700_000_000, lifetime_s=30, sleep=lambda _s: None, max_polls=0, **kw)
+    everyone = {p: session("tok_ONE", p) for p in ("usr_synth101", "usr_synth102")}
+    return StructuredRequestDriver(wire, sessions if sessions is not None else everyone, seed=7, now=lambda: 1_700_000_000, lifetime_s=30, sleep=lambda _s: None, max_polls=0, **kw)
 
 
 class EveryExpectedWriteIsAsked(unittest.TestCase):
