@@ -113,3 +113,16 @@ The words in `cmd/core/testdata/us18_texts.json` are synthetic test words, not p
 ## Pre-work for the next agent
 - Exact next step: SR's read of noema#1830.
 - Files to read first: the green commit above.
+
+# Session 2026-12-26 17:20 WAT · TRU-07 · G2 · the benchmark's approval values stop at the benchmark (A2274)
+
+## Session summary
+- What changed (noema#1830): a core refuses to start when the longest life of an approval token is 300 seconds and the clock difference 60 seconds together, unless its run profile is `bench` or `test` (`cmd/core/approval_profile.go`). Those two are the values a Founder approved for the synthetic benchmark (OD-P-339, docs#447). Each alone is allowed: it may be a value a Founder later chooses for a real tenant.
+- Why: A2274; AGENT-16. The reading follows noema#1884 for the operator's values (A2236).
+- Tests: `cmd/core/approval_profile_test.go`. Red `931642599`, seen failing locally; green `bf35d7a05`. Red not observed in CI: this pull request conflicts with its base until the integration pass, so no job runs on it.
+- Risk: a deployment that is told no profile is treated as deployable, so it refuses them. That is the safe side.
+- Debt entries, conflicts: none. Open question: OD-P-340, how an enterprise's own approval channel learns the binding hash (docs#447).
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Files to read first: the green commit above.
