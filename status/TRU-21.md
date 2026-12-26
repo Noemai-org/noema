@@ -43,7 +43,7 @@ Non-test paths I edit that an open pull request also touches: `execution/control
 - **O-5 The payload of `CONFIG_CHANGED` as a minor of record-event.v4.** Written as a 3.0 event (`record-event-versions.json` lists no payload for it); `mode-changed-payload.v1` defines it. A minor is the rule of AGENT-15 for a payload; open record-event.v4 minors are claimed by #1568, #1570, #1607, so it is left for after they merge.
 - **O-6 The operator token verifier and the `ops` route** (TRU-20 section 10). `modestore.Set` takes a verified `modes.Operator`; nothing builds one from a token yet. No HTTP route calls the store.
 - **O-7 Execution E7 tier gate against the mode.** The tier cap at issuance reads the stored qualification column unverified (documented in `PackCaps`); Execution's signature-verified tier gate remains the authority at dispatch.
-- **O-8 Guarantee class.** E6b reads the setting before the spend, in its own statement, like E6 reads the kill switch. A change that commits between E6b and the spend's commit is ordered after the spend and the write completes recovery. It is the same guarantee as the kill switch's E6, not a stronger one.
+- **O-8 Guarantee class.** E6b reads the setting before the spend, in its own statement, like E6 reads the kill switch. A change that commits between E6b and the spend's commit is ordered after the spend and the write completes recovery. It is the same guarantee as the kill switch's E6, not a stronger one. **Superseded on 26 Dec 2026 (see the session of that date):** the kill switch is also read inside the spend, so this was weaker. The spend now reads the setting too.
 
 ## Red-first evidence (AGENTS §8)
 The red commits do not build (the package under test has no non-test file), as TRU-15's did; the greens follow as their own commits. Contracts and fixtures were committed together (`6b4599b5b`), validated by `tools/contracts/validate.py`: not red-first. The pack-version pin test is a characterisation of existing behaviour and passed on first run.
@@ -186,3 +186,21 @@ Commit `22f93c040`: `go test ./orchestrator/portadapters/modegate/` (shim) FAIL:
 
 ## 2026-12-24 · waiver wording (A1895, interim)
 Free text only, no behaviour change: refusal messages, comments, README, migration 0080 comment and `docs/design/operator-role.md` now say the committed capability evidence record is the only route to GOVERNED on a real tenant. Left as they are: the `founder_waiver` contract property and generated models, and the `CheckGoverned` branch that still accepts a record with `founder_waiver` set. A1895 says the route is removed "as the code"; the code still honours it. Architect to rule (contract bump under AGENT-15 plus a behaviour change).
+
+# Session 2026-12-26 14:40 WAT · TRU-21 (HO)
+
+## Session summary
+- What changed: the spend (E8) reads the grant's mode setting in its own serializable transaction (`ledger.ModeReader`, `ExecutionGate.CheckIn`) and voids the grant when it no longer stands.
+- Why: a hostile read of `main` after release A. E6b read the setting before the target was read (E7). A capability turned OFF in between still dispatched its write: one effect at the target, after the operator was told that the change applied (INV-17, REQ-TRU-017).
+- Risks, and how they are contained: one more read in the spend transaction, by the same rules as E6b. It can only refuse. A change that commits after the spend has taken its snapshot is ordered after the spend, as for the kill switch and the policy.
+- Tests added: `cmd/core/mode_during_revalidation_test.go` (the composed side and a real target, three moments), `execution/ledger/spend_policy_test.go`, `modegate/gate_test.go` (both questions answer alike in every case; the read is in the spend's transaction).
+- Regression cases added: `cmd/core/mode_during_revalidation_test.go`. Red `eecf4b082`: a receipt and one effect in each of the three.
+- Hand mutants: 10, all caught: the read dropped, its error swallowed, either reason lost, the refusal reported as a replay, either read made on the pool, no check for a missing transaction, the composition without the gate, an unknown answer let through.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read, then the Founder's merge.
+- Open questions (owner): none.
+- Files to read first: `execution/ledger/spend.go`, `execution/controller/mode_gate.go`.
+- Do not touch: nothing held.

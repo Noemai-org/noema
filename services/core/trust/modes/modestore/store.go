@@ -49,6 +49,8 @@ type Store struct {
 	Sources  Sources
 	Clock    clock.Clock
 	Timeout  time.Duration
+	// RealStanding is true only when a real standing source is composed (A1787). The zero value is false, which refuses ASSISTED and GOVERNED for any tenant that is not synthetic.
+	RealStanding bool
 	// AssistedOpen is modes.Context.AssistedOpen. No composition sets it until noema#1629 merges (A2126).
 	AssistedOpen bool
 }
@@ -149,7 +151,7 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 	if err := tx.QueryRow(ctx, `SELECT capability_mode_kill_switch_t()`).Scan(&killed); err != nil {
 		return Result{}, fmt.Errorf("modestore: the kill switch could not be read: %w", err)
 	}
-	out, err := modes.Decide(op, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, KillSwitchOn: killed, Governed: k.basis, AssistedOpen: s.AssistedOpen})
+	out, err := modes.Decide(op, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, RealStanding: s.RealStanding, KillSwitchOn: killed, Governed: k.basis, AssistedOpen: s.AssistedOpen})
 	if err != nil {
 		return Result{}, err
 	}
