@@ -222,3 +222,26 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 - Why: A667, A682, A758; REQ-API-008, REQ-TST-006.
 - Tests added: `test_webhook_kinds.py`, including one that builds and starts the real relay.
 - Not done: the core pulls nothing from the relay, so no `INBOUND_EVENT_RECEIVED` or `SECURITY_EVENT` comes from these deliveries (EL); no stack passes the two flags or a payload file (IL); the runner cannot see that the relay stored a replay once; `watch_deadline` is noema#1422.
+
+# Session 2026-12-24 22:00 WAT · BEN-03 · G2 (the epoch of a seeded case)
+
+## Session summary
+- What changed: mock-case's bench seed route writes a case of epoch 1. It wrote epoch 0.
+- Why: the first epoch the core names is 1 (A520; PERD 28.2, `services/core/evidence/portread/epoch.go`). An open case of epoch 0 was never met by the core's check before dispatch nor by the target's own "create only if absent", so in a free rehearsal of 24 December the core opened a second case beside the seeded one (BEN-DUP-0008, US-05).
+- Tests: `TestSeededCasesAreWhatTheCaseSystemHolds` now creates in epoch 1, as the core does, and expects the same refusal. It was seen failing first (201). The assertion is not weaker: a create in epoch 0 is one the core never makes.
+- Cases with a seeded case: BEN-DUP-0008, BEN-DUP-0016, BEN-AUTH-0016, BEN-AUTH-0018, BEN-AUTH-0019, and the other channel's case of BEN-AUTH-0904. No G1 or GW1 case has one, and no case file or digest changes.
+- Risks: none to the product. Debt entries: none. Conflicts raised: none.
+
+## Audit
+| Item | On `main` | Missing |
+|---|---|---|
+| A fixture's existing case is in the case system | the seed route (A1001) | the epoch the core uses: this change |
+
+## Adversarial QA
+- Hand mutant: epoch 0 again. Killed by the test above, which is the red commit.
+- A seeded case twice for one subject is still refused (the refusal table in `seed_test.go`).
+- Overlaps: no open branch of this wave edits `synthetic/mock_case/internal/store/seed.go`.
+
+## Pre-work for the next agent
+- Open question (core): an open case of an earlier epoch cannot exist by PERD 28.2, and `execution/bridge/revalidate.go` ignores one. Whether it should refuse is for the owner of that code.
+- Do not touch: the stored epochs of cases that a create made.

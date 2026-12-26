@@ -38,3 +38,18 @@ TST-01 is **not** Done until INV-05 and INV-18 are proved too. They ship with EX
 ### Pre-work for the next agent
 - Exact next step: the CI step that prints the named tests (Founder and Security Reviewer); then re-run the G1 property tests at the final head.
 - Do not touch: `execution/controller/inv_property_test.go` and `sim_world_test.go` (the original TST-01 evidence).
+
+# Session 2026-12-24 13:45 WAT · TST-01 · G2: a flaky effect-identity property
+
+## Session summary
+- What changed: `subjectOf` in `platform/db/effect_identity_property_test.go` ends a run's unique number with `_` before the drawn text. Test code only.
+- Why: `TestA1054ThreeAgentsOnThreeChannelsResolveOneCorrectionToOneEffectSlot` failed once in CI on noema#1688 (`tests (0)`, job 159207009218), at "(b) holders", with the drawn text empty; `rapid` could not reproduce it. The subject was the counter followed by drawn text, so run 1 that drew "2" and run 12 that drew nothing named one subject. The database is shared by the runs, so the later run found the slot taken. The product was right: one subject has one slot.
+- Risks, and how they are contained: none to the product. The property still draws the same text and asserts the same things.
+- Tests added (REQ-MEM-002, INV-31): `TestTwoRunsNeverNameOneSubjectWhateverTheyDraw`.
+- Regression cases added: that test. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none.
+- Open questions (owner): none.
+- Files to read first: the test file.
+- Do not touch: the assertions of the property.

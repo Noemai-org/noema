@@ -11,8 +11,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/policy"
 )
 
-// handoffStepEv is an agent's verified escalation step on tCreateCap, with the Rates port saying the principal is over the rate of every capability.
-func handoffStepEv(t *testing.T) (*evaluation, *rateFake) {
+// a2054HandoffStepEv is an agent's verified escalation step on tCreateCap, with the Rates port saying the principal is over the rate of every capability.
+func a2054HandoffStepEv(t *testing.T) (*evaluation, *rateFake) {
 	t.Helper()
 	p := newA1257Ports()
 	p.pol = decided(policy.Permit, "")
@@ -25,7 +25,7 @@ func handoffStepEv(t *testing.T) (*evaluation, *rateFake) {
 }
 
 func TestAHandoffStepOfAnAgentsIntentIsNeverRateLimited(t *testing.T) {
-	ev, rf := handoffStepEv(t)
+	ev, rf := a2054HandoffStepEv(t)
 	run(t, ev, decide.T3WritesEnabled) // T3 makes a verified step the write of its evaluation (A1257)
 	if !ev.late.needsWrite {
 		t.Fatal("the verified step is not a write after T3: the test would prove nothing")

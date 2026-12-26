@@ -1,0 +1,451 @@
+{
+  "schema_version": "3.1",
+  "pack_id": "syn",
+  "pack_version": "1.0.0",
+  "name": "SYNTHETIC test pack with a handoff",
+  "intent_nodes": [
+    {
+      "node_id": "syn.meta.out_of_scope",
+      "pack": "syn",
+      "pack_version": "1.0.0",
+      "parent": null,
+      "display_name": "Anything the pack does not cover",
+      "slots": [],
+      "trust_profile": null,
+      "outcome_definitions": [],
+      "examples": [
+        "SYNTHETIC: what is the weather?"
+      ]
+    }
+  ],
+  "trust_profiles": [
+    {
+      "profile_id": "syn.trust.handoff",
+      "risk_class": "R2_non_monetary_write",
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "operator"
+        ]
+      },
+      "policy_templates": [],
+      "clocks": [],
+      "approvals": [],
+      "prohibited_capabilities": [],
+      "evidence_required": [
+        "syn.src.destination"
+      ],
+      "max_evidence_age_seconds": 300,
+      "data_sensitivity": "S3_financial_pii"
+    }
+  ],
+  "outcome_definitions": [],
+  "capabilities": [
+    {
+      "capability_id": "syn.act.deliver",
+      "business_meaning": "SYNTHETIC test capability: deliver one handoff",
+      "input_schema": "schemas/syn/deliver.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "operator"
+        ]
+      },
+      "policy_templates": [],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CREATES_RECORD",
+      "blast_radius": "one record for one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "destination.find_by_reference"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "NONE",
+        "regulatory": "NONE",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "syn.outcome.delivered",
+      "verification": {
+        "method": "independent_read",
+        "source": "syn.src.destination"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "NONE_REQUIRED",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false
+    },
+    {
+      "capability_id": "syn.act.add_evidence",
+      "business_meaning": "SYNTHETIC test capability: append evidence to a handoff",
+      "input_schema": "schemas/syn/add_evidence.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "operator"
+        ]
+      },
+      "policy_templates": [],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "APPENDS_RECORD",
+      "blast_radius": "one record for one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "destination.find_by_reference"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "NONE",
+        "regulatory": "NONE",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "syn.outcome.delivered",
+      "verification": {
+        "method": "independent_read",
+        "source": "syn.src.destination"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "NONE_REQUIRED",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false
+    },
+    {
+      "capability_id": "syn.act.log_reference",
+      "business_meaning": "SYNTHETIC test capability: log a reference",
+      "input_schema": "schemas/syn/log_reference.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "operator"
+        ]
+      },
+      "policy_templates": [],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CREATES_RECORD",
+      "blast_radius": "one record for one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "destination.find_by_reference"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "NONE",
+        "regulatory": "NONE",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "syn.outcome.delivered",
+      "verification": {
+        "method": "independent_read",
+        "source": "syn.src.destination"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "NONE_REQUIRED",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false
+    },
+    {
+      "capability_id": "syn.act.correct_effect",
+      "business_meaning": "SYNTHETIC test capability: correct an effect of the enterprise's own; its pack declares no financial consequence",
+      "input_schema": "schemas/syn/correct_effect.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "operator"
+        ]
+      },
+      "policy_templates": [],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CORRECTS_EFFECT",
+      "blast_radius": "one record for one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "destination.find_by_reference"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "NONE",
+        "regulatory": "NONE",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "syn.outcome.delivered",
+      "verification": {
+        "method": "independent_read",
+        "source": "syn.src.destination"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "NONE_REQUIRED",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false,
+      "governed_write": {
+        "archetype": "COMPENSATING",
+        "slot_key": {
+          "family": "syn.slot.original",
+          "subject": "subject_resource"
+        },
+        "magnitude_bound": {
+          "parameter": "magnitude",
+          "at_most": "ORIGINAL"
+        },
+        "min_connector_tier": "A",
+        "blind_spot": "SYNTHETIC placeholder"
+      }
+    },
+    {
+      "capability_id": "syn.act.hold",
+      "business_meaning": "SYNTHETIC test capability: limit access to an original",
+      "input_schema": "schemas/syn/hold.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "operator"
+        ]
+      },
+      "policy_templates": [],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CREATES_RECORD",
+      "blast_radius": "one record for one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "destination.find_by_reference"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "NONE",
+        "regulatory": "NONE",
+        "access": "LOW",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "syn.outcome.delivered",
+      "verification": {
+        "method": "independent_read",
+        "source": "syn.src.destination"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "NONE_REQUIRED",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false,
+      "governed_write": {
+        "archetype": "CONTAINMENT",
+        "slot_key": {
+          "family": "syn.slot.original",
+          "subject": "subject_resource"
+        },
+        "min_connector_tier": "A",
+        "blind_spot": "SYNTHETIC placeholder"
+      }
+    }
+  ],
+  "archetype_bindings": [
+    {
+      "capability_id": "syn.act.deliver",
+      "archetype": "DELIVER_HANDOFF"
+    },
+    {
+      "capability_id": "syn.act.add_evidence",
+      "archetype": "APPEND_EVIDENCE"
+    },
+    {
+      "capability_id": "syn.act.log_reference",
+      "archetype": "LOG_REFERENCE"
+    }
+  ],
+  "handoff": {
+    "steps": [
+      {
+        "capability_id": "syn.act.deliver"
+      },
+      {
+        "capability_id": "syn.act.add_evidence"
+      },
+      {
+        "capability_id": "syn.act.log_reference"
+      }
+    ],
+    "destinations": [],
+    "destination_has_status": true,
+    "terminal_statuses": [
+      "CLOSED",
+      "RESOLVED"
+    ]
+  },
+  "evidence_sources": [
+    {
+      "source_id": "syn.src.destination",
+      "display_name": "Handoff destination",
+      "freshness_sla_seconds": 60,
+      "authoritative_for": [
+        "handoff.status"
+      ],
+      "corroborating_for": [],
+      "sensitivity": "S3_financial_pii"
+    }
+  ],
+  "policy": {
+    "policy_id": "syn.pol",
+    "version": "1.0",
+    "rules": []
+  },
+  "clocks": [],
+  "reason_catalogue": []
+}

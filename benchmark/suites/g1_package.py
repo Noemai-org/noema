@@ -1,6 +1,6 @@
 """BEN-05: the G1 evidence package skeleton (noema#566, section 4), rendered in minutes after the run from the run's own files.
 
-`python -m benchmark.suites.g1_package --inputs F --a-score F --b-score F --replay F --check-runs F --leak-scan F --probes F --reconstructions F --mock-case-writes F --correlations F --run-stamp F --artifact-files F --scan-inventory F --out DIR [--recordings F]`. It decides nothing (AGENT-16) and never says MET for what
+`python -m benchmark.suites.g1_package --inputs F --a-score F --b-score F --replay F --check-runs F --leak-scan F --probes F --reconstructions F --mock-case-writes F --correlations F --run-stamp F --artifact-files F --scan-inventory F --out DIR`. It decides nothing (AGENT-16) and never says MET for what
 it cannot tie to evidence. Row 2 is computed from the reconstructions and the mock-case write counts (A375): US-06 shows one GRANT_ISSUED (no second grant), one GRANT_SPENT, one DISPATCH_ATTEMPTED and one RECEIPT classified
 OUTCOME_UNKNOWN, then a read by key and an ACHIEVED verdict, the same counts after a recovery sweep and after a replay, and one write; US-01 shows ALLOW with no GRANT_* event, no dispatch and zero
 writes (a grant on US-01 fails the row). Every reconstruction must be the run's tenant's and the case's own correlation (the run's correlations.json), the same in every phase. A444: the dispatch SHA and the run id are stamped into every artifact
@@ -21,10 +21,10 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.suites.g1 import named_exclusion_only
+from benchmark.suites.run_recordings import manifest_of
 
 Json = dict[str, Any]
 LABELS = ("stand-in", "tushe")
-RECORDINGS = Path("services/model/tests/fixtures/replay/g1-compile/manifest.json")  # what the bench model answers from (deploy/compose/bench-model.yml, A1233)
 SHA = re.compile(r"[0-9a-f]{40}")
 COMPUTED = (2, 5, 8, 9)
 PHASES = ("initial", "after_recovery", "after_replay")
@@ -525,7 +525,6 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("inputs", "a-score", "b-score", "replay", "check-runs", "leak-scan", "probes", "reconstructions", "mock-case-writes", "correlations", "run-stamp", "out"):
         p.add_argument(f"--{flag}", required=True)
     p.add_argument("--graph", default="packs/fintech/graph/g2_escalate.json", help="the pack's escalation graph: its WRITE nodes are the writes row 2 counts per write (A1254 C5)")
-    p.add_argument("--recordings", default=str(RECORDINGS), help="the manifest of the recordings the bench model answered from: its label is printed in the package (UND-15)")
     p.add_argument("--artifact-files", help="the stamped list of the uploaded artifact files, one relative path per line (row 12)")
     p.add_argument("--scan-inventory", help="the scanner's stamped inventory of the files it scanned, one relative path per line; it must equal the artifact file list exactly (row 12)")
     args = p.parse_args(argv)
@@ -536,7 +535,7 @@ def main(argv: list[str] | None = None) -> int:
         pages = _json_documents(Path(args.check_runs).read_text(encoding="utf-8"))
         text = render(inputs, a, b, replay, {"check_runs": pages[0] if len(pages) == 1 else pages, "leak_scan": Path(args.leak_scan).read_text(encoding="utf-8"), "probes": probes,
                                   "reconstructions": reconstructions, "mock_case_writes": writes, "correlations": correlations,
-                                  "run_stamp": run_stamp, "recordings": json.loads(Path(args.recordings).read_text(encoding="utf-8")),
+                                  "run_stamp": run_stamp, "recordings": manifest_of(str(inputs.get("dispatch_sha"))),  # UND-15: the recordings of the dispatch, never of this checkout
                                   "artifact_files": Path(args.artifact_files).read_text(encoding="utf-8") if args.artifact_files else None,
                                   "scan_inventory": Path(args.scan_inventory).read_text(encoding="utf-8") if args.scan_inventory else None})
     except (OSError, ValueError, PackageError) as exc:

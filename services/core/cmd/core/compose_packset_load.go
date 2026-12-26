@@ -10,9 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -31,9 +29,6 @@ const EnvPackSetManifests = "NOEMA_PACK_SET_MANIFESTS"
 // errPackSetNotConfigured is the named gap of a pack set whose settings are not (all) given. Its text is fixed and carries no value; a partial set names the missing settings.
 var errPackSetNotConfigured = errors.New("cmd/core: the tenant pack set is not available: its settings are not given")
 
-// plainRef is the one form a ref may have before a path is formed from it: no separator, no dot and no control character (the same form as the database's check).
-var plainRef = regexp.MustCompile(`\A[a-z][a-z0-9_]*@[1-9][0-9]{0,8}\z`)
-
 // manifestIDSuffix makes a vertical into the id of its manifest (manifest.v2, A1190): the ref `x@1` is loaded only through a manifest whose id is `x.manifest` (A1201).
 const manifestIDSuffix = ".manifest"
 
@@ -47,26 +42,6 @@ type dirPackLoader struct {
 // errManifestsSetting is the fixed text of a malformed EnvPackSetManifests: it names the setting and never a value (AGENT-13).
 var errManifestsSetting = fmt.Errorf("cmd/core: %s is malformed: each entry is `<ref>=<path inside the pack's mount>`, a ref at most once", EnvPackSetManifests)
 
-// parseManifests reads EnvPackSetManifests. A path must be a plain relative path (io/fs.ValidPath: no `..`, no leading or trailing slash, no empty or `.` component), so it cannot leave the
-// pack's mount; the mount itself is also opened as a root (platform/packload), which refuses a link that points out of it.
-func parseManifests(raw string) (map[string]string, error) {
-	out := map[string]string{}
-	for _, entry := range strings.Fields(raw) {
-		ref, path, ok := strings.Cut(entry, "=")
-		if !ok || !plainRef.MatchString(ref) || path == "." || !fs.ValidPath(path) {
-			return nil, errManifestsSetting
-		}
-		if _, dup := out[ref]; dup {
-			return nil, errManifestsSetting
-		}
-		out[ref] = path
-	}
-	if len(out) == 0 {
-		return nil, errManifestsSetting
-	}
-	return out, nil
-}
-
 var _ packSetLoader = dirPackLoader{}
 
 // newDirPackLoader reads the three settings. None given is the gap; some given names the others, never a value.
@@ -78,8 +53,8 @@ func newDirPackLoader(env Env) (dirPackLoader, error) {
 	var manifests map[string]string
 	if raw := env.Getenv(EnvPackSetManifests); raw != "" {
 		var err error
-		if manifests, err = parseManifests(raw); err != nil {
-			return dirPackLoader{}, err
+		if manifests, err = packload.ParseManifests(raw); err != nil {
+			return dirPackLoader{}, errManifestsSetting
 		}
 	}
 	var missing []string
@@ -101,7 +76,7 @@ func newDirPackLoader(env Env) (dirPackLoader, error) {
 
 // Load loads and verifies the pack with this ref.
 func (l dirPackLoader) Load(ref string) (packset.Verified, error) {
-	if !plainRef.MatchString(ref) {
+	if !packload.PlainRef(ref) {
 		return packset.Verified{}, fmt.Errorf("%w: a ref", packset.ErrMalformed)
 	}
 	manifest := l.manifest
