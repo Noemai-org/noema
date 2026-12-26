@@ -301,3 +301,79 @@ func TestTheEpochNeedsOnlyTheSourceItIsReadFrom(t *testing.T) { // PERD 28.2, A5
 		t.Errorf("a reader with no source id: %v; want a refusal", err)
 	}
 }
+
+func TestTheSecondListIsReadInIdOrderAndIsWholeOnlyIfEveryPageWas(t *testing.T) { // INV-19, INV-21
+	for cut, want := range map[string]contracts.EnumsV1FactStatus{"": lsKnown, "j1": lsUnknown, "j2": lsUnknown} {
+		g := lsNew()
+		g.records = func() (sourceread.List, error) { return lsPage(true, lsRecord("j2"), lsRecord("j1")), nil }
+		g.notesOf = func(id string) (sourceread.List, error) { return lsPage(id != cut, lsNote("n"+id, id)), nil }
+		_, b := g.want(t, "cut at "+cut, lsKnown, want)
+		if len(g.src.asked) != 3 || g.src.asked[1].SubjectRef != "j1" || g.src.asked[2].SubjectRef != "j2" {
+			t.Errorf("asked %+v; want j1, then j2", g.src.asked)
+		}
+		if body, _ := json.Marshal(b.Payload.(map[string]any)["items"]); string(body) != `[{"note":"nj1"},{"note":"nj2"}]` || b.RawHash == hash {
+			t.Errorf("rows %s under the hash of one page (%v)", body, b.RawHash == hash)
+		}
+	}
+}
+
+func TestAListOfExactlyTheLimitIsReadAndOneByteMoreIsNot(t *testing.T) { // AGENT-16: refused whole, never cut
+	const size = len(`{"complete":true,"items":[{"job":"j1","n":3}]}`)
+	for limit, want := range map[int]contracts.EnumsV1FactStatus{size: lsKnown, size - 1: lsUnknown} {
+		g := lsNew()
+		g.r.MaxPayloadBytes = limit
+		if a, _ := g.want(t, "a limit", want, want); (a.Payload == nil) != (want == lsUnknown) {
+			t.Errorf("limit %d: payload %v", limit, a.Payload)
+		}
+	}
+}
+
+func TestARefusedRecordStopsTheReadAndReturnsWhatWasRecorded(t *testing.T) { // EC-E16
+	for fail, reads := range map[int]int{1: 1, 2: 2} {
+		g := lsNew()
+		g.rec.fail = fail
+		if items, err := g.run(t); err == nil || len(items) != fail-1 || len(g.src.asked) != reads {
+			t.Errorf("refused at %d: %d items, %d reads, %v", fail, len(items), len(g.src.asked), err)
+		}
+	}
+}
+
+func TestTheEpochIsNeverGuessed(t *testing.T) { // INV-19: a guessed epoch would reuse an earlier key
+	done := func(id string, change func(*sourceread.Listed)) sourceread.Listed {
+		l := lsRecord(id)
+		l.Status = "Done"
+		change(&l)
+		return l
+	}
+	same := func(*sourceread.Listed) {}
+	epochOf := func(change func(*portread.ListReader), p sourceread.List) (int, error) {
+		g := lsNew()
+		g.records = func() (sourceread.List, error) { return p, nil }
+		statuses := []string{"Done"}
+		r := g.r.WithTerminalStatuses(statuses)
+		statuses[0] = "OPEN" // the reader keeps its own copy
+		change(r)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		return r.NextEpoch(ctx, lsScope, "TX1")
+	}
+	whole := func(*portread.ListReader) {}
+	if e, err := epochOf(whole, lsPage(true, done("j1", same))); err != nil || e != 2 {
+		t.Errorf("one finished record: epoch %d, %v; want 2", e, err)
+	}
+	for name, p := range map[string]sourceread.List{
+		"a repeated id": lsPage(true, done("j1", same), done("j1", same)), "cut": lsPage(false, done("j1", same)),
+		"epoch 0": lsPage(true, done("j1", func(l *sourceread.Listed) { l.Epoch = 0 })), "the last epoch": lsPage(true, done("j1", func(l *sourceread.Listed) { l.Epoch = 1<<31 - 1 })),
+		"another principal": lsPage(true, done("j1", func(l *sourceread.Listed) { l.PrincipalID = "usr_zz99" })),
+	} {
+		if e, err := epochOf(whole, p); !errors.Is(err, portread.ErrEpochUnknown) || e != 0 {
+			t.Errorf("%s: epoch %d, %v; want ErrEpochUnknown", name, e, err)
+		}
+	}
+	for name, change := range map[string]func(*portread.ListReader){"no kind": func(r *portread.ListReader) { r.Sources.Subject.ResourceKind = "" }, "no source": func(r *portread.ListReader) { r.Source = nil },
+		"no timeout": func(r *portread.ListReader) { r.ReadTimeout = 0 }} {
+		if _, err := epochOf(change, lsPage(true)); err == nil || errors.Is(err, portread.ErrEpochUnknown) {
+			t.Errorf("%s: %v; want a refusal", name, err)
+		}
+	}
+}

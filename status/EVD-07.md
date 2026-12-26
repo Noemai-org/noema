@@ -274,3 +274,36 @@ Final stays the connector's own judgement (A1254, A1800 answer 5). A switch time
 - Open questions (owner): whether `entityread` and `Owned()` get a completeness flag (HO); a source that cannot answer ends the turn in an error instead of a sealed "unavailable" item (HO).
 - Files to read first: `platform/sourceread/port.go`, `evidence/portread/transaction.go`.
 - Do not touch: the four files above before noema#1794 merges.
+
+# Session 2026-12-26 10:40 WAT · EVD-07 (slice 4, 1 of 3: the core reads record lists through the generic port, noema#1872)
+
+## Audit (AGENTS section 3a, 3b)
+| What slice 4 needs (NEU-08 rows 28 and 29, A1399, A2120) | On noema#1794 | Missing |
+|---|---|---|
+| A list form of the generic port | no: `Reader` answers one subject with one record per source | this pull request: `platform/sourceread/list.go` |
+| The lists and the epoch read through it | no: `evidence/portread/{cases,epoch}.go` take `adapters.Case` and `adapters.CaseRecords` | this pull request: `evidence/portread/lists.go` |
+| The connector answers it, and holds Outcome's reads of the case system | no: `evidence/caseread` holds both | pull request 2, in `adapters/synthetic_tushe` (A1052) |
+| The composition uses it, and the typed readers and exemptions go | no | pull request 3 |
+
+Three pull requests, because `core-frozen-diff` refuses a connector and the core in one change, as it did for slice 2. Overlap: no open branch edits these files; the branch is cut from noema#1794, whose epoch reads the pack's finished statuses (A2035).
+
+"Roles the pack declares" is met with what a pack holds today: the list's source is one of its evidence descriptors, and the settings name which, with the kind each list is recorded under (A1250). No contract field is added.
+
+## Session summary
+- What changed: `ListRequest`, `Listed`, `List` and `Lister` in `platform/sourceread`; `ListReader` in `evidence/portread`. Nothing uses them yet.
+- Why: the core must not know what a case or a complaint is (INV-14).
+- Risks, and how they are contained: evidence that differs by one byte changes a hash, and a different epoch changes an idempotency key. `TestTheGenericReaderRecordsAndNamesWhatTheTypedOneDoes` drives both readers over the same generated histories and compares every recorded item, its sealed bytes and the epoch (20,000 histories run by hand; the default count in CI).
+- Two answers are stricter than the typed reader's, both only for an answer no connector of ours gives: a merged second list needs a sound hash and one label on every page, not only a sound digest of them; and a time that reads as the zero instant is no time.
+- Tests added: `lists_test.go`, `lists_parity_test.go`, `list_test.go` (REQ-CTX-001, REQ-CTX-007, INV-12, INV-19, INV-21, AGENT-16, EC-E16).
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA (AGENTS section 12)
+- Hand mutants: 46 on `lists.go`, all caught. The first run left 11 alive, so boundary tests were added and two checks that could never matter were removed; two mutants that did not compile were rewritten.
+- Boundary and fault cases: empty, cut, over the limit by one byte, a repeated id, another tenant, principal or subject, a row that is null, a list, two objects or a fraction, a failed and a timed-out read, a refused record at each of the two items.
+- Try to break it: the connector's word is data. It cannot widen the scope, hide a cut page, or name an epoch from a list that is not whole.
+
+## Pre-work for the next agent
+- Exact next step: pull request 2, the connector.
+- Open questions (owner): none new.
+- Files to read first: `evidence/portread/lists.go`.
+- Do not touch: `evidence/portread/{cases,epoch}.go`, until pull request 3 removes them.

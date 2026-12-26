@@ -20,6 +20,7 @@ import (
 )
 
 type caseLister struct {
+	kind  string // of the first list; the other is the second
 	cases adapters.Case
 	notes adapters.CaseRecords
 }
@@ -48,7 +49,7 @@ func (l caseLister) List(ctx context.Context, s sourceread.Scope, q sourceread.L
 	label := func(h string) sourceread.Provenance {
 		return sourceread.Provenance{RawHash: h, DataSource: "stand-in", Synthetic: true}
 	}
-	if q.Target.ResourceKind == "fin.case" {
+	if q.Target.ResourceKind == l.kind {
 		p, err := l.cases.FindCases(ctx, adapters.CaseQuery{TenantID: s.TenantID, PrincipalID: s.PrincipalID, TransactionRef: q.SubjectRef})
 		if err != nil {
 			return sourceread.List{}, err
@@ -76,7 +77,7 @@ func (l caseLister) List(ctx context.Context, s sourceread.Scope, q sourceread.L
 // generic is the same reader over the generic port, with a recorder of its own.
 func (g *csRig) generic() (*portread.ListReader, *recorder) {
 	rec := &recorder{}
-	return &portread.ListReader{Source: caseLister{g.cases, g.records}, Sources: portread.ListSources{Subject: g.r.CaseSources.Case, Attached: g.r.CaseSources.Complaint}, Rec: rec, Clock: g.r.Clock,
+	return &portread.ListReader{Source: caseLister{g.r.CaseSources.Case.ResourceKind, g.cases, g.records}, Sources: portread.ListSources{Subject: g.r.CaseSources.Case, Attached: g.r.CaseSources.Complaint}, Rec: rec, Clock: g.r.Clock,
 		ReadBy: g.r.ReadBy, ReadTimeout: g.r.ReadTimeout, MaxPayloadBytes: g.r.MaxPayloadBytes, DataSource: g.r.DataSource, Synthetic: g.r.Synthetic, SubjectKind: g.r.SubjectKind}, rec
 }
 

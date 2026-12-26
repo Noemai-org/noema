@@ -40,5 +40,13 @@ type Lister interface {
 
 // Validate refuses a request the core should never have built.
 func (r ListRequest) Validate() error {
+	switch "" {
+	case r.Target.Source:
+		return &ReadError{Failure: FailureInvalid, RawCode: "REQUEST:TARGET"}
+	case r.Target.ResourceKind:
+		return &ReadError{Failure: FailureInvalid, RawCode: "REQUEST:TARGET"}
+	case r.SubjectRef:
+		return &ReadError{Failure: FailureInvalid, RawCode: "REQUEST:SUBJECT_REF"}
+	}
 	return nil
 }
