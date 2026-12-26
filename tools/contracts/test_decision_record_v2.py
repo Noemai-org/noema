@@ -41,7 +41,7 @@ class DecisionRecordV2(unittest.TestCase):
         v1 = {p.name for p in (FIXTURES / "valid" / "decision-record").glob("*.json")}
         v2 = {p.name for p in (FIXTURES / "valid" / "decision-record.v2").glob("*.json")}
         # A577: a record with a null basis (an early outcome) exists only in version 2; version 1 requires the basis of every outcome
-        v2_only = {n for n in v2 if n.endswith("_early_null_basis.json") or n == "with_freeze_event_id.json"}  # A802: a v2-only member
+        v2_only = {n for n in v2 if n.endswith("_early_null_basis.json") or n in ("with_freeze_event_id.json", "reject_capability_mode_not_set.json")}  # A802: a v2-only member; A2285: a reason of minor 2.1
         self.assertEqual(v1, v2 - v2_only)
         for name in sorted(v2):
             doc = json.loads((FIXTURES / "valid" / "decision-record.v2" / name).read_text())

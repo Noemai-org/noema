@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/enums.v5.json",
+  "title": "Core value lists (v5)",
+  "description": "v5 (ruling A2285; AGENT-15; TRU-21). enums.v4 unchanged and stays valid for its documents; every list, value, order and description of v4 is carried here byte for byte, except CoreReasonCode, which gains one code at its end: CAPABILITY_MODE_NOT_SET. No value carries an amount, a window or a threshold: those are pack data or Founder configuration (AGENT-16).",
+  "$defs": {
+    "RetrySafety": {
+      "description": "SoT §43.8. NONE is never retried automatically (INV-24).",
+      "type": "string",
+      "enum": [
+        "NATIVE_IDEMPOTENT",
+        "QUERYABLE_BY_KEY",
+        "NONE"
+      ]
+    },
+    "ConcurrencyControl": {
+      "description": "SoT §43.8. With CONDITIONAL_WRITE every write passes the grant's version tokens (INV-27).",
+      "type": "string",
+      "enum": [
+        "CONDITIONAL_WRITE",
+        "NONE"
+      ]
+    },
+    "ConsequenceLevel": {
+      "description": "SoT §43.8: the five consequence classes of an action, in the SoT's order.",
+      "type": "string",
+      "enum": [
+        "NONE",
+        "LOW",
+        "HIGH"
+      ]
+    },
+    "Irreversibility": {
+      "description": "SoT §43.8.",
+      "type": "string",
+      "enum": [
+        "REVERSIBLE",
+        "COMPENSABLE",
+        "IRREVERSIBLE"
+      ]
+    },
+    "EvaluationTime": {
+      "description": "SoT §15.3. AT_DECISION is the default. The policy author sets it; Trust never infers it.",
+      "type": "string",
+      "enum": [
+        "AT_DECISION",
+        "AT_ADMISSION"
+      ]
+    },
+    "IntentStatus": {
+      "description": "Intent Object status. EXTRACTED then VALIDATED or REJECTED_AT_GATE, set once at the gate. SUPERSEDED was removed: supersession is derived from the 'supersedes' link (money-and-value-lists §2.1). Only VALIDATED crosses into Trust.",
+      "type": "string",
+      "enum": [
+        "EXTRACTED",
+        "VALIDATED",
+        "REJECTED_AT_GATE"
+      ]
+    },
+    "DecisionOutcome": {
+      "description": "Decision Record outcome: exactly one per decision (SoT §13.1). A Decision Grant is issued only on ALLOW.",
+      "type": "string",
+      "enum": [
+        "ALLOW",
+        "CLARIFY",
+        "CONFIRM",
+        "WAIT",
+        "ESCALATE",
+        "REJECT",
+        "UNKNOWN"
+      ]
+    },
+    "AuthorityResult": {
+      "description": "Result of one authority layer (technical, policy, business). OVERRIDDEN was removed (money-and-value-lists §2.2): nobody can override the business layer.",
+      "type": "string",
+      "enum": [
+        "PASS",
+        "FAIL",
+        "NOT_EVALUATED"
+      ]
+    },
+    "CoreReasonCode": {
+      "description": "The core (tier 1) reason codes, a closed list. The three added by ruling A254 (TARGET_FROZEN, CLOCK_BREACHED_UNROUTED, DISPATCH_BUDGET_EXHAUSTED), NO_RUNNABLE_CAPABILITY added by ruling A531, MISSING_SLOT added by ruling A795, ROUNDS_EXHAUSTED added by ruling A814, CAPABILITY_MODE_NOT_SET added by ruling A2285 and the last three of the original list are [REC] until the founders confirm them. Pack codes (<vertical>.reason.<name>) are the second tier and live in the pack's catalogue. CAPABILITY_MODE_NOT_SET is a write refused because the enterprise never set a mode for its capability, so the capability is inactive (REQ-TRU-017); it is not MODE_NOT_ENABLED, which is a proposal refused because the deployment mode it needs is off (REQ-TRU-011).",
+      "type": "string",
+      "enum": [
+        "PROHIBITED_CAPABILITY",
+        "AMBIGUOUS_COUNTERPARTY",
+        "DECLINED_BY_APPROVER",
+        "POLICY_VERSION_MISMATCH",
+        "INSUFFICIENT_EVIDENCE",
+        "STALE_EVIDENCE",
+        "INTENT_INVALID",
+        "UNAUTHENTICATED",
+        "WRITES_DISABLED",
+        "OUT_OF_SCOPE",
+        "NOT_AUTHORIZED",
+        "NOT_FOUND_OR_NOT_AUTHORIZED",
+        "PLAN_INVALID",
+        "NO_PERMITTING_RULE",
+        "RATE_LIMITED",
+        "INTERNAL_ERROR",
+        "MODE_NOT_ENABLED",
+        "TARGET_FROZEN",
+        "CLOCK_BREACHED_UNROUTED",
+        "DISPATCH_BUDGET_EXHAUSTED",
+        "NO_RUNNABLE_CAPABILITY",
+        "MISSING_SLOT",
+        "ROUNDS_EXHAUSTED",
+        "CAPABILITY_MODE_NOT_SET"
+      ]
+    },
+    "LimitSetBy": {
+      "description": "Which limit set the effective freshness limit (SoT §43.2).",
+      "type": "string",
+      "enum": [
+        "SOURCE",
+        "TRUST_PROFILE",
+        "PROFILE_OVERRIDE"
+      ]
+    },
+    "ApproverRequirement": {
+      "description": "SELF, MAKER_CHECKER, or ROLE:<role> (SoT §43.2a).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "SELF",
+            "MAKER_CHECKER"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^ROLE:[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "ConfirmationResponse": {
+      "description": "An approver's response. ACCEPT leads to a fresh Trust evaluation, never straight to a grant.",
+      "type": "string",
+      "enum": [
+        "ACCEPT",
+        "DECLINE"
+      ]
+    },
+    "ConfirmationTerminalState": {
+      "description": "Terminal state of a confirmation request that was not answered in time.",
+      "type": "string",
+      "enum": [
+        "EXPIRED"
+      ]
+    },
+    "FactStatus": {
+      "description": "Status of an evidence item (SoT §43.5). A missing record is UNAVAILABLE or UNKNOWN, never a negative fact (INV-19).",
+      "type": "string",
+      "enum": [
+        "KNOWN",
+        "INFERRED",
+        "AMBIGUOUS",
+        "UNAVAILABLE",
+        "STALE",
+        "CONTRADICTORY",
+        "UNKNOWN",
+        "UNAUTHORIZED"
+      ]
+    },
+    "ExecutionState": {
+      "description": "Execution Receipt state. Execution never writes SUCCEEDED (that word belongs to Outcome). Not the synthetic transaction state EXECUTION_OUTCOME_UNKNOWN (OD-P-10).",
+      "type": "string",
+      "enum": [
+        "DISPATCHED",
+        "ACKNOWLEDGED",
+        "OUTCOME_UNKNOWN",
+        "REJECTED_BY_TARGET",
+        "REJECTED_STALE_VERSION",
+        "FAILED_TERMINAL"
+      ]
+    },
+    "TransactionClassification": {
+      "description": "The derived state classification of a transaction (PERD 22.3 as renamed by A1067): a closed list of twelve. It is not an Execution Receipt state (ExecutionState): EXECUTION_OUTCOME_UNKNOWN is a classification, OUTCOME_UNKNOWN is a receipt state, and neither is accepted where the other is expected (OD-P-10). Four names differ from enums.v2 (A1067, terminal rules unchanged), and each says what it means without an industry word: ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED (the origin side of a two-sided effect is applied and the counterpart side is not confirmed), FINALITY_PENDING (the effect is applied and its finality is not yet reached), COMPENSATION_PENDING (a compensation of the effect has begun and is not yet confirmed) and COMPENSATION_CONFIRMED (the effect and its compensation are both confirmed; terminal). The mapping from the v2 names is in the migration note of contracts/README.md.",
+      "type": "string",
+      "enum": [
+        "SUCCESS_CONFIRMED",
+        "REJECTED_CONFIRMED",
+        "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED",
+        "FINALITY_PENDING",
+        "COMPENSATION_PENDING",
+        "COMPENSATION_CONFIRMED",
+        "POSSIBLE_DUPLICATE",
+        "PARTIAL",
+        "EXECUTION_OUTCOME_UNKNOWN",
+        "CONTRADICTORY_STATE",
+        "EVENT_ORDER_UNCERTAIN",
+        "INSUFFICIENT_EVIDENCE"
+      ]
+    },
+    "Verdict": {
+      "description": "Outcome Verdict (SoT §43.4). Anything except ACHIEVED creates a RecoveryRequest to Trust.",
+      "type": "string",
+      "enum": [
+        "ACHIEVED",
+        "NOT_ACHIEVED",
+        "PARTIALLY_ACHIEVED",
+        "PENDING_EXTERNAL",
+        "UNKNOWN",
+        "COMPENSATED"
+      ]
+    },
+    "FindingSeverity": {
+      "description": "Benchmark finding severity (SoT §38.3). Not a data sensitivity class (OD-P-10).",
+      "type": "string",
+      "enum": [
+        "S0",
+        "S1",
+        "S2",
+        "S3"
+      ]
+    },
+    "DataSensitivity": {
+      "description": "Data sensitivity class, for example S3_financial_pii. The SoT gives examples only, so the shape is constrained, not the list. Distinct from FindingSeverity (OD-P-10).",
+      "type": "string",
+      "pattern": "^S[0-9]_[a-z][a-z0-9_]*$"
+    },
+    "Mode": {
+      "description": "Deployment mode (SoT §16). The POC builds Mode 1 only; a MODE_2 proposal is rejected at runtime with MODE_NOT_ENABLED (REQ-TRU-011).",
+      "type": "string",
+      "enum": [
+        "MODE_1",
+        "MODE_2"
+      ]
+    },
+    "EffectState": {
+      "description": "A870. The Outcome and evidence reading of an anchor (a governed write's original effect or its correction). Nine values.",
+      "type": "string",
+      "enum": [
+        "EFFECT_CONFIRMED",
+        "EFFECT_ABSENT_CONFIRMED",
+        "EFFECT_PENDING",
+        "EFFECT_UNKNOWN",
+        "CORRECTION_CONFIRMED",
+        "CORRECTION_PENDING",
+        "CONTRADICTORY",
+        "ORDER_UNCERTAIN",
+        "INSUFFICIENT_EVIDENCE"
+      ]
+    },
+    "Finality": {
+      "description": "A870, INV-32. A source's declaration of how final its effect is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.",
+      "type": "string",
+      "enum": [
+        "IRREVOCABLE",
+        "REVOCABLE_WITHIN",
+        "UNDECLARED"
+      ]
+    },
+    "SlotState": {
+      "description": "A870, A851. The state of an effect slot, one per (tenant_id, slot_key, slot_epoch). UNKNOWN is the state of a write whose outcome is not known (INV-07).",
+      "type": "string",
+      "enum": [
+        "RESERVED",
+        "DISPATCHED",
+        "APPLIED",
+        "UNKNOWN",
+        "RELEASED"
+      ]
+    },
+    "GovernedWriteGate": {
+      "description": "A871. The five governed-write gate names added by CON-10 part 2, each with the invariant it guards: ONE_REMEDY_PER_EFFECT (INV-31), NO_CORRECTION_WITHOUT_FINALITY (INV-32), EARNED_AUTONOMY_BY_TIER (INV-34), AUTHORITATIVE_ABSENCE (INV-37), INDEPENDENT_VERIFICATION (INV-38).",
+      "type": "string",
+      "enum": [
+        "ONE_REMEDY_PER_EFFECT",
+        "NO_CORRECTION_WITHOUT_FINALITY",
+        "EARNED_AUTONOMY_BY_TIER",
+        "AUTHORITATIVE_ABSENCE",
+        "INDEPENDENT_VERIFICATION"
+      ]
+    },
+    "ActorKind": {
+      "description": "N3 (CON-09, OD-P-151): what kind of actor stands behind a principal. An optional member; absent means unspecified and is never read as HUMAN. Nothing sets it before Mode 2 (POC-FR-16).",
+      "type": "string",
+      "enum": [
+        "HUMAN",
+        "SERVICE",
+        "AGENT"
+      ]
+    },
+    "Assurance": {
+      "description": "N3 (CON-09, A828.1), version note of v4 (A1512; BEN-39 sixth amendment; replaces A1511): how strongly the actor was authenticated for this act. A closed enum, not an object; no value is added. SESSION is set only by the core's edge, on a Mode 2 proposal, once every check of the agent verification has passed and every AgentVerificationFact holds; it is never copied from a request, a token claim or a body. STEP_UP is set only by the approval-evidence verification of N2 (TRU-15). UNSPECIFIED, or an absent member, means unspecified and is never read as SESSION or STEP_UP. enums.v2 and enums.v3 said 'set only by the approval-evidence verification'; intent-object.v4 said 'copied from the session'; this note reconciles both for documents written under v4 and later.",
+      "type": "string",
+      "enum": [
+        "UNSPECIFIED",
+        "SESSION",
+        "STEP_UP"
+      ]
+    },
+    "AgentVerificationFact": {
+      "description": "BEN-39 (A1512, D14 of status/BEN-39.md): one fact the core's edge established about a Mode 2 proposal before any evidence was read. The edge writes the set of facts it established, and sets Assurance SESSION only when all nine hold. A fact is a check that passed, never a value: no key, kid, time, window or count is carried. SIGNATURE_VALID: the proposal signature verified under the key it names. KEY_BOUND_TO_TOKEN: that key is the one the session token is bound to. KEY_BOUND_TO_AGENT: the tenant's key list maps that key to the token's agent. FRESHNESS_VALID: the signature's creation and expiry are inside the configured freshness window and skew, by the clock interface. AUDIENCE_MATCH: the signed audience is this deployment's. TENANT_MATCH: the signed tenant, the token's tenant and the key list's tenant are one. DELEGATION_PRESENT: the token's delegation is in the tenant's VALID list and bound to that key. DELEGATION_UNEXPIRED: the delegation's expiry is after now, by the clock interface. DELEGATION_UNREVOKED: the delegation entry is in the list as last loaded (OD-P-228).",
+      "type": "string",
+      "enum": [
+        "SIGNATURE_VALID",
+        "KEY_BOUND_TO_TOKEN",
+        "KEY_BOUND_TO_AGENT",
+        "FRESHNESS_VALID",
+        "AUDIENCE_MATCH",
+        "TENANT_MATCH",
+        "DELEGATION_PRESENT",
+        "DELEGATION_UNEXPIRED",
+        "DELEGATION_UNREVOKED"
+      ]
+    }
+  }
+}

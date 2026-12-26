@@ -5,13 +5,20 @@ package reconstruct
 // verdict document, and the members that are required). payload_allow_test.go reads the schema and fails when this table and the contract differ in either direction, so a change
 // of a definition is a failing test here and a new minor of the contract, never a silent drift. The member names are the contract's own; nothing here names an industry (INV-14).
 
-// reasonCodes is the list of reason codes of a payload (PolicyEvaluatedPayload, TrustRefusedPayload): core codes and pack codes, at least one, each once.
-var reasonCodes = shape{kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*$`}, enum: []string{
-	"PROHIBITED_CAPABILITY", "AMBIGUOUS_COUNTERPARTY", "DECLINED_BY_APPROVER", "POLICY_VERSION_MISMATCH", "INSUFFICIENT_EVIDENCE", "STALE_EVIDENCE", "INTENT_INVALID",
-	"UNAUTHENTICATED", "WRITES_DISABLED", "OUT_OF_SCOPE", "NOT_AUTHORIZED", "NOT_FOUND_OR_NOT_AUTHORIZED", "PLAN_INVALID", "NO_PERMITTING_RULE", "RATE_LIMITED",
-	"INTERNAL_ERROR", "MODE_NOT_ENABLED", "TARGET_FROZEN", "CLOCK_BREACHED_UNROUTED", "DISPATCH_BUDGET_EXHAUSTED", "NO_RUNNABLE_CAPABILITY", "MISSING_SLOT",
-	"ROUNDS_EXHAUSTED",
-}}}
+// reasonCodes is the list of reason codes of PolicyEvaluatedPayload: core codes and pack codes, at least one, each once.
+var reasonCodes = reasonCodesOf()
+
+// refusalReasonCodes is that of TrustRefusedPayload since minor 4.14 (A2285): one core code more, which a refusal may state and a policy never does.
+var refusalReasonCodes = reasonCodesOf("CAPABILITY_MODE_NOT_SET")
+
+func reasonCodesOf(more ...string) shape {
+	return shape{kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*$`}, enum: append([]string{
+		"PROHIBITED_CAPABILITY", "AMBIGUOUS_COUNTERPARTY", "DECLINED_BY_APPROVER", "POLICY_VERSION_MISMATCH", "INSUFFICIENT_EVIDENCE", "STALE_EVIDENCE", "INTENT_INVALID",
+		"UNAUTHENTICATED", "WRITES_DISABLED", "OUT_OF_SCOPE", "NOT_AUTHORIZED", "NOT_FOUND_OR_NOT_AUTHORIZED", "PLAN_INVALID", "NO_PERMITTING_RULE", "RATE_LIMITED",
+		"INTERNAL_ERROR", "MODE_NOT_ENABLED", "TARGET_FROZEN", "CLOCK_BREACHED_UNROUTED", "DISPATCH_BUDGET_EXHAUSTED", "NO_RUNNABLE_CAPABILITY", "MISSING_SLOT",
+		"ROUNDS_EXHAUSTED",
+	}, more...)}}
+}
 
 // payloadTable is the static restatement; payloadAllow is it with its patterns compiled (see payload.go).
 var payloadTable = map[string][]payloadForm{
@@ -291,7 +298,7 @@ var payloadTable = map[string][]payloadForm{
 		{def: "TrustRefusedPayload",
 			members: map[string]shape{
 				"decision_id":  {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
-				"reason_codes": reasonCodes,
+				"reason_codes": refusalReasonCodes,
 			},
 			required: []string{"decision_id", "reason_codes"},
 		},

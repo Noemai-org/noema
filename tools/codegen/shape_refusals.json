@@ -320,6 +320,7 @@
  "enums.v3/TransactionClassification__rejects_reversed_confirmed.json": "enum",
  "enums.v3/TransactionClassification__rejects_settlement_pending.json": "enum",
  "enums.v4/AgentVerificationFact__rejects_a_value_of_another_list.json": "enum",
+ "enums.v5/CoreReasonCode__rejects_the_gates_own_word.json": "enum",
  "enums/AuthorityResult__rejects_overridden.json": "enum",
  "enums/ConcurrencyControl__rejects_optimistic.json": "enum",
  "enums/ConfirmationResponse__rejects_approve.json": "enum",

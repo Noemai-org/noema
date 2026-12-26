@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TRU-14 (A205 Q4, A1110; REQ-AUD-003, REQ-TRU-001; AGENT-13, AGENT-15): the payload of TRUST_REFUSED under record-event.v4 minor 4.11. SYNTHETIC data only.
+// TRU-14 (A205 Q4, A1110; REQ-AUD-003, REQ-TRU-001; AGENT-13, AGENT-15): the payload of TRUST_REFUSED under record-event.v4 minor 4.11, and one reason code more at 4.14 (A2285). SYNTHETIC data only.
 
 func TestATrustRefusalIsServedInTheTimelineAndAsAPayloadAndIsNoSecondDecision(t *testing.T) {
 	stored := validPayloads()["TRUST_REFUSED"]

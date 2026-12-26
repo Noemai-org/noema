@@ -9,12 +9,16 @@ import (
 // invalid, and the only constructors check the code.
 type ReasonCode struct{ code string }
 
+// ReasonModeNotSet is the core code of a write whose capability has no mode setting (A2285; REQ-TRU-017: a capability is inactive until it is explicitly enabled). The contract lists it since enums.v5. It is
+// not MODE_NOT_ENABLED, which is about the deployment mode of a proposal (REQ-TRU-011).
+const ReasonModeNotSet = "CAPABILITY_MODE_NOT_SET"
+
 var coreCodes = map[string]bool{
 	"PROHIBITED_CAPABILITY": true, "AMBIGUOUS_COUNTERPARTY": true, "DECLINED_BY_APPROVER": true, "POLICY_VERSION_MISMATCH": true,
 	"INSUFFICIENT_EVIDENCE": true, "STALE_EVIDENCE": true, "INTENT_INVALID": true, "UNAUTHENTICATED": true, "WRITES_DISABLED": true,
 	"OUT_OF_SCOPE": true, "NOT_AUTHORIZED": true, "NOT_FOUND_OR_NOT_AUTHORIZED": true, "PLAN_INVALID": true, "NO_PERMITTING_RULE": true,
 	"RATE_LIMITED": true, "INTERNAL_ERROR": true, "MODE_NOT_ENABLED": true, "TARGET_FROZEN": true, "CLOCK_BREACHED_UNROUTED": true,
-	"DISPATCH_BUDGET_EXHAUSTED": true, "NO_RUNNABLE_CAPABILITY": true, "MISSING_SLOT": true, "ROUNDS_EXHAUSTED": true,
+	"DISPATCH_BUDGET_EXHAUSTED": true, "NO_RUNNABLE_CAPABILITY": true, "MISSING_SLOT": true, "ROUNDS_EXHAUSTED": true, ReasonModeNotSet: true,
 }
 
 var (
