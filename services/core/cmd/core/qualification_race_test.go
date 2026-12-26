@@ -109,6 +109,10 @@ func TestAQualificationThatChangesBeforeTheSpendStopsTheWrite(t *testing.T) {
 			if n := r.has("GRANT_VOIDED", grant); n != 1 {
 				t.Errorf("%d GRANT_VOIDED; want one", n)
 			}
+			// The Record says why, once, whichever check refused: a code of errors.v4, never free text.
+			if n := r.count(`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND object_ref = $2 AND 'CONNECTOR_TIER_INSUFFICIENT' IN (payload->>'refusal_reason', payload->>'reason')`, rcvTenant, grant); n != 1 {
+				t.Errorf("%d events name CONNECTOR_TIER_INSUFFICIENT; want one", n)
+			}
 		})
 	}
 }

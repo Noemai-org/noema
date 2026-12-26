@@ -127,3 +127,12 @@ type unreadable struct{}
 func (unreadable) Qualification(context.Context, string, string, string) (*connector.Qualification, error) {
 	return nil, errors.New("the store cannot be read")
 }
+
+func TestTheGateReportsAnExpiredQualificationAsNotCurrent(t *testing.T) { // A1662: the facts are what was read, never a default
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	check := controller.TierCheck{ConnectorRef: "sim-conn", Command: "sim.cmd", Min: connector.TierB, Need: connector.NeedApproved, Correction: true}
+	v, f := check.Judge(&connector.Qualification{Tier: connector.TierA, ExpiresAt: now}, now)
+	if v.Reason != connector.ReasonExpired || f != (controller.DispatchFacts{Mode: "APPROVED", QualifiedTier: "A", Correction: true}) {
+		t.Errorf("%+v %+v; want an expired refusal, with the tier read and not current", v, f)
+	}
+}

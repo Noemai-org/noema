@@ -186,7 +186,10 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	}
 	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
 	var facts *DispatchFacts
+	var tier *TierCheck
 	if step.tiered() {
+		check := tierCheck(g, step)
+		tier = &check // the spend asks it once more, in its own transaction
 		v, read, err := c.tierGate(ctx, tenantID, g, step)
 		if err != nil {
 			return c.void(ctx, g, VoidRevalidationFailed)
@@ -231,7 +234,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err
 	}
-	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts})
+	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts, Tier: tier})
 	if errors.Is(err, ErrKeyCollision) {
 		// The same key with other parameters is never dispatched (EC-E06): the grant is void and the Ledger
 		// has already raised the security event.
@@ -249,6 +252,9 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
 	case spend.ModeVoid != "":
 		return c.void(ctx, g, spend.ModeVoid) // the capability's mode changed between E6b and the spend (REQ-TRU-017, INV-17)
+	case spend.TierRefusal != (connector.Verdict{}):
+		// The connector's qualification changed between E7 and the spend (REQ-EXE-010, INV-34): the same refusal as at bind, on the Record once, in GRANT_VOIDED.
+		return c.voidTier(ctx, g, VoidStateChanged, spend.TierRefusal, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
 	case spend.AgentKeysInvalid:
 		// OD-P-228 point 4: nothing was written; the grant stays ISSUED; no retry (Q7). A1734, A1510: the refusal is not recorded, and the metric counts it.
 		c.Metrics.countAgentKeyListSpendRefusal()

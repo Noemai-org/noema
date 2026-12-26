@@ -108,6 +108,9 @@ type SpendCommand struct {
 	// Facts are what the tier gate read at E7 for a governed write (A1662): the spend records them on EFFECT_SLOT_DISPATCHED in the same transaction, before the dispatch. Nil for a step that is not a
 	// governed write; such a spend that still reserves a slot records only the slot, the decision and whether it rests on an absence.
 	Facts *DispatchFacts
+	// Tier is what the tier gate asks of the step's connector (REQ-EXE-010), for the spend to ask again inside its transaction: a qualification that was lowered, withdrawn or replaced, or that
+	// expired, since E7 stops the write. Nil for a step the tier gate does not apply to.
+	Tier *TierCheck
 }
 
 // DispatchFacts are the members of EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6, A1662) that only the dispatch path knows: the tier gate's need at E7 (Mode, AUTONOMOUS or APPROVED), the
@@ -137,6 +140,9 @@ type SpendResult struct {
 	// ModeVoid: the capability's setting, read inside the transaction, is no longer the one the grant is bound to (REQ-TRU-017; INV-17). It is the reason the Controller voids the grant for; nothing was
 	// written. Empty when the setting stands.
 	ModeVoid VoidReason
+	// TierRefusal: the connector's qualification, read inside the transaction, no longer allows the write (REQ-EXE-010; INV-34). It is the gate's verdict, which the Controller voids the grant for; nothing
+	// was written. Zero when the gate allows the write or does not apply.
+	TierRefusal connector.Verdict
 }
 
 // AgentKeys is the agent key list's check at the E8 spend (BEN-39 P4; A1509 as amended; S4). The spend calls it as the last read inside the spend transaction, for a grant whose actor_kind is

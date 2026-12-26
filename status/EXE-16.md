@@ -203,3 +203,21 @@ Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
 - Open questions (owner): the minimum tier of the three case commands (Founder); the case system's in-flight horizon and deduplication window (Architect, already open).
 - Files to read first: `execution/controller/tiergate.go`, `adapters/caseconnector/find.go`, `benchmark/connector_kit/README.md`.
 - Do not touch: the frozen `oldpath_*_test.go`.
+
+# Session 2026-12-26 22:45 WAT · EXE-16, the qualification is read once more in the spend (HO; Codex's review of noema#1905)
+
+## Session summary
+- What changed (PR links): noema#1905. The spend asks the tier gate once more, inside the transaction that spends the grant, of the same connector and command as bind and E7 (`TierCheck`). It judges the newest signed record. Any answer but a dispatch voids the grant as `STATE_CHANGED` with the code `CONNECTOR_TIER_INSUFFICIENT`, and nothing is spent or sent. A read that fails, or no reader, is an error with nothing spent.
+- Why: Codex asked for proof that a downgrade racing the commitment cannot slip through. It could: a record lowered to tier C between E7 and the spend still let the write out, for governed writes on `main` too. The mode and the policy were already read again in the spend; the qualification was not.
+- Record: `EFFECT_SLOT_DISPATCHED` now carries what the spend's own read found.
+- Two minimums that conflict: `capability-descriptor.v3` and the core's loader refuse a pack that declares both `governed_write.min_connector_tier` and `adapter_binding.min_connector_tier` on one capability, whatever their values (`TestAnUnsoundMinimumTierNeverLoads`, "beside a governed write"). There is one source, so no precedence rule is needed.
+- Residual: a record that commits after the spend's snapshot is ordered after the spend, as a change of the mode, the policy or the kill switch is.
+- Tests added (REQ-EXE-001, REQ-EXE-010; INV-03, INV-17, INV-34): `cmd/core/qualification_race_test.go` (the composed race, five changes and two that must stop nothing), `execution/ledger/spend_tier_test.go`, `qualstore/reader_tx_test.go`, one in `tier_floor_test.go`. Red: `8da488351ba885287b735bb769dd1c90d6cc779a`.
+- Hand mutants: 17. 16 caught, two of them only after a test was added (the read made outside the transaction; an expired record reported as current). One did not compile.
+- Regression cases added: the same. Debt entries, conflicts raised: none. No threshold changes and no value is added.
+
+## Pre-work for the next agent
+- Exact next step: unchanged from the section above.
+- Open questions (owner): unchanged.
+- Files to read first: `execution/controller/tiergate.go`, `execution/ledger/spend.go`.
+- Do not touch: the frozen `oldpath_*_test.go`.
