@@ -55,7 +55,7 @@ func TestADestinationCountsOnlyWhenThisTenantChoseItAndThePackHandsOverToIt(t *t
 func TestTheRealStoreRefusesGovernedUntilADestinationIsChosen(t *testing.T) {
 	w := newWorld(t)
 	w.classify(tenantA, "SYNTHETIC")
-	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenantA, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenantA, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp, TokenID: nextToken()}
 	raise := func(h *packdoc.Handoff, version int64, to modes.WriteMode) error {
 		st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.handing(t, h), Clock: w.clk, Timeout: 5 * time.Second, AssistedOpen: true}
 		_, err := st.Set(ctx(t), corr, op, modes.Request{CapabilityID: capPlain, ExpectedVersion: version, ReadEnabled: true, WriteMode: to})
