@@ -305,6 +305,7 @@ func runMatrix(t *testing.T, admin *pgxpool.Pool, dsn string, mig *pgxpool.Pool)
 	actors = append(actors,
 		matrixActor{label: "record_emitter@A", pool: testpg.EmitterLogin(t, admin, dsn, matrixTenantA, "core-edge"), kind: "tenant", role: "record_emitter"},
 		matrixActor{label: "record_verify", pool: testpg.VerifierLogin(t, admin, dsn), kind: "all-tenant", role: "record_verify"},
+		matrixActor{label: "record_verify_result", pool: testpg.ResultWriterLogin(t, admin, dsn), kind: "all-tenant", role: "record_verify_result"},
 		matrixActor{label: "evidence_verify", pool: testpg.EvidenceVerifyLogin(t, dsn), kind: "all-tenant", role: "evidence_verify"},
 	)
 	if mig != nil {

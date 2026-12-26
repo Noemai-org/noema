@@ -34,6 +34,7 @@ func ctx(t testing.TB) context.Context {
 type world struct {
 	admin *pgxpool.Pool
 	ver   *pgxpool.Pool            // the verification login (record_verify), the Verifier's database
+	wr    *pgxpool.Pool            // the result writer's login (record_verify_result, A2240): INSERT on the result table and nothing else
 	pools map[string]*pgxpool.Pool // one execution_rw login per tenant (DEBT-04)
 	app   *chain.Appender
 	alert *recordingAlerts
@@ -75,6 +76,7 @@ func newWorld(t *testing.T, tenants ...string) *world {
 	w := &world{admin: admin, pools: pools, clk: clk, alert: &recordingAlerts{}, met: &recordingMetrics{},
 		app: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "verify", nil)}}
 	w.ver = testpg.VerifierLogin(t, admin, dsn)
+	w.wr = testpg.ResultWriterLogin(t, admin, dsn)
 	w.v = &verify.Verifier{DB: w.ver, Alerts: w.alert, Metrics: w.met, Clock: clk}
 	return w
 }

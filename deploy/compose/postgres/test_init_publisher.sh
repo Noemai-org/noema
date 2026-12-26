@@ -12,7 +12,7 @@ cat > "$work/bin/psql" <<'EOF'
 { printf 'ARGS %s\n' "$*"; cat; } >> "$PSQL_LOG"
 EOF
 chmod +x "$work/bin/psql"
-for n in noema_core_password temporal_password noema_migrator_password noema_verify_password evidence_verify_password noema_tenant_login_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
+for n in noema_core_password temporal_password noema_migrator_password noema_verify_password noema_verify_result_password evidence_verify_password noema_tenant_login_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
 echo "synthetic-emitter-ten_aa" > "$work/secrets/emitter_logins/ten_aa__core-edge"
 echo "synthetic-emitter-ten_bb" > "$work/secrets/emitter_logins/ten_bb__core-edge"
 echo "synthetic-publisher-ten_aa" > "$work/secrets/policy_publisher_logins/ten_aa"

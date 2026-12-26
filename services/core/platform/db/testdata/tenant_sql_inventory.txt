@@ -1,6 +1,6 @@
 # PLT-11: the reviewed inventory of non-test Go files that run SQL over a tenant table (tenant_sql_inventory_test.go).
 # Columns, separated by |: file (relative to services/core) | tenant tables it names | statements with no tenant_id predicate (scoped by the login's row security alone) | pool class
-# pool class: login = a pool handed in by the composition root, one per tenant, from that tenant's own DSN file; verify = an all-tenant verification login, READ-ONLY on tenants' data (record_verify also appends its own results: 0199, REC-07);
+# pool class: login = a pool handed in by the composition root, one per tenant, from that tenant's own DSN file; verify = an all-tenant READ-ONLY verification login; result-writer = the verification-result writer's own login (INSERT on record_verification_result only, A2240);
 # test-support = a non-test file that only tests import. A new file, table or unfiltered statement fails the test until a person reviews it and edits this file.
 cmd/core/compose_approval_packet.go|approval_packet|0|login
 cmd/core/compose_governed_outcome_build.go|decision_grant,decision_plan_inputs|0|login
@@ -66,7 +66,7 @@ platform/outbox/event.go|outbox_event|0|login
 record/anchorstatus/pg.go|record_verification_result|0|verify
 record/bundle/export.go|record_chain_head,record_event|0|verify
 record/chain/verify.go|record_event|0|login
-record/verify/anchors.go|record_verification_result|0|verify
+record/verify/anchors.go|record_verification_result|0|result-writer
 record/verify/signatures.go|record_event|0|verify
 record/verify/verify.go|record_chain_head,record_event,tenant|0|verify
 trust/exposure/expiry.go|decision_grant,exposure_entry,exposure_release,grant_spend|0|login

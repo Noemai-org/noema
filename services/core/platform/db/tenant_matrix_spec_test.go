@@ -10,8 +10,7 @@ import (
 // the migrations and the code; a test fails when the catalog or the tree no longer matches, in either direction, so a list cannot rot or be outrun. All names are SYNTHETIC test data.
 
 // allTenantReaders are the roles that read every tenant's rows ON PURPOSE, by a SELECT-only `true` policy, and only on the tables named: the chain verifier (REC-05: migrations
-// 0018 and 0030) and the nightly evidence recompute (EVD-03: migration 0020, evidence_item of 0008). Neither may change a tenant's data; the
-// chain verifier appends its own results (REC-07: 0199, record_verification_result, INSERT only). Anything else that sees tenant B's row fails.
+// 0018 and 0030) and the nightly evidence recompute (EVD-03: migration 0020, evidence_item of 0008). Both hold SELECT only (TestEveryAllTenantReaderHoldsSelectOnly), with one reviewed exception: the chain verifier's set-only halt of the kill switch (reviewedReaderWrites; migrations 0006, 0017, 0030). The verifier's result INSERT moved to record_verify_result (migration 0217, A2240). Anything else that sees tenant B's row fails.
 var allTenantReaders = map[string]map[string]bool{
 	"record_verify":   {"tenant": true, "record_event": true, "record_chain_head": true, "record_verification_result": true},
 	"evidence_verify": {"context_snapshot": true, "evidence_item": true},
@@ -75,7 +74,7 @@ var reviewedGrants = map[string]map[string]string{
 	"post_remedy_watch":          {},
 	"record_chain_head":          {"record_verify": "S", "record_append": "SIU", "noema_migrator": "SIUDTRG"},
 	"record_event":               {"record_verify": "S", "record_append": "SI", "noema_migrator": "SIUDTRG"},
-	"record_verification_result": {"trust_rw": "S", "record_verify": "SI"},
+	"record_verification_result": {"record_verify": "S", "record_verify_result": "I", "trust_rw": "S"},
 	"recovery_request":           {"trust_rw": "SU", "execution_rw": "SI", "outcome_rw": "S"},
 	"tenant":                     {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "evidence_rw": "S", "orchestrator_rw": "S", "record_verify": "SU", "record_append": "SU"},
 	"tenant_class":               {"record_append": "S"},
@@ -142,17 +141,18 @@ var reviewedSessionStatements = map[string][]string{
 
 // reviewedPoolOpeners: the only non-test files that open a database connection, and the login each connects as.
 var reviewedPoolOpeners = map[string]string{
-	"platform/db/db.go":         "Open and OpenAsRole: the DSN names the login; OpenAsRole's SET ROLE moves to a group role and session_user stays the login",
-	"cmd/core/recordpools.go":   "loginPools: one pool per tenant, from the DSN file of that tenant's own login (trust, execution, outcome, evidence, orchestrator, record_read)",
-	"cmd/ops/main.go":           "one pool per tenant, that tenant's admin emitter login (A699)",
-	"cmd/policypublish/main.go": "the tenant's Trust login (the only login the database lets publish)",
-	"cmd/tenantinit/main.go":    "the operator's login that may call key_register (migration 0013)",
-	"cmd/modeinit/main.go":      "the tenant's own admin emitter login, from a DSN file (mode 0400); one tenant for each run",
-	"cmd/record-anchor/pg.go":   "the restricted all-tenant verification login (record_verify): refused unless it is not a superuser, is a member of record_verify and holds no write privilege on the Record tables (preflight, OD-06); it also appends the stored verification result (migration 0199)",
-	"cmd/migrate/main.go":       "the migration login (noema_migration_login, a member of noema_migrator)",
-	"cmd/record-verify/job.go":  "the all-tenant read-only verification login (record_verify)",
-	"internal/testpg/testpg.go": "test support: the superuser of the throwaway server and the logins it creates",
-	"internal/testpg/scan.go":   "test support: the superuser of the throwaway server",
+	"platform/db/db.go":                 "Open and OpenAsRole: the DSN names the login; OpenAsRole's SET ROLE moves to a group role and session_user stays the login",
+	"cmd/core/recordpools.go":           "loginPools: one pool per tenant, from the DSN file of that tenant's own login (trust, execution, outcome, evidence, orchestrator, record_read)",
+	"cmd/ops/main.go":                   "one pool per tenant, that tenant's admin emitter login (A699)",
+	"cmd/policypublish/main.go":         "the tenant's Trust login (the only login the database lets publish)",
+	"cmd/tenantinit/main.go":            "the operator's login that may call key_register (migration 0013)",
+	"cmd/modeinit/main.go":              "the tenant's own admin emitter login, from a DSN file (mode 0400); one tenant for each run",
+	"cmd/record-anchor/pg.go":           "the restricted all-tenant verification login (record_verify): refused unless it is not a superuser, is a member of record_verify and holds no write privilege on the Record tables or on the result table (preflight, OD-06, A2240); it reads and appends nothing",
+	"cmd/record-anchor/resultwriter.go": "the verification-result writer's own login (record_verify_result, A2240): refused unless it is not a superuser, is a member of record_verify_result and of no other role, and holds INSERT on the result table and no other privilege on any Record table; it appends the stored verification result (migration 0217)",
+	"cmd/migrate/main.go":               "the migration login (noema_migration_login, a member of noema_migrator)",
+	"cmd/record-verify/job.go":          "the all-tenant read-only verification login (record_verify)",
+	"internal/testpg/testpg.go":         "test support: the superuser of the throwaway server and the logins it creates",
+	"internal/testpg/scan.go":           "test support: the superuser of the throwaway server",
 }
 
 func readTenantSQLInventory() map[string]sqlInventoryEntry {

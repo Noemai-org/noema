@@ -71,3 +71,24 @@ func TestTheNewestStoredResultIsReadByInsertionOrderAndAnotherTenantsRowsAreNotS
 		t.Fatalf("the verification login reads every tenant: %+v, %v, %v", got, ok, err)
 	}
 }
+
+// A2240: the stored malformed count is read back, so a malformed-only result reads as malformed through the real source.
+func TestTheStoredMalformedCountIsReadBack(t *testing.T) {
+	admin, dsn := testpg.NewDatabase(t)
+	if _, err := db.Migrate(tctx(t), admin, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(tctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_aa', 'A')`); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	if _, err := admin.Exec(tctx(t), `INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, anchor_malformed, newest_anchor_seq, newest_anchor_at)
+		VALUES ('ten_aa', $1, 'OK', 5, 'FINDINGS', 3, 1, 1, 4, $1)`, at); err != nil {
+		t.Fatal(err)
+	}
+	trust := testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_aa")
+	got, ok, err := anchorstatus.PGSource{DB: trust}.Latest(tctx(t), "ten_aa")
+	if err != nil || !ok || got.Findings != 1 || got.Malformed != 1 {
+		t.Fatalf("Latest = %+v, %v, %v, want 1 finding, 1 malformed", got, ok, err)
+	}
+}

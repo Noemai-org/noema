@@ -68,6 +68,8 @@ secrets:
     file: ./secrets/noema_migrator_password
   noema_verify_password:
     file: ./secrets/noema_verify_password
+  noema_verify_result_password:
+    file: ./secrets/noema_verify_result_password
   evidence_verify_password:
     file: ./secrets/evidence_verify_password
   noema_tenant_login_password:
@@ -101,7 +103,7 @@ services:
       NOEMA_EMITTERS: ${NOEMA_EMITTERS:-core-edge}
       # A799, bench only: set to make the policy publisher's own login per tenant (bench-policy-publisher.yml). Empty: none.
       NOEMA_POLICY_PUBLISHER: ${NOEMA_POLICY_PUBLISHER:-}
-    secrets: [postgres_superuser_password, noema_core_password, temporal_password, noema_migrator_password, noema_verify_password, evidence_verify_password, noema_tenant_login_password]
+    secrets: [postgres_superuser_password, noema_core_password, temporal_password, noema_migrator_password, noema_verify_password, noema_verify_result_password, evidence_verify_password, noema_tenant_login_password]
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro

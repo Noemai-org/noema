@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -38,6 +39,7 @@ func tctx(t testing.TB) context.Context {
 type ciWorld struct {
 	admin *pgxpool.Pool
 	dsn   string
+	rdsn  string // the result writer's connection string (record_verify_result)
 	pools map[string]*pgxpool.Pool
 	app   *chain.Appender
 	clk   *clock.Manual
@@ -59,8 +61,9 @@ func newCIWorld(t *testing.T, tenants ...string) *ciWorld {
 	}
 	clk := clock.NewManual(time.Date(2026, 12, 24, 2, 0, 0, 0, time.UTC))
 	return &ciWorld{admin: admin, pools: pools, clk: clk, store: &memStore{},
-		dsn: testpg.VerifierLogin(t, admin, adminDSN).Config().ConnString(),
-		app: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "rec07", nil)}}
+		dsn:  testpg.VerifierLogin(t, admin, adminDSN).Config().ConnString(),
+		rdsn: testpg.ResultWriterLogin(t, admin, adminDSN).Config().ConnString(),
+		app:  &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "rec07", nil)}}
 }
 
 func (w *ciWorld) appendN(t *testing.T, tenant string, n int) {
@@ -108,17 +111,18 @@ func (w *ciWorld) killed(t *testing.T, tenant string) bool {
 // command runs the real command over the world: the real database opener, the double store, the world's clock.
 func (w *ciWorld) command(t *testing.T, extraEnv map[string]string, args ...string) (int, string, string) {
 	t.Helper()
-	files := map[string]string{dsnPath: w.dsn, writerPath: storeDoc("W" + keyMarker), verifierPath: storeDoc("V" + keyMarker), limitsPath: limitsDoc}
-	env := map[string]string{envDSNFile: dsnPath, envWriterFile: writerPath, envVerifierFile: verifierPath, envLimitsFile: limitsPath, envPackID: packID, envRunTimeout: "120"}
+	files := map[string]string{dsnPath: w.dsn, resultDSNPath: w.rdsn, writerPath: storeDoc("W" + keyMarker), verifierPath: storeDoc("V" + keyMarker), limitsPath: limitsDoc}
+	env := map[string]string{envDSNFile: dsnPath, envResultDSNFile: resultDSNPath, envWriterFile: writerPath, envVerifierFile: verifierPath, envLimitsFile: limitsPath, envPackID: packID, envRunTimeout: "120"}
 	for k, v := range extraEnv {
 		env[k] = v
 	}
 	d := deps{
-		open:   openDatabase,
-		writer: func(anchor.StoreSettings, clock.Clock) (anchor.Putter, error) { return w.store, nil },
-		reader: func(anchor.StoreSettings, clock.Clock) (anchor.Reader, error) { return w.store, nil },
-		wait:   func(context.Context, time.Duration) error { return context.Canceled },
-		base:   func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
+		open:        openDatabase,
+		openResults: openResultWriter,
+		writer:      func(anchor.StoreSettings, clock.Clock) (anchor.Putter, error) { return w.store, nil },
+		reader:      func(anchor.StoreSettings, clock.Clock) (anchor.Reader, error) { return w.store, nil },
+		wait:        func(context.Context, time.Duration) error { return context.Canceled },
+		base:        func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
 	}
 	var out, errw bytes.Buffer
 	code := run(args, func(k string) string { return env[k] }, func(p string) ([]byte, error) {
@@ -128,7 +132,7 @@ func (w *ciWorld) command(t *testing.T, extraEnv map[string]string, args ...stri
 		}
 		return []byte(s), nil
 	}, &out, &errw, d, w.clk)
-	if strings.Contains(out.String()+errw.String(), w.dsn) {
+	if strings.Contains(out.String()+errw.String(), w.dsn) || strings.Contains(out.String()+errw.String(), w.rdsn) {
 		t.Fatalf("the command printed the connection string")
 	}
 	return code, out.String(), errw.String()
@@ -211,5 +215,103 @@ func TestALoginThatMayWriteTheRecordIsRefused(t *testing.T) {
 	}
 	if len(w.store.objects) != 0 {
 		t.Fatal("an anchor was published by a login that is not the verification login")
+	}
+}
+
+func (w *ciWorld) storedRows(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := w.admin.QueryRow(tctx(t), `SELECT count(*) FROM record_verification_result`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// A2240: verify stores its result through the writer's login. Handing it the verification login's own string as the writer is refused before anything runs, and a login that is neither refuses
+// too: nothing is stored.
+func TestVerifyStoresThroughTheWritersLoginAndRefusesAnyOtherLoginAsTheWriter(t *testing.T) {
+	w := newCIWorld(t, "ten_aa")
+	w.appendN(t, "ten_aa", 2)
+	w.command(t, nil, "publish-once")
+	w.clk.Advance(time.Minute)
+	if code, stdout, stderr := w.command(t, nil, "verify"); code != 0 || w.storedRows(t) != 1 {
+		t.Fatalf("verify with the writer's login: exit %d, %d rows, stdout %q, stderr %q", code, w.storedRows(t), stdout, stderr)
+	}
+	for name, bad := range map[string]string{"the verification login": w.dsn, "the administrator": w.admin.Config().ConnString()} {
+		w.rdsn = bad
+		if code, _, _ := w.command(t, nil, "verify"); code != 2 || w.storedRows(t) != 1 {
+			t.Errorf("verify with %s as the writer: exit %d, %d rows, want exit 2 and nothing stored", name, code, w.storedRows(t))
+		}
+	}
+}
+
+// A2240: the verification login is refused when it can write a result (a login that is a member of both roles), whatever the verb: a reader that can forge a result is not the restricted login.
+func TestAVerificationLoginThatCanAlsoWriteResultsIsRefused(t *testing.T) {
+	w := newCIWorld(t, "ten_aa")
+	w.appendN(t, "ten_aa", 1)
+	if _, err := w.admin.Exec(tctx(t), `CREATE ROLE both_roles LOGIN IN ROLE record_verify, record_verify_result`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = w.admin.Exec(context.Background(), `DROP ROLE IF EXISTS both_roles`) })
+	u, err := url.Parse(w.admin.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.User("both_roles")
+	w.dsn = u.String()
+	for _, verb := range []string{"publish-once", "verify", "status"} {
+		if code, _, _ := w.command(t, map[string]string{anchorstatus.EnvTolerance: "10800"}, verb); code != 2 {
+			t.Errorf("%s with a login that can write results: exit %d, want 2", verb, code)
+		}
+	}
+	if w.storedRows(t) != 0 || len(w.store.objects) != 0 {
+		t.Fatal("something was stored or anchored by a login that is not the restricted one")
+	}
+}
+
+// A2240 (design A2090): a malformed object in the store is alerted, stops no tenant, is stored as malformed, and the status reads it as an ERROR (UNKNOWN, ANCHOR_MALFORMED): never CURRENT.
+// Truncation still stops the tenant (the test above).
+func TestAMalformedObjectInTheStoreIsAnErrorForTheStatusAndStopsNoTenant(t *testing.T) {
+	w := newCIWorld(t, "ten_aa")
+	w.appendN(t, "ten_aa", 2)
+	tol := map[string]string{anchorstatus.EnvTolerance: "10800"}
+	w.command(t, nil, "publish-once")
+	if _, err := w.store.Put(tctx(t), anchor.TenantPrefix("ten_aa")+"00000000000000000009-SCHEDULED.json", []byte("not an anchor")); err != nil {
+		t.Fatal(err)
+	}
+	w.clk.Advance(time.Minute)
+	code, stdout, _ := w.command(t, nil, "verify")
+	if code != 1 || !strings.Contains(stdout, `"kind":"ANCHOR_MALFORMED"`) {
+		t.Fatalf("verify: exit %d, %q, want the operator alert for ANCHOR_MALFORMED", code, stdout)
+	}
+	if w.killed(t, "ten_aa") {
+		t.Fatal("a malformed object stopped the tenant")
+	}
+	code, stdout, _ = w.command(t, tol, "status")
+	if code != 2 || strings.Contains(stdout, `"state":"CURRENT"`) || !strings.Contains(stdout, `"state":"UNKNOWN"`) || !strings.Contains(stdout, `"reason":"ANCHOR_MALFORMED"`) || !strings.Contains(stdout, `"last_result":"ANCHOR_MALFORMED"`) {
+		t.Fatalf("status: exit %d, %q, want UNKNOWN ANCHOR_MALFORMED", code, stdout)
+	}
+}
+
+// A2240: the writer is the member of record_verify_result and nobody else: a login that was handed INSERT on the result table directly, with no membership, is refused too (the row-security policy
+// would refuse its rows in any case; the command does not wait for that).
+func TestALoginWithAnInsertGrantButNoMembershipIsNotTheResultWriter(t *testing.T) {
+	w := newCIWorld(t, "ten_aa")
+	w.appendN(t, "ten_aa", 2)
+	w.command(t, nil, "publish-once")
+	if _, err := w.admin.Exec(tctx(t), `CREATE ROLE direct_writer LOGIN; GRANT INSERT ON record_verification_result TO direct_writer`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = w.admin.Exec(context.Background(), `REVOKE INSERT ON record_verification_result FROM direct_writer; DROP ROLE IF EXISTS direct_writer`)
+	})
+	u, err := url.Parse(w.admin.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.User("direct_writer")
+	w.rdsn = u.String()
+	if code, _, stderr := w.command(t, nil, "verify"); code != 2 || w.storedRows(t) != 0 || !strings.Contains(stderr, "must be a member of record_verify_result") {
+		t.Fatalf("verify with a login that only holds INSERT: exit %d, %d rows, stderr %q, want exit 2, nothing stored and the preflight's refusal", code, w.storedRows(t), stderr)
 	}
 }

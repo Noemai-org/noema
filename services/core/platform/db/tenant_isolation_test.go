@@ -37,11 +37,12 @@ var verificationHalts = map[string]policyRow{
 	"tenant_verify_halt": {table: "tenant", name: "tenant_verify_halt", cmd: "w", roles: "record_verify", using: "true", check: "kill_switch"},
 }
 
-// verificationAppends is the one INSERT a verification login holds (REC-07; migration 0199): record_verify appends what it found, for any tenant, to record_verification_result and to no other table.
-// The policy is exactly `FOR INSERT TO record_verify WITH CHECK (true)`, the grant is INSERT and nothing else (no UPDATE, DELETE or TRUNCATE; the triggers of 0001 refuse them in any case), and
-// the table is named here with the reason. Any other table, role, command or expression fails the guards below.
+// verificationAppends is the one INSERT a verification-side login holds (REC-07; migrations 0199 and 0217, A2240): the result writer (record_verify_result, a login of its own and not the verifier)
+// appends what the verifier found, for any tenant, to record_verification_result and to no other table. The policy is exactly `FOR INSERT TO record_verify_result WITH CHECK (true)`, the grant is
+// INSERT and nothing else (no UPDATE, DELETE or TRUNCATE; the triggers of 0001 refuse them in any case), and the table is named here with the reason. record_verify holds no write on it. Any other
+// table, role, command or expression fails the guards below.
 var verificationAppends = map[string]policyRow{
-	"record_verification_result_verify_append": {table: "record_verification_result", name: "record_verification_result_verify_append", cmd: "a", roles: "record_verify", using: "", check: "true"},
+	"record_verification_result_writer_append": {table: "record_verification_result", name: "record_verification_result_writer_append", cmd: "a", roles: "record_verify_result", using: "", check: "true"},
 }
 
 // verificationRoles read every tenant's chain to verify its hash links (REC-05, SEC-09): SELECT only, by policy and by grant.
@@ -210,16 +211,6 @@ func TestEveryTableWithNoTenantIDHasBeenReviewed(t *testing.T) {
 	}
 }
 
-// reviewedAppendPolicy names the reviewed append policy of a table, "" when the table has none.
-func reviewedAppendPolicy(table string) string {
-	for name, p := range verificationAppends {
-		if p.table == table {
-			return name
-		}
-	}
-	return ""
-}
-
 func isTheReviewedAppend(p policyRow) bool {
 	want, ok := verificationAppends[p.name]
 	return ok && p.table == want.table && p.cmd == want.cmd && p.roles == want.roles && strings.TrimSpace(p.using) == want.using && strings.TrimSpace(p.check) == want.check
@@ -239,6 +230,34 @@ func onlyVerificationRoles(roles string) bool {
 	return roles != ""
 }
 
+// The result writer (A2240) holds INSERT on the one table and no other privilege on any table: the one reviewed append, in the catalog.
+func TestTheResultWriterHoldsOnlyTheReviewedAppend(t *testing.T) {
+	pool := migrated(t)
+	rows, err := pool.Query(ctx(t), `SELECT table_name, privilege_type FROM information_schema.role_table_grants WHERE grantee = 'record_verify_result' AND table_schema = 'public'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var tbl, priv string
+		if err := rows.Scan(&tbl, &priv); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		reviewed := false
+		for _, p := range verificationAppends {
+			reviewed = reviewed || (p.table == tbl && priv == "INSERT")
+		}
+		if !reviewed {
+			t.Errorf("record_verify_result holds %s on %s, which is not a reviewed append", priv, tbl)
+		}
+	}
+	if n != len(verificationAppends) {
+		t.Errorf("record_verify_result holds %d privileges, want the %d reviewed append", n, len(verificationAppends))
+	}
+}
+
 // A verification login can read and nothing else, on every table it can see (grants, not only policies).
 func TestTheVerificationLoginsCanOnlyReadAndThePowerLoginsCanOnlyReadTheRegistry(t *testing.T) {
 	pool := migrated(t)
@@ -254,10 +273,7 @@ func TestTheVerificationLoginsCanOnlyReadAndThePowerLoginsCanOnlyReadTheRegistry
 			if err := rows.Scan(&tbl, &priv); err != nil {
 				t.Fatal(err)
 			}
-			if _, reviewed := verificationAppends[reviewedAppendPolicy(tbl)]; role == "record_verify" && priv == "INSERT" && reviewed {
-				continue // the one reviewed append (REC-07)
-			}
-			t.Errorf("%s holds %s on %s: a verification login may only read", role, priv, tbl)
+			t.Errorf("%s holds %s on %s: a verification login may only read (the one reviewed append is the result writer's, A2240)", role, priv, tbl)
 		}
 		rows.Close()
 	}
