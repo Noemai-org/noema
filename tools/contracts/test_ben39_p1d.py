@@ -543,14 +543,15 @@ V5_ADDITIVE_MINORS = (
          "pattern": "^hof_[0-9A-Za-z]{2,32}$"
      }''')),
     ("4.14", "A1956, A1957, A1960, A1828", "/description", "text",
-     " Minor 4.14 (A1956, A1957, A1960, Interim; TRU-15; CAP-01; AGENT-15, additive): the payloads of three types no minor defined,"
-     " PlanCreatedPayload for PLAN_CREATED, ConfirmationReceivedPayload for CONFIRMATION_RECEIVED (with the optional signed approval"
-     " evidence, ConfirmationApproval and ApprovalSignature) and ExplanationRenderedPayload for EXPLANATION_RENDERED (with ShownText, the"
-     " text of a claim, and the optional structured answer); the SecurityKind TRIPWIRE_RULES_REFUSED, for a tripwire document refused at"
-     " load; and the GrantVoidReason CIRCUIT_OPEN, so a void by an open circuit is told apart from the kill switch. No event type is"
-     " added. The payload is not part of the hashed event body, only its hash is, so an event of the three types recorded as 3.0 stays"
-     " valid, and so does a GRANT_VOIDED of 4.7. record-event.v3 has neither the kind nor the reason, so an event that carries one is"
-     " written at 4.14 or later. record-event.v5 carries the same definitions and values byte for byte (A1062)."),
+     " Minor 4.14 (A1956, A1957, A1960, Interim; TRU-15; CAP-01; AGENT-15, additive): the payloads of three types no minor defined, PlanCreatedPayload for P"
+     "LAN_CREATED, ConfirmationReceivedPayload for CONFIRMATION_RECEIVED (with the optional signed approval evidence, ConfirmationApproval and ApprovalSigna"
+     "ture) and ExplanationRenderedPayload for EXPLANATION_RENDERED (with ShownText, the text of a claim, and the optional structured answer); the SecurityK"
+     "ind TRIPWIRE_RULES_REFUSED, for a tripwire document refused at load; and the GrantVoidReason CIRCUIT_OPEN, so a void by an open circuit is told apart "
+     "from the kill switch. One event type is added (A2303, Interim; TRU-08), POLICY_NO_RULE_MATCHED, the last of RecordEventType, with its payload PolicyNo"
+     "RuleMatchedPayload: a policy version was evaluated and no rule of it matched. POLICY_EVALUATED is unchanged and names at least one rule. The payload i"
+     "s not part of the hashed event body, only its hash is, so an event of the three types recorded as 3.0 stays valid, and so does a GRANT_VOIDED of 4.7. "
+     "record-event.v3 has neither the kind nor the reason, so an event that carries one is written at 4.14 or later. record-event.v5 carries the same defini"
+     "tions and values byte for byte (A1062)."),
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/SecurityKind/enum", "item", "TRIPWIRE_RULES_REFUSED"),
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/GrantVoidReason/description", "text",
      " Minor 4.14 adds CIRCUIT_OPEN, a tenth value: E6 (PERD §27.1, REQ-CAP-003): the capability's circuit does not admit the call (it is"
@@ -559,6 +560,27 @@ V5_ADDITIVE_MINORS = (
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/GrantVoidReason/enum", "item", "CIRCUIT_OPEN"),
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/GrantVoidedPayload/description", "text",
      " Minor 4.14 admits the reason CIRCUIT_OPEN."),
+    ("4.14", "A2303, A1828", "/$defs/RecordEventType/enum", "item", "POLICY_NO_RULE_MATCHED"),
+    ("4.14", "A2303, A1828", "/$defs/PolicyNoRuleMatchedPayload", "member", json.loads(r'''{
+        "description": "The payload of a POLICY_NO_RULE_MATCHED event: one policy version was evaluated for a decision and no rule of it matched (TRU-08; REQ-TRU-005, REQ-AUD-001; INV-09; A2303, Interim). Minor 4.14 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decision's own transaction, before DECISION_MADE; the decision is the event's own object_ref. One event stands for one policy version, as with POLICY_EVALUATED, and a version has one of the two for a decision, never both. policy_id and policy_version are PolicyEvaluatedPayload's; the writer names its own policy_id in policy_version. No rule list, because no rule matched; no reason, because a reason is a rule's; no outcome (DECISION_MADE carries it), no time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+        "type": "object",
+        "properties": {
+            "policy_id": {
+                "description": "The policy (policy-version.v1 policy_id).",
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+            },
+            "policy_version": {
+                "description": "The policy version that was evaluated, \"<policy_id>@<version>\" (decision-record.v3 policy_version).",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+            }
+        },
+        "required": [
+            "policy_id",
+            "policy_version"
+        ],
+        "additionalProperties": false
+    }''')),
     ("4.14", "A1956, A1957, A1960, A1828", "/$defs/PlanCreatedPayload", "member", json.loads(r'''{
          "description": "The payload of a PLAN_CREATED event: the plan a decision admitted, by its hash, its steps and the graph edges that admitted each step (PLN-03; REQ-PLN-001, REQ-AG-003, REQ-AUD-001, REQ-AUD-002; A1956, Interim). Minor 4.14 of record-event.v4 (AGENT-15). Written by Trust (core-trust), in the decision's own transaction; the event's own object_ref is the plan. plan.v1 and its hash are unchanged: plan_hash is the hash the grants of the plan carry, so a grant is traced to this event. The steps carry no parameter value. No writer wrote the type before this minor.",
          "type": "object",
