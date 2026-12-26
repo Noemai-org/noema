@@ -731,6 +731,8 @@
           "category": "POLICY_CLOCK",
           "event_kinds": [
             "session_start",
+            "governed_state",
+            "governed_state",
             "webhook",
             "confirm"
           ],
