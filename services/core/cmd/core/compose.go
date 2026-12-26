@@ -598,6 +598,8 @@ type composeDeps struct {
 	Explainer explainerSeams
 	// Obs is the process's metrics (obs_metrics.go, OBS-06): newProcess makes one when none is given, and a nil one (a test of one builder) observes nothing and changes no behaviour.
 	Obs *obsMetrics
+	// Dependencies lists what the process stands on, for /readyz (readiness_dependencies.go, OBS-05). Nil means none: the composition tests dial nothing. liveDeps sets it for main.
+	Dependencies func(Components, *RunningWorker) []dependency
 }
 
 // productionDeps is the real build: Trust's signing keys through custody.Open and Execution's verifier through keydir.Load (INV-29, SEC-20) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
@@ -990,7 +992,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	}
 	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
 	p.ExecutionRecovery = execRec
-	p.Handler = newMux(p.stopping.readiness(ctx, withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf)), api)
+	p.Handler = newMux(p.stopping.readiness(ctx, withLiveDependencies(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), d, c, rw)), api)
 	p.Close = closeBoth(p.stopping.begin, closeBoth(timers.Stop, processCloser(rw, surf.Recovery, closeBoth(stopObserver, closeSurfaces), closeComponents)))
 	if err := startLapses(ctx, env, timers, rw); err != nil {
 		p.Close()
