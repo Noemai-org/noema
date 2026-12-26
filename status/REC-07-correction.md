@@ -20,10 +20,10 @@ Recovery from a well-formed but wrong anchor in a write-once store. Nothing is d
 - **Its key in the store**: `anchors/v1/<tenant>/correction-<first 32 hex of SHA-256(wrong_key 0x00 wrong_version_id)>.json`: the same prefix, so the verifier's read-only identity and the writer's put-only identity (whose bucket policy is the anchors prefix, SEC-14) need no new right. A second correction of the same version lands as a second version of the same key (harmless, the store keeps both).
 
 ### What the checker does (`record/anchor`)
-A listed object whose key has the correction shape is parsed as a correction, not as an anchor. A correction is not counted in `Result.Anchors` and never becomes `Newest`. One that does not parse (not canonical, unknown member, wrong tenant, wrong shape, a key that is not its own) is a malformed object like any other (a finding, an ERROR, A2240). The checker verifies no signature: it has no keys. It returns the parsed corrections (`Result.Corrections`, with the key and version id they were found at) and every finding as before.
+A listed object whose key has the correction shape is parsed as a correction, not as an anchor. A valid correction is not counted in `Result.Anchors` and never becomes `Newest`; a correction-shaped object that is not a valid correction of this tenant is a malformed object and is counted as an object read (so a finding never outnumbers what was read, which the result table's check requires). One that does not parse (not canonical, unknown member, wrong tenant, wrong shape, a key that is not its own) is a malformed object like any other (a finding, an ERROR, A2240). The checker verifies no signature: it has no keys. It returns the parsed corrections (`Result.Corrections`, with the key and version id they were found at) and every finding as before.
 
 ### What the verifier does (`record/verify`)
-After the anchor check, in the same snapshot, for each parsed correction: it **verifies** the correction (the form was checked by the checker; here the signature and the key): `key_id` is registered in `signing_key`; the key's identity is `core-record`; the key is not revoked at or before `corrected_at` with `compromised_since` (the rule of `UNTRUSTED_KEY` for events); the signature verifies under the tag over the canonical bytes. A verified correction **voids** exactly the finding(s) whose `Key` and `VersionID` equal the ones it names, and nothing else: not another anchor, not a finding of the chain. A valid correction produces no finding, so a correction that names another correction voids nothing; a malformed object of any name, a correction-shaped one included, is a finding and can be named (otherwise anyone who can write to the store could plant an object that no correction could ever void). A correction that does not verify changes nothing, and it is itself a finding (a malformed object: an ERROR, never a halt), so a forged correction is alerted. The voided anchor is still read (it counts in `Anchors`) but it is no longer a finding and cannot be `Newest`. The tenant's kill switch is not cleared by a correction (clearing is its own audited action, REQ-OPS-002): the correction removes the cause, and the verifier's next run stores a result with no finding.
+After the anchor check, in the same snapshot, for each parsed correction: it **verifies** the correction (the form was checked by the checker; here the signature and the key): `key_id` is registered in `signing_key`; the key's identity is `core-record`; the key is not revoked at or before `corrected_at` with `compromised_since` (the rule of `UNTRUSTED_KEY` for events); the signature verifies under the tag over the canonical bytes. A verified correction **voids** exactly the finding(s) whose `Key` and `VersionID` equal the ones it names, and nothing else: not another anchor, not a finding of the chain. A valid correction produces no finding, so a correction that names another correction voids nothing; a malformed object of any name, a correction-shaped one included, is a finding and can be named (otherwise anyone who can write to the store could plant an object that no correction could ever void). A correction that does not verify changes nothing, and it is itself a finding (a malformed object: an ERROR, never a halt), so a forged correction is alerted, and it is counted as an object read. The voided anchor is still read (it counts in `Anchors`) but it is no longer a finding and cannot be `Newest`. The tenant's kill switch is not cleared by a correction (clearing is its own audited action, REQ-OPS-002): the correction removes the cause, and the verifier's next run stores a result with no finding.
 - *Only once the correction verifies*: until then the wrong anchor is still a finding, and the tenant stays halted.
 - *A correction cannot hide a truncation by voiding a true anchor*: the signature is the Record key's, which the store's writer does not hold; a forged or unsigned correction is refused. The stronger cross-check (a correction is honoured only if the Record holds the event that recorded it) needs the event type below, and is the first thing to add when that is ruled.
 
@@ -32,7 +32,7 @@ After the anchor check, in the same snapshot, for each parsed correction: it **v
 1. refuses unless the actor holds the permission `anchor.correct` and the assurance is `STEP_UP` (the console's A2023 mechanism; the token verifier is not built, so this is the seam: `Actor` is plain data that the route's adapter fills from the verified token);
 2. validates the request (the wrong key under the actor's tenant prefix, the version id's shape, the reason);
 3. reads the wrong anchor from the store (`anchor.Reader.Get`): a correction of an object that is not there is refused (a typo is not a correction);
-4. builds the document and signs it with the Record key (`Signer`, a `*signing.Ring` of `core-record` in production);
+4. builds the document and signs it with the Record key (`Signer`: `Newest()` names the key first, because the key ID is a part of what the signature covers, then `SignJCS`; a `*signing.Ring` of `core-record` in production); a signer whose key ID is not the Record key's, or whose signed bytes are not the document's, is refused;
 5. **records it first** (`Recorder.RecordCorrection`; the Record comes first, PERD 32.4: if the append fails nothing is stored);
 6. puts the document (`anchor.Putter`, the put-only writer).
 A failure after step 5 returns an error that says the correction was recorded but not stored; calling again is safe (same key, a new version). Nothing is deleted anywhere.
@@ -47,3 +47,58 @@ A failure after step 5 returns an error that says the correction was recorded bu
 - Q2: may a correction name a **malformed** object (a key and a version id and nothing to read)? Today it can: the verifier voids "the finding of that key and version", whatever kind. The safer reading would restrict it to well-formed wrong anchors (A2241 as ruled); the A2240 consequence is that a malformed object keeps a tenant non-CURRENT for ever otherwise. Built as: **allowed**, because the finding is named by identifiers only; say if it should not be.
 - Q3: the permission name (`anchor.correct`) and the role. `operator-role.md` names `mode.change`; this one is new.
 - Q4: should the correction be honoured only when the Record holds its event (cross-check)? Recommended; needs Q1.
+
+## Session 2026-12-26 · slice owner under IO (A2241)
+
+### Audit before build (AGENTS section 3a)
+| Item | What `main` (and the A2240 branch) satisfies | Missing (built here) |
+|---|---|---|
+| A document that names a wrong anchor, with a reason, signed with the Record key | none | `record/anchor/correction.go`, `execution/signing.AnchorCorrectionTag` |
+| The verifier voids the named anchor once the correction verifies; an unverifiable one changes nothing; the tenant stays halted until then | none (`checkAnchors` has no such rule) | `record/verify/corrections.go`, one call in `checkAnchors` |
+| The operator action: step-up, a permission, the tenant from the actor, the wrong anchor must exist | none; the operator token verifier and the step-up check are not built (`docs/design/operator-role.md`, section 8) | `record/anchorcorrect` with the seams, no console |
+| A Record event records it | none: no event type or `SecurityKind` fits | **not built: awaits a ruling (Q1)**; the `Recorder` seam is tested for order and refusal |
+
+Overlap check (section 3b): no open PR touches `record/anchor`, `record/anchorcorrect`, `execution/signing` or `record/verify/anchors.go` beyond the A2240 branch this one is stacked on. #1790 (TRU-RELEASE-2, the modes) adds `trust/modes` and the operator-role note; the permission name `anchor.correct` is new and is the one place the two will have to agree (Q3).
+
+### What I decided (for the Architect to confirm or replace)
+1. The correction is stored in the **same prefix** as the anchors (no new bucket right): the IAM of the real store is outside this repository (SEC-14), and a new prefix would be a new right.
+2. A forged correction is a **malformed finding** (an ERROR, A2240), not a halt: otherwise anyone who can write to the store could shut a tenant down with a bad correction.
+3. A correction **voids findings by key and version ID, whatever their kind** (a malformed object included: Q2): there is nothing else to name.
+4. The permission is `anchor.correct` and the assurance `STEP_UP` (the value `trust/confirm.AssuranceStepUp` already uses); both are constants of `record/anchorcorrect`, checked by exact string.
+5. **Not built, by the brief and the rule:** the Record event's adapter and type (Q1), the console, the token verifier, the `cmd/ops` route. `Recorder` is the seam, and the order "record, then store" is tested against a double.
+6. `execution/signing` gains one tag constant and one line in `known()`: a Tier 1 path (keys); SR reads it. No existing tag, key, or signature changed (`go test ./execution/signing` ok).
+
+### Adversarial QA checklist (what I ran; sandbox pgsodium shim, never committed)
+- [x] Red seen failing, own commit `5477365f3`: 5 tests in `record/anchor`, 10 in `record/verify` (6 subtests), 7 in `record/anchorcorrect`; scaffold signatures only. Red not observed in CI.
+- [x] Green: `go test -race -count=1 ./record/anchor ./record/anchorcorrect ./record/verify ./execution/signing` (Go 1.24.13) ok. Wide `go test -count=1 ./...`: the failing set equals the base's (17 lines, the shim's), 180 packages ok.
+- [x] Boundary and fault cases: wrong tenant (a correction naming another tenant's anchor is not a valid document; one stored under another tenant's prefix is a malformed object and touches no one), wrong identity (core-trust's key, an unregistered key, a key ID of another identity, a revoked key), replay (the same correction twice: same key, a second version), crash points (the Record refuses: nothing stored; the store fails after the Record: the error says so, a retry is safe), empty and huge (empty and 501-character reason, a 513-character version ID, a version ID that is a path), the digit-run rule on the reason.
+- [x] Try-to-break: a forged or unsigned correction voids nothing and is alerted; a correction cannot void a truncation shown by another anchor; a correction cannot void another version of the same key; a correction does not clear the kill switch; a correction of an anchor that does not exist is refused at the operator action; a signature over a correction cannot be replayed as an event, a receipt or a verdict (domain separation, tested with every other tag).
+- [x] Non-root (uid 65534): `record/anchor`, `record/anchorcorrect`, `record/verify` PASS in full.
+- [x] gofmt, vet, golint `[]`, neutrality_guard exit 0, gitleaks over `4d57c546f..HEAD`: no leaks; `git diff --stat 4d57c546f HEAD`: 14 files, all in `record/{anchor,anchorcorrect,verify}`, `execution/signing`, `internal/recordsig` (a test aid: `SignDoc`) and this file.
+- [ ] Not run: CI; the real pgsodium extension; Docker.
+
+### Hand mutants (each edit, the test that killed it)
+| # | Edit | Killed by |
+|---|---|---|
+| N1 | void by key only (ignore the version ID) | `TestACorrectionVoidsExactlyTheAnchorItNames` |
+| N2 | the signature is not checked | `TestACorrectionThatDoesNotVerifyChangesNothingAndIsAnAlertedFinding` |
+| N3 | the key's identity is not checked | the same test (the core-trust cases) |
+| N4 | a forged correction is not reported as a finding | the same test (`want the mismatch and the forged correction`) |
+| N5 | any verified correction voids every finding | `TestACorrectionVoidsExactly...`, `TestACorrectionDoesNotHideATruncationOfAnotherAnchor` |
+| N6 | the revocation rule dropped | `TestACorrectionSignedUnderARevokedKeyOnlyVerifiesFromBeforeItWasCompromised` (**survived the first tests**; added, own commit) |
+| N7 | a valid correction counted as an anchor | `TestTheCheckerReadsACorrectionApartFromTheAnchors` |
+| N8 | the Record event after the store | `TestACorrectionIsSignedWithTheRecordKeyRecordedFirstAndThenStored`, `TestWhenTheRecordRefusesTheEventNothingIsStored` |
+| N9, N9b | the permission / the step-up not checked | `TestWithoutThePermissionOrTheStepUpNothingHappens` |
+| N10 | the digit-run guard removed | `TestARequestThatIsNotValidIsRefusedBeforeAnythingIsRecorded` |
+| N11 | signed under the record-event tag | `TestACorrectionIsSignedWithTheRecordKeyRecordedFirstAndThenStored` |
+| N12 | the existence check removed | `TestACorrectionOfAnAnchorThatIsNotInTheStoreIsRefused` |
+| N13b | the key-name check dropped | `TestACorrectionThatIsNotExactlyWhatTheOperatorActionWritesIsRefused` |
+| N13 | the tenant-prefix check dropped alone | **survives, equivalent**: the key-name check refuses every key the prefix check would (a key of another tenant keeps slashes after the tenant's prefix). Kept as defence in depth. |
+
+## Index rows to add
+`services/core/README.md` / `docs/architecture.md`: `record/anchorcorrect` (operator correction anchor), `record/anchor/correction.go`, `record/verify/corrections.go`; `execution/signing`: `AnchorCorrectionTag`; `status/README.md`: this file.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's ruling on Q1 (the Record event), then the `Recorder` adapter in the `ops` composition and the contract change (AGENT-15), then the cross-check "a correction is honoured only if the Record holds its event" (Q4), then the route and the console screen.
+- Files to read first: `record/anchorcorrect/correct.go`, `record/verify/corrections.go`, `record/anchor/correction.go`.
+- Do not touch: migrations 0199 and 0200.
