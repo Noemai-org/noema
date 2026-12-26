@@ -269,3 +269,35 @@ func TestACorrectionNeverReachesAnotherTenant(t *testing.T) {
 		}
 	}
 }
+
+// DEC-2026-11-01 D5: a correction signed under a key that was revoked at or before the correction does not verify (the rule that makes an event UNTRUSTED_KEY); one signed before the key was
+// found compromised still does.
+func TestACorrectionSignedUnderARevokedKeyOnlyVerifiesFromBeforeItWasCompromised(t *testing.T) {
+	for name, c := range map[string]struct {
+		compromisedSince string
+		voids            bool
+	}{
+		"the key was compromised before the correction":                    {"2026-11-03 01:00:00+00", false},
+		"the key was compromised at the instant of the correction":         {"2026-11-03 02:00:00+00", false},
+		"the key was found compromised only after the correction was made": {"2026-11-03 03:00:00+00", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, "ten_aa")
+			store := &memStore{}
+			w.withAnchors(store)
+			w.appendN(t, "ten_aa", 3)
+			key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
+			w.correction(t, store, "ten_aa", key, version, nil) // corrected_at 2026-11-03T02:00:00Z
+			if _, err := w.admin.Exec(ctx(t), `SELECT key_revoke('core-record.ed25519.1', $1::timestamptz)`, c.compromisedSince); err != nil {
+				t.Fatal(err)
+			}
+			rep, err := w.v.Run(ctx(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := rep.Results[0].Anchor.Findings == 0; got != c.voids {
+				t.Fatalf("anchor report %+v: voided %v, want %v", rep.Results[0].Anchor, got, c.voids)
+			}
+		})
+	}
+}
