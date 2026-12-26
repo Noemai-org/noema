@@ -1,31 +1,24 @@
 package db_test
 
 // UI-08 CONSOLE-5 (REQ-UI-003, REQ-SEC-004, REQ-AUD-003; INV-12, INV-25, AGENT-21; A1901 items 1 and 2, A1903, A1904): what the dashboard and the analytics read through the console's read-only role: eight
-// functions of the login's own tenant that give facts (a row per case, decision, receipt, approval, handoff, exposure and version change) and no document, no word and no clock. The seeded set below is
-// SYNTHETIC and small enough to count by hand: open, unknown, expired, answered-without-an-action, two currencies and another tenant's cases are all in it.
+// functions of the login's own tenant that give facts (a row per case, decision, receipt, approval, handoff, exposure and version change) and no document, no word and no clock. The seeded set (internal/consoleseed)
+// is SYNTHETIC and small enough to count by hand: open, unknown, expired, answered-without-an-action, two currencies and another tenant's cases are all in it.
 
 import (
-	"context"
 	"fmt"
-	"math/rand"
-	"sort"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+	"github.com/Noemai-org/noema/services/core/internal/consoleseed"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/ids"
-	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 var (
-	dAsOf = time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
-	dFrom = time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
-	dTo   = time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	dAsOf = consoleseed.AsOf
+	dFrom = consoleseed.From
+	dTo   = consoleseed.To
 )
 
 func newDashWorld(t *testing.T) *consoleWorld {
@@ -38,176 +31,10 @@ func newDashWorld(t *testing.T) *consoleWorld {
 		trustA: testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_aa")}
 }
 
-func at(day, h, m int) string {
-	return time.Date(2026, 12, day, h, m, 0, 0, time.UTC).Format("2006-01-02 15:04:05+00")
-}
+func at(day, h, m int) string { return consoleseed.At(day, h, m) }
 
 // dashSeed holds one investigation and what hangs on it. Every column the functions read is set; every other NOT NULL column has a synthetic value.
-type dashCase struct {
-	n                              int
-	tenant, state                  string
-	requested, updated             string
-	channel                        string
-	pack                           string
-	outcome                        string // the decision outcome, "" for none
-	reasons                        string // a JSON array
-	issued                         string
-	capability                     string // grant binding, "" for none
-	mode                           string
-	receipt, verdict, verdictAt    string // "" for none
-	approval                       string // "", ACCEPT, DECLINE, OPEN, EXPIRED
-	askedAt, answeredAt, expiresAt string
-	planCaps, sla                  string
-	exposureUnit                   string
-	exposure                       int64
-	released                       bool
-}
-
-func (w *consoleWorld) seedDash(t *testing.T) {
-	t.Helper()
-	conn, err := w.admin.Acquire(ctx(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
-	run := func(q string, args ...any) {
-		t.Helper()
-		if _, err := conn.Exec(context.Background(), q, args...); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
-	}
-	run(`SET session_replication_role = replica`)
-	run(`ALTER TABLE execution_receipt DISABLE TRIGGER execution_receipt_verify`)             // a receipt is signed and bound to the recorded spend of its grant; the rows here are SYNTHETIC and the test database is its own
-	defer run(`ALTER TABLE execution_receipt ENABLE ALWAYS TRIGGER execution_receipt_verify`) // the synthetic rows need none of the chain, hash, signature or foreign-key machinery: only the columns the functions read
-	cases := []dashCase{
-		{n: 1, tenant: "ten_aa", state: "COMPLETED", requested: at(26, 8, 0), updated: at(26, 8, 30), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: at(26, 8, 5), capability: "tst.cap.one", mode: "GOVERNED",
-			receipt: "rcp_1", verdict: "ACHIEVED", verdictAt: at(26, 8, 20), exposureUnit: "USD", exposure: 1000},
-		{n: 2, tenant: "ten_aa", state: "COMPLETED", requested: at(26, 7, 0), updated: at(26, 7, 40), channel: "proposal", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: at(26, 7, 25), capability: "tst.cap.two", mode: "ASSISTED",
-			receipt: "rcp_2", verdict: "ACHIEVED", verdictAt: at(26, 7, 35), approval: "ACCEPT", askedAt: at(26, 7, 10), answeredAt: at(26, 7, 20), expiresAt: at(26, 19, 0), exposureUnit: "EUR", exposure: 700},
-		{n: 3, tenant: "ten_aa", state: "REJECTED", requested: at(26, 6, 0), updated: at(26, 6, 5), channel: "text", pack: "1.0.0", outcome: "REJECT", reasons: `["tst.reason.not_theirs","STALE_EVIDENCE"]`},
-		{n: 4, tenant: "ten_aa", state: "ESCALATED", requested: at(26, 5, 0), updated: at(26, 5, 30), channel: "text", pack: "1.0.0", outcome: "ESCALATE", reasons: `["tst.reason.needs_person"]`, planCaps: `["tst.cap.one"]`, sla: "BREACHED"},
-		{n: 5, tenant: "ten_aa", state: "AWAITING_CONFIRMATION", requested: at(26, 8, 50), updated: at(26, 8, 55), channel: "text", pack: "1.0.0", outcome: "CONFIRM", reasons: `[]`, approval: "OPEN", askedAt: at(26, 8, 52), expiresAt: at(26, 12, 0), capability: ""},
-		{n: 6, tenant: "ten_aa", state: "AWAITING_EXTERNAL_OUTCOME", requested: at(26, 8, 10), updated: at(26, 8, 45), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: at(26, 8, 12), capability: "tst.cap.one", mode: "GOVERNED",
-			receipt: "rcp_3", verdict: "UNKNOWN", verdictAt: at(26, 8, 40)},
-		{n: 7, tenant: "ten_aa", state: "COMPLETED", requested: at(25, 22, 0), updated: at(25, 22, 10), channel: "text", pack: "1.0.0"},
-		{n: 8, tenant: "ten_aa", state: "EXPIRED", requested: at(26, 2, 0), updated: at(26, 3, 0), channel: "text", pack: "1.0.0", outcome: "CONFIRM", reasons: `[]`, approval: "EXPIRED", askedAt: at(26, 2, 5), expiresAt: at(26, 3, 0)},
-		{n: 9, tenant: "ten_aa", state: "COMPLETED", requested: at(25, 10, 0), updated: at(25, 10, 30), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: at(25, 10, 5), capability: "tst.cap.one", mode: "GOVERNED",
-			receipt: "rcp_4", verdict: "ACHIEVED", verdictAt: at(25, 10, 20), exposureUnit: "USD", exposure: 500, released: true},
-		{n: 10, tenant: "ten_bb", state: "COMPLETED", requested: at(26, 8, 0), updated: at(26, 8, 30), channel: "text", pack: "9.9.9", outcome: "ALLOW", reasons: `[]`, issued: at(26, 8, 5), capability: "tst.cap.one", mode: "GOVERNED",
-			receipt: "rcp_9", verdict: "ACHIEVED", verdictAt: at(26, 8, 20), exposureUnit: "USD", exposure: 9999},
-	}
-	// the Record's INPUT_RECEIVED of each case, appended with a real signature in time order (the Manual clock only moves forward): the time the case was requested
-	events := map[int]string{}
-	order := append([]dashCase(nil), cases...)
-	sort.Slice(order, func(i, j int) bool { return order[i].requested < order[j].requested })
-	clk := clock.NewManual(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
-	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(7))), Signers: recordsig.For(t, w.admin, "dash", nil, "core-workflows")}
-	logins := map[string]*pgxpool.Pool{}
-	for _, c := range order {
-		if logins[c.tenant] == nil {
-			logins[c.tenant] = testpg.TenantLogin(t, w.admin, w.dsn, "orchestrator_rw", c.tenant)
-		}
-		tm, err := time.Parse("2006-01-02 15:04:05+00", c.requested)
-		if err != nil {
-			t.Fatal(err)
-		}
-		clk.Advance(tm.Sub(clk.Now()))
-		tx, err := logins[c.tenant].BeginTx(ctx(t), pgx.TxOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		st, err := app.Append(ctx(t), tx, chain.Event{TenantID: c.tenant, CorrelationID: fmt.Sprintf("corr_c%d", c.n), WrittenBy: "core-workflows", Actor: "core-workflows", EventType: "INPUT_RECEIVED", ObjectRef: "obj_in"})
-		if err != nil {
-			_ = tx.Rollback(ctx(t))
-			t.Fatal(err)
-		}
-		if err := tx.Commit(ctx(t)); err != nil {
-			t.Fatal(err)
-		}
-		events[c.n] = st.EventID
-	}
-	for _, c := range cases {
-		corr := fmt.Sprintf("corr_c%d", c.n)
-		inv := fmt.Sprintf("inv_c%d", c.n)
-		dec := fmt.Sprintf("dec_c%d", c.n)
-		run(`INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, updated_at, principal_ref, principal_role, authn_ref)
-			VALUES ($1,$2,$3,$4,$5,1,$6::timestamptz,'usr_01','customer','ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')`, c.tenant, inv, events[c.n], corr, c.state, c.updated)
-		run(`INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at)
-			VALUES ($1,$2,1,'n','sha256:'||repeat('a',64),$3, jsonb_build_object('intent_id',$2::text,'tenant_id',$1::text,'correlation_id',$3::text,'version',1,'status','VALIDATED','intent_node','n','source',jsonb_build_object('channel',$4::text)), $5::timestamptz)`,
-			c.tenant, "int_c"+fmt.Sprint(c.n), corr, c.channel, c.requested)
-		if c.outcome != "" {
-			created := c.requested
-			if c.issued != "" {
-				created = c.issued
-			}
-			run(`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value, created_at)
-				VALUES ($1,$2, `+testpg.BoundFieldsSQL+` || jsonb_build_object('decision_id',$1::text,'tenant_id',$2::text,'correlation_id',$3::text,'outcome',$4::text,'reason_codes',$5::jsonb,'pack_version',$6::text,'issued_at',COALESCE($7::text, '2026-12-26T00:00:00Z'),'sig',jsonb_build_object('key_id','k','value','v')), $4, 'sha256:'||repeat('0',64), '[]', 'k', 'v', $8::timestamptz)`,
-				dec, c.tenant, corr, c.outcome, c.reasons, c.pack, nullIfEmpty(isoOf(c.issued)), created)
-		}
-		if c.planCaps != "" {
-			run(`INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts, sla_phase, recorded_at) VALUES ($1,$2,$3::jsonb,'{}','{}',$4,$5::timestamptz)`, c.tenant, dec, c.planCaps, c.sla, c.requested)
-		}
-		if c.capability != "" {
-			run(`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, status, policy_id, policy_version, expires_at, sig_key_id, sig_value, created_at) VALUES ($1,$2,$3,$4,'{}','SPENT','p','1',$5::timestamptz + interval '1 hour','k','v',$5::timestamptz)`,
-				fmt.Sprintf("grt_c%d", c.n), c.tenant, dec, fmt.Sprintf("n_c%d", c.n), c.issued)
-			run(`INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode, bound_at) VALUES ($1,$2,$3,'',1,$4,$5::timestamptz)`, c.tenant, fmt.Sprintf("grt_c%d", c.n), c.capability, c.mode, c.issued)
-		}
-		if c.receipt != "" {
-			state := "ACKNOWLEDGED"
-			if c.verdict == "UNKNOWN" {
-				state = "OUTCOME_UNKNOWN"
-			}
-			run(`INSERT INTO execution_receipt (receipt_id, tenant_id, grant_id, attempt, idempotency_key, logical_action, execution_state, raw_status, dispatched_at, json, sig_key_id, sig_value, signed_jcs, created_at)
-				VALUES ($1,$2,$3,1,$4,'TST_ACTION',$5,'OK',$6::timestamptz,'{}','k','v','\x00',$6::timestamptz)`, c.receipt, c.tenant, fmt.Sprintf("grt_c%d", c.n), "idk_v1_"+c.receipt, state, c.issued)
-			run(`INSERT INTO outcome_verdict (verdict_id, tenant_id, correlation_id, receipt_id, verification_id, outcome_definition, verdict, reason, predicate_result, evidence_reads, verified_at, json, sig_key_id, sig_value)
-				VALUES ($1,$2,$3,$4,$5,'od','`+c.verdict+`','synthetic',true,ARRAY['evr_x'],$6::timestamptz,'{}','k','v')`, "ver_c"+fmt.Sprint(c.n), c.tenant, corr, c.receipt, "vrf_c"+fmt.Sprint(c.n), c.verdictAt)
-		}
-		if c.approval != "" {
-			run(`INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash,
-				plan_hash, policy_version, binding_hash, requirement, requester_id, requested_at, expires_at)
-				SELECT v.t, v.id, v.corr, 'int_' || v.id, 1, 'prn_1', 'sha256:i', v.cap, 'tgt_' || v.id, 'p', 'e', 'l', 'pol',
-				  'sha256:' || encode(sha256(convert_to('{"capability_id":"' || v.cap || '","evidence_set_hash":"e","intent_hash":"sha256:i","params_hash":"p","plan_hash":"l","policy_version":"pol","principal_id":"prn_1","target_ref":"tgt_' || v.id || '"}', 'UTF8')), 'hex'),
-				  'SELF', 'prn_1', v.asked::timestamptz, v.ex::timestamptz
-				  FROM (VALUES ($1::text, $2::text, $3::text, COALESCE(NULLIF($4::text,''),'tst.cap.two'), $5::text, $6::text)) v(t, id, corr, cap, asked, ex)`, c.tenant, fmt.Sprintf("cfr_c%d", c.n), corr, c.capability, c.askedAt, c.expiresAt)
-			switch c.approval {
-			case "ACCEPT", "DECLINE":
-				run(`INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles, answered_at, recorded_at, packet_hash) VALUES ($1,$2,$3,$4,'prn_2',ARRAY['r'],$5::timestamptz,$5::timestamptz,'sha256:'||repeat('b',64))`,
-					c.tenant, fmt.Sprintf("cfe_c%d", c.n), fmt.Sprintf("cfr_c%d", c.n), c.approval, c.answeredAt)
-			case "EXPIRED":
-				run(`INSERT INTO confirmation_expiry (tenant_id, confirmation_request_id, observed_at, recorded_at) VALUES ($1,$2,$3::timestamptz,$3::timestamptz)`, c.tenant, fmt.Sprintf("cfr_c%d", c.n), c.expiresAt)
-			}
-		}
-		if c.exposureUnit != "" {
-			run(`INSERT INTO exposure_entry (tenant_id, decision_id, currency, magnitude, recorded_at, unit) VALUES ($1,$2,$3,$4,$5::timestamptz,$3)`, c.tenant, dec, c.exposureUnit, c.exposure, c.issued)
-			if c.released {
-				run(`INSERT INTO exposure_release (tenant_id, decision_id, reason, released_at) VALUES ($1,$2,'WATCH_CLOSED',$3::timestamptz)`, c.tenant, dec, c.verdictAt)
-			}
-		}
-	}
-	// a decision of a non-currency unit is not money and is left out; an envelope per unit
-	run(`INSERT INTO exposure_envelope (tenant_id, currency, limit_magnitude, provisioned_by, unit) VALUES ('ten_aa','USD',100000,'x','USD'),('ten_aa',NULL,50,'x','tst.unit.items')`)
-	run(`INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at) VALUES ('ten_aa','pol_1','2.0',policy_version_key('2.0'),'x',$1::timestamptz)`, at(25, 10, 0))
-	run(`INSERT INTO tenant_pack_set (tenant_id, pack_ref, manifest_sha256, bound_by, bound_at) VALUES ('ten_aa','tst@1','sha256:'||repeat('a',64),'x',$1::timestamptz)`, at(24, 9, 0))
-	run(`INSERT INTO capability_mode_config (tenant_id, capability_id, segment, config_version, read_enabled, write_mode, changed_by, changed_at) VALUES ('ten_aa','tst.cap.one','',1,true,'GOVERNED','operator:x',$1::timestamptz),('ten_bb','tst.cap.one','',1,true,'GOVERNED','operator:x',$1::timestamptz)`, at(25, 14, 0))
-}
-
-func isoOf(s string) string {
-	if s == "" {
-		return ""
-	}
-	tm, err := time.Parse("2006-01-02 15:04:05+00", s)
-	if err != nil {
-		return ""
-	}
-	return tm.Format("2006-01-02T15:04:05Z")
-}
-
-func nullIfEmpty(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
+func (w *consoleWorld) seedDash(t *testing.T) { t.Helper(); consoleseed.Seed(t, w.admin, w.dsn) }
 
 func (w *consoleWorld) dashCall(t *testing.T, p *pgxpool.Pool, sql string, args ...any) [][]any {
 	t.Helper()
@@ -354,6 +181,14 @@ func TestTheHandoffFactsAreReadThroughTheSameViewAsTheList(t *testing.T) {
 	w := newDashWorld(t)
 	if n := len(w.dashCall(t, w.a, `SELECT 1 FROM console_handoff_facts_t($1, $2)`, dFrom, dTo)); n != 0 {
 		t.Fatalf("an empty tenant has %d handoffs", n)
+	}
+	w.seedDash(t)
+	got := w.dashCall(t, w.a, `SELECT o_mode, o_opened_at IS NOT NULL, o_capability FROM console_handoff_facts_t($1, $2) ORDER BY o_at`, dFrom, dTo)
+	if len(got) != 3 || got[0][0] != "ASSISTED" || got[0][1] != true || got[1][0] != "GOVERNED" || got[1][1] != false || got[2][0] != "SHADOW" { // the SHADOW one is a would-have: it is read, and never counted as a handoff by the counting
+		t.Fatalf("A reads handoffs %v", got)
+	}
+	if b := w.dashCall(t, w.b, `SELECT 1 FROM console_handoff_facts_t($1, $2)`, dFrom, dTo); len(b) != 0 {
+		t.Fatalf("B reads A's handoffs: %v", b)
 	}
 }
 

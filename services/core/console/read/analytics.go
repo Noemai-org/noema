@@ -143,9 +143,19 @@ var errTooMany = errors.New("read: the window holds more rows than the bound")
 // ErrTooManyRows is returned when a window holds more rows of one kind than the bound the caller gave.
 var ErrTooManyRows = errTooMany
 
-// Facts reads the eight functions for the window [from, to) at the instant asOf. maxRows bounds each list; a longer one is ErrTooManyRows and no figure is made of a part.
+// WithFactBound returns the reader with the most rows of one kind that a read of the facts may hold (the enterprise's setting, no default: AGENT-16). Without it Facts refuses every read.
+func (d *DB) WithFactBound(n int) (*DB, error) {
+	if n < 1 {
+		return nil, errors.New("read: the bound of the facts is a positive number")
+	}
+	c := *d
+	c.maxFacts = n
+	return &c, nil
+}
+
+// Facts reads the eight functions for the window [from, to) at the instant asOf. The bound set by WithFactBound limits each list; a longer one is ErrTooManyRows and no figure is made of a part.
 func (d *DB) Facts(ctx context.Context, from, to, asOf time.Time) (Facts, error) {
-	return d.FactsBounded(ctx, from, to, asOf, 0)
+	return d.FactsBounded(ctx, from, to, asOf, d.maxFacts)
 }
 
 // FactsBounded is Facts with a bound on the rows of each list; zero is no read at all (a caller that has no bound is refused).

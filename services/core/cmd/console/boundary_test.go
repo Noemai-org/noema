@@ -18,7 +18,7 @@ const sharedList = "orchestrator/handoff/list"
 
 var allowed = []string{
 	"cmd/console",
-	"console/access", "console/actions", "console/app", "console/oidc", "console/opsclient", "console/read", "console/secretfile", "console/session", "console/settings", "console/web", "console/words",
+	"console/access", "console/actions", "console/app", "console/definitions", "console/metrics", "console/oidc", "console/opsclient", "console/read", "console/secretfile", "console/session", "console/settings", "console/web", "console/words",
 	"internal/contracts", "platform/clock", "platform/ids", "platform/operatoraction", "platform/opsview", "platform/packload",
 	// UI-08 slice 3: the handoff builder's read-only list (EXE-18), which reads the Record through the functions of migration 0094 and writes nothing. TestTheOneSharedHandoffPackageOnlyReads holds it to that.
 	sharedList,
