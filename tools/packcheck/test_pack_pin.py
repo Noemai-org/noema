@@ -7,7 +7,11 @@ reviewed content change." The change is the `handoff` object (console only, A204
 recorded G1 and GW1 cases is byte-identical before and after, and nothing was re-recorded (status/EXE-18-fintech-handoff.md).
 
 The manifest's pin moved a second time on 25 Dec 2026, by ruling A2119 (Interim, relayed, not yet committed): the freeze allowance of `limits/trust_limits.json` lists only steps of the pack's own handoff, which
-has none, so the member is gone. Only that file's hash moved in the manifest; the pack's own pin did not. No request carries the limits. Any other change under this label still fails here."""
+has none, so the member is gone. Only that file's hash moved in the manifest; the pack's own pin did not. No request carries the limits.
+
+Both pins move in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and again in the one of the DRAFT wording, each only if a Founder merges it: three evidence sources gain
+`read_capability` (A1949), and two slots gain the key of the question that asks for them. No model request carries a source or a question key, and the tests of the recorded G1 and GW1 requests find every
+request served as before."""
 import hashlib
 import json
 import unittest
@@ -15,8 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "6ec21823cfbc1fc046f1a21f6cdb7463593e2d8c690a7081386e564108eb94c5"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
-PACK_SHA256 = "eea713f0455a2694b4ca9fbcfce22b3fbadd9e36da328aaf3763a20a87b508bf"  # packs/fintech_v1.json: the pack the compile request carries
+MANIFEST_SHA256 = "35b6709b7ddc720656088e022a916db4a532f6dc83efc010a9a8c4baf6d32c6e"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+PACK_SHA256 = "eacaf8f4164b1aaffd263c917e39a44bd8f869fefa9568175a53659cdd6fbd0f"  # packs/fintech_v1.json: the pack the compile request carries
 
 
 def sha256(path: str) -> str:

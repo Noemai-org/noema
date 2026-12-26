@@ -97,3 +97,40 @@ Ready-to-paste block for `docs/open-decisions.md` (the Steward registers it; thi
 ## Addendum 2026-12-06 · Codex P2s on noema#1205 (the governed-write limits file is mandatory)
 - Changed in this PR (this addendum replaces an earlier one that said it was not): `packcheck` requires `governed_write_limits.json` of any pack that has a `limits` folder, whether or not `trust_limits.json` is there, so deleting both files and their manifest entries no longer passes. A pack with no limits folder (a conformance pack, A544) is not asked for it. No industry term is named in the checker. Tests: `test_a_pack_with_limits_and_no_governed_write_file_fails` and `test_a_pack_with_a_limits_folder_and_neither_trust_limits_nor_the_governed_write_file_fails`.
 - Open point (Architect, TRU-16): whether a pack should declare that it makes governed writes, so the file could be required by declaration and not by folder. Not decided here.
+
+# Session 2026-12-25 13:52 WAT · PCK-08 · G2 · five sentences a reviewer found unclear (SR2 on noema#1831, A2171)
+
+## Session summary
+- What changed: DRAFT wording only. "as settled" became "The last step of this transaction is not yet confirmed." in every outcome; "About where your case has gone" became "About passing your case on"; "which came first" became "which step came first"; "ask me" became "ask us"; and the confirmed text of the reference became "We will record one reference for this, then check that it was saved." SR2 named one key for each; the same words in the other keys changed too, so the pack speaks one way.
+- The manifest's pin in `tools/packcheck/test_pack_pin.py` moves with the two files. The pack's own pin does not move, so no recorded model request changes.
+- Tests (A2171): one in `packs/tests/test_templates_en_ng.py`, seen failing first, locally.
+- Risks, debt entries, conflicts: none. No value changed.
+
+## Pre-work for the next agent
+- Exact next step: the Architect rules on the partial reversal that reads as a full one.
+
+# Session 2026-12-26 13:05 WAT · PCK-08, EXE-18 · G2 · a second case is refused in words, and the account pack names its handoff (A2252)
+
+## Session summary
+- What changed (noema#1831): one DRAFT sentence for the refusal "a case is already open" (`REJECT_OPEN_CASE_EXISTS`), with the payment's three facts and no claim of a new case. Without it the core refused rightly and the person was told nothing. The account pack declares that what it does not finish goes to the operator console, as the finance pack does; without that its GOVERNED mode is refused and the governed bench stack does not start.
+- The manifest pins of the two packs move with their files. No recorded model request changes.
+- Tests: `packs/tests/test_templates_en_ng.py` and `packs/tests/test_exe18_acct_handoff.py`; each red was its own commit, seen failing first, locally.
+- Not changed: how the pack writes an amount. An answer that states an amount with kobo is refused by the Record (OD-P-337, docs#442).
+- Risks: the sentence is DRAFT until HO or a writer approves it. Debt entries, conflicts: none. No threshold, limit or capability changed.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1831.
+- Open questions (owner): OD-P-337 (the Architect).
+
+# Session 2026-12-26 17:10 WAT · PCK-08 · G2 · one language only (A2262, A2271)
+
+## Session summary
+- What changed (noema#1831): the six words of a second language leave `answer_words`, the words a typed answer to "which one?" may hold beside the part that chooses. The sixteen English words stay. Every sentence this pull request adds is English; none is a translation, and none is added here for another language.
+- Why: A2262 takes language and locale work out of scope; A2271 asks for the clean-up here.
+- Reading of the ruling, stated so it can be corrected: RES-03 keeps one sentence, in English, for "do not send it again". The other sentences of this pull request are not locale work: they are what the core says for a refusal, a question or an unclear state, and without them it hands the matter to a person. They stay, as DRAFT.
+- Risk: an answer that holds one of the six words matches nothing and the question is asked again. Nothing is chosen or written by it.
+- Tests: `packs/tests/test_conversation_values.py` holds the exact list; red `22e80732a`. The pins of the pack and the manifest move; the compile view does not hold these words, so no recorded model request changes.
+- Debt entries, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1831.

@@ -52,13 +52,16 @@ class SourceRole(unittest.TestCase):
                 "known_party": "PARTY_KNOWN",
                 "direction": "DIRECTION",
                 "account_last4": "CONTAINER_SUFFIX",
+                "recipient_last4": "PARTY_CONTAINER_SUFFIX",
                 "counterparty_ordinal": "PARTY_ORDINAL",
             },
         )
         self.assertEqual(checks.run(PACK), [])
 
     def test_the_role_is_optional(self) -> None:
-        self.assertEqual(problems(lambda p: [r.pop("source_role", None) for r in p["candidate_features"]]), [])
+        # AMB-03: a value that a source may leave out is known by its role alone, so a label may not show it without one; every other field needs none.
+        self.assertEqual(problems(lambda p: [r.pop("source_role", None) for r in p["candidate_features"] if r["key"] != "recipient_last4"]), [])
+        self.assertTrue(any("recipient_last4" in m for m in problems(lambda p: rows(p)["recipient_last4"].pop("source_role"))))
 
     def test_a_role_the_port_does_not_define_is_refused(self) -> None:
         found = problems(lambda p: rows(p)["amount_minor"].update({"source_role": "BALANCE"}))
