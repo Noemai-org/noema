@@ -67,12 +67,12 @@ func TestARemedyShowsItsSlotAndItsState(t *testing.T) {
 	}
 }
 
-func TestAPacketShowsTheHashOfWhatTheApproverSawUnmasked(t *testing.T) {
+func TestAPacketShowsTheHashOfWhatTheApproverSaw(t *testing.T) {
 	items, _ := project(governedStory())
 	for _, id := range []string{"recev_11", "recev_12"} {
 		f := itemFor(t, items, id).value["facts"].(map[string]any)
-		if f["approval_packet_hash"] != testHash {
-			t.Errorf("%s: the hash is %v; a digest is served as written, never masked", id, f["approval_packet_hash"])
+		if f["approval_packet_hash"] != mask(testHash) {
+			t.Errorf("%s: the hash is %v; want it as the contract admits a fact (A278, A331)", id, f["approval_packet_hash"])
 		}
 	}
 }
@@ -90,7 +90,7 @@ func TestAWorkOrderAndAQualificationShowWhatTheyNameAndNothingElse(t *testing.T)
 		t.Errorf("work order facts %v", wo)
 	}
 	q := itemFor(t, items, "recev_10").value["facts"].(map[string]any)
-	if q["tier"] != "A" || q["qualification_hash"] != testHash || q["valid_until"] == nil {
+	if q["tier"] != "A" || q["qualification_hash"] != mask(testHash) || q["valid_until"] == nil {
 		t.Errorf("qualification facts %v", q)
 	}
 	for _, f := range []map[string]any{wo, q} {

@@ -56,3 +56,51 @@ func TestOnlyALiveModeWaitsAndNoItemVanishes(t *testing.T) {
 		t.Errorf("%d waiting, want %d", n, waits)
 	}
 }
+
+// A2121: what nobody can open has a number of its own, and the ones of a live tenant are raised. Neither SHADOW nor a handoff that waits is one of them, and a tenant sees its own only.
+func TestWhatNobodyCanOpenIsCountedAndRaisedOnALiveTenant(t *testing.T) {
+	w := newWorld(t)
+	v := w.chosen(tenantA, "Operator console", 0)
+	none := list.Unopenable{}
+	if u := w.unopenable(tenantA); u != none {
+		t.Fatalf("a tenant with no handoff: %+v", u)
+	}
+	want := none
+	for suffix, c := range map[string]struct {
+		mode, tenant any
+		all, raised  int
+	}{
+		"offlive": {"OFF", "ASSISTED", 1, 1}, "readlive": {"READ", "GOVERNED", 1, 1}, "offshade": {"OFF", "SHADOW", 1, 0}, "offold": {"OFF", nil, 1, 0}, "offword": {"OFF", "LIVE", 1, 0}, "nomode": {nil, "ASSISTED", 1, 1},
+		"shade": {"SHADOW", "ASSISTED", 0, 0}, "assisted": {"ASSISTED", "ASSISTED", 0, 0}, "governed": {"GOVERNED", nil, 0, 0},
+	} {
+		w.escalated(tenantA, suffix, v, "", map[string]any{"mode": c.mode, "tenant_mode": c.tenant})
+		want.All, want.Raised = want.All+c.all, want.Raised+c.raised
+		if u := w.unopenable(tenantA); u != want {
+			t.Errorf("after %s: %+v, want %+v", suffix, u, want)
+		}
+	}
+	listed := 0
+	for _, r := range w.list(tenantA, true, 0, 100).Rows {
+		if r.Status == list.NotOpenable {
+			listed++
+		}
+	}
+	if listed != want.All {
+		t.Errorf("%d are listed as NOT_OPENABLE and %d counted", listed, want.All)
+	}
+	if u := w.unopenable(tenantB); u != none {
+		t.Errorf("another tenant counts %+v", u)
+	}
+	if _, err := list.CountUnopenable(ctx(t), w.logins["core-trust "+tenantA]); err == nil {
+		t.Error("Trust's login read the console's number")
+	}
+}
+
+func (w *world) unopenable(tenant string) list.Unopenable {
+	w.t.Helper()
+	u, err := list.CountUnopenable(ctx(w.t), w.logins["admin "+tenant])
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return u
+}

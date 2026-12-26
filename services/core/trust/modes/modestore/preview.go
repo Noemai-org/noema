@@ -60,7 +60,7 @@ func (s *Store) Preview(ctx context.Context, tenantID string, req modes.Request)
 			return err
 		}
 		now := s.Clock.Now().UTC().Truncate(time.Microsecond)
-		out = decide(tenantID, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, RealStanding: s.RealStanding, KillSwitchOn: killed, Governed: k.basis})
+		out = decide(tenantID, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, RealStanding: s.RealStanding, KillSwitchOn: killed, Governed: k.basis, AssistedOpen: s.AssistedOpen})
 		return nil
 	})
 	if err != nil {

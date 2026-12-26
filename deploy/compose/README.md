@@ -23,8 +23,8 @@ This folder is the runnable stack for the POC: Postgres, Temporal, the core, the
 
 - Default stack (`docker-compose.yml`): postgres (built from `../spike/pgsodium`), temporal, grant-keys-init, core-tls-init, core, model, ui, plus netcheck sentinels and probes.
 - Overlays: `bench-stack.yml` (core settings, migrate and tenant one-shots, key and DSN init steps, runner), `bench-model.yml` (model cost records, and the model as the replay one: A1232, A1233), `bench-intron.yml` (optional Intron key mount), `bench-ops.yml` (optional ops listener), `bench-policy-publisher.yml` (optional policy publisher). Service files under `services/` (see its README).
-- Scripts with tests: `secrets_local.sh`, `tls_local.sh`, `bench_tenants.sh`, `bench_tokens.sh`, `journey_principals.py`, `reset.sh`.
-- Tests: `test_secrets_local.sh`, `test_tls_local.sh`, `test_bench_tenants.py`, `test_bench_tokens.sh`, `test_journey_principals.py`, `test_grantdrill_job.py`, and the per-folder tests of each init step and of `postgres/` and `netcheck/`.
+- Scripts with tests: `secrets_local.sh`, `tls_local.sh`, `mode2_tls_local.sh` (the bench-only CA of the Mode 2 facade: its server certificate and the agent's client certificate, 24 hours, CA key deleted, keys mode 600, A1743; installed all or nothing, each key before its certificate, and the CA as two files, `facade-ca.crt` for the facade and `agent-ca.crt` for the agent, so each file is mounted into one container; no run profile may mount any of it, `netcheck/profiles.py` rule 9, A2056; production certificates are the customer's), `bench_tenants.sh`, `bench_tokens.sh`, `journey_principals.py`, `reset.sh`.
+- Tests: `test_secrets_local.sh`, `test_tls_local.sh`, `test_mode2_tls_local.sh`, `test_bench_tenants.py`, `test_bench_tokens.sh`, `test_journey_principals.py`, `test_grantdrill_job.py`, and the per-folder tests of each init step and of `postgres/` and `netcheck/`.
 - Netcheck pins networks, mounts, capabilities and settings of every profile by value, with mutation self-tests (`netcheck/profiles.py --self-test`).
 
 ## What is not done
