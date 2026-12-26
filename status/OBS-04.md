@@ -286,3 +286,21 @@ Not built here, because it needs a contract and a migration. Exactly this is nee
 - Open questions (owner): the ten names (SR2); point 4 above (Architect).
 - Files to read first: `benchmark/oracle_client/access_metric.py`, `platform/alerting/gates.go`.
 - Do not touch: `rules/*.yml` of the core by hand.
+
+# Session 2026-12-26 14:40 WAT · OBS-04 (HO)
+
+## Session summary
+- What changed: `corrcheck` knows Outcome's verdict on the opening of a handoff (`handoff-verdict-payload.v1`). It must name its own handoff; it is not a broken link and never stands for the verdict of a write.
+- Why: a hostile read of `main` after release A. Each verified handoff gave two false LINK_ABSENT findings, and a completed write with no verdict was not reported when the case also held a handoff's.
+- Risks, and how they are contained: a read-only checker; it changes nothing that runs. `completeness`, `slotsettle` and `recovery` already use the same rule, `chain.Row.AboutHandoff`.
+- Tests added (REQ-AUD-004): three, in `corrcheck_test.go`. Red `0f178c10a`.
+- Regression cases added: the same three.
+- Hand mutants: 5, all caught (the handoff counted as a write's verdict; the old checks applied to it; no check at all; another handoff accepted; a missing name reported as another handoff).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the reviews, then the Founder's merge.
+- Open questions (owner): none.
+- Files to read first: `platform/telemetry/corrcheck/corrcheck.go`.
+- Do not touch: nothing held.

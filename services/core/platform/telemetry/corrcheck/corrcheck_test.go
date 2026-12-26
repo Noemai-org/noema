@@ -158,6 +158,41 @@ func TestACompletedCaseNeedsAVerdict(t *testing.T) {
 	}
 }
 
+// EXE-18 (A1879, A1891; REQ-AUD-004): Outcome's verdict on the opening of a handoff is a VERDICT too. Its object is the handoff and it names no receipt.
+func handoffVerdict(ref string) chain.Row {
+	return row(9, "recev_01A9", "VERDICT", "hof_01A1", `{"schema_version":"1.0","handoff_ref":"`+ref+`","basis":"OPENED","verdict":{"verdict":"ACHIEVED","evidence_reads":["recev_01A0"],"verified_at":"2026-12-26T08:00:00Z"}}`)
+}
+
+func TestAVerifiedHandoffIsNoBrokenLink(t *testing.T) {
+	if fs := corrcheck.CheckCase([]chain.Row{handoffVerdict("hof_01A1")}, corr, false); len(fs) != 0 {
+		t.Errorf("a case that was only handed over: %+v", fs)
+	}
+	if fs := corrcheck.CheckCase(append(goodCase(), handoffVerdict("hof_01A1")), corr, true); len(fs) != 0 {
+		t.Errorf("a write and a handoff in one case: %+v", fs)
+	}
+}
+
+// The verdict on a handoff says nothing of a write, so a completed write still lacks its own.
+func TestAVerifiedHandoffDoesNotStandForTheVerdictOfAWrite(t *testing.T) {
+	if fs := corrcheck.CheckCase(append(goodCase()[:7], handoffVerdict("hof_01A1")), corr, true); !has(fs, corrcheck.LinkAbsent) || !has(fs, corrcheck.LinkDangling) {
+		t.Errorf("findings %+v; want LINK_ABSENT for the missing verdict and LINK_DANGLING for the read that names it", fs)
+	}
+}
+
+func TestAHandoffVerdictMustNameItsOwnHandoff(t *testing.T) {
+	if fs := corrcheck.CheckCase([]chain.Row{handoffVerdict("hof_01B2")}, corr, false); len(fs) != 1 || fs[0].Kind != corrcheck.LinkConflict {
+		t.Errorf("another handoff: %+v; want one LINK_CONFLICT", fs)
+	}
+	if fs := corrcheck.CheckCase([]chain.Row{handoffVerdict("")}, corr, false); len(fs) != 1 || fs[0].Kind != corrcheck.LinkAbsent {
+		t.Errorf("no handoff: %+v; want one LINK_ABSENT", fs)
+	}
+	bare := handoffVerdict("hof_01A1")
+	bare.Payload = nil
+	if fs := corrcheck.CheckCase([]chain.Row{bare}, corr, false); !has(fs, corrcheck.LinkAbsent) {
+		t.Errorf("no payload: %+v; want LINK_ABSENT", fs)
+	}
+}
+
 // Findings carry fixed text: no payload content, no identifiers beyond the event's own.
 func TestFindingsCarryNoPayloadContent(t *testing.T) {
 	rows := goodCase()
