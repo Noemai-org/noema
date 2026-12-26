@@ -11,6 +11,11 @@ import (
 // It never dispatches and has no reference to the Dispatcher (EC-E09, REQ-EXE-006). It returns how many
 // receipts it wrote; a receipt another writer wrote first is not an error.
 func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) {
+	return c.recoverWhere(ctx, tenantID, func(Pending) bool { return true })
+}
+
+// recoverWhere is Recover for the attempts that eligible accepts; an attempt it refuses is left as it is, for a later round.
+func (c *Controller) recoverWhere(ctx context.Context, tenantID string, eligible func(Pending) bool) (int, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return 0, fmt.Errorf("%sthe context needs a deadline", errPrefix)
 	}
@@ -20,6 +25,9 @@ func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) 
 	}
 	written := 0
 	for _, p := range pending {
+		if !eligible(p) {
+			continue
+		}
 		receiptID, err := c.IDs.ReceiptID()
 		if err != nil {
 			return written, fmt.Errorf("%smint receipt ID: %w: %v", errPrefix, ErrIDSource, err)

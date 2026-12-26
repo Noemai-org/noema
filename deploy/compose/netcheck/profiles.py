@@ -265,6 +265,9 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_EVENTS_POLL_MS": "2000", "NOEMA_EVENTS_MAX_STREAM_MS": "300000", "NOEMA_EVENTS_WRITE_TIMEOUT_MS": "5000", "NOEMA_EVENTS_READ_TIMEOUT_MS": "2000",
     "NOEMA_EVENTS_MAX_EVENT_BYTES": "65536", "NOEMA_EVENTS_MAX_STREAMS": "100", "NOEMA_EVENTS_MAX_STREAMS_PER_PRINCIPAL": "3", "NOEMA_EVENTS_MAX_BATCH": "100",
     "NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS": "10000", "NOEMA_EXECUTION_ROLLBACK_TIMEOUT_MS": "5000", "NOEMA_PLAN_TEXT_MAX_BYTES": "256",
+    # A2128, A2147 (the Founder approved): the Execution sweeper's caller (EXE-02, noema#1748). SYNTHETIC bench values, no default in code (AGENT-16): a 60,000 ms interval between rounds and a 5,000 ms deadline for
+    # one tenant's sweep. The minimum age of an attempt is not a setting: it is the Execute timeout above. A real tenant has no default and the core is not ready without them.
+    "NOEMA_EXECUTION_RECOVER_INTERVAL_MS": "60000", "NOEMA_EXECUTION_RECOVER_TIMEOUT_MS": "5000",
     "NOEMA_TEMPORAL_NAMESPACE": "default",
     "NOEMA_TEMPORAL_TASK_QUEUE": "noema-investigations",
     "NOEMA_TEMPORAL_TLS_CA_FILE": "/run/tls/ca.crt",
@@ -1649,6 +1652,10 @@ def self_test(configs):
         "the bench core's events stream limit changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EVENTS_MAX_STREAMS": "1000"})),
         "the bench core's events event bound changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EVENTS_MAX_EVENT_BYTES": "1048576"})),
         "the bench core's execute timeout changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS": "60000"})),
+        "the bench core loses the execution recover interval (A2128, SYNTHETIC)": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXECUTION_RECOVER_INTERVAL_MS")),
+        "the bench core loses the execution recover timeout (A2128, SYNTHETIC)": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXECUTION_RECOVER_TIMEOUT_MS")),
+        "the bench core's execution recover interval changes (A2128, SYNTHETIC)": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_RECOVER_INTERVAL_MS": "1000"})),
+        "the bench core's execution recover timeout changes (A2128, SYNTHETIC)": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_RECOVER_TIMEOUT_MS": "60000"})),
         "the bench core loses the rollback timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXECUTION_ROLLBACK_TIMEOUT_MS")),
         "the bench core's plan text bound changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_PLAN_TEXT_MAX_BYTES": "4096"})),
         "the bench core loses the recovery read timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_RECOVERY_READ_TIMEOUT_MS")),
