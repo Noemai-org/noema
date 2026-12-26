@@ -25,14 +25,15 @@ func TestA363TheFirstEvaluationNeverAsksThePolicyAboutAStepThatCannotRunYet(t *t
 	}
 }
 
-// EC-E05, one case: a case is already open for the payment, so nothing of the graph can run. The intent's own capability is still asked about, and the pack's rule refuses it. Nothing is planned.
+// EC-E05, one case: a case is already open for the target, so nothing of the graph can run. The intent's own capability is still asked about, and the pack's rule refuses it. Nothing is planned.
 func TestA363AnOpenCaseIsTheRefusalOfThePacksRuleAndNotAFailure(t *testing.T) {
 	f, p, ev := firstEval(t, &runFake{})
-	p.by[capCase], f.rec = verdict("open_case_exists", policy.Reject), RecordResult{DecisionID: "dec_synth0001"}
+	refusal := verdict("open_case_exists", policy.Reject)
+	p.by[capCase], f.rec = refusal, RecordResult{DecisionID: "dec_synth0001"}
 	p.failFor = map[string]bool{capRoute: true}
 	res := ev.run(tctx(t), ev.policySteps())
-	if res.Decision.Outcome() != decide.Reject || !slices.Contains(codes13(res.Decision), "fin.reason.open_case_exists_reject") {
-		t.Fatalf("%s %v, want REJECT fin.reason.open_case_exists_reject", res.Decision.Outcome(), codes13(res.Decision))
+	if res.Decision.Outcome() != decide.Reject || !slices.Contains(codes13(res.Decision), refusal.ReasonCode) {
+		t.Fatalf("%s %v, want REJECT %s", res.Decision.Outcome(), codes13(res.Decision), refusal.ReasonCode)
 	}
 	if len(f.planReq) != 0 || !slices.Equal(p.queried(), []string{capCase}) {
 		t.Errorf("planned %+v, asked about %v; want no plan and only %s", f.planReq, p.queried(), capCase)
