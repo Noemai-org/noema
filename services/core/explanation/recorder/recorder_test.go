@@ -180,11 +180,25 @@ func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreExplainer(t *t
 	}
 }
 
-// A154, EC-E16: the Record stores no reference with a longer digit run, so an answer about such a resource is refused and nothing is stored. It is never recorded as if it disclosed nothing.
-func TestAnAnswerAboutAResourceTheRecordCannotNameIsRefused(t *testing.T) {
+// A2318, A2159 (REQ-AUD-002): a reference with more than four digits in a row is stored whole in the one member that names it, so the answer about it is recorded and can be told.
+func TestAnAnswerAboutAResourceWithALongReferenceNamesIt(t *testing.T) {
 	w := newWorld(t)
 	told := rendered("Your transfer of XTA 5,000 has settled.", "f1")
 	told.Discloses = "syn.thing:TX44110"
+	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, told); err != nil {
+		t.Fatal(err)
+	}
+	c := w.events("EXPLANATION_RENDERED")[0].Payload["claims"].([]any)[0].(map[string]any)
+	if refs, ok := c["disclosed_refs"].([]any); !ok || len(refs) != 1 || refs[0] != "syn.thing:TX44110" {
+		t.Errorf("disclosed_refs %v", c["disclosed_refs"])
+	}
+}
+
+// A2159, EC-E16: past the 64 characters of A2159 the Record stores no reference with a longer digit run, so the answer is refused and nothing is stored. It is never recorded as if it disclosed nothing.
+func TestAnAnswerAboutAResourceTheRecordCannotNameIsRefused(t *testing.T) {
+	w := newWorld(t)
+	told := rendered("Your transfer of XTA 5,000 has settled.", "f1")
+	told.Discloses = "syn.thing:TX44110" + strings.Repeat("a", 48)
 	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, told); err == nil {
 		t.Error("the append was accepted")
 	}

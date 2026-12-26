@@ -231,6 +231,8 @@ type NewClarification struct {
 	CandidateSetVersion int64  // for OPTIONS and ATTRIBUTE; zero for SLOT
 	ExpiresAt           int64  // Unix seconds, on the writer's clock: after it the question is refused (A591)
 	Round               int    // 1-based; at most 2 per slot (the contract's bound)
+	// OfferedRefs is the resource reference behind each option, in the order of the options (A2318); empty for SLOT.
+	OfferedRefs []string
 }
 
 // Result is what was written.
