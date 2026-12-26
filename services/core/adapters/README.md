@@ -16,7 +16,7 @@ Enterprise adapters: one Go interface per logical service, so core powers depend
 ## What is done
 
 - `case.go` (`adapters.Case` interface and shared types `WriteResult`, `TransportClass`, `CaseRecord`, `CaseQuery`, `CasePage`, `ReadError`), `fin.go` (read ports `Transactions`, `Ledger`, `Switch`, `Destination` and `fin.*` payloads, PERD 34.4 [REC]), `tushe_log.go` (neutral types for the transition log and the event feed, delta v1.3, A248/A310).
-- Tests: `fin_test.go`, `tushe_fold_test.go`. Children: [`synthetic_tushe`](synthetic_tushe/README.md), [`outcome_e2e`](outcome_e2e/README.md), `exposure_e2e` (tests only, no README: its notes are comments in `boundary_test.go`).
+- Tests: `fin_test.go`, `tushe_fold_test.go`. Children: [`synthetic_tushe`](synthetic_tushe/README.md), [`outcome_e2e`](outcome_e2e.md), `exposure_e2e` (tests only, no README: its notes are comments in `boundary_test.go`).
 
 ## What is not done
 

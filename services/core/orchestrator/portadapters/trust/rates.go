@@ -153,7 +153,8 @@ func (a AgentRates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, err
 
 // Exceeded is true when the principal's grants for the capability in the last hour have reached the descriptor's limit.
 //
-// A capability that declares no limit is not limited and nothing is read for it. The count is of every grant whatever its status, so a voided grant does not give the hour back. A
+// A capability that declares no limit is not limited and nothing is read for it. The count is of every grant whatever its status, so a voided grant does not give the hour back. The
+// grant of a step of a handoff, one whose decision follows a recorded ESCALATE, is not counted (A2037). A
 // missing tenant, principal or capability is ErrSession, a tenant with no login is ErrNoPool, and a read that fails is an error: T11 ends UNKNOWN on each of them and never reads
 // "not over the rate" from an error. The statement is bound to the tenant of the query, and the tenant's own login sees only that tenant's rows (row security, migration 0012).
 func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) {
