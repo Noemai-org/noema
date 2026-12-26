@@ -29,6 +29,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/proposalgateway"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
@@ -49,6 +50,8 @@ type proposalPartsIn struct {
 	Starter *turnStarter
 	Runner  proposalTurnRunner
 	Hold    runHold
+	// Own is the node's own write as Trust reads it for each tenant (A1390, A2250); nil answers none, and a proposal on a node with no capability slot is then refused.
+	Own ownCapabilityOf
 }
 
 // errProposalPartsMissing is a composition with a part missing: Mode 2 is then not composed (A1679, fail closed).
@@ -71,13 +74,13 @@ func composeProposalParts(in proposalPartsIn) (proposalgateway.Admitter, proposa
 	if err != nil {
 		return nil, nil, err
 	}
-	return proposalAdmission(in.Packs, proposalStores{rec: in.Rec, timeout: storeTimeout}), runs, nil
+	return proposalAdmission(in.Packs, proposalStores{rec: in.Rec, timeout: storeTimeout}, in.Own), runs, nil
 }
 
 // proposalAdmission is the enabled Admission over the tenants' packs and stores. Enabled is true because it is composed only when Mode 2's settings are given
 // (A1499); the gateway reads the same switch.
-func proposalAdmission(packs *packRegistry, stores proposalgateway.TenantStores) proposalgateway.Admission {
-	p := &proposalPacks{reg: packs, builders: map[string]*proposal.Builder{}}
+func proposalAdmission(packs *packRegistry, stores proposalgateway.TenantStores, own ownCapabilityOf) proposalgateway.Admission {
+	p := &proposalPacks{reg: packs, builders: map[string]*proposal.Builder{}, own: own}
 	return proposalgateway.Admission{Enabled: true, Build: p, Gate: p, Stores: stores, Subjects: p}
 }
 
@@ -109,7 +112,12 @@ type proposalPacks struct {
 	reg      *packRegistry
 	mu       sync.Mutex
 	builders map[string]*proposal.Builder // by the pack's own reference: a reference names one verified pack
+	own      ownCapabilityOf              // the node's own write, as Trust reads it for the tenant (A1390); nil answers none
 }
+
+// ownCapabilityOf answers, for a tenant, the one write an intent node asks for by being the node it is: the answer Trust's intents adapter reads for that
+// tenant's pack (wire_decisions.go: WithOwnCapability). "" is none.
+type ownCapabilityOf func(tenantID, node string) string
 
 // packsOf is the packs a tenant is served by, in reference order: its set's if it is bound to one, otherwise the one pack of NOEMA_PACK_DIR.
 func (r *packRegistry) packsOf(tenantID string) []packParts {
@@ -151,6 +159,10 @@ func (p *proposalPacks) Build(pr contracts.ActionProposalV1, s understanding.Age
 		b, err := p.builder(parts)
 		if err != nil {
 			return nil, err
+		}
+		if p.own != nil {
+			tenant := s.TenantID
+			b = b.WithOwnCapability(func(node string) string { return p.own(tenant, node) })
 		}
 		raw, err := b.Build(pr, s, r)
 		var refusal *proposal.Error
@@ -238,7 +250,7 @@ func modeTwoHandler(in *agentIngress, c Components, surf *Surfaces, env Env, clk
 	if in == nil {
 		return nil, nil
 	}
-	pin := proposalPartsIn{Env: env, Clock: clk, Packs: c.Understanding.Packs, Records: c.Records}
+	pin := proposalPartsIn{Env: env, Clock: clk, Packs: c.Understanding.Packs, Records: c.Records, Own: c.ownCapability}
 	pin.Rec, _ = c.Ports.Recorder.(*orchestratorRecorder)
 	if in.Journal != nil {
 		pin.Hold = journalRunHold{in.Journal}
@@ -260,4 +272,26 @@ func modeTwoHandler(in *agentIngress, c Components, surf *Surfaces, env Env, clk
 type proposalIDs interface {
 	proposalgateway.IDs
 	session.IDs
+}
+
+// ownCapabilityFrom is the node's own write exactly as Trust reads it (wire_decisions.go): from the pack of the tenant's set that declares the node, through the
+// router, for a tenant bound to a set; from the process's one pack otherwise. Any failure to find that pack answers none (fail closed, A1394).
+func ownCapabilityFrom(pack *trustpack.Pack, router *packRouter) ownCapabilityOf {
+	return func(tenantID, node string) string {
+		if router.hasSet(tenantID) {
+			rp, err := router.PackOfNode(tenantID, node)
+			if err != nil {
+				return ""
+			}
+			tp, err := rp.TrustPack()
+			if err != nil || tp == nil {
+				return ""
+			}
+			return tp.OwnCapability(node)
+		}
+		if pack == nil {
+			return ""
+		}
+		return pack.OwnCapability(node)
+	}
 }

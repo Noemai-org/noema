@@ -1278,3 +1278,53 @@ Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges onl
 ## Pre-work for the next agent
 - Exact next step: the Mode 2 compose overlay (BO2) mounts `facade.crt`/`facade.key`/`facade-ca.crt` into the facade and `agent-client.crt`/`.key`/`facade-ca.crt` into the agent, one file per container.
 - Do not touch: `tls_local.sh` and its test.
+
+# Session 2026-12-25 21:00 WAT · BEN-39 (P10: the hostile-case overlay, A2173 and A2182)
+
+## Session summary
+- What changed (PR links): [noema#1592](https://github.com/Noemai-org/noema/pull/1592). Each red was pushed before its green:
+  - the overlay: red `93f6ea24e`, green `1496ae7f8`;
+  - the hostile set in the agent-positive run: red `fbaadd257`, green `d54e81c5d`;
+  - the client fix: red `16a38ccd6`, green `9de31f039`;
+  - the principals route: red `b4852cfa0`, green `d2853f4b0`;
+  - the dispatch wording: `8f2c5f692`.
+- Why: A2173 and A2182 approve the overlay. A2180 runs the hostile set in the same agent-positive run as case 35.
+- Risks, and how they are contained:
+  - The overlay is named only in the agent-positive job. The other rendered jobs are byte-for-byte main's.
+  - GW1's files are untouched. The core reads a copy of GW1's targets in which only the ledger's address differs.
+  - Netcheck keeps the proxy out of dev and demo.
+  - Every call of the native connector has a route, so the ledger's own answer reaches the core when no fault is loaded.
+  - Case 10's control counts only a write the proxy forwarded with no fault fired and a 2xx answer. Its request log keeps the first 10000 entries, and a proxy reset clears it. Cases 14 and 15 reset after they run, which is after case 10.
+- Tests added: AgentHostileOverlay (7, A2173); TheHostileSetShareTheLoad, TheRealClientIsReadAsTheBody and TheProxyRequestLogIsReadAsTheBody (A2180); the WriteControl class (A1734); TestTheAgentHostileTable* (AGENT-12); the stack-check pin of the agent-positive run.
+- Regression cases added:
+  - `TheRealClientIsReadAsTheBody`: case 35's prepare read the client's (body, headers) pair as the truth.
+  - `test_every_call_the_cores_native_connector_makes_has_a_ledger_route`.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step:
+  - read [run 51774892399](https://github.com/Noemai-org/noema/actions/runs/51774892399) at `d2853f4b0`: case 35's verdict, then the hostile set's report (`c35/hostile/report.json`), then the proxy's log for whether case 15's `read_state` fault fired before the decision;
+  - #1595's row 7 (the facade) is NOT RUN: the MCP revision is the M1 [OPEN].
+- Open questions (owner): the M1 MCP revision (the Founders). OD-P-227 and M4-1 for #1597 (the Founders).
+- Files to read first: `deploy/compose/bench-agent-hostile.yml`, `benchmark/hostility_proxy/config/routes.agent-hostile.json`, `benchmark/third_party_agent/scripted/gw1/hostile_binding.json`, the agent-positive job in `.github/workflows/bench-gw1-stack.yml`.
+- Do not touch: `deploy/compose/gw1/`, `bench-gw1.yml`, integ/gw1.
+
+# Session 2026-12-26 12:30 WAT · BEN-39 · case 35's refusal found and fixed (BO2, A2250)
+
+## Session summary
+- What changed (PR links): noema#1589 (the builder and its wiring) and noema#1592 (the GW1 bindings).
+- Why: A2250. Run 51774892399's artifact was downloaded, and its `core.log` records the step 0 refusal as `INTENT_INVALID` (`corr_01M3VA0NSG8FHPSV4KMNJAT0CR`). The harness dropped no id: the core refused the proposal, so no id was ever returned. The cause is in the core's builder and in the binding.
+  1. **Core:** the builder refused every write node of the pack with `NO_CAPABILITY_SLOT`. Those nodes name no capability slot; Trust reads them as asking for their own graph's one write (A1390, A1394). The builder now reads the same answer (`WithOwnCapability`, wired from `ownCapabilityFrom`: the route's pack for a tenant bound to a set, the process's pack otherwise) and builds a proposal only when it names exactly that write. Any other capability, and a node with no single write, stays `NO_CAPABILITY_SLOT`.
+  2. **Binding:** each hold target sent `params: {original_ref}`. That is the action graph's parameter, filled from the subject slot, not a slot of the intent node, so the builder would refuse it with `UNKNOWN_PARAM`. The bindings now send `{}`.
+- Risks, and how they are contained: the change admits no capability the agent did not name, because Trust asks for the same write the builder checked. Without Trust wired, nothing is answered and the old refusal stands.
+- Tests added (REQ, INV, US or EC IDs): `TestAProposalNamingItsNodesOwnWriteIsAdmitted`, `TestAProposalWithAParameterThatIsNoSlotIsStillRefused` and `TestTheOwnWriteIsReadFromTheSamePackTrustReads` (cmd/core); `TestANodeWithNoCapabilitySlotIsBuiltOnlyForItsOwnWrite` and `TestWithOwnCapabilityLeavesTheOriginalBuilderUnchanged` (understanding/proposal); `test_gw1_binding_params` (#1592). REQ-TRU-011, REQ-INT-001; INV-01, INV-02, INV-14.
+- Mutants caught: an equality test that is not an equality, an own write always granted, the copy made in place, and the router branch skipped.
+- Regression cases added: the red tests above. Debt entries: none. Conflicts raised: none.
+- Not fixed here: the two US18 tests of `cmd/core` fail with 503 at this PR's head before the change too. That is the known US18 red on this PR.
+
+## Pre-work for the next agent
+- Exact next step: one more agent-positive run of `bench-gw1-stack` on #1592's branch (A2250 step 5). Case 35 and the hostile set stay NOT PROVEN until then.
+- Open questions (owner): none.
+- Files to read first: `services/core/understanding/proposal/builder.go`, `services/core/cmd/core/wire_proposals_compose.go`, `services/core/orchestrator/portadapters/trustpack/pack.go` (OwnCapability).
+- Do not touch: other agents' branches.
