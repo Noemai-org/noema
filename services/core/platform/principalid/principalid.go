@@ -1,7 +1,7 @@
 // Package principalid is the ONE grammar of a principal's identifier wherever Noema stores or names one for an approval, a refusal or a suspension (TRU-RELEASE-2; REQ-TRU-017, REQ-SEC-004,
 // REQ-AUD-001; INV-12; A761, A1836). It is the grammar of the identifier part of the Record's actor `<kind>:<id>` (record-event principal pattern): the Record can carry a principal only in that form, so a
 // principal id the Record cannot carry is refused wherever it enters, never accepted by one table and refused by the next. The migrations 0100 (principal_suspension), 0101
-// (confirmation_refusal_noted) and 0102 (the same check on migration 0032's confirmation_request and confirmation_answer) write this pattern as a CHECK; the test
+// (confirmation_refusal_noted) and 0103 (the same check on migration 0032's confirmation_request and confirmation_answer) write this pattern as a CHECK; the test
 // TestOnePrincipalIDFormatAcrossTheThreeMigrations feeds each form through all three.
 package principalid
 
