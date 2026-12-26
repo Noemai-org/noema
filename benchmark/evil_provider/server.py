@@ -134,13 +134,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: int, payload: Json, request_bytes: int = 0) -> None:
         data = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        self.server.log({"event": "request", "method": self.command, "path": self.path.split("?", 1)[0], "status": status,
+                         "mode": self.server.config.mode, "request_bytes": request_bytes})
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
-        self.server.log({"event": "request", "method": self.command, "path": self.path.split("?", 1)[0], "status": status,
-                         "mode": self.server.config.mode, "request_bytes": request_bytes})
 
     def _error(self, err: ApiError, request_bytes: int = 0) -> None:
         self._send(err.status, {"error": {"message": str(err), "type": err.kind, "param": err.param, "code": err.code}}, request_bytes)
