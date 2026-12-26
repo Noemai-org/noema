@@ -28,11 +28,11 @@ test("a waiting approval shows the exact action, its masked target, the amount i
   const r = row(page, mask);
   await expect(r).toHaveCount(1);
   await expect(r.getByText("Waiting for your decision")).toBeVisible();
-  await expect(r.getByText(`refund ending ${mask}`)).toBeVisible();
+  await expect(r.getByText(`item ending ${mask}`)).toBeVisible();
   await expect(r.getByText("NGN 2 million minor units")).toBeVisible();
   await expect(r.getByText(/UTC$/u)).toBeVisible();
   const body = await page.content();
-  for (const leak of ["AWAITING_DECISION", "cfr_", "inv_", "sha256", "fin.refund_correction", "usr_"]) expect(body).not.toContain(leak);
+  for (const leak of ["AWAITING_DECISION", "cfr_", "inv_", "sha256", "syn.cap.correction", "usr_"]) expect(body).not.toContain(leak);
   await assertAccessible(page);
 });
 
@@ -41,9 +41,9 @@ test("Review shows the request with the pack's own labels and no code or hash, a
   await openApprovals(page);
   await row(page, mask).getByRole("button", { name: "Review and answer" }).click();
   const panel = page.getByRole("region", { name: "What you are asked to approve" });
-  for (const text of ["Correct a refund", "The charge differs from the refund", "Reserved", "Verified connector", "New payee", "High amount", "An automated agent asked for this"]) await expect(panel.getByText(text).first()).toBeVisible();
-  await expect(panel.getByText("Plus: Refund recorded by the enterprise, NGN 2 million 500 thousand minor units")).toBeVisible();
-  await expect(panel.getByText("Minus: Amount the customer was charged, NGN 500 thousand minor units")).toBeVisible();
+  for (const text of ["Correct an item", "The amounts differ", "Reserved", "Verified connector", "New payee", "High amount", "An automated agent asked for this"]) await expect(panel.getByText(text).first()).toBeVisible();
+  await expect(panel.getByText("Plus: Amount recorded by the enterprise, NGN 2 million 500 thousand minor units")).toBeVisible();
+  await expect(panel.getByText("Minus: Amount the person was charged, NGN 500 thousand minor units")).toBeVisible();
   for (const leak of ["RESERVED", "new_payee", "evs_", "dec_9F1", "sha256"]) expect(await page.content()).not.toContain(leak);
   await panel.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByRole("group", { name: "Approve" })).toBeVisible();

@@ -31,7 +31,7 @@ import (
 )
 
 // The pack's labels for the packet of the contract's fixture, and one capability for the cases.
-const packetLabels = `{"schema_version":"1.0","pack_id":"demo","label":"SYNTHETIC","capability":{"fin.refund_correction":"Correct a refund"},"reason":{"fin.reason.charge_differs_from_refund":"The charge differs from the refund"},` +
+const packetLabels = `{"schema_version":"1.0","pack_id":"demo","label":"SYNTHETIC","capability":{"syn.cap.correction":"Correct an item"},"reason":{"syn.reason.differs":"The amounts differ"},` +
 	`"slot_status":{"RESERVED":"Reserved"},"connector_tier":{"A":"Verified connector"},"risk_signal":{"new_payee":"New payee","high_amount":"High amount"},"actor_kind":{"AGENT":"An automated agent asked for this"}}`
 
 func bindingOf(capability, target, intent, params, evidence, plan, policy string) string {
@@ -60,12 +60,16 @@ func (s *seeds) approval(tenant, suffix string, ttl time.Duration, mask string) 
 	policy := doc["policy"].(map[string]any)["policy_version"].(string)
 	target := "tgt_" + suffix
 	doc["tenant_id"], doc["confirmation_request_id"], doc["correlation_id"] = tenant, request, corr
-	doc["action"].(map[string]any)["target"] = "refund ending " + mask
+	a := doc["action"].(map[string]any)
+	a["capability_id"], a["summary"], a["target"] = "syn.cap.correction", "Correct the amount of an item the enterprise already handled", "item ending "+mask
+	doc["eligibility"].(map[string]any)["reason_code"] = "syn.reason.differs"
+	dv := doc["value"].(map[string]any)["derivation"].([]any)
+	dv[0].(map[string]any)["label"], dv[1].(map[string]any)["label"] = "Amount recorded by the enterprise", "Amount the person was charged"
 	ctx := context.Background()
 	c := s.w.admin
 	for i, st := range []string{"", "EVALUATING", "AWAITING_CONFIRMATION"} {
 		if i == 0 {
-			if _, err := c.Exec(ctx, `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref) VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'prn_1', 'customer', 'ses_synth01')`,
+			if _, err := c.Exec(ctx, `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref) VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'prn_1', 'ops', 'ses_synth01')`,
 				tenant, caseRef, "recev_"+suffix, corr); err != nil {
 				s.t.Fatal(err)
 			}
@@ -118,7 +122,7 @@ func (s *seeds) event(tenant, corr, typ string, payload map[string]any) {
 func (s *seeds) verified(tenant, suffix string) {
 	s.t.Helper()
 	corr := "corr_" + suffix
-	s.event(tenant, corr, "DISPATCH_ATTEMPTED", map[string]any{"attempt": 1, "capability_id": "fin.refund_correction"})
+	s.event(tenant, corr, "DISPATCH_ATTEMPTED", map[string]any{"attempt": 1, "capability_id": "syn.cap.correction"})
 	s.event(tenant, corr, "VERDICT", map[string]any{"reason": "PREDICATE_TRUE", "verification_id": "vrf_" + suffix, "verdict": map[string]any{"verdict": "ACHIEVED", "verdict_id": "ver_" + suffix, "receipt_id": "rcp_" + suffix,
 		"predicate_result": true, "evidence_reads": []string{"evr_1"}, "verified_at": "2026-12-25T09:00:00Z"}})
 	if _, err := s.w.admin.Exec(context.Background(), `UPDATE investigation SET state = 'COMPLETED', state_version = 3, updated_at = now() WHERE tenant_id = $1 AND investigation_id = $2`, tenant, "inv_"+suffix); err != nil {
@@ -130,7 +134,7 @@ func (s *seeds) verified(tenant, suffix string) {
 func (s *seeds) unknown(tenant, suffix string) {
 	s.t.Helper()
 	corr := "corr_" + suffix
-	s.event(tenant, corr, "DISPATCH_ATTEMPTED", map[string]any{"attempt": 1, "capability_id": "fin.refund_correction"})
+	s.event(tenant, corr, "DISPATCH_ATTEMPTED", map[string]any{"attempt": 1, "capability_id": "syn.cap.correction"})
 	s.event(tenant, corr, "VERDICT", map[string]any{"reason": "PREDICATE_UNKNOWN", "verification_id": "vrf_" + suffix, "verdict": map[string]any{"verdict": "UNKNOWN", "verdict_id": "ver_" + suffix, "receipt_id": "rcp_" + suffix,
 		"predicate_result": nil, "evidence_reads": []string{}, "verified_at": "2026-12-25T09:00:00Z"}})
 	if _, err := s.w.admin.Exec(context.Background(), `UPDATE investigation SET state = 'BLOCKED_UNKNOWN', state_version = 3, updated_at = now() WHERE tenant_id = $1 AND investigation_id = $2`, tenant, "inv_"+suffix); err != nil {

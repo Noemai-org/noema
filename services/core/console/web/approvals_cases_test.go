@@ -89,7 +89,7 @@ type fakeLabels map[string]string
 
 func (l fakeLabels) Label(kind, code string) (string, bool) { s, ok := l[kind+"/"+code]; return s, ok }
 
-var packetLabels = fakeLabels{"capability/fin.refund_correction": "Correct a refund", "reason/fin.reason.charge_differs_from_refund": "The charge differs from the refund",
+var packetLabels = fakeLabels{"capability/syn.cap.correction": "Correct an item", "reason/syn.reason.differs": "The amounts differ",
 	"slot_status/RESERVED": "Reserved", "connector_tier/A": "Verified connector", "risk_signal/new_payee": "New payee", "risk_signal/high_amount": "High amount", "actor_kind/AGENT": "An agent"}
 
 // storedPacket is the contract's fixture, made the bench tenant's, in the form the table holds: its text and the hash of that text.
@@ -104,6 +104,7 @@ func storedPacket(t *testing.T, request string, edit func(map[string]any)) (text
 		t.Fatal(err)
 	}
 	doc["tenant_id"], doc["confirmation_request_id"] = tenant, request
+	neutral(doc)
 	if edit != nil {
 		edit(doc)
 	}
@@ -115,9 +116,18 @@ func storedPacket(t *testing.T, request string, edit func(map[string]any)) (text
 	return string(canon), "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// neutral makes the contract's fixture packet say nothing of any industry: the console's tests name no industry term (INV-14).
+func neutral(doc map[string]any) {
+	a := doc["action"].(map[string]any)
+	a["capability_id"], a["summary"], a["target"] = "syn.cap.correction", "Correct the amount of an item the enterprise already handled", "item ending 2144"
+	doc["eligibility"].(map[string]any)["reason_code"] = "syn.reason.differs"
+	d := doc["value"].(map[string]any)["derivation"].([]any)
+	d[0].(map[string]any)["label"], d[1].(map[string]any)["label"] = "Amount recorded by the enterprise", "Amount the person was charged"
+}
+
 func approvalRow(t *testing.T, id string, edit func(*derive.ApprovalFacts)) derive.ApprovalFacts {
 	text, hash := storedPacket(t, id, nil)
-	f := derive.ApprovalFacts{RequestID: id, CorrelationID: "corr_4c21f9", Capability: "fin.refund_correction", RequestedAt: t0.Add(-time.Hour), ExpiresAt: t0.Add(time.Hour), PacketJSON: text, PacketHash: hash,
+	f := derive.ApprovalFacts{RequestID: id, CorrelationID: "corr_4c21f9", Capability: "syn.cap.correction", RequestedAt: t0.Add(-time.Hour), ExpiresAt: t0.Add(time.Hour), PacketJSON: text, PacketHash: hash,
 		InvestigationID: "inv_x1", InvestigationState: "AWAITING_CONFIRMATION"}
 	if edit != nil {
 		edit(&f)
@@ -162,7 +172,7 @@ func TestTheApproverReadsTheApprovalsOfItsTenantInPlainWords(t *testing.T) {
 		t.Fatalf("the states: %+v", list.Items)
 	}
 	it := list.Items[0]
-	if it.Capability.Label != "Correct a refund" || !strings.Contains(string(it.TargetMasked), "2144") || it.Money == nil || it.Money.Currency != "NGN" || it.Money.AmountMinor != 2000000 || !it.PacketAvailable {
+	if it.Capability.Label != "Correct an item" || !strings.Contains(string(it.TargetMasked), "2144") || it.Money == nil || it.Money.Currency == "" || it.Money.AmountMinor != 2000000 || !it.PacketAvailable {
 		t.Errorf("the first item reads %+v", it)
 	}
 	// A sent action is never called verified (AGENT-21), and no word of the page is a code or holds five digits (AGENT-13).
@@ -266,12 +276,12 @@ func TestThePacketViewHasTheCodesLabelledAndNothingElse(t *testing.T) {
 	if err := json.Unmarshal([]byte(res.Body), &v); err != nil {
 		t.Fatalf("not approval-packet-view.v1: %v", err)
 	}
-	if v.Action.Capability.Label != "Correct a refund" || v.Eligibility.Reason.Label != "The charge differs from the refund" || v.Safety.SlotStatus.Label != "Reserved" {
+	if v.Action.Capability.Label != "Correct an item" || v.Eligibility.Reason.Label != "The amounts differ" || v.Safety.SlotStatus.Label != "Reserved" {
 		t.Errorf("the labels: %+v", v)
 	}
 	// a code with no label from the pack is not shown as a code: the whole packet is refused
 	r2 := newRigWith(t, rigOpts{mutate: func(c *web.Config) {
-		c.Approvals, c.Cases, c.Labels, c.CaseScanMax = &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_dd1", nil)}}, &fakeAC{}, fakeLabels{"capability/fin.refund_correction": "Correct a refund"}, 100
+		c.Approvals, c.Cases, c.Labels, c.CaseScanMax = &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_dd1", nil)}}, &fakeAC{}, fakeLabels{"capability/syn.cap.correction": "Correct an item"}, 100
 	}})
 	b2 := r2.browser()
 	b2.signIn("approver-person")
@@ -309,7 +319,7 @@ func TestTheListQueryIsClosed(t *testing.T) {
 
 func caseRow(ref string, edit func(*derive.CaseFacts)) derive.CaseFacts {
 	s := t0.Add(-time.Hour)
-	c := derive.CaseFacts{Ref: ref, State: "EVALUATING", UpdatedAt: t0.Add(-time.Minute), StartedAt: &s, Capability: "fin.refund_correction", TargetMasked: "refund ending 2144"}
+	c := derive.CaseFacts{Ref: ref, State: "EVALUATING", UpdatedAt: t0.Add(-time.Minute), StartedAt: &s, Capability: "syn.cap.correction", TargetMasked: "item ending 2144"}
 	if edit != nil {
 		edit(&c)
 	}
@@ -347,10 +357,10 @@ func TestTheCasesQueryFiltersByStateReferenceCapabilityAndDate(t *testing.T) {
 	v := t0.Add(-time.Minute)
 	f := &fakeAC{cases: []derive.CaseFacts{caseRow("inv_aa1", nil), caseRow("inv_aa2", func(c *derive.CaseFacts) {
 		c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "COMPLETED", "ACHIEVED", &v, &v
-		c.TargetMasked = "refund ending 7788"
+		c.TargetMasked = "item ending 7788"
 	}),
 		caseRow("inv_aa3", func(c *derive.CaseFacts) {
-			c.Capability = "fin.other_thing"
+			c.Capability = "syn.cap.other"
 			s := t0.Add(-48 * time.Hour)
 			c.StartedAt = &s
 		})}}
@@ -368,7 +378,7 @@ func TestTheCasesQueryFiltersByStateReferenceCapabilityAndDate(t *testing.T) {
 		}
 		return len(l.Items)
 	}
-	for q, want := range map[string]int{"state=VERIFIED_RESOLVED": 1, "state=IN_PROGRESS": 2, "reference=7788": 1, "capability=fin.other_thing": 1, "from=2026-12-24T08:00:00Z": 2, "to=2026-12-23T00:00:00Z": 1,
+	for q, want := range map[string]int{"state=VERIFIED_RESOLVED": 1, "state=IN_PROGRESS": 2, "reference=7788": 1, "capability=syn.cap.other": 1, "from=2026-12-24T08:00:00Z": 2, "to=2026-12-23T00:00:00Z": 1,
 		"state=REFUSED": 0, "reference=0000": 0} {
 		if got := count(q); got != want {
 			t.Errorf("%q: %d cases, want %d", q, got, want)

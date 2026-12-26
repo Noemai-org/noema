@@ -44,7 +44,7 @@ func bindingHash(capability, target string) string {
 func (w *acWorld) investigation(tenant, id, corr string, steps ...string) {
 	w.t.Helper()
 	c := ctx(w.t)
-	if _, err := w.admin.Exec(c, `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref) VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'prn_1', 'customer', 'ses_synth01')`,
+	if _, err := w.admin.Exec(c, `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref) VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'prn_1', 'ops', 'ses_synth01')`,
 		tenant, id, "recev_"+id[4:], corr); err != nil {
 		w.t.Fatal(err)
 	}
