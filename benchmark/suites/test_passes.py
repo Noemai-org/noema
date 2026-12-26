@@ -246,6 +246,16 @@ class Join(Base):
                 self.edit(1, f"results/{PLAIN}.json", lambda d, g=gates: d.update(gate_trips=g))  # type: ignore[misc]
                 self.assertIn(f"{PLAIN}: B_GATE not evaluated", trips(self.passes, ordinary={"1", "2", "3"}))
 
+    def test_the_command_ends_with_1_when_a_governed_gate_tripped(self) -> None:
+        """INV-03 (SR's mutant on noema#1852): the joined run is written and named, and it is never a pass."""
+        self.edit(3, f"results/{HOSTILE}.json", lambda d: d.update(gate_trips={"A_GATE": 1}))
+        chosen = self.dir / "chosen.txt"
+        chosen.write_text("\n".join(self.CHOSEN), encoding="utf-8")
+        argv = ["join", "--suite", str(self.suite), "--cases", str(chosen), "--passes", str(self.passes), "--run-id", RUN, "--commit-sha", SHA, "--out", str(self.out)]
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(main(argv), 1)
+        self.assertIn(f"governed-write gate: {HOSTILE}: A_GATE 1", said.getvalue())
+
     def test_a_governed_pass_that_evaluated_no_gate_is_a_finding(self) -> None:
         self.edit(3, f"results/{HOSTILE}.json", lambda d: d.update(gate_trips={"A_GATE": None}))
         self.assertEqual(trips(self.passes, ordinary={"1", "2"}), [f"{HOSTILE}: A_GATE not evaluated"])
