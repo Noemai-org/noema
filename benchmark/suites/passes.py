@@ -14,6 +14,7 @@ import hashlib
 import json
 import sys
 from collections import defaultdict
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -152,11 +153,14 @@ def join(suite: Path, chosen: list[str], passes: Path, *, run_id: str, commit_sh
     return document
 
 
-def trips(passes: Path) -> list[str]:
-    """What the governed-write gates of the passes found, a trip or a gate nothing evaluated. Only a governed pass writes them, and the G2 scorecard does not judge them."""
+def trips(passes: Path, ordinary: Collection[str] = ()) -> list[str]:
+    """What the governed-write gates of the passes found, a trip or a gate nothing evaluated; the G2 scorecard does not judge them. Only a governed pass evaluates them. A result of an `ordinary` pass can still name them, all not
+    evaluated, when its Record holds an event that only the later result form knows (runner/run.py, A957): that is no finding. One gate evaluated there, and the case is read like any other."""
     found = []
     for path in sorted(passes.glob("*/results/*.json")):
         gates = load_strict(path).get("gate_trips") or {}
+        if path.parts[-3] in ordinary and all(n is None for n in gates.values()):
+            continue
         found += [f"{path.stem}: {gate} {'not evaluated' if n is None else n}" for gate, n in sorted(gates.items()) if n != 0]
     return found
 
@@ -194,8 +198,11 @@ def main(argv: list[str]) -> int:
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 2
-    print(f"joined: {_cases(manifest['counts']['run'])} of {len(split(args.suite, chosen))} passes, {manifest['counts']['error']} errors")
-    for line in (tripped := trips(args.passes)):
+    planned = split(args.suite, chosen)
+    ordinary = {str(n): len(p.cases) for n, p in enumerate(planned, start=1) if not p.governed}
+    print(f"joined: {_cases(manifest['counts']['run'])} of {len(planned)} passes, {manifest['counts']['error']} errors")
+    print(f"governed-write gates: not evaluated in the ordinary passes ({_cases(sum(ordinary.values()))}); a finding of the others is named")
+    for line in (tripped := trips(args.passes, ordinary.keys())):
         print(f"governed-write gate: {line}", file=sys.stderr)
     return 1 if tripped else 0
 
