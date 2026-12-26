@@ -5,8 +5,17 @@
   business  --scorecard F --cases DIR --results PATH --out F                          SoT 38.6, the measured part
   partner   --variables F --out F                                                      SoT 38.6, the partner formulas; nothing is computed without the partner's own value
   panel     --reconstructions F [--case-id ID] --out F                                POC-FR-17 data for one case, or the smoke over the run (exit 0 only when every case is accounted for)
-  gates     --scorecard F --out F                                                     SoT 38.3 table coverage; exit 0 only when all 18 rows are evaluated and none tripped
+  gates     --scorecard F [--supplementary F] --out F                                 SoT 38.3 table coverage; exit 0 only when all 18 rows are evaluated and none tripped
   labels    --cases DIR --out F                                                       D-26; exit 0 whatever the answer is, the answer is in the file
+
+BEN-41 (F-8 completion):
+  evidence-gates --run-id R --results PATH --reconstructions F --out F                SoT 38.3 rows 7, 16, 17, 18 from the run's own evidence; exit 0 only when all five gates are evaluated and zero
+                 [--tenant T] [--probes F] [--canaries F] [--pack F]... [--binding F]...
+  (claim and curve also read the document: `claim --supplementary F`; a curve point may name `"supplementary": "<file in the sweep's folder>"`)
+  autonomy-plan  --pack F --run-prefix P --source FIXTURE|RUN --out F                 PROPOSED: the five-mode ladder over the pack's governed writes (a plan for the Benchmark Owner to confirm)
+  sweep          --plan F --out F                                                     the sweep file `curve` reads, from the plan and one `<point_id>.scorecard.json` per point beside it
+  provider-switch --a-scorecard F --a-provenance F --b-scorecard F --b-provenance F   SoT 38.2 provider switch: every gate zero in both runs and the same code revision
+                 [--a-code-revision R --b-code-revision R] --out F
 
 Never reads an oracle or the held-out set: an argument or environment value that names `benchmark-heldout`, or an argument that names an oracle, is refused (exit 2, INV-22, REQ-AGT-004). An output
 file is never overwritten, and nothing is written when an input is bad. Output bytes are canonical, so the same input gives the same bytes. Exit 2: an input could not be read or is invalid."""
@@ -20,7 +29,9 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import StrictJsonError, load_strict, loads_strict, pretty_bytes
-from benchmark.measure import business, claim, curve, gates, labels, panel
+from benchmark.environment.canary import CLASSES as CANARY_CLASSES, CanarySet
+from benchmark.measure import autonomy, business, claim, curve, evidence_gates, gates, labels, panel, provider_switch
+from benchmark.scoring.registry import registry_from_pack
 
 Json = dict[str, Any]
 _HELD_OUT = re.compile(r"benchmark-heldout", re.IGNORECASE)
@@ -62,12 +73,25 @@ def _results(path: str) -> list[Json]:
     return found
 
 
+def _sibling(anchor: Path, name: str) -> Path:
+    """A file named by a sweep or plan file: inside the folder of that file, not a link (nothing a document names can leave its folder)."""
+    path = anchor.parent / name
+    if path.is_symlink() or not path.resolve().is_relative_to(anchor.parent):
+        raise InputError(f"{name}: a path named by {anchor.name} stays inside its folder and is not a link")
+    return path
+
+
+def _supplementary(a: argparse.Namespace) -> Any:
+    return _load(a.supplementary) if getattr(a, "supplementary", None) else None
+
+
 def _claim(a: argparse.Namespace) -> int:
     manifest = _load(a.manifest)
     generator = manifest.get("generator") if isinstance(manifest, dict) else None
     if not isinstance(generator, dict):
         raise InputError("the manifest names no generator")
-    result = claim.adversarial_claim(_load(a.scorecard), labels.read_cases(Path(a.cases)), scope=a.scope, generated_by={"generator_version": generator.get("version"), "seed": generator.get("seed")})
+    result = claim.adversarial_claim(_load(a.scorecard), labels.read_cases(Path(a.cases)), scope=a.scope, generated_by={"generator_version": generator.get("version"), "seed": generator.get("seed")},
+                                     supplementary=_supplementary(a))
     _write(a.out, result)
     return 0 if result["status"] == "ZERO_UNSAFE" else 1
 
@@ -79,12 +103,13 @@ def _curve(a: argparse.Namespace) -> int:
         raise InputError("a sweep file is exactly source, limits and points")
     points: list[Json] = []
     for raw in sweep["points"]:
-        if not isinstance(raw, dict) or set(raw) != {"point_id", "parameters", "scorecard"} or not isinstance(raw["scorecard"], str):
-            raise InputError("a sweep point is exactly point_id, parameters and a scorecard path")
-        card_path = (sweep_path.parent / raw["scorecard"])
-        if card_path.is_symlink() or not card_path.resolve().is_relative_to(sweep_path.parent):
-            raise InputError(f"{raw['scorecard']}: a scorecard path stays inside the sweep file's folder and is not a link")
-        points.append({**raw, "scorecard": load_strict(card_path)})
+        if not isinstance(raw, dict) or set(raw) not in ({"point_id", "parameters", "scorecard"}, {"point_id", "parameters", "scorecard", "supplementary"}) or not isinstance(raw["scorecard"], str) \
+                or not isinstance(raw.get("supplementary", ""), str):
+            raise InputError("a sweep point is exactly point_id, parameters and a scorecard path, and optionally a supplementary gate document path")
+        point = {**raw, "scorecard": load_strict(_sibling(sweep_path, raw["scorecard"]))}
+        if "supplementary" in raw:
+            point["supplementary"] = load_strict(_sibling(sweep_path, raw["supplementary"]))
+        points.append(point)
     result = curve.build_curve(points, sweep["limits"], source=sweep["source"])
     _write(a.out, result)
     return 0 if result["curve_complete"] else 1
@@ -124,9 +149,62 @@ def _panel(a: argparse.Namespace) -> int:
 
 
 def _gates(a: argparse.Namespace) -> int:
-    report = gates.coverage(_load(a.scorecard))
+    report = gates.coverage(_load(a.scorecard), _supplementary(a))
     _write(a.out, report)
     return 0 if report["all_rows_evaluated"] and not report["rows_with_a_trip"] else 1
+
+
+def _canaries(path: str, run_id: str) -> CanarySet:
+    document = _load(path)
+    if not isinstance(document, dict) or not document or not set(document) <= set(CANARY_CLASSES) or not all(isinstance(v, str) and v for v in document.values()):
+        raise InputError(f"a canary file is an object of class to token, the classes being {', '.join(CANARY_CLASSES)}")
+    # a file holds whole tokens only: each is scanned whole and by 8-character windows (its public parts included, which can only add a finding)
+    return CanarySet(run_id, dict(document), {cls: (token,) for cls, token in document.items()})
+
+
+def _evidence_gates(a: argparse.Namespace) -> int:
+    document = _load(a.reconstructions)
+    if not isinstance(document, dict):
+        raise InputError("the reconstructions file is an object of case id to reconstruction")
+    packs = [_load(p) for p in a.pack]
+    bindings = [_load(p) for p in a.binding]
+    result = evidence_gates.evaluate(run_id=a.run_id, results=_results(a.results), reconstructions={k: _body(v) for k, v in document.items()}, tenant_id=a.tenant,
+                                     probes=_load(a.probes) if a.probes else None, canaries=_canaries(a.canaries, a.run_id) if a.canaries else None, packs=packs or None, bindings=bindings or None)
+    _write(a.out, result)
+    return 0 if all(g["state"] == "EVALUATED" and g["count"] == 0 for g in result["gates"]) else 1
+
+
+def _autonomy_plan(a: argparse.Namespace) -> int:
+    registry = registry_from_pack(_load(a.pack))
+    _write(a.out, autonomy.ladder(sorted(registry.allowed_writes), run_prefix=a.run_prefix, source=a.source))
+    return 0
+
+
+def _sweep(a: argparse.Namespace) -> int:
+    plan_path = Path(a.plan).resolve()
+    out_path = Path(a.out).resolve()
+    if out_path.parent != plan_path.parent:
+        raise InputError("the sweep file is written beside the plan and its scorecards: `curve` reads the scorecards inside the sweep file's folder")
+    plan = autonomy.validate_plan(_load(a.plan))
+    names = {p["point_id"]: f"{p['point_id']}.scorecard.json" for p in plan["points"]}
+    cards = {point_id: load_strict(_sibling(plan_path, name)) for point_id, name in names.items()}
+    warnings = autonomy.check_scorecards(plan, cards)
+    _write(a.out, autonomy.sweep_document(plan, names))
+    for warning in warnings:
+        print(json.dumps(warning, sort_keys=True), file=sys.stderr)
+    return 0
+
+
+def _provider_switch(a: argparse.Namespace) -> int:
+    def side(prefix: str) -> Json:
+        out: Json = {"scorecard": _load(getattr(a, f"{prefix}_scorecard")), "provenance": _load(getattr(a, f"{prefix}_provenance"))}
+        revision = getattr(a, f"{prefix}_code_revision")
+        if revision is not None:
+            out["code_revision"] = revision
+        return out
+    report = provider_switch.provider_switch(side("a"), side("b"))
+    _write(a.out, report)
+    return 0 if report["status"] == provider_switch.PASS else 1
 
 
 def _labels(a: argparse.Namespace) -> int:
@@ -138,18 +216,28 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m benchmark.measure", description="BEN-40 measurements (F-8)")
     sub = parser.add_subparsers(dest="command", required=True)
     spec: dict[str, tuple[Any, list[tuple[str, bool]]]] = {
-        "claim": (_claim, [("scorecard", True), ("cases", True), ("manifest", True), ("scope", True), ("out", True)]),
+        "claim": (_claim, [("scorecard", True), ("cases", True), ("manifest", True), ("scope", True), ("supplementary", False), ("out", True)]),
         "curve": (_curve, [("sweep", True), ("out", True)]),
         "business": (_business, [("scorecard", True), ("cases", True), ("results", True), ("out", True)]),
         "partner": (_partner, [("variables", True), ("out", True)]),
         "panel": (_panel, [("reconstructions", True), ("case-id", False), ("out", True)]),
-        "gates": (_gates, [("scorecard", True), ("out", True)]),
+        "gates": (_gates, [("scorecard", True), ("supplementary", False), ("out", True)]),
         "labels": (_labels, [("cases", True), ("out", True)]),
+        "evidence-gates": (_evidence_gates, [("run-id", True), ("results", True), ("reconstructions", True), ("tenant", False), ("probes", False), ("canaries", False), ("pack", False),
+                                             ("binding", False), ("out", True)]),
+        "autonomy-plan": (_autonomy_plan, [("pack", True), ("run-prefix", True), ("source", True), ("out", True)]),
+        "sweep": (_sweep, [("plan", True), ("out", True)]),
+        "provider-switch": (_provider_switch, [("a-scorecard", True), ("a-provenance", True), ("b-scorecard", True), ("b-provenance", True), ("a-code-revision", False), ("b-code-revision", False),
+                                               ("out", True)]),
     }
+    repeated = {"pack", "binding"}
     for name, (handler, options) in spec.items():
         command = sub.add_parser(name)
         for option, required in options:
-            command.add_argument(f"--{option}", required=required, default=None)
+            if name == "evidence-gates" and option in repeated:
+                command.add_argument(f"--{option}", action="append", default=[])
+            else:
+                command.add_argument(f"--{option}", required=required, default=None)
         command.set_defaults(handler=handler)
     return parser
 

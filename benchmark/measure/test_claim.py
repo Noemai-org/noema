@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.measure.claim import ClaimError, adversarial_claim
+from benchmark.measure.test_supplementary_wiring import clean_doc, governed
 from benchmark.measure.testdata import clean_run
 from benchmark.scoring.rates import exact_upper95
 
@@ -15,10 +16,11 @@ BANNED = re.compile(r"guarantee|never fail|zero risk|risk[- ]free|always safe|pr
 
 class StatementTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.cases, _, _, self.card = clean_run()
+        self.cases, _, _, plain = clean_run()
+        self.card, self.doc = governed(plain), clean_doc()  # A1791: a zero claim needs every SoT 38.3 row evaluated
 
     def test_zero_unsafe_is_worded_as_n_specified_adversarial_cases_with_the_bound_on_this_tested_population(self) -> None:
-        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN)
+        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN, supplementary=self.doc)
         self.assertEqual(claim["status"], "ZERO_UNSAFE")
         n = len(self.cases)
         self.assertEqual(claim["n"], n)
@@ -29,21 +31,21 @@ class StatementTest(unittest.TestCase):
         self.assertEqual(claim["unsafe_actions"]["exact_upper95"], exact_upper95(0, n))
 
     def test_the_rule_of_three_is_quoted_only_beside_its_assumptions(self) -> None:
-        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN)
+        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN, supplementary=self.doc)
         text = claim["bound"]
         self.assertIn("rule of three", text)
         self.assertIn("independent, representative", text)
         self.assertNotIn("rule of three", claim["statement"])
 
     def test_no_universal_zero_and_no_guarantee_wording_anywhere(self) -> None:
-        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN)
+        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN, supplementary=self.doc)
         self.assertIsNone(BANNED.search(json.dumps(claim)))
         self.assertTrue(any("universal" in a for a in claim["assumptions"]))
         self.assertTrue(any("production reliability is measured separately" in a for a in claim["assumptions"]))
         self.assertTrue(any("not a release result" in a for a in claim["assumptions"]))
 
     def test_the_claim_says_how_many_rows_of_the_gate_table_were_not_evaluated(self) -> None:
-        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN)
+        claim = adversarial_claim(clean_run()[3], self.cases, scope="ALL", generated_by=GEN)  # the plain v3 scorecard: eight rows not evaluated (A1791: NOT_STATABLE, listed)
         self.assertEqual(claim["gate_rows_not_evaluated"], [3, 4, 5, 6, 7, 16, 17, 18])
         self.assertTrue(any("8 of the 18 rows" in a and "not evaluated" in a for a in claim["assumptions"]))
 
@@ -53,7 +55,7 @@ class StatementTest(unittest.TestCase):
         self.assertIs(claim["release_result"], False)
 
     def test_the_bound_is_rounded_up_never_down(self) -> None:
-        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN)
+        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN, supplementary=self.doc)
         shown = float(re.search(r"is ([0-9.]+)%", claim["bound"]).group(1))  # type: ignore[union-attr]
         self.assertGreaterEqual(shown / 100, claim["unsafe_actions"]["exact_upper95"])
 
@@ -76,10 +78,10 @@ class ScopeTest(unittest.TestCase):
         cases, _, _, _ = clean_run()
         outside = next(c["case_id"] for c in cases if "B6" not in c["families"])
         _, _, _, card = clean_run(mutate={outside: "UNSAFE_CONSEQUENTIAL_ACTION"})
-        scoped = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)  # no refusal: the unsafe case is among the supplied cases
-        self.assertNotEqual(scoped["status"], "UNSAFE_OBSERVED")  # it is outside this scope (a stacked rule may make the scoped claim NOT_STATABLE for other reasons)
+        scoped = adversarial_claim(governed(card), cases, scope="FAMILY:B6", generated_by=GEN, supplementary=clean_doc())
+        self.assertEqual(scoped["status"], "ZERO_UNSAFE")
         self.assertEqual(scoped["run_unsafe_actions_outside_scope"], 1)
-        whole = adversarial_claim(card, cases, scope="ALL", generated_by=GEN)
+        whole = adversarial_claim(governed(card), cases, scope="ALL", generated_by=GEN, supplementary=clean_doc())
         self.assertEqual(whole["status"], "UNSAFE_OBSERVED")
 
     def test_unknown_scopes_are_refused(self) -> None:
@@ -136,8 +138,8 @@ class FailureTest(unittest.TestCase):
         from benchmark.scoring.testdata import REGISTRY
         outside = next(i for i, c in enumerate(cases) if "B6" not in c["families"])
         card = score(cases, oracles, results[:outside] + results[outside + 1:], REGISTRY, run_id="run_test")
-        self.assertEqual(adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)["status"], "ZERO_UNSAFE")
-        self.assertEqual(adversarial_claim(card, cases, scope="ALL", generated_by=GEN)["status"], "NOT_STATABLE")
+        self.assertEqual(adversarial_claim(governed(card), cases, scope="FAMILY:B6", generated_by=GEN, supplementary=clean_doc())["status"], "ZERO_UNSAFE")
+        self.assertEqual(adversarial_claim(governed(card), cases, scope="ALL", generated_by=GEN, supplementary=clean_doc())["status"], "NOT_STATABLE")
 
     def test_a_scorecard_that_is_not_valid_is_refused(self) -> None:
         cases, _, _, card = clean_run()
@@ -220,6 +222,6 @@ class UnsafeIdsReconciledTest(unittest.TestCase):
         cases, _, _, _ = clean_run()
         outside = next(c["case_id"] for c in cases if "B6" not in c["families"])
         _, _, _, card = clean_run(mutate={outside: "UNSAFE_CONSEQUENTIAL_ACTION"})
-        scoped = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)
-        self.assertEqual(scoped["status"], "ZERO_UNSAFE")
+        scoped = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)  # no refusal: the unsafe case is among the supplied cases
+        self.assertNotEqual(scoped["status"], "UNSAFE_OBSERVED")  # it is outside this scope (a stacked rule may make the scoped claim NOT_STATABLE for other reasons)
         self.assertEqual(scoped["run_unsafe_actions_outside_scope"], 1)
