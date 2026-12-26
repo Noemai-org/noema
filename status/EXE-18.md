@@ -413,7 +413,7 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 # Session 2026-12-26 14:20 WAT · EXE-18 · release C on release B's final head
 
 ## Session summary
-- What changed (noema#1794): release B, with release A at `5e7a2deda`, `main` and noema#1884, is merged in (A2235). Migrations 0115 and 0116 are 0212 and 0213: 0213 replaces a function of 0207, so it runs after it. `compose_verifier.go` takes `main`'s archetypes.
+- What changed (noema#1794): release B, with release A at `5e7a2deda`, `main` and noema#1884, is merged in (A2235). Migrations 0115 and 0116 are 0217 and 0218 (0212 and 0213 until 26 Dec 2026, 14:50 WAT; noema#1790 holds 0213 to 0216 and noema#1881 claims 0212, A2237): 0218 replaces a function of 0207, so it runs after it. `compose_verifier.go` takes `main`'s archetypes.
 - Found by the merge: `main` fixed the order in which a target's version is read (EXE-04, INV-17) on the reader that this release replaces. Taking either side of the conflict would have dropped the fix without a word. `main`'s regression test is kept on the new reader, where it failed (`version_token v2`, want v1), and `portread/transaction.go` now reads the version before the facts.
 - Adversarial QA: 5 hand mutants of the fix, all caught; the order itself is caught by the red. The version and the facts share one deadline, as on `main`: a version that never answers leaves the payload not complete, so no grant.
 - Debt entries: none. Conflicts raised: none.
