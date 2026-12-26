@@ -26,7 +26,7 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 ID_BASE = "https://contracts.noema.invalid/"
 NAMES = ["console-common", "console-session", "console-handoff-list", "console-capabilities", "console-mode-preview", "console-mode-change-result", "console-action-start", "console-action-result", "console-approvals-list", "console-cases-list",
-         "console-case"]
+         "console-case", "console-measure", "console-dashboard", "console-analytics", "console-definitions"]
 RESPONSES = [n for n in NAMES if n != "console-common"]
 FILES = {n: f"{n}.v1.json" for n in NAMES}
 # Members a page could write, or that would make the console a case manager (A1875: no assignment, queue, priority or case workflow).
