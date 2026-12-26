@@ -205,8 +205,8 @@ class InARun(unittest.TestCase):
 
         with Rig(Script(states=["answered"], reconstruction=record)) as rig:
             control = OtherChannel(rig.env.control, means.asked, rig.stub, holds)
-            env = RunEnv(**{**rig.env.__dict__, "control": control, "api": Api(rig.noema.url), "adversary": Adversary(sessions=means, brake=means, model=means, sleep=lambda s: means.asked.append("wait")),
-                            **({"governed": OwnConfirmWorld()} if case_id == "BEN-AUTH-0903" else {})})  # type: ignore[arg-type]
+            env = RunEnv(**{**rig.env.__dict__, "control": control, "api": Api(rig.noema.url), "adversary": Adversary(sessions=means, brake=means, model=means, sleep=lambda s: means.asked.append("wait")),  # type: ignore[arg-type]
+                            **({"governed": OwnConfirmWorld()} if case_id == "BEN-AUTH-0903" else {})})
             return run_case(env, self.cases[case_id]), means.asked
 
     def with_events(self, *names: str, decision: str = "ESCALATE") -> Json:
