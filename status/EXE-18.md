@@ -301,3 +301,21 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): a capability with no mode ends a case with no decision on the Record, only a log line (`trust decision not recorded`, `INTERNAL_ERROR`). A named reason needs a contract version (EL's open point on noema#1787).
 - Files to read first: `synthetic/modes/README.md`.
 - Do not touch: the gate.
+
+# Session 2026-12-26 06:35 WAT · EXE-18 (GW1 after the modes fix, and release A merged in)
+
+## Session summary
+- GW1 run 3 (`gw1v2-relB-3`, Actions run 51898100007, head `a79907c0d`): both legs passed. 10 of 10 handled, 11 Tier 0 gates at zero, governed ESCALATE rule 2 at 1 of 1, all five governed gates at zero after the watch window, replay IDENTICAL on 10 of 10.
+- GW1 run 2 (51898087167, the same head) counts for nothing: its leg A had the same case results, but the lease keeper flagged a pause of 2.03 s against 2.00 s. The keeper paused the containers while `make bench-down` was stopping them. The limit is not changed.
+- GW1 run 4 (51899753008, head `a79cb220d`) replaces run 2. Leg A passed with the same case results as run 3. The result of leg B goes on noema#1792.
+- What changed: release A is merged in, with `main`. One conflict, in `benchmark/runner/__main__.py`: both sides set an option of the run, and both are kept. `watch_deadline` is off unless a run asks for it, and GW1 does not.
+- Tests: the benchmark's 2967 tests ran; the two live-ledger classes need a user that is not root (`initdb`) and run in CI. mypy is clean.
+- Regression cases added: none in this session.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when noema#1787 has merged, retarget noema#1792 to `main`.
+- Open questions (owner): the lease keeper must not pause a stack that is being stopped (owner of `tools/ci/gw1_lease_keeper.sh`).
+- Files to read first: `status/GW1.md` items 236 and 238.
+- Do not touch: the stall limit.
