@@ -255,7 +255,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 		t.Fatal(err)
 	}
 	trust := &trustStandIn{pool: pool["trust_rw"], keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
-	out, reval := casePath(t, cases, clk)
+	out, reval := casePath(t, cases, cases, clk)
 	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: reval,
 		Ledger: led, Out: out, IDs: gen}
 
