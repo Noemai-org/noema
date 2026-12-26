@@ -27,7 +27,7 @@ def block(text: str, key: str) -> list[str]:
 
 def settings(text: str, key: str) -> dict[str, str]:
     """The settings under `key`, each once."""
-    pairs = [re.fullmatch(r"([A-Za-z_-]+): *(\"[^\"]*\"|[^\"#]*?)(?: +#.*)?", line) for line in block(text, key) if not line.startswith("#")]
+    pairs = [re.fullmatch(r"([A-Za-z0-9_-]+): *(\"[^\"]*\"|[^\"#]*?)(?: +#.*)?", line) for line in block(text, key) if not line.startswith("#")]
     found = [(m[1], m[2].strip('"')) for m in pairs if m]
     if len(found) != len(pairs) or len(dict(found)) != len(found):
         raise AssertionError(f"{key} holds something else than settings, or one twice")
