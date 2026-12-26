@@ -32,6 +32,7 @@ var ownerRegistry = map[string]string{
 // superuser-migrated database on 22 Dec 2026 and reviewed against the migrations that grant each.
 var reviewedGrants = map[string]map[string]string{
 	"admitted_intent":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "orchestrator_rw": "SI"},
+	"agent_request_nonce":        {},
 	"approval_packet":            {"trust_rw": "SI"},
 	"capability_mode_config":     {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"},
 	"confirmation_answer":        {"trust_rw": "SI"},
@@ -105,6 +106,7 @@ var reviewedRegistryTouches = map[string]registryTouch{
 	"capability_mode_tenant_class_t":   {how: "login_tenant", executors: "record_append,record_emitter"},
 	"confirmation_tenant_guard":        {how: "session_user"},
 	"context_snapshot_guard":           {how: "session_user"},
+	"edge_login_tenant":                {how: "session_user"}, // 0219: no runtime role executes it; only the claim calls it, as its owner
 	"decision_login_tenant":            {how: "session_user", executors: "evidence_rw,execution_rw,noema_migrator,orchestrator_rw,outcome_rw,record_append,trust_rw"},
 	"decision_record_tenant_guard":     {how: "session_user"},
 	"effect_slot_login_tenant":         {how: "session_user"},
