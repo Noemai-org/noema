@@ -6,7 +6,8 @@
 #   SUITE=gw1-v1|gw1-v2 gw1_suite.sh scorer run|run-b        the scorer's further arguments for that leg, on one line
 #
 # gw1-v1 adds nothing: its calls stay the ones the workflow made before the input existed. gw1-v2 opens each handoff as an operator, through the ops route (never the database), with the certificate the
-# qualification post presents (A1346), and scores a governed ESCALATE by rule 2. The operator's three values are the workflow's own (SYNTHETIC, A2186); this script gives none and refuses a wrong one.
+# qualification post presents (A1346), and scores a governed ESCALATE by rule 2. Both suites set
+# their modes with a verified operator's token (A2209), so both need its five settings. The operator's values are the workflow's own (SYNTHETIC; A2186, OD-P-321); this script gives none and refuses a wrong one.
 set -u
 case "${SUITE:-}" in gw1-v1|gw1-v2) ;; *) echo "suite must be gw1-v1 or gw1-v2" >&2; exit 2 ;; esac
 
@@ -15,15 +16,22 @@ whole() {  # whole INPUT VALUE [zero]: a whole number of seconds with no leading
   [ "$2" != 0 ] || [ "${3:-}" = zero ] || { echo "$1 must be above 0"; exit 2; }
 }
 
+factors() {  # factors INPUT VALUE: names of login factors, with commas between them; modeinit reads the list itself
+  case "$2" in ''|*[!A-Za-z0-9_.,-]*) echo "$1 must name the factors of a login"; exit 2 ;; esac
+}
+
 check() {
   [ -f deploy/compose/bench-modes.yml ] || { echo "::error::NOT RUN: this commit has no deploy/compose/bench-modes.yml, the set-up that gives a tenant its capability modes and keeps its handoffs in the operator console: nothing would be written or handed off"; exit 3; }
+  whole operator_token_max_lifetime_seconds "${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:-}"
+  whole operator_token_skew_seconds "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:-}" zero
+  whole operator_stepup_max_age_seconds "${NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS:-}"
+  factors operator_stepup_allowed_amr "${NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR:-}"
+  factors operator_stepup_possession_amr "${NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR:-}"
   if [ "$SUITE" = gw1-v1 ]; then
-    [ -z "${OPERATOR_TIMEOUT_S:-}${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:-}${NOEMA_OPS_OPERATOR_SKEW_SECONDS:-}" ] || { echo "the operator's settings are read only with the suite gw1-v2"; exit 2; }
+    [ -z "${OPERATOR_TIMEOUT_S:-}" ] || { echo "the operator's timeout is read only with the suite gw1-v2"; exit 2; }
     return
   fi
   whole operator_timeout_seconds "${OPERATOR_TIMEOUT_S:-}"
-  whole operator_token_max_lifetime_seconds "${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:-}"
-  whole operator_token_skew_seconds "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:-}" zero
 }
 
 case "${1:-}" in
