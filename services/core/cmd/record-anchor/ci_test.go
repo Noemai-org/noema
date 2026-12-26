@@ -292,3 +292,26 @@ func TestAMalformedObjectInTheStoreIsAnErrorForTheStatusAndStopsNoTenant(t *test
 		t.Fatalf("status: exit %d, %q, want UNKNOWN ANCHOR_MALFORMED", code, stdout)
 	}
 }
+
+// A2240: the writer is the member of record_verify_result and nobody else: a login that was handed INSERT on the result table directly, with no membership, is refused too (the row-security policy
+// would refuse its rows in any case; the command does not wait for that).
+func TestALoginWithAnInsertGrantButNoMembershipIsNotTheResultWriter(t *testing.T) {
+	w := newCIWorld(t, "ten_aa")
+	w.appendN(t, "ten_aa", 2)
+	w.command(t, nil, "publish-once")
+	if _, err := w.admin.Exec(tctx(t), `CREATE ROLE direct_writer LOGIN; GRANT INSERT ON record_verification_result TO direct_writer`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = w.admin.Exec(context.Background(), `REVOKE INSERT ON record_verification_result FROM direct_writer; DROP ROLE IF EXISTS direct_writer`)
+	})
+	u, err := url.Parse(w.admin.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.User("direct_writer")
+	w.rdsn = u.String()
+	if code, _, stderr := w.command(t, nil, "verify"); code != 2 || w.storedRows(t) != 0 || !strings.Contains(stderr, "must be a member of record_verify_result") {
+		t.Fatalf("verify with a login that only holds INSERT: exit %d, %d rows, stderr %q, want exit 2, nothing stored and the preflight's refusal", code, w.storedRows(t), stderr)
+	}
+}
