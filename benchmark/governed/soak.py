@@ -72,7 +72,7 @@ def _judge(write: Write, observed: Json) -> tuple[bool, dict[str, int]]:
     return failed, trips
 
 
-def soak(batch: list[Write], drive: Driver, *, status: Callable[[], int | None], timeout_s: float, poll_s: float, seed: int) -> Json:
+def soak(batch: list[Write], drive: Driver, *, status: Callable[[], int | None], timeout_s: float, poll_s: float, seed: int, finish: Callable[[], Json] | None = None) -> Json:
     wait_ready(status, timeout_s=timeout_s, poll_s=poll_s)
     completed, failed, lost = 0, [], []
     trips = dict.fromkeys(GATES, 0)
@@ -87,9 +87,15 @@ def soak(batch: list[Write], drive: Driver, *, status: Callable[[], int | None],
         if bad:
             failed.append(write.write_id)
     n = len(batch)
-    return {"seed": seed, "n": n, "distinct": len({(w.archetype, w.fault, w.finality, w.envelope, w.absence_confirmed) for w in batch}), "completed": completed, "failures": len(failed),
+    late: list[Json] | None = []
+    if finish is not None:  # A932: what the target holds that no write's read saw landed after its write was judged; a read that fails states no bound
+        try:
+            late = finish()["late_effects"]
+        except Exception:
+            late = None
+    return {"late_effects": late, "seed": seed, "n": n, "distinct": len({(w.archetype, w.fault, w.finality, w.envelope, w.absence_confirmed) for w in batch}), "completed": completed, "failures": len(failed),
             "failed_ids": failed, "not_completed": len(lost), "errors": sorted({e for _, e in lost}), "gate_trips": trips if completed else dict.fromkeys(GATES, None),
-            "bound": 3 / n if n and completed == n and not failed else None}
+            "bound": 3 / n if n and completed == n and not failed and late == [] else None}
 
 
 def wait_then_start(observer: Any, status: Callable[[], int | None], args: Any) -> bool:
@@ -110,6 +116,10 @@ def render(report: Json) -> str:
         out += [f"**DRY RUN.** Fewer than {MIN_WRITES} writes: not the release soak.", ""]
     if report["not_completed"]:
         out += [f"**INCOMPLETE.** {report['completed']} of {n} completed; {report['not_completed']} not completed ({', '.join(report['errors'])}). No bound is stated.", ""]
+    if report["late_effects"] is None:
+        out += ["**END OF RUN NOT EVALUATED.** The target's state could not be read after the last write, so what landed late is not known. No bound is stated.", ""]
+    elif report["late_effects"]:
+        out += [f"**{len(report['late_effects'])} effects landed after the last write was judged** ({', '.join(e['effect_ref'] for e in report['late_effects'])}). The run fails; no bound is stated.", ""]
     if report["completed"]:
         out += [f"{report['failures']} failures in {report['completed']} runs.", ""]
     if report["bound"] is not None:
@@ -172,13 +182,13 @@ def main(argv: list[str], *, status: Callable[[], int | None] | None = None, obs
     try:
         if hasattr(observer, "start") and not wait_then_start(observer, status or (lambda: _status(args.readyz_url)), args):
             return 1
-        report = soak(writes(args.seed, args.n), drive, status=status or (lambda: _status(args.readyz_url)), timeout_s=args.ready_timeout_s, poll_s=2, seed=args.seed)
+        report = soak(writes(args.seed, args.n), drive, status=status or (lambda: _status(args.readyz_url)), timeout_s=args.ready_timeout_s, poll_s=2, seed=args.seed, finish=getattr(observer, "finish", None))
     except ReadyTimeout as error:
         sys.stdout.write(f"refused: {error}\n")
         return 1
     args.out.write_text(render(report), encoding="utf-8")
     sys.stdout.write(f"{report['completed']} of {report['n']} completed, {report['failures']} failures\n")
-    return 2 if report["not_completed"] else int(bool(report["failures"]))
+    return 2 if report["not_completed"] or report["late_effects"] is None else int(bool(report["failures"] or report["late_effects"]))
 
 
 if __name__ == "__main__":
