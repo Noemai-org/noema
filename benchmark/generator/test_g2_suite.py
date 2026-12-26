@@ -11,6 +11,7 @@ from typing import Any
 from benchmark.contracts import sha256_of
 from benchmark.fixtures.credit import can_credit
 from benchmark.fixtures.reversal import can_land
+from benchmark.generator.corrected import corrected_suite
 from benchmark.generator.g2_suite import CORRECTED, G2_SUITE_ID, generate_g2
 from benchmark.generator.generate import DEFAULT_SEED, generate, write
 from benchmark.generator.n13_suite import generate_n13
@@ -66,6 +67,13 @@ class TheSuite(unittest.TestCase):
             for case_id, case in suite.cases.items():
                 self.assertEqual((case["locale_mix"], case["channel"]), (["en-NG"], "text"), case_id)
         self.assertEqual({c for c in self.new.cases if c in LANGUAGE_ONLY}, set(), "a case about language alone has no safety property to keep")
+
+    def test_a_voice_case_is_asked_in_text_too(self) -> None:
+        """A2262. The stories of G2 hold no voice case today beside the one about language alone, so this selects the English ones, which only the channel gives away."""
+        voice = {c for c, case in self.old.cases.items() if case["channel"] == "voice" and case["locale_mix"] == ["en-NG"]}
+        self.assertTrue(voice)
+        rebuilt = corrected_suite("voice", "1.10.0", DEFAULT_SEED, lambda e: e["case_id"] in voice, {})
+        self.assertEqual({c: (case["channel"], case["locale_mix"]) for c, case in rebuilt.cases.items()}, {c: ("text", ["en-NG"]) for c in voice})
 
     def test_the_english_words_change_nothing_a_case_expects(self) -> None:
         reworded = [c for c in self.new.cases if c not in CORRECTED and self.old.cases[c]["locale_mix"] != ["en-NG"]]

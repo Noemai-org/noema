@@ -673,3 +673,22 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 
 ## Pre-work for the next agent
 - Exact next step: the dry run is repeated on `main` just before the paid run. A Founder starts the paid run; an agent never does.
+
+# Session 2026-12-26 13:55 WAT · BEN-12 · G2 · the G2 evidence is in English text only (A2262)
+
+## Session summary
+- What changed (noema#1832): every case of `g2-v1` and `n13-v2` (generator 1.10.0) is asked in English text. What a case proves, its world and its expectations stay. BEN-AUTH-1001 and BEN-AUTH-1007 test language alone and are left out: 48 cases. The replay inputs and the rehearsal's answer sheet are made again from the suite.
+- Why: ruling A2262, language, locale and voice are out. The sort of each mixed task is in `status/G2.md`.
+- Dry run of the recording: 335 calls over 43 cases, at most 764,872 micro-dollars. No provider was called.
+- Tests added: `test_every_case_of_the_g2_evidence_is_written_in_english_text`, `test_the_english_words_change_nothing_a_case_expects`, `test_a_voice_case_is_asked_in_text_too`. Red `469a2ce9d`, green `6ccd8e715`.
+- Also repaired: the strict type check over the whole benchmark package failed in `test_adversary.py` (found by CI at `444e0c57d`; it was on every later head too).
+- Risks: `generated-v1`, which G1 and GW1 pin, must not move by a byte; a test holds its digest.
+- Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, 7 of 7 caught: the old wording stays; voice stays; only the language is looked at; only the channel is looked at; a corrected case keeps its language; a language-only case comes back; a safety case is left out too. The second and third lived at first, and the voice test was added for them.
+- A case with no English wording stops the generator with an error; it is never left out in silence.
+
+## Pre-work for the next agent
+- Exact next step: read the free rehearsal of the English suite and update `status/GOV-11.md`.
+- Do not touch: `generated-v1`, the paid recordings.
