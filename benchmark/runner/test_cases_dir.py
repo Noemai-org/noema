@@ -38,7 +38,7 @@ def custodian_folder(parent: Path, name: str = "custodian-cases", layer: str = "
     entry["sha256"] = sha256_of(case)
     manifest["cases"] = [entry]
     manifest["layer_counts"] = {"GENERATED": 0, "HELD_OUT": 0, "PARTNER": 0, layer: 1}
-    manifest["category_counts"] = {entry["category"]: 1}
+    manifest["category_counts"] = {k: int(k == entry["category"]) for k in manifest["category_counts"]}
     (root / "manifest.json").write_text(json.dumps(manifest, sort_keys=True))
     return root
 
