@@ -66,6 +66,8 @@ type executionSeams struct {
 	Verifier    orchestrator.Verifier      // verifierport.Port, which needs slice 4's request reader
 	Bindings    orchestrator.Bindings      // the Trust adapter
 	Log         *slog.Logger               // optional; must run through the redactor
+	// AgentKeys is the agent key list the E8 spend reads (BEN-39 P4, A1674, A1677): the composition's seeded Reloader, or nil when Mode 2 is not configured.
+	AgentKeys controller.AgentKeys
 }
 
 // executionSide is what was built: a Controller for each tenant, the Executor over them, the two pass-through ports, and the gap lines of what is missing.
@@ -161,7 +163,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 	slots := make(map[string]slotReader, len(tenants))
 	for _, t := range tenants {
 		pool := parts.ExecutionPools[t]
-		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log}
+		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log, AgentKeys: s.AgentKeys}
 		store := &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
 		slots[t] = store
 		var binder controller.Binder = store

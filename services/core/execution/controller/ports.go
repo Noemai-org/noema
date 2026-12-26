@@ -136,9 +136,11 @@ type SpendResult struct {
 	AgentCredentialRevoked bool
 }
 
-// AgentKeys is the agent key list's check at the E8 spend (BEN-39 P4; A1509 as amended; S4). The spend calls it as the last read inside the spend transaction, for a grant whose actor_kind is
-// AGENT only: listValid is false while the tenant's list is INVALID; authorized is true only when the delegation is present, is the grant's principal's (principalID, A1831), unexpired at now, covers the capability and its key is present. A
-// file read cannot join the serialisable snapshot: a key removed between this read and the commit is not seen by that one spend (the residual window of D13); the principal brake is the atomic layer.
+// AgentKeys is the agent key list's check at the E8 spend (BEN-39 P4; A1509 as amended; S4; A1677). The spend calls it as the last read inside the spend transaction, for any grant that carries a
+// delegation or the AGENT actor kind (A1677: a grant with no actor kind but a delegation is read too; a missing answer refuses, never reads as human): listValid is false while the tenant's list is
+// INVALID; authorized is true only when the delegation is present, is the grant's principal's (principalID, A1831), unexpired at now, covers the capability and its key is present. It must have no side effects (SR B1): it reads the held state and
+// never reloads, records or changes it; the reload is the Reloader's Settle, called before the transaction. A file read cannot join the serialisable snapshot: a key removed between this read and the
+// commit is not seen by that one spend (the residual window of D13); the principal brake is the atomic layer.
 type AgentKeys interface {
 	DelegationStatus(ctx context.Context, tenant, delegationRef, principalID, capability string, now time.Time) (listValid, authorized bool)
 }

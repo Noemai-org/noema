@@ -234,6 +234,28 @@ func TestThePatternsAreTheContracts(t *testing.T) {
 	}
 }
 
+// SR's carry from noema#1581 (OD-P-228 point 3; A1490 D13): one public key under two kids is refused whole, as a repeated kid is (DUPLICATE_ID): a key names
+// one kid and one agent, so a signature cannot be accepted under a second kid or for a second agent. The same key in another PEM wrapping is the same key.
+func TestOnePublicKeyUnderTwoKidsIsRefused(t *testing.T) {
+	for name, mutate := range map[string]func(d doc){
+		"the same agent": func(d doc) { keyAt(d, 1)["public_key_pem"] = keyAt(d, 0)["public_key_pem"] },
+		"another agent": func(d doc) {
+			keyAt(d, 1)["public_key_pem"], keyAt(d, 1)["agent_id"] = keyAt(d, 0)["public_key_pem"], "agt_SYNTH02"
+		},
+		"another wrapping": func(d doc) {
+			keyAt(d, 1)["public_key_pem"] = strings.TrimSuffix(keyAt(d, 0)["public_key_pem"].(string), "\n")
+		},
+	} {
+		d := good(t)
+		mutate(d)
+		_, err := agentkeys.Parse(bytesOf(t, d), tenant, bounds)
+		var ie *agentkeys.InvalidError
+		if !errors.As(err, &ie) || ie.Reason != agentkeys.ReasonDuplicateID {
+			t.Errorf("%s: err %v; want DUPLICATE_ID", name, err)
+		}
+	}
+}
+
 // A2051 (A1835, A1985; AGENT-13, A154, A184): the list refuses any agent, key or delegation ID with more than payloadguard.Limit digits in a row, before anything
 // of it is used, with a named reason (SCHEMA_INVALID) and an error that never carries the ID. These IDs are written by the tenant, not minted by the core, so the
 // Record guard's exemption for core-minted ULID-shaped IDs must never let one through: the ten-digit cases are 26-character ULID shapes (SYNTHETIC).

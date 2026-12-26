@@ -41,7 +41,8 @@ type writePathIn struct {
 	QualKeys   QualKeyLoader  // the connector qualification key loader (A1024): the verifying ring; nil is a gap
 	Pack       PackSource     // the one source of the verified pack (A548)
 	Seams      writePathSeams
-	Log        *slog.Logger // optional; the redacted process logger: the Execution side's own and the Execute reports' lines (A1405)
+	Log        *slog.Logger         // optional; the redacted process logger: the Execution side's own and the Execute reports' lines (A1405)
+	AgentKeys  controller.AgentKeys // the seeded agent key list the E8 spend reads (A1674, A1677); nil without Mode 2's settings
 }
 
 // writePath is the composed write path: the Execution side and the gaps of what is not built.
@@ -62,7 +63,8 @@ func completeWriteSeams(s writePathSeams, parts *executionParts) writePathSeams 
 type placeholderJournal struct{ orchestrator.Journal }
 
 func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
-	s := executionSeams{Dispatcher: in.Seams.Dispatcher, Revalidator: in.Seams.Revalidator, Intents: in.Seams.Intents, Plans: in.Seams.Plans, Verifier: in.Seams.Verifier, Log: in.Log}
+	s := executionSeams{Dispatcher: in.Seams.Dispatcher, Revalidator: in.Seams.Revalidator, Intents: in.Seams.Intents, Plans: in.Seams.Plans, Verifier: in.Seams.Verifier, Log: in.Log,
+		AgentKeys: in.AgentKeys}
 	if in.Clock != nil {
 		s.Clock = in.Clock
 	}

@@ -458,3 +458,178 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The check at admission (point 1's first check point) is P6's route, through `KeySource.Current`.
   - The runbook in `docs/runbooks/` (the `docs` repository) is not written; the operator procedure is in `services/core/edge/agentkeys/README.md`.
   - The residual window of D13 stands as designed: a key removed between the E8 read and the commit is not seen by that one spend (`execution/controller/ports.go`, the `AgentKeys` comment).
+## P8: SELF is ineligible for an agent; the pack's STEP_UP-by-actor-kind rule (Tier 1: trust, packs; stacked on P1d; branch `claude/ben-39-p8-selfstepup`; PR https://github.com/Noemai-org/noema/pull/1583)
+
+- **What.**
+  - `services/core/trust/confirm/actor.go` (pure):
+    - `CheckRequirementFor` refuses SELF for an AGENT request at creation.
+    - `ResolveFor` gives APPROVER_NOT_ELIGIBLE for one at resolution. It runs Resolve first, so the order is kept: a wrong request and an expired one are answered first.
+    - `CheckEvidenceFor` gives ErrEvidenceSelf for one.
+    - `RequiredAssurance` reads the pack's STEP_UP list for the requester's kind. No list means no requirement (A1557).
+    - `CheckAssurance` fails closed: STEP_UP is met only by STEP_UP, and any other requirement is never met.
+    - An unknown kind is `ErrActorKind`, never HUMAN. An absent kind (every intent before Mode 2) keeps today's behaviour.
+  - `services/core/orchestrator/portadapters/trustpack/assurance.go`: `StepUpActorKinds()` reads the CONFIRM rules' `required_assurance`/`actor_kind` by capability, from the verified bytes, as a copy. It gives ErrPack for any rule it cannot read soundly.
+  - `tools/packcheck/checks.py`: `check_required_assurance` (check `assurance`), registered in `run`; its faults are tested in memory on the real pack (`tools/packcheck/test_required_assurance.py`), with no fixture under `packs/` (A1053).
+- **Red, then green.** The red is `d41220de`: every test and fixture, pushed alone. CI's `static` job failed as expected. The green changes two tests in the red:
+  1. The "a kind that is a list" case moved to its own test, `TestAKindListIsRefusedAtLoad`. The pack schema refuses a list param, so the pack does not load, which is earlier and stronger than the accessor's refusal.
+  2. The five bad packs the red added under `packs/fixtures/bad_packs/` (and `assurance` in `test_packcheck.py`'s covered-check set) are removed: a change that touches `packs/` may not touch the core (A1053, `core-frozen-diff`, red on the first green `f23b560d`). Every one of their faults stays tested in `test_required_assurance.py`, in memory on the real pack, with the same messages.
+- **Tests:**
+  - `trust/confirm/actor_test.go`: 5 tests;
+  - `trustpack/assurance_test.go`: 4 tests;
+  - `tools/packcheck/test_required_assurance.py`: 5 tests (nine faults in one table).
+- **Hand mutants (`scratchpad/gen/mut_p8.py`): 18 run, 18 killed.**
+  - In `trust/confirm`:
+    - SELF allowed for an agent at creation, at resolution, and with the person's own evidence;
+    - the agent check placed before the expiry;
+    - an unknown kind read as human;
+    - an empty pack kind accepted;
+    - STEP_UP met by SESSION;
+    - an unknown requirement met;
+    - a requirement that ignores the kind.
+  - In `trustpack`:
+    - a PERMIT rule read;
+    - an actor kind alone ignored;
+    - SESSION read as a requirement;
+    - a kind added by default.
+  - In `packcheck`:
+    - a PERMIT rule passes;
+    - an actor kind alone passes;
+    - SESSION passes;
+    - an unknown kind passes;
+    - the check not registered.
+- **Not done here.**
+  - Nothing calls `actor.go` yet.
+    - **P5:** T13 calls `CheckRequirementFor` with the admitted intent's actor kind, where the pending request is created (`services/core/trust/intake/gates_t13_t15.go`, `t13Confirm`).
+    - **P6:** the confirmation route calls `ResolveFor`, and `RequiredAssurance` with `CheckAssurance`, with the stored intent's kind (`services/core/cmd/core/confirmations_route.go`).
+  - TRU-15's `CheckEvidence` and verifier (noema#1556) have no production caller. Until they do, a STEP_UP requirement cannot be met and refuses the confirmation it governs (fail closed).
+
+## P6: the proposal routes, the Record-first receipt and layer-1 deduplication (Tier 1: identity and Record; stacked on P5b, with P4 and P8 merged in; branch `claude/ben-39-p6-routes`)
+
+- **Base.** Cut from P5b (`273fd584`). It merges P4 (`a64eb5b3`, the key-list reload the gateway reads) and P8 (`c088b43c`). The `status/BEN-39.md` conflicts were resolved by keeping both sides. No other path conflicted.
+- **What it adds.** One new package, `services/core/proposalgateway/`:
+  - `verify.go`: D3 steps 3 to 8, in order. The signature is checked over the exact bytes before the body is read, so a mis-signed request learns nothing of the contract's rules.
+  - `gateway.go`: Propose and Status.
+  - `journal.go`: the Record journal. Layer 1 runs under a per-key advisory lock, with no proposal table.
+  - `admit.go`: builder, then gate, then intent store. Refusals are recorded first.
+  - `reply.go`: the reply is held to the outcome.
+  - `classes.go`: errors.v5's partition.
+  - `http.go`: the two routes under `AgentMiddleware`.
+  - `README.md`.
+- **Red, then green.** The red is `9ef14049`, tests only: the package does not build without the green. The green is `be3c1b52`.
+- **Tests:**
+  - `gateway_test.go`: 13 tests, 46 cases with the subtests. It uses a real key list, real ES256 signatures, a real Checker and a manual clock.
+  - `admit_test.go`: 6 tests, with the real builder and gate.
+  - `http_test.go`: 5 tests, with a real agent token through `AgentVerifier`.
+  - `journal_db_test.go`: 4 tests on PostgreSQL. The two that append run in CI only, because the local database has no pgsodium.
+- **Hand mutants: 41 run, 41 killed** (re-run on 20 Dec 2026, after the first count was found unproven). The first run used `-run .` over the package, and the package's two Postgres tests always fail locally, so a mutant there could read as killed without proving anything. The re-run skips those two tests (`-skip '^(TestTheRecordIsTheOnlyDeduplicationStore|TestAStatusIsReadOnlyByItsOwnAgentPrincipalAndTenant)$'`); with the skip, the unmutated package passes. Every earlier BEN-39 mutant set was audited the same way, by running its exact package and pattern unmutated on its branch. Only one pattern failed: P4's mutant "v6 kind written at v4", which was then re-run validly and killed.
+  - Checks removed: each verifier check, the signature, the token hash in the scope, the coverage of the capability, the body rules, Mode off, the Record failure, the dedup.
+  - Records and storage: the admission refusal; the reasoning recorded in clear; the status scope and the id pattern; a builder refusal or a Mode-off code not recorded; an epoch assumed or zero accepted.
+  - Reply and transport: the reply's consistency, an unknown code, the message leaking the code; the body limit off by one; the unescaped path signed; no Cache-Control; the class taken outside the partition.
+  - Three survived the first pass and are now killed by new cases: a list of another tenant, a key listed for another agent, and a malformed status id reaching the read.
+- **Checks run.** neutrality rc 0; lint OK; hard_code OK; gofmt and vet clean.
+- **Not done here (P6b, stacked next).**
+  - The `Runner` implementation. Mode 1's `WriteRunner.RunWrite` requires INPUT_RECEIVED and text (`services/core/orchestrator/runwrite.go:79-95`). A proposal needs an entry that admits on PROPOSAL_RECEIVED and goes to EVALUATING with the intent the gate admitted. It also needs the investigation start for a proposal and the state read that gives the `View`.
+  - The `Subjects` and `TenantStores` implementations, over the Mode 1 Interpreter's epoch reader and `intentstore.Store` and `interpreter.RecordRecorder`.
+  - The composition in `cmd/core`: the settings, the logins, `Routes` on the public listener, `edge.publicAreas` (`services/core/edge/edge.go:62`) and the authorization matrix row for `proposals`. That row is the Architect's (the comment there says a new public area is a decision before it is a line).
+  - T13's `CheckRequirementFor` with the actor kind (`services/core/trust/intake/gates_t13_t15.go`), and the confirmation route's `ResolveFor` and `CheckAssurance` (`services/core/cmd/core/confirmations_route.go`), both from P8.
+- **Values not chosen here.** The body limit, the request timeout and the journal timeout come from configuration. There is no deduplication window: the safer reading, because D16 leaves the window to the Founders.
+
+### P6, 2026-12-20: the middleware's refusals answer the agent envelope (P10's finding (a))
+
+- **Found by** P10's harness: `session.AgentMiddleware` answered its own refusals (no token, two `Authorization` headers, not a token, not `Bearer`) with errors.v2's body (`SESSION_INVALID` / `UNAUTHENTICATED`), not errors.v5's `AgentErrorEnvelope` the design requires on every agent route.
+- **Red** `3f59d95c0`: `proposalgateway/http_test.go` `TestTheMiddlewaresRefusalsAreTheAgentEnvelope` (401, class `CREDENTIALS_REFUSED`, the request's correlation id, no v2 code in the body, `Cache-Control: no-store`, nothing recorded).
+- **Green** `114956f3e`: `edge/session/agent.go` adds `AgentMiddlewareWith(v, ids, refuse)`; `AgentMiddleware` is `AgentMiddlewareWith(v, ids, nil)` and keeps its v2 bodies for any other caller. `proposalgateway/http.go` `Routes` passes `refuseAgent`.
+- **Mutants: 3 of 3 killed** (nil refuser in `Routes`; `refuse != nil` forced false; the refusal reason inverted), run with the two local-only Postgres tests skipped and the regex baselined unmutated first.
+- **Not done:** the no-correlation branch of `refuseAgent` (`proposalgateway/http.go`, the `AgentRefusedNoCorrelation` case, a 500 `INTERNAL_ERROR`) has no test: the edge's correlation middleware always sets one before this runs, so the branch is reached only by a mis-wiring.
+- **Tier note:** this touches `edge/session` (identity, an SR path).
+- **P10's finding (b), not fixed here:** a request refused after a valid agent session writes no `SECURITY_EVENT`. The design (`status/BEN-39.md`, the Mode 2 refusal row) asks for one, rate-limited per agent; that rate is a Founder value not in the committed records, so it is an [OPEN] (listed in the final report), not a guess.
+
+### 2026-12-20: the history of the unpublished BEN-39 branches was rewritten (before any of them was pushed)
+
+- **Why:** P6's first red (`proposalgateway/gateway_test.go:205`) held a synthetic session reference, `ses_` plus 32 hex digits. The secret scanner's generic-api-key rule reads it as a key, the same trap as the 2026-11-26 lesson in AGENTS §15. Adding the finding to the scanner's ignore file was refused, and is not done.
+- **What:** every unpublished BEN-39 branch was rewritten once with `git filter-branch` (P6, P6b, P7, P7b, P10, M2, M3, M4, P11):
+  - the value became `ses_` plus 32 `d`s, as main's tests write it;
+  - in a second pass, two merge messages without the `BEN-39:` prefix and the trailers were reworded;
+  - M4's status line that quoted a flagged annotation was reworded.
+- **What did not change:** nothing else. Each branch's tip differs from its old tip only by that one line, its commit count is unchanged, every rewritten commit is re-signed, and every published head (P1a to P5b, P8, P9) is unchanged.
+- **The map, old to new (first nine characters):**
+  - `02c5c3cf4` → `1d6656217`
+  - `0417c221e` → `b4f2d8502`
+  - `0522cbac6` → `378f79618`
+  - `081eac142` → `7aa7a038b`
+  - `108574c3a` → `ca86dbbb5`
+  - `114956f3e` → `e666aef9f`
+  - `116828f4c` → `116828f4c`
+  - `14f902185` → `878ad7ae9`
+  - `188391c6b` → `808f103ab`
+  - `20fe0eea8` → `fdb82100b`
+  - `226207843` → `757b73efa`
+  - `246b7deea` → `c8aff3742`
+  - `24b02fc6d` → `331035f8a`
+  - `26259cc39` → `ffb16c23a`
+  - `3085f1a1f` → `081eebbe1`
+  - `31afac953` → `7bc4e48a2`
+  - `31e6c25f2` → `ad6417f78`
+  - `32cdf5cf5` → `4b55af08e`
+  - `350effa2f` → `2adaf9132`
+  - `352e8f4c2` → `e9737996b`
+  - `355388e6f` → `f5df154dc`
+  - `3b3a3d4c2` → `fe5b78b18`
+  - `3f59d95c0` → `553bd4346`
+  - `4024df919` → `733311a46`
+  - `48e4cda9d` → `4978fc33f`
+  - `4d2e5000e` → `3aaf53240`
+  - `4d601ea3a` → `3deff3b29`
+  - `522f851af` → `bacd2aedb`
+  - `5264a777f` → `e837629cb`
+  - `54688be5d` → `d4cb7cce2`
+  - `55feb3358` → `65b4996f0`
+  - `56f301ecd` → `dfd39ff88`
+  - `5eb1b9717` → `e240ac8ab`
+  - `70043e4f9` → `fd4b8bf48`
+  - `72fbbd16e` → `ad2478243`
+  - `7508ce9aa` → `4c05c3008`
+  - `762e52635` → `762e52635`
+  - `79829dee5` → `287ac4c84`
+  - `7a4fecb4f` → `e4e9d2d57`
+  - `824524249` → `183b524c9`
+  - `84be18140` → `b70a2cc67`
+  - `85693833f` → `84d9cf0eb`
+  - `871095b8e` → `5163e3d3b`
+  - `8910f293a` → `5afd7c694`
+  - `8915025a8` → `0da5c00eb`
+  - `8b6f855da` → `bb980ec13`
+  - `90d9e0cbd` → `e1f92422e`
+  - `9678ef838` → `8fd5d2bd2`
+  - `9b2eef29d` → `12da7e4f8`
+  - `9b7f8ae8d` → `5dabf4ba1`
+  - `9d35907dc` → `f2f5919c1`
+  - `9ef14049f` → `f322ef738`
+  - `ab665410f` → `713eb8a04`
+  - `ad4e25034` → `0fe0eeb0a`
+  - `b2a28c7f0` → `9a5325c87`
+  - `b32035bc8` → `dd87b1cf3`
+  - `b3e437fcc` → `2decf12cd`
+  - `b70003ed3` → `45edb94f2`
+  - `b9b973dc6` → `b247be7b2`
+  - `be3c1b525` → `a06a19e46`
+  - `c106af277` → `1b07167e5`
+  - `c1bd931a7` → `b2a73cf2f`
+  - `d25417516` → `9996cb268`
+  - `d268c228e` → `dbf9115bf`
+  - `d3b6f32df` → `72e4c2abe`
+  - `dba4bfa6b` → `628c18e92`
+  - `e5c51f432` → `d459252f4`
+  - `e84acea1e` → `b78063027`
+  - `ef3b544ed` → `9793635c2`
+  - `f523140f8` → `c4f7cc1cd`
+  - `f85ab3b10` → `aa3a7fc25`
+  - `fd73422a5` → `e3da3fe10`
+
+### P6, 2026-12-20: the actor of a proposal's v3 events (found by the P7b review)
+
+- **Defect:** `proposalgateway/admit.go` `actorOf` wrote INTENT_ADMITTED and INTENT_REJECTED_AT_GATE (record-event.v3 types, written at 3.0) with the v6 spelling of the end user's kind. `chain.VerifyRows` refuses it, so every Mode 2 admission and every gate refusal would have failed in a real Record, and the refusal would have come back UNDETERMINED. Local runs could not show it: no Record append works here (`pgsodium`).
+- **Red** `9996cb268`: `proposalgateway/actor_test.go`, a row built with the chain's own Body and Hash and checked by `chain.VerifyRows`.
+- **Green** `1b07167e5`: `actorOf` uses `chain.StoredKind`, as `cmd/core/gatewayidentity.go` does for Mode 1. The two admission tests that asserted the v6 spelling now assert the stored one.
+- **Mutant:** `chain.KindOfStored` in place of `chain.StoredKind` (the build holds) is killed by the new test and both admission tests. The unmutated selection passes.
+- **Lesson for the mutant runs:** a mutant that breaks the build is not a kill. An audit of every earlier mutant script for this is running; its result goes in the final report.

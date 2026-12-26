@@ -249,14 +249,44 @@ func AgentFromContext(ctx context.Context) (AgentPrincipal, bool) {
 	return p, ok
 }
 
+// AgentRefusal is why the agent middleware refuses: no credentials of the right shape or no valid agent session, or no correlation ID could be minted.
+type AgentRefusal int
+
+// The two refusals of the agent middleware.
+const (
+	AgentRefusedCredentials AgentRefusal = iota + 1
+	AgentRefusedNoCorrelation
+)
+
+// AgentRefuser writes the body of an agent middleware refusal. corr is the minted correlation ID, or the fixed no-correlation value for AgentRefusedNoCorrelation.
+type AgentRefuser func(w http.ResponseWriter, why AgentRefusal, corr string)
+
 // AgentMiddleware requires a valid agent session on every request of an agent route (A1490 D3 steps 1 and 2: the agent role is checked by the token's
 // closed claim set). Exactly one Authorization header (D3 step 3). Its refusals are Middleware's: 401 UNAUTHENTICATED with no credential, 401
 // SESSION_INVALID with one fixed message otherwise, and a correlation ID the edge mints.
 func AgentMiddleware(v *AgentVerifier, ids IDs) func(http.Handler) http.Handler {
+	return AgentMiddlewareWith(v, ids, nil)
+}
+
+// AgentMiddlewareWith is AgentMiddleware whose refusals refuse writes (BEN-39 P6: the agent routes answer errors.v5's AgentErrorEnvelope, D8). A nil refuse
+// keeps AgentMiddleware's errors.v2 bodies. The checks, their order and the statuses are the same either way.
+func AgentMiddlewareWith(v *AgentVerifier, ids IDs, refuse AgentRefuser) func(http.Handler) http.Handler {
+	credentials := func(w http.ResponseWriter, code contracts.ErrorsV2ErrorCode, message, corr string) {
+		if refuse != nil {
+			refuse(w, AgentRefusedCredentials, corr)
+			return
+		}
+		writeError(w, code, message, corr)
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			corr, ok := correlationID(r, ids)
 			if !ok {
+				if refuse != nil {
+					w.Header().Set(CorrelationHeader, noCorrelationID)
+					refuse(w, AgentRefusedNoCorrelation, noCorrelationID)
+					return
+				}
 				refuseNoCorrelation(w)
 				return
 			}
@@ -264,18 +294,18 @@ func AgentMiddleware(v *AgentVerifier, ids IDs) func(http.Handler) http.Handler 
 			w.Header().Set(CorrelationHeader, corr)
 			values := r.Header.Values("Authorization")
 			if len(values) == 0 {
-				writeError(w, contracts.ErrorsV2ErrorCodeUNAUTHENTICATED, "A session is required.", corr)
+				credentials(w, contracts.ErrorsV2ErrorCodeUNAUTHENTICATED, "A session is required.", corr)
 				return
 			}
 			token, ok := bearerToken(values[0])
 			if len(values) != 1 || !ok {
-				writeError(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
+				credentials(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
 				return
 			}
 			p, err := v.VerifyAgent(token)
 			if err != nil {
 				slog.Warn("agent session rejected", "correlation_id", corr)
-				writeError(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
+				credentials(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), agentCtxKey{}, p)))
