@@ -85,3 +85,18 @@ Red commit `9b65ef9ab` (tests plus compiling stubs). Run locally with the sandbo
 - EL P2 (`ANCHOR_MALFORMED` does not halt): decision 3 above stands (a malformed object in a write-once store cannot be removed, so halting would stop the tenant for ever); owner Architect, still open. EL P2 (`record_verify` holds INSERT on the result table and the publisher uses the same login, so a compromised publisher can append a forged OK row): not changed here; a separate login for the verifier's writes is a migration and role change that needs the Architect's ruling. Flagged, not fixed.
 - Migration 0199 is a placeholder and takes the next free number at merge (A2220). Independent migration read: C1.
 - Tests: `record/verify`, `record/anchor`, `record/anchorstatus`, `cmd/record-anchor` pass locally with the shim.
+
+# Session 2026-12-26 10:50 WAT · REC-07 · G2 · `main` is red on the tenant tests
+
+## Session summary
+- What changed: the reviewed lists of PLT-11 name `record_verification_result`; the test that seeds each tenant table leaves an identity column to the database. Tests only.
+- Why: noema#1793 merged with the table of 0199 while the PLT-11 lists of `main` did not know it. `TestEveryTenantTableHasOnlyTheReviewedGrants` and `TestEveryTenantTableRefusesCrossTenantAccessForEveryRoleThatReachesIt` fail on `main` `d95897061`.
+- Found by the whole suite: `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` and `TestPoolsAreOpenedOnlyInTheReviewedFiles` fail too. `cmd/record-anchor/pg.go`, `record/anchorstatus/pg.go` and `record/verify/anchors.go` are now listed. All three run on the one pool of `cmd/record-anchor`, the `record_verify` login; its preflight refuses any other login.
+- What was reviewed: 0199 grants SELECT and INSERT to `record_verify` and SELECT to `trust_rw`, which reads its own tenant's rows; C1 read the migration (noema#1793). The lists say that and no more.
+- Risks, and how they are contained: a list entry that is too wide or too narrow fails the test (tried: `record_verify` with SELECT only).
+- Tests added: none; the two tests above are the red. No assertion is weakened. Debt entries: none.
+- Conflicts raised: 0199 was a placeholder number (A2008) and merged as it was. It stays, because an applied migration is never renamed. Migrations 0103 to 0127, still to merge, apply after it: a database that holds 0199 first ends with the same catalog as a fresh one (a scratch test on noema#1830's files, not committed).
+
+## Pre-work for the next agent
+- Exact next step: none here. Open questions (owner): whether later migrations keep the free numbers below 0199 (Architect).
+- Files to read first: `services/core/platform/db/tenant_matrix_spec_test.go`.

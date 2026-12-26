@@ -72,7 +72,7 @@ func catalogTenantTables(t *testing.T, pool *pgxpool.Pool) []string {
 func tableColumns(t *testing.T, pool *pgxpool.Pool, table string) []matrixColumn {
 	t.Helper()
 	rows, err := pool.Query(ctx(t), `
-		SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, a.atthasdef, a.attgenerated <> ''
+		SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, a.atthasdef, a.attgenerated <> '' OR a.attidentity <> ''
 		  FROM pg_attribute a WHERE a.attrelid = ('public.' || $1)::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`, table)
 	if err != nil {
 		t.Fatal(err)
