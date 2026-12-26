@@ -105,10 +105,12 @@ func TestA2278AWorkerKilledMidDispatchDoesNotHoldTheExitPastTheBound(t *testing.
 	case <-time.After(5 * time.Second):
 		t.Fatal("the signal did not stop the worker")
 	}
-	start := time.Now()
-	wait()
-	if took := time.Since(start); took > bound+2*time.Second {
-		t.Fatalf("the exit waited %v for an activity that never finished, want about the bound %v", took, bound)
+	returned := make(chan struct{})
+	go func() { wait(); close(returned) }()
+	select {
+	case <-returned:
+	case <-time.After(bound + 2*time.Second):
+		t.Fatalf("the exit waited past the bound %v for an activity that never finished", bound)
 	}
 }
 
