@@ -60,7 +60,7 @@ func TestAllTheOperatorSettingsAreGivenOrNoneAndEachMissingOneIsNamed(t *testing
 	if err != nil || got == nil {
 		t.Fatalf("complete settings: %+v %v", got, err)
 	}
-	if got.maxLifetime != 10*time.Minute || got.skew != 30*time.Second || got.issuer != "x-operator-idp" || got.packs.MaxBytes != 1048576 {
+	if got.maxLifetime != 5*time.Minute || got.skew != 60*time.Second || got.issuer != "x-operator-idp" || got.packs.MaxBytes != 1048576 {
 		t.Errorf("%+v", got)
 	}
 	for name := range good {
