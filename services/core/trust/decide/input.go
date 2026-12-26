@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"regexp"
 	"sort"
 	"strconv"
@@ -30,6 +31,8 @@ type DecisionInput struct {
 	PolicyVersions []PolicyVersionRef
 	PackVersion    string
 	EvaluatedAt    int64 // the clock reading, Unix seconds, passed by the caller
+	// Envelope is the complete, frozen decision envelope of an agent's proposal (ING-17, A2078). Nil for a decision with none, whose hash is the v1 form above.
+	Envelope *contracts.DecisionEnvelopeV1
 }
 
 var sha256Form = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)

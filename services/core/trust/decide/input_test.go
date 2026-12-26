@@ -222,19 +222,31 @@ func TestTheDecisionInputCoversEveryElementThatCanChangeTheAnswer(t *testing.T) 
 		{"the delegation chain", []string{"delegation"}},
 		{"the switch versions (the tenant's switch and the scoped brakes)", []string{"switch", "brake"}},
 		{"the limits read", []string{"limit"}},
-		{"the sign-in strength", []string{"signinstrength", "assurance", "acr"}},
-		{"the sign-in time", []string{"signintime", "authtime"}},
+		{"the sign-in strength", []string{"signinstrength", "signin.strength", "assurance", "acr"}},
+		{"the sign-in time", []string{"signintime", "authtime", "signin.signedinat"}},
 		{"the acting principal and the affected party", []string{"principal"}},
 		{"the deployment and its key status", []string{"deployment"}},
 		{"the mode", []string{"mode"}},
 		{"the connector qualification", []string{"qualification", "connector"}},
 		{"the version of the code that decided", []string{"codeversion", "build"}},
 	}
-	typ := reflect.TypeOf(decide.DecisionInput{})
+	// The input now carries the envelope (ING-17), so a field is named by its path through it, for example envelope.authority.signin.strength.
 	var names []string
-	for i := 0; i < typ.NumField(); i++ {
-		names = append(names, strings.ToLower(typ.Field(i).Name))
+	var walk func(prefix string, typ reflect.Type)
+	walk = func(prefix string, typ reflect.Type) {
+		for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice {
+			typ = typ.Elem()
+		}
+		if typ.Kind() != reflect.Struct {
+			return
+		}
+		for i := 0; i < typ.NumField(); i++ {
+			name := prefix + strings.ToLower(typ.Field(i).Name)
+			names = append(names, name)
+			walk(name+".", typ.Field(i).Type)
+		}
 	}
+	walk("", reflect.TypeOf(decide.DecisionInput{}))
 	for _, e := range elements {
 		found := false
 		for _, n := range names {
