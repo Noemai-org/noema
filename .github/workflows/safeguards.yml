@@ -218,6 +218,7 @@ jobs:
           python3 -I tools/ci/test_safeguards_wires_every_ci_test.py
           python3 -I tools/ci/test_check_pr_trace.py
           python3 -I tools/ci/test_g1_record_access.py
+          python3 -I tools/ci/test_record_proof.py
           python3 -I tools/ci/test_reduce_compile_recordings_workflow.py
       - name: GW1 stack-check tests the unwired-test guard found unrun (the compose entrypoints and the envelope seed columns; A1368, A1506c)
         if: github.event.action != 'edited'
