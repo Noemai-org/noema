@@ -2,7 +2,7 @@
 
 The core's NOEMA_TRUST_DSN_DIR holds one regular file per tenant, named by the tenant ID, each holding that tenant's `trust_rw__<tenant>` login as a DSN (the database binds the login to the
 tenant, DEBT-04). A DSN holds a password, so the files are secrets, and Compose cannot give a file the owner or mode the core needs. So this step runs once, as root, in a container with no
-network: it reads the file secret `noema_tenant_login_password` (the one password init.sh gave the tenant logins) and the tenant list, writes one file per tenant into TRUST_DSN_OUT at mode 0400
+network: it reads each login's own file secret (`power_logins/<group>__<tenant>`, SEC-15, DEBT-13: init.sh gave every tenant and power login its own) and the tenant list, writes one file per tenant into TRUST_DSN_OUT at mode 0400
 owned by TRUST_DSN_UID:TRUST_DSN_GID (the core's user, never root), and checks each by opening it as that user. Any problem exits non-zero and leaves no file behind, so the stack does not
 start with a login the core cannot load. It prints only file names, never a password. SYNTHETIC local values."""
 import os
@@ -13,11 +13,13 @@ import sys
 SRC = os.environ.get("TRUST_DSN_SRC", "/run/secrets")
 OUT = os.environ.get("TRUST_DSN_OUT", "/out")
 EMITTERS = os.environ.get("TRUST_DSN_EMITTERS", "/run/emitter_logins")
+# SEC-15 (DEBT-13): the power logins' own secrets, one file `<group>__<tenant>` each. There is no shared tenant-login password any more.
+POWER = os.environ.get("TRUST_DSN_POWER", "/run/power_logins")
 # A799 (bench only): the policy publisher's own login, `policy_publisher__<tenant>`, with its own secret file per tenant in PUBLISHERS (one file named by the tenant). Read only when that job is listed.
 PUBLISHERS = os.environ.get("TRUST_DSN_PUBLISHERS", "/run/policy_publisher_logins")
 PUBLISHER = "policy_publisher"
 # A506 (interim, from the code): the core loads four DSN directories, one file per tenant named by the tenant id. TRUST_DSN_JOBS is "<group>:<directory> ..."; without it there is one job, the
-# Trust login into TRUST_DSN_OUT. The first three groups use the shared tenant login password; `edge` is the per-login emitter secret of the core-edge login.
+# Trust login into TRUST_DSN_OUT. The power groups each read their own per-login secret from POWER; `edge` is the per-login emitter secret of the core-edge login.
 GROUPS = ("trust_rw", "orchestrator_rw", "record_read", "edge", "execution_rw", "outcome_rw", "evidence_rw", "admin", "policy_publisher", "explainer")
 WRITTEN: list[str] = []  # every file made by any job: a failure removes all of them, so no half-written set is left
 HOST, PORT, DATABASE = "postgres", "5432", "noema"
@@ -105,22 +107,14 @@ def main() -> None:
         fail("a tenant is named twice in TRUST_DSN_TENANTS")
     plan = jobs()  # every job is checked before any file is written
     passwords: dict[tuple[str, str], str] = {}
-    shared = ""
-    if any(group not in EMITTER_OF and group != PUBLISHER for group, _ in plan):
-        try:
-            with open(os.path.join(SRC, "noema_tenant_login_password"), "rb") as f:
-                shared = f.read().decode("utf-8", "replace").strip()
-        except OSError:
-            fail("noema_tenant_login_password cannot be read")
-        if not PASSWORD.match(shared):
-            fail("noema_tenant_login_password is not at least 16 letters, digits or . _ ~ - (a DSN would need quoting)")
     for group, _ in plan:
         for tenant in tenants:
-            if group not in EMITTER_OF and group != PUBLISHER:
-                passwords[(group, tenant)] = shared
-                continue
-            name = EMITTER_OF.get(group, PUBLISHER)
-            path = os.path.join(PUBLISHERS, tenant) if group == PUBLISHER else os.path.join(EMITTERS, f"{tenant}__{name}")
+            if group in EMITTER_OF:
+                name, path = EMITTER_OF[group], os.path.join(EMITTERS, f"{tenant}__{EMITTER_OF[group]}")
+            elif group == PUBLISHER:
+                name, path = PUBLISHER, os.path.join(PUBLISHERS, tenant)
+            else:
+                name, path = group, os.path.join(POWER, f"{group}__{tenant}")
             try:
                 with open(path, "rb") as f:
                     secret = f.read().decode("utf-8", "replace").strip()
@@ -129,6 +123,10 @@ def main() -> None:
             if not PASSWORD.match(secret):
                 fail(f"a {name} login secret is not at least 16 letters, digits or . _ ~ - (a DSN would need quoting)")
             passwords[(group, tenant)] = secret
+    # No two power logins share a secret: a shared one is the login of every identity that holds it (DEBT-13). init.sh refuses the same for every other login before it creates a role.
+    power = [v for (group, _), v in passwords.items() if group not in EMITTER_OF and group != PUBLISHER]
+    if len(set(power)) != len(power):
+        fail("two power logins have the same secret; each login needs its own")
     for group, out in plan:
         run_job(group, out, tenants, passwords, uid, gid)
 

@@ -9,17 +9,19 @@ temporal_pw="$(cat "$secrets/temporal_password")"
 migrator_pw="$(cat "$secrets/noema_migrator_password")"
 verify_pw="$(cat "$secrets/noema_verify_password")"
 evidence_verify_pw="$(cat "$secrets/evidence_verify_password")"
-tenant_pw="$(cat "$secrets/noema_tenant_login_password")"
+# SEC-15 (DEBT-13, ruling A112): the shared tenant-login password is retired. Nothing reads it as a secret any more; a stale copy in an old secrets folder is only a value no login may equal.
+retired_pw="$(cat "$secrets/noema_tenant_login_password" 2>/dev/null || true)"
 # The evidence recompute's secret is its own: a login that shares another login's secret is that login (Security Reviewer, noema#268).
-for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$tenant_pw"; do
+for other in "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw"; do
+  [ -n "$other" ] || continue
   [ "$evidence_verify_pw" != "$other" ] || { echo "init: evidence_verify_password equals another login's secret; give it its own" >&2; exit 1; }
 done
 
 # A4 (Architect ruling, 6 Nov 2026): each emitter login has its own file-mounted secret, $secrets/emitter_logins/<tenant>__<emitter>. Checked
 # before anything is created: every file must exist, be non-empty and differ from every other secret, including the other emitter logins'.
-# The shared tenant-login password never opens an emitter login. A refusal names the file, never a value. DEBT-13 extends this to the
-# tenant and power logins before G3 evidence.
-seen="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$tenant_pw" "$evidence_verify_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)")"
+# A refusal names the file, never a value. SEC-15 (DEBT-13) extends it to the tenant and power logins below: power_logins/<group>__<tenant>, one file for each of the six groups and each tenant,
+# present, non-empty and different from every other secret, the retired shared tenant-login password and the emitter logins' secrets included.
+seen="$(printf '%s\n' "$core_pw" "$temporal_pw" "$migrator_pw" "$verify_pw" "$retired_pw" "$evidence_verify_pw" "$(cat "$secrets/postgres_superuser_password" 2>/dev/null || true)")"
 for tenant in ${NOEMA_TENANTS:-}; do
   case "$tenant" in
     ten_[0-9A-Za-z][0-9A-Za-z]*) ;;
@@ -36,6 +38,16 @@ for tenant in ${NOEMA_TENANTS:-}; do
     [ -f "$f" ] && [ -s "$f" ] || { echo "init: the emitter login ${tenant}__${emitter} has no secret file of its own ($f)" >&2; exit 1; }
     pw="$(cat "$f")"
     if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the emitter login ${tenant}__${emitter} equals another secret ($f)" >&2; exit 1; fi
+    seen="$(printf '%s\n%s\n' "$seen" "$pw")"
+  done
+done
+
+for tenant in ${NOEMA_TENANTS:-}; do
+  for group in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
+    f="$secrets/power_logins/${group}__${tenant}"
+    [ -f "$f" ] && [ -s "$f" ] || { echo "init: the login ${group}__${tenant} has no secret file of its own ($f)" >&2; exit 1; }
+    pw="$(cat "$f")"
+    if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the login ${group}__${tenant} equals another secret ($f)" >&2; exit 1; fi
     seen="$(printf '%s\n%s\n' "$seen" "$pw")"
   done
 done
@@ -116,16 +128,17 @@ GRANT CREATE ON SCHEMA public TO record_append;
 SQL
 
 # One login per tenant and power (DEBT-04 option A, migration 0004): <group>__<tenant>, a member of the group. The mapping rows
-# (tenant_login) are added after migration by deploy/compose/postgres/provision-tenants.sh, run as the migration login. One shared
-# password file serves all of them in the POC; the core holds every login in one process, so the boundary is the database's
-# mapping, not the secret.
+# (tenant_login) are added after migration by deploy/compose/postgres/provision-tenants.sh, run as the migration login. Each login has its
+# own secret, power_logins/<group>__<tenant> (SEC-15, DEBT-13), checked above: a leaked secret opens one login and no other. The database's
+# mapping still binds the login to its tenant; the secret no longer lets one login act as several identities.
 for tenant in ${NOEMA_TENANTS:-}; do
   case "$tenant" in
     ten_[0-9A-Za-z][0-9A-Za-z]*) ;;
     *) echo "init: '$tenant' is not a tenant ID" >&2; exit 1 ;;
   esac
   for group in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
-    psql -v ON_ERROR_STOP=1 -v role="${group}__${tenant}" -v grp="$group" -v pw="$tenant_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+    login_pw="$(cat "$secrets/power_logins/${group}__${tenant}")"
+    psql -v ON_ERROR_STOP=1 -v role="${group}__${tenant}" -v grp="$group" -v pw="$login_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
 CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE :"grp";
 SQL
   done

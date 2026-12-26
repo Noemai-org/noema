@@ -1,0 +1,37 @@
+# SEC-15 · per-login secrets for every tenant login and power login (A112, DEBT-13)
+
+# Session 2026-12-26 · SEC-15 (BO1, A2295 order: run the independent items in parallel)
+
+## Audit (AGENTS 3a), at `origin/main`
+| done_when | What `main` satisfied | Missing |
+|---|---|---|
+| tenant A's secret cannot authenticate as tenant B's role | nothing: `init.sh` gave all 36 tenant and power logins (six groups for each tenant) one password, `noema_tenant_login_password` (`deploy/compose/postgres/init.sh` before this PR) | built here: `power_logins/<group>__<tenant>`, one file each |
+| no two logins share a secret | emitter logins (A4) and the policy publisher (A799) only | built here: init.sh refuses a missing, empty or shared power secret before it creates a role; secrets_local.sh makes 6 x tenants distinct files |
+| DEBT-13 closed by EL with the evidence, or kept open with the gap named | open | evidence below; **EL closes it**, an agent never edits `debt.md` |
+
+Overlap (3b): no open PR touches `deploy/compose/postgres/init.sh`, `secrets_local.sh`, `trust-dsn/` or `netcheck/profiles.py` that I found by file list; no stacking.
+
+## Session summary
+- What changed: `init.sh` (reads and checks `power_logins/<group>__<tenant>`, creates each login with its own secret, treats a stale `noema_tenant_login_password` only as a value no login may equal); `secrets_local.sh` (makes the files, no longer makes the shared password); `trust-dsn/init.py` (reads each login's own secret from `TRUST_DSN_POWER`, refuses two power logins with one secret); `docker-compose.yml` and `bench-stack.yml` (postgres and `trust-dsn-init` mount `secrets/power_logins` read-only, the shared Compose secret is gone); `netcheck/profiles.py` (no service holds the retired secret; only postgres and `trust-dsn-init` mount `power_logins`, the latter read-only and with no Compose secret; three new mutants); READMEs. No migration, so no tenant-table guard.
+- Why: REQ-SEC-004, REQ-SEC-005; a leaked shared secret let one login act as several identities, which weakened the writer identity the Record carries (DEBT-13).
+- Risks and containment: an existing database keeps its old roles with the old password: `init.sh` runs on an empty volume only, so `make reset` (or a new volume) is needed, the same as for every earlier role change. A bench run that mounts the old Compose secret no longer finds it. The core still holds all its DSNs in one process: the secrets are distinct, the process is not isolation (SoT §47.4 says so for signing as well).
+- Tests added (REQ-SEC-004, REQ-SEC-005, INV-29): `test_init.sh` (real PostgreSQL 17.11 with pgsodium, CI only: 12 logins each connect with their own secret and with no other: not the retired shared password, not another group's, not the other tenant's; seven refusals), `test_init_publisher.sh` (recording stand-in: missing, shared and core-equal power secrets refused, runs locally), `test_secrets_local.sh` (12 distinct files, kept on a second run and when a tenant is added), `trust-dsn/test_init.py` (24 tests).
+- Regression cases: the same tests.
+- Debt entries: none new. DEBT-13: **evidence for EL's closure** is the CI run of the final head (the compose-scripts job's `test_init.sh` step is the proof; this note names it, it does not claim it).
+- Conflicts raised: none.
+
+## Red, then green
+- Red `e1a0703ec` (tests only). Local, before the code: `test_secrets_local.sh` failed with `power_logins: want 12 files (six groups, two tenants), got 1`; `test_init_publisher.sh` failed because init.sh read the missing `noema_tenant_login_password`; `trust-dsn/test_init.py` as a non-root user failed 9 and errored 1 (first: the DSN carried the old shared password). `test_init.sh` has no local server (PostgreSQL 17.11 with pgsodium is built by CI); its red is the CI job of that head, read below.
+- Green: this head.
+
+## Adversarial QA (AGENTS 12)
+- Hand mutants: (1) the DSN step's duplicate check removed: `test_two_power_logins_with_one_secret_stop_the_step` fails; (2) secrets_local.sh writes one value to every power file: `a power login shares a secret with another login`; (3) init.sh's "equals another secret" refusal turned off: `init.sh accepted: one secret for two power logins`; (4) the missing-file test turned off: survives, an equivalent mutant, because `cat` of a missing file stops `set -e` anyway, so the refusal still happens (and `test_init.sh` pins it). The netcheck rules were not run: no Docker here; CI's stack-check reads them.
+- Boundary and fault: missing, empty, equal-to-core, equal-to-emitter, same-for-two-tenants, one-for-two-groups; a tenant added later keeps every existing secret; a second run keeps them.
+- Try to break: a stale `noema_tenant_login_password` left in an old folder opens nothing and no login may equal it; a secret with a URL separator is refused by the DSN step; a login's secret never appears in output (`assertNotIn`).
+- Not covered: `scram-sha-256` verifiers are salted, so equal passwords cannot be seen in `pg_authid`; sameness is checked on the files, before any role exists.
+
+## Pre-work for the next agent
+- Exact next step: read the compose-scripts and stack-check jobs at the final head; EL closes DEBT-13 with that run link or names the gap.
+- Open questions (EL): none.
+- Files to read first: `deploy/compose/postgres/init.sh`, `deploy/compose/trust-dsn/init.py`.
+- Do not touch: `docs/poc/execution/debt.md` (`docs` repository; EL closes the entry).

@@ -837,8 +837,9 @@ def check(cfg, profile):
             if set(((svc.get("environment") or {}) if isinstance(svc.get("environment"), dict) else {}).get(k) for k in ("CORE_TLS_UID", "CORE_TLS_GID")) != {"65532"}:
                 bad.append(f"{profile}: {TLS_INIT} must write the file for user and group 65532, the core's (A667)")
         # A356: the tenant login password and the DSN files it makes.
-        if TENANT_LOGIN_SECRET in held and name not in ("postgres", TRUST_DSN_INIT):
-            bad.append(f"{profile}: {name} holds {TENANT_LOGIN_SECRET}; only postgres and {TRUST_DSN_INIT} may (INV-29, A356)")
+        # SEC-15 (DEBT-13): the shared tenant login password is retired; every power login has its own secret file (power_logins/<group>__<tenant>), and no service holds the old one.
+        if TENANT_LOGIN_SECRET in held:
+            bad.append(f"{profile}: {name} holds {TENANT_LOGIN_SECRET}; it is retired, each login has its own secret file under power_logins (SEC-15, INV-29)")
         dsn_mounts = [v for v in vols if v.get("source") == TRUST_DSN_VOLUME]
         if dsn_mounts and name not in ("core", TRUST_DSN_INIT, POLICY_PUBLISH):
             bad.append(f"{profile}: {name} mounts the {TRUST_DSN_VOLUME} volume; only the core (read-only), {POLICY_PUBLISH} (read-only) and {TRUST_DSN_INIT} may (INV-29, A356)")
@@ -862,6 +863,8 @@ def check(cfg, profile):
                 bad.append(f"{profile}: {name} holds the secret {secret}; only {KEYS_INIT} may (INV-29, A506)")
         if any(str(v.get("source", "")).rstrip("/").endswith("emitter_logins") for v in vols) and name not in ("postgres", TRUST_DSN_INIT, "ops-dsn-init"):
             bad.append(f"{profile}: {name} mounts the per-login emitter secrets; only postgres, {TRUST_DSN_INIT} and ops-dsn-init (the admin job, A775) may (INV-29, A506)")
+        if any(str(v.get("source", "")).rstrip("/").endswith("power_logins") for v in vols) and name not in ("postgres", TRUST_DSN_INIT):
+            bad.append(f"{profile}: {name} mounts the per-login power secrets; only postgres and {TRUST_DSN_INIT} may (SEC-15, INV-29)")
         for setting, why in NEVER_SET.items():
             if setting in (svc.get("environment") or {}):
                 bad.append(f"{profile}: {name} sets {setting}: {why}")
@@ -877,8 +880,11 @@ def check(cfg, profile):
         if name == TRUST_DSN_INIT:
             if [str(c).upper() for c in (svc.get("cap_drop") or [])] != ["ALL"] or sorted(str(c).upper() for c in (svc.get("cap_add") or [])) != ["CHOWN", "FOWNER", "SETGID", "SETUID"]:
                 bad.append(f"{profile}: {TRUST_DSN_INIT} must drop ALL capabilities and add back only CHOWN, FOWNER, SETUID and SETGID (SR on noema#790)")
-            if set(held) != {TENANT_LOGIN_SECRET}:
-                bad.append(f"{profile}: {TRUST_DSN_INIT} must hold the secret {TENANT_LOGIN_SECRET} and nothing else (A356)")
+            if held:
+                bad.append(f"{profile}: {TRUST_DSN_INIT} must hold no Compose secret; it reads each login's own file under power_logins and the emitter folder (SEC-15, A356)")
+            power = [v for v in vols if str(v.get("source", "")).rstrip("/").endswith("power_logins")]
+            if len(power) != 1 or not power[0].get("read_only"):
+                bad.append(f"{profile}: {TRUST_DSN_INIT} must mount the per-login power secrets read-only exactly once (SEC-15)")
             if len([v for v in dsn_mounts if not v.get("read_only")]) != 1:
                 bad.append(f"{profile}: {TRUST_DSN_INIT} must mount {TRUST_DSN_VOLUME} writable exactly once (A356)")
         if profile == "bench":
@@ -1682,6 +1688,9 @@ def self_test(configs):
         "tenants-provision reads another password file path": ("bench", lambda c: c["services"]["tenants-provision"]["environment"].update({"PGPASSFILE": "/run/secrets/migrator_password_file"})),
         "tenants-provision is dropped": ("bench", lambda c: c["services"].pop("tenants-provision")),
         "migrate is dropped": ("bench", lambda c: c["services"].pop("migrate")),
+        "the model mounts the per-login power secrets": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/power_logins", "target": "/x", "read_only": True})),
+        "the DSN one-shot holds a Compose secret again": ("bench", lambda c: c["services"][TRUST_DSN_INIT].update({"secrets": [{"source": "noema_core_password"}]})),
+        "the DSN one-shot mounts the power secrets writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"][TRUST_DSN_INIT]["volumes"] if str(v.get("source", "")).endswith("power_logins")]),
         "the model mounts the per-login emitter secrets": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/emitter_logins", "target": "/x", "read_only": True})),
         "the core sets the Temporal client certificate": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_TEMPORAL_TLS_CERT_FILE": "/x"})),
         "the core sets the test-only swap switch": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_WRITE_SWAP_DECISIONS": "1"})),

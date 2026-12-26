@@ -6,7 +6,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 dir="$here/secrets"
 mkdir -p "$dir"
 chmod 700 "$dir"
-for name in postgres_superuser_password noema_core_password temporal_password noema_migrator_password noema_verify_password evidence_verify_password noema_tenant_login_password; do
+for name in postgres_superuser_password noema_core_password temporal_password noema_migrator_password noema_verify_password evidence_verify_password; do
   if [ ! -s "$dir/$name" ]; then
     python3 -c 'import secrets; print(secrets.token_hex(24))' > "$dir/$name"
   fi
@@ -90,6 +90,21 @@ if [ ! -s "$dir/core_qualification_hmac_1" ]; then
   ( umask 077; python3 -c 'import secrets; print(secrets.token_hex(32))' > "$dir/core_qualification_hmac_1" )
 fi
 chmod 600 "$dir/core_workflows_ed25519_seed_1" "$dir/core_edge_ed25519_seed_1" "$dir/input_hash_key" "$dir/core_execution_ed25519_seed_1" "$dir/core_outcome_ed25519_seed_1" "$dir/core_evidence_ed25519_seed_1" "$dir/core_explainer_ed25519_seed_1" "$dir/core_qualification_hmac_1"
+
+# One secret file per tenant login and power login (SEC-15, ruling A112, DEBT-13): power_logins/<group>__<tenant> for the six groups the core logs in as. The shared tenant-login password is
+# retired and never made again. Missing files are made with a random value (48 hexadecimal characters, so a DSN needs no quoting); existing files are kept, so a tenant added later changes
+# no other login's secret. Mounted read-only into postgres (init.sh) and into the DSN one-shot step only.
+mkdir -p "$dir/power_logins"
+chmod 755 "$dir/power_logins"
+for tenant in ${NOEMA_TENANTS:-}; do
+  for group in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
+    f="$dir/power_logins/${group}__${tenant}"
+    if [ ! -s "$f" ]; then
+      python3 -c 'import secrets; print(secrets.token_hex(24))' > "$f"
+    fi
+    chmod 644 "$f"
+  done
+done
 
 # One secret file per emitter login (ruling A4): NOEMA_TENANTS x NOEMA_EMITTERS (default core-edge). Missing files are made with a random value;
 # existing files are kept. The folder is mounted read-only into postgres only; init.sh refuses a missing, empty or duplicated secret.
