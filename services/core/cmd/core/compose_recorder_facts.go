@@ -33,7 +33,7 @@ func (b trustBegin) Begin(ctx context.Context, tenantID string) (pgx.Tx, error) 
 // buildRecordFacts builds the Begin, the facts of the Recorder and the core-trust ring they sign under, or none when a part is absent.
 func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs, routed *routedTrust) (trustport.TxBeginner, trustport.RecordFactSource, chain.Signer, readseal.Reconciler, error) {
 	if len(in.Pools) == 0 || isNilValue(in.RecordReads) || isNilValue(inputs.Reconciler) || !ti.screened() || in.Pack == nil || ti.Mapping == nil || ti.RuleSet == nil ||
-		isNilValue(in.Clock) || in.Keys == nil {
+		isNilValue(in.Clock) || absent(in.Signer) {
 		return nil, nil, nil, nil, nil
 	}
 	ring, missing, err := decisionSigningRing(in.Env)

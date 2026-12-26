@@ -18,6 +18,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -159,32 +161,28 @@ func TestRouteIssuerSourceNeverMintsAGrant(t *testing.T) {
 
 // ---- the keys and the real ports ----
 
-func putGrantKey(t *testing.T, dir, name string, secret []byte) {
+// workerRing is the synthetic ring whose public half the worker's directory holds.
+func workerRing() *sigtest.Ring { return sigtest.Synthetic("worker", "trust.ed25519.1") }
+
+// putPublicKey writes the public key of trust.ed25519.<n> of the worker ring as the public directory holds it (SEC-20): 64 hex characters, mode 0444. The worker is given no private key.
+func putPublicKey(t *testing.T, dir string) {
 	t.Helper()
-	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, []byte(hex.EncodeToString(secret)+"\n"), 0o400); err != nil {
+	p := filepath.Join(dir, "trust.ed25519.1.pub")
+	if err := os.WriteFile(p, []byte(hex.EncodeToString(workerRing().Public("trust.ed25519.1"))+"\n"), 0o444); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func keyEnv(dir, maxActive string) Env {
-	set := map[string]string{"NOEMA_GRANT_KEY_DIR": dir, "NOEMA_GRANT_KEY_MAX_ACTIVE": maxActive}
+	set := map[string]string{"NOEMA_GRANT_PUBLIC_KEY_DIR": dir, "NOEMA_GRANT_KEY_MAX_ACTIVE": maxActive}
 	return workerEnv(set)
 }
 
-func syntheticSecret(b byte) []byte {
-	s := make([]byte, 32)
-	for i := range s {
-		s[i] = b
-	}
-	return s
-}
-
-// SEC-09, AGENT-16: the key ring comes from NOEMA_GRANT_KEY_DIR and NOEMA_GRANT_KEY_MAX_ACTIVE, both required, no default.
+// SEC-09, SEC-20, AGENT-16: Trust's public keys come from NOEMA_GRANT_PUBLIC_KEY_DIR and NOEMA_GRANT_KEY_MAX_ACTIVE, both required, no default.
 func TestGrantKeysComeFromTheKeyDirWithNoDefaults(t *testing.T) {
 	dir := t.TempDir()
-	putGrantKey(t, dir, "grant.hmac.1.key", syntheticSecret(1))
-	if k, err := loadWorkerGrantKeys(keyEnv(dir, "2")); err != nil || k == nil {
+	putPublicKey(t, dir)
+	if k, err := loadWorkerGrantVerifier(keyEnv(dir, "2")); err != nil || k == nil {
 		t.Fatalf("keys %v, err %v", k, err)
 	}
 	for name, env := range map[string]Env{
@@ -196,12 +194,12 @@ func TestGrantKeysComeFromTheKeyDirWithNoDefaults(t *testing.T) {
 		"missing dir": keyEnv(filepath.Join(dir, "nope"), "2"),
 		"empty dir":   keyEnv(t.TempDir(), "2"),
 	} {
-		k, err := loadWorkerGrantKeys(env)
+		k, err := loadWorkerGrantVerifier(env)
 		if err == nil || k != nil {
 			t.Errorf("%s: keys %v, err %v; want a refusal", name, k, err)
 		}
 	}
-	if _, err := loadWorkerGrantKeys(keyEnv("", "2")); err == nil || !strings.Contains(err.Error(), "NOEMA_GRANT_KEY_DIR") {
+	if _, err := loadWorkerGrantVerifier(keyEnv("", "2")); err == nil || !strings.Contains(err.Error(), "NOEMA_GRANT_PUBLIC_KEY_DIR") {
 		t.Errorf("a missing dir must name the setting, got %v", err)
 	}
 }
@@ -224,8 +222,7 @@ func goodDeps() escalateDeps {
 // REQ-EXE-006, INV-03: the executor is the bridge's over a Controller that verifies grants under the loaded ring; the reader is the supplied case read-back; the issuer is Trust's.
 func TestEscalatePortsAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 	dir := t.TempDir()
-	secret := syntheticSecret(7)
-	putGrantKey(t, dir, "grant.hmac.1.key", secret)
+	putPublicKey(t, dir)
 	ports, err := buildEscalatePorts(keyEnv(dir, "2"), goodDeps())
 	if err != nil {
 		t.Fatal(err)
@@ -243,15 +240,20 @@ func TestEscalatePortsAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 	if ex.Controller.Metrics == nil { // A1734, A1510: the worker's Controller counts an INVALID-list refusal
 		t.Fatal("the worker's Controller has no Metrics")
 	}
-	msg := crypto.GrantSigningMessage([]byte(`{"synthetic":"grant"}`))
-	good := crypto.Sign(secret, msg)
-	if !ex.Controller.Keys.VerifyWith("grant.hmac.1", msg, good) {
-		t.Fatal("a signature under the loaded key was refused")
+	canon := []byte(`{"synthetic":"grant","tenant_id":"ten_aa"}`)
+	msg := crypto.GrantSigningMessage(canon)
+	good, _ := workerRing().Sign(msg)
+	other, _ := sigtest.Synthetic("another", "trust.ed25519.1").Sign(msg)
+	verify := func(keyID, sig string) error {
+		return ex.Controller.Keys.Authorise(sigverify.Signed{Kind: sigverify.GrantV1, Tenant: "ten_aa", KeyID: keyID, Value: sig, Canon: canon})
 	}
-	if ex.Controller.Keys.VerifyWith("grant.hmac.1", msg, crypto.Sign(syntheticSecret(8), msg)) {
-		t.Fatal("a signature under another secret was accepted")
+	if err := verify("trust.ed25519.1", good); err != nil {
+		t.Fatalf("a signature under the loaded key was refused: %v", err)
 	}
-	if ex.Controller.Keys.VerifyWith("grant.hmac.9", msg, good) {
+	if verify("trust.ed25519.1", other) == nil {
+		t.Fatal("a signature under another key was accepted")
+	}
+	if verify("trust.ed25519.9", good) == nil {
 		t.Fatal("a signature under an unknown key id was accepted")
 	}
 }
@@ -259,7 +261,7 @@ func TestEscalatePortsAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 // AGENT-16: a missing piece or a bad key setting is an error that names it; no half set of ports comes back.
 func TestEscalatePortsRefuseAMissingPieceOrBadKeys(t *testing.T) {
 	dir := t.TempDir()
-	putGrantKey(t, dir, "grant.hmac.1.key", syntheticSecret(1))
+	putPublicKey(t, dir)
 	cuts := map[string]func(*escalateDeps){
 		"Clock":    func(d *escalateDeps) { d.Clock = nil },
 		"Receipts": func(d *escalateDeps) { d.Receipts = nil },
@@ -452,7 +454,7 @@ func TestAWorkerThatDiesOnItsOwnIsNotReady(t *testing.T) {
 // back, so noema_agent_key_list_spend_refusals_total of the worker can be read; a fresh counter nobody keeps cannot.
 func TestTheWorkersRefusalCountIsReadable(t *testing.T) {
 	dir := t.TempDir()
-	putGrantKey(t, dir, "grant.hmac.1.key", syntheticSecret(7))
+	putPublicKey(t, dir)
 	d := goodDeps()
 	ports, err := buildEscalatePorts(keyEnv(dir, "2"), d)
 	if err != nil {

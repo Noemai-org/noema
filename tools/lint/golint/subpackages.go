@@ -54,7 +54,41 @@ func (l *linter) subpackageRules() {
 		if !f.test {
 			l.constructRule(f, dir)
 		}
+		l.signingKeyRules(f, dir)
 	}
+}
+
+// Trust's private signing key (SEC-20; SoT §47.4, F-5; INV-29). Execution and Outcome hold only Trust's public keys, so the only package that may load the private-key path is package trust:
+// nothing outside trust/ imports the file backend of the signing keys, in code or in a test. The synthetic signers that tests use (and the packages that wrap them) are for tests: a
+// non-test file outside a test-support package may not import them, so production code cannot hold a private key by way of a test helper.
+const signingKeyLoader = "trust/grants/trustkey"
+
+var testSupportPackages = []string{"platform/sigverify/sigtest", "trust/grants/granttest"}
+
+func (l *linter) signingKeyRules(f *srcFile, dir string) {
+	for _, spec := range f.file.Imports {
+		target, local := l.inModuleDir(unquote(spec.Path))
+		if !local {
+			continue
+		}
+		if underDir(target, signingKeyLoader) && !underDir(dir, "trust") {
+			l.add("signing-key-import", f, spec.Pos(), "%s imports the private-key loader %s; only package trust may (Execution and Outcome hold public keys only)", dir, signingKeyLoader)
+		}
+		for _, support := range testSupportPackages {
+			if underDir(target, support) && !f.test && !underDirAny(dir, testSupportPackages) {
+				l.add("signer-test-import", f, spec.Pos(), "non-test code in %s imports the test signer %s", dir, support)
+			}
+		}
+	}
+}
+
+func underDirAny(dir string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if underDir(dir, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // verifierRule: the verifier reads for itself and never reuses Trust's work (INV-04, REQ-VER-001). It imports

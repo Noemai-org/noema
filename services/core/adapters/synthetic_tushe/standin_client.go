@@ -340,6 +340,7 @@ type wireCandidates struct {
 		AmountMinor    int64  `json:"amount_minor"`
 		Currency       string `json:"currency"`
 		Counterparty   string `json:"counterparty"`
+		OtherSuffix    string `json:"counterparty_account_last4"` // AMB-03: stated or absent
 		OccurredAt     string `json:"occurred_at"`
 	} `json:"items"`
 }
@@ -387,7 +388,7 @@ func (c *StandinClient) FindCandidates(ctx context.Context, scope adapters.Scope
 	page := adapters.CandidatePage{Complete: *w.Complete, Provenance: prov}
 	for _, it := range w.Items {
 		cand := adapters.Candidate{TransactionRef: it.TransactionRef, AccountRef: it.AccountRef, Direction: it.Direction,
-			AmountMinor: it.AmountMinor, Currency: it.Currency, Counterparty: it.Counterparty, OccurredAt: it.OccurredAt}
+			AmountMinor: it.AmountMinor, Currency: it.Currency, Counterparty: it.Counterparty, CounterpartySuffix: it.OtherSuffix, OccurredAt: it.OccurredAt}
 		if cand.Validate() != nil {
 			return adapters.CandidatePage{}, malformed200(a.hash)
 		}
