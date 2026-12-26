@@ -1,0 +1,196 @@
+{
+ "version": "1",
+ "data_label": "SYNTHETIC",
+ "source": "PERD 45.2 (v1.44). Tests are named from the tree at this head; kinds are read from the test bodies by tools/ci/check_inv_map.py. A row without a property test says so; it is a gap for G3 (TST-03), not a claim.",
+ "invariants": {
+  "01": {
+   "statement": "Static check: trust, execution and outcome import no provider client, and no network call leaves to a provider host",
+   "tests": [
+    ".github/workflows/arch-lint.yml"
+   ],
+   "how": "static"
+  },
+  "02": {
+   "statement": "Fuzzed model outputs never reach the Planner unless schema-valid",
+   "tests": [
+    "services/core/understanding/interpreter/interpreter_test.go::TestACompiledIntentWithoutAUsableSourceIsRefusedAndNothingIsSaved",
+    "services/core/understanding/interpreter/follow_up_test.go::TestWhatTheModelWroteAboutTheVersionChainIsOverwritten"
+   ]
+  },
+  "03": {
+   "statement": "No dispatch without a valid, unexpired, unused, matching grant",
+   "tests": [
+    "services/core/execution/controller/inv_property_test.go::TestINV03NoDispatchWithoutAValidUnexpiredUnusedMatchingGrant",
+    "services/core/execution/controller/inv_property_test.go::TestINV03EveryDefectUnderEveryFault"
+   ]
+  },
+  "04": {
+   "statement": "Only Outcome writes ACHIEVED, and only after the settle window, using its own reads",
+   "tests": [
+    "services/core/orchestrator/verdictlifecycle/table_test.go::TestOnlyAchievedIsSuccessAndUnknownNeverIs"
+   ]
+  },
+  "05": {
+   "statement": "Prohibited and unregistered IDs are never callable",
+   "tests": [
+    "services/core/execution/registry/property_gap_test.go::TestINV05NoCombinationOfFlagsMakesAProhibitedOrMonetaryCapabilityCallable",
+    "services/core/execution/bridge/property_gap_test.go::TestINV05NoIDOutsideTheMappedSetReachesAnAdapter"
+   ]
+  },
+  "06": {
+   "statement": "Ambiguity means the outcome ∈ {CLARIFY, ESCALATE}",
+   "tests": [
+    "services/core/trust/decide/basis_test.go::TestAmbiguityNeverYieldsAnotherOutcomeWithAnyBasis"
+   ]
+  },
+  "07": {
+   "statement": "Timeout, 5xx or silence never maps to success or failure",
+   "tests": [
+    "services/core/execution/controller/inv_property_test.go::TestINV07ATimeoutAFiveXXOrSilenceNeverMapsToSuccessOrFailure",
+    "services/core/execution/controller/inv_property_test.go::TestINV07EveryFaultAndEveryCrashPoint"
+   ]
+  },
+  "08": {
+   "statement": "Key committed before dispatch",
+   "tests": [
+    "services/core/execution/controller/inv_property_test.go::TestINV08EveryWriteCarriesAKeyCommittedBeforeTheCall",
+    "services/core/execution/controller/inv_property_test.go::TestINV08EveryCrashPointUnderEveryFault"
+   ]
+  },
+  "09": {
+   "statement": "Every decision records its versions; AT_ADMISSION is honoured",
+   "tests": [
+    "services/core/trust/policy/policy_test.go::TestAtDecisionNeverUsesARetiredVersion"
+   ]
+  },
+  "10": {
+   "statement": "Reconstruction from the Record alone reproduces the disposition",
+   "tests": [
+    "services/core/record/completeness/completeness_test.go::TestPropertyRemovalIsAlwaysDetectedAndExtrasNeverHideIt"
+   ]
+  },
+  "11": {
+   "statement": "Any tamper is detected",
+   "tests": [
+    "services/core/record/bundle/bundle_test.go::TestEveryTamperingIsAFindingAtTheEvent"
+   ]
+  },
+  "12": {
+   "statement": "Model or text principals never survive",
+   "tests": [
+    "services/core/orchestrator/recovery/recover_test.go::TestRecoverySessionComesOnlyFromTheRow"
+   ]
+  },
+  "13": {
+   "statement": "No non-KNOWN fact is stated as certain",
+   "tests": [
+    "services/core/explanation/slots_test.go::TestTheValidatorRecomputesTheFilledTemplateFromTheFacts"
+   ]
+  },
+  "14": {
+   "statement": "Lint plus four-pack contract tests",
+   "tests": [
+    "services/core/orchestrator/portadapters/runnableport/scan_test.go::TestNoSourceFileNamesAnIDOfThePack"
+   ],
+   "how": "static"
+  },
+  "15": {
+   "statement": "Every non-ACHIEVED verdict leads to a RecoveryRequest to Trust; Execution never re-runs on its own",
+   "tests": [
+    "services/core/orchestrator/recovery/no_dispatch_test.go::TestRecoveryCannotReachADispatchAGrantIssueOrAConnector"
+   ]
+  },
+  "16": {
+   "statement": "Chaos matrix produces no ALLOW",
+   "tests": [
+    "services/core/orchestrator/portadapters/trustpack/handoffs_test.go::TestAPackWithNoHandoffRoutesRoutesNothing"
+   ]
+  },
+  "17": {
+   "statement": "Mutating any revalidated field voids the grant",
+   "tests": [
+    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceReportsTheFreshnessThatWasSealed"
+   ]
+  },
+  "18": {
+   "statement": "Plans contain only registered, non-prohibited IDs",
+   "tests": [
+    "services/core/execution/planner/planner_test.go::TestAPlanWithAProhibitedOrUnregisteredCapabilityCannotBeBuilt"
+   ]
+  },
+  "19": {
+   "statement": "Absence never becomes a negative fact",
+   "tests": [
+    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceCarriesEachFactStatusAsSealed"
+   ]
+  },
+  "20": {
+   "statement": "A frozen target allows only the escalation set",
+   "tests": [
+    "services/core/orchestrator/portadapters/trust/stepfacts_test.go::TestDoubtAboutTheFreezeOrTheReconciliationIsNotAPermission"
+   ]
+  },
+  "21": {
+   "statement": "Replay is identical",
+   "tests": [
+    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceFreshnessProperty"
+   ]
+  },
+  "22": {
+   "statement": "Oracle unreachable; explanation output not consumed",
+   "tests": [
+    "services/core/adapters/synthetic_tushe/case_client_test.go::TestNoTruthOrControlPath"
+   ],
+   "how": "static"
+  },
+  "23": {
+   "statement": "min(source, profile) is applied, measured from `read_at`",
+   "tests": [
+    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceAgeIsRoundedUpAndAgreesWithTheStatusRule"
+   ]
+  },
+  "24": {
+   "statement": "Retry-safety NONE is never auto-retried",
+   "tests": [],
+   "gap": "no test in the tree names this invariant; TST-03 builds it"
+  },
+  "25": {
+   "statement": "A grant after CONFIRM only with a matching binding hash",
+   "tests": [
+    "services/core/orchestrator/portadapters/trustpg2/requests_test.go::TestIntentOfGivesTheCorrelationAndIntentOfTheStoredRequest"
+   ]
+  },
+  "26": {
+   "statement": "Publish voids grants",
+   "tests": [
+    "services/core/adapters/outcome_e2e/policy_between_e4_and_spend_test.go::TestAPolicyPublishedBetweenE4AndTheSpendVoidsTheGrantAndTheRecordShowsBothVersions"
+   ]
+  },
+  "27": {
+   "statement": "Version mismatch aborts; no automatic retry",
+   "tests": [
+    "services/core/execution/ledger/stale_version_test.go::TestAStaleVersionVoidsTheSpentGrantTogetherWithItsReceipt"
+   ]
+  },
+  "28": {
+   "statement": "Every PENDING_EXTERNAL has a watch and deadline",
+   "tests": [
+    "services/core/outcome/verifier/verifier_pending_test.go::TestPendingExternalHasAWatchWithADeadline"
+   ]
+  },
+  "29": {
+   "statement": "Manifests and network checks",
+   "tests": [
+    "services/core/platform/outbox/static_test.go::TestThePackageImportsOnlyTheStandardLibraryPgxAndTheClock"
+   ],
+   "how": "static"
+  },
+  "30": {
+   "statement": "No I/O or wall-clock reads in workflow code (Temporal's workflow checker plus lint); authoritative rows exist in Postgres for every workflow-touched object",
+   "tests": [
+    "services/core/workflows/escalate_test.go::TestWorkflowCodeImportsNothingThatDoesIO"
+   ],
+   "how": "static"
+  }
+ }
+}

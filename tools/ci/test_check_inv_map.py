@@ -1,11 +1,13 @@
 """TST-03 (REQ-TST-002, PERD 45.2): the invariant-to-test map names every one of INV-01..INV-30, every named test exists, and a gap is stated, never skipped.
 Run: python3 -I tools/ci/test_check_inv_map.py   Synthetic; no oracle or held-out material."""
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-import check_inv_map as cim
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_inv_map as cim  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
