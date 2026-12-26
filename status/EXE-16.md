@@ -172,3 +172,34 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Open questions (owner): none new.
 - Files to read first: `services/core/cmd/core/compose_steps.go`.
 - Do not touch: the allowed list in `execution/connector/qualsig/boundary_test.go`.
+
+# Session 2026-12-26 21:10 WAT · EXE-16, the minimum tier of a connector that serves no governed write (HO)
+
+## Audit
+| Item (A1071, OD-P-341, REQ-EXE-010) | On the base | Missing, and built here |
+|---|---|---|
+| The tier gate at bind and at E7 | `execution/controller/tiergate.go`, governed writes only | every step whose capability declares a minimum |
+| A place to declare the minimum | `governed_write.min_connector_tier` | `adapter_binding.min_connector_tier`, `pack.v3` 3.2 |
+| A value for the case commands | none | not built: the Founder's value (AGENT-16) |
+| A signed qualification of the case connector | none | not built, see the finding below |
+
+Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
+
+## Session summary
+- What changed: Execution reads the current signed qualification of the connector for every step that declares a minimum tier, governed or not, at bind and at E7. Missing, expired, unknown, lower or tier C: the grant is voided and nothing is sent. The pack loader and packcheck refuse a minimum beside a governed write, on a delivery, or on a financial or access consequence.
+- Why: OD-P-341. Release C may merge for synthetic targets only until the case connector is checked.
+- Risks, and how they are contained: the member is optional and no pack declares it, so no write changes today. An older reader refuses a 3.2 pack.
+- Tests added (REQ-EXE-010, REQ-EXE-011; INV-03, INV-16, INV-34): `tier_floor_test.go`, `min_tier_facts_test.go`, `min_tier_test.go`, `test_exe16_min_tier.py`, five contract fixtures.
+- Hand mutants: 16, all caught: the gate asked only of governed writes (bind, E7), slot facts recorded for a step with no slot, an approval demanded of a step that is no governed write, the gate's scope narrowed either way, the minimum ignored, each of the seven load rules removed, the plan source's pair accepted and its value dropped.
+- Boundary and fault cases: no record, expired at the instant, unknown tier, tier C with a minimum of C, a tier lost between bind and E7, a store that cannot be read, no reader, no connector, no command, an unknown minimum.
+- Try to break: the tier comes only from the signed record of the grant's tenant; a pack can ask for a minimum and never grant one; an approval does not lift tier C or the minimum.
+- Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Finding: the case connector cannot reach tier B as it is built
+`adapters/caseconnector/find.go` never answers that an effect is absent, so the kit would record `NO_AUTHORITATIVE_ABSENCE`, which forces tier C (A884), and tier C never dispatches. A minimum on the case commands would stop every case write today, whatever its value. The connector and its synthetic target must first be able to prove an absence, and be measured by the kit.
+
+## Pre-work for the next agent
+- Exact next step: give the case target an answer for a key that is final, let `FindEffect` use it, add a kit target for the case connector, and sign its three records. Then the pack values and the refusal of a connector-bound step with no minimum, in one change.
+- Open questions (owner): the minimum tier of the three case commands (Founder); the case system's in-flight horizon and deduplication window (Architect, already open).
+- Files to read first: `execution/controller/tiergate.go`, `adapters/caseconnector/find.go`, `benchmark/connector_kit/README.md`.
+- Do not touch: the frozen `oldpath_*_test.go`.
