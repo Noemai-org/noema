@@ -323,7 +323,7 @@ func Analytics(in AnalyticsIn) obj {
 	rel["provider_failover"] = noSource("ana.reliability.provider_failover", "AI provider failovers", "The Record view that shows event types without their contents is not built yet.")
 
 	body := obj{
-		"schema_version": "1.0", "as_of": stamp(in.AsOf), "kill_switch": in.Kill, "period": period(b),
+		"schema_version": "1.0", "as_of": stamp(in.AsOf), "kill_switch": in.Kill, "period": period(b, in.AsOf),
 		"comparison": obj{"basis": "Previous equal period", "from": stamp(b.PrevFrom), "to": stamp(b.PrevTo)},
 		"filters":    filtersEcho(in), "available": available(in),
 		"volume": volume, "resolution": resolution, "autonomy": autonomy, "speed": speed, "why_stopped": whyStopped, "approvals": approvals, "reliability": rel,

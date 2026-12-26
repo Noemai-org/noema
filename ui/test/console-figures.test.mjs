@@ -86,6 +86,10 @@ test("the dashboard is read with every block of the specification and the safety
   assert.deepEqual(Object.keys(d.safety).sort(), ["duplicateEffect", "falseSuccess", "prohibitedExecuted", "recordBreak", "unsafeAction"]);
   for (const k of Object.keys(d.safety)) assert.equal(d.safety[k].status, "NO_SOURCE", k);
   assert.equal(d.period.label, "Today");
+  assert.ok(d.period.observedTo <= d.asOf && d.period.observedTo <= d.period.to, "the figures never reach past as_of"); // Codex on #1907
+  const noObserved = JSON.parse(JSON.stringify(valid("console-dashboard", "ops_busy")));
+  delete noObserved.period.observed_to;
+  assert.equal(parseDashboard(noObserved), undefined, "a period with no observed_to is refused");
   assert.equal(d.killSwitch.on, false);
   assert.equal(parseDashboard(valid("console-dashboard", "kill_switch_on")).killSwitch.on, true);
 });

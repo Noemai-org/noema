@@ -32,6 +32,10 @@
         "to": {
           "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
         },
+        "observed_to": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp",
+          "description": "Where the figures stop: the earlier of `to` and `as_of`. Nothing after it was measured; the period may run to the end of the day."
+        },
         "previous_from": {
           "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
         },
@@ -46,6 +50,7 @@
         "label",
         "from",
         "to",
+        "observed_to",
         "previous_from",
         "previous_to",
         "clock_note"

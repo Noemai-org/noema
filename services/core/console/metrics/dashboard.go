@@ -44,8 +44,12 @@ type DashboardIn struct {
 
 const clockNote = "Times from the Record use the system clock; times of decisions, approvals and handoffs openings use the database clock. On a bench both are SYNTHETIC."
 
-func period(b Bounds) obj {
-	return obj{"label": b.Label, "from": stamp(b.From), "to": stamp(b.To), "previous_from": stamp(b.PrevFrom), "previous_to": stamp(b.PrevTo), "clock_note": clockNote}
+func period(b Bounds, asOf time.Time) obj {
+	observed := b.To
+	if asOf.Before(observed) { // the period may run to the end of the day; the figures stop at as_of (Codex on #1907)
+		observed = asOf
+	}
+	return obj{"label": b.Label, "from": stamp(b.From), "to": stamp(b.To), "observed_to": stamp(observed), "previous_from": stamp(b.PrevFrom), "previous_to": stamp(b.PrevTo), "clock_note": clockNote}
 }
 
 // listVersion is an opaque version of a body: a digest of its figures, so it moves when a figure does and not with the clock.
@@ -55,6 +59,15 @@ func listVersion(body obj) string {
 		if k != "as_of" && k != "list_version" {
 			c[k] = v
 		}
+	}
+	if per, ok := c["period"].(obj); ok { // where the figures stop moves with the clock alone, as as_of does
+		kept := obj{}
+		for k, v := range per {
+			if k != "observed_to" {
+				kept[k] = v
+			}
+		}
+		c["period"] = kept
 	}
 	if na, ok := c["needs_attention"].(obj); ok { // how long until an approval expires moves with the clock alone: it is not what the list holds
 		kept := obj{}
@@ -234,7 +247,7 @@ func Dashboard(in DashboardIn) obj {
 		hw = obj{"metric_id": "dash.handoffs_waiting", "name": "Handoffs waiting to be opened", "status": stValue, "value": n, "text": grouped(n), "why": nil, "opens": opens("handoffs", "Not opened yet")}
 	}
 	body := obj{
-		"schema_version": "1.0", "as_of": stamp(in.AsOf), "kill_switch": in.Kill, "period": period(b),
+		"schema_version": "1.0", "as_of": stamp(in.AsOf), "kill_switch": in.Kill, "period": period(b, in.AsOf),
 		"needs_attention": obj{
 			"approvals_waiting": approvals, "approvals": items, "handoffs_waiting": hw, "unknown_outcomes": unknownOpen, "missed_deadlines": missed,
 			"open_alerts": noSource("dash.open_alerts", "Open alerts", "No alert is stored yet, so none can be counted."),

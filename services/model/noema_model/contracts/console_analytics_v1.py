@@ -96,6 +96,7 @@ class ConsoleAnalyticsV1Period(ContractModel):
     label: ConsoleCommonV1Label
     from_: CommonV2Timestamp = Field(alias='from')
     to: CommonV2Timestamp
+    observed_to: CommonV2Timestamp
     previous_from: CommonV2Timestamp
     previous_to: CommonV2Timestamp
     clock_note: ConsoleCommonV1PlainText

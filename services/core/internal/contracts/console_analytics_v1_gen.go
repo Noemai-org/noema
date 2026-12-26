@@ -345,12 +345,13 @@ type ConsoleAnalyticsV1Period struct {
 	Label        ConsoleCommonV1Label     `json:"label"`
 	From         CommonV2Timestamp        `json:"from"`
 	To           CommonV2Timestamp        `json:"to"`
+	ObservedTo   CommonV2Timestamp        `json:"observed_to"`
 	PreviousFrom CommonV2Timestamp        `json:"previous_from"`
 	PreviousTo   CommonV2Timestamp        `json:"previous_to"`
 	ClockNote    ConsoleCommonV1PlainText `json:"clock_note"`
 }
 
-var ConsoleAnalyticsV1PeriodShape = objectShape{name: "ConsoleAnalyticsV1Period", props: map[string]bool{"label": true, "from": true, "to": true, "previous_from": true, "previous_to": true, "clock_note": true}, required: []string{"label", "from", "to", "previous_from", "previous_to", "clock_note"}, nonNull: map[string]bool{"label": true, "from": true, "to": true, "previous_from": true, "previous_to": true, "clock_note": true}, closed: true}
+var ConsoleAnalyticsV1PeriodShape = objectShape{name: "ConsoleAnalyticsV1Period", props: map[string]bool{"label": true, "from": true, "to": true, "observed_to": true, "previous_from": true, "previous_to": true, "clock_note": true}, required: []string{"label", "from", "to", "observed_to", "previous_from", "previous_to", "clock_note"}, nonNull: map[string]bool{"label": true, "from": true, "to": true, "observed_to": true, "previous_from": true, "previous_to": true, "clock_note": true}, closed: true}
 
 func (t *ConsoleAnalyticsV1Period) UnmarshalJSON(b []byte) error {
 	raw, err := ConsoleAnalyticsV1PeriodShape.check(b)

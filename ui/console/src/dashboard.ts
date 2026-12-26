@@ -5,7 +5,7 @@ import { getParsed, type Loaded } from "./fetching.js";
 import { parseBreakdown, parseComparison, parseMeasure, type Breakdown, type Comparison, type Measure, plain } from "./measure.js";
 import { closed, label, stamp } from "./session.js";
 
-export type Period = { label: string; from: string; to: string; previousFrom: string; previousTo: string; clockNote: string };
+export type Period = { label: string; from: string; to: string; observedTo: string; previousFrom: string; previousTo: string; clockNote: string };
 export type KillSwitch = { on: boolean; since: string | null; scopedBrakes: number };
 export type ApprovalItem = { requestRef: string; action: string; expiresAt: string; expiresIn: string };
 
@@ -32,9 +32,9 @@ export function parseKill(v: unknown): KillSwitch | undefined {
 }
 
 export function parsePeriod(v: unknown): Period | undefined {
-  if (!closed(v, ["label", "from", "to", "previous_from", "previous_to", "clock_note"])) return undefined;
-  if (!label(v["label"], 80) || !stamp(v["from"]) || !stamp(v["to"]) || !stamp(v["previous_from"]) || !stamp(v["previous_to"]) || !plain(v["clock_note"])) return undefined;
-  return { label: v["label"], from: v["from"], to: v["to"], previousFrom: v["previous_from"], previousTo: v["previous_to"], clockNote: v["clock_note"] };
+  if (!closed(v, ["label", "from", "to", "observed_to", "previous_from", "previous_to", "clock_note"])) return undefined;
+  if (!label(v["label"], 80) || !stamp(v["from"]) || !stamp(v["to"]) || !stamp(v["observed_to"]) || !stamp(v["previous_from"]) || !stamp(v["previous_to"]) || !plain(v["clock_note"])) return undefined;
+  return { label: v["label"], from: v["from"], to: v["to"], observedTo: v["observed_to"], previousFrom: v["previous_from"], previousTo: v["previous_to"], clockNote: v["clock_note"] };
 }
 
 function parseApprovals(v: unknown): ApprovalItem[] | undefined {

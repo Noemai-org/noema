@@ -78,11 +78,12 @@ export function AnalyticsScreen({ f, refreshSeconds, refreshKey }: Props) {
     body = h("section", { className: "console-empty" }, h("h2", null, "The analytics could not be loaded"), h("p", null, "Nothing is shown, because nothing could be verified. Try again."),
       h("button", { type: "button", className: "console-button", onClick: () => { void load(true); } }, "Try again"));
   } else {
-    const per = `${a.period.label}, ${a.period.from.slice(0, 10)} to ${a.period.to.slice(0, 10)}`;
+    const per = `${a.period.label}, ${a.period.from.slice(0, 10)} to ${a.period.observedTo.slice(0, 10)}`;
+    const upTo = `Figures cover up to ${a.period.observedTo.slice(11, 16)} UTC on ${a.period.observedTo.slice(0, 10)}; nothing after that has been measured.`;
     const v = a.volume, r = a.resolution, au = a.autonomy, sp = a.speed, w = a.whyStopped, ap = a.approvals, rel = a.reliability;
     body = h("div", null,
       h(Filter, { a, filters, set: setFilters }),
-      h("p", { className: "console-sub" }, `${per}. Compared with the ${a.comparison.basis.toLowerCase()}, ${a.comparison.from.slice(0, 10)} to ${a.comparison.to.slice(0, 10)}. ${a.period.clockNote}`),
+      h("p", { className: "console-sub" }, `${per}. ${upTo} Compared with the ${a.comparison.basis.toLowerCase()}, ${a.comparison.from.slice(0, 10)} to ${a.comparison.to.slice(0, 10)}. ${a.period.clockNote}`),
       h("p", null, h("a", { className: "console-button", href: exportPath(filters), download: "noema-analytics.csv" }, "Export this view as CSV"), h("span", { className: "console-sub" }, " Aggregates only, with each figure's definition.")),
       h(Section, { id: "ana-volume", title: "Volume" }, h("div", { className: "console-grid" }, h(CompareTile, { c: v.requests })),
         h(TrendChart, { t: v.perDay, period: per }), h(Chart, { b: v.byCapabilityAndChannel, period: per }), h(Chart, { b: v.howEnded, period: per })),

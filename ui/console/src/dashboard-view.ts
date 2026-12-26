@@ -45,7 +45,7 @@ export function DashboardScreen({ f, refreshSeconds, refreshKey }: Props) {
   } else {
     const na = d.needsAttention;
     body = h("div", null,
-      h("p", { className: "console-sub" }, `${d.period.label}, from ${clockTime(d.period.from)} on ${d.period.from.slice(0, 10)} · ${d.period.clockNote}`),
+      h("p", { className: "console-sub" }, `${d.period.label}, from ${clockTime(d.period.from)} on ${d.period.from.slice(0, 10)}, figures up to ${clockTime(d.period.observedTo)} on ${d.period.observedTo.slice(0, 10)} · ${d.period.clockNote}`),
       h(Section, { id: "dash-attention", title: "Needs attention" },
         h("div", { className: "console-grid" },
           h(Tile, { m: na.approvalsWaiting, extra: na.approvals.length === 0 ? null : h("ul", { className: "console-list", "aria-label": "The approvals waiting, soonest expiry first" }, na.approvals.map((a) => h("li", { key: a.requestRef }, `${a.action}: expires in ${a.expiresIn} (${a.requestRef})`))) }),

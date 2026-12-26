@@ -11,6 +11,7 @@
     "label": "Last 7 days",
     "from": "2026-12-20T00:00:00Z",
     "to": "2026-12-27T00:00:00Z",
+    "observed_to": "2026-12-26T09:15:00Z",
     "previous_from": "2026-12-13T00:00:00Z",
     "previous_to": "2026-12-20T00:00:00Z",
     "clock_note": "Times from the Record use the system clock; times of decisions and approvals use the database clock. On a bench both are SYNTHETIC."
