@@ -85,5 +85,31 @@ BEGIN
      OR has_database_privilege('evidence_verify', 'noema', 'TEMPORARY') OR has_schema_privilege('evidence_verify', 'public', 'CREATE') THEN
     RAISE EXCEPTION 'evidence_verify: CONNECT is missing, or it can CREATE or create temporary tables';
   END IF;
+
+  -- The verification result's writer (REC-07, A2240): a login of its own, a member of record_verify_result alone (never of record_verify, which reads), holding no attribute, able to connect and
+  -- create nothing. Migration 0200 grants the group INSERT on record_verification_result and nothing else.
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'noema_verify_result' AND rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+                 AND NOT rolreplication AND NOT rolbypassrls) THEN
+    RAISE EXCEPTION 'noema_verify_result is missing, cannot log in, or holds an attribute';
+  END IF;
+  IF (SELECT rolcanlogin FROM pg_roles WHERE rolname = 'record_verify_result') THEN
+    RAISE EXCEPTION 'record_verify_result can log in';
+  END IF;
+  SELECT string_agg(g.rolname, ', ') INTO bad FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
+    WHERE u.rolname = 'noema_verify_result' AND g.rolname <> 'record_verify_result';
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'noema_verify_result is a member of %', bad;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
+                 WHERE u.rolname = 'noema_verify_result' AND g.rolname = 'record_verify_result') THEN
+    RAISE EXCEPTION 'noema_verify_result is not a member of record_verify_result';
+  END IF;
+  IF pg_has_role('noema_verify', 'record_verify_result', 'MEMBER') OR pg_has_role('noema_verify_result', 'record_verify', 'MEMBER') THEN
+    RAISE EXCEPTION 'the verification reader and the result writer share a role';
+  END IF;
+  IF NOT has_database_privilege('noema_verify_result', 'noema', 'CONNECT') OR has_database_privilege('noema_verify_result', 'noema', 'CREATE')
+     OR has_database_privilege('noema_verify_result', 'noema', 'TEMPORARY') OR has_schema_privilege('noema_verify_result', 'public', 'CREATE') THEN
+    RAISE EXCEPTION 'noema_verify_result: CONNECT is missing, or it can CREATE or create temporary tables';
+  END IF;
 END $$;
 SELECT 'roles ok';
