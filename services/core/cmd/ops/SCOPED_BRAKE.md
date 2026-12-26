@@ -1,6 +1,6 @@
 # Scoped emergency brake: the route, the body, the answers and the request list (EXE-12, N5)
 
-First written on 5 Dec 2026 (A837); corrected on 24 Dec 2026 (A1959: a grant issued before a stop stays dead after its clear) and on 25 Dec 2026 (A2165: a certificate alone never clears a scope) and on 26 Dec 2026 (the route by which an authorised person clears one). IL's helper and BO's request list are built from it. Interim. Values are SYNTHETIC.
+First written on 5 Dec 2026 (A837); corrected on 24 Dec 2026 (A1959: a grant issued before a stop stays dead after its clear) and on 25 Dec 2026 (A2165: a certificate alone never clears a scope) and on 26 Dec 2026 (the route by which an authorised person clears one; and A2268: the tenant's own switch is cleared by the same rule, checked in the control plane). IL's helper and BO's request list are built from it. Interim. Values are SYNTHETIC.
 
 **What it is.** The tenant kill switch (EXE-06) stays as it is. The brake adds scopes narrower than the tenant: one capability or one principal (A829: a principal-scoped brake is how the POC models "delegation revoked mid-flight").
 
@@ -20,7 +20,7 @@ Same listener, same operator mTLS door, same 24-hour operator client certificate
 | Method and path | Scope | Effect |
 |---|---|---|
 | `POST /v1/ops/tenants/{tenant}/kill-switch:set` | the tenant (unchanged) | as today; a missing scope reads as `TENANT` |
-| `POST /v1/ops/tenants/{tenant}/kill-switch:clear` | the tenant (unchanged) | as today |
+| `POST /v1/ops/tenants/{tenant}/kill-switch:clear` | the tenant | clear, by the person whose operator token the request carries (A2268) |
 | `POST /v1/ops/tenants/{tenant}/brakes/{scope_kind}/{scope_key}:engage` | one scope | engage (A866) |
 | `POST /v1/ops/tenants/{tenant}/brakes/{scope_kind}/{scope_key}:clear` | one scope | clear, by the person whose operator token the request carries (A2165) |
 
@@ -48,7 +48,9 @@ None. Content-Length above zero, or any body byte, is `400 bad_request`.
 Setting an engaged scope, or clearing a clear one, is a 200 and writes no Record row (A866). Clearing a scope never clears a wider one or another one: while the tenant's own switch is on, nothing is written for that tenant whatever its scopes say.
 
 ## Who may clear
-A person, with a fresh sign-in of their own. A certificate alone may stop Noema and never restart it (A2165). The request carries the certificate and, in `Authorization: Bearer`, the person's operator token (`trust/operator`): audience `operator`, the permission `brake.clear`, an `action_hash` over the tenant, the scope kind and the scope key, and a sign-in that the deployment's step-up policy calls fresh. The token is spent in the transaction that clears the scope, so it clears once. The settings are the operator's own (`NOEMA_OPS_OPERATOR_*`, no default): with none of them, or with no step-up policy, an engaged scope stays engaged. A person who is known and may not clear is recorded as `KILL_SWITCH_CLEAR_REFUSED` with the reason, and their token is not spent.
+A person, with a fresh sign-in of their own. A certificate alone may stop Noema and never restart it (A2165). The request carries the certificate and, in `Authorization: Bearer`, the person's operator token (`trust/operator`): audience `operator`, the permission `brake.clear`, an `action_hash` over the tenant, the scope kind and the scope key (for the tenant's own switch, the kind `TENANT` and an empty key), and a sign-in that the deployment's step-up policy calls fresh. The token is spent in the transaction that clears the scope, so it clears once. The settings are the operator's own (`NOEMA_OPS_OPERATOR_*`, no default): with none of them, or with no step-up policy, an engaged scope stays engaged. A person who is known and may not clear is recorded as `KILL_SWITCH_CLEAR_REFUSED` with the reason, and their token is not spent.
+
+The control plane makes the decision itself (`Switch.Clear` and `Disengage`, A2268): it needs a person, their permission and a fresh sign-in from whoever calls it, so code inside the process cannot clear without one either. Each refusal there is on the Record as `KILL_SWITCH_CLEAR_REFUSED` with its reason.
 
 There is no path for an agent, Trust or Execution:
 - a body is refused, and the route never takes a person from one;

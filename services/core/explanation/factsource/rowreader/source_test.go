@@ -816,9 +816,11 @@ func TestALateConfirmationIsExplainedByTheNewStateOnly(t *testing.T) {
 			}
 		}
 	}
-	f, err := askFacts(t, newWorld(t, rows("cfr_AA11", "REVERSED_CONFIRMED", "NOT_AUTHORIZED"), declared(late)))
-	if err != nil || f.Classification != "REJECT_"+late || string(f.OutcomeId) != noWriteOut {
-		t.Fatalf("variant %q of %q, %v; want REJECT_%s", f.Classification, f.OutcomeId, err, late)
+	for _, stored := range []string{"REVERSED_CONFIRMED", "COMPENSATION_CONFIRMED"} { // a snapshot of version 1 and one of version 2 name the same state (A1544, DEBT-77)
+		f, err := askFacts(t, newWorld(t, rows("cfr_AA11", stored, "NOT_AUTHORIZED"), declared(late)))
+		if err != nil || f.Classification != "REJECT_"+late || string(f.OutcomeId) != noWriteOut {
+			t.Errorf("%s: variant %q of %q, %v; want REJECT_%s", stored, f.Classification, f.OutcomeId, err, late)
+		}
 	}
 	for name, c := range map[string]struct {
 		rows  rowreader.Rows
