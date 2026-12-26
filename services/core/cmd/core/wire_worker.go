@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -28,8 +29,11 @@ type activityGate struct {
 	inflight sync.WaitGroup
 }
 
-// newActivityGate makes the gate.
+// newActivityGate is the one way a gate is made: without a clock its stop would panic, and without a positive drain bound it would wait for nothing (REQ-EXE-006, INV-16, AGENT-16).
 func newActivityGate(drain time.Duration, clk clock.Clock) (*activityGate, error) {
+	if clk == nil || drain <= 0 {
+		return nil, errors.New("cmd/core: the worker's activity gate needs a clock and a positive drain bound")
+	}
 	return &activityGate{drain: drain, clk: clk}, nil
 }
 
@@ -142,6 +146,7 @@ func (noRegistry) RegisterWorkflowWithOptions(any, workflow.RegisterOptions) {}
 func (noRegistry) RegisterActivity(any)                                      {}
 
 // gatedRegistrations is more with every registration through gatedRegistry. It refuses, before any dial, an activities value the bound does not know.
+// Each func of more runs twice, first over noRegistry: it must register and do nothing else.
 func gatedRegistrations(b activityBound, more []func(registry)) ([]func(registry), error) {
 	var unknown []string
 	for _, m := range more {

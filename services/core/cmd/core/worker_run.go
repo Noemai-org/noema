@@ -74,7 +74,7 @@ func (r *RunningWorker) plug(clk clock.Clock, l *slog.Logger) {
 		return
 	}
 	r.log = l
-	if r.gate != nil {
+	if r.gate != nil && clk != nil {
 		r.gate.clk = clk
 	}
 }
