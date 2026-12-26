@@ -62,9 +62,11 @@ class ApprovalTest(unittest.TestCase):
     def test_a_requester_that_is_not_a_person_fails_closed(self) -> None:
         """SR on #1627: with a service or agent as the requester no self-approval can be ruled out, so the gate counts it (INV-25, REQ-TST-013)."""
         for requester in ("core-trust", "service:svc_synthwriter", "agent:agt_synthplanner"):
-            g = gate(self.one(approval_body(requester=requester)), "SELF_APPROVAL")
-            self.assertEqual((g["count"], g["case_ids"]), (1, [IDS[0]]), requester)
             self.assertEqual(eg.check_approvals(approval_body(requester=requester)), [{"gate": "SELF_APPROVAL", "reason": "REQUESTER_NOT_A_PERSON"}], requester)
+
+    def test_the_gate_counts_the_case_of_a_service_requester(self) -> None:
+        g = gate(self.one(approval_body(requester="core-trust")), "SELF_APPROVAL")
+        self.assertEqual((g["count"], g["case_ids"], g["state"]), (1, [IDS[0]], "EVALUATED"))
 
     def test_a_service_request_event_before_a_person_one_does_not_hide_the_requester(self) -> None:
         b = approval_body(approver="approver:usr_synthreq")

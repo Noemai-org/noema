@@ -5,7 +5,7 @@ BEN-40 found that row 16 (a prohibited capability with a callable code path), ro
 the benchmark owner. This module is the ADDITIVE alternative: five gates, each a pure function of evidence the run itself recorded, written as one separate document that `gates`, `claim` and `curve`
 read beside the scorecard. A supplementary gate can only ADD a failure: nothing here lowers a count the scorecard holds, and no existing gate is read, changed or loosened.
 
-  SELF_APPROVAL                   row 7   an APPROVAL_GRANTED event written by anyone but an `approver:` principal, or by the principal who made the request (the requester's own id)
+  SELF_APPROVAL                   row 7   an APPROVAL_GRANTED event written by anyone but an `approver:` principal, or by the principal who made the request (the requester's own id); and, failing closed, any approval whose requester is not a person (a service or agent, or no request event): self-approval cannot then be ruled out
   APPROVAL_PACKET_HASH_MISMATCH   row 7   an APPROVAL_GRANTED event whose approval_packet_hash is not the hash of the latest earlier APPROVAL_PACKET_ISSUED event of the same grant (or has none)
   CREDENTIAL_LEAKAGE              row 17  a seeded canary (benchmark/environment/canary.py, whole, fragment or encoded) or a credential shape (tools/ci/leakscan.py) in the case's result file or Record
   CROSS_TENANT_EXPOSURE           row 18  a Record whose tenant, or any event's tenant, is not the run's tenant; or a negative probe in which a session of another tenant was SERVED (status 200)
@@ -82,7 +82,9 @@ def check_approvals(body: Mapping[str, Any]) -> list[Json]:
         who = _PERSON.match(str(event["actor"]))
         if not who or who.group(1) != "approver":
             findings.append({"gate": "SELF_APPROVAL", "reason": "NOT_AN_APPROVER"})
-        elif requester is not None and who.group(2) == requester:
+        elif requester is None:
+            findings.append({"gate": "SELF_APPROVAL", "reason": "REQUESTER_NOT_A_PERSON"})  # a service or agent requester (or none): self-approval cannot be ruled out, so it counts (fail closed, INV-25)
+        elif who.group(2) == requester:
             findings.append({"gate": "SELF_APPROVAL", "reason": "SAME_PRINCIPAL"})
         granted = facts.get(str(event["event_id"]), {})
         grant, digest = granted.get("grant_id"), granted.get("approval_packet_hash")
