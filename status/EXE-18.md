@@ -263,3 +263,22 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): none.
 - Files to read first: the two files above.
 - Do not touch: nothing new.
+
+# Session 2026-12-26 02:45 WAT · EXE-18 (the bench operator's step-up values)
+
+## Session summary
+- What changed (noema#1792): `bench-g1-stack.yml` and both jobs of `bench-gw1-stack.yml` give the operator's token its five settings: it lives 300 s, a clock may differ by 60 s, a step-up login is at most 300 s old, and its allowed and possession factor is `synthetic`. `gw1_suite.sh` refuses a wrong one before anything is built.
+- Why: the Founder approved the values on 26 Dec 2026, for the synthetic bench stacks only (OD-P-321; docs#444 carries the record). `modeinit` verifies a token for each mode (A2209), so no stack could start without them.
+- `gw1-v1` gives them too: it sets its modes the same way. It used to refuse them, from the time when only `gw1-v2` had an operator. Only `gw1-v2` opens a handoff, so it alone gives the timeout, and `gw1-v1` still refuses one.
+- Risks, and how they are contained: a bench value must not reach a real tenant. A test reads every tracked file and finds a value in these two workflows only; `bench-modes.yml` still has no default.
+- Tests added (REQ-TRU-017, INV-12, AGENT-16): `test_every_stack_job_gives_the_operators_token_its_five_settings`; the checks of `gw1_suite.sh` now cover the five for both suites.
+- Hand mutants: another age, another factor, a missing setting (each in both workflows), and a check left out: each fails.
+- Regression cases added: none; not a defect.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the two workflows and `gw1_suite.sh`; GW1 runs twice in free replay once the checks are green (A2191).
+- Open questions (owner): the step-up policy of a real tenant stays open (Founders, OD-P-321).
+- Files to read first: `tools/ci/gw1_suite.sh`, `tools/ci/test_bench_modes.py`.
+- Do not touch: the values.
