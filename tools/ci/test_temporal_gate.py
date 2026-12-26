@@ -107,6 +107,10 @@ class Discovery(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.gated(root)
 
+    def test_a_setting_named_by_a_constant_of_another_file_is_found(self) -> None:
+        root = self.tree({"a/setting.go": f'package a\nconst address = "{gate.SETTING}"\n', "a/x_test.go": "package a\nfunc TestOne(t *testing.T) {\n\tos.Getenv(address)\n}\n"})
+        self.assertEqual(gate.gated(root), {("a", "TestOne")})
+
     def test_a_tree_with_no_gated_test_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             gate.gated(self.tree({"a/x_test.go": "package a\nfunc TestOne(t *testing.T) {\n}\n"}))
