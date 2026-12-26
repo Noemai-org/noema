@@ -2,7 +2,7 @@
 """Decide whether a pull request's heavy CI jobs must run (A770, on A455: the runners are saturated, so a push that changes only documentation or status notes skips them).
 
 Prints `run=true` or `run=false` (and writes it to $GITHUB_OUTPUT when set). It is safe by default: only a pull_request event ever skips, and only when EVERY changed file is a
-`.md` file or a `.md` file under `status/` (any other file under `status/` is code, A798); a `.md` file under `contracts/`, `packs/`, `tools/`, `.github/` or `deploy/`, and the root AGENTS.md and CLAUDE.md, are treated as code, because a checker
+`.md` file or a `.md` file under `status/` (any other file under `status/` is code, A798); a `.md` file under `contracts/`, `packs/`, `tools/`, `.github/`, `deploy/` or `benchmark/fault_plans/` (A2205), and the root AGENTS.md and CLAUDE.md, are treated as code, because a checker
 may read them (a module README under `services/`, `benchmark/`, `synthetic/` or `ui/` is documentation). An empty or unreadable change list runs the jobs.
 
 Usage: docs_only.py <event-name> <base-sha>   (the head is the checked-out HEAD; needs a checkout with fetch-depth 0)."""
@@ -12,7 +12,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 
-CODE_TREES = ("contracts/", "packs/", "tools/", ".github/", "deploy/")
+CODE_TREES = ("contracts/", "packs/", "tools/", ".github/", "deploy/", "benchmark/fault_plans/")
 CODE_ROOT_FILES = {"AGENTS.md", "CLAUDE.md"}
 
 

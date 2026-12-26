@@ -137,3 +137,56 @@ None sent or accepted for this task.
 ## Pre-work for the next agent
 - Exact next step: SR reads `AGENTS.md`, then a non-author Founder merges; `docs-drift` goes green.
 - Do not touch: the copies by hand; the docs original wins.
+
+# Session 2026-12-25 14:30 WAT · PLT-02 (CI capacity: A2183, A2205, A2207, A2208)
+
+## Audit (AGENTS 3a, 3b)
+
+| Done when (A2208) | What `main` already satisfies | Missing |
+|---|---|---|
+| 1. Cancel superseded runs, spare red commits | Nothing cancels across heads: every group holds the head SHA (A1179, `tools/ci/test_workflow_concurrency.py`), and a concurrency group cannot read a commit message | `tools/ci/cancel_superseded.py`, `.github/workflows/cancel-superseded.yml`, the reviewed `actions: write` grant |
+| 2. Skip heavy jobs on a docs-only push | `docs_only.py` (A770) gates `arch-lint`, `compose`, `contracts` and the safeguards images; ten component workflows used an inline `git diff \| grep` that skips on docs outside their tree but runs for a module README inside it, and `core` did not run for `contracts/`, `packs/`, `deploy/` or `.github/` | `tools/ci/changed_gate.py`, used by the ten, with the docs-only rule first and the core regex widened |
+| 3. Job-level skip, never a workflow-level `paths:` filter on a required check | The seven required checks (read from branch protection on 25 Dec 2026) all start on every pull request | A test that holds it. Eight non-required workflows keep a workflow-level filter (see Deviations) |
+| 4. A change only under `benchmark/fault_plans/` runs the hostility proxy | Its regex did not name `fault_plans/` | The regex, and `docs_only.py` treats `.md` under `benchmark/fault_plans/` as checked content |
+
+Overlap (3b): `.github/workflows/*` and `tools/ci/*` are touched by no other open pull request that I found; `safeguards.yml` gets two test steps at the end of the docs-only block.
+
+## Deviations the Architect or SR may overrule
+
+1. **"Contains red".** A plain substring would protect `Authored`, `wired`, `required`, `reduced`, `ordered` and `stored`, which is most commits, and nothing would be cancelled. `red` is matched as a word; `fail` and `: test` as substrings; the `Co-Authored-By`, `Claude-Session` and `Signed-off-by` trailers are not part of the message. To change it: `RED` in `cancel_superseded.py`.
+2. **Eight workflows keep a workflow-level `paths:` filter** (anchor-aws, anchor-store-spike, audit-tests, mock-race, pgsodium-spike, vellum-pin, vellum-profile, vellum-stack). None produces a required check. Turning them into job-level skips would start eight more runners on every push, against the purpose of A2207. A test pins the list, so a new one fails it.
+3. **The core filter now also runs for `contracts/`, `packs/`, `deploy/` and `.github/`** (it did not), as A2207 says never to skip on them. This makes core run on more pull requests than before, never fewer, except docs-only ones.
+4. **The canceller itself needs a runner**, so under a deep queue it may wait. After merge, one `workflow_dispatch` with an empty `pr_number` clears the backlog; I ask before doing that.
+
+## QA (AGENTS 12)
+
+- Hand mutants (11), each caught by a test: gate ignores docs-only; gate runs on non-PR events never; empty list not run; regex ignored; canceller cancels the live head; unreadable message not spared; `red` as a substring; trailers counted; closed PR not skipped; 403 not a warning; `fault_plans/` not a code tree.
+- Boundaries: empty and blank change list runs; rename of code to `.md` runs (diff read with `--no-renames`); invalid regex exits 2; two quick pushes cancel only the older head (live head read from the API); a head whose message 404s is spared; a cancel answered 409 is skipped; closed PR cancels nothing; fork token (403) warns and passes.
+- Try to break: a commit message can say "red" to dodge cancellation, which only costs the committer's own runs; a pull request that edits `cancel_superseded.py` runs the edited copy with `actions: write` (same trust class as any `.github` edit; SR reads it; a follow-up can pin the script to the base ref).
+- `git diff --stat` is inside `.github/workflows`, `tools/ci`, `status/PLT-02.md`. gitleaks and the CI run are in the PR.
+
+## Pre-work for the next agent
+- Exact next step: after merge, read the queue (`gh api "repos/Noemai-org/noema/actions/runs?status=queued&per_page=1" --jq .total_count`), compare it with 1133 queued and 13 in progress (25 Dec 2026, 13:44Z).
+- Do not touch: the concurrency groups (A1179).
+
+## Red result in CI (25 Dec 2026, 17:50 UTC)
+
+- Red commit `270f8519c`: its `checks` job failed in CI (run 51794831794), at the step `test_docs_only.py` (the new step's file name held the word "changed", which that older test forbids in the job), before it reached the two new tests. The two new tests' own failures (`ModuleNotFoundError` for `cancel_superseded` and `changed_gate`) were observed locally only.
+- This section is itself a documentation-only change (a status note), pushed on top of the green code head `12f6ad960` as the proof that such a push skips the heavy jobs and leaves no check pending.
+
+## A2231: the merge_group trigger (26 Dec 2026)
+
+- Audit: no workflow had a `merge_group` trigger, so a merge queue would wait for every required check for ever. The eight workflows that produce the checks the Founder will require are now triggered by `merge_group: types: [checks_requested]`, with no branch or path filter: `core` (core, tests, static, grantdrill), `compose`, `contracts`, `arch-lint`, `model`, `safeguards` (checks, images, codegen-diff), `pr-base-guard`, `regression-link`.
+- `core-frozen-diff` is not in the ruling's list and reads a pull request's base (the `tst07` step), so it is left out until it is required; adding it needs `merge_group.base_sha` there.
+- The change gates already run everything off a pull request (`changed_gate.py`, `docs_only.py`), so on a merge group every heavy job runs; no job's own condition skips one (a test evaluates each `if`).
+- `pr-base-guard` and `regression-link` pass on a merge group with a step of their own and run no other step: the guard fails closed unless the merge group's `base_ref` is `refs/heads/<default branch>`; regression-link prints a line (the pull request was checked as a pull request). `safeguards` reads `merge_group.base_sha .. head_sha` for the secret scan, the added-file-size check and the neutrality ratchet (`before` does not exist on that event); its PR-trace step waits for a pull request.
+- Changed an existing test, narrowing it: `test_regression_link_workflow.py` asserted that the file has no `if:`; it now asserts that every `if:` is an event-name condition and none reads the action, so no pull request event is skipped.
+- What the Founder does next (A2231): turn on the protection with the required checks, "Require merge queue" with merge commits, and one approval. Agents change none of those settings (AGENTS 11). The queue's behaviour on a real merge group is not observable until then: this PR proves the workflows' shape, and the first queued merge is the live check.
+- Hand mutants (7), each caught: no trigger on `model`; the guard accepting any base; the guard's pull request step not gated; the range head not read from the merge group; the regression step running on a merge group; a job skipped on a merge group; a branch filter on `merge_group`.
+
+### A2231 result in CI (26 Dec 2026)
+
+- The two earlier heads of this change (`f705dbbd4` red, `865fd1374` green) started no workflow run at all: the pull request was `dirty` (a conflict with `main` in `safeguards.yml`'s step list), and GitHub starts no pull_request run on a conflicted pull request. Merging `main` in (`b9ca1c602`, one conflict, both sides' steps kept) fixed it. Lesson for the next agent: a head with no check-runs at all and `mergeable_state: dirty` is a conflict, not a queue.
+- Green head `b9ca1c602`: 32 of 32 check-runs success, `core` aggregate included (safeguards run 51899270853; its `checks` job ran `test_merge_group_trigger.py`). The cancel job ran on that head and cancelled 0 runs (the two earlier heads had none to cancel), so an observed cancel of a superseded run is still not shown.
+- Red `f705dbbd4`: it got no CI run of its own. Re-run locally in a clean checkout of that commit: `test_merge_group_trigger.py` fails 7 of 11 (3 errors, 4 failures). Posted on the pull request.
+- Not observed: a real queued merge; it needs the repository's merge-queue setting, which agents do not change.

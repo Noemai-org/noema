@@ -6,6 +6,8 @@ on:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -56,15 +58,15 @@ jobs:
       - name: Secret scan (gitleaks), the commits of this change only
         if: github.event.action != 'edited'
         env:
-          RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
+          RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.sha }}
         run: python3 -I tools/ci/gitleaks_range.py "$RUNNER_TEMP/bin/gitleaks" "$RANGE_BASE" "$RANGE_HEAD"
       # A1106: the same commits as the secret scan, read as base against head. A binary committed by mistake is refused before it can merge.
       - name: No added file over 1 MB (A1106)
         if: github.event.action != 'edited'
         env:
-          RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
+          RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.sha }}
         run: python3 -I tools/ci/check_added_file_size.py "$RANGE_BASE" "$RANGE_HEAD"
       - name: Added-file size check tests
         if: github.event.action != 'edited'
@@ -95,6 +97,15 @@ jobs:
       - name: The docs-only skip of the heavy jobs is safe by default (A770)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_docs_only.py
+      - name: A superseded run is cancelled and a red commit's run is not (A2183, A2208)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_cancel_superseded.py
+      - name: A docs-only push skips the heavy jobs and no required check can stay pending (A2207, A2208)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_ci_capacity_gates.py
+      - name: The required checks report on a merge group, and the two pull-request-only checks pass there (A2231)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_merge_group_trigger.py
       - name: The brake helper's chosen values are SYNTHETIC and limited to the benchmark profile (ENV-04, AGENT-16)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_brake_helper_values_are_bench_only.py
@@ -165,7 +176,7 @@ jobs:
       - name: Neutrality guards, blocking, as a ratchet against tools/ci/neutrality_baseline.json (PCK-07, INV-14, A1051)
         if: github.event.action != 'edited'
         env:
-          RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
         run: |
           # the committed baseline may not exceed the merge base's; a base with no baseline file (the PR that introduces it) has nothing to compare with
           git show "${RANGE_BASE}:tools/ci/neutrality_baseline.json" > "${RUNNER_TEMP}/base_baseline.json" 2>/dev/null || rm -f "${RUNNER_TEMP}/base_baseline.json"

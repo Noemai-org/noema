@@ -26,6 +26,7 @@ import yamlload  # noqa: E402
 # (workflow file, permission) -> why the workflow needs to write it. They file their own issues, or push one branch, with the workflow token and read no secret.
 ALLOW_WRITE = {
     ("bench-nightly.yml", "issues"): "files one regression issue per failing benchmark case, de-duplicated by case ID",
+    ("cancel-superseded.yml", "actions"): "cancels the queued and running runs of the older commits of a pull request, except a red commit's (A2183, A2208); it calls one endpoint, POST .../actions/runs/{id}/cancel, runs a reviewed script and reads no secret but its own token",
     ("reduce-compile-recordings.yml", "contents"): "its `push` job (no repository code runs in it) creates the branch fixtures/compile-run-10 with the reduced recordings of one live run (A784); no pull request, no force",
     ("main-merge-audit.yml", "issues"): "opens the governance issue for an unreviewed merge to main",
     ("stacked-merge-audit.yml", "issues"): "opens the governance issue for a stacked pull request merged into a base that had already reached main (A941, A2001)",
