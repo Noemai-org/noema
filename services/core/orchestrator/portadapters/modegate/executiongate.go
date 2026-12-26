@@ -34,9 +34,21 @@ func (g *ExecutionGate) Check(ctx context.Context, gr controller.Grant) (control
 	if g == nil || g.q == nil || g.clock == nil {
 		return "", ErrConfig
 	}
+	return g.check(ctx, g.q, gr)
+}
+
+// CheckIn is the ModeReader of the grant store's spend (cmd/core gives it this gate): the same question by the same rules, read in the transaction that spends the grant.
+func (g *ExecutionGate) CheckIn(ctx context.Context, tx pgx.Tx, gr controller.Grant) (controller.ModeAnswer, error) {
+	if g == nil || tx == nil || g.clock == nil {
+		return "", ErrConfig
+	}
+	return g.check(ctx, tx, gr)
+}
+
+func (g *ExecutionGate) check(ctx context.Context, q Querier, gr controller.Grant) (controller.ModeAnswer, error) {
 	var b modes.Binding
 	var eff string
-	err := g.q.QueryRow(ctx, `SELECT tenant_id, capability_id, segment, config_version, effective_mode FROM grant_mode_binding WHERE tenant_id = $1 AND grant_id = $2`, gr.TenantID, gr.GrantID).
+	err := q.QueryRow(ctx, `SELECT tenant_id, capability_id, segment, config_version, effective_mode FROM grant_mode_binding WHERE tenant_id = $1 AND grant_id = $2`, gr.TenantID, gr.GrantID).
 		Scan(&b.TenantID, &b.CapabilityID, &b.Segment, &b.ConfigVersion, &eff)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return controller.ModeChanged, nil // no binding: the grant was not issued under a setting (fail closed)
@@ -47,7 +59,7 @@ func (g *ExecutionGate) Check(ctx context.Context, gr controller.Grant) (control
 	if b.Effective, err = modes.ParseMode(eff); err != nil || b.TenantID != gr.TenantID || b.CapabilityID != gr.CapabilityID {
 		return controller.ModeChanged, nil
 	}
-	cfg, err := currentConfig(ctx, g.q, b.TenantID, b.CapabilityID, b.Segment)
+	cfg, err := currentConfig(ctx, q, b.TenantID, b.CapabilityID, b.Segment)
 	if err != nil {
 		return "", err
 	}
