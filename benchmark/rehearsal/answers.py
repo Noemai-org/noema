@@ -10,6 +10,7 @@ from .label import LABEL
 Json = dict[str, Any]
 SHEET = Path(__file__).parent / "answers.v1.json"
 MEMBERS = {"intent", "remedy", "question_type", "language", "mixed", "amount", "counterparty", "when"}
+CHOICES = "choices"  # optional: the value the customer's words express, for each slot of a closed vocabulary
 _SURE, _REST = 0.97, 0.03
 _DATA = re.compile(r"<<<DATA\n(.*)\nDATA>>>\s*\Z", re.DOTALL)
 
@@ -24,7 +25,7 @@ def load(path: Path = SHEET) -> dict[str, Json]:
         raise NoAnswer(f"the sheet is not labelled {LABEL}")
     texts: dict[str, Json] = doc["texts"]
     for text, entry in texts.items():
-        if set(entry) != MEMBERS:
+        if set(entry) - {CHOICES} != MEMBERS:
             raise NoAnswer(f"the entry for {text!r} must have exactly {', '.join(sorted(MEMBERS))}")
     return texts
 
@@ -72,7 +73,7 @@ def _yes(name: str, data: Json, sheet: dict[str, Json]) -> bool:
 
 
 def _option(question: Json, entry: Json) -> str:
-    wanted = {"intent_node": entry["intent"], "question_type": entry["question_type"], "locale": entry["language"], "requested_remedy": entry["remedy"]}.get(question["question_id"])
+    wanted = {**entry.get(CHOICES, {}), "intent_node": entry["intent"], "question_type": entry["question_type"], "locale": entry["language"], "requested_remedy": entry["remedy"]}.get(question["question_id"])
     if wanted is None:
         raise NoAnswer(f"the sheet has no answer for question {question['question_id']}")
     found = [o["option_id"] for o in question["options"] if o["label"] == wanted or o["label"].endswith(f"({wanted})")]

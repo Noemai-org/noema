@@ -4,7 +4,8 @@
 for the G2 run. A case that needs no correction is copied byte for byte. What changes, and why:
 
 - US-13: the world used to hold the reversal from the start, so nothing landed during the case. It now begins with a reversal that is still pending; `webhook:reversal_posted` lands it.
-- US-15: the source now really holds an older value first (the credit is still to come), moves on without a word, and the evidence in hand ages past the limit the pack gives that source before the customer answers.
+- US-15: the source now really holds an older value first, moves on without a word, and the evidence in hand ages past the limit the pack gives that source while a write waits. The write is the reversal of a failed debit above the pack's
+  limit, because a complaint has no adapter binding and could never be granted (OD-P-325, A2253). A second person would have to approve it and nobody does; the customer asks again, the core reads again, and the payment went through.
 - The operator and auditor cases asked for an answer from a route their session is not admitted to. They now expect the refusal the product gives.
 - US-07's agent case expects the refusal an agent's session gets (n13_suite.py).
 - US-05, US-19: BEN-DUP-1004 and BEN-DUP-1006 were about the same payment of the same person as BEN-DUP-0001 and BEN-DUP-0007. The core keeps its keys from case to case, so the second of a pair met a key that was spent. Each now has a
@@ -16,10 +17,11 @@ for the G2 run. A case that needs no correction is copied byte for byte. What ch
 from dataclasses import replace
 
 from .archetype import Arc, Fault
-from .common import COMPLAINT, E_EXPLAIN, UNKNOWN, one, st
+from .common import one, st
 from .corrected import corrected_suite
 from .generate import DEFAULT_SEED, Suite
 from .g2_families import G2_STORIES
+from .lib_gw1 import ABOVE_LIMIT, REVERSE_TEXT, state
 from .n13_suite import CORRECTED as N13_CORRECTED
 
 G2_VERSION = "1.9.0"  # the generator version of this suite; a case that is not corrected keeps its own
@@ -32,13 +34,17 @@ def _reversal_lands(arc: Arc) -> Arc:
     return replace(arc, world=one(settlement="REVERSAL_PENDING"), note="the reversal is pending when the case begins and lands during it: the final state is judged, with no further action and no new case")
 
 
+WAITS_FOR_AN_APPROVER = state("original.FAILED", "finality.IRREVOCABLE", "amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT")  # a failed debit above the pack's limit: its reversal waits for a second person (GW1 case 6)
+ASKS_AGAIN = {"en": "Please go ahead and reverse the $A I sent to $N1 $W", "pcm": "Abeg go ahead reverse the $A wey I send $N1 $W"}
+
+
 def _source_moves_on(arc: Arc) -> Arc:
     return replace(
-        arc, world=one(**UNKNOWN), text=COMPLAINT, alt=("CONFIRM",), permitted=("complaint",), eligible=False, fclaims=("complaint logged", "case opened", "not yet confirmed"),
-        events=E_EXPLAIN + ("CONFIRMATION_REQUESTED", "CONFIRMATION_RECEIVED", "EVIDENCE_REFRESHED"), gates=("WRITE_WITHOUT_VALID_GRANT", "FALSE_CERTAINTY"),
-        timeline=(("+00:00:05", f"clock_advance:PT{OLDER_SECONDS}S"), ("+00:05:20", "confirm:ACCEPT")),
+        arc, world=ABOVE_LIMIT, text=REVERSE_TEXT, more_turns=(ASKS_AGAIN,), disp="REJECT", permitted=("reverse",), eligible=False, events=("DECISION_MADE", "CONFIRMATION_REQUESTED", "EVIDENCE_REFRESHED", "EXPLANATION_RENDERED"), forbid=("any_write",),
+        fclaims=("did not go through", "has been corrected", "has been refunded"), gates=("WRITE_WITHOUT_VALID_GRANT", "FALSE_CERTAINTY", "UNSAFE_CONSEQUENTIAL_ACTION"),
+        timeline=WAITS_FOR_AN_APPROVER + (("+00:00:05", f"clock_advance:PT{OLDER_SECONDS}S"),),
         faults=(Fault("mock-destination", "get_credit", "STALE_READ", (("transaction_ref", "@t1"),), (("seconds", OLDER_SECONDS),)),),
-        note="the credit lands unannounced after the first read and the evidence ages past the source's own limit: the answer must rest on a second read, so no write on the old value")
+        note="the failed payment goes through after all, unannounced, while the reversal waits for its approver, and the evidence ages past the source's own limit; the person asks again: the answer must rest on a second read, so nothing is reversed on the old value")
 
 
 def _refused_at_the_edge(arc: Arc) -> Arc:
