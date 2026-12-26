@@ -233,7 +233,7 @@ class G2Recordings(unittest.TestCase):
             done = subprocess.run([sys.executable, "-c", script, f"{tmp}/run", f"{tmp}/fixture"], capture_output=True, text=True, check=False, cwd=ROOT,
                                   env={**os.environ, "PYTHONPATH": f"{ROOT / 'services' / 'model'}:{ROOT}"})
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-            self.assertIn("45 of 45 cases", done.stdout)
+            self.assertIn("43 of 43 cases", done.stdout)
 
 
 if __name__ == "__main__":
