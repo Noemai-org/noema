@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,10 +33,13 @@ func ccPools(t *testing.T, tenants ...string) map[string]*pgxpool.Pool {
 // REQ-TRU-009, INV-11, INV-12, AGENT-16 (A341, A724): the confirmation route's store is built over each tenant's own Trust login, with a required bound, and a tenant with no login finds nothing.
 func TestTheConfirmationRouteIsBuiltOverTheTenantsTrustLoginsWithARequiredBound(t *testing.T) {
 	clk := clock.NewManual(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC))
-	env := osEnv(envMap{EnvConfirmationTimeout: "1000"})
+	env := osEnv(envMap{EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public", EnvGrantKeyMaxActive: "2"})
 	cfg, gap, err := buildConfirmations(env, clk, ids.New(clk, nil), ccPools(t, "ten_aa"), &chain.Appender{}, nil)
 	if err != nil || cfg == nil || gap != "" {
 		t.Fatalf("config %v, gap %q, err %v; want it built", cfg, gap, err)
+	}
+	if st, ok := cfg.Requests.(confirmationStores); !ok || st["ten_aa"].Verifier == nil { // A2276: the route's store verifies the request signature
+		t.Errorf("the route's store holds no verifier: %T", cfg.Requests)
 	}
 	if _, found, err := cfg.Requests.Lookup(context.Background(), "ten_zz", "cfr_ABC12"); found || err != nil {
 		t.Errorf("a tenant with no login: found %v, err %v; want not found and no error", found, err)
@@ -73,5 +77,19 @@ func TestTheConfirmationRouteIsBuiltWhenTrustIsFullyBuilt(t *testing.T) {
 	defer closer()
 	if c.Confirmations == nil {
 		t.Error("the confirmation route is not built on the healthy path")
+	}
+}
+
+// A2276: an answer is stored only for a request Trust signed, so without Trust's public key directory and the rotation overlap there is no route: a named gap, never a route that refuses every answer.
+func TestTheConfirmationRouteIsAGapWithoutTrustsPublicKeyDirectoryAndTheOverlap(t *testing.T) {
+	clk := clock.NewManual(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC))
+	for name, e := range map[string]envMap{
+		"no directory": {EnvConfirmationTimeout: "1000", EnvGrantKeyMaxActive: "2"},
+		"no overlap":   {EnvConfirmationTimeout: "1000", EnvGrantPublicKeyDir: "/synthetic/trust-public"},
+	} {
+		cfg, gap, err := buildConfirmations(osEnv(e), clk, ids.New(clk, nil), ccPools(t, "ten_aa"), &chain.Appender{}, nil)
+		if err != nil || cfg != nil || gap == "" || !strings.Contains(gap, "confirmations:") {
+			t.Errorf("%s: config %v, gap %q, err %v; want no route and a named gap", name, cfg, gap, err)
+		}
 	}
 }

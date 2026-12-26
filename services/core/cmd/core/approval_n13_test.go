@@ -32,6 +32,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
@@ -42,6 +43,7 @@ const (
 
 // n13World is the composed approval channel of two tenants.
 type n13World struct {
+	keys  *granttest.Keys // Trust's keys: they sign the requests this rig seeds, and the stores verify with them (A2276)
 	t     *testing.T
 	admin *pgxpool.Pool
 	trust map[string]*pgxpool.Pool
@@ -69,7 +71,7 @@ func newN13WorldOf(t *testing.T, env Env, one packload.Pack, sets map[string]pac
 		t.Fatal(err)
 	}
 	// The database stamps the time of a request with its own clock, so the core's clock starts a little after it: a login can then be after the request.
-	w := &n13World{t: t, admin: admin, trust: map[string]*pgxpool.Pool{}, clk: clock.NewManual(clock.System{}.Now().Add(time.Minute)), iss: edgetest.NewIssuer(t)}
+	w := &n13World{keys: granttest.New(t, "n13"), t: t, admin: admin, trust: map[string]*pgxpool.Pool{}, clk: clock.NewManual(clock.System{}.Now().Add(time.Minute)), iss: edgetest.NewIssuer(t)}
 	for _, tenant := range []string{confTenant, n13Other} {
 		if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant')`, tenant); err != nil {
 			t.Fatal(err)
@@ -80,7 +82,7 @@ func newN13WorldOf(t *testing.T, env Env, one packload.Pack, sets map[string]pac
 	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.All(t, admin, "n13", nil)}
 	stores := confirmationStores{}
 	for tenant, pool := range w.trust {
-		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
+		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}, Verifier: w.keys.V}
 	}
 	gate, err := buildApprovalEvidence(env, w.clk, one, sets)
 	if err != nil || gate == nil {
@@ -127,10 +129,11 @@ func (w *n13World) requestFor(tenant, n, capability string) n13Request {
 	if r.binding, err = confirm.BindingHash(b); err != nil {
 		t.Fatal(err)
 	}
+	sig, kid := requestSignature(t, w.keys, tenant, r.id, r.binding, r.packet, b.CapabilityID, "MAKER_CHECKER", expires)
 	if _, err := w.trust[tenant].Exec(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
-		target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, approval_packet_hash, binding_hash, requirement, requester_id, expires_at)
-		VALUES ($1, $2, 'corr_N13', $3, 1, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'MAKER_CHECKER', $4, $14)`,
-		tenant, r.id, "int_"+n, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion, r.packet, r.binding, expires); err != nil {
+		target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, approval_packet_hash, binding_hash, requirement, requester_id, expires_at, signature, sig_key_id)
+		VALUES ($1, $2, 'corr_N13', $3, 1, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'MAKER_CHECKER', $4, $14, $15, $16)`,
+		tenant, r.id, "int_"+n, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion, r.packet, r.binding, expires, sig, kid); err != nil {
 		t.Fatalf("the request: %v", err)
 	}
 	if _, err := w.trust[tenant].Exec(ctx, `INSERT INTO approval_packet (tenant_id, confirmation_request_id, packet_hash, packet_json) VALUES ($1, $2, $3, $4)`, tenant, r.id, r.packet, string(raw)); err != nil {
