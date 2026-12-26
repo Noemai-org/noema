@@ -6,6 +6,8 @@ package modegate_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -123,8 +125,11 @@ func newWorld(t *testing.T) *world {
 }
 
 func op(tenant string, a modes.Assurance) modes.Operator {
-	return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: a}
+	return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: a, TokenID: fmt.Sprintf("jti_op_%d", tokens.Add(1))}
 }
+
+// tokens numbers the once-only ids of the verified tokens the operator signs in with.
+var tokens atomic.Int64
 
 // set is one operator action, as a strong login.
 func (w *world) set(tenant string, expected int64, read bool, write modes.WriteMode) modestore.Result {
