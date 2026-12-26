@@ -63,6 +63,9 @@ func (i *Issuer) issueV2(d decide.Decision, s Step, slot *GovernedSlot) (contrac
 	}
 	if slot != nil {
 		key, err := slotkey.Derive(slot.Family, slot.SubjectRef)
+		if slot.Occurrence != "" { // A1923: a second occurrence of the resource is a new effect, on its own slot
+			key, err = slotkey.ForOccurrence(slot.Family, slot.SubjectRef, slot.Occurrence)
+		}
 		if err != nil || slot.Epoch < 1 {
 			return contracts.DecisionGrantV2{}, ErrSlot
 		}
