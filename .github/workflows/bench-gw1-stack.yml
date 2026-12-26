@@ -56,8 +56,9 @@ jobs:
       SUITE: ${{ inputs.suite }}
       BENCH_OVERLAY: ${{ inputs.suite == 'gw1-v2' && '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-gw1-handoffs.yml' || '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml' }}
       # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
-      # that synthetic/modes/bench_modes.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
+      # that synthetic/modes/bench_modes.gw1.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
       NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_MODES_FILE: bench_modes.gw1.synthetic.json # the tenants hold the fin and the acct pack
       # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186; the step-up login: OD-P-321, 26 Dec 2026), for the bench stacks alone: a real tenant has no default, and refuses to start without its own.
       OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
       NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
@@ -638,8 +639,9 @@ jobs:
       SUITE: ${{ inputs.suite }}
       BENCH_OVERLAY: ${{ inputs.suite == 'gw1-v2' && '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-gw1-handoffs.yml' || '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml' }}
       # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
-      # that synthetic/modes/bench_modes.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
+      # that synthetic/modes/bench_modes.gw1.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
       NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_MODES_FILE: bench_modes.gw1.synthetic.json # the tenants hold the fin and the acct pack
       # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186; the step-up login: OD-P-321, 26 Dec 2026), for the bench stacks alone: a real tenant has no default, and refuses to start without its own.
       OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
       NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
