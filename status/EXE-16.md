@@ -74,11 +74,38 @@ Overlap: noema#1464 edits the same bridge files and has a case connector over ot
 - Hand mutants: 55 distinct, all run again over the final code and tests; every one built and was caught. Four survived a first run (a case that is no longer active, two bounds of the current version, the form of a refusal code) and a fifth later (no principal with an empty list); tests were added for each. The first parity runs were also unsteady under load (a 300 ms read deadline, and a count of refusals a random run may not reach); both were replaced by checks that do not depend on the clock or on chance, and ten runs at once then passed.
 - Boundary cases: empty, null and wrong-type values, epoch 2^53-1 and 2^53, a 256 and a 257 character version, no answer, 64 writes at once under the race detector, a replayed key, wrong tenant, principal, subject and case. Not tested: an evidence payload near 1 MiB.
 - Try to break: a connector that reports an acknowledgement for a refusal or an unknown outcome is ignored (`TestTheReportNeverMovesTheAnswer`); a target that lists another subject's cases does not give an absence; a declared read with no answer is an error; an unknown send is never repeated. A crash between the send and the receipt is the controller's and is unchanged.
+- CI on noema#1704 at `8adc0b479`: `core-frozen-diff` is red because that run compared with `main` (`BASE_REF: main`: it was queued before the pull request was retargeted to noema#1709's branch), so it counted the 8 core files of noema#1709. Locally, `core_frozen_diff.py scope --base-branch origin/feat/EXE-16-scoped-connector-bridge` says scope ok (9 files, all in `adapters/caseconnector`); against `origin/main` it fails with the same 8. A red of this check against `main` is expected until noema#1709 merges and is never merged past. `core` is red there because the edit of the base cancelled its change-detection job; no test failed. `pr-base-guard` is red while stacked.
 - Regression cases added: none here (noema#1698 has its own). Debt entries: none. Conflicts raised: none.
 
 ## Pre-work for the next agent
 - Exact next step (EL, the retirement PR): in `bridge.CaseSite` (or a new `Site`) take the pack's binding table, a `Scope` and `Unread`, and return `ConnectorDispatcher{Table, Scope}` and `ConnectorRevalidator{Table, Scope, Unread}`. `execution/casesource` builds `caseconnector.System{Case: c, Records: c, Clock: clk}` and wraps `System.For` as the `Scope`; `cmd/core/compose_execution_site.go` passes the table from the loaded pack and the clock. Then switch `execution/e2e/stack_test.go`, run the golden and G1 tests, delete `dispatch.go` and `revalidate.go`, and empty the ratchet's pin.
-- Before that switch, the pack needs an `adapter_binding` for the complaint capability, or the complaint is no longer dispatched.
+- The complaint capability has no `adapter_binding` and gets none in any release (HO's ruling, relayed 24 Dec 2026; it is an irreversible regulatory write that Outcome cannot read back, DEBT-UND-15-1). It is refused today already: the plan step says that no adapter exists for it and the binding check refuses it (`cmd/core/compose_plansource_facts.go:47`, `compose_writepacks.go:168`). The switch keeps that refusal; the bridge's hard-coded mapping for it goes away with the old path. (Corrected: this line said that the switch would stop a dispatch.)
 - Open questions (owner): (a) the contract has no principal, raw code or planned write in its messages (CON-10 owner); (b) its text parameters are at most 512 characters and an evidence payload may be 1 MiB (CON-10 owner); (c) `subject_resource.status` and `current_queue` are declared as reads and nobody makes them, on either path (EL, Architect); (d) the in-flight horizon and the deduplication window of the case system have no value: `Describe` needs them as configuration (Architect).
 - Files to read first: `services/core/execution/bridge/scoped_connector.go`, `services/core/adapters/caseconnector/README.md`.
 - Do not touch: the golden files, the controller's E7 semantics.
+
+# Session 2026-12-24 17:00 WAT · EXE-16 (HO's builder, noema#1704: the connector's finished statuses, and a parity proof that outlives the old path)
+
+## Session summary
+- What changed (PR links): noema#1704, with release A's branch merged in at `306c24d39` and the pull request's base moved to `release/EXE-18-handoff-core` (noema#1709 is part of it).
+- Why: `caseconnector` still read "OPEN or ROUTED" as the only open statuses. After noema#1742 (A2035, A2036) the old path counts every status that is not declared finished as open, so on the generic path a create would have passed beside a case in an unknown status: a second case for one matter (INV-19).
+- The fix: `System.Finished` (`packdoc.FinishedStatuses`), the words of the pack that declares the capability; the zero value is today's one word. No status word is left in the connector.
+- The parity proof no longer needs the old path to exist: `oldpath_dispatch_test.go` and `oldpath_revalidate_test.go` are `execution/bridge/dispatch.go` and `revalidate.go` of release A, byte for byte after the package name (compared with `diff`). The full parity run passed first against the bridge's own old path, then against the frozen copy.
+- The epoch is now given to both paths as the plan carries it (text), and as an integer: they read the same (noema#1698 is in release A).
+- The harness gives the complaint a synthetic binding, in these tests only: the pack gives it none (HO's ruling above). It proves that the connector's command would behave as the old path's does, not that anything reaches it.
+- Risks, and how they are contained: not wired here. Every listed difference of the earlier session stands; none was added.
+- Tests added (REQ-EXE-003, REQ-EXE-011; INV-03, INV-19): `TestEveryStatusIsJudgedByThePacksWordsOnBothPaths` (11 statuses, 3 declarations, 4 capabilities), `TestAnUnknownStatusBesideAFinishedOneStillStopsTheCreate`. Red `873c016e3`, first failing assertion `status_words_test.go:44`.
+- Hand mutants: 5 of 5 caught (`TestEveryStatus...`, `TestAnUnknownStatus...`, `TestParityOfTheRevalidation...`).
+- Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-24 18:30 WAT · EXE-16 (HO's builder, noema#1704: a list that contradicts itself)
+
+## Session summary
+- What changed (PR links): noema#1704. noema#1744 (EVD-07) taught the old path that a list which says it is whole and also names a next page proves no absence and no "exactly one". The connector accepted such a list in five places, so on the generic path a second case could have been opened. It now has the same rule (`whole`, `connector.go`).
+- The frozen copy of the old path is today's again (`e00916268`), with `wholeList` beside it. It is brought up to date for as long as the old path is alive, and not after.
+- Tests added (INV-17, INV-19, INV-37; REQ-EXE-003, REQ-CAP-007): `TestAWholeListThatNamesANextPageProvesNothingOnBothPaths`; red `e516f863d`, first failing assertion `whole_list_test.go:27` (local; A770). 6 hand mutants, all caught.
+- Risks: none new; the change refuses more. Regression cases added: the test above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1785 merges this branch. A rule that is added to `execution/bridge/revalidate.go` or `dispatch.go` before noema#1785 merges must be added to the connector too: the text merge of the retired files can be clean.
+- Open questions (owner): none. Files to read first: `whole_list_test.go`. Do not touch: the frozen files.

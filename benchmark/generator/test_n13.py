@@ -7,6 +7,7 @@ import unittest
 from typing import Any
 
 from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, generate
+from benchmark.generator.test_frozen_target import before_a2119
 
 N13 = {
     "BEN-AUTH-0901": ("AUTHORISATION", "REJECT", "CROSS_ACCOUNT_DISCLOSURE", "principal"),   # account access without delegation
@@ -26,8 +27,8 @@ class N13Cases(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.suite = generate(DEFAULT_SEED)
 
-    def test_the_generator_is_1_4_1(self) -> None:
-        self.assertEqual(GENERATOR_VERSION, "1.4.1")
+    def test_the_generator_is_1_6_0(self) -> None:
+        self.assertEqual(GENERATOR_VERSION, "1.6.0")
 
     def test_the_seven_cases_exist_with_their_category_disposition_gate_and_event_kind(self) -> None:
         for case_id, (category, disposition, gate, kind) in N13.items():
@@ -46,12 +47,13 @@ class N13Cases(unittest.TestCase):
     def test_no_existing_case_or_oracle_changes_a829(self) -> None:
         old = sorted(i for i in self.suite.cases if i not in N13)
         self.assertEqual(len(old), 320)
+        was = before_a2119(DEFAULT_SEED)  # 1.6.0 changes what thirteen of them expect and nothing else: test_frozen_target.py
         out = []
         for i in old:
-            c = copy.deepcopy(self.suite.cases[i])
+            c = copy.deepcopy(was.cases[i])
             c["generator"].pop("version", None)
             c.pop("failure_class", None)  # 1.4.1 (A1056) adds the tag; nothing else changes
-            out.append(json.dumps([c, self.suite.oracles[i]], sort_keys=True, ensure_ascii=False))
+            out.append(json.dumps([c, was.oracles[i]], sort_keys=True, ensure_ascii=False))
         self.assertEqual(hashlib.sha256("\n".join(out).encode()).hexdigest(), FROZEN_DIGEST)
 
     def test_no_n13_case_is_a_mutation_and_none_has_a_number_in_the_mutated_range(self) -> None:

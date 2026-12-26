@@ -25,10 +25,10 @@ OPERATOR_ENV = {"NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS": "71", "NOEMA_OPS_OPER
 ALLOWED_MOUNTS = {"/run/operator-keys": ("operator-keys", True), "/run/ops-dsn": ("ops_admin_emitter_dsns", True), "/run/ops-keys": ("ops_admin_keys", True), "/run/packs": ("packs", True), "/run/pack-set/fin@1": ("packs", True), "/run/pack-set/acct@1": ("packs", True), "/run/modes": ("modes", True)}
 
 
-def resolved(env=OPERATOR_ENV):
+def resolved(env=OPERATOR_ENV, modes_file="x_modes.json"):
     files = [str(profiles.COMPOSE_FILE)] + [str(profiles.COMPOSE_FILE.parent / f) for f in profiles.BENCH_OVERLAYS] + [str(profiles.COMPOSE_FILE.parent / profiles.OPS_OVERLAY), str(profiles.COMPOSE_FILE.parent / "bench-modes.yml")]
     cmd = ["docker", "compose"] + [a for f in files for a in ("-f", f)] + ["--profile", "bench", "--profile", "modes-seed", "config", "--format", "json"]
-    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **profiles.BENCH_ENV, **env, "NOEMA_BENCH_MODE_TENANT": "ten_alpha"})
+    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **profiles.BENCH_ENV, **env, "NOEMA_BENCH_MODE_TENANT": "ten_alpha", "NOEMA_BENCH_MODES_FILE": modes_file})
     if out.returncode != 0:
         raise RuntimeError(out.stderr.strip()[:300])
     return json.loads(out.stdout)
@@ -86,7 +86,7 @@ def findings(cfg):
         bad.append("the evidence directory must be an empty tmpfs: the repository's default is no capability evidence record")
     cmd = [str(c) for c in svc.get("command") or []]
     want = {"--tenant": "ten_alpha", "--dsn-file": "/run/ops-dsn/ten_alpha", "--key-dir": "/run/ops-keys", "--pack-dir": "/run/packs", "--pack-set-root": "/run/pack-set", "--pack-set-manifests": "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json",
-            "--profile": "bench", "--evidence-dir": "/run/mode-evidence", "--modes-file": "/run/modes/bench_modes.synthetic.json",
+            "--profile": "bench", "--evidence-dir": "/run/mode-evidence", "--modes-file": "/run/modes/x_modes.json",
             "--operator-key-dir": "/run/operator-keys", "--operator-issuer": "bench-operator-idp", "--operator-max-lifetime-seconds": "71", "--operator-skew-seconds": "7",
             "--operator-stepup-max-age-seconds": "72", "--operator-stepup-allowed-amr": "x-factor", "--operator-stepup-possession-amr": "x-factor"}
     for flag, value in want.items():
@@ -96,7 +96,7 @@ def findings(cfg):
         if forbidden in cmd:
             bad.append(f"{forbidden} is not an argument of the command")
     deps = svc.get("depends_on") or {}
-    for dep, cond in (("postgres", "service_healthy"), ("tenants-provision", "service_completed_successfully"), ("ops-dsn-init", "service_completed_successfully"), ("ops-keys-init", "service_completed_successfully")):
+    for dep, cond in (("postgres", "service_healthy"), ("tenants-provision", "service_completed_successfully"), ("ops-dsn-init", "service_completed_successfully"), ("ops-keys-init", "service_completed_successfully"), ("tenant-init-admin", "service_completed_successfully")):
         if deps.get(dep, {}).get("condition") != cond:
             bad.append(f"it must wait for {dep} ({cond})")
     for other, o in cfg["services"].items():
@@ -163,6 +163,10 @@ class ModesOverlay(unittest.TestCase):
         for name in OPERATOR_ENV:
             with self.subTest(name), self.assertRaisesRegex(RuntimeError, name):
                 resolved({**OPERATOR_ENV, name: ""})
+
+    def test_the_modes_file_has_no_default(self):
+        with self.assertRaisesRegex(RuntimeError, "NOEMA_BENCH_MODES_FILE"):
+            resolved(modes_file="")
 
     def test_another_service_that_mounts_the_seed_directory_is_a_finding(self):
         cfg = copy.deepcopy(self.cfg)

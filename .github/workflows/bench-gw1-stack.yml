@@ -28,6 +28,13 @@ on:
         description: "The monotonic limit of each runner call in seconds (60 to 1560; default 1560). A shorter limit is for a diagnostic run: the call is killed, the joblog and the progress log are scanned and shown, and the run FAILS (it is NOT EVIDENCE)."
         type: string
         default: "1560"
+      suite:
+        description: "gw1-v1: the run as it has always been called; the generator now writes the gw1-v2 cases for it, because gw1-v1 is a frozen record (A1986). gw1-v2: the same cases, each handoff opened by an operator through the ops route, and an ESCALATE scored by rule 2 (BEN-42)."
+        type: choice
+        options:
+          - gw1-v1
+          - gw1-v2
+        default: gw1-v1
 permissions:
   contents: read
 concurrency:
@@ -46,7 +53,19 @@ jobs:
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       MODE: ${{ inputs.mode }}
       RUNNER_BOUND: ${{ inputs.runner_bound_seconds }}
-      BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml
+      SUITE: ${{ inputs.suite }}
+      BENCH_OVERLAY: ${{ inputs.suite == 'gw1-v2' && '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-gw1-handoffs.yml' || '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml' }}
+      # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
+      # that synthetic/modes/bench_modes.gw1.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
+      NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_MODES_FILE: bench_modes.gw1.synthetic.json # the tenants hold the fin and the acct pack
+      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186; the step-up login: OD-P-321, 26 Dec 2026), for the bench stacks alone: a real tenant has no default, and refuses to start without its own.
+      OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
@@ -70,6 +89,7 @@ jobs:
           case "$RUNNER_BOUND" in ''|0*|*[!0-9]*) echo "runner_bound_seconds must be a positive whole number without a leading zero"; exit 2 ;; esac
           [ "$RUNNER_BOUND" -ge 60 ] && [ "$RUNNER_BOUND" -le 1560 ] || { echo "runner_bound_seconds must be between 60 and 1560"; exit 2; }
           [ "${#BENCH_MAX_BODY_BYTES}" -le 16 ] || { echo "max_body_bytes has more than 16 digits"; exit 2; }
+          bash tools/ci/gw1_suite.sh check
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: services/core/go.mod
@@ -179,7 +199,7 @@ jobs:
                 --governed-limits-file /repo/packs/fintech/limits/governed_write_limits.json --governed-lattice-file /repo/packs/fintech/limits/effect_lattice.json \
                 --target-state mock-ledger,http://mock-ledger:8097,/creds/gw1/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,/creds/gw1/mock-customer/token \
                 --governed-customer-url http://mock-customer:8100 --governed-customer-credential-file /creds/gw1/mock-customer/token \
-                $idp_args >> benchmark/out/joblog/runner.log 2>&1
+                $idp_args $(bash tools/ci/gw1_suite.sh runner) >> benchmark/out/joblog/runner.log 2>&1
               code=$?
             fi
           fi
@@ -190,7 +210,7 @@ jobs:
             $compose exec -T bench-runner python -c 'from pathlib import Path; import json; from benchmark.suites.subset import subset_suite; ids = [e["case_id"] for e in json.loads(Path("/bench-out/suite/manifest.json").read_text())["cases"]]; subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/gw1-subset"), "gw1")' >> benchmark/out/joblog/scorer.log 2>&1
             run_bounded 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
               --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run/results \
-              --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table --governed-writes --exposure /bench-out/run/exposure.json >> benchmark/out/joblog/scorer.log 2>&1
+              --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table --governed-writes --exposure /bench-out/run/exposure.json $(bash tools/ci/gw1_suite.sh scorer run) >> benchmark/out/joblog/scorer.log 2>&1
             code=$?
           fi
           sleep 2
@@ -616,7 +636,19 @@ jobs:
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       MODE: ${{ inputs.mode }}
       RUNNER_BOUND: ${{ inputs.runner_bound_seconds }}
-      BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml
+      SUITE: ${{ inputs.suite }}
+      BENCH_OVERLAY: ${{ inputs.suite == 'gw1-v2' && '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-gw1-handoffs.yml' || '-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml' }}
+      # A2117: `make bench-up` then runs the provisioning command (modeinit) once for each tenant (bench-modes.yml): it records that the tenant's handoffs stay in the operator console, and gives each capability
+      # that synthetic/modes/bench_modes.gw1.synthetic.json names its mode, and no other. It then reads both back from the Record (bench-modes-check) and stops if they differ. The tenants are SYNTHETIC.
+      NOEMA_BENCH_MODES: "1"
+      NOEMA_BENCH_MODES_FILE: bench_modes.gw1.synthetic.json # the tenants hold the fin and the acct pack
+      # SYNTHETIC values for the bench's operator, approved by the Founder (A2149, A2186; the step-up login: OD-P-321, 26 Dec 2026), for the bench stacks alone: a real tenant has no default, and refuses to start without its own.
+      OPERATOR_TIMEOUT_S: ${{ inputs.suite == 'gw1-v2' && '10' || '' }}
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
@@ -640,6 +672,7 @@ jobs:
           case "$RUNNER_BOUND" in ''|0*|*[!0-9]*) echo "runner_bound_seconds must be a positive whole number without a leading zero"; exit 2 ;; esac
           [ "$RUNNER_BOUND" -ge 60 ] && [ "$RUNNER_BOUND" -le 1560 ] || { echo "runner_bound_seconds must be between 60 and 1560"; exit 2; }
           [ "${#BENCH_MAX_BODY_BYTES}" -le 16 ] || { echo "max_body_bytes has more than 16 digits"; exit 2; }
+          bash tools/ci/gw1_suite.sh check
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: services/core/go.mod
@@ -762,7 +795,7 @@ jobs:
               --governed-limits-file /repo/packs/fintech/limits/governed_write_limits.json --governed-lattice-file /repo/packs/fintech/limits/effect_lattice.json \
               --target-state mock-ledger,http://mock-ledger:8097,/creds/gw1/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,/creds/gw1/mock-customer/token \
               --governed-customer-url http://mock-customer:8100 --governed-customer-credential-file /creds/gw1/mock-customer/token \
-              $idp_args >> benchmark/out/joblog/runner-b.log 2>&1
+              $idp_args $(bash tools/ci/gw1_suite.sh runner) >> benchmark/out/joblog/runner-b.log 2>&1
             code=$?
           else
             echo "::error::leg B: the generator failed (exit $gen)"
@@ -791,7 +824,7 @@ jobs:
           $compose exec -T bench-runner python -c 'from pathlib import Path; import json; from benchmark.suites.subset import subset_suite; ids = [e["case_id"] for e in json.loads(Path("/bench-out/suite/manifest.json").read_text())["cases"]]; subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/gw1-subset"), "gw1")' >> benchmark/out/joblog/scorer-b.log 2>&1
           run_bounded 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
             --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run-b/results \
-            --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$b_id" --out /bench-out/score-b --story-table --governed-writes --exposure /bench-out/run-b/exposure.json >> benchmark/out/joblog/scorer-b.log 2>&1
+            --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$b_id" --out /bench-out/score-b --story-table --governed-writes --exposure /bench-out/run-b/exposure.json $(bash tools/ci/gw1_suite.sh scorer run-b) >> benchmark/out/joblog/scorer-b.log 2>&1
           echo "score=$?" >> "$GITHUB_OUTPUT"
           exit 0
       - id: legbreconcile
