@@ -148,15 +148,16 @@ class MatrixMapping(unittest.TestCase):
 
     def test_the_mapped_rows_are_exactly_these_and_every_other_row_stays_uncovered(self) -> None:
         doc = load()
-        mapped = [r["id"] for r in doc["rows"] if r["cases"]]
+        ids = set(governed(generate_governed(DEFAULT_SEED)))
+        mapped = [r["id"] for r in doc["rows"] if set(r["cases"]) & ids]  # the rows this suite maps; `rows-v1` maps the generator-shaped others (test_rows_cases.py)
         self.assertEqual(sorted(mapped), sorted((*A897_ROWS, "RACE-01", "FINALITY-02", "FINALITY-03", "TIER-03", "UNKNOWN_ABSENCE-03", "INDEPENDENCE-01")))
-        self.assertEqual(len(uncovered(doc)), 70 - len(mapped))
+        self.assertEqual(len(uncovered(doc)), 70 - len([r for r in doc["rows"] if r["cases"]]))
 
     def test_every_mapped_case_is_in_the_generated_suite_and_no_case_is_mapped_twice(self) -> None:
         suite = generate_governed(DEFAULT_SEED)
-        named = [c for r in load()["rows"] for c in r["cases"]]
-        self.assertEqual(len(named), len(set(named)))
-        self.assertTrue(set(named) <= set(governed(suite)))
+        every = [c for r in load()["rows"] for c in r["cases"]]
+        self.assertEqual(len(every), len(set(every)))
+        named = [c for c in every if c in governed(suite)]
         self.assertEqual(set(governed(suite)) - set(named), {"BEN-STATE-0922", "BEN-STATE-0924"})  # A912's room and stale-read cases have no matrix row
 
 

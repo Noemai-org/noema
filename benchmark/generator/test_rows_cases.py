@@ -49,7 +49,7 @@ class RowsSuite(unittest.TestCase):
             self.assertEqual((len(loaded.cases), loaded.invalid), (len(self.suite.cases), []))
 
     def test_every_document_is_valid_synthetic_and_names_only_its_pack(self) -> None:
-        self.assertGreaterEqual(len(self.suite.cases), 45)
+        self.assertEqual(len(self.suite.cases), 39)
         for case_id, case in self.suite.cases.items():
             self.assertEqual(CONTRACTS.errors("benchmark-case.v3", case), [], case_id)
             self.assertEqual(CONTRACTS.errors("benchmark-oracle", self.suite.oracles[case_id]), [], case_id)

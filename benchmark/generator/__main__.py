@@ -10,7 +10,7 @@ from pathlib import Path
 from benchmark.contracts import sha256_of
 
 from .coverage import load_pack_capabilities, render, report
-from .generate import DEFAULT_SEED, GENERATOR_NAME, GENERATOR_VERSION, GOVERNED_VERSION, REFUSAL_VERSION, generate, generate_gw1, generate_gw1_v2, gw1_covers, generate_refusal, generate_governed, write
+from .generate import DEFAULT_SEED, GENERATOR_NAME, GENERATOR_VERSION, GOVERNED_VERSION, REFUSAL_VERSION, generate, generate_gw1, generate_gw1_v2, gw1_covers, generate_refusal, generate_governed, generate_rows, ROWS_VERSION, write
 from .library import BY_CATEGORY
 from .mutations import PROPOSED
 
@@ -27,7 +27,7 @@ def assumptions() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="noema-casegen", description=__doc__)
-    parser.add_argument("command", choices=("generate", "governed", "refusal", "gw1", "gw1-v1", "coverage", "assumptions", "reproduce"))
+    parser.add_argument("command", choices=("generate", "governed", "rows", "refusal", "gw1", "gw1-v1", "coverage", "assumptions", "reproduce"))
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--out", type=Path, default=Path("benchmark/out/generated"), help="suite root for `generate`")
     parser.add_argument("--summary", type=Path, help="for `reproduce`: write the summary here")
@@ -48,6 +48,11 @@ def main(argv: list[str] | None = None) -> int:
         governed = generate_governed(args.seed)
         write(governed, args.out)
         print(f"{GENERATOR_NAME} {GOVERNED_VERSION} seed {args.seed}: {len(governed.cases)} governed-write cases written to {args.out} (manifest {sha256_of(governed.manifest)})")
+        return 0
+    if args.command == "rows":  # BEN-35: its own suite; give --out a folder of its own
+        rows = generate_rows(args.seed)
+        write(rows, args.out)
+        print(f"{GENERATOR_NAME} {ROWS_VERSION} seed {args.seed}: {len(rows.cases)} matrix-row cases written to {args.out} (manifest {sha256_of(rows.manifest)})")
         return 0
     if args.command == "refusal":  # BEN-40 (A1057): its own suite; give --out a folder of its own
         refusal = generate_refusal(args.seed)
