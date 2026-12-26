@@ -6,6 +6,9 @@
 # It also binds each tenant's packs (A1174, bench): NOEMA_TENANT_PACKS ("<tenant>=<ref>,<ref> ..."), NOEMA_TENANT_LOCALES ("<tenant>=<code> ...", one locale per tenant, no default), and the same
 # NOEMA_PACK_SET_ROOT and NOEMA_PACK_SET_MANIFESTS ("<ref>=<path under the ref's mount> ...") the core reads. Each pair is bound with bind_tenant_pack(tenant, ref, the SHA-256 of that manifest,
 # the tenant's locale). A pair already bound with the same hash and locale is left alone; one bound with another hash or locale stops the script. A setting out of form stops it before any connection.
+# It also gives each tenant its class (TRU-22, migration 0203): NOEMA_TENANT_CLASSES ("<tenant>=REAL|SYNTHETIC ..."), written with tenant_class_set(tenant, class), which only this migrating role may call. GOVERNED on
+# a real tenant needs a committed capability evidence record, so the class is the one thing an operator must not be able to set: a tenant not named is real, a class is never changed once set, and a class that
+# differs from the one stored stops the script.
 set -eu
 # Compose reads its .env for interpolation and does not export it to this shell, so a list set only there would be missed (Codex review of noema#181):
 # read the same values the same way secrets_local.sh does. A variable set in the shell wins over .env, as in Compose. NOEMA_ENV_FILE overrides the path.
@@ -26,6 +29,7 @@ NOEMA_TENANT_PACKS="${NOEMA_TENANT_PACKS-$(dotenv NOEMA_TENANT_PACKS)}"
 NOEMA_TENANT_LOCALES="${NOEMA_TENANT_LOCALES-$(dotenv NOEMA_TENANT_LOCALES)}"
 NOEMA_PACK_SET_ROOT="${NOEMA_PACK_SET_ROOT-$(dotenv NOEMA_PACK_SET_ROOT)}"
 NOEMA_PACK_SET_MANIFESTS="${NOEMA_PACK_SET_MANIFESTS-$(dotenv NOEMA_PACK_SET_MANIFESTS)}"
+NOEMA_TENANT_CLASSES="${NOEMA_TENANT_CLASSES-$(dotenv NOEMA_TENANT_CLASSES)}"
 echo "provision: tenants: ${NOEMA_TENANTS:-none}; emitters: ${NOEMA_EMITTERS:-core-edge}" >&2
 die() { echo "provision: $*" >&2; exit 1; }
 # The binds, one "<tenant> <ref> <hash> <locale>" line each, worked out and checked before any connection.
@@ -60,6 +64,22 @@ if [ -n "$NOEMA_TENANT_PACKS" ]; then
       binds="$binds$tenant $ref $hash $locale
 "
     done
+  done
+fi
+# The classes, one "<tenant> <CLASS>" line each, checked before any connection.
+classes=""
+if [ -n "$NOEMA_TENANT_CLASSES" ]; then
+  seen=","
+  for pair in $NOEMA_TENANT_CLASSES; do
+    case "$pair" in *=*) ;; *) die "'$pair' is not <tenant>=<class>" ;; esac
+    tenant="${pair%%=*}"; class="${pair#*=}"
+    case " ${NOEMA_TENANTS:-} " in *" $tenant "*) ;; *) die "'$tenant' has a class but is not in NOEMA_TENANTS" ;; esac
+    case "$class" in REAL | SYNTHETIC) ;; *) die "the class of $tenant is not REAL or SYNTHETIC" ;; esac
+    case "$seen" in *",$tenant,"*) die "the tenant $tenant is given a class twice" ;; esac
+    seen="$seen$tenant,"
+    echo "provision: class $tenant $class" >&2
+    classes="$classes$tenant $class
+"
   done
 fi
 [ -z "${PROVISION_DRY_RUN:-}" ] || exit 0
@@ -108,5 +128,18 @@ SQL
   [ -z "$bound" ] || die "the pack $ref of $tenant is already bound with another manifest or locale"
   psql -X -q -v ON_ERROR_STOP=1 -v tenant="$tenant" -v ref="$ref" -v hash="$hash" -v locale="$locale" <<'SQL'
 SELECT bind_tenant_pack(:'tenant', :'ref', :'hash', :'locale');
+SQL
+done
+# The tenants' classes (TRU-22): tenant_class_set(tenant, class), as the migration login. A class is never rewritten, so one already set is compared and left alone.
+printf '%s' "$classes" | while read -r tenant class; do
+  [ -n "$tenant" ] || continue
+  have="$(psql -X -At -v ON_ERROR_STOP=1 -v tenant="$tenant" <<'SQL'
+SELECT class FROM tenant_class WHERE tenant_id = :'tenant';
+SQL
+)"
+  if [ "$have" = "$class" ]; then continue; fi
+  [ -z "$have" ] || die "the class of $tenant is already set to another value"
+  psql -X -q -v ON_ERROR_STOP=1 -v tenant="$tenant" -v class="$class" <<'SQL'
+SELECT tenant_class_set(:'tenant', :'class');
 SQL
 done

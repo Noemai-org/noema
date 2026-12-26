@@ -15,10 +15,10 @@ transitions:
   - {from: INTERPRETING, to: EVALUATING, on: "admitted"}
   - {from: INTERPRETING, to: REJECTED_AT_GATE, on: "the schema gate failed"}
   - {from: REJECTED_AT_GATE, to: INTERPRETING, on: "the next turn, at most 2 times"}
-  - {from: REJECTED_AT_GATE, to: ESCALATED, on: "handoff, after the retries"}
+  - {from: REJECTED_AT_GATE, to: ESCALATING, on: "DECISION_MADE ESCALATE, after the retries (A1882)"}
   - {from: AWAITING_CLARIFICATION, to: INTERPRETING, on: "answer"}
   - {from: AWAITING_CLARIFICATION, to: DORMANT, on: "inactivity"}
-  - {from: AWAITING_CLARIFICATION, to: ESCALATED, on: "round limit"}
+  - {from: AWAITING_CLARIFICATION, to: ESCALATING, on: "DECISION_MADE ESCALATE at the round limit (A1882)"}
   - {from: EVALUATING, to: AWAITING_CLARIFICATION, on: "DECISION_MADE CLARIFY"}
   - {from: EVALUATING, to: AWAITING_CONFIRMATION, on: "DECISION_MADE CONFIRM"}
   - {from: EVALUATING, to: WAITING, on: "DECISION_MADE WAIT"}
@@ -43,11 +43,11 @@ transitions:
   - {from: AWAITING_EXTERNAL_OUTCOME, to: RECOVERING, on: "deadline reached, verdict UNKNOWN"}
   - {from: RECOVERING, to: EVALUATING, on: "a fresh Trust evaluation"}
   - {from: BLOCKED_UNKNOWN, to: EVALUATING, on: "timer, at most 2 times"}
-  - {from: BLOCKED_UNKNOWN, to: ESCALATED, on: "handoff"}
+  - {from: BLOCKED_UNKNOWN, to: ESCALATING, on: "DECISION_MADE ESCALATE (A1882)"}
   - {from: ESCALATING, to: PLANNED, on: "action decisions"}
-  - {from: ESCALATING, to: ESCALATED, on: "case verified, or handoff"}
+  - {from: ESCALATING, to: ESCALATED, on: "the handoff verified delivered, or for console only opened and read back (A1869, A1879, A1891)"}
   - {from: EXPLAINING, to: COMPLETED, on: "the disposition that applies"}
-  - {from: EXPLAINING, to: ESCALATED, on: "the disposition that applies"}
+  - {from: EXPLAINING, to: ESCALATING, on: "a new DECISION_MADE ESCALATE (A1882)"}
   - {from: EXPLAINING, to: REJECTED, on: "the disposition that applies"}
   - {from: EXPLAINING, to: EXPLAINING_BLOCKED, on: "the validator blocks the explanation (REQ-EXP-002)"}
   - {from: EXPLAINING_BLOCKED, to: ESCALATING, on: "a new DECISION_MADE ESCALATE and a new Decision Grant; never back to EXPLAINING (E4)"}

@@ -67,12 +67,12 @@ func TestARemedyShowsItsSlotAndItsState(t *testing.T) {
 	}
 }
 
-func TestAPacketShowsTheHashOfWhatTheApproverSawUnmasked(t *testing.T) {
+func TestAPacketShowsTheHashOfWhatTheApproverSaw(t *testing.T) {
 	items, _ := project(governedStory())
 	for _, id := range []string{"recev_11", "recev_12"} {
 		f := itemFor(t, items, id).value["facts"].(map[string]any)
-		if f["approval_packet_hash"] != testHash {
-			t.Errorf("%s: the hash is %v; a digest is served as written, never masked", id, f["approval_packet_hash"])
+		if f["approval_packet_hash"] != mask(testHash) {
+			t.Errorf("%s: the hash is %v; want it as the contract admits a fact (A278, A331)", id, f["approval_packet_hash"])
 		}
 	}
 }
@@ -90,7 +90,7 @@ func TestAWorkOrderAndAQualificationShowWhatTheyNameAndNothingElse(t *testing.T)
 		t.Errorf("work order facts %v", wo)
 	}
 	q := itemFor(t, items, "recev_10").value["facts"].(map[string]any)
-	if q["tier"] != "A" || q["qualification_hash"] != testHash || q["valid_until"] == nil {
+	if q["tier"] != "A" || q["qualification_hash"] != mask(testHash) || q["valid_until"] == nil {
 		t.Errorf("qualification facts %v", q)
 	}
 	for _, f := range []map[string]any{wo, q} {
@@ -116,5 +116,15 @@ func TestAFactOutsideItsContractTypeIsRefusedNotServed(t *testing.T) {
 				t.Fatal("the reconstruction served a fact that is outside its contract type")
 			}
 		})
+	}
+}
+
+// EXE-18 (A1891; REQ-AUD-003): Outcome's verdict that a handoff was opened names no receipt and no capability. It does not stop the reconstruction of its correlation, and it is no fact about a write.
+func TestAVerdictAboutAHandoffDoesNotStopTheReconstruction(t *testing.T) {
+	story := append(governedStory(), stored{id: "recev_20", eventType: "VERDICT", objectRef: "hof_synth0001", at: "2026-12-10T09:01:00Z", payload: map[string]any{"schema_version": "1.0", "handoff_ref": "hof_synth0001",
+		"basis": "OPENED", "verdict": map[string]any{"verdict": "ACHIEVED", "evidence_reads": []any{"recev_19"}, "verified_at": "2026-12-10T09:01:00.000Z"}}})
+	items, err := project(story)
+	if err != nil || len(items) != len(governedStory()) {
+		t.Fatalf("%d items, %v; want the %d of the write path", len(items), err, len(governedStory()))
 	}
 }

@@ -40,7 +40,7 @@ var Activities = []Activity{
 	{Name: "ApplyLapse", Kind: Write, Policy: RetryPolicy{MaximumAttempts: 1},
 		Why: "appends CLARIFICATION_EXPIRED or moves the investigation (PERD 28.2); two attempts could record twice; the next round re-reads Postgres; AMB-05, DEC-2026-10-20 D8"},
 	{Name: "EndEscalation", Kind: Write, Policy: RetryPolicy{MaximumAttempts: 1},
-		Why: "moves the investigation ESCALATING to ESCALATED and appends INVESTIGATION_STATE_CHANGED (PERD 28.2); two attempts could record twice; DEC-2026-10-20 D8; RCV-06 gap 4, A1434"},
+		Why: "moves the investigation ESCALATING to ESCALATED once its handoff is verified and appends INVESTIGATION_STATE_CHANGED (PERD 28.2); two attempts could record twice; DEC-2026-10-20 D8; RCV-06 gap 4, A1434"},
 	{Name: "ReadBackCase", Kind: Read, Policy: RetryPolicy{MaximumAttempts: 3, BackoffSeconds: []int{1, 3, 9}},
 		Why: "a read of mock-case by idempotency key, no side effect; same bounded retry as VerifyRead (REQ-VER-001, DEC-2026-10-17)"},
 	{Name: "ReadLapseDue", Kind: Read, Policy: RetryPolicy{MaximumAttempts: 3, BackoffSeconds: []int{1, 3, 9}},
