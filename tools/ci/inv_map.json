@@ -113,7 +113,9 @@
   "16": {
    "statement": "Chaos matrix produces no ALLOW",
    "tests": [
-    "services/core/orchestrator/portadapters/trustpack/handoffs_test.go::TestAPackWithNoHandoffRoutesRoutesNothing"
+    "services/core/orchestrator/portadapters/trustpack/handoffs_test.go::TestAPackWithNoHandoffRoutesRoutesNothing",
+    "services/core/trust/decide/inv16_property_test.go::TestINV16ADependencyFailureAtAnyStepNeverYieldsAnAllow",
+    "services/core/trust/decide/evaluate_test.go::TestChaosPropertyNoAllowUnlessEveryStepPassed"
    ]
   },
   "17": {
@@ -169,30 +171,35 @@
   "24": {
    "statement": "Retry-safety NONE is never auto-retried",
    "tests": [],
-   "gap": "no test in the tree names this invariant; TST-03 builds it"
+   "gap": "Not property-testable today: no code decides a retry from the capability's retry_safety (it is descriptor data, only checked present in execution/registry); the rule holds by construction, because Execution has no automatic retry at all (execution/recovery authorises a retry only after an authoritative absence and a new ALLOW, TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow). A property test of 'NONE is never retried' needs the decision (Architect/EL) whether retry_safety must gate recovery's retry authorisation; owner: EL with the EXE owner."
   },
   "25": {
    "statement": "A grant after CONFIRM only with a matching binding hash",
    "tests": [
-    "services/core/orchestrator/portadapters/trustpg2/requests_test.go::TestIntentOfGivesTheCorrelationAndIntentOfTheStoredRequest"
-   ]
+    "services/core/orchestrator/portadapters/trustpg2/requests_test.go::TestIntentOfGivesTheCorrelationAndIntentOfTheStoredRequest",
+    "services/core/trust/grants/inv25_property_test.go::TestINV25AGrantIsIssuedExactlyForAnAllowWhateverTheStepNames"
+   ],
+   "note": "Half proved: only an ALLOW issues a grant. The other half (an approval's binding hash must equal the confirmation request's) is the approvals route, TRU-23 (noema#1629, open); add its property test there when it merges."
   },
   "26": {
    "statement": "Publish voids grants",
    "tests": [
-    "services/core/adapters/outcome_e2e/policy_between_e4_and_spend_test.go::TestAPolicyPublishedBetweenE4AndTheSpendVoidsTheGrantAndTheRecordShowsBothVersions"
+    "services/core/adapters/outcome_e2e/policy_between_e4_and_spend_test.go::TestAPolicyPublishedBetweenE4AndTheSpendVoidsTheGrantAndTheRecordShowsBothVersions",
+    "services/core/execution/controller/inv26_property_test.go::TestINV26AnyOtherPolicyVersionInForceVoidsTheGrantAndNothingIsDispatched"
    ]
   },
   "27": {
    "statement": "Version mismatch aborts; no automatic retry",
    "tests": [
-    "services/core/execution/ledger/stale_version_test.go::TestAStaleVersionVoidsTheSpentGrantTogetherWithItsReceipt"
+    "services/core/execution/ledger/stale_version_test.go::TestAStaleVersionVoidsTheSpentGrantTogetherWithItsReceipt",
+    "services/core/execution/controller/inv27_property_test.go::TestINV27AnyVersionOtherThanTheBoundOneAbortsTheWriteAndNothingRetriesIt"
    ]
   },
   "28": {
    "statement": "Every PENDING_EXTERNAL has a watch and deadline",
    "tests": [
-    "services/core/outcome/verifier/verifier_pending_test.go::TestPendingExternalHasAWatchWithADeadline"
+    "services/core/outcome/verifier/verifier_pending_test.go::TestPendingExternalHasAWatchWithADeadline",
+    "services/core/outcome/verifier/inv28_property_test.go::TestINV28EveryPendingExternalVerdictHasAWatchWithAFutureCheckAndALaterDeadline"
    ]
   },
   "29": {
