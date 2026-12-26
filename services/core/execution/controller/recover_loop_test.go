@@ -168,6 +168,11 @@ func (r *loopRig) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	go func() { r.done <- r.l.Run(ctx) }()
+	r.armed()
+}
+
+// armed waits until the loop has set its next timer. The clock never fires a timer that is set after an advance, so a test that advances before this can lose a round.
+func (r *loopRig) armed() {
 	for i := 0; i < 2000 && r.w.Clock.Pending() == 0; i++ {
 		time.Sleep(time.Millisecond)
 	}
@@ -257,6 +262,7 @@ func TestTheRecoveryLoopSweepsEveryTenantInOrderEachRoundUnderItsOwnDeadline(t *
 			t.Errorf("%s: minimum age %v; want %v", x.tenant, x.minAge, minAge)
 		}
 	}
+	r.armed()
 	r.w.Clock.Advance(every)
 	if c := r.waitCalls(t, 4); c[2].tenant != "ten_aa" || c[3].tenant != "ten_bb" {
 		t.Errorf("second round order %q, %q", c[2].tenant, c[3].tenant)
