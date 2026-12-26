@@ -1,11 +1,14 @@
 package main
 
-// SEC-09 (REQ-SEC-005, INV-03, INV-25): the drill, on simulated time: every instant is an offset from a fixed epoch carried in the decision's basis (the grant's validity starts from it), so no
+// SEC-09, SEC-20 (REQ-SEC-005, INV-03, INV-25): the drill, on simulated time: every instant is an offset from a fixed epoch carried in the decision's basis (the grant's validity starts from it), so no
 // simulated clock object is built here (TEN-05: the simulated clock is built only in test files); the ID source takes the real clock, whose reading is no part of a grant's validity. A grant is issued every tick for the length of the run while the key ring goes from one key, to two (the highest
-// version signs, either verifies), to the new key alone. At every tick every grant still inside its validity window is verified against the ring in force, and a corpus of forgeries is
-// presented. The ring in force is whatever the caller gives (the command gives rings loaded from key files, as the core loads them). Everything here is SYNTHETIC; nothing is printed but counts.
+// version signs, either verifies), to the new key alone, the old one in the archive of retired public keys. At every tick every grant still inside its validity window is verified against the
+// registry in force, and a corpus of forgeries is presented. The ring in force is whatever the caller gives (the command gives rings opened from key files by trust/custody and registries loaded
+// from the public key directory, as the core does). Everything here is SYNTHETIC; nothing is printed but counts.
 
 import (
+	"crypto/ed25519"
+	"encoding/hex"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -28,21 +31,39 @@ const (
 	minChecks    = 1000 // fewer checks than this is not a drill
 	minForgeries = 500
 
-	oldID = "grant.hmac.1"
-	newID = "grant.hmac.2"
+	oldID = "trust.ed25519.1"
+	newID = "trust.ed25519.2"
 )
 
 var epoch = time.Date(2026, 11, 4, 16, 0, 0, 0, time.UTC)
 
-// ringAt is the ring in force at a simulated offset.
-type ringAt func(at time.Duration) (*grants.Keys, error)
+// defender is what is in force at a simulated offset: the signer Trust holds and the verifier Execution holds (public keys only).
+type defender struct {
+	signer   grants.Signer
+	verifier *grants.Verifier
+}
 
-// plan says what the run needs besides the ring: when the old key is retired, and the old and an attacker's secret (to forge with a retired or a made-up key).
+// ringAt is the defender in force at a simulated offset.
+type ringAt func(at time.Duration) (defender, error)
+
+// plan says what the run needs besides the ring: when the old key is retired, a signer that holds the old key (to forge with a retired key), and the attacker's signers under each key ID (a made-up key).
 type plan struct {
-	ring      ringAt
-	retireAt  time.Duration
-	oldSecret []byte
-	attacker  []byte
+	ring     ringAt
+	retireAt time.Duration
+	old      grants.Signer
+	attacker func(keyID string) grants.Signer
+}
+
+// edSigner is a signer over a private key the drill made itself: the attacker's. It satisfies grants.Signer. SYNTHETIC; never printed.
+type edSigner struct {
+	id   string
+	priv ed25519.PrivateKey
+}
+
+func (e edSigner) KeyID() string     { return e.id }
+func (e edSigner) Algorithm() string { return grants.AlgorithmEd25519 }
+func (e edSigner) Sign(msg []byte) (string, error) {
+	return hex.EncodeToString(ed25519.Sign(e.priv, msg)), nil
 }
 
 // result holds counts only.
@@ -91,7 +112,7 @@ func step() (grants.Step, error) {
 		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: contracts.CommonV1ResourceRef(f.TargetRef), Source: contracts.CommonV1PackId(f.Source), VersionToken: "v7"}}}, nil
 }
 
-func issue(keys *grants.Keys, at time.Duration, seed int64) (contracts.DecisionGrantV1, error) {
+func issue(signer grants.Signer, at time.Duration, seed int64) (contracts.DecisionGrantV1, error) {
 	d, err := allowAt(at)
 	if err != nil {
 		return contracts.DecisionGrantV1{}, err
@@ -100,33 +121,25 @@ func issue(keys *grants.Keys, at time.Duration, seed int64) (contracts.DecisionG
 	if err != nil {
 		return contracts.DecisionGrantV1{}, err
 	}
-	i, err := grants.NewIssuer(keys, ids.New(clock.System{}, rand.New(rand.NewSource(seed))), rand.New(rand.NewSource(seed+1)), validity)
+	i, err := grants.NewIssuer(signer, ids.New(clock.System{}, rand.New(rand.NewSource(seed))), rand.New(rand.NewSource(seed+1)), validity)
 	if err != nil {
 		return contracts.DecisionGrantV1{}, err
 	}
 	return i.Issue(d, s)
 }
 
-// forgeries is the corpus an attacker without the current secrets can present at an offset. Every one must be refused.
+// forgeries is the corpus an attacker without the current keys can present at an offset. Every one must be refused.
 func forgeries(p plan, at time.Duration, genuine contracts.DecisionGrantV1, seed int64) ([]contracts.DecisionGrantV1, error) {
 	var out []contracts.DecisionGrantV1
-	for _, k := range []grants.Key{{ID: oldID, Secret: p.attacker}, {ID: newID, Secret: p.attacker}} { // the right key ids, a secret the attacker made up
-		ring, err := grants.NewKeys([]grants.Key{k})
-		if err != nil {
-			return nil, err
-		}
-		g, err := issue(ring, at, seed)
+	for _, id := range []string{oldID, newID} { // the right key IDs, a key the attacker made up
+		g, err := issue(p.attacker(id), at, seed)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, g)
 	}
-	if at >= p.retireAt { // the retired key is gone: a grant signed under it must be refused
-		ring, err := grants.NewKeys([]grants.Key{{ID: oldID, Secret: p.oldSecret}})
-		if err != nil {
-			return nil, err
-		}
-		g, err := issue(ring, at, seed)
+	if at >= p.retireAt { // the retired key is in the archive: a grant signed under it must be refused
+		g, err := issue(p.old, at, seed)
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +153,7 @@ func forgeries(p plan, at time.Duration, genuine contracts.DecisionGrantV1, seed
 		swapped.Sig.KeyId = newID
 	}
 	unknown := genuine
-	unknown.Sig.KeyId = "grant.hmac.9"
+	unknown.Sig.KeyId = "trust.ed25519.9"
 	empty := genuine
 	empty.Sig.Value = ""
 	return append(out, tampered, swapped, unknown, empty), nil
@@ -151,11 +164,11 @@ func run(p plan) (result, error) {
 	var r result
 	var all []issued
 	for at := time.Duration(0); at < length; at += tick {
-		keys, err := p.ring(at)
+		d, err := p.ring(at)
 		if err != nil {
 			return r, fmt.Errorf("the ring at %v: %w", at, err)
 		}
-		g, err := issue(keys, at, int64(at/time.Second)+1)
+		g, err := issue(d.signer, at, int64(at/time.Second)+1)
 		if err != nil {
 			return r, fmt.Errorf("issue at %v: %w", at, err)
 		}
@@ -169,7 +182,7 @@ func run(p plan) (result, error) {
 		}
 	}
 	for at := time.Duration(0); at < length+validity; at += tick {
-		keys, err := p.ring(at)
+		d, err := p.ring(at)
 		if err != nil {
 			return r, fmt.Errorf("the ring at %v: %w", at, err)
 		}
@@ -178,7 +191,7 @@ func run(p plan) (result, error) {
 				continue
 			}
 			r.checks++
-			if keys.Verify(dg.g) != nil {
+			if d.verifier.VerifyGrant(dg.g) != nil {
 				r.rejectedValid++
 			}
 		}
@@ -191,7 +204,7 @@ func run(p plan) (result, error) {
 		}
 		for _, f := range fs {
 			r.tried++
-			if keys.Verify(f) == nil {
+			if d.verifier.VerifyGrant(f) == nil {
 				r.forgedAccepted++
 			}
 		}

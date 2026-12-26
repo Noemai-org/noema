@@ -75,6 +75,49 @@ State: In progress (first commit: the route and request list for IL and BO, A837
 - Files to read first: `services/core/execution/controlplane/switch.go`, `services/core/cmd/ops/SCOPED_BRAKE.md`.
 - Do not touch: migration 0055.
 
+# Session 2026-12-05 21:00 WAT · EXE-12 (SR finding: a repeat overwrote who changed the brake)
+
+(Restored from this branch by the session of 22 Dec: the merge of main resolved the file to main's text, and this section was this branch's own.)
+
+## Session summary
+- What changed (PR noema#1177): red `29a1f43c` (`TestARepeatThatChangesNothingLeavesTheAttributionAlone`: a repeat engage or clear moved `changed_by` and `changed_at`); the green `d6df8b00` made `kill_switch_scope_apply_t` update only when the state changes (`v_prev IS DISTINCT FROM p_on`), and the 0055 header, the migrations README line and the test comment cited the committed records.
+- Why: A866; SR's correction of 5 Dec.
+- Risks: the edit was made in 0055 itself while 0055 was unmerged. noema#1157 then merged 0055 at `9a04e51c` on 9 Dec, so the edit became an edit of a merged migration (SR's NOT READY of 11 Dec). Superseded by the session below.
+
+## Pre-work for the next agent
+- Do not touch: the tenant switch (0017, 0042).
+
+# Session 2026-12-22 11:30 WAT · EXE-12 (A1707: the repeat fix moves to forward migration 0073)
+
+## Session summary
+- What changed (PR noema#1177): main merged (merge commit `f082c58c`, no rebase); the conflicts in `migrations/README.md` and this file were resolved to main's text, and `0055_kill_switch_scope.sql` was restored to main's bytes (`git diff origin/main -- services/core/migrations/0055_kill_switch_scope.sql` is empty). At `f082c58c` the test `TestARepeatThatChangesNothingLeavesTheAttributionAlone` fails (the red for A770: main's function still updates on a repeat). The green adds `0073_kill_switch_scope_repeat_keeps_attribution.sql`: `CREATE OR REPLACE FUNCTION kill_switch_scope_apply_t` with the `IF v_prev IS DISTINCT FROM p_on` guard, everything else 0055's word for word, and the owner, REVOKE from PUBLIC and EXECUTE for `record_emitter` stated again. New structural test `TestTheReplacedApplyFunctionKeepsItsOwnerDefinerAndGrants`. The README cites the committed records for 0055 and adds the 0073 line.
+- Why: A1707 (DEC-2026-12-22-rulings-a1689-a1716 §6: a new forward migration, never edit 0055); SR's NOT READY of 11 Dec; A866. Number 0073: 0071 is the highest on main and 0072 is claimed by noema#1541 and noema#1580 (A1733).
+- Risks, and how they are contained: Tier 1 migration path (Record-owned function). CREATE OR REPLACE keeps the owner and privileges; the new test pins owner, SECURITY DEFINER, search_path and the EXECUTE grants, so a replacement that dropped any of them fails. No table, policy, index or role changes. The function still writes no Record event; noema#1157's Engage records the change in the same transaction (SR's condition 1).
+- Tests added: `TestTheReplacedApplyFunctionKeepsItsOwnerDefinerAndGrants` (REQ-EXE-008, INV-12); `TestARepeatThatChangesNothingLeavesTheAttributionAlone` (REQ-EXE-008, INV-03) now proves 0073.
+- Adversarial QA (local, Postgres 16 with pgsodium through testpg): hand mutants of 0073, each caught: (1) guard replaced by `IF true` → the repeat test fails; (2) SECURITY DEFINER dropped → four apply tests fail (permission denied); (3) EXECUTE also to PUBLIC → the structural test fails; (4) search_path setting dropped → the structural test fails; (5) owner changed to `execution_rw` → four apply tests fail. Boundary and fault cases already covered by 0055's tests and still green: a never-seen scope (row created, previous false), a null state, a non-admin emitter login (42501), the other tenant, a held-open concurrent change. `git diff origin/main --stat`: the migration, its README, the test and this file only. gitleaks over `origin/main..HEAD`: no leaks. `TestEveryTenantTable` and `tools.packcheck.test_manifest -k hard_code` pass; `execution/controlplane` and `cmd/ops` tests pass.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step (EL): ask SR once for the Tier 1 read at the final head, and an independent role read of 0073 (A685; C2 read 0055).
+- Open questions (owner): none.
+- Files to read first: `migrations/0073_kill_switch_scope_repeat_keeps_attribution.sql`, `migrations/0055_kill_switch_scope.sql`.
+- Do not touch: migration 0055; the tenant switch (0017, 0042).
+
+# Session 2026-12-23 06:30 WAT · EXE-12 (noema#1177, renumber)
+
+## Session summary
+- What changed (PR links): noema#1177 merged `origin/main` at `ef305b191` (no rebase; the migrations README conflict keeps both entries, main's `0072_record_event_v6_signing_label.sql` first), then renamed `0073_kill_switch_scope_repeat_keeps_attribution.sql` to `0074_kill_switch_scope_repeat_keeps_attribution.sql`.
+- Why: noema#1580 merged with 0072 and noema#1541 now claims 0073 (A1733); a renumber needs no re-read (A1226).
+- Risks, and how they are contained: the number changes only in comments: the file's first line and its "The number" comment (now: 0072 is on main from noema#1580, 0073 is noema#1541's), the two README entries (0055's "replaced by" and this file's own), and two comments in `platform/db/kill_switch_scope_test.go`. The non-comment lines of the old and new file are identical (`diff` empty). Migration 0055 is not touched. Earlier sections that say 0073 are kept as written.
+- Ordering: the runner accepts a gap (main already lacks 0002, 0009, 0022, 0051, 0057), so on main alone 0074 runs after 0072.
+- Tests added: none (rename only). Regression cases added: none. Debt entries: none. Conflicts raised: none.
+- QA: `go vet ./...` clean; `go test -count=1 ./platform/db/...` passed against a local Postgres 16 with pgsodium (TestEveryTenantTable included); the hard_code packcheck passed; gitleaks over `origin/main..HEAD` found no leaks.
+
+## Pre-work for the next agent
+- Exact next step: A1769: after noema#1541 merges, merge main here and make 0074 carry forward 0073's epoch stamping (a SQL change: one more independent read).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0074_kill_switch_scope_repeat_keeps_attribution.sql`.
+- Do not touch: migration 0055.
 
 ---
 
@@ -167,3 +210,26 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0073_kill_switch_scope_epoch.sql`.
 - Do not touch: migration 0055 and 0072 (on main).
+
+# Session 2026-12-23 12:00 WAT · EXE-12 (noema#1177: 0074 carries 0073's epoch stamping; A1769, A1826)
+
+## Session summary
+- What changed (PR noema#1177): main merged after noema#1541 (merge `b6445410b`, no rebase; the conflicts in `migrations/README.md` and this file keep both sides, main's 0073 entry first). Red `ee9c3426a`: new `platform/db/kill_switch_scope_chain_test.go`, `TestAfterTheWholeChainAnEngageStampsTheEpochAndARepeatKeepsTheAttribution`; it fails at the red (an engage leaves `last_engaged_at` at the epoch), and so does 0073's own `TestAScopeRemembersItsLastEngageAcrossAClearAndARepeat`, because 0074 ran after 0073 and replaced `kill_switch_scope_apply_t` without the stamping. Green: 0074's `UPDATE` now carries 0073's `last_engaged_at = CASE WHEN p_on THEN clock_timestamp() ELSE last_engaged_at END`; the header and the README entry say why.
+- Finding: 0073 already carries the same `IF v_prev IS DISTINCT FROM p_on` guard, so after the green 0074's function body is 0073's word for word (comments aside; checked with `diff`). 0074 adds only the restated OWNER, REVOKE and GRANT lines (no-ops) and the tests. No meaning conflict between 0073 and 0074. 0055 and 0073 are not touched.
+- Why: A1769, A1826 (interim rulings, relayed): "#1177 gets the epoch clause in 0074".
+- Risks, and how they are contained: Tier 1 migration SQL change after C2's read (A1836), so SR reads again and one more independent read of 0074 is needed. The structural test still pins owner, SECURITY DEFINER, search_path and grants.
+- Tests added: `TestAfterTheWholeChainAnEngageStampsTheEpochAndARepeatKeepsTheAttribution` (REQ-EXE-008, INV-03, INV-12). Regression cases: the same test. Debt entries: none. Conflicts raised: none.
+- Adversarial QA (local Postgres 16 with pgsodium through testpg): hand mutants of 0074, each caught: (1) guard to `IF true` → the chain test, 0073's epoch test and the repeat test fail; (2) stamping on every change (`last_engaged_at = clock_timestamp()`, a clear moves it) → the chain test and 0073's test fail; (3) stamping with a time an hour back → both fail; (4) the stamping removed (the red itself) → both fail. Boundary cases: a never-seen scope, a repeat engage, a repeat clear, a clear after an engage, the other tenant and concurrency stay covered by 0055's and 0073's tests, all green. `go vet ./...` clean; `go test -count=1 ./platform/db/... ./execution/... ./trust/... ./cmd/ops/...` pass (TestEveryTenantTable included); hard_code packcheck OK; gitleaks over `origin/main..HEAD`: no leaks. `git diff origin/main --stat`: 0074, the migrations README, the two `platform/db` test files and this file.
+
+## Pre-work for the next agent
+- Exact next step (EL): SR re-read (migration SQL change) and one more independent read of 0074 (C2, A1836); then noema#1168's 0075 carries both.
+- Open questions (owner): none.
+- Files to read first: `migrations/0073_kill_switch_scope_epoch.sql`, `migrations/0074_kill_switch_scope_repeat_keeps_attribution.sql`.
+- Do not touch: migrations 0055 and 0073.
+
+# Session 2026-12-24 17:00 WAT · EXE-12 (noema#1177: migration 0074 withdrawn)
+
+## Session summary
+- What changed (PR noema#1177): `0074_kill_switch_scope_repeat_keeps_attribution.sql` is removed; it was never on `main`. The body of its function equals 0073's (compared by script, comments and white space aside), its owner and its grants too, so it changed nothing and would only have cost a read (SR2's note; SoT §52). The two tests stay and now hold 0073 and every later replacement to both properties. The number 0074 is free and is left as a gap.
+- Why: A1826 asked for 0073's epoch clause to be carried into 0074 so that 0074 would not undo it. With no 0074 there is nothing to undo.
+- Tests added: none; none weakened. Regression cases, debt entries, conflicts: none.

@@ -15,7 +15,7 @@ Date: 2026-12-09 · Task: REC-15 (N12; REQ-AUD-004; INV-21, INV-11, INV-12, AGEN
 
 ## Not done
 
-- The signed attestation (no contract), event signatures (not returned by the read path), the `DISCLOSURE_BUNDLE_EXPORTED` event (not in `record-event`), who may request it (OD-P-159).
+- On the default of ruling A1753 (22 Dec 2026), not built: the `DISCLOSURE_BUNDLE_EXPORTED` event and an export route (OD-P-180's default, A1161; who may request it stays OD-P-159), and the event signatures: **this path checks the chain only, not signatures** (`record_read_chain_t` does not return them), and the exported document says so (`"signatures": "NOT_CHECKED"`). The signed attestation has no contract and stays `NOT_CHECKED`. A Founder-named route or a trace requirement would change this.
 
 ## Tests
 

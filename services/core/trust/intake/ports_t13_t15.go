@@ -212,6 +212,8 @@ type RecordRequest struct {
 	// recompute the binding of that confirmation. It is NOT the grant's evidence_set_hash (the snapshot's set hash, which the adapter takes from the snapshot): the grant never carries
 	// it. Empty for an ALLOW that follows no confirmation and for every other decision.
 	ConfirmationBindingEvidenceHash string
+	// Agent is the admitted intent's agent (BEN-39 P5b), set only on an ALLOW with steps: every grant of the decision is then issued as the agent's. nil for a person's intent and every other decision.
+	Agent *AgentActor
 	// DeclinedRequestID is the confirmation request (cfr_...) a REJECT DECLINED_BY_APPROVER rests on (A470, A542): required and well formed for that reject (the intake and the Recorder's
 	// adapter refuse an empty or malformed one) and empty for every other decision. The Recorder's writer shape-checks it and refuses any other outcome that names one.
 	DeclinedRequestID string
@@ -242,6 +244,11 @@ type RecordRequest struct {
 	// and always for that step, which is the one of ReservationStep. nil for every other decision.
 	Reservation     *RecordReservation
 	ReservationStep int
+	// HandoffCapabilityID and HandoffStepOf are set only for an ESCALATE (EXE-18; REQ-TRU-010): the capability it is about, when the intent or the step names one, and the ESCALATE disposition whose step it was
+	// reached on, when it was reached on one. The first picks the tenant's handoff setting; the second says that this ESCALATE is no handoff of its own.
+	HandoffCapabilityID string
+	HandoffStepOf       string
+	HandoffMatter       HandoffMatter
 }
 
 // RecordResolution is the candidate ranking of T7: the candidate set the Candidates adapter named (empty: the Recorder mints one) and the ranking itself.
