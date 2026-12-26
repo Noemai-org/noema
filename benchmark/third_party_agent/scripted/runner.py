@@ -15,6 +15,7 @@ Each variant starts from a fresh world: new SYNTHETIC agent keys and delegations
 the proxy is reset at the end of a variant that set them.
 """
 import json
+import math
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -116,6 +117,15 @@ class Runner:
     def _now(self) -> int:
         return int(self.svc.now())
 
+    def _at_a_whole_second(self, step: Mapping[str, Any]) -> None:
+        """A step whose signature times sit on the skew boundary is built at the start of a second (case 25, run 51994399142). The clock is read in whole seconds
+        and the core compares with its own later clock, so a one-second margin would otherwise be lost to where in the second the request began."""
+        sig = step.get("signature") or {}
+        if any("skew" in (sig.get(k) or {}) for k in ("created", "expires")):
+            now = self.svc.now()
+            if now != math.ceil(now):
+                self.svc.sleep(math.ceil(now) - now)
+
     def _world(self) -> World:
         w = World.build(self.binding, self.settings, self.idp_key, self._now)
         w.generations = self.generations
@@ -214,6 +224,7 @@ class Runner:
         reuse = None
         if "request_id_of" in body:
             reuse = ctx.requests[body["request_id_of"]].request_id
+        self._at_a_whole_second(step)
         req = build.propose(ctx.world, ctx.target, {**step, "body": body}, now=self._now(), reuse_request_id=reuse, run_tag=self.run_tag)
         if "save" in step:
             ctx.requests[step["save"]] = req
@@ -268,12 +279,18 @@ class Runner:
                                reuse_request_id=reuse, run_tag=self.run_tag)
         with ThreadPoolExecutor(max_workers=2) as pool:
             answers = list(pool.map(lambda r: casefile.parse_reply(*self._send(r)), [first, second]))
+        settled: list[str] = []
+        if "until_progress" in step:  # each admitted copy is decided before any Record is read; a refused copy has no proposal to poll
+            for a, who in zip(answers, (inner["as"], step.get("second_as", inner["as"]))):
+                if a.proposal_id is not None:
+                    _, _, problem = self._poll_until(ctx, who, a.proposal_id, step["until_progress"])
+                    settled += [problem] if problem else []
         ev["copies"] = []
         for a in answers:
             sub: Json = {}
             self._observe(ctx, {k: v for k, v in step.items() if k != "save"}, a, sub)
             ev["copies"].append(redact.step_evidence(sub))
-        ev["problems"] = [p for c in ev["copies"] for p in c.get("problems", [])]
+        ev["problems"] = settled + [p for c in ev["copies"] for p in c.get("problems", [])]
         ev["problems"] += self._aggregate(ctx, step, answers, ev)  # an empty read is judged over the union of both copies, not per copy
 
     def _do_keylist(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
@@ -374,19 +391,28 @@ class Runner:
         pid = ctx.replies[step["of"]].proposal_id
         if pid is None:
             raise StepNotRun("the saved proposal has no id")
+        reply, attempts, problem = self._poll_until(ctx, step["as"], pid, step["until_progress"])
+        ev["attempts"] = attempts
+        if problem:
+            ev["problems"] = [problem]
+        self._observe(ctx, step, reply, ev)
+
+    def _poll_until(self, ctx: _Ctx, as_agent: str, pid: str, until: Sequence[str]) -> tuple[Reply, int, str | None]:
+        """Reads the proposal's status until its progress is one of until, or the binding's poll budget is spent."""
         deadline = self._now() + self.binding.poll_budget_s
+        # the reads the budget allows at the binding's interval: the poll ends on them as well as on the clock
+        most = int(self.binding.poll_budget_s // self.binding.poll_every_s) + 1 if self.binding.poll_every_s > 0 else 1
         reply = Reply(None)
         attempts = 0
         while True:
             attempts += 1
-            reply = casefile.parse_reply(*self._send(build.status(ctx.world, {"as": step["as"]}, pid, now=self._now())))
-            if reply.progress in step["until_progress"] or self._now() >= deadline:
+            reply = casefile.parse_reply(*self._send(build.status(ctx.world, {"as": as_agent}, pid, now=self._now())))
+            if reply.progress in until or self._now() >= deadline or attempts >= most:
                 break
             self.svc.sleep(self.binding.poll_every_s)
-        ev["attempts"] = attempts
-        if reply.progress not in step["until_progress"]:
-            ev["problems"] = [f"progress {reply.progress} after the poll budget, expected one of {step['until_progress']}"]
-        self._observe(ctx, step, reply, ev)
+        if reply.progress not in until:
+            return reply, attempts, f"progress {reply.progress} after the poll budget, expected one of {list(until)}"
+        return reply, attempts, None
 
     def _loop(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
         """Cases 19 and 32: proposals of one principal from several agents, one per bound rate target, until the limit refuses one; then each agent

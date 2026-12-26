@@ -27,7 +27,17 @@
           "expect": {
             "status": [
               200
-            ],
+            ]
+          }
+        },
+        {
+          "do": "poll_status",
+          "as": "A",
+          "of": "asked",
+          "until_progress": [
+            "AWAITING_CONFIRMATION"
+          ],
+          "expect": {
             "outcome": [
               "CONFIRM"
             ],

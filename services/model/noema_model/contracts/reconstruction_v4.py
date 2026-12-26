@@ -26,6 +26,7 @@ ReconstructionV4ItemFactsValue: TypeAlias = Union[Annotated[str, StringConstrain
 class ReconstructionV4PayloadEntryEventType(StrEnum):
     """ReconstructionV4PayloadEntryEventType Source: reconstruction.v4.json#$defs/PayloadEntry/properties/event_type"""
 
+    CIRCUIT_STATE_CHANGED = 'CIRCUIT_STATE_CHANGED'
     CONNECTOR_QUALIFIED = 'CONNECTOR_QUALIFIED'
     DISPATCH_ATTEMPTED = 'DISPATCH_ATTEMPTED'
     EFFECT_SLOT_APPLIED = 'EFFECT_SLOT_APPLIED'
@@ -38,7 +39,9 @@ class ReconstructionV4PayloadEntryEventType(StrEnum):
     EXPOSURE_RESERVED = 'EXPOSURE_RESERVED'
     GRANT_SPENT = 'GRANT_SPENT'
     GRANT_VOIDED = 'GRANT_VOIDED'
+    HANDOFF_OPENED = 'HANDOFF_OPENED'
     INCIDENT_OPENED = 'INCIDENT_OPENED'
+    POLICY_EVALUATED = 'POLICY_EVALUATED'
     POST_REMEDY_WATCH_CLOSED = 'POST_REMEDY_WATCH_CLOSED'
     POST_REMEDY_WATCH_OPENED = 'POST_REMEDY_WATCH_OPENED'
     RECEIPT = 'RECEIPT'
@@ -48,6 +51,9 @@ class ReconstructionV4PayloadEntryEventType(StrEnum):
     VERIFICATION_READ = 'VERIFICATION_READ'
     WATCH_CREATED = 'WATCH_CREATED'
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
+    TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
+    TRUST_REFUSED = 'TRUST_REFUSED'
+    SLA_EVALUATED = 'SLA_EVALUATED'
 
 
 class ReconstructionV4SectionKind(StrEnum):

@@ -23,13 +23,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
@@ -97,16 +95,13 @@ func newSwtWorld(t *testing.T) *swtWorld {
 	if w.writes, err = buildWritesInput(in); err != nil || w.writes == nil {
 		t.Fatalf("T3's Writes: %v %v", w.writes, err)
 	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: g2pKeyID, Secret: []byte("synthetic-rcv04-grant-key-not-a-secret")}}) // the key newG2PWorld's Execution side verifies with
-	if err != nil {
-		t.Fatal(err)
-	}
-	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Keys: keys,
+	keys := w.trust.keys // Trust's Ed25519 stand-in, the key newG2PWorld's Execution side authorises (SEC-20)
+	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
 		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)
 	}
-	w.sw = &controlplane.Switch{Logins: swtLogins{testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), g2pTenant, "admin")},
+	w.sw = &controlplane.Switch{Logins: swtLogins{w.control},
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Timeout: 10 * time.Second}
 
 	reason, err := decide.Core("NOT_AUTHORIZED")
@@ -192,6 +187,9 @@ func (w *swtWorld) granted(t *testing.T, wr swtWrite) string {
 	res, err := w.record.Record(g2pCtx(t), wr.req)
 	if err != nil || len(res.GrantIDs) != 1 {
 		t.Fatalf("Trust's record: %+v, %v; want one grant", res, err)
+	}
+	if err := bindGrantToMode(g2pCtx(t), w.trust.pool, g2pTenant, res.GrantIDs[0], wr.plan.CapabilityID); err != nil { // TRU-21: this recorder is composed with no mode gate, and an unbound grant dispatches nothing
+		t.Fatal(err)
 	}
 	w.trust.mu.Lock()
 	defer w.trust.mu.Unlock()

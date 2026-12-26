@@ -32,8 +32,8 @@ type GrantVerifier interface {
 	VerifyGrant(ctx context.Context, req VerifyRequest) (verdict string, err error)
 }
 
-// InvestigationEnds moves the case's investigation from ESCALATING to ESCALATED by the existing arrow (gap 4, A1434). moved is false when the investigation is no longer ESCALATING (an end
-// already made it): nothing is written then.
+// InvestigationEnds moves the case's investigation from ESCALATING to ESCALATED once its handoff was verified (gap 4, A1434; A1869). moved is false when it was not, and when the investigation is no
+// longer ESCALATING (an end or the watch's sweep already made the move): nothing is written then.
 type InvestigationEnds interface {
 	EndEscalation(ctx context.Context, req EndRequest) (moved bool, err error)
 }

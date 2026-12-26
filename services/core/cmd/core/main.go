@@ -100,7 +100,7 @@ func main() {
 	env := Env{Getenv: os.Getenv, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	clk := clock.System{}
 	gen := ids.New(clk, nil)
-	p, err := newProcess(ctx, env, clk, gen, os.Stdout, productionDeps())
+	p, err := newProcess(ctx, env, clk, gen, os.Stdout, liveDeps())
 	logger := p.Logger // the redacting logger every component received
 	if err != nil {
 		logger.Error("configuration", "error", err.Error()) // names the setting, the adapter or the tenant, never a value

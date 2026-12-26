@@ -22,6 +22,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -34,7 +35,7 @@ const (
 	reasonCode    = "CUSTOMER_DISPUTE_UNRECOGNIZED"
 	intentRef     = "int_demo01"
 	plannedQueue  = "DISPUTES"
-	keyID         = "k_synthetic"
+	keyID         = "trust.ed25519.1" // Trust's key ID: the stand-in signs grants the way Trust does (SEC-20)
 	policyScope   = "pol_escalate"
 	dispatchMS    = 5000
 	activityLimit = 30 * time.Second
@@ -60,7 +61,7 @@ func (c *tickClock) Now() time.Time {
 type trustStandIn struct {
 	mu    sync.Mutex
 	pool  *pgxpool.Pool // runs as trust_rw
-	keys  *crypto.KeyRing
+	keys  *sigtest.Ring
 	clk   *tickClock
 	led   *ledger.Ledger
 	plans map[string]controller.PlanStep
@@ -183,7 +184,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 
 	clk := &tickClock{now: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)} // SYNTHETIC
 	gen := ids.New(clk, nil)
-	keys := crypto.NewKeyRing(map[string][]byte{keyID: []byte("synthetic-test-key-not-a-secret")})
+	keys := sigtest.Synthetic("e2e", keyID)
 	led := &ledger.Ledger{Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
 	cases, err := synthetic_tushe.NewCaseClient(mc.URL, mc.TokenFile, nil)
 	if err != nil {
@@ -197,7 +198,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	}
 	signingtest.Register(t, admin, ring)
 	led.Rec.Signers = recordsig.All(t, admin, "e2e", map[string]chain.Signer{"core-execution": ring})
-	ctl := &controller.Controller{Clock: clk, Keys: keys, Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases, Records: cases},
+	ctl := &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases, Records: cases},
 		Ledger: led, Out: bridge.CaseDispatcher{Case: cases, Records: cases}, IDs: gen}
 	return &stack{admin: admin, dsn: dsn, exec: exec, led: led, ctl: ctl, trust: trust, cases: cases, clk: clk,
 		acts: &workflows.EscalateActivities{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: bridge.CaseReadBack{Case: cases}, Issuer: trust}}

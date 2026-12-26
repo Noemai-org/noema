@@ -35,7 +35,14 @@
               "DECISION_MADE": 1,
               "GRANT_ISSUED": 1
             }
-          }
+          },
+          "until_progress": [
+            "DECIDED_NO_ACTION",
+            "AWAITING_CONFIRMATION",
+            "NOT_EXECUTED",
+            "EFFECT_CONFIRMED",
+            "EFFECT_NOT_ESTABLISHED"
+          ]
         }
       ]
     }

@@ -1,0 +1,14 @@
+{
+  "classification_is_a_receipt_state.json": "enum",
+  "duplicate_evidence_id.json": "uniqueItems",
+  "empty_set_with_other_hash.json": "const",
+  "hash_uppercase.json": "pattern",
+  "items_with_the_empty_hash.json": "not",
+  "not_sealed.json": "required",
+  "reconciliation_missing.json": "required",
+  "old_name_debit_posted_credit_unconfirmed.json": "enum",
+  "old_name_settlement_pending.json": "enum",
+  "old_name_reversal_pending.json": "enum",
+  "old_name_reversed_confirmed.json": "enum",
+  "schema_version_major_one.json": "pattern"
+}

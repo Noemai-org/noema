@@ -34,7 +34,8 @@ func NewRates(pools TenantPools, limits RateLimits, timeout time.Duration) (*Rat
 
 // Exceeded is true when the principal's grants for the capability in the last hour have reached the descriptor's limit.
 //
-// A capability that declares no limit is not limited and nothing is read for it. The count is of every grant whatever its status, so a voided grant does not give the hour back. A
+// A capability that declares no limit is not limited and nothing is read for it. The count is of every grant whatever its status, so a voided grant does not give the hour back. The
+// grant of a step of a handoff, one whose decision follows a recorded ESCALATE, is not counted (A2037). A
 // missing tenant, principal or capability is ErrSession, a tenant with no login is ErrNoPool, and a read that fails is an error: T11 ends UNKNOWN on each of them and never reads
 // "not over the rate" from an error. The statement is bound to the tenant of the query, and the tenant's own login sees only that tenant's rows (row security, migration 0012).
 func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) {
@@ -56,7 +57,8 @@ func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) 
 	defer cancel()
 	var n int
 	err = pool.QueryRow(ctx, `SELECT count(*) FROM decision_grant
-		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'`,
+		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'
+		AND NOT EXISTS (SELECT 1 FROM decision_record d WHERE d.tenant_id = decision_grant.tenant_id AND d.decision_id = decision_grant.decision_id AND d.disposition_decision_id IS NOT NULL)`,
 		q.TenantID, q.PrincipalID, q.CapabilityID).Scan(&n)
 	if err != nil {
 		return false, storeErr(ctx)

@@ -26,7 +26,19 @@
           "expect": {
             "status": [
               200
-            ],
+            ]
+          },
+          "save": "refused"
+        },
+        {
+          "do": "poll_status",
+          "as": "A",
+          "of": "refused",
+          "until_progress": [
+            "DECIDED_NO_ACTION",
+            "NOT_EXECUTED"
+          ],
+          "expect": {
             "outcome": [
               "REJECT",
               "ESCALATE"

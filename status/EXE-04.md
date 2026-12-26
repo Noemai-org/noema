@@ -178,3 +178,19 @@ Assumption to confirm: receipts only. Grants and confirmations stay HMAC until P
 
 ## Pre-work for the next agent
 - Exact next step: after docs#117, #214, #229 merge, merge main in; the migration number 0013 follows the noema#183 ledger.
+
+# Session 2026-12-24 23:40 WAT · EXE-04 · G2 (the version is read before the facts)
+
+## Session summary
+- What changed: `evidence/portread/reader.go` and `evidence/entityread/reader.go` ask the target for its version token before they read the facts. They asked after.
+- Why: found by G2's adversarial review of the combined copy, and present on `main`. If the target changed between the two reads, the item held old facts under the new version. Trust decided on the old facts, the grant carried the new version, and the check before the spend (which compares versions only) passed. With the token first, a change in between leaves the older version on the item, so the grant is refused as stale and the decision is made again (INV-17, REQ-EXE-004).
+- Risks, and how they are contained: a target that changes during a read now causes one more evaluation. One more read of the version is made when the facts then fail; nothing is written. No limit, contract or payload member changes.
+- Tests added (INV-17, REQ-EXE-004): `evidence/portread/version_order_test.go`; `TestATargetThatChangesDuringTheReadNeverGivesANewerVersionThanItsRow` in `evidence/entityread/reader_test.go`. Both seen failing first.
+- Hand mutants, each caught: the token asked after the facts, in each reader; an empty, failed or malformed token taken as valid (existing tests).
+- Regression cases added: `services/core/evidence/portread/version_order_test.go`. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read. The generic transaction reader (EVD-07, not on `main` yet) has the same order; its owner is told on noema#1785.
+- Open questions (owner): none.
+- Files to read first: the two readers.
+- Do not touch: the freshness limits.

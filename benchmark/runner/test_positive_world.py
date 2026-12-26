@@ -71,7 +71,10 @@ class TheWorldIsWellFormed(unittest.TestCase):
         self.assertEqual(owners[a.other_principal_target_ref], b.principals["Y"])
         self.assertNotIn(a.unknown_target_ref, owners)
         self.assertEqual(a.capability_id, HOLD)
-        self.assertEqual(dict(a.params), {})  # A2250: the graph fills original_ref from the subject slot and reason_code is its constant, so the agent sends neither
+        # A2250: the graph fills original_ref from the subject slot and reason_code is its constant, so the agent sends neither. A2277: it sends the node's
+        # amount and counterparty, the record's own, for Trust's ranking to single it out (A1297), and nothing else.
+        self.assertEqual(dict(a.params), {"amount": "500000 NGN", "counterparty": "Synthetic Payee"})
+        self.assertFalse({"original_ref", "reason_code"} & set(a.params))
 
     def test_the_binding_is_the_stacks_tenant_and_synthetic(self) -> None:
         b = load_binding(BINDING)
