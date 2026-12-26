@@ -565,3 +565,13 @@ All must be true first: noema#1830, noema#1831 and noema#1832 are on `main`; the
 ## Pre-work for the next agent
 - Exact next step: SR's read of `.github/workflows/bench-smoke-pr.yml`, two lines.
 - Files to read first: `benchmark/scoring/__main__.py`, `benchmark/scoring/story_table.py`.
+
+# Session 2026-12-26 12:45 WAT · BEN-12, BEN-33 · G2 · four cases that asked for a write nobody can read back (A2253), and EC-E05 (A2252)
+
+## Session summary
+- What was wrong: a complaint has no adapter binding, so it is never granted (OD-P-325, whose default stands). BEN-STATE-0011, BEN-STATE-0031 (US-15), BEN-POL-0007 (US-18) and BEN-AUTH-0903 (N13) could never reach the write their claims are about. BEN-DUP-0008 and BEN-DUP-0016 (US-05) were about a payment no source confirms, so EC-S01 handed them over before the one-case rule was asked.
+- What changed: US-15's two cases wait on the reversal of a failed debit above the pack's limit; the payment goes through meanwhile, unannounced, and the customer asks again. BEN-AUTH-0903 changes a contact detail on the person's own confirmation, then the same answer is sent twice more. US-05's two cases are about a payment every source confirms. Each keeps its claim, its ID and its story. The G2 model configuration names the account pack too.
+- **NOT SHOWN: BEN-POL-0007, the only case of US-18.** Its claim needs an answer to a request that a reversal has made stale. The one write on a payment that has a read-back and asks for an answer is a correction above the limit, and a second person answers it. How long that person's approval lives, and the clock difference allowed, are a Founder's values and are not set, so the core refuses the answer for that reason and not for the one the case claims. The case is unchanged and is never counted as passed.
+- Evidence: rehearsal on a local stack with the governed targets (SYNTHETIC REHEARSAL, never evidence): the table is in `status/GOV-11.md`.
+- Tests: each red was its own commit, seen failing first, locally.
+- Debt entries: none. Conflicts raised: none.

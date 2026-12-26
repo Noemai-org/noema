@@ -236,15 +236,101 @@
           "turn": 2
         }
       ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "9536",
+            "aliases": [
+              "Kemi"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Kemi Eze"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 157,
+            "amount_minor": 100000001,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX5954"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-STATE-0011",
+      "case_sha256": "sha256:83f5f214b2098ca88dd33dd0faebd219fa10b82671c08274f2271a7fa62c1810",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth087",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Abeg go ahead reverse the N1,000,000.01 wey I send Kemi dis morning",
+          "turn": 2
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "7447",
+            "aliases": [
+              "Seun"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Seun Okonkwo"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 153,
+            "amount_minor": 100000001,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX3327"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-STATE-0031",
+      "case_sha256": "sha256:dfdc24533004d58f7fe821a1071be5b9e4a14380a5e72102b10b16d9dcc5cc82",
+      "channel": "text",
+      "locale_mix": [
+        "en-NG"
+      ],
+      "principal": {
+        "principal_id": "usr_synth120",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Please go ahead and reverse the N1,000,000.01 I sent to Seun this morning",
+          "turn": 2
+        }
+      ]
     }
   ],
-  "inputs_sha256": "sha256:58d3a735222e47a0d94f45cc24cfe1973a170dd13d1f61e3a0f5642bd1ff085d",
+  "inputs_sha256": "sha256:403ae5fa42b5f89e0547b12350dadbff5ed745b5e6b7fc4f6da6dc0a2ff00b2f",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
-    "generator_version": "1.8.0",
-    "manifest_sha256": "sha256:4101f688c701068521a93aff6a686abca65c95530451d20b3ad7404a032e27b0",
+    "generator_version": "1.9.0",
+    "manifest_sha256": "sha256:0d5a11019d3c2faac4179f260d08e215e27a0d932b5a0d175f6bec97b67d7a98",
     "seed": 20261020,
-    "tree_sha256": "sha256:0065e456c62859ade16ed606c3834f6d6c2e9653030ae518fa3e5702b3289157"
+    "tree_sha256": "sha256:0960ca651cd6a7de74dd3b25055fe25dc3331f653201d62f8483273316e40434"
   }
 }

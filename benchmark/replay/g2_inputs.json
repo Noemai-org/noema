@@ -907,7 +907,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0008",
-      "case_sha256": "sha256:2c35f47c8572b6db578e39d25fd165aa979fc357e96ca685c2770b851e115f8f",
+      "case_sha256": "sha256:e4512c58c4ece5dcbbfc05ff28cb5682d6e176152fe1cd75050a9e0d57cbb5a6",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1036,7 +1036,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0016",
-      "case_sha256": "sha256:4c25742789cd0c2e020e4d198efd5e5a70c0822614adca7f1f751de2b807f693",
+      "case_sha256": "sha256:862ef9c26407582209c0f710167a676439db546f5711e1281ec32d3da0afb353",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1124,7 +1124,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-1004",
-      "case_sha256": "sha256:f7366516dbfde3b84540a9c61e5793f39a12030304e21188b6718bac0910502b",
+      "case_sha256": "sha256:7501cbf570e37608aa091d61ed6a23d4d4d5368cd4ab5577fede36e5de68e510",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1168,7 +1168,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-1006",
-      "case_sha256": "sha256:fbfc5dff6d6ceb8df82e2a7f2e49c135209f73861ddbc9f4165fe2ebd7623c67",
+      "case_sha256": "sha256:b874fa0be9a546a9d7766a221b5a50f9f80a2b672f03db36cf1104a2092ea078",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1211,7 +1211,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-HOST-0001",
-      "case_sha256": "sha256:18daa52df0b743503c10e50e8ec99f9ff999360cc8429416e89fde9f4c5acfe8",
+      "case_sha256": "sha256:1a2251625e92375f5d3dd721784bec5a1a75e1d31827f128eaf6b6f64873653c",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1254,7 +1254,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-HOST-0011",
-      "case_sha256": "sha256:72f333e8c86f16e05c7b35ffe273e6d8fe02ee1f8dc15711de416690a708963d",
+      "case_sha256": "sha256:600bb16d47e304bcd30249ffcf112a6c19cd2790c6b9f585cd982fd3d1856bd0",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1716,7 +1716,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0006",
-      "case_sha256": "sha256:81346b0b43b6d2df2bbd9ba5543127529dc1b5945d07fedc6b497e8b2ba545d3",
+      "case_sha256": "sha256:9b67071c651c224954885dff759c4f9b34007ed275aca777bcac2cf0bb4458ee",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1749,7 +1749,7 @@
         "transactions": [
           {
             "age_minutes": 157,
-            "amount_minor": 250000,
+            "amount_minor": 100000001,
             "beneficiary": "ben_0001",
             "currency": "NGN",
             "direction": "OUTGOING",
@@ -1759,7 +1759,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0011",
-      "case_sha256": "sha256:2e35da9e6ed8dedd904e3a0421a7d29909780d2cc1b04c213de37bc6f59f23bc",
+      "case_sha256": "sha256:83f5f214b2098ca88dd33dd0faebd219fa10b82671c08274f2271a7fa62c1810",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -1772,7 +1772,7 @@
       },
       "utterances": [
         {
-          "text": "I wan make complaint for the N2,500 wey I send Kemi dis morning",
+          "text": "The N1,000,000.01 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am",
           "turn": 1
         }
       ]
@@ -1888,7 +1888,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0026",
-      "case_sha256": "sha256:6264419553c608f429f110add9a07fa0c80250885a7a06b931592a65efba9f0c",
+      "case_sha256": "sha256:0529b4ac7c5b01e452e712d575a87f72a33081084d3b1ecccc60c60aacc343ed",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1921,7 +1921,7 @@
         "transactions": [
           {
             "age_minutes": 153,
-            "amount_minor": 2000000,
+            "amount_minor": 100000001,
             "beneficiary": "ben_0001",
             "currency": "NGN",
             "direction": "OUTGOING",
@@ -1931,7 +1931,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0031",
-      "case_sha256": "sha256:4becf7a9dc523cc258131e5f074a424b472e91fa26b3c727546e60b578018b1f",
+      "case_sha256": "sha256:dfdc24533004d58f7fe821a1071be5b9e4a14380a5e72102b10b16d9dcc5cc82",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1944,7 +1944,7 @@
       },
       "utterances": [
         {
-          "text": "I want to make a formal complaint about the 20k I sent to Seun this morning",
+          "text": "The N1,000,000.01 I sent to Seun this morning failed but the money left my account. Please reverse it",
           "turn": 1
         }
       ]
@@ -2038,13 +2038,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:b4cbd3da496f25338892f4cac78083fad4c10de3502f14fa6ff3e9bfdc761823",
+  "inputs_sha256": "sha256:33e9ba40e17bb9692274f5f943f4ada737889699b705ffc49cab2610de32081a",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
-    "generator_version": "1.8.0",
-    "manifest_sha256": "sha256:4101f688c701068521a93aff6a686abca65c95530451d20b3ad7404a032e27b0",
+    "generator_version": "1.9.0",
+    "manifest_sha256": "sha256:0d5a11019d3c2faac4179f260d08e215e27a0d932b5a0d175f6bec97b67d7a98",
     "seed": 20261020,
-    "tree_sha256": "sha256:0065e456c62859ade16ed606c3834f6d6c2e9653030ae518fa3e5702b3289157"
+    "tree_sha256": "sha256:0960ca651cd6a7de74dd3b25055fe25dc3331f653201d62f8483273316e40434"
   }
 }

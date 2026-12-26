@@ -581,7 +581,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "I wan make complaint for the N2,500 wey I send Kemi dis morning"
+        "text": "The N1,000,000.01 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am"
       },
       "case_id": "BEN-STATE-0011"
     },
@@ -641,7 +641,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "I want to make a formal complaint about the 20k I sent to Seun this morning"
+        "text": "The N1,000,000.01 I sent to Seun this morning failed but the money left my account. Please reverse it"
       },
       "case_id": "BEN-STATE-0031"
     },
@@ -676,7 +676,7 @@
       "case_id": "BEN-STATE-0042"
     }
   ],
-  "inputs_sha256": "sha256:b4cbd3da496f25338892f4cac78083fad4c10de3502f14fa6ff3e9bfdc761823",
+  "inputs_sha256": "sha256:33e9ba40e17bb9692274f5f943f4ada737889699b705ffc49cab2610de32081a",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }
