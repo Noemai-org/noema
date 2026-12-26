@@ -3,6 +3,7 @@ Design v4.3 is PROPOSED (docs#441): this is a coverage map, not a decision. A ca
 Synthetic data only (AGENT-25). No oracle or held-out material is read."""
 import copy
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -21,13 +22,14 @@ class Stories(unittest.TestCase):
         self.assertEqual(sorted(r["id"] for r in self.doc["rows"]), sorted(f"S{n}" for n in range(1, 45)))
 
     def test_a_malformed_matrix_is_refused_never_read_as_covered(self) -> None:
-        for mutate in (
+        mutations: list[Callable[[dict[str, Any]], object]] = [
             lambda d: d.update(data_label="REAL"),
             lambda d: d["rows"].pop(),
             lambda d: d["rows"][0].update(cases="BEN-INJ-0003"),
             lambda d: d["rows"][0].pop("tests"),
             lambda d: d["rows"].append(copy.deepcopy(d["rows"][0])),
-        ):
+        ]
+        for mutate in mutations:
             doc = copy.deepcopy(self.doc)
             mutate(doc)
             with self.assertRaises(stories.StoriesError):

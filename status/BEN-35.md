@@ -72,3 +72,27 @@
 - Open questions (Architect): the points above, plus how a governed ESCALATE's "one verified handoff" is read when A1405 says nothing is written.
 - Files to read first: `benchmark/generator/invoke_check.py`, `docs/design/handoff-view.md` (noema#1685).
 - Do not touch: held-out cases, gw1-run-101, `any_write`.
+
+# Session 2026-12-26 · BEN-35 · BO1: audit of `main` and the S1 to S44 stories map (A2295)
+
+## Audit (AGENTS 3a), at `f2bb86cd5`
+| done_when ("cases committed red; drivers done") | What `main` satisfies | Missing |
+|---|---|---|
+| Governed-write cases | 46 shipped across `generate_governed` (25), `generate_gw1` (10) and `generate_refusal` (11); 19 of the 70 matrix rows name a case (`benchmark/matrix/governed_writes.v1.json`) | 51 rows name none: SUCCEEDED-01..04, FINALITY-01/04/05, AMBIG-01..04, RACE-02..04, CONC-01..03, UNKNOWN_ABSENCE-01/02, INDEPENDENCE-03, STALE_CONTRA-01..03, APPROVAL_PACKET-01/02/05/06/07, MULTIPACK-01..03, TIER-01/02, PROHIB-01..05, NOTIFY-01, CRASH_DBFAIL-P1..P8, CONFORMANCE-01..03, THIRD_PARTY_AGENT-01 |
+| Drivers | `benchmark/runner/governed_world.py`, `benchmark/governed/ingress.py`, the kit (`benchmark/connector_kit`) | not audited row by row |
+| Local evidence | `benchmark.matrix` 12 tests, `benchmark.governed` 209, `benchmark.connector_kit` (kit, tier vectors, gw1) 33: all pass locally | CI at the merged head is the evidence, not read here |
+
+Overlap (3b): no open PR touches `benchmark/matrix/`. Of the 51, the CRASH_DBFAIL rows are Go crash tests (TST-05, `services/core/adapters/outcome_e2e`), the CONFORMANCE rows are core and connector work, and the rest are generator cases (a new suite version; the pinned `gw1-v1` and the governed digests are not changed).
+
+## Session summary
+- What changed: `benchmark/matrix/stories.py`, `stories_s1_s44.v1.json`, `test_stories.py` (design v4.3 section 20 as data: 8 of 44 stories name a case or test, 36 do not).
+- Why: A2295, the S1 to S44 coverage matrix; it says where the next cases are needed.
+- Risks: v4.3 is PROPOSED (docs#441); the map is a coverage map and decides nothing. A story is "covered" only by a case in a shipped suite or a test file that exists.
+- Tests added: REQ-TST-012; red `ec05899ea` (module absent), 5 tests; three hand mutants killed (row count, covered by tests ignored, a fake case id). `mypy --strict` clean.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: new generator cases for the 51 uncovered rows in a new suite version, red first; map each to S-stories as it lands.
+- Open questions: which of the 36 uncovered stories A2294 puts in G3 once v4.3 is committed.
+- Files to read first: `benchmark/matrix/README.md`, `benchmark/generator/lib_gw1.py`.
+- Do not touch: held-out and oracle material, `gw1-v1`, gw1-run-101.
