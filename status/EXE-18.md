@@ -423,3 +423,18 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 ## Pre-work for the next agent
 - Exact next step: SR reads this after release B. noema#1840 and the EVD-07 stack take this head in.
 - Do not touch: the three values of docs#444.
+
+# Session 2026-12-26 21:30 WAT · EXE-18, release C on `main` (HO)
+
+## Session summary
+- What changed (PR links): noema#1794 targets `main`; its conflict with release B's merge is resolved. No logic changed in this session.
+- Decided: the Founder answered the CONFLICT block on 26 Dec 2026. Release C may merge for synthetic targets only, and the case connector's check is built next (docs#450, OD-P-341). The check is on `feat/EXE-16-case-connector-tier`.
+- SR2's note on `Held.Ref` (a hold that comes back with the same four values raises no second event): a tenant cannot remove a destination. `handoff-setting.v1` has one value, `CONSOLE_ONLY`, and a setting's rows are neither edited nor deleted, so the case is not reachable. A pack rolled back to the same version gives the same reference; `mode-held-payload.v1` says that: once for each config version, reason and pack version. The minor that adds a way to remove a destination must add the setting's version to the reference.
+- `core-frozen-diff` failed at `625f7b97c` because its run was made for the old base, `release/EXE-18-finance-pack`. Against `origin/main` it reports `scope ok (169 files)`.
+- Risks, tests, regression cases, debt entries, conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: after the merge, retarget the stacked pull requests, close noema#1728 with a link, and read `main` once with hostile eyes.
+- Open questions (owner): the minimum tier of the case commands (Founder).
+- Files to read first: `services/core/trust/modes/hold.go`.
+- Do not touch: migrations 0217 and 0218 once merged.
