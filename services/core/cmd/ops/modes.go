@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/cmd/internal/operatorkeys"
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opsmodes"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -104,13 +105,12 @@ func buildModes(env Env, clk clock.Clock, s *modeSettings, ps pools, app *chain.
 		return nil, fmt.Errorf("ops: %s: %w", EnvModeEvidenceDir, err)
 	}
 	logins := modeLogins{p: ps}
-	src, err := modesource.New(modesource.Config{Logins: logins, Pack: facts, Evidence: ev, PolicyCap: modegate.PolicyModeCap, Clock: clk, Timeout: timeout})
+	src, err := modesource.New(modesource.Config{Logins: logins, Packs: facts, Evidence: ev, PolicyCap: modegate.PolicyModeCap, Clock: clk, Timeout: timeout})
 	if err != nil {
 		return nil, fmt.Errorf("ops: the mode sources are not usable: %w", err)
 	}
 	mc := newModeChanger(ver, &modestore.Store{Logins: logins, Appender: app, Sources: src, Clock: clk, Timeout: timeout})
-	lister, _ := facts.(modesource.Lister)
-	mc.views = opsmodes.Views{Store: mc.store, Clock: clk, Lister: lister}
+	mc.views = opsmodes.Views{Store: mc.store, Clock: clk, Lister: modesource.ListerOf(facts)}
 	return mc, nil
 }
 
@@ -120,7 +120,7 @@ func operatorVerifier(env Env, clk clock.Clock, s *modeSettings) (*operator.Veri
 	if err != nil {
 		return nil, err
 	}
-	ver, err := operator.NewVerifier(operator.Config{Keys: keys, Issuer: s.issuer, MaxLifetime: s.maxLifetime, Skew: s.skew, Policy: s.policy, Clock: clk})
+	ver, err := operatorkeys.NewVerifier(s.profile, operator.Config{Keys: keys, Issuer: s.issuer, MaxLifetime: s.maxLifetime, Skew: s.skew, Policy: s.policy, Clock: clk})
 	if err != nil {
 		return nil, fmt.Errorf("ops: the operator token settings are not usable: %w", err)
 	}

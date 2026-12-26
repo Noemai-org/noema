@@ -109,10 +109,10 @@ type Config struct {
 	Actions ActionVerifier
 	// ClearRefusals records a refused release in the Record. OPTIONAL.
 	ClearRefusals ClearRefusalRecorder
-	// Handoffs opens one handoff for a person whose own token (Actions) was verified for that exact handoff (EXE-18, A2021). OPTIONAL: without it, or without Actions, there is no route.
-	Handoffs HandoffOpener
 	// Views serves the read-only mode preview and the facts of the capabilities. OPTIONAL: without it neither route is served.
 	Views ModeViews
+	// Handoffs verifies an operator's token and opens a handoff (EXE-18, A2021). OPTIONAL, as Modes is and for the same reason: without the operator settings nobody can be known, so there is no route.
+	Handoffs HandoffOpener
 }
 
 var (
@@ -181,15 +181,15 @@ func (l *Listener) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve", l.resolveFreeze)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/brakes/{kind}/{keyaction}", l.changeScope)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/connector-qualifications", l.provisionQualification)
-	if l.cfg.Handoffs != nil && l.cfg.Actions != nil {
-		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/handoffs/{handoff}/open", l.openHandoff)
-	}
 	if l.cfg.Modes != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes", l.changeMode)
 	}
 	if l.cfg.Views != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes:preview", l.previewRoute)
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/capabilities:facts", l.factsRoute)
+	}
+	if l.cfg.Handoffs != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/handoffs/{handoff}/open", l.openHandoff)
 	}
 	return mux
 }

@@ -82,4 +82,12 @@ func TestTheRecorderBindsHandoffsToTheTenantsSetting(t *testing.T) {
 	if cfg.Handoffs == nil {
 		t.Fatal("the Recorder is composed without the handoff binder")
 	}
+	if cfg.Unopenable == nil { // A2121: a matter nobody can open is counted, and raised on a live tenant
+		t.Error("the Recorder is composed without the counter of the handoffs nobody can open")
+	}
+	in := decInputs(t, nil)
+	in.Unopenable = nil
+	if _, _, err := decisionRecorderConfig(in); err == nil {
+		t.Error("a Recorder is configured with nothing to tell of a handoff nobody can open")
+	}
 }

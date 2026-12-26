@@ -3,7 +3,7 @@
 Branch (local): `io/console-6`, cut from `origin/feat/UI-08-console-handoffs` (74a4bd2b7, noema#1829). Future branch: `feat/UI-08-console-system-health`; PR base `feat/UI-08-console-handoffs`, first line `STACKED ON #1829. Do not merge until #1829 has merged.` Commits are local; IO pushes.
 
 ## Session summary
-- What changed: contract `console-health.v1` (+5 valid, 56 invalid fixtures, generated Go and Pydantic types, inventory row, shape refusals); migration `0230_console_health.sql` (PLACEHOLDER number, main's highest is 0216); `console/read/health.go`; `console/web/health.go` (+ `Config.Health`, one route); one line in `console/app/app.go`; the page `ui/console/src/health.ts` and `health-view.ts`, one branch in `shell.ts`, a few rules in `tokens.css`; tests and the browser harness's hand on the rows.
+- What changed: contract `console-health.v1` (+5 valid, 56 invalid fixtures, generated Go and Pydantic types, inventory row, shape refusals); migration `0223_console_health.sql` (PLACEHOLDER number, main's highest is 0216); `console/read/health.go`; `console/web/health.go` (+ `Config.Health`, one route); one line in `console/app/app.go`; the page `ui/console/src/health.ts` and `health-view.ts`, one branch in `shell.ts`, a few rules in `tokens.css`; tests and the browser harness's hand on the rows.
 - Why: the Founder's order of 26 Dec 2026 (build everything in the design); spec screen 7, `console-metrics.v1.json` group `health`, A1901 to A1906.
 - Risks: see "Residual risks". The console gains four SECURITY DEFINER reads and three tenant-bound policies for the owner `record_append`; it gains no table privilege and no write.
 - Debt (for the debt register in `docs`): (1) the page's parser is hand-written (`tools/codegen/ts.json` has no `console` audience yet; same as slices 1 to 3); (2) the Go generated types do not enforce the contract's `if/then` rules, so `web/health_test.go` and the Python tests hold them; (3) the key reads show platform-wide public keys (Decision D-3).
@@ -24,7 +24,7 @@ Branch (local): `io/console-6`, cut from `origin/feat/UI-08-console-handoffs` (7
 | Trust, Execution, Outcome never link the console | nothing proved it | `console/boundary_test.go` |
 
 ## Overlap check (AGENTS 3b)
-185 open PRs read by file list. Only the base chain (#1774, #1828, #1829) touches `console/web/web.go`, `console/app/app.go`, `ui/console/src/shell.ts`, `ui/src/tokens.css`, `platform/db/console_read_test.go`; many PRs edit `contracts/INVENTORY.md` and `services/core/migrations/README.md` (one new row each, own commit: conflicts trivial). No open PR touches `console-health`, `console_health`, `0230_` or `health.go`. Sibling slices 4 (approvals, cases) and 5 (dashboard, analytics) will also edit `web.go` (Config, switch), `app.go` (one composition line), `shell.ts` (one branch), `console_read_test.go` (the pinned function list) and `tokens.css`; each is a small hunk and the later merge resolves it. Migration 0230 is a placeholder chosen away from 0217 to 0229 on purpose; IO renumbers.
+185 open PRs read by file list. Only the base chain (#1774, #1828, #1829) touches `console/web/web.go`, `console/app/app.go`, `ui/console/src/shell.ts`, `ui/src/tokens.css`, `platform/db/console_read_test.go`; many PRs edit `contracts/INVENTORY.md` and `services/core/migrations/README.md` (one new row each, own commit: conflicts trivial). No open PR touches `console-health`, `console_health`, `0230_` or `health.go`. Sibling slices 4 (approvals, cases) and 5 (dashboard, analytics) will also edit `web.go` (Config, switch), `app.go` (one composition line), `shell.ts` (one branch), `console_read_test.go` (the pinned function list) and `tokens.css`; each is a small hunk and the later merge resolves it. Migration 0223 is a placeholder chosen away from 0217 to 0229 on purpose; IO renumbers.
 
 ## Decisions (the design note leaves these open; the safest reading is built; each says what would invalidate it)
 - **D-1** A command with no stored qualification record is not listed on Health (the Capabilities screen already shows it as missing). Invalid if the Architect wants declared-but-unqualified commands here (needs the pack's command list in the console).
@@ -85,13 +85,13 @@ The sorted lists of failing tests on the base head (`origin/feat/UI-08-console-h
 - Circuit state, per-command last success, AI and voice availability, delivery channels, Record verification, anchoring, alerts and grant/decision key state: `NO_SOURCE`, because no stored fact exists (the metrics file names what would create each: CAP-01, EXE-18, REC-05, SEC-16, OBS-04 and OBS-06, SEC-20 and SEC-24, VOI-20).
 - No live stream: polling only. No CSV export or chart on this screen (none is in the spec for it).
 - `ts.json` console audience (debt 1). CI wiring unchanged (the `ui-console` job runs the whole suite).
-- The IO's items: push, the PR body, CI reading, renumbering 0230.
+- The IO's items: push, the PR body, CI reading, renumbering 0223.
 
 ## Index rows to add (the IO adds them; I edit no shared index)
 - `docs/architecture.md`: `ui/console/src/health.ts`, `health-view.ts`, `services/core/console/web/health.go`, `services/core/console/read/health.go`: "UI-08 console slice 6: the System health screen; REQ-UI-003, REQ-AUD-003; deviation: none"; `contracts/schemas/console-health.v1.json` (row already in `contracts/INVENTORY.md`).
 - `services/core/README.md` and `services/core/platform/README.md`: the migration row is in `migrations/README.md` (done); nothing else.
 
 ## Pre-work for the next agent
-- Exact next step: IO pushes, opens the stacked PR, renumbers 0230 at merge. C1 reads the migration; SR reads the route and the page.
-- Files to read first: `migrations/0230_console_health.sql`, `console/web/health.go`, `contracts/schemas/console-health.v1.json`.
+- Exact next step: IO pushes, opens the stacked PR, renumbers 0223 at merge. C1 reads the migration; SR reads the route and the page.
+- Files to read first: `migrations/0223_console_health.sql`, `console/web/health.go`, `contracts/schemas/console-health.v1.json`.
 - Do not touch: the other slices' branches; `0100`, `0101`, `0103` (merged-order rules).

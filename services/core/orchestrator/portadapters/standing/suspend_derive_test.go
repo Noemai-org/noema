@@ -140,7 +140,7 @@ func TestARowWithNoSuspendingLoginIsRefused(t *testing.T) {
 }
 
 // TRU-RELEASE-2 (the one principal id format, platform/principalid; A761, A1836, A2003): the Record carries a principal only as <kind>:<id>, so an id with a colon is NOT a principal id anywhere (the approval
-// tables of 0032 through 0102, 0100 and 0101 all refuse it). TRU-25 (A1836) had a colon id suspended as itself; that was a way for one id to be a valid suspension and an invalid approval, and it is now refused
+// tables of 0032 through 0216, 0214 and 0215 all refuse it). TRU-25 (A1836) had a colon id suspended as itself; that was a way for one id to be a valid suspension and an invalid approval, and it is now refused
 // with an error the caller sees, never accepted or dropped: nothing is stored and no event is appended. A suspension is still keyed by two columns (tenant, principal): "grp" is its own principal, the same id in
 // another tenant is another principal, and the real and the synthetic source show a suspended principal revoked and an unsuspended one in force.
 func TestAPrincipalWithAColonIsRefusedByTheOneFormatAndNothingIsStored(t *testing.T) {

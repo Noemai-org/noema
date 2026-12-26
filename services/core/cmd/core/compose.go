@@ -99,6 +99,8 @@ type Components struct {
 	// InjectionFailures counts noema_injection_record_failures_total (A704): a flagged payload whose Record event failed. It is not a component, and is nil while the injection screen is
 	// not built (a limit or the pack's patterns are missing, a named gap of the Trust adapters that read the screen).
 	InjectionFailures *recordFailureCounter
+	// UnopenableHandoffs counts noema_handoff_not_openable_total (EXE-18, A2121): the handoffs that nobody can open. Not a component.
+	UnopenableHandoffs *unopenableHandoffs
 	// OutcomeWatch is the sweep loop of the post-remedy watch, the REQ-VER-004 fallback of the Temporal timer (STM-01, A1191); it is required, and nil until it can be built whole.
 	OutcomeWatch *outcomeWatch
 	// OutcomeWatchUnbuilt names the Outcome watch settings that are missing (A1191): /readyz names each after "outcome watch" as "outcome watch: NAME missing" (fixed text, no value). Not a
@@ -382,6 +384,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		return Components{}, TrustParts{}, closeAll, err
 	}
 	c.InjectionFailures = screen.Failures
+	c.UnopenableHandoffs = &unopenableHandoffs{log: c.AccessLog}
 	var parts TrustParts
 	var ev evidenceFromTrust // what the Trust wiring leaves for the Evidence adapter (A1022)
 	if trustRequested(env) {
@@ -433,7 +436,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Signer: signer, Understanding: c.Understanding, Screen: screen.Deps,
+			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Signer: signer, Understanding: c.Understanding, Screen: screen.Deps, Unopenable: c.UnopenableHandoffs,
 				Read: firstRead(reads), MoreReads: moreReads(reads), ReadMissing: readMissing, ReadReport: reportCandidateReads(logger)})
 			if err != nil {
 				closeAll()
@@ -555,6 +558,8 @@ type composeDeps struct {
 	WritePath writePathSeams
 	// Explainer is what the template explainer needs that no merged code supplies yet (compose_explainer.go); the zero value names each as a gap.
 	Explainer explainerSeams
+	// Dependencies lists what the process stands on, for /readyz (readiness_dependencies.go, OBS-05). Nil means none: the composition tests dial nothing. liveDeps sets it for main.
+	Dependencies func(Components, *RunningWorker) []dependency
 }
 
 // productionDeps is the real build: Trust's signing keys through custody.Open and Execution's verifier through keydir.Load (INV-29, SEC-20) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
@@ -725,7 +730,9 @@ type Process struct {
 	Handler     http.Handler
 	Worker      *RunningWorker
 	Surfaces    *Surfaces
-	Close       func()
+	// ExecutionRecovery is the loop that calls the Execution sweeper (A2030); nil until the Execution side is built and both its settings are given.
+	ExecutionRecovery *executionRecovery
+	Close             func()
 }
 
 // newProcessLogger makes the one logger of the process: JSON to w through the redactor (SEC-03; REQ-SEC-003, AGENT-13). No message or attribute reaches w with a secret-looking
@@ -870,6 +877,14 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if wpath != nil {
 		side = wpath.side
 	}
+	execRec, recGaps, closeExecRec, err := buildExecutionRecovery(ctx, env, clk, side, logger) // A2030: the Execution sweeper's caller, from its two required settings
+	if err != nil {
+		closeSurfaces()
+		closeComponents()
+		return p, err
+	}
+	surf.Gaps = append(surf.Gaps, recGaps...)
+	closeSurfaces = closeBoth(closeSurfaces, closeExecRec)
 	workerActs, steps, err := composeWorkerActivities(env, d, c, parts, side)
 	if err != nil {
 		closeSurfaces()
@@ -894,7 +909,8 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
-	p.Handler = newMux(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), api)
+	p.ExecutionRecovery = execRec
+	p.Handler = newMux(withLiveDependencies(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), d, c, rw), api)
 	p.Close = processCloser(rw, surf.Recovery, closeSurfaces, closeComponents)
 	if surf.Recovery != nil {
 		surf.Recovery.Start(ctx)
