@@ -758,6 +758,12 @@ def slot_question_keys(pack: dict) -> list[tuple[str, str, str]]:
     return [(n["node_id"], s["name"], s["question_key"]) for n in pack["intent_nodes"] for s in n.get("slots", []) if "question_key" in s]
 
 
+def choice_question_keys(pack: dict) -> set[str]:
+    """AMB-02, AMB-03: the keys of the texts that ask a person to choose: each `disambiguation.options_key` and each `attribute_order[].question_key` of the pack. Pack data, never listed in code (INV-14)."""
+    asked = [n.get("disambiguation") or {} for n in pack["intent_nodes"]]
+    return {d["options_key"] for d in asked if "options_key" in d} | {a["question_key"] for d in asked for a in d.get("attribute_order", [])}
+
+
 def check_slot_questions(pack: dict) -> list[Problem]:
     """A757 (interim; AMB-04; A563, A582): a slot's `question_key` names the template of the SLOT-mode question that asks the customer for its value. The key's shape is the schema's.
     Here: a slot resolved by a candidate search is never asked (its value is chosen among candidates, in OPTIONS or ATTRIBUTE mode), and a key is used once across the slots, the OPTIONS
@@ -790,6 +796,30 @@ def check_slot_questions(pack: dict) -> list[Problem]:
     return out
 
 
+def check_read_capabilities(pack: dict) -> list[Problem]:
+    """CAP-01 (A1949; REQ-CAP-003; INV-14): an evidence source may name the read capability whose circuit guards its reads. The pack declares it, it is not prohibited, it has no side effect and it carries a
+    circuit breaker, or the core would have no circuit to ask. One problem for each bad source, which it names. A source that names none is allowed, and two sources may share one capability."""
+    out: list[Problem] = []
+    capabilities = {c["capability_id"]: c for c in pack["capabilities"]}
+    for source in pack["evidence_sources"]:
+        if "read_capability" not in source:
+            continue
+        name = source["read_capability"]
+        cap = capabilities.get(name)
+        if cap is None:
+            fault = "which the pack does not declare"
+        elif cap["prohibited"]:
+            fault = "which is prohibited"
+        elif cap["side_effect_class"] != "NONE":
+            fault = "which has a side effect"
+        elif "circuit_breaker" not in cap["limits"]:
+            fault = "which has no limits.circuit_breaker"
+        else:
+            continue
+        out.append(("read_capability", f"{source['source_id']}: read_capability names {name}, {fault}"))
+    return out
+
+
 def check_archetype_bindings(pack: dict) -> list[Problem]:
     """A1087 (A1071): the pack's optional `archetype_bindings`. Each is of a declared, non-prohibited write capability (a risk class above R0); a capability is bound once and an archetype has
     one capability, or the core would not know which to run."""
@@ -812,6 +842,43 @@ def check_archetype_bindings(pack: dict) -> list[Problem]:
         elif cap["prohibited"] or RANK.get(cap["risk_class"], 0) < 1:
             out.append(("archetype_bindings", f"{where}: only a declared, non-prohibited write capability has an archetype"))
     return out
+
+
+HANDOFF_ARCHETYPES = ("DELIVER_HANDOFF", "APPEND_EVIDENCE", "LOG_REFERENCE")
+
+
+def _handoff_capability_problems(cap_id: str, kind: str, cap: dict | None) -> list[str]:
+    """A1884, A1890: a handoff capability is not prohibited, is no governed write and has no financial or access consequence; the delivery itself creates a record. A member left out is a problem."""
+    if cap is None:
+        return [f"{cap_id} is not declared"]
+    out = [f"{cap_id} is prohibited"] if cap["prohibited"] else []
+    if "governed_write" in cap:
+        out.append(f"{cap_id} is a governed write")
+    out += [f"{cap_id} has a {k} consequence other than NONE" for k in ("financial", "access") if cap.get("consequence_profile", {}).get(k) != "NONE"]
+    if kind == "DELIVER_HANDOFF" and cap.get("side_effect_class") != "CREATES_RECORD":
+        out.append(f"{cap_id} delivers and its side_effect_class is not CREATES_RECORD")
+    return out
+
+
+def check_handoff(pack: dict) -> list[Problem]:
+    """EXE-18 (A1857, A1868, A1884, A1890): a DELIVER_HANDOFF capability and every step of the pack's `handoff` are what a handoff is, so a pack cannot label a refund, a hold or any other write
+    one. The core refuses the same packs at load (platform/packdoc, handoff.go). The tier exemption is never read from here: Execution reads it from the signed qualification record."""
+    caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    kinds = {b["capability_id"]: b["archetype"] for b in pack.get("archetype_bindings", [])}
+    steps = [s["capability_id"] for s in pack.get("handoff", {}).get("steps", [])]
+    out: list[str] = []
+    for cap_id in sorted({c for c, k in kinds.items() if k == "DELIVER_HANDOFF"} | set(steps)):
+        if cap_id in caps and kinds.get(cap_id) not in HANDOFF_ARCHETYPES:
+            out.append(f"the step {cap_id} is not bound to DELIVER_HANDOFF, APPEND_EVIDENCE or LOG_REFERENCE")
+        out += _handoff_capability_problems(cap_id, kinds.get(cap_id, ""), caps.get(cap_id))
+    if "handoff" in pack:
+        deliveries = sum(kinds.get(c) == "DELIVER_HANDOFF" for c in steps)
+        if "CONNECTOR" in pack["handoff"]["destinations"]:
+            if deliveries != 1:
+                out.append("a CONNECTOR destination needs exactly one DELIVER_HANDOFF step")
+        elif deliveries:
+            out.append("a DELIVER_HANDOFF step sends and CONNECTOR is not a destination")
+    return [("handoff", m) for m in out]
 
 
 def check_units(pack: dict) -> list[Problem]:
@@ -1006,6 +1073,7 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
     folder = pack_dir / pack_slug(pack) / "templates"
     required = set(required_template_keys(pack, pack_dir))
     asked = {k for _, _, k in slot_question_keys(pack)}  # A757: the text of a SLOT question, in every locale, beside the fallback summaries; a key with no slash is a question, not a summary
+    choices = choice_question_keys(pack)  # A1971: allowed, not required; the core hands off a question that has no text
     for loc in template_locales(pack):
         path = folder / f"{loc}.json"
         if not path.is_file():
@@ -1021,9 +1089,12 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
             continue
         for key in sorted((required | asked) - doc.keys()):
             out.append(("templates", f"{loc}: no template for {key}"))
+        advised = {f"{o['outcome_id']}/{state}" for o in pack["outcome_definitions"] for state in pack.get("explanation_advice", {})}  # A1974: an unclear state the pack advises on, produced by a rule or not yet
+        declines = {k for k in doc if re.fullmatch(r"[^/]+/REJECT_[A-Z][A-Z0-9_]*", k) and k.split("/")[0] in {n["node_id"] for n in pack["intent_nodes"] if not n.get("outcome_definitions")}}  # UND-07: a refusal at a node with no outcome
         verdicts = {f"{o['outcome_id']}/{v}" for o in pack["outcome_definitions"] for v in o["terminal_states"]}  # A1649: an outcome the pack explains by verdict keys a template by a verdict of its own
         rejects = {k for k in doc if re.fullmatch(r"[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+/REJECT_[A-Z][A-Z0-9_]*", k) and k.split("/")[0] in {o["outcome_id"] for o in pack["outcome_definitions"]}}  # A1650: an explainable REJECT reason of an outcome of this pack
-        allowed = required | asked | verdicts | rejects | {f"{k}/{p}" for k in required | verdicts | rejects for p in TEMPLATE_PARTS}
+        named = required | verdicts | rejects | advised | declines
+        allowed = named | asked | choices | {f"{k}/{p}" for k in named for p in TEMPLATE_PARTS}
         for key in sorted(doc.keys() - allowed):
             out.append(("templates", f"{loc}: template key {key} is not an outcome/classification (or one of its parts) of this pack"))
         for key in sorted(k for k in doc.keys() & allowed if not isinstance(doc[k], str) or not doc[k].strip()):
@@ -1849,7 +1920,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
     if problems:  # the other checks assume a well-formed pack
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
-    problems += check_archetype_bindings(pack) + check_units(pack) + check_candidate_fields(pack)
+    problems += check_archetype_bindings(pack) + check_handoff(pack) + check_read_capabilities(pack) + check_units(pack) + check_candidate_fields(pack)
     problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_required_assurance(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)

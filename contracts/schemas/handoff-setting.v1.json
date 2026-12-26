@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/handoff-setting.v1.json",
+  "title": "Handoff setting",
+  "description": "One version of a tenant's choice of where its handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010; A1855, A1867, A2043, A2046). Versioned data, never code: a change is a new row with the next config_version, and no row is edited or deleted. CONSOLE_ONLY, the operator console, is the one destination of minor 1.0; one added later is a new minor, with what it needs. The setting carries no credential and no address. A tenant with no setting has chosen no destination: its handoffs wait in the console and none is verified by an opening. SYNTHETIC in every fixture (AGENT-25).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/TenantId"
+    },
+    "capability_id": {
+      "$ref": "#/$defs/Scope"
+    },
+    "config_version": {
+      "$ref": "#/$defs/ConfigVersion"
+    },
+    "destination": {
+      "$ref": "#/$defs/Destination"
+    },
+    "label": {
+      "$ref": "#/$defs/Label"
+    },
+    "changed_by": {
+      "$ref": "#/$defs/OperatorPrincipal"
+    },
+    "changed_at": {
+      "description": "When the change was made, on the injected clock (INV-21).",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "capability_id",
+    "config_version",
+    "destination",
+    "label",
+    "changed_by",
+    "changed_at"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Destination": {
+      "description": "Where a handoff goes. The operator console is the only destination (A2043). A later destination is a new minor of this contract (AGENT-15), never an undeclared value.",
+      "type": "string",
+      "enum": [
+        "CONSOLE_ONLY"
+      ]
+    },
+    "Scope": {
+      "description": "The capability the setting is for. The empty string is the tenant's default, used by every capability that has no setting of its own.",
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+)?$",
+      "maxLength": 128
+    },
+    "Label": {
+      "description": "The words the console shows for the destination, chosen by the tenant. One line, letters, digits, spaces and plain punctuation: no markup and no link.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9 .,()_-]{0,63}$"
+    },
+    "ConfigVersion": {
+      "description": "1 for the first setting of a (tenant, capability) and one more for each later one, never reused.",
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PositiveInt"
+    },
+    "OperatorPrincipal": {
+      "description": "Who made the change, from the verified operator identity and never from a request body (INV-12).",
+      "type": "string",
+      "pattern": "^operator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+    }
+  }
+}

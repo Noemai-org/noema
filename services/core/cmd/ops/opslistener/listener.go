@@ -100,6 +100,11 @@ type Config struct {
 	Brakes Braker
 	// Qualifications signs and stores a connector qualification record (A1024, A1046). Required.
 	Qualifications QualificationProvisioner
+	// Modes verifies an operator's token and changes a capability's mode (TRU-22). OPTIONAL: a process with no operator settings serves no mode route (AGENT-16: nothing is guessed), and the mode of every
+	// capability then stays what provisioning set.
+	Modes ModeChanger
+	// Handoffs verifies an operator's token and opens a handoff (EXE-18, A2021). OPTIONAL, as Modes is and for the same reason: without the operator settings nobody can be known, so there is no route.
+	Handoffs HandoffOpener
 }
 
 var (
@@ -160,7 +165,7 @@ func New(cfg Config) (*Listener, error) {
 // TLSConfig is the listener's TLS configuration: client certificates required and verified against the operator CA only.
 func (l *Listener) TLSConfig() *tls.Config { return l.tls.Clone() }
 
-// Handler serves the two routes. It checks the client certificate itself, whatever the TLS layer did.
+// Handler serves the routes. It checks the client certificate itself, whatever the TLS layer did.
 func (l *Listener) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:set", l.serve(true))
@@ -168,6 +173,12 @@ func (l *Listener) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve", l.resolveFreeze)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/brakes/{kind}/{keyaction}", l.engageScope)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/connector-qualifications", l.provisionQualification)
+	if l.cfg.Modes != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes", l.changeMode)
+	}
+	if l.cfg.Handoffs != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/handoffs/{handoff}/open", l.openHandoff)
+	}
 	return mux
 }
 

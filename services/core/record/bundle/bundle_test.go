@@ -319,7 +319,7 @@ func TestACutChainWithItsHeadRewrittenVerifiesUntilTheAnchorCheck(t *testing.T) 
 func TestTheOfflineVerifierImportsNoDatabaseNetworkOrFileAccess(t *testing.T) {
 	banned := map[string]bool{"github.com/jackc/pgx/v5": true, "github.com/jackc/pgx/v5/pgxpool": true, "database/sql": true, "net": true, "net/http": true,
 		"os": true, "os/exec": true, "crypto/rand": true}
-	for _, name := range []string{"format.go", "verify.go"} {
+	for _, name := range []string{"format.go", "verify.go", "anchors.go"} {
 		path := filepath.Join(".", name)
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("%s: %v", name, err)
