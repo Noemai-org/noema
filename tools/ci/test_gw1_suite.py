@@ -127,12 +127,12 @@ class Gw1Suite(unittest.TestCase):
         self.assertEqual([True, True], [all(word in lines[i - 1] for word in ("SYNTHETIC", "A2186", "OD-P-321")) for i in first], "each job says that they are SYNTHETIC and who approved them")
 
     def test_no_other_file_gives_an_operator_a_value(self) -> None:
-        """A2186: a real tenant has no default and does not start without them (loadModeSettings, services/core/cmd/ops), so the values stand in the two bench workflows and nowhere else."""
+        """A2186: a real tenant has no default and does not start without them (loadModeSettings, services/core/cmd/ops), so the values stand in the three bench workflows (A2233) and nowhere else."""
         given = re.compile(r"NOEMA_OPS_OPERATOR_(?:(?:MAX_LIFETIME|SKEW|STEPUP_MAX_AGE)_SECONDS\"?(?:\s*[:=]\s*[\"']?\d|:?[-=]\d)|STEPUP_(?:ALLOWED|POSSESSION)_AMR\"?(?:\s*[:=]\s*[\"']?\w|:?[-=]\w))")
         tests = re.compile(r"(^|/)test_[^/]*$|_test\.go$")
         files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")
         found = [f for f in files if f and not tests.search(f) and (ROOT / f).is_file() and given.search((ROOT / f).read_text(errors="replace"))]
-        self.assertEqual([".github/workflows/bench-g1-stack.yml", ".github/workflows/bench-gw1-stack.yml"], sorted(found))
+        self.assertEqual([".github/workflows/bench-g1-stack.yml", ".github/workflows/bench-gw1-stack.yml", ".github/workflows/bench-smoke-pr.yml"], sorted(found))
         for text in ('NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"', "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS=300", "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:-60}", "NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS=300", 'NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: "synthetic"', "${NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR:-synthetic}"):
             self.assertRegex(text, given)
 
