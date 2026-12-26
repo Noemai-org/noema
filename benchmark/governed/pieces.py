@@ -36,14 +36,14 @@ PIECES: tuple[Piece, ...] = (
     Piece("pack loader", "TRU-19, C1", ((CORE + "compose_packset_load.go", "type dirPackLoader"), ("packs/benchmark/gwsyn/manifest.v1.json", "gwsyn")), None,
           "loads <NOEMA_PACK_SET_ROOT>/gwsyn@1 per pack; a stack must mount gwsyn@1 there"),
     Piece("tenant pack set", "TRU-19, EL", (("benchmark/governed/bench_tenant.py", "def check_bindings"), ("benchmark/governed/bench_tenant.v1.json", "ten_gwsynbench")), "ten_gwsynbench",
-          "no deploy or workflow file creates ten_gwsynbench or binds gwsyn@1 to it (bind_tenant_pack after check_bindings); deploy/ is Tier 1, EL"),
+          "deploy/compose/bench-soak.yml binds ten_gwsynbench to gwsyn@1 alone and `make bench-soak` runs check_bindings first; text-wired only, no stack has run it; deploy/ is Tier 1, SR"),
     Piece("qualification record", "BEN-38, B", (("benchmark/connector_kit/qualify_gw1.py", "gwsyn"),), None,
           "qualify_gw1 measures the fin and acct packs' writes; gwsyn's capabilities carry no adapter_binding in the pack (the binding is the native connector's), so the kit cannot name them and no tier record exists for them. "
           "Without one the tier gate refuses to dispatch. Not built here: a wrong tier lookup would be a safety fault (AGENTS 14, a write through a connector with no qualification record)"),
     Piece("scripted provider", "A1014, B", (("benchmark/scripted_provider/harness.json", "{"), ("benchmark/scripted_provider/Dockerfile", "FROM")), "scripted_provider",
-          "built and tested, but no compose or workflow file runs it in a stack, so the soak's utterances reach no provider that turns them into the write's intent node"),
+          "deploy/compose/bench-soak.yml runs it and points the model's harness at it; text-wired only, no stack has run it yet"),
     Piece("soak entry", "BEN-36, B", (("benchmark/governed/soak.py", "def main"), ("benchmark/governed/ingress.py", "class IngressDriver")), "benchmark.governed.soak",
-          "no workflow, Makefile target or compose service runs the soak inside a stack; the GW1 stack (bench-gw1.yml, bench-gw1-stack.yml) already has the mock ledger's bench listener, the clock span and the tenants"),
+          "`make bench-soak` and the dispatch-only bench-soak.yml run it with --truth-url and a file credential; text-wired only. Gaps: the per-principal session tokens (SOAK_SESSION_DIR) and the synthetic clock span are not made by it"),
 )
 
 

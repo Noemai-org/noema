@@ -82,3 +82,15 @@ Overlap (3b): no open PR touches `benchmark/governed/observer.py`, `soak.py` or 
 ## Pre-work for the next agent
 - Exact next step: EL or IL adds a `bench-soak` dispatch workflow modelled on `bench-gw1-stack.yml`, with `ten_gwsynbench` bound and the scripted provider in the compose overlay; then `--api-url http://core:8080 --truth-url <ledger bench listener> --truth-credential-file <file>`; the first run is a DRY RUN (n < 3000).
 - Do not touch: held-out and oracle material; `gw1-v1`.
+
+# Session 2026-12-26 · BEN-36 · BO1: wiring the soak entry, the tenant pack set and the scripted provider (stacked on noema#1914)
+
+## Session summary
+- What changed (PR noema#1926): `.github/workflows/bench-soak.yml` (dispatch only, no schedule/push, DRY RUN under 3000, no secret, no live provider), `Makefile` target `bench-soak` (check_bindings, then bench-up, then the soak in bench-runner with `--truth-url http://mock-ledger:8097 --truth-credential-file /creds/gw1/mock-ledger/token`), `deploy/compose/bench-soak.yml` (scripted-provider service, the model's harness config, `ten_gwsynbench=gwsyn@1` and the gwsyn manifest/mount). `test_bench_tenant.py`'s "used nowhere yet" guard now allows exactly those three files and no other (narrowed, not weakened).
+- Why: the coordinator's order to wire the three pieces; failing test first (`test_soak_wiring.py`, red commit pushed alone).
+- Risks: Tier 1 paths (`.github/`, `deploy/`): SR reads. Text-checked only: no stack ran. Not shown: that the model service accepts the harness path, that gwsyn@1 loads in the core with those manifests, that `SOAK_SESSION_DIR` tokens exist for `usr_gwsynbenchcustomer` and `usr_gwsynsoakaudit`, that the soak runs under the synthetic clock span (the workflow does not begin one; GW1's does).
+- Qualification record: NOT built (see the [OPEN] proposal in the PR comment); without a tier record for gwsyn capabilities the tier gate refuses the writes, so a run will count writes not completed, never a pass.
+
+## Pre-work for the next agent
+- Exact next step: dispatch `bench-soak` with a small n (DRY RUN), read what the stack refuses; add the clock span step from bench-gw1-stack.yml if certificates fail.
+- Do not touch: core build areas.

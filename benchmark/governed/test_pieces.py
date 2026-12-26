@@ -23,10 +23,15 @@ class Pieces(unittest.TestCase):
             self.assertEqual(by_name[name]["missing_files"], [], name)
 
     def test_a_piece_is_not_wired_until_a_deploy_or_workflow_file_names_it(self) -> None:
-        by_name = {p["name"]: p for p in pieces.probe(ROOT)}
-        self.assertFalse(by_name["soak entry"]["wired"])
-        self.assertFalse(by_name["tenant pack set"]["wired"])
-        self.assertFalse(by_name["scripted provider"]["wired"])
+        """A tree with the pieces' own files but none of the wiring places reads as not wired (the wiring itself is read in test_soak_wiring)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel in {path for piece in pieces.PIECES for path, _ in piece.evidence}:
+                dest = Path(tmp) / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes((ROOT / rel).read_bytes() if (ROOT / rel).is_file() else b"")
+            by_name = {p["name"]: p for p in pieces.probe(Path(tmp))}
+        for name in ("soak entry", "tenant pack set", "scripted provider"):
+            self.assertFalse(by_name[name]["wired"], name)
 
     def test_an_empty_tree_has_no_piece_in_it(self) -> None:
         with tempfile.TemporaryDirectory() as empty:
