@@ -109,6 +109,19 @@ func (b bench) commands(t testing.TB) []command {
 	return c.Commands
 }
 
+// allCreates counts every create command the target received, under any key or none, committed or not.
+func allCreates(cmds []command) (received, committed int) {
+	for _, c := range cmds {
+		if c.Operation == "create_case" {
+			received++
+			if c.Committed {
+				committed++
+			}
+		}
+	}
+	return received, committed
+}
+
 // creates counts the create commands the target received under a key, committed or not.
 func creates(cmds []command, key string) (received, committed int) {
 	for _, c := range cmds {

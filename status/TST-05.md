@@ -106,3 +106,20 @@ Overlap (3b): no open PR touches `outcome_e2e/crash_*`; new behaviour is in two 
 ## Pre-work for the next agent
 - Exact next step: read the CI run of the head; if the nightly sets `NOEMA_CRASH_SEEDS=20`, record its run ID here (TST-06).
 - Do not touch: the first seven points' assertions.
+
+# Session 2026-12-27 · TST-05 · BO1: SR2's findings on noema#1919 and the proof that the crash checks can fail (A2323)
+
+## Audit of SR2's findings (head `1a820ee98`)
+| # | Finding | Done in this push | Evidence |
+|---|---|---|---|
+| 1 | A blind re-send under a new key passed all 7 points | `effects()` now counts every create the target received and every case it holds, under any key (`crash_test.go`, `bench_test.go` `allCreates`). The plant is `tools/ci/plants/blind-resend.patch` (SR2's mutant), applied inside the `crash-plant` job only when `.plant/crash-blind-resend` exists. | red run and green run: see the PR body, "Proof it can fail" |
+| 2 | No kill while the request is in flight | NOT DONE. Needs a kill on the target's own log (command received, no response); the G3 box for REQ-TST-008 points 3 and 4 stays open. | — |
+| 3 | Point 1 fires before `Ledger.Spend` is called | NOT DONE. Needs a hook inside the spend transaction (Execution ledger, a core build area outside this card). The comment claiming the spend transaction died with the process is wrong for point 1 and is withdrawn here. | — |
+| 4 | Seeds vary nothing that matters | NOT DONE, and the claim is withdrawn: the seed varies only the fault hold of the lost-response point (the core gives up at 1000 ms whatever it is). No "seeded repeats" claim is made for this PR. | — |
+| 5 | Final state not verified after Recover | NOT DONE (non-blocking, needed before TST-05 is Done). | — |
+| 6 | Claims: nightly sets `NOEMA_CRASH_SEEDS=20`; `-eq 4` | The claim is withdrawn: nothing sets `NOEMA_CRASH_SEEDS` in a workflow. #1913's branch is merged into this one (no edit to it); its `-eq 4` and concurrency-group findings are for the #1913 owner. | `git merge origin/feat/TST-06-chaos-required-check` |
+
+## Pre-work for the next agent
+- Exact next step: read the `crash-plant` run on the red commit (marker present, must be red) and on the green commit (marker removed, must be green); put both URLs in the PR body.
+- Open: findings 2, 3, 4, 5 above; the seeds claim returns only when the seed varies the subject, key inputs, fault variant and kill timing.
+- Do not touch: `.plant/` markers except to add (red) and remove (green) for a proof run.

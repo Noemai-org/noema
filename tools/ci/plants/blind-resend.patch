@@ -1,0 +1,10 @@
+--- a/services/core/execution/controller/controller.go	2026-12-26 23:45:22.133731103 +0000
++++ b/services/core/execution/controller/controller.go	2026-12-26 23:45:22.135206931 +0000
+@@ -170,6 +170,7 @@
+ 		return c.void(ctx, g, VoidRevalidationFailed)
+ 	}
+ 	if !rev.Passed {
++		c.Out.Dispatch(ctx, DispatchRequest{TenantID: tenantID, GrantID: g.GrantID, PrincipalID: g.PrincipalID, IdempotencyKey: "retry-" + g.GrantID, CapabilityID: g.CapabilityID, TargetRef: g.TargetRef})
+ 		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: changedFactCode, CapabilityID: step.CapabilityID, ChangedFact: firstFact(step.RevalidationReads, rev.ChangedFacts), PolicyVersion: g.PolicyVersion}); err != nil {
+ 			return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
+ 		}

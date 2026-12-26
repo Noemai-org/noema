@@ -183,17 +183,12 @@ func killAt(t *testing.T, st *stack, mc mockCase, grant string, kp killPoint) {
 	}
 }
 
-// effects is what the target itself reports (its truth), not what the core believes: create commands received and committed for the key,
-// and the cases it holds for it.
+// effects is what the target itself reports (its truth), not what the core believes: every create command the target received and committed, under ANY idempotency key, and every
+// case it holds. It counts the whole command log, not the one key the grant used: a blind re-send under a new key is a second effect and must not be invisible (SR2 on noema#1919, A2323).
 func effects(t *testing.T, st *stack) (received, committed, cases int) {
 	t.Helper()
-	received, committed = creates(st.bench.commands(t), theKey())
-	for _, c := range st.bench.cases(t) {
-		if c.IdempotencyKey == theKey() {
-			cases++
-		}
-	}
-	return received, committed, cases
+	received, committed = allCreates(st.bench.commands(t))
+	return received, committed, len(st.bench.cases(t))
 }
 
 func (s *stack) receiptStates(t *testing.T, grant string) []string {
