@@ -177,7 +177,7 @@ func TestTheMountedConfirmationRouteLogsRefusalsThroughTheProcessLogger(t *testi
 	rq, rc := confRequest("MAKER_CHECKER"), &confAnswers{}
 	e := sessionEnv(t, iss)
 	e[edge.EnvTenants] = confTenant
-	c := Components{Confirmations: &confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second}, AccessLog: slog.New(slog.NewJSONHandler(&buf, nil))}
+	c := Components{Confirmations: &confirmationRouteConfig{Standing: inForce{}, Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second}, AccessLog: slog.New(slog.NewJSONHandler(&buf, nil))}
 	h, err := buildAPI(c, Env{Getenv: e.get, ReadFile: os.ReadFile}, clk, ids.New(clk, nil))
 	if err != nil || h == nil {
 		t.Fatalf("buildAPI: %v, %v", h, err)

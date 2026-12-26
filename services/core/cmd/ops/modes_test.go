@@ -118,7 +118,7 @@ func newModeWorld(t *testing.T, pol operator.Policy) *mWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &modestore.Store{Logins: w.logins, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "ops-modes", nil)}, Sources: src, Clock: clk, Timeout: 5 * time.Second, AssistedOpen: true}
+	store := &modestore.Store{RealStanding: true, Logins: w.logins, Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "ops-modes", nil)}, Sources: src, Clock: clk, Timeout: 5 * time.Second, AssistedOpen: true}
 	w.changer = newModeChanger(ver, store)
 	return w
 }

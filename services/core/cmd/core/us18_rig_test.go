@@ -164,7 +164,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	}
 	d := &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: us18Intent, Version: 1, IntentNode: us18Pack.IntentNode, IntentHash: us18Hash("intent"), CorrelationID: us18Corr, PrincipalID: us18User,
 		TargetRef: us18Pack.Target, RequestedCapability: us18Pack.Capability, View: decide.IntentView{Version: 1}}}
-	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.terms, Store: confirmationStore{byTenant: map[string]latestReader{confTenant: w.stores[confTenant]}}, Planner: d, Clock: w.clk})
+	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.terms, Store: confirmationStore{byTenant: map[string]latestReader{confTenant: w.stores[confTenant]}}, Planner: d, Clock: w.clk, Standing: inForce{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func (w *us18World) wire(rec *orchestratorRecorder, svc *intake.Service) {
 	}
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
 	if w.h, err = edge.Load(e.get, os.ReadFile, w.clk, ids.New(w.clk, nil), []edge.Route{confirmationRoute(cfg)}); err != nil || w.h == nil {
 		t.Fatalf("edge: %v, %v", w.h, err)
 	}

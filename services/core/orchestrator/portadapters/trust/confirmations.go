@@ -66,6 +66,9 @@ type ConfirmationDeps struct {
 	// Planner is asked for the plan hash (A369); the adapter never takes one from a stored or supplied value.
 	Planner intake.Planner
 	Clock   clock.Clock
+	// Standing is the authority check of TRU-23 (REQ-TRU-017 (d), INV-17): a given confirmation becomes a grant's ground only if the source shows the approver and the initiating
+	// principal in force now. Required (A1787): nil is a refusal of every approval, never a skip.
+	Standing confirm.StandingSource
 }
 
 // ConfirmationPath implements intake.Confirmations over trust/confirm. Status is pure.
@@ -166,6 +169,12 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 		}
 		if stored.Answer.EventID == "" {
 			return intake.Confirmation{}, fmt.Errorf("%w: an answer with no event ID", ErrBadAnswer)
+		}
+		if refused, err := c.standing(ctx, a.TenantID, req, stored.Answer.Event.ApproverID); err != nil || refused {
+			if err != nil {
+				return intake.Confirmation{}, err
+			}
+			return intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: req.ID, RefusalReason: confirm.RefusalApproverNotEligible}, nil // TRU-23: no grant on an approval whose authority is not in force
 		}
 		return intake.Confirmation{Status: intake.ConfirmationGiven, EventID: stored.Answer.EventID, PlanHash: planHash, RequestID: req.ID}, nil
 	case confirm.Declined:
