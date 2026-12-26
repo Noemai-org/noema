@@ -221,7 +221,7 @@ func TestReadyzNeverComesBackUnderConcurrentStops(t *testing.T) {
 // failure is never read as success).
 func TestEveryLiveActivityPassesItsPortsErrorOn(t *testing.T) {
 	t.Parallel()
-	b := activityBound{&activityGate{drain: spDrain}, time.Minute}
+	b := activityBound{mustGate(t, spDrain), time.Minute}
 	want := errors.New("synthetic port failure")
 	f := spFailing{want}
 	ctx := t.Context()

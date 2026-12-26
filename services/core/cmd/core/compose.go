@@ -761,7 +761,10 @@ func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built 
 	if err != nil {
 		return nil, err
 	}
-	gate := &activityGate{drain: drain, clk: clock.System{}} // newProcess gives it the process's clock (RunningWorker.plug)
+	gate, err := newActivityGate(drain, clock.System{}) // newProcess gives it the process's clock (RunningWorker.plug)
+	if err != nil {
+		return nil, err
+	}
 	bound := activityBound{gate, cfg.ActivityTimeout}
 	gated, err := gatedRegistrations(bound, more)
 	if err != nil {

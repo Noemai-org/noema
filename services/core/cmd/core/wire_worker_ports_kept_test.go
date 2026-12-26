@@ -41,7 +41,7 @@ func portsKept(t *testing.T, bounded any) {
 // AGENT-16, TRU-05 (US-08, US-20): the bound of the worker's activities passes on every port the composition set. A port it forgets is an activity that always fails, although every part has its tests:
 // the second decision of a voided handoff was lost here, and only the rehearsal showed it.
 func TestTheBoundOfTheActivitiesKeepsEveryPort(t *testing.T) {
-	b := activityBound{&activityGate{drain: time.Second}, time.Second}
+	b := activityBound{mustGate(t, time.Second), time.Second}
 	acts := &workflows.EscalateActivities{}
 	everyPort(t, acts, boundedExecutor{}, boundedReader{}, boundedIssuer{}, boundedEvidence{}, boundedVerifier{}, boundedEnds{}, boundedCreate{})
 	portsKept(t, b.handoff(acts))

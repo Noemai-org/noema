@@ -28,6 +28,11 @@ type activityGate struct {
 	inflight sync.WaitGroup
 }
 
+// newActivityGate makes the gate.
+func newActivityGate(drain time.Duration, clk clock.Clock) (*activityGate, error) {
+	return &activityGate{drain: drain, clk: clk}, nil
+}
+
 // enter registers one activity call. After the gate was shut it refuses (ErrWorkerStopping): nothing is written while the worker goes down. The returned func ends the call.
 func (g *activityGate) enter() (func(), error) {
 	g.mu.Lock()
