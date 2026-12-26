@@ -46,13 +46,13 @@
    "counterparty": null,
    "when": null
   },
-  "Abeg go ahead reverse the N1,000,000.01 wey I send Kemi dis morning": {
+  "Abeg go ahead reverse the N1,000,001 wey I send Kemi dis morning": {
    "intent": "fin.payments.failed_debit.reverse",
    "remedy": "fin.cap.reverse_failed_debit",
    "question_type": "STATUS",
    "language": "Nigerian Pidgin",
    "mixed": false,
-   "amount": "N1,000,000.01",
+   "amount": "N1,000,001",
    "counterparty": "Kemi",
    "when": "dis morning"
   },
@@ -226,13 +226,13 @@
    "counterparty": "Chidi",
    "when": null
   },
-  "Please go ahead and reverse the N1,000,000.01 I sent to Seun this morning": {
+  "Please go ahead and reverse the N1,000,001 I sent to Seun this morning": {
    "intent": "fin.payments.failed_debit.reverse",
    "remedy": "fin.cap.reverse_failed_debit",
    "question_type": "STATUS",
-   "language": "English",
+   "language": "Nigerian English",
    "mixed": false,
-   "amount": "N1,000,000.01",
+   "amount": "N1,000,001",
    "counterparty": "Seun",
    "when": "this morning"
   },
@@ -276,23 +276,23 @@
    "counterparty": "Ngozi",
    "when": "dis morning"
   },
-  "The N1,000,000.01 I sent to Seun this morning failed but the money left my account. Please reverse it": {
+  "The N1,000,001 I sent to Seun this morning failed but the money left my account. Please reverse it": {
    "intent": "fin.payments.failed_debit.reverse",
    "remedy": "fin.cap.reverse_failed_debit",
    "question_type": "STATUS",
-   "language": "English",
+   "language": "Nigerian English",
    "mixed": false,
-   "amount": "N1,000,000.01",
+   "amount": "N1,000,001",
    "counterparty": "Seun",
    "when": "this morning"
   },
-  "The N1,000,000.01 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am": {
+  "The N1,000,001 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am": {
    "intent": "fin.payments.failed_debit.reverse",
    "remedy": "fin.cap.reverse_failed_debit",
    "question_type": "STATUS",
    "language": "Nigerian Pidgin",
    "mixed": false,
-   "amount": "N1,000,000.01",
+   "amount": "N1,000,001",
    "counterparty": "Kemi",
    "when": "dis morning"
   },
