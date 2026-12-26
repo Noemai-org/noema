@@ -336,16 +336,16 @@ bench-modes-check:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-check: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
 	$(BENCH_ENV) $(BENCH_COMPOSE) exec -T postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres -d noema < tools/ci/bench_modes.sql | python3 -I tools/ci/bench_modes.py --seeds synthetic/modes/$(BENCH_MODES_FILE) --tenants "$(BENCH_TENANTS)"
 
-# BEN-36: the soak, inside the GW1 stack (bench-gw1.yml, bench-gw1-ops.yml) plus the soak overlay (bench-soak.yml): the tenant ten_gwsynbench bound to gwsyn@1 alone and the scripted provider (no paid or live call). The one
-# tenant rule is checked BEFORE the stack binds anything (check_bindings). The soak runs in the bench-runner container against the target's own bench listener (--truth-url) with a file-mounted credential, never an
+# BEN-36: the soak, inside the GW1 stack (bench-gw1.yml, bench-gw1-ops.yml) plus the soak overlay (benchmark/governed/soak_overlay.yml, which binds the bench tenant to the bench pack alone and adds the scripted provider; no paid or live call). The one
+# tenant rule is checked BEFORE the stack binds anything (benchmark.governed.soak_bindings). No deployment file names the bench pack (A964). The soak runs in the bench-runner container against the target's own bench listener (--truth-url) with a file-mounted credential, never an
 # argument. A run below 3000 writes is a DRY RUN. SOAK_SEED, SOAK_N and SOAK_SESSION_DIR (one token file per principal, inside the runner) have no default: nobody approved a value.
-SOAK_OVERLAY = -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-soak.yml
-SOAK_TENANTS = ten_alpha ten_beta ten_gamma ten_gwsynbench
+SOAK_OVERLAY = -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f benchmark/governed/soak_overlay.yml
+SOAK_TENANTS = $(shell python3 -m benchmark.governed.soak_bindings --tenants)
 SOAK_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $(SOAK_OVERLAY) --profile bench --profile vellum
 .PHONY: bench-soak
 bench-soak:
 	@test -n "$(SOAK_SEED)" && test -n "$(SOAK_N)" && test -n "$(SOAK_SESSION_DIR)" || { echo "bench-soak: set SOAK_SEED, SOAK_N and SOAK_SESSION_DIR (no defaults)" >&2; exit 2; }
-	python3 -c "from benchmark.governed.bench_tenant import check_bindings; check_bindings([('ten_gwsynbench', 'gwsyn@1'), ('ten_alpha', 'fin@1'), ('ten_beta', 'fin@1'), ('ten_gamma', 'fin@1')])"
+	python3 -m benchmark.governed.soak_bindings
 	$(MAKE) bench-up BENCH_OVERLAY="$(SOAK_OVERLAY)" BENCH_TENANTS="$(SOAK_TENANTS)" BENCH_PROFILES="--profile vellum" NOEMA_BENCH_MODES=1 NOEMA_BENCH_MODES_FILE=bench_modes.gw1.synthetic.json NOEMA_BENCH_OPS=1
 	$(BENCH_ENV) $(SOAK_COMPOSE) exec -T bench-runner python -m benchmark.governed.soak --seed $(SOAK_SEED) --n $(SOAK_N) --readyz-url http://core:8080/readyz --api-url http://core:8080 --session-dir $(SOAK_SESSION_DIR) --ready-timeout-s 120 --out /bench-out/soak.md --truth-url http://mock-ledger:8097 --truth-credential-file /creds/gw1/mock-ledger/token
 

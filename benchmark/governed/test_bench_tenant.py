@@ -34,10 +34,8 @@ class BenchTenant(unittest.TestCase):
         out = subprocess.run(["git", "ls-files", "-z", "--", "deploy", "services", ".github", "Makefile"], cwd=ROOT, capture_output=True, check=True).stdout.decode()
         paths = [p for p in out.split("\0") if p and not p.endswith(".md")]
         self.assertGreater(len(paths), 500)
-        # BEN-36 wires the tenant: only the soak's own three files may name it or the pack (the Makefile target, the compose overlay, the dispatch workflow); no other deploy, service or workflow file does. The pack's name is
-        # otherwise allowed only where A1164 allows it: V's connector and C1's loader test.
-        wiring = {"Makefile", "deploy/compose/bench-soak.yml", ".github/workflows/bench-soak.yml"}
-        paths = [p for p in paths if p not in wiring]
+        # A964: no deployment, service, workflow or Makefile names the bench tenant or the pack; the soak's wiring lives in benchmark/governed (soak_bindings.py, soak_overlay.yml), outside these paths.
+        # The pack's name is otherwise allowed only where A1164 allows it: V's connector and C1's loader test.
         self.assertEqual([p for p in paths if TENANT.encode() in (ROOT / p).read_bytes() or (b"gwsyn" in (ROOT / p).read_bytes() and not may_name(p))], [])
 
 

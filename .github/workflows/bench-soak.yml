@@ -1,4 +1,4 @@
-# The soak run (BEN-36; REQ-TST-012, INV-31, INV-32, A957, A964, A1014, A1015): `make bench-soak` on the GW1 stack plus deploy/compose/bench-soak.yml (the bench tenant ten_gwsynbench bound to gwsyn@1, the scripted provider).
+# The soak run (BEN-36; REQ-TST-012, INV-31, INV-32, A957, A964, A1014, A1015): `make bench-soak` on the GW1 stack plus benchmark/governed/soak_overlay.yml (the bench tenant bound to the bench pack, the scripted provider).
 # workflow_dispatch only: no push, schedule or pull_request trigger. It reads no secret and calls no model provider (the scripted provider answers; no paid or live run). The target's bench credential is file-mounted
 # inside the stack and named to the soak by path only. SYNTHETIC. A run below 3000 writes is a DRY RUN and says so; the bound appears only when every write completed with no failure (soak.py).
 name: bench-soak

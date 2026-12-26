@@ -35,13 +35,13 @@ PIECES: tuple[Piece, ...] = (
           "the native connector over the mock ledger and the mock customer; the soak reads the ledger's bench listener"),
     Piece("pack loader", "TRU-19, C1", ((CORE + "compose_packset_load.go", "type dirPackLoader"), ("packs/benchmark/gwsyn/manifest.v1.json", "gwsyn")), None,
           "loads <NOEMA_PACK_SET_ROOT>/gwsyn@1 per pack; a stack must mount gwsyn@1 there"),
-    Piece("tenant pack set", "TRU-19, EL", (("benchmark/governed/bench_tenant.py", "def check_bindings"), ("benchmark/governed/bench_tenant.v1.json", "ten_gwsynbench")), "ten_gwsynbench",
-          "deploy/compose/bench-soak.yml binds ten_gwsynbench to gwsyn@1 alone and `make bench-soak` runs check_bindings first; text-wired only, no stack has run it; deploy/ is Tier 1, SR"),
+    Piece("tenant pack set", "TRU-19, EL", (("benchmark/governed/bench_tenant.py", "def check_bindings"), ("benchmark/governed/bench_tenant.v1.json", "ten_gwsynbench")), "soak_bindings",
+          "benchmark/governed/soak_overlay.yml binds ten_gwsynbench to gwsyn@1 alone and `make bench-soak` runs soak_bindings (check_bindings) first; text-wired only, no stack has run it; the overlay is outside deploy/ because A964 bars any deployment file from naming the bench pack"),
     Piece("qualification record", "BEN-38, B", (("benchmark/connector_kit/qualify_gw1.py", "gwsyn"),), None,
           "qualify_gw1 measures the fin and acct packs' writes; gwsyn's capabilities carry no adapter_binding in the pack (the binding is the native connector's), so the kit cannot name them and no tier record exists for them. "
           "Without one the tier gate refuses to dispatch. Not built here: a wrong tier lookup would be a safety fault (AGENTS 14, a write through a connector with no qualification record)"),
-    Piece("scripted provider", "A1014, B", (("benchmark/scripted_provider/harness.json", "{"), ("benchmark/scripted_provider/Dockerfile", "FROM")), "scripted_provider",
-          "deploy/compose/bench-soak.yml runs it and points the model's harness at it; text-wired only, no stack has run it yet"),
+    Piece("scripted provider", "A1014, B", (("benchmark/scripted_provider/harness.json", "{"), ("benchmark/scripted_provider/Dockerfile", "FROM")), "soak_overlay.yml",
+          "benchmark/governed/soak_overlay.yml runs it and points the model's harness at it; text-wired only, no stack has run it yet"),
     Piece("soak entry", "BEN-36, B", (("benchmark/governed/soak.py", "def main"), ("benchmark/governed/ingress.py", "class IngressDriver")), "benchmark.governed.soak",
           "`make bench-soak` and the dispatch-only bench-soak.yml run it with --truth-url and a file credential; text-wired only. Gaps: the per-principal session tokens (SOAK_SESSION_DIR) and the synthetic clock span are not made by it"),
 )

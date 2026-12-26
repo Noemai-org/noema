@@ -7,7 +7,7 @@ from benchmark.governed import pieces
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/bench-soak.yml"
-OVERLAY = ROOT / "deploy/compose/bench-soak.yml"
+OVERLAY = ROOT / "benchmark/governed/soak_overlay.yml"
 MAKEFILE = ROOT / "Makefile"
 
 
@@ -61,8 +61,8 @@ class TenantPackSet(unittest.TestCase):
 
     def test_check_bindings_runs_before_the_stack_binds(self) -> None:
         body = _target("bench-soak")
-        self.assertIn("check_bindings", body)
-        self.assertLess(body.index("check_bindings"), body.index("bench-up"))
+        self.assertIn("soak_bindings", body)
+        self.assertLess(body.index("soak_bindings"), body.index("bench-up"))
 
 
 class ScriptedProvider(unittest.TestCase):
