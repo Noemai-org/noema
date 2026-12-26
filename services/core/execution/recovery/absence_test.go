@@ -22,7 +22,7 @@ func seconds(n int64) *int64 { return &n }
 
 // absence is a recorded find_effect answer of ABSENT_AUTHORITATIVE read after the latest dispatch.
 func absence() recovery.Finding {
-	return recovery.Finding{Ref: "ref_synthetic_1", Answer: recovery.AbsentAuthoritative, AsOf: dispatched.Add(time.Minute), LastDispatchAt: dispatched, InFlightHorizonSeconds: seconds(30), Capability: "fin.cap.reverse"}
+	return recovery.Finding{Ref: "ref_synthetic_1", Answer: recovery.AbsentAuthoritative, AsOf: dispatched.Add(time.Minute), LastDispatchAt: dispatched, InFlightHorizonSeconds: seconds(30), Capability: "src.cap.reverse"}
 }
 
 type read struct {
@@ -178,7 +178,7 @@ func TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
 	genRead := rapid.Custom(func(t *rapid.T) read {
 		r := read{f: recovery.Finding{
 			Ref:        rapid.SampledFrom([]string{"ref_a", "ref_a", "ref_b", ""}).Draw(t, "ref"),
-			Capability: "fin.cap.reverse",
+			Capability: "src.cap.reverse",
 			Answer:     rapid.SampledFrom([]string{"ABSENT_AUTHORITATIVE", "ABSENT_AUTHORITATIVE", "FOUND", "NOT_YET_KNOWN", "", "ABSENT"}).Draw(t, "answer"),
 		}}
 		if rapid.IntRange(0, 4).Draw(t, "dispatched") > 0 {

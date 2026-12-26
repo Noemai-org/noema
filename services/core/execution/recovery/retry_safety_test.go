@@ -55,9 +55,9 @@ func withCapability(c string) recovery.Finding {
 func TestARetryIsAuthorisedWhenTheCapabilityDeclaresItSafe(t *testing.T) {
 	for _, declared := range []string{"NATIVE_IDEMPOTENT", "QUERYABLE_BY_KEY"} {
 		al := &alerts{}
-		s := &safety{by: map[string]string{"fin.cap.reverse": declared}}
-		res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(withCapability("fin.cap.reverse")), RetrySafety: s}).Handle(ctx(t), req())
-		if err != nil || res.Action != recovery.RetryAuthorised || res.DecisionID != "dec_9" || len(al.got) != 0 || len(s.asked) == 0 || s.asked[0] != "fin.cap.reverse" {
+		s := &safety{by: map[string]string{"src.cap.reverse": declared}}
+		res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(withCapability("src.cap.reverse")), RetrySafety: s}).Handle(ctx(t), req())
+		if err != nil || res.Action != recovery.RetryAuthorised || res.DecisionID != "dec_9" || len(al.got) != 0 || len(s.asked) == 0 || s.asked[0] != "src.cap.reverse" {
 			t.Fatalf("%s: result = %+v, err = %v, alerts = %+v, asked = %v; want RETRY_AUTHORISED for the finding's capability", declared, res, err, al.got, s.asked)
 		}
 	}
@@ -70,15 +70,15 @@ func TestARetryIsDeniedUnlessTheCapabilityExplicitlyAllowsIt(t *testing.T) {
 		f recovery.Finding
 		s recovery.RetrySafety
 	}{
-		"NONE":                         {withCapability("fin.cap.reverse"), &safety{by: map[string]string{"fin.cap.reverse": "NONE"}}},
-		"an empty value":               {withCapability("fin.cap.reverse"), &safety{by: map[string]string{"fin.cap.reverse": ""}}},
-		"a value nobody knows":         {withCapability("fin.cap.reverse"), &safety{by: map[string]string{"fin.cap.reverse": "SAFE"}}},
-		"a lower-case value":           {withCapability("fin.cap.reverse"), &safety{by: map[string]string{"fin.cap.reverse": "queryable_by_key"}}},
-		"a failed lookup":              {withCapability("fin.cap.reverse"), &safety{err: errors.New("registry down")}},
-		"a panicking lookup":           {withCapability("fin.cap.reverse"), &safety{panic: true}},
-		"an unregistered capability":   {withCapability("fin.cap.other"), &safety{by: map[string]string{"fin.cap.reverse": "QUERYABLE_BY_KEY"}}},
+		"NONE":                         {withCapability("src.cap.reverse"), &safety{by: map[string]string{"src.cap.reverse": "NONE"}}},
+		"an empty value":               {withCapability("src.cap.reverse"), &safety{by: map[string]string{"src.cap.reverse": ""}}},
+		"a value nobody knows":         {withCapability("src.cap.reverse"), &safety{by: map[string]string{"src.cap.reverse": "SAFE"}}},
+		"a lower-case value":           {withCapability("src.cap.reverse"), &safety{by: map[string]string{"src.cap.reverse": "queryable_by_key"}}},
+		"a failed lookup":              {withCapability("src.cap.reverse"), &safety{err: errors.New("registry down")}},
+		"a panicking lookup":           {withCapability("src.cap.reverse"), &safety{panic: true}},
+		"an unregistered capability":   {withCapability("src.cap.other"), &safety{by: map[string]string{"src.cap.reverse": "QUERYABLE_BY_KEY"}}},
 		"a finding with no capability": {withCapability(""), &safety{by: map[string]string{"": "QUERYABLE_BY_KEY"}}},
-		"no registry":                  {withCapability("fin.cap.reverse"), nil},
+		"no registry":                  {withCapability("src.cap.reverse"), nil},
 	}
 	for name, c := range cases {
 		al := &alerts{}
@@ -92,8 +92,8 @@ func TestARetryIsDeniedUnlessTheCapabilityExplicitlyAllowsIt(t *testing.T) {
 // INV-24: the retry-safety check never replaces the absence check: no proof of absence is still ABSENCE_NOT_PROVEN, and the registry is not asked.
 func TestTheRetrySafetyCheckComesAfterTheAbsenceCheck(t *testing.T) {
 	al := &alerts{}
-	s := &safety{by: map[string]string{"fin.cap.reverse": "QUERYABLE_BY_KEY"}}
-	res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(recovery.Finding{Capability: "fin.cap.reverse"}), RetrySafety: s}).Handle(ctx(t), req())
+	s := &safety{by: map[string]string{"src.cap.reverse": "QUERYABLE_BY_KEY"}}
+	res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(recovery.Finding{Capability: "src.cap.reverse"}), RetrySafety: s}).Handle(ctx(t), req())
 	if err != nil || res.Action != recovery.Escalate || len(al.got) != 1 || al.got[0].Cause != "ABSENCE_NOT_PROVEN" || len(s.asked) != 0 {
 		t.Fatalf("result = %+v, err = %v, alerts = %+v, asked = %v; want ESCALATE, ABSENCE_NOT_PROVEN, no lookup", res, err, al.got, s.asked)
 	}
@@ -102,9 +102,9 @@ func TestTheRetrySafetyCheckComesAfterTheAbsenceCheck(t *testing.T) {
 // INV-24: a Trust outcome other than ALLOW never reaches the registry and never authorises a retry, whatever the capability declares.
 func TestNoOtherTrustOutcomeAsksTheRegistryOrAuthorisesARetry(t *testing.T) {
 	for _, out := range []string{"CONFIRM", "CLARIFY", "WAIT", "REJECT", "ESCALATE"} {
-		s := &safety{by: map[string]string{"fin.cap.reverse": "QUERYABLE_BY_KEY"}}
+		s := &safety{by: map[string]string{"src.cap.reverse": "QUERYABLE_BY_KEY"}}
 		tr := &trust{dec: recovery.Decision{DecisionID: "dec_2", Outcome: out}}
-		res, err := (recovery.Handler{Trust: tr, Alerts: &alerts{}, Findings: always(withCapability("fin.cap.reverse")), RetrySafety: s}).Handle(ctx(t), req())
+		res, err := (recovery.Handler{Trust: tr, Alerts: &alerts{}, Findings: always(withCapability("src.cap.reverse")), RetrySafety: s}).Handle(ctx(t), req())
 		if err != nil || res.Action != recovery.Escalate || len(s.asked) != 0 {
 			t.Errorf("%s: result = %+v, err = %v, asked = %v; want ESCALATE and no lookup", out, res, err, s.asked)
 		}
@@ -123,7 +123,7 @@ func TestARetrySafetyAnswerThatArrivesAfterTheContextEndedIsNoPermission(t *test
 	c, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	al := &alerts{}
-	res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(withCapability("fin.cap.reverse")), RetrySafety: cancelling{cancel}}).Handle(c, req())
+	res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(withCapability("src.cap.reverse")), RetrySafety: cancelling{cancel}}).Handle(c, req())
 	if err != nil || res.Action != recovery.Escalate || len(al.got) != 1 || al.got[0].Cause != "RETRY_NOT_ALLOWED" {
 		t.Fatalf("result = %+v, err = %v, alerts = %+v; want ESCALATE and RETRY_NOT_ALLOWED", res, err, al.got)
 	}

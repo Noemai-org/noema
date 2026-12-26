@@ -271,7 +271,7 @@ func TestTheDeclaredRetrySafetyOfAnAllowedCapabilityIsReadableAndNothingElseIsAn
 	if !seen["NATIVE_IDEMPOTENT"] || !seen["QUERYABLE_BY_KEY"] {
 		t.Errorf("the pack declares %v; the test needs NATIVE_IDEMPOTENT and QUERYABLE_BY_KEY to mean anything (the pack's NONE capabilities are the prohibited ones)", seen)
 	}
-	for _, id := range []string{"", "fin.cap.nobody", "FIN.CAP.REVERSE"} {
+	for _, id := range []string{"", "src.cap.nobody", "SRC.CAP.REVERSE"} {
 		if got, ok := r.RetrySafety(id); ok || got != "" {
 			t.Errorf("%q answered %q, %v", id, got, ok)
 		}

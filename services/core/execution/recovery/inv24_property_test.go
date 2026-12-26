@@ -42,7 +42,7 @@ func TestINV24ARetryIsAuthorisedOnlyWhenTheDeclaredRetrySafetyAllowsItAndAnythin
 		case 2:
 			l.absent = true
 		}
-		capability := rapid.SampledFrom([]string{"fin.cap.reverse", "fin.cap.reverse", ""}).Draw(rt, "capability")
+		capability := rapid.SampledFrom([]string{"src.cap.reverse", "src.cap.reverse", ""}).Draw(rt, "capability")
 		outcome := rapid.SampledFrom([]string{"ALLOW", "ALLOW", "ALLOW", "CONFIRM", "WAIT", "REJECT", "ESCALATE", "UNKNOWN"}).Draw(rt, "outcome")
 		f := absence()
 		f.Capability = capability
