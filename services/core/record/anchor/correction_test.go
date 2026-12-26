@@ -79,6 +79,8 @@ func TestACorrectionThatIsNotExactlyWhatTheOperatorActionWritesIsRefused(t *test
 		"a key outside the prefix":    func(c *Correction) { c.WrongKey = "other/" + c.WrongKey },
 		"a key that climbs":           func(c *Correction) { c.WrongKey = TenantPrefix(testTenant) + "../ten_Bbbb2222/x.json" },
 		"a key with a slash":          func(c *Correction) { c.WrongKey = TenantPrefix(testTenant) + "sub/x.json" },
+		"a bare key name, no prefix":  func(c *Correction) { c.WrongKey = "x.json" },
+		"a bare anchor file name":     func(c *Correction) { c.WrongKey = "00000000000000000042-SCHEDULED.json" },
 		"an empty key name":           func(c *Correction) { c.WrongKey = TenantPrefix(testTenant) },
 		"no version id":               func(c *Correction) { c.WrongVersionID = "" },
 		"a version id with a space":   func(c *Correction) { c.WrongVersionID = "a b" },
@@ -193,5 +195,28 @@ func TestTheCheckerReadsACorrectionApartFromTheAnchors(t *testing.T) {
 		if f.Kind != FindingMalformed {
 			t.Errorf("finding %+v is not malformed", f)
 		}
+	}
+}
+
+// REQ-SEC-004, INV-12: a correction that is another tenant's own, stored at its own proper key and listed under this tenant's check, is a malformed object for this tenant and never one of its
+// corrections. (Each of the checker's two tenant guards alone is covered by the other; this kills the pair together.)
+func TestAnotherTenantsCorrectionAtItsOwnKeyListedForThisTenantIsMalformed(t *testing.T) {
+	r := newRig(t)
+	rows := chainRows(t, testTenant, 3, "")
+	other := goodCorrection()
+	other.TenantID = "ten_Bbbb2222"
+	other.WrongKey = strings.Replace(other.WrongKey, testTenant, "ten_Bbbb2222", 1)
+	canon, err := other.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, err := r.f.writer(t, r.clk).Put(tctx(t), other.Key(), canon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := foreignReader{Reader: r.f.reader(t, r.clk), v: Version{Key: other.Key(), VersionID: rc.VersionID}}
+	res, err := (Checker{Reader: reader}).Check(tctx(t), testTenant, rows)
+	if err != nil || len(res.Corrections) != 0 || len(res.Findings) != 1 || res.Findings[0].Kind != FindingMalformed || res.Anchors != 1 {
+		t.Fatalf("err %v %+v: the other tenant's correction must be one malformed object and no correction", err, res)
 	}
 }

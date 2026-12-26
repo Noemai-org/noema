@@ -80,6 +80,8 @@ type Verifier struct {
 	Anchors AnchorChecker
 	// Results is optional. When set, each tenant's result is stored, append-only (REC-07).
 	Results ResultStore
+	// Corrections is optional. A correction anchor voids a finding only when this says the Record holds the correction's event (REC-07). Nil: no correction is honoured (fail closed).
+	Corrections CorrectionEvidence
 }
 
 // TenantResult is the outcome for one tenant.

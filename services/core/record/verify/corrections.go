@@ -18,6 +18,12 @@ import (
 // recordKeyIdentity is the identity whose key signs a correction: the Record key (PERD 41.1, the identity core-record).
 const recordKeyIdentity = "core-record"
 
+// CorrectionEvidence says whether the Record holds the event that records a correction (REC-07, PERD 32.4: the Record comes first). It is the verifier's only way to learn that, and it answers for
+// the tenant under verification (INV-12). The Record event is not built yet (A2241 Q1, Q4 are open), so no adapter exists: with none wired corrections are not honoured.
+type CorrectionEvidence interface {
+	Holds(ctx context.Context, tenantID string, c anchor.FoundCorrection) (bool, error)
+}
+
 // applyCorrections removes from the result the findings that a verified correction names, by key and version ID, and nothing else. A correction that does not verify is a malformed object (a
 // finding, so a forged document is alerted, and it voids nothing). A key table that cannot be read is an error, never a pass. The voided anchor stays counted as an object that was read.
 func applyCorrections(ctx context.Context, q chain.Queryer, tenantID string, res anchor.Result) (anchor.Result, error) {

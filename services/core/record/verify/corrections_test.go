@@ -5,7 +5,10 @@ package verify_test
 // event, tenant, key and anchor is SYNTHETIC; the Record key is the SYNTHETIC core-record key of this test world.
 
 import (
+	"context"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/signing"
@@ -39,8 +42,17 @@ func (w *world) correction(t *testing.T, store *memStore, tenant, wrongKey, wron
 
 func (w *world) correctionAs(t *testing.T, store *memStore, tenant, wrongKey, wrongVersion, identity string, afterSigning corrOpt) anchor.Correction {
 	t.Helper()
+	return w.correctionWith(t, store, tenant, wrongKey, wrongVersion, identity, nil, afterSigning)
+}
+
+// correctionWith lets beforeSigning change the document before it is signed (so the signature covers it, as a signer's own choice of corrected_at is) and afterSigning after.
+func (w *world) correctionWith(t *testing.T, store *memStore, tenant, wrongKey, wrongVersion, identity string, beforeSigning, afterSigning corrOpt) anchor.Correction {
+	t.Helper()
 	c := anchor.Correction{Version: anchor.CorrectionVersion, TenantID: tenant, WrongKey: wrongKey, WrongVersionID: wrongVersion,
 		Reason: "The head was written for another run by mistake.", CorrectedAt: "2026-11-03T02:00:00Z", KeyID: identity + ".ed25519.1"}
+	if beforeSigning != nil {
+		beforeSigning(&c)
+	}
 	sb, err := c.SigningBytes()
 	if err != nil {
 		t.Fatalf("signing bytes: %v", err)
@@ -59,13 +71,44 @@ func (w *world) correctionAs(t *testing.T, store *memStore, tenant, wrongKey, wr
 	return c
 }
 
+// recordEvidence is a fake of the port that says whether the Record holds the event of a correction. holds answers every question; err makes it fail; asked is what it was asked.
+type recordEvidence struct {
+	mu      sync.Mutex
+	holds   bool
+	err     error
+	asked   []anchor.FoundCorrection
+	tenants []string
+}
+
+func (e *recordEvidence) Holds(_ context.Context, tenantID string, c anchor.FoundCorrection) (bool, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.asked = append(e.asked, c)
+	e.tenants = append(e.tenants, tenantID)
+	return e.holds, e.err
+}
+
+func (e *recordEvidence) count() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.asked)
+}
+
+// withCorrections wires the anchors and a Record that holds the event of every correction, for the tests that are about what a correction does once the Record has it.
+func (w *world) withCorrections(store *memStore) *recordEvidence {
+	w.withAnchors(store)
+	e := &recordEvidence{holds: true}
+	w.v.Corrections = e
+	return e
+}
+
 func (w *world) killSwitchOn(t *testing.T, tenant string) bool { return w.killed(t, tenant) }
 
 // REQ-AUD-007: the wrong anchor halts the tenant; a verified correction that names it voids it, so the next run finds nothing; the kill switch stays on.
 func TestAVerifiedCorrectionVoidsTheWrongAnchorAndTheTenantStaysStopped(t *testing.T) {
 	w := newWorld(t, "ten_aa")
 	store := &memStore{}
-	w.withAnchors(store)
+	w.withCorrections(store)
 	w.appendN(t, "ten_aa", 3)
 	w.anchorHead(t, store, "ten_aa")
 	key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
@@ -119,7 +162,7 @@ func TestACorrectionThatDoesNotVerifyChangesNothingAndIsAnAlertedFinding(t *test
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, "ten_aa")
 			store := &memStore{}
-			w.withAnchors(store)
+			w.withCorrections(store)
 			w.appendN(t, "ten_aa", 3)
 			key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
 			named := version
@@ -149,7 +192,7 @@ func TestACorrectionThatDoesNotVerifyChangesNothingAndIsAnAlertedFinding(t *test
 func TestACorrectionVoidsExactlyTheAnchorItNames(t *testing.T) {
 	w := newWorld(t, "ten_aa")
 	store := &memStore{}
-	w.withAnchors(store)
+	w.withCorrections(store)
 	w.appendN(t, "ten_aa", 4)
 	k1, v1 := w.wrongAnchor(t, store, "ten_aa", 2, "a")
 	k1b, v1b := w.wrongAnchor(t, store, "ten_aa", 2, "c") // the same key again: a second version, also wrong
@@ -186,7 +229,7 @@ func TestACorrectionVoidsExactlyTheAnchorItNames(t *testing.T) {
 func TestACorrectionMayNameAMalformedObjectAndThenTheTenantHasNoFinding(t *testing.T) {
 	w := newWorld(t, "ten_aa")
 	store := &memStore{}
-	w.withAnchors(store)
+	w.withCorrections(store)
 	w.appendN(t, "ten_aa", 2)
 	w.anchorHead(t, store, "ten_aa")
 	junkKey := anchor.TenantPrefix("ten_aa") + "00000000000000000009-SCHEDULED.json"
@@ -209,7 +252,7 @@ func TestACorrectionMayNameAMalformedObjectAndThenTheTenantHasNoFinding(t *testi
 func TestACorrectionDoesNotHideATruncationOfAnotherAnchor(t *testing.T) {
 	w := newWorld(t, "ten_aa")
 	store := &memStore{}
-	w.withAnchors(store)
+	w.withCorrections(store)
 	w.appendN(t, "ten_aa", 4)
 	w.anchorHead(t, store, "ten_aa") // the true anchor at 4
 	key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
@@ -230,7 +273,7 @@ func TestACorrectionDoesNotHideATruncationOfAnotherAnchor(t *testing.T) {
 func TestACorrectionNeverReachesAnotherTenant(t *testing.T) {
 	w := newWorld(t, "ten_aa", "ten_bb")
 	store := &memStore{}
-	w.withAnchors(store)
+	w.withCorrections(store)
 	w.appendN(t, "ten_aa", 3)
 	w.appendN(t, "ten_bb", 3)
 	keyB, versionB := w.wrongAnchor(t, store, "ten_bb", 2, "a")
@@ -284,7 +327,7 @@ func TestACorrectionSignedUnderARevokedKeyOnlyVerifiesFromBeforeItWasCompromised
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, "ten_aa")
 			store := &memStore{}
-			w.withAnchors(store)
+			w.withCorrections(store)
 			w.appendN(t, "ten_aa", 3)
 			key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
 			w.correction(t, store, "ten_aa", key, version, nil) // corrected_at 2026-11-03T02:00:00Z
@@ -292,6 +335,118 @@ func TestACorrectionSignedUnderARevokedKeyOnlyVerifiesFromBeforeItWasCompromised
 				t.Fatal(err)
 			}
 			rep, err := w.v.Run(ctx(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := rep.Results[0].Anchor.Findings == 0; got != c.voids {
+				t.Fatalf("anchor report %+v: voided %v, want %v", rep.Results[0].Anchor, got, c.voids)
+			}
+		})
+	}
+}
+
+// REQ-AUD-007, PERD 32.4 (the Record comes first), INV-11: a correction is honoured only when the Record holds its event. A correction that is signed and well formed but has no Record evidence
+// (no port wired, the port says no, or the port cannot answer) changes nothing: the wrong anchor still halts the tenant, and a port that cannot answer is an error, never a pass.
+func TestASignedCorrectionTheRecordDoesNotHoldChangesNothing(t *testing.T) {
+	cases := map[string]struct {
+		wire    func(w *world) *recordEvidence
+		wantErr bool
+	}{
+		"no evidence port is wired (the default)": {func(w *world) *recordEvidence { return nil }, false},
+		"the Record does not hold the event":      {func(w *world) *recordEvidence { e := &recordEvidence{holds: false}; w.v.Corrections = e; return e }, false},
+		"the Record cannot be read": {func(w *world) *recordEvidence {
+			e := &recordEvidence{err: errors.New("record: unavailable")}
+			w.v.Corrections = e
+			return e
+		}, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, "ten_aa")
+			store := &memStore{}
+			w.withAnchors(store)
+			ev := c.wire(w)
+			w.appendN(t, "ten_aa", 3)
+			key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
+			w.correction(t, store, "ten_aa", key, version, nil) // a valid signature by the Record key
+			rep, err := w.v.Run(ctx(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := rep.Results[0]
+			if c.wantErr {
+				if r.Status != verify.StatusError || r.Anchor.Outcome != verify.AnchorError || rep.Clean() {
+					t.Fatalf("result %+v: an evidence port that cannot answer must be an error, never a pass", r)
+				}
+				return
+			}
+			if r.Finding == nil || r.Finding.Kind != verify.BreakAnchorMismatch || !w.killSwitchOn(t, "ten_aa") || rep.Clean() || r.Anchor.Findings != 1 {
+				t.Fatalf("result %+v (killed %v): a correction the Record does not hold voided nothing it may", r, w.killSwitchOn(t, "ten_aa"))
+			}
+			if ev != nil && ev.count() != 1 {
+				t.Fatalf("the evidence port was asked %d times, want once for the one correction", ev.count())
+			}
+		})
+	}
+}
+
+// The port is asked about the correction the verifier read, for the tenant under verification (INV-12): the document, its key and its version.
+func TestTheRecordIsAskedAboutTheCorrectionOfTheTenantUnderVerification(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	store := &memStore{}
+	ev := w.withCorrections(store)
+	w.appendN(t, "ten_aa", 3)
+	key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
+	c := w.correction(t, store, "ten_aa", key, version, nil)
+	if rep, err := w.v.Run(ctx(t)); err != nil || !rep.Clean() {
+		t.Fatalf("%+v, %v", rep, err)
+	}
+	if len(ev.asked) != 1 || ev.tenants[0] != "ten_aa" || ev.asked[0].Doc != c || ev.asked[0].Key != c.Key() || ev.asked[0].VersionID == "" {
+		t.Fatalf("asked %+v for %v", ev.asked, ev.tenants)
+	}
+}
+
+// A correction that does not verify is never put to the Record: the forged document is a malformed finding and the port is not asked, so a forgery cannot reach Record evidence.
+func TestACorrectionThatDoesNotVerifyIsNotPutToTheRecord(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	store := &memStore{}
+	ev := w.withCorrections(store)
+	w.appendN(t, "ten_aa", 3)
+	key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
+	w.correctionAs(t, store, "ten_aa", key, version, "core-trust", nil)
+	if _, err := w.v.Run(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if ev.count() != 0 {
+		t.Fatalf("the Record was asked about a correction that does not verify (%d times)", ev.count())
+	}
+}
+
+// DEC-2026-11-01 D5, INV-11: the revoked-key rule is judged against the time the verifier reads the correction, never against a time inside the signed document, which the signer writes. A
+// revoked, compromised key can sign a correction that says it was made before the compromise; it must not verify.
+func TestARevokedKeyCannotBackdateACorrection(t *testing.T) {
+	for name, c := range map[string]struct {
+		compromisedSince string
+		correctedAt      string
+		voids            bool
+	}{
+		"dated before the compromise, read after it":            {"2026-11-03 01:00:00+00", "2026-11-03T00:30:00Z", false},
+		"dated long before the compromise, read after it":       {"2026-11-03 01:00:00+00", "2020-01-01T00:00:00Z", false},
+		"dated after the compromise, read after it":             {"2026-11-03 01:00:00+00", "2026-11-03T01:30:00Z", false},
+		"compromised only after the verifier reads it":          {"2026-11-03 03:00:00+00", "2026-11-03T02:00:00Z", true},
+		"compromised only after it is read, whatever it states": {"2026-11-03 03:00:00+00", "2026-11-03T09:00:00Z", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, "ten_aa")
+			store := &memStore{}
+			w.withCorrections(store)
+			w.appendN(t, "ten_aa", 3)
+			key, version := w.wrongAnchor(t, store, "ten_aa", 2, "a")
+			w.correctionWith(t, store, "ten_aa", key, version, "core-record", func(d *anchor.Correction) { d.CorrectedAt = c.correctedAt }, nil)
+			if _, err := w.admin.Exec(ctx(t), `SELECT key_revoke('core-record.ed25519.1', $1::timestamptz)`, c.compromisedSince); err != nil {
+				t.Fatal(err)
+			}
+			rep, err := w.v.Run(ctx(t)) // the verifier's clock reads 2026-11-03T02:00:00Z
 			if err != nil {
 				t.Fatal(err)
 			}
