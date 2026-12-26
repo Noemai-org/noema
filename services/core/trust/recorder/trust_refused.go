@@ -17,7 +17,7 @@ func (w *Writer) appendTrustRefused(ctx context.Context, tx pgx.Tx, r Request, d
 	if r.Decision.Outcome() != decide.Reject {
 		return nil
 	}
-	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "TRUST_REFUSED", SchemaVersion: "4.11",
+	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "TRUST_REFUSED", SchemaVersion: "4.15",
 		ObjectRef: decisionID, Payload: map[string]any{"decision_id": decisionID, "reason_codes": reasonStrings(r.Decision)}}); err != nil {
 		return fmt.Errorf("%sappend TRUST_REFUSED: %w", errPrefix, err)
 	}

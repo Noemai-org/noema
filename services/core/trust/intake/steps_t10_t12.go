@@ -295,6 +295,11 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		} else if stop {
 			return decide.Stop(gd)
 		}
+		if md, stop, err := e.modeGate(ctx, r); err != nil {
+			return decide.FailStep(err)
+		} else if stop {
+			return decide.Stop(md)
+		}
 		if over && !e.endsAtT12(ctx) {
 			return e.rateLimited(r)
 		}

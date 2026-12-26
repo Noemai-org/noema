@@ -120,7 +120,7 @@ class TheDefinition(PolicyEvaluated):
         self.assertEqual(props["rule_ids"]["items"]["$ref"], pack_id)  # policy-rule.v2 rule_id
         self.assertEqual(props["policy_version"]["pattern"], defs("v4")["RevalidationFailedPayload"]["properties"]["policy_version"]["pattern"])
         decision = SCHEMAS["decision-record.v3.json"]["properties"]["reason_codes"]
-        self.assertEqual(json.dumps(props["reason_codes"]["items"]["oneOf"]), json.dumps(decision["items"]["oneOf"]).replace("/enums.v1.json", "/enums.v3.json"))  # A1383: v1 is legacy
+        self.assertEqual(json.dumps(props["reason_codes"]["items"]["oneOf"]), json.dumps(decision["items"]["oneOf"]).replace("/enums.v5.json", "/enums.v3.json"))  # A2285: the record's list has one code more, CAPABILITY_MODE_NOT_SET, which a policy never states
         self.assertEqual(SCHEMAS["enums.v3.json"]["$defs"]["CoreReasonCode"]["enum"], SCHEMAS["enums.v1.json"]["$defs"]["CoreReasonCode"]["enum"])
         self.assertEqual((props["reason_codes"]["type"], props["reason_codes"]["minItems"], props["reason_codes"]["uniqueItems"]), ("array", 1, True))
         self.assertEqual({k: v for k, v in props["rule_ids"].items() if k != "description"}, {"type": "array", "items": {"$ref": pack_id}, "uniqueItems": True})  # 4.14: no minItems

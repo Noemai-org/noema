@@ -57,7 +57,7 @@ DEFINED = {
     "POLICY_EVALUATED": ("4.14", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines; 4.14 admits an empty rule_ids (TRU-08)
     "SLA_EVALUATED": ("4.12", "SlaEvaluatedPayload"),  # A1862, A1887: a v3 type whose payload 4.12 defines
     "HANDOFF_OPENED": ("4.13", "HandoffOpenedPayload"),  # A1891, a new type of minor 4.13
-    "TRUST_REFUSED": ("4.11", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11
+    "TRUST_REFUSED": ("4.15", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11; one core code more at 4.15 (A2285)
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",
