@@ -90,5 +90,13 @@ class Shards(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0, args)
 
 
+class TheShardsTimeLimit(unittest.TestCase):
+    def test_the_shard_gives_each_package_twenty_minutes(self) -> None:
+        """Go stops a package after 10 minutes unless it is told otherwise, and `cmd/core` takes most of that in CI. Approved by the Founder on 26 Dec 2026."""
+        text = (HERE.parent.parent / ".github/workflows/core.yml").read_text(encoding="utf-8")
+        runs = [line.split() for line in text.splitlines() if "go test" in line and "/tmp/shard-packages.txt" in line]
+        self.assertEqual(runs, [["go", "test", "-race", "-timeout", "20m", "$(cat", "/tmp/shard-packages.txt)"]])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@ Date: 2026-12-06 · Status: built and in CI; the pack checker (validate and mani
 ## What this is for
 
 A pack is the data file set that tells the core what a domain's intents, policies, capabilities and action graphs are. Packs are data, never code (SoT section 51). `packcheck` checks a pack before it is loaded: the shape, the references, the predicates, the graphs, the routing and the file manifest. The pack authors and CI call it; the core does not import it. It is one code path (`checks.py`) for the command line, the tests and CI.
+- Units (A946, N18): a pack whose `schema_version` has major 2 or 3 (`has_units_contract`, which compares the major as text and never converts it to an integer) that has a Quantity slot and no `units[]` fails check `units`. A pack.v1 is not refused (the gate keeps its transitional check for pack.v1 only; debt entry in `status/UND-19-n18.md`). Tests: `test_pack_units.py`.
 
 ## Tasks and requirements
 
@@ -19,8 +20,11 @@ A pack is the data file set that tells the core what a domain's intents, policie
 
 ## What is done
 
+- Template keys (A1974, UND-07; 2026-12-24). Beside the required `<outcome_id>/<classification>` keys and their parts, a locale file may hold `<outcome_id>/<state>` for each state the pack's `explanation_advice` names, even when no reconciliation rule produces it yet, and `<node_id>/REJECT_<REASON>` for an intent node that has no outcome. Both are allowed and neither is required. Example: `pack.meta.out_of_scope/REJECT_OUT_OF_SCOPE/advice_do`.
+- The questions that ask a person to choose (AMB-02, AMB-03, A1971; 2026-12-24). A locale file may hold a text for each `disambiguation.options_key` and each `attribute_order[].question_key` the pack names, and for no other such key. None is required: a question with no text is handed off. Example: with `"options_key": "syn.clarify.options"` in the pack, `"syn.clarify.options": "Which one do you mean?"` is allowed.
 - `python tools/packcheck validate [--conformance] [--templates-required] <pack.json>`: exit 1 on any problem. Checks include: schema, references, capabilities, predicates (parse and type-check), graphs, routing, reason-code namespaces, the `understanding` block and `matcher_ref`, write-when, slot questions, disambiguation, and the conformance caps.
 - Graphs load as `action-graph.v2.json` and must be a graph, never a list of endpoints (PCK-04; DEC-2026-10-31 D9): every root names a node; every non-root node has an incoming edge; every node has a postcondition; every WRITE node has a precondition; a graph of more than one node is connected.
+- Read capabilities (CAP-01, A1949; 2026-12-24): an evidence source that names a `read_capability` names a declared one that is not prohibited, has no side effect and carries `limits.circuit_breaker`; check name `read_capability`. A source may name none.
 - Roles (A377, interim): `ROLE:<role>` in an approver requirement or trust profile must name one of the four roles (customer, ops, approver, audit); check name `roles`.
 - `python tools/packcheck manifest <manifest.json> [<pack-dir>]` (PCK-02, A333): fails on a changed SHA-256, a missing file, an unlisted file of a listed kind, a graph named by the pack but not pinned (or the reverse, A510), an id the manifest names that the file lacks, and a path that escapes the pack folder. Schema is `packs/schemas/manifest.v1.json`.
 - `trust_routing` (A544): `validate` reads `limits/trust_limits.json` next to the pack and checks the routing it names is the pack's own (escalation reasons, clock phases, freezes, anchors, no duplicate routes). It checks no value for being right.

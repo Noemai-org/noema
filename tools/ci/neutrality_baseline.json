@@ -490,9 +490,6 @@
  "services/core/evidence/layer/builder_test.go": {
   "term:debit": 6
  },
- "services/core/evidence/layer/classify.go": {
-  "forbidden_import": 1
- },
  "services/core/evidence/layer/status.go": {
   "term:customer": 2
  },
@@ -548,9 +545,6 @@
   "term:debit": 1,
   "term:fin": 4,
   "term:ledger": 1
- },
- "services/core/evidence/readseal/readseal.go": {
-  "forbidden_import": 1
  },
  "services/core/evidence/readseal/readseal_test.go": {
   "term:payment": 1
@@ -1410,9 +1404,6 @@
   "term:NGN": 2
  },
  "services/core/trust/grants/grants_test.go": {
-  "term:ledger": 2
- },
- "services/core/trust/grants/keyfiles/keyfiles_test.go": {
   "term:ledger": 2
  },
  "services/core/trust/intake/a255_round_test.go": {

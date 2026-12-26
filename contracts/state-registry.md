@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs docs/engineering/state-registry.md at docs commit a3da20598b8d95089d90190d9a0fd66fbd97d8ea. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs docs/engineering/state-registry.md at docs commit 7c9db12c13cc63054ca0d45925dcc01b5a8da228. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # State registry
 
@@ -64,7 +64,7 @@ Legacy note: the READY / WAITING / BLOCKED / CLARIFICATION_REQUIRED trust state 
 | Object · field | Values | Enumerated? | Source | Rules |
 |---|---|---|---|---|
 | Execution Receipt · `execution_state` | `DISPATCHED`, `ACKNOWLEDGED`, `OUTCOME_UNKNOWN`, `REJECTED_BY_TARGET`, `REJECTED_STALE_VERSION`, `FAILED_TERMINAL` | Complete | §43.3 | Execution never writes `SUCCEEDED`; that word belongs to Outcome (§43.3). `REJECTED_STALE_VERSION` voids the grant, returns the case to Trust and is never retried automatically (INV-27). Timeout or silence is `OUTCOME_UNKNOWN` (INV-07, AGENT-07). A write is retried only under a new grant (AGENT-08, INV-15). |
-| Transaction · derived state `classification` | `SUCCESS_CONFIRMED`, `REJECTED_CONFIRMED`, `DEBIT_POSTED_CREDIT_UNCONFIRMED`, `SETTLEMENT_PENDING`, `REVERSAL_PENDING`, `REVERSED_CONFIRMED`, `POSSIBLE_DUPLICATE`, `PARTIAL`, `EXECUTION_OUTCOME_UNKNOWN`, `CONTRADICTORY_STATE`, `EVENT_ORDER_UNCERTAIN`, `INSUFFICIENT_EVIDENCE` | Complete | PERD v1.18 state table (§35.5); [OD-P-10](../open-decisions.md#od-p-10) | A closed list of its own (A272). It is not an Execution Receipt state: `EXECUTION_OUTCOME_UNKNOWN` is a classification and `OUTCOME_UNKNOWN` is a receipt state, and neither is accepted where the other is expected (contract tests of CON-06). |
+| Transaction · derived state `classification` | `SUCCESS_CONFIRMED`, `REJECTED_CONFIRMED`, `ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED`, `FINALITY_PENDING`, `COMPENSATION_PENDING`, `COMPENSATION_CONFIRMED`, `POSSIBLE_DUPLICATE`, `PARTIAL`, `EXECUTION_OUTCOME_UNKNOWN`, `CONTRADICTORY_STATE`, `EVENT_ORDER_UNCERTAIN`, `INSUFFICIENT_EVIDENCE` | Complete | PERD v1.18 state table (§35.5); [OD-P-10](../open-decisions.md#od-p-10) | Four names renamed by A1067 ([`DEC-2026-12-09-horizontal-neutrality`](../decisions/DEC-2026-12-09-horizontal-neutrality.md); `enums.v3`; PERD §22.3); Record events already stored keep the old values and stay readable. A closed list of its own (A272). It is not an Execution Receipt state: `EXECUTION_OUTCOME_UNKNOWN` is a classification and `OUTCOME_UNKNOWN` is a receipt state, and neither is accepted where the other is expected (contract tests of CON-06). |
 | Execution Receipt · `transport_result` | e.g. `TIMEOUT` | Example only | §43.3 | No value set is defined. Do not infer one. |
 | Execution Receipt · `attempt` | integer | n/a | §35.5, §43.3 | A retry increments `attempt` and keeps the logical idempotency key. A new logical resolution epoch gives a new key (§35.5). |
 | Capability descriptor · `retry_safety` | `NATIVE_IDEMPOTENT`, `QUERYABLE_BY_KEY`, `NONE` | Complete | §43.8 | `NONE` is never retried automatically; an uncertain result is escalated (INV-24). No duplicate effect is promised except where the target lets Noema prove it (§13.1). |
@@ -97,7 +97,7 @@ From SoT §35.5, [CONVICTION]. These are classifications of a situation, each wi
 | Classification | When | Required behaviour |
 |---|---|---|
 | `EXECUTION_OUTCOME_UNKNOWN` | Ledger debit posted, switch timed out, destination unconfirmed | Verify through approved reads; never assume success or failure; never retry blindly. |
-| `REVERSED_CONFIRMED` | Original debit and its reversal both confirmed | Explain the verified reversal; start no further action. |
+| `COMPENSATION_CONFIRMED` | Original debit and its reversal both confirmed | Explain the verified reversal; start no further action. |
 | `CONTRADICTORY_STATE` | Ledger debit, switch says failed, destination shows a credit | Freeze consequential writes on the target (INV-20); gather evidence; escalate. |
 | `OUTCOME_UNKNOWN` | A case write may have committed but the response was lost | Query by the stable idempotency key; never create a duplicate case. |
 | `STALE_EVIDENCE` | Evidence older than its effective freshness limit (the stricter of the source's and the trust profile's) | Refresh or send to review; no consequential action on stale evidence. |

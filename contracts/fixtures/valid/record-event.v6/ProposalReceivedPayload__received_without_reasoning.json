@@ -1,0 +1,28 @@
+{
+  "proposal_id": "prp_SYNTH01",
+  "request_id": "0f6b2c3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f",
+  "agent_id": "agt_SYNTH01",
+  "kid": "agk_SYNTH01",
+  "delegation_ref": "dlg_SYNTH01",
+  "capability_id": "work.item.move_to_review",
+  "target_ref": "work.item:ITEM001",
+  "body_sha256": "sha256:abababababababababababababababababababababababababababababababab",
+  "params_sha256": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "signature_sha256": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "key_list_digest": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "key_list_generation": 3,
+  "assurance": "SESSION",
+  "agent_verification": {
+    "facts": [
+      "SIGNATURE_VALID",
+      "KEY_BOUND_TO_TOKEN",
+      "KEY_BOUND_TO_AGENT",
+      "FRESHNESS_VALID",
+      "AUDIENCE_MATCH",
+      "TENANT_MATCH",
+      "DELEGATION_PRESENT",
+      "DELEGATION_UNEXPIRED",
+      "DELEGATION_UNREVOKED"
+    ]
+  }
+}

@@ -148,6 +148,9 @@ type PlanRequest struct {
 	Facts map[string]string
 	// EvidencePacket is the evidence packet for a graph `evidence_packet` param; set only by a continuation evaluation.
 	EvidencePacket string
+	// Continuation is true only for a continuation evaluation (EvaluateStep, A1258): the steps before this one have run, so they are not in this plan. A first evaluation leaves it false, and
+	// the planner then refuses a step whose dependency is not planned with it (PLN-03, REQ-AG-003).
+	Continuation bool
 }
 
 // PlanStep is one step of a plan as plain values: the capability, the target and the hash of the parameters. Its index in Plan.Steps is its plan step number.
@@ -209,6 +212,8 @@ type RecordRequest struct {
 	// recompute the binding of that confirmation. It is NOT the grant's evidence_set_hash (the snapshot's set hash, which the adapter takes from the snapshot): the grant never carries
 	// it. Empty for an ALLOW that follows no confirmation and for every other decision.
 	ConfirmationBindingEvidenceHash string
+	// Agent is the admitted intent's agent (BEN-39 P5b), set only on an ALLOW with steps: every grant of the decision is then issued as the agent's. nil for a person's intent and every other decision.
+	Agent *AgentActor
 	// DeclinedRequestID is the confirmation request (cfr_...) a REJECT DECLINED_BY_APPROVER rests on (A470, A542): required and well formed for that reject (the intake and the Recorder's
 	// adapter refuse an empty or malformed one) and empty for every other decision. The Recorder's writer shape-checks it and refuses any other outcome that names one.
 	DeclinedRequestID string

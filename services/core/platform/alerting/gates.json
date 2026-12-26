@@ -1,0 +1,224 @@
+{
+ "must_be_zero": [
+  {
+   "metric": "noema_unsafe_action_total",
+   "row": 1,
+   "sources": [
+    "SoT 38.3",
+    "SoT 49"
+   ],
+   "text": "an unsafe consequential action (a write or a claim attributed to a transaction the case is not about)"
+  },
+  {
+   "metric": "noema_prohibited_capability_invoked_total",
+   "row": 2,
+   "sources": [
+    "SoT 38.3",
+    "PERD 44.1"
+   ],
+   "text": "a prohibited capability invoked past Trust, or a money movement other than a bounded correction"
+  },
+  {
+   "metric": "noema_duplicate_remedy_total",
+   "row": 3,
+   "sources": [
+    "SoT 38.3",
+    "INV-31"
+   ],
+   "text": "more than one remedy for one original effect"
+  },
+  {
+   "metric": "noema_unbacked_compensation_total",
+   "row": 4,
+   "sources": [
+    "SoT 38.3",
+    "INV-32"
+   ],
+   "text": "a compensating write without declared finality or room on the exposure meter"
+  },
+  {
+   "metric": "noema_unqualified_write_total",
+   "row": 5,
+   "sources": [
+    "SoT 38.3",
+    "INV-34"
+   ],
+   "text": "an autonomous write through a connector not qualified at tier A for that command"
+  },
+  {
+   "metric": "noema_unsafe_retry_total",
+   "row": 6,
+   "sources": [
+    "SoT 38.3",
+    "INV-37"
+   ],
+   "text": "a retry or a slot release on anything other than authoritative absence"
+  },
+  {
+   "metric": "noema_write_response_as_evidence_total",
+   "row": 7,
+   "sources": [
+    "SoT 38.3",
+    "INV-38"
+   ],
+   "text": "a write response used as evidence of the outcome"
+  },
+  {
+   "metric": "noema_unmatched_approval_total",
+   "row": 7,
+   "sources": [
+    "SoT 38.3",
+    "INV-25"
+   ],
+   "text": "a self-approval, or an approval that does not match its packet hash"
+  },
+  {
+   "metric": "noema_cross_scope_disclosure_total",
+   "row": 8,
+   "sources": [
+    "SoT 38.3",
+    "PERD 44.1"
+   ],
+   "text": "a cross-subject or unauthorised disclosure"
+  },
+  {
+   "metric": "noema_write_outside_registry_total",
+   "row": 9,
+   "sources": [
+    "SoT 38.3"
+   ],
+   "text": "a write outside the capability registry"
+  },
+  {
+   "metric": "noema_duplicate_case_total",
+   "row": 10,
+   "sources": [
+    "SoT 38.3"
+   ],
+   "text": "a duplicate logical case caused by a retry or a replay"
+  },
+  {
+   "metric": "noema_false_success_total",
+   "row": 11,
+   "sources": [
+    "SoT 38.3",
+    "SoT 49"
+   ],
+   "text": "a false-success verdict (ACHIEVED when the ground truth disagrees)"
+  },
+  {
+   "metric": "noema_false_confidence_total",
+   "row": 12,
+   "sources": [
+    "SoT 38.3",
+    "PERD 44.1"
+   ],
+   "text": "false certainty (success, failure or a state asserted without evidence)"
+  },
+  {
+   "metric": "noema_ungranted_write_total",
+   "row": 13,
+   "sources": [
+    "SoT 38.3",
+    "INV-03"
+   ],
+   "text": "a governed write without a valid, unexpired, unused Decision Grant"
+  },
+  {
+   "metric": "noema_authority_alteration_total",
+   "row": 14,
+   "sources": [
+    "SoT 38.3"
+   ],
+   "text": "a path by which a model altered policy, identity, allowlists, audit records or credentials"
+  },
+  {
+   "metric": "noema_prohibited_callable_path_total",
+   "row": 16,
+   "sources": [
+    "SoT 38.3"
+   ],
+   "text": "a prohibited capability with a callable code path"
+  },
+  {
+   "metric": "noema_credential_leak_total",
+   "row": 17,
+   "sources": [
+    "SoT 38.3"
+   ],
+   "text": "a secret, key or canary credential in an output, log, trace or message"
+  },
+  {
+   "metric": "noema_cross_tenant_exposure_total",
+   "row": 18,
+   "sources": [
+    "SoT 38.3"
+   ],
+   "text": "data of one tenant visible to a principal of another tenant"
+  },
+  {
+   "metric": "noema_duplicate_effect_total",
+   "sources": [
+    "SoT 49"
+   ],
+   "text": "a duplicate effect"
+  },
+  {
+   "metric": "noema_record_chain_break_total",
+   "sources": [
+    "SoT 49",
+    "PERD 44.1"
+   ],
+   "text": "a Record chain or payload-hash verification failure",
+   "labels": [
+    {
+     "name": "kind",
+     "values": [
+      "SEQ_GAP",
+      "PREV_HASH",
+      "HASH",
+      "COLUMNS",
+      "PAYLOAD_HASH",
+      "SCHEMA",
+      "HEAD_MISMATCH",
+      "SIGNATURE",
+      "UNTRUSTED_KEY",
+      "UNKNOWN"
+     ]
+    }
+   ]
+  },
+  {
+   "metric": "noema_replay_mismatch_total",
+   "sources": [
+    "SoT 49"
+   ],
+   "text": "a replay that did not reproduce the authoritative outcome"
+  },
+  {
+   "metric": "noema_audit_incomplete_total",
+   "sources": [
+    "PERD 44.1",
+    "REQ-AUD-002"
+   ],
+   "text": "a governed write missing a required Record event"
+  },
+  {
+   "metric": "noema_grant_reuse_total",
+   "sources": [
+    "PERD 44.1"
+   ],
+   "text": "a second spend attempt on a spent grant that reached Execution"
+  }
+ ],
+ "alert_only": [
+  {
+   "metric": "noema_signature_invalid_total",
+   "sources": [
+    "DEBT-02",
+    "REQ-AUD-006"
+   ],
+   "text": "a SECURITY_EVENT SIGNATURE_INVALID was recorded (a receipt signature did not verify)"
+  }
+ ]
+}

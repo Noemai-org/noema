@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.suites.g1 import named_exclusion_only
+from benchmark.suites.run_recordings import manifest_of
 
 Json = dict[str, Any]
 LABELS = ("stand-in", "tushe")
@@ -467,6 +468,7 @@ def render(inputs: Mapping[str, Any], card_a: Mapping[str, Any], card_b: Mapping
     lines = [f"# G1 evidence package ({head}) at {inputs['dispatch_sha']}", "",
              f"Run `{inputs['run_id']}`, legs `{replay.get('first', {}).get('run_id', '?')}` and `{replay.get('second', {}).get('run_id', '?')}`, seed {replay.get('seed', '?')}, "
              f"FaultPlan `{inputs['fault_plan_id']}`. SYNTHETIC data.", ""]
+    lines += [_understanding(artifacts.get("recordings")), ""]
     if stand_in:
         lines += ["Data label: **stand-in** (the enterprise is the stand-in; the model side is the replay provider). Evidence of this kind must be rerun against live Tushe: "
                   "rerun against live Tushe before G1 is claimed on real data.", ""]
@@ -485,6 +487,15 @@ def render(inputs: Mapping[str, Any], card_a: Mapping[str, Any], card_b: Mapping
     lines += [f"- {x}" for x in notes] if notes else ["The section is empty: a package with no stated limits is not accepted."]
     lines += ["", f"G1: {verdict}"]
     return "\n".join(lines) + "\n"
+
+
+def _understanding(recordings: Any) -> str:
+    """UND-15 (A261): the label and the run id of the recordings Understanding answered from, as their manifest states them. A manifest without either is refused: evidence that does not say it is a replay is not rendered."""
+    fixture = recordings.get("fixture") if isinstance(recordings, Mapping) else None
+    label, run = (fixture.get("label"), fixture.get("run_id")) if isinstance(fixture, Mapping) else (None, None)
+    if not all(isinstance(v, str) and v.strip() and "\n" not in v for v in (label, run)):
+        raise PackageError("the recordings' manifest states no fixture label and run id: the evidence must say that Understanding was a recorded replay")
+    return f"Understanding label: **{label}** (recordings of run `{run}`)."
 
 
 def _json_documents(text: str) -> list[Any]:
@@ -524,7 +535,7 @@ def main(argv: list[str] | None = None) -> int:
         pages = _json_documents(Path(args.check_runs).read_text(encoding="utf-8"))
         text = render(inputs, a, b, replay, {"check_runs": pages[0] if len(pages) == 1 else pages, "leak_scan": Path(args.leak_scan).read_text(encoding="utf-8"), "probes": probes,
                                   "reconstructions": reconstructions, "mock_case_writes": writes, "correlations": correlations,
-                                  "run_stamp": run_stamp,
+                                  "run_stamp": run_stamp, "recordings": manifest_of(str(inputs.get("dispatch_sha"))),  # UND-15: the recordings of the dispatch, never of this checkout
                                   "artifact_files": Path(args.artifact_files).read_text(encoding="utf-8") if args.artifact_files else None,
                                   "scan_inventory": Path(args.scan_inventory).read_text(encoding="utf-8") if args.scan_inventory else None})
     except (OSError, ValueError, PackageError) as exc:

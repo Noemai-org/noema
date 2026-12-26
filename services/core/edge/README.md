@@ -11,6 +11,7 @@ The edge is where client traffic meets the core. Every public request passes thr
 - EDG-01 – Core edge: synthetic IdP session checks, per-session rate limits, role enforcement per route – In progress, blocked=true (tasks.csv)
 - EDG-02 – The server-sent events route – In progress, blocked=true (see [events](events/README.md))
 - EDG-03 – The edge response cap on `POST /v1/conversations` – Done
+- SEC-22 – The Authenticator seam (P6): `edge.Options.Verifier` takes any `session.Authenticator`; the synthetic IdP's verifier is the first; [the contract](../../../docs/security/authenticator-contract.md)
 - SEC-04 – Control plane separated from data plane – Done (the public edge refuses admin and key routes at construction)
 - PERD REQs: REQ-API-004, REQ-API-002, REQ-SEC-001, REQ-INP-002, REQ-SEC-008. SoT: INV-12, AGENT-10, AGENT-16. Ruling A1, A54, OD-P-79.
 
@@ -46,6 +47,7 @@ The session public key, tenants list and limits document; `make bench-tokens` fo
 | `edge/session` | token verifier, role gate, body guard | [session](session/README.md) |
 | `edge/events` | the SSE route | [events](events/README.md) |
 | `edge/edgetest` | test tokens | [edgetest](edgetest/README.md) |
+| `edge/authtest` | the conformance suite of `session.Authenticator` (SEC-22) | [authtest](authtest/README.md) |
 | `cmd/core` | composition root | [../cmd/core](../cmd/core/) |
 | `inputgateway`, `record/reconstruct` | routes behind the edge | [../inputgateway](../inputgateway/README.md), [../record/reconstruct](../record/reconstruct/README.md) |
 | Contracts | `session-limits.v1`, error envelope | [../../../contracts](../../../contracts/) |

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -28,15 +27,24 @@ type GovernedSlot struct {
 // refusals as Issue, in the same order, and ErrSlot for a slot that cannot be bound. The signature is over the v2 label (crypto.GrantV2SigningMessage), so a v1 signature never verifies
 // as a v2 one.
 func (i *Issuer) IssueV2(d decide.Decision, s Step, slot GovernedSlot) (contracts.DecisionGrantV2, error) {
+	return i.issueV2(d, s, &slot)
+}
+
+// IssueStepV2 issues the decision-grant.v2 of a step that needs one (BEN-39 P5b): a governed step (its Slot) or an agent's step (its Agent), or both. A step that is neither is ErrStep: it is
+// issued a v1 grant by Issue.
+func (i *Issuer) IssueStepV2(d decide.Decision, s Step) (contracts.DecisionGrantV2, error) {
+	if s.Slot == nil && s.Agent == nil {
+		return contracts.DecisionGrantV2{}, fmt.Errorf("%w: a step that is neither governed nor an agent's is issued a v1 grant", ErrStep)
+	}
+	return i.issueV2(d, s, s.Slot)
+}
+
+// issueV2 builds and signs the v2 grant: the slot members when slot is set, the agent members (actor kind AGENT, the delegation, the SESSION assurance) when s.Agent is set. The signature covers them.
+func (i *Issuer) issueV2(d decide.Decision, s Step, slot *GovernedSlot) (contracts.DecisionGrantV2, error) {
 	p, err := i.begin(d, s)
 	if err != nil {
 		return contracts.DecisionGrantV2{}, err
 	}
-	key, err := slotkey.Derive(slot.Family, slot.SubjectRef)
-	if err != nil || slot.Epoch < 1 {
-		return contracts.DecisionGrantV2{}, ErrSlot
-	}
-	sk, epoch := contracts.CommonV2SlotKey(key), slot.Epoch
 	versions := make([]contracts.DecisionGrantV2TargetVersionsItem, 0, len(s.TargetVersions))
 	for _, tv := range s.TargetVersions {
 		versions = append(versions, contracts.DecisionGrantV2TargetVersionsItem(tv))
@@ -48,7 +56,19 @@ func (i *Issuer) IssueV2(d decide.Decision, s Step, slot GovernedSlot) (contract
 		ParamsHash: s.ParamsHash, EvidenceSetHash: s.EvidenceSetHash, PlanHash: s.PlanHash, PlanStep: s.PlanStep, TargetVersions: versions,
 		PolicyVersion: p.policy, PackVersion: p.basis.PackVersion,
 		NotBefore: contracts.CommonV1Timestamp(p.notBefore), ExpiresAt: contracts.CommonV1Timestamp(p.expiry),
-		Nonce: p.nonce, SingleUse: true, SlotKey: &sk, SlotEpoch: &epoch,
+		Nonce: p.nonce, SingleUse: true,
+	}
+	if slot != nil {
+		key, err := slotkey.Derive(slot.Family, slot.SubjectRef)
+		if err != nil || slot.Epoch < 1 {
+			return contracts.DecisionGrantV2{}, ErrSlot
+		}
+		sk, epoch := contracts.CommonV2SlotKey(key), slot.Epoch
+		g.SlotKey, g.SlotEpoch = &sk, &epoch
+	}
+	if s.Agent != nil {
+		kind, dlg, assurance := contracts.EnumsV2ActorKindAGENT, contracts.CommonV2DelegationId(s.Agent.DelegationRef), contracts.EnumsV2AssuranceSESSION
+		g.ActorKind, g.DelegationRef, g.Assurance = &kind, &dlg, &assurance
 	}
 	if s.ConfirmationEventID != "" {
 		c := contracts.CommonV1ConfirmationEventId(s.ConfirmationEventID)
@@ -58,11 +78,11 @@ func (i *Issuer) IssueV2(d decide.Decision, s Step, slot GovernedSlot) (contract
 	if err != nil {
 		return contracts.DecisionGrantV2{}, fmt.Errorf("%w: %v", ErrStep, err)
 	}
-	sig, err := i.keys.ring.SignWith(i.keys.signing, crypto.GrantV2SigningMessage(canon))
+	sig, err := i.signer.Sign(crypto.GrantV2SigningMessage(canon))
 	if err != nil {
 		return contracts.DecisionGrantV2{}, fmt.Errorf("grants: sign: %w", err)
 	}
-	g.Sig = contracts.CommonV1Sig{KeyId: i.keys.signing, Value: sig}
+	g.Sig = contracts.CommonV1Sig{KeyId: i.signer.KeyID(), Value: sig}
 	raw, err := json.Marshal(g)
 	if err != nil {
 		return contracts.DecisionGrantV2{}, fmt.Errorf("grants: %w", err)
@@ -72,17 +92,4 @@ func (i *Issuer) IssueV2(d decide.Decision, s Step, slot GovernedSlot) (contract
 		return contracts.DecisionGrantV2{}, fmt.Errorf("%w: %v", ErrStep, err)
 	}
 	return g, nil
-}
-
-// VerifyV2 checks the signature of a decision-grant.v2 under the key it names, which must be active. A body whose schema_version is not major 2, or whose signature is not over the v2 label,
-// is ErrSignature.
-func (k *Keys) VerifyV2(g contracts.DecisionGrantV2) error {
-	if !strings.HasPrefix(g.SchemaVersion, "2.") {
-		return ErrSignature
-	}
-	canon, err := canonicalOf(g)
-	if err != nil || !k.VerifyBytes(g.Sig, crypto.GrantV2SigningMessage(canon)) {
-		return ErrSignature
-	}
-	return nil
 }
