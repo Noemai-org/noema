@@ -669,3 +669,18 @@ func TestAnAnswerTheCoreDidNotClearlyAcceptIsNeverSentAgain(t *testing.T) {
 		t.Errorf("another person: %v, %d calls", err, len(core2.calls))
 	}
 }
+
+// A2305: if the sign-in client ever gave back no approver token for an answer, the manager ends the action and sends nothing; the ID token is never sent in its place.
+func TestAnAnswerWhoseSignInGaveNoApproverTokenEndsAndSendsNothing(t *testing.T) {
+	w := newWorld(t)
+	w.si.done.Approval = ""
+	core := &fakeCore{ans: coreclient.Answer{Recorded: true}}
+	m := withCore(t, w, core)
+	s, _ := m.Start(t.Context(), "usr_opsone", "sess1", answerIt("ACCEPT"))
+	if _, err := m.Callback(t.Context(), s.CookieValue, "state", "code"); !errors.Is(err, actions.ErrSignIn) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(core.calls) != 0 {
+		t.Errorf("%v, %d calls", err, len(core.calls))
+	}
+}

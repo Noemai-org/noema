@@ -6,6 +6,9 @@
 // token is checked with ONE fixed algorithm per provider, ES256 or RS256 (A2022), the keys the deployment mounted, the issuer, the audience, the time, this sign-in's nonce, and the tenant of
 // this console. Every failure is the one error ErrRefused, which names no cause (INV-16); Reason gives the operator's log a closed word.
 //
+// An approver's answer (BeginApproval, A2305) is the same sign-in made fresh, with the packet, the binding and the decision told to the provider; the provider's answer then also holds a separate approver token,
+// which the console keeps as an opaque string for the core's header and never reads.
+//
 // The login time the provider signed (auth_time) is returned and is the only source of a fresh sign-in (A1905); the console reads no other claim of the token than the ones named in verify.go.
 // `edge/session.Authenticator` is the seam the core's own edge uses for a bearer credential; it is on main and not on this branch's base, and it verifies a credential rather than running a login.
 // This package is the console's login and returns an Identity; the adapter to that seam is for the slice that stacks on main (status/UI-08.md).
@@ -64,6 +67,7 @@ type pending struct {
 	state, nonce, verifier string
 	created                time.Time
 	action                 bool   // a sign-in for one exact action (BeginAction), which only CompleteAction finishes
+	approval               bool   // the action is an approver's answer (BeginApproval): the provider must also give the approver token
 	redirect               string // the address this sign-in was begun with: the token exchange names the same one
 }
 
@@ -144,7 +148,32 @@ func (c *Client) BeginAction(actionHash string, fresh bool) (actionID, redirect 
 	return c.begin(actionHash, true, fresh)
 }
 
+// ApprovalBinding is what the approver was shown, told to the identity provider with the step-up request so that the approver token it signs is for this packet and no other (A2305): the hash
+// of the stored approval packet, the confirmation request's binding hash and the decision. The console reads all three from the stored request; none is the person's input.
+type ApprovalBinding struct {
+	PacketHash, BindingHash, DecisionID string
+}
+
+var decisionRe = regexp.MustCompile(`\Adec_[0-9A-Za-z]{1,32}\z`)
+
+// BeginApproval starts the sign-in of an approver's answer (A2305): always a fresh login (`prompt=login`, `max_age=0`), the nonce is the answer's action hash as for any action, and the three members
+// of the binding go to the provider as `packet_hash`, `binding_hash` and `decision_id`, so that the approver token the provider signs afterwards names the packet the person saw. The provider
+// is the enterprise's: Noema is not an identity provider and signs nothing. What the token says is checked only by Trust.
+func (c *Client) BeginApproval(actionHash string, b ApprovalBinding) (actionID, redirect string, err error) {
+	if !actionNonceRe.MatchString(actionHash) {
+		return "", "", errors.New("oidc: the action's hash is not a sha256")
+	}
+	if !actionNonceRe.MatchString(b.PacketHash) || !actionNonceRe.MatchString(b.BindingHash) || !decisionRe.MatchString(b.DecisionID) {
+		return "", "", errors.New("oidc: the packet, the binding and the decision are each required in their own form")
+	}
+	return c.beginWith(actionHash, true, true, &b)
+}
+
 func (c *Client) begin(fixedNonce string, action, fresh bool) (loginID, redirect string, err error) {
+	return c.beginWith(fixedNonce, action, fresh, nil)
+}
+
+func (c *Client) beginWith(fixedNonce string, action, fresh bool, bound *ApprovalBinding) (loginID, redirect string, err error) {
 	var id, state, nonce, verifier string
 	for _, dst := range []*string{&id, &state, &nonce, &verifier} {
 		if *dst, err = random(); err != nil {
@@ -162,6 +191,11 @@ func (c *Client) begin(fixedNonce string, action, fresh bool) (loginID, redirect
 	q := url.Values{
 		"response_type": {"code"}, "client_id": {c.cfg.ClientID}, "redirect_uri": {redirectURI}, "scope": {"openid"}, "state": {state}, "nonce": {nonce},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
+	}
+	if bound != nil {
+		q.Set("packet_hash", bound.PacketHash)
+		q.Set("binding_hash", bound.BindingHash)
+		q.Set("decision_id", bound.DecisionID)
 	}
 	if action && fresh {
 		q.Set("prompt", "login")
@@ -187,7 +221,7 @@ func (c *Client) begin(fixedNonce string, action, fresh bool) (loginID, redirect
 		}
 		delete(c.p, oldest)
 	}
-	c.p[id] = &pending{state: state, nonce: nonce, verifier: verifier, created: now, action: action, redirect: redirectURI}
+	c.p[id] = &pending{state: state, nonce: nonce, verifier: verifier, created: now, action: action, approval: bound != nil, redirect: redirectURI}
 	sep := "?"
 	if strings.Contains(c.cfg.AuthorizeURL, "?") {
 		sep = "&"
@@ -197,7 +231,7 @@ func (c *Client) begin(fixedNonce string, action, fresh bool) (loginID, redirect
 
 // Complete finishes a sign-in: the login reference from the cookie, and the state and the code from the provider's redirect. The pending sign-in is spent first, whatever follows.
 func (c *Client) Complete(ctx context.Context, loginID, state, code string) (Identity, error) {
-	_, id, err := c.complete(ctx, loginID, state, code, false)
+	_, _, id, err := c.complete(ctx, loginID, state, code, false)
 	return id, err
 }
 
@@ -205,48 +239,57 @@ func (c *Client) Complete(ctx context.Context, loginID, state, code string) (Ide
 type Completed struct {
 	Token    string
 	Identity Identity
+	// Approval is the approver token the provider signed for an approver's answer (BeginApproval): an opaque string the console never reads or checks, and sends to the core in its own header. It is empty for
+	// every other action. The ID token above is never an approver token and never an identity for the core.
+	Approval string
 }
 
 // CompleteAction finishes the sign-in begun by BeginAction. Like Complete it spends the pending sign-in first, whatever follows; a sign-in begun for a login is never an action's and the other
 // way round. The token is verified against the action's hash as its nonce.
 func (c *Client) CompleteAction(ctx context.Context, actionID, state, code string) (Completed, error) {
-	tok, id, err := c.complete(ctx, actionID, state, code, true)
+	tok, approval, id, err := c.complete(ctx, actionID, state, code, true)
 	if err != nil {
 		return Completed{}, err
 	}
-	return Completed{Token: tok, Identity: id}, nil
+	return Completed{Token: tok, Identity: id, Approval: approval}, nil
 }
 
-func (c *Client) complete(ctx context.Context, loginID, state, code string, action bool) (string, Identity, error) {
+func (c *Client) complete(ctx context.Context, loginID, state, code string, action bool) (string, string, Identity, error) {
 	if loginID == "" || len(loginID) > maxLoginID || len(state) > maxState || len(code) > maxCode {
-		return "", Identity{}, refuse(ReasonInput)
+		return "", "", Identity{}, refuse(ReasonInput)
 	}
 	c.mu.Lock()
 	p, ok := c.p[loginID]
 	delete(c.p, loginID)
 	c.mu.Unlock()
 	if !ok || p.action != action {
-		return "", Identity{}, refuse(ReasonLogin)
+		return "", "", Identity{}, refuse(ReasonLogin)
 	}
 	now := c.cfg.Clock.Now()
 	if now.Before(p.created) || now.Sub(p.created) > c.cfg.PendingTTL {
-		return "", Identity{}, refuse(ReasonExpired)
+		return "", "", Identity{}, refuse(ReasonExpired)
 	}
 	if state == "" || code == "" || !constEq(state, p.state) {
-		return "", Identity{}, refuse(ReasonState)
+		return "", "", Identity{}, refuse(ReasonState)
 	}
 	if ctx == nil || ctx.Err() != nil {
-		return "", Identity{}, refuse(ReasonExchange)
+		return "", "", Identity{}, refuse(ReasonExchange)
 	}
-	token, err := c.exchange(ctx, code, p.verifier, p.redirect)
+	token, approval, err := c.exchange(ctx, code, p.verifier, p.redirect)
 	if err != nil {
-		return "", Identity{}, err
+		return "", "", Identity{}, err
 	}
 	id, err := c.VerifyIDToken(token, p.nonce)
 	if err != nil {
-		return "", Identity{}, err
+		return "", "", Identity{}, err
 	}
-	return token, id, nil
+	if p.approval && approval == "" { // the step-up was asked for and the provider did not give the approver token: nothing is sent on
+		return "", "", Identity{}, refuse(ReasonExchange)
+	}
+	if !p.approval {
+		approval = "" // only an approver's answer carries one
+	}
+	return token, approval, id, nil
 }
 
 func constEq(a, b string) bool {
@@ -261,34 +304,35 @@ func constEq(a, b string) bool {
 }
 
 // exchange trades the code for the ID token on the back channel. The access token in the answer is not read into any field, and the body is bounded.
-func (c *Client) exchange(ctx context.Context, code, verifier, redirectURI string) (string, error) {
+func (c *Client) exchange(ctx context.Context, code, verifier, redirectURI string) (idToken, approvalToken string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", refuse(ReasonExchange)
+		return "", "", refuse(ReasonExchange)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	req.SetBasicAuth(url.QueryEscape(c.cfg.ClientID), url.QueryEscape(c.cfg.ClientSecret))
 	res, err := c.hc.Do(req)
 	if err != nil {
-		return "", refuse(ReasonExchange)
+		return "", "", refuse(ReasonExchange)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return "", refuse(ReasonExchange)
+		return "", "", refuse(ReasonExchange)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxTokenResponse+1))
 	if err != nil || len(body) > maxTokenResponse {
-		return "", refuse(ReasonExchange)
+		return "", "", refuse(ReasonExchange)
 	}
 	var out struct {
-		IDToken string `json:"id_token"`
+		IDToken       string `json:"id_token"`
+		ApprovalToken string `json:"approval_token"`
 	}
-	if json.Unmarshal(body, &out) != nil || out.IDToken == "" {
-		return "", refuse(ReasonExchange)
+	if json.Unmarshal(body, &out) != nil || out.IDToken == "" || len(out.ApprovalToken) > maxToken {
+		return "", "", refuse(ReasonExchange)
 	}
-	return out.IDToken, nil
+	return out.IDToken, out.ApprovalToken, nil
 }

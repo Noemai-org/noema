@@ -6,7 +6,7 @@
 -- Nothing new is stored. Two functions, both for console_read only, both of the login's OWN tenant (console_login_tenant(), migration 0100) and neither takes a tenant:
 --   * console_approvals_t(p_filter, p_request, p_after_at, p_after_id, p_limit)  the confirmation requests of the tenant with their stored approval packet (text and hash, which the page's backend
 --       re-checks), the one answer if there is one, whether the request expired, whether a newer request replaced it, and what the action did after: the action's state and the Record's last verdict. A request
---       that a newer one replaced is left out (the newer one stands for the action). WAITING: not answered, not expired, not replaced, soonest expiry first. ALL: newest first. ONE: the request named.
+--       that a newer one replaced is left out (the newer one stands for the action). The request's own stored binding_hash comes with it (one scalar, never shown on a page): the console tells the enterprise's identity provider, with the approver's step-up, which request the approver token must be bound to (A2305). WAITING: not answered, not expired, not replaced, soonest expiry first. ALL: newest first. ONE: the request named.
 --   * console_actions_t(p_ref, p_after_at, p_after_id, p_limit)  the investigations of the tenant, newest change first, each with the facts of the Record that say how far it got: the first time of each event
 --       the timeline names, the latest decision (its outcome, mode and first reason code), the latest verdict, the capability the action names and the masked target of its approval packet. NO payload, no
 --       event body, no hash and no subject leaves: each column is one scalar the function picked out.
@@ -16,7 +16,7 @@
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
-GRANT SELECT (correlation_id, requested_at) ON public.confirmation_request TO record_append;
+GRANT SELECT (correlation_id, requested_at, binding_hash) ON public.confirmation_request TO record_append;
 GRANT SELECT (response, answered_at) ON public.confirmation_answer TO record_append;
 GRANT SELECT (tenant_id, confirmation_request_id) ON public.confirmation_expiry TO record_append;
 CREATE POLICY confirmation_expiry_console_read ON public.confirmation_expiry FOR SELECT TO record_append USING (tenant_id = public.console_login_tenant());
@@ -26,7 +26,7 @@ GRANT SELECT (state, updated_at) ON public.investigation TO record_append;
 
 CREATE FUNCTION public.console_approvals_t(p_filter text, p_request text, p_after_at timestamptz, p_after_id text, p_limit integer)
 RETURNS TABLE (o_now timestamptz, o_request_id text, o_correlation_id text, o_capability text, o_requested_at timestamptz, o_expires_at timestamptz, o_packet_hash text, o_packet_json text,
-               o_response text, o_answered_at timestamptz, o_expired boolean, o_investigation_id text, o_investigation_state text, o_verdict text, o_dispatched boolean, o_slot_unknown boolean)
+               o_response text, o_answered_at timestamptz, o_expired boolean, o_investigation_id text, o_investigation_state text, o_verdict text, o_dispatched boolean, o_slot_unknown boolean, o_binding_hash text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v_tenant text := public.console_login_tenant();
 BEGIN
@@ -45,7 +45,8 @@ BEGIN
          (SELECT COALESCE(e.payload -> 'verdict' ->> 'verdict', e.payload ->> 'verdict') FROM public.record_event e
             WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type = 'VERDICT' ORDER BY e.seq DESC LIMIT 1),
          EXISTS (SELECT 1 FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type IN ('DISPATCH_ATTEMPTED', 'RECEIPT')),
-         EXISTS (SELECT 1 FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type = 'EFFECT_SLOT_UNKNOWN')
+         EXISTS (SELECT 1 FROM public.record_event e WHERE e.tenant_id = v_tenant AND e.correlation_id = r.correlation_id AND e.event_type = 'EFFECT_SLOT_UNKNOWN'),
+         r.binding_hash
     FROM public.confirmation_request r
     LEFT JOIN public.approval_packet p ON p.tenant_id = r.tenant_id AND p.confirmation_request_id = r.confirmation_request_id
     LEFT JOIN public.confirmation_answer a ON a.tenant_id = r.tenant_id AND a.confirmation_request_id = r.confirmation_request_id

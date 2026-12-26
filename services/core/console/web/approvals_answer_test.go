@@ -209,3 +209,16 @@ func tokenClaims(t *testing.T, token string) map[string]any {
 	}
 	return c
 }
+
+// A2305: the sign-in is told which request the approver token must be bound to. A request with no stored binding hash (or a malformed one) cannot be answered: no sign-in is asked and the core is not.
+func TestARequestWithNoStoredBindingHashIsNotAnsweredAndNoSignInIsAsked(t *testing.T) {
+	core := &recordingCore{ans: coreclient.Answer{Recorded: true}}
+	for name, bad := range map[string]string{"none": "", "not a hash": "sha256:xyz"} {
+		r := answerRig(t, []derive.ApprovalFacts{approvalRow(t, "cfr_aa1", func(a *derive.ApprovalFacts) { a.BindingHash = bad })}, core)
+		b := r.browser()
+		b.signIn("approver-person")
+		if res := b.post("/console/v1/actions", acceptAA1); res.StatusCode != 503 || len(core.calls) != 0 {
+			t.Errorf("%s: %d %s, %d calls", name, res.StatusCode, res.Body, len(core.calls))
+		}
+	}
+}

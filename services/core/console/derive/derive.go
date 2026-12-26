@@ -17,6 +17,7 @@ type ApprovalFacts struct {
 	RequestID, CorrelationID, Capability string
 	RequestedAt, ExpiresAt               time.Time
 	PacketHash, PacketJSON               string // the stored text and its hash: the page's backend checks the one against the other before it shows anything of it
+	BindingHash                          string // the request's own stored binding hash: told to the identity provider with a step-up, never shown (A2305)
 	Response                             string // "", ACCEPT or DECLINE
 	AnsweredAt                           *time.Time
 	Expired                              bool // unanswered and past its expiry (the database's clock)

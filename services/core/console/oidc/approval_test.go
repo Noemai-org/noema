@@ -109,6 +109,7 @@ func TestAnApprovalSignInThatGivesNoApproverTokenIsRefusedAndAnOrdinaryActionKee
 		t.Fatal("an approval sign-in with no approver token completed")
 	}
 	r.p.WithholdApprovalToken(false)
+	r.p.AlwaysMintApprovalToken(true)
 	// an ordinary action carries no binding, so the provider mints no approver token and the console keeps none even if one were sent
 	id, u = r.beginAction(t, actionNonce, true)
 	code, state = r.browse(t, u.String(), "alice")

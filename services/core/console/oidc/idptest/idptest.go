@@ -59,10 +59,13 @@ type Provider struct {
 	ClientSecret string
 	Alg          string
 	Kid          string
+	// ApproverKid is the key id of the key that signs the approver tokens (a key of its own, ES256, whatever the ID tokens use); ApproverPublic is its public half.
+	ApproverKid string
 
-	opts   Options
-	ec     *ecdsa.PrivateKey
-	rsaKey *rsa.PrivateKey
+	opts     Options
+	ec       *ecdsa.PrivateKey
+	rsaKey   *rsa.PrivateKey
+	approver *ecdsa.PrivateKey
 
 	mu       sync.Mutex
 	people   map[string]Person
@@ -70,6 +73,9 @@ type Provider struct {
 	codes    map[string]authRequest
 	tokens   int
 	mutate   func(claims map[string]any)
+	mutateAp func(claims map[string]any)
+	withhold bool
+	always   bool
 	failNext int
 	huge     bool
 	session  string // the person the provider holds a login for (the last one picked): what `prompt=none` answers from
@@ -79,6 +85,8 @@ type Provider struct {
 type authRequest struct {
 	redirect, state, nonce, challenge, client, subject string
 	fresh                                              bool // prompt=login or max_age=0: the person logs in again, so the signed auth_time is now
+	// packet, binding and decision are what an approval's step-up request told the provider the approver was shown (A2305); all three empty for any other sign-in.
+	packet, binding, decision string
 }
 
 // ClientSecretValue is the SYNTHETIC client secret of every provider.
@@ -101,7 +109,7 @@ func New(o Options) *Provider {
 	if o.Now == nil {
 		o.Now = clock.System{}.Now
 	}
-	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
+	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", ApproverKid: "synthetic-approver-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
 	var err error
 	switch o.Alg {
 	case "ES256":
@@ -112,6 +120,9 @@ func New(o Options) *Provider {
 		panic("idptest: the algorithm is ES256 or RS256")
 	}
 	if err != nil {
+		panic(err)
+	}
+	if p.approver, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
 		panic(err)
 	}
 	mux := http.NewServeMux()
@@ -156,6 +167,33 @@ func (p *Provider) Mutate(f func(claims map[string]any)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.mutate = f
+}
+
+// ApprovalAudience is the audience of the approver token: the audience Trust's verifier requires. It is written here, not imported, because the console never links Trust.
+const ApprovalAudience = "approver"
+
+// ApproverPublic is the public key of the approver tokens: what the core's verifier is given (a deployment mounts the provider's published key).
+func (p *Provider) ApproverPublic() *ecdsa.PublicKey { return &p.approver.PublicKey }
+
+// MutateApproval sets a function that edits the claims of each approver token before it is signed (nil clears it): how a test makes a token for another packet, tenant, person, audience or time.
+func (p *Provider) MutateApproval(f func(claims map[string]any)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.mutateAp = f
+}
+
+// WithholdApprovalToken makes the token endpoint leave the approver token out of its answer: a provider that does not honour the step-up request.
+func (p *Provider) WithholdApprovalToken(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.withhold = on
+}
+
+// AlwaysMintApprovalToken makes the token endpoint give an approver token for every sign-in, even one that asked for none: a provider that gives more than was asked.
+func (p *Provider) AlwaysMintApprovalToken(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.always = on
 }
 
 // IgnoreFreshLogin makes the provider keep a person's old login time even when a fresh login is asked for: a provider that does not re-authenticate. A console that trusted the request instead of
@@ -295,7 +333,8 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	ticket := rnd()
 	req := authRequest{redirect: q.Get("redirect_uri"), state: q.Get("state"), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), client: q.Get("client_id"),
-		fresh: q.Get("prompt") == "login" || (q.Has("max_age") && q.Get("max_age") == "0")}
+		fresh:  q.Get("prompt") == "login" || (q.Has("max_age") && q.Get("max_age") == "0"),
+		packet: q.Get("packet_hash"), binding: q.Get("binding_hash"), decision: q.Get("decision_id")}
 	if q.Get("prompt") == "none" { // answered from the login the provider holds, with no page, or refused
 		p.mu.Lock()
 		person, held := p.session, p.session != ""
@@ -400,6 +439,10 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		p.mutate(claims)
 	}
 	huge := p.huge
+	var approvalToken string
+	if (req.packet != "" || p.always) && !p.withhold {
+		approvalToken = p.approverToken(person, req)
+	}
 	p.tokens++
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
@@ -407,6 +450,38 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"id_token":"` + strings.Repeat("A", 1<<20) + `"}`))
 		return
 	}
-	out, _ := json.Marshal(map[string]any{"access_token": "synthetic-access-token", "token_type": "Bearer", "expires_in": 600, "id_token": p.Sign(claims)})
+	body := map[string]any{"access_token": "synthetic-access-token", "token_type": "Bearer", "expires_in": 600, "id_token": p.Sign(claims)}
+	if approvalToken != "" {
+		body["approval_token"] = approvalToken
+	}
+	out, _ := json.Marshal(body)
 	_, _ = w.Write(out)
+}
+
+// approverToken signs the token the approver's step-up earned: a separate ES256 token for the audience `approver`, whose claims are the person, their tenant, a once-only id, the time of the login
+// the provider signed, the factors, and what the step-up request said the person was shown (the hash of the packet, the request's binding hash, the decision). It is signed with a key the ID tokens do
+// not use. The caller holds the lock.
+func (p *Provider) approverToken(person Person, req authRequest) string {
+	now := p.opts.Now()
+	c := map[string]any{
+		"iss": p.Issuer(), "aud": ApprovalAudience, "sub": person.Subject, "tenant_id": person.Tenant, "jti": "jti_" + rnd(),
+		"iat": now.Unix(), "exp": now.Add(p.opts.Lifetime).Unix(), "auth_time": now.Add(-person.AuthAgo).Unix(), "amr": person.AMR,
+		"binding_hash": req.binding, "decision_id": req.decision, "packet_hash": req.packet,
+	}
+	if p.mutateAp != nil {
+		p.mutateAp(c)
+	}
+	hb, _ := json.Marshal(map[string]any{"alg": "ES256", "kid": p.ApproverKid, "typ": "JWT"})
+	cb, _ := json.Marshal(c)
+	signing := b64(hb) + "." + b64(cb)
+	sum := sha256.Sum256([]byte(signing))
+	r, s, err := ecdsa.Sign(rand.Reader, p.approver, sum[:])
+	if err != nil {
+		panic(err)
+	}
+	if n := p.approver.Curve.Params().N; s.Cmp(new(big.Int).Rsh(n, 1)) > 0 {
+		s = new(big.Int).Sub(n, s) // the low-S spelling: one token has one spelling
+	}
+	sig := append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
+	return signing + "." + b64(sig)
 }

@@ -85,7 +85,7 @@ func (h *handler) startAction(w http.ResponseWriter, r *http.Request) {
 	}
 	start := actions.Start{Kind: kind, CapabilityID: in.CapabilityID, Mode: in.Mode, ScopeKind: "tenant", HandoffRef: in.HandoffRef}
 	if approval {
-		code, packetHash, ok := h.answerable(r.Context(), in.RequestID)
+		code, bound, ok := h.answerable(r.Context(), in.RequestID)
 		if !ok {
 			h.unavailable(w, "answer")
 			return
@@ -94,7 +94,7 @@ func (h *handler) startAction(w http.ResponseWriter, r *http.Request) {
 			h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "result": "REFUSED", "redirect_to": nil, "fresh_login": false, "refused": map[string]any{"code": code, "text": refusalText(code)}}, &contracts.ConsoleActionStartV1{})
 			return
 		}
-		start.RequestID, start.Response, start.PacketHash = in.RequestID, in.Response, packetHash
+		start.RequestID, start.Response, start.PacketHash, start.BindingHash, start.DecisionID = in.RequestID, in.Response, bound.packetHash, bound.bindingHash, bound.decisionID
 	}
 	st, err := h.c.Actions.Start(r.Context(), s.Subject, token, start)
 	if err != nil {
@@ -251,27 +251,32 @@ func (h *handler) sendHandoffResult(w http.ResponseWriter, a opsclient.HandoffAn
 	h.send(w, http.StatusOK, map[string]any{"schema_version": "1.0", "kind": "handoff.open", "result": "UNCHANGED", "text": by + " it at " + a.At.UTC().Format("15:04") + " UTC. Nothing was changed.", "refused": nil}, &contracts.ConsoleActionResultV1{})
 }
 
+// answerBinding is what an answer's step-up is bound to, all of it from the stored request and its stored packet and none from the person: the hash of the stored packet, the request's binding hash and
+// the decision the packet names (A2305).
+type answerBinding struct{ packetHash, bindingHash, decisionID string }
+
 // answerable says whether a request can be answered now, as the database reads it: a code of the refusal when it cannot (NOT_WAITING: answered before, replaced, not the tenant's, not there; REQUEST_EXPIRED),
-// and the hash of the stored packet the sign-in will be bound to. ok is false when the request could not be read, or its packet is not the tenant's, the request's and the stored hash's.
-func (h *handler) answerable(ctx context.Context, id string) (code, packetHash string, ok bool) {
+// and what the sign-in will be bound to. ok is false when the request could not be read, or its packet is not the tenant's, the request's and the stored hash's, or the request has no binding or no decision.
+func (h *handler) answerable(ctx context.Context, id string) (code string, bound answerBinding, ok bool) {
 	f, _, found, err := h.c.Approvals.Approval(ctx, id)
 	if err != nil {
-		return "", "", false
+		return "", answerBinding{}, false
 	}
 	if !found {
-		return "NOT_WAITING", "", true
+		return "NOT_WAITING", answerBinding{}, true
 	}
 	switch derive.ApprovalOf(f) {
 	case derive.AwaitingDecision:
 	case derive.ApprovalExpired:
-		return "REQUEST_EXPIRED", "", true
+		return "REQUEST_EXPIRED", answerBinding{}, true
 	default:
-		return "NOT_WAITING", "", true
+		return "NOT_WAITING", answerBinding{}, true
 	}
-	if _, ok := h.verifiedPacket(f); !ok {
-		return "", "", false
+	pkt, ok := h.verifiedPacket(f)
+	if !ok || !hashFormRe.MatchString(f.BindingHash) || pkt.DecisionId == "" {
+		return "", answerBinding{}, false
 	}
-	return "", f.PacketHash, true
+	return "", answerBinding{packetHash: f.PacketHash, bindingHash: f.BindingHash, decisionID: string(pkt.DecisionId)}, true
 }
 
 // approvalRefusals are the words of each way the core can refuse an answer. None names a code, a person or a check.

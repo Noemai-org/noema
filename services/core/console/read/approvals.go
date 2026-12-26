@@ -33,7 +33,7 @@ type ActionPage struct {
 }
 
 const approvalColumns = `o_now, o_request_id, o_correlation_id, o_capability, o_requested_at, o_expires_at, o_packet_hash, o_packet_json, o_response, o_answered_at, o_expired,
-	o_investigation_id, o_investigation_state, o_verdict, o_dispatched, o_slot_unknown`
+	o_investigation_id, o_investigation_state, o_verdict, o_dispatched, o_slot_unknown, o_binding_hash`
 
 func scanApproval(rows pgx.Rows) (derive.ApprovalFacts, time.Time, error) {
 	var (
@@ -42,7 +42,7 @@ func scanApproval(rows pgx.Rows) (derive.ApprovalFacts, time.Time, error) {
 		hash, js, resp, invID, invState, verdict *string
 		answered                                 *time.Time
 	)
-	if err := rows.Scan(&now, &f.RequestID, &f.CorrelationID, &f.Capability, &f.RequestedAt, &f.ExpiresAt, &hash, &js, &resp, &answered, &f.Expired, &invID, &invState, &verdict, &f.Dispatched, &f.SlotUnknown); err != nil {
+	if err := rows.Scan(&now, &f.RequestID, &f.CorrelationID, &f.Capability, &f.RequestedAt, &f.ExpiresAt, &hash, &js, &resp, &answered, &f.Expired, &invID, &invState, &verdict, &f.Dispatched, &f.SlotUnknown, &f.BindingHash); err != nil {
 		return f, now, err
 	}
 	f.AnsweredAt = answered

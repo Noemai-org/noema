@@ -43,6 +43,7 @@ import (
 // SignIn is the console's sign-in for one exact action (*oidc.Client).
 type SignIn interface {
 	BeginAction(actionHash string, fresh bool) (actionID, redirect string, err error)
+	BeginApproval(actionHash string, b oidc.ApprovalBinding) (actionID, redirect string, err error)
 	CompleteAction(ctx context.Context, actionID, state, code string) (oidc.Completed, error)
 }
 
@@ -55,9 +56,10 @@ type Ops interface {
 	OpenHandoff(ctx context.Context, idToken, oneTimeID, handoffRef string) (opsclient.HandoffAnswer, error)
 }
 
-// Core is the core's confirmation route (*coreclient.Client): where an approver's answer goes, with the approver's own token (UI-08 slice 4). Optional: with none the answer is refused before any sign-in.
+// Core is the core's confirmation route (*coreclient.Client): where an approver's answer goes, with the approval token the identity provider signed for the packet (A2305; UI-08 slice 4). Optional: with
+// none the answer is refused before any sign-in.
 type Core interface {
-	Answer(ctx context.Context, idToken, requestID, response, packetHash string) (coreclient.Answer, error)
+	Answer(ctx context.Context, approvalToken, requestID, response string) (coreclient.Answer, error)
 }
 
 // Errors. Their text names no token, one-time ID or person.
@@ -95,9 +97,9 @@ type Start struct {
 	ScopeKind    string // brake.*: tenant, capability or principal
 	ScopeKey     string
 	HandoffRef   string // handoff.open: the handoff to open
-	// approval.answer: the confirmation request, the answer (ACCEPT or DECLINE) and the hash of the packet the approver was shown. The web layer checked that the request is waiting and took the hash from
-	// the stored packet; the sign-in is bound to all three.
-	RequestID, Response, PacketHash string
+	// approval.answer: the confirmation request, the answer (ACCEPT or DECLINE), the hash of the packet the approver was shown, the request's binding hash and its decision. The web layer checked that the
+	// request is waiting and took the three from the stored request and its stored packet; the sign-in is bound to the first three, and the provider is told all of them (A2305).
+	RequestID, Response, PacketHash, BindingHash, DecisionID string
 }
 
 // Started is where the person goes next, or why they do not.
@@ -129,9 +131,11 @@ type pending struct {
 	handoffRef              string
 	requestID, response     string
 	packetHash              string
+	bindingHash, decisionID string
 	fresh                   bool
 	created                 time.Time
 	token                   string // set by the callback; held for one confirmation
+	approval                string // an approver's answer: the approver token the provider signed, held for one confirmation (the ID token above is never sent to the core)
 }
 
 // Manager holds the pending actions in memory, bounded. A restart ends them all, as it ends every session.
@@ -243,7 +247,11 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 		if m.cfg.Core == nil {
 			return Started{RefusedCode: "NOT_SET_UP"}, nil // no core route is set up: nothing is asked of the person
 		}
-		// an approver's answer asks for the fresh three-part sign-in like every action (A2138.2), bound to this request, this answer and this packet
+		// an approver's answer asks for the fresh three-part sign-in like every action (A2138.2), bound to this request, this answer and this packet; the provider is also told the request's binding hash and
+		// decision (A2305), which the approver token must carry, so an answer without them is not started
+		if in.BindingHash == "" || in.DecisionID == "" {
+			return Started{}, errors.New("actions: the answer names no binding or decision")
+		}
 		params, fresh = operatoraction.ApprovalAnswerParams(in.RequestID, in.Response, in.PacketHash), true
 	default:
 		return Started{}, errors.New("actions: the kind is not one this console starts")
@@ -256,12 +264,17 @@ func (m *Manager) Start(ctx context.Context, subject, sessionToken string, in St
 	if err != nil {
 		return Started{}, errors.New("actions: the request is not an action")
 	}
-	id, redirect, err := m.cfg.SignIn.BeginAction(act.Hash(), fresh)
+	var id, redirect string
+	if in.Kind == operatoraction.ApprovalAnswer {
+		id, redirect, err = m.cfg.SignIn.BeginApproval(act.Hash(), oidc.ApprovalBinding{PacketHash: in.PacketHash, BindingHash: in.BindingHash, DecisionID: in.DecisionID})
+	} else {
+		id, redirect, err = m.cfg.SignIn.BeginAction(act.Hash(), fresh)
+	}
 	if err != nil {
 		return Started{RefusedCode: "UNAVAILABLE"}, nil
 	}
 	now := m.cfg.Clock.Now()
-	p := &pending{id: id, sessionKey: key(sessionToken), subject: subject, action: act, kind: in.Kind, mode: mode, scopeKind: sk, scopeKey: kk, handoffRef: ref, requestID: in.RequestID, response: in.Response, packetHash: in.PacketHash, fresh: fresh, created: now}
+	p := &pending{id: id, sessionKey: key(sessionToken), subject: subject, action: act, kind: in.Kind, mode: mode, scopeKind: sk, scopeKey: kk, handoffRef: ref, requestID: in.RequestID, response: in.Response, packetHash: in.PacketHash, bindingHash: in.BindingHash, decisionID: in.DecisionID, fresh: fresh, created: now}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepLocked(now)
@@ -336,7 +349,11 @@ func (m *Manager) Callback(ctx context.Context, cookieValue, state, code string)
 			return "", ErrNotFresh
 		}
 	}
-	p.token = done.Token
+	if p.kind == operatoraction.ApprovalAnswer && done.Approval == "" {
+		m.dropLocked(p) // the step-up gave no approver token: nothing could be sent
+		return "", ErrSignIn
+	}
+	p.token, p.approval = done.Token, done.Approval
 	return p.kind, nil
 }
 
@@ -370,8 +387,8 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 	}
 	m.dropLocked(p) // before the call: whatever the call does, this sign-in is never sent again
 	m.mu.Unlock()
-	token := p.token
-	p.token = ""
+	token, approval := p.token, p.approval
+	p.token, p.approval = "", ""
 	switch p.kind {
 	case operatoraction.ModeChange:
 		a, err := m.cfg.Ops.ModeChange(ctx, token, p.action.OneTimeID, *p.mode)
@@ -386,7 +403,7 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 		}
 		return Outcome{Kind: p.kind, Handoff: &a}, nil
 	case operatoraction.ApprovalAnswer:
-		a, err := m.cfg.Core.Answer(ctx, token, p.requestID, p.response, p.packetHash)
+		a, err := m.cfg.Core.Answer(ctx, approval, p.requestID, p.response)
 		if err != nil {
 			return Outcome{Kind: p.kind}, ErrNotConfirmed
 		}
