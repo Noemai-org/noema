@@ -46,9 +46,10 @@ class WebhookSender(Protocol):
 
 class PolicyPublisher(Protocol):
     """Asks the environment to publish one PRE-APPROVED policy document by its id (A791). The runner names no file, holds no credential and signs nothing: the publisher is the database role the helper runs as
-    (INV-12, A474). `publish` raises when the document was not published; the runner turns that into the case's ERROR, never a skipped event. No driver uses it yet: the trigger is the open point (status/BEN-03.md)."""
+    (INV-12, A474). `publish` raises when the document was not published; the runner turns that into the case's ERROR, never a skipped event. It answers `published`, or `already_published` when the document
+    was in force before the call, so nothing changed."""
 
-    def publish(self, case_id: str, document_id: str) -> None: ...
+    def publish(self, case_id: str, document_id: str) -> str: ...
 
 
 class UnavailableFixtureLoader:

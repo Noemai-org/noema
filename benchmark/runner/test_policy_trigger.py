@@ -20,14 +20,15 @@ Json = dict[str, Any]
 
 
 class Publisher:
-    def __init__(self, fail: Exception | None = None) -> None:
+    def __init__(self, fail: Exception | None = None, answer: str = "published") -> None:
         self.published: list[tuple[str, str]] = []
-        self.fail = fail
+        self.fail, self.answer = fail, answer
 
-    def publish(self, case_id: str, document_id: str) -> None:
+    def publish(self, case_id: str, document_id: str) -> str:
         if self.fail is not None:
             raise self.fail
         self.published.append((case_id, document_id))
+        return self.answer
 
 
 def with_policy(env: RunEnv, publisher: Publisher | None) -> RunEnv:
@@ -104,6 +105,13 @@ class Run(unittest.TestCase):
             result = run_case(with_policy(rig.env, publisher), lc)
         self.assertEqual(result["status"], "COMPLETED", result["error"])
         self.assertEqual(publisher.published, [(lc.case["case_id"], "fin.pol.v3.2")])
+
+    def test_a_document_that_was_already_in_force_changes_nothing_after_the_grant_so_the_case_is_an_error(self) -> None:
+        """BEN-POL-0011 after BEN-POL-0002 in one run: the stack holds one document, so the second case would be judged on a change that did not happen."""
+        publisher = Publisher(answer="already_published")
+        with Rig(self.script(["GRANT_ISSUED"])) as rig:
+            result = run_case(with_policy(rig.env, publisher), with_timeline(plain_case(), [EVENT]))
+        self.assertEqual((result["status"], (result["error"] or {}).get("code")), ("ERROR", "POLICY_ALREADY_IN_FORCE"))
 
     def test_with_no_publisher_the_case_is_an_error_and_the_core_is_not_called(self) -> None:
         with Rig() as rig:
