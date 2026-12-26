@@ -21,6 +21,7 @@ execution/ledger/spend.go|admitted_intent,decision_grant,grant_spend,idempotency
 execution/slotsettle/settle.go|effect_slot,effect_slot_finding|3|login
 explanation/factsource/rowreader/early_class.go|context_snapshot,decision_record|0|login
 explanation/factsource/rowreader/read.go|admitted_intent,context_snapshot,decision_grant,decision_record,execution_receipt,outcome_verdict|0|login
+explanation/factsource/rowreader/unread.go|context_snapshot,evidence_item|0|login
 internal/sigfixture/sigfixture.go|tenant_login|0|test-support
 internal/testpg/intent.go|admitted_intent|0|test-support
 internal/testpg/packet.go|approval_packet,confirmation_request|0|test-support
