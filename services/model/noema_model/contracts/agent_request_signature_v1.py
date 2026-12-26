@@ -27,7 +27,7 @@ class AgentRequestSignatureV1(ContractModel):
     key_id: CommonV3AgentKeyId
     created: Annotated[int, Field(ge=0)]
     expires: Annotated[int, Field(ge=0)]
-    nonce: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9._~+/=-]+\\Z', min_length=1)]
+    nonce: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_-]{22,128}\\Z')]
     tag: Literal['noema-agent-v1']
     covered_components: Annotated[list[AgentRequestSignatureV1CoveredComponent], Field(min_length=1)]
     pass_header_present: bool

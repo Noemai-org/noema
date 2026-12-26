@@ -19,9 +19,9 @@
       "minimum": 0
     },
     "nonce": {
+      "description": "22 to 128 base64url characters (A2248): the lower end guarantees at least 128 bits of randomness, and the upper end only stops oversized input. A format rule, like RFC 9421's own, not a safety threshold.",
       "type": "string",
-      "minLength": 1,
-      "pattern": "^[A-Za-z0-9._~+/=-]+$"
+      "pattern": "^[A-Za-z0-9_-]{22,128}$"
     },
     "tag": {
       "description": "The tag naming Noema's profile (A2215). A signature without exactly this tag is refused.",
