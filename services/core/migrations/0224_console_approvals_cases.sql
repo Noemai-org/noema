@@ -1,4 +1,4 @@
--- 0217: what the console's approvals and cases screens read (UI-08 slice 4; REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, INV-25, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028;
+-- 0224: what the console's approvals and cases screens read (UI-08 slice 4; REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, INV-25, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028;
 -- docs/design/operator-console.md sections 4 and 8). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
 -- PLACEHOLDER NUMBER: the next free number above main's highest (0216) at the time of writing; the later pull request to merge renumbers (A34, A2008), and `Migrate` accepts a gap.

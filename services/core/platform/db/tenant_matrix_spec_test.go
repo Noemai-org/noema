@@ -32,10 +32,10 @@ var ownerRegistry = map[string]string{
 // superuser-migrated database on 22 Dec 2026 and reviewed against the migrations that grant each.
 var reviewedGrants = map[string]map[string]string{
 	"admitted_intent":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "orchestrator_rw": "SI"},
-	"approval_packet":            {"trust_rw": "SI"},
+	"approval_packet":            {"trust_rw": "SI", "record_append": "S"},
 	"capability_mode_config":     {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"},
 	"confirmation_answer":        {"trust_rw": "SI", "record_append": "S"},
-	"confirmation_expiry":        {"trust_rw": "SI"},
+	"confirmation_expiry":        {"trust_rw": "SI", "record_append": "S"},
 	"confirmation_refusal_noted": {"trust_rw": "SI"},
 	"confirmation_request":       {"trust_rw": "SI", "record_append": "S"},
 	"confirmation_resolution":    {"trust_rw": "SI"},
