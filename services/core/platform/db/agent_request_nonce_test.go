@@ -7,6 +7,10 @@ package db_test
 import (
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
 
 const (
@@ -101,5 +105,31 @@ func TestNoRoleReachesTheNonceTableDirectly(t *testing.T) {
 		`INSERT INTO agent_request_nonce (tenant_id, key_id, nonce, held_until) VALUES ('ten_a', 'k', 'n', now())`} {
 		_, err := w.login(t, a).Exec(ctx(t), q)
 		wantCode(t, err, denied, "the edge login running "+q)
+	}
+}
+
+// SR2 on #1902 (REQ-SEC-004, A920): Compose migrates as noema_migrator, not a superuser, so that login owns the table and the claim function, and the forced row security
+// applies inside the function. INSERT ... ON CONFLICT reads the conflicting row, so the row must pass a SELECT policy as well as the INSERT one. On a database the
+// non-superuser login migrated, the edge's first claim is true and its second is false. Every value is SYNTHETIC.
+func TestTheEdgeClaimsOnADatabaseTheNonSuperuserMigrationLoginMigrated(t *testing.T) {
+	admin, _, dsn := nonSuperMigrated(t)
+	qualTenants(t, admin, "ten_a", "ten_b")
+	a, b := testpg.EmitterLogin(t, admin, dsn, "ten_a", "core-edge"), testpg.EmitterLogin(t, admin, dsn, "ten_b", "core-edge")
+	claim := func(p *pgxpool.Pool) (bool, error) {
+		var ok bool
+		err := p.QueryRow(ctx(t), `SELECT agent_request_nonce_claim_t($1, $2, $3)`, nonceKey, nonceA, nonceUntil()).Scan(&ok)
+		return ok, err
+	}
+	if ok, err := claim(a); err != nil || !ok {
+		t.Fatalf("the first claim = %v, %v; want true", ok, err)
+	}
+	if ok, err := claim(a); err != nil || ok {
+		t.Fatalf("the second claim of the same key and nonce = %v, %v; want false (a replay)", ok, err)
+	}
+	if ok, err := claim(b); err != nil || !ok {
+		t.Fatalf("another tenant's claim of the same pair = %v, %v; want true: the read policy admits only the login's own tenant", ok, err)
+	}
+	if ok, err := claim(b); err != nil || ok {
+		t.Fatalf("that tenant's second claim = %v, %v; want false", ok, err)
 	}
 }
