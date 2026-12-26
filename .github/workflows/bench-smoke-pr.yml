@@ -25,6 +25,12 @@ jobs:
       # A capability with no stored mode does no write (EXE-18). As bench-g1-stack: make bench-up sets the modes through the tenants' own admin logins, which the ops overlay holds, and reads them back.
       NOEMA_BENCH_MODES: "1"
       NOEMA_BENCH_OPS: "1"
+      # SYNTHETIC, and approved for the bench stacks alone (docs DEC-2026-12-26-od-p-321-bench-step-up-values; OD-P-321, A2186, A2233): modeinit verifies an operator's token for each mode it sets. The G1 values, because this is the G1 stack.
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "60"
+      NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS: "300"
+      NOEMA_OPS_OPERATOR_STEPUP_ALLOWED_AMR: synthetic
+      NOEMA_OPS_OPERATOR_STEPUP_POSSESSION_AMR: synthetic
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
