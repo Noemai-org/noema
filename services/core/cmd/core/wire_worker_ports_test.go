@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"go/parser"
 	"go/token"
 	"os"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
@@ -55,7 +57,7 @@ func allowOne() RouteDecisionResult {
 // INV-03, REQ-EXE-006: the route grant is the id Trust's decision returned, asked for as its own decision on the route capability, bound to the case and the owner queue.
 func TestRouteIssuerAsksTrustForTheRouteCapabilityAndReturnsTrustsGrant(t *testing.T) {
 	d := &deciderFake{result: allowOne()}
-	iss, err := newRouteGrantIssuer(d)
+	iss, err := newRouteGrantIssuer(d, tstRoute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +67,7 @@ func TestRouteIssuerAsksTrustForTheRouteCapabilityAndReturnsTrustsGrant(t *testi
 	if err != nil || id != "grt_route1" {
 		t.Fatalf("id %q, err %v", id, err)
 	}
-	want := RouteDecision{TenantID: "ten_a", CorrelationID: "cor_1", CaseID: "case_1", OwnerQueue: "disputes_l2", CapabilityID: bridge.CapRouteToInternalOwner}
+	want := RouteDecision{TenantID: "ten_a", CorrelationID: "cor_1", CaseID: "case_1", OwnerQueue: "disputes_l2", CapabilityID: tstRoute}
 	if len(d.got) != 1 || d.got[0] != want || !d.hasDL {
 		t.Fatalf("decider saw %+v (deadline %v), want one call %+v", d.got, d.hasDL, want)
 	}
@@ -83,7 +85,7 @@ func TestRouteIssuerIssuesNothingUnlessTrustAllowsWithOneGrant(t *testing.T) {
 	bad["empty grant id"] = RouteDecisionResult{Outcome: "ALLOW", DecisionID: "dec_1", GrantIDs: []string{""}}
 	bad["not a grant id"] = RouteDecisionResult{Outcome: "ALLOW", DecisionID: "dec_1", GrantIDs: []string{"dec_1"}}
 	for name, res := range bad {
-		iss, err := newRouteGrantIssuer(&deciderFake{result: res})
+		iss, err := newRouteGrantIssuer(&deciderFake{result: res}, tstRoute)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +98,7 @@ func TestRouteIssuerIssuesNothingUnlessTrustAllowsWithOneGrant(t *testing.T) {
 
 func TestRouteIssuerPassesTrustsErrorOnAndIssuesNothing(t *testing.T) {
 	boom := errors.New("synthetic trust failure")
-	iss, err := newRouteGrantIssuer(&deciderFake{result: allowOne(), err: boom})
+	iss, err := newRouteGrantIssuer(&deciderFake{result: allowOne(), err: boom}, tstRoute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +119,7 @@ func TestRouteIssuerRefusesAnIncompleteRequestWithoutAskingTrust(t *testing.T) {
 	}
 	for name, cut := range cuts {
 		d := &deciderFake{result: allowOne()}
-		iss, _ := newRouteGrantIssuer(d)
+		iss, _ := newRouteGrantIssuer(d, tstRoute)
 		r := routeReq()
 		cut(&r)
 		if id, err := iss.IssueRouteGrant(context.Background(), r); err == nil || id != "" || len(d.got) != 0 {
@@ -127,34 +129,35 @@ func TestRouteIssuerRefusesAnIncompleteRequestWithoutAskingTrust(t *testing.T) {
 }
 
 func TestRouteIssuerNeedsADecider(t *testing.T) {
-	if iss, err := newRouteGrantIssuer(nil); err == nil || iss != nil {
+	if iss, err := newRouteGrantIssuer(nil, tstRoute); err == nil || iss != nil {
 		t.Fatalf("issuer %v, err %v; want a refusal", iss, err)
 	}
 }
 
-// INV-03: the issuer file mints nothing: it imports no signing, grant or trust package and names no Sign call.
+// INV-03: the files of the issuers and of the step activities mint nothing: they import no signing, grant or trust package and name no Sign call.
 func TestRouteIssuerSourceNeverMintsAGrant(t *testing.T) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "wire_worker_ports.go", nil, parser.ImportsOnly)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, im := range f.Imports {
-		p := strings.Trim(im.Path.Value, `"`)
-		if strings.Contains(p, "/trust/") && !strings.Contains(p, "/trust/grants") { // the key ring types and the key-file loader are the only trust imports
-			t.Errorf("imports %s: the issuer goes through the Trust port only", p)
+	for _, file := range []string{"wire_worker_ports.go", "compose_steps.go", "compose_escalation.go", "compose_workeracts.go"} {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if strings.Contains(p, "signing") || strings.Contains(p, "crypto/hmac") {
-			t.Errorf("imports %s: nothing here signs", p)
+		for _, im := range f.Imports {
+			p := strings.Trim(im.Path.Value, `"`)
+			if strings.Contains(p, "/trust/") && !strings.Contains(p, "/trust/grants") && file != "compose_workeracts.go" && file != "compose_escalation.go" { // the key ring types are the only trust import; compose_workeracts.go builds the Trust port and compose_escalation.go reads the clocks for the queue
+				t.Errorf("%s imports %s: the issuer goes through the Trust port only", file, p)
+			}
+			if strings.Contains(p, "signing") || strings.Contains(p, "crypto/hmac") {
+				t.Errorf("%s imports %s: nothing here signs", file, p)
+			}
 		}
-	}
-	raw, err := os.ReadFile("wire_worker_ports.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, banned := range []string{"SignWith(", "NewIssuer(", "grants.Step", "INSERT INTO"} {
-		if strings.Contains(string(raw), banned) {
-			t.Errorf("wire_worker_ports.go contains %q: a grant is minted by Trust only", banned)
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, banned := range []string{"SignWith(", "NewIssuer(", "grants.Step", "INSERT INTO"} {
+			if strings.Contains(string(raw), banned) {
+				t.Errorf("%s contains %q: a grant is minted by Trust only", file, banned)
+			}
 		}
 	}
 }
@@ -167,8 +170,13 @@ func workerRing() *sigtest.Ring { return sigtest.Synthetic("worker", "trust.ed25
 // putPublicKey writes the public key of trust.ed25519.<n> of the worker ring as the public directory holds it (SEC-20): 64 hex characters, mode 0444. The worker is given no private key.
 func putPublicKey(t *testing.T, dir string) {
 	t.Helper()
-	p := filepath.Join(dir, "trust.ed25519.1.pub")
-	if err := os.WriteFile(p, []byte(hex.EncodeToString(workerRing().Public("trust.ed25519.1"))+"\n"), 0o444); err != nil {
+	putPublicKeyOf(t, dir, "trust.ed25519.1")
+}
+
+// putPublicKeyOf writes the public half of one synthetic key; every key ID has its own key.
+func putPublicKeyOf(t *testing.T, dir, id string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, id+".pub"), []byte(hex.EncodeToString(sigtest.Synthetic("worker", id).Public(id))+"\n"), 0o444); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -182,63 +190,70 @@ func keyEnv(dir, maxActive string) Env {
 func TestGrantKeysComeFromTheKeyDirWithNoDefaults(t *testing.T) {
 	dir := t.TempDir()
 	putPublicKey(t, dir)
-	if k, err := loadWorkerGrantVerifier(keyEnv(dir, "2")); err != nil || k == nil {
+	load := func(env Env) (controller.KeyVerifier, error) {
+		return writePathKeys(writePathIn{Env: env, Verifier: loadGrantVerifier})
+	} // the write path's own load
+	if k, err := load(keyEnv(dir, "2")); err != nil || k == nil {
 		t.Fatalf("keys %v, err %v", k, err)
 	}
+	for name, env := range map[string]Env{"no dir": keyEnv("", "2"), "no max": keyEnv(dir, "")} { // an absent setting is no ring: the Execution side names it a gap and builds no Controller
+		if k, err := load(env); err != nil || k != nil {
+			t.Errorf("%s: keys %v, err %v; want no ring and no default", name, k, err)
+		}
+	}
+	threeKeys := t.TempDir()
+	for i := 1; i <= 3; i++ {
+		putPublicKeyOf(t, threeKeys, fmt.Sprintf("trust.ed25519.%d", i))
+	}
 	for name, env := range map[string]Env{
-		"no dir":      keyEnv("", "2"),
-		"no max":      keyEnv(dir, ""),
 		"max zero":    keyEnv(dir, "0"),
 		"max text":    keyEnv(dir, "two"),
 		"max too big": keyEnv(dir, "3"),
+		"three keys":  keyEnv(threeKeys, "3"), // a ring holds one key, or two during a rotation
 		"missing dir": keyEnv(filepath.Join(dir, "nope"), "2"),
 		"empty dir":   keyEnv(t.TempDir(), "2"),
 	} {
-		k, err := loadWorkerGrantVerifier(env)
+		k, err := load(env)
 		if err == nil || k != nil {
 			t.Errorf("%s: keys %v, err %v; want a refusal", name, k, err)
 		}
 	}
-	if _, err := loadWorkerGrantVerifier(keyEnv("", "2")); err == nil || !strings.Contains(err.Error(), "NOEMA_GRANT_PUBLIC_KEY_DIR") {
-		t.Errorf("a missing dir must name the setting, got %v", err)
+	if _, err := load(keyEnv(t.TempDir(), "2")); err == nil || !strings.Contains(err.Error(), "NOEMA_GRANT_PUBLIC_KEY_DIR") {
+		t.Errorf("a refused dir must name the setting, got %v", err)
 	}
 }
 
-type clockFake struct{ controller.Clock }
-type receiptsFake struct{ controller.ReceiptSigner }
-type grantsFake struct{ controller.GrantSource }
-type bindFake struct{ controller.Binder }
-type revalFake struct{ controller.Revalidator }
-type ledgerFake struct{ controller.Ledger }
-type outFake struct{ controller.Dispatcher }
-type idsFake struct{ controller.IDs }
 type readerFake struct{ workflows.CaseReader }
 
-func goodDeps() escalateDeps {
-	return escalateDeps{Clock: clockFake{}, Receipts: receiptsFake{}, Grants: grantsFake{}, Bind: bindFake{}, Reval: revalFake{}, Ledger: ledgerFake{}, Out: outFake{}, IDs: idsFake{},
-		Reader: readerFake{}, Decider: &deciderFake{result: allowOne()}}
-}
-
-// REQ-EXE-006, INV-03: the executor is the bridge's over a Controller that verifies grants under the loaded ring; the reader is the supplied case read-back; the issuer is Trust's.
-func TestEscalatePortsAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
-	dir := t.TempDir()
-	putPublicKey(t, dir)
-	ports, err := buildEscalatePorts(keyEnv(dir, "2"), goodDeps())
+func goodStepParts(t *testing.T, dir string) stepParts {
+	t.Helper()
+	keys, err := writePathKeys(writePathIn{Env: keyEnv(dir, "2"), Verifier: loadGrantVerifier})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ex, ok := ports.Executor.(bridge.GrantExecutor)
+	return stepParts{Controllers: map[string]*controller.Controller{"ten_a": {Keys: keys}}, Reader: readerFake{}, Trust: &stepStub{res: allow()}, Capabilities: tstSteps,
+		Ends: &escalationEnds{}, Sessions: tenantSessions{}, Verifier: verifierNamed{}}
+}
+
+type verifierNamed struct{ orchestrator.Verifier }
+
+// REQ-EXE-006, INV-03: the executor is the bridge's over a Controller that verifies grants under the loaded ring; the reader is the supplied read-back; the issuers are Trust's.
+func TestTheStepActivitiesAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
+	dir := t.TempDir()
+	putPublicKey(t, dir)
+	acts, err := stepActivities(goodStepParts(t, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex, ok := acts.Executor.(tenantGrantExecutor)["ten_a"].(loggedExecutor).inner.(bridge.GrantExecutor)
 	if !ok || ex.Controller == nil {
-		t.Fatalf("executor %T, want bridge.GrantExecutor over a Controller", ports.Executor)
+		t.Fatalf("executor %T, want bridge.GrantExecutor over a Controller", acts.Executor)
 	}
-	if _, ok := ports.Reader.(readerFake); !ok {
-		t.Fatalf("reader %T, want the one supplied (the bridge's case read-back, built where adapters may be imported)", ports.Reader)
+	if _, ok := acts.Reader.(readerFake); !ok {
+		t.Fatalf("reader %T, want the one supplied (the bridge's read-back, built where adapters may be imported)", acts.Reader)
 	}
-	if ports.Issuer == nil {
-		t.Fatal("no issuer")
-	}
-	if ex.Controller.Metrics == nil { // A1734, A1510: the worker's Controller counts an INVALID-list refusal
-		t.Fatal("the worker's Controller has no Metrics")
+	if acts.Issuer == nil || acts.Evidence == nil || acts.Ends == nil || acts.Verifier == nil {
+		t.Fatalf("activities %+v: a port is missing", acts)
 	}
 	canon := []byte(`{"synthetic":"grant","tenant_id":"ten_aa"}`)
 	msg := crypto.GrantSigningMessage(canon)
@@ -258,32 +273,33 @@ func TestEscalatePortsAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 	}
 }
 
-// AGENT-16: a missing piece or a bad key setting is an error that names it; no half set of ports comes back.
-func TestEscalatePortsRefuseAMissingPieceOrBadKeys(t *testing.T) {
+// AGENT-16: a missing piece is an error that names it; no half set of activities comes back. The parts of the Controller are named one by one by the Execution
+// side (execution_side_test.go), which builds no Controller without all of them.
+func TestTheStepActivitiesRefuseAMissingPiece(t *testing.T) {
 	dir := t.TempDir()
 	putPublicKey(t, dir)
-	cuts := map[string]func(*escalateDeps){
-		"Clock":    func(d *escalateDeps) { d.Clock = nil },
-		"Receipts": func(d *escalateDeps) { d.Receipts = nil },
-		"Grants":   func(d *escalateDeps) { d.Grants = nil },
-		"Bind":     func(d *escalateDeps) { d.Bind = nil },
-		"Reval":    func(d *escalateDeps) { d.Reval = nil },
-		"Ledger":   func(d *escalateDeps) { d.Ledger = nil },
-		"Out":      func(d *escalateDeps) { d.Out = nil },
-		"IDs":      func(d *escalateDeps) { d.IDs = nil },
-		"Reader":   func(d *escalateDeps) { d.Reader = nil },
-		"Decider":  func(d *escalateDeps) { d.Decider = nil },
-	}
-	for name, cut := range cuts {
-		d := goodDeps()
-		cut(&d)
-		p, err := buildEscalatePorts(keyEnv(dir, "2"), d)
-		if err == nil || !strings.Contains(err.Error(), name) || p.Executor != nil || p.Reader != nil || p.Issuer != nil {
-			t.Errorf("%s: ports %+v, err %v; want a refusal naming it", name, p, err)
+	for name, cut := range map[string]func(*stepParts){
+		"Controllers": func(p *stepParts) { p.Controllers = nil },
+		"Reader":      func(p *stepParts) { p.Reader = nil },
+		"Trust":       func(p *stepParts) { p.Trust = nil },
+		"Ends":        func(p *stepParts) { p.Ends = nil },
+		"Sessions":    func(p *stepParts) { p.Sessions = nil },
+	} {
+		p := goodStepParts(t, dir)
+		cut(&p)
+		if acts, err := stepActivities(p); err == nil || !strings.Contains(err.Error(), name) || acts != nil {
+			t.Errorf("%s: activities %+v, err %v; want a refusal naming it", name, acts, err)
 		}
 	}
-	if p, err := buildEscalatePorts(keyEnv("", "2"), goodDeps()); err == nil || p.Executor != nil {
-		t.Errorf("no key dir: ports %+v, err %v", p, err)
+	p := goodStepParts(t, dir)
+	p.Controllers["ten_b"] = nil
+	if acts, err := stepActivities(p); err == nil || acts != nil {
+		t.Errorf("a tenant with no Controller: activities %+v, err %v", acts, err)
+	}
+	p = goodStepParts(t, dir)
+	p.Verifier, p.Sessions = nil, nil
+	if acts, err := stepActivities(p); err != nil || acts.Verifier != nil { // the steps then stop at the first verdict they need
+		t.Errorf("no verifier: activities %+v, err %v", acts, err)
 	}
 }
 

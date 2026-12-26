@@ -87,6 +87,9 @@ func (g *TrustGate) Authorize(ctx context.Context, tx pgx.Tx, s recorder.ModeSte
 	if err != nil {
 		return modes.Binding{}, err
 	}
+	if err := g.recorded(ctx, tx, cfg, caps); err != nil {
+		return modes.Binding{}, err
+	}
 	return modes.AuthorizeStep(cfg, caps, path, g.clock.Now())
 }
 
@@ -107,6 +110,9 @@ func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabi
 	}
 	cfg, err := currentConfig(ctx, tx, tenantID, capabilityID, "")
 	if err != nil || cfg == nil {
+		return modes.Off, err
+	}
+	if err := g.recorded(ctx, tx, cfg, caps); err != nil {
 		return modes.Off, err
 	}
 	m, _ := modes.Effective(cfg.Active(g.clock.Now()), caps)

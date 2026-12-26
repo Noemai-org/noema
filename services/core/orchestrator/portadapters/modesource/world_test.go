@@ -6,6 +6,7 @@ package modesource_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -15,9 +16,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 )
@@ -55,7 +58,7 @@ func (l logins) For(tenant string) (modestore.Beginner, error) {
 }
 
 // fakePack is the pack's facts the sources need.
-type fakePack struct{}
+type fakePack struct{ handoff *packdoc.Handoff }
 
 func (fakePack) Registered(id string) bool   { return id == capGov || id == capPlain || id == capBanned }
 func (fakePack) IsProhibited(id string) bool { return id == capBanned }
@@ -65,8 +68,32 @@ func (fakePack) Governed(id string) (string, string, bool) {
 	}
 	return "", "", false
 }
-func (fakePack) Ref() string            { return packRef }
-func (fakePack) ManifestSHA256() string { return hashOf("a") }
+func (fakePack) Ref() string                 { return packRef }
+func (p fakePack) Handoff() *packdoc.Handoff { return p.handoff }
+func (fakePack) ManifestSHA256() string      { return hashOf("a") }
+
+// toTheConsole is a handoff to the operator console alone: it needs no step (A2046).
+func toTheConsole() *packdoc.Handoff { return &packdoc.Handoff{Console: true} }
+
+// choose records where the tenant's handoffs go, through the store the operator's route uses.
+func (w *world) choose(t *testing.T, tenant, capability string, version int64) {
+	t.Helper()
+	r, err := settings.Parse([]byte(fmt.Sprintf(`{"schema_version":"1.0","capability_id":%q,"expected_version":%d,"destination":"CONSOLE_ONLY","label":"SYNTHETIC"}`, capability, version)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := w.admins[tenant].Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx(t)) //nolint:errcheck // committed below on success
+	if _, err := (&settings.Store{Appender: w.appnd}).Set(ctx(t), tx, tenant, "operator:op_synthetic_1", corr, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func hashOf(hex string) string { return "sha256:" + strings.Repeat(hex, 64) }
 

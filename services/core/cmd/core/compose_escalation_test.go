@@ -12,7 +12,6 @@ import (
 
 	"go.temporal.io/api/serviceerror"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -152,11 +151,11 @@ func allow() trustport.RouteResult {
 
 func TestTheStartAsksTrustForTheCreateGrantThenStartsTheWorkflowWithIt(t *testing.T) {
 	tr, st := &stepStub{res: allow()}, &starterStub{}
-	if err := (escalationStart{trust: tr, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, startReq()); err != nil {
+	if err := (escalationStart{create: tstCreate, trust: tr, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, startReq()); err != nil {
 		t.Fatal(err)
 	}
 	r := tr.reqs[0]
-	if r.CapabilityID != bridge.CapCreateEscalationCase || r.DispositionDecisionID != "dec_disp" || r.CorrelationID != "corr_abc123" || r.TenantID != "ten_a" || r.CaseID != "" {
+	if r.CapabilityID != tstCreate || r.DispositionDecisionID != "dec_disp" || r.CorrelationID != "corr_abc123" || r.TenantID != "ten_a" || r.CaseID != "" {
 		t.Errorf("Trust was asked %+v", r)
 	}
 	g := st.got[0]
@@ -173,7 +172,7 @@ func TestNothingIsStartedWhenTrustDoesNotAllowTheCreate(t *testing.T) {
 		"bad grant": {res: trustport.RouteResult{Outcome: "ALLOW", DecisionID: "dec_create", GrantIDs: []string{"x"}}},
 	} {
 		st := &starterStub{}
-		if err := (escalationStart{trust: tr, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, startReq()); err == nil || len(st.got) != 0 {
+		if err := (escalationStart{create: tstCreate, trust: tr, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, startReq()); err == nil || len(st.got) != 0 {
 			t.Errorf("%s: err %v, started %d", name, err, len(st.got))
 		}
 	}
@@ -181,11 +180,11 @@ func TestNothingIsStartedWhenTrustDoesNotAllowTheCreate(t *testing.T) {
 
 func TestASecondStartOfTheSameDispositionIsNotAnError(t *testing.T) {
 	st := &starterStub{err: &serviceerror.WorkflowExecutionAlreadyStarted{}}
-	if err := (escalationStart{trust: &stepStub{res: allow()}, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, startReq()); err != nil {
+	if err := (escalationStart{create: tstCreate, trust: &stepStub{res: allow()}, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, startReq()); err != nil {
 		t.Fatalf("err %v", err)
 	}
 	st.err = errors.New("temporal down")
-	if err := (escalationStart{trust: &stepStub{res: allow()}, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, startReq()); err == nil {
+	if err := (escalationStart{create: tstCreate, trust: &stepStub{res: allow()}, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, startReq()); err == nil {
 		t.Fatal("a failed start was taken for a started one")
 	}
 }
@@ -196,7 +195,7 @@ func TestTheLateEscalationRefusesUntilItsPartsAreBuilt(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 	st := &starterStub{}
-	l.set(escalationStart{trust: &stepStub{res: allow()}, starter: st, timeout: time.Minute})
+	l.set(escalationStart{create: tstCreate, trust: &stepStub{res: allow()}, starter: st, timeout: time.Minute})
 	if err := l.Start(escCtx(t), startSession, startReq()); err != nil || len(st.got) != 1 {
 		t.Fatalf("err %v, started %d", err, len(st.got))
 	}
@@ -206,7 +205,7 @@ func TestNothingIsStartedWithoutAQueue(t *testing.T) {
 	r := startReq()
 	r.Queue = ""
 	tr, st := &stepStub{res: allow()}, &starterStub{}
-	if err := (escalationStart{trust: tr, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, r); err == nil || len(st.got) != 0 || len(tr.reqs) != 0 {
+	if err := (escalationStart{create: tstCreate, trust: tr, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, r); err == nil || len(st.got) != 0 || len(tr.reqs) != 0 {
 		t.Fatalf("err %v, started %d, Trust asked %d times; want a refusal before anything is asked", err, len(st.got), len(tr.reqs))
 	}
 }

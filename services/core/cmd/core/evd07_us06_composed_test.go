@@ -14,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -27,7 +26,7 @@ func us06Bind(t *testing.T, w *g2pWorld, grant string) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	if w.count(t, `SELECT count(*) FROM capability_mode_config WHERE tenant_id = $1 AND capability_id = $2`, g2pTenant, bridge.CapCreateEscalationCase) == 0 {
+	if w.count(t, `SELECT count(*) FROM capability_mode_config WHERE tenant_id = $1 AND capability_id = $2`, g2pTenant, tstCreate) == 0 {
 		// Only the tenant's own admin login may change a setting; the stack made that login once and keeps its connection.
 		var login string
 		if err := conn.QueryRow(ctx, `SELECT login_role FROM tenant_login WHERE tenant_id = $1 AND emitter = 'admin'`, g2pTenant).Scan(&login); err != nil {
@@ -36,13 +35,13 @@ func us06Bind(t *testing.T, w *g2pWorld, grant string) {
 		if _, err := conn.Exec(ctx, `SET SESSION AUTHORIZATION `+pgx.Identifier{login}.Sanitize()); err != nil {
 			t.Fatal(err)
 		}
-		_, err := conn.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_us06', $2)`, bridge.CapCreateEscalationCase, time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
+		_, err := conn.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_us06', $2)`, tstCreate, time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
 		if _, reset := conn.Exec(ctx, `RESET SESSION AUTHORIZATION`); err != nil || reset != nil {
 			t.Fatalf("seed the mode setting: %v, %v", err, reset)
 		}
 	}
 	if _, err := w.trust.pool.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode)
-		SELECT $1, $2, $3, '', 1, 'GOVERNED' WHERE NOT EXISTS (SELECT 1 FROM grant_mode_binding WHERE tenant_id = $1 AND grant_id = $2)`, g2pTenant, grant, bridge.CapCreateEscalationCase); err != nil {
+		SELECT $1, $2, $3, '', 1, 'GOVERNED' WHERE NOT EXISTS (SELECT 1 FROM grant_mode_binding WHERE tenant_id = $1 AND grant_id = $2)`, g2pTenant, grant, tstCreate); err != nil {
 		t.Fatalf("bind the grant to its mode setting: %v", err)
 	}
 }

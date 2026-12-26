@@ -37,7 +37,6 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/workflows"
@@ -172,7 +171,7 @@ func runProposalOnce(t *testing.T, scenario, proposer string, l *leak) observed 
 			ref = l.grantIntent(p.Provenance)
 		}
 		params := map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": ref, "epoch": int64(1)}
-		createGrant, err := st.trust.issue(bg(t), bridge.CapCreateEscalationCase, txRef, params,
+		createGrant, err := st.trust.issue(bg(t), capCreate, txRef, params,
 			controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
@@ -274,7 +273,7 @@ func scrub(res *workflows.EscalateResult, s string) string {
 
 // routeParamsHash matches the params hash that follows the route capability in a dispatch payload.
 func routeParamsHash() *regexp.Regexp {
-	return regexp.MustCompile(`("capability":\s*"` + regexp.QuoteMeta(bridge.CapRouteToInternalOwner) + `",\s*"target_ref":\s*"[^"]*",\s*)"params_hash":\s*"sha256:[0-9a-f]{64}"`)
+	return regexp.MustCompile(`("capability":\s*"` + regexp.QuoteMeta(capRoute) + `",\s*"target_ref":\s*"[^"]*",\s*)"params_hash":\s*"sha256:[0-9a-f]{64}"`)
 }
 
 var (

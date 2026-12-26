@@ -22,6 +22,17 @@ kind than its baseline (a new hit), and also when it has fewer (the baseline is 
   pack_namespace_literal a string literal shaped <pack>.cap., <pack>.pol. or <pack>.src. in core or model code, whatever the pack
   pack_id_compared       a pack id compared with ==, != or `case` in core or model code
 
+NEU-11 (A1900) adds one rule with its own scope. No channel product is named in the core, the model service (A1988), the contracts, the migrations, the Trust rules or the packs:
+
+  channel_product        a product of the config (`channel_products`) named in any text file under `channel_product_roots`, comments, data and schemas included: a lower-case name at a word
+                         start, a capitalised name or the name in capitals anywhere (so camelCase and SNAKE_CASE are caught), never followed by more of the same case (so a longer word is not)
+
+The name is allowed in test files and test data, in generated files (their contract is scanned), and in that product's own connector (a directory below a connector root whose name holds
+the product's name). The tenant settings, the deployment allowlist and the simulator are outside the roots. The ratchet counts the findings like every other kind.
+
+NEU-09 (A1407, A1988) adds the workflow words (`workflow_term`). The rule, what it reads and what it leaves out are in `neutrality_workflow.py`.
+
+A1988: a pack schema may be titled with the capability id its own pack declares for that very file. The words of that one title are not findings; the same id anywhere else is, and so is any other title.
 
 A1189 adds two narrow mechanisms, neither of which can hide new code:
 
@@ -33,20 +44,25 @@ A1189 adds two narrow mechanisms, neither of which can hide new code:
                 package, or the same path in another package, is a finding; an empty reason, or an entry no file of the package uses, fails the run.
   seeded_roots  {root: reason}. A root newly added to the scan is recorded in the baseline once, at today's counts: growth is allowed under it only while the old baseline holds nothing under it.
                 From the next baseline on, it ratchets down like every other path.
+  seeded_kinds  {kind: reason} (A1407). The same for a new kind of finding. A baseline that has recorded the kind says so (`_seeded`), so a kind whose last hit is gone can never be seeded again.
 
 Connector directories (`connector_roots`, each subdirectory of them, rooted) and generated files are excluded; the contracts they come from are scanned.
 
-Usage: neutrality_guard.py [--root DIR] [--config FILE] [--baseline FILE] [--write-baseline] [--base-baseline FILE]
+Usage: neutrality_guard.py [--root DIR] [--config FILE] [--baseline FILE] [--write-baseline] [--base-baseline FILE | --base-ref REF]
+After merging other branches: `neutrality_guard.py --write-baseline --base-ref origin/main` writes the counts of the merged tree and refuses any count above that ref's own baseline.
 """
 import argparse
 import ast
-import io
 import json
 import re
+import subprocess
 import sys
-import tokenize
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import neutrality_workflow as workflow  # noqa: E402
 
 ID_RE = re.compile(r"^[a-z][a-z0-9]*(\.[a-z0-9_]+)+$")
 CODE_SUFFIXES = {".py", ".go", ".js", ".ts", ".sh", ".bash", ".rb", ".java", ".rs", ".wasm", ".exe", ".so", ".dll", ".pl", ".ps1"}
@@ -144,26 +160,112 @@ def _in_connector(rel: str, config: dict) -> bool:
     return False
 
 
+@dataclass(frozen=True)
+class TermPattern:
+    pattern: re.Pattern
+    words: tuple
+
+
 def _term_regex(config: dict):
-    parts = []
-    for term in list(config.get("terms", [])) + list(config.get("other_industry_terms", [])):
+    parts, terms = [], list(config.get("terms", [])) + list(config.get("other_industry_terms", []))
+    for term in terms:
         if term.endswith("."):
-            parts.append(r"(?<![A-Za-z0-9_])" + re.escape(term))
+            parts.append(re.escape(term))
         elif term.isupper():
-            parts.append(r"(?<![A-Za-z0-9_])" + re.escape(term) + r"(?![A-Za-z0-9_])")
+            parts.append(re.escape(term) + r"(?![A-Za-z0-9_])")
         else:
-            parts.append(r"(?<![A-Za-z0-9_])(?i:" + re.escape(term) + r")")
-    return re.compile("|".join(parts)) if parts else None
+            parts.append(r"(?i:" + re.escape(term) + r")")
+    return TermPattern(re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(parts) + ")"), tuple(t.lower() for t in terms)) if parts else None
+
+
+CHANNEL_SUFFIXES = {".go", ".py", ".sql", ".json", ".yaml", ".yml", ".md", ".txt", ".ts", ".tsx", ".js", ".toml", ".sh"}
+
+
+def _channel_regex(product: str):
+    """A1900: the product's name as a word: lower case at a word start, capitalised or in capitals anywhere; never followed by a letter of the same case, so a longer word is not a hit."""
+    low, cap, up = product.lower(), product[:1].upper() + product[1:].lower(), product.upper()
+    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(low) + r"(?![a-z])|" + re.escape(cap) + r"(?![a-z])|" + re.escape(up) + r"(?![A-Z])")
+
+
+def _own_connector(rel: str, product: str, config: dict) -> bool:
+    """True for a file below a connector root, in a directory whose name holds the product's name: that product's own connector (A1900)."""
+    for root in config.get("connector_roots", []):
+        root = root.strip("/") + "/"
+        rest = rel[len(root):] if rel.startswith(root) else ""
+        if "/" in rest and product.lower() in rest.split("/", 1)[0].lower():
+            return True
+    return False
+
+
+def _channel_findings(root: Path, config: dict) -> list:
+    out = []
+    for product in config.get("channel_products", []):
+        rx = _channel_regex(product)
+        for b in config.get("channel_product_roots", []):
+            base = root / b
+            if not base.is_dir():
+                continue
+            for p in sorted(base.rglob("*")):
+                rel = p.relative_to(root).as_posix()
+                if not p.is_file() or p.suffix.lower() not in CHANNEL_SUFFIXES or not _is_code_path(rel) or _is_generated(rel) or _own_connector(rel, product, config):
+                    continue
+                text = p.read_text(encoding="utf-8", errors="replace")
+                if not rx.search(text):
+                    continue
+                for n, line in enumerate(text.splitlines(), 1):
+                    if rx.search(line):
+                        out.append(Finding("channel_product", rel, n, product))
+    return out
 
 
 def _term_findings(text: str, rel: str, rx):
     out = []
     if rx is None:
         return out
-    for n, line in enumerate(text.splitlines(), 1):
-        for m in rx.finditer(line):
-            out.append(Finding("term", rel, n, m.group(0).lower().rstrip(".") if not m.group(0).isupper() else m.group(0)))
+    for m in _term_matches(text, rx):
+        out.append(Finding("term", rel, text.count("\n", 0, m.start()) + 1, _term_name(m.group(0))))
     return out
+
+
+def _term_matches(text: str, rx: TermPattern) -> list:
+    """What rx.pattern.finditer(text) gives, found faster: the words are looked for as plain text first. A text in which lower case is not letter for letter goes to the pattern itself."""
+    low = text.lower()
+    if len(low) != len(text) or "\u017f" in text or "\u212a" in text:  # the two letters outside ASCII that a case-blind pattern takes for s and k
+        return list(rx.pattern.finditer(text))
+    starts = set()
+    for word in rx.words:
+        at = low.find(word)
+        while at >= 0:
+            starts.add(at)
+            at = low.find(word, at + 1)
+    return [m for m in (rx.pattern.match(text, at) for at in sorted(starts)) if m]
+
+
+def _term_name(word: str) -> str:
+    return word if word.isupper() else word.lower().rstrip(".")
+
+
+def _title_exempt(findings: list, doc, text: str, rx, declared) -> list:
+    """A1988: drop the term findings of the schema's own title, once each, when it is the capability id its pack declares for this file."""
+    title = workflow.own_title(doc, declared)
+    if not title or rx is None:
+        return findings
+    line = next((n for n, l in enumerate(text.splitlines(), 1) if json.dumps(title) in l), 0)
+    kept = list(findings)
+    for m in _term_matches(title, rx):
+        hit = next((f for f in kept if f.line == line and f.detail == _term_name(m.group(0))), None)
+        if hit is not None:
+            kept.remove(hit)
+    return kept
+
+
+@lru_cache(maxsize=2)
+def _py_nodes(text: str):
+    """Every node of the syntax tree, or None when the file does not parse. The rules of one file share them, so a file is parsed and walked once."""
+    try:
+        return list(ast.walk(ast.parse(text)))
+    except (SyntaxError, ValueError):
+        return None
 
 
 def _go_comparisons(text: str, pack_ids):
@@ -177,12 +279,8 @@ def _go_comparisons(text: str, pack_ids):
 
 
 def _py_comparisons(text: str, pack_ids):
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return []
     out = []
-    for n in ast.walk(tree):
+    for n in _py_nodes(text) or ():
         if isinstance(n, ast.Compare) and any(isinstance(o, (ast.Eq, ast.NotEq)) for o in n.ops):
             for part in [n.left, *n.comparators]:
                 if isinstance(part, ast.Constant) and isinstance(part.value, str) and part.value in pack_ids:
@@ -215,55 +313,23 @@ def _exemptable(e: dict) -> bool:
     return isinstance(e.get("path"), str) and (is_test_file(e["path"]) or _locked_ok(e["path"], e.get("locked")))
 
 
+GO_TOKEN = re.compile(r'//[^\n]*|/\*.*?(?:\*/|\Z)|"(?P<s>(?:\\.|[^"\\\n])*)"?|`(?P<r>[^`]*)`?|\'(?:\\.|[^\'\\\n])*\'?', re.S)
+
+
 def _go_literals(text: str):
     """(line, value) of every string literal outside comments."""
-    out, i, line, n = [], 0, 1, len(text)
-    while i < n:
-        c = text[i]
-        if c == "\n":
-            line += 1
-            i += 1
-        elif text.startswith("//", i):
-            while i < n and text[i] != "\n":
-                i += 1
-        elif text.startswith("/*", i):
-            j = text.find("*/", i + 2)
-            j = n if j < 0 else j + 2
-            line += text.count("\n", i, j)
-            i = j
-        elif c == '"':
-            j, start = i + 1, line
-            while j < n and text[j] != '"' and text[j] != "\n":
-                j += 2 if text[j] == "\\" else 1
-            out.append((start, text[i + 1:j]))
-            i = j + 1
-        elif c == "`":
-            j = text.find("`", i + 1)
-            j = n if j < 0 else j
-            out.append((line, text[i + 1:j]))
-            line += text.count("\n", i, j)
-            i = j + 1
-        elif c == "'":
-            j = i + 1
-            while j < n and text[j] != "'" and text[j] != "\n":
-                j += 2 if text[j] == "\\" else 1
-            i = j + 1
-        else:
-            i += 1
-    return out
+    return [(text.count("\n", 0, m.start()) + 1, m.group(m.lastgroup)) for m in GO_TOKEN.finditer(text) if m.lastgroup]
+
+
+def _docstrings(nodes: list) -> set:
+    return {id(n.body[0].value) for n in nodes if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body and isinstance(n.body[0], ast.Expr)
+            and isinstance(n.body[0].value, ast.Constant) and isinstance(n.body[0].value.value, str)}
 
 
 def _py_literals(text: str):
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return []
-    docstrings = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body and isinstance(node.body[0], ast.Expr) \
-                and isinstance(node.body[0].value, ast.Constant) and isinstance(node.body[0].value.value, str):
-            docstrings.add(id(node.body[0].value))
-    return [(n.lineno, n.value) for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings]
+    nodes = _py_nodes(text) or []
+    docstrings = _docstrings(nodes)
+    return [(n.lineno, n.value) for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings]
 
 
 def _group(found, rel: str, vocab: Vocabulary):
@@ -325,7 +391,7 @@ def _valid_entry(e: dict) -> bool:
 
 def exemption_problems(root: Path, config: dict) -> list:
     """Why `exempt_terms` is wrong: `exempt_files` is still present (A1204 replaced it), a path that is neither a test file nor a locked file, an empty reason, a bad count, or an entry above what the file holds (stale)."""
-    problems, raw = [], None
+    problems, raw = list(workflow.Rule(config).problems), None
     if "exempt_files" in config:
         problems.append("exempt_files is gone (A1204): list the file's terms and counts in exempt_terms, with `locked` for a merged migration or a published contract")
     for e in config.get("exempt_imports", []):
@@ -364,14 +430,25 @@ def _import_exempt(config: dict, rel: str, imp: str) -> bool:
                and rel.rsplit("/", 1)[0] == e["package"].strip("/") and imp == e["import"] for e in config.get("exempt_imports", []))
 
 
+def _reads_workflow(rel: str, config: dict, words) -> bool:
+    return bool(words.terms) and _is_code_path(rel) and not _is_generated(rel) and not _in_connector(rel, config) and not words.skips(rel)
+
+
+def _workflow_findings(rel: str, hits: list) -> list:
+    return [Finding("workflow_term", rel, line, term) for line, term in hits]
+
+
 def _raw_scan(root: Path, config: dict) -> list:
     vocab = vocabulary(root)
     findings = []
     layer = [l.strip("/") for l in config.get("l3_layer", [])]
     allowed = tuple(a.strip("/") for a in config.get("l3_may_be_imported_from", []))
     rx = _term_regex(config)
+    words = workflow.Rule(config)
     for p, rel in _walk_files(root, config.get("go_roots", []), ".go"):
         text = p.read_text(encoding="utf-8", errors="replace")
+        if _reads_workflow(rel, config, words):
+            findings += _workflow_findings(rel, words.go(text))
         if not _is_generated(rel) and not _in_connector(rel, config):
             findings += _term_findings(text, rel, rx)
             if _is_code_path(rel):  # tests are code for the term rule (A1050, through the baseline) but not for the behaviour rules, which stay as PCK-07 defined them
@@ -388,6 +465,9 @@ def _raw_scan(root: Path, config: dict) -> list:
                     findings.append(Finding("forbidden_import", rel, 1, f"imports the connector layer ({imp.rsplit('/', 1)[-1]})"))
     for p, rel in _walk_files(root, config.get("py_roots", []), ".py"):
         text = p.read_text(encoding="utf-8", errors="replace")
+        if _reads_workflow(rel, config, words):
+            nodes = _py_nodes(text)
+            findings += [Finding("unreadable_code", rel, 1, "Python that does not parse")] if nodes is None else _workflow_findings(rel, words.python(nodes, _docstrings(nodes)))
         if not _is_generated(rel) and not _in_connector(rel, config):
             findings += _term_findings(text, rel, rx)
             if _is_code_path(rel):
@@ -395,12 +475,18 @@ def _raw_scan(root: Path, config: dict) -> list:
                 findings += [Finding("pack_id_compared", rel, ln, "a pack id compared in model code") for ln, _ in _py_comparisons(text, vocab.pack_ids)]
         if _is_code_path(rel):
             findings += _group(_py_literals(text), rel, vocab)
+    declared = workflow.declared_titles(root, _pack_files(root))
     for p, rel in _walk_files(root, config.get("schema_roots", []), ".json"):
-        findings += _term_findings(p.read_text(encoding="utf-8", errors="replace"), rel, rx)
+        text = p.read_text(encoding="utf-8", errors="replace")
+        hits = _term_findings(text, rel, rx)
         try:
             doc = json.loads(p.read_text(encoding="utf-8"))
         except ValueError:
+            findings += hits
             continue
+        findings += _title_exempt(hits, doc, text, rx, declared.get(rel, ()))
+        if not rel.startswith("packs/") and _reads_workflow(rel, config, words):  # a pack's schema holds the pack's own words (A1407, category 4)
+            findings += _workflow_findings(rel, words.contract(doc))
 
         def walk(d):
             if isinstance(d, dict):
@@ -417,9 +503,12 @@ def _raw_scan(root: Path, config: dict) -> list:
         walk(doc)
     for p, rel in _walk_files(root, config.get("sql_roots", []), ".sql"):
         findings += _term_findings(p.read_text(encoding="utf-8", errors="replace"), rel, rx)
+        if _reads_workflow(rel, config, words):
+            findings += _workflow_findings(rel, words.sql(p.read_text(encoding="utf-8", errors="replace")))
         for m in re.finditer(r"\bIN\s*\(([^)]*)\)", p.read_text(encoding="utf-8", errors="replace"), re.I):
             if sum(1 for s in re.findall(r"'([^']*)'", m.group(1)) if vocab.has(s)) >= 2:
                 findings.append(Finding("domain_enum", rel, 1, "an IN list of pack identifiers"))
+    findings += _channel_findings(root, config)
     packs = root / "packs"
     if packs.is_dir():
         for p in sorted(packs.rglob("*")):
@@ -433,7 +522,7 @@ def baseline_of(findings) -> dict:
     """{path: {"kind:detail": count}}, the shape of the committed baseline. Lines are not kept: an edit that moves a hit must not move the baseline."""
     out: dict = {}
     for f in findings:
-        key = f.kind if f.kind != "term" else f"term:{f.detail}"
+        key = f"{f.kind}:{f.detail}" if f.kind in ("term", "workflow_term") else f.kind
         out.setdefault(f.path, {})
         out[f.path][key] = out[f.path].get(key, 0) + 1
     return {p: dict(sorted(v.items())) for p, v in sorted(out.items())}
@@ -461,10 +550,34 @@ def _seeding(path: str, old: dict, seeded) -> bool:
     return False
 
 
-def growth(candidate: dict, old: dict, seeded=None) -> list:
-    """What makes `candidate` larger than `old`: the baseline can only shrink, except that a seeded root is recorded once."""
+def growth(candidate: dict, old: dict, seeded=None, new_kinds=frozenset()) -> list:
+    """What makes `candidate` larger than `old`: the baseline can only shrink, except that a seeded root, or a kind the old baseline has not recorded (`new_kinds`), is recorded once."""
     return [f"{path}: {key} {n} > {old.get(path, {}).get(key, 0)}" for path, kinds in sorted(candidate.items()) if not _seeding(path, old, seeded)
-            for key, n in sorted(kinds.items()) if n > old.get(path, {}).get(key, 0)]
+            for key, n in sorted(kinds.items()) if n > old.get(path, {}).get(key, 0) and key.split(":", 1)[0] not in new_kinds]
+
+
+SEEDED = "_seeded"
+
+
+def parse_baseline(text: str):
+    """(counts, the kinds it has recorded). The kinds stand under a key that is no path, so a kind that has come down to nothing is still known to have been seeded."""
+    doc = json.loads(text)
+    return doc, frozenset(doc.pop(SEEDED, {}))
+
+
+def _base_text(args):
+    """The base's baseline, or None when the base has none. A ref that cannot be read is an error: a comparison that did not happen must not pass."""
+    if args.base_ref:
+        listed = subprocess.run(["git", "-C", str(args.root), "ls-tree", "--name-only", args.base_ref, "--", BASELINE_PATH], capture_output=True, text=True, check=True)
+        if not listed.stdout.strip():
+            return None
+        return subprocess.run(["git", "-C", str(args.root), "show", f"{args.base_ref}:{BASELINE_PATH}"], capture_output=True, text=True, check=True).stdout
+    if args.base_baseline is not None and args.base_baseline.is_file():
+        return args.base_baseline.read_text(encoding="utf-8")
+    return None
+
+
+BASELINE_PATH = "tools/ci/neutrality_baseline.json"
 
 
 def mode(config: dict) -> str:
@@ -474,13 +587,33 @@ def mode(config: dict) -> str:
     return "blocking" if switch else "report-only"
 
 
+def _write(path: Path, now: dict, base_text, config: dict, kinds, against_base: bool) -> int:
+    """Write the baseline of the tree. It is compared with the base when one is named, and otherwise with the file it replaces; no count may be above it."""
+    if against_base and base_text is None:
+        print("neutrality-guard FAIL: the base has no baseline to compare with; nothing written")
+        return 1
+    text = base_text if against_base else (path.read_text(encoding="utf-8") if path.is_file() else None)
+    if text is not None:
+        old, recorded = parse_baseline(text)
+        if grew := growth(now, old, config.get("seeded_roots"), kinds - recorded):
+            print("neutrality-guard FAIL: the baseline can only shrink; these counts are above it:")
+            print("\n".join("  " + g for g in grew[:50]))
+            return 1
+    out = {**now, SEEDED: {k: 1 for k in sorted(kinds)}} if kinds else now
+    path.write_text(json.dumps(out, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"neutrality-guard: baseline written, {sum(sum(v.values()) for v in now.values())} hits in {len(now)} files")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     ap.add_argument("--config", type=Path)
     ap.add_argument("--baseline", type=Path)
     ap.add_argument("--write-baseline", action="store_true")
-    ap.add_argument("--base-baseline", type=Path, help="the merge base's baseline: the committed one may not exceed it")
+    base = ap.add_mutually_exclusive_group()
+    base.add_argument("--base-baseline", type=Path, help="the merge base's baseline: the committed one may not exceed it")
+    base.add_argument("--base-ref", help="the same, read from git at this ref (origin/main)")
     args = ap.parse_args(argv)
     config = json.loads((args.config or args.root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
     baseline_path = args.baseline or args.root / "tools" / "ci" / "neutrality_baseline.json"
@@ -500,21 +633,23 @@ def main(argv=None) -> int:
     for e in config.get("exempt_terms", []):
         print(f"neutrality-guard: {e.get('count')} x '{e.get('term')}' exempt in {e.get('path')}{' (' + e['locked'] + ')' if e.get('locked') else ''}: {e.get('reason')}")
     print(f"neutrality-guard: mode {m}; {len(found)} findings {json.dumps(counts, sort_keys=True)}")
-    old = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.is_file() else {}
-    if args.write_baseline and problems:
-        return 1
+    kinds = frozenset(config.get("seeded_kinds", {}))
+    base_text = _base_text(args)
     if args.write_baseline:
-        if baseline_path.is_file() and (grew := growth(now, old, config.get("seeded_roots"))):
-            print("neutrality-guard FAIL: the baseline can only shrink; these counts are above it:")
-            print("\n".join("  " + g for g in grew[:50]))
+        if problems:
             return 1
-        baseline_path.write_text(json.dumps(now, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-        print(f"neutrality-guard: baseline written, {sum(sum(v.values()) for v in now.values())} hits in {len(now)} files")
-        return 0
+        return _write(baseline_path, now, base_text, config, kinds, bool(args.base_ref or args.base_baseline))
+    old, recorded = parse_baseline(baseline_path.read_text(encoding="utf-8")) if baseline_path.is_file() else ({}, frozenset())
     rc = 1 if problems else 0
-    if args.base_baseline is not None and args.base_baseline.is_file():
-        base = json.loads(args.base_baseline.read_text(encoding="utf-8"))
-        if grew := growth(old, base):
+    if missing := sorted(kinds - recorded) if m == "blocking" else []:
+        print(f"neutrality-guard FAIL: the baseline does not say it has recorded {', '.join(missing)}: write it with --write-baseline")
+        rc = 1
+    if base_text is not None:
+        base, base_recorded = parse_baseline(base_text)
+        if base_recorded - recorded:
+            print(f"neutrality-guard FAIL: the committed baseline no longer says that {', '.join(sorted(base_recorded - recorded))} was recorded; a kind is seeded once")
+            rc = 1
+        if grew := growth(old, base, new_kinds=kinds - base_recorded):
             print("neutrality-guard FAIL: the committed baseline is above the merge base's; it can only shrink:")
             print("\n".join("  " + g for g in grew[:50]))
             rc = 1

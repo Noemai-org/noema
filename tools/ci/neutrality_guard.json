@@ -157,6 +157,49 @@
    "package": "services/core/execution/casesource",
    "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
    "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  },
+  {
+   "package": "services/core/execution/casesource",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/caseconnector",
+   "reason": "A949, A1893: the case source builder joins the case system's client to its connector for the generic dispatcher and revalidator; the per-capability switch that imported the connector layer is retired (EXE-16)"
   }
- ]
+ ],
+ "channel_products": [
+  "Slack"
+ ],
+ "channel_product_roots": [
+  "services/core",
+  "services/model",
+  "contracts",
+  "packs"
+ ],
+ "workflow_terms": ["owner_queue", "case", "escalat", "complaint", "queue"],
+ "workflow_not_terms": ["casefold", "caseless"],
+ "workflow_allowed": [
+  {"name": "ESCALATE", "reason": "A1859 keeps this state name"},
+  {"name": "ESCALATING", "reason": "A1859 keeps this state name"},
+  {"name": "ESCALATED", "reason": "A1859 keeps this state name"},
+  {"name": "EnumsV?DecisionOutcomeESCALATE", "reason": "A1859 keeps the state name ESCALATE; this is the generated Go constant that holds it"},
+  {"name": "PolicyRuleV?EffectESCALATE", "reason": "A1859 keeps the state name ESCALATE; this is the generated Go constant that holds it"},
+  {"name": "ActionGraphV?RecoveryActionESCALATE", "reason": "A1859 keeps the state name ESCALATE; this is the generated Go constant that holds it"},
+  {"name": "decide.Escalate", "reason": "A1859 keeps the state name ESCALATE; this is the package constant that holds it"},
+  {"name": "policy.Escalate", "reason": "A1859 keeps the state name ESCALATE; this is the package constant that holds it"},
+  {"name": "finality.Escalate", "reason": "A1859 keeps the state name ESCALATE; this is the package constant that holds it"},
+  {"name": "recovery.Escalate", "reason": "A1859 keeps the state name ESCALATE; this is the package constant that holds it"},
+  {"name": "fin.cap.*", "reason": "A1859 keeps the finance pack's capability IDs; a pack id in core code is still a `term` finding"},
+  {"name": "EscalateCase", "reason": "A1859 keeps the internal Temporal names: the workflow"},
+  {"name": "EscalateWorkflowName", "reason": "A1859 keeps the internal Temporal names: the constant that holds the workflow's name"},
+  {"name": "EndEscalation", "reason": "A1859 keeps the internal Temporal names: an activity"},
+  {"name": "ReadBackCase", "reason": "A1859 keeps the internal Temporal names: an activity"},
+  {"name": "escalate_", "reason": "A1859 keeps the internal Temporal names: the workflow id's prefix"},
+  {"name": "TaskQueue", "reason": "a generic execution word (A1407, category 2): the queue Temporal's worker polls, not an enterprise's work queue"},
+  {"name": "EnvTemporalTaskQueue", "reason": "a generic execution word (A1407, category 2): the queue Temporal's worker polls, not an enterprise's work queue"},
+  {"name": "NOEMA_TEMPORAL_TASK_QUEUE", "reason": "a generic execution word (A1407, category 2): the queue Temporal's worker polls, not an enterprise's work queue"}
+ ],
+ "workflow_skip": [
+  {"path": "contracts/schemas/benchmark-*.json", "reason": "a generic execution word (A1407, category 2): in a benchmark contract a case is a test case"}
+ ],
+ "seeded_kinds": {
+  "workflow_term": "A1407: the workflow terms are recorded in the baseline once, at the counts of the day the rule reaches main, and ratchet down from then on"
+ }
 }

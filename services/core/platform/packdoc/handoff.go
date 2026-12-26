@@ -64,6 +64,17 @@ func HandoffOf(raw []byte) (*Handoff, error) {
 	return h, nil
 }
 
+// CheckFreezeAllowance refuses a list of capabilities allowed on a frozen target that names anything but a step of the pack's own handoff (INV-20; A2119). A step is bound to DELIVER_HANDOFF, APPEND_EVIDENCE or
+// LOG_REFERENCE or the pack does not load, so the binding is not checked twice. A pack with no handoff allows nothing.
+func CheckFreezeAllowance(h *Handoff, allowed []string) error {
+	for _, id := range allowed {
+		if h == nil || !slices.ContainsFunc(h.Steps, func(s HandoffStep) bool { return s.CapabilityID == id }) {
+			return refusal{"freeze: " + id + " is allowed on a frozen target and is not a step of the pack's handoff"}
+		}
+	}
+	return nil
+}
+
 func boundArchetypes(pack contracts.PackV3) map[contracts.CommonV1PackId]Archetype {
 	out := map[contracts.CommonV1PackId]Archetype{}
 	if pack.ArchetypeBindings != nil {

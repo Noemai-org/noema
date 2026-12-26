@@ -171,6 +171,36 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Debt entries: none.
 - Conflicts raised: PERD REQ-RES-002 names the three capabilities as the freeze allowance. A2119 replaces that reading; the PERD draft in docs#433 carries it.
 
+# Session 2026-12-25 09:30 WAT · EXE-18 (release C: A2121 (a), and the core half of A2119)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2121 (a): GOVERNED with no destination is refused, the prior mode stays | built for the setting (`modestore.HandoffReady`), with its test | nothing |
+| A2121 (a): a stored GOVERNED that loses its destination is effective ASSISTED | held when the pack hands over to nobody; not when the tenant has no destination of its own | both, in the control plane and on the grant path, from one place (`modegate.PackCaps`) |
+| A2121 (a): the console shows it with the reason | `capped_by: PACK` only | `modes.Caps.Hold` says which of the two reasons it is; the words are the console's (noema#1829) |
+| A2121 (a): a Record event is written | nothing | `OPS_ALERT_RAISED` with `mode-held-payload.v1`, before the first decision the hold applies to |
+| A2119: the core refuses a freeze allowance that is no step of the pack's handoff | in noema#1792 at first | moved here unchanged: a pack change may not touch the core (A1053) |
+
+## Session summary
+- What changed (noema#1794): `trust/modes/hold.go`; `modegate` (`PackCaps`, `TrustGate`, `HoldRecorder`); `modesource`; `portadapters/trust/recorder.go`; `packdoc.CheckFreezeAllowance`; migrations 0097 and 0098; the contract `mode-held-payload.v1`.
+- Why: rulings A2121 (a) and A2119; C1's note on `handoff_one` (A2123).
+- How it works: the gate finds a hold that is not on the Record and answers `modes.UnrecordedHold`. The decision's transaction is rolled back, the event is written in a transaction of its own, and the decision is made again. If the event cannot be written, or the Record does not keep it, nothing is decided.
+- Readings used (AGENT-20): "a Record event is written" means before the first decision the hold applies to, once for each version of the setting, reason and pack version. A tenant with no traffic has the console's answer and no event yet. The event type is the existing `OPS_ALERT_RAISED`: no type is added (REQ-TRU-017).
+- Risks, and how they are contained: a hold only lowers autonomy. A refused decision still leaves the event, on purpose. The number of tries is bounded: the same hold twice is an error.
+- Tests added (REQ-TRU-017, REQ-AUD-001, REQ-SEC-004, REQ-RES-002; INV-12, INV-20): `cmd/core/mode_hold_test.go`, `modegate/hold_test.go`, `trust/modes/hold_test.go`, `TestAHoldIsRecordedBeforeTheDecisionAndSurvivesItsRefusal`, `TestTheCapsHoldGovernedUntilThisTenantChoseADestination`, `packdoc/freeze_allowance_test.go`, `cmd/core/freeze_allowance_test.go`, `cmd/modeinit/bench_record_test.go`.
+- Red commit: `b56bbcd1e`.
+- Hand mutants: 20 on the new code, 17 caught at first. Three survived and have a test now: an unreadable destination, a pack set with no single declarer that still named a hold, and the production wiring without its recorder of holds. One mutant was run again because its first form did not compile. All 20 are caught.
+- Changed set-up, no assertion weakened: tests that expect a GOVERNED cap now first store the tenant's destination, because without one the cap is ASSISTED.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: C1 reads migrations 0095 to 0098; SR reads this head.
+- Open questions (owner): the console's sentence for each of the two reasons (IO, noema#1829).
+- Files to read first: `services/core/orchestrator/portadapters/modegate/README.md`.
+- Do not touch: `record-event` stays at its version; no event type is added.
+
 # Session 2026-12-25 13:50 WAT · EXE-18 (release A: the migrations renumbered)
 
 ## Session summary
@@ -197,6 +227,8 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Files to read first: `services/core/migrations/README.md`.
 - Do not touch: the SQL of 0103 to 0114, which C1 has read.
 
+Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noema#1794).
+
 # Session 2026-12-25 15:45 WAT · EXE-18 (release B: the modes of a stack are set by a verified operator, A2209)
 
 ## Session summary
@@ -211,6 +243,15 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (Founder): the maximum age of a step-up login and its factors for the synthetic benchmark; the lifetime and leeway for G1.
 - Do not touch: `bench-modes.yml`'s required settings; a default there would be an invented value (AGENT-16).
 
+# Session 2026-12-25 18:45 WAT · EXE-18 (release C: EL's review, A2209)
+
+## Session summary
+- What changed (noema#1794): a case site that was never told the packs' finished statuses builds no revalidator (`ErrNoFinished`). Before, it read every status as open, so a follow-up to a finished case would have passed. The composition always gives them, so nothing changes in a running core.
+- Why: EL's review of noema#1794, finding 2; A2209.
+- Risks, and how they are contained: a composition that forgets the statuses now stops at start.
+- Tests added (INV-03, INV-19): `TestASiteThatWasNeverToldTheFinishedStatusesRevalidatesNothing`; red `031444064`, green `4370cd1ec`. The test rigs that gave none now give a pack that declares none. No assertion changed.
+- Regression cases added: in noema#1787, the cases of the one handoff of a matter are a file that the benchmark's rule 2 is tested on as well (noema#1792).
+
 # Session 2026-12-25 18:40 WAT · EXE-18 (the time of the `cmd/core` tests)
 
 ## Session summary
@@ -223,6 +264,11 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Conflicts raised: none.
 
 ## Pre-work for the next agent
+- Exact next step: SR's read of the final heads.
+- Open questions (Architect): a void reason of its own for modes that cannot be read. Today the Record says the same as for the kill switch, and another one needs a contract version (AGENT-15).
+- Files to read first: `services/core/execution/casesource/site.go`.
+- Do not touch: A2036's rule, that a status the pack does not call finished counts as open.
+
 - Exact next step: read the time of `cmd/core` in the next CI runs.
 - Open questions (Founder): a longer `-timeout` in `core.yml`; a workflow that runs `deploy/compose/netcheck/test_modes_overlay.py`.
 - Files to read first: `services/core/cmd/core/main_compose_adapters_test.go`.
@@ -320,6 +366,21 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Files to read first: `status/GW1.md` items 236 and 238.
 - Do not touch: the stall limit.
 
+# Session 2026-12-26 07:05 WAT · EXE-18 (release C takes in release B and main)
+
+## Session summary
+- What happened: git merged release B into release C with no text conflict, but the result did not compile. New tests of `main` (PLT-12 and OBS-04) built `bridge.CaseDispatcher` and `bridge.CaseRevalidator`, which this release removes (A1996).
+- What changed: `adapters/outcome_e2e` and `adapters/obs04_e2e` build the case system through `casePath`, the generic path of the composition. No assertion is changed. The Go row for the GW1 modes file is here (from noema#1792, A1053).
+- Tests: `adapters/...` end-to-end, `execution/...`, `trust/...`, `orchestrator/recovery`, `platform/db`, `cmd/modeinit`, `cmd/core` and `go vet ./...` pass on the merged tree.
+- Regression cases added: none; the compiler finds this.
+- Debt entries: none. `casepath_test.go` stands in two test packages, as the rest of the OBS-04 harness does.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after each merge of `main`, run `go vet ./...` here before pushing: git does not show this kind of conflict.
+- Open questions (owner): none new.
+- Files to read first: `adapters/outcome_e2e/casepath_test.go`.
+- Do not touch: the removed `bridge` case adapters.
 # Session 2026-12-26 11:25 WAT · EXE-18 (release A: SR's conditions, and the last renumber)
 
 ## Session summary
@@ -348,3 +409,16 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 ## Pre-work for the next agent
 - Exact next step: SR reads noema#1884, then this. After release A merges, one GW1 run in free replay on the final head.
 - Do not touch: the three values.
+
+# Session 2026-12-26 14:20 WAT · EXE-18 · release C on release B's final head
+
+## Session summary
+- What changed (noema#1794): release B, with release A at `5e7a2deda`, `main` and noema#1884, is merged in (A2235). Migrations 0115 and 0116 are 0217 and 0218 (0212 and 0213 until 26 Dec 2026, 14:50 WAT; noema#1790 holds 0213 to 0216 and noema#1881 claims 0212, A2237): 0218 replaces a function of 0207, so it runs after it. `compose_verifier.go` takes `main`'s archetypes.
+- Found by the merge: `main` fixed the order in which a target's version is read (EXE-04, INV-17) on the reader that this release replaces. Taking either side of the conflict would have dropped the fix without a word. `main`'s regression test is kept on the new reader, where it failed (`version_token v2`, want v1), and `portread/transaction.go` now reads the version before the facts.
+- Adversarial QA: 5 hand mutants of the fix, all caught; the order itself is caught by the red. The version and the facts share one deadline, as on `main`: a version that never answers leaves the payload not complete, so no grant.
+- Debt entries: none. Conflicts raised: none.
+- Merge order: this release refuses GOVERNED for a capability whose pack declares no handoff, and the account pack declares none until noema#1831 (G2). Between the two merges the GW1 stack does not start (G2's rehearsal on noema#1794). That is a refusal, not a wrong write.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this after release B. noema#1840 and the EVD-07 stack take this head in.
+- Do not touch: the three values of docs#444.

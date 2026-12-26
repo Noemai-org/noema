@@ -39,10 +39,11 @@ func (p setPack) Ref() string            { return p.ref }
 func (p setPack) ManifestSHA256() string { return p.hash }
 
 var (
-	declaring = setPack{ref: packRef, hash: hashOf("a"), declares: true} // validRecord is its evidence
+	console   = fakePack{handoff: toTheConsole()}
+	declaring = setPack{fakePack: console, ref: packRef, hash: hashOf("a"), declares: true} // validRecord is its evidence
 	other     = setPack{ref: "oth@1.0.0", hash: hashOf("b")}
-	second    = setPack{ref: "sec@1.0.0", hash: hashOf("c"), declares: true}
-	forbids   = setPack{ref: "pro@1.0.0", hash: hashOf("e"), prohibits: true}
+	second    = setPack{fakePack: console, ref: "sec@1.0.0", hash: hashOf("c"), declares: true}
+	forbids   = setPack{fakePack: console, ref: "pro@1.0.0", hash: hashOf("e"), prohibits: true}
 )
 
 // bind binds a pack to a tenant the only way the database allows: the migrating role's function.
@@ -103,6 +104,7 @@ func TestTheEvidenceOfTheOneDeclaringPackCounts(t *testing.T) {
 			for i, p := range c.bound {
 				w.bind(tenantA, []string{"va@1", "vb@1"}[i], p.hash)
 			}
+			w.choose(t, tenantA, "", 0)
 			w.bind(tenantB, "vc@1", second.hash) // another tenant's pack is never this one's
 			files := fstest.MapFS{}
 			for f, body := range c.files {
@@ -134,6 +136,25 @@ func TestTheEvidenceOfTheOneDeclaringPackCounts(t *testing.T) {
 	}
 }
 
+// The handoff that counts is that of the declaring pack too (A2046, A2116): one that another pack of the set declares, for its own capabilities, is not where this one's matters go.
+func TestTheHandoffIsThatOfTheDeclaringPack(t *testing.T) {
+	w := newWorld(t)
+	w.classify(tenantA, "SYNTHETIC")
+	w.choose(t, tenantA, "", 0)
+	w.bind(tenantA, "va@1", declaring.hash)
+	w.bind(tenantA, "vb@1", other.hash)
+	silent, speaks := declaring, other
+	silent.fakePack, speaks.fakePack = fakePack{}, console
+	src, st := w.storeOf(nil, speaks, silent)
+	_, err := st.Set(ctx(t), corr, setOp(tenantA), modes.Request{CapabilityID: capGov, ReadEnabled: true, WriteMode: modes.WriteGoverned})
+	if modes.CodeOf(err) != modes.CodeHandoffUndeclared {
+		t.Errorf("GOVERNED: %v", err)
+	}
+	if c, err := src.Caps(ctx(t), tenantA, capGov); err != nil || c.Pack != modes.Assisted {
+		t.Errorf("a stored GOVERNED: %+v %v; want it held at ASSISTED", c, err)
+	}
+}
+
 // A capability no pack of the tenant's set declares, or two do, has no pack to cap it: nothing is in force for it.
 func TestTheCapsAreThoseOfTheDeclaringPack(t *testing.T) {
 	w := newWorld(t)
@@ -141,6 +162,7 @@ func TestTheCapsAreThoseOfTheDeclaringPack(t *testing.T) {
 	w.bind(tenantA, "va@1", declaring.hash)
 	w.bind(tenantA, "vb@1", other.hash)
 	w.bind(tenantB, "va@1", other.hash)
+	w.choose(t, tenantA, "", 0)
 	src, _ := w.storeOf(nil, other, declaring)
 	if c, err := src.Caps(ctx(t), tenantA, capGov); err != nil || c.Pack != modes.Governed || c.Tier != modes.Governed {
 		t.Errorf("the declaring pack: %+v %v", c, err)
@@ -152,6 +174,12 @@ func TestTheCapsAreThoseOfTheDeclaringPack(t *testing.T) {
 	src, _ = w.storeOf(nil, declaring, other, second) // the process's own pack is one of the two, and does not win by it
 	if c, err := src.Caps(ctx(t), tenantA, capGov); err != nil || c.Pack != modes.Off {
 		t.Errorf("two declare it: %+v %v", c, err)
+	}
+	// with no destination either: the pack set is what holds it, and no one pack's hold is named
+	w.bind(tenantB, "vb@1", declaring.hash)
+	w.bind(tenantB, "vc@1", second.hash)
+	if c, err := src.Caps(ctx(t), tenantB, capGov); err != nil || c.Pack != modes.Off || c.Hold != "" || c.PackVersion != "" {
+		t.Errorf("not exactly one declares it, and no destination: %+v %v", c, err)
 	}
 }
 

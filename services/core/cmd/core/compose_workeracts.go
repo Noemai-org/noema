@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnable"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnableport"
@@ -68,42 +67,42 @@ func (t tenantSessions) SessionByCorrelation(ctx context.Context, tenantID, corr
 }
 
 // composeWorkerActivities builds the activities, or returns nil when a part is missing. A part that is given and cannot be applied is an error that names it.
-func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustParts, side *executionSide) (*workflows.EscalateActivities, stepDecider, error) {
+func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustParts, side *executionSide) (*workflows.EscalateActivities, plannedSteps, error) {
 	if side == nil || len(side.Controllers) == 0 || parts.Service == nil || d.Pack == nil || c.PolicyFacts == nil || len(c.TrustLogins) == 0 || d.LoadKeys == nil {
-		return nil, nil, nil
+		return nil, plannedSteps{}, nil
 	}
 	rec, _ := c.Ports.Recorder.(*orchestratorRecorder)
 	if rec == nil {
-		return nil, nil, nil
+		return nil, plannedSteps{}, nil
 	}
 	reader, _, err := casesource.ReadBack(env.Getenv)
 	if err != nil {
-		return nil, nil, err
+		return nil, plannedSteps{}, err
 	}
 	if reader == nil {
-		return nil, nil, nil
+		return nil, plannedSteps{}, nil
 	}
 	timeout, err := recorderSettingMS(env, EnvTrustDBTimeout)
 	if err != nil {
-		return nil, nil, nil
+		return nil, plannedSteps{}, nil
 	}
 	pack, err := d.Pack(env)
 	if err != nil || pack == nil {
-		return nil, nil, nil
+		return nil, plannedSteps{}, nil
 	}
 	pools, err := trustpg.NewPools(c.TrustLogins)
 	if err != nil {
-		return nil, nil, fmt.Errorf("cmd/core: the worker: the Trust logins are not usable")
+		return nil, plannedSteps{}, fmt.Errorf("cmd/core: the worker: the Trust logins are not usable")
 	}
 	scopes, err := trustport.NewRouteScopeReader(txLogins{pools}, timeout)
 	if err != nil {
-		return nil, nil, fmt.Errorf("cmd/core: the worker: the route scopes: %w", err)
+		return nil, plannedSteps{}, fmt.Errorf("cmd/core: the worker: the route scopes: %w", err)
 	}
 	// A1257: the steps this decider asks about are the escalation plan's, so what may run now is read from the escalation graph (the pack's, by the configured id), and not from the
 	// graph of the intent node, which names the investigation's own steps.
 	escGraph := env.Getenv(EnvTrustEscalationGraph)
 	if escGraph == "" {
-		return nil, nil, fmt.Errorf("cmd/core: the worker: %s is not set", EnvTrustEscalationGraph)
+		return nil, plannedSteps{}, fmt.Errorf("cmd/core: the worker: %s is not set", EnvTrustEscalationGraph)
 	}
 	escGraphs := runnableport.PackGraphs{Pack: pack, GraphID: func(string) (string, bool) { return escGraph, true }}
 	escConditions := func(ctx context.Context, tenantID, node string) ([]string, error) {
@@ -122,38 +121,33 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	}
 	escFacts, err := intakeadapters.NewGraphFacts(pack.PackBytes(), escConditions, c.PolicyFacts)
 	if err != nil {
-		return nil, nil, fmt.Errorf("cmd/core: the worker: the escalation facts: %w", err)
+		return nil, plannedSteps{}, fmt.Errorf("cmd/core: the worker: the escalation facts: %w", err)
 	}
 	escFacts = escFacts.WithStepConditions(escStepConditions)
 	if err := plugIntentNodeRunnable(parts.Service, pack, c.PolicyFacts); err != nil {
-		return nil, nil, err
+		return nil, plannedSteps{}, err
 	}
 	if c.packRoutes != nil && parts.Service.Runnable != nil { // a node of another pack of the tenant's set is asked of its own pack (GW1, A1359)
 		routed, err := routedNodeRunnables(c.packRoutes, c.packFacts, parts.Service.Runnable)
 		if err != nil {
-			return nil, nil, err
+			return nil, plannedSteps{}, err
 		}
 		parts.Service.Runnable = routed
 	}
 	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: classedRunnable{runnableport.Adapter{Graphs: escGraphs, Facts: runnableport.FactsAdapter{Graph: escFacts}}}, Fresh: freshEvidence{c.Ports.Evidence}, Stopped: routeStopped(c.AccessLog)}}
-	issuer, err := newRouteGrantIssuer(routeDecider{decider})
+	caps, err := stepCapabilitiesOf(env, pack.PackBytes()) // the pack of the escalation graph names the steps' capabilities (A1893)
 	if err != nil {
-		return nil, nil, err
-	}
-	exec := tenantGrantExecutor{}
-	for tenant, ctl := range side.Controllers {
-		exec[tenant] = loggedExecutor{inner: bridge.GrantExecutor{Controller: ctl}, log: c.AccessLog}
-	}
-	acts := &workflows.EscalateActivities{Executor: exec, Reader: reader, Issuer: issuer, Evidence: evidenceGrantIssuer{trust: decider}}
-	if rec != nil && side.Verifier != nil {
-		acts.Verifier = loggedVerifier{inner: grantVerifier{sessions: tenantSessions{rec}, verifier: side.Verifier}, log: c.AccessLog}
+		return nil, plannedSteps{}, err
 	}
 	ends, err := newEscalationEnds(rec) // RCV-06 gap 4 (A1434): every end of a case hands its investigation off
 	if err != nil {
-		return nil, nil, err
+		return nil, plannedSteps{}, err
 	}
-	acts.Ends = ends
-	return acts, decider, nil
+	acts, err := stepActivities(stepParts{Controllers: side.Controllers, Reader: reader, Trust: decider, Capabilities: caps, Ends: ends, Sessions: tenantSessions{rec}, Verifier: side.Verifier, Log: c.AccessLog})
+	if err != nil {
+		return nil, plannedSteps{}, err
+	}
+	return acts, plannedSteps{trust: decider, create: caps.Create}, nil
 }
 
 // graphConditions is every predicate of a graph: node preconditions and edge conditions.

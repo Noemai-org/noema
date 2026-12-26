@@ -8,8 +8,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 )
@@ -25,6 +27,8 @@ type Pack interface {
 	Governed(capabilityID string) (connectorRef, command string, ok bool)
 	// Ref is the pack's reference as a grant carries it: `<pack id>@<version>`.
 	Ref() string
+	// Handoff is the handoff the pack declares, or nil.
+	Handoff() *packdoc.Handoff
 	// ManifestSHA256 is the hash of the manifest the pack was verified against, the value a tenant's binding names (INV-16).
 	ManifestSHA256() string
 }
@@ -66,7 +70,7 @@ func New(c Config) (*Sources, error) {
 		if p == nil {
 			return nil, ErrConfig
 		}
-		caps, err := modegate.NewPackCaps(p, p.Governed, c.PolicyCap, c.Clock)
+		caps, err := modegate.NewPackCaps(p.Ref(), p, p.Governed, p.Handoff(), c.PolicyCap, c.Clock)
 		if err != nil {
 			return nil, ErrConfig
 		}
@@ -120,10 +124,10 @@ func (s *Sources) Caps(ctx context.Context, tenantID, capabilityID string) (mode
 		return modes.Caps{}, err
 	}
 	if by := declaring(set, capabilityID); len(by) == 1 {
-		return by[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID))
+		return by[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID), s.chosen(tenantID))
 	}
-	caps, err := s.packs[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID))
-	caps.Pack = modes.Off
+	caps, err := s.packs[0].caps.CapsWith(ctx, capabilityID, s.tier(ctx, tenantID), s.chosen(tenantID))
+	caps.Pack, caps.Hold, caps.PackVersion = modes.Off, "", ""
 	return caps, err
 }
 
@@ -140,6 +144,14 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 	if len(by) != 1 {
 		return b, nil
 	}
+	if h := by[0].Handoff(); h != nil {
+		b.HandoffDeclared = true
+		chosen, err := s.destination(ctx, tenantID, capabilityID)
+		if err != nil {
+			return modes.GovernedBasis{}, err
+		}
+		b.HandoffDestination = chosen == settings.ConsoleOnly && h.Console
+	}
 	b.Evidence, b.PackVersion = s.evidence.For(capabilityID), by[0].Ref()
 	connector, command, ok := by[0].Governed(capabilityID)
 	if !ok {
@@ -154,6 +166,29 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 		b.Tier = tier
 	}
 	return b, nil
+}
+
+func (s *Sources) chosen(tenantID string) modegate.DestinationReader {
+	return func(ctx context.Context, capabilityID string) (settings.Destination, error) {
+		return s.destination(ctx, tenantID, capabilityID)
+	}
+}
+
+// destination is where the tenant's handoffs of the capability go: the capability's own setting, or else the tenant's default (settings.InForce, read here through the control plane's one function). It is empty
+// when there is neither. A setting may change after this read; it can only become another destination of the contract, and there is one.
+func (s *Sources) destination(ctx context.Context, tenantID, capabilityID string) (settings.Destination, error) {
+	for _, scope := range []string{capabilityID, ""} {
+		var chosen *string
+		if err := s.read(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT o_destination FROM handoff_setting_lock_t($1)`, scope).Scan(&chosen)
+		}); err != nil {
+			return "", fmt.Errorf("modesource: the tenant's handoff setting could not be read: %w", err)
+		}
+		if chosen != nil {
+			return settings.Destination(*chosen), nil
+		}
+	}
+	return "", nil
 }
 
 // declaring are the packs that declare the capability, a prohibited one included.

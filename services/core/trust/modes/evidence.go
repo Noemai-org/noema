@@ -21,6 +21,21 @@ type GovernedBasis struct {
 	Declaring int
 	// SetUnread is a tenant bound to a pack that was not loaded here, or whose manifest is not the bound one: what that pack declares is not known, so GOVERNED is refused.
 	SetUnread bool
+	// HandoffDeclared is whether the pack that declares the capability declares a handoff; HandoffDestination is whether the tenant's setting names a destination the pack hands over to. The console is the one
+	// destination, and a handoff to it needs no step (A2043, A2046).
+	HandoffDeclared, HandoffDestination bool
+}
+
+// CheckHandoff is the other rule of a GOVERNED setting (REQ-TRU-017, A1855, A2046), for every tenant, synthetic or real: what GOVERNED may not do is handed over, so there must be a handoff and somewhere for it to go. A setting stored
+// before this rule is held to its first half by the pack's cap (modegate.PackCaps, A1996).
+func CheckHandoff(b GovernedBasis) error {
+	if !b.HandoffDeclared {
+		return refuse(CodeHandoffUndeclared, "GOVERNED needs a pack that declares where what it cannot do is handed over")
+	}
+	if !b.HandoffDestination {
+		return refuse(CodeHandoffDestination, "GOVERNED needs the tenant's own setting of where its handoffs go: the operator console is one")
+	}
+	return nil
 }
 
 var (

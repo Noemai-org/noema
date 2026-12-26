@@ -118,7 +118,7 @@ func newWorld(t *testing.T) *world {
 	clk := clock.NewManual(time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC))
 	gen := ids.New(clk, nil)
 	w := &world{t: t, admin: admin, clk: clk, fail: &failingIDs{inner: gen}, admins: logins{}, trust: map[string]*pgxpool.Pool{}, exec: map[string]*pgxpool.Pool{}}
-	w.src = &sources{caps: modes.Caps{Pack: modes.Governed, Tier: modes.Governed, Policy: modes.Governed}, basis: modes.GovernedBasis{Declaring: 1}, synthetic: map[string]bool{tenantA: true, tenantB: true}}
+	w.src = &sources{caps: modes.Caps{Pack: modes.Governed, Tier: modes.Governed, Policy: modes.Governed}, basis: modes.GovernedBasis{Declaring: 1, HandoffDeclared: true, HandoffDestination: true}, synthetic: map[string]bool{tenantA: true, tenantB: true}}
 	sign := recordsig.All(t, admin, "modestore", nil)
 	for _, id := range []string{tenantA, tenantB} {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
