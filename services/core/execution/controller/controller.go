@@ -244,6 +244,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidWritesDisabled)
 	case spend.PolicySuperseded:
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
+	case spend.ModeVoid != "":
+		return c.void(ctx, g, spend.ModeVoid) // the capability's mode changed between E6b and the spend (REQ-TRU-017, INV-17)
 	case spend.AgentKeysInvalid:
 		// OD-P-228 point 4: nothing was written; the grant stays ISSUED; no retry (Q7). A1734, A1510: the refusal is not recorded, and the metric counts it.
 		c.Metrics.countAgentKeyListSpendRefusal()
