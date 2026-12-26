@@ -13,6 +13,8 @@ The replay diff answers one question: if the same cases are run twice through No
 ## What is done
 `compare.py`, `report.py`, `__main__.py` (flags `--story`, `--all`, `--exclude-mutated`, `--open-exclusions`), `g1_inputs.py` with `g1_inputs.json` and `g1_canonical_inputs.json` (the five G1 inputs), `open_exclusions.json` (a reviewed registry), tests `test_compare.py`, `test_cli.py`, `test_g1_inputs.py`. Output `replay.json` and `replay.md`, byte-identical for the same inputs. Exit codes: 0 identical; 1 different or not comparable; 2 unusable input; 3 a run is NOT_RUN.
 
+- `g2_inputs.py` writes and checks the texts of the G2 cases that reach the model side: `g2_inputs.json` (43 cases, first turn) and `g2_second_turn_inputs.json` (6 cases). The core's Go test writes the canonical input of each beside them, so a recorded request has the bytes the core sends. A case the edge refuses first is left out.
+
 ## What is not done
 - An errored or missing case is NOT_COMPARABLE, so the full-suite check cannot pass until every case can run. The old README said 177 of 320 could not run; that count is stale and the live number is the one the runner's `--support` report gives.
 - The diff does not cover the Trust decision payload or Record events (the report says so in its Limits section).

@@ -13,6 +13,7 @@ Json = dict[str, Any]
 # GET /v1/investigations/{id} answers one of the six public stages of investigation-response.v1 (A187, A1261), never an internal state. Two move on their own; the others wait for a
 # person or have ended. `unavailable` also covers ESCALATING, which is still running: wait_settled leaves that one to the caller's check.
 IN_FLIGHT = frozenset({"understanding", "working"})
+ASKS = "needs_input"
 
 
 class NotSettled(Exception):
@@ -74,7 +75,10 @@ class PublicApi:
         for key, value in (("text", text), ("option_id", option_id), ("clarification_id", clarification_id)):
             if value is not None:
                 body[key] = value
-        return str(self._call(token, "POST", "/v1/conversations/{conversation_ref}/messages", f"/v1/conversations/{conversation_ref}/messages", body)[0]["state"])
+        data = self._call(token, "POST", "/v1/conversations/{conversation_ref}/messages", f"/v1/conversations/{conversation_ref}/messages", body)[0]
+        named = [data.get(k) for k in ("investigation_id", "conversation_ref", "state", "correlation_id")]
+        self.continued = Conversation(*map(str, named)) if all(named) else None  # the investigation this message runs in, when the answer names one (conversation-response.v1); else it goes on in the first
+        return str(data["state"])
 
     def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
         """confirmation-answer.v1 names the confirmation request it answers (the path's own id; the core refuses any other as a wrong request), so `request_id`, a client request ID, is not sent (A1573)."""
@@ -89,13 +93,17 @@ class PublicApi:
         return self._call(token, "GET", "/v1/investigations/{investigation_id}", f"/v1/investigations/{investigation_id}")[0]
 
     def wait_settled(self, token: str, investigation_id: str, *, timeout_s: float, poll_s: float, sleep: Callable[[float], None] = time.sleep,
-                     now: Callable[[], float] = time.monotonic, record_settled: Callable[[], bool] | None = None) -> str:
+                     now: Callable[[], float] = time.monotonic, record_settled: Callable[[], bool] | None = None,
+                     waiting: Callable[[], bool] | None = None, answered: Callable[[], bool] | None = None) -> str:
         """Poll the investigation until its stage is at rest. A wait that outlasts `timeout_s` is NotSettled, never a guess. With `record_settled`, a stage that is not in flight is at rest only once
-        that check says so (A1261, A1293: an escalation's plan can still be running while the stage reads `unavailable` or `answered`); the same timeout bounds it."""
+        that check says so (A1261, A1293: an escalation's plan can still be running while the stage reads `unavailable` or `answered`); the same timeout bounds it. With `waiting`, a stage in flight is
+        at rest too while that check says that only news can end it. With `answered`, the stage that asks the person is not at rest while that check says that the person has answered."""
         started = now()
         while True:
             state = str(self.investigation(token, investigation_id)["state"])
-            if state not in IN_FLIGHT and (record_settled is None or record_settled()):
+            if state not in IN_FLIGHT and not (state == ASKS and answered is not None and answered()) and (record_settled is None or record_settled()):
+                return state
+            if state in IN_FLIGHT and waiting is not None and waiting():
                 return state
             if now() - started >= timeout_s:
                 raise NotSettled(f"still {state} after {timeout_s:g}s")

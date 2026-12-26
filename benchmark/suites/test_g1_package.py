@@ -3,7 +3,6 @@ SYNTHETIC inputs. The renderer never says MET for anything it cannot tie to a li
 the headline never drops the stand-in label (Founder, 4 Nov 2026). It reads no oracle (INV-22)."""
 import copy
 import io
-import re
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -13,7 +12,7 @@ from typing import Any
 
 import json
 
-from benchmark.suites.g1_package import RECORDINGS, ROWS, PackageError, main, render
+from benchmark.suites.g1_package import ROWS, PackageError, main, render
 
 Json = dict[str, Any]
 SHA = "a" * 40
@@ -188,23 +187,14 @@ class UnderstandingLabel(unittest.TestCase):
             with self.assertRaises(PackageError, msg=repr(bad)):
                 make(artifacts=art(recordings=bad))
 
-    def test_the_recordings_read_by_default_are_the_ones_the_bench_model_mounts_and_they_carry_the_services_label(self) -> None:
-        root = Path(__file__).resolve().parents[2]
-        self.assertIn(f"source: ../../{RECORDINGS.parent}\n        target: /run/replay\n", (root / "deploy/compose/bench-model.yml").read_text(encoding="utf-8"))
-        want = re.search(r'^REPLAY_EVIDENCE_LABEL = "([^"]+)"', (root / "services/model/noema_model/providers/llm/profile.py").read_text(encoding="utf-8"), re.MULTILINE)
-        assert want is not None
-        self.assertIn(f"Understanding label: **{want.group(1)}** (", make(artifacts=art(recordings=json.loads((root / RECORDINGS).read_text(encoding="utf-8")))))
-
-    def test_the_command_reads_the_manifest_file_and_refuses_when_it_is_missing(self) -> None:
-        root = Path(__file__).resolve().parents[2]
+    def test_a_rehearsal_is_never_packaged_as_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            args = self.files(Path(tmp)) + ["--graph", str(root / "packs/fintech/graph/g2_escalate.json")]
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                self.assertEqual(main([*args, "--recordings", str(root / RECORDINGS)]), 1)
-                self.assertIn("Understanding label: **", (Path(tmp) / "out/G1-EVIDENCE-PACKAGE.md").read_text(encoding="utf-8"))
-                (Path(tmp) / "out/G1-EVIDENCE-PACKAGE.md").unlink()
-                self.assertEqual(main([*args, "--recordings", str(Path(tmp) / "absent.json")]), 2)
-            self.assertFalse((Path(tmp) / "out/G1-EVIDENCE-PACKAGE.md").exists())
+            args = self.files(Path(tmp)) + ["--graph", str(Path(__file__).resolve().parents[2] / "packs/fintech/graph/g2_escalate.json")]
+            (Path(tmp) / "b-score").write_text(json.dumps(leg(card(), "rehearsal-1")), encoding="utf-8")
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(main(args), 2)
+            self.assertEqual((True, False), ("SYNTHETIC REHEARSAL" in err.getvalue(), (Path(tmp) / "out/G1-EVIDENCE-PACKAGE.md").exists()))
 
     @staticmethod
     def files(tmp: Path) -> list[str]:

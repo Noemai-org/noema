@@ -31,7 +31,9 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = ROOT / "benchmark" / "replay" / "g1_inputs.json"
 DEFAULT_FIXTURE = ROOT / "benchmark" / "replay" / "g1_canonical_inputs.json"
 MAX_BYTES = 1 << 20
+G2_PATHS = (ROOT / "benchmark" / "replay" / "g2_inputs.json", ROOT / "benchmark" / "replay" / "g2_second_turn_inputs.json")  # the G2 run: the first turns, and the second turns that say something new
 MAX_CASES = 20
+MAX_G2_CASES = 60  # the G2 files only: the fifteen stories hold 48 cases (benchmark/generator/g2_suite.py)
 MAX_ROWS = 20  # candidates-response.v1: at most twenty rows
 MAX_TEXT = 2_000  # canonical-input.v2: "Unicode NFC, trimmed, 1 to 2000 characters"
 MAX_NAME = 64  # candidates-response.v1: counterparty_display, 1 to 64 characters
@@ -274,7 +276,12 @@ def _canonical(raw: Any, inp: RecordOnlyInput, principal_id: str) -> dict[str, A
     return dict(raw)
 
 
-def load_inputs(path: Path, fixture: Path | None = None) -> tuple[RecordOnlyInput, ...]:
+def load_g2(paths: tuple[Path, ...] = G2_PATHS) -> tuple[RecordOnlyInput, ...]:
+    """The inputs of the G2 run: both files, first turns first. A case with a second turn is there twice, once for each text."""
+    return tuple(item for path in paths for item in load_inputs(path, max_cases=MAX_G2_CASES))
+
+
+def load_inputs(path: Path, fixture: Path | None = None, *, max_cases: int = MAX_CASES) -> tuple[RecordOnlyInput, ...]:
     """The inputs of the file, in its order, each with the canonical input of the fixture and its candidate rows. Raises RecordOnlyRefused for anything that is not exactly BO's file and the fixture the Go test
     wrote for it. The fixture is the file beside the inputs file with `_inputs` replaced by `_canonical_inputs` (`g1_canonical_inputs.json` for `g1_inputs.json`) unless a path is given."""
     doc = _read_json(path, "MISSING", "NOT_JSON")
@@ -288,7 +295,7 @@ def load_inputs(path: Path, fixture: Path | None = None) -> tuple[RecordOnlyInpu
     _digest(suite["tree_sha256"])
     stored = _digest(top["inputs_sha256"])
     cases = top["cases"]
-    if not isinstance(cases, list) or not 1 <= len(cases) <= MAX_CASES:
+    if not isinstance(cases, list) or not 1 <= len(cases) <= max_cases:
         _refuse("SHAPE")
     parsed = [_case(c) for c in cases]
     if len({i.case_id for i, _ in parsed}) != len(parsed):

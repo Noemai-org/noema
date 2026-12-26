@@ -189,6 +189,80 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - No writer emits the new types yet: P2 and P4 write `AGENT_KEY_LIST_STATE_CHANGED`, and P6 writes the proposal events.
   - `contracts/record-event-versions.json` maps v4 types only (drift.py), so no entry is added.
 
+## P8: SELF is ineligible for an agent; the pack's STEP_UP-by-actor-kind rule (Tier 1: trust, packs; stacked on P1d; branch `claude/ben-39-p8-selfstepup`; PR https://github.com/Noemai-org/noema/pull/1583)
+
+- **What.**
+  - `services/core/trust/confirm/actor.go` (pure):
+    - `CheckRequirementFor` refuses SELF for an AGENT request at creation.
+    - `ResolveFor` gives APPROVER_NOT_ELIGIBLE for one at resolution. It runs Resolve first, so the order is kept: a wrong request and an expired one are answered first.
+    - `CheckEvidenceFor` gives ErrEvidenceSelf for one.
+    - `RequiredAssurance` reads the pack's STEP_UP list for the requester's kind. No list means no requirement (A1557).
+    - `CheckAssurance` fails closed: STEP_UP is met only by STEP_UP, and any other requirement is never met.
+    - An unknown kind is `ErrActorKind`, never HUMAN. An absent kind (every intent before Mode 2) keeps today's behaviour.
+  - `services/core/orchestrator/portadapters/trustpack/assurance.go`: `StepUpActorKinds()` reads the CONFIRM rules' `required_assurance`/`actor_kind` by capability, from the verified bytes, as a copy. It gives ErrPack for any rule it cannot read soundly.
+  - `tools/packcheck/checks.py`: `check_required_assurance` (check `assurance`), registered in `run`; its faults are tested in memory on the real pack (`tools/packcheck/test_required_assurance.py`), with no fixture under `packs/` (A1053).
+- **Red, then green.** The red is `d41220de`: every test and fixture, pushed alone. CI's `static` job failed as expected. The green changes two tests in the red:
+  1. The "a kind that is a list" case moved to its own test, `TestAKindListIsRefusedAtLoad`. The pack schema refuses a list param, so the pack does not load, which is earlier and stronger than the accessor's refusal.
+  2. The five bad packs the red added under `packs/fixtures/bad_packs/` (and `assurance` in `test_packcheck.py`'s covered-check set) are removed: a change that touches `packs/` may not touch the core (A1053, `core-frozen-diff`, red on the first green `f23b560d`). Every one of their faults stays tested in `test_required_assurance.py`, in memory on the real pack, with the same messages.
+- **Tests:**
+  - `trust/confirm/actor_test.go`: 5 tests;
+  - `trustpack/assurance_test.go`: 4 tests;
+  - `tools/packcheck/test_required_assurance.py`: 5 tests (nine faults in one table).
+- **Hand mutants (`scratchpad/gen/mut_p8.py`): 18 run, 18 killed.**
+  - In `trust/confirm`:
+    - SELF allowed for an agent at creation, at resolution, and with the person's own evidence;
+    - the agent check placed before the expiry;
+    - an unknown kind read as human;
+    - an empty pack kind accepted;
+    - STEP_UP met by SESSION;
+    - an unknown requirement met;
+    - a requirement that ignores the kind.
+  - In `trustpack`:
+    - a PERMIT rule read;
+    - an actor kind alone ignored;
+    - SESSION read as a requirement;
+    - a kind added by default.
+  - In `packcheck`:
+    - a PERMIT rule passes;
+    - an actor kind alone passes;
+    - SESSION passes;
+    - an unknown kind passes;
+    - the check not registered.
+- **Not done here.**
+  - Nothing calls `actor.go` yet.
+    - **P5:** T13 calls `CheckRequirementFor` with the admitted intent's actor kind, where the pending request is created (`services/core/trust/intake/gates_t13_t15.go`, `t13Confirm`).
+    - **P6:** the confirmation route calls `ResolveFor`, and `RequiredAssurance` with `CheckAssurance`, with the stored intent's kind (`services/core/cmd/core/confirmations_route.go`).
+  - TRU-15's `CheckEvidence` and verifier (noema#1556) have no production caller. Until they do, a STEP_UP requirement cannot be met and refuses the confirmation it governs (fail closed).
+
+# Session 2026-12-20 05:00 WAT · BEN-39 (the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of every hand-mutant script on its branch (424 mutants; report kept outside the repository). It found 20 kills, 16 unique, that were build failures, not test failures (an unused variable or import, one syntax error), and 9 survivors. Each build-failure mutant was re-written so it builds; 14 of the 16 are then killed. The two that survive join the 9, so 11 survivors in all. Each is now either killed by a new test or shown equivalent:
+  - **killed by a new test:**
+    - p6#32: `proposalgateway/admit.go:88`, the gate's own SESSION_INVALID; `TestTheGatesIncompleteSessionIsNotARecordedRejection`, P6 `ec4e0c29a`.
+    - p6b#32: `cmd/core/recorder.go:61`, the tenant-name check of `ProposalsFor`; `TestAProposalStoreIsNeverFoundUnderANameThatIsNotATenantID`, P6b `05ca8a7bf`.
+    - p8#18: `tools/packcheck/checks.py:1637`, the registration of `check_required_assurance`; `test_the_whole_check_refuses_a_fault`, P8 `94c82fc92`.
+    - m4#20: `demo/driver.py:196`, the report's scrub; `test_a_secret_in_an_answer_is_scrubbed_from_the_report`, M4 `12bc8889e`.
+  - **equivalent (kept as defence in depth, no test can tell the mutant apart):**
+    - p2#12 `edge/agentkeys/list.go:159`: `Parse` applies the same cap again (list.go:170).
+    - p3#20 `edge/session/agent.go:133`: `noRepeatedMembers` already refuses trailing data with the same decoder (agent.go:169-170).
+    - p4#11 `edge/agentkeys/reload.go:268`: a `List` comes only from `Parse`, which refuses a dangling key (list.go:205).
+    - p6b#19 `cmd/core/wire_proposals_view.go:121`: a nil payload still fails the empty decision id (:59) or the empty verdict (:79) check.
+    - p6b#21 `cmd/core/wire_proposals_run.go:73`: `AgentSession.Complete` checks the issuer with the same pattern (understanding/gate.go:85, :116).
+    - p10#9 `scripted/wire.py:120`: 86 base64url characters always decode to 64 bytes.
+    - m3#29 `scripted/mcpcases.py:113`: every required kind is in `DECLARABLE`, so another kind fails the equality check (:131).
+  - Two mutants no longer apply because the code moved: p4#19 and p6b#16.
+  - The p6 scripts ran the whole package with no `-skip`, and their baseline fails locally on two pgsodium tests. Every kill was re-run with those two skipped, and all hold.
+- Why: a kill counted from a build failure proves nothing (AGENTS §12, the hand mutants).
+- Risks, and how they are contained: the earlier mutant counts in this file and in the PR bodies included those build failures. The corrected counts are the audit's. The PR bodies are updated at each branch's next push.
+- Tests added: the four above (INV-12, REQ-SEC-004, REQ-TRU-011, REQ-TRU-009, AGENT-13).
+- Regression cases added: none (no defect in the code; the gaps were in the tests).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: a hand mutant counts as killed only on a `--- FAIL` (or a Python test failure), never on `[build failed]`; check the baseline of each selection first.
+- Do not touch: integ/gw1, noema#1516.
 ## P3: the agent role and strict agent claims (Tier 1: identity; stacked on P1d; branch `claude/ben-39-p3-agentrole`; PR https://github.com/Noemai-org/noema/pull/1582)
 
 - **What.** `services/core/edge/session/agent.go`:
@@ -235,6 +309,64 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - No route mounts `AgentMiddleware` (P6).
   - The binding of `cnf.kid` to the proposal signature's kid, and of the key's agent to `agent_id`, is checked in P6 against P2's key list.
 
+## P5: the deterministic ActionProposal-to-Intent builder, the gate's proposal rule and REQ-TRU-011's contract test (Tier 1; stacked on P3; branch `claude/ben-39-p5-builder`)
+
+- **Built.**
+  - `services/core/understanding/proposal/` (new): `NewBuilder` and `Build`. The intent is a function of the verified proposal, the verified agent session and the pack's data; no model is called (INV-01) and the stated reasoning never enters it (AGENT-09). The node is the one whose outcome definitions name the capability's expected outcome; the target fills the subject slot of its resource kind; string parameters fill Reference slots inside their vocabularies; a capability slot holds the proposal's capability; a missing required slot is left out so Trust clarifies. Everything else is a typed refusal with no proposal text.
+  - `services/core/understanding/gate_proposal.go`: `AgentSession`, `AllAgentFacts`, `Gate.AdmitProposal`. Off is `MODE_NOT_ENABLED` (A1499: absent or off means rejected). On, the shared checks of every intent run through the same `check`, and the proposal rule holds the principal to the session member for member (`PRINCIPAL_MISMATCH`), the source to MODE_2 `proposal`, the version to 1 and the flags to none. `Admit` is not changed and still refuses MODE_2.
+  - `services/core/orchestrator/portadapters/trust/intents.go`: `decode` reads a stored document by its schema version; a v5 document must be an agent's proposal (MODE_2, actor AGENT) and is given to `build` as the members every intent shares.
+  - READMEs: `understanding/proposal` (new), `understanding`.
+- **REQ-TRU-011's contract test** (`orchestrator/portadapters/trust/intents_proposal_internal_test.go`): a synthetic MODE_2 proposal, built and admitted through the same gate, gives Trust exactly the `intake.AdmittedIntent` a Mode 1 intent of the same node, target and slots gives it (`reflect.DeepEqual`), with every slot and with a required slot missing. `git diff --stat` of this branch against P3 touches nothing under `services/core/trust`, `services/core/execution` or `services/core/outcome`.
+- **Red, then green.** The red is `6e64fdb5a` (test files only; the packages fail to compile, and the contract test fails on the v3-only read: `member "agent_verification" is not allowed`).
+- **Tests.** Builder: 7 tests (determinism over 20 builds, no reasoning, nothing guessed, 10 refusals, the subject rule, an incomplete session, an unsound pack). Gate: 5 tests (admitted when on, `MODE_NOT_ENABLED` when off, Mode 1's door shut, 19 drifts from the session, an incomplete session). Adapter: 3 tests (the same Trust input, 4 refusals, a stored flag kept).
+- **Hand mutants: 20 of 20 killed:** reasoning copied into a slot; the vocabulary not enforced; an unknown parameter ignored; the target kind unchecked; another capability in the capability slot; a non-Reference type accepted; a missing slot guessed; fewer facts built; two nodes for one outcome; Mode 2 on when off; principal drift accepted; STEP_UP from the caller; the source rule off; the shared checks skipped; version 2 accepted; flags allowed; an incomplete session admitted; a v5 document from no agent read; v5 slots dropped; v5 flags dropped.
+- **Not done in P5.**
+  - Storing a v5 intent: the intent store signs and verifies under each version's label; v5 (`noema/intent-object/v5`) is P6's, with the route (`understanding/intentstore/`).
+  - **The grant does not carry the agent (a gap, not in any task, raised as a CONFLICT block in the PR).** Trust issues no grant with `actor_kind` AGENT or the `delegation_ref` (`trust/grants/issue_v2.go:44`, `trust/recorder/issue.go:36`): `intake.AdmittedIntent` has no actor member (`trust/intake/ports.go:39`). Until it does, P4's check before the E8 commit never fires for an agent's grant, and P8's `CheckRequirementFor` has no actor kind to read at T13 (`trust/intake/gates_t13_t15.go`). Carrying them is a change to the trust package, which REQ-TRU-011's zero-diff reading forbids for the contract test. Safer reading meanwhile (AGENT-20): Mode 2 stays off (`enabled` false), so no agent proposal reaches Trust.
+  - Quantity, Party and TimeRef parameters and integer or boolean values are refused, not mapped (`understanding/proposal/builder.go`, `slotsFor`).
+
+## P5b: the agent's actor carried into the grant (2026-12-20)
+
+- **Why:** the CONFLICT block of P5. Trust never set a grant's `actor_kind` or `delegation_ref`, so P4's last check at the spend (E8) could never see an agent's grant, and an agent's grant would have read as a person's. This PR is the block's alternative 1. It is a Tier 1 change to `trust/`, against REQ-TRU-011's literal zero-diff reading, and the decision stays with the founders and the Architect.
+- **Branch:** `claude/ben-39-p5b-trustactor`, stacked on P5 (`claude/ben-39-p5-builder`). Red commit: test files only. Green commit: the code.
+- **What changes:**
+  - `trust/intake/ports.go`: `AdmittedIntent.Agent` and the `AgentActor` type.
+  - `trust/intake/ports_t13_t15.go`: `RecordRequest.Agent`.
+  - `trust/intake/gates_t13_t15.go`: the ALLOW with steps carries it, through `agentOf`.
+  - `orchestrator/portadapters/trust/intents.go`:
+    - `decode` returns the v5 delegation and refuses a v5 document without one;
+    - `build` sets it;
+    - `sameIntent` compares it.
+  - `orchestrator/portadapters/trust/recorder.go`: refuses a malformed delegation or an agent ALLOW without steps; copies the delegation onto every step.
+  - `trust/grants`:
+    - `Step.Agent` and `AgentActor`, with the delegation shape check;
+    - `Issue` (v1) refuses an agent's step;
+    - `IssueStepV2` issues the v2 grant;
+    - an agent's grant signs the actor kind AGENT, the delegation and SESSION.
+  - `trust/recorder/issue.go`: a step with `Slot` or `Agent` goes to `IssueStepV2`.
+- **REQ-TRU-011 contract test, amended** (`intents_proposal_internal_test.go`): the proposal and the Mode 1 intent give the same `AdmittedIntent` except for `Agent`. The proposal's `Agent` is the session's delegation; the Mode 1 intent's is none.
+- **Tests:**
+  - `trust/grants/issue_agent_test.go`: 6 tests;
+  - `trust/intake/agent_actor_test.go`: 2 tests;
+  - `recorder_slot_test.go`: one adapter test;
+  - `intents_proposal_internal_test.go`: one test and one refusal case;
+  - `trust/recorder/slot_grant_test.go`: one database test, which runs in CI only (the local Postgres has no `pgsodium`).
+- **Hand mutants:** 15 of 15 killed (`scratchpad/gen/mut_p5b.py`):
+  - the intake drops the agent, or `agentOf` always gives none;
+  - the adapter drops the agent from the steps, or does not check the delegation's shape;
+  - a v1 grant is issued to an agent;
+  - the step's delegation shape is not checked;
+  - the actor is not signed, the assurance is not set, or the actor kind is HUMAN;
+  - `IssueStepV2` issues a plain step;
+  - the slot is dropped on an agent's step;
+  - a v5 document without a delegation is read;
+  - `build` ignores the agent;
+  - `sameAgent` always says true, or `sameIntent` ignores the agent.
+  - Not killed locally: the Writer's dispatch (`trust/recorder/issue.go`, `s.Slot != nil || s.Agent != nil`). Only the database test reaches it, in CI. A mis-dispatch fails closed: `Issue` refuses an agent's step.
+- **Not done:**
+  - the T13 STEP_UP rule by actor kind (P8's `CheckRequirementFor` at `trust/intake/gates_t13_t15.go`), which goes into P6 with P8 merged in;
+  - `agentOf`'s zero-step guard (`gates_t13_t15.go`, `agentOf`) is defensive and has no test of its own;
+  - the composition in `cmd/core` (P6).
 ## P2: the key verifier, the per-tenant key list, the proposal signature and the settings contract (Tier 1; stacked on P1d; branch `claude/ben-39-p2-keyverifier`)
 
 - **Built.**
@@ -288,3 +420,41 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The replay lookup from the Record (A1518 "replay and idempotency") is P6, keyed by `signature_sha256` on `PROPOSAL_RECEIVED` (added to record-event.v6 in P1d).
   - The A1518 measurement of the replay lookup against PERD §47 is P6.
   - "The first build task measures real entry size and reports" (A1518, `max_keys` and `max_delegations`): measured with compact JSON and ids of the longest contract length (30 characters): one P-256 key entry is 300 bytes, and one delegation with one capability of 24 characters is 217 bytes. Each further capability adds its length plus 3. Only the Founders change the bounds.
+
+## P4: the synchronous key-list reload, its transition event and the check before the E8 commit (Tier 1; stacked on P2; branch `claude/ben-39-p4-reload`)
+
+- **Built.**
+  - `services/core/edge/agentkeys/reload.go`: `Reloader`, the OD-P-228 `KeySource` (points 1 to 8; A1490 D13; A1507; A1509 as amended; A1556).
+    - Every check reads the tenant's file through the size cap, hashes it, and compares the digest with the state it holds. It parses only on a different digest. There is no timer and no mtime test, so a same-second replacement of equal size is seen.
+    - The state is VALID(list) or INVALID(reason), behind one `atomic.Pointer`, swapped whole. The unchanged path takes no lock. A transition takes the tenant's lock and reads the file again under it, so a check holding older bytes never judges them against a newer list's generation.
+    - The previous list is never a fallback. Monotonic generation: other bytes at or below the highest generation held are INVALID `GENERATION_NOT_HIGHER`; the very bytes of the last VALID list are accepted after a fault. `Seed` raises the floor after a restart.
+    - Record first: a VALID transition is served only after its event is appended. A failed append holds the list back (`ErrRecordFirst`), serves nothing, and names the Record's last state as `from_state` when the event finally goes in. An INVALID transition stands whatever the append does, and a failed append is counted.
+    - One event per change: unchanged bytes make none; refused bytes that change for the same reason make none.
+    - `DelegationStatus` and `Authorizes`: VALID list, delegation present, unexpired at the injected time, covering the capability, its one key present.
+    - Metrics, in-process (A722): `noema_agent_key_list_state`, `noema_agent_key_list_transitions_total` (from, to, reason; enums only), `noema_agent_key_list_record_failures_total`.
+  - `services/core/edge/agentkeys/record.go`: `RecordChanges` appends `AGENT_KEY_LIST_STATE_CHANGED` (record-event.v6) as `core-edge`, actor = written_by, object = the tenant, one transaction per event, through each tenant's core-edge login pool. `Payload` refuses every shape the contract forbids.
+  - `services/core/execution/controller`: the `AgentKeys` port; `SpendResult.AgentKeysInvalid` and `.AgentCredentialRevoked`; `Outcome.AgentKeysInvalid`.
+    - INVALID: nothing written, the grant stays ISSUED, never OUTCOME_UNKNOWN, no retry (Q7).
+    - Revoked: the grant is voided as a brake hit (`WRITES_DISABLED`), then `SECURITY_EVENT CREDENTIAL_REVOKED` with ids only (grant, capability, delegation).
+  - `services/core/execution/ledger`: `Ledger.AgentKeys`. For a grant whose signed `actor_kind` is AGENT, `spend` reads the list as the last step before the commit, after the kill switch, the brake, the policy read and the Record appends (S4). Any refusal rolls the whole transaction back. No delegation is a revocation; no list wired is INVALID (both fail closed). A human or service grant never reads it. `record` writes a v6-only SecurityKind at major 6.
+  - READMEs: `edge/agentkeys` (with the operator procedure for replacing a list), `execution/controller`, `execution/ledger`.
+- **Red, then green.** The red is `5cf11fd3d` (only `_test.go` files; the three packages fail to compile). The green is the next commit.
+  - The red was rebuilt locally before any push: the first local red (`be7e9c8c3`, never pushed) put new files in package `ledger`, and the neutrality guard counts the package clause as the term (INV-14, A1051, baseline 0 for a new file). The tests moved into existing files (`scope_spend_test.go`, `rollback_internal_test.go`) and the Controller test uses the simulation world's hooks, so no count rises.
+- **Tests.**
+  - `edge/agentkeys`: 13 reload tests, among them acceptance (a) a removed kid refused at the next check by atomic rename; (c) every broken file (corrupt, truncated, deleted, unreadable, oversized, an older generation, another tenant's) INVALID with no stale fallback; (e) a restored list keeps the revocation; Record first; concurrent checks make one event; the seeded generation; no default; the same generation with other bytes; one event for a list that stays INVALID. Plus 3 payload and recorder tests, one of them holding every reason equal to the contract's enum.
+  - `execution/controller`: 2 tests (INVALID leaves the grant ISSUED and dispatches nothing, twice; revoked voids it with one ids-only SECURITY_EVENT).
+  - `execution/ledger`: acceptance (b) at the spend against Postgres (5 cases), the brake answers first, no delegation refused unread, CREDENTIAL_REVOKED stored at 6.0; plus the pure rule (8 cases) and the version rule, which run with no database.
+  - (d), the hostility-proxy fault in the running stack, is P10.
+- **The PERD §47 measurement (f).** One unchanged check (open, a read through the cap, SHA-256, a compare), 2000 runs on a 767-byte list, this container (4 CPUs): P50 2.9 µs, P95 5.9 µs, P99 18.0 µs. The admission read has no §47 row and is published with no budget; the E8 read is a span inside "Safe write and receipt". The numbers are logged, not asserted.
+- **Hand mutants: 25 of 25 killed** (`go test` on the package; the ledger's mutants against the pure tests).
+  - Reload: a stale list served (no digest compare); the previous list as a fallback; the generation not monotonic; an equal generation accepted; VALID served before the Record; a second event for the same reason; INVALID not swapped; a wrong `from_state` after a hold; an expired delegation authorising; the scope unchecked; a removed key authorising; `Seed` lowering the floor; a record failure not counted.
+  - Spend: an agent grant treated as human; no delegation accepted; no list wired accepted; an INVALID list committing; a revoked key committing; a v6 kind written at v4.
+  - Controller: INVALID treated as done; revoked not voided; revoked not recorded.
+  - Payload: VALID with a reason; the internal hold reason written; INVALID with a digest.
+- **Environment.** The ledger's Postgres tests reach a local server but every Record append fails there (`schema "pgsodium" does not exist`), so they run in CI only. The brake-first case, which appends nothing, passes locally.
+- **Not done in P4.**
+  - The composition: `cmd/core` builds no `Reloader`, no `RecordChanges` and no `Ledger.AgentKeys` yet. Until it does, every agent grant is refused at the spend (fail closed); there is no agent grant until the routes exist. Wiring goes with the routes in P6 (`services/core/cmd/core/`), and the deployment's settings file after GW1 (A1518).
+  - `Seed` from the Record's last `AGENT_KEY_LIST_STATE_CHANGED` at start: the reader is P6's (`cmd/core`).
+  - The check at admission (point 1's first check point) is P6's route, through `KeySource.Current`.
+  - The runbook in `docs/runbooks/` (the `docs` repository) is not written; the operator procedure is in `services/core/edge/agentkeys/README.md`.
+  - The residual window of D13 stands as designed: a key removed between the E8 read and the commit is not seen by that one spend (`execution/controller/ports.go`, the `AgentKeys` comment).

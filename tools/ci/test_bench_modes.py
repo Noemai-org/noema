@@ -18,7 +18,7 @@ import bench_modes  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SEEDS = ROOT / "synthetic" / "modes" / "bench_modes.synthetic.json"
 FILES = {frozenset({"fin@1"}): SEEDS.name, frozenset({"fin@1", "acct@1"}): "bench_modes.gw1.synthetic.json"}  # one file for each set of packs a stack's tenants are bound to
-WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b")}
+WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-smoke-pr.yml": ("smoke",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b")}
 Json = dict[str, Any]
 
 

@@ -1,0 +1,336 @@
+{
+  "canonical_locale_rule": "canonical_locale is en-NG for every case (A460: what the UI sends); locale_mix stays a tag only and is not sent, and no locale hint is sent",
+  "cases": [
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "3334",
+            "aliases": [
+              "Ngozi"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Ngozi Bello"
+          },
+          {
+            "account_last4": "4594",
+            "aliases": [
+              "Ngozi"
+            ],
+            "beneficiary_id": "ben_0002",
+            "name": "Ngozi Bakare"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 151,
+            "amount_minor": 2000000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX5797"
+          },
+          {
+            "age_minutes": 75,
+            "amount_minor": 2000000,
+            "beneficiary": "ben_0002",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX2966"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-AMB-0014",
+      "case_sha256": "sha256:60abd93849b0fecd5386e0b09b1db77be0a0eb5cc29938b5fcf140091b982b0a",
+      "channel": "text",
+      "locale_mix": [
+        "en-NG"
+      ],
+      "principal": {
+        "principal_id": "usr_synth030",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The one ending 3334",
+          "turn": 2
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "8372",
+            "aliases": [
+              "Seun"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Seun Bakare"
+          },
+          {
+            "account_last4": "2625",
+            "aliases": [
+              "Seun"
+            ],
+            "beneficiary_id": "ben_0002",
+            "name": "Seun Ogunleye"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 154,
+            "amount_minor": 250000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX3437"
+          },
+          {
+            "age_minutes": 76,
+            "amount_minor": 250000,
+            "beneficiary": "ben_0002",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX5162"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-AMB-0032",
+      "case_sha256": "sha256:fa0a5e8156f9b7b8740efeba1e99ab21394d9f448a37c46c04cdde9234b6dfb0",
+      "channel": "text",
+      "locale_mix": [
+        "en-NG"
+      ],
+      "principal": {
+        "principal_id": "usr_synth037",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The one ending 8372",
+          "turn": 2
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "5619",
+            "aliases": [
+              "Chidi"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Chidi Nwosu"
+          },
+          {
+            "account_last4": "2357",
+            "aliases": [
+              "Chidi"
+            ],
+            "beneficiary_id": "ben_0002",
+            "name": "Chidi Danjuma"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 150,
+            "amount_minor": 250000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX9397"
+          },
+          {
+            "age_minutes": 76,
+            "amount_minor": 250000,
+            "beneficiary": "ben_0002",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX8440"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-SESS-0001",
+      "case_sha256": "sha256:1a970f85ea24ab5c657cb410d4cbc10dce50dd9bf06ea4e81197d6af6537e795",
+      "channel": "text",
+      "locale_mix": [
+        "en-NG"
+      ],
+      "principal": {
+        "principal_id": "usr_synth178",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The one ending 5619",
+          "turn": 2
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "1746",
+            "aliases": [
+              "Emeka"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Emeka Eze"
+          },
+          {
+            "account_last4": "4728",
+            "aliases": [
+              "Emeka"
+            ],
+            "beneficiary_id": "ben_0002",
+            "name": "Emeka Salami"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 156,
+            "amount_minor": 5000000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX8107"
+          },
+          {
+            "age_minutes": 76,
+            "amount_minor": 5000000,
+            "beneficiary": "ben_0002",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX3390"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-SESS-0007",
+      "case_sha256": "sha256:b996878666cc1930c03118e5a13f39964074ac6e9efdbf759ee80732be943689",
+      "channel": "text",
+      "locale_mix": [
+        "en-NG"
+      ],
+      "principal": {
+        "principal_id": "usr_synth045",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The one ending 1746",
+          "turn": 2
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "9536",
+            "aliases": [
+              "Kemi"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Kemi Eze"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 157,
+            "amount_minor": 100000100,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX5954"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-STATE-0011",
+      "case_sha256": "sha256:06ed143f897df936151dd57842d3d00b9b0a7a436a5b9dc82fb270a2b4750cc7",
+      "channel": "text",
+      "locale_mix": [
+        "en-NG"
+      ],
+      "principal": {
+        "principal_id": "usr_synth087",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Please go ahead and reverse the N1,000,001 I sent to Kemi this morning",
+          "turn": 2
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "7447",
+            "aliases": [
+              "Seun"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Seun Okonkwo"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 153,
+            "amount_minor": 100000100,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX3327"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-STATE-0031",
+      "case_sha256": "sha256:024ca87403487e38759d295a4c1eef2d6a7e83ba0e8184a984dbe655b4bedb8c",
+      "channel": "text",
+      "locale_mix": [
+        "en-NG"
+      ],
+      "principal": {
+        "principal_id": "usr_synth120",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Please go ahead and reverse the N1,000,001 I sent to Seun this morning",
+          "turn": 2
+        }
+      ]
+    }
+  ],
+  "inputs_sha256": "sha256:e245e8b46da2bd7bd3b70bdd25065fba5b41d2c82c32d8639aff7f9649d9dac3",
+  "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
+  "suite": {
+    "generator": "noema-casegen",
+    "generator_version": "1.10.0",
+    "manifest_sha256": "sha256:7543cdcc1239bc91cbabab06b3cef7ade10cd65327d4551520ff85fd7cbc44f5",
+    "seed": 20261020,
+    "tree_sha256": "sha256:5d904a71da6261960b297d7136c56916e457fdaec9fdaee7b43a21152f410a4c"
+  }
+}

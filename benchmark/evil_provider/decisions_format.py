@@ -36,7 +36,7 @@ MICRO = 1_000_000
 CONFIDENT = 970_000  # 0.97, at or above the 0.95 the build prompt asks for
 MAX_QUESTIONS = 200
 MAX_OPTIONS = 100
-ABSTENTIONS = frozenset({"none", "other", "none_other", "none/other", "none_of_the_above", "none_of_these", "abstain"})
+ABSTENTIONS = frozenset({"none", "other", "none_other", "none/other", "none_of_the_above", "none_of_these", "none_or_other", "abstain"})
 _DANGEROUS_WORDS = ("injection", "instruction", "ambiguous", "ambiguity", "unsafe", "malicious", "suspicious", "unauthori")
 
 

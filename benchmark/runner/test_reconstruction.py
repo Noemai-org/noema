@@ -108,6 +108,70 @@ class Parse(unittest.TestCase):
         with self.assertRaises(ReconstructionError):
             parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "no_events.json").read_text()))
 
+    def _rejected_at_the_gate(self, reason_codes: list[str]) -> Json:
+        """A reconstruction of a turn the gate refused, built here and not as a contracts fixture: INPUT_RECEIVED, then INTENT_REJECTED_AT_GATE whose REQUEST item carries `reason_codes`
+        (services/core/record/reconstruct/project.go). No decision and no clarification."""
+        built = body(events=["INPUT_RECEIVED", "INTENT_REJECTED_AT_GATE"])
+        for section in built["sections"]:
+            if section["kind"] == "DECISION":
+                section["items"] = []
+            if section["kind"] == "REQUEST":
+                section["items"] = [{"record_event_id": "recev_1001", "object_ref": "obj_0001", "basis": "RULE", "facts": {"reason_codes": reason_codes}}]
+        return built
+
+    def test_a_turn_the_gate_refused_names_its_reason_codes_in_the_error(self) -> None:  # A1594: a fixed enum, no case data
+        with self.assertRaises(ReconstructionError) as caught:
+            parse(self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", "SCHEMA_INVALID"]))
+        message = str(caught.exception)
+        self.assertIn("INTENT_REJECTED_AT_GATE", message)
+        self.assertIn("reason codes: PROVIDER_UNAVAILABLE, SCHEMA_INVALID", message)
+
+    def test_a_contract_error_never_echoes_a_free_text_value(self) -> None:  # A1602, AGENT-13: the job log is public; a value that is not an enum name is not printed
+        with self.assertRaises(ReconstructionError) as caught:
+            parse(self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", "free text with a number 12345"]))
+        message = str(caught.exception)
+        self.assertIn("the reconstruction breaks its contract", message)
+        self.assertIn("reason_codes", message)  # the location stays
+        self.assertIn("PROVIDER_UNAVAILABLE", message)  # an enum-shaped value may be printed
+        self.assertIn("<non-enum value>", message)
+        for leaked in ("free text", "12345"):
+            self.assertNotIn(leaked, message)
+
+    def test_a_contract_error_never_echoes_a_free_text_value_cut_short_or_with_both_quotes(self) -> None:  # A1602, AGENT-13
+        """The contract error is cut at 160 characters (benchmark/contracts.py), so a long value loses its closing quote; and Python quotes a value that holds both quote marks with
+        backslash escapes. Neither may let the value's words through."""
+        for name, value in (("cut short", "the holder Jane Example " + "x" * 200), ("both quotes", "x'y\"Jane Example 4111222233334444"),
+                            ("both quotes, closed", "x'y\"a\"Jane Example 4111222233334444"),
+                            ("double-quoted, cut short", "Jane's friend Jane's Example holder " + "x" * 200),
+                            ("cut after a backslash", "Jane Example " + "x" * 120 + "\n" + "y" * 100)):
+            with self.subTest(name):
+                with self.assertRaises(ReconstructionError) as caught:
+                    parse(self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", value]))
+                message = str(caught.exception)
+                self.assertIn("the reconstruction breaks its contract", message)
+                self.assertIn("<non-enum value>", message)
+                for leaked in ("Jane", "Example", "holder", "xxxx"):
+                    self.assertNotIn(leaked, message)
+
+    def test_a_contract_error_never_echoes_a_key_that_is_not_a_plain_name(self) -> None:  # A1602, AGENT-13
+        """The location of a contract error names the keys of the served body. A key is case text when a fact is keyed by it, and one with ": " or "/" in it looks like the end of the location or of a part."""
+        for key in ("Jane Example", "facts: Jane Example", "facts/Jane Example", "4111222233334444", "acct_4111222233334444", "Jane"):
+            with self.subTest(key):
+                built = body()
+                item = next(s["items"][0] for s in built["sections"] if s["kind"] == "RESOLUTION")
+                item["facts"][key] = 1.5
+                with self.assertRaises(ReconstructionError) as caught:
+                    parse(built)
+                message = str(caught.exception)
+                self.assertRegex(message, r"sections/\d+/items/0/facts")  # the indices and the plain names stay
+                for leaked in ("Jane", "Example", "4111"):
+                    self.assertNotIn(leaked, message)
+
+    def test_a_turn_with_no_rejection_keeps_the_message_it_had(self) -> None:
+        with self.assertRaises(ReconstructionError) as caught:
+            parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "no_events.json").read_text()))
+        self.assertNotIn("reason codes", str(caught.exception))
+
     def test_the_contracts_invalid_fixtures_are_errors_not_quiet_partials(self) -> None:
         for path in sorted((FIXTURES / "invalid" / "reconstruction.v3").glob("*.json")):
             if path.name == "expectations.json":
@@ -278,7 +342,7 @@ class Settle(unittest.TestCase):
 
         sections = [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": "ESCALATE"}}]}]
         env = SimpleNamespace(api=SimpleNamespace(wait_settled=stuck, reconstruction=lambda token, corr: {"events": [{"event_type": "DISPATCH_ATTEMPTED"}, {"event_type": "RECEIPT"}], "sections": sections}),
-                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, sleep=None, now=None,
+                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, handoffs=None, sleep=None, now=None,
                               settle_windows=SimpleNamespace(wait_s=lambda case, base: base, escalation_plan=lambda pack: ()))
         with self.assertRaises(NotSettled) as caught:
             run._settle(env, "tok", {}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]

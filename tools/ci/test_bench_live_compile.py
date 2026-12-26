@@ -54,18 +54,37 @@ class CompileWorkflow(unittest.TestCase):
             if "${{" in line and "inputs." in line:
                 self.assertRegex(line, r"^\s+[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$", f"an input is expanded outside env: {line.strip()}")
 
-    def test_the_suite_is_a_closed_choice_validated_in_both_jobs_and_only_probe_g1_gw1_and_gw1_acct_add_a_flag(self) -> None:
-        """A772, A1233, A1331, A1362: `suite` (goldens, probe, g1, gw1 or gw1-acct) picks what is run; a value outside the five is refused before anything is called, and the paid job's spend bounds are the same for all."""
+    def test_the_suite_is_a_closed_choice_validated_in_both_jobs_and_the_goldens_alone_add_no_flag(self) -> None:
+        """A772, A1233, A1331, A1362: `suite` (goldens, probe, g1, gw1, gw1-acct or g2) picks what is run; a value outside the six is refused before anything is called, and the paid job's spend bounds are the same for all."""
         suite = re.search(r"(?ms)^      suite:\n(.*?)(?=^      [a-z_]+:\n|^permissions:)", self.code)
         assert suite
         self.assertIn("type: choice", suite.group(1))
-        self.assertIn("options: [goldens, probe, g1, gw1, gw1-acct]", suite.group(1))
+        self.assertIn("options: [goldens, probe, g1, gw1, gw1-acct, g2]", suite.group(1))
         self.assertEqual(self.code.count("SUITE: ${{ inputs.suite }}"), 2)  # the dry run and the paid step, through env only
-        self.assertEqual(self.code.count('case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;;'), 2)
+        self.assertEqual(self.code.count('case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;; g2) flag=(--g2 --run-cap-micros "$G2_RUN_CAP_MICROS") ;; *)'), 2)
         self.assertEqual(self.code.count('"${flag[@]}"'), 2)
-        self.assertIn("suite must be goldens, probe, g1, gw1 or gw1-acct", self.code)
+        self.assertIn("suite must be goldens, probe, g1, gw1, gw1-acct or g2", self.code)
         # A1362: the acct cases are recorded with the acct pack alone, never with the first pack's reference (their fixture names the acct pack), in both jobs.
         self.assertEqual(self.code.count('[ "${SUITE:-goldens}" != gw1-acct ] || [ "$PACK_REF" = acct@1.0.0 ]'), 2)
+
+    def test_the_g2_run_prints_its_whole_cost_and_the_room_before_anyone_approves_it(self) -> None:
+        """BEN-12: the first requests' price does not say whether the whole run fits, so the g2 dry run prices every request and fails when the most it can cost is over the room."""
+        dry = job_block(self.code, "dry-run")
+        self.assertIn("-m benchmark.compile_acceptance.requests hashes --suite g2 --out out/g2-requests.json", dry)
+        self.assertIn('-m benchmark.compile_acceptance.requests cost out/g2-requests.json --prior-spent-micros "$PRIOR" --cap-usd "$HARD_STOP_USD"', dry)
+        self.assertIn("-m benchmark.replay.g2_inputs --check", dry)
+        self.assertNotRegex(dry, r"requests (hashes|cost)[^\n]*\|\| true")
+
+    def test_a_paid_g2_run_costs_at_most_its_own_cap_and_starts_from_main_only(self) -> None:
+        """A2166, A2172: one recording of the G2 texts, at most USD 0.90, from main. The dry run holds the price to it, the paid step stops at it, and a branch gets neither the key nor a call."""
+        self.assertEqual(re.findall(r"G2_RUN_CAP_MICROS: *([^ \n]+)", self.code), ["900000"], "one place names the cap, for both jobs")
+        dry, run = job_block(self.code, "dry-run"), job_block(self.code, "run")
+        self.assertRegex(dry, r'requests cost out/g2-requests\.json [^\n]*--run-cap-micros "\$G2_RUN_CAP_MICROS"')
+        self.assertEqual(self.code.count('g2) flag=(--g2 --run-cap-micros "$G2_RUN_CAP_MICROS") ;;'), 2)
+        call = re.search(r"(?ms)^      - id: call\n(.*?)(?=^      - )", run)
+        assert call
+        self.assertIn('[ "${SUITE:-goldens}" != g2 ] || [ "$GITHUB_REF" = refs/heads/main ] || valid=0', call.group(1))
+        self.assertLess(call.group(1).index("refs/heads/main"), call.group(1).index("-m benchmark.compile_acceptance"))
 
     def test_the_spend_is_bounded_and_the_inputs_are_validated(self) -> None:
         for fragment in ("326693", "[[ \"$run_id\" =~ ^[A-Za-z0-9_.-]{1,64}$ ]]", "1|2|3|4|5", "openai", "--hard-stop-usd", "--prior-spent-micros"):
@@ -231,6 +250,14 @@ class CompileWorkflow(unittest.TestCase):
         self.assertIn("not a G1 result", shown)  # a recording run decides nothing: the recordings feed the replay provider (A1232)
         r, shown = self.run_step("Summary", self.TABLE, CODE="0", SCAN="0")
         self.assertIn("All five golden examples met their golden check", shown)
+        self.assertNotIn("Every G1 case", shown)
+
+    @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's text")
+    def test_a_g2_run_is_described_as_recordings_of_the_g2_cases(self) -> None:
+        r, shown = self.run_step("Summary", self.G1_TABLE.replace("G1 cases", "G2 cases"), CODE="0", SCAN="0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Every G2 case was recorded", shown)
+        self.assertNotIn("golden examples met", shown)
         self.assertNotIn("Every G1 case", shown)
 
     @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's text")

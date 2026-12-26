@@ -211,5 +211,30 @@ class Fixture(unittest.TestCase):
             self.assertTrue(all(r["agree"] for r in rows))
 
 
+class G2Recordings(unittest.TestCase):
+    """BEN-12 (the G2 run, step 5; SYNTHETIC): the recordings of a whole `--g2` run, with the rehearsal's sheet in the provider's place, become replay fixtures by the reducer's own command and then answer every G2 case.
+    It stands here because it needs the model service's dependencies and the benchmark's, and only this module runs with both (A733)."""
+
+    def test_a_reduced_g2_run_answers_every_case(self) -> None:
+        if importlib.util.find_spec("noema_model") is None or importlib.util.find_spec("pydantic") is None:
+            if os.environ.get("NOEMA_REQUIRE_MODEL_DEPS") == "1":
+                self.fail("the model job requires the model service's dependencies and they are not installed (A733)")
+            self.skipTest("the model service's dependencies are not installed here; the model job runs this test with NOEMA_REQUIRE_MODEL_DEPS=1 (A733)")
+        script = """if True:
+            import sys
+            from benchmark.compile_acceptance import __main__ as cli, build, fixtures, requests
+            out, fixture = sys.argv[1:]
+            argv = ["--g2", "--pack-ref", "fin@1.0.0", "--provider", "openai", "--hard-stop-usd", "5", "--prior-spent-micros", "2800000", "--out", out, "--run-id", "g2-check"]
+            sheet = lambda dry, env, guard, recorder, args: build.build_backend(False, env, guard, recorder, args, inner=requests.Sheet())
+            ran = cli.main(argv, {"OPENAI_API_KEY": "synthetic-not-a-key"}, sheet)
+            sys.exit(ran or fixtures.main(["reduce", out + "/recordings", fixture, "--head-sha", "a" * 40, "--g2"]) or requests.main(["covered", "--suite", "g2", "--recordings", fixture]))
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            done = subprocess.run([sys.executable, "-c", script, f"{tmp}/run", f"{tmp}/fixture"], capture_output=True, text=True, check=False, cwd=ROOT,
+                                  env={**os.environ, "PYTHONPATH": f"{ROOT / 'services' / 'model'}:{ROOT}"})
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertIn("43 of 43 cases", done.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

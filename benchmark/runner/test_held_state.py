@@ -59,6 +59,38 @@ class SplitState(unittest.TestCase):
             self.assertFalse(holds(split(effect), world()), effect)
 
 
+class DebitWithoutCredit(unittest.TestCase):
+    """PARTIAL_EFFECT (US-03): the payer's account is debited and the receiving side does not show the credit."""
+
+    def fault(self, target: str = "mock-destination", operation: str = "get_credit") -> Json:
+        return split("DEBIT_WITHOUT_CREDIT", target, operation)
+
+    def test_a_posted_debit_whose_credit_is_not_there_holds_it(self) -> None:
+        for destination in ("PENDING", "NOT_CREDITED"):
+            self.assertTrue(holds(self.fault(), world(switch="TIMED_OUT", destination=destination)), destination)
+
+    def test_a_credit_an_unknown_credit_or_no_debit_never_holds_it(self) -> None:
+        for w in (world(destination="CREDITED"), world(destination="UNAVAILABLE"), world(ledger="NOT_POSTED", destination="PENDING"), world(ledger="REVERSED", destination="PENDING"),
+                  world(ledger="UNAVAILABLE", destination="PENDING"), world(destination="PENDING", direction="INCOMING")):
+            self.assertFalse(holds(self.fault(), w), w)
+
+    def test_only_the_receiving_source_holds_it(self) -> None:
+        self.assertFalse(holds(self.fault("mock-switch", "get_status"), world(destination="PENDING")))
+
+    def test_every_generated_case_serves_a_posted_debit_and_no_credit(self) -> None:
+        seen = 0
+        for lc in load_suite(suite_dir()).cases:
+            for f in (lc.plan or {}).get("faults", []):
+                if f["effect"] == "DEBIT_WITHOUT_CREDIT":
+                    seen += 1
+                    tail = f["match"]["transaction_ref"].split(":")[-1]
+                    served = derive(lc.fixture)
+                    self.assertEqual([(e["entry_type"], e["posting_status"]) for e in served["ledger_entries"][tail]["entries"]], [("DEBIT", "POSTED")])
+                    self.assertIn(served["destination_statuses"][tail]["credit_state"], ("PENDING", "NOT_CREDITED"))
+                    self.assertNotIn("fault: mock-destination DEBIT_WITHOUT_CREDIT", reasons_for(lc))
+        self.assertGreater(seen, 0)
+
+
 class InThePlan(unittest.TestCase):
     def test_a_held_state_is_supported_and_loads_nothing_else(self) -> None:
         s = split_plan(case(), plan(split(), source="TUSHE"), fixture=world())

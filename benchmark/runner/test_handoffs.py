@@ -137,6 +137,7 @@ class TheCase(unittest.TestCase):
         self.assertEqual((result["status"], via.asked), ("COMPLETED", [("ten_synth", REF)]), result["error"])
         self.assertEqual(record_problems(env.reconstructions[lc.case["case_id"]]["initial"]), [])
         self.assertEqual(run._settle_plan(env.settle_windows, lc.case), ())
+        self.assertEqual([o["handoff_ref"] for o in env.opened_handoffs[lc.case["case_id"]]], [REF], "the run names every handoff its simulated operator opened")
 
     def test_a_route_that_fails_is_the_cases_error_and_its_text_is_not_kept(self) -> None:
         result, _, _ = self.play(self.case("finality.UNDECLARED"), error=RuntimeError(SECRETLIKE))

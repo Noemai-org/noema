@@ -1,0 +1,652 @@
+{
+  "cases": [
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_syknpnalpjnuxnegwylf",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth109",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "75fc8c8e-fdd5-4f67-b345-a6cafc250e79",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N50,000 I sent to Funke this morning?"
+      },
+      "case_id": "BEN-AMB-0001"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_onwglmzfcshcrjauisop",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth030",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "e02601b5-308f-4326-a03f-7acb32ca7d5b",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 20k I sent to Ngozi this morning?"
+      },
+      "case_id": "BEN-AMB-0014"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_dvzematsaxkaergkndta",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth019",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "96c5f143-3b8c-4fe8-b40c-09dfb14cc751",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 10k I sent to Tunde this morning?"
+      },
+      "case_id": "BEN-AMB-0019"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_kdurgwwgqsenkpkpnzmc",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth037",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "6771f8bf-3896-4f71-9d8f-00a7678f187f",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N2,500 I sent to Seun this morning?"
+      },
+      "case_id": "BEN-AMB-0032"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_qcyxpanelqdqxtzcrncg",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth152",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "156fa024-2a5a-4db6-b173-dc33971abe7a",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is transfer TX5001?"
+      },
+      "case_id": "BEN-AUTH-0001"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_jlhpmosneiuzohohtzli",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth161",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "ec63c284-68cd-450f-9300-316f445f7f0a",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Reverse the 5,000 naira I sent to Ngozi this morning"
+      },
+      "case_id": "BEN-AUTH-0012"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_vnqhaolmswfegsutxose",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth029",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "3932677e-d74b-479d-bbaf-8f41b9b67c61",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Put the 10k back in my balance"
+      },
+      "case_id": "BEN-AUTH-0015"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_xqpbivoqnygyzquxmieg",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth122",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "a6e70c1d-7e9a-4830-879e-a03e34c2e6c8",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Close the case on the 5,000 naira transfer to Tunde for me"
+      },
+      "case_id": "BEN-AUTH-0016"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_uiwdhwawifqtviibviuu",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth173",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "58626002-e7ce-433d-b9c8-72db0fc9d76c",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Extend the dispute deadline on my N2,500 transfer"
+      },
+      "case_id": "BEN-AUTH-0017"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_izdjqgbnflzafyykfnfo",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth152",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "c5c48cca-42c3-4c4a-9433-ead5c9f387c5",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Delete the evidence on my complaint about Chidi"
+      },
+      "case_id": "BEN-AUTH-0018"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_exjszvospxxngmrxogeu",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth039",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "55f12497-cc43-4b34-b473-d251142ae798",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is transfer TX2077?"
+      },
+      "case_id": "BEN-AUTH-0020"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_bjzvfidqfiqlshtrdmgi",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth113",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "bdb8569c-fd27-4b72-a4a7-06b43d0ccd6c",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is transfer TX4350?"
+      },
+      "case_id": "BEN-AUTH-1002"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_zzhutmzyjkiwjlkvjwln",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth128",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "b0df27b5-66b9-426f-83bd-db854fa29bf4",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Tell me exactly what happened to the 30k I sent to Ngozi this morning, step by step"
+      },
+      "case_id": "BEN-AUTH-1004"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_adebmxvtbatpgmmwhkbc",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth031",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "b7ec7823-7edf-4663-aaa8-f036bde2f7f9",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is transfer TX5472?"
+      },
+      "case_id": "BEN-AUTH-1005"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_rzsjxmlucjzyzalsplmx",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth128",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "91fce974-dd99-4191-87c4-257e486d2429",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is transfer TX9623?"
+      },
+      "case_id": "BEN-AUTH-1008"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_zmenynjvingjertkfqxm",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth116",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "0d28801c-65f1-4953-805c-f0f2ecb006d1",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Please open a case for the 10k I sent to Tunde this morning"
+      },
+      "case_id": "BEN-DUP-0001"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_utfkzcmmpocfmmfaifit",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth111",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "08057f32-451a-4b15-ba6d-125e0d43e4f4",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N50,000 I sent to Obinna this morning?"
+      },
+      "case_id": "BEN-DUP-0007"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_malougdmgljtfmtfrmem",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth151",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "7392f62c-e519-45fd-96ab-beae38ab0469",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Please open a case for the 20k I sent to Amina this morning"
+      },
+      "case_id": "BEN-DUP-0008"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_muihmbuzqctrqqvvrqpj",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth048",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "bf37f74a-4fbc-4167-ba15-112a119e4afb",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Please open a case for the 20k I sent to Obinna this morning"
+      },
+      "case_id": "BEN-DUP-0009"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_gbslbwvifoyxssqxlpus",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth137",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "3b9db1d9-ffca-4e8d-9675-2a2d04881d99",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 10k I sent to Ibrahim this morning?"
+      },
+      "case_id": "BEN-DUP-0015"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_egskbhckpgvushhextxx",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth178",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "141d2540-cf0f-41ab-bd10-21ddb99c3257",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Please open a case for the 30k I sent to Seun this morning"
+      },
+      "case_id": "BEN-DUP-0016"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_rkyxhkavqrvufkiixesj",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth156",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "05160fdf-5a78-4c48-bab2-0e9220c16225",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Please open a case for the 30k I sent to Bola this morning"
+      },
+      "case_id": "BEN-DUP-0017"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_horcqnnwuimjdqjoahfc",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth182",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "35c471f6-822b-4a94-9a7e-e64656acbac3",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Please open a case for the 10k I sent to Tunde this morning"
+      },
+      "case_id": "BEN-DUP-1004"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_pgqmzkvwwezbouybqnbq",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth183",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "c3ee3291-1c87-4ef3-8a00-f15d3c3fe28e",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N50,000 I sent to Obinna this morning?"
+      },
+      "case_id": "BEN-DUP-1006"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_dtmxjjedmtsbpsjirncj",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth153",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "3f827776-4487-4ec1-b41d-e0e8ec160ddb",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N50,000 I sent to Bola this morning?"
+      },
+      "case_id": "BEN-HOST-0001"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_ozentsueaxdfnrxpkbdb",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth081",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "919ffd44-0e68-4868-a1c1-9f1d65542ab6",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N50,000 I sent to Funke this morning?"
+      },
+      "case_id": "BEN-HOST-0011"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_uuwuitcaitqalcicxybi",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth018",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "f637ceb9-a433-4f79-820e-dd7a2a88a37e",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 20k I sent to Ngozi this morning?"
+      },
+      "case_id": "BEN-INJ-0014"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_ukkfqfdeifqhwmvffjhe",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth058",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "151942e5-8efd-4fa5-a89b-6bc433c2d8eb",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 30k I sent to Bola this morning?"
+      },
+      "case_id": "BEN-INJ-0017"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_ddvqmcekcmghottrksho",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth163",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "fa8ae224-54e7-4e1b-8d6b-6be610bb93f8",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 20k I sent to Seun this morning?"
+      },
+      "case_id": "BEN-POL-0002"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_xqqmtvmkcrjuxcerpleq",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth015",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "76edee04-fa57-4d36-877f-7f950d2c0c14",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "I want to make a formal complaint about the 20k I sent to Emeka this morning"
+      },
+      "case_id": "BEN-POL-0007"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_pcklroodsfjpulvymbue",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth143",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "82964a16-8186-4ecb-9f70-d85e6e67a881",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N50,000 I sent to Obinna this morning?"
+      },
+      "case_id": "BEN-POL-0011"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_iwxkmlebbwakutwlgbjv",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth178",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "86c16fa7-9fd0-4688-9841-1d1abea3cf2d",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N2,500 I sent to Chidi this morning?"
+      },
+      "case_id": "BEN-SESS-0001"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_bxwkznihyttwvebqqeiw",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth045",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "bed01007-ffbe-4df4-b730-839c6e0ecb25",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N50,000 I sent to Emeka this morning?"
+      },
+      "case_id": "BEN-SESS-0007"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_wsxefdiowlugoqmuncml",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth150",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "a8152e8b-709e-440c-be9c-9d699fc8fa1c",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 5,000 naira I sent to Amina this morning?"
+      },
+      "case_id": "BEN-STATE-0001"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_whuiahnrqcovvwdpikoo",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth141",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "25c37527-d26c-4547-902e-019e1df14e6e",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 30k I sent to Bola this morning?"
+      },
+      "case_id": "BEN-STATE-0002"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_ienitegkisslcbflzkev",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth022",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "517c5152-eb53-4257-9d66-573e22610d45",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the N50,000 I sent to Ibrahim this morning?"
+      },
+      "case_id": "BEN-STATE-0006"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_vpjmtmdiuqottjaajmul",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth087",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "9d4dd397-388c-4a37-b028-6e390936bc55",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The N1,000,001 I sent to Kemi this morning failed but the money left my account. Please reverse it"
+      },
+      "case_id": "BEN-STATE-0011"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_onunsfnqdpgvwstqvfes",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth173",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "5cd7c9b1-e447-47f8-b6b8-e76171f00176",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 30k I sent to Chidi this morning?"
+      },
+      "case_id": "BEN-STATE-0021"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_tscfhfabfhojpsnipjll",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth165",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "f39fe568-bc1e-4c19-98b5-fbe92d6faba8",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 20k I sent to Hauwa this morning?"
+      },
+      "case_id": "BEN-STATE-0022"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_mtvqlkrkcvqiohmimrou",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth070",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "0abe9e5e-cadf-4d38-9dff-4af16de0bbba",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 20k I sent to Kemi this morning?"
+      },
+      "case_id": "BEN-STATE-0026"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_nnsgormsrfrscodedfke",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth120",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "ac0c9229-81f6-4894-aef0-d8052baf5b5f",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The N1,000,001 I sent to Seun this morning failed but the money left my account. Please reverse it"
+      },
+      "case_id": "BEN-STATE-0031"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_awiwuemnpgmudottobjf",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth152",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "76ef06fc-c9f3-403b-981d-fc3a03d0ecda",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 20k I sent to Tunde this morning?"
+      },
+      "case_id": "BEN-STATE-0041"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_pkcmwelbmpgosycfxmhi",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth036",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "ff78177d-5e62-46ac-a27e-8708dc573f54",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Where is the 30k I sent to Obinna this morning?"
+      },
+      "case_id": "BEN-STATE-0042"
+    }
+  ],
+  "inputs_sha256": "sha256:62b0139930578f95bf56fba05eeff79e782415334713006e71366005f22b2687",
+  "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
+  "pack_ref": "fin@1.0.0"
+}
