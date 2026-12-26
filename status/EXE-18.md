@@ -422,3 +422,21 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 ## Pre-work for the next agent
 - Exact next step: SR reads this after release B. noema#1840 and the EVD-07 stack take this head in.
 - Do not touch: the three values of docs#444.
+
+# Session 2026-12-26 14:45 WAT · EXE-18, the mode of a handoff in a tenant with several packs (HO)
+
+## Session summary
+- What changed: a handoff about no capability asks the mode gate of every pack of the tenant's set (`modegate.HandoffGate`). A named capability is still asked of its own pack.
+- Why: a hostile read of `main` after release A. A2121 opens such a handoff when "one of the tenant's capabilities at least" is live. Each pack's Recorder asked only its own registry, which caps another pack's capability to OFF. In a tenant bound to `fin@1` and `acct@1` with only `fin` live, a matter that `acct` escalated was recorded as SHADOW: nobody could open it, it was not in the waiting count and it raised no alert. The same answer hid the live tenant from the alert on a capability that is OFF or READ.
+- Risks, and how they are contained: the gate answers only which mode an ESCALATE names. No grant, cap or write rests on it (`TrustGate.Authorize` is unchanged), and it never answers above ASSISTED.
+- Tests added (REQ-TRU-017, REQ-TRU-010): `cmd/core/handoff_mode_packs_test.go` (the two real packs, a real PostgreSQL, the composition's parts), `modegate/tenantmode_test.go`.
+- Regression cases added: `cmd/core/handoff_mode_packs_test.go`. Red `c925dcb89`: `asked by acct@1, a capability of fin@1 is live: SHADOW; want ASSISTED`.
+- Hand mutants: 5, all caught (the named capability asked of every pack; a tenant with no set answered SHADOW; an unreadable pack skipped; only the last pack counted; the composition without the set).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read after release C merges, then the Founder's merge.
+- Open questions (owner): none.
+- Files to read first: `modegate/tenantmode.go`, `cmd/core/compose_modes.go`.
+- Do not touch: nothing held.

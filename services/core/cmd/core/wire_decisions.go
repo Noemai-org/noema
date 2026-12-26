@@ -84,6 +84,8 @@ type decisionInputs struct {
 	OwnEscalationOnly bool
 	// Unopenable counts the handoffs that nobody can open and alerts on the ones of a live tenant (EXE-18, A2121). One for the process, whatever packs a tenant has.
 	Unopenable *unopenableHandoffs
+	// TenantPacks are the packs of each tenant's set (GW1, A1359): a handoff about no capability is open when any of them is live (EXE-18, A2121). Empty for the process's one pack.
+	TenantPacks map[string][]*trustpack.Pack
 }
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.
@@ -312,7 +314,10 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	if err != nil { // TRU-21: no Recorder is built without the mode gate
 		return trustport.RecorderConfig{}, nil, err
 	}
-	cfg.Modes, cfg.HandoffModes = gate, gate                  // EXE-18: an ESCALATE names the mode in force, by the same rules
+	cfg.Modes = gate
+	if cfg.HandoffModes, err = handoffGateOf(gate, in.TenantPacks, in.Clock); err != nil { // EXE-18: an ESCALATE names the mode in force, by the same rules
+		return trustport.RecorderConfig{}, nil, err
+	}
 	cfg.Holds = modegate.HoldRecorder{Appender: cfg.Appender} // A2121: a stored GOVERNED held at ASSISTED is on the Record before the decision
 	return cfg, nil, nil
 }
