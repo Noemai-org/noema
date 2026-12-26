@@ -570,6 +570,25 @@ Date: 2026-12-10. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **Migration note (AGENT-15).** Additive for what it describes: no document is changed and none is invalid. A v3 body stays valid under v3, and a body without `payloads` is valid under both (checked over every v3 fixture whose events are 3.0 events). A body with `payloads` is not valid under v3 (its root is closed). The Go and Pydantic models and `tools/codegen/shape_refusals.json` are regenerated. Not repointed (other owners): the UI parsers of `reconstruction.v3` (`ui/src/contract_types`, `tools/codegen/ts.json`), which are closed, and `benchmark/runner/reconstruction.py`, which does not read `payloads`; until they move, the member is served to the audit principal and no UI or runner reads it. The chain writer still writes record-event 3.0, so a v4-only event type cannot be in a served chain until the writer moves; the allow-list is tested for them in memory.
 - **Tests.** `tools/contracts/test_rec19_reconstruction_v4.py`; fixtures `{valid,invalid}/reconstruction.v4` (5 valid, 21 invalid, each with its expected keyword); the golden payloads of the view, `services/core/record/reconstruct/testdata/payloads_served.json`, validated against `PayloadEntry`.
 
+## reconstruction.v4: a claim's text may have 300 characters (REC-19; US-14; AGENT-15; [REC], OD-P-184)
+
+Date: 2026-12-24. Status: [REC] until a decision record adopts it (PERD P.2).
+
+- **What changed.** A minor change in place. In `$defs/Item/properties/facts` the member `text` (one claim of the rendered explanation) has its own bound of 300 characters, with the same pattern. Every other string fact keeps 200.
+- **Why.** `ExplanationPayload` and the view (`record/reconstruct/project.go`, `maxClaimText`) already allowed 300. A claim of 201 to 300 characters was therefore served, and then refused by whoever checked the body against the contract. The free rehearsal of US-14 found it with a claim of 204 characters.
+- **Migration note.** Additive for every body the view serves. In Go and Python `facts` is now an object with the optional member `text` and the others beside it. The view never served a `text` that was not a string.
+- **Tests.** `tools/contracts/test_rec19_reconstruction_v4.py` (the fifth named change; both bounds equal the view's own); fixtures `claim_text_of_300_characters.json`, `claim_text_beyond_300_characters.json` and `another_fact_beyond_200_characters.json`.
+
+## reconstruction.v4: an observed classification may have the names of enums.v3 (REC-19; US-13; A1067; AGENT-15; [REC], OD-P-184)
+
+Date: 2026-12-25. Status: [REC] until a decision record adopts it (PERD P.2).
+
+- **What changed.** A minor change in place. In the section OBSERVED_STATE the fact `classification` is a name of `enums.v1` or of `enums.v3`. It was a name of `enums.v1` only.
+- **Why.** The core has written the names of `enums.v3` since A1067, and the view serves what the Record holds. For the four renamed classifications the served body was therefore refused by whoever checked it: ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED, FINALITY_PENDING, COMPENSATION_PENDING and COMPENSATION_CONFIRMED. The free rehearsal of US-13 found it.
+- **Why both.** A Record written before A1067 holds the old names, and stored history is not rewritten.
+- **Migration note.** Additive: every body that was valid stays valid. A reader that switches over the classification must know both names of each of the four. `reconstruction.v3` is pinned by digest and does not change.
+- **Tests.** `tools/contracts/test_rec19_reconstruction_v4.py` (the sixth named change; all sixteen names and four that are refused); fixtures `classification_as_the_core_records_it.json`, `classification_of_an_older_record.json` and `classification_is_a_receipt_state.json`.
+
 ## record-event.v4, minor 4.5: the reason and the capability on a refused write, and the GRANT_VOIDED release (REC-20; A1154, A1182, A1187; AGENT-15; [REC], OD-P-191)
 
 Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); the open entry is OD-P-191. Based on `main` after noema#1486; the 4.4 minor is merged.
