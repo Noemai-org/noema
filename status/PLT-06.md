@@ -44,3 +44,18 @@ Updated 2026-11-01. Plan task PLT-06 (owner C1+AG; REQ-DATA-001, REQ-SEC-004).
 - What changed: release A+C moved to 0103 to 0116. The three copies this release carries from noema#1790 moved with it: `principal_suspension` 0100 to 0117, `confirmation_refusal_noted` 0101 to 0118, `principal_id_one_format` to 0119. The text is unchanged except for the numbers.
 - Why: 0117 reads `tenant_class`, which release A now makes in 0106. Under its old number a fresh database stopped at "relation tenant_class does not exist" (seen in `platform/db`, every test).
 - noema#1790 still has the old numbers and stops the same way once release A merges. Its owner renumbers there; the two sets of files must end byte-identical, or only one of them merges.
+
+# Session 2026-12-26 22:35 WAT · PLT-06
+
+## Session summary
+- What changed (noema#1830): `0214`, `0215` and `0216` are `main`'s files again, byte for byte. This release had renumbered the migration numbers in their comments, and `Migrate` refuses a file that changed after it was applied, so a database that `main` migrated could not take the release. SR2 found it and reproduced it; G2's own upgrade check had used this branch's copies and missed it.
+- Why: REQ-DATA-001; AGENTS section 7 (a migration is never edited after merge).
+- Risks, and how they are contained: the comments of the three files name the placeholder numbers they had on `main`. They stay so.
+- Tests added (REQ-DATA-001, US-20): `TestNoMergedMigrationIsEdited` (the checksum of each migration on `main`), `TestADatabaseThatMainMigratedTakesThisReleaseAndEqualsANewOne`, and `TestAPolicyPublishedAfterTheSpendDoesNotUndoTheWriteAndNothingIsSentAgain` in `adapters/outcome_e2e`.
+- Regression cases added: the first two. Red seen at `31cc49603` (three files named).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after a pull request with a migration merges, add its line to `platform/db/testdata/merged_migrations.sha256`. A line there is never changed.
+- Files to read first: `services/core/platform/db/merged_migrations_test.go`.
+- Do not touch: any migration that is on `main`.
