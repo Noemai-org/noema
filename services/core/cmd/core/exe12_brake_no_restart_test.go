@@ -1,8 +1,8 @@
 package main
 
 // EXE-12 (REQ-EXE-008, REQ-OPS-002, PUS-06; INV-03, INV-12, INV-17; A2268): a scope of the brake is seen by the running core with no restart, in either direction, as the tenant's switch is
-// (exe10_switch_no_restart_test.go, whose world this is: one Trust half and one Execution half, built once). With the scope engaged Trust issues no grant for it, an unspent grant is voided and nothing
-// reaches the target; the operator's certificate alone cannot start it again; after a person's clear a new grant is issued and dispatched, and the voided grant stays dead. All data is SYNTHETIC (AGENT-25).
+// (exe10_switch_no_restart_test.go, whose world this is: one Trust half and one Execution half, built once). With the scope engaged Trust issues no grant for it, an unspent grant is voided and no
+// write reaches the target; the operator's certificate alone cannot start it again; after a person's clear a new grant is issued and dispatched, and the voided grant stays dead. All data is SYNTHETIC (AGENT-25).
 
 import (
 	"errors"
@@ -15,6 +15,17 @@ import (
 	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
+// writesAsked counts the writes that reached the target. A scope is read inside the spend, after the read that revalidates the grant (E7), so that read may still reach the target while the scope is engaged; a write never does.
+func (w *swtWorld) writesAsked(t *testing.T) (n int) {
+	t.Helper()
+	for _, c := range w.tg.commands(t) {
+		if c.Operation == "create_case" {
+			n++
+		}
+	}
+	return n
+}
+
 func TestEXE12TheRunningCoreStopsAndResumesAScopeWithNoRestart(t *testing.T) {
 	for name, sc := range map[string]brake.Scope{"the capability": {Kind: brake.Capability, Key: tstCreate}, "the principal": {Kind: brake.Principal, Key: g2pPrincipal}} {
 		t.Run(name, func(t *testing.T) {
@@ -26,7 +37,7 @@ func TestEXE12TheRunningCoreStopsAndResumesAScopeWithNoRestart(t *testing.T) {
 			if err := w.sw.Engage(g2pCtx(t), g2pTenant, swtCorr, sc, certificate); err != nil {
 				t.Fatalf("engage: %v", err)
 			}
-			issued, attempts, commands := w.eventsOf(t, "GRANT_ISSUED", ""), w.eventsOf(t, "DISPATCH_ATTEMPTED", ""), len(w.tg.commands(t))
+			issued, attempts, writes := w.eventsOf(t, "GRANT_ISSUED", ""), w.eventsOf(t, "DISPATCH_ATTEMPTED", ""), w.writesAsked(t)
 			stopped := w.newWrite(t)
 			refused := func(when string) {
 				t.Helper()
@@ -42,8 +53,8 @@ func TestEXE12TheRunningCoreStopsAndResumesAScopeWithNoRestart(t *testing.T) {
 				t.Errorf("a clear by the certificate alone: %v; want ErrPersonRequired", err)
 			}
 			refused("after the certificate's refused clear")
-			if i, a, c := w.eventsOf(t, "GRANT_ISSUED", ""), w.eventsOf(t, "DISPATCH_ATTEMPTED", ""), len(w.tg.commands(t)); i != issued || a != attempts || c != commands {
-				t.Fatalf("engaged: GRANT_ISSUED %d to %d, DISPATCH_ATTEMPTED %d to %d, commands at the target %d to %d; want no change", issued, i, attempts, a, commands, c)
+			if i, a, c := w.eventsOf(t, "GRANT_ISSUED", ""), w.eventsOf(t, "DISPATCH_ATTEMPTED", ""), w.writesAsked(t); i != issued || a != attempts || c != writes {
+				t.Fatalf("engaged: GRANT_ISSUED %d to %d, DISPATCH_ATTEMPTED %d to %d, writes asked of the target %d to %d; want no change", issued, i, attempts, a, writes, c)
 			}
 
 			if err := w.sw.Disengage(g2pCtx(t), g2pTenant, swtCorr, sc, swtPerson("tok_swtscope1")); err != nil {

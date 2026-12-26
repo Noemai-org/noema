@@ -363,6 +363,7 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Why: A2268; REQ-EXE-008, REQ-OPS-002, INV-03, INV-12.
 - Risks, and how they are contained: a process with no operator settings clears nothing (AGENT-16); it can still stop. The token is spent in the transaction of the clear (INV-17). A refused clear is on the Record with its reason and spends nothing.
 - Tests added: `execution/controlplane/person_clear_test.go`; `cmd/core/exe12_brake_no_restart_test.go` (the composed core stops and resumes for a capability and for a principal with no restart); the tenant's clear in `cmd/ops/brakes_test.go` and `cmd/ops/opslistener`. The EXE-10 no-restart test, the in-flight tests and the drills now clear as a person. One test went: a certificate alone clears the switch, which was the defect; the test that it never does replaces it.
+- The composed test first counted every command at the target; a scope is read inside the spend, after the read that revalidates the grant, so that read may still arrive. It counts writes now. A mutant that has Trust ignore the scope fails it.
 - Mutants: twelve, each caught (the four conditions of the check, the joined fault, the scope's check, the tenant branch, the permission, the fresh sign-in, the two route guards, the scope the route asks for).
 - Debt entries: none. Conflicts raised: none.
 
