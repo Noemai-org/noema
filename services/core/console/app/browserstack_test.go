@@ -60,7 +60,7 @@ func TestBrowserStack(t *testing.T) {
 	third["NOEMA_CONSOLE_ACTION_PENDING_SECONDS"] = "1" // SYNTHETIC: a begun action lives one second, so a spec can let one expire
 	w.port = base
 	s := w.seeds(t)
-	consoleseed.Shift = time.Now().UTC().Add(-time.Minute).Sub(consoleseed.AsOf)
+	consoleseed.Shift = clock.System{}.Now().UTC().Add(-time.Minute).Sub(consoleseed.AsOf)
 	consoleseed.Label = "console"                                           // the signing keys the world already registered for the Record's writers
 	consoleseed.Pools = func(group, tenant, emitter string) *pgxpool.Pool { // the logins the world made already
 		switch emitter {
@@ -176,7 +176,7 @@ func control(t *testing.T, w *world, s *seeds, port int) {
 // the case where the page says `No data`), the approvals waiting and the unknown outcomes open. It is the browser specs' independent check; the console under test never calls it.
 func truth(t *testing.T, w *world, ctx context.Context) map[string]int64 {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.System{}.Now().UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	out := map[string]int64{}
 	one := func(name, q string, args ...any) {

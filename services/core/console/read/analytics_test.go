@@ -30,10 +30,10 @@ type seeded struct {
 type nm struct{}
 
 func (nm) Capability(id string) string {
-	return map[string]string{"tst.cap.one": "Capability One", "tst.cap.two": "Capability Two"}[id]
+	return map[string]string{"tst.item.one": "Capability One", "tst.item.two": "Capability Two"}[id]
 }
 func (nm) Reason(code string) (string, bool) {
-	return map[string]string{"tst.reason.not_theirs": "The payment is not theirs", "tst.reason.needs_person": "A person must decide"}[code], code == "tst.reason.not_theirs" || code == "tst.reason.needs_person"
+	return map[string]string{"tst.reason.not_theirs": "The request is not theirs", "tst.reason.needs_person": "A person must decide"}[code], code == "tst.reason.not_theirs" || code == "tst.reason.needs_person"
 }
 
 func newSeeded(t *testing.T) *seeded {

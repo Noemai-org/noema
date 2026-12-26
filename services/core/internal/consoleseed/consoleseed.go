@@ -112,20 +112,20 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 	run(`ALTER TABLE execution_receipt DISABLE TRIGGER execution_receipt_verify`)             // a receipt is signed and bound to the recorded spend of its grant; the rows here are SYNTHETIC and the test database is its own
 	defer run(`ALTER TABLE execution_receipt ENABLE ALWAYS TRIGGER execution_receipt_verify`) // the synthetic rows need none of the chain, hash, signature or foreign-key machinery: only the columns the functions read
 	cases := []dashCase{
-		{n: 1, tenant: TenantA, state: "COMPLETED", requested: At(26, 8, 0), updated: At(26, 8, 30), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 5), capability: "tst.cap.one", mode: "GOVERNED",
+		{n: 1, tenant: TenantA, state: "COMPLETED", requested: At(26, 8, 0), updated: At(26, 8, 30), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 5), capability: "tst.item.one", mode: "GOVERNED",
 			receipt: "rcp_1", verdict: "ACHIEVED", verdictAt: At(26, 8, 20), exposureUnit: "USD", exposure: 1000},
-		{n: 2, tenant: TenantA, state: "COMPLETED", requested: At(26, 7, 0), updated: At(26, 7, 40), channel: "proposal", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(26, 7, 25), capability: "tst.cap.two", mode: "ASSISTED",
+		{n: 2, tenant: TenantA, state: "COMPLETED", requested: At(26, 7, 0), updated: At(26, 7, 40), channel: "proposal", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(26, 7, 25), capability: "tst.item.two", mode: "ASSISTED",
 			receipt: "rcp_2", verdict: "ACHIEVED", verdictAt: At(26, 7, 35), approval: "ACCEPT", askedAt: At(26, 7, 10), answeredAt: At(26, 7, 20), expiresAt: At(26, 19, 0), exposureUnit: "EUR", exposure: 700},
 		{n: 3, tenant: TenantA, state: "REJECTED", requested: At(26, 6, 0), updated: At(26, 6, 5), channel: "text", pack: "1.0.0", outcome: "REJECT", reasons: `["tst.reason.not_theirs","STALE_EVIDENCE"]`},
-		{n: 4, tenant: TenantA, state: "ESCALATED", requested: At(26, 5, 0), updated: At(26, 5, 30), channel: "text", pack: "1.0.0", outcome: "ESCALATE", reasons: `["tst.reason.needs_person"]`, planCaps: `["tst.cap.one"]`, sla: "BREACHED"},
+		{n: 4, tenant: TenantA, state: "ESCALATED", requested: At(26, 5, 0), updated: At(26, 5, 30), channel: "text", pack: "1.0.0", outcome: "ESCALATE", reasons: `["tst.reason.needs_person"]`, planCaps: `["tst.item.one"]`, sla: "BREACHED"},
 		{n: 5, tenant: TenantA, state: "AWAITING_CONFIRMATION", requested: At(26, 8, 50), updated: At(26, 8, 55), channel: "text", pack: "1.0.0", outcome: "CONFIRM", reasons: `[]`, approval: "OPEN", askedAt: At(26, 8, 52), expiresAt: At(26, 12, 0), capability: ""},
-		{n: 6, tenant: TenantA, state: "AWAITING_EXTERNAL_OUTCOME", requested: At(26, 8, 10), updated: At(26, 8, 45), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 12), capability: "tst.cap.one", mode: "GOVERNED",
+		{n: 6, tenant: TenantA, state: "AWAITING_EXTERNAL_OUTCOME", requested: At(26, 8, 10), updated: At(26, 8, 45), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 12), capability: "tst.item.one", mode: "GOVERNED",
 			receipt: "rcp_3", verdict: "UNKNOWN", verdictAt: At(26, 8, 40)},
 		{n: 7, tenant: TenantA, state: "COMPLETED", requested: At(25, 22, 0), updated: At(25, 22, 10), channel: "text", pack: "1.0.0"},
 		{n: 8, tenant: TenantA, state: "EXPIRED", requested: At(26, 2, 0), updated: At(26, 3, 0), channel: "text", pack: "1.0.0", outcome: "CONFIRM", reasons: `[]`, approval: "EXPIRED", askedAt: At(26, 2, 5), expiresAt: At(26, 3, 0)},
-		{n: 9, tenant: TenantA, state: "COMPLETED", requested: At(25, 10, 0), updated: At(25, 10, 30), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(25, 10, 5), capability: "tst.cap.one", mode: "GOVERNED",
+		{n: 9, tenant: TenantA, state: "COMPLETED", requested: At(25, 10, 0), updated: At(25, 10, 30), channel: "text", pack: "1.0.0", outcome: "ALLOW", reasons: `[]`, issued: At(25, 10, 5), capability: "tst.item.one", mode: "GOVERNED",
 			receipt: "rcp_4", verdict: "ACHIEVED", verdictAt: At(25, 10, 20), exposureUnit: "USD", exposure: 500, released: true},
-		{n: 10, tenant: TenantB, state: "COMPLETED", requested: At(26, 8, 0), updated: At(26, 8, 30), channel: "text", pack: "9.9.9", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 5), capability: "tst.cap.one", mode: "GOVERNED",
+		{n: 10, tenant: TenantB, state: "COMPLETED", requested: At(26, 8, 0), updated: At(26, 8, 30), channel: "text", pack: "9.9.9", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 5), capability: "tst.item.one", mode: "GOVERNED",
 			receipt: "rcp_9", verdict: "ACHIEVED", verdictAt: At(26, 8, 20), exposureUnit: "USD", exposure: 9999},
 	}
 	// the Record's events, appended with a real signature in time order (the Manual clock only moves forward): the INPUT_RECEIVED of each case, which is the time the case was requested, and the
@@ -200,7 +200,7 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 		inv := fmt.Sprintf("inv_c%d", c.n)
 		dec := fmt.Sprintf("dec_c%d", c.n)
 		run(`INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, updated_at, principal_ref, principal_role, authn_ref)
-			VALUES ($1,$2,$3,$4,$5,1,$6::timestamptz,'usr_01','customer','ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')`, c.tenant, inv, events[c.n], corr, c.state, c.updated)
+			VALUES ($1,$2,$3,$4,$5,1,$6::timestamptz,'usr_01','ops','ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')`, c.tenant, inv, events[c.n], corr, c.state, c.updated)
 		run(`INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at)
 			VALUES ($1,$2,1,'n','sha256:'||repeat('a',64),$3, jsonb_build_object('intent_id',$2::text,'tenant_id',$1::text,'correlation_id',$3::text,'version',1,'status','VALIDATED','intent_node','n','source',jsonb_build_object('channel',$4::text)), $5::timestamptz)`,
 			c.tenant, "int_c"+fmt.Sprint(c.n), corr, c.channel, c.requested)
@@ -237,7 +237,7 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 				SELECT v.t, v.id, v.corr, 'int_' || v.id, 1, 'prn_1', 'sha256:i', v.cap, 'tgt_' || v.id, 'p', 'e', 'l', 'pol',
 				  'sha256:' || encode(sha256(convert_to('{"capability_id":"' || v.cap || '","evidence_set_hash":"e","intent_hash":"sha256:i","params_hash":"p","plan_hash":"l","policy_version":"pol","principal_id":"prn_1","target_ref":"tgt_' || v.id || '"}', 'UTF8')), 'hex'),
 				  'SELF', 'prn_1', v.asked::timestamptz, v.ex::timestamptz
-				  FROM (VALUES ($1::text, $2::text, $3::text, COALESCE(NULLIF($4::text,''),'tst.cap.two'), $5::text, $6::text)) v(t, id, corr, cap, asked, ex)`, c.tenant, fmt.Sprintf("cfr_c%d", c.n), corr, c.capability, c.askedAt, c.expiresAt)
+				  FROM (VALUES ($1::text, $2::text, $3::text, COALESCE(NULLIF($4::text,''),'tst.item.two'), $5::text, $6::text)) v(t, id, corr, cap, asked, ex)`, c.tenant, fmt.Sprintf("cfr_c%d", c.n), corr, c.capability, c.askedAt, c.expiresAt)
 			switch c.approval {
 			case "ACCEPT", "DECLINE":
 				run(`INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles, answered_at, recorded_at, packet_hash) VALUES ($1,$2,$3,$4,'prn_2',ARRAY['r'],$5::timestamptz,$5::timestamptz,'sha256:'||repeat('b',64))`,
@@ -257,7 +257,7 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 	run(`INSERT INTO exposure_envelope (tenant_id, currency, limit_magnitude, provisioned_by, unit) VALUES ('ten_aa','USD',100000,'x','USD'),('ten_aa',NULL,50,'x','tst.unit.items')`)
 	run(`INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at) VALUES ('ten_aa','pol_1','2.0',policy_version_key('2.0'),'x',$1::timestamptz)`, At(25, 10, 0))
 	run(`INSERT INTO tenant_pack_set (tenant_id, pack_ref, manifest_sha256, bound_by, bound_at) VALUES ('ten_aa','tst@1','sha256:'||repeat('a',64),'x',$1::timestamptz)`, At(24, 9, 0))
-	run(`INSERT INTO capability_mode_config (tenant_id, capability_id, segment, config_version, read_enabled, write_mode, changed_by, changed_at) VALUES ('ten_aa','tst.cap.one','',1,true,'GOVERNED','operator:x',$1::timestamptz),('ten_bb','tst.cap.one','',1,true,'GOVERNED','operator:x',$1::timestamptz)`, At(25, 14, 0))
+	run(`INSERT INTO capability_mode_config (tenant_id, capability_id, segment, config_version, read_enabled, write_mode, changed_by, changed_at) VALUES ('ten_aa','tst.item.one','',1,true,'GOVERNED','operator:x',$1::timestamptz),('ten_bb','tst.item.one','',1,true,'GOVERNED','operator:x',$1::timestamptz)`, At(25, 14, 0))
 }
 
 func isoOf(s string) string {

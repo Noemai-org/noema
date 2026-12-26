@@ -79,15 +79,15 @@ func TestTheCasesOfTheWindowAreTheLoginsOwnWithTheirFacts(t *testing.T) { // REQ
 		have = append(have, fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4]), str(r[5]), str(r[6]), str(r[7]), str(r[8]), str(r[9]), str(r[10])))
 	}
 	want := []string{
-		"inv_c1|COMPLETED|text|tst.cap.one|1.0.0|GOVERNED|true|1|true|false|NONE",
-		"inv_c2|COMPLETED|proposal|tst.cap.two|1.0.0|ASSISTED|true|1|true|false|ACCEPT",
+		"inv_c1|COMPLETED|text|tst.item.one|1.0.0|GOVERNED|true|1|true|false|NONE",
+		"inv_c2|COMPLETED|proposal|tst.item.two|1.0.0|ASSISTED|true|1|true|false|ACCEPT",
 		"inv_c3|REJECTED|text|-|1.0.0|-|false|0|-|-|NONE",
-		"inv_c4|ESCALATED|text|tst.cap.one|1.0.0|-|false|0|-|-|NONE", // the capability is the single one its plan was made for
-		"inv_c5|AWAITING_CONFIRMATION|text|tst.cap.two|1.0.0|-|false|0|-|-|WAITING",
-		"inv_c6|AWAITING_EXTERNAL_OUTCOME|text|tst.cap.one|1.0.0|GOVERNED|true|1|false|true|NONE",
+		"inv_c4|ESCALATED|text|tst.item.one|1.0.0|-|false|0|-|-|NONE", // the capability is the single one its plan was made for
+		"inv_c5|AWAITING_CONFIRMATION|text|tst.item.two|1.0.0|-|false|0|-|-|WAITING",
+		"inv_c6|AWAITING_EXTERNAL_OUTCOME|text|tst.item.one|1.0.0|GOVERNED|true|1|false|true|NONE",
 		"inv_c7|COMPLETED|text|-|-|-|false|0|-|-|NONE",
-		"inv_c8|EXPIRED|text|tst.cap.two|1.0.0|-|false|0|-|-|EXPIRED",
-		"inv_c9|COMPLETED|text|tst.cap.one|1.0.0|GOVERNED|true|1|true|false|NONE",
+		"inv_c8|EXPIRED|text|tst.item.two|1.0.0|-|false|0|-|-|EXPIRED",
+		"inv_c9|COMPLETED|text|tst.item.one|1.0.0|GOVERNED|true|1|true|false|NONE",
 	}
 	if len(have) != len(want) {
 		t.Fatalf("A reads %d cases, want %d:\n%v", len(have), len(want), have)
@@ -172,7 +172,7 @@ func TestTheVersionChangesOfTheWindow(t *testing.T) {
 	w := newDashWorld(t)
 	w.seedDash(t)
 	got := w.dashCall(t, w.a, `SELECT o_kind, o_capability, o_mode_word FROM console_versions_t($1, $2) ORDER BY o_at`, dFrom, dTo)
-	if len(got) != 2 || got[0][0] != "POLICY" || got[1][0] != "MODE" || got[1][1] != "tst.cap.one" || got[1][2] != "GOVERNED" { // the pack was bound on the 24th, before the window
+	if len(got) != 2 || got[0][0] != "POLICY" || got[1][0] != "MODE" || got[1][1] != "tst.item.one" || got[1][2] != "GOVERNED" { // the pack was bound on the 24th, before the window
 		t.Fatalf("A reads %v", got)
 	}
 }

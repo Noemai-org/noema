@@ -29,7 +29,7 @@ func (names) Capability(id string) string {
 	return map[string]string{"tst.cap.one": "Capability One", "tst.cap.two": "Capability Two"}[id]
 }
 func (names) Reason(code string) (string, bool) {
-	w, ok := map[string]string{"tst.reason.not_theirs": "The payment is not theirs", "tst.reason.needs_person": "A person must decide"}[code]
+	w, ok := map[string]string{"tst.reason.not_theirs": "The request is not theirs", "tst.reason.needs_person": "A person must decide"}[code]
 	return w, ok
 }
 
@@ -456,7 +456,7 @@ func TestWhyNoemaStoppedRanksTheFirstReasonInThePacksWordsAndNeverShowsACode(t *
 		got[r["label"].(string)] = r["count"].(int64)
 		order = append(order, r["label"].(string))
 	}
-	if got["The payment is not theirs"] != 2 || got["Reason not available"] != 1 || got["No reason recorded"] != 1 || len(got) != 3 || order[0] != "The payment is not theirs" {
+	if got["The request is not theirs"] != 2 || got["Reason not available"] != 1 || got["No reason recorded"] != 1 || len(got) != 3 || order[0] != "The request is not theirs" {
 		t.Errorf("refusals %v", got)
 	}
 	for l := range got {
@@ -661,7 +661,7 @@ type longNames struct{ names }
 
 func (longNames) Reason(code string) (string, bool) {
 	if code == "tst.reason.long" {
-		return strings.Repeat("The payment cannot be reversed by Noema because ", 3), true
+		return strings.Repeat("The request cannot be reversed by Noema because ", 3), true
 	}
 	return names{}.Reason(code)
 }
