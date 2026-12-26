@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -135,4 +136,9 @@ func (r *RunningWorker) workflowClient() workflowClient {
 		return c.c
 	}
 	return nil
+}
+
+// drainOnStop starts the worker's drain when ctx ends with a stop signal (A2278). Red stub: nothing is drained yet.
+func drainOnStop(_ context.Context, _ *RunningWorker, _ time.Duration) (wait func()) {
+	return func() {}
 }
