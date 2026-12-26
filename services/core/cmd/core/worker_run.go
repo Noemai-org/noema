@@ -41,6 +41,7 @@ type Connection interface {
 // RunningWorker is a started worker and its connection. Stop is safe to call more than once.
 type RunningWorker struct {
 	once    sync.Once
+	drained sync.Once // the worker's own stop, run once by a drain or by Stop (A2278)
 	stopped atomic.Bool
 	w       temporalWorker
 	c       Connection
@@ -52,10 +53,47 @@ func (r *RunningWorker) Stop() {
 		return
 	}
 	r.once.Do(func() {
-		r.stopped.Store(true)
-		r.w.Stop()
+		r.stopWorker()
 		r.c.Close()
 	})
+}
+
+// stopWorker stops the worker once: it polls for no new work, and the SDK waits for the work in flight for WorkerStopTimeout (workerOptions) before it cancels what is left.
+func (r *RunningWorker) stopWorker() {
+	r.drained.Do(func() {
+		r.stopped.Store(true)
+		r.w.Stop()
+	})
+}
+
+// drainOnStop drains the worker when ctx ends, that is on a stop signal (A2278): from that moment it takes no new work, while the server still finishes its requests, and the work in
+// flight has the SDK's WorkerStopTimeout to reach a recorded state. The connection stays open until the process closes, so a request still being served can start its workflow. wait
+// returns once the drain is done, or bound after the signal, whichever is first; it returns at once when there was no signal (a fatal error closes the process as before) or no worker.
+// Work still unfinished is left to recovery, which reads the target and never sends again (INV-07).
+func drainOnStop(ctx context.Context, rw *RunningWorker, bound time.Duration) (wait func()) {
+	if rw == nil {
+		return func() {}
+	}
+	signalled, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		close(signalled)
+		rw.stopWorker()
+		close(done)
+	}()
+	return func() {
+		select {
+		case <-signalled:
+		default:
+			return
+		}
+		t := time.NewTimer(bound)
+		defer t.Stop()
+		select {
+		case <-done:
+		case <-t.C:
+		}
+	}
 }
 
 // startWorker dials, makes the worker for the configured task queue, registers exactly what `workflows` declares and starts it. Anything it cannot run (no configuration, no activities,
@@ -136,9 +174,4 @@ func (r *RunningWorker) workflowClient() workflowClient {
 		return c.c
 	}
 	return nil
-}
-
-// drainOnStop starts the worker's drain when ctx ends with a stop signal (A2278). Red stub: nothing is drained yet.
-func drainOnStop(_ context.Context, _ *RunningWorker, _ time.Duration) (wait func()) {
-	return func() {}
 }
