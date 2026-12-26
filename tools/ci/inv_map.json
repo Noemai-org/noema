@@ -52,10 +52,13 @@
   },
   "06": {
    "statement": "An unresolved material ambiguity makes any Trust outcome other than CLARIFY or ESCALATE unrepresentable.",
-   "status": "GAP",
-   "reason": "basis_test.go is an example test; no TestINV06 property; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV06 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/trust/decide/inv06_property_test.go::TestINV06AnUnresolvedMaterialAmbiguityLeavesNoOutcomeButClarifyOrEscalate"
+   ],
+   "mutants": [
+    "m06-ambiguity"
+   ]
   },
   "07": {
    "statement": "A timeout or silence yields OUTCOME_UNKNOWN, never SUCCEEDED or FAILED.",
@@ -236,10 +239,13 @@
   },
   "27": {
    "statement": "When a capability declares CONDITIONAL_WRITE, every write passes the grant's target version tokens to the target;",
-   "status": "GAP",
-   "reason": "TestINV27 runs the controller against the test world's own Revalidate, not binding.Revalidate, so no fault can be planted in production code that turns it red",
-   "owner": "BO1",
-   "closes_with": "a TestINV27 property over binding.Revalidate with a planted mutant"
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/binding/inv27_property_test.go::TestINV27AnyTargetVersionOtherThanTheSingleBoundOneIsChanged"
+   ],
+   "mutants": [
+    "m27-version"
+   ]
   },
   "28": {
    "statement": "No PENDING_EXTERNAL verdict exists without a durable watch and a deadline.",
@@ -442,6 +448,22 @@
    "find": "return err == nil && ctx.Err() == nil && retrySafe[declared]",
    "replace": "return err == nil && ctx.Err() == nil && (retrySafe[declared] || declared == \"NONE\")",
    "test": "services/core/execution/recovery/inv24_property_test.go::TestINV24ARetryIsAuthorisedOnlyWhenTheDeclaredRetrySafetyAllowsItAndAnythingElseIsDenied"
+  },
+  {
+   "id": "m06-ambiguity",
+   "inv": "06",
+   "file": "services/core/trust/decide/intent.go",
+   "find": "resolved = resolved && s == SlotResolved",
+   "replace": "resolved = resolved && s != SlotAbsent",
+   "test": "services/core/trust/decide/inv06_property_test.go::TestINV06AnUnresolvedMaterialAmbiguityLeavesNoOutcomeButClarifyOrEscalate"
+  },
+  {
+   "id": "m27-version",
+   "inv": "27",
+   "file": "services/core/execution/binding/binding.go",
+   "find": "(r.Comparison == EqualsGrant && len(set) != 1)",
+   "replace": "(r.Comparison == EqualsGrant && len(set) != 1 && false)",
+   "test": "services/core/execution/binding/inv27_property_test.go::TestINV27AnyTargetVersionOtherThanTheSingleBoundOneIsChanged"
   }
  ]
 }
