@@ -161,7 +161,7 @@ class Command(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
             out = Path(folder) / "report.md"
             code = main(["--seed", "1", "--n", "3000", "--readyz-url", "http://synthetic.invalid/readyz", "--ready-timeout-s", "0", "--api-url", "http://synthetic.invalid", "--session-dir", folder, "--out", str(out)],
-                        status=lambda: 503, observer=lambda *_: {})
+                        status=lambda: 503, observer=lambda *_: {}, injection=object())
             self.assertEqual(code, 1)
             self.assertFalse(out.exists())
 

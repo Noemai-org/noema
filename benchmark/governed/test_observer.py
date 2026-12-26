@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.governed import soak
-from benchmark.governed.observer import ObserverError, TargetStateObserver, events_from
+from benchmark.governed.observer import EXTRA, ObserverError, TargetStateObserver, events_from
 from benchmark.governed.test_extract import applied, decided, dispatch, ev
 from benchmark.governed.trips import gate_trips
 
@@ -40,14 +40,21 @@ def record() -> Json:
 
 
 class Source:
-    def __init__(self, *states: Json | Exception) -> None:
-        self.states, self.reads = list(states), 0
+    """The target's state, read in turn. A state stays for `repeat` reads (the observer reads until two agree), the last one stays for good, and an error is raised once."""
+
+    def __init__(self, *states: Json | Exception, repeat: int = 2) -> None:
+        self.states, self.reads, self.repeat, self.served = list(states), 0, repeat, 0
 
     def __call__(self) -> Json:
         self.reads += 1
-        item = self.states.pop(0) if len(self.states) > 1 or isinstance(self.states[0], Exception) else self.states[0]  # the last state is the target's state from then on
+        item = self.states[0]
         if isinstance(item, Exception):
+            self.states.pop(0)
             raise item
+        self.served += 1
+        if self.served >= self.repeat and len(self.states) > 1:
+            self.states.pop(0)
+            self.served = 0
         return item
 
 
@@ -58,7 +65,7 @@ class Observer(unittest.TestCase):
         both.start()
         seen = both(write, None, record())  # the Record shows one APPLIED; the target shows the same credit twice
         self.assertEqual(sum(seen["applied_effects_by_slot"].values()), 2)
-        self.assertEqual(gate_trips(seen)["ONE_REMEDY_PER_EFFECT"], 1)
+        self.assertEqual(gate_trips({k: v for k, v in seen.items() if k not in EXTRA})["ONE_REMEDY_PER_EFFECT"], 1)
         self.assertTrue(soak._judge(write, seen)[0])
 
     def test_a_record_that_says_applied_while_the_target_holds_nothing_fails_the_write(self) -> None:  # REQ-TST-012, INV-04
@@ -142,7 +149,7 @@ class Command(unittest.TestCase):
                     return "t"
 
             with contextlib.redirect_stdout(out):
-                code = soak.main(args, status=lambda: 200, truth=Truth(), api=Api(), sessions=Sessions())
+                code = soak.main(args, status=lambda: 200, truth=Truth(), api=Api(), sessions=Sessions(), injection=object())
             report = (Path(tmp) / "r.md").read_text()
         self.assertEqual(code, 2)
         self.assertIn("DRY RUN", report)

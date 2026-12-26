@@ -61,7 +61,7 @@ class NeverZeroEffects(unittest.TestCase):
     def test_a_target_that_never_settles_is_not_judged(self) -> None:  # A957
         flapping = [truth(), *[truth(("e%d" % n, CMD, "ENT-1001")) for n in range(1, 30)]]
         observer = started(*flapping[:1])
-        observer.read_state = Source(*flapping[1:])  # type: ignore[method-assign]
+        observer.read_state = Source(*flapping[1:], repeat=1)  # type: ignore[method-assign]
         with self.assertRaises(ObserverError):
             observer(one_write(), None, record())
 

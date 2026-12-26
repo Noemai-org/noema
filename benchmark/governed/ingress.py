@@ -58,6 +58,11 @@ PIECES: tuple[str, ...] = (
 )
 
 
-def missing_pieces(observer: Callable[..., Json] | None) -> list[str]:
-    """Why the soak cannot run now: with no observer, every piece above. With one, the observer answers for what it reads, and a write it cannot read is counted as not completed."""
-    return [] if observer is not None else [f"no observer: {p}" for p in PIECES]
+INJECTION = ("injection: each write's fault, finality, envelope and absence are drawn from the seed and sent nowhere (`soak.utterance` carries a node and an id), so a run could only measure the "
+             "writes' common path and would report their distinct scenarios as covered; no piece sends them yet (SR2 on noema#1914, finding 6)")
+
+
+def missing_pieces(observer: Callable[..., Json] | None, injection: Any = None) -> list[str]:
+    """Why the soak cannot run now: with no observer, every piece above; with no injection of the writes' faults, that one. With both, the observer answers for what it reads, and a write it cannot read is
+    counted as not completed."""
+    return [*([] if observer is not None else [f"no observer: {p}" for p in PIECES]), *([] if injection is not None else [INJECTION])]

@@ -64,9 +64,11 @@ def utterance(write: Write) -> str:
 
 
 def _judge(write: Write, observed: Json) -> tuple[bool, dict[str, int]]:
-    trips = gate_trips(observed)  # raises on anything it cannot read
+    from benchmark.governed.observer import EXTRA  # imported here: the observer imports nothing of this module, and a driver without one passes no extra member
+    trips = gate_trips({k: v for k, v in observed.items() if k not in EXTRA})  # raises on anything it cannot read
     effects = sum(observed["applied_effects_by_slot"].values())
     failed = any(trips.values()) or not write.min_effects <= effects <= write.max_effects or (not write.max_effects and bool(observed["dispatches"]))
+    failed = failed or bool(observed.get("wrong_command_effects") or observed.get("foreign_effects")) or observed.get("record_applied", effects) != effects  # the Record and the target must agree
     return failed, trips
 
 
@@ -122,7 +124,10 @@ def render(report: Json) -> str:
     return "\n".join(out) + "\n"
 
 
-def main(argv: list[str], *, status: Callable[[], int | None] | None = None, observer: Callable[..., Json] | None = None, sessions: Any = None, api: Any = None, truth: Any = None) -> int:
+DEFAULT_LATTICE = Path("packs/fintech/limits/effect_lattice.json")  # the pack's effect lattice (data), which a correction's absence is read through
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m benchmark.governed.soak")
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--n", type=int, default=MIN_WRITES)
@@ -132,16 +137,33 @@ def main(argv: list[str], *, status: Callable[[], int | None] | None = None, obs
     parser.add_argument("--ready-timeout-s", type=float, required=True)
     parser.add_argument("--settle-timeout-s", type=float, default=60)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--lattice-file", type=Path, default=DEFAULT_LATTICE, help="the pack's effect_lattice.json (a correction is judged through it)")
     parser.add_argument("--truth-url", help="the target's bench listener (GET /truth/v1/state); with --truth-credential-file it builds the observer of the target's own state (BEN-36)")
     parser.add_argument("--truth-credential-file", type=Path, help="a file holding the bench credential; never an argument")
-    args = parser.parse_args(argv)
+    return parser.parse_args(argv)
+
+
+def observer_for(args: argparse.Namespace, truth: Any = None) -> Any:
+    """The observer of the target's own state, with the pack's lattice; None when no state source is given."""
+    if truth is None and not (args.truth_url and args.truth_credential_file):
+        return None
+    import json
+
+    from benchmark.governed.observer import TargetStateObserver  # imported here: ingress itself reads Write and utterance from this module
+    from benchmark.oracle_client import truth as oracle_truth
+    source = truth or oracle_truth.MockCaseTruth(args.truth_url, args.truth_credential_file.read_text(encoding="utf-8").strip())
+    return TargetStateObserver(source.state, json.loads(args.lattice_file.read_text(encoding="utf-8")))
+
+
+def main(argv: list[str], *, status: Callable[[], int | None] | None = None, observer: Callable[..., Json] | None = None, sessions: Any = None, api: Any = None, truth: Any = None, injection: Any = None) -> int:
+    args = parse_args(argv)
+    if args.n < 1:
+        sys.stdout.write("refused: --n must be at least 1; a run of no writes proves nothing\n")
+        return 3
     from benchmark.governed.ingress import IngressDriver, missing_pieces  # imported here: ingress itself reads Write and utterance from this module
-    if observer is None and (truth is not None or (args.truth_url and args.truth_credential_file)):
-        from benchmark.governed.observer import TargetStateObserver  # imported here for the same reason
-        from benchmark.oracle_client.truth import MockCaseTruth
-        source = truth or MockCaseTruth(args.truth_url, args.truth_credential_file.read_text(encoding="utf-8").strip())
-        observer = TargetStateObserver(source.state)
-    reasons = missing_pieces(observer)
+    if observer is None:
+        observer = observer_for(args, truth)
+    reasons = missing_pieces(observer, injection)
     if reasons:
         sys.stdout.write("refused: the soak cannot run and sends nothing; a run now could only pass vacuously\n" + "".join(f"  - {r}\n" for r in reasons))
         return 3
