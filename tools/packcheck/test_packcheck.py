@@ -90,7 +90,7 @@ class BadPacks(unittest.TestCase):
     def test_there_are_enough_fixtures(self):
         self.assertGreaterEqual(len(BAD), 8)  # REQ-CAP-001: 8 crafted invalid descriptors
         covered = {json.loads(p.read_text())["expect_check"] for p in BAD}
-        self.assertEqual(covered, {"schema", "references", "capability", "predicate", "graph", "routing", "reasons", "understanding", "roles"})
+        self.assertEqual(covered, {"schema", "references", "capability", "predicate", "graph", "routing", "reasons", "understanding", "roles", "handoff"})
 
     def test_each_fails_for_its_stated_reason(self):
         for path in BAD:
@@ -516,6 +516,71 @@ class SlotQuestions(unittest.TestCase):
             self.assertTrue(checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs), f"{bad!r} is accepted")
 
 
+class ReadCapability(unittest.TestCase):
+    """CAP-01 (A1949; REQ-CAP-003; INV-14): an evidence source may name the read capability whose circuit guards its reads, so that no setting names a capability. SYNTHETIC."""
+
+    def problems(self, edit):
+        pack, _ = real()
+        edit(pack, {c["capability_id"]: c for c in pack["capabilities"]})
+        return checks.check_read_capabilities(pack)
+
+    def refused(self, edit, words):
+        found = self.problems(edit)
+        self.assertEqual(len(found), 1, found)  # one problem for the source, and it names the source
+        self.assertEqual(found[0][0], "read_capability")
+        for word in ("syn.src.first", words):
+            self.assertIn(word, found[0][1])
+
+    @staticmethod
+    def name(pack, capability, source=0):
+        pack["evidence_sources"][source].update(source_id=("syn.src.first", "syn.src.second")[source], read_capability=capability)
+
+    READ = "fin.cap.lookup_transaction"
+
+    def test_a_source_that_names_none_is_allowed(self):
+        self.assertEqual(self.problems(lambda pack, caps: [s.pop("read_capability", None) for s in pack["evidence_sources"]]), [])
+
+    def test_a_read_capability_is_allowed_and_two_sources_may_share_it(self):
+        def edit(pack, caps):
+            self.name(pack, self.READ)
+            self.name(pack, self.READ, 1)
+        self.assertEqual(self.problems(edit), [])
+
+    def test_a_capability_the_pack_does_not_declare_is_refused(self):
+        self.refused(lambda pack, caps: self.name(pack, "syn.cap.made_up"), "does not declare")
+
+    def test_a_prohibited_capability_is_refused(self):
+        def edit(pack, caps):
+            caps[self.READ]["prohibited"] = True
+            self.name(pack, self.READ)
+        self.refused(edit, "prohibited")
+
+    def test_a_capability_with_a_side_effect_is_refused(self):
+        writes = next(c["capability_id"] for c in real()[0]["capabilities"] if c["side_effect_class"] != "NONE" and not c["prohibited"])
+        self.refused(lambda pack, caps: self.name(pack, writes), "side effect")
+
+    def test_a_capability_with_no_circuit_breaker_is_refused(self):
+        def edit(pack, caps):
+            caps[self.READ]["limits"].pop("circuit_breaker")
+            self.name(pack, self.READ)
+        self.refused(edit, "circuit_breaker")
+
+    def test_each_bad_source_has_its_own_problem_and_a_capability_with_two_faults_has_one(self):
+        def edit(pack, caps):
+            self.name(pack, "fin.cap.transfer_funds")  # prohibited, and it has a side effect
+            self.name(pack, "syn.cap.made_up", 1)
+        found = self.problems(edit)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("syn.src.second", found[1][1])
+
+    def test_the_whole_run_makes_the_check(self):
+        for capability, expected in ((self.READ, 0), ("fin.cap.made_up", 1)):
+            pack, graphs = real()
+            pack["evidence_sources"][0]["read_capability"] = capability
+            found = checks.run(PACKS / "fintech_v1.json", pack=pack, graphs_override=graphs)
+            self.assertEqual([k for k, _ in found], ["read_capability"] * expected, found)
+
+
 class SubjectSlot(unittest.TestCase):
     """A520 (interim, DEBT-54). The subject of an intent is a pack-declared slot of its node: `subject_slot` names a slot of the SAME node that is a Resource slot. The core reads the name
     from the pack and never writes it in code (INV-14). A node with no Resource slot declares none."""
@@ -754,9 +819,24 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda d: d.__setitem__("schema_version", "2.0"), "schema_version")
         self.fails(lambda d: d.pop("schema_version"), "schema_version")
 
-    def test_the_freeze_allows_exactly_the_three_capabilities_the_perd_names(self):
-        """REQ-RES-002 [ADOPTED DEC-2026-10-17]: CREATE_ESCALATION_CASE, RECORD_INVESTIGATION_EVIDENCE and ROUTE_TO_INTERNAL_OWNER, and no other."""
-        self.assertEqual(sorted(self.limits["allowed_under_freeze"]), ["fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
+    def test_the_freeze_allows_only_the_steps_of_the_packs_own_handoff(self):
+        """INV-20 as written (A2119): on a frozen target only the pack's handoff steps go on. This pack's handoff has no step, so it lists nothing, and an empty list is not a way to say it (A1373 D4)."""
+        self.assertEqual(self.pack["handoff"]["steps"], [])
+        self.assertNotIn("allowed_under_freeze", self.limits)
+
+    def test_a_freeze_capability_that_is_no_step_of_the_handoff_fails(self):
+        """A2119. The binding alone is not enough: this pack binds two of the three to APPEND_EVIDENCE and LOG_REFERENCE, and hands over with neither."""
+        for cap in ("fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner", "fin.cap.log_complaint_reference", "fin.cap.lookup_transaction"):
+            self.fails(lambda l, c=cap: l.__setitem__("allowed_under_freeze", [c]), "is not a step of the pack's handoff")
+
+    def test_a_step_of_the_handoff_may_go_on_under_a_freeze(self):
+        self.pack["handoff"]["steps"] = [{"capability_id": "fin.cap.record_investigation_evidence"}]
+        self.assertEqual(self.run_check(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.record_investigation_evidence"])), [])
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.record_investigation_evidence", "fin.cap.create_escalation_case"]), "create_escalation_case")
+
+    def test_a_pack_with_no_handoff_allows_nothing_under_a_freeze(self):
+        del self.pack["handoff"]
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.record_investigation_evidence"]), "is not a step of the pack's handoff")
 
     def test_only_the_two_classifications_the_perd_routes_have_an_escalation_reason(self):
         """PERD 23.3 T10: ESCALATE on contradiction or unknown outcome, per pack mapping (the examples of 23.1 are the two catalogue codes)."""
@@ -782,10 +862,10 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda l: l["escalation_reasons"].append(dict(l["escalation_reasons"][0])), "twice")
 
     def test_a_freeze_capability_the_pack_does_not_declare_fails(self):
-        self.fails(lambda l: l["allowed_under_freeze"].append("fin.cap.made_up"), "made_up")
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.made_up"]), "made_up")
 
     def test_a_prohibited_capability_allowed_under_a_freeze_fails(self):
-        self.fails(lambda l: l["allowed_under_freeze"].append("fin.cap.transfer_funds"), "prohibited")
+        self.fails(lambda l: l.__setitem__("allowed_under_freeze", ["fin.cap.transfer_funds"]), "prohibited")
 
     def test_a_phase_route_must_be_a_clock_mapping_reason_and_a_phase_routed_once(self):
         self.fails(lambda l: l.__setitem__("phase_routes", [{"phase": "BREACHED", "reason_code": "fin.reason.contradictory_state"}]), "CLOCK_MAPPING")

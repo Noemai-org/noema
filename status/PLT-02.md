@@ -190,3 +190,20 @@ Overlap (3b): `.github/workflows/*` and `tools/ci/*` are touched by no other ope
 - Green head `b9ca1c602`: 32 of 32 check-runs success, `core` aggregate included (safeguards run 51899270853; its `checks` job ran `test_merge_group_trigger.py`). The cancel job ran on that head and cancelled 0 runs (the two earlier heads had none to cancel), so an observed cancel of a superseded run is still not shown.
 - Red `f705dbbd4`: it got no CI run of its own. Re-run locally in a clean checkout of that commit: `test_merge_group_trigger.py` fails 7 of 11 (3 errors, 4 failures). Posted on the pull request.
 - Not observed: a real queued merge; it needs the repository's merge-queue setting, which agents do not change.
+
+# Session 2026-12-26 05:55 WAT · PLT-02 (HO, the time limit of the core shards)
+
+## Session summary
+- What changed: `core.yml` runs each shard with `-timeout 20m`. Go's own limit is 10 minutes for a package.
+- Why: `cmd/core` took 187 s in CI on noema#1787, 327 s on noema#1792 and 427 s on noema#1794. A slow runner could pass 600 s and fail a good change. The Founder approved the limit on 26 Dec 2026.
+- Risks, and how they are contained: a test that hangs is found ten minutes later. No test is changed or skipped.
+- Tests added: `TheShardsTimeLimit` (REQ-TST-005). Red `7774f8f1f`.
+- Regression cases added: none; nothing has timed out yet.
+- Debt entries: none. The time of `cmd/core` itself is noted in `status/EXE-18.md`.
+- Conflicts raised: none. noema#1856 edits other lines of `core.yml`.
+
+## Pre-work for the next agent
+- Exact next step: SR's read (`.github`), then a Founder's approval.
+- Open questions (owner): none.
+- Files to read first: `tools/ci/test_go_shards.py`.
+- Do not touch: nothing.
