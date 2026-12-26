@@ -206,6 +206,12 @@ func mustRefuse(t *testing.T, what string, err error) {
 	t.Helper()
 	if !errors.Is(err, proposalsig.ErrInvalid) {
 		t.Errorf("%s: accepted (err %v); design v4.3 §5.3 requires a refusal", what, err)
+		return
+	}
+	// One refusal for every check (RFC 9421 §8.3; RFC 9457 §5): the error itself names no check, so nothing that logs or returns it tells an
+	// attacker which part of a forged request was wrong (SR's condition on noema#1858).
+	if err.Error() != proposalsig.ErrInvalid.Error() {
+		t.Errorf("%s: the refusal names the check that failed (%q); every refusal must read exactly %q", what, err.Error(), proposalsig.ErrInvalid.Error())
 	}
 }
 
