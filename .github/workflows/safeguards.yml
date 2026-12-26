@@ -95,6 +95,9 @@ jobs:
       - name: The docs-only skip of the heavy jobs is safe by default (A770)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_docs_only.py
+      - name: The brake helper's chosen values are SYNTHETIC and limited to the benchmark profile (ENV-04, AGENT-16)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_brake_helper_values_are_bench_only.py
       - name: Every TEN_RESULT line is checked by a workflow (A274)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_ten_result_grep.py
