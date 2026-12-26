@@ -12,8 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
+
+func contractsSig(keyID, value string) contracts.CommonV1Sig {
+	return contracts.CommonV1Sig{KeyId: keyID, Value: value}
+}
 
 func trustKeys(t *testing.T) (signer grants.Signer, signing, public string) {
 	t.Helper()
@@ -99,5 +104,16 @@ func TestTheRequestVerifierReadsTheDirectoryAtTheFirstUseAndDoesNotCacheAFailure
 	}
 	if err := v.VerifyConfirmationRequestBody(body, sig); err != nil {
 		t.Fatalf("after the directory was filled: %v", err)
+	}
+}
+
+// SR M8 (A2276; INV-29): a verifier that was never built accepts nothing. A nil *requestVerifier is what a store holds when the composition could not build one, and it must refuse (fail closed), not accept.
+func TestANilRequestVerifierRefusesEveryRequestBody(t *testing.T) {
+	var v *requestVerifier
+	if err := v.VerifyConfirmationRequestBody(requestVerifierBody(), contractsSig("trust.ed25519.1", strings.Repeat("00", 64))); !errors.Is(err, grants.ErrSignature) {
+		t.Fatalf("a nil verifier: %v, want ErrSignature", err)
+	}
+	if err := v.VerifyConfirmationRequestBody(grants.ConfirmationRequestBody{}, contractsSig("", "")); !errors.Is(err, grants.ErrSignature) {
+		t.Fatalf("a nil verifier, an empty body and no signature: %v, want ErrSignature", err)
 	}
 }

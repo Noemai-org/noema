@@ -5,10 +5,13 @@ package grants_test
 // the request's own domain label, with Trust's Ed25519 key. Every member is covered, and a signature of any other Trust kind never stands in for it.
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
@@ -116,5 +119,44 @@ func TestOnlyTrustsEd25519SignerSignsAConfirmationRequestBody(t *testing.T) {
 	bad.TenantID = ""
 	if _, err := grants.SignConfirmationRequestBody(edRing(t), bad); err == nil {
 		t.Error("a body with no tenant was signed")
+	}
+}
+
+// SR M5 (A2276; REQ-SEC-005): the kind member of the signed body is part of what is signed. A signature over the same members with no kind, or with another kind, is not a request body's, so a
+// signature made over another document of Trust that happens to hold the same members never stands in for it. The JCS form is built here by hand (sorted members, plain strings).
+func TestTheKindMemberOfAConfirmationRequestBodyIsSigned(t *testing.T) {
+	r := edRing(t)
+	body := requestBody()
+	v, _ := verifier(t, r, nil)
+	members := func(kind *string) map[string]string {
+		m := map[string]string{"tenant_id": body.TenantID, "confirmation_request_id": body.ConfirmationRequestID, "binding_hash": body.BindingHash, "approval_packet_hash": body.ApprovalPacketHash,
+			"capability_id": body.CapabilityID, "approver_requirement": body.ApproverRequirement, "expires_at": body.ExpiresAt}
+		if kind != nil {
+			m["kind"] = *kind
+		}
+		return m
+	}
+	signOver := func(m map[string]string) contracts.CommonV1Sig {
+		canon, err := json.Marshal(m) // a map's members are sorted by key, which is JCS for these plain strings
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig, err := r.Sign(crypto.ConfirmationRequestSigningMessage(canon))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return contracts.CommonV1Sig{KeyId: r.KeyID(), Value: sig}
+	}
+	right := grants.ConfirmationRequestBodyKind
+	other := "confirmation-request-body/v2"
+	// the control: the same hand-made form with the right kind verifies, so the two refusals below are for the kind and for nothing else.
+	if err := v.VerifyConfirmationRequestBody(body, signOver(members(&right))); err != nil {
+		t.Fatalf("the hand-made canonical form with the kind: %v", err)
+	}
+	if err := v.VerifyConfirmationRequestBody(body, signOver(members(nil))); !errors.Is(err, grants.ErrSignature) {
+		t.Errorf("a signature over the body without a kind: %v, want ErrSignature", err)
+	}
+	if err := v.VerifyConfirmationRequestBody(body, signOver(members(&other))); !errors.Is(err, grants.ErrSignature) {
+		t.Errorf("a signature over the body with another kind: %v, want ErrSignature", err)
 	}
 }
