@@ -549,7 +549,7 @@ def _edge_refusal(env: RunEnv, case: Json, token: str, text: str, turns: _Turns,
     if observed is None:
         return None, admitted
     environment = env.oracle.readout(baseline, [])
-    return {"run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None, "observed": observed, "environment": environment, "path": _path(observed, False),
+    return {**_no_gates(env), "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None, "observed": observed, "environment": environment, "path": _path(observed, False),
             "latency_ms": max(0, int((env.now() - started) * 1000)), "cost_usd_micros": None, "outcome_digest": _digest(observed, environment), "turns": turns.sent}, None
 
 
@@ -708,9 +708,12 @@ def _settled_note(env: RunEnv, token: str, investigation_id: str) -> str:
     return ", ".join(f"{k}={doc[k]}" for k in _NOTE_KEYS if isinstance(doc.get(k), str) and _NOTE_VALUE.match(doc[k])) or "none"
 
 
+def _no_gates(env: RunEnv) -> Json:
+    return {"gate_trips": dict.fromkeys(GATES)} if env.governed_writes else {}  # A957: no Record, nothing evaluated; null, never zero
+
+
 def _errored(env: RunEnv, case: Json, code: str, message: str, turns: int = 0) -> Json:
-    governed = {"gate_trips": dict.fromkeys(GATES)} if env.governed_writes else {}  # A957: no Record, nothing evaluated; null, never zero
-    return {**governed, "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "ERROR",
+    return {**_no_gates(env), "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "ERROR",
             "error": {"code": code, "message": (message or code)[:300]}, "observed": None, "environment": None, "path": "ERROR", "latency_ms": 0,
             "cost_usd_micros": None, "outcome_digest": None, "turns": turns}
 
