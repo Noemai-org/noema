@@ -25,14 +25,14 @@ type Intents interface {
 	Get(ctx context.Context, intentID string, version int) (intentstore.Admitted, error)
 }
 
-// Transactions reads one transaction through the read ports and records the evidence; portread.Reader is the real one.
+// Transactions reads one transaction through the read ports and records the evidence; portread.TransactionReader is the real one.
 type Transactions interface {
 	ReadTransaction(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error)
 }
 
-// Cases reads the case lists of one transaction and records the evidence; portread.Reader is the real one (A1250). It is optional here, and the composition refuses to start without it.
+// Cases reads the case lists of one transaction and records the evidence; portread.ListReader is the real one (A1250). It is optional here, and the composition refuses to start without it.
 type Cases interface {
-	ReadCases(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error)
+	ReadLists(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error)
 }
 
 // Classified is the state reconciliation of one evidence set, as the snapshot records it.
@@ -141,7 +141,7 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 		return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the transaction: %w", err)
 	}
 	if a.Cases != nil { // the case lists are read after the transaction, as the same session, and sealed with it (A1250)
-		caseItems, err := a.Cases.ReadCases(ctx, sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+		caseItems, err := a.Cases.ReadLists(ctx, sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
 		if err != nil {
 			return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the case lists: %w", err)
 		}

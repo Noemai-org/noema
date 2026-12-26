@@ -2,7 +2,7 @@ package portread_test
 
 // DEBT-54 part 2 (ruling A520, interim; PERD 28.2: the logical resolution epoch "increments only when the prior logical action's case is verified CLOSED in the case system and a
 // new intent is admitted" [REC]; INV-19, INV-12, INV-21): the reader answers the epoch of a new intent about a transaction from the case list, without recording anything (the
-// Evidence stage's ReadCases records; this read happens at admission, before Evidence). Epoch = the highest epoch of a CLOSED case + 1; 1 when no case is closed. A list that is not
+// Evidence stage's ReadLists records; this read happens at admission, before Evidence). Epoch = the highest epoch of a CLOSED case + 1; 1 when no case is closed. A list that is not
 // usable and complete is not "1": the answer is unknown and the caller fails closed (a guessed 1 would reuse an earlier epoch's idempotency key). No database; fake ports.
 // All data is SYNTHETIC.
 
@@ -14,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 func epochRun(t *testing.T, g *csRig, mutate func(*context.Context)) (int, error) {
@@ -23,7 +24,7 @@ func epochRun(t *testing.T, g *csRig, mutate func(*context.Context)) (int, error
 	if mutate != nil {
 		mutate(&ctx)
 	}
-	return g.r.NextEpoch(ctx, scope, "TX1")
+	return g.r.NextEpoch(ctx, portScope, "TX1")
 }
 
 func closed(id string, epoch int64) adapters.CaseRecord {
@@ -127,23 +128,23 @@ func TestTheEpochReadRecordsNothingAndAsksOnlyTheCaseListInTheSessionsScope(t *t
 	}
 }
 
-// The reader refuses what ReadCases refuses before reading: no deadline on the context, a bad scope, a bad transaction reference, a reader that is not configured for the case list.
-func TestTheEpochReadRefusesWhatReadCasesRefusesBeforeReading(t *testing.T) {
+// The reader refuses what ReadLists refuses before reading: no deadline on the context, a bad scope, a bad transaction reference, a reader that is not configured for the case list.
+func TestTheEpochReadRefusesWhatReadListsRefusesBeforeReading(t *testing.T) {
 	g := csNew()
-	if _, err := g.r.NextEpoch(context.Background(), scope, "TX1"); err == nil || errors.Is(err, portread.ErrEpochUnknown) {
+	if _, err := g.r.NextEpoch(context.Background(), portScope, "TX1"); err == nil || errors.Is(err, portread.ErrEpochUnknown) {
 		t.Errorf("a context with no deadline: %v, want a refusal that is not 'unknown'", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if _, err := g.r.NextEpoch(ctx, scope, "TX 1"); err == nil || errors.Is(err, portread.ErrEpochUnknown) {
+	if _, err := g.r.NextEpoch(ctx, portScope, "TX 1"); err == nil || errors.Is(err, portread.ErrEpochUnknown) {
 		t.Errorf("a bad transaction reference: %v, want a refusal", err)
 	}
-	if _, err := g.r.NextEpoch(ctx, adapters.Scope{}, "TX1"); err == nil {
+	if _, err := g.r.NextEpoch(ctx, sourceread.Scope{}, "TX1"); err == nil {
 		t.Error("an empty scope was accepted")
 	}
-	g.r.Cases = nil
-	if _, err := g.r.NextEpoch(ctx, scope, "TX1"); err == nil {
-		t.Error("a reader with no case port answered")
+	g.r.Source = nil
+	if _, err := g.r.NextEpoch(ctx, portScope, "TX1"); err == nil {
+		t.Error("a reader with no list source answered")
 	}
 	if len(g.cases.queries) != 0 {
 		t.Errorf("a refused call asked the case port %d times", len(g.cases.queries))

@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // Roles are the deployment settings of A1000 and A1250, as opaque strings. Finality names the source of the item made from the destination's answer; Case and Complaint name the sources of the two case lists
@@ -55,20 +57,34 @@ func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
 	return out, nil
 }
 
-// CaseSourcesFor returns the two case-list sources from the descriptors the case and complaint settings name, each with its own resource kind (A1250). Errors name the setting, never the value.
-func CaseSourcesFor(pack []byte, s Roles) (portread.CaseSources, error) {
+// ListSourcesFor returns the two list sources from the descriptors the case and complaint settings name, each with its own resource kind (A1250). Errors name the setting, never the value.
+func ListSourcesFor(pack []byte, s Roles) (portread.ListSources, error) {
 	build, err := builder(pack)
 	if err != nil {
-		return portread.CaseSources{}, err
+		return portread.ListSources{}, err
 	}
-	var out portread.CaseSources
-	if out.Case, err = build(NameCase, s.Case, s.CaseKind); err != nil {
-		return portread.CaseSources{}, err
+	var out portread.ListSources
+	if out.Subject, err = build(NameCase, s.Case, s.CaseKind); err != nil {
+		return portread.ListSources{}, err
 	}
-	if out.Complaint, err = build(NameComplaint, s.Complaint, s.ComplaintKind); err != nil {
-		return portread.CaseSources{}, err
+	if out.Attached, err = build(NameComplaint, s.Complaint, s.ComplaintKind); err != nil {
+		return portread.ListSources{}, err
+	}
+	if out.Subject.ID == out.Attached.ID && out.Subject.ResourceKind == out.Attached.ResourceKind { // one name for two lists: a read could not say which it is for
+		return portread.ListSources{}, fmt.Errorf("standinsource: %s and %s name one list; they need two sources or two kinds", NameCase, NameComplaint)
 	}
 	return out, nil
+}
+
+// The settings of the system the lists are read from (A1047): both or neither, no default.
+const (
+	EnvListURL       = "NOEMA_CASE_URL"
+	EnvListTokenFile = "NOEMA_CASE_READ_TOKEN_FILE"
+)
+
+// Lists is the generic list port under the pack's names for the two lists. A list with no name is never read.
+func (s *RecordSystem) Lists(subject, attached sourceread.Target) sourceread.Lister {
+	return synthetic_tushe.CaseLists{Ports: s.client, Cases: subject, Complaints: attached}
 }
 
 // builder reads the pack's descriptors once and returns the function that makes a Source from one of them.

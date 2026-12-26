@@ -1,6 +1,6 @@
 # platform/sourceread
 
-Date: 2026-12-26 · Status: slices 1 to 3 of EVD-07 built, slice 4 (the lists) in review; `adapters/synthetic_tushe.TransactionSource` implements `Reader` and `cmd/core` reads through it; no connector implements `Searcher` yet
+Date: 2026-12-26 · Status: EVD-07 built; `adapters/synthetic_tushe` implements `Reader` (`TransactionSource`) and `Lister` (`CaseLists`) and `cmd/core` reads through it; no connector implements `Searcher` yet
 
 ## What this is for
 
@@ -23,7 +23,6 @@ The port names no industry, source, field, case, complaint, escalation or route 
 ## What is not done
 
 - No connector implements `Searcher`: the candidate search still runs on the adapters' typed port (A1800 answer 3 asks for the signature only).
-- `cmd/core` still reads the record lists and the epoch through the typed case port, until the third pull request of slice 4 switches it.
 - `Final` and `Complete` are carried, not judged: `Final` is the connector's own judgement (A1800 answer 5); `evidence/portread` makes an item determinate only when both are true.
 
 ## How to run its tests

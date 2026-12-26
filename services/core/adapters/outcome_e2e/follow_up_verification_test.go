@@ -13,7 +13,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe/targets"
 	"github.com/Noemai-org/noema/services/core/outcome/predicate"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -132,7 +132,7 @@ func (f *followUp) verify(outcomeID, key string, tx string, bindings map[string]
 		State: "OUTCOME_UNKNOWN", CorrelationID: correlation, DispatchedAt: f.clk.Now()}}
 	f.clk.Advance(time.Duration(def.SettleWindowSecs+1) * time.Second)
 	v, err := verifier.New(verifier.Config{Clock: f.clk, Waiter: noWait{}, IDs: ids.New(f.clk, nil), Store: st, Signer: fixedSigner{}, Authenticity: validAuth{}, Scope: f.pack.Scope,
-		Targets: map[string]verifier.TargetReader{"case": caseread.Reader{Cases: f.cases}, "attachment": caseread.AttachmentReader{Records: f.cases}},
+		Targets: map[string]verifier.TargetReader{"case": targets.Cases{Cases: f.cases}, "attachment": targets.Attachments{Records: f.cases}},
 		Budget:  verifier.ReadBudget{Backoffs: []time.Duration{time.Second}, MaxPages: 3}})
 	if err != nil {
 		f.t.Fatal(err)

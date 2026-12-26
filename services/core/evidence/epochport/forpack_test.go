@@ -13,13 +13,16 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/epochport"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // oneRecord is a case list with one record of the subject asked for, at epoch 1 and in the given status.
 type oneRecord struct {
 	adapters.Case
+	adapters.CaseRecords
 	status string
 }
 
@@ -29,6 +32,8 @@ func (o oneRecord) FindCases(_ context.Context, q adapters.CaseQuery) (adapters.
 
 // caseSource is the system the fixture's delivery is read back from, and here the one the case list is read from too.
 const caseSource = "syn.src.destination"
+
+var listTarget = sourceread.Target{Source: caseSource, ResourceKind: "syn.job"}
 
 func terminalPack(t *testing.T, change func(map[string]any)) []byte {
 	t.Helper()
@@ -50,7 +55,8 @@ func terminalPack(t *testing.T, change func(map[string]any)) []byte {
 
 func epochFor(t *testing.T, pack []byte, status string) int {
 	t.Helper()
-	mine, err := epochport.ForPack(&epochport.Setup{Cases: &portread.Reader{Cases: oneRecord{status: status}, ReadTimeout: time.Second, SubjectKind: "syn.thing"}, Kind: "syn.thing", Timeout: time.Second, Source: caseSource}, pack)
+	mine, err := epochport.ForPack(&epochport.Setup{Cases: &portread.ListReader{Source: synthetic_tushe.CaseLists{Ports: oneRecord{status: status}, Cases: listTarget},
+		Sources: portread.ListSources{Subject: portread.Source{ID: listTarget.Source, ResourceKind: listTarget.ResourceKind}}, ReadTimeout: time.Second, SubjectKind: "syn.thing"}, Kind: "syn.thing", Timeout: time.Second, Source: caseSource}, pack)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +123,7 @@ func TestAPackEpochThatCannotBeSetStopsTheBuild(t *testing.T) { // INV-19: never
 	if got, err := epochport.ForPack(other, pack); got != nil || !errors.Is(err, epochport.ErrRefused) {
 		t.Errorf("a case list that cannot take the pack's statuses: %v %v, want it refused", got, err)
 	}
-	whole := &epochport.Setup{Cases: &portread.Reader{}, Kind: "syn.thing", Timeout: time.Second, Source: caseSource}
+	whole := &epochport.Setup{Cases: &portread.ListReader{}, Kind: "syn.thing", Timeout: time.Second, Source: caseSource}
 	if got, err := epochport.ForPack(whole, []byte(`{"schema_version":"3.1"}`)); got != nil || err == nil {
 		t.Errorf("a pack that does not decode: %v %v, want it refused", got, err)
 	}

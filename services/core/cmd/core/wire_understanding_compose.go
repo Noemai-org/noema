@@ -5,11 +5,12 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/epochport"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // wire_understanding_compose.go is how Compose plugs the Understanding half in (STM-01, the pack-source follow-up, Founder instruction, interim, relayed, not yet committed: A506, A512;
@@ -109,13 +110,20 @@ func composeUnderstanding(env Env, clk clock.Clock, recorder *orchestratorRecord
 	return parts, nil, err
 }
 
-// epochSetupFrom is the Interpreter's epoch setup from settings that already exist (A1259; UND-04): the case-list reader the Evidence stage uses (the case client made from the read token
-// only), the resource kind of NOEMA_EVIDENCE_RESOURCE_KIND and the bound of NOEMA_READ_TIMEOUT_MS. A part that is not given is named, never defaulted (AGENT-16); one of a wrong shape is an error.
+// epochSetupFrom is the Interpreter's epoch setup from settings that already exist (A1259; UND-04): the list reader the Evidence stage uses (over the system opened with the read token
+// only), the list's source and kind, the resource kind of NOEMA_EVIDENCE_RESOURCE_KIND and the bound of NOEMA_READ_TIMEOUT_MS. A part that is not given is named, never defaulted (AGENT-16); one of a wrong shape is an error.
 func epochSetupFrom(env Env) (*epochport.Setup, []string, error) {
 	var gap []string
 	kind := env.Getenv(EnvEvidenceResourceKind)
 	if kind == "" {
 		gap = append(gap, EnvEvidenceResourceKind)
+	}
+	list := sourceread.Target{Source: env.Getenv(EnvEvidenceSourceCase), ResourceKind: env.Getenv(EnvEvidenceCaseKind)}
+	if list.Source == "" {
+		gap = append(gap, EnvEvidenceSourceCase)
+	}
+	if list.ResourceKind == "" {
+		gap = append(gap, EnvEvidenceCaseKind)
 	}
 	var timeout time.Duration
 	if env.Getenv(EnvReadTimeoutMS) == "" {
@@ -126,16 +134,18 @@ func epochSetupFrom(env Env) (*epochport.Setup, []string, error) {
 			return nil, nil, err
 		}
 	}
-	client, caseGap, err := caseread.Client(env.Getenv)
+	records, caseGap, err := standinsource.OpenRecords(env.Getenv)
 	if err != nil {
 		return nil, nil, err
 	}
-	if client == nil && len(caseGap) == 0 {
-		caseGap = []string{caseread.EnvURL, caseread.EnvReadTokenFile}
+	if records == nil && len(caseGap) == 0 {
+		caseGap = []string{standinsource.EnvListURL, standinsource.EnvListTokenFile}
 	}
 	gap = append(gap, caseGap...)
 	if len(gap) > 0 {
 		return nil, gap, nil
 	}
-	return &epochport.Setup{Cases: &portread.Reader{Cases: client, ReadTimeout: timeout, SubjectKind: kind}, Kind: kind, Timeout: timeout, Source: env.Getenv(EnvEvidenceSourceCase)}, nil, nil
+	reader := &portread.ListReader{Source: records.Lists(list, sourceread.Target{}), Sources: portread.ListSources{Subject: portread.Source{ID: list.Source, ResourceKind: list.ResourceKind}}, ReadTimeout: timeout,
+		SubjectKind: kind}
+	return &epochport.Setup{Cases: reader, Kind: kind, Timeout: timeout, Source: list.Source}, nil, nil
 }

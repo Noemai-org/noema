@@ -1,7 +1,7 @@
 package main
 
 // UND-04, the epoch wiring (rulings A520, A513, A482, interim, relayed, not yet committed; REQ-INT-001, REQ-SEC-004; INV-12, INV-14, INV-19): an adapter turns the Interpreter's
-// Epochs port into portread.Reader.NextEpoch, and Subject and Epochs are set together or not at all. The case source is a real implementation of adapters.Case that serves the
+// Epochs port into portread.ListReader.NextEpoch, and Subject and Epochs are set together or not at all. The case source is a real implementation of adapters.Case that serves the
 // cases it was given; the faults are real answers (an incomplete page, a failing read). Identifiers are SYNTHETIC.
 
 import (
@@ -19,9 +19,9 @@ import (
 
 const epKind = "fin.transaction"
 
-// epSetup is a real Reader with no case port: enough to tell a whole setup from a half one; what it answers is epochport's own test.
+// epSetup is a real reader with no list source: enough to tell a whole setup from a half one; what it answers is epochport's own test.
 func epSetup() epochport.Setup {
-	return epochport.Setup{Cases: &portread.Reader{ReadTimeout: time.Second}, Kind: epKind, Timeout: time.Second}
+	return epochport.Setup{Cases: &portread.ListReader{ReadTimeout: time.Second}, Kind: epKind, Timeout: time.Second}
 }
 
 // packView is a real PackView that counts how often the subject function reads it: the wiring must use the view it was given (the gate's).

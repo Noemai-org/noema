@@ -1,7 +1,7 @@
 package epochport
 
 // UND-04, the epoch wiring (rulings A520, A513, A482, interim, relayed, not yet committed; REQ-INT-001, REQ-SEC-004; INV-12, INV-14, INV-19): an adapter turns the Interpreter's
-// Epochs port into portread.Reader.NextEpoch, and Subject and Epochs are set together or not at all. The case source is a real implementation of adapters.Case that serves the
+// Epochs port into portread.ListReader.NextEpoch, and Subject and Epochs are set together or not at all. The case source is a real implementation of adapters.Case that serves the
 // cases it was given; the faults are real answers (an incomplete page, a failing read). Identifiers are SYNTHETIC.
 
 import (
@@ -12,18 +12,21 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // caseSource is a case system that holds cases and answers FindCases from them. SYNTHETIC.
 type caseSource struct {
-	mu       sync.Mutex
-	cases    []adapters.CaseRecord
-	complete bool
-	err      error
-	queries  []adapters.CaseQuery
-	ctxErrs  []error
+	adapters.CaseRecords // never asked for the epoch: a call would panic
+	mu                   sync.Mutex
+	cases                []adapters.CaseRecord
+	complete             bool
+	err                  error
+	queries              []adapters.CaseQuery
+	ctxErrs              []error
 }
 
 func (s *caseSource) CreateCase(context.Context, adapters.CreateCaseInput) adapters.WriteResult {
@@ -68,9 +71,11 @@ func epCase(id, txn, status string, epoch int64) adapters.CaseRecord {
 	return adapters.CaseRecord{CaseID: id, Status: status, TenantID: epTenant, PrincipalID: epPrincipal, TransactionRef: txn, Epoch: epoch}
 }
 
+var caseList = sourceread.Target{Source: "sim.src.desk", ResourceKind: "sim.job"}
+
 func epSetup(t *testing.T, src *caseSource) Setup {
 	t.Helper()
-	r := &portread.Reader{Cases: src, ReadTimeout: time.Second, Clock: clock.NewManual(time.Unix(1_800_000_000, 0))}
+	r := &portread.ListReader{Source: synthetic_tushe.CaseLists{Ports: src, Cases: caseList}, Sources: portread.ListSources{Subject: portread.Source{ID: caseList.Source, ResourceKind: caseList.ResourceKind}}, ReadTimeout: time.Second, Clock: clock.NewManual(time.Unix(1_800_000_000, 0))}
 	return Setup{Cases: r, Kind: epKind, Timeout: 2 * time.Second}
 }
 

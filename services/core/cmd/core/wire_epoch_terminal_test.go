@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/epochport"
+	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
@@ -29,7 +29,7 @@ func servedEpoch(t *testing.T, status string) *epochport.Setup {
 	}))
 	t.Cleanup(srv.Close)
 	e := epochSettings(t)
-	e[EnvEvidenceResourceKind], e[caseread.EnvURL] = "syn.thing", srv.URL
+	e[EnvEvidenceResourceKind], e[standinsource.EnvListURL] = "syn.thing", srv.URL
 	e[EnvEvidenceSourceCase] = packCaseSource(t)
 	setup, gap, err := epochSetupFrom(Env{Getenv: e.get})
 	if err != nil || len(gap) != 0 {

@@ -1,5 +1,5 @@
 // Package epochport adapts the Evidence reader's case list to the Interpreter's Epochs port (UND-04; rulings A520, A513, A482, interim, relayed, not yet committed; REQ-INT-001,
-// REQ-SEC-004; INV-12, INV-19). It lives under evidence because the case-list types are the adapters', which only execution and evidence may import.
+// REQ-SEC-004; INV-12, INV-19). It imports nothing of the connector layer (EVD-07 slice 4).
 package epochport
 
 import (
@@ -8,15 +8,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // ErrRefused marks a subject the adapter will not turn into a transaction reference, and a half setup. The text is fixed and names no value.
 var ErrRefused = errors.New("epochport: this subject or setup is refused")
 
-// Cases is what the adapter needs of evidence/portread.Reader.
+// Cases is what the adapter needs of evidence/portread.ListReader.
 type Cases interface {
-	NextEpoch(ctx context.Context, scope adapters.Scope, transactionRef string) (int, error)
+	NextEpoch(ctx context.Context, scope sourceread.Scope, transactionRef string) (int, error)
 }
 
 // Setup is the case-list read, the resource kind of a subject and the bound of one read. Every field is required.
@@ -49,5 +49,5 @@ func (e *Epochs) EpochOf(ctx context.Context, tenantID, principalID, subjectRef 
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.s.Timeout)
 	defer cancel()
-	return e.s.Cases.NextEpoch(ctx, adapters.Scope{TenantID: tenantID, PrincipalID: principalID}, id)
+	return e.s.Cases.NextEpoch(ctx, sourceread.Scope{TenantID: tenantID, PrincipalID: principalID}, id)
 }

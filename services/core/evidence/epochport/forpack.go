@@ -19,7 +19,7 @@ func ForPack(s *Setup, pack []byte) (*Setup, error) {
 	if finished.Declared() == nil {
 		return s, nil
 	}
-	reader, ok := s.Cases.(*portread.Reader)
+	reader, ok := s.Cases.(*portread.ListReader)
 	if !ok || reader == nil {
 		return nil, ErrRefused
 	}
