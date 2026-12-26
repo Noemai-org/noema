@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 PACK = json.loads((Path(__file__).resolve().parents[1] / "fintech_v1.json").read_text(encoding="utf-8"))
+ENGLISH = ["the", "one", "that", "ending", "ends", "end", "in", "with", "for", "to", "at", "account", "transfer", "payment", "recipient", "please"]
 
 
 def asking(doc: object) -> list[dict[str, object]]:
@@ -22,6 +23,7 @@ class ConversationValues(unittest.TestCase):
             words = node.get("answer_words", [])
             self.assertTrue(words)
             self.assertEqual(sorted(set(words)), sorted(words))
+            self.assertEqual(words, ENGLISH, "one language only: English (A2262, A2271)")
             self.assertTrue(all(w.isalpha() and w == w.lower() for w in words), "a number or a name would hide what the person chose")
 
     def test_a_reference_has_a_form_and_a_bound(self) -> None:
