@@ -61,5 +61,24 @@ func TestEveryAllTenantReaderHoldsSelectOnly(t *testing.T) {
 	}
 }
 
-// RED (A2261): no write is reviewed yet.
-var reviewedReaderWrites = map[string]string{}
+// reviewedReaderWrites are the writes an all-tenant reader holds, each with the review that allows it (A2261). One entry: the chain verifier's halt. REC-05 and REQ-AUD-005 make the verifier
+// stop a tenant's writes on a proven break (Founder decision D5 of 7 Nov 2026; migration 0006 grants the column, 0017 makes the switch set-only for every login that is not a superuser, 0030
+// adds the policy tenant_verify_halt whose WITH CHECK is kill_switch). It is the only write the verifier holds: the result INSERT moved to record_verify_result (migration 0200, A2240). Moving the halt to a
+// login of its own would be a change of design (a second verifier login and its wiring), not a removal, so it is not made here; TestTheVerifierHaltIsSetOnly shows the entry stays a set, never a clear.
+var reviewedReaderWrites = map[string]string{
+	"record_verify UPDATE on tenant.kill_switch": "the verifier's halt on a proven break (REC-05, REQ-AUD-005, D5, A71; migrations 0006, 0017, 0030)",
+}
+
+// The halt stays a set: the guard trigger refuses a true to false change by any login that is not a superuser and fires for every session mode, and the policy lets the verifier write only a row
+// whose switch is on. If either goes, the reviewed entry above is no longer a reason.
+func TestTheVerifierHaltIsSetOnly(t *testing.T) {
+	pool := migrated(t)
+	var enabled string
+	if err := pool.QueryRow(ctx(t), `SELECT tgenabled::text FROM pg_trigger WHERE tgrelid = 'public.tenant'::regclass AND tgname = 'tenant_kill_switch_guard'`).Scan(&enabled); err != nil || enabled != "A" {
+		t.Errorf("tenant_kill_switch_guard is %q (%v), want ENABLE ALWAYS", enabled, err)
+	}
+	var check string
+	if err := pool.QueryRow(ctx(t), `SELECT coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') FROM pg_policy p WHERE p.polrelid = 'public.tenant'::regclass AND p.polname = 'tenant_verify_halt'`).Scan(&check); err != nil || check != "kill_switch" {
+		t.Errorf("tenant_verify_halt WITH CHECK is %q (%v), want kill_switch", check, err)
+	}
+}

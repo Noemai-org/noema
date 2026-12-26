@@ -10,7 +10,7 @@ import (
 // the migrations and the code; a test fails when the catalog or the tree no longer matches, in either direction, so a list cannot rot or be outrun. All names are SYNTHETIC test data.
 
 // allTenantReaders are the roles that read every tenant's rows ON PURPOSE, by a SELECT-only `true` policy, and only on the tables named: the chain verifier (REC-05: migrations
-// 0018 and 0030) and the nightly evidence recompute (EVD-03: migration 0020, evidence_item of 0008). Neither holds a write privilege. Anything else that sees tenant B's row fails.
+// 0018 and 0030) and the nightly evidence recompute (EVD-03: migration 0020, evidence_item of 0008). Both hold SELECT only (TestEveryAllTenantReaderHoldsSelectOnly), with one reviewed exception: the chain verifier's set-only halt of the kill switch (reviewedReaderWrites; migrations 0006, 0017, 0030). The verifier's result INSERT moved to record_verify_result (migration 0200, A2240). Anything else that sees tenant B's row fails.
 var allTenantReaders = map[string]map[string]bool{
 	"record_verify":   {"tenant": true, "record_event": true, "record_chain_head": true, "record_verification_result": true},
 	"evidence_verify": {"context_snapshot": true, "evidence_item": true},
