@@ -15,6 +15,7 @@ var coreCodes = map[string]bool{
 	"OUT_OF_SCOPE": true, "NOT_AUTHORIZED": true, "NOT_FOUND_OR_NOT_AUTHORIZED": true, "PLAN_INVALID": true, "NO_PERMITTING_RULE": true,
 	"RATE_LIMITED": true, "INTERNAL_ERROR": true, "MODE_NOT_ENABLED": true, "TARGET_FROZEN": true, "CLOCK_BREACHED_UNROUTED": true,
 	"DISPATCH_BUDGET_EXHAUSTED": true, "NO_RUNNABLE_CAPABILITY": true, "MISSING_SLOT": true, "ROUNDS_EXHAUSTED": true,
+	"EVALUATION_FAILED": true,
 }
 
 var (

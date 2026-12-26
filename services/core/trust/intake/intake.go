@@ -127,6 +127,11 @@ func (s *Service) evaluate(ctx context.Context, r Request, step *stepScope) (Res
 // CONFIRM that T13 recorded carries its decision ID and the confirmation request it names; a REJECT of a declined approval (A435) and an ESCALATE (A534) carry their decision ID alone.
 func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	d, trace := decide.EvaluateBound(ctx, e.version, steps, e.bb)
+	return e.finish(ctx, d, trace)
+}
+
+// finish records what the decision needs recorded and makes the result.
+func (e *evaluation) finish(ctx context.Context, d decide.Decision, trace []decide.TraceEntry) Result {
 	if e.late.overRate {
 		d, trace = e.refuseOverRate(ctx, d, trace)
 	}

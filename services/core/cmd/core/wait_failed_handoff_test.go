@@ -14,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -248,5 +249,111 @@ func TestA2315AFailureAfterADecisionHasItsOwnDecision(t *testing.T) {
 	w.round()
 	if got := w.decisions(); w.state() != "ESCALATING" || strings.Count(got, "; ") != 1 || !strings.HasSuffix(got, rfDecision) || strings.HasPrefix(got, rfDecision) || len(r.got) != 1 {
 		t.Errorf("state %s, decisions %s, %d starts, failures %s", w.state(), got, len(r.got), w.failed.all())
+	}
+}
+
+// INV-12, REQ-SEC-004: the tenant and the person are the session's. For another tenant, another person, an intent that was replaced and a request that names no evaluation there is no handoff, and the first two leave nothing
+// in the Record of the investigation.
+func TestA2315NoOtherTenantOrPersonHasItsHandoff(t *testing.T) {
+	w, r := handsOff(t)
+	decider := failureDeciderOf(w.c.Ports.Trust)
+	const turn = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50"
+	own, err := w.cont.sessionOf(clzCtx(t), clzTenant, w.about().CorrelationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherTenant, otherPerson := own, own
+	otherTenant.TenantID, otherPerson.PrincipalID = "ten_bb", "usr_synth_other"
+	for name, c := range map[string]struct {
+		s         orchestrator.Session
+		ref, turn string
+	}{
+		"another tenant":   {otherTenant, w.about().IntentRef, turn},
+		"another person":   {otherPerson, w.about().IntentRef, turn},
+		"a replaced one":   {own, ansIntent + "@1", turn},
+		"no key":           {own, w.about().IntentRef, ""},
+		"no such version":  {own, ansIntent + "@99", turn},
+		"no such document": {own, "int_01ARZ3NDEKTSV4RRFFQ69G5FZZ@1", turn},
+	} {
+		if d, err := decider.DecideFailed(orchestrator.WithTurnID(clzCtx(t), c.turn), c.s, c.ref); err == nil || d.ID != "" {
+			t.Errorf("%s: %+v, %v", name, d, err)
+		}
+	}
+	if got := w.decisions(); strings.Contains(got, "ESCALATE") || strings.Contains(got, "EVALUATION_FAILED") || len(r.got) != 0 || w.state() != "EVALUATING" {
+		t.Errorf("state %s, decisions %s, %d starts", w.state(), got, len(r.got))
+	}
+	if own, err := w.cont.sessionOf(clzCtx(t), "ten_bb", w.about().CorrelationID); err == nil {
+		t.Errorf("another tenant reads the session %+v", own)
+	}
+	w.round()
+	w.states(w.cont, 1)
+	if len(r.got) != 1 {
+		t.Errorf("its own handoff started %d times", len(r.got))
+	}
+}
+
+// What the Record says is owed. A decision of another reason, conversation or time is not taken for the one of the failed evaluation.
+func TestA2315TheRecordSaysWhatIsOwed(t *testing.T) {
+	t.Parallel()
+	const failed, step = `{"decision_id":"dec_f","decision_outcome":"ESCALATE","reason_codes":["EVALUATION_FAILED"]}`, `{"decision_id":"dec_s","decision_outcome":"ALLOW","disposition_decision_id":"dec_f"}`
+	row := func(corr, event, payload string) chain.Row {
+		return chain.Row{CorrelationID: corr, EventType: event, Payload: &payload}
+	}
+	at := func(event, payload string) chain.Row { return row("cor_a", event, payload) }
+	for name, c := range map[string]struct {
+		rows            []chain.Row
+		decision, grant string
+		owed            bool
+	}{
+		"nothing":                     {nil, "", "", false},
+		"decided":                     {[]chain.Row{at("DECISION_MADE", failed)}, "dec_f", "", true},
+		"another conversation":        {[]chain.Row{row("cor_b", "DECISION_MADE", failed)}, "", "", false},
+		"another reason":              {[]chain.Row{at("DECISION_MADE", strings.ReplaceAll(failed, "EVALUATION_FAILED", "FREEZE_ACTIVE"))}, "", "", false},
+		"a later handoff":             {[]chain.Row{at("DECISION_MADE", failed), at("DECISION_MADE", `{"decision_id":"dec_g","decision_outcome":"ESCALATE","reason_codes":["FREEZE_ACTIVE"]}`)}, "", "", false},
+		"after an earlier handoff":    {[]chain.Row{at("DECISION_MADE", `{"decision_id":"dec_g","decision_outcome":"ESCALATE","reason_codes":["FREEZE_ACTIVE"]}`), at("DECISION_MADE", failed)}, "dec_f", "", true},
+		"allowed, no grant yet":       {[]chain.Row{at("DECISION_MADE", failed), at("DECISION_MADE", step)}, "dec_f", "", false},
+		"granted":                     {[]chain.Row{at("DECISION_MADE", failed), at("DECISION_MADE", step), at("GRANT_ISSUED", `{"grant_id":"grt_a","decision_id":"dec_s"}`)}, "dec_f", "grt_a", true},
+		"the grant of something else": {[]chain.Row{at("DECISION_MADE", failed), at("DECISION_MADE", step), at("GRANT_ISSUED", `{"grant_id":"grt_a","decision_id":"dec_x"}`)}, "dec_f", "", false},
+		"for another disposition":     {[]chain.Row{at("DECISION_MADE", failed), at("DECISION_MADE", strings.ReplaceAll(step, "dec_f", "dec_g")), at("GRANT_ISSUED", `{"grant_id":"grt_a","decision_id":"dec_s"}`)}, "dec_f", "", false},
+		"refused":                     {[]chain.Row{at("DECISION_MADE", failed), at("DECISION_MADE", strings.ReplaceAll(step, "ALLOW", "REJECT"))}, "dec_f", "", false},
+	} {
+		d, g, owed, err := unstartedHandoff(c.rows, "cor_a")
+		if err != nil || owed != c.owed || d != c.decision || g != c.grant {
+			t.Errorf("%s: %q %q %t %v", name, d, g, owed, err)
+		}
+	}
+	for name, r := range map[string]chain.Row{"unreadable": at("DECISION_MADE", "{"), "shredded": {CorrelationID: "cor_a", EventType: "GRANT_ISSUED"}} {
+		if _, _, owed, err := unstartedHandoff([]chain.Row{at("DECISION_MADE", failed), r}, "cor_a"); err == nil || owed {
+			t.Errorf("%s: owed %t, %v", name, owed, err)
+		}
+	}
+}
+
+// INV-03, AGENT-08: the grant that Trust issued before the process stopped is the one the workflow starts with; Trust is not asked for a second.
+func TestA2315AStartWithAnIssuedGrantAsksTrustForNoOther(t *testing.T) {
+	t.Parallel()
+	tr, st := &stepStub{res: allow()}, &starterStub{}
+	req := startReq()
+	req.CreateGrantID = "grt_synthissued"
+	if err := (escalationStart{create: tstCreate, trust: tr, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, req); err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.reqs) != 0 || len(st.got) != 1 || st.got[0].CreateGrantID != "grt_synthissued" || st.got[0].DispositionDecisionID != req.DispositionDecisionID {
+		t.Errorf("asked Trust %d times, started %+v", len(tr.reqs), st.got)
+	}
+}
+
+// INV-16: a Trust that cannot decide for a failed evaluation is a named gap; the timing in front of it changes nothing.
+func TestA2315TheTimedTrustStillDecidesAndNoneIsAGap(t *testing.T) {
+	w := newWtWorld(t)
+	o := &obsMetrics{}
+	if failureDeciderOf(o.trust(w.c.Ports.Trust)) == nil || failureDeciderOf(w.c.Ports.Trust) == nil {
+		t.Error("the face for a failed evaluation is lost")
+	}
+	c := w.c
+	c.Ports.Trust = obsTrust{}
+	got, gaps, err := buildWaitContinuation(context.Background(), w.in.env, w.clk, c, w.in.rec, w.resWorld.runner, w.failed.add)
+	if err != nil || got != nil || len(gaps) != 1 || gaps[0] != waitGap {
+		t.Errorf("%v, gaps %v, %v", got, gaps, err)
 	}
 }

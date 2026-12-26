@@ -146,22 +146,34 @@ func (e escalationStart) Start(ctx context.Context, s orchestrator.Session, r or
 		ctx, cancel = context.WithTimeout(ctx, e.timeout)
 		defer cancel()
 	}
-	res, err := e.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: s.TenantID, CorrelationID: corr, CapabilityID: e.create}, DispositionDecisionID: r.DispositionDecisionID})
-	if err != nil {
-		return fmt.Errorf("cmd/core: Trust's decision on the create: %w", err)
+	grant := r.CreateGrantID // A2315: Trust was asked before a process stopped, and its answer stands; one that expired meanwhile is voided and decided again by the workflow (redecide.go)
+	if grant == "" {
+		var err error
+		if grant, err = e.firstGrant(ctx, s.TenantID, corr, r.DispositionDecisionID); err != nil {
+			return err
+		}
 	}
-	switch {
-	case res.Outcome != string(contracts.EnumsV1DecisionOutcomeALLOW):
-		return fmt.Errorf("Trust did not allow the create (outcome %s, reasons %s, stopped at %s): %w", res.Outcome, strings.Join(res.Reasons, " "), res.StoppedAt, ErrEscalationStart)
-	case res.DecisionID == "" || len(res.GrantIDs) != 1 || !strings.HasPrefix(res.GrantIDs[0], "grt_") || len(res.GrantIDs[0]) == len("grt_"):
-		return fmt.Errorf("%w: an ALLOW for the create must carry a decision and exactly one grant", ErrEscalationStart)
-	}
-	_, err = e.starter.Start(ctx, EscalationStart{Session: s, CorrelationID: corr, DispositionDecisionID: r.DispositionDecisionID, CreateGrantID: res.GrantIDs[0], PlannedQueue: r.Queue, InvestigationID: r.InvestigationID})
+	_, err := e.starter.Start(ctx, EscalationStart{Session: s, CorrelationID: corr, DispositionDecisionID: r.DispositionDecisionID, CreateGrantID: grant, PlannedQueue: r.Queue, InvestigationID: r.InvestigationID})
 	var already *serviceerror.WorkflowExecutionAlreadyStarted
 	if errors.As(err, &already) {
 		return nil // the escalation of this disposition was started before: nothing is started twice
 	}
 	return err
+}
+
+// firstGrant asks Trust for the action decision on the first write of the handoff and gives its grant.
+func (e escalationStart) firstGrant(ctx context.Context, tenantID, corr, dispositionID string) (string, error) {
+	res, err := e.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: tenantID, CorrelationID: corr, CapabilityID: e.create}, DispositionDecisionID: dispositionID})
+	if err != nil {
+		return "", fmt.Errorf("cmd/core: Trust's decision on the create: %w", err)
+	}
+	switch {
+	case res.Outcome != string(contracts.EnumsV1DecisionOutcomeALLOW):
+		return "", fmt.Errorf("Trust did not allow the create (outcome %s, reasons %s, stopped at %s): %w", res.Outcome, strings.Join(res.Reasons, " "), res.StoppedAt, ErrEscalationStart)
+	case res.DecisionID == "" || len(res.GrantIDs) != 1 || !strings.HasPrefix(res.GrantIDs[0], "grt_") || len(res.GrantIDs[0]) == len("grt_"):
+		return "", fmt.Errorf("%w: an ALLOW for the create must carry a decision and exactly one grant", ErrEscalationStart)
+	}
+	return res.GrantIDs[0], nil
 }
 
 // evidenceGrantIssuer asks Trust for the grant of the investigation-evidence write: the case read back and the sealed snapshot's hash as the packet (A1255, item 2d).

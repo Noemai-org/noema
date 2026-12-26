@@ -57,6 +57,11 @@ func (r *Runner) WithEscalationQueues(q EscalationQueues) *Runner {
 
 // startHandoff is called after the run ended in ESCALATING.
 func (u *run) startHandoff(intentRef string, d Decision) error {
+	return u.startHandoffWith(intentRef, d, "")
+}
+
+// startHandoffWith is startHandoff with the grant that Trust already issued for the first write, if any.
+func (u *run) startHandoffWith(intentRef string, d Decision, grantID string) error {
 	if d.Governed {
 		return nil // A1405: an ESCALATE of the governed gate is a Record-only handoff, whatever clock the profile has: the decision and ESCALATING on the Record are the handoff record
 	}
@@ -76,7 +81,7 @@ func (u *run) startHandoff(intentRef string, d Decision) error {
 	if !queueName.MatchString(queue) {
 		return ErrEscalationNoQueue
 	}
-	if err := u.r.esc.Start(u.ctx, u.s, EscalationRequest{InvestigationID: u.inv.ID, DispositionDecisionID: d.ID, IntentRef: d.IntentRef, Queue: queue}); err != nil {
+	if err := u.r.esc.Start(u.ctx, u.s, EscalationRequest{InvestigationID: u.inv.ID, DispositionDecisionID: d.ID, IntentRef: d.IntentRef, Queue: queue, CreateGrantID: grantID}); err != nil {
 		return fmt.Errorf("orchestrator: start the escalation: %w", err)
 	}
 	return nil

@@ -217,6 +217,7 @@ const (
 	EnumsV3CoreReasonCodeNORUNNABLECAPABILITY    EnumsV3CoreReasonCode = "NO_RUNNABLE_CAPABILITY"
 	EnumsV3CoreReasonCodeMISSINGSLOT             EnumsV3CoreReasonCode = "MISSING_SLOT"
 	EnumsV3CoreReasonCodeROUNDSEXHAUSTED         EnumsV3CoreReasonCode = "ROUNDS_EXHAUSTED"
+	EnumsV3CoreReasonCodeEVALUATIONFAILED        EnumsV3CoreReasonCode = "EVALUATION_FAILED"
 )
 
 func (e *EnumsV3CoreReasonCode) UnmarshalJSON(b []byte) error {
@@ -225,7 +226,7 @@ func (e *EnumsV3CoreReasonCode) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: EnumsV3CoreReasonCode: %w", err)
 	}
 	switch v := EnumsV3CoreReasonCode(s); v {
-	case EnumsV3CoreReasonCodePROHIBITEDCAPABILITY, EnumsV3CoreReasonCodeAMBIGUOUSCOUNTERPARTY, EnumsV3CoreReasonCodeDECLINEDBYAPPROVER, EnumsV3CoreReasonCodePOLICYVERSIONMISMATCH, EnumsV3CoreReasonCodeINSUFFICIENTEVIDENCE, EnumsV3CoreReasonCodeSTALEEVIDENCE, EnumsV3CoreReasonCodeINTENTINVALID, EnumsV3CoreReasonCodeUNAUTHENTICATED, EnumsV3CoreReasonCodeWRITESDISABLED, EnumsV3CoreReasonCodeOUTOFSCOPE, EnumsV3CoreReasonCodeNOTAUTHORIZED, EnumsV3CoreReasonCodeNOTFOUNDORNOTAUTHORIZED, EnumsV3CoreReasonCodePLANINVALID, EnumsV3CoreReasonCodeNOPERMITTINGRULE, EnumsV3CoreReasonCodeRATELIMITED, EnumsV3CoreReasonCodeINTERNALERROR, EnumsV3CoreReasonCodeMODENOTENABLED, EnumsV3CoreReasonCodeTARGETFROZEN, EnumsV3CoreReasonCodeCLOCKBREACHEDUNROUTED, EnumsV3CoreReasonCodeDISPATCHBUDGETEXHAUSTED, EnumsV3CoreReasonCodeNORUNNABLECAPABILITY, EnumsV3CoreReasonCodeMISSINGSLOT, EnumsV3CoreReasonCodeROUNDSEXHAUSTED:
+	case EnumsV3CoreReasonCodePROHIBITEDCAPABILITY, EnumsV3CoreReasonCodeAMBIGUOUSCOUNTERPARTY, EnumsV3CoreReasonCodeDECLINEDBYAPPROVER, EnumsV3CoreReasonCodePOLICYVERSIONMISMATCH, EnumsV3CoreReasonCodeINSUFFICIENTEVIDENCE, EnumsV3CoreReasonCodeSTALEEVIDENCE, EnumsV3CoreReasonCodeINTENTINVALID, EnumsV3CoreReasonCodeUNAUTHENTICATED, EnumsV3CoreReasonCodeWRITESDISABLED, EnumsV3CoreReasonCodeOUTOFSCOPE, EnumsV3CoreReasonCodeNOTAUTHORIZED, EnumsV3CoreReasonCodeNOTFOUNDORNOTAUTHORIZED, EnumsV3CoreReasonCodePLANINVALID, EnumsV3CoreReasonCodeNOPERMITTINGRULE, EnumsV3CoreReasonCodeRATELIMITED, EnumsV3CoreReasonCodeINTERNALERROR, EnumsV3CoreReasonCodeMODENOTENABLED, EnumsV3CoreReasonCodeTARGETFROZEN, EnumsV3CoreReasonCodeCLOCKBREACHEDUNROUTED, EnumsV3CoreReasonCodeDISPATCHBUDGETEXHAUSTED, EnumsV3CoreReasonCodeNORUNNABLECAPABILITY, EnumsV3CoreReasonCodeMISSINGSLOT, EnumsV3CoreReasonCodeROUNDSEXHAUSTED, EnumsV3CoreReasonCodeEVALUATIONFAILED:
 		*e = v
 		return nil
 	}

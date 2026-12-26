@@ -9,10 +9,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/slotanswer"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 )
 
 // wait_repeats.go says how often a failed evaluation of an ended wait is run again (A2160, OD-P-315; REQ-RES-005, REQ-STM-001; INV-07, INV-30, AGENT-16): as often as the pack states, and then the
-// investigation goes to ESCALATING with an operator alert. A pack that states no number has one repeat: the first that fails is the last. The count is the Record's (investigations.RepeatsOf) and no
+// investigation goes to ESCALATING on Trust's own decision (wait_failed.go), with an operator alert. A pack that states no number has one repeat: the first that fails is the last. The count is the Record's (investigations.RepeatsOf) and no
 // workflow or process holds one.
 
 // claimKind says what is known of the evaluation that failed.
@@ -33,8 +34,18 @@ func (c *waitContinuation) claim(ctx context.Context, tenantID string, a investi
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.run)
 	defer cancel()
+	who, unknown := c.sessionOf(ctx, tenantID, a.CorrelationID) // read before the row is locked, so that one claim never waits for a second place in the same pool
+	var decided orchestrator.Decision
 	step, err := store.Repeat(ctx, tenantID, c.machine, a.Investigation, func(ctx context.Context, correlationID string) (investigations.RepeatStep, error) {
-		return c.nextStep(ctx, tenantID, correlationID, a, kind)
+		next, err := c.nextStep(ctx, tenantID, correlationID, a, kind)
+		if err != nil || next.GaveUp == 0 {
+			return next, err
+		}
+		if unknown != nil {
+			return investigations.RepeatStep{}, unknown
+		}
+		decided, err = c.decideFailed(ctx, who, a)
+		return next, err
 	})
 	if errors.Is(err, orchestrator.ErrStaleVersion) {
 		return false, nil
@@ -47,6 +58,11 @@ func (c *waitContinuation) claim(ctx context.Context, tenantID string, a investi
 	}
 	if c.log != nil && step.GaveUp > 0 {
 		c.log.Warn("waits: the last repeat of an evaluation failed and a person is needed", "investigation_id", a.Investigation.ID, "since", a.Triggered.Format(time.RFC3339), "repeats", step.GaveUp)
+	}
+	if step.GaveUp > 0 {
+		if err := c.handoffs.StartHandoff(telemetry.WithCorrelation(ctx, a.CorrelationID), who, escalatingNow(a.Investigation), decided, ""); err != nil {
+			c.failed(a.Investigation.ID, err) // the action is ESCALATING and its decision is on the Record: a later round starts the handoff (startOwed)
+		}
 	}
 	return step.Repeat > 0, nil
 }

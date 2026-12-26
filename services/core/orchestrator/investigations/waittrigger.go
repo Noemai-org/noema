@@ -74,6 +74,11 @@ func (s *Store) WaitingForATime(ctx context.Context, tenantID string) ([]About, 
 	return s.listAbout(ctx, tenantID, `i.state = $2`, stateWaiting)
 }
 
+// Escalating lists the investigations that are ESCALATING: a person is asked to take each, and none has it for certain (A2315: one of them may still owe the start of its handoff).
+func (s *Store) Escalating(ctx context.Context, tenantID string) ([]About, error) {
+	return s.listAbout(ctx, tenantID, `i.state = $2`, "ESCALATING")
+}
+
 // AboutOf reads one investigation in the same form. None, or another tenant's, is ErrNoInvestigation.
 func (s *Store) AboutOf(ctx context.Context, tenantID, investigationID string) (About, error) {
 	found, err := s.listAbout(ctx, tenantID, `i.investigation_id = $2`, investigationID)

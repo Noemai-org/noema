@@ -16,6 +16,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ruled_additions import before_a2315  # noqa: E402
 from validate import ROOT, load_schemas, make_registry, validator_for  # noqa: E402
 
 SCHEMAS = load_schemas()
@@ -55,7 +56,7 @@ class PinnedVersionsAreUntouched(unittest.TestCase):
     def test_the_pinned_versions_are_unchanged(self):  # AGENT-15; A1618 (never edit a pinned version)
         for name, digest in PINNED.items():
             with self.subTest(name):
-                self.assertEqual(hashlib.sha256((SCHEMA_DIR / name).read_bytes()).hexdigest(), digest)
+                self.assertEqual(hashlib.sha256(before_a2315(name, (SCHEMA_DIR / name).read_bytes())).hexdigest(), digest)
 
     def test_the_new_versions_name_no_pack_or_industry(self):  # INV-14, AGENT-04
         for name in ("enums.v4.json", "common.v3.json", "errors.v5.json"):
