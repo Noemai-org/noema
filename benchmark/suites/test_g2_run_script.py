@@ -186,8 +186,9 @@ class ThePasses(unittest.TestCase):
             self.assertEqual(at, sorted(at), "the later overlay's model side is the one that stays")
             self.assertEqual((call["tenants"], call["modes"]), ("ten_alpha ten_beta ten_gamma", "bench_modes.gw1.synthetic.json"))
         runner = next(c["call"] for c in calls if c["kind"] == "runner")
-        for flag in ("--governed-writes", "--governed-ledger-url", "--governed-customer-url", "--target-state", "--approver-principal", "--variant-tenant", "--standin-tenant-url"):
+        for flag in ("--governed-writes", "--governed-ledger-url", "--governed-customer-url", "--target-state", "--approver-principal", "--variant-tenant", "--standin-tenant-url", "--approval-channel", "--approver-amr hwk", "--approval-lifetime-s 300"):
             self.assertIn(flag, runner)
+        self.assertIn("-f deploy/compose/bench-approvals.yml", next(c["call"] for c in calls if c["call"].startswith("make bench-up")))
 
     def test_the_other_passes_have_nothing_of_the_governed_stack(self) -> None:
         code, said, calls = self.run_it("--story", "US-02", "--story", "US-15")
