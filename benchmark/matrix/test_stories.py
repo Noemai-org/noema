@@ -88,6 +88,9 @@ class Stories(unittest.TestCase):
             lambda d: d["rows"][0].update(state="covered"),  # covered with no proof named
             lambda d: d["rows"][10].update(state="none"),  # S11 names cases but says none
             lambda d: d["rows"].append(copy.deepcopy(d["rows"][0])),
+            lambda d: d["rows"][0].update(state="partial", missing="x", tests=["benchmark/matrix/README.md"]),
+            lambda d: d["rows"][0].update(state="partial", missing="x", tests=["Makefile"]),
+            lambda d: d["rows"][0].update(state="partial", missing="x", cases=["not-a-case"]),
         ]
         for mutate in mutations:
             doc = copy.deepcopy(self.doc)

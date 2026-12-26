@@ -68,6 +68,12 @@ class Report(unittest.TestCase):
             out = report.build(self.rows, doc, results=results, known_cases=self.known)
             self.assertEqual(self.status(out, "S30"), want, results)
 
+    def test_a_story_marked_covered_over_a_case_the_runner_refuses_is_cannot_run_even_with_a_pass(self) -> None:
+        doc = copy.deepcopy(self.doc)
+        next(r for r in doc["rows"] if r["id"] == "S15").update(state="covered", missing="")
+        out = report.build(self.rows, doc, results={**RESULT, "cases": {"BEN-AUTH-0921": "PASS"}}, known_cases=self.known)
+        self.assertEqual(self.status(out, "S15"), "CANNOT_RUN")
+
     def test_a_result_without_a_run_id_or_head_is_refused(self) -> None:
         for bad in ({**RESULT, "run_id": ""}, {**RESULT, "head_sha": ""}, {**RESULT, "cases": {"BEN-DUP-0951": "OK"}}, {**RESULT, "version": "2"}, {**RESULT, "cases": []}):
             with self.assertRaises(report.ResultsError):

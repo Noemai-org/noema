@@ -96,3 +96,27 @@ Overlap (3b): no open PR touches `benchmark/matrix/`. Of the 51, the CRASH_DBFAI
 - Open questions: which of the 36 uncovered stories A2294 puts in G3 once v4.3 is committed.
 - Files to read first: `benchmark/matrix/README.md`, `benchmark/generator/lib_gw1.py`.
 - Do not touch: held-out and oracle material, `gw1-v1`, gw1-run-101.
+
+# Session 2026-12-26 · BEN-35 · BO1: SR2's findings on noema#1909 (A2323)
+
+## Session summary
+- What changed (PR noema#1909): `stories.py` (state per story, `path::Function` tests, `problems`), `stories_s1_s44.v1.json` (state and `missing` for all 44), `runnable.py` (what stops the runner driving a case), `report.py` (PASS only from a run result), `stories_design_pin.v1.json`, `test_stories.py`, `test_plant_faults.py`, `test_report.py`, README.
+- Why: SR2 NOT READY at `c08d1cffd`, and A2323: a check must prove it can fail.
+- Audit of SR2's findings:
+
+| SR2 finding | Fix | Evidence |
+|---|---|---|
+| 1 named cases do not assert the story | states: S32 none; S11, S15, S18 named_cannot_run; S25, S27, S29, S30 partial; each says what is missing | `test_every_gap_says_what_is_missing`, `test_the_story_to_proof_map_is_the_pinned_one` |
+| 2 most named cases cannot run | `runnable.blockers` reads the runner's driver table with every control on; `named_cannot_run` must contain a refused case, `covered` none | `test_no_story_is_covered_that_the_runner_cannot_drive` |
+| 3 the check accepts any proof | tests are `path::Function`, the function must be defined; the proof map is pinned in the test; text pinned to the design | `test_plant_faults.py`: README, Makefile, missing function, one case for every story, S42 by a clean case, rewritten S1 all go red |
+| 4 stale status and S28 wording | v4.3 is in force; S28 and S40 text equal the design | `test_scenario_and_expected_text_are_the_designs_own`, `test_the_v43_status_is_not_called_proposed` |
+| 5 PR body stale | rewritten | PR body |
+| report counts named as covered | `report.py` PASS only with run_id, head_sha, `covered`, drivable and passing | `test_report.py` (7 tests) |
+
+- Tests added: 25 new across the three files; `mypy --strict` clean on `benchmark/matrix`. Hand mutants (12: results-less PASS, blockers dropped, partial dropped, results not checked, FAIL ignored, design text, test existence, case existence, covered-but-refused, stale pessimism, lexical form, misplaced-at-start) all killed.
+- Limits stated: `runnable.blockers` does not read a case's fault plan, so a drivable case can still be refused at run time; AUTH-0923 is drivable but its swap raises GOVERNED_SUBJECT_UNNAMED (S25 partial says so). No job writes a run result, so no story is PASS and `covered` is 0. The 12 uncovered matrix rows are in #1923 and #1933.
+- Conflicts: README and matrix JSON overlap #1923 and #1933 (not merged); merge `main` when they land.
+
+## Pre-work for the next agent
+- Exact next step: a dispatch job that runs the drivable cases and the named Go tests and writes `run-results` v1 (run_id, head_sha), so `report.py` can say PASS.
+- Do not touch: held-out and oracle material.
