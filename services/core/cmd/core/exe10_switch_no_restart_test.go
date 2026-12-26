@@ -38,6 +38,11 @@ const (
 	swtLifetime = time.Hour
 )
 
+// swtPerson is the operator with their own fresh sign-in: a certificate alone stops and never starts again (A2165, A2268).
+func swtPerson(tokenID string) controlplane.Caller {
+	return controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: swtOperator, Person: &controlplane.Person{TokenID: tokenID, MayClear: true, FreshSignIn: true}}
+}
+
 // swtWorld is the running core of this test: built once, never rebuilt when the switch moves.
 type swtWorld struct {
 	*g2pWorld
@@ -105,7 +110,7 @@ func newSwtWorld(t *testing.T) *swtWorld {
 		t.Fatal(err)
 	}
 	w.sw = &controlplane.Switch{Logins: swtLogins{w.control},
-		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Timeout: 10 * time.Second}
+		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Timeout: 10 * time.Second, Clock: w.trust.clk}
 
 	reason, err := decide.Core("NOT_AUTHORIZED")
 	if err != nil {
@@ -270,7 +275,7 @@ func TestEXE10TheRunningCoreStopsAndResumesDispatchWithTheTenantsSwitchAndNoRest
 	}
 
 	// Off again: still nothing is rebuilt. The write Trust refused is now granted and dispatched; the voided grant stays dead (INV-03).
-	if err := w.sw.Clear(g2pCtx(t), g2pTenant, swtCorr, operator); err != nil {
+	if err := w.sw.Clear(g2pCtx(t), g2pTenant, swtCorr, swtPerson("tok_swt1")); err != nil {
 		t.Fatalf("clear the switch: %v", err)
 	}
 	if !w.enabled(t) {
