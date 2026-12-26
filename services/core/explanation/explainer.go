@@ -59,6 +59,8 @@ type Event struct {
 	Answer *Answer
 	// RefusalOf is the decision an unread refusal states (A2157): the event then makes no claim. Empty for every other text, which keeps its claims. The Explainer alone sets it.
 	RefusalOf string
+	// Discloses is the resource the facts in the text are about (SoT 38.3): the Record names it, so a disclosure of another person's resource can be found. Empty for a text that states no fact.
+	Discloses string
 }
 
 // AdviceText is the advice part of a rendered answer: its text, the pack template it came from and the facts that filled it. The template's version is the event's.
@@ -84,6 +86,8 @@ type Explanation struct {
 	NoAnswer string
 	// KeptClaim says why a text without a slot kept its claim although it may be an unread refusal: a fixed code for the log. Empty otherwise.
 	KeptClaim string
+	// NotNamed says why a text that states facts was recorded without the resource they are about: a fixed code for the log. Empty otherwise.
+	NotNamed string
 }
 
 // Config is everything an Explainer needs. Timeout bounds each call; it comes from configuration and is not defaulted.
