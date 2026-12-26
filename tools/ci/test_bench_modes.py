@@ -98,6 +98,16 @@ class OnlyThroughModeinit(unittest.TestCase):
                 self.assertEqual(("1", "1"), (env.get("NOEMA_BENCH_MODES"), env.get("NOEMA_BENCH_OPS")), f"{name} {job}")
                 self.assertRegex("\n".join(st.get("run") or "" for st in doc["jobs"][job]["steps"]), r"(?m)^\s*make bench-up$|reset_and_up", "bench-up seeds the modes and reads them back")
 
+    def test_every_stack_job_gives_the_operators_token_its_five_settings(self) -> None:
+        """OD-P-321, A2209: `modeinit` verifies a token for each setting, and bench-modes.yml has no default for them, so a job that leaves one out cannot start its stack. SYNTHETIC values, for these stacks alone."""
+        want = {"MAX_LIFETIME_SECONDS": "300", "SKEW_SECONDS": "60", "STEPUP_MAX_AGE_SECONDS": "300", "STEPUP_ALLOWED_AMR": "synthetic", "STEPUP_POSSESSION_AMR": "synthetic"}
+        for name, jobs in WORKFLOWS.items():
+            text = (ROOT / ".github/workflows" / name).read_text()
+            for job in jobs:
+                env = yaml.safe_load(text)["jobs"][job]["env"]
+                self.assertEqual(want, {k: env.get(f"NOEMA_OPS_OPERATOR_{k}") for k in want}, f"{name} {job}")
+        self.assertIn('factor  = "synthetic"', (ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text(), "the only factor the bench's operator can name")
+
     def bench_up(self, **env: str) -> str:
         """What `make bench-up` would run, in order; nothing runs."""
         done = subprocess.run(["make", "-n", "--no-print-directory", "bench-up", "BENCH_MAX_BODY_BYTES=65536"], cwd=ROOT, env={"PATH": os.environ["PATH"], "HOME": "/nonexistent", **env}, capture_output=True, text=True, timeout=60)
