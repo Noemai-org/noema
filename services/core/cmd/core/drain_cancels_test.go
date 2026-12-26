@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -71,10 +72,8 @@ func TestADrainThatGivesUpEndsTheCallsStillInside(t *testing.T) {
 	go func() { shut <- g.shut() }()
 	clk.awaitDrain(t)
 	clk.Advance(spDrain - time.Millisecond)
-	select {
-	case err := <-h.ended:
+	if err := g.over.Err(); err != nil {
 		t.Fatalf("the call was ended before the drain's limit: %v", err)
-	default:
 	}
 	clk.Advance(time.Millisecond)
 	if err := within(t, "the drain", shut); !errors.Is(err, ErrWorkerDrainTimeout) {
@@ -96,6 +95,9 @@ func TestADrainThatFinishesEndsNoCall(t *testing.T) {
 	shut := make(chan error, 1)
 	go func() { shut <- g.shut() }()
 	clk.awaitDrain(t)
+	if err := g.over.Err(); err != nil {
+		t.Fatalf("the call was ended while the drain still waited for it: %v", err)
+	}
 	close(h.letGo)
 	if err := within(t, "the call", h.ended); err != nil {
 		t.Errorf("the port's context ended with %v while the drain still waited for it", err)
@@ -127,8 +129,57 @@ func TestTheDrainsLineSaysHowManyCallsItEnded(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("drain lines %q; want one", lines)
 	}
-	var got struct{ Ended *int }
-	if err := json.Unmarshal([]byte(lines[0]), &got); err != nil || got.Ended == nil || *got.Ended != 2 {
+	var got struct{ Ended string }
+	if err := json.Unmarshal([]byte(lines[0]), &got); err != nil || got.Ended != "2" {
 		t.Errorf("line %s (%v); want ended 2", lines[0], err)
+	}
+}
+
+// Only the calls that are still inside are counted: one that has left is not one that was ended.
+func TestADrainCountsOnlyTheCallsStillInside(t *testing.T) {
+	t.Parallel()
+	g := mustGate(t, time.Millisecond)
+	var leave []func()
+	for range 3 {
+		l, err := g.enter()
+		if err != nil {
+			t.Fatal(err)
+		}
+		leave = append(leave, l)
+	}
+	leave[0]()
+	var over drainTimeout
+	if err := g.shut(); !errors.As(err, &over) || over.ended != 2 {
+		t.Errorf("shut: %v, %d ended; want 2", err, over.ended)
+	}
+	leave[1]()
+	leave[2]()
+}
+
+// lastLeaves is a clock whose limit passes in the same moment as the last call leaves.
+type lastLeaves struct {
+	clock.Clock
+	leave func()
+}
+
+func (c lastLeaves) After(time.Duration) <-chan time.Time {
+	c.leave()
+	passed := make(chan time.Time, 1)
+	passed <- time.Time{}
+	return passed
+}
+
+func TestACallThatLeavesAsTheLimitPassesIsNotReportedAsEnded(t *testing.T) {
+	t.Parallel()
+	for range 200 {
+		g := mustGate(t, time.Second)
+		l, err := g.enter()
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.clk = lastLeaves{g.clk, l}
+		if err := g.shut(); err != nil {
+			t.Fatalf("shut: %v; want nil, no call was inside", err)
+		}
 	}
 }

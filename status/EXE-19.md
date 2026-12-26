@@ -242,3 +242,28 @@ The Founder ordered on 26 Dec 2026 that this starts now, stacked on noema#1830, 
 - Open questions (owner): SR's condition 2 on noema#1739, a write still running when the drain gives up fails as the pools close and is left to the recovery of unknown outcomes (HO). It was so before EXE-19.
 - Files to read first: `services/core/cmd/core/wire_worker.go`.
 - Do not touch: `buildEscalatePorts`' successors in `compose_governed.go` (EXE-16).
+
+# Session 2026-12-26 19:49 WAT · EXE-19 (a write still in flight when the drain gives up; SR's condition 2 on noema#1739)
+
+## Audit
+| Item | On noema#1871 | Missing |
+|---|---|---|
+| A drain that gives up is logged and the worker is stopped | yes | how many calls were inside |
+| The calls still inside when the pools close | run on to their activity's own deadline (240 s on the bench stack; the drain is 30 s) | their end, here |
+| What a write cut off this way is recorded as | `OUTCOME_UNKNOWN` (`TestADispatchTheCallerCancelsDoesNotCountAgainstTheTarget`), then read back by recovery | nothing |
+
+## Session summary
+- What changed (PR links): this pull request. When the drain gives up, the gate ends the context of every call still inside, before the process closes the pools. The log line says how many.
+- Why: such a call could still send a write that the process could no longer record, and could hold a pool's close open (REQ-EXE-006, INV-07, AGENT-08).
+- Risks, and how they are contained: a call that had sent its write is cut while it waits for the answer. Its outcome is unknown, which recovery reads back; it is never sent again. The same call lost its pools before this change.
+- Tests added (REQ, INV, US or EC IDs): five in `drain_cancels_test.go` (REQ-EXE-006, INV-07, AGENT-08, AGENT-13). Red: `663e93ef8b02cb3a58fd31782846fd882aa84bac`.
+- Tests changed after the red: the log's count is read as text, because the redacting logger writes numbers as text; two checks read the gate directly so that they do not depend on timing.
+- Regression cases added: the five tests.
+- Hand mutants (8, all caught): the calls are not ended; the call does not follow the gate; the reason is lost; the calls are ended when the stop begins; the count never falls; it never rises; a call that left at the limit is reported; every call is ended at once.
+- No limit is added or changed (AGENT-16). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read. It merges after noema#1871.
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/wire_worker.go`.
+- Do not touch: the drain setting.

@@ -51,7 +51,7 @@ type RunningWorker struct {
 }
 
 // Stop stops the worker and closes the connection, once. With a gate it first refuses every new activity (ErrWorkerStopping) and waits for those in flight for at most the drain bound
-// (REQ-EXE-006, INV-07, AGENT-08); it returns ErrWorkerDrainTimeout when the bound passed with one still running, and the worker is stopped all the same.
+// (REQ-EXE-006, INV-07, AGENT-08); it returns ErrWorkerDrainTimeout when the bound passed with one still running, whose context has then been ended, and the worker is stopped all the same.
 func (r *RunningWorker) Stop() error {
 	if r == nil {
 		return nil
@@ -79,11 +79,12 @@ func (r *RunningWorker) plug(clk clock.Clock, l *slog.Logger) {
 	}
 }
 
-// reportDrain logs a drain that ended by its time limit and not because the work finished (A1984). It names the setting and holds no value (AGENT-13); the work's own outcome is what its
+// reportDrain logs a drain that ended by its time limit and not because the work finished (A1984). It names the setting, not its value, and how many calls were ended (AGENT-13); the work's own outcome is what its
 // Record says (INV-07). It runs before the worker is stopped, so a stop that hangs does not lose the line.
 func (r *RunningWorker) reportDrain() {
-	if r.log != nil && errors.Is(r.stopErr, ErrWorkerDrainTimeout) {
-		r.log.Warn("the worker's shutdown drain ended by its time limit with an activity still running", "setting", envWorkerShutdownDrain)
+	var over drainTimeout
+	if r.log != nil && errors.As(r.stopErr, &over) {
+		r.log.Warn("the worker's shutdown drain ended by its time limit with an activity still running", "setting", envWorkerShutdownDrain, "ended", over.ended)
 	}
 }
 
