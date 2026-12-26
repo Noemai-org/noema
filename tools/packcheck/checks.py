@@ -881,6 +881,23 @@ def check_handoff(pack: dict) -> list[Problem]:
     return [("handoff", m) for m in out]
 
 
+def check_minimum_tiers(pack: dict) -> list[Problem]:
+    """EXE-16 (A1071, A1890; INV-34): a minimum connector tier on an adapter binding is for a capability that is no governed write, is no delivery (a handoff is not governed by tiers) and has no
+    financial or access consequence. The core refuses the same packs at load (platform/packdoc, mintier.go). A consequence left out is a problem."""
+    kinds = {b["capability_id"]: b["archetype"] for b in pack.get("archetype_bindings", [])}
+    out: list[str] = []
+    for cap in pack["capabilities"]:
+        cap_id = cap["capability_id"]
+        if "min_connector_tier" not in cap.get("adapter_binding", {}):
+            continue
+        if "governed_write" in cap:
+            out.append(f"{cap_id} is a governed write and declares its minimum there")
+        if kinds.get(cap_id) == "DELIVER_HANDOFF":
+            out.append(f"{cap_id} is bound to DELIVER_HANDOFF, which is not governed by tiers")
+        out += [f"{cap_id} has a {k} consequence other than NONE and is no governed write" for k in ("financial", "access") if cap.get("consequence_profile", {}).get(k) != "NONE"]
+    return [("min_connector_tier", m) for m in out]
+
+
 def check_units(pack: dict) -> list[Problem]:
     """A1088: a currency unit is allowed only if the pack's `units[]` declares it AND the one exponent table (`contracts/currencies.json`) lists it; the exponent is the table's, and a pack that
     declares another is refused. The same holds for every value a candidate field offers as the unit of an amount. A pack unit ID (`<ns>.unit.<name>`) is not a currency and is not in the table."""
@@ -1939,7 +1956,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
     if problems:  # the other checks assume a well-formed pack
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
-    problems += check_archetype_bindings(pack) + check_handoff(pack) + check_read_capabilities(pack) + check_units(pack) + check_candidate_fields(pack)
+    problems += check_archetype_bindings(pack) + check_handoff(pack) + check_minimum_tiers(pack) + check_read_capabilities(pack) + check_units(pack) + check_candidate_fields(pack)
     problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_required_assurance(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)

@@ -10,13 +10,12 @@ from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1Predicate, CommonV1SlotName
 from .enums_v1 import EnumsV1ConcurrencyControl, EnumsV1ConsequenceLevel, EnumsV1Irreversibility, EnumsV1RetrySafety
 
-class CapabilityDescriptorV3AdapterBinding(ContractModel):
-    """A869 (CON-10): how a capability reaches a target, by reference. connector_ref names a connector of the tenant's pack set (action-connector.v1, CON-11), command is the connector command (the same shape as an action-con... Source: capability-descriptor.v3.json#$defs/AdapterBinding"""
+class CapabilityDescriptorV3AdapterBindingMinConnectorTier(StrEnum):
+    """EXE-16 (A1071, OD-P-341; REQ-EXE-010, REQ-EXE-011). Optional, for a capability that is no governed write: the minimum qualification tier (A, B or C) of the connector for this command. Execution reads the connector's c... Source: capability-descriptor.v3.json#$defs/AdapterBinding/properties/min_connector_tier"""
 
-    model_config = ConfigDict(extra="forbid")
-    connector_ref: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.-]{1,63}\\Z')]
-    command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
-    param_map: dict[str, Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]{0,63}\\Z')]]
+    A = 'A'
+    B = 'B'
+    C = 'C'
 
 
 class CapabilityDescriptorV3GovernedWriteArchetype(StrEnum):
@@ -122,6 +121,17 @@ class CapabilityDescriptorV3Verification(ContractModel):
     model_config = ConfigDict(extra="forbid")
     method: Annotated[str, StringConstraints(min_length=1)]
     source: CommonV1PackId
+
+
+class CapabilityDescriptorV3AdapterBinding(ContractModel):
+    """A869 (CON-10): how a capability reaches a target, by reference. connector_ref names a connector of the tenant's pack set (action-connector.v1, CON-11), command is the connector command (the same shape as an action-con... Source: capability-descriptor.v3.json#$defs/AdapterBinding"""
+
+    model_config = ConfigDict(extra="forbid")
+    connector_ref: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.-]{1,63}\\Z')]
+    command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
+    min_connector_tier: CapabilityDescriptorV3AdapterBindingMinConnectorTier | None = Field(default=None)
+    param_map: dict[str, Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]{0,63}\\Z')]]
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['min_connector_tier'])
 
 
 class CapabilityDescriptorV3GovernedWriteMagnitudeBound(ContractModel):

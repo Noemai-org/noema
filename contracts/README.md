@@ -981,3 +981,19 @@ Four new schemas; no existing file is edited.
 - **What it is.** The payload of the existing `OPS_ALERT_RAISED` event when a capability set to GOVERNED has nobody to hand over to: the loaded pack does not hand over to the console, or the tenant chose no destination. A new file, so no existing contract changes and no event type is added.
 - **When it is written.** By Trust, before the first decision it applies to, once for each config version, reason and pack version. The setting is not changed: when a destination is chosen, GOVERNED is in force again.
 - **Migration note.** Nothing published reads or writes it before this release, so there is nothing to migrate.
+
+## capability-descriptor.v3, `adapter_binding.min_connector_tier`, and pack.v3 minor 3.2 (EXE-16; A1071, A1890; REQ-EXE-010, REQ-EXE-011; INV-34; AGENT-15; [REC], OD-P-341; 26 Dec 2026)
+
+- **What changed.** A minor change in place (AGENT-15; both files keep their names). An adapter binding may carry `min_connector_tier` (`A`, `B` or `C`): the lowest qualification tier of the connector at which Execution dispatches the command, for a capability that is no governed write. A governed write still declares its minimum in `governed_write` and may not carry this one too. `pack.v3` admits the member from minor 3.2.
+- **What it does.** Execution reads the connector's current signed qualification at bind (E5) and again at E7. A missing, expired, unknown or lower tier, and tier C always, voids the grant with `CONNECTOR_TIER_INSUFFICIENT` and nothing is sent. Before this change a step that was no governed write was dispatched without reading its connector's qualification.
+- **Load rules, held twice** (`tools/packcheck` `check_minimum_tiers`; `services/core/platform/packdoc/mintier.go`): the member is refused beside a governed write, on a capability bound to `DELIVER_HANDOFF` (a handoff is not governed by tiers, A1890), and on a capability whose financial or access consequence is not `NONE` or is not stated (INV-34: that is a governed write).
+- **What it does not do yet.** The member is optional, and no pack declares it: the minimum is a Founder decision (AGENT-16, OD-P-341). A step with no minimum is dispatched as before. Refusing one belongs to the change that gives the pack its values.
+
+| Pack written at | Reader before 3.2 | Reader at 3.2 |
+|---|---|---|
+| 3.0, 3.1 | reads it | reads it, same result |
+| 3.2 | refuses it (unknown minor) | reads it, and refuses an unsound minimum |
+| 3.0 or 3.1 with the member | refuses it | refuses it |
+
+- **Migration note.** Nothing to do for a pack with no minimum. A pack that declares one raises `schema_version` to `3.2` (then its manifest pin); its readers must be at 3.2 first, and the connector's command must hold a signed, current qualification at or above the minimum, or its writes are refused. No pack is changed here.
+- **Tests.** `tools/packcheck/test_exe16_min_tier.py`, `services/core/platform/packdoc/min_tier_test.go`, `services/core/execution/controller/tier_floor_test.go`, `services/core/cmd/core/min_tier_facts_test.go`; fixtures `adapter_binding_with_a_minimum_tier.json`, `synthetic_minimum_tier.json` (valid) and three invalid ones.

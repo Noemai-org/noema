@@ -233,6 +233,7 @@ TYPES: dict[str, Any] = {
     "capability-descriptor.v2": capability_descriptor_v2.CapabilityDescriptorV2,
     "capability-descriptor.v3": capability_descriptor_v3.CapabilityDescriptorV3,
     "capability-descriptor.v3#AdapterBinding": capability_descriptor_v3.CapabilityDescriptorV3AdapterBinding,
+    "capability-descriptor.v3#AdapterBinding/properties/min_connector_tier": capability_descriptor_v3.CapabilityDescriptorV3AdapterBindingMinConnectorTier,
     "capability-descriptor.v3#GovernedWrite": capability_descriptor_v3.CapabilityDescriptorV3GovernedWrite,
     "capability-descriptor.v3#GovernedWrite/properties/archetype": capability_descriptor_v3.CapabilityDescriptorV3GovernedWriteArchetype,
     "capability-descriptor.v3#GovernedWrite/properties/magnitude_bound": capability_descriptor_v3.CapabilityDescriptorV3GovernedWriteMagnitudeBound,

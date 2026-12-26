@@ -476,6 +476,41 @@
     "reason_catalogue"
   ],
   "additionalProperties": false,
+  "allOf": [
+    {
+      "description": "EXE-16 (minor 3.2): a pack written at 3.0 or 3.1 declares no minimum connector tier on an adapter binding.",
+      "if": {
+        "properties": {
+          "schema_version": {
+            "enum": [
+              "3.0",
+              "3.1"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "not": {
+                "required": [
+                  "adapter_binding"
+                ],
+                "properties": {
+                  "adapter_binding": {
+                    "required": [
+                      "min_connector_tier"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "if": {
     "properties": {
       "schema_version": {

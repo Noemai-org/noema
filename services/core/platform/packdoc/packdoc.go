@@ -75,6 +75,9 @@ func strictV3(raw []byte) (contracts.PackV3, error) {
 	if err := checkHandoff(pack); err != nil {
 		return contracts.PackV3{}, err
 	}
+	if err := checkMinimumTiers(pack); err != nil {
+		return contracts.PackV3{}, err
+	}
 	return pack, nil
 }
 

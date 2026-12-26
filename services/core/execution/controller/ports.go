@@ -61,8 +61,8 @@ type PlanStep struct {
 	// GovernedWrite is true when the capability's descriptor (capability-descriptor.v3) declares `governed_write` (A943). Its grant must then carry a slot key and a slot epoch.
 	GovernedWrite bool
 	// ConnectorRef and ConnectorCommand are the descriptor v3 `adapter_binding.connector_ref` and `.command` of the capability: the connector and command whose current qualification places the write at a
-	// tier (REQ-EXE-010). MinConnectorTier is `governed_write.min_connector_tier` (A, B or C): the lowest tier at which the write may be dispatched. All three are required of a governed write: a step
-	// with any of them empty or unknown is refused at bind, never read as a default (INV-03, AGENT-16).
+	// tier (REQ-EXE-010). MinConnectorTier is `governed_write.min_connector_tier`, or `adapter_binding.min_connector_tier` of a capability that is no governed write (EXE-16) (A, B or C): the lowest tier
+	// at which the write may be dispatched. All three are required of a governed write and of any step that declares a minimum: a step with any of them empty or unknown is refused at bind, never read as a default (INV-03, AGENT-16).
 	ConnectorRef     string
 	ConnectorCommand string
 	MinConnectorTier string

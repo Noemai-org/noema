@@ -322,6 +322,22 @@
           ]
         }
       }
+    },
+    {
+      "description": "EXE-16: one capability has one minimum tier. A governed write declares it in governed_write.",
+      "not": {
+        "required": [
+          "governed_write",
+          "adapter_binding"
+        ],
+        "properties": {
+          "adapter_binding": {
+            "required": [
+              "min_connector_tier"
+            ]
+          }
+        }
+      }
     }
   ],
   "if": {
@@ -480,6 +496,14 @@
         "command": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_.]{1,63}$"
+        },
+        "min_connector_tier": {
+          "description": "EXE-16 (A1071, OD-P-341; REQ-EXE-010, REQ-EXE-011). Optional, for a capability that is no governed write: the minimum qualification tier (A, B or C) of the connector for this command. Execution reads the connector's current signed qualification at bind and again at E7 and never dispatches below this tier; tier C never dispatches. A governed write declares its minimum in governed_write and carries none here. The value is a Founder decision, never an agent's (AGENT-16).",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
         },
         "param_map": {
           "type": "object",
