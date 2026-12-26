@@ -21,7 +21,7 @@ SUBSET_POINTS = (
     "after_dispatch,_before_the_response_is_classified",
     "the_target_commits_and_the_response_is_lost",
 )
-ALLOWED = re.compile(r"^(github\.(event_name|event\.pull_request\.base\.sha|run_id|run_attempt|sha)|needs\.[a-z-]+\.(outputs\.[a-z_]+|result)|steps\.[a-z_]+\.outputs\.[a-z_]+|matrix\.[a-z_]+|job\.status|runner\.temp)$")
+ALLOWED = re.compile(r"^(github\.workflow|github\.event\.pull_request\.number \|\| github\.run_id|github\.event\.pull_request\.head\.sha \|\| github\.run_id|github\.event_name == 'pull_request'|github\.(event_name|event\.pull_request\.base\.sha|run_id|run_attempt|sha)|needs\.[a-z-]+\.(outputs\.[a-z_]+|result)|steps\.[a-z_]+\.outputs\.[a-z_]+|matrix\.[a-z_]+|job\.status|runner\.temp)$")
 
 
 class ChaosWorkflow(unittest.TestCase):
@@ -42,6 +42,7 @@ class ChaosWorkflow(unittest.TestCase):
     def test_the_subset_is_under_fifteen_minutes_and_runs_on_the_touched_paths_only(self) -> None:
         subset = DOC["jobs"]["subset"]
         self.assertLessEqual(subset["timeout-minutes"], 15)
+        self.assertIn("needs.changed.outputs.run == 'true'", subset["if"])
         self.assertIn("pull_request", subset["if"] + DOC["jobs"]["changed"]["steps"][-1]["run"])
         for path in ("trust", "execution", "outcome", "evidence", "adapters"):
             self.assertRegex(TEXT, rf"services/core/[^\n]*{path}", path)
@@ -58,12 +59,13 @@ class ChaosWorkflow(unittest.TestCase):
         nightly = DOC["jobs"]["nightly"]
         self.assertIn("schedule", nightly["if"])
         self.assertIn("workflow_dispatch", nightly["if"])
-        steps = yaml.safe_dump(nightly)
-        self.assertRegex(steps, r"go test [^\n]*-run \^TestCrashMatrix\$")
+        text = "\n".join(step["run"] for step in nightly["steps"] if "run" in step)
+        self.assertRegex(text, r"go test [^\n]*-count=3[^\n]*-run '\^TestCrashMatrix\$'")
         self.assertIn("github.run_id", TEXT)
         self.assertIn("GITHUB_STEP_SUMMARY", TEXT)
         self.assertIn("actions/upload-artifact", TEXT)
-        self.assertIn("CHAOS_RUN_ID", TEXT)
+        self.assertIn('echo "CHAOS_RUN_ID=$CHAOS_RUN_ID"', TEXT)
+        self.assertIn("chaos-nightly-*.txt", TEXT)
 
     def test_it_reads_no_secret_and_holds_no_token(self) -> None:
         self.assertNotRegex(TEXT, r"secrets\.|github\.token|GH_TOKEN|GITHUB_TOKEN|vars\.|id-token")
