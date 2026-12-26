@@ -1,0 +1,23 @@
+{
+  "verb": "PROPOSE",
+  "request_id": "3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f",
+  "correlation_id": "corr_SYNTHETIC01",
+  "repeat": false,
+  "propose": {
+    "proposal_id": "prp_SYNTHETIC01",
+    "decision": "CONFIRM",
+    "reason_classes": [
+      "NOT_PERMITTED"
+    ],
+    "confirm_by": [
+      "CONFIRMATION"
+    ],
+    "check_ref_status": "CURRENT",
+    "state": "DECIDED"
+  },
+  "next": {
+    "do": "OPEN_CONFIRMATION",
+    "url": "https://confirm.example.invalid/c/SYNTHETIC",
+    "expires_at": "2026-12-25T09:05:00Z"
+  }
+}

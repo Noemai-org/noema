@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/confirmation-lock.v1.json",
+  "title": "Confirmation lock (ING-01)",
+  "description": "ING-01 (design v4.3 §13; A2072, A2085; REQ-TRU-021; INV-25): what one yes is locked to. A confirmation is locked to the exact operation and every value; every target and its version; what will happen and whether it can be undone; agent and deployment; acting principal and affected party; tenant and interaction; permission, policy and contract versions; required sign-in strength; expiry; and one use. If any changes, it is void. The server stores the hash of exactly what was shown; the login proves who and when, the stored summary proves what, and both are needed; Trust then decides again from the start, and only then can a grant exist. The five kinds of yes stay distinct: none replaces another and none overrides a refusal, and whoever is behind a request is never its independent approver. This sits beside confirmation-event.v1 and v2, which it does not change. Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "lock_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+    },
+    "yes_kind": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/YesKind"
+    },
+    "confirmation_request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ConfirmationRequestId"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
+    },
+    "interaction_id": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/InteractionId"
+    },
+    "operation": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationRef"
+    },
+    "values_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+    },
+    "targets": {
+      "description": "Every target and its version; one in the first release (A2084).",
+      "type": "array",
+      "items": {
+        "$ref": "https://contracts.noema.invalid/commitment.v1.json#/$defs/RecordTarget"
+      },
+      "minItems": 1,
+      "maxItems": 1
+    },
+    "reversibility": {
+      "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/Irreversibility"
+    },
+    "agent_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/AgentId"
+    },
+    "deployment_id": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/DeploymentId"
+    },
+    "acting_principal": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/PrincipalRef"
+    },
+    "affected_party": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/PrincipalRef"
+    },
+    "permission_version": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/PermissionVersion"
+    },
+    "policy_version": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Semver"
+    },
+    "required_sign_in_strength": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SignInStrength"
+    },
+    "expires_at": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+    },
+    "single_use": {
+      "const": true
+    },
+    "shown_summary_hash": {
+      "description": "The hash of exactly what was shown (design §13.3 step 2). An old tab whose hash does not match the current action cannot approve it.",
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+    },
+    "why": {
+      "description": "Why the person is asked: one or more codes from the closed list (A2216). The page shows the pack's wording for each.",
+      "type": "array",
+      "items": {
+        "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ConfirmationReason"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "used": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "lock_hash",
+    "yes_kind",
+    "confirmation_request_id",
+    "tenant_id",
+    "interaction_id",
+    "operation",
+    "values_hash",
+    "targets",
+    "reversibility",
+    "agent_id",
+    "deployment_id",
+    "acting_principal",
+    "affected_party",
+    "permission_version",
+    "policy_version",
+    "required_sign_in_strength",
+    "expires_at",
+    "single_use",
+    "shown_summary_hash",
+    "why",
+    "used"
+  ],
+  "additionalProperties": false
+}

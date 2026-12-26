@@ -1,0 +1,6 @@
+{
+  "kind": "TIME_RANGE",
+  "start": "this morning",
+  "end": "2026-12-25T10:00:00Z",
+  "time_zone": "Etc/UTC"
+}

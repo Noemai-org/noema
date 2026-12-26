@@ -1,0 +1,6 @@
+{
+  "agent_id_in_effect.json": "additionalProperties",
+  "request_id_in_effect.json": "additionalProperties",
+  "UncertainResolution__empty_read_as_absent.json": "const",
+  "UncertainResolution__timeout_as_happened.json": "const"
+}

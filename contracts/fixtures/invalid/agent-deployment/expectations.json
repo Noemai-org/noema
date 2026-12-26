@@ -1,0 +1,7 @@
+{
+  "algorithm_other.json": "const",
+  "shared_without_attestation_service.json": "required",
+  "exceptions_without_both.json": "maxItems",
+  "no_text_and_autonomy_choice.json": "required",
+  "a_timer_on_exposure.json": "additionalProperties"
+}

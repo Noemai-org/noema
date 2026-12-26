@@ -1,0 +1,646 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/operation-contract.v1.json",
+  "title": "Operation contract (ING-01)",
+  "description": "ING-01 (design v4.3 §7.2; A2063, A2070, A2075, A2076; REQ-TRU-020, REQ-TRU-023): every enterprise-specific meaning of one operation, as data. All ten groups are required: an operation with a missing item is not offered to agents. The groups are Meaning, Authority, Target, Values (each value's accepted origins, evidence and sensitivity, held in meaning.values), Consequence, Yes, Effect, Acting, Proof and Text. Every setting it holds (freshness limits, waiting periods, bounds) is the enterprise's, required, with no default (A2101). The contract names no operation. Published by the enterprise's operator path; Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
+    },
+    "operation": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationRef"
+    },
+    "meaning": {
+      "$ref": "#/$defs/Meaning"
+    },
+    "authority": {
+      "$ref": "#/$defs/Authority"
+    },
+    "target": {
+      "$ref": "#/$defs/Target"
+    },
+    "consequence": {
+      "$ref": "#/$defs/Consequence"
+    },
+    "yes": {
+      "$ref": "#/$defs/Yes"
+    },
+    "effect": {
+      "$ref": "#/$defs/Effect"
+    },
+    "acting": {
+      "$ref": "#/$defs/Acting"
+    },
+    "proof": {
+      "$ref": "#/$defs/Proof"
+    },
+    "text": {
+      "description": "Text: the class of every text field (design §8.3).",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SlotName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/TextRule"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "operation",
+    "meaning",
+    "authority",
+    "target",
+    "consequence",
+    "yes",
+    "effect",
+    "acting",
+    "proof",
+    "text"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "ValueSpec": {
+      "description": "One typed value: its exact form (Meaning), its accepted origins and evidence (Values) and its sensitivity (design §7.2; A2063, A2075; REQ-TRU-023). Unit, scale and range are required for numbers and the length bound for text; all are the enterprise's values.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "The value's kind, as in agent-access-common.v1 TypedValue.",
+          "type": "string",
+          "enum": [
+            "TEXT",
+            "INTEGER",
+            "DECIMAL",
+            "BOOLEAN",
+            "TIME_RANGE",
+            "REFERENCE"
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "scale": {
+          "description": "Digits after the point for a DECIMAL.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "lower": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Decimal"
+        },
+        "upper": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/Decimal"
+        },
+        "text_max_length": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
+        },
+        "accepted_origins": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ValueOrigin"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "record_evidence": {
+          "$ref": "#/$defs/RecordEvidenceNeed"
+        },
+        "sensitive": {
+          "$ref": "#/$defs/Sensitivity"
+        }
+      },
+      "required": [
+        "kind",
+        "accepted_origins",
+        "sensitive"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "DECIMAL"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "unit",
+              "scale",
+              "lower",
+              "upper"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "INTEGER"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "unit",
+              "lower",
+              "upper"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "TEXT"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "text_max_length"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "accepted_origins": {
+                "contains": {
+                  "const": "RECORD"
+                }
+              }
+            },
+            "required": [
+              "accepted_origins"
+            ]
+          },
+          "then": {
+            "required": [
+              "record_evidence"
+            ]
+          }
+        }
+      ]
+    },
+    "RecordEvidenceNeed": {
+      "description": "What is good enough for a RECORD value (design §8.2): the sources authoritative for this field, the freshness limit (a required setting with no default, A2101) and whether the read must be complete.",
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SourceRef"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "freshness_limit_seconds": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
+        },
+        "complete_read_required": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sources",
+        "freshness_limit_seconds",
+        "complete_read_required"
+      ],
+      "additionalProperties": false
+    },
+    "Sensitivity": {
+      "description": "REQ-TRU-023: who may supply the value, whether the principal confirms, whether strong sign-in is needed, and the waiting period (a required setting, no default). An agent can refer to a verified sensitive value, never introduce one (design §15.1).",
+      "type": "object",
+      "properties": {
+        "sensitive": {
+          "type": "boolean"
+        },
+        "suppliers": {
+          "type": "array",
+          "items": {
+            "description": "Who may supply a new sensitive value: the principal on a trusted page, or an authoritative source. Never the agent.",
+            "type": "string",
+            "enum": [
+              "PRINCIPAL",
+              "RECORD"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "principal_confirms": {
+          "type": "boolean"
+        },
+        "strong_sign_in": {
+          "type": "boolean"
+        },
+        "waiting_period_seconds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "sensitive"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "sensitive": {
+                "const": true
+              }
+            },
+            "required": [
+              "sensitive"
+            ]
+          },
+          "then": {
+            "required": [
+              "suppliers",
+              "principal_confirms",
+              "strong_sign_in",
+              "waiting_period_seconds"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "sensitive": {
+                "const": false
+              }
+            },
+            "required": [
+              "sensitive"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "suppliers"
+                  ]
+                },
+                {
+                  "required": [
+                    "principal_confirms"
+                  ]
+                },
+                {
+                  "required": [
+                    "strong_sign_in"
+                  ]
+                },
+                {
+                  "required": [
+                    "waiting_period_seconds"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "Meaning": {
+      "description": "Meaning: typed values with their exact form, and the kinds of resource touched (design §7.2).",
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SlotName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/ValueSpec"
+          }
+        },
+        "resources_touched": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]*$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "values",
+        "resources_touched"
+      ],
+      "additionalProperties": false
+    },
+    "Authority": {
+      "description": "Authority: how ownership is proven, which live facts must be true, whether it may be delegated (design §7.2).",
+      "type": "object",
+      "properties": {
+        "ownership_proof": {
+          "description": "The authoritative sources that prove ownership.",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SourceRef"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "live_facts": {
+          "description": "The live facts that must be true at commitment, named by policy; none is assumed (REQ-TRU-019).",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "delegable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ownership_proof",
+        "live_facts",
+        "delegable"
+      ],
+      "additionalProperties": false
+    },
+    "Target": {
+      "description": "Target: which clues are allowed, which facts may be shown, and what counts as proof the target was intended (design §7.2, §9).",
+      "type": "object",
+      "properties": {
+        "allowed_clues": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "exact_ref_requires_clue": {
+          "type": "boolean"
+        },
+        "shown_facts": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "intent_proofs_accepted": {
+          "description": "What counts as proof the target was intended (design §9.2). With none applicable, Noema asks for one tap.",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ProofOfIntentKind"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "question_fields": {
+          "description": "The fields approved for questions, in the contract's order; ties follow it (design §9.6).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuestionField"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "allowed_clues",
+        "exact_ref_requires_clue",
+        "shown_facts",
+        "intent_proofs_accepted",
+        "question_fields"
+      ],
+      "additionalProperties": false
+    },
+    "QuestionField": {
+      "description": "A field approved for questions. Sensitive and hard-to-know fields are marked and are never asked (design §9.6, A2073).",
+      "type": "object",
+      "properties": {
+        "field": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+        },
+        "sensitive": {
+          "type": "boolean"
+        },
+        "hard_to_know": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field",
+        "sensitive",
+        "hard_to_know"
+      ],
+      "additionalProperties": false
+    },
+    "Consequence": {
+      "description": "Consequence: harm to confidentiality, correctness and operations; reversibility; how many are affected (design §7.2).",
+      "type": "object",
+      "properties": {
+        "confidentiality": {
+          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/ConsequenceLevel"
+        },
+        "correctness": {
+          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/ConsequenceLevel"
+        },
+        "operations": {
+          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/ConsequenceLevel"
+        },
+        "reversibility": {
+          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/Irreversibility"
+        },
+        "affected_count": {
+          "description": "How many are affected, as a class; the contract holds no count.",
+          "type": "string",
+          "enum": [
+            "ONE",
+            "SEVERAL",
+            "MANY"
+          ]
+        }
+      },
+      "required": [
+        "confidentiality",
+        "correctness",
+        "operations",
+        "reversibility",
+        "affected_count"
+      ],
+      "additionalProperties": false
+    },
+    "Yes": {
+      "description": "Yes: which confirmations or approvals, and the sign-in strength (design §7.2).",
+      "type": "object",
+      "properties": {
+        "required": {
+          "description": "Which confirmations or approvals the operation needs (design §13.1).",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/YesKind"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "sign_in_strength": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SignInStrength"
+        }
+      },
+      "required": [
+        "required",
+        "sign_in_strength"
+      ],
+      "additionalProperties": false
+    },
+    "Effect": {
+      "description": "Effect: what makes two requests the same real effect, and what proves a new occurrence (design §7.2, §12).",
+      "type": "object",
+      "properties": {
+        "same_effect_fields": {
+          "description": "The fields of the enterprise's records that make two requests the same real effect (design §12). An agent's ID never enters it.",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/FieldName"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "new_occurrence_proof": {
+          "description": "What proves a new occurrence. A change Noema caused is never, by itself, a new occurrence.",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SourceRef"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "same_effect_fields",
+        "new_occurrence_proof"
+      ],
+      "additionalProperties": false
+    },
+    "Acting": {
+      "description": "Acting: whether the target can refuse stale writes and repeats (design §7.2, §11.6).",
+      "type": "object",
+      "properties": {
+        "refuses_stale_writes": {
+          "type": "boolean"
+        },
+        "refuses_repeats": {
+          "type": "boolean"
+        },
+        "fences": {
+          "description": "The fences the target offers (design §11.2). Empty means no automatic second attempt, and no consequential change by an agent alone (design §11.6).",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetFence"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "refuses_stale_writes",
+        "refuses_repeats",
+        "fences"
+      ],
+      "additionalProperties": false
+    },
+    "Proof": {
+      "description": "Proof: which independent read proves it worked, and which proves it did not (design §7.2, §14). A target with no authoritative answer is not available to agents acting alone (design §12).",
+      "type": "object",
+      "properties": {
+        "proves_happened": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ReadRef"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "proves_did_not_happen": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ReadRef"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "proves_happened",
+        "proves_did_not_happen"
+      ],
+      "additionalProperties": false
+    },
+    "TextRule": {
+      "description": "The class of one text field (design §8.3). An annotation names where it is stored and who sees it, because it can still influence a later reader.",
+      "type": "object",
+      "properties": {
+        "text_class": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TextClass"
+        },
+        "stored_in": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "visible_to": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]*$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "text_class"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "text_class": {
+                "const": "ANNOTATION"
+              }
+            },
+            "required": [
+              "text_class"
+            ]
+          },
+          "then": {
+            "required": [
+              "stored_in",
+              "visible_to"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

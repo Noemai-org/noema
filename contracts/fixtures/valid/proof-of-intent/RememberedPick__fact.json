@@ -1,0 +1,14 @@
+{
+  "interaction_id": "itr_SYNTHETIC01",
+  "operation": {
+    "name": "sample.item.mark_reviewed",
+    "contract_version": "1.0.0"
+  },
+  "values_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "target_ref": "tgt_SYNTHETIC01",
+  "target_version": "v7",
+  "permission_version": 3,
+  "policy_version": "1.0.0",
+  "deployment_id": "dep_SYNTHETIC01",
+  "picked_at": "2026-12-25T09:00:00Z"
+}

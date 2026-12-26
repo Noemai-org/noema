@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-request-signature.v1.json",
+  "title": "Agent request signature profile (ING-01)",
+  "description": "ING-01 (design v4.3 §5.3; A2068; RFC 9421, RFC 9530): the signature parameters of one signed agent request, as the door reads them, under Noema's RFC 9421 profile. Agent-supplied: closed. The profile is the security, so it is fixed here: the covered components are a closed list and must all be present (the attestation pass too when there is one); key ID, created, expires, nonce and the profile tag must be present; there is no algorithm parameter, because the algorithm is taken from the registered key, never from the request (agent-deployment.v1 RegisteredKey); the content digest is SHA-256 over the exact bytes received, recomputed before parsing. Two copies of a covered header, or of the signature header, are refused before this document exists. Extra signatures are ignored; a missing or uncovered item is a refusal. The target address is checked against Noema's configured public address, never against what the request claims. Each nonce works once per key and is remembered for longer than a signature can live. A valid signature proves which key sent the message; it never proves who the agent represents.",
+  "type": "object",
+  "properties": {
+    "key_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/AgentKeyId"
+    },
+    "created": {
+      "description": "RFC 9421 created, in Unix seconds.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "expires": {
+      "description": "RFC 9421 expires, in Unix seconds. The longest a signature may live is a required setting with no value here (A2101).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "nonce": {
+      "description": "22 to 128 base64url characters (A2248): the lower end guarantees at least 128 bits of randomness, and the upper end only stops oversized input. A format rule, like RFC 9421's own, not a safety threshold.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{22,128}$"
+    },
+    "tag": {
+      "description": "The tag naming Noema's profile (A2215). A signature without exactly this tag is refused.",
+      "const": "noema-agent-v1"
+    },
+    "covered_components": {
+      "description": "The covered components. Every member of the list except ATTESTATION_PASS is always required; ATTESTATION_PASS is required whenever a pass is present (pass_header_present).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CoveredComponent"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "pass_header_present": {
+      "description": "Whether the request carries the header of an attestation pass, as the door read it from the headers received; never taken from the signature parameters. When it does, the pass is covered (A1933 as amended by A2068).",
+      "type": "boolean"
+    },
+    "digest_algorithm": {
+      "description": "RFC 9530 content digest, SHA-256 only.",
+      "const": "sha-256"
+    }
+  },
+  "required": [
+    "key_id",
+    "created",
+    "expires",
+    "nonce",
+    "tag",
+    "covered_components",
+    "pass_header_present",
+    "digest_algorithm"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "properties": {
+        "covered_components": {
+          "allOf": [
+            {
+              "contains": {
+                "const": "METHOD"
+              }
+            },
+            {
+              "contains": {
+                "const": "TARGET_URI"
+              }
+            },
+            {
+              "contains": {
+                "const": "CONTENT_DIGEST"
+              }
+            },
+            {
+              "contains": {
+                "const": "CONTENT_TYPE"
+              }
+            },
+            {
+              "contains": {
+                "const": "AUTHORIZATION"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "pass_header_present": {
+            "const": true
+          }
+        },
+        "required": [
+          "pass_header_present"
+        ]
+      },
+      "then": {
+        "properties": {
+          "covered_components": {
+            "contains": {
+              "const": "ATTESTATION_PASS"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "pass_header_present": {
+            "const": false
+          }
+        },
+        "required": [
+          "pass_header_present"
+        ]
+      },
+      "then": {
+        "properties": {
+          "covered_components": {
+            "not": {
+              "contains": {
+                "const": "ATTESTATION_PASS"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "CoveredComponent": {
+      "description": "One covered component. METHOD is @method, TARGET_URI is @target-uri, CONTENT_DIGEST is content-digest, CONTENT_TYPE is content-type and AUTHORIZATION is authorization (RFC 9421 component identifiers). ATTESTATION_PASS is the noema-attestation-pass field, the header Noema-Attestation-Pass (A2213): always covered when present, read only by the door, and refused when it appears more than once.",
+      "type": "string",
+      "enum": [
+        "METHOD",
+        "TARGET_URI",
+        "CONTENT_DIGEST",
+        "CONTENT_TYPE",
+        "AUTHORIZATION",
+        "ATTESTATION_PASS"
+      ]
+    }
+  }
+}

@@ -1,0 +1,354 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-receipt.v1.json",
+  "title": "Agent receipt (ING-01)",
+  "description": "ING-01 (design v4.3 §14.3; A2092; REQ-API-010): a small signed statement for every finished proposal, refusals and unknowns included: the action as references, the result, the source and time of the check, the limits of that check, and the versions used. Each part is signed by the power that produced it, and the receipt as a whole by the power that ended the proposal: Outcome when there is a result, including unknown, and Trust when there is a refusal (A2217, SoT §47.4). No power signs another's fact; Execution never verifies the result. Anyone with the public keys can check it. It holds no personal data: fingerprints of guessable values use a secret key. It proves what Noema observed and signed, never that the target was honest or that nothing else happened. It is evidence and never a permission. Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "receipt_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ReceiptId"
+    },
+    "proposal_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+    },
+    "operation": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationRef"
+    },
+    "parts": {
+      "$ref": "#/$defs/Parts"
+    },
+    "target_fingerprint": {
+      "description": "A keyed fingerprint of the target reference.",
+      "type": "string",
+      "pattern": "^hmac-sha256:[0-9a-f]{64}$"
+    },
+    "values_fingerprint": {
+      "description": "A keyed fingerprint of the values.",
+      "type": "string",
+      "pattern": "^hmac-sha256:[0-9a-f]{64}$"
+    },
+    "fingerprint_key_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "committed": {
+      "type": "boolean"
+    },
+    "ended_by": {
+      "description": "The power that ended the proposal and signs the receipt (A2217).",
+      "type": "string",
+      "enum": [
+        "TRUST",
+        "OUTCOME"
+      ]
+    },
+    "policy_version": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Semver"
+    },
+    "operation_contract_version": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Semver"
+    },
+    "code_version": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "issued_at": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+    },
+    "sig": {
+      "description": "The receipt's own signature, by the power named in ended_by.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "receipt_id",
+    "proposal_id",
+    "operation",
+    "parts",
+    "target_fingerprint",
+    "values_fingerprint",
+    "fingerprint_key_id",
+    "committed",
+    "ended_by",
+    "policy_version",
+    "operation_contract_version",
+    "code_version",
+    "issued_at",
+    "sig"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "committed": {
+            "const": true
+          }
+        },
+        "required": [
+          "committed"
+        ]
+      },
+      "then": {
+        "properties": {
+          "ended_by": {
+            "const": "OUTCOME"
+          },
+          "sig": {
+            "$ref": "#/$defs/OutcomeSig"
+          },
+          "parts": {
+            "required": [
+              "dispatch",
+              "verdict"
+            ],
+            "properties": {
+              "decision": {
+                "properties": {
+                  "outcome": {
+                    "const": "ALLOW"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "committed": {
+            "const": false
+          }
+        },
+        "required": [
+          "committed"
+        ]
+      },
+      "then": {
+        "properties": {
+          "ended_by": {
+            "const": "TRUST"
+          },
+          "sig": {
+            "$ref": "#/$defs/TrustSig"
+          },
+          "parts": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "dispatch"
+                  ]
+                },
+                {
+                  "required": [
+                    "verdict"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "TrustSig": {
+      "description": "A signature by Trust's key (SoT §47.4).",
+      "type": "object",
+      "properties": {
+        "key_id": {
+          "type": "string",
+          "pattern": "^core-trust\\.ed25519\\.[1-9][0-9]*$"
+        },
+        "value": {
+          "description": "The 64-byte Ed25519 signature as 128 lower-case hex characters (DEC-2026-11-01 D4).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        }
+      },
+      "required": [
+        "key_id",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "ExecutionSig": {
+      "description": "A signature by Execution's key (SoT §47.4).",
+      "type": "object",
+      "properties": {
+        "key_id": {
+          "type": "string",
+          "pattern": "^core-execution\\.ed25519\\.[1-9][0-9]*$"
+        },
+        "value": {
+          "description": "The 64-byte Ed25519 signature as 128 lower-case hex characters (DEC-2026-11-01 D4).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        }
+      },
+      "required": [
+        "key_id",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "OutcomeSig": {
+      "description": "A signature by Outcome's key (SoT §47.4).",
+      "type": "object",
+      "properties": {
+        "key_id": {
+          "type": "string",
+          "pattern": "^core-outcome\\.ed25519\\.[1-9][0-9]*$"
+        },
+        "value": {
+          "description": "The 64-byte Ed25519 signature as 128 lower-case hex characters (DEC-2026-11-01 D4).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        }
+      },
+      "required": [
+        "key_id",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "CheckLimit": {
+      "description": "A limit of the check (design §14.3). A closed list, extended only by a new contract version (A2218 point 10).",
+      "type": "string",
+      "enum": [
+        "TARGET_HONESTY_NOT_PROVEN",
+        "OTHER_ROUTES_NOT_COVERED"
+      ]
+    },
+    "DecisionPart": {
+      "description": "Trust's decision, signed by Trust.",
+      "type": "object",
+      "properties": {
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
+        },
+        "outcome": {
+          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/DecisionOutcome"
+        },
+        "envelope_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        },
+        "decided_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "sig": {
+          "$ref": "#/$defs/TrustSig"
+        }
+      },
+      "required": [
+        "decision_id",
+        "outcome",
+        "envelope_hash",
+        "decided_at",
+        "sig"
+      ],
+      "additionalProperties": false
+    },
+    "DispatchPart": {
+      "description": "What Execution committed and sent, signed by Execution. Execution states what it dispatched, never what happened.",
+      "type": "object",
+      "properties": {
+        "commitment_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/CommitmentId"
+        },
+        "effect_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectId"
+        },
+        "attempt_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/AttemptId"
+        },
+        "committed_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "sig": {
+          "$ref": "#/$defs/ExecutionSig"
+        }
+      },
+      "required": [
+        "commitment_id",
+        "effect_id",
+        "attempt_id",
+        "committed_at",
+        "sig"
+      ],
+      "additionalProperties": false
+    },
+    "VerdictPart": {
+      "description": "Outcome's verified result, signed by Outcome: happened, did not happen, or unknown, with the source, time and limits of the check.",
+      "type": "object",
+      "properties": {
+        "result": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EffectResult"
+        },
+        "check": {
+          "description": "The source and time of the check, and its limits.",
+          "type": "object",
+          "properties": {
+            "read_ref": {
+              "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ReadRef"
+            },
+            "checked_at": {
+              "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+            },
+            "limits": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CheckLimit"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "read_ref",
+            "checked_at",
+            "limits"
+          ],
+          "additionalProperties": false
+        },
+        "sig": {
+          "$ref": "#/$defs/OutcomeSig"
+        }
+      },
+      "required": [
+        "result",
+        "check",
+        "sig"
+      ],
+      "additionalProperties": false
+    },
+    "Parts": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/DecisionPart"
+        },
+        "dispatch": {
+          "$ref": "#/$defs/DispatchPart"
+        },
+        "verdict": {
+          "$ref": "#/$defs/VerdictPart"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

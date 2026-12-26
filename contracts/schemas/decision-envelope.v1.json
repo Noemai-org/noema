@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/decision-envelope.v1.json",
+  "title": "Decision envelope (ING-01)",
+  "description": "ING-01 (design v4.3 §10.1; A2077, A2078; REQ-TRU-025; INV-21 uses the full envelope): decision = f(the complete, frozen decision envelope). Everything that can change the answer is captured once and frozen: tenant, deployment and key status, acting principal, affected party, permission version, delegation chain; sign-in strength and time, attestation pass; proposal, operation contract version, target and its version, proof of intent, value origins; evidence with source, freshness and completeness; policy, pack and configuration versions; mode, switch versions, limits read, connector qualification and write-boundary level; evaluation time and clock quality; and the version of the code that decided. Its hash is on the decision's Record event (EnvelopeReference); its contents go into a separate protected store, per tenant, that an agent never reads. A missing element gives a refusal, a hand-over or unknown, never ALLOW. Server-side: built by Noema and never accepted from an agent; no agent verb can create, change or carry it (L3, A2064, A2100).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's major and minor version; this file is major 1.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "decision_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/TenantId"
+    },
+    "deployment": {
+      "$ref": "#/$defs/DeploymentFacts"
+    },
+    "authority": {
+      "$ref": "https://contracts.noema.invalid/agent-authority.v1.json"
+    },
+    "proposal_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+    },
+    "proposal_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+    },
+    "operation": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/OperationRef"
+    },
+    "target_ref": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/TargetRef"
+    },
+    "target_version": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "proof_of_intent": {
+      "$ref": "https://contracts.noema.invalid/proof-of-intent.v1.json",
+      "description": "The proof of intent, when one exists. A change with none never reaches ALLOW: the principal is asked or a human takes over (REQ-TRU-024)."
+    },
+    "value_origins": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/SlotName"
+      },
+      "additionalProperties": {
+        "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/ValueOrigin"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EvidenceRead"
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "policy_version": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Semver"
+    },
+    "pack_version": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Semver"
+    },
+    "configuration_version": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
+    },
+    "mode": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/NoemaMode"
+    },
+    "switches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Versioned"
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "limits_read": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Versioned"
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "connector_qualification_ref": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "write_boundary_level": {
+      "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/WriteBoundaryLevel"
+    },
+    "evaluated_at": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+    },
+    "clock_quality": {
+      "$ref": "#/$defs/ClockQuality"
+    },
+    "code_version": {
+      "description": "The version of the code that decided: a full commit SHA.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "decision_id",
+    "tenant_id",
+    "deployment",
+    "authority",
+    "proposal_id",
+    "proposal_hash",
+    "operation",
+    "target_ref",
+    "target_version",
+    "value_origins",
+    "evidence",
+    "policy_version",
+    "pack_version",
+    "configuration_version",
+    "mode",
+    "switches",
+    "limits_read",
+    "connector_qualification_ref",
+    "write_boundary_level",
+    "evaluated_at",
+    "clock_quality",
+    "code_version"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "DeploymentFacts": {
+      "description": "Deployment and key status.",
+      "type": "object",
+      "properties": {
+        "deployment_id": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/DeploymentId"
+        },
+        "key_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/AgentKeyId"
+        },
+        "key_status": {
+          "$ref": "https://contracts.noema.invalid/agent-deployment.v1.json#/$defs/KeyStatus"
+        }
+      },
+      "required": [
+        "deployment_id",
+        "key_id",
+        "key_status"
+      ],
+      "additionalProperties": false
+    },
+    "Versioned": {
+      "description": "A switch or limit read, at the version read.",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^[a-z]{2,6}_[0-9A-Za-z]{2,32}$"
+        },
+        "version": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
+        }
+      },
+      "required": [
+        "ref",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "EvidenceRead": {
+      "description": "Evidence with source, freshness and completeness.",
+      "type": "object",
+      "properties": {
+        "evidence_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/EvidenceId"
+        },
+        "source_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/SourceRef"
+        },
+        "read_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "fresh_until": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "source_ref",
+        "read_at",
+        "fresh_until",
+        "complete"
+      ],
+      "additionalProperties": false
+    },
+    "ClockQuality": {
+      "description": "The evaluating clock against the largest clock difference allowed between Noema's machines, a required setting with no value here (A2101). Outside or unknown never gives ALLOW alone (design §15.4).",
+      "type": "string",
+      "enum": [
+        "WITHIN_ALLOWED_DIFFERENCE",
+        "OUTSIDE_ALLOWED_DIFFERENCE",
+        "UNKNOWN"
+      ]
+    },
+    "EnvelopeReference": {
+      "description": "What the Record holds: the envelope's hash and where its contents are kept (design §10.1, A2078).",
+      "type": "object",
+      "properties": {
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
+        },
+        "envelope_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Hash"
+        },
+        "store_ref": {
+          "$ref": "https://contracts.noema.invalid/agent-access-common.v1.json#/$defs/EnvelopeStoreRef"
+        },
+        "contents": {
+          "description": "When the retention period ends the contents can be destroyed without changing any Record entry; the decision can then be verified but not recomputed (design §14.2).",
+          "type": "string",
+          "enum": [
+            "RETAINED",
+            "DESTROYED"
+          ]
+        }
+      },
+      "required": [
+        "decision_id",
+        "envelope_hash",
+        "store_ref",
+        "contents"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
