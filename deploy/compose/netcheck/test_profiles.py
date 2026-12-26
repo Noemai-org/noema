@@ -106,6 +106,13 @@ class LiveFindings(unittest.TestCase):
         self.assertNotIn("dev", matrix.LIVE_PROFILES)  # dev is the stack every other check runs on
 
 
+class Mode2TLSFiles(unittest.TestCase):  # EL's finding 1 on noema#1634 (A2056): rule 9 refuses the script's files by name
+    def test_rule_9_names_exactly_the_files_mode2_tls_local_writes(self) -> None:
+        script = (pathlib.Path(__file__).resolve().parents[1] / "mode2_tls_local.sh").read_text(encoding="utf-8")
+        line = next(line for line in script.splitlines() if line.startswith("files="))
+        self.assertEqual(set(line.split("=", 1)[1].strip('"').split()), set(profiles.MODE2_TLS_FILES))
+
+
 class LiveExpectation(unittest.TestCase):
     def test_open_only_when_the_target_runs_and_a_network_is_shared(self) -> None:
         demo = {"core", "model", "ui", "postgres", "temporal", "mock-case", "mock-case-db"}

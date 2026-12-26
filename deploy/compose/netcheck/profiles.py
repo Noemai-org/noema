@@ -120,6 +120,9 @@ PROFILES = ("dev", "ci", "bench", "demo")
 
 # Rule 9 (A2056): the folder mode2_tls_local.sh writes by default, and the facade's TLS settings (services/core/cmd/mcpfacade). Neither is in any run profile.
 MODE2_TLS_DIR = "secrets/mode2-tls/"
+# The six files mode2_tls_local.sh writes (its `files` list). The script takes any output folder, so a mount of one of them is refused by its name too,
+# wherever it was written (EL's finding 1 on noema#1634).
+MODE2_TLS_FILES = frozenset({"facade-ca.crt", "agent-ca.crt", "facade.crt", "facade.key", "agent-client.crt", "agent-client.key"})
 MODE2_TLS_SETTINGS = {"NOEMA_MCP_LISTEN_TLS_CERT_FILE", "NOEMA_MCP_LISTEN_TLS_KEY_FILE", "NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE"}
 
 # PERD section 65.1, independent of the Compose file. network_mode "none" services (credential sidecars) have no networks.
@@ -1048,7 +1051,7 @@ def check(cfg, profile):
         # own TLS settings are refused on every service of every profile this check resolves.
         for v in svc.get("volumes") or []:
             source = str((v.get("source") if isinstance(v, dict) else str(v).split(":", 1)[0]) or "").replace("\\", "/").rstrip("/")
-            if MODE2_TLS_DIR in source + "/":
+            if MODE2_TLS_DIR in source + "/" or source.rsplit("/", 1)[-1] in MODE2_TLS_FILES:
                 bad.append(f"{profile}: {name} mounts the Mode 2 facade's TLS material ({source.rsplit('/', 1)[-1]}); only the Mode 2 bench overlay may (A2056)")
         env = svc.get("environment") if isinstance(svc.get("environment"), dict) else {}
         for setting in sorted(set(env) & MODE2_TLS_SETTINGS):
