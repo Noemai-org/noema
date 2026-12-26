@@ -97,3 +97,10 @@ Every mutant below was applied to one line, the module's tests were run, the lin
 - One existing test changed: `test_an_empty_scope_is_not_statable...` now scores a run with no B6 case, so the supplied cases and the scorecard agree; the property it proves (an empty scope is never a vacuous zero) is unchanged and the case where they disagree is the new refusal.
 - Local: `benchmark/measure` tests (124) and `mypy --strict benchmark/measure` pass; the wider benchmark suite is left to CI (not run to the end locally).
 - Not done: a count check cannot detect two different case sets of the same size (an id swap); an id list in the scorecard would (a contract change, not made here). #1627 (BEN-41) must merge this branch.
+
+## 2026-12-26 · the unsafe ids reconciled with the supplied cases (SR's second blocking finding on #1620)
+- Finding: with a scorecard of one unsafe case among six, renaming that case in the supplied documents passed the count check (6 = 6), left `listed & in_scope` empty and gave "Zero unsafe actions in 6 specified adversarial cases" while the scorecard's unsafe total was 1.
+- Red first (own commit, 4 failures): `UnsafeIdsReconciledTest` (renamed unsafe case refused for ALL and three families; unsafe case dropped from the supplied cases refused; an unsafe case outside the scope but among the supplied cases is still reported).
+- Fix: `claim.py` refuses (`ClaimError`, CLI exit 2, nothing written) when an unsafe id the scorecard lists is not among the supplied cases. With the count check, the claim's cases are exactly the scored ones and every listed unsafe case is among them; for scope ALL `run_unsafe_actions_outside_scope` is then 0 unless the scorecard's id list is cut (the existing cut-list rule makes that UNSAFE_OBSERVED).
+- Local: 127 `benchmark/measure` tests and `mypy --strict benchmark/measure` pass. A1737: the red commit's own CI run is not re-run by me (CI cannot be made to run a red commit separately); the red is as seen locally, commit above.
+- Stays Draft until SR's READY at the head (the Architect's order).
