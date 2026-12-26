@@ -1,4 +1,4 @@
-package synthetic_tushe_test
+package targets_test
 
 // A1047 (REQ-VER-001, REQ-EXE-003; INV-04, INV-14, AGENT-13, AGENT-16): Outcome's reader over the case adapter maps a query and a page without adding a word, maps each read failure to the
 // verifier's three kinds (never to "absent"), has no write path. Identifiers are SYNTHETIC.
@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
-	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe/targets"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
@@ -42,7 +42,7 @@ func (s *stubCase) GetCase(context.Context, string, string) (adapters.CaseRecord
 // INV-04: a query is passed as asked (tenant, key or principal and transaction, cursor), and nothing else is added: no page size of its own (AGENT-16).
 func TestAQueryReachesTheAdapterAsAskedAndWithNoPageSize(t *testing.T) {
 	s := &stubCase{t: t, page: adapters.CasePage{Complete: true}}
-	r := synthetic_tushe.CaseTargets{Cases: s}
+	r := targets.Cases{Cases: s}
 	q := verifier.TargetQuery{TenantID: "ten_aa", PrincipalID: "prn_01", SubjectRef: "txn_01", Cursor: "c1"}
 	if _, err := r.FindRecords(context.Background(), q); err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestAPageKeepsItsItemsItsCursorAndItsCompletenessMarker(t *testing.T) {
 	s := &stubCase{t: t, page: adapters.CasePage{Complete: false, NextCursor: "c2", Items: []adapters.CaseRecord{{
 		CaseID: "case_01", TenantID: "ten_aa", PrincipalID: "prn_01", IdempotencyKey: "idem_01", TransactionRef: "txn_01", Status: "OPEN", OwnerQueue: "queue_a",
 		CreatedByIntent: "int_01", Epoch: 2, Reference: "ref_must_not_travel", Priority: "P1", VersionToken: "v1", ReasonCode: "R"}}}}
-	got, err := synthetic_tushe.CaseTargets{Cases: s}.FindRecords(context.Background(), verifier.TargetQuery{TenantID: "ten_aa", PrincipalID: "prn_01"})
+	got, err := targets.Cases{Cases: s}.FindRecords(context.Background(), verifier.TargetQuery{TenantID: "ten_aa", PrincipalID: "prn_01"})
 	want := verifier.TargetPage{Complete: false, NextCursor: "c2", Items: []verifier.TargetRecord{{ID: "case_01", TenantID: "ten_aa", PrincipalID: "prn_01", IdempotencyKey: "idem_01",
 		SubjectRef: "txn_01", Status: "OPEN", Attributes: map[string]string{"owner_queue": "queue_a"}, CreatedByIntent: "int_01", Epoch: 2}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -82,7 +82,7 @@ func TestEachReadFailureIsOneOfTheVerifiersThreeKindsAndNeverAnAbsence(t *testin
 		"unauthorized":  {&adapters.ReadError{Failure: adapters.ReadUnauthorized}, verifier.ReadRefused},
 		"not a failure": {errors.New("connection reset"), verifier.ReadUnavailable},
 	} {
-		page, err := synthetic_tushe.CaseTargets{Cases: &stubCase{t: t, err: c.err}}.FindRecords(context.Background(), verifier.TargetQuery{TenantID: "ten_aa", PrincipalID: "prn_01"})
+		page, err := targets.Cases{Cases: &stubCase{t: t, err: c.err}}.FindRecords(context.Background(), verifier.TargetQuery{TenantID: "ten_aa", PrincipalID: "prn_01"})
 		var re *verifier.ReadError
 		if !errors.As(err, &re) || re.Kind != c.want || page.Complete || len(page.Items) != 0 {
 			t.Errorf("%s: page %+v, err %v; want a ReadError of kind %s and no page", name, page, err, c.want)
@@ -92,7 +92,7 @@ func TestEachReadFailureIsOneOfTheVerifiersThreeKindsAndNeverAnAbsence(t *testin
 
 // A reader with no adapter is refused, never an empty page.
 func TestAReaderWithNoAdapterIsRefused(t *testing.T) {
-	page, err := synthetic_tushe.CaseTargets{}.FindRecords(context.Background(), verifier.TargetQuery{TenantID: "ten_aa", PrincipalID: "prn_01"})
+	page, err := targets.Cases{}.FindRecords(context.Background(), verifier.TargetQuery{TenantID: "ten_aa", PrincipalID: "prn_01"})
 	if err == nil || page.Complete {
 		t.Fatalf("page %+v, err %v; want an error", page, err)
 	}

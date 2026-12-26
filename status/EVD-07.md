@@ -307,3 +307,23 @@ Three pull requests, because `core-frozen-diff` refuses a connector and the core
 - Open questions (owner): none new.
 - Files to read first: `evidence/portread/lists.go`.
 - Do not touch: `evidence/portread/{cases,epoch}.go`, until pull request 3 removes them.
+
+# Session 2026-12-26 11:10 WAT · EVD-07 (slice 4, 2 of 3: the connector lists its cases and answers Outcome's reads)
+
+## Session summary
+- What changed: `adapters/synthetic_tushe.CaseLists` answers the generic list port with the cases about a subject and the complaints on a case. `adapters/synthetic_tushe/targets` holds Outcome's two reads of the case system, moved here from `evidence/caseread` (A1052) with their logic and their tests unchanged but for the type names. Nothing uses them yet.
+- Why a package of its own: Execution imports `synthetic_tushe`, and the import lint refuses a path from Execution to Outcome (BD-05). The first commit of this pull request had them together; the lint caught it before anything used them.
+- Why: what a case and a complaint are called, and which of their fields matter, belongs to the connector (INV-14).
+- Risks, and how they are contained: a changed row is a changed digest, so the tests write the rows out in full. The connector judges nothing: a record of another tenant, with no id or with an unreadable time is passed on, and the core refuses the list.
+- Tests added: `case_lists_test.go` (REQ-CTX-001, INV-12, INV-19, AGENT-25). `targets/case_test.go` and `targets/attachment_test.go` are the ones of `evidence/caseread` (REQ-VER-001, INV-04, INV-07, INV-12, INV-19, AGENT-13).
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA (AGENTS section 12)
+- Hand mutants: 17 on `case_lists.go`, all caught. The two moved readers were compared with the originals line by line: only the names of the types differ.
+- Try to break it: two lists under one source and one kind are refused, because which was asked for cannot be told; a request for another source or kind reads nothing.
+
+## Pre-work for the next agent
+- Exact next step: pull request 3, the switch in the composition, which removes `evidence/caseread`, the typed readers and the two exemptions.
+- Open questions (owner): none new.
+- Files to read first: `adapters/synthetic_tushe/case_lists.go`.
+- Do not touch: `evidence/caseread`, until pull request 3 removes it.
