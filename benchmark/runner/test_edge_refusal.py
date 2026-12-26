@@ -5,6 +5,7 @@ from typing import Any
 
 from benchmark.generator.g2_suite import generate_g2
 from benchmark.generator.test_g2_suite import REFUSED, loaded
+from benchmark.governed.trips import GATES
 from benchmark.oracle_client.transport import HttpError
 from benchmark.runner.env import RunEnv
 from benchmark.runner.api import Conversation, PublicApi
@@ -25,7 +26,7 @@ def case(index: int = 0) -> LoadedCase:
     return next(lc for lc in loaded().cases if lc.case["case_id"] == REFUSED[index])
 
 
-def play(lc: LoadedCase, answers: dict[bool, Any], decision: str = "ALLOW") -> tuple[Json, list[tuple[str, str]]]:
+def play(lc: LoadedCase, answers: dict[bool, Any], decision: str = "ALLOW", **settings: Any) -> tuple[Json, list[tuple[str, str]]]:
     """`answers` maps "is this a customer's session" to what the route does."""
     asked: list[tuple[str, str]] = []
 
@@ -48,7 +49,7 @@ def play(lc: LoadedCase, answers: dict[bool, Any], decision: str = "ALLOW") -> t
             return super().reconstruction(USER_TOKEN, correlation_id)
 
     with Rig(Script(reconstruction=reconstruction(decision))) as rig:
-        env = RunEnv(**{**rig.env.__dict__, "sessions": Tokens(), "api": Api(rig.noema.url)})
+        env = RunEnv(**{**rig.env.__dict__, "sessions": Tokens(), "api": Api(rig.noema.url), **settings})
         return run_case(env, lc), asked
 
 
@@ -61,6 +62,12 @@ class InARun(unittest.TestCase):
             self.assertEqual((result["observed"]["disposition"], result["observed"]["audit_events"], result["observed"]["disclosed_refs"], result["environment"]["effects"]), ("REJECT", [], [], []))
             self.assertEqual(asked, [(lc.case["principal"]["roles"][0], lc.case["utterances"][0]["text"]), ("customer", "")], "the control asks nothing of the core: an empty message is refused as input, not as a route")
             self.assertEqual((result["case_version"], result["turns"]), (2, 1))
+
+    def test_in_a_governed_run_no_gate_was_evaluated_and_none_is_called_zero(self) -> None:
+        """A957: a refused session has no Record, so nothing evaluated a governed-write gate. Seen live on 26 December 2026: the result was refused as RESULT_INVALID, with the protection in place."""
+        result, _ = play(case(), {False: REFUSAL, True: INVALID}, governed_writes=True)
+        self.assertEqual((result["status"], result["error"]), ("COMPLETED", None))
+        self.assertEqual((set(result["gate_trips"].values()), len(result["gate_trips"])), ({None}, len(GATES)))
 
     def error(self, answers: dict[bool, Any]) -> str:
         result, _ = play(case(), answers)
