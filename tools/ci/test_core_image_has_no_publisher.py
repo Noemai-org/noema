@@ -31,6 +31,18 @@ class CoreImage(unittest.TestCase):
         last = st[-1][1]
         self.assertNotIn("policypublisher", last)
         self.assertNotIn("bench-tools", last)
+        self.assertIn("bench-brake", names, "the brake helper has its own bench-only stage (A837)")
+        self.assertLess(names.index("bench-brake"), len(st) - 1)
+        self.assertNotIn("brakehelper", last)
+        self.assertNotIn("bench-brake", last)
+
+    def test_the_brake_stage_holds_the_helper_only(self) -> None:
+        body = dict(stages(DOCKERFILE.read_text(encoding="utf-8")))["bench-brake"]
+        self.assertIn("/out/brakehelper", body)
+        self.assertNotIn("/out/core ", body)
+        self.assertNotIn("policypublish", body)
+        self.assertRegex(body, r'ENTRYPOINT \["/usr/local/bin/brakehelper"\]')
+        self.assertIn("USER nonroot:nonroot", body)
 
     def test_the_bench_stage_holds_the_publisher_and_its_command_only(self) -> None:
         body = dict(stages(DOCKERFILE.read_text(encoding="utf-8")))["bench-tools"]
