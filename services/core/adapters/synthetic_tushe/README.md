@@ -14,6 +14,7 @@ Clients of the synthetic enterprise behind the interfaces in `adapters`. `CaseCl
 
 ## What is done
 
+- `case_lists.go` (the generic list port, EVD-07) and its test. `targets/`: Outcome's two reads of the case system (A1052), a package of its own because Execution imports this one.
 - `case_client.go`, `records.go`, `standin_client.go`, `tushe_log_reader.go` and their tests (`case_client_test.go`, `case_client_rawhash_test.go`, `complaint_conditional_test.go`, `corrupted_test.go`, `records_test.go`, `standin_client_test.go`, `standin_recorded_test.go`, `tushe_log_reader_test.go`).
 - Data-only `testdata/`: `mock_case_recordings.json`, `corrupted_recordings.json`, `standin_recordings.json`, `standin_faulted_recordings.json` and `tushe_v1_3/`. Recorded exchanges replayed by the tests; provenance is inside the files. No README of its own.
 
