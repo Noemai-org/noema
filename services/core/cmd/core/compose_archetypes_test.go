@@ -11,11 +11,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe/targets"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
@@ -68,13 +68,10 @@ func TestEachPacksReadersAreFoundByArchetypeWhateverThePacksNames(t *testing.T) 
 		if err != nil || len(got) != 3 {
 			t.Fatalf("%s: %d readers, %v; want one for each of the three kinds that leave a record", name, len(got), err)
 		}
-		for kind, is := range map[archetype]func(outcomeverifier.TargetReader) bool{
-			opensTarget:   func(r outcomeverifier.TargetReader) bool { _, ok := r.(targets.Cases); return ok },
-			addsEvidence:  func(r outcomeverifier.TargetReader) bool { _, ok := r.(targets.Attachments); return ok },
-			logsReference: func(r outcomeverifier.TargetReader) bool { _, ok := r.(targets.References); return ok },
-		} {
+		records := &standinsource.RecordSystem{}
+		for kind, want := range map[archetype]outcomeverifier.TargetReader{opensTarget: records.Subjects(), addsEvidence: records.Attached(), logsReference: records.Referenced()} {
 			entity, err := o.targetEntityOf(packCap(t, raw, kind))
-			if err != nil || !is(got[entity]) {
+			if err != nil || reflect.TypeOf(got[entity]) != reflect.TypeOf(want) {
 				t.Errorf("%s: the entity %q of %s is served by %T (%v)", name, entity, kind, got[entity], err)
 			}
 		}
