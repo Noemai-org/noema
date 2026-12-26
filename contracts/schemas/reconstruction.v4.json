@@ -415,24 +415,13 @@
                       "properties": {
                         "classification": {
                           "description": "A name of enums.v3, which the core has written since A1067, or the name an older Record holds: stored history is not rewritten, so the view serves what was stored.",
-                          "type": "string",
-                          "enum": [
-                            "SUCCESS_CONFIRMED",
-                            "REJECTED_CONFIRMED",
-                            "DEBIT_POSTED_CREDIT_UNCONFIRMED",
-                            "SETTLEMENT_PENDING",
-                            "REVERSAL_PENDING",
-                            "REVERSED_CONFIRMED",
-                            "POSSIBLE_DUPLICATE",
-                            "PARTIAL",
-                            "EXECUTION_OUTCOME_UNKNOWN",
-                            "CONTRADICTORY_STATE",
-                            "EVENT_ORDER_UNCERTAIN",
-                            "INSUFFICIENT_EVIDENCE",
-                            "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED",
-                            "FINALITY_PENDING",
-                            "COMPENSATION_PENDING",
-                            "COMPENSATION_CONFIRMED"
+                          "anyOf": [
+                            {
+                              "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/TransactionClassification"
+                            },
+                            {
+                              "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/TransactionClassification"
+                            }
                           ]
                         }
                       }

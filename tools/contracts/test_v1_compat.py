@@ -107,6 +107,27 @@ class Mutants(unittest.TestCase):
         swapped = check(mutated(lambda s: s["req.v1.json"]["$defs"]["Kind"].__setitem__("enum", ["X", "Z"])))
         self.assertIn("BREAKING", kinds(swapped))
 
+    def test_a_choice_between_string_lists_is_one_list(self):
+        """REC-19: `anyOf` of plain string lists accepts exactly the names of all of them, so the surface is that one list: a list that joins another adds names, and a name that goes is still seen."""
+        kind, other = {"$ref": "#/$defs/Kind"}, {"$ref": ID + "common.v1.json#/$defs/Kind"}
+        both = mutated(lambda s: s["req.v1.json"]["properties"].__setitem__("kind", {"description": "words", "anyOf": [kind, other]}))
+        self.assertEqual([str(p) for p in check(both)], ['ADDITIVE: req.v1.json $.kind: enumeration value(s) added: "A", "B"'])
+        pin = vc.rewrite(golden_of(), both, CODE_ROUTES)
+        self.assertEqual(pin["contracts"]["req.v1.json"]["$.kind"], {"type": "string", "enum": ['"A"', '"B"', '"X"', '"Y"']})
+        fewer = mutated(lambda s: s["common.v1.json"]["$defs"]["Kind"].__setitem__("enum", ["A"]), both)
+        self.assertEqual([str(p) for p in check(fewer, pin)], ['BREAKING: req.v1.json $.kind: enumeration value(s) removed: "B"'])
+        self.assertEqual(kinds(check(BASE, pin)), ["BREAKING"], "a branch that goes takes its names with it")
+
+    def test_a_union_of_anything_else_is_still_read_branch_by_branch(self):
+        kind = {"$ref": "#/$defs/Kind"}
+        for what, union in {"another type": {"anyOf": [kind, {"type": "integer"}]}, "a free string": {"anyOf": [kind, {"type": "string"}]}, "a bounded list": {"anyOf": [kind, {"type": "string", "enum": ["A"], "maxLength": 1}]},
+                            "a list of another type": {"anyOf": [kind, {"type": "integer", "enum": [1]}]}, "a list with no type": {"anyOf": [kind, {"enum": ["A"]}]}, "a condition": {"anyOf": [kind, {"type": "string", "enum": ["A"], "not": {"const": "A"}}]},
+                            "a reference with a bound": {"anyOf": [kind, {**kind, "maxLength": 1}]}, "a reference that leads nowhere": {"anyOf": [kind, {"$ref": "gone.v1.json"}]},
+                            "exactly one of": {"oneOf": [kind, {"type": "string", "enum": ["X"]}]}, "all of": {"allOf": [kind, {"type": "string", "enum": ["X"]}]}}.items():
+            with self.subTest(what):
+                ps = check(mutated(lambda s, u=union: s["req.v1.json"]["properties"].__setitem__("kind", u)))
+                self.assertTrue(vc.failing(ps), "a list that moved under this union is not the same list")
+
     def test_a_changed_type_pattern_or_bound_is_breaking(self):
         for name, fn in {
             "type": lambda s: s["req.v1.json"]["properties"]["text"].__setitem__("type", "integer"),

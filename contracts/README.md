@@ -593,7 +593,7 @@ Date: 2026-12-24. Status: [REC] until a decision record adopts it (PERD P.2).
 
 Date: 2026-12-25. Status: [REC] until a decision record adopts it (PERD P.2).
 
-- **What changed.** A minor change in place. In the section OBSERVED_STATE the fact `classification` is a name of `enums.v1` or of `enums.v3`. It was a name of `enums.v1` only. The schema writes the sixteen names as one list, so that the `/v1` compatibility pin (`tools/contracts/v1_compat.py`) sees names added and none removed; a test holds the list equal to the two enumerations.
+- **What changed.** A minor change in place. In the section OBSERVED_STATE the fact `classification` is a name of `enums.v1` or of `enums.v3`. It was a name of `enums.v1` only.
 - **Why.** The core has written the names of `enums.v3` since A1067, and the view serves what the Record holds. For the four renamed classifications the served body was therefore refused by whoever checked it: ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED, FINALITY_PENDING, COMPENSATION_PENDING and COMPENSATION_CONFIRMED. The free rehearsal of US-13 found it.
 - **Why both.** A Record written before A1067 holds the old names, and stored history is not rewritten.
 - **Migration note.** Additive: every body that was valid stays valid. A reader that switches over the classification must know both names of each of the four. `reconstruction.v3` is pinned by digest and does not change.
