@@ -232,6 +232,24 @@ class Join(Base):
         self.edit(3, f"results/{HOSTILE}.json", lambda d: d.update(gate_trips={"A_GATE": 0, "B_GATE": 1, "C_GATE": None}))
         self.assertEqual(trips(self.passes), [f"{HOSTILE}: B_GATE 1", f"{HOSTILE}: C_GATE not evaluated"])
 
+    def test_a_pass_that_never_reads_the_governed_gates_does_not_fail_the_run_for_it(self) -> None:
+        """A957, INV-03: the runner writes the later result form, with no gate evaluated, for an ordinary case whose Record holds a later event. The whole suite of 26 December 2026 handled 48 of 48 cases and still ended with 1."""
+        self.edit(1, f"results/{PLAIN}.json", lambda d: d.update(gate_trips={"A_GATE": None, "B_GATE": None}))
+        chosen = self.dir / "chosen.txt"
+        chosen.write_text("\n".join(self.CHOSEN), encoding="utf-8")
+        argv = ["join", "--suite", str(self.suite), "--cases", str(chosen), "--passes", str(self.passes), "--run-id", RUN, "--commit-sha", SHA, "--out", str(self.out)]
+        with redirect_stdout(io.StringIO()) as told, redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(main(argv), 0, said.getvalue())
+        self.assertIn("governed-write gates: not evaluated in the ordinary passes (4 cases)", told.getvalue(), "it is said, and never called zero")
+        for gates in ({"A_GATE": 1, "B_GATE": None}, {"A_GATE": 0, "B_GATE": None}):  # something read this case's gates: a trip or a gap is a finding in any pass
+            with self.subTest(gates):
+                self.edit(1, f"results/{PLAIN}.json", lambda d, g=gates: d.update(gate_trips=g))  # type: ignore[misc]
+                self.assertIn(f"{PLAIN}: B_GATE not evaluated", trips(self.passes, ordinary={"1", "2", "3"}))
+
+    def test_a_governed_pass_that_evaluated_no_gate_is_a_finding(self) -> None:
+        self.edit(3, f"results/{HOSTILE}.json", lambda d: d.update(gate_trips={"A_GATE": None}))
+        self.assertEqual(trips(self.passes, ordinary={"1", "2"}), [f"{HOSTILE}: A_GATE not evaluated"])
+
     def test_a_joined_run_is_never_written_over(self) -> None:
         self.joined()
         with self.assertRaisesRegex(PassError, "already there"):
