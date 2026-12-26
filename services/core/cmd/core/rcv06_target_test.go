@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
 
@@ -92,6 +94,7 @@ type rcvTarget struct {
 	URL, ReadFile, WriteFile string
 	benchURL, benchCred      string
 	log                      *rcvLog
+	db                       *pgxpool.Pool // the target's own database, for a test that makes the target slow: no part of Noema has it
 }
 
 type rcvLog struct {
@@ -106,7 +109,7 @@ func (l *rcvLog) String() string              { l.mu.Lock(); defer l.mu.Unlock()
 func rcvStartTarget(t *testing.T, module, tenant string) *rcvTarget {
 	t.Helper()
 	bin := rcvBuild(t, module)
-	_, dsn := testpg.NewDatabase(t) // the target's own database: Noema never reads it
+	db, dsn := testpg.NewDatabase(t) // the target's own database: Noema never reads it
 	dir := t.TempDir()
 	write := func(name, v string) string {
 		p := filepath.Join(dir, name)
@@ -119,7 +122,7 @@ func rcvStartTarget(t *testing.T, module, tenant string) *rcvTarget {
 	if len(tag) > 24 {
 		tag = tag[len(tag)-24:]
 	}
-	tg := &rcvTarget{ReadFile: write("read", "synthetic-read-"+tag), WriteFile: write("write", "synthetic-write-"+tag), benchCred: "synthetic-bench-" + tag, log: &rcvLog{}}
+	tg := &rcvTarget{ReadFile: write("read", "synthetic-read-"+tag), WriteFile: write("write", "synthetic-write-"+tag), benchCred: "synthetic-bench-" + tag, log: &rcvLog{}, db: db}
 	benchFile := write("bench", tg.benchCred)
 	dsnFile := write("dsn", dsn)
 	runtime, bench := rcvFreeAddr(t), rcvFreeAddr(t)

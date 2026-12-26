@@ -267,3 +267,26 @@ The Founder ordered on 26 Dec 2026 that this starts now, stacked on noema#1830, 
 - Open questions (owner): none.
 - Files to read first: `services/core/cmd/core/wire_worker.go`.
 - Do not touch: the drain setting.
+
+# Session 2026-12-26 22:35 WAT · EXE-19, what the target holds when a drain gives up (HO; Codex's review of noema#1899)
+
+## Session summary
+- What changed (PR links): tests only, on this pull request. Codex: an ended call does not prove that the target did not commit; tell a write ended before it was sent from one ended after, by the target's own effects, and check every activity.
+- Tests added (REQ-EXE-004, REQ-EXE-006; INV-03, INV-07, AGENT-07, AGENT-08): `drain_effects_test.go`, over the composed Execution side, PostgreSQL and the synthetic target's process.
+
+| The drain gives up | The target holds | The Record |
+|---|---|---|
+| before the spend | nothing | no attempt |
+| after the spend, before the write is sent | nothing | one attempt; recovery writes `OUTCOME_UNKNOWN` |
+| while the target works on the write (a real lock in its database) | nothing or the one effect | the same |
+| after the target made it, before the receipt | the one effect | the same |
+
+  In each case the gate takes no further call and the grant, presented again, sends nothing. `TestAShutGateStopsEveryPortOfEveryActivity` calls every method of the nine ports of both activity types.
+- Hand mutants (2, both caught): the call does not follow the gate; one port goes round the bound.
+- Regression cases added: the same. Risks, debt entries, conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read. It merges after noema#1871. BO2's noema#1901 drains the same worker on `main`; whichever merges second takes the other in (AGENTS section 3b).
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/wire_worker.go`.
+- Do not touch: the drain setting.
