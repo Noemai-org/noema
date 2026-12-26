@@ -17,3 +17,27 @@ Overlap (3b): #1881/#1882 touch `record/anchor*`; this PR touches only `tools/ci
 
 ## Pre-work for the next agent
 - Exact next step: dispatch the workflow; the Founder restores the `ANCHOR_*` values, then run `anchor-aws.yml` for the real-store half.
+
+# Session 2026-12-26 · REC-07 / REC-08 proof · BO1: SR2's NOT READY on noema#1915 and A2323
+
+## Session summary
+- What changed (PR noema#1915): `tools/ci/record_proof.py` (worst result of a test and its subtests wins; verdict PASS / FAIL / NOT_EVALUATED; commit, run id, database version and time are required; `open_items` and `g3_item: OPEN`), `tools/ci/record_proof_faults.py` (ten planted faults against the real Record path, an apply and a judge), `.github/workflows/g3-record-proof.yml` (runs on a Record-path change and by hand; one matrix leg per fault), `tools/ci/test_record_proof.py` (19 tests).
+- Why: SR2 findings 1, 2, 4, 5 on #1915; finding 3 was closed by `ae323556b`; A2323 (every check proves it can fail; "refused as malformed" never counts).
+- Red commit: `acc812a84` (14 of 19 tests fail on behaviour). Green: the commit after it.
+
+| SR2 finding | Fix | Evidence |
+|---|---|---|
+| 1 record says PASS for a failed test | `parse` keeps the worst of the test and every `Test/sub` line | `WorstResultWins` (4 tests); a failure beats a skip beats a pass in any line order |
+| 2 three mutants left nine green | six more tests required: tail drop, chain break, publisher, `cmd/record-anchor` end to end, the positive control, the store's read/write split | `TheRequiredListCoversWhatSR2Named`; a guard that every required name exists as `func Name(` in the Go tree |
+| 3 safeguards.yml | done in `ae323556b` | `test_safeguards_wires_every_ci_test.py` passes |
+| 4 anchoring not met by the product | named open in the record JSON and here; `g3_item: OPEN`; nothing is ticked from this run | `TheRecordSaysWhatIsStillOpen` |
+| 5 no provenance | `--commit --run-id --database-version --recorded-at` are required; a run without them is bad input (exit 2), no record written | `TheRecordIsTiedToWhatWasTested` |
+
+## A2323: the proof can fail (ten planted faults)
+`forged_signed_document_may_carry_sig_and_hash`, `forged_database_signature_check_off`, `forged_go_signature_check_off`, `wrong_writer_identity_accepted`, `tail_drop_head_unchecked`, `missing_head_row_is_not_a_break`, `chain_break_ignored`, `truncation_finding_removed`, `anchor_comparison_off`, `publisher_anchors_nothing`. Each is one exact text change applied to the CI checkout, never committed; a fault whose text moved is an error. A matrix leg passes only when a test the fault targets goes red; a run that did not build or ran nothing is NOT_EVALUATED (exit 3), never a catch. All ten build with the fault in (`go vet`; three needed a fix after the first try). Locally verified red then green: `publisher_anchors_nothing` (needs no database). The other nine need the pinned database and have their first run in CI; a fault no test catches shows as a red leg, which is the finding.
+- Literal red and green on the real proof leg: a file `.plant/record-proof` plants its fault in the `none` leg; the commit that adds it is the red run, the commit that removes it the green run. Links are in the PR body.
+
+## Pre-work for the next agent
+- Exact next step: read the matrix legs; any leg red because a planted fault was NOT caught names a test that needs strengthening (record/verify or record/anchor), which is core test code for the REC-07 owner (C2).
+- Open (REC-07 owner C2, Founder): run-boundary anchoring in the product, a running publisher in `deploy/`, SEC-16 values. The G3 item is not ticked.
+- Do not touch: the real store, `anchor-aws.yml`.
