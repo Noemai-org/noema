@@ -82,5 +82,12 @@ func InputHash(in DecisionInput) (string, error) {
 		lp(r.PolicyID)
 		lp(r.Version)
 	}
+	if in.Envelope != nil { // ING-17: the envelope's hash closes the input, so every element of design §10.1 is covered; a decision with none keeps the v1 form
+		env, err := EnvelopeHash(*in.Envelope)
+		if err != nil {
+			return "", err
+		}
+		lp(env)
+	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
