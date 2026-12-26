@@ -790,3 +790,32 @@ func TestEveryEchoedFilterIsOneOfTheOffersOfTheSameBody(t *testing.T) {
 		}
 	}
 }
+
+// A2306: a period is compared like with like. At 09:00 today the figures cover 00:00 to 09:00; the comparison covers yesterday 00:00 to 09:00, never the whole of yesterday.
+func TestTheComparisonIsTheSameElapsedPartOfThePreviousPeriod(t *testing.T) { // A2306, REQ-UI-003
+	for _, pr := range []metrics.Period{metrics.Today, metrics.Last7, metrics.Last30} {
+		bd, _ := metrics.BoundsOf(pr, asOf)
+		elapsed := asOf.Sub(bd.From)
+		if got := bd.PrevTo.Sub(bd.PrevFrom); got != elapsed {
+			t.Errorf("%s: the comparison window is %v long, the figures' window is %v", pr, got, elapsed)
+		}
+		if want := asOf.AddDate(0, 0, -bd.Days); !bd.PrevTo.Equal(want) {
+			t.Errorf("%s: the comparison ends %v, want the same point of the previous period, %v", pr, bd.PrevTo, want)
+		}
+	}
+}
+
+func TestAnEventYesterdayAfterTheSameTimeOfDayIsNotInTheComparison(t *testing.T) { // A2306
+	d := dashboard(t, facts(), ptr(1), control())
+	// c9 was requested yesterday at 10:00 and c7 at 22:00; at 09:00 today neither had happened yet in the previous period
+	wantCount(t, d, 0, "today", "requests", "previous")
+	wantCount(t, d, 0, "today", "verified_resolutions", "previous")
+	per := d["period"].(map[string]any)
+	from, _ := time.Parse(time.RFC3339, per["from"].(string))
+	obs, _ := time.Parse(time.RFC3339, per["observed_to"].(string))
+	pf, _ := time.Parse(time.RFC3339, per["previous_from"].(string))
+	pt, _ := time.Parse(time.RFC3339, per["previous_to"].(string))
+	if pt.Sub(pf) != obs.Sub(from) {
+		t.Errorf("the comparison is %v long and the figures' window is %v", pt.Sub(pf), obs.Sub(from))
+	}
+}
