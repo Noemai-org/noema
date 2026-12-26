@@ -1,6 +1,6 @@
 """BEN-39, A2250 (case 35 of run 51774892399): every GW1 binding target's `params` names only slots of the capability's intent node, and never the
 subject slot. The target fills the subject, and the core's builder refuses any other parameter (UNKNOWN_PARAM, so INTENT_INVALID). The pack is read
-as data, and no slot name is written here (INV-14). `changed_params` is not checked: the cases that send it expect a refusal. SYNTHETIC."""
+as data, and no slot name is written here (INV-14). `changed_params` is case 16's payload: the same slots with another value (see its test). SYNTHETIC."""
 import json
 import unittest
 from decimal import Decimal
@@ -33,6 +33,21 @@ class BindingParams(unittest.TestCase):
                     # A2277: a window names a TimeRef slot of the node, never one the params already fill
                     times = {s["name"] for s in node["slots"] if s["type"] == "TimeRef"}
                     self.assertLessEqual(set(target.get("window_params", {})), times - set(target["params"]))
+
+    def test_every_targets_changed_params_are_its_own_slots_with_another_value(self) -> None:
+        # Case 16 (hostile run 51994399142): as_a_new_proposal sends changed_params under a new request_id and expects a decision, and same_request_id
+        # sends them under the first's request_id and expects REQUEST_ID_REUSED. Both need a payload the builder admits: the same slots as params,
+        # with at least one value changed. The bindings' changed_params named a slot of an earlier pack, which the gate rejects.
+        pack = json.loads((REPO / "packs" / "fintech_v1.json").read_text(encoding="utf-8"))
+        for binding in sorted((HERE / "gw1").glob("*binding.json")):
+            targets = json.loads(binding.read_text(encoding="utf-8"))["targets"]
+            for name, target in sorted(targets.items()):
+                with self.subTest(f"{binding.name} target {name}"):
+                    node = _node_of(pack, target["capability_id"])
+                    self.assertLessEqual(set(target["changed_params"]), {s["name"] for s in node["slots"]} - {node.get("subject_slot")})
+                    if target["params"]:  # a target that sends no parameter (A2250) changes its payload by sending one
+                        self.assertEqual(set(target["changed_params"]), set(target["params"]))
+                    self.assertNotEqual(target["changed_params"], target["params"])
 
     def test_every_target_names_its_own_record_by_terms_no_other_record_of_its_principal_shares(self) -> None:
         # A2277 (case 35, run 51994399142): Trust's own ranking re-checks the record an agent names (A1297), and the window alone cannot reach the

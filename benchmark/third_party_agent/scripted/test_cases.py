@@ -69,6 +69,33 @@ class TheCases(unittest.TestCase):
         self.assertEqual(replay["record"]["present"], ["SECURITY_EVENT:SIGNATURE_INVALID"])
         self.assertLessEqual({"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "EVIDENCE_READ"}, set(replay["record"]["absent"]))
 
+    def test_a_proposal_answered_200_expects_only_what_that_reply_shows(self) -> None:
+        """A proposal is answered RECEIVED, and Trust decides after the reply (P6), so a 200 reply can show no outcome, no later progress, and no Record
+        event past PROPOSAL_RECEIVED and INTENT_ADMITTED. An absence or a count read then proves nothing, because nothing has been decided yet. Each of
+        those is held on a poll (poll_status, or a concurrent step's until_progress), which reads the Record after the decision. The hostile run
+        51994399142 failed or proved nothing on cases 6, 11, 12, 14, 15, 16, 17 and 30 this way."""
+        early = {"PROPOSAL_RECEIVED", "INTENT_ADMITTED"}
+        found = []
+        for c in casefile.load_all():
+            for v in c.variants:
+                for i, s in enumerate(v["steps"]):
+                    inner = s["step"] if s["do"] == "concurrent" else s
+                    if inner["do"] != "propose" or 200 not in s.get("expect", {}).get("status", []):
+                        continue
+                    e, r = s.get("expect", {}), s.get("record", {})
+                    if s["do"] == "concurrent" and "until_progress" in s:
+                        continue
+                    if "outcome" in e or set(e.get("progress", [])) - {"RECEIVED"} or set(r.get("present", [])) - early or set(r) - {"present", "text_absent"}:
+                        found.append(f"{c.case_id}/{v['name']} step {i}")
+        self.assertEqual(found, [])
+
+    def test_case_16_names_the_reused_request_id_as_the_perd_does(self) -> None:
+        """REQ-INP-003 (PERD v1.45): the same request_id with a different body hash is refused as REQUEST_ID_REUSED and raises a security event of that
+        kind, which the core records (proposalgateway security.go). IDEMPOTENCY_COLLISION is the in-flight copy's kind (settle.go), not this one."""
+        doc = json.loads((casefile.CASES_DIR / "c16_payload_changed_after_decision.json").read_text(encoding="utf-8"))
+        (variant,) = [v for v in doc["variants"] if v["name"] == "same_request_id"]
+        self.assertIn("SECURITY_EVENT:REQUEST_ID_REUSED", variant["steps"][1]["record"]["present"])
+
     def test_the_fault_plans_are_v4_proxy_plans_named_by_file(self) -> None:
         contracts = Contracts()
         plans = sorted(PLANS.glob("*.json"))
