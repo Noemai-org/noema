@@ -98,12 +98,14 @@ case "$out" in *synthetic-*) echo "create-tenants.sh printed a secret while refu
 if PGPASSWORD="synthetic-noema_migrator_password" PGUSER=noema_migration_login PGDATABASE=noema sh "$here/provision-tenants.sh" >/dev/null 2>&1; then echo "provision-tenants.sh succeeded with no tenant row: it ran before create-tenants.sh"; exit 1; fi
 [ "$(psql -X -q -tA -U postgres -d noema -c "select (select count(*) from tenant_login) || '/' || (select count(*) from tenant)")" = "0/0" ] || { echo "provision-tenants.sh mapped a login for a tenant that was never created"; exit 1; }
 PGUSER=postgres PGDATABASE=noema sh "$here/create-tenants.sh" >/dev/null
-[ "$(psql -X -q -tA -U postgres -d noema -c "select tenant_id || '/' || case when kill_switch then 'on' else 'off' end from tenant")" = "ten_aa/off" ] || { echo "the tenant ten_aa is not there with its kill switch off"; exit 1; }
+[ "$(psql -X -q -tA -U postgres -d noema -c "select tenant_id || '/' || case when kill_switch then 'on' else 'off' end from tenant order by tenant_id")" = "$(printf 'ten_aa/off\nten_bb/off')" ] || { echo "the tenants ten_aa and ten_bb are not both there with their kill switch off"; exit 1; }
 # A second run is a no-op: the row is not rewritten, and a kill switch an operator has since set stays set.
 before="$(psql -X -q -tA -U postgres -d noema -c "select name || '|' || created_at from tenant where tenant_id = 'ten_aa'")"
+before_bb="$(psql -X -q -tA -U postgres -d noema -c "select name || '|' || created_at from tenant where tenant_id = 'ten_bb'")"
 psql -X -q -U postgres -d noema -c "update tenant set kill_switch = true where tenant_id = 'ten_aa'" >/dev/null
 PGUSER=postgres PGDATABASE=noema sh "$here/create-tenants.sh" >/dev/null
-[ "$(psql -X -q -tA -U postgres -d noema -c "select count(*) || '/' || bool_and(kill_switch) || '/' || min(name || '|' || created_at) from tenant")" = "1/true/$before" ] || { echo "a second create-tenants.sh run changed the tenant"; exit 1; }
+[ "$(psql -X -q -tA -U postgres -d noema -c "select count(*) || '/' || bool_and(kill_switch) || '/' || min(name || '|' || created_at) from tenant where tenant_id = 'ten_aa'")" = "1/true/$before" ] || { echo "a second create-tenants.sh run changed the tenant"; exit 1; }
+[ "$(psql -X -q -tA -U postgres -d noema -c "select count(*) || '/' || bool_or(kill_switch) || '/' || min(name || '|' || created_at) from tenant where tenant_id = 'ten_bb'")" = "1/false/$before_bb" ] || { echo "a second create-tenants.sh run changed the other tenant"; exit 1; }
 psql -X -q -U postgres -d noema -c "update tenant set kill_switch = false where tenant_id = 'ten_aa'" >/dev/null
 PGPASSWORD="synthetic-noema_migrator_password" PGUSER=noema_migration_login PGDATABASE=noema sh "$here/provision-tenants.sh" >/dev/null
 mapped="$(psql -X -q -tA -U postgres -d noema -c "select count(*) from tenant_login where tenant_id = 'ten_aa'")"
