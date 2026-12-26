@@ -130,5 +130,12 @@ class LiveExpectation(unittest.TestCase):
                     self.assertEqual(matrix.live_expectation(source, target, everything), "refused", (source, target))
 
 
+def load_tests(loader, tests, _pattern):
+    """The rule of the channel_egress network has its own file (TRU-25); it runs wherever this one does."""
+    import test_channel_egress
+    tests.addTests(loader.loadTestsFromModule(test_channel_egress))
+    return tests
+
+
 if __name__ == "__main__":
     unittest.main()

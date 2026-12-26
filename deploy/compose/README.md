@@ -97,7 +97,7 @@ The POC topology (PLT-04; PERD §65.1, REQ-OPS-001). Local use only.
 
 ### Networks
 
-`edge_net` (ui, core, model; PERD §65.1), `svc_net` (core, model), `data_net` (core, postgres, temporal), `tushe_net` (core), `provider_egress` (model only), `bench_net` (the oracle side: mock-case, its database, the hostility proxy, the stand-in, their anchors, and the bench runner; unreachable from core and model). All of these except `provider_egress` are Docker-internal. One further network, `ui_publish_net`, has the UI as its only member: it is how the UI publishes its port to localhost, and it is the UI's only route out. It is not one of the six networks of PERD §65.1; it exists so that `edge_net` can be internal (see "Routes out").
+`edge_net` (ui, core, model; PERD §65.1), `svc_net` (core, model), `data_net` (core, postgres, temporal), `tushe_net` (core), `channel_egress` (core only; closed, see "The channel network"), `provider_egress` (model only), `bench_net` (the oracle side: mock-case, its database, the hostility proxy, the stand-in, their anchors, and the bench runner; unreachable from core and model). All of these except `provider_egress` are Docker-internal. One further network, `ui_publish_net`, has the UI as its only member: it is how the UI publishes its port to localhost, and it is the UI's only route out. It is not one of the six networks of PERD §65.1; it exists so that `edge_net` can be internal (see "Routes out").
 
 Profiles: `dev`, `ci`, `bench`, `demo` start the same five services (postgres, temporal, core, model, ui). The files under `services/` add their own services to `ci`, `bench`, `demo`, `relay` or `netcheck` as each file's `profiles:` line says (mock-case: ci, bench, demo, netcheck; stand-in and hostility proxy: ci, bench, netcheck; webhook relay: relay, ci, bench, netcheck; evil provider and bench runner: bench only). The bench runner sits on `bench_net` and `edge_net`: it is the one caller that reaches both the oracle side and the core's public API, and `netcheck/profiles.py` keeps the core and the model off `bench_net`. The reference partner listener (demo) is not in Compose: the header of `docker-compose.yml` says it does not exist yet, and I found no Compose wiring for `benchmark/partner_listener`. `netcheck` holds the matrix fixtures and is never started by `make up`.
 
@@ -117,12 +117,24 @@ Postgres creates `noema` (owner `noema_migrator`, a `NOLOGIN` role whose only lo
 
 The only networks that are not Docker-internal are `provider_egress` (the model, for providers, PERD §65.1) and `ui_publish_net` (the UI, to publish its port). So:
 
-- the **core** has no route out at all;
+- the **core** has no route out at all: its networks, `channel_egress` included, are Docker-internal;
 - the **model** reaches outside only through `provider_egress`;
 - the **UI** reaches outside only through `ui_publish_net`;
 - only the UI publishes a port, on `127.0.0.1:8082`.
 
 Step 5 of the matrix proves it: a listener on the host stands for an address outside the stack. The core, and a probe carrying the model's networks minus `provider_egress`, must not reach it; the model (through `provider_egress`) and the UI may. Shared environments still need the host firewall rules REQ-OPS-001 also requires.
+
+### The channel network (TRU-25, 24 Dec 2026)
+
+`channel_egress` is for the core's handoff channels (PERD v1.42 §65.1, [REC]; A1874). The core is its only member. **It is closed** (A1877, A1900): it is Docker-internal, so it has no route out, and its host list, `channel-egress/hosts.json`, is empty. The Compose setting is what closes it; the list is not read by any running service.
+
+`netcheck/channel_egress.py` (run by `netcheck/profiles.py` on every profile) refuses: a network that is not internal or has a driver or an option; any member but the core; a container that shares another's network namespace; a list that is missing, malformed or has one entry that is not a plain public host name (a wildcard, an IP address, a scheme, a port, a container name); and, for now, **any** listed host, because nothing here enforces a list by host name.
+
+To open a host later, first decide how the list is enforced. The choices, none of them made here:
+
+1. The host firewall of the shared environment, as for `provider_egress`. No new component; the network stops being internal, a firewall works on addresses and not on names, and a local stack has no such limit.
+2. A forward proxy that allows a connection by host name, as the only member with a route out; the core's network stays internal. This is the strongest choice, and it is a new service and image, so it needs approval (AGENT-14).
+3. A check in the core's own channel client. No new component; it does not hold if the core is compromised, so it is an addition to 1 or 2 and never the only control.
 
 ### Egress allowlist for the model service's providers
 

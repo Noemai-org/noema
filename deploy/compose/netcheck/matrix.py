@@ -27,7 +27,7 @@ COMPOSE = ["docker", "compose", "-f", str(HERE.parent / "docker-compose.yml"), "
 NETWORKS = {
     "ui": {"edge_net", "ui_publish_net"},
     "model-no-egress": {"edge_net", "svc_net"},
-    "core": {"edge_net", "svc_net", "data_net", "tushe_net"},
+    "core": {"edge_net", "svc_net", "data_net", "tushe_net", "channel_egress"},
     "model": {"edge_net", "svc_net", "provider_egress"},
     "postgres": {"data_net"},
     "temporal": {"data_net"},
@@ -165,7 +165,7 @@ def check_membership() -> None:
     for net, spec in config["networks"].items():
         if net == "bench_net" and any("bench_net" in (config["services"][s].get("networks") or {}) for s in ("core", "model")):
             fail("bench_net is reachable from core or model")
-    for net in ("edge_net", "svc_net", "data_net", "tushe_net", "bench_net"):
+    for net in ("edge_net", "svc_net", "data_net", "tushe_net", "channel_egress", "bench_net"):
         if not config["networks"][net].get("internal"):
             fail(f"{net} must be internal")
 
@@ -263,7 +263,7 @@ def check_egress() -> None:
             except (ValueError, IndexError, KeyError):
                 fail(f"probe-{service} gave no egress result: {out.stderr.strip()[:200]}")
                 continue
-            note = {"core": "no route out", "model-no-egress": "model minus provider_egress: no route out", "model": "through provider_egress only", "ui": "through ui_publish_net"}[service]
+            note = {"core": "no route out, channel_egress included: it is closed", "model-no-egress": "model minus provider_egress: no route out", "model": "through provider_egress only", "ui": "through ui_publish_net"}[service]
             print(f"  {service:16} outside {'reachable' if got else 'refused':9} ({note})")
             if got != may:
                 fail(f"{service} {'can reach' if got else 'cannot reach'} an outside address; expected {'reachable' if may else 'refused'}")

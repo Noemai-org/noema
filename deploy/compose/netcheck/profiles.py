@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import channel_egress  # noqa: E402
 import vellum  # noqa: E402
 
 COMPOSE_FILE = Path(__file__).resolve().parent.parent / "docker-compose.yml"
@@ -118,7 +119,7 @@ PROFILES = ("dev", "ci", "bench", "demo")
 # PERD section 65.1, independent of the Compose file. network_mode "none" services (credential sidecars) have no networks.
 NETWORKS = {
     "ui": {"edge_net", "ui_publish_net"},
-    "core": {"edge_net", "svc_net", "data_net", "tushe_net"},
+    "core": {"edge_net", "svc_net", "data_net", "tushe_net", "channel_egress"},
     "model": {"edge_net", "svc_net", "provider_egress"},
     "postgres": {"data_net"},
     "temporal": {"data_net"},
@@ -1076,7 +1077,7 @@ def check(cfg, profile):
         if (net in EXTERNAL) == internal:
             bad.append(f"{profile}: network {net} is {'internal' if internal else 'external'}; "
                        f"{'external' if net in EXTERNAL else 'internal'} expected")
-    return bad
+    return bad + channel_egress.problems(cfg)  # TRU-25: the core only, and closed
 
 
 def self_test(configs):
@@ -1671,7 +1672,8 @@ def main():
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional bench policy publisher overlay (A796, A799)")
     failures += found
     # The vellum targets (ENV-23, ENV-24, ENV-25) are in no profile above: their own rule reads their resolved profile.
-    found = vellum.problems(resolved("vellum"))
+    targets = resolved("vellum")
+    found = vellum.problems(targets) + channel_egress.problems(targets)
     print(f"{'FAIL' if found else 'ok  '} profile vellum: the reference bank and the record service")
     failures += found
     # The names the core reads are the Env... constants of its model client (noema#563). When that file is in this tree the two lists must be the same set, so the Compose file and the
