@@ -409,3 +409,16 @@ Release C took this in on 2026-12-25: its 0097 is 0115 and its 0098 is 0116 (noe
 ## Pre-work for the next agent
 - Exact next step: SR reads noema#1884, then this. After release A merges, one GW1 run in free replay on the final head.
 - Do not touch: the three values.
+
+# Session 2026-12-26 14:20 WAT · EXE-18 · release C on release B's final head
+
+## Session summary
+- What changed (noema#1794): release B, with release A at `5e7a2deda`, `main` and noema#1884, is merged in (A2235). Migrations 0115 and 0116 are 0212 and 0213: 0213 replaces a function of 0207, so it runs after it. `compose_verifier.go` takes `main`'s archetypes.
+- Found by the merge: `main` fixed the order in which a target's version is read (EXE-04, INV-17) on the reader that this release replaces. Taking either side of the conflict would have dropped the fix without a word. `main`'s regression test is kept on the new reader, where it failed (`version_token v2`, want v1), and `portread/transaction.go` now reads the version before the facts.
+- Adversarial QA: 6 hand mutants of the fix, all caught. The version and the facts share one deadline, as on `main`: a version that never answers leaves the payload not complete, so no grant.
+- Debt entries: none. Conflicts raised: none.
+- Merge order: this release refuses GOVERNED for a capability whose pack declares no handoff, and the account pack declares none until noema#1831 (G2). Between the two merges the GW1 stack does not start (G2's rehearsal on noema#1794). That is a refusal, not a wrong write.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this after release B. noema#1840 and the EVD-07 stack take this head in.
+- Do not touch: the three values of docs#444.
