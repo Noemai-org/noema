@@ -158,3 +158,27 @@ Built from noema#1738 at `0f1053a6a` with the new issuer's own program, in a scr
 - Open questions (owner): none of its own.
 - Files to read first: `benchmark/governed/handoff.py`.
 - Do not touch: the shared cases (`services/core/orchestrator/handoff/openstore/handoff_one.synthetic.json`) without both tests.
+
+# Session 2026-12-26 UTC · BEN-42, audit against main (AGENTS §3a; BO1)
+
+## Audit
+| done_when item (tasks.csv) | what `main` satisfies | missing |
+|---|---|---|
+| rule scores a governed ESCALATE from the Record | `benchmark/governed/handoff.py` `evaluate` (l.213), `case_problems`; tests `test_handoff.py` (about 35 cases: one handoff, two, none, shadow, mode, another run, another tenant) | none |
+| ... and from the synthetic channel target's own log; the result names both | Only half. A business write is also read from the target's side: `case_problems` fails `BUSINESS_WRITE` on the result's `environment.effects` and `dispatches` (`test_a_write_that_only_the_target_shows_fails`, `test_handoff.py:269`). The handoff itself is read from the Record only, and `render` names one source | no channel target exists; the result does not name the second source |
+| `any_write` results unchanged | rule 1 returns `{"rule": "1", "cases": {}, "not_judged": []}`; three scorecards pinned by sha256 in `test_escalate_rule.py` | none |
+| old and new versions reproducible | `--escalate-rule {1,2}`, default 1 (`benchmark/scoring/__main__.py:269`) | none |
+| order's cases: channel down, lost reply, false success, console-only, wrong tenant's channel | console-only is the rule itself; wrong tenant is `ANOTHER_TENANT` (`test_an_event_of_another_tenant_fails`). Channel down, lost reply, false success have no case | blocked, see CONFLICT |
+
+## CONFLICT DETECTED (BEN-42 row and the Architect's 24 Dec order against A2043)
+- Affected IDs: BEN-42 row of tasks.csv, A1885, A2043, A2119, REQ-TRU-010.
+- Evidence: the row and the order ask for a score from the Record and the channel target's own log. `DEC-2026-12-24-rulings-a1978-a2050.md` §1 (A2043): the console is the only handoff destination; no channel is built, merged or tested until the Founder decides. The earlier session already raised this (2026-12-24 14:45).
+- Alternatives: (a) keep rule 2 as it is, console-only, and read the console's own item as the second source once HO's console exposes it; (b) lift A2043 and build the channel target plus the three channel cases as a new suite version.
+- Blast radius: none for (a). (b) adds a channel in `adapters/` and a suite; gw1-v1 and gw1-run-101 are untouched either way.
+- Decision required: the Founder or the Architect, for (a) or (b).
+- Safer reading applied meanwhile: no channel code and no channel cases built; rule 2 unchanged.
+
+## Pre-work for the next agent
+- Exact next step: on (b), add the cases as a new suite version, never into gw1-v1 or gw1-run-101, each proved from the target's own log and failing when its protection is off.
+- Open questions (owner): which of (a) or (b) (Founder).
+- Do not touch: rule 1, held-out and oracle material.
