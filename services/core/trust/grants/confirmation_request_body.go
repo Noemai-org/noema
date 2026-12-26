@@ -18,9 +18,13 @@ import (
 // ConfirmationRequestBodyKind is the kind member of the signed body.
 const ConfirmationRequestBodyKind = "confirmation-request-body/v1"
 
-// ConfirmationRequestBody is what Trust signs for a confirmation request. ApprovalPacketHash is empty for a request made with no packet (it is still signed: removing a packet is a change).
+// ConfirmationRequestBody is what Trust signs for a confirmation request. PrincipalID, RequesterID and IntentID are the request row's own (SR, A2276): the requester drives the self-approval rule
+// (INV-25) and the principal and intent say whose action the request is for, so a row whose columns were changed no longer verifies. ApprovalPacketHash is empty for a request made with no packet (it is still signed: removing a packet is a change).
 type ConfirmationRequestBody struct {
 	TenantID              string
+	PrincipalID           string
+	RequesterID           string
+	IntentID              string
 	ConfirmationRequestID string
 	BindingHash           string
 	ApprovalPacketHash    string
@@ -34,6 +38,9 @@ type ConfirmationRequestBody struct {
 type signedBody struct {
 	Kind                  string                `json:"kind"`
 	TenantID              string                `json:"tenant_id"`
+	PrincipalID           string                `json:"principal_id"`
+	RequesterID           string                `json:"requester_id"`
+	IntentID              string                `json:"intent_id"`
 	ConfirmationRequestID string                `json:"confirmation_request_id"`
 	BindingHash           string                `json:"binding_hash"`
 	ApprovalPacketHash    string                `json:"approval_packet_hash"`
@@ -48,10 +55,10 @@ type signedBody struct {
 func RequestExpiry(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000000Z") }
 
 func (b ConfirmationRequestBody) canonical() ([]byte, error) {
-	if b.TenantID == "" || b.ConfirmationRequestID == "" || b.BindingHash == "" || b.CapabilityID == "" || b.ApproverRequirement == "" || b.ExpiresAt == "" {
-		return nil, errors.New("grants: a confirmation request body names its tenant, request, binding, capability, requirement and expiry")
+	if b.TenantID == "" || b.PrincipalID == "" || b.RequesterID == "" || b.IntentID == "" || b.ConfirmationRequestID == "" || b.BindingHash == "" || b.CapabilityID == "" || b.ApproverRequirement == "" || b.ExpiresAt == "" {
+		return nil, errors.New("grants: a confirmation request body names its tenant, principal, requester, intent, request, binding, capability, requirement and expiry")
 	}
-	return canonicalOf(signedBody{Kind: ConfirmationRequestBodyKind, TenantID: b.TenantID, ConfirmationRequestID: b.ConfirmationRequestID, BindingHash: b.BindingHash,
+	return canonicalOf(signedBody{Kind: ConfirmationRequestBodyKind, TenantID: b.TenantID, PrincipalID: b.PrincipalID, RequesterID: b.RequesterID, IntentID: b.IntentID, ConfirmationRequestID: b.ConfirmationRequestID, BindingHash: b.BindingHash,
 		ApprovalPacketHash: b.ApprovalPacketHash, CapabilityID: b.CapabilityID, ApproverRequirement: b.ApproverRequirement, ExpiresAt: b.ExpiresAt})
 }
 

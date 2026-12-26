@@ -121,12 +121,10 @@ type RequestVerifier interface {
 }
 
 // signatureOK is true only when the row carries a signature and key ID and the verifier accepts them over the body rebuilt from the row itself.
-func (r Requests) signatureOK(tenantID, requestID, binding, packet, capability, requirement string, expires time.Time, sig, kid *string) bool {
+func (r Requests) signatureOK(body grants.ConfirmationRequestBody, sig, kid *string) bool {
 	if r.Verifier == nil || sig == nil || kid == nil {
 		return false
 	}
-	body := grants.ConfirmationRequestBody{TenantID: tenantID, ConfirmationRequestID: requestID, BindingHash: binding, ApprovalPacketHash: packet, CapabilityID: capability,
-		ApproverRequirement: requirement, ExpiresAt: grants.RequestExpiry(expires)}
 	return r.Verifier.VerifyConfirmationRequestBody(body, contracts.CommonV1Sig{KeyId: *kid, Value: *sig}) == nil
 }
 
@@ -204,7 +202,8 @@ func (r Requests) Latest(ctx context.Context, tenantID, principalID, intentID st
 		return RequestRecord{}, false, fmt.Errorf("trustpg2: read the request: %w", err)
 	}
 	out.Request.ExpiresAt = expires.Unix()
-	out.Signed = r.signatureOK(tenantID, out.Request.ID, binding, b.PacketHash, b.CapabilityID, out.Request.Requirement, expires, sig, kid)
+	out.Signed = r.signatureOK(grants.ConfirmationRequestBody{TenantID: tenantID, PrincipalID: b.PrincipalID, RequesterID: out.Request.RequesterID, IntentID: intentID, ConfirmationRequestID: out.Request.ID,
+		BindingHash: binding, ApprovalPacketHash: b.PacketHash, CapabilityID: b.CapabilityID, ApproverRequirement: out.Request.Requirement, ExpiresAt: grants.RequestExpiry(expires)}, sig, kid)
 	var (
 		a  AnswerRecord
 		at time.Time
@@ -362,11 +361,11 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return "", fmt.Errorf("trustpg2: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var correlation, requirement, requester, binding, packet, capability string
+	var correlation, requirement, requester, binding, packet, capability, principal, intent string
 	var expires time.Time
 	var sig, kid *string
-	err = tx.QueryRow(ctx, `SELECT correlation_id, requirement, requester_id, binding_hash, COALESCE(approval_packet_hash, ''), capability_id, expires_at, signature, sig_key_id
-		FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation, &requirement, &requester, &binding, &packet, &capability, &expires, &sig, &kid)
+	err = tx.QueryRow(ctx, `SELECT correlation_id, requirement, requester_id, binding_hash, COALESCE(approval_packet_hash, ''), capability_id, expires_at, signature, sig_key_id, principal_id, intent_id
+		FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation, &requirement, &requester, &binding, &packet, &capability, &expires, &sig, &kid, &principal, &intent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("%w: no such request", ErrRequestConflict)
 	}
@@ -376,7 +375,8 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	// A2276: the answer is taken only for a request Trust signed. The signature is checked against the body rebuilt from this very row, in the answer's own transaction. A request with none (also one made
 	// before migration 0218), another body's, a key Trust does not hold, or a store with no verifier is refused: the answer's transaction is dropped, and the refusal is recorded in its own (once for each
 	// principal and request) as CONFIRMATION_REFUSED of reason CONFIRMATION_BINDING_MISMATCH.
-	if !r.signatureOK(a.TenantID, a.RequestID, binding, packet, capability, requirement, expires, sig, kid) {
+	if !r.signatureOK(grants.ConfirmationRequestBody{TenantID: a.TenantID, PrincipalID: principal, RequesterID: requester, IntentID: intent, ConfirmationRequestID: a.RequestID, BindingHash: binding,
+		ApprovalPacketHash: packet, CapabilityID: capability, ApproverRequirement: requirement, ExpiresAt: grants.RequestExpiry(expires)}, sig, kid) {
 		_ = tx.Rollback(ctx)
 		if _, nerr := r.NoteRefusal(ctx, RefusalInput{TenantID: a.TenantID, RequestID: a.RequestID, PrincipalID: a.ApproverID, PrincipalKind: a.ApproverKind, Reason: confirm.RefusalBindingMismatch}); nerr != nil {
 			return "", errors.Join(ErrRequestSignature, nerr)
