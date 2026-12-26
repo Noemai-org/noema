@@ -1,6 +1,6 @@
 package web_test
 
-// UI-08 slice 4 (REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-TRU-017; INV-04, INV-12, INV-25, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2022): the approvals and cases screens' routes. The read
+// UI-08 slice 4 (REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-TRU-017; INV-04, INV-12, INV-25, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2022): the approvals and actions screens' routes. The read
 // side is a fake here (the real one is tested on a real database in console/read); what is tested is what the handler turns it into: contracts, words, masks, roles and the one answer for everything
 // that is not allowed. All data is SYNTHETIC.
 
@@ -25,7 +25,7 @@ import (
 type fakeAC struct {
 	mu        sync.Mutex
 	approvals []derive.ApprovalFacts
-	cases     []derive.CaseFacts
+	actions   []derive.ActionFacts
 	err       error
 	filters   []string
 }
@@ -58,31 +58,31 @@ func (f *fakeAC) Approval(_ context.Context, id string) (derive.ApprovalFacts, t
 	return derive.ApprovalFacts{}, t0, false, nil
 }
 
-func (f *fakeAC) Cases(_ context.Context, _ *read.Cursor, size int) (read.CasePage, error) {
+func (f *fakeAC) Actions(_ context.Context, _ *read.Cursor, size int) (read.ActionPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return read.CasePage{}, f.err
+		return read.ActionPage{}, f.err
 	}
-	rows := f.cases
+	rows := f.actions
 	if len(rows) > size {
 		rows = rows[:size]
 	}
-	return read.CasePage{Rows: rows, Now: t0}, nil
+	return read.ActionPage{Rows: rows, Now: t0}, nil
 }
 
-func (f *fakeAC) Case(_ context.Context, ref string) (derive.CaseFacts, time.Time, bool, error) {
+func (f *fakeAC) Action(_ context.Context, ref string) (derive.ActionFacts, time.Time, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return derive.CaseFacts{}, time.Time{}, false, f.err
+		return derive.ActionFacts{}, time.Time{}, false, f.err
 	}
-	for _, c := range f.cases {
+	for _, c := range f.actions {
 		if c.Ref == ref {
 			return c, t0, true, nil
 		}
 	}
-	return derive.CaseFacts{}, t0, false, nil
+	return derive.ActionFacts{}, t0, false, nil
 }
 
 type fakeLabels map[string]string
@@ -137,7 +137,7 @@ func approvalRow(t *testing.T, id string, edit func(*derive.ApprovalFacts)) deri
 
 func acRig(t *testing.T, f *fakeAC) *rig {
 	t.Helper()
-	return newRigWith(t, rigOpts{mutate: func(c *web.Config) { c.Approvals, c.Cases, c.Labels, c.CaseScanMax = f, f, packetLabels, 100 }})
+	return newRigWith(t, rigOpts{mutate: func(c *web.Config) { c.Approvals, c.ActionItems, c.Labels, c.ActionScanMax = f, f, packetLabels, 100 }})
 }
 
 var fiveDigits = regexp.MustCompile(`[0-9]{5}`)
@@ -281,7 +281,7 @@ func TestThePacketViewHasTheCodesLabelledAndNothingElse(t *testing.T) {
 	}
 	// a code with no label from the pack is not shown as a code: the whole packet is refused
 	r2 := newRigWith(t, rigOpts{mutate: func(c *web.Config) {
-		c.Approvals, c.Cases, c.Labels, c.CaseScanMax = &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_dd1", nil)}}, &fakeAC{}, fakeLabels{"capability/syn.cap.correction": "Correct an item"}, 100
+		c.Approvals, c.ActionItems, c.Labels, c.ActionScanMax = &fakeAC{approvals: []derive.ApprovalFacts{approvalRow(t, "cfr_dd1", nil)}}, &fakeAC{}, fakeLabels{"capability/syn.cap.correction": "Correct an item"}, 100
 	}})
 	b2 := r2.browser()
 	b2.signIn("approver-person")
@@ -317,34 +317,34 @@ func TestTheListQueryIsClosed(t *testing.T) {
 	}
 }
 
-func caseRow(ref string, edit func(*derive.CaseFacts)) derive.CaseFacts {
+func actionRow(ref string, edit func(*derive.ActionFacts)) derive.ActionFacts {
 	s := t0.Add(-time.Hour)
-	c := derive.CaseFacts{Ref: ref, State: "EVALUATING", UpdatedAt: t0.Add(-time.Minute), StartedAt: &s, Capability: "syn.cap.correction", TargetMasked: "item ending 2144"}
+	c := derive.ActionFacts{Ref: ref, State: "EVALUATING", UpdatedAt: t0.Add(-time.Minute), StartedAt: &s, Capability: "syn.cap.correction", TargetMasked: "item ending 2144"}
 	if edit != nil {
 		edit(&c)
 	}
 	return c
 }
 
-func TestCasesAreMaskedAndOpenCasesAreNeverFailures(t *testing.T) {
+func TestActionsAreMaskedAndOpenActionsAreNeverFailures(t *testing.T) {
 	v := t0.Add(-time.Minute)
-	f := &fakeAC{cases: []derive.CaseFacts{caseRow("inv_aa1", nil),
-		caseRow("inv_aa2", func(c *derive.CaseFacts) {
+	f := &fakeAC{actions: []derive.ActionFacts{actionRow("inv_aa1", nil),
+		actionRow("inv_aa2", func(c *derive.ActionFacts) {
 			c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "COMPLETED", "ACHIEVED", &v, &v
 		}),
-		caseRow("inv_aa3", func(c *derive.CaseFacts) {
+		actionRow("inv_aa3", func(c *derive.ActionFacts) {
 			c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "BLOCKED_UNKNOWN", "UNKNOWN", &v, &v
 		})}}
 	r := acRig(t, f)
 	for _, person := range []string{"ops-person", "audit-person"} {
 		b := r.browser()
 		b.signIn(person)
-		res := b.get("/console/v1/cases")
-		var list contracts.ConsoleCasesListV1
+		res := b.get("/console/v1/actions")
+		var list contracts.ConsoleActionsListV1
 		if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &list) != nil || len(list.Items) != 3 {
 			t.Fatalf("%s: %d %s", person, res.StatusCode, res.Body)
 		}
-		if list.Items[0].Status != contracts.ConsoleCasesListV1ItemsItemStatusINPROGRESS || list.Items[1].Status != contracts.ConsoleCasesListV1ItemsItemStatusVERIFIEDRESOLVED || list.Items[2].Status != contracts.ConsoleCasesListV1ItemsItemStatusOUTCOMEUNKNOWN {
+		if list.Items[0].Status != contracts.ConsoleActionsListV1ItemsItemStatusINPROGRESS || list.Items[1].Status != contracts.ConsoleActionsListV1ItemsItemStatusVERIFIEDRESOLVED || list.Items[2].Status != contracts.ConsoleActionsListV1ItemsItemStatusOUTCOMEUNKNOWN {
 			t.Errorf("%s: statuses %+v", person, list.Items)
 		}
 		if fiveDigits.MatchString(shown(res.Body)) || strings.Contains(res.Body, "usr_") {
@@ -353,13 +353,13 @@ func TestCasesAreMaskedAndOpenCasesAreNeverFailures(t *testing.T) {
 	}
 }
 
-func TestTheCasesQueryFiltersByStateReferenceCapabilityAndDate(t *testing.T) {
+func TestTheActionsQueryFiltersByStateReferenceCapabilityAndDate(t *testing.T) {
 	v := t0.Add(-time.Minute)
-	f := &fakeAC{cases: []derive.CaseFacts{caseRow("inv_aa1", nil), caseRow("inv_aa2", func(c *derive.CaseFacts) {
+	f := &fakeAC{actions: []derive.ActionFacts{actionRow("inv_aa1", nil), actionRow("inv_aa2", func(c *derive.ActionFacts) {
 		c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "COMPLETED", "ACHIEVED", &v, &v
 		c.TargetMasked = "item ending 7788"
 	}),
-		caseRow("inv_aa3", func(c *derive.CaseFacts) {
+		actionRow("inv_aa3", func(c *derive.ActionFacts) {
 			c.Capability = "syn.cap.other"
 			s := t0.Add(-48 * time.Hour)
 			c.StartedAt = &s
@@ -368,11 +368,11 @@ func TestTheCasesQueryFiltersByStateReferenceCapabilityAndDate(t *testing.T) {
 	b := r.browser()
 	b.signIn("ops-person")
 	count := func(q string) int {
-		res := b.get("/console/v1/cases?" + q)
+		res := b.get("/console/v1/actions?" + q)
 		if res.StatusCode != 200 {
 			t.Fatalf("%q answered %d %s", q, res.StatusCode, res.Body)
 		}
-		var l contracts.ConsoleCasesListV1
+		var l contracts.ConsoleActionsListV1
 		if err := json.Unmarshal([]byte(res.Body), &l); err != nil {
 			t.Fatal(err)
 		}
@@ -381,22 +381,22 @@ func TestTheCasesQueryFiltersByStateReferenceCapabilityAndDate(t *testing.T) {
 	for q, want := range map[string]int{"state=VERIFIED_RESOLVED": 1, "state=IN_PROGRESS": 2, "reference=7788": 1, "capability=syn.cap.other": 1, "from=2026-12-24T08:00:00Z": 2, "to=2026-12-23T00:00:00Z": 1,
 		"state=REFUSED": 0, "reference=0000": 0} {
 		if got := count(q); got != want {
-			t.Errorf("%q: %d cases, want %d", q, got, want)
+			t.Errorf("%q: %d actions, want %d", q, got, want)
 		}
 	}
 	for _, q := range []string{"state=nope", "reference=1234567890", "reference=ab", "capability=Not A Cap", "from=yesterday", "to=2026-13-45T00:00:00Z", "state=A&state=B", "tenant=ten_x"} {
-		if res := b.get("/console/v1/cases?" + q); res.StatusCode != 400 {
+		if res := b.get("/console/v1/actions?" + q); res.StatusCode != 400 {
 			t.Errorf("%q answered %d", q, res.StatusCode)
 		}
 	}
 }
 
-func TestOneCaseIsNineStagesAndTheApproverSeesOnlyCasesWithAnApproval(t *testing.T) {
+func TestOneActionIsNineStagesAndTheApproverSeesOnlyActionsWithAnApproval(t *testing.T) {
 	v := t0.Add(-time.Minute)
 	req := t0.Add(-30 * time.Minute)
-	f := &fakeAC{cases: []derive.CaseFacts{
-		caseRow("inv_aa1", func(c *derive.CaseFacts) { c.State, c.ApprovalRequestedAt = "AWAITING_CONFIRMATION", &req }),
-		caseRow("inv_aa2", func(c *derive.CaseFacts) {
+	f := &fakeAC{actions: []derive.ActionFacts{
+		actionRow("inv_aa1", func(c *derive.ActionFacts) { c.State, c.ApprovalRequestedAt = "AWAITING_CONFIRMATION", &req }),
+		actionRow("inv_aa2", func(c *derive.ActionFacts) {
 			c.State, c.Verdict, c.VerdictAt, c.DispatchAt = "BLOCKED_UNKNOWN", "UNKNOWN", &v, &v
 		}),
 	}}
@@ -405,35 +405,35 @@ func TestOneCaseIsNineStagesAndTheApproverSeesOnlyCasesWithAnApproval(t *testing
 	appr.signIn("approver-person")
 	ops.signIn("ops-person")
 	aud.signIn("audit-person")
-	if res := appr.get("/console/v1/cases/inv_aa1"); res.StatusCode != 200 {
-		t.Fatalf("the approver's own case answered %d %s", res.StatusCode, res.Body)
+	if res := appr.get("/console/v1/actions/inv_aa1"); res.StatusCode != 200 {
+		t.Fatalf("the approver's own action answered %d %s", res.StatusCode, res.Body)
 	}
-	if res := appr.get("/console/v1/cases/inv_aa2"); res.StatusCode != 404 {
-		t.Errorf("a case with no approval for an approver: %d", res.StatusCode)
+	if res := appr.get("/console/v1/actions/inv_aa2"); res.StatusCode != 404 {
+		t.Errorf("an action with no approval for an approver: %d", res.StatusCode)
 	}
-	var lst contracts.ConsoleCasesListV1
-	if res := appr.get("/console/v1/cases"); json.Unmarshal([]byte(res.Body), &lst) != nil || len(lst.Items) != 1 {
+	var lst contracts.ConsoleActionsListV1
+	if res := appr.get("/console/v1/actions"); json.Unmarshal([]byte(res.Body), &lst) != nil || len(lst.Items) != 1 {
 		t.Errorf("the approver's list: %s", res.Body)
 	}
-	res := ops.get("/console/v1/cases/inv_aa2")
-	var c contracts.ConsoleCaseV1
-	if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &c) != nil || len(c.Stages) != 9 || c.Status != contracts.ConsoleCaseV1StatusOUTCOMEUNKNOWN {
-		t.Fatalf("ops reads the case: %d %s", res.StatusCode, res.Body)
+	res := ops.get("/console/v1/actions/inv_aa2")
+	var c contracts.ConsoleActionDetailV1
+	if res.StatusCode != 200 || json.Unmarshal([]byte(res.Body), &c) != nil || len(c.Stages) != 9 || c.Status != contracts.ConsoleActionDetailV1StatusOUTCOMEUNKNOWN {
+		t.Fatalf("ops reads the action: %d %s", res.StatusCode, res.Body)
 	}
 	if c.FullRecordAvailable || c.CheckAgain {
 		t.Errorf("ops: full record %v, check again %v (no governed read exists to start)", c.FullRecordAvailable, c.CheckAgain)
 	}
-	res = aud.get("/console/v1/cases/inv_aa2")
+	res = aud.get("/console/v1/actions/inv_aa2")
 	if json.Unmarshal([]byte(res.Body), &c) != nil || !c.FullRecordAvailable {
-		t.Errorf("audit reads the case: %s", res.Body)
+		t.Errorf("audit reads the action: %s", res.Body)
 	}
 	for _, id := range []string{"inv_nope9", "bad id", "inv_" + strings.Repeat("a", 40)} {
-		if res := ops.get("/console/v1/cases/" + strings.ReplaceAll(id, " ", "%20")); res.StatusCode != 404 {
+		if res := ops.get("/console/v1/actions/" + strings.ReplaceAll(id, " ", "%20")); res.StatusCode != 404 {
 			t.Errorf("%q answered %d", id, res.StatusCode)
 		}
 	}
 	if fiveDigits.MatchString(shown(res.Body)) || strings.Contains(res.Body, "hash") || strings.Contains(res.Body, "sha256") {
-		t.Errorf("a case shows a digit run or a hash: %s", res.Body)
+		t.Errorf("an action shows a digit run or a hash: %s", res.Body)
 	}
 }
 
@@ -441,7 +441,7 @@ func TestWithoutTheTwoSourcesTheRoutesAreTheOneAnswer(t *testing.T) {
 	r := newRig(t)
 	b := r.browser()
 	b.signIn("audit-person")
-	for _, p := range []string{"/console/v1/approvals", "/console/v1/approvals/cfr_aa1/packet", "/console/v1/cases", "/console/v1/cases/inv_aa1"} {
+	for _, p := range []string{"/console/v1/approvals", "/console/v1/approvals/cfr_aa1/packet", "/console/v1/actions", "/console/v1/actions/inv_aa1"} {
 		if res := b.get(p); res.StatusCode != 404 {
 			t.Errorf("%s answered %d", p, res.StatusCode)
 		}

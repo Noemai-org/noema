@@ -45,7 +45,7 @@ func bench() map[string]string {
 		settings.EnvMaxSessionsPerPrincipal: "3",
 		settings.EnvPageSize:                "25",
 		settings.EnvPageSizeMax:             "50",
-		settings.EnvCaseScanMax:             "500",
+		settings.EnvActionScanMax:           "500",
 		settings.EnvHeartbeatSeconds:        "15",
 		settings.EnvRefreshSeconds:          "10",
 		settings.EnvHeaderTimeoutMS:         "5000",
@@ -165,7 +165,7 @@ func TestTheAlgorithmIsOneOfTwoAndNothingElse(t *testing.T) {
 }
 
 func TestNumbersAreWholeAndPositive(t *testing.T) {
-	for _, name := range []string{settings.EnvSessionAbsoluteSeconds, settings.EnvSessionIdleSeconds, settings.EnvFreshLoginMaxAgeSeconds, settings.EnvPageSize, settings.EnvPageSizeMax, settings.EnvCaseScanMax, settings.EnvMaxSessions, settings.EnvHeartbeatSeconds, settings.EnvRefreshSeconds, settings.EnvMaxHeaderBytes} {
+	for _, name := range []string{settings.EnvSessionAbsoluteSeconds, settings.EnvSessionIdleSeconds, settings.EnvFreshLoginMaxAgeSeconds, settings.EnvPageSize, settings.EnvPageSizeMax, settings.EnvActionScanMax, settings.EnvMaxSessions, settings.EnvHeartbeatSeconds, settings.EnvRefreshSeconds, settings.EnvMaxHeaderBytes} {
 		for _, bad := range []string{"0", "-1", "1.5", "1e3", "abc", " 5", "5 ", "0x10", "99999999999", "05"} {
 			m := bench()
 			m[name] = bad

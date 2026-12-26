@@ -138,7 +138,7 @@ func control(t *testing.T, w *world, s *seeds, port int, core *stubCore) {
 		}
 		answer(rw, map[string]bool{"on": on})
 	})
-	// POST /seed-approval?state=waiting|expired|answered|verified&mask=2144 puts a request with its packet and its case in the tenant and gives {"request","case","mask"}; the mask is its own
+	// POST /seed-approval?state=waiting|expired|answered|verified&mask=2144 puts a request with its packet and its action in the tenant and gives {"request","action","mask"}; the mask is its own
 	mux.HandleFunc("POST /seed-approval", func(rw http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		n++
@@ -165,7 +165,7 @@ func control(t *testing.T, w *world, s *seeds, port int, core *stubCore) {
 		case "expired":
 			time.Sleep(2500 * time.Millisecond)
 		}
-		answer(rw, map[string]string{"request": req, "case": cs, "mask": mask})
+		answer(rw, map[string]string{"request": req, "action": cs, "mask": mask})
 	})
 	// POST /core-mode?mode=accept|expired|ineligible|down is what the stand-in core answers next; GET /core-calls is what it was sent (no token)
 	mux.HandleFunc("POST /core-mode", func(rw http.ResponseWriter, r *http.Request) {

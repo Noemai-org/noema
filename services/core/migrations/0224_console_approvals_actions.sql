@@ -1,14 +1,14 @@
--- 0224: what the console's approvals and cases screens read (UI-08 slice 4; REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, INV-25, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028;
+-- 0224: what the console's approvals and actions screens read (UI-08 slice 4; REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, INV-25, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028;
 -- docs/design/operator-console.md sections 4 and 8). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
 -- PLACEHOLDER NUMBER: the next free number above main's highest (0216) at the time of writing; the later pull request to merge renumbers (A34, A2008), and `Migrate` accepts a gap.
 --
 -- Nothing new is stored. Two functions, both for console_read only, both of the login's OWN tenant (console_login_tenant(), migration 0100) and neither takes a tenant:
 --   * console_approvals_t(p_filter, p_request, p_after_at, p_after_id, p_limit)  the confirmation requests of the tenant with their stored approval packet (text and hash, which the page's backend
---       re-checks), the one answer if there is one, whether the request expired, whether a newer request replaced it, and what the case did after: the case's state and the Record's last verdict. A request
+--       re-checks), the one answer if there is one, whether the request expired, whether a newer request replaced it, and what the action did after: the action's state and the Record's last verdict. A request
 --       that a newer one replaced is left out (the newer one stands for the action). WAITING: not answered, not expired, not replaced, soonest expiry first. ALL: newest first. ONE: the request named.
---   * console_cases_t(p_ref, p_after_at, p_after_id, p_limit)  the investigations of the tenant, newest change first, each with the facts of the Record that say how far it got: the first time of each event
---       the timeline names, the latest decision (its outcome, mode and first reason code), the latest verdict, the capability the case names and the masked target of its approval packet. NO payload, no
+--   * console_actions_t(p_ref, p_after_at, p_after_id, p_limit)  the investigations of the tenant, newest change first, each with the facts of the Record that say how far it got: the first time of each event
+--       the timeline names, the latest decision (its outcome, mode and first reason code), the latest verdict, the capability the action names and the masked target of its approval packet. NO payload, no
 --       event body, no hash and no subject leaves: each column is one scalar the function picked out.
 -- They are SECURITY DEFINER functions owned by record_append, which already reads these tables for the calling login's own tenant by decision_login_tenant() (0018, 0061). The owner is given a column list of
 -- SELECT and one tenant-bound policy for the console's login on each table it did not have one for. console_read itself gains no privilege on any table and no EXECUTE on any other function (the matrix of
@@ -68,8 +68,8 @@ ALTER FUNCTION public.console_approvals_t(text, text, timestamptz, text, integer
 REVOKE ALL ON FUNCTION public.console_approvals_t(text, text, timestamptz, text, integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.console_approvals_t(text, text, timestamptz, text, integer) TO console_read;
 
-CREATE FUNCTION public.console_cases_t(p_ref text, p_after_at timestamptz, p_after_id text, p_limit integer)
-RETURNS TABLE (o_now timestamptz, o_case_ref text, o_state text, o_updated_at timestamptz, o_started_at timestamptz, o_capability text, o_target_masked text,
+CREATE FUNCTION public.console_actions_t(p_ref text, p_after_at timestamptz, p_after_id text, p_limit integer)
+RETURNS TABLE (o_now timestamptz, o_action_ref text, o_state text, o_updated_at timestamptz, o_started_at timestamptz, o_capability text, o_target_masked text,
                o_understood_at timestamptz, o_gate_refused_at timestamptz, o_evidence_at timestamptz, o_decision_at timestamptz, o_decision_outcome text, o_decision_mode text, o_decision_reason text,
                o_approval_requested_at timestamptz, o_approval_response text, o_approval_answered_at timestamptz, o_approval_expired boolean,
                o_grant_at timestamptz, o_grant_void_at timestamptz, o_dispatch_at timestamptz, o_slot_unknown_at timestamptz, o_verdict_at timestamptz, o_verdict text)
@@ -80,7 +80,7 @@ BEGIN
     RAISE EXCEPTION 'console: this login is not a tenant''s console login' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF p_limit IS NULL OR p_limit < 1 OR p_limit > 1000 OR (p_ref IS NOT NULL AND p_ref !~ '^inv_[0-9A-Za-z]{2,32}$') THEN
-    RAISE EXCEPTION 'console: the page size or the case is not valid' USING ERRCODE = 'invalid_parameter_value';
+    RAISE EXCEPTION 'console: the page size or the action is not valid' USING ERRCODE = 'invalid_parameter_value';
   END IF;
   RETURN QUERY
   SELECT now(), i.investigation_id, i.state, i.updated_at, ev.first_at,
@@ -116,9 +116,9 @@ BEGIN
     ORDER BY i.updated_at DESC, i.investigation_id DESC
     LIMIT p_limit;
 END $$;
-ALTER FUNCTION public.console_cases_t(text, timestamptz, text, integer) OWNER TO record_append;
-REVOKE ALL ON FUNCTION public.console_cases_t(text, timestamptz, text, integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.console_cases_t(text, timestamptz, text, integer) TO console_read;
+ALTER FUNCTION public.console_actions_t(text, timestamptz, text, integer) OWNER TO record_append;
+REVOKE ALL ON FUNCTION public.console_actions_t(text, timestamptz, text, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.console_actions_t(text, timestamptz, text, integer) TO console_read;
 
 REVOKE CREATE ON SCHEMA public FROM record_append;
 

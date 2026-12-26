@@ -1,6 +1,6 @@
 package read
 
-// UI-08 slice 4 (REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028): the approvals and the cases of the console's own tenant, as facts.
+// UI-08 slice 4 (REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028): the approvals and the actions of the console's own tenant, as facts.
 // The two functions are migration 0224's; the tenant is the login's and never an argument. Every read is one read-only transaction. This file decides nothing about a state or a word: console/derive does.
 
 import (
@@ -25,9 +25,9 @@ type ApprovalPage struct {
 	Next *Cursor
 }
 
-// CasePage is one page of cases and the database's time of the read.
-type CasePage struct {
-	Rows []derive.CaseFacts
+// ActionPage is one page of actions and the database's time of the read.
+type ActionPage struct {
+	Rows []derive.ActionFacts
 	Now  time.Time
 	Next *Cursor
 }
@@ -138,14 +138,14 @@ func (d *DB) Approval(ctx context.Context, id string) (derive.ApprovalFacts, tim
 	return f, now, true, nil
 }
 
-const caseColumns = `o_now, o_case_ref, o_state, o_updated_at, o_started_at, o_capability, o_target_masked, o_understood_at, o_gate_refused_at, o_evidence_at, o_decision_at, o_decision_outcome,
+const actionColumns = `o_now, o_action_ref, o_state, o_updated_at, o_started_at, o_capability, o_target_masked, o_understood_at, o_gate_refused_at, o_evidence_at, o_decision_at, o_decision_outcome,
 	o_decision_mode, o_decision_reason, o_approval_requested_at, o_approval_response, o_approval_answered_at, o_approval_expired, o_grant_at, o_grant_void_at, o_dispatch_at, o_slot_unknown_at,
 	o_verdict_at, o_verdict`
 
-func scanCase(rows pgx.Rows) (derive.CaseFacts, time.Time, error) {
+func scanAction(rows pgx.Rows) (derive.ActionFacts, time.Time, error) {
 	var (
 		now                                               time.Time
-		f                                                 derive.CaseFacts
+		f                                                 derive.ActionFacts
 		cap, target, outcome, mode, reason, resp, verdict *string
 		expired                                           *bool
 	)
@@ -162,16 +162,16 @@ func scanCase(rows pgx.Rows) (derive.CaseFacts, time.Time, error) {
 	return f, now, nil
 }
 
-// Cases reads a page of the login's own tenant's cases, newest change first.
-func (d *DB) Cases(ctx context.Context, after *Cursor, size int) (CasePage, error) {
+// Actions reads a page of the login's own tenant's actions, newest change first.
+func (d *DB) Actions(ctx context.Context, after *Cursor, size int) (ActionPage, error) {
 	if size < 1 {
-		return CasePage{}, ErrBadPage
+		return ActionPage{}, ErrBadPage
 	}
 	ctx, cancel := context.WithTimeout(ctx, d.timeout)
 	defer cancel()
 	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead})
 	if err != nil {
-		return CasePage{}, ErrUnavailable
+		return ActionPage{}, ErrUnavailable
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	var at *time.Time
@@ -179,21 +179,21 @@ func (d *DB) Cases(ctx context.Context, after *Cursor, size int) (CasePage, erro
 	if after != nil {
 		at, id = &after.At, &after.ID
 	}
-	rows, err := tx.Query(ctx, `SELECT `+caseColumns+` FROM console_cases_t(NULL, $1, $2, $3)`, at, id, size+1)
+	rows, err := tx.Query(ctx, `SELECT `+actionColumns+` FROM console_actions_t(NULL, $1, $2, $3)`, at, id, size+1)
 	if err != nil {
-		return CasePage{}, ErrUnavailable
+		return ActionPage{}, ErrUnavailable
 	}
 	defer rows.Close()
-	var pg CasePage
+	var pg ActionPage
 	for rows.Next() {
-		f, now, err := scanCase(rows)
+		f, now, err := scanAction(rows)
 		if err != nil {
-			return CasePage{}, ErrUnavailable
+			return ActionPage{}, ErrUnavailable
 		}
 		pg.Rows, pg.Now = append(pg.Rows, f), now
 	}
 	if rows.Err() != nil {
-		return CasePage{}, ErrUnavailable
+		return ActionPage{}, ErrUnavailable
 	}
 	if len(pg.Rows) > size {
 		pg.Rows = pg.Rows[:size]
@@ -206,29 +206,29 @@ func (d *DB) Cases(ctx context.Context, after *Cursor, size int) (CasePage, erro
 	return pg, nil
 }
 
-// Case reads one case of the login's own tenant. A case that is not the tenant's is not found, the same as one that does not exist.
-func (d *DB) Case(ctx context.Context, ref string) (derive.CaseFacts, time.Time, bool, error) {
+// Action reads one action of the login's own tenant. An action that is not the tenant's is not found, the same as one that does not exist.
+func (d *DB) Action(ctx context.Context, ref string) (derive.ActionFacts, time.Time, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, d.timeout)
 	defer cancel()
 	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return derive.CaseFacts{}, time.Time{}, false, ErrUnavailable
+		return derive.ActionFacts{}, time.Time{}, false, ErrUnavailable
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	rows, err := tx.Query(ctx, `SELECT `+caseColumns+` FROM console_cases_t($1, NULL, NULL, 1)`, ref)
+	rows, err := tx.Query(ctx, `SELECT `+actionColumns+` FROM console_actions_t($1, NULL, NULL, 1)`, ref)
 	if err != nil {
-		return derive.CaseFacts{}, time.Time{}, false, ErrUnavailable
+		return derive.ActionFacts{}, time.Time{}, false, ErrUnavailable
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if rows.Err() != nil {
-			return derive.CaseFacts{}, time.Time{}, false, ErrUnavailable
+			return derive.ActionFacts{}, time.Time{}, false, ErrUnavailable
 		}
-		return derive.CaseFacts{}, time.Time{}, false, nil
+		return derive.ActionFacts{}, time.Time{}, false, nil
 	}
-	f, now, err := scanCase(rows)
+	f, now, err := scanAction(rows)
 	if err != nil {
-		return derive.CaseFacts{}, time.Time{}, false, ErrUnavailable
+		return derive.ActionFacts{}, time.Time{}, false, ErrUnavailable
 	}
 	return f, now, true, nil
 }

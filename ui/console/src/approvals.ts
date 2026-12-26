@@ -2,7 +2,7 @@
 // backend's words, and decides nothing: each parser checks that a response is exactly its contract before anything is drawn. An approval's state is one of nine words, and a sent action is never called
 // verified. An amount is shown in the currency's own minor units in words, so no run of five digits is ever drawn (the digit-run rule holds for every text of the page).
 //
-// DEBT: written by hand because tools/codegen/ts.json has no `console` audience yet (session.ts). The contracts' own fixtures hold these parsers to the contracts (test/console-approvals-cases.test.mjs).
+// DEBT: written by hand because tools/codegen/ts.json has no `console` audience yet (session.ts). The contracts' own fixtures hold these parsers to the contracts (test/console-approvals-actions.test.mjs).
 import { hasDigitRun } from "./digitrun.js";
 import { closed, label, stamp } from "./session.js";
 
@@ -13,7 +13,7 @@ export type Money = { amount: number | string; currency: string };
 
 export type Approval = {
   id: string;
-  caseRef: string;
+  actionRef: string;
   capability: { code: string; label: string };
   summary: string;
   target: string;
@@ -84,16 +84,16 @@ export function moneyText(m: Money): string {
 }
 
 function parseItem(v: unknown): Approval | undefined {
-  if (!closed(v, ["confirmation_request_id", "case_ref", "capability", "summary", "target_masked", "money", "requested_at", "expires_at", "state", "state_text", "packet_available"])) return undefined;
+  if (!closed(v, ["confirmation_request_id", "action_ref", "capability", "summary", "target_masked", "money", "requested_at", "expires_at", "state", "state_text", "packet_available"])) return undefined;
   const cap = v["capability"];
   const state = STATES.find((s) => s === v["state"]);
   const money = moneyOf(v["money"]);
   const id = v["confirmation_request_id"];
-  const caseRef = v["case_ref"];
-  if (typeof id !== "string" || !REQ.test(id) || typeof caseRef !== "string" || !INV.test(caseRef) || !state || money === undefined) return undefined;
+  const actionRef = v["action_ref"];
+  if (typeof id !== "string" || !REQ.test(id) || typeof actionRef !== "string" || !INV.test(actionRef) || !state || money === undefined) return undefined;
   if (!closed(cap, ["code", "label"]) || typeof cap["code"] !== "string" || !CAP.test(cap["code"]) || !label(cap["label"], 80)) return undefined;
   if (!plain(v["summary"]) || !masked(v["target_masked"]) || !stamp(v["requested_at"]) || !stamp(v["expires_at"]) || !label(v["state_text"], 80) || typeof v["packet_available"] !== "boolean") return undefined;
-  return { id, caseRef, capability: { code: cap["code"], label: cap["label"] }, summary: v["summary"], target: v["target_masked"], money, requestedAt: v["requested_at"], expiresAt: v["expires_at"],
+  return { id, actionRef, capability: { code: cap["code"], label: cap["label"] }, summary: v["summary"], target: v["target_masked"], money, requestedAt: v["requested_at"], expiresAt: v["expires_at"],
     state, stateText: v["state_text"], packetAvailable: v["packet_available"], canAnswer: state === "AWAITING_DECISION" };
 }
 

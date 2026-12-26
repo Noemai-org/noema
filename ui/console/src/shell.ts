@@ -6,7 +6,7 @@ import { endSession, loadSession } from "./client.js";
 import { OutcomeNote, StopControl, useReturn } from "./actions.js";
 import { CapabilitiesScreen, NO_SOURCE } from "./capabilities-view.js";
 import { Approvals } from "./approvals-view.js";
-import { Cases } from "./cases-view.js";
+import { ActionItems } from "./action-items-view.js";
 import { Handoffs } from "./handoffs-view.js";
 import { waitingText } from "./handoffs.js";
 import { clockTime, emptyState, roleLabel, screenLabel, SCREEN_ORDER, type Screen, type Session } from "./session.js";
@@ -70,7 +70,7 @@ function Body({ s, path, f, csrf, refreshKey }: { s: Session; path: string; f: t
   if (screen === "capabilities") return h(CapabilitiesScreen, { f, csrf, canChange: s.actions.includes("mode.change"), refreshKey });
   if (screen === "handoffs") return h(Handoffs, { f, csrf, refreshSeconds: s.refreshSeconds, canOpenAny: s.actions.includes("handoff.open"), refreshKey });
   if (screen === "approvals") return h(Approvals, { f, csrf, refreshSeconds: s.refreshSeconds, canAnswer: s.actions.includes("approval.answer"), refreshKey });
-  if (screen === "cases") return h(Cases, { f, refreshSeconds: s.refreshSeconds, refreshKey });
+  if (screen === "actions") return h(ActionItems, { f, refreshSeconds: s.refreshSeconds, refreshKey });
   const e = emptyState(screen);
   return h("main", { id: "main" }, h("h1", null, screenLabel(screen)), h("section", { className: "console-empty" }, h("h2", null, e.title), h("p", null, e.body)));
 }

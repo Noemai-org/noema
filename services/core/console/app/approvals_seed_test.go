@@ -1,6 +1,6 @@
 package app
 
-// UI-08 slice 4 (REQ-UI-003, REQ-TRU-017; INV-04, INV-12, AGENT-21): the stored state the approvals and cases screens read, put where the real tables hold it, and a stand-in for the core's confirmation route. The
+// UI-08 slice 4 (REQ-UI-003, REQ-TRU-017; INV-04, INV-12, AGENT-21): the stored state the approvals and actions screens read, put where the real tables hold it, and a stand-in for the core's confirmation route. The
 // harness holds only _test.go files. Everything it makes is SYNTHETIC. The stand-in core is NOT the core: it checks the credential is present, records what it was sent, answers as the browser specs tell it
 // to and, when it accepts, writes the answer row the real core's store would write, so that the page can show the state that follows. It never sees a token the page could.
 
@@ -30,7 +30,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// The pack's labels for the packet of the contract's fixture, and one capability for the cases.
+// The pack's labels for the packet of the contract's fixture, and one capability for the actions.
 const packetLabels = `{"schema_version":"1.0","pack_id":"demo","label":"SYNTHETIC","capability":{"syn.cap.correction":"Correct an item"},"reason":{"syn.reason.differs":"The amounts differ"},` +
 	`"slot_status":{"RESERVED":"Reserved"},"connector_tier":{"A":"Verified connector"},"risk_signal":{"new_payee":"New payee","high_amount":"High amount"},"actor_kind":{"AGENT":"An automated agent asked for this"}}`
 
@@ -40,9 +40,9 @@ func bindingOf(capability, target, intent, params, evidence, plan, policy string
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// approval puts a confirmation request with its stored packet and its case (an investigation waiting for the answer) in the tenant: the contract's own fixture packet, made the tenant's. ttl is how long the
-// request lives; mask is the last four of the target, one of its own, so a spec can tell its request from every other on the page. It returns the request and the case.
-func (s *seeds) approval(tenant, suffix string, ttl time.Duration, mask string) (request, caseRef string) {
+// approval puts a confirmation request with its stored packet and its action (an investigation waiting for the answer) in the tenant: the contract's own fixture packet, made the tenant's. ttl is how long the
+// request lives; mask is the last four of the target, one of its own, so a spec can tell its request from every other on the page. It returns the request and the action.
+func (s *seeds) approval(tenant, suffix string, ttl time.Duration, mask string) (request, actionRef string) {
 	s.t.Helper()
 	_, here, _, _ := runtime.Caller(0) // the harness runs from another directory than the package's
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(here), "../../../../contracts/fixtures/valid/approval-packet/correction_over_threshold.json"))
@@ -53,7 +53,7 @@ func (s *seeds) approval(tenant, suffix string, ttl time.Duration, mask string) 
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		s.t.Fatal(err)
 	}
-	request, caseRef = "cfr_"+suffix, "inv_"+suffix
+	request, actionRef = "cfr_"+suffix, "inv_"+suffix
 	corr := "corr_" + suffix
 	hashes := doc["hashes"].(map[string]any)
 	capability := doc["action"].(map[string]any)["capability_id"].(string)
@@ -71,12 +71,12 @@ func (s *seeds) approval(tenant, suffix string, ttl time.Duration, mask string) 
 	for i, st := range []string{"", "EVALUATING", "AWAITING_CONFIRMATION"} {
 		if i == 0 {
 			if _, err := c.Exec(ctx, `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref) VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'prn_1', 'ops', 'ses_synth01')`,
-				tenant, caseRef, "recev_"+suffix, corr); err != nil {
+				tenant, actionRef, "recev_"+suffix, corr); err != nil {
 				s.t.Fatal(err)
 			}
 			continue
 		}
-		if _, err := c.Exec(ctx, `UPDATE investigation SET state = $3, state_version = $4, updated_at = now() WHERE tenant_id = $1 AND investigation_id = $2`, tenant, caseRef, st, i); err != nil {
+		if _, err := c.Exec(ctx, `UPDATE investigation SET state = $3, state_version = $4, updated_at = now() WHERE tenant_id = $1 AND investigation_id = $2`, tenant, actionRef, st, i); err != nil {
 			s.t.Fatal(err)
 		}
 	}
@@ -107,7 +107,7 @@ func (s *seeds) approval(tenant, suffix string, ttl time.Duration, mask string) 
 	s.event(tenant, corr, "INPUT_RECEIVED", map[string]any{"channel": "text"})
 	s.event(tenant, corr, "DECISION_MADE", map[string]any{"decision_id": "dec_" + suffix, "decision_outcome": "CONFIRM", "mode": "GOVERNED", "reason_codes": []string{"demo.reason.stale"}})
 	s.event(tenant, corr, "CONFIRMATION_REQUESTED", map[string]any{"confirmation_request_id": request})
-	return request, caseRef
+	return request, actionRef
 }
 
 func (s *seeds) event(tenant, corr, typ string, payload map[string]any) {
@@ -119,7 +119,7 @@ func (s *seeds) event(tenant, corr, typ string, payload map[string]any) {
 	})
 }
 
-// verified makes the case of an approval end verified: a dispatch and an ACHIEVED verdict on the Record, as Execution and Outcome would write them.
+// verified makes the action of an approval end verified: a dispatch and an ACHIEVED verdict on the Record, as Execution and Outcome would write them.
 func (s *seeds) verified(tenant, suffix string) {
 	s.t.Helper()
 	corr := "corr_" + suffix
@@ -131,7 +131,7 @@ func (s *seeds) verified(tenant, suffix string) {
 	}
 }
 
-// unknown makes the case end with an unknown outcome: a dispatch, an UNKNOWN verdict and the state that says so.
+// unknown makes the action end with an unknown outcome: a dispatch, an UNKNOWN verdict and the state that says so.
 func (s *seeds) unknown(tenant, suffix string) {
 	s.t.Helper()
 	corr := "corr_" + suffix

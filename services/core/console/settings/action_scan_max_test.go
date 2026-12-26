@@ -18,13 +18,17 @@ func TestTheActionScanMaxIsRequiredUnderItsNewNameAndTheOldNameIsNotRead(t *test
 		}
 	}
 	m[newName] = "500"
-	if _, err := settings.Load(get(m)); err != nil {
+	s, err := settings.Load(get(m))
+	if err != nil {
 		t.Fatalf("the new name alone must load: %v", err)
+	}
+	if s.ActionScanMax != 500 {
+		t.Fatalf("the new name was not read: %d", s.ActionScanMax)
 	}
 
 	delete(m, newName)
 	m[oldName] = "500"
-	_, err := settings.Load(get(m))
+	_, err = settings.Load(get(m))
 	if err == nil {
 		t.Fatal("the old name alone must not satisfy the setting")
 	}

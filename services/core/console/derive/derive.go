@@ -1,8 +1,8 @@
-// Package derive works out what a person reads of an approval and of a case from the facts the database gave (UI-08 slice 4; REQ-UI-003, REQ-TRU-017; INV-04, INV-12, AGENT-13, AGENT-21;
-// A1901 items 4 and 6, A1903). It is the one place where the state of an approval after its answer, the status of a case and its nine stages are decided, and each decision is a table in the test.
+// Package derive works out what a person reads of an approval and of an action from the facts the database gave (UI-08 slice 4; REQ-UI-003, REQ-TRU-017; INV-04, INV-12, AGENT-13, AGENT-21;
+// A1901 items 4 and 6, A1903). It is the one place where the state of an approval after its answer, the status of an action and its nine stages are decided, and each decision is a table in the test.
 //
 // The rule that runs through it: only a verified ACHIEVED verdict of the Record is a resolution. A step that was sent, a state of the workflow that says COMPLETED, an HTTP 200 or a verdict word
-// nobody knows is never success; a case that ended with no verdict after something was sent is an unknown outcome, and an open case is never a failure. Every text here is plain words, holds no
+// nobody knows is never success; an action that ended with no verdict after something was sent is an unknown outcome, and an open action is never a failure. Every text here is plain words, holds no
 // internal code and no run of five digits.
 //
 // May import: the standard library only.
@@ -21,7 +21,7 @@ type ApprovalFacts struct {
 	AnsweredAt                           *time.Time
 	Expired                              bool // unanswered and past its expiry (the database's clock)
 	InvestigationID, InvestigationState  string
-	Verdict                              string // the Record's latest verdict of the case, "" when none
+	Verdict                              string // the Record's latest verdict of the action, "" when none
 	Dispatched, SlotUnknown              bool
 }
 
@@ -100,9 +100,9 @@ func ApprovalWords(s ApprovalState) string {
 	return "State not known"
 }
 
-// CaseFacts are what the database says of one investigation and the Record's events of its correlation (migration 0224): the first time of each event the timeline names, the latest decision,
+// ActionFacts are what the database says of one investigation and the Record's events of its correlation (migration 0224): the first time of each event the timeline names, the latest decision,
 // the latest verdict and the latest approval. Nothing here is a payload, a hash or a subject.
-type CaseFacts struct {
+type ActionFacts struct {
 	Ref, State                                                     string
 	UpdatedAt                                                      time.Time
 	StartedAt, UnderstoodAt, GateRefusedAt, EvidenceAt, DecisionAt *time.Time
@@ -114,24 +114,24 @@ type CaseFacts struct {
 	Verdict, Capability, TargetMasked                              string
 }
 
-// CaseStatus is how far a case got, in the words of console-cases-list.v1.
-type CaseStatus string
+// ActionStatus is how far an action got, in the words of console-actions-list.v1.
+type ActionStatus string
 
-// The statuses of console-case.v1.
+// The statuses of console-action-detail.v1.
 const (
-	StatusInProgress        CaseStatus = "IN_PROGRESS"
-	StatusWaitingForAPerson CaseStatus = "WAITING_FOR_A_PERSON"
-	StatusVerifiedResolved  CaseStatus = "VERIFIED_RESOLVED"
-	StatusHandedOff         CaseStatus = "HANDED_OFF"
-	StatusRefused           CaseStatus = "REFUSED"
-	StatusNotAchieved       CaseStatus = "NOT_ACHIEVED"
-	StatusOutcomeUnknown    CaseStatus = "OUTCOME_UNKNOWN"
-	StatusExpired           CaseStatus = "EXPIRED"
-	StatusAnsweredNoAction  CaseStatus = "ANSWERED_NO_ACTION"
+	StatusInProgress        ActionStatus = "IN_PROGRESS"
+	StatusWaitingForAPerson ActionStatus = "WAITING_FOR_A_PERSON"
+	StatusVerifiedResolved  ActionStatus = "VERIFIED_RESOLVED"
+	StatusHandedOff         ActionStatus = "HANDED_OFF"
+	StatusRefused           ActionStatus = "REFUSED"
+	StatusNotAchieved       ActionStatus = "NOT_ACHIEVED"
+	StatusOutcomeUnknown    ActionStatus = "OUTCOME_UNKNOWN"
+	StatusExpired           ActionStatus = "EXPIRED"
+	StatusAnsweredNoAction  ActionStatus = "ANSWERED_NO_ACTION"
 )
 
-// StatusOf is the status of a case. Order matters: a verdict first, then an unknown, then the state the workflow is in.
-func StatusOf(f CaseFacts) CaseStatus {
+// StatusOf is the status of an action. Order matters: a verdict first, then an unknown, then the state the workflow is in.
+func StatusOf(f ActionFacts) ActionStatus {
 	switch {
 	case f.Verdict == "ACHIEVED":
 		return StatusVerifiedResolved
@@ -160,7 +160,7 @@ func StatusOf(f CaseFacts) CaseStatus {
 }
 
 // StatusWords is what a person reads for a status.
-func StatusWords(f CaseFacts) string {
+func StatusWords(f ActionFacts) string {
 	if f.DecisionMode == "SHADOW" && f.DecisionOutcome != "" && StatusOf(f) == StatusAnsweredNoAction {
 		return "Practice run: nothing was sent"
 	}
@@ -186,9 +186,9 @@ func StatusWords(f CaseFacts) string {
 }
 
 // CheckAgainOffered is true for an unknown outcome and for nothing else (A1901 item 6).
-func CheckAgainOffered(f CaseFacts) bool { return StatusOf(f) == StatusOutcomeUnknown }
+func CheckAgainOffered(f ActionFacts) bool { return StatusOf(f) == StatusOutcomeUnknown }
 
-// Stage is one of the nine stages of a case.
+// Stage is one of the nine stages of an action.
 type Stage struct {
 	Kind, State string
 	At          *time.Time
@@ -200,7 +200,7 @@ const (
 )
 
 // StagesOf is the nine stages in their fixed order. A stage with no event is not reached; an approval nobody asked for is not applicable; an unknown outcome is never done.
-func StagesOf(f CaseFacts) [9]Stage {
+func StagesOf(f ActionFacts) [9]Stage {
 	var s [9]Stage
 	set := func(i int, kind, state string, at *time.Time, text string) {
 		s[i] = Stage{Kind: kind, State: state, At: at, Text: text}
@@ -285,7 +285,7 @@ func StagesOf(f CaseFacts) [9]Stage {
 	return s
 }
 
-func decisionWords(f CaseFacts) string {
+func decisionWords(f ActionFacts) string {
 	switch f.DecisionOutcome {
 	case "ALLOW":
 		return "Noema decided the action was safe to take."

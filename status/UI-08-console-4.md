@@ -65,3 +65,32 @@ State: **built and tested locally; not pushed.** Branch `io/console-4` (local), 
 - Open questions (Architect): Decision 1 (does the core's edge accept the provider's ID token as the session credential?) and Decision 2.
 - Files to read first: `console/derive/derive.go`, `console/web/approvals.go`, `console/actions/actions.go`, `console/coreclient/coreclient.go`.
 - Do not touch: `cmd/core/confirmations_route.go`, `trust/approval`, the generated contract types.
+
+# Session 2026-12-26 · UI-08 console-4 (rename: Cases → Actions; A2307, A2308)
+
+## Session summary
+- What changed (local branch `io/rename-4`, from `origin/feat/UI-08-console-approvals-cases` at 9ff17d9cb; the IO pushes): Noema's own "case" is now the action, in this PR's own code.
+  - Migration 0224 (not merged, edited in place): file `0224_console_approvals_actions.sql`, function `console_actions_t`, column `o_action_ref`, README row, `console_read_test.go` function list (sorted: `console_actions_t` comes before `console_approvals_t`).
+  - Go: `console/derive` (`ActionFacts`, `ActionStatus`), `console/read` (`ActionPage`, `DB.Actions`, `DB.Action`), `console/web` (`action_items.go`; `ActionItemSource`; `Config.ActionItems`, `Config.ActionScanMax`; routes `GET /console/v1/actions` and `GET /console/v1/actions/{ref}`; the contract types are `ConsoleActionsListV1` and `ConsoleActionDetailV1`; `action_ref`). `Config.Actions` stays the operator-action manager, which is why the new field is `ActionItems`. `POST /console/v1/actions` (start an operator action) is unchanged and differs by method.
+  - Setting `NOEMA_CONSOLE_CASE_SCAN_MAX` → `NOEMA_CONSOLE_ACTION_SCAN_MAX` (required, no default, bench 500 SYNTHETIC; the old name is not read). No compose, playwright config or docs held the old name; the startup spec did and is changed.
+  - UI: nav and screen "Actions"; `ui/console/src/action-items.ts` and `action-items-view.ts` (not `actions.ts`, which is the operator-action client); the specs `action-items.spec.mjs` and `console-approvals-actions.test.mjs`.
+- Why: A2307, A2308 (Noema has no case concept of its own; A2309: no case-system view).
+- Risks: the `GET /console/v1/actions` list shares its path with the operator-action start (POST); the router matches on the method, tested.
+- Tests added: `console/settings/action_scan_max_test.go` (the new name is required and read; the old name alone is refused and the error names the new one); `console/web/actions_route_test.go` (the actions routes answer; the old cases routes are 404).
+- Regression cases added: the two above.
+- Debt entries: none. Conflicts raised: none.
+
+## Red first
+- Red commit 5059a6d08 (before any rename). First failing assertion: `action_scan_max_test.go:22: the new name alone must load: console: required settings are missing: NOEMA_CONSOLE_CASE_SCAN_MAX`. The web route test was red by build failure (the renamed contracts were not used by the console yet).
+
+## Remaining "case" hits in the scope (justified)
+`git grep -in "\bcase" -- services/core/console services/core/cmd/console ui/console ui/browser-console ui/test/console-* migrations/0224*`: only Go/TS `case` keywords (switch arms), SQL `CASE WHEN`, "case folding"/"case or trimmed text" (letter case), local test-table variables named `cases` (oidc, settings, handoffs tests), and my red tests, which must name the OLD setting and the OLD routes to prove they are gone. No hit means Noema's own unit. `services/core/internal/consoleseed` and `services/core/cmd/console` do not exist or hold no hit.
+- Not in scope and unchanged: `ui/test/*.test.*` other than `console-*` (benchmark and evidence tests use "case" for benchmark test cases), `evidence/portread`, `execution/casesource` (the enterprise's case system).
+
+## Checks run (all at the head, pgsodium shim applied for DB tests and reverted before the commit)
+`go test ./console/...` ok; `go test ./platform/db -run 'TestEveryTenant|TestTheConsoleRole|TestNoMigration|TestSQLInventory|TestConsole'` ok; gofmt clean; `validate.py`, `generate.py --check`, `shape_refusals.py --check`, `test_console*.py` (43), neutrality guard (exit 0), `go test -run '^TestTEN0[25]' ./workflows/` ok; `npm run build`, `npm run typecheck`, `node --test test/console-*.test.mjs` (212 pass); console Playwright 50 passed.
+- `go test ./cmd/...` showed 2 failures in `cmd/policypublish` (a failed Record append returns exit 0): outside this diff; I think it is the pgsodium shim (not confirmed on the base).
+
+## Pre-work for the next agent
+- Exact next step: the A2305 step-up binding is a separate brief.
+- Do not touch: merged contracts and migrations.

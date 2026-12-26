@@ -60,7 +60,7 @@ func packWith(t *testing.T, packBody, labels string) (dir, manifest string) {
 
 const catalogue = `{"pack_id":"demo","pack_version":"1.0.0","reason_catalogue":[
  {"code":"demo.reason.stale","meaning":"The evidence was too old to act on.","produced_by":"POLICY_RULE"},
- {"code":"demo.reason.digits","meaning":"Case 1234567 was unclear.","produced_by":"POLICY_RULE"},
+ {"code":"demo.reason.digits","meaning":"Action 1234567 was unclear.","produced_by":"POLICY_RULE"},
  {"code":"demo.reason.empty","meaning":"","produced_by":"POLICY_RULE"},
  {"code":"demo.reason.long","meaning":"` + "xxxxxxxxxx" + `","produced_by":"POLICY_RULE"}]}`
 

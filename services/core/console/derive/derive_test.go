@@ -1,6 +1,6 @@
 package derive_test
 
-// UI-08 slice 4 (REQ-UI-003, REQ-TRU-017; INV-04, INV-12, AGENT-21; A1901 items 4 and 6, A1903): the one place where an approval's real state and a case's status and nine stages are worked out
+// UI-08 slice 4 (REQ-UI-003, REQ-TRU-017; INV-04, INV-12, AGENT-21; A1901 items 4 and 6, A1903): the one place where an approval's real state and an action's status and nine stages are worked out
 // from the facts the database gave. A sent action, a state of the workflow or an HTTP 200 is never success: only a verified ACHIEVED verdict is. All data is SYNTHETIC.
 
 import (
@@ -52,33 +52,33 @@ func TestAnApprovalStateIsTheRealStateAfterTheAnswer(t *testing.T) {
 	}
 }
 
-// AGENT-21: nothing but a verified ACHIEVED verdict makes a case resolved; open cases are never failures; an unknown outcome is its own status.
-func TestACaseIsResolvedOnlyByAVerifiedAchievedVerdict(t *testing.T) {
+// AGENT-21: nothing but a verified ACHIEVED verdict makes an action resolved; open actions are never failures; an unknown outcome is its own status.
+func TestAActionIsResolvedOnlyByAVerifiedAchievedVerdict(t *testing.T) {
 	for name, c := range map[string]struct {
-		f    derive.CaseFacts
-		want derive.CaseStatus
+		f    derive.ActionFacts
+		want derive.ActionStatus
 	}{
-		"verdict achieved":             {derive.CaseFacts{Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusVerifiedResolved},
-		"completed with no verdict":    {derive.CaseFacts{State: "COMPLETED", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
-		"completed, nothing sent":      {derive.CaseFacts{State: "COMPLETED"}, derive.StatusAnsweredNoAction},
-		"verdict unknown":              {derive.CaseFacts{Verdict: "UNKNOWN", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
-		"slot unknown":                 {derive.CaseFacts{State: "EXECUTING", SlotUnknownAt: at(3)}, derive.StatusOutcomeUnknown},
-		"blocked unknown":              {derive.CaseFacts{State: "BLOCKED_UNKNOWN"}, derive.StatusOutcomeUnknown},
-		"a word nobody knows":          {derive.CaseFacts{Verdict: "SUCCESS", State: "COMPLETED"}, derive.StatusOutcomeUnknown},
-		"not achieved":                 {derive.CaseFacts{Verdict: "NOT_ACHIEVED"}, derive.StatusNotAchieved},
-		"compensated is not success":   {derive.CaseFacts{Verdict: "COMPENSATED"}, derive.StatusNotAchieved},
-		"pending external":             {derive.CaseFacts{Verdict: "PENDING_EXTERNAL", State: "AWAITING_EXTERNAL_OUTCOME"}, derive.StatusInProgress},
-		"working":                      {derive.CaseFacts{State: "EVALUATING"}, derive.StatusInProgress},
-		"waiting for an approval":      {derive.CaseFacts{State: "AWAITING_CONFIRMATION", ApprovalRequestedAt: at(1)}, derive.StatusWaitingForAPerson},
-		"waiting for a clarification":  {derive.CaseFacts{State: "AWAITING_CLARIFICATION"}, derive.StatusWaitingForAPerson},
-		"approval expired":             {derive.CaseFacts{State: "EXPIRED", ApprovalRequestedAt: at(1), ApprovalExpired: true}, derive.StatusExpired},
-		"dormant":                      {derive.CaseFacts{State: "DORMANT"}, derive.StatusExpired},
-		"declined":                     {derive.CaseFacts{State: "REJECTED", ApprovalRequestedAt: at(1), ApprovalResponse: "DECLINE"}, derive.StatusRefused},
-		"refused at the gate":          {derive.CaseFacts{State: "REJECTED_AT_GATE", GateRefusedAt: at(1)}, derive.StatusRefused},
-		"decision REJECT":              {derive.CaseFacts{State: "REJECTED", DecisionOutcome: "REJECT"}, derive.StatusRefused},
-		"handed off":                   {derive.CaseFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED"}, derive.StatusHandedOff},
-		"shadow would have handed off": {derive.CaseFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "SHADOW"}, derive.StatusAnsweredNoAction},
-		"sent, no verdict yet":         {derive.CaseFacts{State: "AWAITING_VERIFICATION", DispatchAt: at(2)}, derive.StatusInProgress},
+		"verdict achieved":             {derive.ActionFacts{Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusVerifiedResolved},
+		"completed with no verdict":    {derive.ActionFacts{State: "COMPLETED", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
+		"completed, nothing sent":      {derive.ActionFacts{State: "COMPLETED"}, derive.StatusAnsweredNoAction},
+		"verdict unknown":              {derive.ActionFacts{Verdict: "UNKNOWN", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
+		"slot unknown":                 {derive.ActionFacts{State: "EXECUTING", SlotUnknownAt: at(3)}, derive.StatusOutcomeUnknown},
+		"blocked unknown":              {derive.ActionFacts{State: "BLOCKED_UNKNOWN"}, derive.StatusOutcomeUnknown},
+		"a word nobody knows":          {derive.ActionFacts{Verdict: "SUCCESS", State: "COMPLETED"}, derive.StatusOutcomeUnknown},
+		"not achieved":                 {derive.ActionFacts{Verdict: "NOT_ACHIEVED"}, derive.StatusNotAchieved},
+		"compensated is not success":   {derive.ActionFacts{Verdict: "COMPENSATED"}, derive.StatusNotAchieved},
+		"pending external":             {derive.ActionFacts{Verdict: "PENDING_EXTERNAL", State: "AWAITING_EXTERNAL_OUTCOME"}, derive.StatusInProgress},
+		"working":                      {derive.ActionFacts{State: "EVALUATING"}, derive.StatusInProgress},
+		"waiting for an approval":      {derive.ActionFacts{State: "AWAITING_CONFIRMATION", ApprovalRequestedAt: at(1)}, derive.StatusWaitingForAPerson},
+		"waiting for a clarification":  {derive.ActionFacts{State: "AWAITING_CLARIFICATION"}, derive.StatusWaitingForAPerson},
+		"approval expired":             {derive.ActionFacts{State: "EXPIRED", ApprovalRequestedAt: at(1), ApprovalExpired: true}, derive.StatusExpired},
+		"dormant":                      {derive.ActionFacts{State: "DORMANT"}, derive.StatusExpired},
+		"declined":                     {derive.ActionFacts{State: "REJECTED", ApprovalRequestedAt: at(1), ApprovalResponse: "DECLINE"}, derive.StatusRefused},
+		"refused at the gate":          {derive.ActionFacts{State: "REJECTED_AT_GATE", GateRefusedAt: at(1)}, derive.StatusRefused},
+		"decision REJECT":              {derive.ActionFacts{State: "REJECTED", DecisionOutcome: "REJECT"}, derive.StatusRefused},
+		"handed off":                   {derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED"}, derive.StatusHandedOff},
+		"shadow would have handed off": {derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "SHADOW"}, derive.StatusAnsweredNoAction},
+		"sent, no verdict yet":         {derive.ActionFacts{State: "AWAITING_VERIFICATION", DispatchAt: at(2)}, derive.StatusInProgress},
 	} {
 		if got := derive.StatusOf(c.f); got != c.want {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)
@@ -86,11 +86,11 @@ func TestACaseIsResolvedOnlyByAVerifiedAchievedVerdict(t *testing.T) {
 	}
 }
 
-func TestACaseHasNineStagesInOrderAndNeverShowsASuccessItDoesNotHave(t *testing.T) {
+func TestAActionHasNineStagesInOrderAndNeverShowsASuccessItDoesNotHave(t *testing.T) {
 	want := []string{"REQUEST", "UNDERSTANDING", "EVIDENCE", "DECISION", "APPROVAL", "GRANT", "ACTION", "OUTCOME", "PROOF"}
-	full := derive.CaseFacts{State: "COMPLETED", StartedAt: at(0), UnderstoodAt: at(1), EvidenceAt: at(2), DecisionAt: at(3), DecisionOutcome: "CONFIRM", ApprovalRequestedAt: at(4), ApprovalResponse: "ACCEPT",
+	full := derive.ActionFacts{State: "COMPLETED", StartedAt: at(0), UnderstoodAt: at(1), EvidenceAt: at(2), DecisionAt: at(3), DecisionOutcome: "CONFIRM", ApprovalRequestedAt: at(4), ApprovalResponse: "ACCEPT",
 		ApprovalAnsweredAt: at(5), GrantAt: at(6), DispatchAt: at(7), VerdictAt: at(8), Verdict: "ACHIEVED"}
-	for name, f := range map[string]derive.CaseFacts{"empty": {}, "full": full, "unknown": {State: "BLOCKED_UNKNOWN", StartedAt: at(0), DispatchAt: at(7), Verdict: "UNKNOWN", VerdictAt: at(8)}} {
+	for name, f := range map[string]derive.ActionFacts{"empty": {}, "full": full, "unknown": {State: "BLOCKED_UNKNOWN", StartedAt: at(0), DispatchAt: at(7), Verdict: "UNKNOWN", VerdictAt: at(8)}} {
 		s := derive.StagesOf(f)
 		if len(s) != 9 {
 			t.Fatalf("%s: %d stages", name, len(s))
@@ -110,25 +110,25 @@ func TestACaseHasNineStagesInOrderAndNeverShowsASuccessItDoesNotHave(t *testing.
 			t.Errorf("full: stage %s is %s, want %s", s[i].Kind, s[i].State, k)
 		}
 	}
-	e := derive.StagesOf(derive.CaseFacts{})
+	e := derive.StagesOf(derive.ActionFacts{})
 	for i := 1; i < 9; i++ {
 		if e[i].State == "DONE" || e[i].At != nil {
 			t.Errorf("empty: stage %s says %s with a time", e[i].Kind, e[i].State)
 		}
 	}
-	u := derive.StagesOf(derive.CaseFacts{State: "BLOCKED_UNKNOWN", DispatchAt: at(7), Verdict: "UNKNOWN", VerdictAt: at(8)})
+	u := derive.StagesOf(derive.ActionFacts{State: "BLOCKED_UNKNOWN", DispatchAt: at(7), Verdict: "UNKNOWN", VerdictAt: at(8)})
 	if u[7].State != "UNKNOWN" || u[8].State == "DONE" {
 		t.Errorf("unknown outcome: outcome %s, proof %s: an unknown outcome is never done", u[7].State, u[8].State)
 	}
-	n := derive.StagesOf(derive.CaseFacts{State: "COMPLETED", DispatchAt: at(7), Verdict: "NOT_ACHIEVED", VerdictAt: at(8)})
+	n := derive.StagesOf(derive.ActionFacts{State: "COMPLETED", DispatchAt: at(7), Verdict: "NOT_ACHIEVED", VerdictAt: at(8)})
 	if n[7].State != "FAILED" {
 		t.Errorf("not achieved: outcome %s, want FAILED", n[7].State)
 	}
-	d := derive.StagesOf(derive.CaseFacts{State: "REJECTED", ApprovalRequestedAt: at(4), ApprovalResponse: "DECLINE", ApprovalAnsweredAt: at(5)})
+	d := derive.StagesOf(derive.ActionFacts{State: "REJECTED", ApprovalRequestedAt: at(4), ApprovalResponse: "DECLINE", ApprovalAnsweredAt: at(5)})
 	if d[4].State != "FAILED" || d[5].State == "DONE" || d[6].State == "DONE" {
 		t.Errorf("declined: approval %s grant %s action %s", d[4].State, d[5].State, d[6].State)
 	}
-	na := derive.StagesOf(derive.CaseFacts{State: "COMPLETED", DecisionOutcome: "ALLOW", DecisionAt: at(3)})
+	na := derive.StagesOf(derive.ActionFacts{State: "COMPLETED", DecisionOutcome: "ALLOW", DecisionAt: at(3)})
 	if na[4].State != "NOT_APPLICABLE" {
 		t.Errorf("no approval was asked for, the stage is %s, want NOT_APPLICABLE", na[4].State)
 	}
@@ -137,13 +137,13 @@ func TestACaseHasNineStagesInOrderAndNeverShowsASuccessItDoesNotHave(t *testing.
 // A1901 item 6: "Check again" is offered for an unknown outcome and for nothing else.
 func TestCheckAgainIsOfferedOnlyForAnUnknownOutcome(t *testing.T) {
 	for name, c := range map[string]struct {
-		f    derive.CaseFacts
+		f    derive.ActionFacts
 		want bool
 	}{
-		"unknown":  {derive.CaseFacts{Verdict: "UNKNOWN", DispatchAt: at(2)}, true},
-		"resolved": {derive.CaseFacts{Verdict: "ACHIEVED"}, false},
-		"working":  {derive.CaseFacts{State: "EVALUATING"}, false},
-		"refused":  {derive.CaseFacts{State: "REJECTED"}, false},
+		"unknown":  {derive.ActionFacts{Verdict: "UNKNOWN", DispatchAt: at(2)}, true},
+		"resolved": {derive.ActionFacts{Verdict: "ACHIEVED"}, false},
+		"working":  {derive.ActionFacts{State: "EVALUATING"}, false},
+		"refused":  {derive.ActionFacts{State: "REJECTED"}, false},
 	} {
 		if got := derive.CheckAgainOffered(c.f); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)

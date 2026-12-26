@@ -137,7 +137,7 @@ func (h *handler) approvalItem(f derive.ApprovalFacts) (contracts.ConsoleApprova
 	state := derive.ApprovalOf(f)
 	total := pkt.Value.Total
 	it := contracts.ConsoleApprovalsListV1ItemsItem{
-		ConfirmationRequestId: contracts.CommonV2ConfirmationRequestId(f.RequestID), CaseRef: contracts.CommonV2InvestigationId(f.InvestigationID),
+		ConfirmationRequestId: contracts.CommonV2ConfirmationRequestId(f.RequestID), ActionRef: contracts.CommonV2InvestigationId(f.InvestigationID),
 		Capability: contracts.ConsoleApprovalsListV1ItemsItemCapability{Code: contracts.CommonV2PackId(f.Capability), Label: contracts.ConsoleCommonV1Label(h.capabilityLabel(f.Capability))},
 		Summary:    contracts.ConsoleCommonV1PlainText(pkt.Action.Summary), TargetMasked: contracts.ConsoleCommonV1MaskedReference(pkt.Action.Target), Money: &total,
 		RequestedAt: stamp(f.RequestedAt), ExpiresAt: stamp(f.ExpiresAt), State: contracts.ConsoleApprovalsListV1ItemsItemState(state),

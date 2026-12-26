@@ -1,7 +1,7 @@
 package read_test
 
 // UI-08 slice 4 (REQ-UI-003, REQ-SEC-004, REQ-AUD-001, REQ-TRU-017; INV-04, INV-12, AGENT-13, AGENT-21; A1901 items 4 and 6, A1903, A2028): what the console reads of its own tenant's approvals and
-// cases, on a real PostgreSQL with every migration, through the read-only console login (migration 0224). Facts only: the words and the states are worked out in console/derive. SYNTHETIC data.
+// actions, on a real PostgreSQL with every migration, through the read-only console login (migration 0224). Facts only: the words and the states are worked out in console/derive. SYNTHETIC data.
 
 import (
 	"crypto/sha256"
@@ -20,7 +20,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// acWorld adds what an approval and a case are made of: an investigation, a confirmation request with its packet and answer, and the Record's events of the correlation.
+// acWorld adds what an approval and an action are made of: an investigation, a confirmation request with its packet and answer, and the Record's events of the correlation.
 type acWorld struct {
 	*world
 	trustT map[string]*pgxpool.Pool
@@ -206,7 +206,7 @@ func TestAnApprovalCarriesWhatTheRecordSaysHappenedAfterIt(t *testing.T) {
 	}
 }
 
-func TestACaseIsReadFromTheRecordAsScalarsForTheLoginsOwnTenant(t *testing.T) {
+func TestAActionIsReadFromTheRecordAsScalarsForTheLoginsOwnTenant(t *testing.T) {
 	w := newACWorld(t)
 	w.investigation(tenantA, "inv_e1", "corr_e1", "EVALUATING", "AWAITING_CONFIRMATION", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "COMPLETED")
 	w.event(tenantA, "corr_e1", "INPUT_RECEIVED", map[string]any{"channel": "text"})
@@ -222,31 +222,31 @@ func TestACaseIsReadFromTheRecordAsScalarsForTheLoginsOwnTenant(t *testing.T) {
 	w.event(tenantA, "corr_e1", "VERDICT", map[string]any{"reason": "PREDICATE_TRUE", "verification_id": "vrf_2", "verdict": map[string]any{"verdict": "ACHIEVED", "verdict_id": "ver_2", "receipt_id": "rcp_2", "predicate_result": true, "evidence_reads": []string{"evr_1"}, "verified_at": "2026-12-25T09:00:00Z"}})
 	w.investigation(tenantB, "inv_f1", "corr_f1", "EVALUATING")
 
-	c, _, found, err := w.console[tenantA].Case(ctx(t), "inv_e1")
+	c, _, found, err := w.console[tenantA].Action(ctx(t), "inv_e1")
 	if err != nil || !found {
-		t.Fatalf("the case: found=%v err=%v", found, err)
+		t.Fatalf("the action: found=%v err=%v", found, err)
 	}
 	if c.Ref != "inv_e1" || c.State != "COMPLETED" || c.Capability != "syn.cap.one" || c.DecisionOutcome != "CONFIRM" || c.DecisionMode != "GOVERNED" || c.DecisionReason != "demo.reason.stale" ||
 		c.Verdict != "ACHIEVED" || c.StartedAt == nil || c.UnderstoodAt == nil || c.EvidenceAt == nil || c.DecisionAt == nil || c.ApprovalRequestedAt == nil || c.ApprovalResponse != "ACCEPT" ||
 		c.GrantAt == nil || c.DispatchAt == nil || c.VerdictAt == nil || c.ApprovalExpired || c.TargetMasked == "" {
-		t.Errorf("the case reads %+v", c)
+		t.Errorf("the action reads %+v", c)
 	}
-	if _, _, found, err := w.console[tenantB].Case(ctx(t), "inv_e1"); err != nil || found {
-		t.Errorf("tenant B reads A's case: found=%v err=%v", found, err)
+	if _, _, found, err := w.console[tenantB].Action(ctx(t), "inv_e1"); err != nil || found {
+		t.Errorf("tenant B reads A's action: found=%v err=%v", found, err)
 	}
-	if _, _, found, _ := w.console[tenantA].Case(ctx(t), "inv_f1"); found {
-		t.Error("tenant A reads B's case")
+	if _, _, found, _ := w.console[tenantA].Action(ctx(t), "inv_f1"); found {
+		t.Error("tenant A reads B's action")
 	}
-	pg, err := w.console[tenantA].Cases(ctx(t), nil, 10)
+	pg, err := w.console[tenantA].Actions(ctx(t), nil, 10)
 	if err != nil || len(pg.Rows) != 1 || pg.Rows[0].Ref != "inv_e1" {
-		t.Errorf("A's cases: %+v %v", pg.Rows, err)
+		t.Errorf("A's actions: %+v %v", pg.Rows, err)
 	}
-	if _, _, found, err := w.console[tenantA].Case(ctx(t), "inv_x'; DROP TABLE tenant;--"); err == nil || found || !errors.Is(err, read.ErrUnavailable) {
-		t.Errorf("a case reference that is not one: found=%v err=%v", found, err)
+	if _, _, found, err := w.console[tenantA].Action(ctx(t), "inv_x'; DROP TABLE tenant;--"); err == nil || found || !errors.Is(err, read.ErrUnavailable) {
+		t.Errorf("an action reference that is not one: found=%v err=%v", found, err)
 	}
 }
 
-func TestCasesPageNewestChangeFirstWithoutGapOrRepeat(t *testing.T) {
+func TestActionsPageNewestChangeFirstWithoutGapOrRepeat(t *testing.T) {
 	w := newACWorld(t)
 	for i := 1; i <= 5; i++ {
 		w.investigation(tenantA, "inv_p"+string(rune('0'+i)), "corr_p"+string(rune('0'+i)), "EVALUATING")
@@ -255,7 +255,7 @@ func TestCasesPageNewestChangeFirstWithoutGapOrRepeat(t *testing.T) {
 	var got []string
 	var after *read.Cursor
 	for i := 0; i < 6; i++ {
-		pg, err := w.console[tenantA].Cases(ctx(t), after, 2)
+		pg, err := w.console[tenantA].Actions(ctx(t), after, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -268,7 +268,7 @@ func TestCasesPageNewestChangeFirstWithoutGapOrRepeat(t *testing.T) {
 		after = pg.Next
 	}
 	if strings.Join(got, ",") != "inv_p5,inv_p4,inv_p3,inv_p2,inv_p1" {
-		t.Errorf("cases, newest change first: %v", got)
+		t.Errorf("actions, newest change first: %v", got)
 	}
 }
 
@@ -285,8 +285,8 @@ func TestTheLatestVerdictOfTheRecordIsTheOneThatCounts(t *testing.T) {
 	w.event(tenantA, "corr_g1", "VERDICT", verdict("1", "UNKNOWN"))
 	w.event(tenantA, "corr_g1", "VERDICT", verdict("2", "ACHIEVED"))
 	a, _, _, err := w.console[tenantA].Approval(ctx(t), "cfr_g1")
-	c, _, _, err2 := w.console[tenantA].Case(ctx(t), "inv_g1")
+	c, _, _, err2 := w.console[tenantA].Action(ctx(t), "inv_g1")
 	if err != nil || err2 != nil || a.Verdict != "ACHIEVED" || c.Verdict != "ACHIEVED" {
-		t.Errorf("approval %q (%v), case %q (%v): the later verdict is the one that counts", a.Verdict, err, c.Verdict, err2)
+		t.Errorf("approval %q (%v), action %q (%v): the later verdict is the one that counts", a.Verdict, err, c.Verdict, err2)
 	}
 }

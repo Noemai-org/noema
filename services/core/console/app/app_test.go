@@ -138,7 +138,7 @@ func newWorld(t *testing.T) *world {
 		settings.EnvOIDCKeysFile: keys, settings.EnvOIDCAlg: "ES256", settings.EnvOIDCGroupsClaim: "groups", settings.EnvOIDCGroupMapFile: groups,
 		settings.EnvSessionAbsoluteSeconds: "3600", settings.EnvSessionIdleSeconds: "600", settings.EnvFreshLoginMaxAgeSeconds: "300", settings.EnvPendingLoginSeconds: "120",
 		settings.EnvCredentialMaxLifetime: "300", settings.EnvClockSkewSeconds: "60", settings.EnvIdPTimeoutMS: "10000", settings.EnvDBTimeoutMS: "5000", settings.EnvMaxSessions: "50", settings.EnvMaxSessionsPerPrincipal: "3",
-		settings.EnvPageSize: "25", settings.EnvPageSizeMax: "50", settings.EnvCaseScanMax: "500", settings.EnvHeartbeatSeconds: "15", settings.EnvRefreshSeconds: "10",
+		settings.EnvPageSize: "25", settings.EnvPageSizeMax: "50", settings.EnvActionScanMax: "500", settings.EnvHeartbeatSeconds: "15", settings.EnvRefreshSeconds: "10",
 		settings.EnvHeaderTimeoutMS: "5000", settings.EnvReadTimeoutMS: "10000", settings.EnvWriteTimeoutMS: "10000", settings.EnvIdleTimeoutMS: "60000", settings.EnvMaxHeaderBytes: "16384",
 		settings.EnvOIDCActionRedirectURI: "https://127.0.0.1:" + strconv.Itoa(port) + "/console/v1/actions/callback", settings.EnvOpsURL: "https://127.0.0.1:" + strconv.Itoa(pki.port), settings.EnvOpsCAFile: pki.serverCA,
 		settings.EnvOpsClientCertFile: pki.clientCrt, settings.EnvOpsClientKeyFile: pki.clientKey, settings.EnvOpsTimeoutMS: "5000", settings.EnvActionPendingSeconds: "300", settings.EnvFreshAllowedAMR: "pwd,hwk", settings.EnvFreshPossessionAMR: "hwk",

@@ -38,7 +38,7 @@ func answerRig(t *testing.T, rows []derive.ApprovalFacts, core *recordingCore) *
 	if core != nil {
 		cc = core
 	}
-	return newRigWith(t, rigOpts{actions: true, ops: newOps(), reads: newReads(), core: cc, mutate: func(c *web.Config) { c.Approvals, c.Cases, c.Labels, c.CaseScanMax = f, f, packetLabels, 100 }})
+	return newRigWith(t, rigOpts{actions: true, ops: newOps(), reads: newReads(), core: cc, mutate: func(c *web.Config) { c.Approvals, c.ActionItems, c.Labels, c.ActionScanMax = f, f, packetLabels, 100 }})
 }
 
 const (
