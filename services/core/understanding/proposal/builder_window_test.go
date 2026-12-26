@@ -31,13 +31,9 @@ func TestA2277AWindowParameterFillsTheTimeSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	const window = "2026-09-30T00:00:00Z/2026-10-01T23:59:59.5Z"
-	built, err := b.Build(proposalOf(t, timedBody(`"`+window+`"`)), agent(), ref)
+	raw, err := b.Build(proposalOf(t, timedBody(`"`+window+`"`)), agent(), ref)
 	if err != nil {
 		t.Fatalf("a well-formed window is refused: %v", err)
-	}
-	raw, err := json.Marshal(built)
-	if err != nil {
-		t.Fatal(err)
 	}
 	var doc struct {
 		Slots map[string]json.RawMessage `json:"slots"`

@@ -27,6 +27,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -52,7 +53,7 @@ type world struct {
 	admin  *pgxpool.Pool
 	trust  *pgxpool.Pool
 	reader *pgxpool.Pool
-	keys   *grants.Keys
+	keys   *granttest.Keys
 	w      *recorder.Writer
 }
 
@@ -79,14 +80,7 @@ func newWorld(t *testing.T) *world {
 	if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'A')`, tenant); err != nil {
 		t.Fatal(err)
 	}
-	secret := make([]byte, 32)
-	for i := range secret {
-		secret[i] = byte(i + 1)
-	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: secret}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "recorder")
 	clk := clock.NewManual(epoch)
 	idg := ids.New(clk, rand.New(rand.NewSource(1)))
 	issuer, err := grants.NewIssuer(keys, idg, rand.New(rand.NewSource(2)), 10*time.Minute)
@@ -106,7 +100,7 @@ func newWorld(t *testing.T) *world {
 		seededDispositionL, tenant, testpg.DecisionDocJSON(seededDispositionL, tenant, letters(0), testpg.FixturePolicyVersion, "corr_synth01"), letters(0)); err != nil {
 		t.Fatal(err)
 	}
-	w := &recorder.Writer{Keys: keys, Issuer: issuer, Appender: newAppender(t, admin, clk, idg), Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute,
+	w := &recorder.Writer{Signer: keys, Issuer: issuer, Appender: newAppender(t, admin, clk, idg), Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute,
 		ConfirmationTTLCeiling: 10 * time.Minute, Escalation: recorder.NewEscalationSet(packEscalationCapabilities(t)...)}
 	return &world{dsn: dsn, admin: admin, trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant), reader: testpg.TenantLogin(t, admin, dsn, "record_read", tenant), keys: keys, w: w}
 }

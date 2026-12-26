@@ -8,7 +8,7 @@ import (
 )
 
 // Grant is the signed part of a Decision Grant that Execution reads (contracts/schemas/decision-grant.v1.json).
-// Its canonical JSON, without the signature, is what the HMAC covers (REQ-TRU-008). Only trust/grants builds one.
+// Its canonical JSON, without the signature, is what Trust's Ed25519 signature covers (REQ-TRU-008, SEC-20). Only trust/grants builds one.
 type Grant struct {
 	SchemaVersion   string          `json:"schema_version"`
 	GrantID         string          `json:"grant_id"`
@@ -49,7 +49,7 @@ type TargetVersion struct {
 	VersionToken string `json:"version_token"`
 }
 
-// Sig is a key ID and the lower-case hex HMAC-SHA-256 (contracts common Sig).
+// Sig is a key ID and the lower-case hex signature (Ed25519 for a new grant; contracts common Sig).
 type Sig struct {
 	KeyID string `json:"key_id"`
 	Value string `json:"value"`
@@ -89,6 +89,7 @@ const (
 	kindIdempotencyCollision  = "IDEMPOTENCY_COLLISION"
 	kindSignatureInvalid      = "SIGNATURE_INVALID"
 	kindCredentialRevoked     = "CREDENTIAL_REVOKED" // record-event.v6 (BEN-39 P4): an agent key or delegation revoked at the spend
+	reasonUnauthenticated     = "UNAUTHENTICATED"    // errors.v4: the refusal on GRANT_VOIDED of a revoked agent key or delegation (A2283)
 )
 
 // The cause carried by the SECURITY_EVENT SIGNATURE_INVALID of a receipt that did not verify (DEC-2026-10-28 section 7).

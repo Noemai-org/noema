@@ -19,12 +19,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 const (
 	tenant    = "ten_aa"
-	keyID     = "k_test"
+	keyID     = "trust.ed25519.1" // Trust's key ID: the test signs grants the way Trust does (SEC-20)
 	principal = "usr_100"
 	capab     = "fin.cap.create_escalation_case"
 	corr      = "corr_abc123"
@@ -133,7 +134,7 @@ type world struct {
 	dsn    string
 	exec   *pgxpool.Pool
 	clk    *tickClock
-	keys   *crypto.KeyRing
+	keys   *sigtest.Ring
 	led    *ledger.Ledger
 	target *fakeTarget
 	bind   *binder
@@ -154,7 +155,7 @@ func newWorld(t *testing.T) *world {
 	exec := testpg.TenantLogin(t, admin, dsn, "execution_rw", tenant) // the tenant's own login (DEBT-04)
 	clk := &tickClock{now: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)}
 	gen := ids.New(clk, nil)
-	keys := crypto.NewKeyRing(map[string][]byte{keyID: []byte("synthetic-test-key-not-a-secret")})
+	keys := sigtest.Synthetic("exec", keyID)
 	led := &ledger.Ledger{Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
 	params := map[string]any{"transaction_ref": "TX1", "reason_code": "CUSTOMER_DISPUTE_UNRECOGNIZED", "epoch": int64(1)}
 	b := &binder{l: led, params: params, fields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "ESCALATE_CASE", ReasonCode: "CUSTOMER_DISPUTE_UNRECOGNIZED",
@@ -165,7 +166,7 @@ func newWorld(t *testing.T) *world {
 	signingtest.Register(t, admin, ring)
 	w.ring = ring
 	led.Rec.Signers = recordsig.All(t, admin, "ledger", map[string]chain.Signer{"core-execution": ring})
-	w.ctl = &controller.Controller{Clock: clk, Keys: keys, Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen}
+	w.ctl = &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen}
 	return w
 }
 
