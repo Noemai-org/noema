@@ -39,3 +39,26 @@ func TestACoveredValueThatIsNotPrintableASCIIIsRefusedEvenWhenSigned(t *testing.
 		mustRefuse(t, name, edgeVerify(verifier(t, nil), registered(k), r, body))
 	}
 }
+
+// A2248: the nonce is 22 to 128 base64url characters, the contract's format (agent-request-signature.v1). The lower end guarantees at least 128 bits
+// of randomness; the upper end only stops oversized input. A request signed with any other nonce is refused. ING-01, A2248.
+func TestTheNonceIsTwentyTwoToOneHundredTwentyEightBase64urlCharacters(t *testing.T) {
+	k := key(t)
+	body := []byte(synthBody)
+	withNonce := func(n string) sigOpts {
+		return sigOpts{params: strings.Replace(profileParams(t0.Unix(), t0.Add(30e9).Unix()), `nonce="`+synthNonce+`"`, `nonce="`+n+`"`, 1)}
+	}
+	for _, n := range []string{strings.Repeat("A", 22), strings.Repeat("z", 128), "SYNTHETIC_nonce-0123456"} {
+		r := signAgentRequest(t, k, http.MethodPost, proposalTarget, body, withNonce(n))
+		if err := edgeVerify(verifier(t, nil), registered(k), r, body); err != nil {
+			t.Errorf("nonce %q: %v; want it accepted", n, err)
+		}
+	}
+	for name, n := range map[string]string{
+		"21 characters": strings.Repeat("A", 21), "129 characters": strings.Repeat("z", 129), "a +": "SYNTHETIC+nonce0123456789",
+		"a /": "SYNTHETIC/nonce0123456789", "padding": "SYNTHETICnonce012345678==", "a dot and a tilde": "SYNTHETIC.nonce~012345678",
+	} {
+		r := signAgentRequest(t, k, http.MethodPost, proposalTarget, body, withNonce(n))
+		mustRefuse(t, name, edgeVerify(verifier(t, nil), registered(k), r, body))
+	}
+}
