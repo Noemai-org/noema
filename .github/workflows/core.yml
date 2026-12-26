@@ -75,6 +75,22 @@ jobs:
           for _ in $(seq 1 60); do docker exec noema-pg-sig pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
           sleep 2
           docker exec noema-pg-sig pg_isready -U postgres
+      # PLT-12 (REQ-OPS-002, REQ-TST-007): the restore test runs the real pg_dump and pg_restore, and pg_dump refuses a server newer than itself, so it needs the client programs of the
+      # server's own major (17). They are taken from the pinned database image this job already built (no package is installed and nothing is fetched): two wrappers that run the
+      # image's own program against the job's database on the host network, with /tmp mounted because the test writes its dump and list there. The test finds them through
+      # NOEMA_PG_BIN, checks their version against the server's, and fails (never skips) if they are missing or older.
+      - name: Client programs of the database image for the restore test (PLT-12)
+        run: |
+          set -eu
+          bin="$RUNNER_TEMP/pgbin"
+          mkdir -p "$bin"
+          for prog in pg_dump pg_restore; do
+            printf '#!/bin/sh\nexec docker run --rm -i --network host --user "$(id -u):$(id -g)" --entrypoint %s -v /tmp:/tmp noema-pg-sig:ci "$@"\n' "$prog" > "$bin/$prog"
+            chmod 0755 "$bin/$prog"
+          done
+          "$bin/pg_dump" --version | grep -q '(PostgreSQL) 17\.'
+          "$bin/pg_restore" --version | grep -q '(PostgreSQL) 17\.'
+          echo "NOEMA_PG_BIN=$bin" >> "$GITHUB_ENV"
       - name: Test this shard
         working-directory: services/core
         run: |

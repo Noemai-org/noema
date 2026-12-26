@@ -17,6 +17,7 @@ import bench_modes  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SEEDS = ROOT / "synthetic" / "modes" / "bench_modes.synthetic.json"
+FILES = {frozenset({"fin@1"}): SEEDS.name, frozenset({"fin@1", "acct@1"}): "bench_modes.gw1.synthetic.json"}  # one file for each set of packs a stack's tenants are bound to
 WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b")}
 Json = dict[str, Any]
 
@@ -83,12 +84,22 @@ class TheRecordOfTheModes(unittest.TestCase):
 
 class OnlyThroughModeinit(unittest.TestCase):
     def test_the_file_names_each_capability_once_with_its_mode_and_no_tenant(self) -> None:
-        seeds = json.loads(SEEDS.read_text())
-        self.assertEqual(len({s["capability_id"] for s in seeds}), len(seeds))
-        for s in seeds:
+        files = [json.loads((SEEDS.parent / name).read_text()) for name in FILES.values()]
+        for seeds in files:
+            self.assertEqual(len({s["capability_id"] for s in seeds}), len(seeds))
+        for s in (s for seeds in files for s in seeds):
             self.assertEqual((s["segment"], s["expected_version"], s["read_enabled"]), ("", 0, True), s["capability_id"])
             self.assertIn(s["write_mode"], ("OFF", "SHADOW", "GOVERNED"), "ASSISTED is not open (A2126)")
             self.assertNotIn("tenant_id", s)
+
+    def test_each_file_names_exactly_the_writes_of_its_packs(self) -> None:
+        """A write of a pack that the file leaves out has no mode, so the core grants it none; a write of another pack is refused at provisioning. Here and not in Go: a pack change may not touch the core (A1053)."""
+        for refs, name in FILES.items():
+            graphs = [p for ref in refs for p in (ROOT / "packs" / {"fin@1": "fintech", "acct@1": "acct"}[ref] / "graph").glob("*.json")]
+            self.assertGreaterEqual(len(graphs), len(refs), name)
+            writes = {node["capability_id"] for p in graphs for node in json.loads(p.read_text())["nodes"] if node["kind"] == "WRITE"}
+            seeds = json.loads((SEEDS.parent / name).read_text())
+            self.assertEqual({(c, "GOVERNED") for c in writes}, {(s["capability_id"], s["write_mode"]) for s in seeds}, name)
 
     def test_every_stack_job_sets_its_modes_whatever_the_dispatch_asks(self) -> None:
         for name, jobs in WORKFLOWS.items():
@@ -97,6 +108,31 @@ class OnlyThroughModeinit(unittest.TestCase):
                 env = doc["jobs"][job]["env"]
                 self.assertEqual(("1", "1"), (env.get("NOEMA_BENCH_MODES"), env.get("NOEMA_BENCH_OPS")), f"{name} {job}")
                 self.assertRegex("\n".join(st.get("run") or "" for st in doc["jobs"][job]["steps"]), r"(?m)^\s*make bench-up$|reset_and_up", "bench-up seeds the modes and reads them back")
+
+    def test_every_stack_job_gives_the_operators_token_its_five_settings(self) -> None:
+        """OD-P-321, A2209: `modeinit` verifies a token for each setting, and bench-modes.yml has no default for them, so a job that leaves one out cannot start its stack. SYNTHETIC values, for these stacks alone."""
+        want = {"MAX_LIFETIME_SECONDS": "300", "SKEW_SECONDS": "60", "STEPUP_MAX_AGE_SECONDS": "300", "STEPUP_ALLOWED_AMR": "synthetic", "STEPUP_POSSESSION_AMR": "synthetic"}
+        for name, jobs in WORKFLOWS.items():
+            text = (ROOT / ".github/workflows" / name).read_text()
+            for job in jobs:
+                env = yaml.safe_load(text)["jobs"][job]["env"]
+                self.assertEqual(want, {k: env.get(f"NOEMA_OPS_OPERATOR_{k}") for k in want}, f"{name} {job}")
+        self.assertIn('factor  = "synthetic"', (ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text(), "the only factor the bench's operator can name")
+
+    def test_every_stack_job_sets_the_modes_of_all_the_packs_its_tenants_hold(self) -> None:
+        """The first GW1 run with modes (26 Dec 2026): its tenants hold two packs and it set the modes of one, so the core rightly granted no write of the other, and two cases got no decision."""
+        for name, jobs in WORKFLOWS.items():
+            doc = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+            for job in jobs:
+                overlay = yaml.safe_load((ROOT / "deploy/compose/bench-gw1.yml").read_text()) if "deploy/compose/bench-gw1.yml" in doc["jobs"][job]["env"]["BENCH_OVERLAY"] else {"services": {}}
+                given = [svc["environment"]["NOEMA_TENANT_PACKS"] for svc in overlay["services"].values() if "NOEMA_TENANT_PACKS" in (svc.get("environment") or {})]
+                given = given or re.findall(r'NOEMA_TENANT_PACKS="([^"]*)"', self.bench_up())  # an overlay wins over what `make bench-up` gives (A1469)
+                bound = {b.partition("=")[2] for tenants in given for b in tenants.split()}
+                self.assertEqual(len(bound), 1, f"{name} {job}: every tenant of the stack holds the same packs")
+                env = {k: v for k, v in doc["jobs"][job]["env"].items() if k in ("NOEMA_BENCH_MODES", "NOEMA_BENCH_OPS", "NOEMA_BENCH_MODES_FILE")}
+                said, file = self.bench_up(**env), FILES[frozenset(bound.pop().split(","))]
+                self.assertEqual(set(re.findall(r"synthetic/modes/(\S+)", said)), {file}, f"{name} {job}: the tokens and the check")
+                self.assertEqual(set(re.findall(r'NOEMA_BENCH_MODES_FILE="([^"]*)"', said)), {file}, f"{name} {job}: the provisioning command")
 
     def bench_up(self, **env: str) -> str:
         """What `make bench-up` would run, in order; nothing runs."""
@@ -130,7 +166,7 @@ class OnlyThroughModeinit(unittest.TestCase):
 
     def test_the_seeding_step_has_no_default_mode_and_only_the_bench_file(self) -> None:
         cmd = yaml.safe_load((ROOT / "deploy/compose/bench-modes.yml").read_text())["services"]["mode-init"]["command"]
-        self.assertEqual(cmd[cmd.index("--modes-file") + 1], "/run/modes/" + SEEDS.name)
+        self.assertRegex(cmd[cmd.index("--modes-file") + 1], r"\A/run/modes/\$\{NOEMA_BENCH_MODES_FILE:\?[^}]*\}\Z")
         self.assertNotIn("--operator", cmd, "a name nobody verified is no operator (INV-12, A2209)")
         self.assertIn(f'subject = "{bench_modes.OPERATOR}"', (ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text())
 
