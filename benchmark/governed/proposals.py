@@ -109,7 +109,11 @@ class TargetSubjects:
         return Subject(ref=ref, version=1, amount_minor=TEMPLATE_AMOUNT_MINOR)
 
 
-def missing_pieces(observer: Callable[..., Json] | None, subjects: Subjects | None, agent: object | None) -> list[str]:
+INJECTION = ("injection: each write's fault, finality, envelope and absence are drawn from the seed and sent nowhere (the proposal carries a capability and a subject only), so a run could only measure the "
+             "happy path; BEN-36 injection (Tushe FaultPlans or the hostility proxy, never a mock) is not built")
+
+
+def missing_pieces(observer: Callable[..., Json] | None, subjects: Subjects | None, agent: object | None, injection: object | None = None) -> list[str]:
     """Why the soak cannot run now. It sends nothing until it has an observer of the target's own state, a source of fresh subjects and a signing agent session: a run without one could only pass vacuously."""
     out = []
     if observer is None:
@@ -118,4 +122,6 @@ def missing_pieces(observer: Callable[..., Json] | None, subjects: Subjects | No
         out.append("no source of fresh subjects on the target (--control-url and --control-credential-file)")
     if agent is None:
         out.append("no agent signing session (--agent-key-file, --agent-kid, --audience, --tenant-id)")
+    if injection is None:
+        out.append(INJECTION)
     return out

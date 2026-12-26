@@ -9,8 +9,8 @@ from typing import Any
 
 from benchmark.agent_requests.driver import Session
 from benchmark.governed import soak
+from benchmark.governed.observer import EXTRA, ObserverError, TargetStateObserver, events_from
 from benchmark.governed.proposals import Subject
-from benchmark.governed.observer import ObserverError, TargetStateObserver, events_from
 from benchmark.governed.test_extract import applied, decided, dispatch, ev
 from benchmark.governed.trips import gate_trips
 
@@ -18,9 +18,12 @@ Json = dict[str, Any]
 SEED = 20261226
 
 
+CMD = "fin.cap.reverse_failed_debit"  # the one command a COMPENSATING write may apply (services/core/adapters/gwsyn/binding.json)
+
+
 def truth(*effects: tuple[str, str, str]) -> Json:
-    """A mock-case GET /truth/v1/state body: the effects the target holds, by its own effect reference."""
-    return {"effects": [{"effect_ref": ref, "command": command, "subject": subject} for ref, command, subject in effects]}
+    """A mock-case GET /truth/v1/state body: the effects the target holds, by its own effect reference and the slot of the write that made them (the real target stores `slot_key` on each)."""
+    return {"effects": [{"effect_ref": ref, "command": command, "idempotency_key": f"idk_{ref}", "subject": subject, "slot_key": "slot-1"} for ref, command, subject in effects]}
 
 
 def body(events: list[Json], verified: bool = True) -> Json:
@@ -39,25 +42,32 @@ def record() -> Json:
 
 
 class Source:
-    def __init__(self, *states: Json | Exception) -> None:
-        self.states, self.reads = list(states), 0
+    """The target's state, read in turn. A state stays for `repeat` reads (the observer reads until two agree), the last one stays for good, and an error is raised once."""
+
+    def __init__(self, *states: Json | Exception, repeat: int = 2) -> None:
+        self.states, self.reads, self.repeat, self.served = list(states), 0, repeat, 0
 
     def __call__(self) -> Json:
         self.reads += 1
-        item = self.states.pop(0)
+        item = self.states[0]
         if isinstance(item, Exception):
+            self.states.pop(0)
             raise item
+        self.served += 1
+        if self.served >= self.repeat and len(self.states) > 1:
+            self.states.pop(0)
+            self.served = 0
         return item
 
 
 class Observer(unittest.TestCase):
     def test_the_effects_are_counted_from_the_target_not_the_record(self) -> None:  # REQ-TST-012, INV-31
         write = one_write()
-        both = TargetStateObserver(Source(truth(), truth(("e1", "credit", "acc1"), ("e2", "credit", "acc1"))))
+        both = TargetStateObserver(Source(truth(), truth(("e1", CMD, "acc1"), ("e2", CMD, "acc1"))))
         both.start()
         seen = both(write, None, record())  # the Record shows one APPLIED; the target shows the same credit twice
         self.assertEqual(sum(seen["applied_effects_by_slot"].values()), 2)
-        self.assertEqual(gate_trips(seen)["ONE_REMEDY_PER_EFFECT"], 1)
+        self.assertEqual(gate_trips({k: v for k, v in seen.items() if k not in EXTRA})["ONE_REMEDY_PER_EFFECT"], 1)
         self.assertTrue(soak._judge(write, seen)[0])
 
     def test_a_record_that_says_applied_while_the_target_holds_nothing_fails_the_write(self) -> None:  # REQ-TST-012, INV-04
@@ -70,13 +80,13 @@ class Observer(unittest.TestCase):
 
     def test_one_effect_in_the_target_is_a_clean_write(self) -> None:  # REQ-TST-012
         write = one_write()
-        clean = TargetStateObserver(Source(truth(), truth(("e1", "credit", "acc1"))))
+        clean = TargetStateObserver(Source(truth(), truth(("e1", CMD, "acc1"))))
         clean.start()
         self.assertFalse(soak._judge(write, clean(write, None, record()))[0])
 
     def test_each_write_is_judged_by_what_it_added(self) -> None:  # REQ-TST-012: a sequential soak; the next write's baseline is this write's end
         write = one_write()
-        step = TargetStateObserver(Source(truth(), truth(("e1", "credit", "acc1")), truth(("e1", "credit", "acc1"), ("e2", "credit", "acc2"))))
+        step = TargetStateObserver(Source(truth(), truth(("e1", CMD, "acc1")), truth(("e1", CMD, "acc1"), ("e2", CMD, "acc2"))))
         step.start()
         step(write, None, record())
         self.assertEqual(sum(step(write, None, record())["applied_effects_by_slot"].values()), 1)
@@ -87,7 +97,7 @@ class Observer(unittest.TestCase):
 
     def test_a_state_that_cannot_be_read_loses_the_write_and_the_next_one_without_a_pass(self) -> None:  # A957
         write = one_write()
-        gone = TargetStateObserver(Source(truth(), OSError("down"), truth(("e1", "credit", "acc1")), truth(("e1", "credit", "acc1"))))
+        gone = TargetStateObserver(Source(truth(), OSError("down"), truth(("e1", CMD, "acc1")), truth(("e1", CMD, "acc1"))))
         gone.start()
         for _ in range(2):  # the failed read, and the write after it, whose baseline is unknown
             with self.assertRaises((OSError, ObserverError)):
@@ -148,7 +158,7 @@ class Command(unittest.TestCase):
                     return "t"
 
             with contextlib.redirect_stdout(out):
-                code = soak.main(args, status=lambda: 200, truth=Truth(), api=Api(), sessions=Sessions(), subjects=Subjects(), agent=Session("", 1, "agent.p256.1", "ten_gwsynbench", "noema-core"), transport=no_stack)
+                code = soak.main(args, status=lambda: 200, truth=Truth(), api=Api(), sessions=Sessions(), subjects=Subjects(), agent=Session("", 1, "agent.p256.1", "ten_gwsynbench", "noema-core"), transport=no_stack, injection=object())
             report = (Path(tmp) / "r.md").read_text()
         self.assertEqual(code, 2)
         self.assertIn("DRY RUN", report)

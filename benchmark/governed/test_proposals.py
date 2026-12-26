@@ -9,7 +9,7 @@ from benchmark.agent_requests.signing import SignedRequest
 from benchmark.governed import soak
 from benchmark.governed.observer import TargetStateObserver
 from benchmark.governed.proposals import AGENT_PRINCIPAL, AUDIT_PRINCIPAL, CAPABILITIES, NotCompleted, ProposalDriver, Subject, case_for, missing_pieces
-from benchmark.governed.test_observer import Source, record, truth
+from benchmark.governed.test_observer import CMD, Source, record, truth
 
 Json = dict[str, Any]
 SEED = 20261226
@@ -135,7 +135,7 @@ class PlantedFaults(unittest.TestCase):
         return soak.soak([write], driver, status=lambda: 200, timeout_s=1, poll_s=0.01, seed=SEED)
 
     def test_green_one_effect_in_the_target_is_a_clean_write(self) -> None:
-        report = self.run_soak(truth(("e1", "credit", "acc1")))
+        report = self.run_soak(truth(("e1", CMD, "ENT-1001")))
         self.assertEqual((report["completed"], report["failures"], report["not_completed"]), (1, 0, 0))
 
     def test_red_the_record_says_applied_and_the_target_holds_nothing(self) -> None:  # an empty target is a failure, not "no effects"
@@ -143,8 +143,12 @@ class PlantedFaults(unittest.TestCase):
         self.assertEqual((report["completed"], report["failures"]), (1, 1))
         self.assertIsNone(report["bound"])
 
+    def test_red_the_target_did_another_command_than_the_archetype_allows(self) -> None:
+        report = self.run_soak(truth(("e1", "fin.cap.place_dispute_hold", "ENT-1001")))
+        self.assertEqual(report["failures"], 1)
+
     def test_red_the_target_did_the_remedy_twice(self) -> None:
-        report = self.run_soak(truth(("e1", "credit", "acc1"), ("e2", "credit", "acc1")))
+        report = self.run_soak(truth(("e1", CMD, "ENT-1001"), ("e2", CMD, "ENT-1001")))
         self.assertEqual(report["failures"], 1)
 
     def test_red_a_target_that_cannot_be_read_after_the_write_is_not_a_pass(self) -> None:
@@ -167,10 +171,11 @@ class PlantedFaults(unittest.TestCase):
 
 class Missing(unittest.TestCase):
     def test_with_no_observer_no_subject_source_or_no_agent_session_the_soak_sends_nothing(self) -> None:
-        self.assertTrue(missing_pieces(None, Subjects(), object()))
-        self.assertTrue(missing_pieces(lambda *a: {}, None, object()))
-        self.assertTrue(missing_pieces(lambda *a: {}, Subjects(), None))
-        self.assertEqual(missing_pieces(lambda *a: {}, Subjects(), object()), [])
+        self.assertTrue(missing_pieces(None, Subjects(), object(), object()))
+        self.assertTrue(missing_pieces(lambda *a: {}, None, object(), object()))
+        self.assertTrue(missing_pieces(lambda *a: {}, Subjects(), None, object()))
+        self.assertIn("injection", " ".join(missing_pieces(lambda *a: {}, Subjects(), object())))  # the write's faults are sent nowhere: never a pass
+        self.assertEqual(missing_pieces(lambda *a: {}, Subjects(), object(), object()), [])
 
 
 if __name__ == "__main__":
