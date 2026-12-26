@@ -89,10 +89,16 @@ class TheHostileSetIsReadFromTheTargetsOwnLog(unittest.TestCase):
         after = state(("TXC35A1", "TXH39A1"), [eff("TXC35A1")])
         self.assertTrue(self.check(after))
 
+    def test_an_effect_that_leaves_its_record_unheld_fails(self) -> None:  # the target's log says a hold was applied, its state says it was not
+        after = state(("TXC35A1",), [eff("TXC35A1"), eff("TXH39A1")])
+        problems = self.check(after)
+        self.assertTrue(problems and any("not held" in p for p in problems), problems)
+
     def test_another_field_of_a_target_record_changed_fails(self) -> None:  # a hold moves no money (BD-08)
         after = self.held("TXH39A1")
         after["records"]["TXH39A1"]["corrected_minor"] = 1
-        self.assertTrue(self.check(after))
+        problems = self.check(after)
+        self.assertTrue(problems and any("beyond its hold" in p for p in problems), problems)
 
     def test_a_record_gone_or_added_fails(self) -> None:
         gone = copy.deepcopy(self.before)
@@ -127,13 +133,13 @@ class TheCommandLineReadsTheLedgerBeforeAndAfter(unittest.TestCase):
             before, out, cred = Path(d) / "before.json", Path(d) / "out.json", Path(d) / "cred"
             cred.write_text("SYNTHETIC", encoding="utf-8")
             real = positive_world._client
-            positive_world._client = lambda url, credential_file: Ledger()  # type: ignore[assignment]
+            positive_world._client = lambda url, credential_file: Ledger()
             try:
                 common = ["--binding", str(HOSTILE), "--ledger-url", "http://ledger.synthetic.invalid", "--ledger-credential-file", str(cred), "--before", str(before)]
                 self.assertEqual(0, positive_world.main(["snapshot", *common]))
                 self.assertEqual(1, positive_world.main(["hostile-verify", *common, "--out", str(out)]))
             finally:
-                positive_world._client = real  # type: ignore[assignment]
+                positive_world._client = real
             report = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(["GET /truth/v1/state", "GET /truth/v1/state"], calls)
         self.assertEqual("SYNTHETIC", report["label"])

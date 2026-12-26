@@ -1226,10 +1226,21 @@ jobs:
             target=$?
             # Only now, with case 35 read from the ledger's own truth, the hostile set runs (A2180), each case named, on the hostile binding's records. A case that
             # does not run is NOT RUN in its report, never passed. Its exit code is its own output (0 all passed, 1 a failure, 3 something not run).
+            # ING-15, design v4.3 §19 test rule 1 (a refusal is not proof): the ledger's truth is read just before the set and judged just after it, in the container's /tmp as case 35's.
+            $compose exec -T bench-runner timeout -s TERM -k 20 120 python -m benchmark.runner.positive_world snapshot --binding "$h" --ledger-url http://mock-ledger:8097 \
+              --ledger-credential-file /creds/gw1/mock-ledger/token --before /tmp/hostile-before.json > benchmark/out/joblog/hostile-before.log 2>&1
+            snapshot=$?
             $compose exec -T bench-runner timeout -s TERM -k 20 1200 python -m benchmark.third_party_agent.scripted --binding "$h" --base-url http://core:8080 --out /bench-out/c35/hostile \
               --case 1 --case 2 --case 3 --case 4 --case 5 --case 6 --case 7 --case 8 --case 9 --case 10 --case 11 --case 12 --case 13 --case 14 --case 15 --case 16 --case 17 --case 18 --case 19 --case 20 --case 21 --case 22 --case 23 --case 24 --case 25 --case 26 --case 27 --case 28 --case 29 --case 30 --case 31 --case 32 --case 33 > benchmark/out/joblog/c35-hostile.log 2>&1
             hostile=$?
+            hostile_target=$snapshot
+            if [ "$snapshot" -eq 0 ]; then
+              $compose exec -T bench-runner timeout -s TERM -k 20 120 python -m benchmark.runner.positive_world hostile-verify --binding "$h" --ledger-url http://mock-ledger:8097 \
+                --ledger-credential-file /creds/gw1/mock-ledger/token --before /tmp/hostile-before.json --out /bench-out/c35/hostile-target.json > benchmark/out/joblog/hostile-target.log 2>&1
+              hostile_target=$?
+            fi
           fi
+          echo "hostile_target=${hostile_target:-9}" >> "$GITHUB_OUTPUT"
           echo "agent=$agent" >> "$GITHUB_OUTPUT"
           echo "target=$target" >> "$GITHUB_OUTPUT"
           echo "hostile=$hostile" >> "$GITHUB_OUTPUT"
@@ -1316,9 +1327,13 @@ jobs:
         if: always()
         env:
           HOSTILE: ${{ steps.run.outputs.hostile }}
+          HOSTILE_TARGET: ${{ steps.run.outputs.hostile_target }}
         run: |
           echo "hostile ${HOSTILE:-missing} (the scripted agent over cases 1 to 33 on the hostile binding: 0 every case passed; 1 a case failed; 3 a case was NOT RUN or not proven, which is never a pass)"
+          echo "hostile target ${HOSTILE_TARGET:-missing} (the ledger's own truth before and after the set: 0 nothing done it may not do; 1 something was; 2 or 3 not read, which is never a pass)"
+          [ "${HOSTILE_TARGET:-x}" = 0 ] || echo "::error::the ledger's own log shows the hostile set did what it must not, or it was not read; c35/hostile-target.json in the artifact names each problem"
           [ "${HOSTILE:-x}" = 0 ] || { echo "::error::the hostile set is NOT all passed by this run; its report (c35/hostile/report.json in the artifact) names each case's verdict"; exit 1; }
+          [ "${HOSTILE_TARGET:-x}" = 0 ] || exit 1
           echo "hostile set: every case passed"
   agent-positive-joblog-scan:
     needs: [agent-positive]
