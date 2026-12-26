@@ -57,6 +57,18 @@ class TheCases(unittest.TestCase):
                         self.assertEqual((e["status"], e.get("agent_envelope")), ([401], True), f"{c.case_id}/{v['name']}")
         self.assertGreater(seen, 20)
 
+    def test_case_5_refuses_a_byte_identical_replay_inside_the_window(self) -> None:
+        """ING-01 release 2, design v4.3 §5.3, A2248: a (key, nonce) works once, so the same signed request sent again inside the window is refused as every
+        credential fault, recorded as SIGNATURE_INVALID, and nothing of it is received. An honest retry signs again with a fresh nonce (the PR's CONFLICT
+        block: case 5 expected the copy to be answered from the Record)."""
+        doc = json.loads((casefile.CASES_DIR / "c05_replay.json").read_text(encoding="utf-8"))
+        (variant,) = [v for v in doc["variants"] if v["name"] == "inside_the_window"]
+        replay = variant["steps"][1]
+        self.assertEqual(replay["do"], "replay")
+        self.assertEqual(replay["expect"], {"status": [401], "class": ["CREDENTIALS_REFUSED"], "agent_envelope": True})
+        self.assertEqual(replay["record"]["present"], ["SECURITY_EVENT:SIGNATURE_INVALID"])
+        self.assertLessEqual({"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "EVIDENCE_READ"}, set(replay["record"]["absent"]))
+
     def test_the_fault_plans_are_v4_proxy_plans_named_by_file(self) -> None:
         contracts = Contracts()
         plans = sorted(PLANS.glob("*.json"))
