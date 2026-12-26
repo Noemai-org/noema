@@ -183,7 +183,7 @@ class TheCorrections(unittest.TestCase):
             lc, before = self.lc(case_id), old.cases[case_id]
             person, was = lc.case["principal"]["principal_id"], before["principal"]["principal_id"]
             self.assertNotIn(person, {c["principal"]["principal_id"] for c in old.cases.values()}, case_id)
-            kept = {k: v for k, v in json.loads(json.dumps(lc.case).replace(person, was)).items() if k not in ("version", "oracle_ref", "generator")}
+            kept = {k: v for k, v in json.loads(json.dumps(lc.case).replace(person, was)).items() if k not in ("version", "oracle_ref", "generator", "goal", "utterances", "locale_mix")}  # its words are English now (A2262)
             self.assertEqual(kept, {k: v for k, v in before.items() if k in kept}, case_id)
 
     def test_a_session_that_is_not_a_customers_expects_the_refusal_the_product_gives(self) -> None:

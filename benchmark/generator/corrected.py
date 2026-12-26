@@ -1,7 +1,10 @@
 """A suite made of `generated-v1` cases with some corrected (BEN-12, BEN-33; A844, A1961, A1976). SYNTHETIC; generated layer only (INV-22).
 
 `generated-v1` keeps every byte, because the G1 and GW1 inputs pin its digests (benchmark/replay/g1_inputs.json). A correction keeps the case id, carries case version 2 and replaces version 1 in the suite that is made here; a case that
-needs none is copied byte for byte."""
+needs none is copied byte for byte.
+
+Language, locale and voice are out of the G2 evidence (A2262): every case of such a suite is written in English text. A case that `generated-v1` holds in another language, or as voice, is rebuilt here with the same expectations, and a case
+about language alone is left out."""
 import json
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import replace
@@ -22,8 +25,17 @@ def _of_principal(document: Any, old: str, new: str) -> Any:
     return json.loads(json.dumps(document, ensure_ascii=False).replace(f'"{old}"', f'"{new}"'))
 
 
+def in_english(arc: Arc) -> Arc:
+    """The same case, asked in English text. What it proves, its world and its expectations do not change."""
+    return replace(arc, text={"en": arc.text["en"]}, channel="text", voice_ok=False)
+
+
+def _is_english(case: Json) -> bool:
+    return bool(case["locale_mix"] == ["en-NG"] and case["channel"] == "text")
+
+
 def _corrected(p: Planned, correct: Correction, seed: int, version: str, principal: str | None) -> tuple[Json, Json, Json, Json | None, list[str]]:
-    case, oracle, fixture, fault_plan, covers = build_case(replace(p, arc=correct(p.arc)), seed, *_pack_versions(), version)
+    case, oracle, fixture, fault_plan, covers = build_case(replace(p, arc=in_english(correct(p.arc))), seed, *_pack_versions(), version)
     case["version"] = oracle["case_version"] = CASE_VERSION
     case["oracle_ref"] = case["oracle_ref"].replace("_v1.json", f"_v{CASE_VERSION}.json")
     if principal is not None:
@@ -33,7 +45,7 @@ def _corrected(p: Planned, correct: Correction, seed: int, version: str, princip
 
 
 def corrected_suite(suite_id: str, version: str, seed: int, select: Callable[[Json], bool], corrections: Mapping[str, Correction], principals: Mapping[str, str] | None = None) -> Suite:
-    """The selected cases of `generated-v1`, the ones named in `corrections` rebuilt from their corrected archetype. `principals` gives a corrected case a person of its own."""
+    """The selected cases of `generated-v1`, the ones named in `corrections` rebuilt from their corrected archetype, and all of them in English text. `principals` gives a corrected case a person of its own."""
     old = generate(seed)
     entries = {e["case_id"]: e for e in old.manifest["cases"] if select(e)}
     cases: dict[str, Json] = {}
@@ -43,11 +55,11 @@ def corrected_suite(suite_id: str, version: str, seed: int, select: Callable[[Js
     for p in plan():
         if p.case_id not in entries:
             continue
-        if p.case_id not in corrections:
+        if p.case_id not in corrections and _is_english(old.cases[p.case_id]):
             case, oracle, fixture = old.cases[p.case_id], old.oracles[p.case_id], old.fixtures[old.cases[p.case_id]["known_facts_fixture"]]
             files.update(_copied(old, p.case_id, case))
         else:
-            case, oracle, fixture, fault_plan, covers = _corrected(p, corrections[p.case_id], seed, version, (principals or {}).get(p.case_id))
+            case, oracle, fixture, fault_plan, covers = _corrected(p, corrections.get(p.case_id, in_english), seed, version, (principals or {}).get(p.case_id))
             files.update({f"cases/{p.case_id}.json": pretty_bytes(case), case["oracle_ref"]: pretty_bytes(oracle), case["known_facts_fixture"]: pretty_bytes(fixture)})
             if fault_plan:
                 files[f"fault_plans/{fault_plan['fault_plan_id']}.json"] = pretty_bytes(fault_plan)

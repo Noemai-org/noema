@@ -42,10 +42,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0014",
-      "case_sha256": "sha256:0427052299265b68fffa4fb572285d7d346adc76627442ce8768614e60f5a916",
+      "case_sha256": "sha256:60abd93849b0fecd5386e0b09b1db77be0a0eb5cc29938b5fcf140091b982b0a",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth030",
@@ -55,7 +55,7 @@
       },
       "utterances": [
         {
-          "text": "The one wey end for 3334",
+          "text": "The one ending 3334",
           "turn": 2
         }
       ]
@@ -160,10 +160,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-SESS-0001",
-      "case_sha256": "sha256:db4df2d68fadeba00c30bfdcbf617049a3e7634c2f66d86553df733597cc1f29",
+      "case_sha256": "sha256:1a970f85ea24ab5c657cb410d4cbc10dce50dd9bf06ea4e81197d6af6537e795",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth178",
@@ -173,7 +173,7 @@
       },
       "utterances": [
         {
-          "text": "The one wey end for 5619",
+          "text": "The one ending 5619",
           "turn": 2
         }
       ]
@@ -262,10 +262,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0011",
-      "case_sha256": "sha256:9f55a0e0e123ab5d5aed96ef986a0e3c174a8b56167969c1e24a6ebb19a2b5ba",
+      "case_sha256": "sha256:06ed143f897df936151dd57842d3d00b9b0a7a436a5b9dc82fb270a2b4750cc7",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth087",
@@ -275,7 +275,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg go ahead reverse the N1,000,001 wey I send Kemi dis morning",
+          "text": "Please go ahead and reverse the N1,000,001 I sent to Kemi this morning",
           "turn": 2
         }
       ]
@@ -305,7 +305,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0031",
-      "case_sha256": "sha256:6d877ef4317bf176d9fa506576cad2c41d374dc7835a4f3b4f6f57486fa9a5e1",
+      "case_sha256": "sha256:024ca87403487e38759d295a4c1eef2d6a7e83ba0e8184a984dbe655b4bedb8c",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -324,13 +324,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:a31ac2240932c5d083ba3a6e07c01f85e97d6fb1c01ac18d8a84a50165298a6a",
+  "inputs_sha256": "sha256:e245e8b46da2bd7bd3b70bdd25065fba5b41d2c82c32d8639aff7f9649d9dac3",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
-    "generator_version": "1.9.0",
-    "manifest_sha256": "sha256:8fcb5b8b5100ae71fc188bc48fad55e5258aaa987360effb5a5415be7e0529ba",
+    "generator_version": "1.10.0",
+    "manifest_sha256": "sha256:7543cdcc1239bc91cbabab06b3cef7ade10cd65327d4551520ff85fd7cbc44f5",
     "seed": 20261020,
-    "tree_sha256": "sha256:aa2ff322c094182b596016fc4b67411c05eaf12b9b9f500ee23973afe974e49b"
+    "tree_sha256": "sha256:5d904a71da6261960b297d7136c56916e457fdaec9fdaee7b43a21152f410a4c"
   }
 }

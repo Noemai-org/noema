@@ -72,7 +72,7 @@ class Selection(unittest.TestCase):
         self.assertEqual((code, len(chosen)), (0, len(self.suite.cases)))
         code, chosen, said = self.pick("--recordings", "x", answered={**everything, "BEN-AMB-0001": False})
         self.assertEqual((code, chosen), (1, []))
-        self.assertIn("1 of 50 cases have a model request with no recorded answer: BEN-AMB-0001", said)
+        self.assertIn("1 of 48 cases have a model request with no recorded answer: BEN-AMB-0001", said)
         code, chosen, said = self.pick("--recordings", "x")
         self.assertEqual((code, chosen), (1, []))
         self.assertNotIn("BEN-CLEAN-0013", said.split("error:")[1], "the edge refuses it before any text is read, so it needs no recording")

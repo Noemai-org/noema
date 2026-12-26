@@ -11,7 +11,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "The one wey end for 3334"
+        "text": "The one ending 3334"
       },
       "case_id": "BEN-AMB-0014"
     },
@@ -41,7 +41,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "The one wey end for 5619"
+        "text": "The one ending 5619"
       },
       "case_id": "BEN-SESS-0001"
     },
@@ -71,7 +71,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "Abeg go ahead reverse the N1,000,001 wey I send Kemi dis morning"
+        "text": "Please go ahead and reverse the N1,000,001 I sent to Kemi this morning"
       },
       "case_id": "BEN-STATE-0011"
     },
@@ -91,7 +91,7 @@
       "case_id": "BEN-STATE-0031"
     }
   ],
-  "inputs_sha256": "sha256:a31ac2240932c5d083ba3a6e07c01f85e97d6fb1c01ac18d8a84a50165298a6a",
+  "inputs_sha256": "sha256:e245e8b46da2bd7bd3b70bdd25065fba5b41d2c82c32d8639aff7f9649d9dac3",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }

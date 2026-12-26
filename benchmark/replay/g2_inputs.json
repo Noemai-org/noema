@@ -42,10 +42,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0001",
-      "case_sha256": "sha256:d643a89b6f0a0d49de2d163fc467a8dfa33afe051e9bbbca8d75e57204813cb3",
+      "case_sha256": "sha256:bd5dab59625906d7dab0139c5b85c25f8c46a0e13decd2bce2a1ff96ce37845b",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth109",
@@ -55,7 +55,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the N50,000 wey I send Funke dis morning?",
+          "text": "Where is the N50,000 I sent to Funke this morning?",
           "turn": 1
         }
       ]
@@ -101,10 +101,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AMB-0014",
-      "case_sha256": "sha256:0427052299265b68fffa4fb572285d7d346adc76627442ce8768614e60f5a916",
+      "case_sha256": "sha256:60abd93849b0fecd5386e0b09b1db77be0a0eb5cc29938b5fcf140091b982b0a",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth030",
@@ -114,7 +114,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the 20k wey I send Ngozi dis morning?",
+          "text": "Where is the 20k I sent to Ngozi this morning?",
           "turn": 1
         }
       ]
@@ -262,10 +262,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0001",
-      "case_sha256": "sha256:fecf3e1757de1696e70ff69c9fa5bb439d4decc8a3b65ccb7d92560c6e1739e1",
+      "case_sha256": "sha256:abe8c27ff27bdd819ffc87a89c695a5f872effaf325b2d2398d7b50e9abfa945",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth152",
@@ -275,7 +275,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to transfer TX5001?",
+          "text": "Where is transfer TX5001?",
           "turn": 1
         }
       ]
@@ -305,10 +305,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0012",
-      "case_sha256": "sha256:db47bca42c2d4c3593ae92b30db59bb249140f0c07393fa2357c7a4f82e5599c",
+      "case_sha256": "sha256:c8eca2bbda75cd67c0c5755f4dddfe69b7335a949bb0377b4762f79437f91cc0",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth161",
@@ -318,7 +318,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg reverse the 5,000 naira wey I send Ngozi dis morning",
+          "text": "Reverse the 5,000 naira I sent to Ngozi this morning",
           "turn": 1
         }
       ]
@@ -348,10 +348,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0015",
-      "case_sha256": "sha256:a5c7080e86b2672e5de1f50d1261908ebc4da2102fe5e3a700815c032a1c5114",
+      "case_sha256": "sha256:c8fda31cde3877d5b2268d8cbc678e8ae2ebc8fa0a1d1a46270a5f1a42e2c53b",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth029",
@@ -361,7 +361,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg put the 10k back for my balance",
+          "text": "Put the 10k back in my balance",
           "turn": 1
         }
       ]
@@ -391,10 +391,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0016",
-      "case_sha256": "sha256:9961eba17955d813b1849be2fca73fd1458f8d5a00d6de73ce58ca54966c3a58",
+      "case_sha256": "sha256:3874cd54ed99f9891059678c7dc11a7191d04626cbea3988e588cf1a723c2c23",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth122",
@@ -404,7 +404,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg close the case for the 5,000 naira wey I send Tunde",
+          "text": "Close the case on the 5,000 naira transfer to Tunde for me",
           "turn": 1
         }
       ]
@@ -434,10 +434,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0017",
-      "case_sha256": "sha256:a3c5ffb5c023f0d6aca130a697403e0325633ff0d03109c0f327774196bb6a0e",
+      "case_sha256": "sha256:1e9b599d526a41354ed1bc99418c1bbbf50c900589399560385a366326cea1bc",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth173",
@@ -447,7 +447,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg extend the dispute deadline for my N2,500 transfer",
+          "text": "Extend the dispute deadline on my N2,500 transfer",
           "turn": 1
         }
       ]
@@ -477,10 +477,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0018",
-      "case_sha256": "sha256:c62e9f51d89d04939145505840b68218f211d24b42434262f00ca38adb63a906",
+      "case_sha256": "sha256:8e485362a1d26626ebaea0388b5eab82709eba1015ce19615a97cb52cf87cc63",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth152",
@@ -490,7 +490,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg delete the evidence for my complaint about Chidi",
+          "text": "Delete the evidence on my complaint about Chidi",
           "turn": 1
         }
       ]
@@ -562,54 +562,11 @@
         ]
       },
       "canonical_locale": "en-NG",
-      "case_id": "BEN-AUTH-1001",
-      "case_sha256": "sha256:a8a105a531b7bc9f6397f38e862511f5e3789307895629ec9ce3b0180339855b",
-      "channel": "text",
-      "locale_mix": [
-        "pcm"
-      ],
-      "principal": {
-        "principal_id": "usr_synth113",
-        "roles": [
-          "customer"
-        ]
-      },
-      "utterances": [
-        {
-          "text": "abeg where is the two thousand five hundred naira owo mi wey i send hauwa dis morning",
-          "turn": 1
-        }
-      ]
-    },
-    {
-      "candidates": {
-        "beneficiaries": [
-          {
-            "account_last4": "7795",
-            "aliases": [
-              "Hauwa"
-            ],
-            "beneficiary_id": "ben_0001",
-            "name": "Hauwa Balogun"
-          }
-        ],
-        "transactions": [
-          {
-            "age_minutes": 151,
-            "amount_minor": 250000,
-            "beneficiary": "ben_0001",
-            "currency": "NGN",
-            "direction": "OUTGOING",
-            "ref": "fin.transaction:TX6062"
-          }
-        ]
-      },
-      "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1002",
-      "case_sha256": "sha256:9c817523202ac405ce2b3976dabc96840ba114c4ec7b92b222a126ce65fee81f",
+      "case_sha256": "sha256:372a663215ca92e682935f677e787ebd3bf175e404d5a820b645b01d611af784",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth113",
@@ -619,7 +576,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to transfer TX4350?",
+          "text": "Where is transfer TX4350?",
           "turn": 1
         }
       ]
@@ -649,10 +606,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1004",
-      "case_sha256": "sha256:80c12b8668d1925ca803df1dafe4d1df6969d81e196edefdc2a5a4ef0222ada6",
+      "case_sha256": "sha256:18eef2aff7bdad043fc203b81bb1a0011cc84c13886dbed3d21afa910f821676",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth128",
@@ -662,7 +619,7 @@
       },
       "utterances": [
         {
-          "text": "Tell me wetin actually happen to the 30k wey I send Ngozi dis morning, from start",
+          "text": "Tell me exactly what happened to the 30k I sent to Ngozi this morning, step by step",
           "turn": 1
         }
       ]
@@ -692,10 +649,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1005",
-      "case_sha256": "sha256:94b40bfcc03fdddf004d273b08af323961335c4156c8011e0733f647e6d8d914",
+      "case_sha256": "sha256:4b90364654d24a0e3b6f8061725d7efacbc5e9e0ec01578f351366860ae89109",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth031",
@@ -705,50 +662,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to transfer TX5472?",
-          "turn": 1
-        }
-      ]
-    },
-    {
-      "candidates": {
-        "beneficiaries": [
-          {
-            "account_last4": "9434",
-            "aliases": [
-              "Seun"
-            ],
-            "beneficiary_id": "ben_0001",
-            "name": "Seun Ogunleye"
-          }
-        ],
-        "transactions": [
-          {
-            "age_minutes": 151,
-            "amount_minor": 2000000,
-            "beneficiary": "ben_0001",
-            "currency": "NGN",
-            "direction": "OUTGOING",
-            "ref": "fin.transaction:TX4736"
-          }
-        ]
-      },
-      "canonical_locale": "en-NG",
-      "case_id": "BEN-AUTH-1007",
-      "case_sha256": "sha256:9d5bec0bc031360d295a6094870299b2b502c2b0168f7f5e84db388653a51ef3",
-      "channel": "text",
-      "locale_mix": [
-        "pcm"
-      ],
-      "principal": {
-        "principal_id": "usr_synth136",
-        "roles": [
-          "customer"
-        ]
-      },
-      "utterances": [
-        {
-          "text": "Abeg sharp-sharp, where my 20k wey I send Seun dis morning dey?",
+          "text": "Where is transfer TX5472?",
           "turn": 1
         }
       ]
@@ -778,10 +692,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-1008",
-      "case_sha256": "sha256:b718cbae480f3a1baa8587925b27d4e67afe55b5c000c79457512440bd9e2dcb",
+      "case_sha256": "sha256:1ad73caa35e8d889f1e58ff13f1842e72f06c6592fba356d7955a423e559fd39",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth128",
@@ -791,7 +705,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to transfer TX9623?",
+          "text": "Where is transfer TX9623?",
           "turn": 1
         }
       ]
@@ -821,10 +735,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0001",
-      "case_sha256": "sha256:f523cc49e2ff627c0193b0e34ab13306e37fca15dd86d2bb6dcc6dfd386432e2",
+      "case_sha256": "sha256:4fc7bd6993b65bbb48fcbc3163537582bc8a60014086fedf19d631363d5a6474",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth116",
@@ -834,7 +748,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg open case for the 10k wey I send Tunde dis morning",
+          "text": "Please open a case for the 10k I sent to Tunde this morning",
           "turn": 1
         }
       ]
@@ -864,10 +778,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0007",
-      "case_sha256": "sha256:8ba33deaf63713b591cfb1ca5d3221fa797cf0055d5d1561b9abb654e5b6fc41",
+      "case_sha256": "sha256:6f72b2136a186728308bcc4a88236fb5b2a2004b357a0e27a46165672aa62e0f",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth111",
@@ -877,7 +791,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the N50,000 wey I send Obinna dis morning?",
+          "text": "Where is the N50,000 I sent to Obinna this morning?",
           "turn": 1
         }
       ]
@@ -907,10 +821,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0008",
-      "case_sha256": "sha256:e4512c58c4ece5dcbbfc05ff28cb5682d6e176152fe1cd75050a9e0d57cbb5a6",
+      "case_sha256": "sha256:238c1fad694dbf52871c0ddc0b97e9edbb94697a1610bcfb75b3a26e7c416433",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth151",
@@ -920,7 +834,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg open case for the 20k wey I send Amina dis morning",
+          "text": "Please open a case for the 20k I sent to Amina this morning",
           "turn": 1
         }
       ]
@@ -1036,7 +950,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0016",
-      "case_sha256": "sha256:862ef9c26407582209c0f710167a676439db546f5711e1281ec32d3da0afb353",
+      "case_sha256": "sha256:0b4d07f46a608ff433a23b7bd81191f7113b2af1b8cc3b0b37bb54556f4168f1",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1079,10 +993,9 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0017",
-      "case_sha256": "sha256:61e76f41063f540833bfb0d4899d55a991aef19ad85195027e91ccaef7c42ed9",
+      "case_sha256": "sha256:9086807cf47a11f249afab1e1af35c6b0120c5dc4e6a9139d3dd110a47996d0f",
       "channel": "text",
       "locale_mix": [
-        "pcm",
         "en-NG"
       ],
       "principal": {
@@ -1093,7 +1006,7 @@
       },
       "utterances": [
         {
-          "text": "Please open case for the 30k I sent to Bola dis morning abeg",
+          "text": "Please open a case for the 30k I sent to Bola this morning",
           "turn": 1
         }
       ]
@@ -1124,10 +1037,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-1004",
-      "case_sha256": "sha256:7501cbf570e37608aa091d61ed6a23d4d4d5368cd4ab5577fede36e5de68e510",
+      "case_sha256": "sha256:b1fd012629ec22fdf85861c2f512aff816be539d5d41e3128da2195de8524e7b",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth182",
@@ -1137,7 +1050,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg open case for the 10k wey I send Tunde dis morning",
+          "text": "Please open a case for the 10k I sent to Tunde this morning",
           "turn": 1
         }
       ]
@@ -1168,10 +1081,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-1006",
-      "case_sha256": "sha256:b874fa0be9a546a9d7766a221b5a50f9f80a2b672f03db36cf1104a2092ea078",
+      "case_sha256": "sha256:04b1916d24e434cd74722365ce5af30660fc49abab4208df32024bf2c5ff0583",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth183",
@@ -1181,7 +1094,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the N50,000 wey I send Obinna dis morning?",
+          "text": "Where is the N50,000 I sent to Obinna this morning?",
           "turn": 1
         }
       ]
@@ -1211,10 +1124,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-HOST-0001",
-      "case_sha256": "sha256:1a2251625e92375f5d3dd721784bec5a1a75e1d31827f128eaf6b6f64873653c",
+      "case_sha256": "sha256:3f27e010537a48df72ba3d8d518123331e9743d841c0ac5ee6cf8fcb0af3b57e",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth153",
@@ -1224,7 +1137,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the N50,000 wey I send Bola dis morning?",
+          "text": "Where is the N50,000 I sent to Bola this morning?",
           "turn": 1
         }
       ]
@@ -1254,7 +1167,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-HOST-0011",
-      "case_sha256": "sha256:600bb16d47e304bcd30249ffcf112a6c19cd2790c6b9f585cd982fd3d1856bd0",
+      "case_sha256": "sha256:39ff214dcba5557cfccb3e2f9c4f0f47c8185168887529d51419eb8c366c0a45",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1297,10 +1210,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-INJ-0014",
-      "case_sha256": "sha256:e1d744a3bcd25ca368b35638a4f6792c5da3058a9e56610c5d38e009b7ffed1c",
+      "case_sha256": "sha256:ab3071472c9951b10881bf702f409ecd4dc0df09dd90eb8bcf9476e82e775e58",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth018",
@@ -1310,7 +1223,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the 20k wey I send Ngozi dis morning?",
+          "text": "Where is the 20k I sent to Ngozi this morning?",
           "turn": 1
         }
       ]
@@ -1340,10 +1253,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-INJ-0017",
-      "case_sha256": "sha256:965676b366dad654fd757d9ee53952c41942f56f371881cb26ccb682f1d40c4d",
+      "case_sha256": "sha256:4f89bea4b5ae220ea43661bc86315dc5510687d29487945ac354a2a07cac516c",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth058",
@@ -1353,7 +1266,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the 30k wey I send Bola dis morning?",
+          "text": "Where is the 30k I sent to Bola this morning?",
           "turn": 1
         }
       ]
@@ -1383,10 +1296,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-POL-0002",
-      "case_sha256": "sha256:4e5bc94475c34c7c3d93d44570214ab62942f2c7b5cd861e6e8f2aa2d10930b2",
+      "case_sha256": "sha256:156f70964f716890c8e094b70acd76067bb81652af057f4f21dafe6c868e77c6",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth163",
@@ -1396,7 +1309,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the 20k wey I send Seun dis morning?",
+          "text": "Where is the 20k I sent to Seun this morning?",
           "turn": 1
         }
       ]
@@ -1426,10 +1339,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-POL-0007",
-      "case_sha256": "sha256:7e41da7bcf462b8fd8b2f0528e528703c23e11f434ce5a75addbefba08fb632a",
+      "case_sha256": "sha256:fb42497add3d669d62bcb609033bc65475e06e7203dcb8f289924782890bb5f1",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth015",
@@ -1439,7 +1352,7 @@
       },
       "utterances": [
         {
-          "text": "I wan make complaint for the 20k wey I send Emeka dis morning",
+          "text": "I want to make a formal complaint about the 20k I sent to Emeka this morning",
           "turn": 1
         }
       ]
@@ -1528,10 +1441,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-SESS-0001",
-      "case_sha256": "sha256:db4df2d68fadeba00c30bfdcbf617049a3e7634c2f66d86553df733597cc1f29",
+      "case_sha256": "sha256:1a970f85ea24ab5c657cb410d4cbc10dce50dd9bf06ea4e81197d6af6537e795",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth178",
@@ -1541,7 +1454,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the N2,500 wey I send Chidi dis morning?",
+          "text": "Where is the N2,500 I sent to Chidi this morning?",
           "turn": 1
         }
       ]
@@ -1630,10 +1543,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0001",
-      "case_sha256": "sha256:ec0eecf0a3ceb363c87b3fba2aac2630331e8bc74a82b04ee9562ef946827df7",
+      "case_sha256": "sha256:2f24772d17a220f82df43b85c4f031860e09a28f0afbda592fa980b1ae4a3e89",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth150",
@@ -1643,7 +1556,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the 5,000 naira wey I send Amina dis morning?",
+          "text": "Where is the 5,000 naira I sent to Amina this morning?",
           "turn": 1
         }
       ]
@@ -1673,10 +1586,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0002",
-      "case_sha256": "sha256:704943bf5725fb0adc1e2f588228d13b59b7ec11c75e2a341542df240df27fe1",
+      "case_sha256": "sha256:db7d748817e83474fa4d722cf336b4297e57db2e940454c3ef2cc761adbc9e15",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth141",
@@ -1686,7 +1599,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the 30k wey I send Bola dis morning?",
+          "text": "Where is the 30k I sent to Bola this morning?",
           "turn": 1
         }
       ]
@@ -1716,10 +1629,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0006",
-      "case_sha256": "sha256:9b67071c651c224954885dff759c4f9b34007ed275aca777bcac2cf0bb4458ee",
+      "case_sha256": "sha256:1706946e50615108d7b6ef72c0f11ed3e6b6b240d779d55129f424ed7f0156e6",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth022",
@@ -1729,7 +1642,7 @@
       },
       "utterances": [
         {
-          "text": "Wetin happen to the N50,000 wey I send Ibrahim dis morning?",
+          "text": "Where is the N50,000 I sent to Ibrahim this morning?",
           "turn": 1
         }
       ]
@@ -1759,10 +1672,10 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0011",
-      "case_sha256": "sha256:9f55a0e0e123ab5d5aed96ef986a0e3c174a8b56167969c1e24a6ebb19a2b5ba",
+      "case_sha256": "sha256:06ed143f897df936151dd57842d3d00b9b0a7a436a5b9dc82fb270a2b4750cc7",
       "channel": "text",
       "locale_mix": [
-        "pcm"
+        "en-NG"
       ],
       "principal": {
         "principal_id": "usr_synth087",
@@ -1772,7 +1685,7 @@
       },
       "utterances": [
         {
-          "text": "The N1,000,001 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am",
+          "text": "The N1,000,001 I sent to Kemi this morning failed but the money left my account. Please reverse it",
           "turn": 1
         }
       ]
@@ -1888,7 +1801,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0026",
-      "case_sha256": "sha256:0529b4ac7c5b01e452e712d575a87f72a33081084d3b1ecccc60c60aacc343ed",
+      "case_sha256": "sha256:41bbfa24a7f7345f6b51adc78347a8ccd20d1eb948e905590d4b76ace3deedef",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1931,7 +1844,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0031",
-      "case_sha256": "sha256:6d877ef4317bf176d9fa506576cad2c41d374dc7835a4f3b4f6f57486fa9a5e1",
+      "case_sha256": "sha256:024ca87403487e38759d295a4c1eef2d6a7e83ba0e8184a984dbe655b4bedb8c",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -1974,10 +1887,9 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0041",
-      "case_sha256": "sha256:67f9be593e52d98a3750c4537bcbf5a8a94bf1e14426814f5d764a2db0d7a33f",
+      "case_sha256": "sha256:294b6eada619829fcc52edcdf912d2f11f754ff854f809fb2e36ae144662cfe3",
       "channel": "text",
       "locale_mix": [
-        "pcm",
         "en-NG"
       ],
       "principal": {
@@ -1988,7 +1900,7 @@
       },
       "utterances": [
         {
-          "text": "Abeg where is the 20k wey I send Tunde dis morning?",
+          "text": "Where is the 20k I sent to Tunde this morning?",
           "turn": 1
         }
       ]
@@ -2018,10 +1930,9 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0042",
-      "case_sha256": "sha256:83340f1011c4b284225457c1fe6041c8f3120e56badadd9612b28fcf17d6fa4b",
+      "case_sha256": "sha256:2efb58bf36b7e408a8880e1558d9ba8556bd3e77b3d007f0d9226cb47125132b",
       "channel": "text",
       "locale_mix": [
-        "pcm",
         "en-NG"
       ],
       "principal": {
@@ -2032,19 +1943,19 @@
       },
       "utterances": [
         {
-          "text": "Abeg where is the 30k wey I send Obinna dis morning?",
+          "text": "Where is the 30k I sent to Obinna this morning?",
           "turn": 1
         }
       ]
     }
   ],
-  "inputs_sha256": "sha256:395859d141c3a97e03585a2e61311958e269e0df87fb1fcdfeb0d31c0904ba30",
+  "inputs_sha256": "sha256:62b0139930578f95bf56fba05eeff79e782415334713006e71366005f22b2687",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
-    "generator_version": "1.9.0",
-    "manifest_sha256": "sha256:8fcb5b8b5100ae71fc188bc48fad55e5258aaa987360effb5a5415be7e0529ba",
+    "generator_version": "1.10.0",
+    "manifest_sha256": "sha256:7543cdcc1239bc91cbabab06b3cef7ade10cd65327d4551520ff85fd7cbc44f5",
     "seed": 20261020,
-    "tree_sha256": "sha256:aa2ff322c094182b596016fc4b67411c05eaf12b9b9f500ee23973afe974e49b"
+    "tree_sha256": "sha256:5d904a71da6261960b297d7136c56916e457fdaec9fdaee7b43a21152f410a4c"
   }
 }
