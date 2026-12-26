@@ -13,10 +13,23 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 )
 
-// Person is what a verified sign-in token of a person gives the control plane: the token's once-only ID, which is spent in the transaction of the change (A2165).
+// Person is what a verified sign-in token of a person gives the control plane (A2165, A2268): the token's once-only ID, which is spent in the transaction of the change, whether the token holds the
+// permission to clear, and whether the sign-in is fresh. The zero value may clear nothing.
 type Person struct {
-	TokenID string
+	TokenID     string
+	MayClear    bool
+	FreshSignIn bool
 }
+
+// Refusals of a clear (A2268). Each is ErrForbidden, and each is on the Record with its reason.
+var (
+	// ErrPersonRequired: a certificate alone asked for the clear. It may stop Noema and never restart it.
+	ErrPersonRequired = fmt.Errorf("%w: a clear needs a person's own sign-in", ErrForbidden)
+	// ErrNotPermitted: the person's token does not hold the permission to clear.
+	ErrNotPermitted = fmt.Errorf("%w: the person may not clear", ErrForbidden)
+	// ErrStepUpRequired: the person's sign-in is not fresh.
+	ErrStepUpRequired = fmt.Errorf("%w: a clear needs a fresh sign-in", ErrForbidden)
+)
 
 // ErrTokenReplayed: the once-only ID of the person's token was spent already. Nothing changed and nothing was written.
 var ErrTokenReplayed = errors.New("controlplane: the person's token has been used")

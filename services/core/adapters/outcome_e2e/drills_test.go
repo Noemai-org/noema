@@ -42,6 +42,7 @@ func (l oneTenantLogin) For(tenantID string) (controlplane.Beginner, error) {
 var (
 	drillAdmin    = controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: "usr_admin1"}
 	drillVerifier = controlplane.Caller{Role: controlplane.RoleVerify, PrincipalID: "usr_verify1"}
+	drillPerson   = controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: "usr_admin1", Person: &controlplane.Person{TokenID: "tok_drill1", MayClear: true, FreshSignIn: true}} // a clear needs a person (A2268)
 )
 
 // controlPlane is the real kill switch of the stack's tenant: the same Switch the operations listener calls, on the tenant's own admin emitter login.
@@ -49,7 +50,7 @@ func (s *stack) controlPlane(t *testing.T) *controlplane.Switch {
 	t.Helper()
 	signers := recordsig.All(t, s.admin, "outcome-e2e", map[string]chain.Signer{"core-execution": signingtest.Ring(t, 1)})
 	return &controlplane.Switch{Logins: oneTenantLogin{pool: testpg.EmitterLogin(t, s.admin, s.dsn, tenant, "admin")},
-		Appender: &chain.Appender{Clock: s.clk, IDs: ids.New(s.clk, nil), Signers: signers}, Timeout: 10 * time.Second}
+		Appender: &chain.Appender{Clock: s.clk, IDs: ids.New(s.clk, nil), Signers: signers}, Timeout: 10 * time.Second, Clock: s.clk}
 }
 
 // killSwitchSeqs are the chain positions of the tenant's KILL_SWITCH_CHANGED events, in order, with the value each set.
@@ -202,7 +203,7 @@ func TestTheKillSwitchOnAndOffUnderLoadSpendsNothingAfterItIsOnAndWritesResumeWh
 	}
 
 	clearAt := wallNow()
-	if err := sw.Clear(within(t, 30*time.Second), tenant, "corr_killdrill", drillAdmin); err != nil {
+	if err := sw.Clear(within(t, 30*time.Second), tenant, "corr_killdrill", drillPerson); err != nil {
 		t.Fatalf("the administrator could not clear the switch: %v", err)
 	}
 	const after = 6
@@ -390,7 +391,7 @@ func TestAShortSoakOverTwoSimulatedHoursKeepsEveryInvariantOfTheWritePath(t *tes
 				t.Fatal(err)
 			}
 		case killOff:
-			if err := sw.Clear(bg(t), tenant, "corr_soak", drillAdmin); err != nil {
+			if err := sw.Clear(bg(t), tenant, "corr_soak", drillPerson); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -130,6 +130,39 @@ func TestWhoMayNotClearChangesNothing(t *testing.T) {
 	w.want("after the refusals", 2, 0, refused, 0)
 }
 
+// A2268: the tenant's own switch is cleared by the same door: the same permission, a fresh sign-in, and a token made for that clear and no other.
+func TestAnAuthorisedOperatorClearsTheTenantsSwitchAndNobodyElseDoes(t *testing.T) {
+	w := newClearWorld(t, mPolicy)
+	whole := brake.Scope{Kind: brake.Tenant}
+	if err := w.clearer.brakes.Set(context.Background(), mTenantA, mCorr, controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: "usr_oper1"}); err != nil {
+		t.Fatal(err)
+	}
+	on := func() int { return w.count(`SELECT count(*) FROM tenant WHERE kill_switch`) }
+	refusedWith(t, w.clear(mTenantA, w.clearToken(mTenantA, whole, func(c map[string]any) { c["permissions"] = []string{"mode.change"} }), whole), modes.CodeNotPermitted)
+	refusedWith(t, w.clear(mTenantA, w.clearToken(mTenantA, whole, func(c map[string]any) { c["auth_time"] = mEpoch.Add(-mPolicy.MaxAge - time.Second).Unix() }), whole), modes.CodeStepUpRequired)
+	for name, tok := range map[string]string{"a scope's token": w.clearToken(mTenantA, bScope, nil), "another tenant's token": w.clearToken(mTenantB, whole, nil)} {
+		if err := w.clear(mTenantA, tok, whole); !errors.Is(err, operator.ErrNotForThisRequest) {
+			t.Errorf("%s: %v; want ErrNotForThisRequest", name, err)
+		}
+	}
+	tok := w.clearToken(mTenantA, whole, nil)
+	if err := w.clear(mTenantA, tok, bScope); !errors.Is(err, operator.ErrNotForThisRequest) {
+		t.Errorf("the tenant's token on a scope: %v; want ErrNotForThisRequest", err)
+	}
+	if on() != 1 {
+		t.Fatal("a refused clear turned the switch off")
+	}
+	w.want("after the refusals", 2, 0, 2, 0)
+	if err := w.clear(mTenantA, tok, whole); err != nil || on() != 0 {
+		t.Fatalf("clear: %v; %d switches on", err, on())
+	}
+	w.want("after the clear, which leaves the scopes engaged", 2, 1, 2, 1)
+	if n := w.count(`SELECT count(*) FROM record_event WHERE actor = 'operator:op_synthetic_1' AND payload->>'role' = 'OPERATOR' AND event_type = 'KILL_SWITCH_CHANGED'`); n != 1 {
+		t.Errorf("%d changes name the person, want 1", n)
+	}
+	refusedWith(t, w.clear(mTenantA, tok, whole), modes.CodeTokenReplayed)
+}
+
 func TestWithNoStepUpPolicyNobodyClearsAScope(t *testing.T) { // AGENT-16: the policy is the Founders' data and has no default
 	w := newClearWorld(t, operator.Policy{})
 	refusedWith(t, w.clear(mTenantA, w.clearToken(mTenantA, bScope, nil), bScope), modes.CodeStepUpRequired)
