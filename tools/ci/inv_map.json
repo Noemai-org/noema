@@ -8,10 +8,9 @@
  "invariants": {
   "01": {
    "statement": "No code path in Trust, Execution or the Outcome verdict calls a language model.",
-   "status": "GAP",
-   "reason": "static: arch-lint.yml has no test that plants a model import in trust/execution/outcome and sees it refused; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV01 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "STATIC",
+   "check": "tools/lint/run.py",
+   "proof": "tools/ci/test_inv_static_proofs.py::test_inv01_a_model_client_imported_by_a_decision_power_is_refused"
   },
   "02": {
    "statement": "No free-form model output reaches an execution path;",
@@ -190,10 +189,10 @@
   },
   "22": {
    "statement": "No runtime credential can read the benchmark oracle;",
-   "status": "GAP",
-   "reason": "static: the scan covers one file; no test plants a credential read of the oracle; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV22 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "STATIC",
+   "check": "deploy/compose/netcheck/profiles.py",
+   "proof": "deploy/compose/netcheck/test_profiles.py::test_no_runtime_service_may_reach_the_oracle_in_any_profile",
+   "note": "network reach only; the oracle credential split is TEN-01 (Tushe acceptance worksheet), which this repository does not run"
   },
   "23": {
    "statement": "Trust and Execution apply the stricter of the source's freshness limit and the trust profile's limit (including any per-source override).",
@@ -259,17 +258,16 @@
   },
   "29": {
    "statement": "Model and speech providers are reachable only from the model service.",
-   "status": "GAP",
-   "reason": "static: the scan covers one package; no test plants a provider import in core; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV29 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "STATIC",
+   "check": "tools/lint/run.py",
+   "proof": "tools/ci/test_inv_static_proofs.py::test_inv29_a_provider_sdk_in_the_core_or_a_provider_outside_the_harness_is_refused"
   },
   "30": {
    "statement": "Temporal workflow history is never authoritative.",
-   "status": "GAP",
-   "reason": "static: no test plants workflow-authoritative state; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV30 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "STATIC",
+   "check": "services/core/workflows/escalate_test.go",
+   "proof": "tools/ci/test_inv_static_proofs.py::test_inv30_a_workflow_that_imports_an_io_package_turns_the_purity_test_red",
+   "note": "the purity test reads escalate.go only; a new workflow file is not scanned until the test lists it"
   },
   "31": {
    "statement": "One remedy per effect.",

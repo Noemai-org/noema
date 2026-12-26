@@ -9,6 +9,8 @@ on:
       - "tools/ci/inv_map.json"
       - "tools/ci/inv_mutants.py"
       - "tools/ci/check_inv_map.py"
+      - "tools/ci/test_inv_static_proofs.py"
+      - "tools/lint/**"
       - ".github/workflows/property-deep.yml"
       - "services/core/**/inv*_property_test.go"
       - "services/core/**/property*_test.go"
@@ -45,6 +47,8 @@ jobs:
           python-version: "3.13"
       - name: The map is whole and every named test and fault exists
         run: python3 -I tools/ci/check_inv_map.py check
+      - name: The static rows refuse a planted violation
+        run: python3 -I tools/ci/test_inv_static_proofs.py
       - name: Which invariants are tested, static, not applicable or a gap
         run: python3 -I tools/ci/check_inv_map.py report | tee "$RUNNER_TEMP/inv-report.txt"
       - name: Every deep test passes unmutated at the deep default
