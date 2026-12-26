@@ -681,6 +681,7 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 - Why: ruling A2262, language, locale and voice are out. The sort of each mixed task is in `status/G2.md`.
 - Dry run of the recording: 335 calls over 43 cases, at most 764,872 micro-dollars. No provider was called.
 - Tests added: `test_every_case_of_the_g2_evidence_is_written_in_english_text`, `test_the_english_words_change_nothing_a_case_expects`, `test_a_voice_case_is_asked_in_text_too`. Red `469a2ce9d`, green `6ccd8e715`.
+- The reduced-run test counts 43 of 43 cases (it counted 45), because the two language-only cases are out; found by the whole benchmark run.
 - Also repaired: the strict type check over the whole benchmark package failed in `test_adversary.py` (found by CI at `444e0c57d`; it was on every later head too).
 - Risks: `generated-v1`, which G1 and GW1 pin, must not move by a byte; a test holds its digest.
 - Debt entries: none. Conflicts raised: none.
