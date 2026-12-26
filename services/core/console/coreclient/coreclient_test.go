@@ -44,6 +44,9 @@ func fakeCore(t *testing.T, status int, body string, s *seen) *coreclient.Client
 			time.Sleep(300 * time.Millisecond)
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if status == 302 {
+			w.Header().Set("Location", "/v1/confirmations/cfr_elsewhere") // a client that follows would send the credential again, to somewhere else
+		}
 		w.WriteHeader(max(status, 200))
 		_, _ = io.WriteString(w, body)
 	}))

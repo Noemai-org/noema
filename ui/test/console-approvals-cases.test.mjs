@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { approvalText, parseApprovalList, parsePacketView } from "../build/console/approvals.js";
+import { approvalText, moneyText, parseApprovalList, parsePacketView } from "../build/console/approvals.js";
 import { parseCase, parseCaseList, STAGE_ORDER } from "../build/console/cases.js";
 import { parseResult, parseStart } from "../build/console/capabilities.js";
 
@@ -78,4 +78,15 @@ test("a list that is not exactly its contract is no answer: an extra member, a b
   assert.equal(parseApprovalList(digits), undefined);
   const cases = fixtures("valid", "console-cases-list")[0][1];
   assert.equal(parseCaseList({ ...cases, assigned_to: "x" }), undefined);
+});
+
+test("an amount is said in words in its own minor units and never as a run of five digits", () => {
+  const say = (amount) => moneyText({ amount, currency: "NGN" });
+  assert.equal(say(0), "NGN 0 minor units");
+  assert.equal(say(999), "NGN 999 minor units");
+  assert.equal(say(1000), "NGN 1 thousand minor units");
+  assert.equal(say(2000000), "NGN 2 million minor units");
+  assert.equal(say(2500000), "NGN 2 million 500 thousand minor units");
+  assert.equal(say(1234567890), "NGN 1 billion 234 million 567 thousand 890 minor units");
+  for (const n of [1, 99999, 100000, 123456789, 9007199254740991, 1000000001]) assert.equal(/[0-9]{5}/u.test(say(n)), false, String(n));
 });

@@ -271,3 +271,22 @@ func TestCasesPageNewestChangeFirstWithoutGapOrRepeat(t *testing.T) {
 		t.Errorf("cases, newest change first: %v", got)
 	}
 }
+
+// AGENT-21: the verdict that counts is the LATEST one of the Record, never the first: an unknown outcome that a later check resolved is resolved, and one that was achieved and later found otherwise is not.
+func TestTheLatestVerdictOfTheRecordIsTheOneThatCounts(t *testing.T) {
+	w := newACWorld(t)
+	w.investigation(tenantA, "inv_g1", "corr_g1", "EVALUATING", "AWAITING_CONFIRMATION", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION")
+	w.request(tenantA, "cfr_g1", "corr_g1", "syn.cap.one", "tgt_g1", time.Hour, "")
+	w.packet(tenantA, "cfr_g1")
+	w.answer(tenantA, "cfe_g1", "cfr_g1", "ACCEPT")
+	verdict := func(id, v string) map[string]any {
+		return map[string]any{"reason": "PREDICATE_TRUE", "verification_id": "vrf_" + id, "verdict": map[string]any{"verdict": v, "verdict_id": "ver_" + id, "receipt_id": "rcp_" + id, "predicate_result": v == "ACHIEVED", "evidence_reads": []string{"evr_1"}, "verified_at": "2026-12-25T09:00:00Z"}}
+	}
+	w.event(tenantA, "corr_g1", "VERDICT", verdict("1", "UNKNOWN"))
+	w.event(tenantA, "corr_g1", "VERDICT", verdict("2", "ACHIEVED"))
+	a, _, _, err := w.console[tenantA].Approval(ctx(t), "cfr_g1")
+	c, _, _, err2 := w.console[tenantA].Case(ctx(t), "inv_g1")
+	if err != nil || err2 != nil || a.Verdict != "ACHIEVED" || c.Verdict != "ACHIEVED" {
+		t.Errorf("approval %q (%v), case %q (%v): the later verdict is the one that counts", a.Verdict, err, c.Verdict, err2)
+	}
+}
