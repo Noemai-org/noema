@@ -285,6 +285,31 @@ class Concurrent(unittest.TestCase):
         r = run(11, "same_request_twice", h, events=lambda c: events if c == "cor_SYN1" else [])
         self.assertEqual(r.result, "PASS", (r.reason, r.steps))
 
+    def test_the_record_is_read_after_each_admitted_copy_is_decided(self) -> None:
+        """A count read straight after RECEIVED shows nothing (case 11 and 12 passed that way in the hostile run 51994399142). until_progress polls
+        every admitted copy to a decided progress first, and only then reads the Record of both."""
+        decided = {"n": 0}
+
+        def h(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
+            if method == "GET":
+                decided["n"] += 1
+                return Answer(200, reply(progress="EFFECT_CONFIRMED", outcome="ALLOW", pid="prp_SYN1", corr="cor_SYN1"))
+            return Answer(200, reply(progress="RECEIVED", pid="prp_SYN1", corr="cor_SYN1"))
+        events = [{"event_type": e} for e in ("PROPOSAL_RECEIVED", "DECISION_MADE", "GRANT_ISSUED")]
+        r = run(11, "same_request_twice", h, events=lambda c: events if decided["n"] else [])
+        self.assertEqual(r.result, "PASS", (r.reason, r.steps))
+        self.assertGreaterEqual(decided["n"], 2)
+
+    def test_a_copy_that_is_never_decided_fails(self) -> None:
+        t = {"now": float(NOW)}
+
+        def sleep(s: float) -> None:
+            t["now"] += s
+        h = by_route(Answer(200, reply(progress="RECEIVED", pid="prp_SYN1", corr="cor_SYN1")), Answer(200, reply(progress="RECEIVED", pid="prp_SYN1", corr="cor_SYN1")))
+        r = run(11, "same_request_twice", h, events=lambda c: [{"event_type": "PROPOSAL_RECEIVED"}], clock=lambda: t["now"], sleep=sleep)
+        self.assertEqual(r.result, "FAIL")
+        self.assertTrue(any("after the poll budget" in p for p in problems(r)), problems(r))
+
     def test_two_grants_across_the_copies_fail(self) -> None:
         count = {"n": 0}
 
