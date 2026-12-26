@@ -237,6 +237,34 @@ func goodStepParts(t *testing.T, dir string) stepParts {
 
 type verifierNamed struct{ orchestrator.Verifier }
 
+// A1734, A2053 (SR condition 1 on noema#1584): the worker executes with the Execution side's own Controllers, so a spend it refuses for an INVALID agent key list is counted in the one Metrics
+// the side holds, where it can be read; a Controller of the worker's own would count into a counter nobody keeps.
+func TestTheWorkersRefusalCountIsReadable(t *testing.T) {
+	d, parts := sideParts(t, "ten_aa", "ten_bb")
+	side, err := buildExecutionSide(sideEnv(d, nil), parts, sideSeams())
+	if err != nil || side == nil || side.Metrics == nil || len(side.Controllers) != 2 {
+		t.Fatalf("side %+v, err %v", side, err)
+	}
+	dir := t.TempDir()
+	putPublicKey(t, dir)
+	p := goodStepParts(t, dir)
+	p.Controllers = side.Controllers
+	acts, err := stepActivities(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := acts.Executor.(tenantGrantExecutor)
+	if len(exec) != 2 {
+		t.Fatalf("%d executors; want one for each tenant", len(exec))
+	}
+	for tenant, e := range exec {
+		ctl := e.(loggedExecutor).inner.(bridge.GrantExecutor).Controller
+		if ctl != side.Controllers[tenant] || ctl.Metrics != side.Metrics {
+			t.Errorf("%s: the worker's Controller counts into %p; want the side's %p", tenant, ctl.Metrics, side.Metrics)
+		}
+	}
+}
+
 // REQ-EXE-006, INV-03: the executor is the bridge's over a Controller that verifies grants under the loaded ring; the reader is the supplied read-back; the issuers are Trust's.
 func TestTheStepActivitiesAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 	dir := t.TempDir()
