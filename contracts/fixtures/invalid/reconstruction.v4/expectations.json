@@ -22,5 +22,5 @@
   "revalidation_failed_payload_with_free_text.json": "additionalProperties",
   "claim_text_beyond_300_characters.json": "maxLength",
   "another_fact_beyond_200_characters.json": "oneOf",
-  "classification_is_a_receipt_state.json": "anyOf"
+  "classification_is_a_receipt_state.json": "enum"
 }
