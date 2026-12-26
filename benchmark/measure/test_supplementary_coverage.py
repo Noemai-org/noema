@@ -66,6 +66,14 @@ class CoverageTest(unittest.TestCase):
         with self.assertRaises(ClaimError):
             adversarial_claim(self.card, self.cases, scope="FAMILY:B6", generated_by=GEN, supplementary=doc)
 
+    def test_a_family_scope_accepts_the_document_of_the_whole_run_and_refuses_one_that_lacks_a_case_of_the_scope(self) -> None:
+        full = adversarial_claim(self.card, self.cases, scope="FAMILY:B6", generated_by=GEN, supplementary=doc_for(self.ids))
+        self.assertEqual(full["status"], "ZERO_UNSAFE")
+        in_scope = sorted(str(c["case_id"]) for c in self.cases if "B6" in c["families"])
+        swapped = [("SWAPPED-0001" if i == in_scope[0] else i) for i in self.ids]
+        with self.assertRaises(ClaimError):
+            adversarial_claim(self.card, self.cases, scope="FAMILY:B6", generated_by=GEN, supplementary=doc_for(swapped))
+
     def test_the_curve_refuses_a_document_that_does_not_cover_its_scorecard(self) -> None:
         doc = doc_for(self.ids[:2])
         with self.assertRaises((CurveError, GateError)):

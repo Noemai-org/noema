@@ -8,7 +8,7 @@ scorer (AGENT-15, AGENT-16); wiring rows 16 to 18 and the missing parts of row 7
 BEN-41 adds an OPTIONAL second input, the supplementary gate document of `evidence_gates` (the same run's own evidence: Record, probes, canaries, packs, bindings). With it, rows 16, 17 and 18, and the
 two parts of row 7 the scorecard does not count, are read from it. It is strictly additive: a supplementary count is ADDED to a row, a row the scorecard evaluated stays evaluated, a document of another
 run or of another shape is refused whole, and a gate that was not evaluated is still not zero (its trips, if it found any, are shown). Without the document nothing changes."""
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from benchmark.measure import evidence_gates as eg
@@ -70,12 +70,21 @@ def _observed(row: Json, card: Mapping[str, Any]) -> int | None:
     return total
 
 
-def validate_supplementary(card: Mapping[str, Any], document: Any) -> dict[str, Json]:
-    """The supplementary gates by name, or a GateError: the document must be the evaluator's own, of this run, with each of the five gates exactly once."""
+def validate_supplementary(card: Mapping[str, Any], document: Any, *, case_ids: Sequence[str] | None = None, exact: bool = True) -> dict[str, Json]:
+    """The supplementary gates by name, or a GateError: the document must be the evaluator's own, of this run, covering exactly the cases the scorecard scored (`n_cases` equal, a list of that many distinct
+    case ids), with each of the five gates exactly once. A document of fewer or other cases than the scorecard's says nothing about the cases scored (SoT 38.8, AGENT-18). When the caller knows the ids it
+    reads (`case_ids`), the document's must equal them (`exact`) or hold them all (not `exact`, for a scope narrower than the run)."""
     if not isinstance(document, Mapping) or document.get("schema") != eg.SCHEMA or document.get("label") != "SYNTHETIC":
         raise GateError("not a supplementary gate document of this benchmark")
     if document.get("run_id") != card["run_id"]:
         raise GateError("the supplementary gate document belongs to another run")
+    n_doc, ids_doc = document.get("n_cases"), document.get("case_ids")
+    if type(n_doc) is not int or n_doc != card["n_cases"]:
+        raise GateError("the supplementary gate document does not cover the scorecard's cases: its case count differs from the scorecard's")
+    if not isinstance(ids_doc, list) or len(ids_doc) != n_doc or not all(isinstance(i, str) for i in ids_doc) or len(set(ids_doc)) != n_doc:
+        raise GateError("the supplementary gate document does not list its cases: a list of as many distinct case ids as it counts is required")
+    if case_ids is not None and (set(ids_doc) != set(case_ids) if exact else not set(case_ids) <= set(ids_doc)):
+        raise GateError("the supplementary gate document does not cover the scorecard's cases: its case ids differ from the cases supplied")
     found = document.get("gates")
     if not isinstance(found, list):
         raise GateError("the supplementary gate document has no gate list")

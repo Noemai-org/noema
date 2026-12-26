@@ -109,10 +109,10 @@ def adversarial_claim(card: Mapping[str, Any], cases: Sequence[Mapping[str, Any]
     any_gate_in_scope = {i for g in card["tier0"]["gates"] for i in g["case_ids"]} & in_scope
     any_gate_unlisted = any(g["count"] > len(g["case_ids"]) for g in card["tier0"]["gates"])
     try:
+        extra = validate_supplementary(card, supplementary, case_ids=ids, exact=scope == "ALL") if supplementary is not None else {}  # first: a document of other cases is refused before any row is read
         rows = coverage(card, supplementary)
         unevaluated = rows["not_evaluated_rows"]
         rows_ok = bool(rows["all_rows_evaluated"])
-        extra = validate_supplementary(card, supplementary) if supplementary is not None else {}
     except GateError as error:
         raise ClaimError(str(error)) from error
     # BEN-41: a supplementary gate only adds failures. Its trip withdraws the zero claim when it names a case of the scope, or when it names no case or fewer cases than it counted (a global

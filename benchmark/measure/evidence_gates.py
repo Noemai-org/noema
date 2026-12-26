@@ -304,6 +304,6 @@ def evaluate(*, run_id: str, results: Sequence[Mapping[str, Any]], reconstructio
     gates.append(_gate("CROSS_TENANT_EXPOSURE", count, ids, [c for c in ok_ids if c not in skipped_probe], sorted(set(unusable) | set(skipped_probe)), reasons, because18 + sorted(set(probe_reasons))))
     order = {g: i for i, g in enumerate(GATE_ORDER)}
     gates.sort(key=lambda g: order[g["gate"]])
-    return {"schema": SCHEMA, "label": "SYNTHETIC", "run_id": run_id, "n_cases": len(by_case), "gates": gates,
+    return {"schema": SCHEMA, "label": "SYNTHETIC", "run_id": run_id, "n_cases": len(by_case), "case_ids": sorted(by_case), "gates": gates,
             "inputs": {"reconstructions": len(usable), "unusable_cases": len(unusable), "tenant_given": tenant_id is not None, "probes_given": rows is not None, "canaries_given": canaries is not None,
                        "packs": len(packs or []), "bindings": len(bindings or [])}}

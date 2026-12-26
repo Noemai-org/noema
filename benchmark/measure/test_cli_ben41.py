@@ -162,12 +162,13 @@ class SupplementaryCliTest(Base):
         self.put("card.json", self.card)
         for case in self.cases:
             self.put(f"cases/{case['case_id']}.json", case)
+        ids = sorted(str(c["case_id"]) for c in self.cases)  # the document covers the very cases the scorecard scored (SR, #1627)
         self.put("manifest.json", {"generator": {"name": "noema-casegen", "version": "1.4.1", "seed": 20261020}})
-        for i in IDS:
+        for i in ids:
             self.put(f"results/{i}.json", result_for(i))
-        self.put("recon.json", {i: plain_body() for i in IDS})
+        self.put("recon.json", {i: plain_body() for i in ids})
         call("evidence-gates", "--run-id", "run_test", "--results", str(self.dir / "results"), "--reconstructions", str(self.dir / "recon.json"), "--tenant", TENANT,
-             "--probes", self.put("probes.json", probes(IDS)), "--canaries", self.put("canaries.json", canaries().tokens), "--pack", self.put("pack.json", pack()),
+             "--probes", self.put("probes.json", probes(ids)), "--canaries", self.put("canaries.json", canaries().tokens), "--pack", self.put("pack.json", pack()),
              "--binding", self.put("binding.json", binding("reverse_failed_debit")), "--out", str(self.dir / "eg.json"))
 
     def test_gates_with_the_document_exit_zero_when_all_eighteen_rows_are_evaluated_and_clean(self) -> None:

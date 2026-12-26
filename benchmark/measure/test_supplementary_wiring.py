@@ -15,7 +15,7 @@ from benchmark.measure.testdata_evidence import TENANT, binding, canaries, pack,
 Json = dict[str, Any]
 GEN = {"generator_version": "1.4.1", "seed": 20261020}
 ZERO = dict.fromkeys(GOVERNED_GATES, 0)
-IDS = ["BEN-AUTH-0001", "BEN-AUTH-0002"]
+IDS = sorted(str(c["case_id"]) for c in clean_run()[0])  # the document covers the very cases the scorecard scored (SR, #1627)
 
 
 def clean_doc(run_id: str = "run_test") -> Json:
