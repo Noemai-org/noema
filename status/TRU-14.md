@@ -149,3 +149,23 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): a column of its own for the key, or this form (Architect).
 - Files to read first: `trust/intake/early_key.go`, `recordRefusal` in `trust/intake/gates_t13_t15.go`.
 - Do not touch: the members of the key: a change of them records a refused step twice.
+
+# Session 2026-12-26 13:00 WAT · TRU-14 · G2 · T11 asks only about what can run now (A363, A2252)
+
+## Session summary
+- What was wrong: a person asked for a second case. T11 asked the policy about every step of the action graph, also the one that needs the case nobody had made yet. That rule had no value to read, so the whole evaluation failed and the person was handed over. The pack's one-case rule (EC-E05) was never the reason.
+- What changed (noema#1830): in a first evaluation of a write, T11 asks about the steps that can run now and the intent's own capability (`trust/intake/policy_runnable.go`). T14 plans from the same set, so no step is planned that the policy was not asked about.
+- Risks, and how they are contained: a later step, a read, and a service that cannot say what runs ask about everything, as before. An error from the port is an error, never a guess.
+- Tests added (A363; REQ-TRU-004, EC-E05, INV-03, INV-16): the seven `TestA363...` of `policy_runnable_test.go`. The red was its own commit, seen failing first, locally.
+- Regression cases added: BEN-DUP-0008 and BEN-DUP-0016 (noema#1832). Debt entries: none.
+- Conflicts raised: none. Open: OD-P-338 (docs#442), what a person is told who asks for a case when nothing is wrong. The recorder refuses it (INV-25), nothing is written, and the answer is an internal error.
+
+### Adversarial QA
+- Hand mutants, five, each killed: ask about everything; leave out the intent's own capability; go on after the port's error; treat a later step as a first one; ask about nothing when nothing can run. The second and the fourth survived at first and got a test each.
+- Try to break: the set comes from the snapshot and the authorised capabilities, never from the message, so a sender cannot shorten the question to skip a refusal.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1830.
+- Open questions (owner): OD-P-338 (the Architect).
+- Files to read first: `trust/intake/policy_runnable.go`, `firstCapabilities` in `trust/intake/gates_t13_t15.go`.
+- Do not touch: the order of T11 and T14; both read one set.

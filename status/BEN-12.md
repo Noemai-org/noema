@@ -660,3 +660,16 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 - Why: US-15 now waits on a reversal, which has a target and a read-back only on that stack.
 - Tests: `test_passes.py` and `test_g2_run_script.py`, seen failing first, locally.
 - Debt entries: none. Conflicts raised: none.
+||||||| 7016b0cac
+
+# Session 2026-12-26 13:20 WAT · BEN-12 · G2 · US-15 on the real stack, and the price of the recording
+
+## Session summary
+- Seen in the rehearsal (SYNTHETIC, free, 26 Dec 2026): US-15 2 of 2. BEN-STATE-0011 and BEN-STATE-0031 wait for an approver, the evidence passes the source's own limit, the core reads again (`EVIDENCE_REFRESHED`), finds the payment successful, answers REJECT and writes nothing. BEN-AUTH-0903: one granted, verified write, and its replay writes nothing.
+- The two new second messages made the worst case of the paid recording 910,886 micro-dollars, above the USD 0.90 approved (A2166). The cap was not touched. 34 of the 399 requests are byte-identical to another, and a replay holds one answer for a request. The G2 run now buys each request once: 365 requests, at most 833,386 micro-dollars.
+- Changed: `benchmark/compile_acceptance/build.py` (`once`, on for `--g2` only) and the price in `requests.py`. A repeat inside one turn is still sent, an answer of a failed turn is never reused, and only a 200 reply is. Every other recorded suite runs as before.
+- Tests added (UND-15, UND-16, A2166): `services/model/tests/test_bench_model_asks_once.py`, seen failing first, locally. Six hand mutants, each killed (one only after its test was made stronger). `test_bench_model_requests.py` now asks that each request is bought exactly once.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the dry run is repeated on `main` just before the paid run. A Founder starts the paid run; an agent never does.

@@ -149,10 +149,14 @@ def _compare(args: argparse.Namespace) -> int:
 
 
 def _cost(args: argparse.Namespace) -> int:
-    cases = _read(args.file)["cases"]
+    doc = _read(args.file)
+    cases = doc["cases"]
     if args.prior_spent_micros < PRIOR_FLOOR:
         raise BadInput(f"at least {PRIOR_FLOOR} micro-dollars are already spent")
-    worst, calls = sum(int(r["projected_micros"]) for rows in cases.values() for r in rows), sum(map(len, cases.values()))
+    asked = [r for rows in cases.values() for r in rows]
+    if doc.get("suite") == "g2":  # this run buys one answer for one request (RecordingTransport, `once`)
+        asked = list({r["request_sha256"]: r for r in asked}.values())
+    worst, calls = sum(int(r["projected_micros"]) for r in asked), len(asked)
     cap = args.cap_usd * MICRO
     room = max(cap - args.prior_spent_micros, 0)
     print("dry run: no provider was called and no key was read (SYNTHETIC inputs)")
