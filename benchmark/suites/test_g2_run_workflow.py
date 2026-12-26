@@ -1,31 +1,48 @@
 """The evidence run of gate G2 (A2267; BEN-12): dispatched by hand, on main's own commit with a clean tree, free, and never a pass when it did not run, did not finish or was not scanned. The steps' own scripts are run here with doubles
-in place of git, date and the G2 script. Usage: python3 -m unittest tools.ci.test_bench_g2_run_workflow (needs PyYAML)"""
-import os
+in place of git, date and the G2 script. Usage: python3 -m unittest benchmark.suites.test_g2_run_workflow"""
+import re
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import yamlload  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 SHA = "a" * 40
 
 
+def block(text: str, key: str) -> list[str]:
+    """The lines under `key`, less their own indent. The benchmark's locked packages hold no YAML parser (AGENT-14), so a file is read as it is laid out; one laid out in another way fails here."""
+    found = re.findall(rf"(?m)^( *){re.escape(key)}(?: #.*)?\n((?:(?:\1 +.*)?\n)+)", text)
+    if len(found) != 1:
+        raise AssertionError(f"{key} is there {len(found)} times")
+    lines = [line for line in found[0][1].splitlines() if line.strip()]
+    return [line[len(lines[0]) - len(lines[0].lstrip()):] for line in lines]
+
+
+def settings(text: str, key: str) -> dict[str, str]:
+    """The settings under `key`, each once."""
+    pairs = [re.fullmatch(r"([A-Za-z_-]+): *(\"[^\"]*\"|[^\"#]*?)(?: +#.*)?", line) for line in block(text, key) if not line.startswith("#")]
+    found = [(m[1], m[2].strip('"')) for m in pairs if m]
+    if len(found) != len(pairs) or len(dict(found)) != len(found):
+        raise AssertionError(f"{key} holds something else than settings, or one twice")
+    return dict(found)
+
+
 class TheWorkflow(unittest.TestCase):
     def setUp(self) -> None:
         self.text = (WORKFLOWS / "bench-g2-run.yml").read_text(encoding="utf-8")
-        self.doc = yamlload.load(self.text, "bench-g2-run.yml")
-        self.job = self.doc["jobs"]["g2"]
+        self.steps = ["- " + step for step in "\n".join(block(self.text, "steps:")).split("\n- ")]
+        self.steps[0] = self.steps[0].removeprefix("- ")
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(subprocess.run, ["rm", "-rf", str(self.dir)], check=True)
         (self.dir / "bin").mkdir()
 
     def step(self, starts: str) -> str:
-        return next(str(s["run"]) for s in self.job["steps"] if str(s.get("name", "")).startswith(starts))
+        return "\n".join(block(self.named(starts) + "\n", "run: |")) + "\n"
+
+    def named(self, starts: str) -> str:
+        return next(step for step in self.steps if re.search(rf"(?m)^(- |  )name: {re.escape(starts)}", step))
 
     def do(self, script: str, doubles: dict[str, str], **env: str) -> tuple[int, str]:
         for name, body in doubles.items():
@@ -38,14 +55,14 @@ class TheWorkflow(unittest.TestCase):
         return done.returncode, done.stdout + done.stderr
 
     def test_it_is_by_hand_only_with_no_input_no_secret_and_a_read_only_token(self) -> None:
-        self.assertEqual(self.doc.get("on", self.doc.get(True)), {"workflow_dispatch": None})
-        self.assertEqual(self.doc["permissions"], {"contents": "read"})
+        self.assertEqual(block(self.text, "on:"), ["workflow_dispatch:"])
+        self.assertEqual(settings(self.text, "permissions:"), {"contents": "read"})
         for word in ("secrets.", "environment:", "API_KEY", "heldout"):
             self.assertNotIn(word, self.text)
 
     def test_only_mains_commit_with_a_clean_tree_in_the_morning_starts(self) -> None:
         script = self.step("Refuse any commit but main's")
-        at = [i for i, s in enumerate(self.job["steps"]) if str(s.get("name", "")).startswith("Refuse any commit")]
+        at = [i for i, step in enumerate(self.steps) if step.startswith("- name: Refuse any commit")]
         self.assertEqual(at, [1], "before anything is built")
         def ends(ref: str = "refs/heads/main", head: str = SHA, dirty: str = "", now: str = "0800") -> int:
             code, said = self.do(script, {"git": f'case "$1" in rev-parse) echo {head} ;; status) printf "%s" "{dirty}" ;; esac', "date": f"echo {now}"}, GITHUB_REF=ref)
@@ -73,9 +90,10 @@ class TheWorkflow(unittest.TestCase):
         code, _ = self.do(self.step("Leak scan"), {"python3": f'echo "$@" > {self.dir}/scanned; exit 0'}, ID="g2-1")
         self.assertEqual((code, (self.dir / "output").read_text()), (0, "scan=0\n"))
         self.assertEqual(sorted(p.name for p in (self.dir / "benchmark" / "out" / "evidence").iterdir()), ["g2-1", "g2-1-passes", "g2-1-score", "g2-1.txt", "joblog"], "the sign-in material stays behind")
-        upload = next(s for s in self.job["steps"] if "upload-artifact" in str(s.get("uses", "")))
-        self.assertEqual((self.dir / "scanned").read_text().split()[-1] + "/", upload["with"]["path"])
-        self.assertEqual(upload["if"], "always() && steps.scan.outputs.scan == '0'")
+        uploads = [step for step in self.steps if "upload-artifact" in step]
+        self.assertEqual(len(uploads), 1)
+        self.assertEqual((self.dir / "scanned").read_text().split()[-1] + "/", settings(uploads[0] + "\n", "with:")["path"])
+        self.assertIn("\n  if: always() && steps.scan.outputs.scan == '0'\n", uploads[0])
 
     def test_only_a_finished_handled_clean_scanned_run_inside_the_morning_passes(self) -> None:
         script = self.step("Summary and result")
@@ -90,9 +108,9 @@ class TheWorkflow(unittest.TestCase):
         self.assertNotIn("G2 passed", (self.dir / "summary").read_text())
 
     def test_the_operators_values_are_the_governed_stacks(self) -> None:  # A2233: one approved set, and no other
-        governed = yamlload.load((WORKFLOWS / "bench-gw1-stack.yml").read_text(encoding="utf-8"), "bench-gw1-stack.yml")["jobs"]["gw1-stack"]["env"]
-        names = [n for n in governed if n.startswith("NOEMA_OPS_OPERATOR_")]
-        self.assertEqual((len(names), {n: governed[n] for n in names}), (5, {n: v for n, v in self.job["env"].items() if n.startswith("NOEMA_OPS_OPERATOR_")}))
+        found = [{n: v for n, v in settings(re.sub(r"(?s)\n    steps:\n.*", "\n", (WORKFLOWS / name).read_text(encoding="utf-8")), "env:").items() if n.startswith("NOEMA_OPS_OPERATOR_")}
+                 for name in ("bench-g2-run.yml", "bench-gw1-stack.yml")]
+        self.assertEqual((len(found[0]), found[0]), (5, found[1]))
 
 
 if __name__ == "__main__":
