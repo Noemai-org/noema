@@ -85,8 +85,8 @@ func TestTheOrderOfTheReadsNeverChangesTheHash(t *testing.T) {
 	if got := envelopeHash(t, e); got != base {
 		t.Fatalf("the same reads in another order give %s, not %s (INV-21)", got, base)
 	}
-	if after := two(); after.Switches[0].Ref != "swt_SYNTHETIC01" {
-		t.Fatalf("hashing reordered the caller's envelope")
+	if e.Evidence[0].EvidenceId != "evr_SYNTHETIC02" || e.Switches[0].Ref != "swt_SYNTHETIC02" || e.LimitsRead[0].Ref != "lim_SYNTHETIC02" {
+		t.Fatalf("hashing reordered the caller's envelope: %v %v %v", e.Evidence[0].EvidenceId, e.Switches[0].Ref, e.LimitsRead[0].Ref)
 	}
 }
 

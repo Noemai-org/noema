@@ -38,10 +38,14 @@ func envelopeHash(t *testing.T, e contracts.DecisionEnvelopeV1) string {
 
 // Each element of design §10.1, changed alone to another valid value.
 var envelopeChanges = map[string]func(*contracts.DecisionEnvelopeV1){
-	"the tenant":             func(e *contracts.DecisionEnvelopeV1) { e.TenantId = "ten_SYNTHETIC02" },
-	"the deployment":         func(e *contracts.DecisionEnvelopeV1) { e.Deployment.DeploymentId = "dep_SYNTHETIC02" },
+	"the tenant": func(e *contracts.DecisionEnvelopeV1) {
+		e.TenantId, e.Authority.TenantId = "ten_SYNTHETIC02", "ten_SYNTHETIC02"
+	},
+	"the deployment": func(e *contracts.DecisionEnvelopeV1) {
+		e.Deployment.DeploymentId, e.Authority.DeploymentId = "dep_SYNTHETIC02", "dep_SYNTHETIC02"
+	},
 	"the deployment's key":   func(e *contracts.DecisionEnvelopeV1) { e.Deployment.KeyId = "agk_SYNTHETICKEY2" },
-	"the key status":         func(e *contracts.DecisionEnvelopeV1) { e.Deployment.KeyStatus = "REVOKED" },
+	"the key status":         func(e *contracts.DecisionEnvelopeV1) { e.Deployment.KeyStatus = "BLOCKED" },
 	"the acting principal":   func(e *contracts.DecisionEnvelopeV1) { e.Authority.ActingPrincipal.PrincipalId = "usr_SYNTHETIC09" },
 	"the affected party":     func(e *contracts.DecisionEnvelopeV1) { e.Authority.AffectedParty.PrincipalId = "usr_SYNTHETIC09" },
 	"the permission":         func(e *contracts.DecisionEnvelopeV1) { e.Authority.PermissionId = "prm_SYNTHETIC02" },

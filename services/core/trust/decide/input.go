@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"time"
 )
 
 // ErrInputInvalid is returned by InputHash for an input that cannot be recorded: a hash that is not "sha256:" and 64 lower-case hex
@@ -83,6 +84,11 @@ func InputHash(in DecisionInput) (string, error) {
 		lp(r.Version)
 	}
 	if in.Envelope != nil { // ING-17: the envelope's hash closes the input, so every element of design §10.1 is covered; a decision with none keeps the v1 form
+		// The envelope and the input are one decision's: evaluated at the input's own clock reading (SR2 on #1859, finding 2).
+		at, err := time.Parse(time.RFC3339, string(in.Envelope.EvaluatedAt))
+		if err != nil || at.Unix() != in.EvaluatedAt {
+			return "", ErrEnvelopeIncomplete
+		}
 		env, err := EnvelopeHash(*in.Envelope)
 		if err != nil {
 			return "", err
