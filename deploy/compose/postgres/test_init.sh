@@ -7,16 +7,22 @@ pg_bin="${PG_BIN:-$(dirname "$(command -v initdb 2>/dev/null || ls /usr/lib/post
 work="$(mktemp -d)"
 trap '"$pg_bin/pg_ctl" -D "$work/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 mkdir -p "$work/secrets"
-for n in noema_core_password temporal_password noema_migrator_password noema_verify_password evidence_verify_password noema_tenant_login_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
+for n in noema_core_password temporal_password noema_migrator_password noema_verify_password evidence_verify_password; do echo "synthetic-$n" > "$work/secrets/$n"; done
+# SEC-15 (DEBT-13, ruling A112): the shared tenant-login password is retired. A stale copy of it may still sit in an old secrets folder; it opens no login and no login's own secret may equal it.
+echo "synthetic-noema_tenant_login_password" > "$work/secrets/noema_tenant_login_password"
+# Every tenant login and power login has its own secret, power_logins/<group>__<tenant>: six groups for each of two tenants (ten_bb is there to show that tenant A's secret never opens tenant B's role).
+mkdir -p "$work/secrets/power_logins"
+for t in ten_aa ten_bb; do for g in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do echo "synthetic-power-${g}__${t}" > "$work/secrets/power_logins/${g}__${t}"; done; done
 # A4 (Architect ruling, 6 Nov 2026): each emitter login has its own file-mounted secret, one file per tenant and emitter.
 mkdir -p "$work/secrets/emitter_logins"
 echo "synthetic-emitter-ten_aa-core-edge" > "$work/secrets/emitter_logins/ten_aa__core-edge"
+echo "synthetic-emitter-ten_bb-core-edge" > "$work/secrets/emitter_logins/ten_bb__core-edge"
 "$pg_bin/initdb" -D "$work/data" -U postgres --auth=trust >/dev/null
 # Passwords must count: the superuser is trusted on the socket (the bootstrap), every other login must present its password.
 printf 'local all postgres trust\nlocal all all scram-sha-256\n' > "$work/data/pg_hba.conf"
 port=54329
 "$pg_bin/pg_ctl" -D "$work/data" -o "-p $port -k $work -c listen_addresses=''" -l "$work/log" -w start >/dev/null
-export PGHOST="$work" PGPORT="$port" POSTGRES_USER=postgres NOEMA_SECRETS_DIR="$work/secrets" NOEMA_TENANTS="ten_aa"
+export PGHOST="$work" PGPORT="$port" POSTGRES_USER=postgres NOEMA_SECRETS_DIR="$work/secrets" NOEMA_TENANTS="ten_aa ten_bb"
 # init.sh refuses, before it creates a single role, every emitter login whose own secret is missing, empty, or equal to any other secret
 # (the shared tenant-login password included). A refusal never prints a secret.
 refuses() { # name; the secrets directory is "$work/bad"
@@ -32,7 +38,27 @@ rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/noema_core_
   cp "$work/bad/emitter_logins/ten_aa__core-edge" "$work/bad/emitter_logins/ten_aa__other"; refuses "two emitter logins with the same secret" )
 ( export NOEMA_EMITTERS="core-edge ../x"; rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; refuses "an emitter name that is a path (SR's note 3 on noema#181)" )
 ( export NOEMA_EMITTERS="core-edge Other"; rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; refuses "an upper-case emitter name" )
+# SEC-15: the same refusals for the power logins. A missing, empty or shared secret stops init.sh before it creates a role, and never prints a secret.
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; rm "$work/bad/power_logins/trust_rw__ten_bb"; refuses "a missing power login secret"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; : > "$work/bad/power_logins/execution_rw__ten_aa"; refuses "an empty power login secret"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/noema_tenant_login_password" "$work/bad/power_logins/outcome_rw__ten_aa"; refuses "a power login secret equal to the retired shared tenant-login password"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/noema_core_password" "$work/bad/power_logins/evidence_rw__ten_aa"; refuses "a power login secret equal to the core's password"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/emitter_logins/ten_aa__core-edge" "$work/bad/power_logins/record_read__ten_aa"; refuses "a power login secret equal to an emitter login's"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/power_logins/trust_rw__ten_aa" "$work/bad/power_logins/trust_rw__ten_bb"; refuses "the same power login secret for two tenants"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/power_logins/trust_rw__ten_aa" "$work/bad/power_logins/execution_rw__ten_aa"; refuses "one secret for two power logins of one tenant"
 sh "$here/init.sh" >/dev/null
+# DEBT-13 closed (SEC-15): each login connects with its own secret and with no other. The shared password, another group's secret and the other tenant's secret all fail, for every one of the twelve logins.
+login_ok() { PGPASSWORD="$2" psql -X -q -tA -U "$1" -d noema -c "select 1" >/dev/null 2>&1; }
+for t in ten_aa ten_bb; do for g in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
+  login_ok "${g}__${t}" "synthetic-power-${g}__${t}" || { echo "${g}__${t} cannot connect with its own secret"; exit 1; }
+  login_ok "${g}__${t}" "synthetic-noema_tenant_login_password" && { echo "the retired shared password opens ${g}__${t}"; exit 1; }
+  other=ten_aa; [ "$t" = "ten_aa" ] && other=ten_bb
+  login_ok "${g}__${t}" "synthetic-power-${g}__${other}" && { echo "tenant ${other}'s ${g} secret opens ${g}__${t}"; exit 1; }
+  for g2 in trust_rw execution_rw outcome_rw evidence_rw orchestrator_rw record_read; do
+    [ "$g2" = "$g" ] && continue
+    login_ok "${g}__${t}" "synthetic-power-${g2}__${t}" && { echo "${g2}__${t}'s secret opens ${g}__${t}"; exit 1; }
+  done
+done; done
 psql -v ON_ERROR_STOP=1 -X -q -U postgres -d noema -f "$here/assert_roles.sql" | grep -q "roles ok"
 # D10a: pgsodium is there, its event triggers are disabled, and no pgsodium function is executable by PUBLIC (this script needs a server with pgsodium installed).
 [ "$(psql -X -q -tA -U postgres -d noema -c "select count(*) from pg_extension where extname = 'pgsodium'")" = "1" ] || { echo "pgsodium is not created in noema"; exit 1; }
@@ -56,7 +82,7 @@ owners="$(psql -X -q -tA -U postgres -d noema -c "select string_agg(pg_get_userb
 # The tenant logins and the emitter login are mapped by provision-tenants.sh, run as the migration login (DEBT-04, DEBT-07).
 # SEC-08 (migration 0030, noema#716 ruling A353): tenant has FORCE row-level security and no INSERT policy for any role, so only the operator's superuser creates a tenant,
 # through create-tenants.sh. Neither a power login (no INSERT privilege) nor the migration login (the table's owner, which FORCE binds) can; the script refuses to run as either.
-as_login_tenant() { PGPASSWORD="synthetic-noema_tenant_login_password" psql -X -q -tA -U "$1" -d noema -c "$2" 2>&1; }
+as_login_tenant() { PGPASSWORD="synthetic-power-$1" psql -X -q -tA -U "$1" -d noema -c "$2" 2>&1; }
 as_mig() { PGPASSWORD="synthetic-noema_migrator_password" psql -X -q -tA -U noema_migration_login -d noema -c "$1" 2>&1; }
 for role in trust_rw__ten_aa execution_rw__ten_aa outcome_rw__ten_aa evidence_rw__ten_aa orchestrator_rw__ten_aa record_read__ten_aa; do
   as_login_tenant "$role" "insert into tenant (tenant_id, name) values ('ten_aa', 'by $role')" | grep -q "^ERROR" || { echo "the login $role created a tenant"; exit 1; }
@@ -105,7 +131,7 @@ if PGPASSWORD="synthetic-noema_tenant_login_password" psql -X -q -tA -U record_e
 # SECURITY DEFINER guard of context_snapshot to its owner's policy (Security Reviewer, noema#268): an owner with no policy on
 # evidence_item sees no evidence and every snapshot is refused. The Go tests migrate as a superuser and cannot show that.
 as_migrator() { PGPASSWORD="synthetic-noema_migrator_password" psql -v ON_ERROR_STOP=1 -X -q -tA -U noema_migration_login -d noema -c "$1" 2>&1; }
-as_login() { PGPASSWORD="synthetic-noema_tenant_login_password" psql -X -q -tA -U "$1" -d noema -c "$2" 2>&1; }
+as_login() { PGPASSWORD="synthetic-power-$1" psql -X -q -tA -U "$1" -d noema -c "$2" 2>&1; }
 h="sha256:$(printf 'a%.0s' $(seq 1 64))"
 as_login evidence_rw__ten_aa "insert into evidence_payload (payload_ref, tenant_id, json, raw_hash, sensitivity, created_at) values ('pay_1', 'ten_aa', '{\"synthetic\": true}', '$h', 'S2_internal', now())" >/dev/null
 as_login evidence_rw__ten_aa "insert into evidence_item (evidence_id, tenant_id, correlation_id, source, source_record_id, read_by, read_at, effective_at, freshness_sla_seconds, authority_class, resource_scope, principal_scope, sensitivity, fact_status, payload_hash, payload_ref, created_at) values ('evr_aa1', 'ten_aa', 'corr_synthetic', 'fin.src.core_ledger', 'rec-1', 'TRUST', now(), now(), 60, 'NONE', 'res_s', 'prn_s', 'S2_internal', 'KNOWN', '$h', 'pay_1', now())" >/dev/null
