@@ -119,7 +119,8 @@
   "17": {
    "statement": "Mutating any revalidated field voids the grant",
    "tests": [
-    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceReportsTheFreshnessThatWasSealed"
+    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceReportsTheFreshnessThatWasSealed",
+    "services/core/execution/binding/inv17_property_test.go::TestINV17EveryChangeToARevalidatedFactIsNamedAndNothingElseIs"
    ]
   },
   "18": {
@@ -132,7 +133,8 @@
   "19": {
    "statement": "Absence never becomes a negative fact",
    "tests": [
-    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceCarriesEachFactStatusAsSealed"
+    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceCarriesEachFactStatusAsSealed",
+    "services/core/orchestrator/portadapters/trust/ownedsubject/inv19_property_test.go::TestINV19AFailedReadIsNeverReadAsNotOwnedAndAnAbsentTargetIsNeverAnError"
    ]
   },
   "20": {
