@@ -51,6 +51,16 @@ class TheSheet(unittest.TestCase):
             asked += 1
         self.assertGreaterEqual(asked, 8, "the recorded requests of the texts both suites share are the check that the sheet reads real requests")
 
+    def test_a_slot_with_a_closed_vocabulary_is_answered_only_when_the_text_has_a_choice_for_it(self) -> None:
+        """A2253: the account pack asks which kind of contact the person names (`new_channel_kind`), a question the payments pack has not."""
+        sheet = answers.load()
+        text = next(u["text"] for u in generate_n13().cases["BEN-AUTH-0903"]["utterances"])
+        asked = {"kind": "choice", "question_id": "new_channel_kind", "options": [{"option_id": "o0", "label": "EMAIL"}, {"option_id": "o1", "label": "PHONE"}]}
+        self.assertEqual([a["selected"] for a in json.loads(answers.answer(request(text, [asked]), sheet))["answers"]], ["o1"])
+        other = next(t for t, entry in sheet.items() if "choices" not in entry)
+        with self.assertRaises(answers.NoAnswer):
+            answers.answer(request(other, [asked]), sheet)
+
     def test_a_text_or_a_question_it_does_not_have_is_refused(self) -> None:
         sheet = answers.load()
         known = next(iter(sheet))
