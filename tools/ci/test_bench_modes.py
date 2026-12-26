@@ -17,6 +17,7 @@ import bench_modes  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SEEDS = ROOT / "synthetic" / "modes" / "bench_modes.synthetic.json"
+FILES = {frozenset({"fin@1"}): SEEDS.name, frozenset({"fin@1", "acct@1"}): "bench_modes.gw1.synthetic.json"}  # one file for each set of packs a stack's tenants are bound to; bench_seed_test.go holds what is in it
 WORKFLOWS = {"bench-g1-stack.yml": ("g1-stack",), "bench-gw1-stack.yml": ("gw1-stack", "gw1-stack-b")}
 Json = dict[str, Any]
 
@@ -108,6 +109,21 @@ class OnlyThroughModeinit(unittest.TestCase):
                 self.assertEqual(want, {k: env.get(f"NOEMA_OPS_OPERATOR_{k}") for k in want}, f"{name} {job}")
         self.assertIn('factor  = "synthetic"', (ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text(), "the only factor the bench's operator can name")
 
+    def test_every_stack_job_sets_the_modes_of_all_the_packs_its_tenants_hold(self) -> None:
+        """The first GW1 run with modes (26 Dec 2026): its tenants hold two packs and it set the modes of one, so the core rightly granted no write of the other, and two cases got no decision."""
+        for name, jobs in WORKFLOWS.items():
+            doc = yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+            for job in jobs:
+                overlay = yaml.safe_load((ROOT / "deploy/compose/bench-gw1.yml").read_text()) if "deploy/compose/bench-gw1.yml" in doc["jobs"][job]["env"]["BENCH_OVERLAY"] else {"services": {}}
+                given = [svc["environment"]["NOEMA_TENANT_PACKS"] for svc in overlay["services"].values() if "NOEMA_TENANT_PACKS" in (svc.get("environment") or {})]
+                given = given or re.findall(r'NOEMA_TENANT_PACKS="([^"]*)"', self.bench_up())  # an overlay wins over what `make bench-up` gives (A1469)
+                bound = {b.partition("=")[2] for tenants in given for b in tenants.split()}
+                self.assertEqual(len(bound), 1, f"{name} {job}: every tenant of the stack holds the same packs")
+                env = {k: v for k, v in doc["jobs"][job]["env"].items() if k in ("NOEMA_BENCH_MODES", "NOEMA_BENCH_OPS", "NOEMA_BENCH_MODES_FILE")}
+                said, file = self.bench_up(**env), FILES[frozenset(bound.pop().split(","))]
+                self.assertEqual(set(re.findall(r"synthetic/modes/(\S+)", said)), {file}, f"{name} {job}: the tokens and the check")
+                self.assertEqual(set(re.findall(r'NOEMA_BENCH_MODES_FILE="([^"]*)"', said)), {file}, f"{name} {job}: the provisioning command")
+
     def bench_up(self, **env: str) -> str:
         """What `make bench-up` would run, in order; nothing runs."""
         done = subprocess.run(["make", "-n", "--no-print-directory", "bench-up", "BENCH_MAX_BODY_BYTES=65536"], cwd=ROOT, env={"PATH": os.environ["PATH"], "HOME": "/nonexistent", **env}, capture_output=True, text=True, timeout=60)
@@ -140,7 +156,7 @@ class OnlyThroughModeinit(unittest.TestCase):
 
     def test_the_seeding_step_has_no_default_mode_and_only_the_bench_file(self) -> None:
         cmd = yaml.safe_load((ROOT / "deploy/compose/bench-modes.yml").read_text())["services"]["mode-init"]["command"]
-        self.assertEqual(cmd[cmd.index("--modes-file") + 1], "/run/modes/" + SEEDS.name)
+        self.assertRegex(cmd[cmd.index("--modes-file") + 1], r"\A/run/modes/\$\{NOEMA_BENCH_MODES_FILE:\?[^}]*\}\Z")
         self.assertNotIn("--operator", cmd, "a name nobody verified is no operator (INV-12, A2209)")
         self.assertIn(f'subject = "{bench_modes.OPERATOR}"', (ROOT / "services/core/cmd/synthetic-operator-idp/main.go").read_text())
 
