@@ -200,15 +200,10 @@ func buildRoutedDecisions(in packDecisionsIn, router *packRouter) (*routedDecisi
 			if _, done := byRef[ref]; done || !ok || rp.Pack == nil {
 				continue
 			}
-			pin := in.In
-			pin.Pack = rp.Pack
-			pin.Verified.Pack, pin.Verified.Limits = own.Verified.Pack, own.Verified.Limits
-			di, err := decisionInputsFrom(pin)
+			pin, di, err := decisionInputsOfPack(in, rp, own, router)
 			if err != nil {
 				continue
 			}
-			di.OwnEscalationOnly = true
-			di.PlanTextMaxBytes = in.PlanText
 			if isNilValue(pin.Begin) && isNilValue(pin.Facts) { // as the single pack's: the seams are built here from the Record reads, over this pack's own inputs
 				b, f, _, _, ferr := buildRecordFacts(pin, own, in.Inputs[ref], in.Routed)
 				if ferr != nil {
@@ -226,6 +221,20 @@ func buildRoutedDecisions(in packDecisionsIn, router *packRouter) (*routedDecisi
 		}
 	}
 	return newRoutedDecisions(router, poolIntentNodes{pools: in.In.Pools}, byRef)
+}
+
+// decisionInputsOfPack is what the decisions of one pack of a tenant's set are built from: the wiring's inputs with that pack's own trust pack and verified bytes.
+func decisionInputsOfPack(in packDecisionsIn, rp routedPack, own trustInputsIn, router *packRouter) (trustWiringIn, decisionInputs, error) {
+	pin := in.In
+	pin.Pack = rp.Pack
+	pin.Verified.Pack, pin.Verified.Limits = own.Verified.Pack, own.Verified.Limits
+	di, err := decisionInputsFrom(pin)
+	if err != nil {
+		return trustWiringIn{}, decisionInputs{}, err
+	}
+	di.OwnEscalationOnly = true
+	di.PlanTextMaxBytes = in.PlanText
+	return pin, di, nil
 }
 
 // ServesPolicyConfirm says a policy CONFIRM is recorded at T13 with its request (A1565). T11 does not know the pack, so it is true only when there is a pack and every pack's own Confirmations says so.
