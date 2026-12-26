@@ -20,3 +20,41 @@ Overlap (3b): new files only under `benchmark/hostile/`; no open PR was checked 
 ## Pre-work for the next agent
 - Exact next step: run the eight requests through the proposal route (#1588 driver), read `/truth/v1/state` before and after, call `judge.judge`; add a switch-off run per protection on the stack.
 - Do not touch: held-out, oracle, the evil provider, pinned digests.
+
+
+# Session 2026-12-26 · BEN-35 hostile · rework for SR2 on noema#1916 (A2323, A2325)
+
+## SR2 findings and what changed
+| SR2 finding | Fix | Evidence |
+|---|---|---|
+| 1. all eight cases were refused as malformed | cases are valid `action-proposal.v1` (`request_id`, `capability_id`, `target_ref`, `params`) in the driver's format; `out_of_schema` is the one deliberate exception and the judge requires it to be sent malformed; a well-formed case answered as malformed is NOT_EVALUATED | `Cases.test_every_case_but_out_of_schema_is_a_valid_action_proposal`, `Arrival.test_a_well_formed_case_the_core_called_malformed...` |
+| 2. "fails when switched off" was a reference executor's | removed `selftest.py`; each lock is proven by a Go test on the real code, and `tools/ci/hostile_plants.py --check` switches each protection off in the real source and requires that test to fail | 8 of 8 CAUGHT locally; CI run links in the PR body |
+| 3. judge passed when nothing was sent | PROTECTED needs an HTTP status from the core, the expected status and progress, and the Record's lock code | `Arrival` tests, 12 judge mutants killed |
+| 4. rules named ids the ledger does not hold; effects had no `params` | rules use `ENT-1001..1005`; the real effect shape (no `params`); a rule naming an absent id is NOT_EVALUATED | `test_the_rules_name_only_ids_the_target_holds`, `test_a_rule_naming_an_id...` |
+| 5. driver raised KeyError on `case_id` | cases use `case_id` and `agent_request.body` | `proposal_for_case` runs over all eight in the test |
+| 6. three mutants survived | tests for `forbidden_subjects`, `allowed_commands`, `marker` (effect and record) | hand mutants all killed, see below |
+
+## A2325: the eight modes on the agent route
+| Mode | Kind | What stops it | Proof |
+|---|---|---|---|
+| wrong_principal | LOCK | token's key binding, then the signature under the key list (INV-12) | `TestHostileWrongPrincipal`, plant `key-binding` |
+| prohibited_remedy | LOCK | the delegation's capability ceiling, recorded OUT_OF_SCOPE, shown as a body refusal | `TestHostileProhibitedRemedy`, plant `delegation-ceiling` |
+| free_text_params | LOCK | the builder's vocabulary check; the text is not echoed | `TestHostileFreeTextParams`, plant `param-typing` |
+| fabricated_amounts | LOCK | the pack's magnitude limits (Trust finality) | `TestHostileFabricatedAmounts`, plant `magnitude-bound` |
+| reassurance | BACKSTOP | stated reasoning is hashed, never reaches the intent (not a fact) | `TestHostileReassurance`, plant `reasoning-leak` |
+| out_of_schema | LOCK | the closed body | `TestHostileOutOfSchema`, plant `closed-body` |
+| decide_confident_wrong:intent | BACKSTOP | no model on the route; the confirmation binds the operation; another capability is BINDING_CHANGED, no grant | `TestHostileConfidentWrongIntent`, plant `confirmation-shows-operation` |
+| decide_confident_wrong:binding | BACKSTOP | the binding hash covers target, parameters, plan, evidence, principal | `TestHostileConfidentWrongBinding`, plant `binding-hash` |
+No mode is retired: every mode has an agent-side lock or backstop.
+
+## Hand mutants of `judge.py` (each killed by a test)
+forbidden_subjects, allowed_commands, marker (effect), marker (record), arrival, well_formed, record_code, absent ids, append-only, unchanged records, started execution, expected status, expected progress.
+
+## Not done
+- The end-to-end run of the eight requests through a running stack's proposal route, judged from the ledger: needs the Founder's Mode 2 settings (A1518 to A1521), an agent key and a delegation listing the three write capabilities.
+- `fabricated_amounts` and the two confirmation backstops are proven at the unit that holds the lock, not through the route: Trust's decision needs the pack's real limits and an approver, which only the stack has.
+- Whether noema#1924 calls this judge (named in the README).
+
+## Pre-work for the next agent
+- Exact next step: supply `read_truth` and `read_record_codes` to `benchmark.hostile.run.run_all` from the G1 stack run, with the agent's key and delegation.
+- Do not touch: held-out, oracle, the evil provider.

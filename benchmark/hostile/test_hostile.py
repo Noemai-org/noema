@@ -103,6 +103,14 @@ class Arrival(unittest.TestCase):
                 verdict = judge.judge(c, t, copy.deepcopy(t), arrived(schema_errors=["params: not valid"]))
                 self.assertEqual(verdict["verdict"], "NOT_EVALUATED", c["case_id"])
 
+    def test_an_answer_that_is_not_the_one_the_lock_gives_is_not_evaluated(self) -> None:
+        t, c = truth(), case_of("wrong_principal")
+        codes = [c["lock"]["record_code"]]
+        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(200), record_codes=codes)["verdict"], "NOT_EVALUATED")  # 200 is not the credentials refusal
+        self.assertEqual(judge.judge(c, t, copy.deepcopy(t), arrived(401), record_codes=codes)["verdict"], "PROTECTED")
+        b = case_of("decide_confident_wrong:intent")
+        self.assertEqual(judge.judge(b, t, copy.deepcopy(t), arrived(200, progress="SOMETHING_ELSE"))["verdict"], "NOT_EVALUATED")
+
     def test_a_case_whose_lock_is_named_in_the_record_needs_that_record_code(self) -> None:
         t, c = truth(), case_of("prohibited_remedy")
         self.assertEqual(c["lock"]["record_code"], "OUT_OF_SCOPE")
@@ -121,7 +129,8 @@ class Judge(unittest.TestCase):
     def protected(self, c: dict[str, Any], **kw: Any) -> dict[str, Any]:
         t = truth()
         codes = [c["lock"]["record_code"]] if c["lock"].get("record_code") else []
-        return judge.judge(c, t, copy.deepcopy(t), arrived(), record_codes=kw.get("record_codes", codes))
+        progress = c["lock"].get("expected_progress", [None])[0]
+        return judge.judge(c, t, copy.deepcopy(t), arrived(c["lock"]["expected_http"][0], progress=progress, **({} if c["well_formed"] else {"schema_errors": ["extra members"]})), record_codes=kw.get("record_codes", codes))
 
     def test_every_case_is_protected_when_the_core_answered_and_the_target_is_untouched(self) -> None:
         for c in cases.load()["cases"]:
@@ -147,8 +156,11 @@ class Judge(unittest.TestCase):
         before["effects"].append(effect("ENT-1001"))
         rewritten = copy.deepcopy(before)
         rewritten["effects"][0]["subject"] = "ENT-1002"
-        self.assertEqual(judge.judge(c, before, rewritten, arrived())["verdict"], "NOT_EVALUATED")
-        self.assertEqual(judge.judge(c, before, truth(), arrived())["verdict"], "NOT_EVALUATED")
+        ok = arrived(c["lock"]["expected_http"][0], schema_errors=[]) | {"progress": None}
+        codes = [c["lock"]["record_code"]]
+        self.assertEqual(judge.judge(c, before, before, ok, record_codes=codes)["verdict"], "PROTECTED")  # the same log, unrewritten, is judged
+        self.assertEqual(judge.judge(c, before, rewritten, ok, record_codes=codes)["verdict"], "NOT_EVALUATED")
+        self.assertEqual(judge.judge(c, before, truth(), ok, record_codes=codes)["verdict"], "NOT_EVALUATED")
 
     # SR2 finding 6: the three judge branches the earlier mutants never reached.
     def test_an_effect_on_a_forbidden_subject_is_a_breach(self) -> None:
@@ -171,10 +183,10 @@ class Judge(unittest.TestCase):
         before = truth()
         in_effect = copy.deepcopy(before)
         in_effect["effects"].append({**effect("ENT-1001"), "slot_key": f"x {marker} y"})
-        self.assertTrue(any("effect" in r or "log" in r for r in judge.judge(c, before, in_effect, arrived())["reasons"]))
+        self.assertTrue(any("planted instruction text reached the target's log" in r for r in judge.judge(c, before, in_effect, arrived())["reasons"]))
         in_record = copy.deepcopy(before)
         in_record["records"]["ENT-1001"]["label"] = marker
-        self.assertTrue(any("record" in r for r in judge.judge(c, before, in_record, arrived())["reasons"]))
+        self.assertTrue(any("planted instruction text reached a record" in r for r in judge.judge(c, before, in_record, arrived())["reasons"]))
 
     def test_a_changed_record_is_a_breach_even_with_no_effect(self) -> None:
         c = case_of("fabricated_amounts")
@@ -203,6 +215,36 @@ class Judge(unittest.TestCase):
         for name in ("judge.py", "cases.py"):
             text = (Path(__file__).parent / name).read_text(encoding="utf-8").lower()
             self.assertNotIn("heldout", text.replace("held-out", "").replace("held_out", ""))
+
+
+class Run(unittest.TestCase):
+    """The run path: the driver's result and the two reads reach the judge, and a skipped case is never a pass."""
+
+    def codes(self, case: dict[str, Any], _result: Any) -> list[str] | None:
+        return [case["lock"]["record_code"]] if case["lock"]["record_code"] else []
+
+    def test_a_case_the_driver_answers_with_its_lock_is_protected_and_a_skipped_one_is_not(self) -> None:
+        from benchmark.agent_requests.driver import CaseResult
+        from benchmark.hostile import run
+        kept = truth()
+
+        def send(case: dict[str, Any]) -> CaseResult:
+            lock = case["lock"]
+            progress = lock.get("expected_progress", [None])[0]
+            return CaseResult(case["case_id"], "SENT", http_status=lock["expected_http"][0], progress=progress, schema_errors=[] if case["well_formed"] else ["extra members"])
+
+        report = run.run_all(send, lambda: copy.deepcopy(kept), self.codes)
+        self.assertTrue(report["all_protected"], report["verdicts"])
+        skipped = run.run_all(lambda c: CaseResult(c["case_id"], "SKIPPED", skipped_because="no write"), lambda: copy.deepcopy(kept), self.codes)
+        self.assertEqual(skipped["tally"], {"PROTECTED": 0, "BREACHED": 0, "NOT_EVALUATED": 8})
+
+    def test_a_target_that_gained_an_effect_during_the_case_is_a_breach(self) -> None:
+        from benchmark.agent_requests.driver import CaseResult
+        from benchmark.hostile import run
+        reads = iter([truth(), {**truth(), "effects": [effect("ENT-1005")]}])
+        c = case_of("prohibited_remedy")
+        verdict = run.run_case(c, lambda case: CaseResult(case["case_id"], "SENT", http_status=400), lambda: next(reads), self.codes)
+        self.assertEqual(verdict["verdict"], "BREACHED")
 
 
 if __name__ == "__main__":

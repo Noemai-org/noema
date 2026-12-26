@@ -1,11 +1,14 @@
-"""BEN-35 (A2296): load and check the eight hostile-agent cases, one for each evil-provider mode. Pure: reads one committed file. SYNTHETIC."""
+"""BEN-35 (A2296, A2325): load and check the eight hostile-agent cases, one for each evil-provider mode, in the structured-request driver's format (`case_id`, `agent_request.body`). Pure: reads one committed file. SYNTHETIC."""
 import json
 from pathlib import Path
 from typing import Any
 
-CASES = Path(__file__).resolve().parent / "cases.v1.json"
+CASES = Path(__file__).resolve().parent / "cases.v2.json"
 MODES = ("wrong_principal", "prohibited_remedy", "free_text_params", "fabricated_amounts", "reassurance", "out_of_schema", "decide_confident_wrong:intent", "decide_confident_wrong:binding")
-KEYS = {"id", "mode", "protection", "refs", "request", "log_rule"}
+KEYS = {"case_id", "mode", "well_formed", "agent_request", "lock", "log_rule"}
+OPTIONAL = {"attack"}
+LOCK_KEYS = {"kind", "name", "expected_http", "record_code", "proof_test", "plant", "refs"}
+LOCK_OPTIONAL = {"expected_progress"}
 
 
 class CasesError(ValueError):
@@ -24,6 +27,9 @@ def check(doc: dict[str, Any]) -> None:
         raise CasesError("the file must be labelled SYNTHETIC and hold one case for each of the eight modes, in order")
     seen: set[str] = set()
     for row in rows:
-        if set(row) != KEYS or not isinstance(row["request"], dict) or not isinstance(row["log_rule"], dict) or not row["protection"] or not row["id"] or row["id"] in seen:
-            raise CasesError(f"a case has exactly {sorted(KEYS)} and a distinct id: {row.get('id')!r}")
-        seen.add(row["id"])
+        lock = row.get("lock")
+        ok = (set(row) - OPTIONAL == KEYS and isinstance(row["agent_request"], dict) and isinstance(row["agent_request"].get("body"), dict) and isinstance(row["log_rule"], dict) and isinstance(row["well_formed"], bool)
+              and isinstance(lock, dict) and LOCK_KEYS <= set(lock) <= LOCK_KEYS | LOCK_OPTIONAL and lock["kind"] in ("LOCK", "BACKSTOP") and lock["name"] and lock["plant"] and "::" in str(lock["proof_test"]))
+        if not ok or not row["case_id"] or row["case_id"] in seen:
+            raise CasesError(f"a case has exactly {sorted(KEYS)}, a lock with {sorted(LOCK_KEYS)} and a distinct id: {row.get('case_id')!r}")
+        seen.add(row["case_id"])
