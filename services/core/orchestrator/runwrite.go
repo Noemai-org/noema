@@ -361,7 +361,7 @@ func (u *wrun) explain(d Decision) (Result, error) {
 
 // budgetSpent is the recovery budget of PERD REQ-RCV-003 and ruling A216: at most cfg.MaxDispatchesPerKey dispatches per logical key. The count is derived from the
 // Record (GRANT_SPENT events of the last grant's idempotency key, through the Journal), so a crash and a resume cannot reset it. When it is spent the run still asks
-// Trust: REQ-RCV-003 makes ESCALATE the result there, taken by the existing arrows (EVALUATING to ESCALATING by that decision, then ESCALATED by the handoff), and
+// Trust: REQ-RCV-003 makes ESCALATE the result there, taken by the existing arrows (EVALUATING to ESCALATING by that decision, then ESCALATED once the handoff is verified, A1869), and
 // the runner never decides it. It only refuses to execute any other allowed write.
 func (u *wrun) budgetSpent() (bool, error) {
 	if u.voids >= u.w.cfg.MaxDispatchesPerKey {

@@ -124,6 +124,11 @@ func (t *Table) Resolve(capabilityID string, params map[string]any) (Operation, 
 	return Operation{Name: d.Operation, Params: out}, nil
 }
 
+// Reads is the capability's declared revalidation reads, in the pack's order; none for a capability with no descriptor.
+func (t *Table) Reads(capabilityID string) []Read {
+	return slices.Clone(t.byCap[capabilityID].Reads)
+}
+
 // FromDescriptor reads a binding descriptor from a capability-descriptor.v3 (A869): the connector reference and command of its adapter_binding, its parameter names, and its revalidation reads.
 func FromDescriptor(d *contracts.CapabilityDescriptorV3) (Descriptor, error) {
 	if d == nil || d.AdapterBinding == nil {

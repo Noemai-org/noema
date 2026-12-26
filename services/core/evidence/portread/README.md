@@ -22,6 +22,7 @@ This is where the Evidence Layer calls the adapter read ports. `Reader.ReadTrans
 - Record first: a Recorder refusal stops the call and nothing further is read (EC-E16).
 - `ReadCases`: a list is KNOWN only when its own marker is complete; complaints are read per case only from a usable complete case list; a page contradicting its marker or over `MaxPayloadBytes` is an UNKNOWN item with no payload (A473). `NextEpoch` returns `ErrEpochUnknown`, never 1, for an unusable list.
 - Each port call gets `ReadTimeout`; zero refuses every read (no default). `cmd/core` imports this package. Tests: `reader_test.go`, `cases_test.go`, `epoch_test.go`.
+- `NextEpoch` counts a case as finished only in a status the pack declares terminal: `WithTerminalStatuses` sets them from the pack's `handoff` (EXE-18, A1858; `evidence/epochport` `ForPack`). Example: a pack that declares `["Done"]` moves the epoch on `Done` and on nothing else. A pack with no `handoff` keeps the one word used before (`epoch_terminal_test.go`).
 
 ## What is not done
 

@@ -47,3 +47,38 @@ State: In progress (started Fri 4 Dec 2026 on the Founder's order; merge is held
 - Open questions (owner): none.
 - Files to read first: `services/core/platform/packdoc/packdoc_test.go`.
 - Do not touch: the pack's bindings (A1229).
+
+# Session 2026-12-24 WAT · EXE-16 (HO: the generic path and its parity, A1860)
+
+Audit before the build. EL owns EXE-16; HO delivers the rows marked HO.
+
+| Done-when item (REQ-EXE-011) | On `main` before | This change |
+|---|---|---|
+| Binding from the descriptor | `binding.Table`, used by the governed route only | HO: also used for writes that are not governed; `Table.Reads` gives the declared reads |
+| Generic dispatch of the case capabilities | No: `CaseDispatcher` switches on four ids | HO: `ConnectorDispatcher` with a `Scope`, not wired |
+| Generic revalidation from `revalidation_reads` | No: `CaseRevalidator` switches on four ids | HO: `ConnectorRevalidator` with a `Scope`, not wired |
+| Equal results before anything is retired (A1860) | No | HO: the parity table and properties; the e2e run below |
+| No capability id, parameter name or status literal in execution code | Four ids pinned by the ratchet | Not done: the pin empties when the old path is retired (EL) |
+| Golden and G1 results identical | They pass | They pass; nothing on the live path changed |
+
+Overlap: noema#1464 edits the same bridge files and has a case connector over other interfaces (`ports.ActionConnector`); this change uses `action-connector.v1` only and adds a new file, so the conflict is one of design: EL closes one of the two. `feat/CON-13-connector-sdk-conformance` is not on `main`; the connector's four methods have its names and shapes.
+
+## Session summary
+- What changed (PR links): two pull requests, because a connector and the core may not change in one (A1053, `core-frozen-diff`). The core half, noema#1709: `execution/bridge/scoped_connector.go`, hooks in `connector_dispatch.go` and `connector_revalidate.go`, `Table.Reads`. The connector half, noema#1704, stacked on it: `adapters/caseconnector` and the parity proof. The epoch defect found on the way is fixed alone in noema#1698.
+- Why the contract needed a scope: a case write needs the grant's principal, the planned parameters at the fresh read, and the raw status beside the class. `action-connector.v1` has no member for them, and its messages are not changed here.
+- Listed differences between the old and the generic path, each stricter and each with a test: (1) an acknowledgement reference outside the contract's pattern is an unknown outcome; (2) an optional value of another type, null included, is refused, not dropped (the input schema allows only text); (3) text that is not UTF-8 is refused, not rewritten by the encoder; (4) a create about another subject than the grant's is refused; (5) no principal or no target is refused for every capability; (6) a case list with a foreign row is an error; (7) a step the dispatch would refuse is void at the revalidation, before the grant is spent.
+- Differences that are not of behaviour: the expected version is labelled with the grant's target and the plan's connector, not `case:<id>` and `mock-case`; a request with two faults may name the other one in its raw code.
+- Risks, and how they are contained: not wired, so no live behaviour changes. With no `Scope` both types are what they were; the governed tests are unchanged and pass.
+- Tests added (REQ-EXE-003, REQ-EXE-004, REQ-EXE-006, REQ-EXE-007, REQ-EXE-011, INV-03, INV-07, INV-12, INV-17, INV-37): red `87c4b4cdf` (both halves; the split came after it), first failing parity assertion `parity_test.go:78` (the old path writes, the stub refuses).
+- Extra evidence, not committed: `execution/e2e` (real mock-case and PostgreSQL) with its controller switched to the generic path: all pass. With `Unread` left out, the same run fails, so it was on the generic path.
+- Hand mutants: 55 distinct, all run again over the final code and tests; every one built and was caught. Four survived a first run (a case that is no longer active, two bounds of the current version, the form of a refusal code) and a fifth later (no principal with an empty list); tests were added for each. The first parity runs were also unsteady under load (a 300 ms read deadline, and a count of refusals a random run may not reach); both were replaced by checks that do not depend on the clock or on chance, and ten runs at once then passed.
+- Boundary cases: empty, null and wrong-type values, epoch 2^53-1 and 2^53, a 256 and a 257 character version, no answer, 64 writes at once under the race detector, a replayed key, wrong tenant, principal, subject and case. Not tested: an evidence payload near 1 MiB.
+- Try to break: a connector that reports an acknowledgement for a refusal or an unknown outcome is ignored (`TestTheReportNeverMovesTheAnswer`); a target that lists another subject's cases does not give an absence; a declared read with no answer is an error; an unknown send is never repeated. A crash between the send and the receipt is the controller's and is unchanged.
+- Regression cases added: none here (noema#1698 has its own). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step (EL, the retirement PR): in `bridge.CaseSite` (or a new `Site`) take the pack's binding table, a `Scope` and `Unread`, and return `ConnectorDispatcher{Table, Scope}` and `ConnectorRevalidator{Table, Scope, Unread}`. `execution/casesource` builds `caseconnector.System{Case: c, Records: c, Clock: clk}` and wraps `System.For` as the `Scope`; `cmd/core/compose_execution_site.go` passes the table from the loaded pack and the clock. Then switch `execution/e2e/stack_test.go`, run the golden and G1 tests, delete `dispatch.go` and `revalidate.go`, and empty the ratchet's pin.
+- Before that switch, the pack needs an `adapter_binding` for the complaint capability, or the complaint is no longer dispatched.
+- Open questions (owner): (a) the contract has no principal, raw code or planned write in its messages (CON-10 owner); (b) its text parameters are at most 512 characters and an evidence payload may be 1 MiB (CON-10 owner); (c) `subject_resource.status` and `current_queue` are declared as reads and nobody makes them, on either path (EL, Architect); (d) the in-flight horizon and the deduplication window of the case system have no value: `Describe` needs them as configuration (Architect).
+- Files to read first: `services/core/execution/bridge/scoped_connector.go`, `services/core/adapters/caseconnector/README.md`.
+- Do not touch: the golden files, the controller's E7 semantics.

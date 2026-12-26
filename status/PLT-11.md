@@ -189,3 +189,21 @@ Whole grant execution (Controller and store on Postgres: revalidation, spend, di
 ## Pre-work for the next agent
 - Exact next step: SR re-read of the one added test file and the two-line wiring in `tenant_matrix_test.go` (test files only).
 - Do not touch: `reviewedGrants` without reading the failing test.
+
+# Session 2026-12-26 00:10 WAT · PLT-11 (HO: two entries that `main` needs)
+
+## Session summary
+- What changed: `reviewedGrants` and the SQL inventory name `outcome_receipt_refusal` and `outcome/store/receipt_refusal.go`.
+- Why: noema#1618 (these lists) and noema#1636 (migration 0102, that table) were each green alone. On `main` together, `TestEveryTenantTableHasOnlyTheReviewedGrants` and `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` fail, on `main` and on every branch that takes it in.
+- What was reviewed: migration 0102 forces row security on the table, bound to the login's tenant, and grants SELECT and INSERT to `outcome_rw` alone. The one statement runs on the Outcome store's own pool, a tenant's login. `TestTheRefusalTableIsInsertOnlyAndTenantBound` shows that another tenant's rows are neither read nor written.
+- Risks, and how they are contained: test data only; no code, migration or grant changes.
+- Tests added: none; the two locks are the red.
+- Regression cases added: none needed, the locks are the regression.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge this first; branches that add a tenant table then add their own entries.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/db/tenant_matrix_spec_test.go`.
+- Do not touch: the assertions of the locks.
