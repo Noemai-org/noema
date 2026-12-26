@@ -163,12 +163,6 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 		return controller.SpendResult{}, fixed("the grant could not be marked spent", err)
 	}
 	if cmd.GovernedWrite || g.SlotKey != "" {
-		// SR condition (3) on noema#1584: an agent's grant is checked before its slot is reserved, so a revoked agent is voided whatever the slot answers; the same
-		// check runs again below as the last read before the commit. DelegationStatus has no side effect (A1674), so the second read changes nothing but the answer's
-		// freshness. A grant with no slot reads the list once, at the end, as before.
-		if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
-			return refused, nil
-		}
 		// A1005: a decision-grant.v2 grant that names a slot key needs its slot whatever the plan step says. A943, A888: the slot of a governed write is reserved in the transaction that spends the grant (the database checks that the grant_spend row above is this transaction's own).
 		// Any answer but RESERVED means the write must not be sent: the result is returned with nothing spent, which rolls the whole transaction back (spendWithRetry) and leaves the grant ISSUED.
 		answer, err := reserveSlot(ctx, tx, cmd)
@@ -176,6 +170,11 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 			return controller.SpendResult{}, fixed("the effect slot could not be reserved", err)
 		}
 		if answer != slotReserved {
+			// SR condition (3) on noema#1584: a revoked agent is answered as revoked whatever the slot answers, so its grant is voided, never left ISSUED for another
+			// try. This path ends here, so this is its one read of the key list (A2283).
+			if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
+				return refused, nil
+			}
 			return controller.SpendResult{SlotAnswer: answer}, nil
 		}
 		// A1662, PERD 32.4: the slot is DISPATCHED in this transaction, so the event that says so is appended here, before anything is sent; if it cannot be, nothing is spent or dispatched.
@@ -192,7 +191,7 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 			"capability": g.CapabilityID, "target_ref": g.TargetRef}); err != nil {
 		return controller.SpendResult{}, fixed("the Record event DISPATCH_ATTEMPTED could not be appended", err)
 	}
-	// BEN-39 P4 (OD-P-228 point 4, S4, INV-03): for an agent's grant the key list is the last read before the commit. A non-Spent result rolls the whole transaction back
+	// BEN-39 P4 (OD-P-228 point 4, S4, INV-03): for an agent's grant the key list is the last read before the commit, and the only one on this path (A2283). A non-Spent result rolls the whole transaction back
 	// (spendWithRetry), so the grant stays ISSUED and nothing above is kept; the Controller then refuses (INVALID) or voids (revoked).
 	if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
 		return refused, nil
