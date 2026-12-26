@@ -80,3 +80,29 @@ The Architect chose option B (a Go test, real SIGKILL, no new CI job; A30). Slic
 ## Pre-work for the next agent
 - Exact next step: the S9.3 point (after verify, before the note) through the Outcome boundary hook.
 - Do not touch: the first two kill points' assertions (slice 1).
+
+# Session 2026-12-26 · TST-05 · BO1: the S9.3 point and seeded repeats (A2295)
+
+## Audit (AGENTS 3a), at `origin/main` f2bb86cd5
+| done_when: "all four points pass, repeated with seeds; run ID recorded" | What `main` satisfies | Missing |
+|---|---|---|
+| Points 1 and 2 (before the spend commits; after the spend, before dispatch) | `crash_test.go` `killPoints[0..1]`, real SIGKILL (slice 1) | none |
+| Points 3 and 4 (after dispatch before the response; target commits, response lost) | `killPoints[2..3]`, TIMEOUT_AFTER_COMMIT, truth log asserts `response_suppressed` (slice 2) | none |
+| The receipt points (before the receipt tx, inside it, after it) | `killPoints[4..6]` | none |
+| S9.3, after verify, before the note | `verifier.PointAfterVerdictStored` exists (boundary.go); no kill used it | a child process that verifies and dies there; the redelivery assertions |
+| Repeated with seeds | each point ran once; `status` proposed N=20 | seeds on every point; the seed on the CRASH_RESULT line |
+| Run ID recorded | none | the CI run of this head (below) |
+
+Overlap (3b): no open PR touches `outcome_e2e/crash_*`; new behaviour is in two new files, and `crash_test.go` changes only to loop over seeds.
+
+## Session summary
+- What changed: `crash_verdict_test.go` (TestCrashAfterVerdictStored), `crash_verdict_child_test.go` (the helper process: Outcome's verifier over the real store and mock-case, SIGKILL at `PointAfterVerdictStored`), `crash_test.go` (every point repeated for `NOEMA_CRASH_SEEDS` seeds, default 3, nightly 20; the seed sets the hold of the lost-response fault, always above the dispatch timeout; `seed=` on every CRASH_RESULT line).
+- What S9.3 proves: after the kill exactly one verdict and its Record events survive; the redelivery of the same verification returns the stored ACHIEVED verdict as a replay (INV-04), changes neither the verdict table nor the Record, and the target still holds exactly one create (INV-07, AGENT-08); the chain verifies.
+- Risks: the seed varies the fault hold only, not the subject or key (those are constants of the package's helpers). It is stated, not hidden.
+- Tests added: REQ-TST-008, INV-04, INV-07, AGENT-08. Red `a5686fb50` (compile error: `killVerifyAt` undefined, `go vet` locally). Green: this head.
+- Honest limit: the database tests need the pinned PostgreSQL with pgsodium. Local run reaches `schema "pgsodium" does not exist`; the first real run is CI (A770).
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read the CI run of the head; if the nightly sets `NOEMA_CRASH_SEEDS=20`, record its run ID here (TST-06).
+- Do not touch: the first seven points' assertions.
