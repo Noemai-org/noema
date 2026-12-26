@@ -726,3 +726,12 @@ func TestACountOfOneUsesTheSingularOfItsUnit(t *testing.T) {
 		t.Errorf("%v", at_(d, "capabilities", "text"))
 	}
 }
+
+func TestAnAmountVerifiedBeforeThePeriodIsNotInThePeriodsVerifiedAmountButIsStillHeld(t *testing.T) { // A1903
+	f := facts()
+	f.Exposure = append(f.Exposure, read.ExposureFact{Unit: "USD", Magnitude: 4000, AchievedAt: p(tm(1, 8, 0)), Capability: s("tst.cap.one"), Channel: s("text"), Pack: s("1.0.0"), Mode: s("GOVERNED")})
+	rows := at_(analytics(t, f, metrics.Last7, metrics.Filter{}), "value", "rows").([]map[string]any)
+	if rows[1]["verified_corrected_minor"] != int64(1500) || rows[1]["current_exposure_minor"] != int64(5000) {
+		t.Errorf("USD %v: verified 1500 in the period; 5000 held", rows[1])
+	}
+}
