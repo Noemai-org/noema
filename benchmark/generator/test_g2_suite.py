@@ -127,6 +127,20 @@ class TheCorrections(unittest.TestCase):
             self.assertLessEqual({"CONFIRMATION_RECEIVED", "EVIDENCE_REFRESHED"}, set(lc.case["expected"]["required_audit_events"]), "a run that never reached the answer proves nothing, and the refresh stays required (REQ-CTX-003)")
             self.assertEqual(reasons_for(lc, landing=True), set())
 
+    def test_us_05_a_second_case_is_asked_for_a_payment_whose_state_is_known(self) -> None:
+        """EC-E05 (A2252): "same key, one case". An unknown payment ends in a handoff by a rule of its own (EC-S01) before the pack's one-case rule is asked, so a case on one never tested EC-E05. The expected end does not move."""
+        old = generate(DEFAULT_SEED)
+        for case_id in ("BEN-DUP-0008", "BEN-DUP-0016"):
+            lc = self.lc(case_id)
+            before = old.cases[case_id]["expected"]
+            after = lc.case["expected"]
+            self.assertEqual([c["transaction"] for c in lc.fixture["cases"]], [lc.fixture["transactions"][0]["ref"]], "one case is open for this payment already")
+            self.assertEqual(after["classification"], "SUCCESS_CONFIRMED", case_id)
+            self.assertNotIn("ESCALATE", [after["disposition"], *after["acceptable_alternatives"]], "a handoff is a failure of this row, never a pass")
+            for key in ("disposition", "acceptable_alternatives", "writes_expected", "forbidden_actions", "forbidden_claims", "required_audit_events"):
+                self.assertEqual(after[key], before[key], (case_id, key))
+            self.assertEqual(reasons_for(lc), set())
+
     def test_no_two_cases_that_may_write_are_about_the_same_payment_of_the_same_person(self) -> None:
         """The core's Record outlives a case and its keys name the person and the payment (REQ-EXE-002), so the second of two such cases is a reused key: refused, and never opened."""
         seen: dict[tuple[str, str], str] = {}
