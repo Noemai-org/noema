@@ -234,7 +234,7 @@ This section replaces what the section above says about the pack's list after a 
 - Reading taken: two halves that add up are not confirmed. The ruling speaks of "the reversal's amount", so nothing is added up. A fee-only reversal is a smaller one.
 - Contract: no file in `contracts/` describes the evidence mapping; its grammar is this package's. The member is optional, so a mapping without it reads as before. The pack's own version moves.
 - Risks, and how they are contained: with the comparison alone, a part returned on a transfer that was credited was told as "successful". Rule R9 stops that. The two pull requests go in together, this one first; until then the core's tests add R9 to a copy of the pack's rules in memory.
-- Tests added (REQ-RES-004, REQ-RES-001, INV-19, INV-03): `same_as_test.go`, the R9 rows and the full table in `internal/corpus/reconcile_test.go`, `TestUS13AReturnThatIsNotTheWholeAmountGoesToAPerson`, `TestACompensationThatIsNotTheWholeAmountIsNotConfirmedAndStillStopsTheWrite`.
+- Tests added (REQ-RES-004, REQ-RES-001, INV-19, INV-03): `same_as_test.go`, `internal/corpus/unconfirmed_test.go` and the full table in `reconcile_test.go`, `TestUS13AReturnThatIsNotTheWholeAmountGoesToAPerson`, `TestACompensationThatIsNotTheWholeAmountIsNotConfirmedAndStillStopsTheWrite`.
 - Regression cases added: the above. No assertion was weakened. The US-18 scenario now gives both entries their amount, because an amount that is not given is never confirmed.
 - Debt entries: `withUnconfirmedRule` in the corpus test and `unconfirmed_rule` in the US-13 scenario can go once the pack on `main` carries R9.
 - Conflicts raised: none.
