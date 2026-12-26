@@ -35,7 +35,8 @@ class RowsSuiteIsRegistered(unittest.TestCase):
         options = re.search(r"options: \[([^\]]*)\]", text)
         assert options is not None
         self.assertIn("rows", [o.strip() for o in options.group(1).split(",")])
-        self.assertIn('make "bench-$SUITE"', text)
+        self.assertIn("make bench-stack-run", text)  # BEN-29: through the bench stack, which builds rows-v1 with its own command (below)
+        self.assertIn('[ "$suite" = rows ] && generator=rows', (ROOT / "tools" / "ci" / "bench_stack_run.sh").read_text(encoding="utf-8"))
         on = text.split("\npermissions:", 1)[0]
         self.assertEqual(re.findall(r"^  (push|pull_request|schedule|workflow_run):", on, re.M), [])
         self.assertIn("workflow_dispatch", on)
