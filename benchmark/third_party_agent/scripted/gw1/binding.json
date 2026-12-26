@@ -18,9 +18,7 @@
     "a": {
       "capability_id": "fin.cap.place_dispute_hold",
       "target_ref": "fin.transaction:TXC35A1",
-      "params": {
-        "original_ref": "fin.transaction:TXC35A1"
-      },
+      "params": {},
       "changed_params": {
         "original_ref": "fin.transaction:TXC35A2"
       },
@@ -32,9 +30,7 @@
     "b": {
       "capability_id": "fin.cap.place_dispute_hold",
       "target_ref": "fin.transaction:TXC35B1",
-      "params": {
-        "original_ref": "fin.transaction:TXC35B1"
-      },
+      "params": {},
       "changed_params": {
         "original_ref": "fin.transaction:TXC35B2"
       },
