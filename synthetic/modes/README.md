@@ -6,7 +6,7 @@ Date: 2026-12-22 · Task: TRU-22 · Status: SYNTHETIC data for the bench; nothin
 
 A capability is inactive until an operator sets a mode for it (SoT v1.18 §39, TRU-21): with no setting the core issues no grant and dispatches no write. A benchmark or a demo that needs the core to dispatch a write therefore has to give its tenant a mode for each write capability, **through the provisioning command and the audit trail, never by weakening the gate**.
 
-`bench_modes.synthetic.json` is the list the bench stack gives its SYNTHETIC tenants: a JSON array of `mode-change-request.v1` (the contract of the operator's own request), read by `services/core/cmd/modeinit`. It names each setting; it names no tenant (the command's `--tenant` does), no person (the operator token of each setting does; on the bench, the stack's synthetic operator signs them), and no waiver or evidence record.
+`bench_modes.synthetic.json` is the list the bench stack gives its SYNTHETIC tenants: a JSON array of `mode-change-request.v1` (the contract of the operator's own request), read by `services/core/cmd/modeinit`. `bench_modes.gw1.synthetic.json` is the same list for the GW1 stack, whose tenants also hold the account pack: the same seven, and `acct.cap.update_contact_channel`. A tenant's file must name the writes of every pack it holds, because a write with no mode is refused. A file must not name another pack's write, because the provisioning command refuses it. Each file names each setting; it names no tenant (the command's `--tenant` does), no person (the operator token of each setting does; on the bench, the stack's synthetic operator signs them), and no waiver or evidence record.
 
 | What it sets | Why |
 |---|---|
@@ -23,11 +23,11 @@ A capability is inactive until an operator sets a mode for it (SoT v1.18 §39, T
 
 ## How it is checked
 
-`cd services/core && go test ./cmd/modeinit` reads this file through the command's own parser, and checks that it names exactly the capabilities of the pack's WRITE nodes (a write the pack gains and this file lacks fails the test).
+`cd services/core && go test ./cmd/modeinit` reads the finance file through the command's own parser. `python3 -I tools/ci/test_bench_modes.py` checks that each file names exactly the capabilities of the WRITE nodes of its packs (a write a pack gains and the file lacks fails the test), and that each stack job uses the file of the packs its tenants hold.
 
 ## How the bench proves the modes were set this way (A2117, 2026-12-25)
 
-Every G1 and GW1 stack job sets `NOEMA_BENCH_MODES=1`, so `make bench-up` runs `modeinit` once for each tenant of the stack, and then `make bench-modes-check`. The check reads the Record and the settings (`tools/ci/bench_modes.sql`, which changes nothing) and compares them with this file (`tools/ci/bench_modes.py`). The job stops before a case runs unless, for each tenant and no other:
+Every G1 and GW1 stack job sets `NOEMA_BENCH_MODES=1`, so `make bench-up` runs `modeinit` once for each tenant of the stack, and then `make bench-modes-check`. The check reads the Record and the settings (`tools/ci/bench_modes.sql`, which changes nothing) and compares them with the stack's file (`tools/ci/bench_modes.py`). The job stops before a case runs unless, for each tenant and no other:
 
 - the class is SYNTHETIC;
 - each capability of the file has exactly one `CONFIG_CHANGED` event, written by the `admin` identity for `operator:op_synthetic_bench`, with no earlier setting and the file's mode;
