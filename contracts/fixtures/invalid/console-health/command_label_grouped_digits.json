@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-26T09:00:00Z",
+  "list_version": "lvhealth01",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "connectors": {
+    "metric_id": "health.connectors",
+    "title": "Connectors",
+    "definition": "One row for each connector command that has a stored qualification record: its tier, when it was recorded and when it ends. A command with no record is not listed here; the capabilities screen says so.",
+    "status": "SHOWN",
+    "source": "STORED_RECORDS",
+    "text": "Qualification records as stored. The signature is checked by the core before a tier is used, not by this page.",
+    "items": [
+      {
+        "connector_label": "bench-connector",
+        "command_label": "pay 1234 5678 9012",
+        "tier": "A",
+        "qualification": "QUALIFIED",
+        "qualified_at": "2026-12-20T08:00:00Z",
+        "valid_until": "2027-01-20T08:00:00Z"
+      }
+    ],
+    "circuit": {
+      "status": "NO_SOURCE",
+      "source": "NONE",
+      "text": "The circuit state of a connector is not recorded anywhere yet."
+    },
+    "last_acknowledged": {
+      "status": "SHOWN",
+      "at": "2026-12-26T08:41:00Z",
+      "text": "The latest write a target acknowledged. Acknowledged is not the same as verified."
+    }
+  },
+  "ai_providers": {
+    "metric_id": "health.ai_providers",
+    "title": "AI providers",
+    "definition": "How often the interpreter moved to another provider, from the failovers the Record holds. Whether a provider is up is a metric, and nothing here reads metrics yet.",
+    "availability": {
+      "status": "NO_SOURCE",
+      "source": "NONE",
+      "text": "Whether a provider is up has no source in this console yet."
+    },
+    "failovers": {
+      "status": "SHOWN",
+      "source": "STORED_RECORDS",
+      "recorded_total": 3,
+      "latest_at": "2026-12-25T14:02:00Z",
+      "text": "3 failovers recorded; the latest is shown."
+    }
+  },
+  "voice_providers": {
+    "metric_id": "health.voice_providers",
+    "title": "Voice providers",
+    "definition": "Voice availability has no stored fact.",
+    "status": "NO_SOURCE",
+    "source": "NONE",
+    "text": "Voice is lab-only and has no health source."
+  },
+  "delivery_channels": {
+    "metric_id": "health.delivery_channels",
+    "title": "Delivery channels",
+    "definition": "Per configured destination: configured, and the last verified delivery.",
+    "status": "NO_SOURCE",
+    "source": "NONE",
+    "text": "There is no delivery record yet, so nothing can be shown."
+  },
+  "record_verification": {
+    "metric_id": "health.record_verification",
+    "title": "Record verification",
+    "definition": "When the chain was last verified and the result.",
+    "status": "NO_SOURCE",
+    "source": "NONE",
+    "text": "No verification result is stored yet."
+  },
+  "anchoring": {
+    "metric_id": "health.anchoring",
+    "title": "Record anchoring",
+    "definition": "The last anchor written, and whether the live chain matches every stored anchor.",
+    "status": "NO_SOURCE",
+    "source": "NONE",
+    "text": "Nothing runs the anchoring yet, so there is no anchor to show."
+  },
+  "keys": {
+    "metric_id": "health.key_status",
+    "title": "Signing keys",
+    "definition": "For each signing identity: whether a key is active, how old it is, and how many are retired or revoked. These are the public keys of the receipt signers, shared by the platform, not by this tenant alone.",
+    "status": "SHOWN",
+    "source": "STORED_RECORDS",
+    "text": "Public keys of the receipt signers.",
+    "items": [
+      {
+        "identity_label": "Execution",
+        "state": "ACTIVE",
+        "active_since": "2026-11-01T00:00:00Z",
+        "age": {
+          "seconds": 4579200,
+          "text": "53 days"
+        },
+        "retired": 1,
+        "revoked": 0
+      }
+    ],
+    "other_keys": {
+      "status": "NO_SOURCE",
+      "source": "NONE",
+      "text": "The keys that sign grants and decisions are files today and have no stored record, so their state cannot be shown."
+    }
+  },
+  "alerts": {
+    "metric_id": "health.alerts",
+    "title": "Alerts",
+    "definition": "Open alerts.",
+    "status": "NO_SOURCE",
+    "source": "NONE",
+    "text": "No alert is stored yet, so none can be shown."
+  }
+}
