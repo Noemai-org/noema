@@ -55,3 +55,30 @@ Overlap (3b): no open PR touches `benchmark/governed/observer.py`, `soak.py` or 
 - Open questions: none new.
 - Files to read first: `benchmark/governed/observer.py`, `soak.py`.
 - Do not touch: held-out and oracle material; the distribution of `writes`.
+
+# Session 2026-12-26 · BEN-36 · BO1: the soak's pieces, read from the tree (stacked on noema#1914)
+
+## Audit (AGENTS 3a), at `origin/main` merged into the branch
+| Piece named in `ingress.PIECES` (9 Dec) | What the tree has now | Evidence | Missing |
+|---|---|---|---|
+| dispatcher (EXE-15) | merged | `cmd/core/compose_execution_site.go` (`site.Dispatcher()`), `execution/bridge/connector_dispatch.go` | not shown dispatching a gwsyn write in a running stack |
+| revalidator (EXE-16) | merged | `compose_execution_site.go` (`site.Revalidator()`), `bridge/connector_revalidate.go` | the same |
+| plan source (STM-01) | merged | `compose_plansource_build.go` (`composePlanSource`) | none known |
+| verifier (OUT-06) | merged | `compose_verifier.go` (`completeVerifierSeam`), `outcome/effectverify` | the stack must give its settings |
+| gwsyn target (ENV-23/24) | merged | `adapters/gwsyn/gwsyn.go`, `binding.json`, mock ledger `POST /v1/apply`, `GET /truth/v1/state` | none |
+| per-pack loader (TRU-19) | merged | `compose_packset_load.go` (`dirPackLoader`), `packs/benchmark/gwsyn/manifest.v1.json` | a stack must mount `gwsyn@1` |
+| tenant pack set | harness rule built (`bench_tenant.py`) | `check_bindings` | no deploy or workflow file creates `ten_gwsynbench` or calls `bind_tenant_pack` (deploy/ is Tier 1, EL) |
+| qualification record | NOT built | `qualify_gw1.py` measures the fin and acct packs only | gwsyn's capabilities have no `adapter_binding` in the pack, so the kit cannot name them and no tier record exists. Not built here: a wrong tier lookup is a safety fault. Needs a decision on how a native connector's capability is named to the tier gate (EL) |
+| scripted provider | built, tested | `benchmark/scripted_provider/` | no compose or workflow file runs it |
+| soak entry in a stack | NOT built | `soak.py`, `ingress.py` | no workflow or target runs the soak; the GW1 stack (`bench-gw1.yml`, `bench-gw1-stack.yml`) already has the ledger's bench listener, the clock span and the tenants |
+
+## Session summary
+- What changed: `benchmark/governed/pieces.py` (+ `test_pieces.py`, 7 tests): the tree is asked, not a list. A comment in `ingress.py` and a README line say the 9 Dec list is stale.
+- Why: the task named six pieces as missing; five of them have merged. Building them again would duplicate core build areas.
+- Risks: the probe reads file text, so it is evidence of presence, not of behaviour; it never reports a pass.
+- Tests added (REQ-TST-012, INV-31, INV-32, A957): red `17b6c232e` (module absent); hand mutants below.
+- Not done, and why: the deploy wiring (a soak step in a stack workflow, the `ten_gwsynbench` tenant, the scripted provider in compose) is `deploy/` and `.github/`, Tier 1, and cannot be tested here (no Docker). The gwsyn qualification record needs the decision above.
+
+## Pre-work for the next agent
+- Exact next step: EL or IL adds a `bench-soak` dispatch workflow modelled on `bench-gw1-stack.yml`, with `ten_gwsynbench` bound and the scripted provider in the compose overlay; then `--api-url http://core:8080 --truth-url <ledger bench listener> --truth-credential-file <file>`; the first run is a DRY RUN (n < 3000).
+- Do not touch: held-out and oracle material; `gw1-v1`.

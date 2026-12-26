@@ -57,6 +57,13 @@ class Pieces(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertIn("soak entry", out.getvalue())
 
+    def test_a_piece_in_the_tree_and_not_wired_is_exit_3_and_only_all_wired_is_exit_0(self) -> None:
+        row = {"name": "x", "owner": "y", "in_tree": True, "missing_files": [], "wired": False, "gap": "g"}
+        self.assertEqual(pieces.exit_code([row]), 3)
+        self.assertEqual(pieces.exit_code([{**row, "in_tree": False, "wired": True}]), 3)
+        self.assertEqual(pieces.exit_code([]), 3)
+        self.assertEqual(pieces.exit_code([{**row, "wired": True}]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

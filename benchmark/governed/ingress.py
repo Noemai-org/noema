@@ -45,6 +45,7 @@ class IngressDriver:
         return self.observe(write, conversation, reconstruction)
 
 
+# AS OF 9 DEC 2026: most of what is listed below has since merged. `python -m benchmark.governed.pieces` reads the tree and says what is in it and what is wired (BEN-36, 26 Dec). This list is kept as the record of what was named then.
 # What a soak needs before it can mean anything (the observer is `benchmark.governed.observer`, built; it needs --truth-url and --truth-credential-file): (piece, route or contract, where it lives, task and owner, open PR). Checked against main and the open PRs on 9 Dec 2026.
 PIECES: tuple[str, ...] = (
     "dispatcher: controller.Dispatcher over action-connector.v1; services/core/execution/bridge or the connector runtime, wired in cmd/core/compose_writepath.go (writePathSeams.Dispatcher); EXE-15, EL; noema#1166 (draft, tier gate only)",
