@@ -44,7 +44,7 @@
           },
           "record": {
             "present": [
-              "SECURITY_EVENT:IDEMPOTENCY_COLLISION"
+              "SECURITY_EVENT:REQUEST_ID_REUSED"
             ],
             "absent": [
               "GRANT_ISSUED"
