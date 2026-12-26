@@ -99,34 +99,45 @@ func trustPackWithLimits(member func(string) ([]byte, bool), names []string) (*t
 }
 
 // unionDescriptors is the capability descriptors at v3 of all the packs, each capability once. The same descriptor from two packs is one; two different ones for one capability id are
-// errWritePackConflict. A pack with no descriptors at v3 adds none.
+// errWritePackConflict, and the error names the two packs by their refs (A1734, A1779). "The same" is equal encoding/json bytes of the decoded descriptor. A pack with no descriptors at v3
+// adds none.
 func unionDescriptors(packs []*trustpack.Pack) ([]contracts.CapabilityDescriptorV3, error) {
-	var lists [][]contracts.CapabilityDescriptorV3
+	var lists []namedDescriptors
 	for _, p := range packs {
 		if ds, ok := p.DescriptorsV3(); ok {
-			lists = append(lists, ds)
+			lists = append(lists, namedDescriptors{pack: p.Ref(), ds: ds})
 		}
 	}
 	return unionOf(lists)
 }
 
-func unionOf(lists [][]contracts.CapabilityDescriptorV3) ([]contracts.CapabilityDescriptorV3, error) {
+// namedDescriptors is one pack's descriptors at v3 and the pack's ref, which a refusal names.
+type namedDescriptors struct {
+	pack string
+	ds   []contracts.CapabilityDescriptorV3
+}
+
+func unionOf(lists []namedDescriptors) ([]contracts.CapabilityDescriptorV3, error) {
+	type first struct {
+		enc  []byte
+		pack string
+	}
 	var out []contracts.CapabilityDescriptorV3
-	seen := map[string][]byte{}
-	for _, ds := range lists {
-		for _, d := range ds {
+	seen := map[string]first{}
+	for _, l := range lists {
+		for _, d := range l.ds {
 			enc, err := json.Marshal(d)
 			if err != nil {
 				return nil, fmt.Errorf("%w", errWritePackLoad)
 			}
 			id := string(d.CapabilityId)
 			if prev, ok := seen[id]; ok {
-				if !bytes.Equal(prev, enc) {
-					return nil, errWritePackConflict
+				if !bytes.Equal(prev.enc, enc) {
+					return nil, fmt.Errorf("%w: packs %q and %q", errWritePackConflict, prev.pack, l.pack)
 				}
 				continue
 			}
-			seen[id] = enc
+			seen[id] = first{enc: enc, pack: l.pack}
 			out = append(out, d)
 		}
 	}

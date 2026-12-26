@@ -410,3 +410,28 @@ func TestASecondOccurrenceOfOneResourceIsANewEffect(t *testing.T) {
 	}
 	w.wroteNothingFor(t, repeat)
 }
+
+// SR condition (3) on noema#1584 (BEN-39 P4; A1832's companion; INV-03): an agent's grant is checked against the key list before its slot is reserved, so a revoked
+// agent whose slot another grant holds is answered as revoked (the Controller voids the grant), never as REMEDY_SLOT_TAKEN (which leaves it ISSUED for another try).
+// The key list is still the last read too, so the window before the commit is no wider. Nothing of the refused grant is written either way.
+func TestARevokedAgentIsVoidedEvenWhenItsSlotIsHeld(t *testing.T) {
+	w := newWorld(t)
+	keys := &agentKeys{listValid: true, authorized: false}
+	w.led.AgentKeys = keys
+	first := slotGrant(w, t, 1, "orig:TX1") // a human grant: it never reads the list
+	if res, err := w.led.Spend(ctx(t), governedSpend(first, "REVERSE_FAILED_DEBIT")); err != nil || !res.Spent {
+		t.Fatalf("the first holder: %+v, %v", res, err)
+	}
+	second := w.issue(t, 2, func(g *controller.Grant) {
+		g.SchemaVersion, g.SlotKey, g.SlotEpoch, g.TargetRef = "2.0", "orig:TX1", 1, "TX2"
+		agentGrant(g)
+	})
+	res, err := w.led.Spend(ctx(t), governedSpend(second, "SYNTH_SECOND_ACTION"))
+	if err != nil || res.Spent || !res.AgentCredentialRevoked || res.SlotAnswer != "" {
+		t.Fatalf("result %+v, %v; want AgentCredentialRevoked and no slot answer", res, err)
+	}
+	w.wroteNothingFor(t, second)
+	if got := w.slot(t, "orig:TX1"); got.LastGrant != first.GrantID {
+		t.Fatalf("the slot moved: %+v", got)
+	}
+}
