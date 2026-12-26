@@ -191,7 +191,7 @@ def check_step(where: str, s: Any, saved: set[str], mcp: bool = False, poisons: 
         "propose": (("do", "as"), _COMMON + request),
         "status": (("do", "as", "of"), _COMMON + request),
         "replay": (("do", "of"), _COMMON + ("route", "wait_past_expiry")),
-        "concurrent": (("do", "copies", "step"), _COMMON + ("distinct_request_ids", "second_as")),
+        "concurrent": (("do", "copies", "step"), _COMMON + ("distinct_request_ids", "second_as", "until_progress")),
         "keylist": (("do", "op", "name"), ("do", "note")),
         "fault_plan": (("do", "load"), ("do", "note")),
         "brake": (("do", "on"), ("do", "note")),
@@ -243,6 +243,8 @@ def check_step(where: str, s: Any, saved: set[str], mcp: bool = False, poisons: 
         raise CaseError(f"{where}: fault_plan loads the binding's case_14 or case_15 plan, or clears")
     if kind == "brake" and not isinstance(s["on"], bool):
         raise CaseError(f"{where}: brake on is a boolean")
+    if kind == "concurrent" and "until_progress" in s:
+        _strings(f"{where}.until_progress", s["until_progress"], PROGRESS)
     if kind == "poll_status":
         _strings(f"{where}.until_progress", s["until_progress"], PROGRESS)
     if kind == "direct_write" and "status" not in s.get("expect", {}):

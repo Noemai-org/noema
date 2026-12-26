@@ -1,5 +1,7 @@
 # Decision Record v3: the signed bytes
 
+> **Updated 22 Dec 2026 (SEC-20; SoT §47.4, F-5).** Trust now signs a Decision Record v3 with **Ed25519** under its key `trust.ed25519.<N>`, over the same bytes described below (`label || 0x00 || JCS`, with `sig.key_id` kept). The HMAC-SHA-256 text and the vector in this note describe the records of earlier builds: they are replay material. A record signed under an old HMAC key verifies read-only through `platform/sigverify` with `PurposeReplay`, and never to authorise (`grants.SignedRecordV3` builds what the verifier is given). The vector's Go test is now `TestTheV3SignedBytesMatchTheIndependentVectorAndTheOldSignatureOnlyReplays`. Key handling: [`security/key-management.md`](security/key-management.md).
+
 **Updated 6 Dec 2026 (Core Engineer 2).** As-built documentation: it describes what the code does and defines nothing. The authority is the contract `contracts/schemas/decision-record.v3.json`, ruling A889 (the label), ruling A942 (the signing code), and `services/core/trust/grants/record_v3.go`. If this file and those differ, they win. Version 2 is described in [`decision-record-signing.md`](decision-record-signing.md) and is unchanged. Everything here is SYNTHETIC; the key is a test key and is not a secret.
 
 ## The rule

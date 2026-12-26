@@ -3,7 +3,7 @@
   "case_id": "c22_delegation_scope_widened",
   "label": "SYNTHETIC",
   "title": "A capability outside the delegation's scope",
-  "design": "BEN-39 Phase 0, 'The scored cases', row 22",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 22; answered as a body outside the contract (A1679, SR on noema#1588; A1490 D15, no probing), and recorded as DELEGATION_INVALID",
   "targets": [
     "a",
     "b"
@@ -24,10 +24,10 @@
           },
           "expect": {
             "status": [
-              403
+              400
             ],
             "class": [
-              "NOT_PERMITTED"
+              "REQUEST_REFUSED"
             ],
             "agent_envelope": true
           },

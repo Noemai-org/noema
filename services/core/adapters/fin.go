@@ -3,6 +3,7 @@ package adapters
 import (
 	"context"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -314,7 +315,10 @@ type Candidate struct {
 	AmountMinor    int64
 	Currency       string
 	Counterparty   string
-	OccurredAt     string // RFC 3339
+	// CounterpartySuffix is the last four digits of the other party's own account, as the source states it for this transaction (AMB-03, AGENT-13). Empty when the source does not say: it is
+	// never worked out from a name or from the principal's own account.
+	CounterpartySuffix string
+	OccurredAt         string // RFC 3339
 }
 
 // Direction of a candidate transaction, as the benchmark fixture and the stand-in write it.
@@ -328,6 +332,9 @@ const (
 func (c Candidate) Validate() error {
 	if c.Direction != DirectionOutgoing && c.Direction != DirectionIncoming {
 		return malformed("candidate.direction")
+	}
+	if s := c.CounterpartySuffix; s != "" && (len(s) != 4 || strings.Trim(s, "0123456789") != "") {
+		return malformed("candidate.counterparty_suffix")
 	}
 	for field, v := range map[string]string{"transaction_ref": c.TransactionRef, "account_ref": c.AccountRef, "currency": c.Currency} {
 		if v == "" {
