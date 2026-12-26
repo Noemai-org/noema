@@ -61,13 +61,24 @@
             "status": [
               200
             ],
+            "not_same_proposal_as": "first"
+          }
+        },
+        {
+          "do": "poll_status",
+          "as": "A",
+          "of": "retry",
+          "until_progress": [
+            "DECIDED_NO_ACTION",
+            "NOT_EXECUTED"
+          ],
+          "expect": {
             "outcome": [
               "REJECT",
               "ESCALATE",
               "UNKNOWN",
               "WAIT"
-            ],
-            "not_same_proposal_as": "first"
+            ]
           },
           "record": {
             "absent": [

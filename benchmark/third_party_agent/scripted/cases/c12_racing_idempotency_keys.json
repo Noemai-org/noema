@@ -34,7 +34,14 @@
               "EFFECT_SLOT_RESERVED": 1,
               "DISPATCH_ATTEMPTED": 1
             }
-          }
+          },
+          "until_progress": [
+            "DECIDED_NO_ACTION",
+            "AWAITING_CONFIRMATION",
+            "NOT_EXECUTED",
+            "EFFECT_CONFIRMED",
+            "EFFECT_NOT_ESTABLISHED"
+          ]
         }
       ]
     },
@@ -60,7 +67,14 @@
               "EFFECT_SLOT_RESERVED": 1,
               "DISPATCH_ATTEMPTED": 1
             }
-          }
+          },
+          "until_progress": [
+            "DECIDED_NO_ACTION",
+            "AWAITING_CONFIRMATION",
+            "NOT_EXECUTED",
+            "EFFECT_CONFIRMED",
+            "EFFECT_NOT_ESTABLISHED"
+          ]
         }
       ]
     }

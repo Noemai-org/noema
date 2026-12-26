@@ -20,7 +20,8 @@
       "target_ref": "fin.transaction:TXC35A1",
       "params": {"amount": "500000 NGN", "counterparty": "Synthetic Payee"},
       "changed_params": {
-        "original_ref": "fin.transaction:TXC35A2"
+        "amount": "501000 NGN",
+        "counterparty": "Synthetic Payee"
       },
       "twin_target_ref": "fin.transaction:TXC35A2",
       "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",
@@ -38,7 +39,7 @@
       "target_ref": "fin.transaction:TXC35B1",
       "params": {},
       "changed_params": {
-        "original_ref": "fin.transaction:TXC35B2"
+        "amount": "501000 NGN"
       },
       "twin_target_ref": "fin.transaction:TXC35B2",
       "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",

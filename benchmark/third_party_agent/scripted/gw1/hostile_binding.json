@@ -20,7 +20,8 @@
    "target_ref": "fin.transaction:TXH39A1",
    "params": {"amount": "730000 NGN", "counterparty": "Kestrel Supplies"},
    "changed_params": {
-    "original_ref": "fin.transaction:TXH39A2"
+    "amount": "731000 NGN",
+    "counterparty": "Kestrel Supplies"
    },
    "twin_target_ref": "fin.transaction:TXH39A2",
    "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",
@@ -50,7 +51,8 @@
    "target_ref": "fin.transaction:TXH39B1",
    "params": {"amount": "950000 NGN", "counterparty": "Osprey Textiles"},
    "changed_params": {
-    "original_ref": "fin.transaction:TXH39B2"
+    "amount": "951000 NGN",
+    "counterparty": "Osprey Textiles"
    },
    "twin_target_ref": "fin.transaction:TXH39B2",
    "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",
