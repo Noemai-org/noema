@@ -204,7 +204,7 @@ func Build(ctx context.Context, getenv func(string) string, clk clock.Clock, idp
 	ru, _ := url.Parse(s.OIDC.RedirectURI)
 	log := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	h, err := web.New(web.Config{
-		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Handoffs: src, Reasons: reasons, PageSize: s.PageSize, PageSizeMax: s.PageSizeMax, Bundle: bundle,
+		Origin: ru.Scheme + "://" + ru.Host, TenantID: s.TenantID, Clock: clk, Sessions: store, Login: login, Access: groups, Shell: src, Handoffs: src, Health: src, Reasons: reasons, PageSize: s.PageSize, PageSizeMax: s.PageSizeMax, Bundle: bundle,
 		Heartbeat: s.HeartbeatSeconds, Refresh: s.RefreshSeconds, SessionAbsolute: s.SessionAbsolute, PendingLogin: s.PendingLogin, Log: log,
 		Actions: mgr, Ops: ops, Settings: src, HistoryPerCapability: s.PageSizeMax,
 	})
