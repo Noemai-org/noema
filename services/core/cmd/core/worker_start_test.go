@@ -85,7 +85,8 @@ func TestTheEscalationStartsWithTheDispositionAsInputUnderTheSessionsTenant(t *t
 		t.Errorf("started %v on %q, want %s on noema-core", c.name, c.opts.TaskQueue, workflows.EscalateWorkflowName)
 	}
 	want := workflows.EscalateInput{TenantID: "ten_a", CorrelationID: "corr_1", CreateGrantID: "grt_create", PlannedQueue: "disputes_l2", DispositionDecisionID: "dec_disposition1",
-		RecordEvidence: true, ActivityTimeout: 30 * time.Second, InvestigationID: "inv_esc0001"} // RCV-06 gap 4 (A1434): the case names the investigation it hands off
+		RecordEvidence: true, ActivityTimeout: 30 * time.Second, InvestigationID: "inv_esc0001", // RCV-06 gap 4 (A1434): the case names the investigation it hands off
+		MaxDispatchesPerKey: orchestrator.PERDMaxDispatchesPerKey} // TRU-05: the budget of an ordinary write, no number of the escalation's own
 	if len(c.args) != 1 || c.args[0] != want {
 		t.Errorf("input %+v, want %+v", c.args, want)
 	}

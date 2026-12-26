@@ -867,6 +867,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	surf.Gaps = append(surf.Gaps, recGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExecRec)
 	workerActs, steps, err := composeWorkerActivities(env, d, c, parts, side)
+	plugCreateGrants(workerActs, steps) // TRU-05: a case whose first grant was voided asks Trust again
 	if err != nil {
 		closeSurfaces()
 		closeComponents()
