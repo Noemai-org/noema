@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/explanation"
+	"github.com/Noemai-org/noema/services/core/explanation/answer"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
@@ -96,4 +97,26 @@ func TestASourceThatCannotNameTheResourceLeavesItsCode(t *testing.T) {
 	if err != nil || len(events) != 1 || events[0].Discloses != "" || got.NotNamed != explanation.NotNamedUnknown {
 		t.Errorf("%+v, %v, %+v", got, err, events)
 	}
+}
+
+// A fact that only a part of the structured answer states is a disclosure, and such an answer is never the form with no claim: that form has no place for the reference. An answer that could not be made
+// is not told, so its parts disclose nothing.
+func TestAFactInAPartOfTheAnswerIsADisclosureToo(t *testing.T) {
+	f := withFacts(fact("f1", "syn.amount", known, "XTA 5,000"))
+	f.OutcomeId, f.Classification = partOutcome, advClass
+	for name, c := range map[string]struct {
+		found, next, ref string
+	}{"a part with a fact": {"Found {fact:syn.amount}.", "We will look again.", synRef}, "no part with a fact": {"Found.", "We will look again.", ""}, "an answer that is not made": {"Found {fact:syn.amount}.", "We guarantee it.", ""}} {
+		src := &subjectAndRefusal{aboutFacts: aboutFacts{fakeFacts: fakeFacts{f: f}, ref: synRef}}
+		_, ev := explainParts(t, whole(func(d map[string]string) { d[advKey+"/found"], d[advKey+"/next_what"] = c.found, c.next }), src, answer.Builder{})
+		if ev.Discloses != c.ref || (ev.RefusalOf == "") != (c.ref != "") {
+			t.Errorf("%s: the event names %q and the refusal %q; want %q", name, ev.Discloses, ev.RefusalOf, c.ref)
+		}
+	}
+}
+
+type subjectAndRefusal struct{ aboutFacts }
+
+func (*subjectAndRefusal) RefusedUnread(context.Context, explanation.Subject, string) (bool, error) {
+	return true, nil
 }

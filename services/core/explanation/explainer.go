@@ -166,9 +166,16 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	if len(rules) > 0 {
 		return e.block(ctx, s, corr, rules...)
 	}
-	structured, noAnswer := e.structured(f, r, verdicts, forbidden)
-	refusal, kept := e.refusalOf(ctx, s, decisionID, r, advice)
-	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, Advice: advice, Answer: structured, RefusalOf: refusal}
+	structured, partFact, noAnswer := e.structured(f, r, verdicts, forbidden)
+	ref, notNamed, err := e.discloses(ctx, s, decisionID, partFact || len(r.FactIDs) > 0 || advice != nil && len(advice.FactIDs) > 0)
+	if err != nil {
+		return Explanation{}, err
+	}
+	refusal, kept := "", ""
+	if !partFact { // an answer with a fact in one of its parts keeps its claim, which names the resource
+		refusal, kept = e.refusalOf(ctx, s, decisionID, r, advice)
+	}
+	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, Advice: advice, Answer: structured, RefusalOf: refusal, Discloses: ref}
 	if err := e.c.Recorder.AppendExplanation(ctx, s, ev); err != nil {
 		return Explanation{}, fmt.Errorf("%w: %v", ErrRecord, err)
 	}
@@ -176,7 +183,7 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	if advice != nil {
 		text = joined(text, advice.Text)
 	}
-	return Explanation{Text: text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, NoAnswer: noAnswer, KeptClaim: kept}, nil
+	return Explanation{Text: text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, NoAnswer: noAnswer, KeptClaim: kept, NotNamed: notNamed}, nil
 }
 
 // ExplainsReject reports whether the decision is a REJECT whose reason the pack declares explainable. A facts source that cannot say gives false and no error: the REJECT is then not explained.

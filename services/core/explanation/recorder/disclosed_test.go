@@ -45,3 +45,16 @@ func TestABlockedExplanationDisclosesNothing(t *testing.T) {
 		t.Error("a blocked explanation that names a resource was accepted")
 	}
 }
+
+// The form with no claim has no place for a reference, so an event that has both is refused and the reference is never lost.
+func TestARefusalWithNoClaimNamesNoResource(t *testing.T) {
+	e := ok("This service cannot do that.")
+	e.RefusalOf = "dec_AA1"
+	if _, err := build(subj, e); err != nil {
+		t.Fatal(err)
+	}
+	e.Discloses = synRef
+	if _, err := build(subj, e); err == nil {
+		t.Error("a refusal with no claim that names a resource was accepted")
+	}
+}

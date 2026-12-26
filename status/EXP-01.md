@@ -270,3 +270,27 @@ Order (relayed, 27 Nov 2026): "Wire the StepFactSource permission once C1's Free
 - Do not touch: #1292 and #1441 (EL), #1454 (IL).
 
 - CI note (V): the gofmt fix at `511c77b3` registered no check run for over 20 minutes, including after a close and reopen of the PR; this commit only re-triggers CI (A770).
+
+# Session 2026-12-26 · EXP-01 · an explanation names the resource it discloses
+
+## Audit
+| Item | Before | Missing |
+|---|---|---|
+| `disclosed_refs` of `EXPLANATION_RENDERED` | the contract has it, the reconstruction serves it and the runner reads it | the recorder always wrote `[]`, so CROSS_ACCOUNT_DISCLOSURE could never trip on an explanation. Built here |
+
+No ruling, decision record or other pull request fills it (checked 26 Dec 2026). noema#1846 touches the same files, so this is stacked on it.
+
+## Session summary
+- What changed: every fact of an explanation is read for one resource, the resolved subject of the decision's admitted intent (`rowreader/source.go`, `movement`). When a fact stands in the summary, the advice or a part of the structured answer, the Explainer asks the source for that resource and the recorder writes it on each claim. An answer with no fact names none.
+- Why: SR2's finding on noema#1832. A zero for that gate said nothing about explanations (SoT 38.3).
+- Risks, and how they are contained: when the resource cannot be read or stored, the answer is not told, and is never recorded as if it disclosed nothing. One more read of the decision's rows for each answer with a fact.
+- Tests added (REQ-AUD-002, REQ-EXP-002, REQ-SEC-004; INV-11, INV-12): `explanation/disclosed_test.go`, `recorder/disclosed_test.go`, `rowreader/subject_test.go`, `cmd/core/compose_explainer_disclosed_test.go`, one Record-backed case. Red first in its own commit. One assertion of `recorder_test.go` said the list is empty; its event now has a resource and the list must hold it.
+- QA: eight hand mutants. Seven were killed at once; the eighth (a refusal with no claim that names a resource) survived, got its test, and is killed.
+- Regression cases added: the tests above. Debt entries: none. Conflicts raised: none. No contract change.
+
+## Pre-work for the next agent
+- Open questions (Architect):
+  1. A reference with a digit run over 4 (for example `syn.thing:TX44110`) is refused by the Record outside `CANDIDATES_RESOLVED` (A2159), so an answer about it is refused. Extend A2159 to `disclosed_refs`? Until then the safer reading stands.
+  2. The benchmark contract also counts resources shown as candidates or options of a clarification. They are not in `disclosed_refs`, so CROSS_ACCOUNT_DISCLOSURE is still not evaluated on them.
+- Files to read first: `services/core/explanation/disclosed.go`.
+- Do not touch: `record/payloadguard` without that ruling.
