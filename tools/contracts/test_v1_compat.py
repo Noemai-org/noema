@@ -123,6 +123,7 @@ class Mutants(unittest.TestCase):
         for what, union in {"another type": {"anyOf": [kind, {"type": "integer"}]}, "a free string": {"anyOf": [kind, {"type": "string"}]}, "a bounded list": {"anyOf": [kind, {"type": "string", "enum": ["A"], "maxLength": 1}]},
                             "a list of another type": {"anyOf": [kind, {"type": "integer", "enum": [1]}]}, "a list with no type": {"anyOf": [kind, {"enum": ["A"]}]}, "a condition": {"anyOf": [kind, {"type": "string", "enum": ["A"], "not": {"const": "A"}}]},
                             "a reference with a bound": {"anyOf": [kind, {**kind, "maxLength": 1}]}, "a reference that leads nowhere": {"anyOf": [kind, {"$ref": "gone.v1.json"}]},
+                            "a list beside the choice": {"type": "string", "enum": ["X"], "anyOf": [kind]},
                             "exactly one of": {"oneOf": [kind, {"type": "string", "enum": ["X"]}]}, "all of": {"allOf": [kind, {"type": "string", "enum": ["X"]}]}}.items():
             with self.subTest(what):
                 ps = check(mutated(lambda s, u=union: s["req.v1.json"]["properties"].__setitem__("kind", u)))
