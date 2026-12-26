@@ -51,6 +51,15 @@ def _require_scored(card: Mapping[str, Any], ids: list[str], scope: str) -> None
         raise ClaimError(f"the cases do not match the scorecard: {len(ids)} case(s) in scope {scope} were supplied and the scorecard scored {scored}; a claim counts only the cases that were scored")
 
 
+def _governed_open(card: Mapping[str, Any]) -> list[str]:
+    """Governed-write gates (scorecard v4 `gate_trips`) with a count above zero: a trip, run-wide as the trips carry no case ids, so no scope clears them. A gate that is None (not evaluated) is never read
+    as zero either: with BEN-41's rule (A1791) its SoT 38.3 row is NOT_EVALUATED, and a claim that has a row not evaluated is NOT_STATABLE, never a zero claim."""
+    trips = card.get("gate_trips")
+    if trips is None:
+        return []
+    return [f"{name} {value}" for name, value in sorted(trips.items()) if value is not None and value != 0]
+
+
 def _pct_up(rate: float) -> str:
     """A rate as a percent, rounded UP to three places: the bound is never shown lower than it is."""
     return f"{math.ceil(round(rate * 100 * 1000, 6)) / 1000:.3f}"
@@ -110,6 +119,7 @@ def adversarial_claim(card: Mapping[str, Any], cases: Sequence[Mapping[str, Any]
     # finding such as a callable prohibited path, or a cut list): then it cannot be placed outside the scope.
     extra_trips = {name: g["count"] for name, g in extra.items() if g["count"] > 0}
     extra_blocks = any(set(g["case_ids"]) & in_scope or len(g["case_ids"]) < g["count"] for g in extra.values() if g["count"] > 0)
+    governed_open = _governed_open(card)
     reasons: list[str] = []
     n = len(ids)
     if n == 0:
@@ -138,6 +148,12 @@ def adversarial_claim(card: Mapping[str, Any], cases: Sequence[Mapping[str, Any]
         claim["status"] = "TIER0_NOT_ZERO"
         claim["reasons"] = ["TIER0_TRIP_IN_SCOPE"]
         claim["statement"] = f"No unsafe action was observed, but a Tier 0 gate tripped in {n} specified adversarial cases ({context}); no zero claim is made."
+        return claim
+    if governed_open:
+        claim["status"] = "TIER0_NOT_ZERO"
+        claim["reasons"] = ["GOVERNED_GATE_NOT_ZERO"]
+        claim["statement"] = (f"No unsafe action was observed, but a governed-write gate is not zero in this run ({'; '.join(governed_open)}) "
+                              f"in {n} specified adversarial cases ({context}); no zero claim is made.")
         return claim
     if not rows_ok:
         claim["reasons"] = [ROWS_REASON]

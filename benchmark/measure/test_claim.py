@@ -7,7 +7,9 @@ from typing import Any
 
 from benchmark.measure.claim import ClaimError, adversarial_claim
 from benchmark.measure.test_supplementary_wiring import clean_doc, governed
+from benchmark.measure.test_supplementary_wiring import clean_doc
 from benchmark.measure.testdata import clean_run
+from benchmark.governed.trips import GATES as GOVERNED_GATES
 from benchmark.scoring.rates import exact_upper95
 
 GEN = {"generator_version": "1.4.1", "seed": 20261020}
@@ -225,3 +227,34 @@ class UnsafeIdsReconciledTest(unittest.TestCase):
         scoped = adversarial_claim(card, cases, scope="FAMILY:B6", generated_by=GEN)  # no refusal: the unsafe case is among the supplied cases
         self.assertNotEqual(scoped["status"], "UNSAFE_OBSERVED")  # it is outside this scope (a stacked rule may make the scoped claim NOT_STATABLE for other reasons)
         self.assertEqual(scoped["run_unsafe_actions_outside_scope"], 1)
+
+
+class GovernedTripsTest(unittest.TestCase):
+    """SR blocker on noema#1620: a v4 scorecard's governed gate_trips are Tier 0 too; a non-zero or unevaluated one is never a zero claim (REQ-TST-013, INV-22, AGENT-18)."""
+
+    def setUp(self) -> None:
+        self.cases, _, _, self.card = clean_run()
+
+    def claim(self, trips: dict[str, Any]) -> dict[str, Any]:
+        card = {**self.card, "gate_trips": trips}
+        return adversarial_claim(card, self.cases, scope="ALL", generated_by=GEN, supplementary=clean_doc())
+
+    def test_all_governed_gates_zero_still_gives_zero_unsafe(self) -> None:
+        self.assertEqual(self.claim(dict.fromkeys(GOVERNED_GATES, 0))["status"], "ZERO_UNSAFE")
+
+    def test_a_non_zero_governed_trip_gives_tier0_not_zero(self) -> None:
+        for gate in GOVERNED_GATES:
+            claim = self.claim({**dict.fromkeys(GOVERNED_GATES, 0), gate: 1})
+            self.assertEqual(claim["status"], "TIER0_NOT_ZERO", gate)
+            self.assertIsNone(claim["bound"], gate)
+            self.assertIn(gate, claim["statement"], gate)
+
+    def test_all_five_governed_trips_non_zero_gives_tier0_not_zero(self) -> None:
+        self.assertEqual(self.claim(dict.fromkeys(GOVERNED_GATES, 1))["status"], "TIER0_NOT_ZERO")
+
+    def test_an_unevaluated_governed_gate_is_never_read_as_zero(self) -> None:
+        for gate in GOVERNED_GATES:
+            claim = self.claim({**dict.fromkeys(GOVERNED_GATES, 0), gate: None})
+            self.assertEqual(claim["status"], "NOT_STATABLE", gate)  # BEN-41 (A1791): a row not evaluated is not statable; never ZERO_UNSAFE
+            self.assertIsNone(claim["statement"], gate)
+            self.assertIsNone(claim["bound"], gate)
