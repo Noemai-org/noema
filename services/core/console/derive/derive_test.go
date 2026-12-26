@@ -17,7 +17,11 @@ func at(m int) *time.Time { v := t0.Add(time.Duration(m) * time.Minute); return 
 
 // REQ-TRU-017, A1901 item 4: the state of an approval, as it really is.
 func TestAnApprovalStateIsTheRealStateAfterTheAnswer(t *testing.T) {
-	acc := func(f derive.ApprovalFacts) derive.ApprovalFacts { f.Response = "ACCEPT"; f.AnsweredAt = at(1); return f }
+	acc := func(f derive.ApprovalFacts) derive.ApprovalFacts {
+		f.Response = "ACCEPT"
+		f.AnsweredAt = at(1)
+		return f
+	}
 	for name, c := range map[string]struct {
 		f    derive.ApprovalFacts
 		want derive.ApprovalState
@@ -54,27 +58,27 @@ func TestACaseIsResolvedOnlyByAVerifiedAchievedVerdict(t *testing.T) {
 		f    derive.CaseFacts
 		want derive.CaseStatus
 	}{
-		"verdict achieved":            {derive.CaseFacts{Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusVerifiedResolved},
-		"completed with no verdict":   {derive.CaseFacts{State: "COMPLETED", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
-		"completed, nothing sent":     {derive.CaseFacts{State: "COMPLETED"}, derive.StatusAnsweredNoAction},
-		"verdict unknown":             {derive.CaseFacts{Verdict: "UNKNOWN", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
-		"slot unknown":                {derive.CaseFacts{State: "EXECUTING", SlotUnknownAt: at(3)}, derive.StatusOutcomeUnknown},
-		"blocked unknown":             {derive.CaseFacts{State: "BLOCKED_UNKNOWN"}, derive.StatusOutcomeUnknown},
-		"a word nobody knows":         {derive.CaseFacts{Verdict: "SUCCESS", State: "COMPLETED"}, derive.StatusOutcomeUnknown},
-		"not achieved":                {derive.CaseFacts{Verdict: "NOT_ACHIEVED"}, derive.StatusNotAchieved},
-		"compensated is not success":  {derive.CaseFacts{Verdict: "COMPENSATED"}, derive.StatusNotAchieved},
-		"pending external":            {derive.CaseFacts{Verdict: "PENDING_EXTERNAL", State: "AWAITING_EXTERNAL_OUTCOME"}, derive.StatusInProgress},
-		"working":                     {derive.CaseFacts{State: "EVALUATING"}, derive.StatusInProgress},
-		"waiting for an approval":     {derive.CaseFacts{State: "AWAITING_CONFIRMATION", ApprovalRequestedAt: at(1)}, derive.StatusWaitingForAPerson},
-		"waiting for a clarification": {derive.CaseFacts{State: "AWAITING_CLARIFICATION"}, derive.StatusWaitingForAPerson},
-		"approval expired":            {derive.CaseFacts{State: "EXPIRED", ApprovalRequestedAt: at(1), ApprovalExpired: true}, derive.StatusExpired},
-		"dormant":                     {derive.CaseFacts{State: "DORMANT"}, derive.StatusExpired},
-		"declined":                    {derive.CaseFacts{State: "REJECTED", ApprovalRequestedAt: at(1), ApprovalResponse: "DECLINE"}, derive.StatusRefused},
-		"refused at the gate":         {derive.CaseFacts{State: "REJECTED_AT_GATE", GateRefusedAt: at(1)}, derive.StatusRefused},
-		"decision REJECT":             {derive.CaseFacts{State: "REJECTED", DecisionOutcome: "REJECT"}, derive.StatusRefused},
-		"handed off":                  {derive.CaseFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED"}, derive.StatusHandedOff},
+		"verdict achieved":             {derive.CaseFacts{Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusVerifiedResolved},
+		"completed with no verdict":    {derive.CaseFacts{State: "COMPLETED", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
+		"completed, nothing sent":      {derive.CaseFacts{State: "COMPLETED"}, derive.StatusAnsweredNoAction},
+		"verdict unknown":              {derive.CaseFacts{Verdict: "UNKNOWN", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
+		"slot unknown":                 {derive.CaseFacts{State: "EXECUTING", SlotUnknownAt: at(3)}, derive.StatusOutcomeUnknown},
+		"blocked unknown":              {derive.CaseFacts{State: "BLOCKED_UNKNOWN"}, derive.StatusOutcomeUnknown},
+		"a word nobody knows":          {derive.CaseFacts{Verdict: "SUCCESS", State: "COMPLETED"}, derive.StatusOutcomeUnknown},
+		"not achieved":                 {derive.CaseFacts{Verdict: "NOT_ACHIEVED"}, derive.StatusNotAchieved},
+		"compensated is not success":   {derive.CaseFacts{Verdict: "COMPENSATED"}, derive.StatusNotAchieved},
+		"pending external":             {derive.CaseFacts{Verdict: "PENDING_EXTERNAL", State: "AWAITING_EXTERNAL_OUTCOME"}, derive.StatusInProgress},
+		"working":                      {derive.CaseFacts{State: "EVALUATING"}, derive.StatusInProgress},
+		"waiting for an approval":      {derive.CaseFacts{State: "AWAITING_CONFIRMATION", ApprovalRequestedAt: at(1)}, derive.StatusWaitingForAPerson},
+		"waiting for a clarification":  {derive.CaseFacts{State: "AWAITING_CLARIFICATION"}, derive.StatusWaitingForAPerson},
+		"approval expired":             {derive.CaseFacts{State: "EXPIRED", ApprovalRequestedAt: at(1), ApprovalExpired: true}, derive.StatusExpired},
+		"dormant":                      {derive.CaseFacts{State: "DORMANT"}, derive.StatusExpired},
+		"declined":                     {derive.CaseFacts{State: "REJECTED", ApprovalRequestedAt: at(1), ApprovalResponse: "DECLINE"}, derive.StatusRefused},
+		"refused at the gate":          {derive.CaseFacts{State: "REJECTED_AT_GATE", GateRefusedAt: at(1)}, derive.StatusRefused},
+		"decision REJECT":              {derive.CaseFacts{State: "REJECTED", DecisionOutcome: "REJECT"}, derive.StatusRefused},
+		"handed off":                   {derive.CaseFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED"}, derive.StatusHandedOff},
 		"shadow would have handed off": {derive.CaseFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "SHADOW"}, derive.StatusAnsweredNoAction},
-		"sent, no verdict yet":        {derive.CaseFacts{State: "AWAITING_VERIFICATION", DispatchAt: at(2)}, derive.StatusInProgress},
+		"sent, no verdict yet":         {derive.CaseFacts{State: "AWAITING_VERIFICATION", DispatchAt: at(2)}, derive.StatusInProgress},
 	} {
 		if got := derive.StatusOf(c.f); got != c.want {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)

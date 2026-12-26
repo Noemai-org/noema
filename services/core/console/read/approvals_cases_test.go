@@ -44,7 +44,7 @@ func bindingHash(capability, target string) string {
 func (w *acWorld) investigation(tenant, id, corr string, steps ...string) {
 	w.t.Helper()
 	c := ctx(w.t)
-	if _, err := w.admin.Exec(c, `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref) VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'prn_1')`,
+	if _, err := w.admin.Exec(c, `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref) VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'prn_1', 'customer', 'ses_synth01')`,
 		tenant, id, "recev_"+id[4:], corr); err != nil {
 		w.t.Fatal(err)
 	}
@@ -143,6 +143,7 @@ func TestWaitingApprovalsComeSoonestExpiryFirstAndRepliedOnesAreNotWaiting(t *te
 		w.packet(tenantA, c.id)
 	}
 	w.answer(tenantA, "cfe_c4", "cfr_c4", "DECLINE")
+	w.answer(tenantA, "cfe_c5", "cfr_c5", "ACCEPT")
 	w.request(tenantA, "cfr_c6", "corr_c5", "syn.cap.one", "tgt_cfr_c5", 6*time.Hour, "cfr_c5") // replaces c5: c5 is left out
 	w.packet(tenantA, "cfr_c6")
 
@@ -187,8 +188,8 @@ func TestAnApprovalCarriesWhatTheRecordSaysHappenedAfterIt(t *testing.T) {
 	w := newACWorld(t)
 	w.investigation(tenantA, "inv_d1", "corr_d1", "EVALUATING", "AWAITING_CONFIRMATION", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION")
 	w.request(tenantA, "cfr_d1", "corr_d1", "syn.cap.one", "tgt_d1", time.Hour, "")
-	w.answer(tenantA, "cfe_d1", "cfr_d1", "ACCEPT")
 	w.packet(tenantA, "cfr_d1")
+	w.answer(tenantA, "cfe_d1", "cfr_d1", "ACCEPT")
 	one, _, found, err := w.console[tenantA].Approval(ctx(t), "cfr_d1")
 	if err != nil || !found || one.Response != "ACCEPT" || one.Dispatched || one.Verdict != "" || one.SlotUnknown {
 		t.Fatalf("before anything was sent: %+v found=%v err=%v", one, found, err)
