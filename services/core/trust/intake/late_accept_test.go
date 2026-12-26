@@ -10,7 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
-// US-18 (REQ-TRU-009, REQ-RES-004; INV-20, INV-25; A897, A1965): a confirmed reversal freezes the target, so no write goes on. When a person has already accepted that write for other evidence, the
+// US-18 (REQ-TRU-009, REQ-RES-004; INV-20, INV-25; A897, A1965): a confirmed compensation freezes the target, so no write goes on. When a person has already accepted that write for other evidence, the
 // end is the refusal the acceptance is owed, a REJECT that names the old request, and not a handoff. All data is SYNTHETIC.
 
 // lateAccepts is a Confirmations port that also knows a late ACCEPT.
@@ -50,7 +50,7 @@ func runLate(t *testing.T, ev *evaluation) (decide.Decision, []decide.TraceEntry
 var refusedOld = Confirmation{Status: ConfirmationRefused, RequestID: "cfr_synth0001"}
 
 // The policy is asked, so the refusal rests on a complete basis; a policy that rejects as well does not hide the request, and its own layer says so.
-func TestALateAcceptOverAConfirmedReversalIsRefusedByName(t *testing.T) {
+func TestALateAcceptOverAConfirmedCompensationIsRefusedByName(t *testing.T) {
 	for answer, layer := range map[policy.Effect]decide.LayerResult{policy.Permit: decide.Pass, policy.Reject: decide.Fail} {
 		l := &lateAccepts{answer: refusedOld, late: true}
 		ev := lateAcceptAt(t, reconcile.CompensationConfirmed, answer, l)
@@ -69,7 +69,7 @@ func TestALateAcceptOverAConfirmedReversalIsRefusedByName(t *testing.T) {
 func TestThePolicysOwnEscalationStandsOverALateAccept(t *testing.T) {
 	l := &lateAccepts{answer: refusedOld, late: true}
 	d, trace := runLate(t, lateAcceptAt(t, reconcile.CompensationConfirmed, policy.Escalate, l))
-	stopped(t, "the policy escalates", d, trace, decide.T11Policy, decide.Escalate, []string{"fin.reason.root_escalate"}, layers(decide.Fail))
+	stopped(t, "the policy escalates", d, trace, decide.T11Policy, decide.Escalate, []string{verdict("root", policy.Escalate).ReasonCode}, layers(decide.Fail))
 }
 
 // Every other frozen target ends as before: a handoff, recorded by the caller.

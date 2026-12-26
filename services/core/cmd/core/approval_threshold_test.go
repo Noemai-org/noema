@@ -122,8 +122,8 @@ func TestARemedyAboveThePacksThresholdIsGrantedOnlyOnTheApproversToken(t *testin
 	w.grantedOnce("above the threshold", w.failures...)
 }
 
-// US-18 (REQ-TRU-009, REQ-RES-004; INV-25, A897, A1965): the correction waits for another person, the payment is reversed meanwhile, and the approval arrives late. The confirmed reversal freezes the
-// target, and the late approval is still refused by name: no grant and no dispatch, one REJECT that names the old request, and the customer is told that the payment was reversed.
+// US-18 (REQ-TRU-009, REQ-RES-004; INV-25, A897, A1965): the correction waits for another person, the original is undone meanwhile, and the approval arrives late. The confirmed compensation freezes the
+// target, and the late approval is still refused by name: no grant and no dispatch, one REJECT that names the old request, and the person is told the new state.
 func TestUS18ALateApprovalOfACorrectionAlreadyReversedIsRefusedByNameAndExplained(t *testing.T) {
 	t.Parallel()
 	w := newThresholdWorld(t, 1)
@@ -140,7 +140,7 @@ func TestUS18ALateApprovalOfACorrectionAlreadyReversedIsRefusedByNameAndExplaine
 		t.Errorf("%d REJECT decisions name the old request, want 1", n)
 	}
 	if text := w.results[0].Answer; !strings.Contains(strings.ToLower(text), "revers") {
-		t.Errorf("the customer is told %q, want the reversal", text)
+		t.Errorf("the person is told %q, want the new state", text)
 	}
 	w.nothingWritten()
 	w.chainVerifies()
