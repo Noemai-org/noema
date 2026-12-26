@@ -94,6 +94,10 @@ type Reader struct {
 	MaxPayloadBytes int
 	// Versions, when set, gives the primary payload's version token from the target itself instead of the maximum entry version (A1425). Unset, the payload is as before.
 	Versions Versions
+
+	// terminal are the statuses the pack declares terminal, once WithTerminalStatuses has set them (NextEpoch only).
+	terminal         []string
+	terminalDeclared bool
 }
 
 func (s Source) check() error {
