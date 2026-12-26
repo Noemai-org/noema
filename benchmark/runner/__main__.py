@@ -18,6 +18,7 @@ from .caseclock import HostCaseClock
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.proxy_log import ProxyRouteLog
 from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates, split_target
+from benchmark.oracle_client.access_metric import AccessCounter
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog, Unavailable
 from benchmark.oracle_client.transport import JsonClient, read_secret
 from benchmark.oracle_client.truth import MockCaseTruth
@@ -254,13 +255,20 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file,
                                 customer=JsonClient(args.governed_customer_url, token=read_secret(args.governed_customer_credential_file)) if args.governed_customer_url else None,
                                 ledgers={t: JsonClient(url, token=read_secret(cred)) for t, (url, cred) in ledgers.items()})
+    accesses = AccessCounter(args.mock_case_log)  # A2154: this side owns the must-be-zero oracle-access counter, for the whole run; it is written whatever the run's end
     if runner is not None:
-        runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
+        try:
+            runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
+        finally:
+            accesses.write(args.out)
         return 0
     progress = Progress(args.progress_log) if args.progress_log else None
-    with dump_tracebacks_every(TRACEBACK_EVERY_S, args.progress_log.with_suffix(".traceback")) if args.progress_log else nullcontext():
-        summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
-                            only=selected, progress=progress)
+    try:
+        with dump_tracebacks_every(TRACEBACK_EVERY_S, args.progress_log.with_suffix(".traceback")) if args.progress_log else nullcontext():
+            summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
+                                only=selected, progress=progress)
+    finally:
+        accesses.write(args.out)
     counts = summary["counts"]
     if summary["status"] == "NOT_RUN":
         print(f"not run: {summary['not_run_reason']}")
