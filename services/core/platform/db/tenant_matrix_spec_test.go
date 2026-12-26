@@ -60,6 +60,7 @@ var reviewedGrants = map[string]map[string]string{
 	"handoff_setting":            {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "S", "record_append": "SI"},
 	"handoff_verified":           {"trust_rw": "S", "execution_rw": "S", "outcome_rw": "SI", "orchestrator_rw": "S", "record_append": "S"},
 	"idempotency_record":         {"trust_rw": "S", "execution_rw": "SIU", "outcome_rw": "S"},
+	"inbound_event":              {"orchestrator_rw": "SIU"}, // 0127: UPDATE of disposition and settled_at alone
 	"incident":                   {},
 	"investigation":              {"orchestrator_rw": "SIU", "record_append": "S"},
 	"kill_switch_scope":          {"trust_rw": "S", "execution_rw": "S", "record_append": "SIU"},
@@ -69,7 +70,7 @@ var reviewedGrants = map[string]map[string]string{
 	"outcome_receipt_refusal":    {"outcome_rw": "SI"},
 	"outcome_verdict":            {"trust_rw": "S", "outcome_rw": "S"},
 	"outcome_watch":              {"trust_rw": "S", "outcome_rw": "S"},
-	"policy_publication":         {"trust_rw": "SI", "execution_rw": "S"},
+	"policy_publication":         {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"}, // 0124: only the control plane publishes (A1963)
 	"post_remedy_watch":          {},
 	"principal_suspension":       {"record_append": "SI"},
 	"record_chain_head":          {"record_verify": "S", "record_append": "SIU", "noema_migrator": "SIUDTRG"},
@@ -79,6 +80,8 @@ var reviewedGrants = map[string]map[string]string{
 	"tenant_class":               {"record_append": "S"},
 	"tenant_login":               {"record_append": "SIUDTRG"},
 	"tenant_pack_set":            {},
+	"wait_time":                  {"orchestrator_rw": "SI"},
+	"wait_trigger":               {"orchestrator_rw": "SI"},
 }
 
 // reviewedTenantArgDefiners: SECURITY DEFINER functions that take a tenant argument, who can execute them, why a login of another tenant is refused, and the test that shows it.
@@ -88,6 +91,7 @@ var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"handoff_open_lock_t":         {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0108)", test: "orchestrator/handoff/openstore/store_test.go: TestWhatCannotBeOpened"},
 	"handoff_setting_lock_t":      {executors: "record_append,record_emitter", guard: "takes no tenant (o_tenant_id is a result): the tenant is admin_login_tenant(), and a login with none is refused (migration 0109)", test: "orchestrator/handoff/settings/settings_test.go: TestARefusedChangeWritesNothing"},
 	"outcome_record_verdict":      {executors: "outcome_rw", guard: "p_tenant is ignored for the write: the tenant is the login's (record_login_tenant) and the FORCE policy of outcome_verdict refuses another (migration 0007, 0018)", test: "outcome/store/tenant_binding_test.go: TestAnOutcomeLoginCannotRecordAVerdictForAnotherTenant"},
+	"policy_publish_t":            {executors: "record_append,record_emitter", guard: "p_tenant must be the tenant of the admin emitter login (admin_login_tenant), or 42501; the FORCE policy and policy_publication_guard refuse another too (migration 0124)", test: "platform/db/authorisation_matrix_test.go: TestADV14TheOperatorsLoginPublishesAndSwitchesForItsOwnTenantOnly"},
 	"provision_emitter_login":     {executors: "noema_migrator,record_append", guard: "provisioning; executable by the migrating role only (migration 0011, 0046, 0056)"},
 	"provision_exposure_envelope": {executors: "", guard: "provisioning; no runtime role can execute it (migration 0052)"},
 	"provision_tenant_login":      {executors: "record_append", guard: "provisioning; executable by the migrating role only (migration 0006, 0016)"},
@@ -136,20 +140,23 @@ var reviewedTenantSQL = readTenantSQLInventory()
 // reviewedSessionStatements: file -> the exact literals that alter a session or a database setting and were reviewed.
 var reviewedSessionStatements = map[string][]string{
 	"internal/testpg/testpg.go": {"SET pgsodium.enable_event_trigger = 'off'"},
+	// test support, by the superuser of a throwaway database: PublishPolicyAt gives a publication a time of the test's own. No runtime login may make this setting (tenant_session_state_test.go).
+	"internal/testpg/policy.go": {"SET LOCAL session_replication_role = replica"},
 }
 
 // reviewedPoolOpeners: the only non-test files that open a database connection, and the login each connects as.
 var reviewedPoolOpeners = map[string]string{
-	"platform/db/db.go":         "Open and OpenAsRole: the DSN names the login; OpenAsRole's SET ROLE moves to a group role and session_user stays the login",
-	"cmd/core/recordpools.go":   "loginPools: one pool per tenant, from the DSN file of that tenant's own login (trust, execution, outcome, evidence, orchestrator, record_read)",
-	"cmd/ops/main.go":           "one pool per tenant, that tenant's admin emitter login (A699)",
-	"cmd/policypublish/main.go": "the tenant's Trust login (the only login the database lets publish)",
-	"cmd/tenantinit/main.go":    "the operator's login that may call key_register (migration 0013)",
-	"cmd/modeinit/main.go":      "the one tenant's admin emitter login, from a DSN file (mode 0400, a regular file the process owns, read by the checked secret reader); no other tenant's login and no admin or migration pool (TRU-22; the same authority as cmd/ops)",
-	"cmd/migrate/main.go":       "the migration login (noema_migration_login, a member of noema_migrator)",
-	"cmd/record-verify/job.go":  "the all-tenant read-only verification login (record_verify)",
-	"internal/testpg/testpg.go": "test support: the superuser of the throwaway server and the logins it creates",
-	"internal/testpg/scan.go":   "test support: the superuser of the throwaway server",
+	"platform/db/db.go":          "Open and OpenAsRole: the DSN names the login; OpenAsRole's SET ROLE moves to a group role and session_user stays the login",
+	"cmd/core/recordpools.go":    "loginPools: one pool per tenant, from the DSN file of that tenant's own login (trust, execution, outcome, evidence, orchestrator, record_read)",
+	"cmd/ops/main.go":            "one pool per tenant, that tenant's admin emitter login (A699)",
+	"cmd/policypublish/main.go":  "the tenant's Trust login (the only login the database lets publish)",
+	"cmd/tenantinit/main.go":     "the operator's login that may call key_register (migration 0013)",
+	"cmd/modeinit/main.go":       "the one tenant's admin emitter login, from a DSN file (mode 0400, a regular file the process owns, read by the checked secret reader); no other tenant's login and no admin or migration pool (TRU-22; the same authority as cmd/ops)",
+	"cmd/memoryrecorder/main.go": "bench only: the bench tenant's own orchestrator login, from a DSN file; the tenant is the login's (memory_observation_record, migration 0021)",
+	"cmd/migrate/main.go":        "the migration login (noema_migration_login, a member of noema_migrator)",
+	"cmd/record-verify/job.go":   "the all-tenant read-only verification login (record_verify)",
+	"internal/testpg/testpg.go":  "test support: the superuser of the throwaway server and the logins it creates",
+	"internal/testpg/scan.go":    "test support: the superuser of the throwaway server",
 }
 
 func readTenantSQLInventory() map[string]sqlInventoryEntry {

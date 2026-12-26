@@ -8,27 +8,33 @@ cmd/core/compose_intentsource.go|admitted_intent,decision_record|0|login
 cmd/core/compose_packroute_decisions.go|admitted_intent|0|login
 cmd/core/compose_planinputs.go|admitted_intent,decision_plan_inputs,decision_record|0|login
 cmd/core/compose_planner.go|admitted_intent|0|login
-cmd/core/compose_slaphase.go|decision_plan_inputs|0|login
 cmd/core/payloadreader.go|evidence_payload|0|login
-cmd/policypublish/publish.go|policy_publication|0|login
 evidence/layer/builder.go|evidence_item,evidence_payload|0|login
+evidence/layer/refresh.go|evidence_item|0|login
 evidence/snapshot/recompute.go|context_snapshot,evidence_item|0|verify
 evidence/snapshot/seal.go|context_snapshot,evidence_item|0|login
 execution/connector/qualstore/reader.go|connector_qualification|0|login
 execution/ledger/binder.go|decision_record,effect_slot,effect_slot_finding,policy_publication|0|login
 execution/ledger/complete.go|decision_grant,execution_receipt,grant_spend,idempotency_record,outbox_event,recovery_request|0|login
 execution/ledger/ledger.go|decision_grant,tenant|0|login
-execution/ledger/spend.go|decision_grant,grant_spend,idempotency_record,kill_switch_scope,policy_publication,tenant|0|login
+execution/ledger/spend.go|admitted_intent,decision_grant,grant_spend,idempotency_record,kill_switch_scope,policy_publication,tenant|0|login
 execution/slotsettle/settle.go|effect_slot,effect_slot_finding|3|login
+explanation/factsource/rowreader/early_class.go|context_snapshot,decision_record|0|login
 explanation/factsource/rowreader/read.go|admitted_intent,context_snapshot,decision_grant,decision_record,execution_receipt,outcome_verdict|0|login
 internal/sigfixture/sigfixture.go|tenant_login|0|test-support
+internal/testpg/intent.go|admitted_intent|0|test-support
 internal/testpg/packet.go|approval_packet,confirmation_request|0|test-support
+internal/testpg/policy.go|policy_publication|0|test-support
 internal/testpg/scan.go|record_event|1|test-support
 internal/testpg/testpg.go|tenant_login|0|test-support
 orchestrator/handoff/settings/settings.go|handoff_setting|1|login
 orchestrator/investigations/bycorrelation.go|investigation|0|login
 orchestrator/investigations/handedoff.go|handoff_verified,investigation|0|login
+orchestrator/investigations/inbox.go|admitted_intent,inbound_event,investigation,wait_trigger|0|login
+orchestrator/investigations/lapse.go|investigation|0|login
+orchestrator/investigations/move.go|investigation,wait_time|0|login
 orchestrator/investigations/store.go|investigation|0|login
+orchestrator/investigations/waittrigger.go|admitted_intent,investigation,wait_time,wait_trigger|0|login
 orchestrator/lapse/pgread/pgread.go|investigation|0|login
 # modegate (TRU-21, reviewed for the Release 2 chain): executiongate.go runs on the tenant's own Execution pool (cmd/core/execution_side.go: parts.ExecutionPools[t]); packcaps.go and trustgate.go run on the
 # tx the Trust recorder opens on the tenant's own Trust login (trustBegin(in.Pools)); none opens a pool, and the control plane's tier read goes through capability_mode_tier_t(), not this file.
@@ -75,4 +81,4 @@ trust/recorder/inputkey.go|confirmation_request,confirmation_resolution,confirma
 trust/recorder/packet.go|approval_packet|0|login
 trust/recorder/recorder.go|confirmation_answer,confirmation_request,confirmation_resolution,confirmation_spend,decision_grant,decision_plan_inputs,decision_record,tenant|0|login
 trust/recorder/scopebrake.go|kill_switch_scope|0|login
-understanding/intentstore/store.go|admitted_intent|0|login
+understanding/intentstore/store.go|admitted_intent,investigation|0|login
