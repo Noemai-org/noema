@@ -70,3 +70,16 @@ func TestComposeNamesTheEpochGapAndBuildsNoInterpreterWithoutTheEpochSettings(t 
 		t.Errorf("interpreter %v, gaps %v; want none and the epoch settings named", c.Ports.Interpreter, c.UnderstandingUnbuilt)
 	}
 }
+
+// EVD-07 slice 4 (A1250, AGENT-16): the epoch is read from a list the settings name by its source and its kind. Either one missing is a named gap, never a read of a list nobody named.
+func TestTheListTheEpochIsReadFromIsNamedBySettings(t *testing.T) {
+	for _, name := range []string{EnvEvidenceSourceCase, EnvEvidenceCaseKind} {
+		e := epochSettings(t)
+		e[EnvEvidenceSourceCase], e[EnvEvidenceCaseKind] = "x.src.desk", "x.job"
+		delete(e, name)
+		setup, gap, err := epochSetupFrom(Env{Getenv: e.get})
+		if err != nil || setup != nil || !slices.Contains(gap, name) {
+			t.Errorf("without %s: setup %v, gap %v, err %v; want no setup and the setting named", name, setup, gap, err)
+		}
+	}
+}
