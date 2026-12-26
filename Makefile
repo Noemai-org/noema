@@ -75,7 +75,7 @@ codegen-check:
 	python3 -I -m unittest discover -s tools/codegen -p 'test_*.py'
 
 # Benchmark (session C; T4 of DEC-2026-10-20). Targets are prefixed bench-.
-.PHONY: bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
+.PHONY: bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1 bench-replay-twice
 BENCH_VENV := .venv-bench
 BENCH_PY := $(BENCH_VENV)/bin/python
 BENCH_SEED ?= 20261020
@@ -206,6 +206,15 @@ bench-g1: bench-venv
 	@$(BENCH_PY) -m benchmark.generator generate --seed $(BENCH_SEED) --out $(BENCH_OUT)/g1-suite > /dev/null || exit $$?; \
 	reset_flag=""; if [ "$(BENCH_RESET)" = "1" ]; then reset_flag="--reset"; fi; \
 	$(BENCH_PY) -m benchmark.suites g1 --suite $(BENCH_OUT)/g1-suite --out $(BENCH_OUT)/g1 --run-id "$(BENCH_G1_ID)" --commit-sha "$$(git rev-parse HEAD)" --data-source "$(BENCH_G1_DATA_SOURCE)" $$reset_flag -- --cost-dir $(BENCH_OUT)/cost $(BENCH_SUITE_ARGS)
+
+# G3 "replay twice from clean" (BEN-29, INV-21): the suite named by BENCH_REPLAY_SUITE (us, chaos, evil, full, smoke) is run twice, each leg from `make reset`, then every case is diffed
+# (benchmark.replay --all). BENCH_REPLAY_ID names the pair; the legs are <id>-a and <id>-b. Only an exit 0 with an IDENTICAL replay over every case is evidence (replay-twice.json). No model call.
+BENCH_REPLAY_SUITE ?= full
+BENCH_REPLAY_ID ?= replay-$(BENCH_REPLAY_SUITE)-$(shell date -u +%Y%m%d-%H%M%S)
+bench-replay-twice: bench-venv
+	@$(BENCH_PY) -m benchmark.generator generate --seed $(BENCH_SEED) --out $(BENCH_OUT)/replay-suite > /dev/null || exit $$?; \
+	reset_flag=""; if [ "$(BENCH_RESET)" = "1" ]; then reset_flag="--reset"; fi; \
+	$(BENCH_PY) -m benchmark.suites replay-twice "$(BENCH_REPLAY_SUITE)" --suite $(BENCH_OUT)/replay-suite --out $(BENCH_OUT)/replay-twice --run-id "$(BENCH_REPLAY_ID)" --commit-sha "$$(git rev-parse HEAD)" $$reset_flag -- --cost-dir $(BENCH_OUT)/cost $(BENCH_SUITE_ARGS)
 
 # webhook relay (ENV-13): standard library only; no database or network needed.
 env-relay-test:

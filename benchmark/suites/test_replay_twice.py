@@ -42,3 +42,16 @@ class Argv(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Wiring(unittest.TestCase):
+    root = Path(__file__).resolve().parents[2]
+
+    def test_the_make_target_and_the_dispatch_input_exist_and_nothing_else_starts_it(self) -> None:
+        mk = (self.root / "Makefile").read_text(encoding="utf-8")
+        wf = (self.root / ".github" / "workflows" / "bench-suites.yml").read_text(encoding="utf-8")
+        self.assertIn("bench-replay-twice:", mk)
+        self.assertIn("bench-replay-twice", wf)
+        self.assertIn("workflow_dispatch", wf)
+        for trigger in ("schedule:", "cron:", "pull_request:", "push:"):
+            self.assertNotIn(trigger, wf)

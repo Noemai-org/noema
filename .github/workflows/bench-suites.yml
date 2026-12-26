@@ -17,6 +17,10 @@ on:
         description: "Run `make reset` first (the recorded reset_done is true). Uncheck only to test without Docker."
         type: boolean
         default: true
+      twice:
+        description: "G3 replay twice: run the chosen suite twice, each leg from `make reset`, and diff every case (make bench-replay-twice). Not for g1 (it has its own pair)."
+        type: boolean
+        default: false
       run_id:
         description: "Run ID to record (default: <suite>-gh<github run id>)"
         type: string
@@ -41,13 +45,16 @@ jobs:
         env:
           SUITE: ${{ inputs.suite }}
           RESET: ${{ inputs.reset && '1' || '0' }}
+          TWICE: ${{ inputs.twice && '1' || '0' }}
           GIVEN_RUN_ID: ${{ inputs.run_id }}
           GITHUB_RUN: ${{ github.run_id }}
         run: |
           set +e
           run_id="${GIVEN_RUN_ID:-$SUITE-gh$GITHUB_RUN}"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          if [ "$SUITE" = "g1" ]; then
+          if [ "$TWICE" = "1" ] && [ "$SUITE" != "g1" ]; then
+            make bench-replay-twice BENCH_RESET="$RESET" BENCH_REPLAY_SUITE="$SUITE" BENCH_REPLAY_ID="$run_id"
+          elif [ "$SUITE" = "g1" ]; then
             make bench-g1 BENCH_RESET="$RESET" BENCH_G1_ID="$run_id"
           else
             make "bench-$SUITE" BENCH_RESET="$RESET" BENCH_SUITE_RUN_ID="$run_id"

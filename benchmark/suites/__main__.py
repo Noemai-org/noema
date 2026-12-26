@@ -1,4 +1,4 @@
-"""python -m benchmark.suites list|run NAME --suite DIR  |  g1 --suite DIR --out DIR --run-id ID [--reset] [--out DIR] [--run-id ID] [--commit-sha SHA] [--reset-done] [-- runner args]   (BEN-29)
+"""python -m benchmark.suites list|run NAME --suite DIR  |  replay-twice NAME --suite DIR --out DIR --run-id ID [--reset] (G3)  |  g1 --suite DIR --out DIR --run-id ID [--reset] [--out DIR] [--run-id ID] [--commit-sha SHA] [--reset-done] [-- runner args]   (BEN-29)
 
 `list` prints the case ids a named suite selects and their digest. `run` is the one command per suite: select, run the selection through the runner (the public API only),
 score exactly those cases, and write `suite-run.json` with the run ID, the selection digest, the suite manifest digest, the seed and the commit (REQ-BEN-004, REQ-TST-005).
@@ -142,11 +142,16 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     parser = argparse.ArgumentParser(prog="benchmark.suites", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("list", "run", "g1"):
+    for command in ("list", "run", "g1", "replay-twice"):
         p = sub.add_parser(command)
-        if command != "g1":
+        if command not in ("g1",):
             p.add_argument("name", help="us, chaos, evil, full or g1 (benchmark/suites/suites.json)")
         p.add_argument("--suite", required=True, help="a suite root written by `python -m benchmark.generator generate`")
+        if command == "replay-twice":
+            p.add_argument("--out", required=True)
+            p.add_argument("--run-id", required=True, help="the pair's id; the legs are <id>-a and <id>-b")
+            p.add_argument("--commit-sha", default=None)
+            p.add_argument("--reset", action="store_true", help="run `make reset` before each leg")
         if command == "g1":
             p.add_argument("--out", required=True)
             p.add_argument("--run-id", required=True, help="the pair's id; the legs are <id>-a and <id>-b")
@@ -168,6 +173,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "g1":
             return _g1(args, passthrough)
+        if args.command == "replay-twice":
+            from benchmark.suites.replay_twice import execute
+            return execute(args, passthrough, main)
         return _run(args, passthrough)
     except (SelectionError, ValueError, OSError, KeyError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)

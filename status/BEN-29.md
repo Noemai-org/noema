@@ -39,3 +39,22 @@ Updated 2026-11-03. Owner: the Founder (benchmark owner B). Needs: BEN-12, BEN-1
 
 ## Session 2026-11-29 · BEN-29 · A798: #1066 dispatch-only test
 - SR's condition: a test that nothing but a hand dispatch starts the smoke. `test_no_other_workflow_and_no_other_make_target_starts_it`: only `bench-suites.yml` names `smoke-30`; no Makefile line other than the target and `.PHONY` calls it; the workflow carries no `schedule` or `cron`. Two hand mutants killed (a mention in another workflow; another target calling it). Red not observed in CI (A770 queue).
+
+# Session 2026-12-26 · BEN-29 · BO1: replay twice from clean (G3 item, A2295)
+
+## Audit (AGENTS 3a)
+| Item | What `main` has | Missing |
+|---|---|---|
+| Two legs from reset, then a replay diff | `benchmark/suites/g1.py` `run_g1`, `make bench-g1`, `bench-g1-stack.yml`, `benchmark/replay` (`--all` exists, BEN-18) | only for the g1 suite and two stories |
+| A dispatch for any suite twice | `bench-suites.yml` runs a suite once | a twice mode |
+
+## Session summary
+- What changed: `benchmark/suites/replay_twice.py` (new), `replay-twice` subcommand in `__main__.py`, `make bench-replay-twice`, a `twice` dispatch input in `bench-suites.yml` (`.github/` is Tier 1, SR path), `test_replay_twice.py` (6 tests). Reuses `run_g1`; replay is `--all --exclude-mutated`.
+- Evidence rule: only exit 0 with an IDENTICAL replay over full coverage is evidence; the record names both run IDs.
+- Red: `1d6d` series, module absent (error). Mutants killed: drop `--all`; ignore full coverage.
+- Not claimed: no run. A dispatch needs the stack; until then it ends NOT RUN (exit 3) and fails the job.
+- Debt: none. Conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: dispatch `bench-suites` with suite `full` and `twice` true once the stack answers; record both run IDs here.
+- Do not touch: held-out, `g1.py` semantics.
