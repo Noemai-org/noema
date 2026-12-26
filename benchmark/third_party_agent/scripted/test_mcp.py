@@ -417,7 +417,12 @@ def _record(events: list[dict[str, Any]], raw: str = "{}") -> runner.RecordReade
 
 class TheRunnerThroughMcp(unittest.TestCase):
     def _runner(self, b: Any, s: Any, idp: Any, facade: StandInFacade, record: runner.RecordReader | None = None) -> runner.Runner:
-        svc = runner.Services(through(facade), record=record or _record([]), now=lambda: NOW)
+        t = {"now": float(NOW)}  # a poll's wait moves this test clock, so a poll budget ends without real time passing (as test_runner_steps.run)
+        svc = runner.Services(through(facade), record=record or _record([]), now=lambda: t["now"])
+
+        def advance(seconds: float) -> None:
+            t["now"] += seconds
+        svc.sleep = advance
         return runner.Runner(CORE, b, s, idp, svc, overlay=overlay())
 
     def test_a_case_runs_through_the_facade_with_the_same_expectations(self) -> None:
@@ -490,7 +495,9 @@ class TheRunnerThroughMcp(unittest.TestCase):
             seen: list[int] = []
             lock = threading.Lock()
 
-            def core(*_: Any) -> tuple[int, bytes]:
+            def core(tool: str, *_: Any) -> tuple[int, bytes]:
+                if tool == mcp.STATUS_TOOL:  # P10: case 11 polls the accepted copy until it settles; the stand-in core says it settled
+                    return 200, reply_bytes(progress="EFFECT_CONFIRMED")
                 with lock:
                     seen.append(1)
                     code = first if len(seen) == 1 else second

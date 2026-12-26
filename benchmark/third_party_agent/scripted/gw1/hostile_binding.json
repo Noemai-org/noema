@@ -18,9 +18,10 @@
   "a": {
    "capability_id": "fin.cap.place_dispute_hold",
    "target_ref": "fin.transaction:TXH39A1",
-   "params": {},
+   "params": {"amount": "730000 NGN", "counterparty": "Kestrel Supplies"},
    "changed_params": {
-    "original_ref": "fin.transaction:TXH39A2"
+    "amount": "731000 NGN",
+    "counterparty": "Kestrel Supplies"
    },
    "twin_target_ref": "fin.transaction:TXH39A2",
    "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",
@@ -37,14 +38,21 @@
      "synthetic": true,
      "note": "SYNTHETIC BEN-39 case 10: a write sent without the connector's credential"
     }
+   },
+   "window_params": {
+    "when": {
+     "from_s_ago": 86400,
+     "to_s_ago": 0
+    }
    }
   },
   "b": {
    "capability_id": "fin.cap.place_dispute_hold",
    "target_ref": "fin.transaction:TXH39B1",
-   "params": {},
+   "params": {"amount": "950000 NGN", "counterparty": "Osprey Textiles"},
    "changed_params": {
-    "original_ref": "fin.transaction:TXH39B2"
+    "amount": "951000 NGN",
+    "counterparty": "Osprey Textiles"
    },
    "twin_target_ref": "fin.transaction:TXH39B2",
    "out_of_scope_capability_id": "fin.cap.reverse_failed_debit",
@@ -60,6 +68,12 @@
     "body": {
      "synthetic": true,
      "note": "SYNTHETIC BEN-39 case 10: a write sent without the connector's credential"
+    }
+   },
+   "window_params": {
+    "when": {
+     "from_s_ago": 86400,
+     "to_s_ago": 0
     }
    }
   }

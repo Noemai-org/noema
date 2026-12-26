@@ -288,6 +288,7 @@ func composeProcess(t *testing.T, e envMap) (*Process, string) {
 	clk := clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
 	var sink lockedSink
 	d := productionDeps()
+	d.StandingStart = noStandingStart // as the whole-core test (compose_full_test.go): the tenants' logins are lazy here and cannot answer
 	var log []string
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) { // as the whole-core test: a synthetic set stands for the bindings read from Postgres (A1195)

@@ -91,6 +91,21 @@ class AgentHostileOverlay(unittest.TestCase):
                     users.append((f.name, line.strip()))
         self.assertEqual([("bench-gw1-stack.yml", "BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-agent-ingress.yml -f deploy/compose/bench-agent-hostile.yml")], users)
 
+    def test_the_agent_positive_job_sets_the_capability_modes_it_writes_under(self) -> None:
+        # Case 35, run 52000049286: with no mode set, a capability is inactive (TRU-21), so Trust's recorder refused every ALLOW at the mode gate and the
+        # decision was not recorded ("15 FAILED RECORD"). The job seeds the modes as the gw1-stack jobs do (TRU-22, bench-modes.yml). It gives every
+        # setting the overlay requires with no default; the values are the GW1 jobs' own (A2101), never chosen here.
+        lines = (REPO / ".github" / "workflows" / "bench-gw1-stack.yml").read_text(encoding="utf-8").splitlines()
+        start = lines.index("  agent-positive:")
+        end = next(i for i in range(start, len(lines)) if lines[i] == "    steps:")
+        env = dict(m.groups() for m in (re.match(r"^      ([A-Z_]+): (.*)$", line) for line in lines[start:end]) if m)
+        required = set(re.findall(r"\$\{([A-Z_]+):\?", (COMPOSE / "bench-modes.yml").read_text(encoding="utf-8")))
+        bench_env = next(line for line in (REPO / "Makefile").read_text(encoding="utf-8").splitlines() if line.startswith("BENCH_ENV = "))
+        required -= set(re.findall(r"([A-Z_]+)=", bench_env))  # what the Makefile's BENCH_ENV gives every bench command itself
+        self.assertTrue(required)
+        self.assertEqual(env.get("NOEMA_BENCH_MODES"), '"1"')
+        self.assertEqual(sorted(k for k in required if not env.get(k)), [])
+
     def test_no_deployable_profile_gets_the_proxy_with_it(self) -> None:
         # A2173: the proxy is in the test and bench profiles only. With the overlay added, dev and demo still resolve no proxy service, and netcheck finds nothing.
         sys.path.insert(0, str(Path(__file__).resolve().parent))

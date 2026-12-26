@@ -52,7 +52,7 @@ type Session struct{ TenantID string }
 // not returned. It writes nothing, not even a Record event (no event type for it is defined yet).
 //
 // The signatures of the events are not read: record_read_chain_t does not return them, so this export checks the chain (hashes, columns, stored payloads) and not the signatures; the
-// signed attestation of core-record that A1025 asks for has no contract yet and the document carries none (disclosure.AttestationNotChecked).
+// signed attestation of core-record that A1025 asks for has no contract yet and the document carries none (disclosure.AttestationNotChecked). The document itself says so of the signatures (disclosure.SignaturesNotChecked, A1753).
 func Range(ctx context.Context, db TxBeginner, s Session, from, to int64) (disclosure.Document, []byte, error) {
 	if !chain.ValidTenantID(s.TenantID) {
 		return disclosure.Document{}, nil, ErrNoSession

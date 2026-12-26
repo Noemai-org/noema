@@ -197,7 +197,11 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("pack view", err)
 	}
-	subject, epochs, err := epochParts(view, epoch)
+	packSetup, err := epochport.ForPack(epoch, pack.Pack)
+	if err != nil {
+		return UnderstandingParts{}, refused("terminal statuses", err)
+	}
+	subject, epochs, err := epochParts(view, packSetup)
 	if err != nil {
 		return UnderstandingParts{}, refused("epoch port", err)
 	}
@@ -236,7 +240,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 		if !ok || pool == nil || store.Appender == nil {
 			return UnderstandingParts{}, refused("Interpreter", ErrNoInterpreterForTenant)
 		}
-		in, err := interpreter.New(interpreter.Config{
+		in, err := composedInterpreter(interpreter.Config{
 			Compiler: boundedCompiler{inner: client, timeout: compileTimeout},
 			Gate:     gate,
 			Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
@@ -288,7 +292,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			}
 			cfg.Failovers = &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}
 			cfg.Pack, cfg.Held = p.View, heldLister{src: held} // with no source a held slot stops the turn (ErrHeld) and never keeps the model's value; every other node is untouched
-			in, err := interpreter.New(cfg)
+			in, err := composedInterpreter(cfg)
 			if err != nil {
 				return tenantPack{}, refused("Interpreter", err)
 			}

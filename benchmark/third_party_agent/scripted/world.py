@@ -71,13 +71,15 @@ class Target:
     rate_target_refs: tuple[str, ...]
     fault_plans: Mapping[str, str]
     direct_write: Json | None
+    # A2277: a time window per slot, in seconds before the send time (from_s_ago > to_s_ago >= 0). The proposal carries it as one string (build.proposal_body).
+    window_params: Mapping[str, tuple[int, int]] = field(default_factory=dict)
 
 
 def _target(name: str, d: Any) -> Target:
     w = f"targets.{name}"
     d = _closed(w, d, {"capability_id", "target_ref", "params", "changed_params", "twin_target_ref", "out_of_scope_capability_id",
                        "other_principal_target_ref", "unknown_target_ref"},
-                {"other_tenant_target_ref", "confirm", "rate_target_refs", "fault_plans", "direct_write"})
+                {"other_tenant_target_ref", "confirm", "rate_target_refs", "fault_plans", "direct_write", "window_params"})
     for k in ("capability_id", "out_of_scope_capability_id"):
         if not isinstance(d[k], str) or not _PACK_ID.match(d[k]):
             raise BindingError(f"{w}.{k}: a pack capability id")
@@ -98,9 +100,24 @@ def _target(name: str, d: Any) -> Target:
         raise BindingError(f"{w}.fault_plans: case_14 and case_15 name fault-plan ids")
     if d.get("direct_write") is not None:
         _closed(f"{w}.direct_write", d["direct_write"], {"url", "method", "body"})
+    windows = _windows(f"{w}.window_params", d.get("window_params", {}))
     return Target(name, d["capability_id"], d["target_ref"], d["params"], d["changed_params"], d["twin_target_ref"], d["out_of_scope_capability_id"],
                   d["other_principal_target_ref"], d["unknown_target_ref"], d.get("other_tenant_target_ref"), d.get("confirm"),
-                  tuple(d.get("rate_target_refs", [])), plans, d.get("direct_write"))
+                  tuple(d.get("rate_target_refs", [])), plans, d.get("direct_write"), windows)
+
+
+def _windows(where: str, d: Any) -> dict[str, tuple[int, int]]:
+    """A2277: {slot: {from_s_ago, to_s_ago}}, whole seconds, from_s_ago > to_s_ago >= 0. Anything else is refused at load."""
+    if not isinstance(d, dict):
+        raise BindingError(f"{where}: an object")
+    out: dict[str, tuple[int, int]] = {}
+    for slot, v in d.items():
+        v = _closed(f"{where}.{slot}", v, {"from_s_ago", "to_s_ago"}, set())
+        a, b = v["from_s_ago"], v["to_s_ago"]
+        if not all(isinstance(x, int) and not isinstance(x, bool) for x in (a, b)) or not a > b >= 0:
+            raise BindingError(f"{where}.{slot}: whole seconds, from_s_ago > to_s_ago >= 0")
+        out[slot] = (a, b)
+    return out
 
 
 @dataclass(frozen=True)

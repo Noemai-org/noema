@@ -169,10 +169,10 @@ func kill(t *testing.T, cmd *exec.Cmd) {
 	}
 }
 
-// openTx counts the open transactions of a tenant's login: a session that is idle in transaction.
+// openTx counts the open transactions of a tenant's login in this world's database: a session that is idle in transaction.
 func (w *world) openTx(group string) int {
 	w.t.Helper()
-	return w.count(`SELECT count(*) FROM pg_stat_activity WHERE usename LIKE $1 AND state = 'idle in transaction'`, group+"\\_\\_"+tenantA+"\\_%")
+	return w.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND usename LIKE $1 AND state = 'idle in transaction'`, group+"\\_\\_"+tenantA+"\\_%")
 }
 
 // lockAndCount is a statement that blocks until the transaction that holds the row's lock has ended, and returns how many rows it then holds. It is how the parent learns
@@ -191,6 +191,21 @@ func (w *world) lockAndCount(q string, args ...any) int {
 		w.t.Fatalf("%s: %v", q, err)
 	}
 	return n
+}
+
+// The server and its session list are shared by every test database, and two worlds use the same tenant, so a session of another database is not this world's. It was counted once in CI (noema#1540).
+func TestTheOpenTransactionsOfAnotherDatabaseAreNotCounted(t *testing.T) {
+	w, other := newWorld(t), newWorld(t)
+	for i, v := range []*world{other, w} {
+		tx, err := v.execA.Begin(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		if n := w.openTx("execution_rw"); n != i {
+			t.Fatalf("%d open transactions of this world's execution login, want %d (0: only another database has one)", n, i)
+		}
+	}
 }
 
 // The done-when. A kill after the state change and the event were written and before COMMIT leaves neither: the state change and its event are one transaction.

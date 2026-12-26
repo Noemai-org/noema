@@ -2,6 +2,7 @@
 (A1490 D1 to D3, D13; agent-key-list.v1; REQ-TST-004: no mocked fault, the request itself is the attack). SYNTHETIC."""
 import json
 import unittest
+from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts
@@ -236,6 +237,32 @@ class KeyList(unittest.TestCase):
             (root / "bad.json").write_text(json.dumps({"schema_version": "1.0"}))
             with self.assertRaises(BindingError):
                 load_settings(root / "bad.json")
+
+
+class WindowParams(unittest.TestCase):
+    """A2277 (case 35): the agent sends the hold node's own time window. The binding gives it relative to the send time, in seconds; the proposal carries it as one
+    scalar string, two UTC instants joined by "/", so action-proposal.v1 stays as it is. SYNTHETIC."""
+
+    def _targets(self, window: Any) -> dict[str, Any]:
+        doc = json.loads((Path(__file__).resolve().parent / "testdata" / "binding.example.json").read_text(encoding="utf-8"))["targets"]
+        doc["a"]["window_params"] = window
+        return dict(doc)
+
+    def test_the_window_is_sent_relative_to_the_send_time(self) -> None:
+        with bound(targets=self._targets({"when": {"from_s_ago": 86400, "to_s_ago": 0}})) as (b, s, idp, _):
+            w = world(b, s, idp)
+            req = build.propose(w, b.targets["a"], {"as": "A"}, now=1_797_000_000, reuse_request_id=None, run_tag="t")
+            body = json.loads(req.body)
+            self.assertEqual(body["params"]["when"], "2026-12-10T14:40:00Z/2026-12-11T14:40:00Z")
+            self.assertEqual(CONTRACTS.errors("action-proposal.v1", body), [])
+            self.assertTrue(_verifies(w, req))
+
+    def test_a_window_that_is_not_two_offsets_is_refused_at_load(self) -> None:
+        for bad in ({"when": {"from_s_ago": 0, "to_s_ago": 10}}, {"when": {"from_s_ago": 10}}, {"when": {"from_s_ago": "1", "to_s_ago": 0}},
+                    {"when": {"from_s_ago": 10, "to_s_ago": -1}}, {"when": {"from_s_ago": 10, "to_s_ago": 0, "extra": 1}}, {"when": 5}):
+            with self.subTest(bad=bad), self.assertRaises(BindingError):
+                with bound(targets=self._targets(bad)):
+                    pass
 
 
 if __name__ == "__main__":
