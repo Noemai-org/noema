@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 )
 
 // actorsJSON is the one machine-readable source of the emitter and principal-kind sets (PERD v1.17 section 32.1). The writer and the
@@ -67,11 +68,15 @@ var (
 	)
 	securityKinds = setOf("INJECTION_DETECTED", "PRINCIPAL_OVERRIDE_ATTEMPT", "SIGNATURE_INVALID", "CROSS_SCOPE_ATTEMPT", "REQUEST_ID_REUSED", "IDEMPOTENCY_COLLISION", "CHAIN_BREAK", "CONFIRMATION_REFUSED",
 		"KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED")
-	// eventTypesV4 are the Record event types of contracts/schemas/record-event.v4.json: the v3 set and the sixteen types of governed writes (CON-10, A870, A879).
+	// eventTypesV4 are the Record event types of contracts/schemas/record-event.v4.json: the v3 set, the sixteen types of governed writes (CON-10, A870, A879), TRIPWIRE_FIRED (minor 4.9, A1768) and
+	// TRUST_REFUSED (minor 4.11, A205).
 	// A test (schema_versions_test.go) requires this set to equal the schema's enum. A type that is in both sets is written as "3.0" unless the caller names a v4 minor.
 	eventTypesV4 = setOf(append(sorted(eventTypes), "EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_RELEASED",
 		"APPROVAL_PACKET_ISSUED", "APPROVAL_GRANTED", "APPROVAL_EXPIRED", "EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "POST_REMEDY_WATCH_OPENED", "POST_REMEDY_WATCH_CLOSED",
-		"INCIDENT_OPENED", "CONNECTOR_QUALIFIED", "EXPOSURE_RECORDED", "WORK_ORDER_ISSUED")...)
+		"INCIDENT_OPENED", "CONNECTOR_QUALIFIED", "EXPOSURE_RECORDED", "WORK_ORDER_ISSUED",
+		"TRIPWIRE_FIRED",     // minor 4.9 (A1768): a tripwire firing, written by Execution
+		"TRUST_REFUSED",      // minor 4.11 (A205): a Trust refusal, written by Trust beside DECISION_MADE
+		"HANDOFF_OPENED")...) // minor 4.13 (A1891): an operator opened a console-only handoff
 	// eventTypesV6 are the Record event types of contracts/schemas/record-event.v6.json (BEN-39 P1d): the v4 set (which v5 carries unchanged) and the three
 	// Mode 2 types. A test (v6_test.go) requires this set to equal the schema's enum.
 	eventTypesV6 = setOf(append(sorted(eventTypesV4), "PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED")...)
@@ -216,4 +221,10 @@ func InvalidField(err error) string {
 		return e.Field
 	}
 	return ""
+}
+
+// AboutHandoff reports whether a row is Outcome's verdict on the opening of a handoff (A1879, A1891; handoff-verdict-payload.v1) and not the verdict of a receipt. Its object_ref is the handoff's
+// reference, which no verdict of a receipt has. A reader that asks what a governed write came to must leave it out.
+func (r Row) AboutHandoff() bool {
+	return r.EventType == "VERDICT" && strings.HasPrefix(r.ObjectRef, "hof_")
 }
