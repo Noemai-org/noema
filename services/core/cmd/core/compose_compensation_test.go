@@ -1,0 +1,287 @@
+package main
+
+// RES-04 (REQ-RES-004; INV-03, INV-16, INV-19): the write path puts the compensation read in front of the revalidator it was given. SYNTHETIC.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Noemai-org/noema/services/core/evidence/layer"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
+)
+
+// passRevalidator is an inner revalidator that passes every write and counts its calls.
+type passRevalidator struct{ calls *int }
+
+func (p passRevalidator) Revalidate(context.Context, controller.Grant, controller.PlanStep) (controller.Revalidation, error) {
+	*p.calls++
+	return controller.Revalidation{Passed: true}, nil
+}
+
+// With no Evidence composed the target cannot be read, so every write the pack does not list is an error at E7 (the grant is then void), never a pass.
+func TestTheComposedWritePathReadsTheCompensationBeforeTheRevalidator(t *testing.T) {
+	calls := 0
+	in, st := wpEnv(wpIn(t, "ten_aa", "ten_bb")), sideStub{}
+	in.Seams = writePathSeams{Dispatcher: st, Revalidator: passRevalidator{&calls}, Intents: st, Plans: st, Verifier: st}
+	w, err := buildWritePath(context.Background(), in)
+	if err != nil || len(w.side.Controllers) != 2 {
+		t.Fatalf("write path %v, err %v", w, err)
+	}
+	pack, err := in.Pack(in.Env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for tenant, ctl := range w.side.Controllers {
+		g := controller.Grant{TenantID: tenant, PrincipalID: r4Principal, CorrelationID: g2pCorr, TargetRef: g2pSubject(), PackVersion: pack.Ref()}
+		rev, err := ctl.Reval.Revalidate(g2pCtx(t), g, controller.PlanStep{CapabilityID: firstPackID("cap.log_complaint_reference")})
+		if err == nil || rev.Passed || calls != 0 {
+			t.Errorf("%s: revalidation %+v, err %v, %d inner calls; want an error before the inner revalidator is asked", tenant, rev, err, calls)
+		}
+	}
+}
+
+// fakeTarget answers a fresh read with what it holds and keeps who asked.
+type fakeTarget struct {
+	got   readseal.FreshRead
+	err   error
+	asked *[]orchestrator.Session
+}
+
+func (f fakeTarget) Fresh(_ context.Context, s orchestrator.Session, _, _ string) (readseal.FreshRead, error) {
+	*f.asked = append(*f.asked, s)
+	return f.got, f.err
+}
+
+// settledRead is a read whose target is as the grant's evidence was: classified, every source KNOWN, at version 7.
+func settledRead(mutate func(*readseal.FreshRead)) readseal.FreshRead {
+	r := readseal.FreshRead{Class: readseal.Classified{ReconciliationID: "rec_AA11", Classification: "SUCCESS_CONFIRMED"}, Versions: map[string]string{"acme.src.primary": "7"},
+		Items: []layer.Item{{Source: "acme.src.primary", Status: contracts.EnumsV1FactStatusKNOWN}, {Source: "acme.src.second", Status: contracts.EnumsV1FactStatusUNKNOWN}}}
+	if mutate != nil {
+		mutate(&r)
+	}
+	return r
+}
+
+func compGrant() controller.Grant {
+	return controller.Grant{TenantID: "ten_aa", PrincipalID: "usr_aa", CorrelationID: "corr_AA11", TargetRef: "acme.thing:T1", PackVersion: "acme@1.0.0",
+		TargetVersions: []controller.TargetVersion{{ResourceRef: "acme.thing:T1", Source: "acme.src.primary", VersionToken: "7"}}}
+}
+
+// REQ-RES-004, INV-19: what each fresh read means for a write the pack does not list. Only a settled, unmoved target reaches the inner revalidator.
+func TestWhatAFreshReadMeansForTheWrite(t *testing.T) {
+	status := func(i int, s contracts.EnumsV1FactStatus) func(*readseal.FreshRead) {
+		return func(r *readseal.FreshRead) { r.Items[i].Status = s }
+	}
+	class := func(c string) func(*readseal.FreshRead) {
+		return func(r *readseal.FreshRead) { r.Class.Classification = c }
+	}
+	pendingFinality := func(r *readseal.FreshRead) { r.Class.Classification = string(reconcile.FinalityPending) }
+	const pass, void, refuse = "pass", "void", "error"
+	for name, tc := range map[string]struct {
+		read   func(*readseal.FreshRead)
+		grant  func(*controller.Grant)
+		err    error
+		want   string
+		change string
+	}{
+		"settled and unmoved":                 {want: pass},
+		"settled, finality pending":           {read: pendingFinality, want: pass},
+		"rejected":                            {read: class("REJECTED_CONFIRMED"), want: pass},
+		"compensated":                         {read: class("COMPENSATION_CONFIRMED"), want: void, change: controller.FactCompensation},
+		"compensated, under the stored name":  {read: class("REVERSED_CONFIRMED"), want: void, change: controller.FactCompensation},
+		"compensation pending":                {read: class("COMPENSATION_PENDING"), want: refuse},
+		"a contradiction":                     {read: class("CONTRADICTORY_STATE"), want: refuse},
+		"an unknown outcome":                  {read: class("EXECUTION_OUTCOME_UNKNOWN"), want: refuse},
+		"a possible duplicate":                {read: class("POSSIBLE_DUPLICATE"), want: refuse},
+		"partial":                             {read: class("PARTIAL"), want: refuse},
+		"an uncertain order":                  {read: class("EVENT_ORDER_UNCERTAIN"), want: refuse},
+		"insufficient evidence":               {read: class("INSUFFICIENT_EVIDENCE"), want: refuse},
+		"no classification":                   {read: class(""), want: refuse},
+		"a name that is not a classification": {read: class("REVERSED"), want: refuse},
+		"an open convergence window":          {read: func(r *readseal.FreshRead) { r.Class.WaitUntil = 1 }, want: refuse},
+		"the read failed":                     {err: errors.New("synthetic"), want: refuse},
+		"a source is unavailable":             {read: status(1, contracts.EnumsV1FactStatusUNAVAILABLE), want: refuse},
+		"a source is stale":                   {read: status(1, contracts.EnumsV1FactStatusSTALE), want: refuse},
+		"a source is ambiguous":               {read: status(1, contracts.EnumsV1FactStatusAMBIGUOUS), want: refuse},
+		"a source contradicts itself":         {read: status(1, contracts.EnumsV1FactStatusCONTRADICTORY), want: refuse},
+		"a source is not authorised":          {read: status(1, contracts.EnumsV1FactStatusUNAUTHORIZED), want: refuse},
+		"a status that does not exist":        {read: status(1, "SURE"), want: refuse},
+		"the target's own source is unknown":  {read: status(0, contracts.EnumsV1FactStatusUNKNOWN), want: refuse},
+		"nothing was read":                    {read: func(r *readseal.FreshRead) { r.Items = nil }, want: refuse},
+		"no version":                          {read: func(r *readseal.FreshRead) { r.Versions = nil }, want: refuse},
+		"the version moved":                   {read: func(r *readseal.FreshRead) { r.Versions["acme.src.primary"] = "8" }, want: void, change: factTargetVersion},
+		"the grant has no version":            {grant: func(g *controller.Grant) { g.TargetVersions = nil }, want: refuse},
+		"the version is another resource's":   {grant: func(g *controller.Grant) { g.TargetVersions[0].ResourceRef = "acme.thing:T2" }, want: refuse},
+		"another tenant's grant":              {grant: func(g *controller.Grant) { g.TenantID = "ten_bb" }, want: refuse},
+		"a target of another kind":            {grant: func(g *controller.Grant) { g.TargetRef = "acme.other:T1" }, want: refuse},
+		"a target that is no reference":       {grant: func(g *controller.Grant) { g.TargetRef = "" }, want: refuse},
+		"a pack that is not served":           {grant: func(g *controller.Grant) { g.PackVersion = "acme@2.0.0" }, want: refuse},
+		"no pack":                             {grant: func(g *controller.Grant) { g.PackVersion = "" }, want: refuse},
+	} {
+		calls, asked, g := 0, []orchestrator.Session{}, compGrant()
+		if tc.grant != nil {
+			tc.grant(&g)
+		}
+		r := compensationRevalidator{inner: passRevalidator{&calls}, allowed: map[string][]string{"acme@1.0.0": {"acme.cap.ok"}},
+			targets: map[string][]kindReads{"ten_aa": {{kind: "acme.thing", reads: fakeTarget{got: settledRead(tc.read), err: tc.err, asked: &asked}}}}}
+		rev, err := r.Revalidate(context.Background(), g, controller.PlanStep{CapabilityID: "acme.cap.write"})
+		got := pass
+		switch {
+		case err != nil:
+			got = refuse
+		case !rev.Passed:
+			got = void
+		}
+		if got != tc.want || (calls == 1) != (tc.want == pass) {
+			t.Errorf("%s: %s (%+v, %v), %d inner calls; want %s", name, got, rev, err, calls, tc.want)
+		}
+		if tc.change != "" && (len(rev.ChangedFacts) != 1 || rev.ChangedFacts[0] != tc.change) {
+			t.Errorf("%s: changed facts %v; want %s", name, rev.ChangedFacts, tc.change)
+		}
+		for _, s := range asked {
+			if s.TenantID != "ten_aa" || s.PrincipalID != "usr_aa" {
+				t.Errorf("%s: read as %+v; want the grant's own tenant and principal (INV-12)", name, s)
+			}
+		}
+	}
+}
+
+// A1965: a listed write is stopped by an observed compensation and by nothing else the read finds; a governed write whose target moved is left to its own revalidator, which names the pack's facts; a second reader's doubt or compensation counts.
+func TestTheAllowListTheGovernedWriteAndASecondReader(t *testing.T) {
+	calls, asked := 0, []orchestrator.Session{}
+	target := func(m func(*readseal.FreshRead)) kindReads {
+		return kindReads{kind: "acme.thing", reads: fakeTarget{got: settledRead(m), asked: &asked}}
+	}
+	moved := func(r *readseal.FreshRead) { r.Versions["acme.src.primary"] = "8" }
+	reversed := func(r *readseal.FreshRead) { r.Class.Classification = "COMPENSATION_CONFIRMED" }
+	doubtful := func(r *readseal.FreshRead) { r.Class.Classification = "PARTIAL" }
+	with := func(reads ...kindReads) compensationRevalidator {
+		calls, asked = 0, nil
+		return compensationRevalidator{inner: passRevalidator{&calls}, allowed: map[string][]string{"acme@1.0.0": {"acme.cap.ok"}}, targets: map[string][]kindReads{"ten_aa": reads}}
+	}
+	ctx, g, write := context.Background(), compGrant(), controller.PlanStep{CapabilityID: "acme.cap.write"}
+
+	listed := controller.PlanStep{CapabilityID: "acme.cap.ok"}
+	if rev, err := with(target(reversed)).Revalidate(ctx, g, listed); err != nil || rev.Passed || calls != 0 || !slices.Equal(rev.ChangedFacts, []string{controller.FactCompensation}) {
+		t.Errorf("listed, compensated: %+v, %v, %d inner calls; want a changed state", rev, err, calls)
+	}
+	if rev, err := with(target(doubtful), target(reversed)).Revalidate(ctx, g, listed); err != nil || rev.Passed || calls != 0 {
+		t.Errorf("listed, a doubt then a compensation: %+v, %v; want a changed state", rev, err)
+	}
+	unread := target(nil)
+	unread.reads = fakeTarget{err: errors.New("synthetic"), asked: &asked}
+	for name, k := range map[string]kindReads{"doubtful": target(doubtful), "moved": target(moved), "settled": target(nil), "not readable": unread} {
+		if rev, err := with(k).Revalidate(ctx, g, listed); err != nil || !rev.Passed || calls != 1 || len(asked) != 1 {
+			t.Errorf("listed, %s: %+v, %v, %d inner calls, %d reads; want one read and the inner answer", name, rev, err, calls, len(asked))
+		}
+	}
+	if rev, err := with().Revalidate(ctx, g, listed); err != nil || !rev.Passed || calls != 1 {
+		t.Errorf("listed, nothing reads the target: %+v, %v; want the inner answer", rev, err)
+	}
+	governed := controller.PlanStep{CapabilityID: "acme.cap.write", GovernedWrite: true}
+	if rev, err := with(target(moved)).Revalidate(ctx, g, governed); err != nil || !rev.Passed || calls != 1 {
+		t.Errorf("governed, moved: %+v, %v, %d inner calls; want its own revalidator asked", rev, err, calls)
+	}
+	if rev, err := with(target(reversed)).Revalidate(ctx, g, governed); err != nil || rev.Passed || calls != 0 {
+		t.Errorf("governed, compensated: %+v, %v, %d inner calls; want a changed state", rev, err, calls)
+	}
+	if rev, err := with(target(doubtful), target(reversed)).Revalidate(ctx, g, write); err != nil || rev.Passed || calls != 0 {
+		t.Errorf("a doubt then a compensation: %+v, %v; want a changed state", rev, err)
+	}
+	other := target(doubtful)
+	other.kind = "acme.other"
+	if rev, err := with(other, target(nil)).Revalidate(ctx, g, write); err != nil || !rev.Passed || len(asked) != 1 {
+		t.Errorf("a reader of another kind: %+v, %v, %d reads; want only the target's own kind asked", rev, err, len(asked))
+	}
+	if _, err := with(target(nil), target(doubtful)).Revalidate(ctx, g, write); err == nil || calls != 0 {
+		t.Errorf("one settled reader and one doubtful: err %v, %d inner calls; want an error", err, calls)
+	}
+}
+
+// compEvidence is an Evidence adapter that reads one kind for one tenant; nothing is dialled.
+func compEvidence(tenant, kind string) *readseal.Adapter {
+	return &readseal.Adapter{TenantID: tenant, ResourceKind: kind}
+}
+
+// INV-12, A1396: the reads are found per tenant and kind in the stand-in's router and in the held reads in front of it.
+func TestTheFreshReadersAreEachTenantsOwn(t *testing.T) {
+	base := tenantEvidence{"ten_aa": compEvidence("ten_aa", "acme.thing"), "ten_cc": nil}
+	kinds := func(e orchestrator.Evidence) string {
+		var out []string
+		for tenant, ks := range freshTargetsOf(e) {
+			for _, k := range ks {
+				out = append(out, tenant+"/"+k.kind)
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	held := map[string]map[string]orchestrator.Evidence{"ten_aa": {"n1": compEvidence("ten_aa", "beta.record")}, "ten_bb": {"n1": compEvidence("ten_bb", "beta.record")}}
+	for name, tc := range map[string]struct {
+		e    orchestrator.Evidence
+		want string
+	}{
+		"the router":       {base, "ten_aa/acme.thing"},
+		"the held reads":   {routedEvidence{base: base, byNode: held}, "ten_aa/acme.thing ten_aa/beta.record ten_bb/beta.record"},
+		"held reads alone": {routedEvidence{byNode: held}, "ten_aa/beta.record ten_bb/beta.record"},
+		"none":             {nil, ""},
+	} {
+		if got := kinds(tc.e); got != tc.want {
+			t.Errorf("%s: %q; want %q", name, got, tc.want)
+		}
+	}
+}
+
+// A794, INV-16: the allow-list is the served pack's own; an absent revalidator stays absent, so the gap that names it stays; a limits file that cannot be read stops the process.
+func TestTheAllowListIsThePacksOwn(t *testing.T) {
+	v := tiVerified(t)
+	load := func(limits map[string][]byte) *trustpack.Pack {
+		p, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, limits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	full, none := load(v.Limits), load(nil)
+	calls := 0
+	r, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{full})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Allowed []string `json:"allowed_under_freeze"`
+	}
+	for _, raw := range v.Limits { // read from the served file, so the test holds for each version of the pack (A2040)
+		if err := json.Unmarshal(raw, &file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := slices.Sorted(slices.Values(file.Allowed))
+	if len(want) == 0 {
+		t.Fatal("the served pack names no step for a frozen target")
+	}
+	if got := r.(compensationRevalidator).allowed[full.Ref()]; !slices.Equal(got, want) {
+		t.Errorf("allowed %v; want the pack's own %v", got, want)
+	}
+	if r, err = writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{none}); err != nil || len(r.(compensationRevalidator).allowed[none.Ref()]) != 0 {
+		t.Errorf("a pack with no limits: %+v, %v; want nothing allowed", r, err)
+	}
+	if _, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{full, none}); !errors.Is(err, errWritePackConflict) {
+		t.Errorf("one reference with two lists: %v; want a conflict", err)
+	}
+	if _, err := writePathRevalidatorOf(passRevalidator{&calls}, nil, []*trustpack.Pack{load(map[string][]byte{"limits/x.json": []byte(`{}`)})}); err == nil {
+		t.Error("a limits file that is not one was accepted")
+	}
+	if r, err := writePathRevalidatorOf(nil, nil, []*trustpack.Pack{full}); err != nil || r != nil {
+		t.Errorf("no revalidator: %v, %v; want none", r, err)
+	}
+}

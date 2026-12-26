@@ -111,6 +111,9 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 	if s.Dispatcher, err = writePathDispatcherOf(s.Dispatcher, packs); err != nil {
 		return nil, err
 	}
+	if s.Revalidator, err = writePathRevalidatorOf(s.Revalidator, in.Components.Ports.Evidence, packs); err != nil { // RES-04: the compensation read, in front of E7's own reads
+		return nil, err
+	}
 	side, err := buildExecutionSide(in.Env, in.Parts, s)
 	if err != nil {
 		return nil, err

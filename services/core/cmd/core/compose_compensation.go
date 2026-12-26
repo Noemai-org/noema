@@ -1,0 +1,228 @@
+package main
+
+// compose_compensation.go puts compensation precedence in front of E7's revalidator (RES-04; A794, A1965; REQ-RES-004, US-13; INV-03, INV-12, INV-16, INV-17, INV-19). The grant's
+// target is read again and reconciled just before the spend, through the tenant's own Evidence adapter: never the sealed snapshot, never a model. An observed compensation voids the grant as a changed
+// state, whatever the pack lists. Anything that leaves the state in doubt is an error, and the Controller then voids the grant as a revalidation that could not be made, except for a step the pack
+// lists for a frozen target.
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
+)
+
+// factTargetVersion is the changed fact named when the target's version is no longer the one the grant was issued against.
+const factTargetVersion = "target_version"
+
+// The errors carry no tenant, reference, status or payload (AGENT-13).
+var (
+	errCompensationPack   = errors.New("cmd/core: the grant's pack is not one the write path serves")
+	errCompensationSource = errors.New("cmd/core: nothing reads the grant's target for a revalidation")
+	errCompensationState  = errors.New("cmd/core: the state of the grant's target is not settled by a fresh read")
+)
+
+// freshTargets reads and reconciles one target now; *readseal.Adapter is the real one.
+type freshTargets interface {
+	Fresh(ctx context.Context, s orchestrator.Session, correlationID, targetRef string) (readseal.FreshRead, error)
+}
+
+// kindReads is the reader of one resource kind.
+type kindReads struct {
+	kind  string
+	reads freshTargets
+}
+
+// compensationRevalidator is controller.Precedence bound to each grant: the allow-list is that of the pack the grant names, and the read is of the grant's own target as its own principal.
+type compensationRevalidator struct {
+	inner   controller.Revalidator
+	targets map[string][]kindReads // by tenant
+	allowed map[string][]string    // by pack reference
+}
+
+var _ controller.Revalidator = compensationRevalidator{}
+
+// writePathRevalidatorOf puts the compensation read in front of next. An absent revalidator stays the named gap it is, and with no served pack there is no write path to protect. A tenant whose
+// target nothing can read keeps the check: its writes are refused at E7, except the steps its pack lists.
+func writePathRevalidatorOf(next controller.Revalidator, evidence orchestrator.Evidence, packs []*trustpack.Pack) (controller.Revalidator, error) {
+	if absent(next) || len(packs) == 0 {
+		return next, nil
+	}
+	allowed := map[string][]string{}
+	for _, p := range packs {
+		list, err := allowedInDoubt(p)
+		if err != nil {
+			return nil, err
+		}
+		if prev, ok := allowed[p.Ref()]; ok && !slices.Equal(prev, list) {
+			return nil, errWritePackConflict
+		}
+		allowed[p.Ref()] = list
+	}
+	return compensationRevalidator{inner: next, targets: freshTargetsOf(evidence), allowed: allowed}, nil
+}
+
+// allowedInDoubt is the pack's one list of steps for a frozen target (`allowed_under_freeze`, A794); the same list holds while the state is not known (A1965). A pack with no limits files, or whose limits name no list, allows nothing.
+func allowedInDoubt(p *trustpack.Pack) ([]string, error) {
+	files := p.LimitsFiles()
+	if len(files) == 0 {
+		return nil, nil
+	}
+	_, doc, err := trustLimitsOf(packload.Pack{Pack: p.PackBytes(), Limits: files})
+	if err != nil || doc.AllowedUnderFreeze == nil {
+		return nil, err
+	}
+	return slices.Clone(*doc.AllowedUnderFreeze), nil
+}
+
+// freshTargetsOf gives each tenant's Evidence adapters by the resource kind they read. An Evidence port that is not one of the composed ones gives none.
+func freshTargetsOf(evidence orchestrator.Evidence) map[string][]kindReads {
+	out := map[string][]kindReads{}
+	add := func(tenant string, e orchestrator.Evidence) {
+		if a, ok := e.(*readseal.Adapter); ok && a != nil {
+			out[tenant] = append(out[tenant], kindReads{kind: a.ResourceKind, reads: a})
+		}
+	}
+	switch e := evidence.(type) {
+	case tenantEvidence:
+		for tenant, a := range e {
+			add(tenant, a)
+		}
+	case routedEvidence:
+		if base, ok := e.base.(tenantEvidence); ok {
+			out = freshTargetsOf(base)
+		}
+		for tenant, nodes := range e.byNode {
+			for _, node := range slices.Sorted(maps.Keys(nodes)) {
+				add(tenant, nodes[node])
+			}
+		}
+	}
+	return out
+}
+
+// kindOf is the resource kind of a reference, `<kind>:<id>`; Fresh checks the whole of it.
+func kindOf(ref string) string {
+	kind, _, _ := strings.Cut(ref, ":")
+	return kind
+}
+
+// Revalidate implements controller.Revalidator.
+func (r compensationRevalidator) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
+	allowed, ok := r.allowed[g.PackVersion]
+	if !ok {
+		return controller.Revalidation{}, errCompensationPack
+	}
+	read := &targetRead{grant: g, from: r.targets[g.TenantID]}
+	return controller.Precedence{Inner: movedTarget{read: read, listed: slices.Contains(allowed, step.CapabilityID), inner: r.inner}, Compensations: read, AllowedInDoubt: allowed}.Revalidate(ctx, g, step)
+}
+
+// targetRead is the fresh read of one grant's target.
+type targetRead struct {
+	grant controller.Grant
+	from  []kindReads
+	moved bool // the target's version is not the grant's
+}
+
+var _ controller.CompensationReader = (*targetRead)(nil)
+
+// Compensated implements controller.CompensationReader for the grant it was built for, and for no other tenant or target (INV-12). Every reader of the target's kind must answer: one that shows the
+// compensation is enough to void, and one that leaves a doubt is an error.
+func (t *targetRead) Compensated(ctx context.Context, tenantID, targetRef string) (bool, error) {
+	if tenantID != t.grant.TenantID || targetRef != t.grant.TargetRef {
+		return false, errCompensationSource
+	}
+	asked, compensated := false, false
+	var doubt error
+	for _, k := range t.from {
+		if k.kind != kindOf(targetRef) {
+			continue
+		}
+		asked = true
+		got, err := k.reads.Fresh(ctx, orchestrator.Session{TenantID: tenantID, PrincipalID: t.grant.PrincipalID}, t.grant.CorrelationID, targetRef)
+		if err != nil {
+			doubt = errors.Join(doubt, err)
+			continue
+		}
+		seen, err := t.judge(got)
+		doubt, compensated = errors.Join(doubt, err), compensated || seen
+	}
+	switch {
+	case compensated:
+		return true, nil
+	case !asked:
+		return false, errCompensationSource
+	}
+	return false, doubt
+}
+
+// judge says whether the read shows the compensation. "No" needs a settled state: no source that failed, is stale or is ambiguous, no open convergence window, a classification that names an
+// understood state, and a KNOWN answer from each source the grant's version of this target came from (INV-19). It notes when that version has moved.
+func (t *targetRead) judge(got readseal.FreshRead) (bool, error) {
+	class, ok := reconcile.ParseClassification(got.Class.Classification)
+	if ok && class == reconcile.CompensationConfirmed {
+		return true, nil
+	}
+	if !ok || got.Class.WaitUntil != 0 || !settledState(class) {
+		return false, errCompensationState
+	}
+	known := map[string]bool{}
+	for _, it := range got.Items {
+		switch it.Status {
+		case contracts.EnumsV1FactStatusKNOWN:
+			known[it.Source] = true
+		case contracts.EnumsV1FactStatusUNKNOWN, contracts.EnumsV1FactStatusINFERRED: // cannot satisfy a rule, so the classification does not rest on it
+		default:
+			return false, errCompensationState
+		}
+	}
+	bound := false
+	for _, v := range t.grant.TargetVersions {
+		if v.ResourceRef != t.grant.TargetRef {
+			continue
+		}
+		now := got.Versions[v.Source]
+		if !known[v.Source] || now == "" {
+			return false, errCompensationState
+		}
+		bound, t.moved = true, t.moved || now != v.VersionToken
+	}
+	if !bound {
+		return false, errCompensationState
+	}
+	return false, nil
+}
+
+// settledState reports a classification that names an understood state with no compensation. The others (a contradiction, an unknown outcome, a possible duplicate, a partial or uncertain order,
+// insufficient evidence) and a compensation still pending can each hide one, so the write stops (INV-16).
+func settledState(c reconcile.Classification) bool {
+	switch c {
+	case reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.OriginAppliedCounterpartUnconfirmed, reconcile.FinalityPending:
+		return true
+	}
+	return false
+}
+
+// movedTarget refuses a write whose target has moved since the seal, and asks the inner revalidator otherwise. A governed write's own revalidator compares that version itself and names the
+// pack's facts for it, so it is left to answer; a step the pack lists for a frozen target does not rest on the target's state, so a move does not stop it.
+type movedTarget struct {
+	read   *targetRead
+	listed bool
+	inner  controller.Revalidator
+}
+
+func (m movedTarget) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
+	if m.read.moved && !m.listed && !step.GovernedWrite {
+		return controller.Revalidation{ChangedFacts: []string{factTargetVersion}}, nil
+	}
+	return m.inner.Revalidate(ctx, g, step)
+}

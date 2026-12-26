@@ -51,8 +51,8 @@ func unionView(t *testing.T, rows ...chain.Row) freezeView {
 
 func TestALaterContradictionFreezeDoesNotMaskAnUncleredReversalFreeze(t *testing.T) {
 	v := unionView(t, unionSet(1, "evt_rev1", "REVERSAL"), unionSet(2, "evt_con1", "CONTRADICTION"))
-	if v.State() != reconcile.FreezeRecorded {
-		t.Fatalf("state %v; want recorded", v.State())
+	if v.State() != reconcile.FreezeCompensated {
+		t.Fatalf("state %v; want compensated", v.State())
 	}
 	if r, ok := v.Open(reconcile.CauseCompensation); !ok || r.EventID != "evt_rev1" {
 		t.Errorf("open compensation %v %v; want evt_rev1", r.EventID, ok)
@@ -69,8 +69,8 @@ func TestClearingAContradictionNeverClearsACompensation(t *testing.T) {
 		"with no cause, as before A794": unionClear(3, "evt_clr1", "", ""),
 	} {
 		v := unionView(t, unionSet(1, "evt_rev1", "REVERSAL"), unionSet(2, "evt_con1", "CONTRADICTION"), clear)
-		if v.State() != reconcile.FreezeRecorded {
-			t.Errorf("%s: state %v; want recorded (the compensation stays)", name, v.State())
+		if v.State() != reconcile.FreezeCompensated {
+			t.Errorf("%s: state %v; want compensated (the compensation stays)", name, v.State())
 		}
 		if _, ok := v.Open(reconcile.CauseCompensation); !ok {
 			t.Errorf("%s: the compensation freeze was cleared", name)
@@ -121,8 +121,8 @@ func TestATrustClearingLiftsTheContradictionFreezeOnlyAndNamesTheSetRow(t *testi
 	if err := w.liftBy(t, reconcile.ClearedByEscalation, esc.DecisionID); err != nil {
 		t.Fatalf("the contradiction freeze was not lifted: %v", err)
 	}
-	if got := w.state(t); got != reconcile.FreezeRecorded {
-		t.Fatalf("state %v after lifting the contradiction; want FreezeRecorded (the compensation stays)", got)
+	if got := w.state(t); got != reconcile.FreezeCompensated {
+		t.Fatalf("state %v after lifting the contradiction; want FreezeCompensated (the compensation stays)", got)
 	}
 	var sets []chain.Row
 	var cleared *chain.Row

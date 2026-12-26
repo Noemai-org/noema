@@ -1,8 +1,8 @@
 package controller_test
 
 // RES-04 (REQ-RES-004, US-13; INV-03, INV-07, INV-16, INV-20; SoT 35.5): an observed compensation ends further action on the money question. At E7 a grant whose target is compensated is void
-// as STATE_CHANGED and reaches nothing, except a capability the pack allows after a compensation (escalation or evidence actions required by policy). A compensation that cannot be read voids
-// the grant as REVALIDATION_UNAVAILABLE: the answer is never "not compensated". All data is SYNTHETIC; the faults are the simulation's.
+// as STATE_CHANGED and reaches nothing, whatever the pack allows (A1965). A target whose state cannot be established voids the grant as REVALIDATION_UNAVAILABLE, and the answer is never "not
+// compensated"; only a capability the pack lists goes on then, for the inner Revalidator to decide. All data is SYNTHETIC; the faults are the simulation's.
 
 import (
 	"context"
@@ -32,7 +32,7 @@ func precedenceRun(t *testing.T, rev *compensationFake, allowed []string, edit f
 	if edit != nil {
 		edit(w)
 	}
-	c.Reval = controller.Precedence{Inner: w, Compensations: rev, AllowedAfterCompensation: allowed}
+	c.Reval = controller.Precedence{Inner: w, Compensations: rev, AllowedInDoubt: allowed}
 	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
 	return w.Snapshot(), out, err, g.Grant.GrantID
 }
@@ -61,10 +61,39 @@ func TestATargetThatIsNotCompensatedRunsAsBefore(t *testing.T) {
 	}
 }
 
-func TestACapabilityThePackAllowsAfterACompensationIsNotStopped(t *testing.T) {
-	s, _, err, id := precedenceRun(t, &compensationFake{compensated: true}, []string{Capability}, nil)
+// One source shows the compensation and another fails: it is shown, so the write is void as a changed fact and not as a check that could not be made, for a listed capability too.
+func TestACompensationThatOneSourceShowsStopsTheWriteWhenAnotherFails(t *testing.T) {
+	for _, allowed := range [][]string{nil, {Capability}} {
+		s, _, _, id := precedenceRun(t, &compensationFake{compensated: true, err: errors.New("synthetic: the other source is unreachable")}, allowed, nil)
+		if s.Voids[id] != controller.VoidStateChanged || len(s.Dispatches) != 0 {
+			t.Errorf("listed %v: void %q, %d dispatches; want STATE_CHANGED and nothing reached", allowed, s.Voids[id], len(s.Dispatches))
+		}
+	}
+}
+
+// A1965: after a confirmed compensation no further write is made, the listed ones included.
+func TestACapabilityThePackListsIsStoppedByACompensationToo(t *testing.T) {
+	s, _, _, id := precedenceRun(t, &compensationFake{compensated: true}, []string{Capability}, nil)
+	if s.Voids[id] != controller.VoidStateChanged || len(s.Dispatches) != 0 || len(s.Spent) != 0 {
+		t.Fatalf("void %q, %d dispatches, %d spent; want STATE_CHANGED and nothing reached", s.Voids[id], len(s.Dispatches), len(s.Spent))
+	}
+}
+
+// A1965: while the state of the target is in doubt a listed capability goes on, and the inner Revalidator still decides it.
+func TestACapabilityThePackListsGoesOnWhileTheStateIsInDoubt(t *testing.T) {
+	doubt := func() *compensationFake {
+		return &compensationFake{err: errors.New("synthetic: the state is not settled")}
+	}
+	s, _, err, id := precedenceRun(t, doubt(), []string{Capability}, nil)
 	if err != nil || s.Voids[id] != "" || len(s.Dispatches) != 1 {
-		t.Fatalf("err %v, void %q, %d dispatches; want the allowed capability to run", err, s.Voids[id], len(s.Dispatches))
+		t.Fatalf("err %v, void %q, %d dispatches; want the listed capability to run", err, s.Voids[id], len(s.Dispatches))
+	}
+	s, _, _, id = precedenceRun(t, doubt(), []string{Capability}, func(w *World) { w.RevalChanged = []string{"ownership"} })
+	if s.Voids[id] != controller.VoidStateChanged || len(s.Dispatches) != 0 {
+		t.Fatalf("void %q, %d dispatches; want the inner's STATE_CHANGED", s.Voids[id], len(s.Dispatches))
+	}
+	if s, _, _, id = precedenceRun(t, doubt(), []string{"sim.cap.other"}, nil); s.Voids[id] != controller.VoidRevalidationFailed || len(s.Dispatches) != 0 {
+		t.Fatalf("another capability: void %q, %d dispatches; want REVALIDATION_UNAVAILABLE and none", s.Voids[id], len(s.Dispatches))
 	}
 }
 

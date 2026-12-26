@@ -136,12 +136,12 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	if err != nil {
 		return orchestrator.EvidenceRef{}, err
 	}
-	items, err := a.Transactions.ReadTransaction(ctx, sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+	items, err := a.Transactions.ReadTransaction(ctx, scopeOf(s), admitted.CorrelationID, txRef)
 	if err != nil {
 		return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the transaction: %w", err)
 	}
 	if a.Cases != nil { // the case lists are read after the transaction, as the same session, and sealed with it (A1250)
-		caseItems, err := a.Cases.ReadCases(ctx, sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+		caseItems, err := a.Cases.ReadCases(ctx, scopeOf(s), admitted.CorrelationID, txRef)
 		if err != nil {
 			return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the case lists: %w", err)
 		}
@@ -252,4 +252,9 @@ var _ Transactions = EntityReads{}
 // ReadTransaction reads every entity of the subject as the session and records one item for each.
 func (e EntityReads) ReadTransaction(ctx context.Context, s sourceread.Scope, correlationID, subjectID string) ([]layer.Item, error) {
 	return e.Reader.ReadTransaction(ctx, entityread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, correlationID, subjectID)
+}
+
+// scopeOf is whose read this is: the session's tenant and principal (INV-12).
+func scopeOf(s orchestrator.Session) sourceread.Scope {
+	return sourceread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}
 }

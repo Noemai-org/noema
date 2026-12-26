@@ -195,7 +195,7 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	if err != nil {
 		return err
 	}
-	if v.State() != reconcile.FreezeRecorded {
+	if len(v.open) == 0 {
 		return ErrNothingToClear
 	}
 	set, ok := v.Open(reconcile.CauseContradiction)
@@ -373,9 +373,12 @@ func payloadFreezeEventID(r chain.Row) string {
 	return p.FreezeEventID
 }
 
-// State is the recorded state of the union: recorded while any SET is open, cleared when rows exist and none is open, none when no row exists.
+// State is the recorded state of the union: compensated while a compensation's SET is open, recorded while any other is, cleared when rows exist and none is open, none when no row exists.
 func (v freezeView) State() reconcile.RecordedFreeze {
+	_, compensated := v.Open(reconcile.CauseCompensation)
 	switch {
+	case compensated:
+		return reconcile.FreezeCompensated
 	case len(v.open) > 0:
 		return reconcile.FreezeRecorded
 	case v.seen:
