@@ -68,7 +68,7 @@ func verifier(t *testing.T, dir, iss string, clk clock.Clock) *operator.Verifier
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := operator.NewVerifier(operator.Config{Keys: map[string]*ecdsa.PublicKey{name: pub}, Issuer: iss, MaxLifetime: time.Minute, Clock: clk,
+	v, err := operator.NewVerifier(operator.Config{Keys: map[string]*ecdsa.PublicKey{name: pub}, Issuer: iss, MaxLifetime: time.Minute, Profile: operator.ProfileBench, Clock: clk,
 		Policy: operator.Policy{MaxAge: time.Hour, AllowedAMR: []string{"pwd", "hwk"}, PossessionAMR: []string{"hwk"}}})
 	if err != nil {
 		t.Fatal(err)

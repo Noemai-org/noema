@@ -86,7 +86,7 @@ def findings(cfg):
         bad.append("the evidence directory must be an empty tmpfs: the repository's default is no capability evidence record")
     cmd = [str(c) for c in svc.get("command") or []]
     want = {"--tenant": "ten_alpha", "--dsn-file": "/run/ops-dsn/ten_alpha", "--key-dir": "/run/ops-keys", "--pack-dir": "/run/packs", "--pack-set-root": "/run/pack-set", "--pack-set-manifests": "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json",
-            "--evidence-dir": "/run/mode-evidence", "--modes-file": "/run/modes/bench_modes.synthetic.json",
+            "--profile": "bench", "--evidence-dir": "/run/mode-evidence", "--modes-file": "/run/modes/bench_modes.synthetic.json",
             "--operator-key-dir": "/run/operator-keys", "--operator-issuer": "bench-operator-idp", "--operator-max-lifetime-seconds": "71", "--operator-skew-seconds": "7",
             "--operator-stepup-max-age-seconds": "72", "--operator-stepup-allowed-amr": "x-factor", "--operator-stepup-possession-amr": "x-factor"}
     for flag, value in want.items():
@@ -132,6 +132,7 @@ MUTANTS = {
     "it takes a token as an argument": lambda s: s["command"].extend(["--operator-token", "x"]),
     "it trusts another key": lambda s: [v.update({"source": "/h/elsewhere"}) for v in s["volumes"] if v["target"] == "/run/operator-keys"],
     "it sees the operator's private key": lambda s: [v.update({"source": "/tmp/noema-bench-out/idp"}) for v in s["volumes"] if v["target"] == "/run/operator-keys"],
+    "it does not say that it is the bench": lambda s: [s["command"].pop(s["command"].index("--profile") + 1), s["command"].remove("--profile")] if "--profile" in s["command"] else None,
     "it seeds another tenant": lambda s: s["command"].__setitem__(s["command"].index("--tenant") + 1, "ten_other"),
     "it reads another seed file": lambda s: s["command"].__setitem__(s["command"].index("--modes-file") + 1, "/run/modes/other.json"),
     "it starts before the schema and the tenants": lambda s: s["depends_on"].pop("tenants-provision"),
@@ -167,6 +168,21 @@ class ModesOverlay(unittest.TestCase):
         cfg = copy.deepcopy(self.cfg)
         cfg["services"]["core"].setdefault("volumes", []).append({"type": "bind", "source": "/h/synthetic/modes", "target": "/run/modes", "read_only": True})
         self.assertTrue(findings(cfg))
+
+    def test_no_deployable_profile_is_told_it_is_the_bench_or_given_an_operator_setting(self):
+        """A2236: outside the bench and the test profile the core refuses the synthetic login and the bench's values; no other profile of the stack may name either."""
+        for profile in ("dev", "ci", "demo"):
+            with self.subTest(profile):
+                cmd = ["docker", "compose", "-f", str(profiles.COMPOSE_FILE), "--profile", profile, "config", "--format", "json"]
+                out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **profiles.BENCH_ENV, **OPERATOR_ENV})
+                self.assertEqual(out.returncode, 0, out.stderr[:300])
+                services = json.loads(out.stdout)["services"]
+                self.assertTrue(services)
+                for name, svc in services.items():
+                    env = svc.get("environment") or {}
+                    self.assertNotIn(env.get("NOEMA_PROFILE"), ("bench", "test"), name)
+                    self.assertEqual([k for k in env if k.startswith("NOEMA_OPS_OPERATOR_")], [], name)
+                    self.assertNotIn("--profile", [str(c) for c in (svc.get("command") or [])], name)
 
     def test_the_default_bench_stack_has_no_modes_service(self):
         files = [str(profiles.COMPOSE_FILE)] + [str(profiles.COMPOSE_FILE.parent / f) for f in profiles.BENCH_OVERLAYS]

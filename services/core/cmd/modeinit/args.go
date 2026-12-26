@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	usage = "usage: modeinit --tenant ID --operator-key-dir DIR --operator-issuer ISSUER --operator-max-lifetime-seconds N --operator-skew-seconds N [--operator-stepup-max-age-seconds N --operator-stepup-allowed-amr LIST --operator-stepup-possession-amr LIST] --dsn-file FILE --key-dir DIR --key-max-active N --pack-dir DIR --pack-manifest FILE --pack-max-bytes N [--pack-set-root DIR --pack-set-manifests 'REF=FILE ...'] --evidence-dir DIR --modes-file FILE < TOKENS (one operator token for each setting of the file, one on a line)"
+	usage = "usage: modeinit --tenant ID --operator-key-dir DIR --operator-issuer ISSUER --operator-max-lifetime-seconds N --operator-skew-seconds N [--operator-stepup-max-age-seconds N --operator-stepup-allowed-amr LIST --operator-stepup-possession-amr LIST] --dsn-file FILE --key-dir DIR --key-max-active N --pack-dir DIR --pack-manifest FILE --pack-max-bytes N [--pack-set-root DIR --pack-set-manifests 'REF=FILE ...'] [--profile NAME] --evidence-dir DIR --modes-file FILE < TOKENS (one operator token for each setting of the file, one on a line)"
 
 	// maxKeyFiles is an operating limit of this command, not a safety threshold: a run mounts a handful of keys.
 	maxKeyFiles = 16
@@ -26,7 +26,9 @@ var (
 	tenantRe = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
 	issuerRe = regexp.MustCompile(`\A[\x21-\x7e]{1,256}\z`)
 	skewRe   = regexp.MustCompile(`\A(0|[1-9][0-9]{0,8})\z`)
-	bytesRe  = regexp.MustCompile(`\A[1-9][0-9]{0,15}\z`)
+	// profileRe: the run profile is one plain word; which one it is, the verifier judges.
+	profileRe = regexp.MustCompile(`\A[a-z]{1,16}\z`)
+	bytesRe   = regexp.MustCompile(`\A[1-9][0-9]{0,15}\z`)
 )
 
 // errArgument marks an argument value the command refuses. The flag package's own error would quote the value, so it is never printed: the caller prints the usage line only.
@@ -80,11 +82,11 @@ func (o *onceCount) Set(v string) error {
 	return nil
 }
 
-// parseArgs validates the arguments. false is a usage refusal; nothing about the arguments is reported beyond that. Every argument is required but the two of the pack set (A2116) and the three of the step-up policy, each group given whole or not at all, and none has a default (AGENT-16). A secret is never an
+// parseArgs validates the arguments. false is a usage refusal; nothing about the arguments is reported beyond that. Every argument is required but the profile, the two of the pack set (A2116) and the three of the step-up policy, each group given whole or not at all, and none has a default (AGENT-16): no profile is a deployment. A secret is never an
 // argument: the DSN and the signing keys are files and the operator tokens are on standard input.
 func parseArgs(args []string) (settings, bool) {
-	var tenant, opKeys, issuer, skew, allowed, possession, dsn, keyDir, packDir, manifest, setRoot, setManifests, evidence, modesFile onceString
-	tenant.re, issuer.re, skew.re = tenantRe, issuerRe, skewRe
+	var tenant, opKeys, issuer, skew, allowed, possession, dsn, keyDir, packDir, manifest, setRoot, setManifests, evidence, modesFile, profile onceString
+	tenant.re, issuer.re, skew.re, profile.re = tenantRe, issuerRe, skewRe, profileRe
 	lifetime, stepUpAge := onceCount{max: int64(session.CeilingLifetime / time.Second), re: bytesRe}, onceCount{max: maxSeconds, re: bytesRe}
 	maxActive := onceCount{max: maxKeyFiles}
 	packBytes := onceCount{re: bytesRe}
@@ -106,6 +108,7 @@ func parseArgs(args []string) (settings, bool) {
 	fs.Var(&packBytes, "pack-max-bytes", "the bound on the manifest and each pack file")
 	fs.Var(&setRoot, "pack-set-root", "the directory of the packs of the tenants' sets, each under its ref; given with --pack-set-manifests or not at all")
 	fs.Var(&setManifests, "pack-set-manifests", "each ref and its manifest, relative to its own directory: REF=FILE, with a space between two")
+	fs.Var(&profile, "profile", "the run profile; without it, and in every profile but bench and test, the benchmark's synthetic login is refused (A2236)")
 	fs.Var(&evidence, "evidence-dir", "the directory of the committed capability evidence records (may be empty)")
 	fs.Var(&modesFile, "modes-file", "the JSON file of the initial settings")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
@@ -119,7 +122,7 @@ func parseArgs(args []string) (settings, bool) {
 	if setRoot.set != setManifests.set {
 		return settings{}, false
 	}
-	id := identitySettings{keyDir: opKeys.val, issuer: issuer.val, maxLifetime: time.Duration(lifetime.val) * time.Second}
+	id := identitySettings{profile: profile.val, keyDir: opKeys.val, issuer: issuer.val, maxLifetime: time.Duration(lifetime.val) * time.Second}
 	leeway, err := strconv.Atoi(skew.val)
 	if err != nil {
 		return settings{}, false

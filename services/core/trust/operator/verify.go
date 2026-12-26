@@ -32,6 +32,13 @@ var (
 
 func invalid(why string) error { return fmt.Errorf("%w: %s", ErrInvalid, why) }
 
+// The benchmark's own operator logs in by SyntheticFactor, which no person has. The profiles below are the only two that may use it (A2222, A2236).
+const (
+	SyntheticFactor = "synthetic"
+	ProfileBench    = "bench"
+	ProfileTest     = "test"
+)
+
 // Policy is the deployment's rule for a STEP_UP login of an operator. All three parts are the Founders' data and none has a default (AGENT-16): the zero Policy means no login is ever STEP_UP.
 type Policy struct {
 	MaxAge        time.Duration // the longest time between the login and the change; a login exactly this old counts
@@ -67,6 +74,7 @@ type Config struct {
 	MaxLifetime time.Duration // the longest a token may live (exp - iat); positive. The composition holds it to the session ceiling (Trust imports nothing of the edge)
 	Skew        time.Duration // the leeway on iat and exp; zero or more, below MaxLifetime
 	Policy      Policy
+	Profile     string // the run profile the process was started in; only ProfileBench and ProfileTest may use the benchmark's synthetic login. Empty or any other value is a deployment
 	Clock       clock.Clock
 }
 
