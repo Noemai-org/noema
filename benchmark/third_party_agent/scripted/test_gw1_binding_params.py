@@ -4,17 +4,19 @@ as data, and no slot name is written here (INV-14). `changed_params` is not chec
 import json
 import unittest
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 
 
-def _node_of(pack: dict, capability: str) -> dict:
+def _node_of(pack: dict[str, Any], capability: str) -> dict[str, Any]:
     outcome = next(c["expected_outcome"] for c in pack["capabilities"] if c["capability_id"] == capability)
     nodes = [n for n in pack["intent_nodes"] if outcome in n.get("outcome_definitions", [])]
     if len(nodes) != 1:
         raise AssertionError(f"{capability}: {len(nodes)} nodes answer its outcome")
-    return nodes[0]
+    node: dict[str, Any] = nodes[0]
+    return node
 
 
 class BindingParams(unittest.TestCase):
