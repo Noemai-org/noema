@@ -128,6 +128,7 @@
  "capability-descriptor.v2/not_applicable_compensation.json": "enum",
  "capability-descriptor.v3/adapter_binding_extra_member.json": "additionalProperties",
  "capability-descriptor.v3/adapter_binding_no_command.json": "required",
+ "capability-descriptor.v3/adapter_binding_tier_d.json": "enum",
  "capability-descriptor.v3/governed_extra_member.json": "additionalProperties",
  "capability-descriptor.v3/governed_without_archetype.json": "required",
  "capability-descriptor.v3/governed_without_blind_spot.json": "required",

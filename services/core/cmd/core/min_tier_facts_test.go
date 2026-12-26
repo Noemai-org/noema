@@ -35,7 +35,7 @@ func TestTheMinimumTierOfTheAdapterBindingReachesTheStep(t *testing.T) {
 		facts.SubjectParam = w.facts.f.SubjectParam
 		w.facts.f = facts
 		step, err := w.src.Plan(plsDeadline(t), w.grant)
-		if err != nil || step.GovernedWrite || step.MinConnectorTier != want || step.ConnectorRef != "ledger.primary" {
+		if err != nil || step.GovernedWrite || step.MinConnectorTier != want || step.ConnectorRef != d.AdapterBinding.ConnectorRef {
 			t.Errorf("%s: %+v, %v; want the declared minimum %q", name, step, err, want)
 		}
 	}
