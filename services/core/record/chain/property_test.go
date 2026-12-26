@@ -27,14 +27,15 @@ import (
 // execution_rw, with events that are valid by construction: any rejection is therefore a finding.
 
 type propDB struct {
-	t     *testing.T
-	ctx   context.Context
-	admin *pgxpool.Pool
-	dsn   string
-	pools map[string]*pgxpool.Pool // per tenant and emitter: the login the mapping binds to that emitter (DEBT-04, DEBT-07)
-	app   *chain.Appender
-	clk   *clock.Manual
-	next  atomic.Int64
+	t          *testing.T
+	ctx        context.Context
+	cancelCase context.CancelFunc // the previous case's deadline, released when the next case starts
+	admin      *pgxpool.Pool
+	dsn        string
+	pools      map[string]*pgxpool.Pool // per tenant and emitter: the login the mapping binds to that emitter (DEBT-04, DEBT-07)
+	app        *chain.Appender
+	clk        *clock.Manual
+	next       atomic.Int64
 }
 
 // release closes the logins of one iteration, so a long property run never holds more connections than one iteration needs. The
@@ -74,6 +75,12 @@ func newPropDB(t *testing.T) *propDB {
 
 // tenant makes a tenant that no other iteration uses, so every iteration starts a fresh chain in the one database.
 func (p *propDB) tenant(t *rapid.T) string {
+	// A case has its own deadline (SR2 on noema#1917, finding 1): one context for the whole property ran out at 10000 checks.
+	if p.cancelCase != nil {
+		p.cancelCase()
+	}
+	p.ctx, p.cancelCase = context.WithTimeout(context.Background(), 2*time.Minute)
+	p.t.Cleanup(p.cancelCase)
 	id := fmt.Sprintf("ten_prop%d", p.next.Add(1))
 	if _, err := p.admin.Exec(p.ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, id); err != nil {
 		t.Fatalf("tenant: %v", err)

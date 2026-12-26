@@ -1,222 +1,447 @@
 {
- "version": "1",
+ "version": "2",
  "data_label": "SYNTHETIC",
- "source": "PERD 45.2 (v1.44). Tests are named from the tree at this head; kinds are read from the test bodies by tools/ci/check_inv_map.py. A row without a property test says so; it is a gap for G3 (TST-03), not a claim.",
+ "source": "SoT §45 (v1.23, INV-01..INV-38), PERD 45.2, REQ-TST-002; A2323, A2326. Statuses and their rules are in tools/ci/check_inv_map.py; faults are planted by tools/ci/inv_mutants.py.",
+ "sot": {
+  "invariants": 38
+ },
  "invariants": {
   "01": {
-   "statement": "Static check: trust, execution and outcome import no provider client, and no network call leaves to a provider host",
-   "tests": [
-    ".github/workflows/arch-lint.yml"
-   ],
-   "how": "static"
+   "statement": "No code path in Trust, Execution or the Outcome verdict calls a language model.",
+   "status": "GAP",
+   "reason": "static: arch-lint.yml has no test that plants a model import in trust/execution/outcome and sees it refused; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV01 rapid property test with a planted mutant (G3 follow-up)"
   },
   "02": {
-   "statement": "Fuzzed model outputs never reach the Planner unless schema-valid",
-   "tests": [
-    "services/core/understanding/interpreter/interpreter_test.go::TestACompiledIntentWithoutAUsableSourceIsRefusedAndNothingIsSaved",
-    "services/core/understanding/interpreter/follow_up_test.go::TestWhatTheModelWroteAboutTheVersionChainIsOverwritten",
-    "services/core/understanding/gate_test.go::TestEveryUnknownFieldIsRejectedOverTenThousandGeneratedObjects",
-    "services/core/understanding/gate_test.go::TestNoPrincipalOrTenantInTheModelOutputEverSurvives"
-   ]
+   "statement": "No free-form model output reaches an execution path;",
+   "status": "GAP",
+   "reason": "no property test: the schema gate's refusal of free-form output is covered by examples only (SR2 finding 2); not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV02 rapid property test with a planted mutant (G3 follow-up)"
   },
   "03": {
-   "statement": "No dispatch without a valid, unexpired, unused, matching grant",
-   "tests": [
-    "services/core/execution/controller/inv_property_test.go::TestINV03NoDispatchWithoutAValidUnexpiredUnusedMatchingGrant",
-    "services/core/execution/controller/inv_property_test.go::TestINV03EveryDefectUnderEveryFault"
+   "statement": "Execution acts only with a valid, unexpired, unused, correctly signed Decision Grant whose target and parameter hash match the call.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/controller/inv_property_test.go::TestINV03NoDispatchWithoutAValidUnexpiredUnusedMatchingGrant"
+   ],
+   "mutants": [
+    "m03-expiry"
    ]
   },
   "04": {
-   "statement": "Only Outcome writes ACHIEVED, and only after the settle window, using its own reads",
-   "tests": [
-    "services/core/orchestrator/verdictlifecycle/table_test.go::TestOnlyAchievedIsSuccessAndUnknownNeverIs",
+   "statement": "Only Outcome can mark an outcome ACHIEVED, using evidence it read itself after the definition's settle window.",
+   "status": "TESTED",
+   "deep": [
     "services/core/orchestrator/verdictlifecycle/inv04_property_test.go::TestINV04OnlyAnAchievedVerdictEverReachesAnAnsweredStateWhateverTheSequence"
+   ],
+   "mutants": [
+    "m04-answered"
    ]
   },
   "05": {
-   "statement": "Prohibited and unregistered IDs are never callable",
-   "tests": [
-    "services/core/execution/registry/property_gap_test.go::TestINV05NoCombinationOfFlagsMakesAProhibitedOrMonetaryCapabilityCallable",
-    "services/core/execution/bridge/property_gap_test.go::TestINV05NoIDOutsideTheMappedSetReachesAnAdapter"
+   "statement": "No capability outside the registry is callable;",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/registry/property_gap_test.go::TestINV05NoCombinationOfFlagsMakesAProhibitedOrMonetaryCapabilityCallable"
+   ],
+   "mutants": [
+    "m05-prohibited"
    ]
   },
   "06": {
-   "statement": "Ambiguity means the outcome ∈ {CLARIFY, ESCALATE}",
-   "tests": [
-    "services/core/trust/decide/basis_test.go::TestAmbiguityNeverYieldsAnotherOutcomeWithAnyBasis"
-   ]
+   "statement": "An unresolved material ambiguity makes any Trust outcome other than CLARIFY or ESCALATE unrepresentable.",
+   "status": "GAP",
+   "reason": "basis_test.go is an example test; no TestINV06 property; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV06 rapid property test with a planted mutant (G3 follow-up)"
   },
   "07": {
-   "statement": "Timeout, 5xx or silence never maps to success or failure",
-   "tests": [
-    "services/core/execution/controller/inv_property_test.go::TestINV07ATimeoutAFiveXXOrSilenceNeverMapsToSuccessOrFailure",
-    "services/core/execution/controller/inv_property_test.go::TestINV07EveryFaultAndEveryCrashPoint"
+   "statement": "A timeout or silence yields OUTCOME_UNKNOWN, never SUCCEEDED or FAILED.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/controller/inv_property_test.go::TestINV07ATimeoutAFiveXXOrSilenceNeverMapsToSuccessOrFailure"
+   ],
+   "mutants": [
+    "m07-timeout"
    ]
   },
   "08": {
-   "statement": "Key committed before dispatch",
-   "tests": [
-    "services/core/execution/controller/inv_property_test.go::TestINV08EveryWriteCarriesAKeyCommittedBeforeTheCall",
-    "services/core/execution/controller/inv_property_test.go::TestINV08EveryCrashPointUnderEveryFault"
+   "statement": "Every write carries an idempotency key created and stored before the call.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/controller/inv_property_test.go::TestINV08EveryWriteCarriesAKeyCommittedBeforeTheCall"
+   ],
+   "mutants": [
+    "m08-key"
    ]
   },
   "09": {
-   "statement": "Every decision records its versions; AT_ADMISSION is honoured",
-   "tests": [
-    "services/core/trust/policy/policy_test.go::TestAtDecisionNeverUsesARetiredVersion",
-    "services/core/trust/decide/basis_binding_test.go::TestAnAllowOrConfirmNeedsBothStepsToHaveRecordedTheirSet",
+   "statement": "Every decision records the policy and pack versions that governed it.",
+   "status": "TESTED",
+   "deep": [
     "services/core/trust/decide/inv09_property_test.go::TestINV09AnAllowOrConfirmIsAcceptedExactlyWhenItRecordsEveryVersionItRestedOn"
+   ],
+   "mutants": [
+    "m09-snapshot"
    ]
   },
   "10": {
-   "statement": "Reconstruction from the Record alone reproduces the disposition",
-   "tests": [
-    "services/core/record/completeness/completeness_test.go::TestPropertyRemovalIsAlwaysDetectedAndExtrasNeverHideIt"
-   ]
+   "statement": "Every consequential decision is reconstructable from the Record alone.",
+   "status": "GAP",
+   "reason": "no property reconstructs from the Record alone (SR2 finding 2: a reconstruction that drops verdicts stays green); not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV10 rapid property test with a planted mutant (G3 follow-up)"
   },
   "11": {
-   "statement": "Any tamper is detected",
-   "tests": [
-    "services/core/record/bundle/bundle_test.go::TestEveryTamperingIsAFindingAtTheEvent",
-    "services/core/record/chain/property_test.go::TestAnySingleTamperingIsDetectedAtTheEventItTouches"
-   ]
+   "statement": "The Record is append-only and hash-chained;",
+   "status": "GAP",
+   "reason": "record/chain property is database-backed and carried a 10-minute context (SR2 finding 1); its mutant needs the database job; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV11 rapid property test with a planted mutant (G3 follow-up)"
   },
   "12": {
-   "statement": "Model or text principals never survive",
-   "tests": [
-    "services/core/orchestrator/recovery/recover_test.go::TestRecoverySessionComesOnlyFromTheRow",
-    "services/core/understanding/gate_test.go::TestNoPrincipalOrTenantInTheModelOutputEverSurvives"
-   ]
+   "statement": "Identity is never derived from model output or user text.",
+   "status": "GAP",
+   "reason": "no TestINV12 property; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV12 rapid property test with a planted mutant (G3 follow-up)"
   },
   "13": {
-   "statement": "No non-KNOWN fact is stated as certain",
-   "tests": [
-    "services/core/explanation/slots_test.go::TestTheValidatorRecomputesTheFilledTemplateFromTheFacts",
+   "statement": "No user-facing statement presents a non-KNOWN fact as certain.",
+   "status": "TESTED",
+   "deep": [
     "services/core/explanation/inv13_property_test.go::TestINV13NoFactThatIsNotKnownIsEverStatedAsCertainWhateverItsValue"
+   ],
+   "mutants": [
+    "m13-status"
    ]
   },
   "14": {
-   "statement": "Lint plus four-pack contract tests",
-   "tests": [
-    "services/core/orchestrator/portadapters/runnableport/scan_test.go::TestNoSourceFileNamesAnIDOfThePack"
-   ],
-   "how": "static"
+   "statement": "Neither deployable (`services/core` and `services/model`), nor the contracts (`contracts/schemas`) or the migrations, contains an industry noun, a country term, a workflow term or a hard-coded pack identifier, or any ...",
+   "status": "STATIC",
+   "check": "tools/ci/neutrality_guard.py",
+   "proof": "tools/ci/test_neutrality_guard.py::test_a_pack_id_or_a_pack_identifier_in_code_is_reported"
   },
   "15": {
-   "statement": "Every non-ACHIEVED verdict leads to a RecoveryRequest to Trust; Execution never re-runs on its own",
-   "tests": [
-    "services/core/orchestrator/recovery/no_dispatch_test.go::TestRecoveryCannotReachADispatchAGrantIssueOrAConnector",
-    "services/core/execution/recovery/absence_test.go::TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow",
-    "services/core/execution/recovery/order_test.go::TestARetryWithoutAVerdictIsAViolation"
-   ]
+   "statement": "Every non-ACHIEVED verdict returns to Trust;",
+   "status": "GAP",
+   "reason": "no TestINV15 property (a failed verdict raising no RecoveryRequest stays green); not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV15 rapid property test with a planted mutant (G3 follow-up)"
   },
   "16": {
-   "statement": "Chaos matrix produces no ALLOW",
-   "tests": [
-    "services/core/orchestrator/portadapters/trustpack/handoffs_test.go::TestAPackWithNoHandoffRoutesRoutesNothing",
-    "services/core/trust/decide/inv16_property_test.go::TestINV16ADependencyFailureAtAnyStepNeverYieldsAnAllow",
-    "services/core/trust/decide/evaluate_test.go::TestChaosPropertyNoAllowUnlessEveryStepPassed"
+   "statement": "Any dependency failure that prevents a safe decision results in ESCALATE or UNKNOWN, never ALLOW.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/trust/decide/inv16_property_test.go::TestINV16ADependencyFailureAtAnyStepNeverYieldsAnAllow"
+   ],
+   "mutants": [
+    "m16-failstep"
    ]
   },
   "17": {
-   "statement": "Mutating any revalidated field voids the grant",
-   "tests": [
-    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceReportsTheFreshnessThatWasSealed",
+   "statement": "Execution revalidates, immediately before every write:",
+   "status": "TESTED",
+   "deep": [
     "services/core/execution/binding/inv17_property_test.go::TestINV17EveryChangeToARevalidatedFactIsNamedAndNothingElseIs"
+   ],
+   "mutants": [
+    "m17-fact"
    ]
   },
   "18": {
-   "statement": "Plans contain only registered, non-prohibited IDs",
-   "tests": [
-    "services/core/execution/planner/planner_test.go::TestAPlanWithAProhibitedOrUnregisteredCapabilityCannotBeBuilt",
-    "services/core/execution/planner/path_test.go::TestEveryPlanIsAPathOfTheGraph"
-   ]
+   "statement": "The Planner can emit only registered capability IDs;",
+   "status": "GAP",
+   "reason": "registry check covered by an example only (SR2 finding 2); not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV18 rapid property test with a planted mutant (G3 follow-up)"
   },
   "19": {
-   "statement": "Absence never becomes a negative fact",
-   "tests": [
-    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceCarriesEachFactStatusAsSealed",
+   "statement": "Absence of evidence is never recorded as a negative fact;",
+   "status": "TESTED",
+   "deep": [
     "services/core/orchestrator/portadapters/trust/ownedsubject/inv19_property_test.go::TestINV19AFailedReadIsNeverReadAsNotOwnedAndAnAbsentTargetIsNeverAnError"
+   ],
+   "mutants": [
+    "m19-readfail"
    ]
   },
   "20": {
-   "statement": "A frozen target allows only the escalation set",
-   "tests": [
-    "services/core/orchestrator/portadapters/trust/stepfacts_test.go::TestDoubtAboutTheFreezeOrTheReconciliationIsNotAPermission",
+   "statement": "A CONTRADICTORY_STATE classification freezes all consequential writes on that target, except the freeze allow-list, which is the handoff steps the active pack declares, and only three archetypes may be bound to a hand...",
+   "status": "TESTED",
+   "deep": [
     "services/core/trust/reconcile/inv20_property_test.go::TestINV20AFrozenTargetPermitsExactlyTheCapabilitiesOnTheAllowList"
+   ],
+   "mutants": [
+    "m20-freeze"
    ]
   },
   "21": {
-   "statement": "Replay is identical",
-   "tests": [
-    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceFreshnessProperty",
-    "services/core/execution/planner/property_test.go::TestIdenticalInputsGiveAnIdenticalHash",
-    "services/core/orchestrator/portadapters/trust/writerule_test.go::TestWriteRuleRealPackIsDeterministicAndEqualsTheExpectedAnswer"
-   ]
+   "statement": "Replay determinism:",
+   "status": "GAP",
+   "reason": "no TestINV21 property that the verdict does not vary with the clock; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV21 rapid property test with a planted mutant (G3 follow-up)"
   },
   "22": {
-   "statement": "Oracle unreachable; explanation output not consumed",
-   "tests": [
-    "services/core/adapters/synthetic_tushe/case_client_test.go::TestNoTruthOrControlPath"
-   ],
-   "how": "static"
+   "statement": "No runtime credential can read the benchmark oracle;",
+   "status": "GAP",
+   "reason": "static: the scan covers one file; no test plants a credential read of the oracle; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV22 rapid property test with a planted mutant (G3 follow-up)"
   },
   "23": {
-   "statement": "min(source, profile) is applied, measured from `read_at`",
-   "tests": [
-    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceAgeIsRoundedUpAndAgreesWithTheStatusRule",
-    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceFreshnessProperty"
-   ]
+   "statement": "Trust and Execution apply the stricter of the source's freshness limit and the trust profile's limit (including any per-source override).",
+   "status": "GAP",
+   "reason": "no TestINV23 property; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV23 rapid property test with a planted mutant (G3 follow-up)"
   },
   "24": {
-   "statement": "Retry-safety NONE is never auto-retried",
-   "tests": [
-    "services/core/execution/recovery/inv24_property_test.go::TestINV24ARetryIsAuthorisedOnlyWhenTheDeclaredRetrySafetyAllowsItAndAnythingElseIsDenied",
+   "statement": "A capability whose retry_safety is NONE is never retried automatically.",
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/recovery/inv24_property_test.go::TestINV24ARetryIsAuthorisedOnlyWhenTheDeclaredRetrySafetyAllowsItAndAnythingElseIsDenied"
+   ],
+   "mutants": [
+    "m24-retry-none"
+   ],
+   "supporting": [
     "services/core/execution/recovery/retry_safety_test.go::TestARetryIsDeniedUnlessTheCapabilityExplicitlyAllowsIt"
-   ]
+   ],
+   "note": "a retry also needs a new grant (AGENT-08); this row proves the retry-safety gate (A2297)"
   },
   "25": {
-   "statement": "A grant after CONFIRM only with a matching binding hash",
-   "tests": [
-    "services/core/orchestrator/portadapters/trustpg2/requests_test.go::TestIntentOfGivesTheCorrelationAndIntentOfTheStoredRequest",
+   "statement": "A Decision Grant can be issued only by an ALLOW evaluation.",
+   "status": "TESTED",
+   "deep": [
     "services/core/trust/grants/inv25_property_test.go::TestINV25AGrantIsIssuedExactlyForAnAllowWhateverTheStepNames"
    ],
-   "note": "Half proved: only an ALLOW issues a grant. The other half (an approval's binding hash must equal the confirmation request's) is the approvals route, TRU-23 (noema#1629, open); add its property test there when it merges."
+   "mutants": [
+    "m25-allow"
+   ],
+   "note": "the approval-binding half of INV-25 waits on #1629; this row proves only that a grant is issued exactly for an ALLOW"
   },
   "26": {
-   "statement": "Publish voids grants",
-   "tests": [
-    "services/core/adapters/outcome_e2e/policy_between_e4_and_spend_test.go::TestAPolicyPublishedBetweenE4AndTheSpendVoidsTheGrantAndTheRecordShowsBothVersions",
+   "statement": "Publishing a new policy version voids every outstanding, unspent Decision Grant governed by an earlier version of that policy.",
+   "status": "TESTED",
+   "deep": [
     "services/core/execution/controller/inv26_property_test.go::TestINV26AnyOtherPolicyVersionInForceVoidsTheGrantAndNothingIsDispatched"
+   ],
+   "mutants": [
+    "m26-policy"
    ]
   },
   "27": {
-   "statement": "Version mismatch aborts; no automatic retry",
-   "tests": [
-    "services/core/execution/ledger/stale_version_test.go::TestAStaleVersionVoidsTheSpentGrantTogetherWithItsReceipt",
-    "services/core/execution/controller/inv27_property_test.go::TestINV27AnyVersionOtherThanTheBoundOneAbortsTheWriteAndNothingRetriesIt"
-   ]
+   "statement": "When a capability declares CONDITIONAL_WRITE, every write passes the grant's target version tokens to the target;",
+   "status": "GAP",
+   "reason": "TestINV27 runs the controller against the test world's own Revalidate, not binding.Revalidate, so no fault can be planted in production code that turns it red",
+   "owner": "BO1",
+   "closes_with": "a TestINV27 property over binding.Revalidate with a planted mutant"
   },
   "28": {
-   "statement": "Every PENDING_EXTERNAL has a watch and deadline",
-   "tests": [
-    "services/core/outcome/verifier/verifier_pending_test.go::TestPendingExternalHasAWatchWithADeadline",
+   "statement": "No PENDING_EXTERNAL verdict exists without a durable watch and a deadline.",
+   "status": "TESTED",
+   "deep": [
     "services/core/outcome/verifier/inv28_property_test.go::TestINV28EveryPendingExternalVerdictHasAWatchWithAFutureCheckAndALaterDeadline"
+   ],
+   "mutants": [
+    "m28-watch"
    ]
   },
   "29": {
-   "statement": "Manifests and network checks",
-   "tests": [
-    "services/core/platform/outbox/static_test.go::TestThePackageImportsOnlyTheStandardLibraryPgxAndTheClock"
-   ],
-   "how": "static"
+   "statement": "Model and speech providers are reachable only from the model service.",
+   "status": "GAP",
+   "reason": "static: the scan covers one package; no test plants a provider import in core; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV29 rapid property test with a planted mutant (G3 follow-up)"
   },
   "30": {
-   "statement": "No I/O or wall-clock reads in workflow code (Temporal's workflow checker plus lint); authoritative rows exist in Postgres for every workflow-touched object",
-   "tests": [
-    "services/core/workflows/escalate_test.go::TestWorkflowCodeImportsNothingThatDoesIO"
-   ],
-   "how": "static"
+   "statement": "Temporal workflow history is never authoritative.",
+   "status": "GAP",
+   "reason": "static: no test plants workflow-authoritative state; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV30 rapid property test with a planted mutant (G3 follow-up)"
+  },
+  "31": {
+   "statement": "One remedy per effect.",
+   "status": "GAP",
+   "reason": "tests exist in Python and Go for governed cases but no rapid TestINV31; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV31 rapid property test with a planted mutant (G3 follow-up)"
+  },
+  "32": {
+   "statement": "No correction without finality.",
+   "status": "GAP",
+   "reason": "adapters/exposure_e2e tests are examples; no TestINV32; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV32 rapid property test with a planted mutant (G3 follow-up)"
+  },
+  "33": {
+   "statement": "Atomic target command.",
+   "status": "GAP",
+   "reason": "tier and signed tests are examples; no TestINV33; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV33 rapid property test with a planted mutant (G3 follow-up)"
+  },
+  "34": {
+   "statement": "Earned autonomy.",
+   "status": "GAP",
+   "reason": "connector_kit tests are Python examples; no TestINV34; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV34 rapid property test with a planted mutant (G3 follow-up)"
+  },
+  "35": {
+   "statement": "Notification isolation.",
+   "status": "GAP",
+   "reason": "no test names notification isolation",
+   "owner": "BO1",
+   "closes_with": "a TestINV35 property over the notification path with a planted mutant"
+  },
+  "36": {
+   "statement": "Post-remedy watch.",
+   "status": "GAP",
+   "reason": "no test names the post-remedy watch as an invariant (INV-28's pending watch is a different rule)",
+   "owner": "BO1",
+   "closes_with": "a TestINV36 property over the remedy watch with a planted mutant"
+  },
+  "37": {
+   "statement": "Authoritative absence.",
+   "status": "GAP",
+   "reason": "caseconnector test is an example; no TestINV37; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV37 rapid property test with a planted mutant (G3 follow-up)"
+  },
+  "38": {
+   "statement": "Independent verification.",
+   "status": "GAP",
+   "reason": "acctprofile test is an example; no TestINV38; not counted as covered",
+   "owner": "BO1",
+   "closes_with": "a TestINV38 rapid property test with a planted mutant (G3 follow-up)"
   }
- }
+ },
+ "mutants": [
+  {
+   "id": "m03-expiry",
+   "inv": "03",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "|| !now.Before(expires)",
+   "replace": "|| !now.Before(expires.AddDate(100, 0, 0))",
+   "test": "services/core/execution/controller/inv_property_test.go::TestINV03NoDispatchWithoutAValidUnexpiredUnusedMatchingGrant"
+  },
+  {
+   "id": "m05-prohibited",
+   "inv": "05",
+   "file": "services/core/execution/registry/registry.go",
+   "find": "\tcase d.Prohibited:\n\t\treturn Callable{}, refuse(CodeProhibited",
+   "replace": "\tcase d.Prohibited && false:\n\t\treturn Callable{}, refuse(CodeProhibited",
+   "test": "services/core/execution/registry/property_gap_test.go::TestINV05NoCombinationOfFlagsMakesAProhibitedOrMonetaryCapabilityCallable"
+  },
+  {
+   "id": "m07-timeout",
+   "inv": "07",
+   "file": "services/core/execution/controller/classify.go",
+   "find": "case TransportTimeout, TransportConnectionReset, TransportServer5xx, TransportNoResponse:\n\t\treturn StateOutcomeUnknown",
+   "replace": "case TransportTimeout, TransportConnectionReset, TransportServer5xx, TransportNoResponse:\n\t\treturn StateFailedTerminal",
+   "test": "services/core/execution/controller/inv_property_test.go::TestINV07ATimeoutAFiveXXOrSilenceNeverMapsToSuccessOrFailure"
+  },
+  {
+   "id": "m08-key",
+   "inv": "08",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "IdempotencyKey: key, Attempt: spend.Attempt",
+   "replace": "IdempotencyKey: \"\", Attempt: spend.Attempt",
+   "test": "services/core/execution/controller/inv_property_test.go::TestINV08EveryWriteCarriesAKeyCommittedBeforeTheCall"
+  },
+  {
+   "id": "m09-snapshot",
+   "inv": "09",
+   "file": "services/core/trust/decide/basis.go",
+   "find": "len(b.PolicyRules) > 0 && b.EvidenceSnapshotID != \"\" && len(b.EvidenceFreshness) > 0",
+   "replace": "len(b.PolicyRules) > 0 && len(b.EvidenceFreshness) > 0",
+   "test": "services/core/trust/decide/inv09_property_test.go::TestINV09AnAllowOrConfirmIsAcceptedExactlyWhenItRecordsEveryVersionItRestedOn"
+  },
+  {
+   "id": "m16-failstep",
+   "inv": "16",
+   "file": "services/core/trust/decide/evaluate.go",
+   "find": "\t\t\treturn internalError(intentVersion), append(trace, TraceEntry{step, StepFailed})",
+   "replace": "\t\t\ttrace = append(trace, TraceEntry{step, StepPassed})\n\t\t\tcontinue",
+   "test": "services/core/trust/decide/inv16_property_test.go::TestINV16ADependencyFailureAtAnyStepNeverYieldsAnAllow"
+  },
+  {
+   "id": "m17-fact",
+   "inv": "17",
+   "file": "services/core/execution/binding/binding.go",
+   "find": "!have || !hadBound || !slices.Contains(set, f) ||",
+   "replace": "!have || !hadBound || (false && !slices.Contains(set, f)) ||",
+   "test": "services/core/execution/binding/inv17_property_test.go::TestINV17EveryChangeToARevalidatedFactIsNamedAndNothingElseIs"
+  },
+  {
+   "id": "m19-readfail",
+   "inv": "19",
+   "file": "services/core/orchestrator/portadapters/trust/ownedsubject/ownedsubject.go",
+   "find": "return false, &opError{kind: ErrRead, cause: err}",
+   "replace": "return false, nil",
+   "test": "services/core/orchestrator/portadapters/trust/ownedsubject/inv19_property_test.go::TestINV19AFailedReadIsNeverReadAsNotOwnedAndAnAbsentTargetIsNeverAnError"
+  },
+  {
+   "id": "m20-freeze",
+   "inv": "20",
+   "file": "services/core/trust/reconcile/freeze.go",
+   "find": "(frozen && !g.allowed[capability])",
+   "replace": "(frozen && !g.allowed[capability] && false)",
+   "test": "services/core/trust/reconcile/inv20_property_test.go::TestINV20AFrozenTargetPermitsExactlyTheCapabilitiesOnTheAllowList"
+  },
+  {
+   "id": "m25-allow",
+   "inv": "25",
+   "file": "services/core/trust/grants/grants.go",
+   "find": "d.Outcome() != decide.Allow || !d.HasCompleteBasis()",
+   "replace": "!d.HasCompleteBasis()",
+   "test": "services/core/trust/grants/inv25_property_test.go::TestINV25AGrantIsIssuedExactlyForAnAllowWhateverTheStepNames"
+  },
+  {
+   "id": "m13-status",
+   "inv": "13",
+   "file": "services/core/explanation/slots.go",
+   "find": "case found.FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN:",
+   "replace": "case found.FactStatus == \"\":",
+   "test": "services/core/explanation/inv13_property_test.go::TestINV13NoFactThatIsNotKnownIsEverStatedAsCertainWhateverItsValue"
+  },
+  {
+   "id": "m26-policy",
+   "inv": "26",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "!policyBound(g.PolicyVersion) || active != g.PolicyVersion",
+   "replace": "!policyBound(g.PolicyVersion) || (active != g.PolicyVersion && false)",
+   "test": "services/core/execution/controller/inv26_property_test.go::TestINV26AnyOtherPolicyVersionInForceVoidsTheGrantAndNothingIsDispatched"
+  },
+  {
+   "id": "m04-answered",
+   "inv": "04",
+   "file": "services/core/orchestrator/verdictlifecycle/table.go",
+   "find": "{Verdict: \"NOT_ACHIEVED\", From: \"AWAITING_VERIFICATION\", To: \"RECOVERING\"}",
+   "replace": "{Verdict: \"NOT_ACHIEVED\", From: \"AWAITING_VERIFICATION\", To: \"EXPLAINING\"}",
+   "test": "services/core/orchestrator/verdictlifecycle/inv04_property_test.go::TestINV04OnlyAnAchievedVerdictEverReachesAnAnsweredStateWhateverTheSequence"
+  },
+  {
+   "id": "m28-watch",
+   "inv": "28",
+   "file": "services/core/outcome/verifier/watch.go",
+   "find": "|| !p.NextCheckAt.After(now) || p.NextCheckAt.After(p.DeadlineAt)",
+   "replace": "|| p.NextCheckAt.After(p.DeadlineAt)",
+   "test": "services/core/outcome/verifier/inv28_property_test.go::TestINV28EveryPendingExternalVerdictHasAWatchWithAFutureCheckAndALaterDeadline"
+  },
+  {
+   "id": "m24-retry-none",
+   "inv": "24",
+   "file": "services/core/execution/recovery/recovery.go",
+   "find": "return err == nil && ctx.Err() == nil && retrySafe[declared]",
+   "replace": "return err == nil && ctx.Err() == nil && (retrySafe[declared] || declared == \"NONE\")",
+   "test": "services/core/execution/recovery/inv24_property_test.go::TestINV24ARetryIsAuthorisedOnlyWhenTheDeclaredRetrySafetyAllowsItAndAnythingElseIsDenied"
+  }
+ ]
 }

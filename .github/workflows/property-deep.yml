@@ -1,22 +1,37 @@
-# TST-03 (REQ-TST-002, G3): the invariant property tests in deep mode. Dispatch only: no push, pull_request or schedule trigger starts it.
-# It reads tools/ci/inv_map.json, runs every Go property test the map names with `-rapid.checks=<checks>`, and prints which of INV-01..INV-30 have no property test (a gap, never a pass).
+# TST-03 (REQ-TST-002, G3; A2323, A2326): the invariant property tests in deep mode, and the proof that each can fail.
+# It reads tools/ci/inv_map.json (INV-01..INV-38 of the SoT): every TESTED invariant's rapid property test runs unmutated and must pass (a `--- PASS` for each name, never a run that matched nothing),
+# then each planted fault (tools/ci/inv_mutants.py) is applied to the real code and the named test must go red. A pull request that touches the map, a mutant or a property test runs it at 100 checks;
+# the nightly run and a dispatch run at the deep default of 10000 (mutants at 1000). Invariants that are GAP or NOT_APPLICABLE are listed, and the nightly and dispatch runs fail while a GAP exists.
 name: property-deep
 on:
+  pull_request:
+    paths:
+      - "tools/ci/inv_map.json"
+      - "tools/ci/inv_mutants.py"
+      - "tools/ci/check_inv_map.py"
+      - ".github/workflows/property-deep.yml"
+      - "services/core/**/inv*_property_test.go"
+      - "services/core/**/property*_test.go"
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       checks:
-        description: "rapid checks per property test (the default run is 100)"
+        description: "rapid checks per property test (at least 100)"
         required: false
         default: "10000"
 concurrency:
-  group: property-deep-${{ github.run_id }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   deep:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
+    env:
+      CHECKS: ${{ github.event_name == 'pull_request' && '100' || (inputs.checks || '10000') }}
+      MUTANT_CHECKS: ${{ github.event_name == 'pull_request' && '100' || '1000' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -28,22 +43,20 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
-      - name: The map is whole and every named test exists
+      - name: The map is whole and every named test and fault exists
         run: python3 -I tools/ci/check_inv_map.py check
-      - name: Which invariants have no property test
+      - name: Which invariants are tested, static, not applicable or a gap
         run: python3 -I tools/ci/check_inv_map.py report | tee "$RUNNER_TEMP/inv-report.txt"
-      - name: Run every mapped property test in deep mode
-        env:
-          CHECKS: ${{ inputs.checks }}
+      - name: Every deep test passes unmutated at the deep default
         run: |
-          set -euo pipefail
           case "$CHECKS" in ''|*[!0-9]*) echo "checks must be a whole number"; exit 2;; esac
-          python3 -I tools/ci/check_inv_map.py deep > "$RUNNER_TEMP/deep.txt"
-          test -s "$RUNNER_TEMP/deep.txt"
-          cd services/core
-          while read -r dir names; do
-            echo "== $dir ($names) checks=$CHECKS"
-            go test -count=1 -timeout 30m "./${dir#services/core/}" -run "^(${names})\$" -rapid.checks="$CHECKS" -v
-          done < "$RUNNER_TEMP/deep.txt" | tee "$RUNNER_TEMP/deep-run.txt"
+          python3 -I tools/ci/inv_mutants.py unmutated --checks "$CHECKS"
+      - name: Every planted fault turns its test red
+        run: python3 -I tools/ci/inv_mutants.py run --checks "$MUTANT_CHECKS"
       - name: No counterexample file was written
-        run: python3 -I tools/ci/check_no_rapid_files.py && ! git status --porcelain | grep -q 'testdata/rapid'
+        run: |
+          python3 -I tools/ci/check_no_rapid_files.py
+          ! git status --porcelain | grep -q 'testdata/'
+      - name: No invariant is left a gap (nightly and dispatch)
+        if: github.event_name != 'pull_request'
+        run: python3 -I tools/ci/check_inv_map.py gaps
