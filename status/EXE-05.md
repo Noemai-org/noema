@@ -120,3 +120,18 @@ This branch (`feat/EXE-05-logged-reference`, from `main`) replaces noema#1648 an
 - Tests added (REQ-EXE-003, REQ-EXE-007, REQ-VER-001, INV-04, INV-19): `TestEachOfTheFourWritesIsAchievedWhenCleanAndNotAchievedWhenTheTargetFails`, `TestAReferenceOfAnotherEpochNeitherCountsNorStandsInForOurs`, `TestASecondReferenceIsNotAchievedAndAPartialListIsUnknown`.
 - Red: none of its own. It passes on the code below it by design; the reader's red is `6f8a76754`.
 - Not covered: Trust is a stand-in that signs the grants (g2pTrust), so this is not the customer path.
+
+# Session 2026-12-26 WAT · EXE-05 · G2: the governed writes of the wedge, verified on their targets (A2310)
+
+## Session summary
+- What changed: `services/core/cmd/core/exe05_wedge_writes_test.go` (new); RCV-06's rig (`rcv06_rig_test.go`, `rcv06_target_test.go`) now takes the write to make, and `packDescriptorsOf` the pack file. Tests only.
+- Why: A2310. G2's item is the four wedge writes verified on the ledger target. Before this, the pack's composition of each was tested (`gw1_composition_test.go`), but only the reversal was run and verified against a real target in `cmd/core`.
+- What it shows, on PostgreSQL 17 and each target's own binary and database, over the binding file the bench uses: reversing a failed debit, refunding an unmatched charge, placing a hold, and changing a contact (an email, and a phone). Each runs three times:
+  - clean: ACHIEVED, COMPLETED, and one more effect in the target's own truth;
+  - `lying_ack` (the target acknowledges and writes nothing): NOT_ACHIEVED, never COMPLETED, no effect;
+  - `crash_midway` (a 5xx): the receipt is OUTCOME_UNKNOWN, the verdict NOT_ACHIEVED, no effect.
+  In all fifteen the Record holds one GRANT_SPENT, DISPATCH_ATTEMPTED, RECEIPT and VERDICT, in that order, and its chain verifies.
+- Tests added (REQ-EXE-001, REQ-VER-001, REQ-REC-001; INV-03, INV-04, INV-07, INV-17): `TestEXE05A2310EachWedgeWriteIsVerifiedOnItsTarget`.
+- Red: none of its own; the core already behaves. Hand mutants, all five caught: the refund's effect read as a reversal; the hold's effect read with another status; the refund sent as a reversal; NOT_ACHIEVED returned as ACHIEVED; the contact's value and its hash swapped.
+- **Found, not repaired (needs a ruling):** the finality gate reads the effect slot only for a compensating write. After a hold or a contact change is NOT_ACHIEVED, its slot is still held, a second grant is issued, and the Controller refuses to dispatch it. Nothing is written twice, but the run ends in PLANNED with an error and no handoff. For a compensating write the same case hands over to a person (A1437). Seen with the rig's stand-in for Trust, not yet on the customer path. The test pins what happens today.
+- Not covered: the contact is on the customer target, not the ledger (the pack binds it there). Trust's intake is a stand-in that signs the grants, so this is not the customer path. The engine-backed ledger is not run here.

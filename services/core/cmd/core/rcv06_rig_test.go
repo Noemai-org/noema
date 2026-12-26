@@ -50,6 +50,7 @@ import (
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/slotkey"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/finality"
@@ -106,8 +107,30 @@ type rcvWaiter struct{ c *rcvClock }
 
 func (w rcvWaiter) Wait(_ context.Context, d time.Duration) error { w.c.jump(d); return nil }
 
+// rcvWrite is the one governed write a rig makes: the pack file that declares it, which of that pack's governed capabilities it is, the target's record, the step's parameters and, for a write with a
+// magnitude, its amount in minor units. The capability is chosen by a property of its descriptor, never by its ID (INV-14).
+type rcvWrite struct {
+	packFile string
+	chosen   func(contracts.CapabilityDescriptorV3) bool
+	record   string
+	amount   int64 // zero: the write has no magnitude
+	params   func(subject string) map[string]any
+}
+
+// rcvRemedy is the write RCV-06's tests make: the pack's first compensating write, on a seeded failed original.
+func rcvRemedy() rcvWrite {
+	return rcvWrite{packFile: "fintech_v1.json", record: rcvRecordID, amount: rcvAmount,
+		chosen: func(d contracts.CapabilityDescriptorV3) bool { return d.GovernedWrite.Archetype == "COMPENSATING" },
+		params: func(string) map[string]any {
+			return map[string]any{"original_ref": rcvRecordID, "amount_minor": rcvAmount, "reason_code": "SYNTHETIC_RCV"}
+		}}
+}
+
 // rcvRig is the real stack behind a WriteRunner.
 type rcvRig struct {
+	write                 rcvWrite
+	remedy                bool // the write is compensating: the finality gate answers for it and its original write is watched
+	minTier               string
 	dsn                   string
 	t                     *testing.T
 	admin                 *pgxpool.Pool
@@ -174,12 +197,18 @@ func rcvBindingFile(t *testing.T, command string) ([]byte, string, string) {
 
 func newRCVRig(t *testing.T) *rcvRig {
 	t.Helper()
+	return newRCVRigFor(t, rcvRemedy())
+}
+
+// newRCVRigFor is the rig for one governed write of a pack.
+func newRCVRigFor(t *testing.T, w rcvWrite) *rcvRig {
+	t.Helper()
 	ctx := rcvCtx(t)
 	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant RCV')`, rcvTenant); err != nil {
 		t.Fatal(err)
 	}
-	r := &rcvRig{t: t, admin: admin, pools: map[string]*pgxpool.Pool{}, clk: &rcvClock{off: -45 * time.Second}, plans: map[string]controller.PlanStep{}}
+	r := &rcvRig{write: w, t: t, admin: admin, pools: map[string]*pgxpool.Pool{}, clk: &rcvClock{off: -45 * time.Second}, plans: map[string]controller.PlanStep{}}
 	for _, role := range []string{"execution_rw", "trust_rw", "outcome_rw", "record_read"} {
 		r.pools[role] = testpg.TenantLogin(t, admin, dsn, role, rcvTenant)
 	}
@@ -187,7 +216,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	gen := ids.New(r.clk, nil)
 
 	// The pack: the governed capability, its binding and its outcome (the pack is data; the core names none of it).
-	packRaw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	packRaw, err := os.ReadFile(filepath.Join(psrcPacks(), w.packFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,18 +232,20 @@ func newRCVRig(t *testing.T) *rcvRig {
 	}
 	r.packVersion = packHead.PackID + "@" + packHead.Version
 	r.intentNode = packHead.IntentNodes[0].NodeID
-	ds := packDescriptors(t)
+	ds := packDescriptorsOf(t, w.packFile)
 	for i := range ds {
-		if ds[i].GovernedWrite != nil && ds[i].GovernedWrite.Archetype == "COMPENSATING" && r.cap == "" {
+		if ds[i].GovernedWrite != nil && r.cap == "" && w.chosen(ds[i]) {
 			b, err := binding.FromDescriptor(&ds[i])
 			if err != nil {
 				t.Fatal(err)
 			}
 			r.cap, r.connectorRef, r.command = b.CapabilityID, b.ConnectorRef, b.Operation
+			r.family, r.minTier = string(ds[i].GovernedWrite.SlotKey.Family), string(ds[i].GovernedWrite.MinConnectorTier)
+			r.remedy = ds[i].GovernedWrite.Archetype == "COMPENSATING"
 		}
 	}
 	bindingRaw, kind, targetName := rcvBindingFile(t, r.command)
-	r.subject = kind + ":" + rcvRecordID
+	r.subject = kind + ":" + w.record
 
 	// The admitted intent the decisions are made on, with its resolved subject, as the Interpreter and the intake store it (the decision documents name intent int_synth01).
 	doc := `{"intent_id":"int_synth01","tenant_id":"` + rcvTenant + `","correlation_id":"` + rcvCorr + `","version":1,"status":"VALIDATED","intent_node":"` + r.intentNode + `"}`
@@ -301,7 +332,9 @@ func newRCVRig(t *testing.T) *rcvRig {
 	if r.gate.slots == nil {
 		t.Fatal("plugGovernedSlots plugged no slot view")
 	}
-	r.family = r.gate.families[r.cap]
+	if fam, ok := r.gate.families[r.cap]; r.remedy && (!ok || fam != r.family) {
+		t.Fatalf("the gate's slot family %q; the descriptor's %q", fam, r.family)
+	}
 	if _, err := admin.Exec(ctx, `SELECT provision_exposure_envelope($1, $2, $3)`, rcvTenant, r.gate.limits.Limits.Unit, int64(500000000)); err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +479,7 @@ type rcvGovernedParts struct {
 // remedy, the finding writer over the connector's find_effect, the slot settler and the qualification horizons.
 func governedOutcomeParts(t *testing.T, r *rcvRig, outRec *chain.Appender, execRing *signing.Ring, gen *ids.Generator, qv *qualsig.Verifier) rcvGovernedParts {
 	t.Helper()
-	pk := rcvTrustPack(t)
+	pk := rcvTrustPack(t, r.write.packFile)
 	caps, gap, err := governedCaps(Env{}, func(Env) (*trustpack.Pack, error) { return pk, nil })
 	if err != nil || gap {
 		t.Fatalf("caps %v %v", gap, err)
@@ -467,10 +500,18 @@ func governedOutcomeParts(t *testing.T, r *rcvRig, outRec *chain.Appender, execR
 	}}}
 }
 
-func rcvTrustPack(t *testing.T) *trustpack.Pack {
+// rcvTrustPack is the verified pack whose compiled file is packFile, loaded through its own manifest.
+func rcvTrustPack(t *testing.T, packFile string) *trustpack.Pack {
 	t.Helper()
-	g := govGate(t, fakeMeter{})
-	return g.pack
+	p, err := packload.Load(psrcPacks(), strings.TrimSuffix(packFile, "_v1.json")+"/manifest.v3.json", 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, err := trustpack.LoadVerifiedWithLimits(p.Pack, p.ActionGraphs, p.Limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pk
 }
 
 // rcvIssue is the stand-in's grant: a real signed decision-grant v2 on the slot the gate asked, recorded with its ALLOW decision as trust_rw would.
@@ -495,7 +536,7 @@ func (r *rcvRig) rcvIssue(ctx context.Context, ttl time.Duration) (string, strin
 	if err != nil {
 		return "", "", fmt.Errorf("version token: %w", err)
 	}
-	params := map[string]any{"original_ref": rcvRecordID, "amount_minor": rcvAmount, "reason_code": "SYNTHETIC_RCV"}
+	params := r.write.params(r.subject)
 	ph, err := crypto.HashOf(params)
 	if err != nil {
 		return "", "", err
@@ -529,14 +570,14 @@ func (r *rcvRig) rcvIssue(ctx context.Context, ttl time.Duration) (string, strin
 	}
 	// The original write the remedy corrects, as the planner stores it with the decision (A1338).
 	facts, _ := json.Marshal(map[string]string{intake.OriginalKeyFact: "idem_rcvorig", intake.OriginalCorrelationFact: "corr_rcvorig", intake.OriginalCapabilityFact: r.cap,
-		intake.OriginalTargetRefFact: r.subject, intake.OriginalMagnitudeFact: fmt.Sprint(rcvAmount)})
+		intake.OriginalTargetRefFact: r.subject, intake.OriginalMagnitudeFact: fmt.Sprint(r.write.amount)})
 	if _, err := tp.Exec(ctx, `INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts, sla_phase) VALUES ($1, $2, $3::jsonb, '{}', $4::jsonb, 'RUNNING')`,
 		rcvTenant, g.DecisionID, `["`+r.cap+`"]`, string(facts)); err != nil {
 		return "", "", fmt.Errorf("record plan inputs: %w", err)
 	}
 	r.mu.Lock()
 	r.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: 1, CapabilityID: r.cap, Registered: true, AdapterExists: true, Params: params, TimeoutMS: 3000, Conditional: true,
-		GovernedWrite: true, ConnectorRef: r.connectorRef, ConnectorCommand: r.command, MinConnectorTier: "A", RevalidationReads: []string{"subject_resource.status"},
+		GovernedWrite: true, ConnectorRef: r.connectorRef, ConnectorCommand: r.command, MinConnectorTier: r.minTier, RevalidationReads: []string{"subject_resource.status"},
 		KeyFields: controller.KeyFields{SubjectRef: r.subject, LogicalAction: "REMEDY_ONCE", ReasonCode: "SYNTHETIC_RCV", PolicyScope: rcvPolicy, LogicalResolutionEpoch: "1"}}
 	r.grants = append(r.grants, g.GrantID)
 	r.mu.Unlock()
@@ -572,12 +613,16 @@ func (r *rcvRig) Decide(ctx context.Context, _ orchestrator.Session, intent stri
 	if !force {
 		unit := r.gate.limits.Limits.Unit
 		a, err := r.gate.Evaluate(ctx, intake.GovernedQuery{TenantID: rcvTenant, PrincipalID: rcvUser, IntentID: rcvIntent, CapabilityID: r.cap, Classification: "REJECTED_CONFIRMED",
-			Step:     intake.PlanStep{CapabilityID: r.cap, TargetRef: r.subject, Magnitude: &intake.PlanMagnitude{Value: rcvAmount, Unit: unit}},
-			Original: &intake.PlanMagnitude{Value: rcvAmount, Unit: unit, Ref: &intake.OriginalRef{Key: "idem_rcvorig", CorrelationID: "corr_rcvorig", Capability: r.cap, TargetRef: r.subject, Finality: "IRREVOCABLE"}}})
+			Step:     intake.PlanStep{CapabilityID: r.cap, TargetRef: r.subject, Magnitude: &intake.PlanMagnitude{Value: r.write.amount, Unit: unit}},
+			Original: &intake.PlanMagnitude{Value: r.write.amount, Unit: unit, Ref: &intake.OriginalRef{Key: "idem_rcvorig", CorrelationID: "corr_rcvorig", Capability: r.cap, TargetRef: r.subject, Finality: "IRREVOCABLE"}}})
 		if err != nil {
 			return orchestrator.Decision{}, err
 		}
-		if !a.Governed || a.Disposition != finality.Eligible {
+		// Only a compensating write is finality-gated; for the others the gate answers "not governed" and the rest of Trust decides.
+		if a.Governed != r.remedy {
+			return orchestrator.Decision{}, fmt.Errorf("the gate answered %+v for a write with remedy=%v", a, r.remedy)
+		}
+		if r.remedy && a.Disposition != finality.Eligible {
 			if a.Disposition == finality.Escalate {
 				return r.decided(esc), nil
 			}
