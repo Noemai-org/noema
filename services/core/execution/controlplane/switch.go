@@ -18,7 +18,7 @@ type Role int
 const (
 	// RoleVerify is the verification login (C-VERIFY): it may set a tenant's switch and never clear it.
 	RoleVerify Role = iota + 1
-	// RoleAdmin is a signed-in person (C-ADMIN): it may set and clear.
+	// RoleAdmin is an operator (C-ADMIN): it may set, and clear when a person's own sign-in comes with it (Caller.Person, A2268).
 	RoleAdmin
 )
 
@@ -32,7 +32,7 @@ type Caller struct {
 
 // Errors of the control plane. Their text names no tenant, person or value (AGENT-13).
 var (
-	// ErrForbidden: the caller's role may not make this change. A refused clear is recorded as KILL_SWITCH_CLEAR_REFUSED.
+	// ErrForbidden: this caller may not make this change. A refused clear is recorded as KILL_SWITCH_CLEAR_REFUSED.
 	ErrForbidden = errors.New("controlplane: this caller may not make this change")
 	// ErrCaller: the caller has no role or no principal. Nothing is written.
 	ErrCaller = errors.New("controlplane: the caller is not identified")
@@ -76,17 +76,15 @@ func (s *Switch) Set(ctx context.Context, tenantID, correlationID string, c Call
 	return s.apply(ctx, tenantID, correlationID, c, true)
 }
 
-// Clear turns the tenant's switch off and records KILL_SWITCH_CHANGED and SECURITY_EVENT KILL_SWITCH_CLEARED in the same transaction. Only RoleAdmin may; any other caller
-// gets ErrForbidden and SECURITY_EVENT KILL_SWITCH_CLEAR_REFUSED, and nothing changes. If the refusal cannot be recorded the caller gets both errors.
+// Clear turns the tenant's switch off and records KILL_SWITCH_CHANGED and SECURITY_EVENT KILL_SWITCH_CLEARED in the same transaction, which also spends the person's token. Only a person who may clear and whose
+// sign-in is fresh does it (A2268); any other caller, a certificate alone among them, gets an error that is ErrForbidden and SECURITY_EVENT KILL_SWITCH_CLEAR_REFUSED, and nothing changes. If the refusal cannot
+// be recorded the caller gets both errors.
 func (s *Switch) Clear(ctx context.Context, tenantID, correlationID string, c Caller) error {
 	if err := s.check(c); err != nil {
 		return err
 	}
-	if c.Role != RoleAdmin {
-		werr := s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
-			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, map[string]any{"role": roleOf(c), "requested": "clear"})
-		})
-		return errors.Join(ErrForbidden, werr)
+	if reason, err := mayClear(c); err != nil {
+		return s.refuseClear(ctx, tenantID, correlationID, c, err, reason, map[string]any{"role": roleOf(c)})
 	}
 	return s.apply(ctx, tenantID, correlationID, c, false)
 }
