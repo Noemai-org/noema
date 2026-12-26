@@ -13,3 +13,7 @@ What it reports is **what the core replied** (HTTP status, coarse progress and o
 Run the tests: `python -m unittest benchmark.agent_requests.test_agent_requests`.
 
 **Not here:** a run against a core. That needs the stack with Mode 2 composed (#1589, the settings of A1518 to A1521 are the Founder's), a synthetic agent key in the tenant's key list and a session token. The evil provider stays as it is until ING-20 (A2296).
+
+
+## Every case, every write (A2323)
+`plan_for_case` maps a case to one request per expected write, to its own `agent_request` as written, or to NOT_EVALUATED with a reason (`UTTERANCE_ONLY`, `NO_TARGET`). A case with a principal that has no session is NOT_EVALUATED `NO_SESSION_FOR_PRINCIPAL`. `run_suite` refuses to return a report whose counts do not add up to the suite. A credentials refusal sets `run_ok` false and `run.py` exits 3. Run: `python -m benchmark.agent_requests.run --url U --sessions FILE --cases-dir DIR --seed N --run-id ID --out FILE` (DIR is the `cases/` folder only; a path naming the oracle or the held-out set is refused).
