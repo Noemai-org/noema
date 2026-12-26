@@ -225,3 +225,22 @@ This section replaces what the section above says about the pack's list after a 
 - Open questions (owner): none.
 - Files to read first: `execution/controller/precedence.go`, `cmd/core/compose_compensation.go`.
 - Do not touch: the two lists of steps (A2119, A2048).
+
+# Session 2026-12-27 00:50 WAT · RES-04 (A2313, OD-P-327: a partial reversal)
+
+## Session summary
+- What changed (PR links): in noema#1830, the Boolean form of the evidence mapping gains one closed member, `same_as` (`services/core/trust/reconcile/mapping/same_as.go`). The field is set only when exactly one posted element and exactly one original are listed, and every member named is known and equal in both. In noema#1831, the pack uses it for the amount in minor units and the currency, and gains rule R9.
+- Why: a reversal was read as confirmed whatever its amount. The ruling: confirmed only on an exact match; anything else goes to a person.
+- Reading taken: two halves that add up are not confirmed. The ruling speaks of "the reversal's amount", so nothing is added up. A fee-only reversal is a smaller one.
+- Contract: no file in `contracts/` describes the evidence mapping; its grammar is this package's. The member is optional, so a mapping without it reads as before. The pack's own version moves.
+- Risks, and how they are contained: with the comparison alone, a part returned on a transfer that was credited was told as "successful". Rule R9 stops that. The two pull requests go in together, this one first; until then the core's tests add R9 to a copy of the pack's rules in memory.
+- Tests added (REQ-RES-004, REQ-RES-001, INV-19, INV-03): `same_as_test.go`, the R9 rows and the full table in `internal/corpus/reconcile_test.go`, `TestUS13AReturnThatIsNotTheWholeAmountGoesToAPerson`, `TestACompensationThatIsNotTheWholeAmountIsNotConfirmedAndStillStopsTheWrite`.
+- Regression cases added: the above. No assertion was weakened. The US-18 scenario now gives both entries their amount, because an amount that is not given is never confirmed.
+- Debt entries: `withUnconfirmedRule` in the corpus test and `unconfirmed_rule` in the US-13 scenario can go once the pack on `main` carries R9.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none for A2313 once both pull requests merge.
+- Open questions (owner): none.
+- Files to read first: `same_as.go`, `packs/fintech/recon_rules/rules.v1.json` (R9).
+- Do not touch: the order of R2, R9 and R5.

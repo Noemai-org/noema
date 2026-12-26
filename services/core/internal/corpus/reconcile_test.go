@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,11 +24,38 @@ func loadRuleSet(t *testing.T) *reconcile.RuleSet {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rs, err := reconcile.ParseRuleSet(raw)
+	rs, err := reconcile.ParseRuleSet(withUnconfirmedRule(t, raw))
 	if err != nil {
 		t.Fatalf("rule set does not load: %v", err)
 	}
 	return rs
+}
+
+// withUnconfirmedRule is the shipped rule set, with the rule of A2313 (OD-P-327) in a copy in memory when the pack does not carry it yet: the core and the pack change apart (A1053), so these tests run on the
+// rule set both agree on. Once the pack carries R9, its own is what is tested; packs/tests says that it must.
+func withUnconfirmedRule(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	rules, _ := doc["rules"].([]any)
+	at := func(id string) int {
+		return slices.IndexFunc(rules, func(r any) bool { return r.(map[string]any)["id"] == id })
+	}
+	if at("R9") >= 0 {
+		return raw
+	}
+	if at("R2") < 0 {
+		t.Fatal("the rule set has no R2")
+	}
+	doc["rules"] = slices.Insert(rules, at("R2")+1, any(map[string]any{"id": "R9", "classification": string(reconcile.InsufficientEvidence), "uses": []any{"reversal"},
+		"condition": "exists(reversal where reversal.status == 'KNOWN' and reversal.state == 'POSTED')"}))
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // item builds a KNOWN item of an entity with its fields; id is unique per call site.
@@ -109,6 +137,11 @@ func TestRulesOneByOne(t *testing.T) {
 		{"R7 a required source is unavailable", []reconcile.Evidence{{ID: "u", Source: "src.credit", Entity: "credit", Status: reconcile.Unavailable, Required: true, ExpiresAt: now + 300}}, reconcile.InsufficientEvidence, "R7"},
 		{"no rule matches: never a default success", []reconcile.Evidence{debit("d", "POSTED")}, reconcile.InsufficientEvidence, "R0"},
 		{"empty set", nil, reconcile.InsufficientEvidence, "R0"},
+		// A2313 (OD-P-327): a posted return that does not match its original is no confirmed return, and it stops every answer that would call the matter settled or on its way.
+		{"R9 a return not matched to its original, credit confirmed", []reconcile.Evidence{debit("d", "POSTED"), credit("c", "CREDITED", true), reversal("r", "POSTED", false)}, reconcile.InsufficientEvidence, "R9"},
+		{"R9 a return that says nothing of its original", []reconcile.Evidence{debit("d", "POSTED"), credit("c", "CREDITED", true), item("r", "reversal", state("POSTED"))}, reconcile.InsufficientEvidence, "R9"},
+		{"R9 a return not matched, settlement pending in window", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("SUCCESSFUL")), settlement("t", "PENDING", now+100), item("r", "reversal", state("POSTED"))}, reconcile.InsufficientEvidence, "R9"},
+		{"R9 a return not matched, on a failed original: no correction is due on it", []reconcile.Evidence{item("f", "failed_debit", state("NOT_POSTED")), item("s", "switch", state("FAILED")), item("r", "reversal", state("POSTED"))}, reconcile.InsufficientEvidence, "R9"},
 		// GW1 (A1320; INV-19, INV-32): R8 reads the explicit never-posted fact of the first source and a failed switch; neither alone is enough, and a pending inbound leg is not a rejection.
 		{"R8 the first source's own fact and a failed switch", []reconcile.Evidence{item("f", "failed_debit", state("NOT_POSTED")), item("s", "switch", state("FAILED"))}, reconcile.RejectedConfirmed, "R8"},
 		{"R8 a failed switch alone is not enough", []reconcile.Evidence{item("s", "switch", state("FAILED"))}, reconcile.InsufficientEvidence, "R0"},
@@ -280,6 +313,8 @@ func (c combo) expected() (labels []string, class reconcile.Classification) {
 		class = reconcile.ContradictoryState
 	case d == "POSTED" && (sw == "TIMED_OUT" || sw == "EXECUTION_OUTCOME_UNKNOWN") && !creditResolved:
 		class = reconcile.ExecutionOutcomeUnknown
+	case rv == "POSTED_UNLINKED": // A2313: posted, and not the whole amount in one entry: never a success, never pending, a person decides
+		class = reconcile.InsufficientEvidence
 	case sw == "SUCCESSFUL" && st == "PENDING_IN":
 		class = reconcile.FinalityPending
 	case d == "POSTED" && cr == "CREDITED" && st != "PENDING_IN" && st != "PENDING_OUT" && rv != "PENDING":
