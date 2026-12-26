@@ -247,3 +247,31 @@ func TestAClockJumpIsJudgedAtEachInstant(t *testing.T) {
 		t.Errorf("a token issued now: %v", err)
 	}
 }
+
+// A token that is not valid yet is refused (SR on #1797; RFC 7519 section 4.1.5). nbf is optional; when it is there it must be a whole number of seconds and not later than now plus the skew.
+func TestATokenNotValidYetIsRefusedAndAnAbsentNbfIsNot(t *testing.T) {
+	r := newRig(t, options{})
+	now := r.clk.Now().Unix()
+	for name, extra := range map[string]map[string]any{
+		"an nbf in the future": {"nbf": now + int64(skew/time.Second) + 5},
+		"a float nbf":          {"nbf": float64(now) + 0.5},
+		"a string nbf":         {"nbf": "1"},
+		"a negative nbf":       {"nbf": -1},
+	} {
+		tok := r.token("usr-1", tenantA, "grp-approvers")
+		tok.Extra = extra
+		p, err := r.authenticate(r.p.Mint(tok))
+		mustRefuse(t, name, p, err)
+	}
+	for name, extra := range map[string]map[string]any{
+		"no nbf":                 {},
+		"an nbf now":             {"nbf": now},
+		"an nbf inside the skew": {"nbf": now + int64(skew/time.Second) - 1},
+	} {
+		tok := r.token("usr-1", tenantA, "grp-approvers")
+		tok.Extra = extra
+		if _, err := r.authenticate(r.p.Mint(tok)); err != nil {
+			t.Fatalf("%s: a token that is valid was refused: %v", name, err)
+		}
+	}
+}
