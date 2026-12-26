@@ -7,7 +7,9 @@ package web_test
 import (
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
@@ -394,5 +396,43 @@ func TestTheAnalyticsSourceAndTheDefinitionsAreGivenTogetherOrNotAtAll(t *testin
 	both.Analytics, both.Definitions = &fakeFacts{}, defs
 	if _, err := web.New(both); err != nil {
 		t.Errorf("both given: %v", err)
+	}
+}
+
+// the generated Go types check the shape of a body, not the length or the pattern of a text: so every text member of what the routes send is held to the contract's types here (1 to the maximum characters,
+// and no run of five digits of any script joined by separators: AGENT-13).
+var runOfFive = regexp.MustCompile(`\p{Nd}(?:[\t\n\f\r \x0b\x1c-\x1f\x{85}\p{Z}\p{Cf}\p{M}\p{Pd}\p{Ps}\p{Pe}.\-/_:\x{2212}\x{b7}\x{30fb}\x{ff0e}\x{ff0f}\x{ff1a}\x{ff3f}]*\p{Nd}){4}`)
+
+var maxText = map[string]int{"text": 80, "name": 80, "label": 80, "unit": 80, "change": 80, "share": 80, "basis": 80, "section": 80, "expires_in": 80, "action": 80, "why": 200, "clock_note": 200, "other_units": 200, "definition": 200}
+
+func textsOk(t *testing.T, where string, v any) {
+	t.Helper()
+	switch x := v.(type) {
+	case map[string]any:
+		for k, y := range x {
+			if s, ok := y.(string); ok {
+				if max, isText := maxText[k]; isText && (len([]rune(s)) < 1 || len([]rune(s)) > max || runOfFive.MatchString(s)) {
+					t.Errorf("%s/%s is %q", where, k, s)
+				}
+				continue
+			}
+			textsOk(t, where+"/"+k, y)
+		}
+	case []any:
+		for i, y := range x {
+			textsOk(t, fmt.Sprintf("%s/%d", where, i), y)
+		}
+	}
+}
+
+func TestEveryTextOfTheseBodiesIsInTheContractsTypes(t *testing.T) {
+	r, _, _ := analyticsRig(t)
+	b := signedIn(t, r, "ops-person")
+	for _, path := range []string{"/console/v1/dashboard", "/console/v1/analytics", "/console/v1/analytics?period=LAST_30_DAYS&channel=text", "/console/v1/definitions"} {
+		var v any
+		if err := json.Unmarshal([]byte(b.get(path).Body), &v); err != nil {
+			t.Fatal(err)
+		}
+		textsOk(t, path, v)
 	}
 }

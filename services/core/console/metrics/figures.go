@@ -151,7 +151,12 @@ func breakdown(id, name, unit string, rows []row, open any) obj {
 
 // singular drops the plural of a unit when there is exactly one (`1 case`, `3 cases`).
 func singular(n int64, unit string) string {
-	if n == 1 && strings.HasSuffix(unit, "s") && !strings.HasSuffix(unit, "ss") {
+	switch {
+	case n != 1:
+		return unit
+	case strings.HasSuffix(unit, "ies"):
+		return unit[:len(unit)-3] + "y"
+	case strings.HasSuffix(unit, "s") && !strings.HasSuffix(unit, "ss"):
 		return unit[:len(unit)-1]
 	}
 	return unit

@@ -204,7 +204,7 @@ func Dashboard(in DashboardIn) obj {
 		if i == 10 {
 			break
 		}
-		items = append(items, obj{"request_ref": mask(a.ID), "action": in.Names.Capability(a.Capability), "expires_at": stamp(a.ExpiresAt), "expires_in": expiresIn(in.AsOf, a.ExpiresAt)})
+		items = append(items, obj{"request_ref": mask(a.ID), "action": capLabel(in.Names, &a.Capability), "expires_at": stamp(a.ExpiresAt), "expires_in": expiresIn(in.AsOf, a.ExpiresAt)})
 	}
 	approvals := count("dash.approvals_waiting", "Approvals waiting", len(f.Approvals), int64(len(waiting)), opens("approvals", "Waiting"))
 	unknownOpen := func() obj {

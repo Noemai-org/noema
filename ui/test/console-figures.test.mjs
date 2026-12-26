@@ -135,3 +135,11 @@ test("the definitions are read by id and name no internal member", () => {
   assert.ok(defs.byId.get("dash.requests"));
   assert.equal(parseDefinitions({ schema_version: "1.0", items: [{ ...valid("console-definitions", "all_metrics").items[0], formula: "count" }] }), undefined);
 });
+
+test("an approval's reference is whatever the backend masked, with an underscore or not, and never a run of five digits", () => {
+  const doc = valid("console-dashboard", "ops_busy");
+  doc.needs_attention.approvals[0].request_ref = "••••r_c5";
+  assert.equal(parseDashboard(doc)?.needsAttention.approvals[0].requestRef, "••••r_c5");
+  doc.needs_attention.approvals[0].request_ref = "1234567890";
+  assert.equal(parseDashboard(doc), undefined);
+});

@@ -84,3 +84,40 @@ button { min-height: var(--noema-touch-target); font: inherit; }
 .console-table th, .console-table td { border: 1px solid var(--noema-color-border); padding: var(--noema-space-small); text-align: left; }
 details > summary { min-height: var(--noema-touch-target); display: flex; align-items: center; cursor: pointer; }
 @media (max-width: 480px) { .console-facts { grid-template-columns: 1fr; } }
+
+/* UI-08 CONSOLE-5: the dashboard and the analytics. A figure's meaning is its words; colour and shape only help (a numbered mark, a bar with its number beside it). */
+.console-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.console-section { margin: var(--noema-space-large) 0; }
+.console-section h2 { font-size: var(--noema-type-heading); border-bottom: 1px solid var(--noema-color-border); padding-bottom: var(--noema-space-small); }
+.console-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--noema-space-medium); }
+.console-tile { border: 1px solid var(--noema-color-border); border-radius: var(--noema-space-small); padding: var(--noema-space-medium); background: var(--noema-color-surface); }
+.console-tile h3, .console-figure-missing h3 { margin: 0 0 var(--noema-space-small); font-size: var(--noema-type-label); font-weight: 600; }
+.console-figure { margin: 0; font-size: var(--noema-type-heading); font-weight: 600; overflow-wrap: anywhere; }
+.console-sub { font-size: var(--noema-type-label); color: var(--noema-color-text); opacity: 0.85; }
+.console-why { display: block; }
+.console-links { display: flex; flex-wrap: wrap; gap: var(--noema-space-medium); margin: var(--noema-space-small) 0 0; font-size: var(--noema-type-label); }
+.console-links a, .console-definition { color: var(--noema-color-action); min-height: 1.5rem; }
+.console-state { display: inline-block; padding: 0 var(--noema-space-small); border: 1px solid currentColor; border-radius: var(--noema-space-small); font-size: var(--noema-type-label); font-weight: 600; }
+.console-state-nodata { color: var(--noema-color-text); border-style: dashed; }
+.console-state-nosource { color: var(--noema-color-warning); border-style: double; border-width: 3px; }
+.console-list { margin: var(--noema-space-small) 0; padding-left: var(--noema-space-medium); font-size: var(--noema-type-label); }
+.console-lost { color: var(--noema-color-warning); font-weight: 600; }
+.console-filters { display: flex; flex-wrap: wrap; gap: var(--noema-space-medium); align-items: end; margin-bottom: var(--noema-space-medium); }
+.console-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--noema-type-label); }
+.console-field select { min-height: var(--noema-touch-target); font: inherit; max-width: 100%; }
+.console-chart { margin: var(--noema-space-medium) 0; border: 1px solid var(--noema-color-border); border-radius: var(--noema-space-small); padding: var(--noema-space-medium); }
+.console-chart figcaption { margin-bottom: var(--noema-space-small); }
+.console-svg { max-width: 100%; height: auto; display: block; }
+.console-svg-label, .console-svg-value { font: 13px system-ui, sans-serif; fill: var(--noema-color-text); }
+.console-bar { fill: var(--noema-color-action); stroke: var(--noema-color-text); stroke-width: 1; }
+.console-axis { stroke: var(--noema-color-border); stroke-width: 1; }
+.console-marker-line { stroke: var(--noema-color-warning); stroke-width: 2; stroke-dasharray: 4 3; }
+.console-marker-head { fill: var(--noema-color-warning); }
+.console-markers { font-size: var(--noema-type-label); }
+.console-table-wrap { overflow-x: auto; max-width: 100%; }
+.console-sr-only .console-table-wrap { overflow: visible; }
+.console-defs { margin: 0; }
+.console-def { margin: 0 0 var(--noema-space-medium); }
+.console-def dt { font-weight: 600; }
+.console-def dd { margin: 0; }
+@media (max-width: 480px) { .console-grid { grid-template-columns: 1fr; } .console-filters { flex-direction: column; align-items: stretch; } }

@@ -5,6 +5,9 @@ import { createElement as h, useCallback, useEffect, useRef, useState, type Reac
 import { endSession, loadSession } from "./client.js";
 import { OutcomeNote, StopControl, useReturn } from "./actions.js";
 import { CapabilitiesScreen, NO_SOURCE } from "./capabilities-view.js";
+import { AnalyticsScreen } from "./analytics-view.js";
+import { DashboardScreen } from "./dashboard-view.js";
+import { DefinitionsScreen } from "./definitions-view.js";
 import { Handoffs } from "./handoffs-view.js";
 import { waitingText } from "./handoffs.js";
 import { clockTime, emptyState, roleLabel, screenLabel, SCREEN_ORDER, type Screen, type Session } from "./session.js";
@@ -62,10 +65,15 @@ function Body({ s, path, f, csrf, refreshKey }: { s: Session; path: string; f: t
   if (path === "/" || path === "/index.html") {
     return h("main", { id: "main" }, h("h1", null, "Welcome"), h("p", null, "Choose a screen from the list."));
   }
+  if (path === "/definitions") {
+    return s.screens.includes("dashboard") || s.screens.includes("analytics") ? h(DefinitionsScreen, { f }) : h("main", { id: "main" }, h("h1", null, "This is unavailable"), h("p", null, "This screen is not available to you."));
+  }
   if (!screen || !s.screens.includes(screen)) {
     return h("main", { id: "main" }, h("h1", null, "This is unavailable"), h("p", null, "This screen is not available to you."));
   }
   if (screen === "capabilities") return h(CapabilitiesScreen, { f, csrf, canChange: s.actions.includes("mode.change"), refreshKey });
+  if (screen === "dashboard") return h(DashboardScreen, { f, refreshSeconds: s.refreshSeconds, refreshKey });
+  if (screen === "analytics") return h(AnalyticsScreen, { f, refreshSeconds: s.refreshSeconds, refreshKey });
   if (screen === "handoffs") return h(Handoffs, { f, csrf, refreshSeconds: s.refreshSeconds, canOpenAny: s.actions.includes("handoff.open"), refreshKey });
   const e = emptyState(screen);
   return h("main", { id: "main" }, h("h1", null, screenLabel(screen)), h("section", { className: "console-empty" }, h("h2", null, e.title), h("p", null, e.body)));
