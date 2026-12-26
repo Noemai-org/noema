@@ -98,7 +98,7 @@ func newSwtWorld(t *testing.T) *swtWorld {
 	keys := w.trust.keys // Trust's Ed25519 stand-in, the key newG2PWorld's Execution side authorises (SEC-20)
 	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
-		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second}); err != nil {
+		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second, RateLimits: rigRateLimits}); err != nil {
 		t.Fatal(err)
 	}
 	w.sw = &controlplane.Switch{Logins: swtLogins{w.control},

@@ -69,7 +69,7 @@ func (h handler) inbound(w http.ResponseWriter, r *http.Request) (Inbound, conte
 		return Inbound{}, nil, nil, false
 	}
 	// The signed path is the path as sent (EscapedPath), so a percent-encoded variant of the route is a different path and fails the signature.
-	return Inbound{Agent: a, Method: r.Method, Path: r.URL.EscapedPath(), Header: r.Header, Body: body, CorrelationID: corr}, ctx, cancel, true
+	return Inbound{Agent: a, Method: r.Method, Path: r.URL.EscapedPath(), Header: r.Header, Body: body}, ctx, cancel, true
 }
 
 func (h handler) propose(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +90,7 @@ func (h handler) status(w http.ResponseWriter, r *http.Request) {
 	}
 	defer cancel()
 	corr := session.CorrelationFromContext(r.Context())
-	out, refused := h.g.Status(ctx, in, r.PathValue("proposal_id"))
+	out, refused := h.g.Status(ctx, in, r.PathValue("proposal_id"), corr)
 	answer(w, out, refused, corr)
 }
 

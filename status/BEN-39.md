@@ -654,6 +654,184 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - **A confirmation the principal refuses** leaves the view at AWAITING_CONFIRMATION until Trust records a new decision or the confirmation expires (`cmd/core/wire_proposals_view.go`, the CONFIRM case). Whether a refusal records its own event that the view should read is open.
   - **The state read verifies the tenant's whole chain on every status poll** (`recordRows.Rows`), as the reconstruction does. P7's rates bound the polling; the PERD §47 cost is not measured here.
   - **T13's refusal for an agent's SELF request fails closed with nothing recorded.** Whether it should be a recorded APPROVER_NOT_ELIGIBLE is open (P8's point).
+## P7: T11's per-principal rate wired in production; the agent-edge rate and denial throttle (Tier 1: trust adapter, identity edge; stacked on P6; branch `claude/ben-39-p7-rates`; 20 Dec 2026)
+
+- **Task card (short).**
+  - P7 row: "Wire T11 rates; the tenant limit and the repeated-denial throttle, keyed by principal and tenant (values from pack or configuration)".
+  - REQs: REQ-TRU-012, REQ-TRU-002, REQ-TRU-011 and REQ-SEC-004.
+  - SoT: INV-12, INV-14, INV-21, INV-30, AGENT-16 and §47.3.
+  - Decisions: A1497 item 2, A648 (OD-P-104), A1490 §1.3, D9 and D16, and A1512's threat table.
+  - Allowlist: `orchestrator/portadapters/trust/rates.go`, `trust/intake/**` (unchanged here), `cmd/core/**`, `proposalgateway/**`, their tests and READMEs, and this file. The pack's limits are not touched: no decider has set a P7 value.
+- **Plan (written before the code).**
+  1. Give Trust the T11 adapter in production, over the tenant's own pack's declared rate and the tenant's own Trust login. Make it a required adapter, so Trust never starts without it.
+  2. Put the per-agent rate (case 33) and the denial throttle (case 32) in the Record journal's receipt transaction. Count both from the Record and take every value from configuration, with no default.
+  3. Build no tenant-wide limit (A648; CONFLICT below).
+- **Commits.**
+  - Red `26259cc3`: tests only. The packages do not compile without the green.
+  - Green `24b02fc6`.
+  - Tests `e84acea1`: two tests added after the first mutant pass, where both of their mutants survived.
+- **What changed.**
+  - `services/core/orchestrator/portadapters/trust/rates.go`:
+    - `TenantRateLimits` (`:20`), `OnePackLimits` (`:25-37`) and `NewTenantRates` (`:57`). `NewRates` (`:49`) now wraps the one pack.
+    - `Exceeded` (`:69`) asks `RateOf(tenant, capability)` (`:76`). A read error is an error, so T11 is UNKNOWN; it is never "not over the rate". The count is unchanged: grants by `principal_id` and `capability_id` in the last hour, on the database clock (A630, A648).
+  - `services/core/cmd/core/wire_trust.go`:
+    - `TrustAdapters.RateLimits` (`:77`) is required. `checkTrustAdapters` names it, and a typed nil counts as missing.
+    - `buildTrustOver` builds `NewTenantRates` over `PoolsOf(loginPool)` (`:141`) and sets `intake.Service.Rates` (`:151`). This is A1497 item 2: the per-principal rate is connected in production before any agent route exists.
+  - `wire_trust_adapters.go:99`: the single-pack source gives `OnePackLimits{p}`.
+  - `compose_trust_wiring.go:265`: the routed wiring gives the pack router (`packRouter.RateOf`, A1161), never the single pack.
+  - `services/core/proposalgateway/limits.go` (new):
+    - `Limits` has `AgentRequests`, `AgentWindow`, `TargetDenials` and `DenialWindow` (`:17`).
+    - `Valid` (`:38`) requires each to be positive, with no default.
+    - The comparisons are at the limit (`:46`, `:49`).
+    - The window starts are counted back from the receipt's time (`:53-54`).
+  - `journal.go`:
+    - `RecordJournal.Limits` (`:42`). `Receive` refuses without valid limits or a receipt time (`:63-71`).
+    - After the per-key try-lock comes `underAgentRate` (`:95`, `:140-156`). It holds a per-agent `pg_advisory_xact_lock` to the commit and counts the agent's `PROPOSAL_RECEIVED` and `PROPOSAL_DEDUPLICATED` events whose `body.at` is inside the window.
+    - Then layer 1 and the replay check run, unchanged.
+    - Then `underDenialThrottle` (`:126`, `:158-173`). It counts the principal's (actor's) received proposals for the same `target_ref` whose correlation holds a `DECISION_MADE` with `decision_outcome` REJECT or an `INTENT_REJECTED_AT_GATE`, inside the window, across agents.
+    - A refused receipt appends nothing. `Find` (a status read) does not need the limits.
+  - `gateway.go`:
+    - `Received.At` is the gateway's clock (`:223`).
+    - `ErrRateLimited` is `REQUEST_RATE_LIMITED` (TRY_LATER, 429; `:129`).
+    - `ErrThrottled` is `RATE_LIMITED` (NOT_PERMITTED, 403, the class of T11's REJECT; `:131`).
+  - READMEs: `orchestrator/portadapters/trust/README.md` (Rates) and `proposalgateway/README.md` (the agent-edge limits).
+  - Existing tests changed by adding the new required part, never by weakening:
+    - `main_compose_adapters_test.go`: the unset count goes from 15 to 16, and the no-pack list gains `RateLimits`;
+    - `wire_trust_test.go`: `fullAdapters` gains a stub;
+    - `journal_db_test.go`: roomy SYNTHETIC limits, and `At` on the receipts.
+  - No contract, migration, pack value, threshold or dependency changes.
+- **Tests (every value SYNTHETIC).**
+  - `orchestrator/portadapters/trust/rates_tenant_test.go`: 5 tests, no database.
+  - `cmd/core/wire_trust_rates_test.go`: 5 tests.
+  - `proposalgateway/limits_test.go`: 7 tests.
+  - `proposalgateway/journal_limits_db_test.go`: 3 tests.
+    - Case 33: `TestAnAgentOverItsRateIsRefusedBeforeAnythingIsAppended`.
+    - Case 32: `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents`. It covers two agents, the gate refusal and REJECT, an ALLOW that does not count, another target and another principal, a repeat answered with its original, and the window.
+    - The two tests above append, so they run in CI only.
+    - `TestTheAgentsRateIsCountedUnderTheAgentsLock` appends nothing and runs locally.
+- **Local results.**
+  - `trust/intake`: ok.
+  - `orchestrator/portadapters/trust`: the rate tests, the existing PostgreSQL ones included, pass.
+  - `proposalgateway`: every test passes but the four that append (two from P6, two from P7). Each fails only on `schema "pgsodium" does not exist` at the insert, after the new count queries ran against PostgreSQL.
+  - `cmd/core`: the same 22 failures as the P6 head `84be1814`, all Record or pgsodium setups. No new failure.
+- **Hand mutants (`scratchpad/gen/mut_p7.py`): 36 run, 36 killed.**
+  - The five rates-adapter checks.
+  - The four wiring checks: Rates set, the tenant's logins, the single pack, the router.
+  - The four `Valid` conditions, both comparisons and both windows.
+  - The receipt's limits and time checks.
+  - The agent check in `Receive` and its lock.
+  - Every SQL predicate: repeats, the agent filter, the agent window, the principal, the target, the denial window, the correlation join, REJECT-only, and the gate refusal.
+  - The gateway's two mappings, the 429 status, the throttle code, and the receipt time.
+  - The first pass left two survivors (the tenant's logins and the lock). The tests commit kills both.
+  - Thirteen of the SQL and `Receive` mutants are killed locally by a test that is **not committed** (`scratchpad/gen/p7_local_sql_test.go.txt`). It inserts Record rows directly with the signature trigger disabled in its throwaway database, because appending needs pgsodium. In CI the committed database tests cover the same predicates.
+- **Checks run.**
+  - `neutrality_guard` rc 0. A first run flagged a `fin.` test string, now `work.`.
+  - `tools/lint/run.py` OK.
+  - `packcheck` hard_code OK.
+  - gofmt and vet clean.
+  - gitleaks clean over `84be1814..HEAD`.
+  - No file over 1 MB, and no `testdata/rapid`.
+- **[OPEN] values and readings (for the Steward to record; no number is stated anywhere).**
+  - **P7-1, the agent-edge values.** `AgentRequests` and `AgentWindow` (case 33), and `TargetDenials` and `DenialWindow` (case 32), are the Founders' (A1490 D16). They are not in A1518 or any committed record.
+    - Smallest safe default: none. Without them the journal refuses every receipt (`ErrLimitsNotSet`, UNDETERMINED), so the agent route admits nothing.
+    - Their configuration source (setting names, or a later `agent-ingress-settings` version under AGENT-15) belongs to P6b's composition and is not chosen here.
+    - Owner: the Founders.
+  - **P7-2, what counts as a denial.** Only a REJECT decision or a gate refusal counts. ESCALATE, NEED_INFO, CLARIFY and CONFIRM do not, and neither do refusals before the receipt (credentials, scope, body), which append nothing.
+    - Evidence that would invalidate it: probing that uses non-REJECT outcomes as an oracle.
+    - Owner: the Architect.
+  - **P7-3, the throttle's key.** The key is the principal (the Record actor) and the target reference as sent, across all of the principal's agents. That is stricter than "per agent and per target" (A1512), so it is the safer reading. The target is the reference string, not the resolved subject, so two spellings of one target count apart.
+    - Evidence that would invalidate it: a case that reaches one target under two references.
+    - Owner: the Architect.
+  - **P7-4, status reads are not rate limited.** They append nothing to count, and an in-process counter is not allowed (INV-30) unless a committed record allows one.
+    - Evidence that would invalidate it: case 33 flooding the status route.
+    - Owner: the Architect.
+  - **P7-5, T11 and GW1.** Trust now applies the packs' declared `rate_per_principal_per_hour` in production. `packs/benchmark/gwsyn_v1.json` declares it for five capabilities. A GW1 or G1 replay that writes more than the declared rate for one principal and capability within an hour of database time will be REJECT `RATE_LIMITED`.
+    - P7 merges only after GW1 (A1618), and no value is changed here.
+    - Owner: the Architect, with IL for the benchmark.
+- **CONFLICT (in the PR body).** The P7 row's "tenant limit" and D9's "a tenant-wide limit ... new", read with A1490 (e), conflict with A648 ("The tenant-wide limit is not built in the POC") and OD-P-104 (OPEN). Safer reading applied: A648; no tenant-wide limit is built and no value is invented.
+- **Not done here.**
+  - The gateway's composition in `cmd/core` and its `Limits` settings (P6b): `proposalgateway.RecordJournal` is not constructed outside tests.
+  - A `SECURITY_EVENT` for a limited request after a valid session (A1510). P6 writes none for any refusal (`proposalgateway/gateway.go:120-134`), and neither does P7.
+  - `intake.Service.Rates` stays optional inside `trust/intake` (`trust/intake/intake.go:30-33`; a nil port limits nothing for a library caller). Only the composition makes it required.
+  - The PROPOSAL path's Trust request must carry the delegating principal as `Session.PrincipalID` for T11 to count it (`trust/intake/steps_t10_t12.go:496`). That is the Runner's job (P6b). P5b's grants already carry the principal (`principal_id` in decision-grant.v2), and that is what T11 counts.
+
+## P7b: the SECURITY_EVENT of a refusal after a valid agent session, limited per agent (Tier 1: Record, identity edge; stacked on P7; branch `claude/ben-39-p7b-securityevent`; 20 Dec 2026, 04:09 WAT)
+
+- **Task card (short).**
+  - Build: every refusal of `POST /v1/proposals` after the agent session is valid appends one `SECURITY_EVENT` of the contract's kind; nothing before the session; limited per agent from the Record with a configured limit and no default; the event never changes the reply; the three v6 kinds at major 6.
+  - REQs: REQ-SEC-001, REQ-SEC-003, REQ-AUD-001. SoT: INV-12, INV-21, AGENT-13, AGENT-16.
+  - Decisions: A1510 items 2 and 5 (DEC-2026-12-19-rulings-a1507-a1511), A1497 item 1 as A1510 narrows it, A1518 (replay), record-event.v6's `SecurityKind`.
+  - Allowlist: `services/core/proposalgateway/**`, `services/core/edge/session/**` (one exported reader only), this file.
+- **Found first.** P6 and P7 wrote no `SECURITY_EVENT` for any refusal (the P10 harness's finding; P7 "Not done").
+- **Commits.**
+  - Red `081eac14`: tests only; the packages do not compile without the green.
+  - Green `b3e437fc`.
+  - Tests `246b7dee`: one sentinel and two test cases, added after the first mutant pass, where both of their mutants survived.
+- **What changed.**
+  - `proposalgateway/security.go` (new):
+    - the six kinds written (`:32-39`), `SecurityEvent` (`:43`), the `SecurityEvents` port (`:55`), `ErrSecurityEventsLimited` and `errNotASecurityEvent` (`:61-64`);
+    - `kindOfReceipt` (`:68`): `ErrConflict` is `REQUEST_ID_REUSED`, `ErrReplayed` is `PROPOSAL_REPLAYED`, every other Journal refusal is none;
+    - `securityEvent` (`:81`): refuses a kind record-event.v6 does not list. The three v6-only kinds go at `chain.SchemaVersionV6` with the actor in the core's spelling; every other kind at `contracts.EventMinor("SECURITY_EVENT")` with `chain.StoredKind` (as Execution writes `CREDENTIAL_REVOKED`, P4). Object: the agent id. Payload: `{}`;
+    - `RecordJournal.Refused` (`:102`): requires valid `Limits` and a time, builds the event, then in one transaction holds the per-agent lock (`agent-security|<tenant>|<agent>`), counts and appends only below the limit (`underSecurityLimit`, `:145`: `SECURITY_EVENT`s whose `object_ref` is the agent and whose `body.at` is after the window's start, through `record_read_chain_t`);
+    - `Gateway.audit` (`:163`): no kind, no call. A suppressed or failed event is logged with the correlation and the kind only (`:171`, `:173`). It returns nothing, so it cannot change the reply.
+  - `verify.go`: `verify` returns the kind with the unchanged refusal (`:107-152`). The key check is split (`:117-123`) so an absent key and a key that is not the session's get their own kinds; the refusal is the same `SESSION_INVALID`.
+  - `gateway.go`: `Config.Audit` (`:92`), required by `New` (`:103`); `Propose` audits a verify refusal (`:116`) and a Journal refusal (`:126`). Mode off (`:112`) and the status route (`:174`) write none.
+  - `limits.go`: `SecurityEvents` and `SecurityWindow` (`:29-30`), required by `Valid` (`:43`), `securityOver` (`:53`, at the limit) and `securitySince` (`:64`). Without them every receipt is refused, as P7 does.
+  - `edge/session/bodyidentity.go:93`: `NamesIdentity`, the body guard's own names and folding over one JSON document. It decides no refusal.
+  - README: the kind table and the limit.
+  - Existing tests changed by adding the new required parts only: `newWorld` gains the audit port; `synthLimits`, `roomyLimits` and the two P7 database limits gain the two new values. No assertion is weakened.
+  - No contract, migration, pack, threshold or dependency change.
+- **Which refusal writes which kind.**
+
+  | Refusal (reply unchanged) | Kind |
+  |---|---|
+  | signature header absent, repeated, malformed; signature not verifying or stale; key of another agent; kid not the token's | `SIGNATURE_INVALID` |
+  | list INVALID or not the tenant's; kid absent | `CREDENTIAL_REVOKED` |
+  | delegation absent, expired, bound to another key, of another principal; capability not covered (`OUT_OF_SCOPE`) | `DELEGATION_INVALID` |
+  | body names an identity (the body-identity refusal) | `PRINCIPAL_OVERRIDE_ATTEMPT` |
+  | request id used for another body (`IDEMPOTENCY_CONFLICT`) | `REQUEST_ID_REUSED` |
+  | recorded signature on another request (A1518) | `PROPOSAL_REPLAYED` |
+  | Mode off; other body faults; body over the route limit (`http.go:51`); in flight; P7's rate and throttle; no limits; Record failure | none ([OPEN] below) |
+  | the middleware's refusals (no token, bad token, two `Authorization` headers; repeated at `verify.go:107`) | none: before the session (A1510) |
+
+- **The reply.** A suppressed event (`ErrSecurityEventsLimited`), a Record failure or missing limits leave the refusal exactly as without the event: the same status, class and code. Never an acceptance; nothing reaches the receipt, the gate or Trust (`TestTheSecurityEventNeverChangesTheReply`).
+- **Tests (every value SYNTHETIC).**
+  - `proposalgateway/security_test.go`: 11 tests, local: every credential fault's kind (18 cases), the scope, the body identity (8 cases), the Journal's refusals (7 cases), no event without a named refusal, the reply never changes (3 refusals x 3 event failures), `New` without the port, the event's shape and version (accepted by the chain's own checks with no signer), the limit and its arithmetic, `Refused` failing closed before the Record, and the HTTP routes (nothing before the session, one event after it, none for the body bound).
+  - `proposalgateway/journal_security_db_test.go`: 2 tests on PostgreSQL. `TestARefusalAfterTheSessionAppendsOneSecurityEventLimitedPerAgent` appends, so it runs in CI only (the stored kind, version, actor, object, empty payload, `chain.Verify`, the limit, another agent, another tenant, receipts not counted, the window). `TestTheSecurityEventCountIsUnderTheAgentsLock` appends nothing and runs locally.
+  - `edge/session/namesidentity_test.go`: 1 test (12 bodies).
+- **Local results.**
+  - Before (P7 head `522f851a`): `proposalgateway` fails 4 tests, each on `schema "pgsodium" does not exist` at the insert (`TestTheRecordIsTheOnlyDeduplicationStore`, `TestAStatusIsReadOnlyByItsOwnAgentPrincipalAndTenant`, `TestAnAgentOverItsRateIsRefusedBeforeAnythingIsAppended`, `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents`); `edge/session` ok.
+  - After: the same 4, plus the new appending test on the same error after its lock and count ran. `edge/session` ok.
+  - `record/chain` `TestEveryWriterPutsTheVersionOfTheTable` fails before and after. Before: 4 lines (`AGENT_KEY_LIST_STATE_CHANGED`, `PROPOSAL_RECEIVED` and `PROPOSAL_DEDUPLICATED` have no entry in `contracts/record-event-versions.json`; `execution/ledger/ledger.go:205` is declared as calling `contracts.EventMinor`, which moved into `eventVersion`). After: one more, `proposalgateway/security.go:96 securityEvent: SECURITY_EVENT: the SchemaVersion is not a constant` (Not done below).
+- **Hand mutants (`scratchpad/gen/mut_p7b.py`): 41 run, 41 killed at the final head.** Each selection was run unmutated first and passed; the append tests are skipped; a build failure is not counted.
+  - Every kind in `verify` and `kindOfReceipt`, the split key check, the body-identity branch both ways, both audit calls, the principal and agent order, the event's time, `New`'s check, the empty-kind guard.
+  - `securityEvent`: the kind list, the agent check, the version choice inverted, the stored actor, the object, the payload.
+  - `Refused`: the limits, the time, an unlisted kind; the lock, the lock's key.
+  - The count SQL: the event type, the agent, the window's bound, the window, the over-limit refusal.
+  - `Valid` (both values), `securityOver`, `securitySince`; `NamesIdentity` inverted and reading past the document.
+  - The first pass: 38 killed, 2 survived (an unlisted kind in `Refused`; reading past the document), 1 not built (fixed). `246b7dee` kills both.
+  - Five SQL mutants are killed locally by a test that is **not committed** (`scratchpad/gen/p7b_local_sql_test.go.txt`): it inserts Record rows directly with the verify trigger disabled in its throwaway database. In CI the committed database test covers the same predicates.
+- **Checks run.** neutrality rc 0 (a first run flagged a word in a comment, now reworded); lint OK; hard_code OK; gofmt and vet clean; gitleaks clean over `522f851a..HEAD`; no file over 1 MB; no `testdata/rapid`.
+- **[OPEN] readings (for the Steward to record).**
+  - **P7b-1, refusals with no kind.** record-event.v6 has no kind for: Mode 2 off; P7's agent rate (`REQUEST_RATE_LIMITED`) and denial throttle (`RATE_LIMITED`); a key in flight; missing limits; a Record failure. None writes a `SECURITY_EVENT`; the log line of `writeRefusal` stays. A1510 reads "a SECURITY_EVENT is written after a valid agent session" for refusals; a kind for these needs a contract change (AGENT-15). Owner: the Architect.
+  - **P7b-2, body faults other than identity.** A body outside `action-proposal.v1` that names no identity, and a body over the route's limit, write none. Owner: the Architect.
+  - **P7b-3, the payload.** record-event.v6 defines no `SECURITY_EVENT` payload, so the payload is `{}` and the agent is the `object_ref`. Other writers put members the contract does not define (`inputgateway/record.go:93`, the Execution controller's `CREDENTIAL_REVOKED`). Owner: the Architect.
+  - **P7b-4, a key that is not the session's.** A kid listed for another agent, or a kid other than the token's bound key, is `SIGNATURE_INVALID`: the proposal is not signed with the session's key. `CREDENTIAL_REVOKED` is defined as a key absent from the list, which these are not. Owner: the Architect.
+  - **P7b-5, the body identity.** The kind is `PRINCIPAL_OVERRIDE_ATTEMPT` (the body tried to say whom the request is for; PERD's use of the kind for a different principal from a model). Only a body that is one JSON document is read; a body with data after it is a body fault (P7b-2). Owner: the Architect.
+  - **P7b-6, the limit's values.** `SecurityEvents` and `SecurityWindow` are the Founders' (A1490 D16), not in any committed record. Without them every receipt is refused (fail closed, as P7-1). Owner: the Founders.
+  - **P7b-7, the count.** It counts the agent's `SECURITY_EVENT`s by `object_ref` in the tenant's chain, from every emitter. Only this path writes an agent id as the object today.
+- **Not done here.**
+  - `record/chain/writer_versions_test.go` (outside the allowlist): the writer needs a `declaredWriters` entry, as the Execution ledger has: `"proposalgateway/security.go:securityEvent": {types: []string{"SECURITY_EVENT"}, versionFromTable: true, reason: "BEN-39 P7b: the version is contracts.EventMinor(SECURITY_EVENT), or major 6 for the three kinds only record-event.v6 lists"}`. `securityEvent` calls `contracts.EventMinor` directly, so the entry's check holds. Until then the test reports `security.go:96` (it already fails on the P7 head for four other writers).
+  - A metric for a suppressed or failed event: the package has no metric facility (A722: no registry yet). The log line is the only signal.
+  - The status route's refusals (`gateway.go:174`) are not audited: the card covers `POST /v1/proposals`.
+  - The composition (P6b): `Config.Audit` is the `RecordJournal`, and the settings for `SecurityEvents` and `SecurityWindow` have no name or source yet.
+- **Found, not fixed (outside this card).**
+  - `admit.go:126` (`actorOf`) writes `INTENT_REJECTED_AT_GATE`, a v3 type with no version named, with the actor `end_user:usr_…`. At 3.0 the chain refuses that actor (checked: `actor "end_user:usr_SYNTH01" is not a principal of schema_version 3.0`), so an admission refusal would answer UNDETERMINED (`RECORD_INTEGRITY_FAILURE`), never the refusal. The fix is `chain.StoredKind`, as `cmd/core/gatewayidentity.go:26` does.
+  - For the same reason, P7's `journal_limits_db_test.go` helper `decide` (`:35-56`) appends `DECISION_MADE` and `INTENT_REJECTED_AT_GATE` with `r.Actor` (`end_user:…`). `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents` should fail there in CI, before its throttle assertions. Not run here (no pgsodium).
+- **Pre-work for the next agent.**
+  - Exact next step: read CI at the pushed head; the one append test of this PR runs there only.
+  - Files to read first: `proposalgateway/security.go`, `verify.go:100-152`, `security_test.go`.
+  - Do not touch: the kinds (contract); the limit's values (Founders).
 ### P6, 2026-12-20: the middleware's refusals answer the agent envelope (P10's finding (a))
 
 - **Found by** P10's harness: `session.AgentMiddleware` answered its own refusals (no token, two `Authorization` headers, not a token, not `Bearer`) with errors.v2's body (`SESSION_INVALID` / `UNAUTHENTICATED`), not errors.v5's `AgentErrorEnvelope` the design requires on every agent route.
@@ -838,6 +1016,37 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 
 ## Session summary
 - What changed: P10's pull request is https://github.com/Noemai-org/noema/pull/1592 (draft, stacked on #1589). The red `808f103ab` was pushed alone before the green; the CI results of the red and the head are in the PR body. P6b's later changes (the STEP_UP wiring and the one intent-reference parser) are merged in.
+# Session 2026-12-20 06:45 WAT · BEN-39 (P7b: the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of P7b's hand mutants, where a kill counts only on a test failure. Result: 41 of 41 killed; no kill was a build failure; every selection passed unmutated.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+# Session 2026-12-20 07:45 WAT · BEN-39 (P7: the pull request)
+
+## Session summary
+- What changed:
+  - P7's pull request: https://github.com/Noemai-org/noema/pull/1590 (draft, stacked on #1588). The red `ffb16c23a` is pushed alone, before the green; its CI result and the head's are in the PR body.
+  - P6's later changes are merged in: the stored-kind actor, the envelope of the middleware's refusals and the gate's SESSION_INVALID test. The `journal_limits_db_test.go` actor is now `chain.StoredKind(kind)+":"+id`, a CI-only test fixed to the chain's rule.
+  - The hand-mutant audit: 36 of 36 killed. Two of the counted kills had been build failures; written to build, both are killed.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new (the tenant-wide limit stays a CONFLICT, as above).
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 08:25 WAT · BEN-39 (P7: the head's CI)
+
+## Session summary
+- What changed: head `e0c87f05b` failed one CI-only database test, `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents` (tests (0), job 156085073139): `testpg: create record_emitter__ten_aa_e…: role "…" already exists`. The test's `decide` helper made a new emitter login on each call, and testpg makes one database role per login, so the second decision for the same tenant and emitter was refused. The fix is in the test only: `dbWorld.logins` keeps one login per tenant and emitter. No product code changed. `core` failed only as the aggregate of the shards; `pr-base-guard` is red as expected on a stacked pull request.
+- Tests added: none. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: read the CI result of this push in the PR body.
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 08:45 WAT · BEN-39 (P7b: the pull request)
+
+## Session summary
+- What changed: P7b's pull request is https://github.com/Noemai-org/noema/pull/1591 (draft, stacked on #1590). The red `7aa7a038b` was pushed alone before the green; the CI results of the red and the head are in the PR body. P7's test fix (one emitter login per tenant and emitter in the database test world) is merged in.
 - Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
 
 ## Pre-work for the next agent
