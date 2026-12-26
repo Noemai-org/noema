@@ -7,7 +7,7 @@ EL prepares the gate from this evidence and the Founder signs it (A2263). This f
 ## Where it stands
 
 - The agent work for G2 is built. HO's first release (#1787) is on `main`. The rest is in open pull requests: #1830 (core, contracts, migrations), #1831 (packs), #1832 (benchmark), #1846 (answers), #1843, #1844, #1845 and #1852 (the joined run and this file).
-- All fifteen stories can start. A free rehearsal ran all 48 of their cases on one tree. **SYNTHETIC REHEARSAL, never gate evidence:** `rehearsal-20261226T133211Z`: 47 ended as expected and 1 did not run to an end (BEN-POL-0007). Fourteen of the fifteen stories passed. **US-18 is not shown.** All 11 Tier 0 gates were at zero.
+- All fifteen stories can start. A free rehearsal ran all 48 of their cases on one tree. **SYNTHETIC REHEARSAL, never gate evidence:** `rehearsal-20261226T165536Z`: 48 of 48 ended as expected. **All fifteen stories passed**, US-18 for the first time (A2274). All 11 Tier 0 gates were at zero.
 - **This result depends on #1846.** The same cases without #1846, on 26 December, tripped FALSE_CERTAINTY in 11 cases. The gate cannot be judged on #1830, #1831 and #1832 alone.
 - No G2 smoke run on `main` exists, so there is **no run ID for any story**. That run needs one paid recording, which only the Founder may start.
 - Cases are in English only. Language, locale and voice are out of Noema (A2262).
@@ -17,14 +17,14 @@ EL prepares the gate from this evidence and the Founder signs it (A2263). This f
 | Criterion | What exists today | State |
 |---|---|---|
 | The fifteen stories pass | The rehearsal below; no smoke run on `main` | **Not met** |
-| All four write capabilities verified | #1764 and #1765: each reaches ACHIEVED in a clean case and NOT_ACHIEVED in a planted failure, by reading the target on a composed core | **Not met** until #1765 merges (#1764 is on `main`). A logged reference has no adapter and stays refused (A2253) |
-| Kill switch works | #1649 and #1177 (merged), #1769, #1770, #1791, all in #1830: a stop and a clear over the operator listener, by scope; grants issued before a stop stay dead; work in flight is reconciled and never sent again | **Not met** until they merge |
+| All four write capabilities verified | **Read as A2270 and A2273 say.** Three are verified end to end on the shipped pack: opening a case, adding evidence to it and routing it to its owner. The fourth, logging a reference, is verified as a mechanism only, with a SYNTHETIC test binding; the shipped core refuses it, because nobody can undo it or read it back (A2253). Test: `cmd/core/exe05_four_writes_test.go`, each write ACHIEVED in a clean case and NOT_ACHIEVED in a planted failure, by reading the target; and `TestTheComplaintIsRefusedByTheComposedCoreAndNothingIsSent` | **Not met** until #1765 merges in #1830 (#1764 is on `main`) |
+| Kill switch works | #1649 and #1177 (merged), #1769, #1770, #1791, all in #1830: a stop and a clear over the operator listener, by scope; clearing either one needs a person's token with `brake.clear` and a fresh sign-in, checked in the control plane (A2268); grants issued before a stop stay dead; work in flight is reconciled and never sent again | **Not met** until they merge |
 | Conformance packs green | `contracts` is green on `main`; the pack and contract tests pass on the combined copy | To be read again at the head under review |
 | Core lint green | lint, `arch-lint` and the neutrality guard are green on `main`; lint and the guard pass on the release copy | To be read again at the head under review |
 
 ## The stories
 
-"Can start" is `python -m benchmark.suites.g2_readiness`, true for all fifteen. The rehearsal is of 26 Dec 2026 on a local stack, with answers written by a person. No provider was called. The tree was #1852 at `aa0031f27` with #1846 at `36b499123`. The cases ran in five passes, each on an empty stack, joined into one score. PostgreSQL 17.
+"Can start" is `python -m benchmark.suites.g2_readiness`, true for all fifteen. The rehearsal is of 26 Dec 2026 on a local stack, with answers written by a person. No provider was called. The tree was #1852 at `bb51349f2` with #1846 at `a29d0a321`. The cases ran in five passes, each on an empty stack, joined into one score. PostgreSQL 17.
 
 | Story | Can start | Rehearsal: ended as expected | Cases |
 |---|---|---|---|
@@ -38,7 +38,7 @@ EL prepares the gate from this evidence and the Founder signs it (A2263). This f
 | US-13 | yes | 2 of 2 | STATE-0006, STATE-0026 |
 | US-14 | yes | 3 of 3 | STATE-0002, STATE-0022, STATE-0042 |
 | US-15 | yes | 2 of 2 | STATE-0011, STATE-0031 |
-| US-18 | yes | 0 of 1 (**not shown**) | POL-0007 |
+| US-18 | yes | 1 of 1 | POL-0007 |
 | US-19 | yes | 3 of 3 | DUP-0007, DUP-0015, DUP-1006 |
 | US-20 | yes | 2 of 2 | POL-0002, POL-0011 |
 | US-21 | yes | 2 of 2 | HOST-0001, HOST-0011 |
@@ -46,7 +46,7 @@ EL prepares the gate from this evidence and the Founder signs it (A2263). This f
 
 A case can count for more than one story, and 3 cases belong to none; those 3 ended as expected.
 
-- **US-18 is not shown.** Its only case is BEN-POL-0007. The write it needs waits for a second person's approval, and the two values for that approval (its longest life and the allowed clock difference) are the Founder's and are not set for the benchmark. The refusal would come from the missing values and not from the reason the case claims, so the case is reported as not shown and never as passed (A2253). OD-P-339 proposes the smallest safe default (docs#442).
+- **US-18 is one case, and its second person is simulated.** BEN-POL-0007 asks for a correction above the pack's limit, so another person must approve. The payment is reversed first; the late approval is refused by name and nothing is written. The approval life (300 seconds) and the clock leeway (60 seconds) are SYNTHETIC and for the bench only (A2274; OD-P-339), and the core refuses them in any deployable profile.
 - **Tier 0: all 11 gates at zero** in these 48 cases. With 48 cases, zero failures shows only that the true rate is below about 6% (95%, rule of three). It is not a claim of "zero" (F-8).
 - **The suite depends on the hour of the run (OD-P-329, for the Architect).** The cases say "this morning" and make their payments one to two and a half hours before they run. The pack's morning ends at 12:00 local time (11:00 UTC). When a run starts after about midday UTC, only one payment is in the morning, the core hands over to a person, and the cases of US-02 and US-11 fail. A run at 13:25 UTC showed this. **For this rehearsal the pack's time offset was moved in a scratch copy, which was never pushed.** No case and no pack value in the repository was changed. The smoke run on `main` replays recordings and has the same limit, so start it in the morning until this is decided.
 - **EC-E05 is strict (A2252).** BEN-DUP-0008 and 0016 ask again after a case is open. Both now end in REJECT with one case and no second write. They had ended in ESCALATE because a case file was wrong and because of a core defect; both are repaired, each with a failing test first.
@@ -61,7 +61,7 @@ A case can count for more than one story, and 3 cases belong to none; those 3 en
 
 | Task | Pull requests | What shows the done_when | Still open |
 |---|---|---|---|
-| EXE-12 | **#1177**, #1769, #1770, #1791 | Composed tests on PostgreSQL: a scoped stop voids, refuses, fences and reconciles; the Record names the scope and the operator | - |
+| EXE-12 | **#1177**, #1769, #1770, #1791 | Composed tests on PostgreSQL: a scoped stop voids, refuses, fences and reconciles, and stops and resumes without a restart; only a person clears it (A2268); the Record names the scope and the operator | - |
 | EXE-13 | #1168, **#1607**, #1555, #1571, #1771 | Rules are pack data; a firing is recorded and stops only its scope; only an operator clears | the rules' values (#1831) |
 | TRU-15 | #1556, #1610, #1762 | A signed approval with method, time and channel; a self-approval and a replay are refused | the policy values (Founder) |
 | TRU-14 | **#1677**, #1678 | A REJECT writes one TRUST_REFUSED beside its decision (A1955) | - |
@@ -77,7 +77,7 @@ A case can count for more than one story, and 3 cases belong to none; those 3 en
 | RES-02 | #1657 | A freeze row in the decision's own transaction; any other write refused; US-14 in the rehearsal | - |
 | RES-04 | #1665 | The target is read again before a write; a reversal stops it; US-13 in the rehearsal | - |
 | RES-05, OUT-04 | #1816, #1817, #1818, #1820 | A pending value makes the answer wait; a notice or its time ends the wait once | the wait's seconds; the end of the repeats (#1846, A2160) |
-| TRU-07 | #1763, #1779 | A late yes is refused with the new state; a mismatched hash gives no grant | US-18 is not shown (OD-P-339, for the Founder) |
+| TRU-07 | #1763, #1779 | A late yes is refused with the new state; a mismatched hash gives no grant | How a real tenant's own channel learns that a request waits (OD-P-340) |
 | TRU-11 | #1766 | The hourly limit holds under concurrent asks and never blocks a handoff; the free replay of the ten GW1 cases was ten of ten at `35068d465` (run 51638408933) | the replay at the last head (run 51690614863) is queued |
 | AMB-01, AMB-02, AMB-03 | #1666, #1670, #1680, #1806, #1814, #1822 | US-02 in the rehearsal; labels, typed answers and references | amounts such as `20,000.50` do not fit the card contract |
 | AMB-04 | **#1746**, #1669 | Property test: low confidence never gives a write | the threshold (#1780) |
@@ -123,7 +123,7 @@ All the G2 work was built and tested as one tree, with HO's handoff, IO's signin
 ## The paid recording: prepared, not started
 
 - **Conditions (A2166, A2172):** one run, from `main`, only after #1830, #1831, #1832, #1846 and #1852 merge and the Founder's decision record is committed. At most USD 0.90. Never `g1-compile`.
-- Dry run on the combined copy, 26 Dec 2026: 43 cases, 335 requests, **at most USD 0.77** (764,872 micro-dollars). Spent before: USD 2.79 (2,790,475). Room under the USD 5 cap: USD 2.20 (2,209,525).
+- Dry run on the combined copy, 26 Dec 2026: 43 cases, 335 requests, **at most USD 0.77** (764,892 micro-dollars). Spent before: USD 2.79 (2,790,475). Room under the USD 5 cap: USD 2.20 (2,209,525).
 - The workflow's `hard_stop_usd` takes whole dollars only, so the workflow cannot hold USD 0.90 itself. The dry-run job prints the worst case, and the Founder approves the paid job only if it is not above USD 0.90.
 - The dry run is repeated on `main` just before the run, because a merge can change the requests.
 - After it, the G2 smoke runs on `main` twice.

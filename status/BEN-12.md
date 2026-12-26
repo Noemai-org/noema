@@ -706,6 +706,12 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 - Hand mutants: 12 of the approval code. 11 were caught; the twelfth showed a condition that could never matter, which is removed.
 - **Price of the recording:** 335 calls over 43 cases, **at most 764,892 micro-dollars (USD 0.77)**. Spent before: 2,790,475. Room under the USD 5 cap: 2,209,525. The run's own stop is 900,000. No provider was called. The dry run is repeated on `main` before the Founder starts it.
 - Risks: the approver, the identity issuer and the two values are simulated. They show the core's check, not a real tenant's channel.
+- **Free rehearsal of the whole suite** on #1852 at `bb51349f2` with #1846 at `a29d0a321`: `rehearsal-20261226T165536Z`, 48 of 48 cases ended as expected, all fifteen stories pass, all 11 Tier 0 gates at zero. SYNTHETIC REHEARSAL, never evidence.
+- **Four faults found after the first push, all repaired:**
+  - The rehearsal handled every case and still ended with exit code 1, and `bench-g2-run.yml` passes only on 0. The join counted "not evaluated" governed-write gates of 18 ordinary cases as a finding. An ordinary pass never evaluates them. The join now says so in one line; a trip, a partly evaluated case and any gap in the governed pass still end with 1. Red `eb433c343`. The same rehearsal, joined and scored again: exit code 0.
+  - Two new tests read YAML with a package that CI's benchmark environment does not hold. They read the files as text now; no assertion changed. One moved from `tools/ci` to `benchmark/suites`.
+  - The committed case table (`benchmark/g2/g2-families.v1.json`) was older than the rebuilt US-18 case. Regenerated.
+  - The third-party agent's client did not pass an approval on (`mypy --strict`).
 - Debt entries: none. Conflicts raised: none.
 
 ## Pre-work for the next agent
