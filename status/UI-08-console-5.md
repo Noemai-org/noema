@@ -1,0 +1,71 @@
+# UI-08 · CONSOLE-5: the operator console's Dashboard (screen 1) and Analytics (screen 2), plus the definitions page
+
+State: built end to end on a local branch `io/console-5` cut from `origin/feat/UI-08-console-handoffs` (`74a4bd2b7`, noema#1829). The future branch is **`feat/UI-08-console-dashboard-analytics`**, PR base `feat/UI-08-console-handoffs` (stacked). Not pushed by this agent. CI not read.
+
+Requirements: REQ-UI-003, REQ-SEC-001, REQ-SEC-004, REQ-AUD-003; SoT v1.18 §39, INV-04, INV-12, INV-25, AGENT-13, AGENT-15, AGENT-16, AGENT-21; A1901 items 1 and 2, A1903, A1904, A1905, A2028 (interim until the Steward commits them).
+
+## Audit (AGENTS §3a): the specification's items against the base
+| Item | On the base | Built here |
+|---|---|---|
+| Contracts for the two screens, fixtures valid and invalid, generated types | design note and nine contracts only (no dashboard, no analytics) | `console-measure`, `-dashboard`, `-analytics`, `-definitions` (+ fixtures, INVENTORY rows, `make codegen` output) |
+| Read side over the read-only role | `console_read`, shell, capabilities, handoffs functions (migrations 0100, 0101, 0103) | migration `0217_console_dashboard_analytics.sql` (placeholder number, above main's 0216): eight `SECURITY DEFINER` functions, column-listed grants and tenant-bound policies for the owner; `console/read/analytics.go` |
+| Counting, "No data", never zero, per-currency money | none | `console/metrics` |
+| Routes, role gating, uniform 404, closed query, CSV export | none | `console/web/analytics.go`, `export.go` |
+| Page (React/TS strict, in-house SVG charts, table views, definitions links, lost-connection notice) | shell, capabilities, handoffs | `ui/console/src/{measure,dashboard,analytics,definitions,charts,figures-view,*-view}.ts`, tokens in the one `tokens.css` |
+| Trust/Execution/Outcome never import analytics (A1904) | no rule | `console/metrics/boundary_test.go` (Go parser over trust, execution, outcome, record) |
+| Writes | the existing action path | none: these screens write nothing (POST/PUT/PATCH/DELETE are the one 404, tested) |
+| Playwright + axe per screen | shell, capabilities, handoffs | `ui/browser-console/dashboard.spec.mjs`, `analytics.spec.mjs` |
+
+## Overlap check (AGENTS §3b)
+Open PRs read (list at the time): none touches `console/metrics`, `console/definitions`, `internal/consoleseed`, `ui/console/src/{dashboard,analytics,charts,measure}*`. #1797 (TRU-RELEASE-2b, DECISION_MADE gains `mode` and `write_needed`) is the fact the two named rates lack; not on this base, so the rates stay `No source` (Decision 3). Shared files touched on the stack: `console/web/web.go`, `console/app/app.go`, `console/read/read.go`, `console/settings/settings.go` (one new required setting), `cmd/console/boundary_test.go` (two packages added to the allow-list), `platform/db/{console_read,rls_paths}_test.go` (reviewed lists extended, nothing weakened), `ui/console/src/shell.ts`, `ui/src/tokens.css`, `docs/design/console-metrics.{md,v1.json}`, `contracts/INVENTORY.md`. Migration 0217 renumbers at merge (A34, A2008).
+
+## Decisions (each with what would invalidate it)
+1. **Empty view is `No data`, a zero only when the view is not empty.** Every count has a universe (the rows the metric ranges over in the period); empty universe is NO_DATA. Invalid if the Architect wants zero for "nothing happened today".
+2. **Requests' time is the Record's INPUT_RECEIVED** (joined by `investigation.input_received_ref`), read in a function owned by record_append with a console policy on `record_event` (column-listed). The Record view of the design note is not built. Invalid if SR refuses a policy on a Record table (then `admitted_intent.created_at`).
+3. **Verified-resolution, handoff, refusal, unknown and autonomy rates: `No source`** with the reason (no stored per-case `needs_write`, and the mode of a refused case is not stored). The metric file is unchanged on this. Becomes computable when #1797 merges (a follow-up reads the DECISION_MADE payload).
+4. **The four handoff metrics are now computable** (the handoff record exists, EXE-18): read through `handoff_item`; SHADOW items are never counted as handoffs. The definitions file and note were corrected (62 metrics now; four added: connector circuit, requests per day, completed-without-a-person per day, autonomy by capability).
+5. **Periods are three presets** (today, last 7 days, last 30 days; UTC day of the backend clock). Display choices, not safety values; default for the analytics is 7 days. Comparison is the previous equal period on counts; breakdowns are current-period only.
+6. **Reason filter** narrows cases and decisions; figures that have no decision to filter by (receipts, approvals, handoffs, money, speed of approvals and handoffs) say `No source: a filter by reason does not apply` rather than show an unfiltered number. The page never sees a reason code: filters use an opaque key.
+7. **Ranking by the first reason code** of each decision (so rows add up to the decisions); a code the pack does not describe is `Reason not available`, none is `No reason recorded`.
+8. **Verified corrected amount is the reservation** of the remedy (the metric's caveat, question 3 of console-metrics.md); only currency units are money; other units are said apart. Not shown: the "verified then contradicted" proxy (not approved), prohibited-executed (the pack's prohibited list is not read by the console), voice-provider health.
+9. **Money is written as grouped integer minor units** ("USD: 12,345 verified"): a decimal point would join digits into a run the digit-run rule refuses.
+10. **A new required setting `NOEMA_CONSOLE_ANALYTICS_ROWS_MAX`** (no default; the Founder's page budget): a window with more rows of one kind is refused whole (503), never cut. Recommendation: set from the first measured run.
+11. **Definitions**: the console embeds a generated extract (`definitions.v1.json`) of the one definitions file, held equal by `tools/contracts/test_console_definitions.py`; each metric got a `plain` sentence (no table, column or code), and the page links every figure to `/definitions#<metric id>`.
+12. **The control service's facts** (capabilities by mode, connector health) come from the same ops facts the capabilities screen uses; when it does not answer, those figures say `No source`.
+13. Speed: pairs whose clocks ran backward are left out and said; open pairs are counted beside, never as zero. Median/95th percentile are linear (percentile_cont), whole seconds.
+
+## Found by running it, not by reading it (honest)
+The generated Go types check the **shape** of a body, not the length or pattern of a text, so the Go "fits its contract" check did not catch an empty label (an approval with no capability label) or "1 capabilitie". The browser run did (the page's parser refused it). Fixed, with a red test (`everyText` in metrics and web tests) and the page's masked-reference rule corrected (it refused an underscore). Debt: the UI parsers are hand-written (no `console` codegen audience; carried from slice 1).
+
+## Red-first record
+Red commits (each seen failing; the green follows): `2e8e6004d` contracts (12 failures, 7 errors), `7ebffc201` db functions (with the local pgsodium shim, never committed), `6cc0d59f9` counting (did not compile), `2232849bb` routes (did not compile), `e11abdefe` setting (did not compile), `6c9f3342b` page parsers (module missing), `2dfc2605d` texts (3 failures), and the definitions extract test (2 failures, 3 errors, then the generator). **Not red-first, said plainly:** `console/read/analytics_test.go` (independent queries), the Playwright specs, `boundary_test.go`; their value is carried by the mutants below.
+
+## Evidence (what I ran; observed)
+- `go test -race ./console/... ./cmd/console` all ok; `go vet`, `gofmt -l` (CI toolchain 1.24.13) empty, `golint` `[]`, `neutrality_guard.py` passes (after replacing words in the seed), `generate.py --check` ok, `validate.py` ok, `python3 -m unittest` of the console contract, figures, metrics and definitions tests ok (57 + 20), gitleaks over `74a4bd2b7..HEAD` clean.
+- `platform/db`: my tests and the reviewed lists pass under the shim. The whole package under the shim fails only tests that need real pgsodium behaviour (forged receipts, event trigger, search path of an extension) and the same ones fail on the base: **I did not run the base's full set side by side**; I ran the listed names only (stated, not claimed).
+- `node --test "test/*.test.mjs"` 614 pass; `npx playwright test -c playwright.console.config.mjs` **54 passed** before the startup spec was fixed for the new setting, startup spec 4 passed after; dashboard and analytics specs 20 passed, axe (wcag2a, 2aa, 21aa, 22aa) clean on every screen state incl. phone and tablet, privacy scan every test.
+- Independent queries: `console/read/analytics_test.go` holds requests, verified resolutions, refusals, unknown (new and open), approvals waiting, missed deadlines, handoffs, how-ended by a CASE, money per currency (verified and held), percentile_cont, approval rates and stale evidence to administrator SQL over the seeded set (open, unknown, expired, answered-without-an-action, SHADOW, USD and EUR, another tenant). The browser harness answers `/truth` by its own SQL and the dashboard specs compare the page to it.
+
+## Hand mutants (edit; killing test; first failing line)
+M1 `if universe == 0 {` to `if false {` (zero for an empty view): `TestNothingToCountIsNoDataNotZero`. M2 count SHADOW handoffs (`if h.Mode != "SHADOW" {` to `true`): `TestTheDashboardCountsTodayAgainstTheDayBeforeFromTheFacts`. M3 unknown outcome not shown open: `TestTheAnalyticsHowRequestsEndedAddsUpToTheRequestsAndNeverCallsUnknownASuccess`. M4 `den == 0` to `den < 0`: `TestTheFiltersNarrowEveryFigureTheSameWay`. M5 role gate open (approver reads): `TestOnlyOpsAndAuditReadTheseScreensAndEveryoneElseGetsTheOneAnswer`. M6 export formula prefix removed: `TestTheExportIsAggregatesOnlyWithItsDefinitionsAndCannotBeUsedToInjectAFormula`. M7 verified amount window removed: first **survived**; added `TestAnAmountVerifiedBeforeThePeriodIsNotInThePeriodsVerifiedAmountButIsStillHeld`, then killed. M8 handoff wait counts SHADOW: `TestEveryAnalyticsNumberEqualsAnIndependentQueryAndTheTwoCurrenciesStayApart`. (A first M5 did not compile and was redone.) Not mutated: tenant isolation of the functions (carried by the two-tenant DB tests, not mutant-checked), CSRF and token-in-page (no write here; slice 1 and 2 mutants stand).
+
+## Adversarial QA checklist
+Wrong tenant (B's figures are its own; a login reads no other tenant: DB and read tests). Wrong role (one 404, same body as a missing path). Missing session (401). Replay/duplicate (GETs only; no token). Huge input (closed query, 128 characters, row bound refuses whole). Empty (No data everywhere). Concurrent (one repeatable-read transaction for all eight reads). Clock skew (pairs that ran backward left out and said). Try-to-break: a card number or formula in a pack label (digit rule; CSV cells made inert); a reason code in the page (never: words or "Reason not available"); a driver message in a log (test). `git diff --stat` stays on the console, contracts, ui, docs/design, the migration and the tests listed; `.github/`, `deploy/`, CODEOWNERS, index files untouched.
+
+## CONFLICT DETECTED (none new)
+The metrics note said four handoff metrics were not computable; EXE-18 has since built the record. Applied: updated the file and note (Decision 4).
+
+## Not done
+- **Capabilities-by-mode and connector tiles show data only when the control service answers**; in the browser harness it does not (the harness's ops facts route is not wired to a pack), so those tiles say `No source`/`No data` there and the Playwright run does not exercise a value for them (the Go web test does, with a fake).
+- Cases, approvals, health screens (other slices). Rollups (not needed; no measurement taken, so no page budget claimed). Anchor of "since" for the kill switch (slice 1 debt). Console codegen audience for TS (debt). Real-time push (the polling fallback only, like handoffs). The SHADOW figures and agreement with staff are `No source`. No first-person review of WCAG with a screen reader: automated axe only; no compliance claimed.
+- The Playwright suite is not run in CI by this slice (`.github/` out of allowlist; slice 1's workflow job runs `npm run test:console`, which now includes these specs and the harness seed).
+
+## Questions for the Founder / Architect
+1. Zero versus `No data` for an empty day (Decision 1). 2. The three period presets and the 7-day default. 3. `NOEMA_CONSOLE_ANALYTICS_ROWS_MAX`: value from the first measured run (no default). 4. Accept the reservation as the "verified corrected" amount (note question 3). 5. Show the "verified then contradicted" proxy? (hidden). 6. #1797 first, so the two rates can be computed.
+
+## Index rows to add (the IO adds them)
+- `docs/architecture.md`: `console/metrics`, `console/definitions`, `console/read/analytics.go`, `console/web/{analytics,export}.go`, `internal/consoleseed` (tests only) -> REQ-UI-003, REQ-AUD-003, REQ-SEC-004 -> SoT §39, INV-12, AGENT-21; migration 0217 -> REQ-SEC-004.
+- `services/core/README.md`: the same packages. `docs/db_schema.md`: the eight `console_*_t` functions.
+
+## Pre-work for the next agent
+Exact next step: wire the control facts in the browser harness (a pack for `ops` facts) so the capabilities and connector tiles carry values in Playwright; then Cases and Health on the same `read`/`metrics` pattern. Read first: `console/metrics/figures.go`, `console/read/analytics.go`, `migrations/0217`. Do not touch: the texts' rules (`everyText`), the definitions extract (generate, never edit).
