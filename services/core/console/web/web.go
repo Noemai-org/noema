@@ -82,6 +82,9 @@ type Config struct {
 	PageSize    int
 	PageSizeMax int
 
+	// The System health screen (UI-08 console slice 6): optional. Without it the route is the one 404 (AGENT-16: nothing is guessed).
+	Health HealthSource
+
 	// The write side (UI-08 slice 2). All four are given together or none: without them the capabilities and action routes are the one 404 (AGENT-16: nothing is guessed).
 	Actions              *actions.Manager
 	Ops                  actions.Ops
@@ -181,6 +184,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.end(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/console/v1/handoffs":
 		h.handoffs(w, r)
+	case r.Method == http.MethodGet && h.c.Health != nil && r.URL.Path == "/console/v1/health":
+		h.health(w, r)
 	case r.Method == http.MethodGet && h.writeSide() && r.URL.Path == "/console/v1/capabilities":
 		h.capabilities(w, r)
 	case r.Method == http.MethodGet && h.writeSide() && previewPath.MatchString(r.URL.Path):
