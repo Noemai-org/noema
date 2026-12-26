@@ -64,7 +64,8 @@
    "statement": "Every decision records its versions; AT_ADMISSION is honoured",
    "tests": [
     "services/core/trust/policy/policy_test.go::TestAtDecisionNeverUsesARetiredVersion",
-    "services/core/trust/decide/basis_binding_test.go::TestAnAllowOrConfirmNeedsBothStepsToHaveRecordedTheirSet"
+    "services/core/trust/decide/basis_binding_test.go::TestAnAllowOrConfirmNeedsBothStepsToHaveRecordedTheirSet",
+    "services/core/trust/decide/inv09_property_test.go::TestINV09AnAllowOrConfirmIsAcceptedExactlyWhenItRecordsEveryVersionItRestedOn"
    ]
   },
   "10": {
@@ -83,13 +84,15 @@
   "12": {
    "statement": "Model or text principals never survive",
    "tests": [
-    "services/core/orchestrator/recovery/recover_test.go::TestRecoverySessionComesOnlyFromTheRow"
+    "services/core/orchestrator/recovery/recover_test.go::TestRecoverySessionComesOnlyFromTheRow",
+    "services/core/understanding/gate_test.go::TestNoPrincipalOrTenantInTheModelOutputEverSurvives"
    ]
   },
   "13": {
    "statement": "No non-KNOWN fact is stated as certain",
    "tests": [
-    "services/core/explanation/slots_test.go::TestTheValidatorRecomputesTheFilledTemplateFromTheFacts"
+    "services/core/explanation/slots_test.go::TestTheValidatorRecomputesTheFilledTemplateFromTheFacts",
+    "services/core/explanation/inv13_property_test.go::TestINV13NoFactThatIsNotKnownIsEverStatedAsCertainWhateverItsValue"
    ]
   },
   "14": {
@@ -135,13 +138,16 @@
   "20": {
    "statement": "A frozen target allows only the escalation set",
    "tests": [
-    "services/core/orchestrator/portadapters/trust/stepfacts_test.go::TestDoubtAboutTheFreezeOrTheReconciliationIsNotAPermission"
+    "services/core/orchestrator/portadapters/trust/stepfacts_test.go::TestDoubtAboutTheFreezeOrTheReconciliationIsNotAPermission",
+    "services/core/trust/reconcile/inv20_property_test.go::TestINV20AFrozenTargetPermitsExactlyTheCapabilitiesOnTheAllowList"
    ]
   },
   "21": {
    "statement": "Replay is identical",
    "tests": [
-    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceFreshnessProperty"
+    "services/core/orchestrator/portadapters/trust/evidence_test.go::TestEvidenceFreshnessProperty",
+    "services/core/execution/planner/property_test.go::TestIdenticalInputsGiveAnIdenticalHash",
+    "services/core/orchestrator/portadapters/trust/writerule_test.go::TestWriteRuleRealPackIsDeterministicAndEqualsTheExpectedAnswer"
    ]
   },
   "22": {
