@@ -230,3 +230,20 @@ Overlap: `compose_trust_wiring.go` and `compose_trustinputs.go` are also touched
 - What changed: this branch now stacks on noema#1800. The rehearsal on the combined copy found that the core did not start with `bench-policy-publisher.yml`: the bench copy of version 3.2 named a capability the pack no longer registers. noema#1800 corrects the copy, and its own test (`benchmark/policies/test_policy_3_2.py`) holds the copy to the pack. A Go test that did the same was written here and taken out again: the lint rule `benchmark-branch` keeps every word of the benchmark out of the core, tests included.
 - Red: `7ec17bb5b`, seen failing locally with the stale copy ("the policy document is not valid"). Green: the merge of noema#1800.
 - Merge order: noema#1800 first, then this pull request, never the other way.
+
+# Session 2026-12-27 02:00 WAT · TRU-08 (A2303: no rule matched is an event of its own)
+
+## Session summary
+- What changed (PR links): in the release noema#1830, on the contract of noema#1745. A policy version that was evaluated and of which no rule matched is recorded as `POLICY_NO_RULE_MATCHED` (record-event 4.14, `policy_id` and `policy_version`) in the place where the writer put a `POLICY_EVALUATED` with an empty `rule_ids`. `POLICY_EVALUATED` carries 4.10 again and always names a rule. This replaces what the sections above say about an empty rule list.
+- Readers: the reconstruction shows the new event as one item of POLICY with the version and no rule list, and refuses a `POLICY_EVALUATED` whose list is empty, as it did before the list could be empty (`rule_ids.go`). The chain, the audit payloads and the export step came with the contract. A disclosure and an export carry nothing of the payload. The correlation checker, the completeness check and the database name no policy event, so they do not change and there is no migration.
+- Why: A2303. Dropping a bound inside a minor breaks a reader that relies on it (AGENT-15).
+- Risks, and how they are contained: a decision still has one event for each version, in the same place, in the same transaction; a failed append fails the decision (EC-E16).
+- Tests added (REQ-TRU-005, REQ-AUD-001, REQ-AUD-003, INV-09, EC-E16): `TestAPolicyThatWasEvaluatedAndMatchedNoRuleIsRecordedAsNoRuleMatched`, `TestAFailedNoRuleMatchedAppendFailsTheWriteAndLeavesNothing`, `TestAnEvaluationNoRuleMatchedShowsTheVersionAndNoRuleList`; the disclosure and export tests gain the event.
+- Red: `5986a4bf6`. `0 POLICY_EVALUATED events [], want 2` (the shared helper's text: no `POLICY_NO_RULE_MATCHED` was written), `schema_version "4.14" in the column ... want 4.10`, `an empty list: rule_ids [] was served`.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none for this change.
+- Open questions (owner): PERD §32.2 does not list the type yet (Architect).
+- Files to read first: `services/core/trust/recorder/policy_evaluated.go`.
+- Do not touch: `PolicyEvaluatedPayload`.

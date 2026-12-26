@@ -22,8 +22,8 @@ type evaluatedPolicy struct {
 }
 
 // appendPolicyEvaluated appends one event for each policy version of the evaluated set, in the order of policy ID and version, each naming the rules of that version that applied and the reasons
-// those rules state (never the decision's own reasons, which another step may have given). A version that was evaluated and matched no rule has an empty rule list and no reasons (minor 4.14); a
-// decision made before the policy was evaluated writes none.
+// those rules state (never the decision's own reasons, which another step may have given). A version that was evaluated and of which no rule matched has a
+// POLICY_NO_RULE_MATCHED in that place (A2303): a POLICY_EVALUATED always names a rule. A decision made before the policy was evaluated writes neither.
 func (w *Writer) appendPolicyEvaluated(ctx context.Context, tx pgx.Tx, r Request, decisionID string) error {
 	basis, err := r.Evaluated.Basis()
 	if err != nil {
@@ -34,16 +34,26 @@ func (w *Writer) appendPolicyEvaluated(ctx context.Context, tx pgx.Tx, r Request
 		return err
 	}
 	for _, p := range evaluated {
-		payload := map[string]any{"policy_id": p.id, "policy_version": p.id + "@" + p.version, "rule_ids": p.rules}
-		if len(p.reasons) > 0 {
-			payload["reason_codes"] = p.reasons
-		}
-		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "POLICY_EVALUATED", SchemaVersion: "4.14",
-			ObjectRef: decisionID, Payload: payload}); err != nil {
-			return fmt.Errorf("%sappend POLICY_EVALUATED: %w", errPrefix, err)
+		ev := policyEvent(r, decisionID, p)
+		if _, err := w.Appender.Append(ctx, tx, ev); err != nil {
+			return fmt.Errorf("%sappend %s: %w", errPrefix, ev.EventType, err)
 		}
 	}
 	return nil
+}
+
+// policyEvent is the event of one policy version: POLICY_EVALUATED with the rules of it that applied, or, when no rule of it matched, POLICY_NO_RULE_MATCHED (A2303).
+func policyEvent(r Request, decisionID string, p evaluatedPolicy) chain.Event {
+	version := p.id + "@" + p.version
+	if len(p.rules) == 0 {
+		return chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "POLICY_NO_RULE_MATCHED", SchemaVersion: "4.14",
+			ObjectRef: decisionID, Payload: map[string]any{"policy_id": p.id, "policy_version": version}}
+	}
+	payload := map[string]any{"policy_id": p.id, "policy_version": version, "rule_ids": p.rules}
+	if len(p.reasons) > 0 {
+		payload["reason_codes"] = p.reasons
+	}
+	return chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "POLICY_EVALUATED", SchemaVersion: "4.10", ObjectRef: decisionID, Payload: payload}
 }
 
 // evaluatedPolicies gives each version, in the order given, the rules of it that applied. The version list holds every version a rule names (BasisBuilder.RecordPolicy). The rules and the reasons
@@ -51,7 +61,7 @@ func (w *Writer) appendPolicyEvaluated(ctx context.Context, tx pgx.Tx, r Request
 func evaluatedPolicies(versions []decide.PolicyVersionRef, rules []decide.PolicyRuleVersion) ([]evaluatedPolicy, error) {
 	out := make([]evaluatedPolicy, 0, len(versions))
 	for _, v := range versions {
-		p := evaluatedPolicy{id: v.PolicyID, version: v.Version, rules: []string{}} // never nil: the payload says [], not null
+		p := evaluatedPolicy{id: v.PolicyID, version: v.Version}
 		for _, r := range rules {
 			if r.PolicyID != v.PolicyID || r.Version != v.Version {
 				continue
