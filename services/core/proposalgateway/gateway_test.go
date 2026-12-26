@@ -160,6 +160,7 @@ type world struct {
 	g      *Gateway
 	agent  session.AgentPrincipal
 	gen    int
+	nonces *nonceDouble // the tenant's nonce memory behind the RFC 9421 check (release 2)
 }
 
 func pemOf(t *testing.T, k *ecdsa.PrivateKey) string {
@@ -215,7 +216,9 @@ func newWorld(t *testing.T, enabled bool) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.g, err = New(Config{Enabled: enabled, Audience: tAudience, Keys: rl, Signatures: ch, Journal: w.j, Admit: w.a, Run: w.r, IDs: &ids{}, Now: w.clk.Now})
+	w.nonces = &nonceDouble{seen: map[string]bool{}}
+	w.g, err = New(Config{Enabled: enabled, Audience: tAudience, Keys: rl, Signatures: ch, Requests: tenantVerifiers(t, w.clk, w.nonces), Journal: w.j, Admit: w.a,
+		Run: w.r, IDs: &ids{}, Now: w.clk.Now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,8 +227,17 @@ func newWorld(t *testing.T, enabled bool) *world {
 	return w
 }
 
-// signed is a request the agent signed over exactly this method, path, body and token, with key k under kid.
+// signed is a request the agent signed over exactly this method, path, body and token, with key k under kid: a proposal under the RFC 9421 profile
+// (release 2), a status read under the legacy header until the follow verb replaces it.
 func (w *world) signed(k *ecdsa.PrivateKey, kid, method, path string, body []byte) Inbound {
+	if method == http.MethodPost {
+		return w.signed9421(k, kid, path, body)
+	}
+	return w.legacySigned(k, kid, method, path, body)
+}
+
+// legacySigned is a request signed under the legacy proposal header: a status read's, and, for a proposal, what release 2 refuses.
+func (w *world) legacySigned(k *ecdsa.PrivateKey, kid, method, path string, body []byte) Inbound {
 	s := proposalsig.Scope{Audience: tAudience, Tenant: tTenant, Method: method, Path: path, BodySHA256: crypto.Hash(body), TokenSHA256: crypto.Hash([]byte(w.token)),
 		Kid: kid, Created: w.clk.Now().Unix(), Expires: w.clk.Now().Add(30 * time.Second).Unix(), Nonce: "bm9uY2Utc3ludGgtMDE"}
 	msg, err := proposalsig.Message(s)
@@ -324,10 +336,10 @@ func TestAVerifiedProposalIsRecordedFirstWithHashesOnly(t *testing.T) {
 func TestEveryCredentialFaultIsOneClassAndNothingIsRecorded(t *testing.T) {
 	cases := map[string]func(w *world) Inbound{
 		"two Authorization headers": func(w *world) Inbound { in := w.good(); in.Header.Add("Authorization", "Bearer x"); return in },
-		"no signature header":       func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.Header); return in },
+		"no signature header":       func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.SignatureHeader); return in },
 		"two signature headers": func(w *world) Inbound {
 			in := w.good()
-			in.Header.Add(proposalsig.Header, in.Header.Get(proposalsig.Header))
+			in.Header.Add(proposalsig.SignatureHeader, in.Header.Get(proposalsig.SignatureHeader))
 			return in
 		},
 		"a signature over another body": func(w *world) Inbound {

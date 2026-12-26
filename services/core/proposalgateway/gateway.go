@@ -139,11 +139,13 @@ type Config struct {
 	Audience   string
 	Keys       Keys
 	Signatures Signatures
-	Journal    Journal
-	Admit      Admitter
-	Run        Runner
-	IDs        IDs
-	Now        func() time.Time
+	// Requests is the RFC 9421 check of a proposal (release 2). A status read stays on Signatures until the follow verb replaces it (A2064; the PR's CONFLICT block).
+	Requests RequestSignatures
+	Journal  Journal
+	Admit    Admitter
+	Run      Runner
+	IDs      IDs
+	Now      func() time.Time
 }
 
 // Gateway is the proposal path.

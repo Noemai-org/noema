@@ -424,3 +424,9 @@ func freshness(createdUnix, expiresUnix int64, window, skew time.Duration, now t
 	}
 	return nil
 }
+
+// Peek reads the profile signature's keyid and signature value from h without verifying anything (release 2, the door): the door needs the keyid to find the
+// registered key before Verify, and the value's hash for the Record of a refusal. Nothing Peek returns is trusted: Verify checks all of it.
+func Peek(h http.Header) (keyID string, signature []byte, err error) {
+	return "", nil, refuse("not built")
+}

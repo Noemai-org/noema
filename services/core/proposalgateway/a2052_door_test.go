@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/edge/proposalsig"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
@@ -38,11 +37,7 @@ func TestA2052AReferenceWithALongDigitRunIsRefusedAtTheDoor(t *testing.T) {
 			w.nothingStored(t)
 			w.neverRepeats(t, r)
 			// a status read is held to the same door
-			hdr, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header))
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, r = w.g.Status(t.Context(), w.signed(w.key, hdr.Kid, http.MethodGet, tPath+"/prp_SYNTH01", nil), "prp_SYNTH01") // the same kid the proposal was signed under
+			_, r = w.g.Status(t.Context(), w.signed(w.key, kidOf(t, in), http.MethodGet, tPath+"/prp_SYNTH01", nil), "prp_SYNTH01") // the same kid the proposal was signed under
 			if r == nil || r.Class != contracts.ErrorsV5AgentReasonClassCREDENTIALSREFUSED {
 				t.Fatalf("status refusal %+v; want CREDENTIALS_REFUSED", r)
 			}

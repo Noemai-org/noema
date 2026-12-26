@@ -38,6 +38,9 @@ const (
 	EnvAgentIngressSettings = "NOEMA_AGENT_INGRESS_SETTINGS_FILE"
 	// EnvAgentKeyListDir is the directory of the tenants' agent key lists, one <tenant>.json each (agent-key-list.v1).
 	EnvAgentKeyListDir = "NOEMA_AGENT_KEY_LIST_DIR"
+	// EnvPublicAddress is Noema's public address for this deployment: one origin, such as https://noema.example. With Mode 2 it is required, with no default,
+	// and the agent request signature is checked against it, never against the address a request claims (A2214, A2245; ING-01 release 2).
+	EnvPublicAddress = "NOEMA_PUBLIC_ADDRESS"
 )
 
 // proposalRoutes is the two agent routes: c.Proposals when Mode 2 is composed, otherwise a handler that refuses every request (A1679).

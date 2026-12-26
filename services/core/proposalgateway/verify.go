@@ -74,13 +74,21 @@ type Signatures interface {
 	Verify(pub *ecdsa.PublicKey, s proposalsig.Scope, sig []byte) error
 }
 
+// RequestSignatures verifies one agent request signature under the RFC 9421 profile, with the tenant's own nonce memory (edge/proposalsig Verifier,
+// edge/agentnonce; ING-01 release 2; design v4.3 §5.3; A2068, A2214). ErrUnavailable is a check that could not be made, never an acceptance.
+type RequestSignatures interface {
+	Verify(ctx context.Context, tenant string, r *http.Request, body []byte, key proposalsig.RegisteredKey) (proposalsig.Verified, error)
+}
+
 // Inbound is one agent-route request as the edge hands it on: the verified agent session, the method, the route path, the headers and the exact body.
 type Inbound struct {
-	Agent  session.AgentPrincipal
-	Method string
-	Path   string
-	Header http.Header
-	Body   []byte
+	// Request is the request as received: its method, target and headers are what the RFC 9421 profile signs (release 2). Header is its Header.
+	Request *http.Request
+	Agent   session.AgentPrincipal
+	Method  string
+	Path    string
+	Header  http.Header
+	Body    []byte
 	// CorrelationID is the one the edge minted for this request: the correlation a status read's refusal is recorded on.
 	CorrelationID string
 }
@@ -102,6 +110,7 @@ type verifier struct {
 	audience string
 	keys     Keys
 	sigs     Signatures
+	requests RequestSignatures
 	now      func() time.Time
 }
 
@@ -314,4 +323,13 @@ func longRun(refs ...string) bool {
 		}
 	}
 	return false
+}
+
+// TenantVerifiers is the RFC 9421 check of every tenant: each tenant's Verifier holds that tenant's own nonce memory (edge/agentnonce over the tenant's
+// core-edge login). A tenant with no Verifier is refused.
+type TenantVerifiers map[string]*proposalsig.Verifier
+
+// Verify checks r under the tenant's Verifier.
+func (t TenantVerifiers) Verify(ctx context.Context, tenant string, r *http.Request, body []byte, key proposalsig.RegisteredKey) (proposalsig.Verified, error) {
+	return proposalsig.Verified{}, errors.New("not built")
 }
