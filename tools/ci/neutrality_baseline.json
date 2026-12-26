@@ -1583,9 +1583,6 @@
  "services/core/platform/ids/ids.go": {
   "workflow_term:case": 1
  },
- "services/core/platform/metrics/metrics.go": {
-  "workflow_term:case": 3
- },
  "services/core/platform/outbox/dispatcher.go": {
   "workflow_term:case": 1
  },
@@ -1606,9 +1603,6 @@
  },
  "services/core/platform/telemetry/chain.go": {
   "term:customer": 1
- },
- "services/core/platform/telemetry/corrcheck/corrcheck.go": {
-  "workflow_term:case": 13
  },
  "services/core/platform/telemetry/trace.go": {
   "term:customer": 1
