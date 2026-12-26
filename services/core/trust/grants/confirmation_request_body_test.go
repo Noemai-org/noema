@@ -57,7 +57,9 @@ func TestEveryMemberOfAConfirmationRequestBodyIsCoveredByTheSignature(t *testing
 		"approval_packet_hash_removed": func(b *grants.ConfirmationRequestBody) { b.ApprovalPacketHash = "" },
 		"capability_id":                func(b *grants.ConfirmationRequestBody) { b.CapabilityID = "synth.cap.other" },
 		"approver_requirement":         func(b *grants.ConfirmationRequestBody) { b.ApproverRequirement = "SELF" },
-		"expires_at":                   func(b *grants.ConfirmationRequestBody) { b.ExpiresAt = grants.RequestExpiry(expiry0.Add(time.Microsecond)) },
+		"expires_at": func(b *grants.ConfirmationRequestBody) {
+			b.ExpiresAt = grants.RequestExpiry(expiry0.Add(time.Microsecond))
+		},
 	} {
 		changed := body
 		mutate(&changed)
@@ -77,11 +79,11 @@ func TestAConfirmationRequestBodyWithoutAValidSignatureIsRefused(t *testing.T) {
 	}
 	v, _ := verifier(t, r, nil)
 	for name, sig := range map[string]struct{ k, v string }{
-		"missing":   {"", ""},
-		"no key id": {"", good.Value},
-		"no value":  {good.KeyId, ""},
-		"wrong key": {"trust.ed25519.1", good.Value},
-		"unknown":   {"trust.ed25519.99", good.Value},
+		"missing":                           {"", ""},
+		"no key id":                         {"", good.Value},
+		"no value":                          {good.KeyId, ""},
+		"wrong key":                         {"trust.ed25519.1", good.Value},
+		"unknown":                           {"trust.ed25519.99", good.Value},
 		"a value that is not the signature": {good.KeyId, good.Value[:len(good.Value)-2] + "00"},
 	} {
 		s := good
