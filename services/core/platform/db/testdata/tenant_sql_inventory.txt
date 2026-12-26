@@ -27,9 +27,14 @@ internal/sigfixture/sigfixture.go|tenant_login|0|test-support
 internal/testpg/packet.go|approval_packet,confirmation_request|0|test-support
 internal/testpg/scan.go|record_event|1|test-support
 internal/testpg/testpg.go|tenant_login|0|test-support
+orchestrator/handoff/settings/settings.go|handoff_setting|1|login
 orchestrator/investigations/bycorrelation.go|investigation|0|login
+orchestrator/investigations/handedoff.go|handoff_verified,investigation|0|login
 orchestrator/investigations/store.go|investigation|0|login
 orchestrator/lapse/pgread/pgread.go|investigation|0|login
+orchestrator/portadapters/modegate/executiongate.go|grant_mode_binding|0|login
+orchestrator/portadapters/modegate/packcaps.go|connector_qualification|0|login
+orchestrator/portadapters/modegate/trustgate.go|capability_mode_config,confirmation_answer,confirmation_request,grant_mode_binding|0|login
 orchestrator/portadapters/recoverypg/reader.go|investigation|0|login
 orchestrator/portadapters/trust/evidence_sealed.go|admitted_intent,context_snapshot,evidence_item|0|login
 orchestrator/portadapters/trust/freeze_row.go|context_snapshot,decision_record|0|login
@@ -39,7 +44,7 @@ orchestrator/portadapters/trust/intakesources/payloads.go|evidence_payload|0|log
 orchestrator/portadapters/trust/intakesources/snapshotitems.go|context_snapshot,evidence_item|0|login
 orchestrator/portadapters/trust/intents.go|admitted_intent|0|login
 orchestrator/portadapters/trust/killswitch.go|tenant|0|login
-orchestrator/portadapters/trust/rates.go|decision_grant|0|login
+orchestrator/portadapters/trust/rates.go|decision_grant,decision_record|0|login
 orchestrator/portadapters/trust/reconciler/store.go|context_snapshot,evidence_item|0|login
 orchestrator/portadapters/trust/routescopes.go|context_snapshot|0|login
 orchestrator/portadapters/trustpg/decisions.go|admitted_intent,decision_grant,decision_record|0|login
@@ -47,6 +52,7 @@ orchestrator/portadapters/trustpg/dispositions.go|decision_record|0|login
 orchestrator/portadapters/trustpg/records.go|admitted_intent,decision_grant,decision_record|0|login
 orchestrator/portadapters/trustpg2/clarifications.go|decision_record|0|login
 orchestrator/portadapters/trustpg2/requests.go|confirmation_answer,confirmation_expiry,confirmation_request|0|login
+outcome/handoff/handoff.go|decision_grant,decision_record,execution_receipt,handoff_opened,handoff_setting,handoff_verified,outcome_verdict|0|login
 outcome/postremedy/close.go|effect_slot_finding|0|login
 outcome/store/reader.go|admitted_intent,decision_grant,decision_record,execution_receipt|0|login
 outcome/store/receipt_refusal.go|outcome_receipt_refusal|0|login

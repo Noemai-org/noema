@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "handoff_ref": "hof_SYNTH0001",
+  "basis": "OPENED",
+  "verdict": {
+    "verdict": "ACHIEVED",
+    "evidence_reads": [
+      "recev_SYNTH0001"
+    ],
+    "verified_at": "2026-12-24T09:00:00.000Z"
+  }
+}

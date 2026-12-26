@@ -84,7 +84,7 @@ CREATE ROLE record_verify NOLOGIN;
 CREATE ROLE record_emitter NOLOGIN;
 -- The verification job logs in as this; migration 0006 grants record_verify its privileges.
 CREATE ROLE noema_verify LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verify_pw' IN ROLE record_verify;
--- The verification result is written by a login of its own (REC-07, A2240): migration 0200 grants record_verify_result INSERT on record_verification_result and nothing else. noema_verify READS and is
+-- The verification result is written by a login of its own (REC-07, A2240): migration 0212 grants record_verify_result INSERT on record_verification_result and nothing else. noema_verify READS and is
 -- never a member of this role, nor this login of record_verify.
 CREATE ROLE record_verify_result NOLOGIN;
 CREATE ROLE noema_verify_result LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verify_result_pw' IN ROLE record_verify_result;

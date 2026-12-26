@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	executorport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/executor"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -171,8 +172,12 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		if s.Log != nil {
 			reval = reportingRevalidator{inner: reval, log: s.Log} // A1405: log only
 		}
+		modeGate, err := modegate.NewExecutionGate(pool, s.Clock) // TRU-21, E6b: the setting a grant was bound to must still be the one in force
+		if err != nil {
+			return side, fmt.Errorf("cmd/core: the mode gate of tenant %s: %w", t, err)
+		}
 		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
-			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
+			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams, Modes: modeGate,
 			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}, Metrics: side.Metrics}
 		ctls[t] = ctl
 		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}

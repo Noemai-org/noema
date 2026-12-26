@@ -20,5 +20,16 @@
   "candidate_source_role_unknown.json": "enum",
   "archetype_bindings_empty.json": "minItems",
   "archetype_binding_without_capability.json": "required",
-  "subject_variable_not_a_name.json": "pattern"
+  "subject_variable_not_a_name.json": "pattern",
+  "handoff_destination_a_product.json": "enum",
+  "handoff_no_destination.json": "minItems",
+  "handoff_destination_twice.json": "uniqueItems",
+  "handoff_step_twice.json": "uniqueItems",
+  "handoff_step_names_its_archetype.json": "additionalProperties",
+  "handoff_status_without_terminal_statuses.json": "required",
+  "handoff_no_status_with_terminal_statuses.json": "not",
+  "handoff_terminal_statuses_empty.json": "minItems",
+  "handoff_names_a_queue.json": "additionalProperties",
+  "handoff_in_a_3_0_pack.json": "not",
+  "deliver_handoff_in_a_3_0_pack.json": "not"
 }

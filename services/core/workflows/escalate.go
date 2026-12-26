@@ -61,13 +61,13 @@ type EscalateInput struct {
 	RecordEvidence bool
 	// ActivityTimeout bounds one activity; it must exceed the dispatch timeout of the capability descriptor.
 	ActivityTimeout time.Duration
-	// InvestigationID is the investigation the case hands off (RCV-06, gap 4, A1434). When it is set, every end of the case (verified, stopped for any reason, or failed) moves it from ESCALATING
-	// to ESCALATED by the existing arrow "case verified, or handoff", through EndEscalation. The move says nothing of the case: the Record's own RECEIPT and VERDICT events say what each write
+	// InvestigationID is the investigation the case hands off (RCV-06, gap 4, A1434). When it is set, every end of the case (verified, stopped for any reason, or failed) asks EndEscalation for its
+	// move from ESCALATING to ESCALATED, which happens only when Outcome verified that the handoff arrived (A1869); otherwise it stays ESCALATING until the watch's sweep finds the proof. The move says nothing of the case: the Record's own RECEIPT and VERDICT events say what each write
 	// did (AGENT-21). Empty moves nothing.
 	InvestigationID string
 }
 
-// EndRequest asks for the move of the case's investigation to ESCALATED: the tenant, the correlation and the investigation of the case's input, and nothing of its result.
+// EndRequest asks for the move of the case's investigation to ESCALATED, if its handoff was verified: the tenant, the correlation and the investigation of the case's input, and nothing of its result.
 type EndRequest struct {
 	TenantID        string
 	CorrelationID   string
@@ -154,8 +154,8 @@ func EscalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error
 	if in.InvestigationID == "" {
 		return res, err
 	}
-	// Gap 4 (A1434): every end hands the investigation off, after the last write of the case. One attempt (D8): a failed end fails the workflow, so the case never looks ended while its
-	// investigation is still ESCALATING. The case's own error, when there is one, is the one reported.
+	// Gap 4 (A1434, A1869): every end asks for the hand-off, after the last write of the case. One attempt (D8): an end that could not be asked fails the workflow. A handoff that is not verified is
+	// no failure: moved is false and the investigation stays ESCALATING. The case's own error, when there is one, is the one reported.
 	var moved bool
 	endErr := workflow.ExecuteActivity(writeOptions(ctx, in.ActivityTimeout), "EndEscalation",
 		EndRequest{TenantID: in.TenantID, CorrelationID: in.CorrelationID, InvestigationID: in.InvestigationID}).Get(ctx, &moved)

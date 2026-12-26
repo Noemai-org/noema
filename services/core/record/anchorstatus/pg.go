@@ -13,7 +13,7 @@ type Queryer interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// PGSource reads record_verification_result (migrations 0199 and 0200) through a login that holds SELECT on it: the verification login (every tenant) or a tenant's trust login (its own rows, bound by row
+// PGSource reads record_verification_result (migrations 0199 and 0212) through a login that holds SELECT on it: the verification login (every tenant) or a tenant's trust login (its own rows, bound by row
 // security to the login's tenant, so another tenant's result is never returned, whatever the query says).
 type PGSource struct{ DB Queryer }
 

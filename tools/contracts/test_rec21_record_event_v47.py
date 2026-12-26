@@ -48,9 +48,14 @@ class TheMemberAndTheTable(unittest.TestCase):
         self.assertEqual(json.dumps(defs("v4")["GrantVoidedPayload"], sort_keys=True), json.dumps(defs("v5")["GrantVoidedPayload"], sort_keys=True))
 
     def test_no_other_payload_gains_the_member(self):
+        # The payloads that carry the member, each by its own ruling: GRANT_VOIDED at 4.7 (A1530) and TRIPWIRE_FIRED's own definition at 4.9 (A1768, required when the scope is
+        # PRINCIPAL). Each is pinned to the same PrincipalId; every other payload still has no such member.
+        carriers = {"GrantVoidedPayload", "TripwireFiredPayload"}
         for name, d in defs().items():
-            if name != "GrantVoidedPayload":
-                with self.subTest(name):
+            with self.subTest(name):
+                if name in carriers:
+                    self.assertEqual(d["properties"]["principal_ref"], {"$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"})
+                else:
                     self.assertNotIn("principal_ref", d.get("properties", {}))
 
     def test_the_description_and_the_readme_carry_the_version_note(self):  # AGENT-15: a migration note

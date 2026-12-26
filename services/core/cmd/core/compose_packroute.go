@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
@@ -31,11 +32,12 @@ var (
 	errPackRouteNoTrustPack = errors.New("cmd/core: the pack that declares it is not one trustpack can decode")
 )
 
-// The schema_versions of the pack files trustpack decodes (A1171: a pack is v1 or v3).
-const (
-	packSchemaV1 = "1.0"
-	packSchemaV3 = "3.0"
-)
+// decodable reports whether trustpack is asked to decode a pack file of this schema_version: pack.v1, or pack.v3 (A1171). Which minors of version 3 the core reads is platform/packdoc's to say
+// (3.0, and 3.1 with a handoff, EXE-18): any other stops the router, and is never routed as a pack that merely has no trustpack.Pack.
+func decodable(schema string) bool {
+	major, _, _ := strings.Cut(schema, ".")
+	return schema == "1.0" || major == "3"
+}
 
 // routedPack is the answer of a route.
 type routedPack struct {
@@ -88,7 +90,7 @@ func newPackRouter(sets map[string]packset.Set) (*packRouter, error) {
 				return nil, errPackRouteLoad
 			}
 			rp := routedPack{Ref: ref, Raw: raw}
-			if doc.Schema == packSchemaV1 || doc.Schema == packSchemaV3 {
+			if decodable(doc.Schema) {
 				p, err := trustPackWithLimits(func(name string) ([]byte, bool) { return set.Member(ref, name) }, set.MemberNames(ref))
 				if err != nil {
 					return nil, errPackRouteLoad

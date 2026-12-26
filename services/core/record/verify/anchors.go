@@ -72,7 +72,7 @@ type Execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-// PGResultStore appends to record_verification_result (migrations 0199 and 0200) as the result writer's login (record_verify_result, A2240), which holds INSERT on it and nothing else. The verifier's
+// PGResultStore appends to record_verification_result (migrations 0199 and 0212) as the result writer's login (record_verify_result, A2240), which holds INSERT on it and nothing else. The verifier's
 // own connection (record_verify) holds no INSERT: handed to this store it fails, and the tenant is not reported clean.
 type PGResultStore struct{ DB Execer }
 

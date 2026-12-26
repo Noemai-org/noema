@@ -813,6 +813,43 @@ def check_archetype_bindings(pack: dict) -> list[Problem]:
     return out
 
 
+HANDOFF_ARCHETYPES = ("DELIVER_HANDOFF", "APPEND_EVIDENCE", "LOG_REFERENCE")
+
+
+def _handoff_capability_problems(cap_id: str, kind: str, cap: dict | None) -> list[str]:
+    """A1884, A1890: a handoff capability is not prohibited, is no governed write and has no financial or access consequence; the delivery itself creates a record. A member left out is a problem."""
+    if cap is None:
+        return [f"{cap_id} is not declared"]
+    out = [f"{cap_id} is prohibited"] if cap["prohibited"] else []
+    if "governed_write" in cap:
+        out.append(f"{cap_id} is a governed write")
+    out += [f"{cap_id} has a {k} consequence other than NONE" for k in ("financial", "access") if cap.get("consequence_profile", {}).get(k) != "NONE"]
+    if kind == "DELIVER_HANDOFF" and cap.get("side_effect_class") != "CREATES_RECORD":
+        out.append(f"{cap_id} delivers and its side_effect_class is not CREATES_RECORD")
+    return out
+
+
+def check_handoff(pack: dict) -> list[Problem]:
+    """EXE-18 (A1857, A1868, A1884, A1890): a DELIVER_HANDOFF capability and every step of the pack's `handoff` are what a handoff is, so a pack cannot label a refund, a hold or any other write
+    one. The core refuses the same packs at load (platform/packdoc, handoff.go). The tier exemption is never read from here: Execution reads it from the signed qualification record."""
+    caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    kinds = {b["capability_id"]: b["archetype"] for b in pack.get("archetype_bindings", [])}
+    steps = [s["capability_id"] for s in pack.get("handoff", {}).get("steps", [])]
+    out: list[str] = []
+    for cap_id in sorted({c for c, k in kinds.items() if k == "DELIVER_HANDOFF"} | set(steps)):
+        if cap_id in caps and kinds.get(cap_id) not in HANDOFF_ARCHETYPES:
+            out.append(f"the step {cap_id} is not bound to DELIVER_HANDOFF, APPEND_EVIDENCE or LOG_REFERENCE")
+        out += _handoff_capability_problems(cap_id, kinds.get(cap_id, ""), caps.get(cap_id))
+    if "handoff" in pack:
+        deliveries = sum(kinds.get(c) == "DELIVER_HANDOFF" for c in steps)
+        if "CONNECTOR" in pack["handoff"]["destinations"]:
+            if deliveries != 1:
+                out.append("a CONNECTOR destination needs exactly one DELIVER_HANDOFF step")
+        elif deliveries:
+            out.append("a DELIVER_HANDOFF step sends and CONNECTOR is not a destination")
+    return [("handoff", m) for m in out]
+
+
 def check_units(pack: dict) -> list[Problem]:
     """A1088: a currency unit is allowed only if the pack's `units[]` declares it AND the one exponent table (`contracts/currencies.json`) lists it; the exponent is the table's, and a pack that
     declares another is refused. The same holds for every value a candidate field offers as the unit of an amount. A pack unit ID (`<ns>.unit.<name>`) is not a currency and is not in the table."""
@@ -1852,7 +1889,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
     if problems:  # the other checks assume a well-formed pack
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
-    problems += check_archetype_bindings(pack) + check_read_capabilities(pack) + check_units(pack) + check_candidate_fields(pack)
+    problems += check_archetype_bindings(pack) + check_handoff(pack) + check_read_capabilities(pack) + check_units(pack) + check_candidate_fields(pack)
     problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)
