@@ -268,3 +268,20 @@ Free text only, no behaviour change. This branch already refuses a record that c
 - Exact next step: the Founder's step-up values for the synthetic benchmark, then the two workflows of release B give them.
 - Not done here (EL's lesser findings on noema#1628): a refused change leaves no Record event (design note section 9, item 5: no event kind is decided), and the evidence directory is trusted as mounted.
 - Do not touch: the verifier's rules in `trust/operator`.
+
+# Session 2026-12-26 11:50 WAT · TRU-22 (the overlay's guards run in CI)
+
+## Session summary
+- What changed: one step in `.github/workflows/compose-scripts.yml` runs `deploy/compose/netcheck/test_modes_overlay.py`.
+- Why: condition 2 of SR's read of noema#1787. The guards existed and no workflow ran them (DEBT-120, docs#444). The Founder approved the step on 26 Dec 2026.
+- Risks, and how they are contained: the step reads `docker compose config`. It starts no container, needs no secret and adds no permission. The job runs it when a pull request changes `deploy/compose/`.
+- Tests added: none. The five tests and their mutants came with noema#1787 (REQ-TRU-017, REQ-SEC-004, INV-12).
+- Regression cases added: none.
+- Debt entries: DEBT-120 closes when this merges.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after the merge, mark DEBT-120 closed in the `docs` repository.
+- Open questions (owner): none.
+- Files to read first: `deploy/compose/netcheck/test_modes_overlay.py`.
+- Do not touch: the mutants of that file.
