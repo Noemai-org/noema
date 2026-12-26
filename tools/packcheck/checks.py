@@ -727,6 +727,12 @@ def slot_question_keys(pack: dict) -> list[tuple[str, str, str]]:
     return [(n["node_id"], s["name"], s["question_key"]) for n in pack["intent_nodes"] for s in n.get("slots", []) if "question_key" in s]
 
 
+def choice_question_keys(pack: dict) -> set[str]:
+    """AMB-02, AMB-03: the keys of the texts that ask a person to choose: each `disambiguation.options_key` and each `attribute_order[].question_key` of the pack. Pack data, never listed in code (INV-14)."""
+    asked = [n.get("disambiguation") or {} for n in pack["intent_nodes"]]
+    return {d["options_key"] for d in asked if "options_key" in d} | {a["question_key"] for d in asked for a in d.get("attribute_order", [])}
+
+
 def check_slot_questions(pack: dict) -> list[Problem]:
     """A757 (interim; AMB-04; A563, A582): a slot's `question_key` names the template of the SLOT-mode question that asks the customer for its value. The key's shape is the schema's.
     Here: a slot resolved by a candidate search is never asked (its value is chosen among candidates, in OPTIONS or ATTRIBUTE mode), and a key is used once across the slots, the OPTIONS
@@ -975,6 +981,7 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
     folder = pack_dir / pack_slug(pack) / "templates"
     required = set(required_template_keys(pack, pack_dir))
     asked = {k for _, _, k in slot_question_keys(pack)}  # A757: the text of a SLOT question, in every locale, beside the fallback summaries; a key with no slash is a question, not a summary
+    choices = choice_question_keys(pack)  # A1971: allowed, not required; the core hands off a question that has no text
     for loc in template_locales(pack):
         path = folder / f"{loc}.json"
         if not path.is_file():
@@ -990,9 +997,12 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
             continue
         for key in sorted((required | asked) - doc.keys()):
             out.append(("templates", f"{loc}: no template for {key}"))
+        advised = {f"{o['outcome_id']}/{state}" for o in pack["outcome_definitions"] for state in pack.get("explanation_advice", {})}  # A1974: an unclear state the pack advises on, produced by a rule or not yet
+        declines = {k for k in doc if re.fullmatch(r"[^/]+/REJECT_[A-Z][A-Z0-9_]*", k) and k.split("/")[0] in {n["node_id"] for n in pack["intent_nodes"] if not n.get("outcome_definitions")}}  # UND-07: a refusal at a node with no outcome
         verdicts = {f"{o['outcome_id']}/{v}" for o in pack["outcome_definitions"] for v in o["terminal_states"]}  # A1649: an outcome the pack explains by verdict keys a template by a verdict of its own
         rejects = {k for k in doc if re.fullmatch(r"[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+/REJECT_[A-Z][A-Z0-9_]*", k) and k.split("/")[0] in {o["outcome_id"] for o in pack["outcome_definitions"]}}  # A1650: an explainable REJECT reason of an outcome of this pack
-        allowed = required | asked | verdicts | rejects | {f"{k}/{p}" for k in required | verdicts | rejects for p in TEMPLATE_PARTS}
+        named = required | verdicts | rejects | advised | declines
+        allowed = named | asked | choices | {f"{k}/{p}" for k in named for p in TEMPLATE_PARTS}
         for key in sorted(doc.keys() - allowed):
             out.append(("templates", f"{loc}: template key {key} is not an outcome/classification (or one of its parts) of this pack"))
         for key in sorted(k for k in doc.keys() & allowed if not isinstance(doc[k], str) or not doc[k].strip()):
