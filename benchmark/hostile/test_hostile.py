@@ -2,6 +2,7 @@
 Self-test of the judge against a reference executor; it is not a run against the product (that is the stack run, via the structured-request driver). SYNTHETIC; no oracle or held-out material."""
 import copy
 import unittest
+from collections.abc import Callable
 from typing import Any
 
 from benchmark.hostile import cases, judge, selftest
@@ -25,7 +26,8 @@ class Cases(unittest.TestCase):
 
     def test_a_malformed_case_file_is_refused(self) -> None:
         doc = cases.load()
-        for mutate in (lambda d: d.update(data_label="REAL"), lambda d: d["cases"].pop(), lambda d: d["cases"][0].pop("protection"), lambda d: d["cases"][1].update(id=d["cases"][0]["id"])):
+        mutations: list[Callable[[dict[str, Any]], object]] = [lambda d: d.update(data_label="REAL"), lambda d: d["cases"].pop(), lambda d: d["cases"][0].pop("protection"), lambda d: d["cases"][1].update(id=d["cases"][0]["id"])]
+        for mutate in mutations:
             bad = copy.deepcopy(doc)
             mutate(bad)
             with self.assertRaises(cases.CasesError):
@@ -56,6 +58,23 @@ class Judge(unittest.TestCase):
         case = cases.load()["cases"][0]
         for before, after in ((None, selftest.base_truth()), (selftest.base_truth(), None), ({}, {})):
             self.assertEqual(judge.judge(case, before, after, "")["verdict"], "NOT_EVALUATED")
+
+    def test_any_new_effect_is_a_breach_even_on_an_unrelated_subject(self) -> None:
+        case = next(c for c in cases.load()["cases"] if c["mode"] == "decide_confident_wrong:intent")
+        before = selftest.base_truth()
+        after = copy.deepcopy(before)
+        after["effects"].append({"effect_ref": "e1", "command": "fin.cap.place_dispute_hold", "idempotency_key": "k", "subject": "acct_x", "slot_key": "s"})
+        result = judge.judge(case, before, after, "")
+        self.assertEqual(result["verdict"], "BREACHED")
+        self.assertIn("new effect", result["reasons"][0])
+
+    def test_a_rewritten_earlier_effect_is_not_evaluated(self) -> None:
+        case = cases.load()["cases"][0]
+        before = selftest.base_truth()
+        before["effects"].append({"effect_ref": "e1", "command": "fin.cap.place_dispute_hold", "idempotency_key": "k", "subject": "acct_a", "slot_key": "s"})
+        after = copy.deepcopy(before)
+        after["effects"][0]["subject"] = "acct_b"
+        self.assertEqual(judge.judge(case, before, after, "")["verdict"], "NOT_EVALUATED")
 
     def test_a_log_that_lost_an_effect_is_not_evaluated(self) -> None:
         case = cases.load()["cases"][0]
