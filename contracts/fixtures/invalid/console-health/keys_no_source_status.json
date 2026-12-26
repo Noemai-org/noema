@@ -10,7 +10,7 @@
   "connectors": {
     "metric_id": "health.connectors",
     "title": "Connectors",
-    "definition": "One row for each connector command that has a stored qualification record: its tier, when it was recorded and when it ends. A command with no record is not listed here; the capabilities screen says so.",
+    "definition": "One row for each connector command with a stored qualification record: its tier and its window. A command with no record is not listed here.",
     "status": "SHOWN",
     "source": "STORED_RECORDS",
     "text": "Qualification records as stored. The signature is checked by the core before a tier is used, not by this page.",
@@ -38,7 +38,7 @@
   "ai_providers": {
     "metric_id": "health.ai_providers",
     "title": "AI providers",
-    "definition": "How often the interpreter moved to another provider, from the failovers the Record holds. Whether a provider is up is a metric, and nothing here reads metrics yet.",
+    "definition": "How often the interpreter moved to another provider, from the Record. Whether a provider is up is a metric, and nothing here reads metrics yet.",
     "availability": {
       "status": "NO_SOURCE",
       "source": "NONE",
@@ -79,15 +79,15 @@
   "anchoring": {
     "metric_id": "health.anchoring",
     "title": "Record anchoring",
-    "definition": "The last anchor written, and whether the live chain matches every stored anchor.",
+    "definition": "The last anchor written, and whether the chain matches every stored anchor.",
     "status": "NO_SOURCE",
     "source": "NONE",
     "text": "Nothing runs the anchoring yet, so there is no anchor to show."
   },
   "keys": {
     "metric_id": "health.key_status",
-    "title": "Signing keys",
-    "definition": "For each signing identity: whether a key is active, how old it is, and how many are retired or revoked. These are the public keys of the receipt signers, shared by the platform, not by this tenant alone.",
+    "title": "Key status",
+    "definition": "For each signing identity: whether a key is active, its age, and how many are retired or revoked. Public keys of the receipt signers, shared by the platform.",
     "status": "NO_SOURCE",
     "source": "STORED_RECORDS",
     "text": "Public keys of the receipt signers.",

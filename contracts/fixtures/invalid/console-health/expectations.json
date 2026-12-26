@@ -35,7 +35,7 @@
   "command_label_grouped_digits.json": "pattern",
   "valid_until_not_a_time.json": "pattern",
   "last_ack_shown_without_time.json": "type",
-  "last_ack_no_data_with_time.json": "const",
+  "last_ack_no_data_with_time.json": "type",
   "last_ack_no_source.json": "enum",
   "text_with_digits.json": "pattern",
   "definition_with_digits.json": "pattern",
