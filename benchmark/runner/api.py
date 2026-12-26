@@ -41,11 +41,11 @@ class PublicApi:
     def _client(self, token: str) -> JsonClient:
         return JsonClient(self.base_url, token=token, timeout=self.timeout)
 
-    def _call(self, token: str, method: str, template: str, path: str, body: Any = None) -> tuple[Json, dict[str, str]]:
+    def _call(self, token: str, method: str, template: str, path: str, body: Any = None, headers: dict[str, str] | None = None) -> tuple[Json, dict[str, str]]:
         """One request. With a recorder, the route TEMPLATE and the status of the answer (a refusal's too) are recorded; nothing else of the request or the answer is."""
         client = self._client(token)
         try:
-            return client.request(method, path, body)
+            return client.request(method, path, body, headers)
         except HttpError as error:
             if self.recorder is not None:
                 self.recorder.record(method, template, error.status, correlation_id=_named(template, path))
@@ -80,10 +80,12 @@ class PublicApi:
         self.continued = Conversation(*map(str, named)) if all(named) else None  # the investigation this message runs in, when the answer names one (conversation-response.v1); else it goes on in the first
         return str(data["state"])
 
-    def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
-        """confirmation-answer.v1 names the confirmation request it answers (the path's own id; the core refuses any other as a wrong request), so `request_id`, a client request ID, is not sent (A1573)."""
+    def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str, approval: str | None = None) -> str:
+        """confirmation-answer.v1 names the confirmation request it answers (the path's own id; the core refuses any other as a wrong request), so `request_id`, a client request ID, is not sent (A1573). `approval` is the token of
+        the approver's own channel (TRU-15); only this route is ever sent it."""
         body = {"request_id": confirmation_request_id, "response": response}
-        return str(self._call(token, "POST", "/v1/confirmations/{confirmation_request_id}", f"/v1/confirmations/{confirmation_request_id}", body)[0]["state"])
+        return str(self._call(token, "POST", "/v1/confirmations/{confirmation_request_id}", f"/v1/confirmations/{confirmation_request_id}", body,
+                              {"X-Noema-Approval-Token": approval} if approval else None)[0]["state"])
 
     def packet(self, token: str, confirmation_request_id: str) -> Json:
         """The approval packet the approver reads before answering (GET /v1/confirmations/{id}/packet, A900)."""

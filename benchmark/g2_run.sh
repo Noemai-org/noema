@@ -13,7 +13,7 @@
 # SIMULATED operator opens its handoff through the operator route; the run's opened-handoffs.json says for which cases, and no opening is a write.
 # The same operator signs the capability modes of each stack (A2209), so the run also needs NOEMA_OPS_OPERATOR_STEPUP_MAX_AGE_SECONDS, _STEPUP_ALLOWED_AMR and _STEPUP_POSSESSION_AMR. They are a Founder's values (OD-P-321)
 # and have no default: without one, the check of tools/ci/gw1_suite.sh names it and the script stops before anything is built.
-# The results are in $BENCH_OUT/<run id>/results, each pass as it ran in $BENCH_OUT/<run id>-passes, and the score, with a table by story, in $BENCH_OUT/<run id>-score. Exit 0 only when every pass and the scorer exit 0.
+# The results are in $BENCH_OUT/<run id>/results, each pass as it ran, with its model side's logs, in $BENCH_OUT/<run id>-passes, and the score, with a table by story, in $BENCH_OUT/<run id>-score. Exit 0 only when every pass and the scorer exit 0.
 set -eu
 side="${1:-}"
 case "$side" in
@@ -57,7 +57,7 @@ stack_up() {  # stack_up MODE|- governed|-
   unset NOEMA_TENANTS NOEMA_ENVELOPE_TENANTS NOEMA_GOVERNED_TENANTS NOEMA_SESSION_TENANTS NOEMA_BENCH_MODES_FILE
   target=
   if [ "$2" = governed ]; then  # the settings of bench-gw1-stack.yml; this run's own model side comes after its overlay, so it is the one that stays
-    target="-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml"; profiles="--profile vellum"
+    target="-f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml -f deploy/compose/bench-approvals.yml"; profiles="--profile vellum"
     export NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_SESSION_TENANTS="ten_alpha,ten_beta,ten_gamma" NOEMA_BENCH_MODES_FILE=bench_modes.gw1.synthetic.json
   fi
   overlays="$target -f $overlay -f deploy/compose/bench-gw1-handoffs.yml -f deploy/compose/bench-notices.yml"
@@ -77,12 +77,22 @@ stack_down() {  # the volumes too: a stack's database keeps the policy that a ca
 # the governed run's own arguments (bench-gw1-stack.yml): the targets whose state is read for each case, and the second and third tenant
 bench=/creds/gw1
 governed="--governed-writes --governed-ledger-url http://mock-ledger:8097 --governed-ledger-credential-file $bench/mock-ledger/token --governed-customer-url http://mock-customer:8100 --governed-customer-credential-file $bench/mock-customer/token \
-  --target-state mock-ledger,http://mock-ledger:8097,$bench/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,$bench/mock-customer/token --approver-principal usr_approver01 \
+  --target-state mock-ledger,http://mock-ledger:8097,$bench/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,$bench/mock-customer/token --approver-principal usr_approver01 --approver-amr hwk --approval-lifetime-s 300 \
   --variant-tenant revocable_no_envelope=ten_beta --variant-tenant envelope_full=ten_gamma --variant-tenant finality_undeclared=ten_alpha --standin-tenant-url ten_beta=http://standin-beta:8094 --standin-tenant-url ten_gamma=http://standin-gamma:8094 \
   --governed-limits-file /repo/packs/fintech/limits/governed_write_limits.json --governed-lattice-file /repo/packs/fintech/limits/effect_lattice.json"
+# US-18 (A2274): the approver's own channel is told which request waits. No public route gives the binding hash an approval must name (OD-P-340), so this stands for that message: it reads the waiting requests, and writes nothing to the stack.
+tell_the_approver() {  # tell_the_approver FILE
+  database="$(service postgres)"
+  while :; do
+    docker exec "$database" sh -c 'psql -U "$POSTGRES_USER" -d noema -qAt -c "SELECT confirmation_request_id, binding_hash FROM confirmation_request WHERE requirement <> '"'SELF'"'"' > "$1.new" 2>/dev/null && mv "$1.new" "$1"
+    sleep 1
+  done
+}
 log=
+channel=
 finish() {
   [ -z "$log" ] || kill "$log" 2>/dev/null || true
+  [ -z "$channel" ] || kill "$channel" 2>/dev/null || true
   [ -z "$stack" ] || [ -n "${G2_KEEP:-}" ] || stack_down
 }
 trap finish EXIT
@@ -96,14 +106,20 @@ for n in $(cut -d' ' -f1 "$passes/passes.txt"); do
   [ "$(echo "$runner" | wc -w)" = 1 ] && [ "$(echo "$cases" | wc -w)" = 1 ] || { echo "the bench stack is not up, or more than one is" >&2; exit 2; }
   docker logs -f --since 0s "$cases" > "$passes/$n/mock-case.log" 2>&1 &
   log=$!
+  approvals=
+  if [ "$kind" = governed ]; then tell_the_approver "$passes/$n/approver-channel" & channel=$!; approvals="$governed --approval-channel /bench-out/$id-passes/$n/approver-channel"; fi
   ended=0
   # shellcheck disable=SC2046,SC2086 # one argument per word: the file and the operator's part hold the runner's own flags
   docker exec "$runner" python -m benchmark.runner --suite /bench-out/g2-suite --out "/bench-out/$id-passes/$n" --run-id "$id" --commit-sha "$commit" --only-file "/bench-out/$id-passes/$n/cases.txt" \
     --api-url http://core:8080 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
     --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token --mock-case-log "/bench-out/$id-passes/$n/mock-case.log" --cost-dir /bench-out/cost --model-writer model-service \
-    --webhook-payloads "/bench-out/$id-hooks.json" --policy-publisher-url http://policy-publisher:8444 $operator $([ "$mode" = - ] || echo "--provider-mode $mode") $([ "$kind" = - ] || echo "$governed") $(sed "s#$out#/bench-out#g" "$out/idp/runner-args") || ended=$?
-  kill "$log" 2>/dev/null || true
-  log=
+    --webhook-payloads "/bench-out/$id-hooks.json" --policy-publisher-url http://policy-publisher:8444 $operator $([ "$mode" = - ] || echo "--provider-mode $mode") $approvals $(sed "s#$out#/bench-out#g" "$out/idp/runner-args") || ended=$?
+  kill "$log" ${channel:+"$channel"} 2>/dev/null || true
+  log= channel=
+  for part in model evil-provider; do  # what the model side of this pass said, before its stack is removed (A2267)
+    from="$(service "$part")"
+    [ -z "$from" ] || docker logs "$from" > "$passes/$n/provider-$part.log" 2>&1
+  done
   [ "$ended" -le 1 ] || { echo "pass $n did not finish (exit $ended), so the run has no score" >&2; exit "$ended"; }
   [ "$ended" = 0 ] || code=1
   [ "$n" = "$last" ] || stack_down

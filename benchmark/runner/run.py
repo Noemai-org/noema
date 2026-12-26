@@ -365,6 +365,8 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             if ages is not None and argument == ages[1]:
                 _move_source(env, ages[0])
             _advance(env, argument)
+        elif kind == "confirm" and argument == "ACCEPT" and env.approval_channel is not None and env.governed is not None and not env.governed.answers_own_confirmation(case):
+            _approve(env, case, token, conv)  # US-18 (A2274): the write that waits needs a second person, and the answer keeps its place in the timeline
         elif kind == "confirm":
             found = _confirmation_found(env, token, conv, "")
             env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
@@ -461,6 +463,11 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
         who = governed_events.approver_for(case["principal"]["principal_id"], env.approver)
     except ValueError as error:
         raise CaseError("APPROVER_NOT_SECOND_IDENTITY", str(error)) from error
+    if env.approval_channel is not None:
+        approver_token = env.sessions.token_for(who, [governed_events.APPROVER_ROLE])
+        packet = env.api.packet(approver_token, found)
+        env.api.confirm(approver_token, found, _request_id(env, case, "approve"), "ACCEPT", approval=env.approval_channel.approve(env.sessions, who, packet))
+        return
     if env.approver_amr and hasattr(env.sessions, "approval_token_for"):
         approver_token = env.sessions.approval_token_for(who, env.approver_amr)  # A1356: the step-up the real way, issued now, after the request
     else:
