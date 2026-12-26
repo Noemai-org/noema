@@ -277,15 +277,18 @@ func TestTheCasesOfTheWindowAreTheLoginsOwnWithTheirFacts(t *testing.T) { // REQ
 	if n := len(w.dashCall(t, w.a, casesSQL, dFrom, time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC), dAsOf)); n != 2 {
 		t.Errorf("the 25th has %d cases, want 2", n)
 	}
-	if n := len(w.dashCall(t, w.a, casesSQL, dFrom, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), dAsOf)); n != 1 { // c7 only: c9 was requested AT `to`
-		t.Errorf("a window ending at c9's request has %d cases, want 1", n)
+	if n := len(w.dashCall(t, w.a, casesSQL, dFrom, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), dAsOf)); n != 0 { // c9 was requested AT `to`: out
+		t.Errorf("a window ending at c9's request has %d cases, want 0", n)
+	}
+	if n := len(w.dashCall(t, w.a, casesSQL, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 25, 10, 1, 0, 0, time.UTC), dAsOf)); n != 1 { // and AT `from`: in
+		t.Errorf("a window starting at c9's request has %d cases, want 1", n)
 	}
 }
 
 func TestTheDecisionsReceiptsAndApprovalsOfTheWindow(t *testing.T) { // REQ-UI-003, AGENT-21
 	w := newDashWorld(t)
 	w.seedDash(t)
-	dec := w.dashCall(t, w.a, `SELECT o_decision_id, o_outcome, array_to_string(o_reasons, ','), o_sla_phase FROM console_decisions_t($1, $2) ORDER BY 1`, dFrom, dTo)
+	dec := w.dashCall(t, w.a, `SELECT o_decision_id, o_outcome, array_to_string(o_reasons, ','), o_sla_phase, o_correlation_id FROM console_decisions_t($1, $2) ORDER BY 1`, dFrom, dTo)
 	if len(dec) != 8 { // c1 to c6, c8 and c9 each made one decision
 		t.Fatalf("A reads %d decisions, want 8: %v", len(dec), dec)
 	}
@@ -293,11 +296,11 @@ func TestTheDecisionsReceiptsAndApprovalsOfTheWindow(t *testing.T) { // REQ-UI-0
 		if d[0] == "dec_c3" && (d[1] != "REJECT" || d[2] != "tst.reason.not_theirs,STALE_EVIDENCE") {
 			t.Errorf("c3: %v", d)
 		}
-		if d[0] == "dec_c4" && (d[1] != "ESCALATE" || d[3] != "BREACHED") {
+		if d[0] == "dec_c4" && (d[1] != "ESCALATE" || d[3] != "BREACHED" || d[4] != "corr_c4") {
 			t.Errorf("c4: %v", d)
 		}
 	}
-	rc := w.dashCall(t, w.a, `SELECT o_receipt_id, o_latest_verdict, o_capability, o_first_unknown_at IS NOT NULL FROM console_receipts_t($1, $2) ORDER BY 1`, dFrom, dTo)
+	rc := w.dashCall(t, w.a, `SELECT o_receipt_id, o_latest_verdict, o_capability, o_unknown_at IS NOT NULL FROM console_receipts_t($1, $2) ORDER BY 1`, dFrom, dTo)
 	if len(rc) != 4 || rc[2][0] != "rcp_3" || rc[2][1] != "UNKNOWN" || rc[2][3] != true || rc[0][1] != "ACHIEVED" {
 		t.Fatalf("A reads receipts %v", rc)
 	}
@@ -322,7 +325,7 @@ func TestTheDecisionsReceiptsAndApprovalsOfTheWindow(t *testing.T) { // REQ-UI-0
 func TestMoneyIsPerCurrencyAndOnlyCurrenciesAreMoney(t *testing.T) { // A1903: money is never added across currencies
 	w := newDashWorld(t)
 	w.seedDash(t)
-	got := w.dashCall(t, w.a, `SELECT o_unit, sum(o_magnitude), count(*) FILTER (WHERE o_achieved_at IS NOT NULL), count(*) FILTER (WHERE NOT o_released) FROM console_exposure_t($1, $2) GROUP BY o_unit ORDER BY 1`, dFrom, dTo)
+	got := w.dashCall(t, w.a, `SELECT o_unit, sum(o_magnitude)::bigint, count(*) FILTER (WHERE o_achieved_at IS NOT NULL), count(*) FILTER (WHERE NOT o_released) FROM console_exposure_t($1, $2) GROUP BY o_unit ORDER BY 1`, dFrom, dTo)
 	if len(got) != 2 || got[0][0] != "EUR" || got[0][1] != int64(700) || got[1][0] != "USD" || got[1][1] != int64(1500) {
 		t.Fatalf("A reads exposure %v", got)
 	}

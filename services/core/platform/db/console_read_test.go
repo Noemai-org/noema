@@ -7,6 +7,7 @@ package db_test
 import (
 	"errors"
 	"net/url"
+	"sort"
 	"strings"
 	"testing"
 
@@ -130,8 +131,8 @@ func TestTheConsoleRoleHoldsNoPrivilegeOnAnyTableExceptTheListed(t *testing.T) {
 	}
 }
 
-// Every function of the public schema: console_read executes only the six named, and a login's membership brings no other.
-func TestTheConsoleRoleMayExecuteExactlyItsSixReviewedFunctions(t *testing.T) {
+// Every function of the public schema: console_read executes only the fourteen named (the shell, the capabilities, the handoffs and, from CONSOLE-5, eight of the dashboard and the analytics), and a login's membership brings no other.
+func TestTheConsoleRoleMayExecuteExactlyItsReviewedFunctions(t *testing.T) {
 	w := newConsoleWorld(t)
 	rows, err := w.admin.Query(ctx(t), `SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p') AND p.prorettype <> 'trigger'::regtype AND has_function_privilege('console_read', p.oid, 'EXECUTE') ORDER BY 1`)
 	if err != nil {
@@ -144,8 +145,14 @@ func TestTheConsoleRoleMayExecuteExactlyItsSixReviewedFunctions(t *testing.T) {
 		_ = rows.Scan(&s)
 		got = append(got, s)
 	}
-	if strings.Join(got, ",") != "console_capability_pending_t(text),console_capability_settings_t(integer),console_login_tenant(),console_shell_t(),handoff_list_t(boolean,bigint,integer),handoff_waiting_t()" {
-		t.Fatalf("console_read may execute %v, want exactly the six functions of its reviewed list", got)
+	tz := "timestamp with time zone"
+	want := []string{"console_approvals_t(" + tz + "," + tz + "," + tz + ")", "console_capability_pending_t(text)", "console_capability_settings_t(integer)", "console_cases_t(" + tz + "," + tz + "," + tz + ")",
+		"console_decisions_t(" + tz + "," + tz + ")", "console_exposure_limits_t()", "console_exposure_t(" + tz + "," + tz + ")", "console_handoff_facts_t(" + tz + "," + tz + ")", "console_login_tenant()",
+		"console_receipts_t(" + tz + "," + tz + ")", "console_shell_t()", "console_versions_t(" + tz + "," + tz + ")", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()"}
+	sort.Strings(got)
+	sort.Strings(want)
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("console_read may execute %v, want exactly the fourteen functions of its reviewed list %v", got, want)
 	}
 	for _, fn := range []string{"console_login_tenant()", "console_shell_t()", "console_capability_settings_t(integer)", "console_capability_pending_t(text)", "handoff_list_t(boolean,bigint,integer)", "handoff_waiting_t()"} {
 		var pub, trust bool
