@@ -1,0 +1,54 @@
+# G3 "Record writers are authenticated per event and chain heads are anchored" (REC-07, REC-08; REQ-AUD-006, REQ-AUD-007): a hand dispatch runs the named signature, forgery, rotation and anchor tests on the pinned
+# database (as core.yml) and records them with tools/ci/record_proof.py. A skipped or absent test is NOT proof. The anchor tests use the store double: a real write-once store is UNKNOWN until SEC-16 (anchor-aws.yml runs
+# in the anchor-store Environment). The Record is tamper-evident, never immutable. No secret is read; nothing is written to the repository.
+name: g3-record-proof
+on:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NOEMA_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+      EXPECTED_POSTGRES: "17.11"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Start the database
+        run: |
+          set -eu
+          docker build -q -t noema-pg-sig:ci deploy/spike/pgsodium
+          docker run -d --name noema-pg-sig -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 noema-pg-sig:ci
+          for _ in $(seq 1 60); do docker exec noema-pg-sig pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          sleep 2
+          docker exec noema-pg-sig pg_isready -U postgres
+      - name: Run the Record proof tests
+        working-directory: services/core
+        run: |
+          set -eu
+          server="$(psql "$NOEMA_TEST_DATABASE_URL" -tAc 'SHOW server_version' | cut -d' ' -f1)"
+          test "$server" = "$EXPECTED_POSTGRES"
+          status=0
+          go test -count=1 -v -timeout 20m -run '^(TestAForgedEventIsRefusedBySignatureCheck|TestARevokedOrRetiredKeyIsRefusedAndRotationKeepsBothActiveKeys|TestAForgedUnsignedRecordEventIsRefusedForEveryRuntimeCredential|TestEverySignatureFaultIsABreakAtTheEvent|TestAnOfflineRewriteThatIsConsistentInItselfIsDetected|TestATruncatedChainIsDetected|TestAnOfflineRewriteThatTheChainAloneCannotSeeIsDetectedAgainstTheAnchorsAlertedAndStopsTheTenant|TestAnAnchorThatDisagreesWithTheChainIsAMismatchBreak|TestAnUnreadableStoreIsAnErrorNotAPassAndNotABreak)$' ./record/chain ./record/verify ./record/anchor > "$RUNNER_TEMP/record-proof.txt" || status=$?
+          tail -n 30 "$RUNNER_TEMP/record-proof.txt"
+          python3 -I ../../tools/ci/record_proof.py --log "$RUNNER_TEMP/record-proof.txt" --out "$RUNNER_TEMP/record-proof.json" || exit $?
+          test "$status" -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: g3-record-proof
+          path: ${{ runner.temp }}/record-proof.json
+          if-no-files-found: warn
