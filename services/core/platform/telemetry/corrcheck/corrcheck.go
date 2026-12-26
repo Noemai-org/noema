@@ -73,6 +73,9 @@ func CheckCase(rows []chain.Row, correlationID string, completed bool) []Finding
 				docs[i] = m
 			}
 		}
+		if r.AboutHandoff() {
+			continue // it is not the verdict of a write (A1891)
+		}
 		switch r.EventType {
 		case "GRANT_ISSUED":
 			issued[r.ObjectRef] = true
@@ -121,6 +124,9 @@ func str(doc map[string]any, key string) (string, bool) {
 }
 
 func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, receipts, verdicts map[string]bool, completed bool) []Finding {
+	if r.AboutHandoff() {
+		return checkHandoffVerdict(r, doc)
+	}
 	var out []Finding
 	if p, ok := objectPrefix[r.EventType]; ok && !strings.HasPrefix(r.ObjectRef, p) {
 		out = append(out, finding(r, LinkAbsent, "the event's object is not the identifier its type is of"))
@@ -179,6 +185,17 @@ func checkLinks(r chain.Row, doc map[string]any, correlationID string, issued, r
 		out = append(out, finding(r, LinkAbsent, "the event has no payload, and its links are in it"))
 	}
 	return out
+}
+
+// checkHandoffVerdict checks the verdict on the opening of a handoff (handoff-verdict-payload.v1): it names the handoff it is about, and no receipt.
+func checkHandoffVerdict(r chain.Row, doc map[string]any) []Finding {
+	switch ref, ok := str(doc, "handoff_ref"); {
+	case !ok:
+		return []Finding{finding(r, LinkAbsent, "the verdict names no handoff")}
+	case ref != r.ObjectRef:
+		return []Finding{finding(r, LinkConflict, "the verdict's handoff is not the event's object")}
+	}
+	return nil
 }
 
 var grantEvent = map[string]bool{"REVALIDATION_PASSED": true, "GRANT_SPENT": true, "DISPATCH_ATTEMPTED": true, "RECEIPT": true}
