@@ -241,7 +241,7 @@ AgentAccessCommonV1TargetRef: TypeAlias = Annotated[str, StringConstraints(patte
 
 
 # AgentAccessCommonV1Text. Source: agent-access-common.v1.json#$defs/Text
-AgentAccessCommonV1Text: TypeAlias = Annotated[str, StringConstraints(pattern='\\A[^\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+\\Z', min_length=1)]
+AgentAccessCommonV1Text: TypeAlias = Annotated[str, StringConstraints(pattern='\\A[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+\\Z', min_length=1)]
 
 
 class AgentAccessCommonV1TextClass(StrEnum):

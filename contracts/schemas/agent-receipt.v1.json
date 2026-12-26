@@ -171,8 +171,9 @@
           "pattern": "^core-trust\\.ed25519\\.[1-9][0-9]*$"
         },
         "value": {
+          "description": "The 64-byte Ed25519 signature as 128 lower-case hex characters (DEC-2026-11-01 D4).",
           "type": "string",
-          "minLength": 1
+          "pattern": "^[0-9a-f]{128}$"
         }
       },
       "required": [
@@ -190,8 +191,9 @@
           "pattern": "^core-execution\\.ed25519\\.[1-9][0-9]*$"
         },
         "value": {
+          "description": "The 64-byte Ed25519 signature as 128 lower-case hex characters (DEC-2026-11-01 D4).",
           "type": "string",
-          "minLength": 1
+          "pattern": "^[0-9a-f]{128}$"
         }
       },
       "required": [
@@ -209,8 +211,9 @@
           "pattern": "^core-outcome\\.ed25519\\.[1-9][0-9]*$"
         },
         "value": {
+          "description": "The 64-byte Ed25519 signature as 128 lower-case hex characters (DEC-2026-11-01 D4).",
           "type": "string",
-          "minLength": 1
+          "pattern": "^[0-9a-f]{128}$"
         }
       },
       "required": [

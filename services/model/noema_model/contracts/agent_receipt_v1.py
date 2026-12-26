@@ -23,7 +23,7 @@ class AgentReceiptV1ExecutionSig(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     key_id: Annotated[str, StringConstraints(pattern='\\Acore-execution\\.ed25519\\.[1-9][0-9]*\\Z')]
-    value: Annotated[str, StringConstraints(min_length=1)]
+    value: Annotated[str, StringConstraints(pattern='\\A[0-9a-f]{128}\\Z')]
 
 
 class AgentReceiptV1OutcomeSig(ContractModel):
@@ -31,7 +31,7 @@ class AgentReceiptV1OutcomeSig(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     key_id: Annotated[str, StringConstraints(pattern='\\Acore-outcome\\.ed25519\\.[1-9][0-9]*\\Z')]
-    value: Annotated[str, StringConstraints(min_length=1)]
+    value: Annotated[str, StringConstraints(pattern='\\A[0-9a-f]{128}\\Z')]
 
 
 class AgentReceiptV1TrustSig(ContractModel):
@@ -39,7 +39,7 @@ class AgentReceiptV1TrustSig(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     key_id: Annotated[str, StringConstraints(pattern='\\Acore-trust\\.ed25519\\.[1-9][0-9]*\\Z')]
-    value: Annotated[str, StringConstraints(min_length=1)]
+    value: Annotated[str, StringConstraints(pattern='\\A[0-9a-f]{128}\\Z')]
 
 
 class AgentReceiptV1VerdictPartCheck(ContractModel):
