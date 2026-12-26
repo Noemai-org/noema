@@ -20,6 +20,9 @@ services:
     environment:
       NOEMA_AGENT_INGRESS_SETTINGS_FILE: /run/agent-ingress/settings.json
       NOEMA_AGENT_KEY_LIST_DIR: /run/agent-keys
+      # Noema's public address on the bench network (A2214; ING-01 release 2): the address the harness sends to (--base-url in bench-gw1-stack.yml). The agent
+      # request signature is checked against it, never against the address a request claims. A SYNTHETIC bench address, not a chosen value.
+      NOEMA_PUBLIC_ADDRESS: http://core:8080
     volumes:
       - type: bind
         source: ./agent-ingress/settings.bench.json
