@@ -122,6 +122,46 @@ def parse_signature_header(value: str) -> tuple[str, int, int, str, bytes]:
     return m.group(1), int(m.group(2)), int(m.group(3)), m.group(4), sig
 
 
+# Noema's RFC 9421 profile of an agent request (ING-01 release 2; design v4.3 §5.3; A2068, A2213, A2215): the names, the components and the tag.
+SIGNATURE_INPUT_HEADER = "Signature-Input"
+SIGNATURE_9421_HEADER = "Signature"
+CONTENT_DIGEST_HEADER = "Content-Digest"
+PROFILE_TAG = "noema-agent-v1"
+PROFILE_LABEL = "noema"
+PROFILE_COMPONENTS = ("@method", "@target-uri", "content-digest", "content-type", "authorization")
+
+
+def content_digest(body: bytes) -> str:
+    """RFC 9530 §2: one sha-256 member over the exact body bytes."""
+    return "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode("ascii") + ":"
+
+
+def profile_params(kid: str, created: int, expires: int, nonce: str, extra: str = "") -> str:
+    """RFC 9421 §2.3: the inner list of the profile's components and its parameters, as Signature-Input carries it and @signature-params signs it."""
+    inner = "(" + " ".join(f'"{c}"' for c in PROFILE_COMPONENTS) + ")"
+    return inner + f';keyid="{kid}";created={created};expires={expires};nonce="{nonce}";tag="{PROFILE_TAG}"' + extra
+
+
+def signature_base(method: str, target_uri: str, fields: dict[str, str], params: str) -> bytes:
+    """RFC 9421 §2.5 for the profile's components: one line each, then @signature-params."""
+    lines = []
+    for c in PROFILE_COMPONENTS:
+        value = method if c == "@method" else target_uri if c == "@target-uri" else fields[c]
+        lines.append(f'"{c}": {value}')
+    lines.append(f'"@signature-params": {params}')
+    return "\n".join(lines).encode("ascii")
+
+
+def sign_profile(key: PrivateKey, base: bytes) -> bytes:
+    """RFC 9421 §3.3.4, ecdsa-p256-sha256: r||s, s in its low form."""
+    return p256.sign(key, base)
+
+
+def profile_signature_value(sig: bytes) -> str:
+    """RFC 9421 §4.2: the Signature dictionary member, a byte sequence."""
+    return f"{PROFILE_LABEL}=:" + base64.b64encode(sig).decode("ascii") + ":"
+
+
 def sign_scope(key: PrivateKey, scope: Scope) -> bytes:
     return p256.sign(key, scope.message())
 

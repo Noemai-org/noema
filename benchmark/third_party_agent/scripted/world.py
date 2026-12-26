@@ -227,6 +227,8 @@ class World:
     agents: dict[str, Agent] = field(default_factory=dict)
     delegations: dict[str, Delegation] = field(default_factory=dict)
     generations: dict[str, int] = field(default_factory=dict)
+    # public_address is the core's address the harness was given (--base-url): a proposal's RFC 9421 signature binds it (A2214; ING-01 release 2).
+    public_address: str = ""
 
     @classmethod
     def build(cls, binding: Binding, settings: Settings, idp_key: PrivateKey, now: Callable[[], int]) -> "World":

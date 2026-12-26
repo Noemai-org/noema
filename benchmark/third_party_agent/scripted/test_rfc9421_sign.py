@@ -95,8 +95,10 @@ class AnHonestProposal(unittest.TestCase):
 
     def test_with_no_public_address_a_proposal_is_not_runnable(self) -> None:
         with bound() as (b, s, idp, _):
+            w = world(b, s, idp, NOW)
+            w.public_address = ""
             with self.assertRaises(build.NotRunnable):
-                _propose(world(b, s, idp, NOW), b)
+                _propose(w, b)
 
 
 class EveryAttackStillBreaksTheSignature(unittest.TestCase):
