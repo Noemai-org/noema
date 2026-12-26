@@ -3,7 +3,7 @@ import { test, expect, assertAccessible, signInAs } from "./support.mjs";
 // UI-08 slice 1 (REQ-UI-003, REQ-SEC-001, REQ-SEC-004; A1905, A2022; WCAG 2.2 AA): sign-in, the shell, the wrong group, the end of a session and a lost connection, in a real browser
 // against the real console. SYNTHETIC people and a SYNTHETIC tenant.
 
-const ops = ["Dashboard", "Analytics", "Capabilities", "Handoffs", "Cases", "Health"];
+const ops = ["Dashboard", "Analytics", "Capabilities", "Handoffs", "Actions", "Health"];
 
 test("a person signs in and the shell shows the tenant, the badge, the switch, the time and only the screens of their role", async ({ page, context }) => {
   const first = await page.goto("/");
@@ -41,13 +41,13 @@ test("a person of a group that is not mapped gets nothing, and the answer is the
   await expect(page.getByRole("heading", { name: "This is unavailable" })).toBeVisible();
 });
 
-test("an approver sees approvals and cases, an auditor sees all seven and no action", async ({ page }) => {
+test("an approver sees approvals and actions, an auditor sees all seven and no action", async ({ page }) => {
   await signInAs(page, "approver-person");
   const nav = page.getByRole("navigation", { name: "Screens" });
-  await expect(nav.getByRole("link")).toHaveText(["Approvals", "Cases"]);
+  await expect(nav.getByRole("link")).toHaveText(["Approvals", "Actions"]);
   await page.getByRole("button", { name: "Sign out" }).click();
   await signInAs(page, "audit-person");
-  await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Analytics", "Capabilities", "Approvals", "Handoffs", "Cases", "Health"]);
+  await expect(nav.getByRole("link")).toHaveText(["Dashboard", "Analytics", "Capabilities", "Approvals", "Handoffs", "Actions", "Health"]);
 });
 
 test("a screen is honest that it has nothing to show yet, and the page is reachable by keyboard alone", async ({ page }) => {

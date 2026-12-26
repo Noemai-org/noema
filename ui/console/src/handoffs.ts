@@ -16,7 +16,7 @@ export type Filter = "UNOPENED" | "ALL";
 
 export type HandoffItem = {
   ref: string;
-  caseRef: string | null;
+  actionRef: string | null;
   createdAt: string;
   ageSeconds: number;
   ageText: string;
@@ -59,16 +59,16 @@ function openedOf(v: unknown): { at: string; by: string } | null | undefined {
 }
 
 function parseItem(v: unknown): HandoffItem | undefined {
-  if (!closed(v, ["handoff_ref", "case_ref", "created_at", "age", "mode", "would_have", "state", "state_text", "reason", "target", "can_open", "opened"])) return undefined;
+  if (!closed(v, ["handoff_ref", "action_ref", "created_at", "age", "mode", "would_have", "state", "state_text", "reason", "target", "can_open", "opened"])) return undefined;
   const ref = v["handoff_ref"];
-  const caseRef = v["case_ref"];
+  const actionRef = v["action_ref"];
   const age = v["age"];
   const mode = v["mode"];
   const state = STATES.find((s) => s === v["state"]);
   const reason = v["reason"];
   const target = v["target"];
   const opened = openedOf(v["opened"]);
-  if (typeof ref !== "string" || !REF.test(ref) || !(caseRef === null || (typeof caseRef === "string" && INV.test(caseRef))) || !stamp(v["created_at"])) return undefined;
+  if (typeof ref !== "string" || !REF.test(ref) || !(actionRef === null || (typeof actionRef === "string" && INV.test(actionRef))) || !stamp(v["created_at"])) return undefined;
   if (!closed(age, ["seconds", "text"]) || !whole(age["seconds"]) || !label(age["text"], 80)) return undefined;
   if (!(mode === null || (typeof mode === "string" && (MODES as readonly string[]).includes(mode)))) return undefined;
   if (typeof v["would_have"] !== "boolean" || typeof v["can_open"] !== "boolean" || !state || !label(v["state_text"], 80) || opened === undefined) return undefined;
@@ -95,7 +95,7 @@ function parseItem(v: unknown): HandoffItem | undefined {
   if (state === "HANDED_OVER" && opened !== null) return undefined;
   if (state === "NOT_HANDED_OFF" && (opened !== null || mode === "SHADOW" || mode === "ASSISTED" || mode === "GOVERNED")) return undefined;
   return {
-    ref, caseRef, createdAt: v["created_at"], ageSeconds: age["seconds"], ageText: age["text"], mode, state, stateText: v["state_text"], reason: reasonText,
+    ref, actionRef, createdAt: v["created_at"], ageSeconds: age["seconds"], ageText: age["text"], mode, state, stateText: v["state_text"], reason: reasonText,
     target: { confirmed: target["confirmed"], text: targetText }, canOpen: v["can_open"], opened,
   };
 }

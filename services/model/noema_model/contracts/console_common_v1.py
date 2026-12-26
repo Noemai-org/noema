@@ -70,7 +70,7 @@ ConsoleCommonV1PlainText: TypeAlias = Annotated[str, StringConstraints(pattern='
 
 
 class ConsoleCommonV1Role(StrEnum):
-    """The console role of the signed-in person (A1905). ops: dashboard, analytics, capabilities (view), handoffs, cases (masked), health. approver: approvals and the case each belongs to. audit: everything read-only, plus r... Source: console-common.v1.json#$defs/Role"""
+    """The console role of the signed-in person (A1905). ops: dashboard, analytics, capabilities (view), handoffs, actions (masked), health. approver: approvals and the action each belongs to. audit: everything read-only, pl... Source: console-common.v1.json#$defs/Role"""
 
     OPS = 'ops'
     APPROVER = 'approver'
@@ -85,7 +85,7 @@ class ConsoleCommonV1Screen(StrEnum):
     CAPABILITIES = 'capabilities'
     APPROVALS = 'approvals'
     HANDOFFS = 'handoffs'
-    CASES = 'cases'
+    ACTIONS = 'actions'
     HEALTH = 'health'
 
 
@@ -94,7 +94,7 @@ ConsoleCommonV1: TypeAlias = Any
 
 
 class ConsoleCommonV1Fact(ContractModel):
-    """One labelled, masked fact (a piece of evidence, a field of a case). Source: console-common.v1.json#$defs/Fact"""
+    """One labelled, masked fact (a piece of evidence, a field of an action). Source: console-common.v1.json#$defs/Fact"""
 
     model_config = ConfigDict(extra="forbid")
     label: ConsoleCommonV1Label

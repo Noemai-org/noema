@@ -43,7 +43,7 @@ class ConsoleApprovalsListV1ItemsItem(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     confirmation_request_id: CommonV2ConfirmationRequestId
-    case_ref: CommonV2InvestigationId
+    action_ref: CommonV2InvestigationId
     capability: ConsoleApprovalsListV1ItemsItemCapability
     summary: ConsoleCommonV1PlainText
     target_masked: ConsoleCommonV1MaskedReference

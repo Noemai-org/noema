@@ -45,8 +45,8 @@
             "type": "string",
             "pattern": "^hof_[0-9A-Za-z]{2,32}$"
           },
-          "case_ref": {
-            "description": "The investigation this handoff belongs to, so the page can open the case; null when the matter has none or more than one.",
+          "action_ref": {
+            "description": "The investigation this handoff belongs to, so the page can open the action; null when the matter has none or more than one.",
             "oneOf": [
               {
                 "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/InvestigationId"
@@ -221,7 +221,7 @@
         },
         "required": [
           "handoff_ref",
-          "case_ref",
+          "action_ref",
           "created_at",
           "age",
           "mode",

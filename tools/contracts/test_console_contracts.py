@@ -1,7 +1,7 @@
 """Checks for the first wave of the operator console's contracts (UI-08 phase 1; REQ-UI-003, REQ-TRU-017, REQ-AUD-003; SoT v1.18 §39, INV-12, AGENT-13, AGENT-15; A1875, A1900 to A1906).
 
 Nine contracts, all responses (a request is the existing mode-change-request.v1 or confirmation-answer.v1): console-common (definitions only), console-session, console-handoff-list,
-console-capabilities, console-mode-preview, console-mode-change-result, console-approvals-list, console-cases-list and console-case. The rules these tests hold, each of which a hand mutant of a
+console-capabilities, console-mode-preview, console-mode-change-result, console-approvals-list, console-actions-list and console-action-detail. The rules these tests hold, each of which a hand mutant of a
 schema breaks:
 
   * every object is closed, so a member nobody defined (a token, a tenant, an assignee, a queue, a priority, a close flag, a raw event, a hash) is refused;
@@ -9,7 +9,7 @@ schema breaks:
   * every free text is the one PlainText, Label or MaskedReference of console-common, which refuse a run of five digits (AGENT-13);
   * no channel product is named in a contract (A1900) and no industry term (INV-14);
   * the handoff row's delivery status and `opened` are two separate members (A1875), and the rules that tie them to the mode and the destination hold (A1855, A1879, A1891);
-  * the case is nine stages in one fixed order; the approvals and the handoff list say money only as integer minor units with a currency.
+  * the action is nine stages in one fixed order; the approvals and the handoff list say money only as integer minor units with a currency.
 
 All values are SYNTHETIC.
 """
@@ -25,8 +25,8 @@ from validate import FIXTURES, keywords, load_schemas, load_strict, make_registr
 SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 ID_BASE = "https://contracts.noema.invalid/"
-NAMES = ["console-common", "console-session", "console-handoff-list", "console-capabilities", "console-mode-preview", "console-mode-change-result", "console-action-start", "console-action-result", "console-approvals-list", "console-cases-list",
-         "console-case"]
+NAMES = ["console-common", "console-session", "console-handoff-list", "console-capabilities", "console-mode-preview", "console-mode-change-result", "console-action-start", "console-action-result", "console-approvals-list", "console-actions-list",
+         "console-action-detail"]
 RESPONSES = [n for n in NAMES if n != "console-common"]
 FILES = {n: f"{n}.v1.json" for n in NAMES}
 # Members a page could write, or that would make the console a case manager (A1875: no assignment, queue, priority or case workflow).
@@ -238,16 +238,16 @@ class TheHandoffOpenAction(unittest.TestCase):
 
 
 class TheCaseIsNineStagesInOrder(unittest.TestCase):
-    """The cases screen (A1901 item 6): request, understanding, evidence, decision, approval, grant, action, outcome, proof."""
+    """The Actions screen (A1901 item 6): request, understanding, evidence, decision, approval, grant, action, outcome, proof."""
 
     def test_the_stage_order_is_fixed_by_the_schema(self):
-        stages = SCHEMAS[FILES["console-case"]]["properties"]["stages"]
+        stages = SCHEMAS[FILES["console-action-detail"]]["properties"]["stages"]
         self.assertEqual((stages["minItems"], stages["maxItems"]), (9, 9))
         kinds = [p["allOf"][1]["properties"]["kind"]["const"] for p in stages["prefixItems"]]
         self.assertEqual(kinds, ["REQUEST", "UNDERSTANDING", "EVIDENCE", "DECISION", "APPROVAL", "GRANT", "ACTION", "OUTCOME", "PROOF"])
 
     def test_an_unknown_stage_state_is_a_value_and_success_is_not(self):
-        states = SCHEMAS[FILES["console-case"]]["$defs"]["Stage"]["properties"]["state"]["enum"]
+        states = SCHEMAS[FILES["console-action-detail"]]["$defs"]["Stage"]["properties"]["state"]["enum"]
         self.assertIn("UNKNOWN", states)
         self.assertNotIn("SUCCESS", states)
 

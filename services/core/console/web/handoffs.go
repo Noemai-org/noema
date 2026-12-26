@@ -224,7 +224,7 @@ func (h *handler) item(r list.Row, s session.Session, canOpen bool) (contracts.C
 	it.Age = contracts.ConsoleHandoffListV1ItemsItemAge{Seconds: int64(age / time.Second), Text: contracts.ConsoleCommonV1Label(ageText(age))}
 	if investigation.MatchString(r.InvestigationID) {
 		c := contracts.CommonV2InvestigationId(r.InvestigationID)
-		it.CaseRef = &c
+		it.ActionRef = &c
 	}
 	if r.Mode != "" {
 		m := contracts.ConsoleCommonV1Mode(r.Mode)

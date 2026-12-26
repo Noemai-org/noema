@@ -8,7 +8,7 @@
   "role": "approver",
   "screens": [
     "approvals",
-    "cases"
+    "actions"
   ],
   "actions": [
     "approval.answer",
