@@ -46,6 +46,12 @@ rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/noema_core_
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/emitter_logins/ten_aa__core-edge" "$work/bad/power_logins/record_read__ten_aa"; refuses "a power login secret equal to an emitter login's"
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/power_logins/trust_rw__ten_aa" "$work/bad/power_logins/trust_rw__ten_bb"; refuses "the same power login secret for two tenants"
 rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; cp "$work/bad/power_logins/trust_rw__ten_aa" "$work/bad/power_logins/execution_rw__ten_aa"; refuses "one secret for two power logins of one tenant"
+# A2323 (SR2 on noema#1922, finding 3): a power login's secret is a real password, never a bare newline, a short word or a value the DSN step would later refuse. The first case needs the superuser's
+# password file to exist, as it does on an upgraded folder: with no such file the empty line already matches the empty superuser value and hides the fault.
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; echo "synthetic-postgres_superuser_password" > "$work/bad/postgres_superuser_password"; printf '\n' > "$work/bad/power_logins/trust_rw__ten_aa"; refuses "a power login secret that is only a newline"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; echo "synthetic-postgres_superuser_password" > "$work/bad/postgres_superuser_password"; echo "password" > "$work/bad/power_logins/trust_rw__ten_aa"; refuses "a power login secret that is a short common word"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; echo "synthetic-postgres_superuser_password" > "$work/bad/postgres_superuser_password"; echo "fifteen-chars-ok" | tr -d 'k' > "$work/bad/power_logins/trust_rw__ten_aa"; refuses "a power login secret one character short of the 16 the DSN step needs"
+rm -rf "$work/bad"; cp -r "$work/secrets" "$work/bad"; echo "synthetic-postgres_superuser_password" > "$work/bad/postgres_superuser_password"; echo "has a space and :colon@" > "$work/bad/power_logins/trust_rw__ten_aa"; refuses "a power login secret holding characters a DSN would have to quote"
 sh "$here/init.sh" >/dev/null
 # DEBT-13 closed (SEC-15): each login connects with its own secret and with no other. The shared password, another group's secret and the other tenant's secret all fail, for every one of the twelve logins.
 login_ok() { PGPASSWORD="$2" psql -X -q -tA -U "$1" -d noema -c "select 1" >/dev/null 2>&1; }
