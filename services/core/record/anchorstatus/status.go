@@ -2,6 +2,9 @@
 // current (REC-07, REQ-AUD-007; A1894, A2020). It reads the stored verification results (record_verification_result) and nothing else: it never reads the store, so it holds no store credential,
 // and it never writes. The console and Trust's key-and-anchoring check read it; it decides nothing about a write.
 //
+// A malformed anchor (an object under the tenant's prefix that is not an anchor) is an ERROR, not a halt (A2240, design A2090): the status is UNKNOWN with its own reason, never CURRENT, and Posture says what
+// that allows. Findings that include a mismatch or a truncation stay STALE: those stop the tenant.
+//
 // CURRENT means every one of these holds: a result is stored; the chain verified; the anchor check found anchors, none of which disagreed; the newest matching anchor is named; and both that anchor
 // and the verification that saw it are no older than the tolerance, which is a required setting with no default, and neither is stamped after the reader's clock. Anything that is not known is
 // UNKNOWN (no result, no tolerance, an unreadable chain or store, a stamp from the future, a source that failed); anything known to be short of that is STALE. Nothing here claims more than the
@@ -159,6 +162,11 @@ func classify(rec Record) (LastResult, State, Reason) {
 	}
 	switch rec.AnchorOutcome {
 	case "FINDINGS":
+		// A2240: findings that are all malformed objects are an ERROR (UNKNOWN, never CURRENT). A mismatch or a truncation among them keeps the reading of a finding that stopped the tenant. A count
+		// that is not a part of the findings is not believed.
+		if rec.Findings >= 1 && rec.Malformed == rec.Findings {
+			return ResultAnchorMalformed, Unknown, ReasonAnchorMalformed
+		}
 		return ResultAnchorFinding, Stale, ReasonAnchorFindings
 	case "ERROR":
 		return ResultAnchorError, Unknown, ReasonAnchorError

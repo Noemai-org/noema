@@ -15,7 +15,8 @@ import (
 )
 
 // The anchor findings as breaks. A mismatch or a truncation proves the live chain differs from a head the store witnessed: the tenant's writes are stopped, as for any chain break. A malformed
-// object under the tenant's prefix is alerted and counted but does not stop the tenant: the store is write-once, so the object can never be removed, and halting on it would stop the tenant for ever.
+// object under the tenant's prefix is an ERROR, not a halt (A2240): it is alerted, counted and stored as malformed, so the status can tell it from a mismatch (the tenant is not CURRENT, acting alone stops,
+// reads go on). It does not stop the tenant: the store is write-once, so the object can never be removed, and halting on it would stop the tenant for ever and let anyone who can write to the store shut a tenant down.
 const (
 	BreakAnchorMismatch  chain.BreakKind = "ANCHOR_MISMATCH"
 	BreakAnchorTruncated chain.BreakKind = "ANCHOR_TRUNCATED"
@@ -71,7 +72,8 @@ type Execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-// PGResultStore appends to record_verification_result (migration 0199) as the verification login, which holds INSERT on it and on nothing else it writes.
+// PGResultStore appends to record_verification_result (migrations 0199 and 0200) as the result writer's login (record_verify_result, A2240), which holds INSERT on it and nothing else. The verifier's
+// own connection (record_verify) holds no INSERT: handed to this store it fails, and the tenant is not reported clean.
 type PGResultStore struct{ DB Execer }
 
 // Store appends one row. The row is refused by the table if its counts do not fit its outcome.
@@ -85,9 +87,9 @@ func (s PGResultStore) Store(ctx context.Context, r StoredResult) error {
 		seq, at = &n.Seq, &n.At
 	}
 	if _, err := s.DB.Exec(ctx, `INSERT INTO record_verification_result
-		(tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, newest_anchor_seq, newest_anchor_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		r.TenantID, r.VerifiedAt, string(r.Chain), r.EventsChecked, string(r.Anchor.Outcome), r.Anchor.Anchors, r.Anchor.Findings, seq, at); err != nil {
+		(tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, anchor_malformed, newest_anchor_seq, newest_anchor_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		r.TenantID, r.VerifiedAt, string(r.Chain), r.EventsChecked, string(r.Anchor.Outcome), r.Anchor.Anchors, r.Anchor.Findings, r.Anchor.Malformed, seq, at); err != nil {
 		return fmt.Errorf("%sstore the result for %s: %w", errPrefix, r.TenantID, err)
 	}
 	return nil
@@ -119,6 +121,9 @@ func (v *Verifier) checkAnchors(ctx context.Context, q chain.Queryer, tenantID s
 	}
 	var first *Finding
 	for _, f := range res.Findings {
+		if f.Kind == anchor.FindingMalformed {
+			rep.Malformed++
+		}
 		kind := map[anchor.FindingKind]chain.BreakKind{
 			anchor.FindingMismatch: BreakAnchorMismatch, anchor.FindingTruncated: BreakAnchorTruncated, anchor.FindingMalformed: BreakAnchorMalformed,
 		}[f.Kind]

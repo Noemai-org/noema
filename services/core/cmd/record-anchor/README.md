@@ -17,7 +17,7 @@ It RUNS the anchoring. A hash chain kept only in Postgres can be rewritten by so
 |---|---|---|---|---|
 | `publish` | anchors every tenant's head as SCHEDULED on the pack's interval until SIGINT or SIGTERM | stopped on a signal, no anchor missed | an anchor was missed (alert line printed) | a setting is absent, the database or store client could not be built, the publisher could not run |
 | `publish-once` | one tick, then exit | every tenant with a head was anchored | an anchor was missed | as above, or nothing was anchored |
-| `verify` | chain + signatures + head + every stored anchor, per tenant; stores one `record_verification_result` row per tenant | every tenant verified and anchored | a break or an anchor finding (mismatch, truncation, malformed) | could not verify, or a tenant with events has no anchor, or the store was unreadable |
+| `verify` | chain + signatures + head + every stored anchor, per tenant; stores one `record_verification_result` row per tenant | every tenant verified and anchored | a break or an anchor finding (mismatch, truncation, or a malformed object, which is alerted and stops no tenant) | could not verify, or a tenant with events has no anchor, or the store was unreadable |
 | `status` | prints per tenant: state, reason, last result, last anchor time and sequence, last verification time | every tenant CURRENT | some tenant STALE and none UNKNOWN | some tenant UNKNOWN, none listed, or a read failed |
 
 An unreadable store, an unchecked store and a tenant with events and no anchor are never a pass. A break wins over an unreadable tenant in the same run.
@@ -27,6 +27,7 @@ An unreadable store, an unchecked store and a tenant with events and no anchor a
 | Setting | Used by | What it is |
 |---|---|---|
 | `NOEMA_RECORD_ANCHOR_DSN_FILE` | all | absolute path of a file holding the connection string of the restricted verification login (`record_verify`); a login that may write the Record is refused |
+| `NOEMA_RECORD_ANCHOR_RESULT_DSN_FILE` | `verify` | absolute path of a file holding the connection string of the verification-result writer's own login (`noema_verify_result`, a member of `record_verify_result`: INSERT on `record_verification_result` and nothing else, A2240). It is refused if it holds the verification login's string or if the login is a superuser, is a member of `record_verify`, or holds any other privilege on the Record tables; `publish`, `publish-once` and `status` never read it. A verification login that can itself write a result is refused by every verb |
 | `NOEMA_ANCHOR_WRITER_FILE` | `publish`, `publish-once` | the put-only identity: `{"schema_version":"1.0","region","bucket","key_id","secret"}` |
 | `NOEMA_ANCHOR_VERIFIER_FILE` | `verify` | the read-only identity, same shape; a process never reads the other's file |
 | `NOEMA_ANCHOR_LIMITS_FILE`, `NOEMA_ANCHOR_PACK_ID` | `publish`, `publish-once` | the pack's `anchor_limits.json` (interval and retry budget) and the id of the pack it was loaded from; the code names no pack |

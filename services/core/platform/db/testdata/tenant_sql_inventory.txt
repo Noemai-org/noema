@@ -12,7 +12,6 @@ cmd/core/compose_slaphase.go|decision_plan_inputs|0|login
 cmd/core/payloadreader.go|evidence_payload|0|login
 cmd/policypublish/publish.go|policy_publication|0|login
 cmd/record-anchor/pg.go|record_chain_head,record_event,tenant|0|verify
-cmd/record-anchor/resultwriter.go|record_chain_head,record_event,record_verification_result,tenant|0|result-writer
 evidence/layer/builder.go|evidence_item,evidence_payload|0|login
 evidence/layer/refresh.go|evidence_item|0|login
 evidence/snapshot/recompute.go|context_snapshot,evidence_item|0|verify

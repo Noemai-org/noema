@@ -1,6 +1,6 @@
 package db_test
 
-// REC-07 (REQ-AUD-007, REQ-AUD-005, REQ-SEC-004, REQ-DATA-001; INV-11, INV-12): record_verification_result keeps what the verifier found, append-only. The verification login is the only
+// REC-07 (REQ-AUD-007, REQ-AUD-005, REQ-SEC-004, REQ-DATA-001; INV-11, INV-12): record_verification_result keeps what the verifier found, append-only. The result writer (A2240; not the verifier) is the only
 // writer and can write nothing else; a tenant's trust login reads its own rows and no other's; no other power touches the table. Every value is SYNTHETIC.
 
 import (

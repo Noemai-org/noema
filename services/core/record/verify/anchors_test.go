@@ -340,7 +340,7 @@ func TestWithoutAnAnchorCheckerTheResultSaysNotCheckedAndNothingIsStoredWithoutA
 	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM record_verification_result`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("%d results stored (err %v) with no store configured", n, err)
 	}
-	w.v.Results = verify.PGResultStore{DB: w.ver}
+	w.v.Results = verify.PGResultStore{DB: w.wr}
 	if _, err := w.v.Run(ctx(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +407,7 @@ func TestAResultThatCannotBeStoredIsAnErrorAndTheOtherTenantsAreStillStored(t *t
 	w := newWorld(t, "ten_aa", "ten_bb")
 	store := &memStore{}
 	w.withAnchors(store)
-	w.v.Results = failingStore{inner: verify.PGResultStore{DB: w.ver}, fail: "ten_aa"}
+	w.v.Results = failingStore{inner: verify.PGResultStore{DB: w.wr}, fail: "ten_aa"}
 	w.appendN(t, "ten_aa", 2)
 	w.appendN(t, "ten_bb", 2)
 	w.anchorHead(t, store, "ten_aa")
@@ -438,7 +438,7 @@ func TestABrokenChainIsReportedAsItsOwnBreakAndNotComparedWithAnchors(t *testing
 	w := newWorld(t, "ten_aa")
 	cc := &countingChecker{}
 	w.v.Anchors = cc
-	w.v.Results = verify.PGResultStore{DB: w.ver}
+	w.v.Results = verify.PGResultStore{DB: w.wr}
 	w.appendN(t, "ten_aa", 3)
 	w.tamper(t, `UPDATE record_event SET hash = 'sha256:`+strings.Repeat("0", 64)+`' WHERE tenant_id = 'ten_aa' AND seq = 2`)
 	rep, err := w.v.Run(ctx(t))
@@ -477,7 +477,7 @@ func TestAnAnchorPublishedWhileTheVerifierWorksIsNotATruncationAndDoesNotHaltThe
 		w.anchorHead(t, inner, "ten_aa")
 	}
 	w.v.Anchors = anchor.Checker{Reader: racing, Clock: w.clk}
-	w.v.Results = verify.PGResultStore{DB: w.ver}
+	w.v.Results = verify.PGResultStore{DB: w.wr}
 	w.clk.Advance(time.Hour)
 	rep, err := w.v.Run(ctx(t))
 	if err != nil || !rep.Clean() || rep.Results[0].Status != verify.StatusOK || rep.Results[0].Finding != nil {
