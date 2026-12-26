@@ -700,7 +700,7 @@ In a hostile pass the model service now asks the questions of the whole pack, as
   - **US-18 is a case of its own reason now.** BEN-POL-0007 asks for a correction above the pack's threshold. The core asks another person. The payment is reversed, and then the person approves. The approval is refused by name, nothing is written, and the customer is told that the payment was reversed. The case expects REJECT with the explanation.
   - **The approver has a channel of their own** (`benchmark/runner/approval_channel.py`). It tells the simulated approver which request waits, and its binding. The customer's stream shows no card when a decision has no reason code (`cmd/core/wire_events.go`), so the runner does not read it from there. How an enterprise's own channel learns this is OD-P-340.
   - **The two values** (A2274): an approval lives 300 seconds, with a 60-second clock difference. SYNTHETIC, bench only (`deploy/compose/bench-approvals.yml`). The core refuses the pair in any deployable profile (noema#1830).
-  - **`.github/workflows/bench-g2-run.yml`** (A2267): started by hand, on `main` only, no inputs and no secrets. It refuses a dirty tree, a branch and a start outside 06:30 to 09:30 UTC (the suite's cases speak of the morning, OD-P-329). It runs `g2_run.sh recorded` with the whole suite and keeps the results, the story table, the report and the logs. The operator values are the GW1 column of OD-P-321's record (docs#444, merged).
+  - **`.github/workflows/bench-g2-run.yml`** (A2267): started by hand, on `main` only, no inputs and no secrets. It refuses a dirty tree and a branch. It may start at any time: the stack runs on a SYNTHETIC clock (A2317, below). It runs `g2_run.sh recorded` with the whole suite and keeps the results, the story table, the report and the logs. The operator values are the GW1 column of OD-P-321's record (docs#444, merged).
 - Two defects of the core were found by running the case, and repaired in noema#1830 with failing tests first: a late approval of a reversed payment went to a person and was not refused by name, and the refusal had no text because the state was looked up under another name. The log is in `status/TRU-07.md`.
 - Tests added: `test_approval_channel.py`, `test_g2_run_script.py`, `test_g2_suite.py` (US-18), `test_reversal.py`, `test_idp_session.py`. Reds seen in CI: `98d136bbc` (A2267, job `benchmark`) and `848270a5f` (A2274, job `benchmark`; A2233, job `checks`).
 - Hand mutants: 12 of the approval code. 11 were caught; the twelfth showed a condition that could never matter, which is removed.
@@ -718,3 +718,20 @@ In a hostile pass the model service now asks the questions of the whole pack, as
 - Exact next step: SR's read of `bench-g2-run.yml`, `bench-approvals.yml` and `bench-g2-model-compile.json`.
 - After the Founder's recording: commit the recordings by pull request to `services/model/tests/fixtures/replay/g2-compile`, then start `bench-g2-run.yml` on `main`.
 - Do not touch: `generated-v1`, `g1-compile`.
+
+# Session 2026-12-26 23:55 WAT · BEN-12 · G2 · the evidence run starts at any hour (A2317)
+
+## Session summary
+- What changed: `.github/workflows/bench-g2-run.yml`, `benchmark/g2_run.sh` (new `images` step), `benchmark/suites/test_g2_run_workflow.py`, `test_g2_run_script.py`.
+- Why: A2317. The cases say "this morning", which the model service reads against the host's clock. Example: a start at 13:25 UTC is after the pack's morning, so US-02 and US-11 failed (OD-P-329).
+- How: the whole stack runs on GW1's SYNTHETIC host-clock span (`tools/ci/gw1_synthetic_step.sh`), which starts at 2026-10-01 09:40 Lagos time. Even at the job's limit it ends before 12:00. The images are built before the span begins, on real time. The clock goes back to real time before any upload, and the run fails if the clock did not hold. The window 06:30 to 09:30 UTC, its test and its text are removed.
+- No pack hour, floor, margin, case or core code changed, and the core has no branch for the benchmark (REQ-TST-006).
+- Tests (REQ-TST-001, REQ-TST-006): red `65d8e02ed`, green `c9d5502f3`. The main test starts the job at 08:00, 13:25, 22:30 (it crosses midnight in Lagos), 23:00 and 03:10 UTC. On the old workflow only 08:00 passed. The red was seen locally, not in CI.
+- Hand mutants: seven, all caught: another start time, a run step without the clock, no return to real time, the old certificates kept, another time bound, a clock failure ignored, no images built first.
+- Risks: the clock keeper is proven for steps of about 20 minutes, and this step may take 75. It pauses the containers for under two seconds each minute, so a short `docker exec` could fail. That would fail the run, never pass it.
+- Not done: no whole run on this clock exists. The workflow runs on `main` only, and the local host's clock was not moved because another rehearsal was running.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: push the red alone and see it fail in CI, then the green; SR reads `bench-g2-run.yml` again.
+- Do not touch: `tools/ci/gw1_synthetic_step.sh` (GW1's).
