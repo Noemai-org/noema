@@ -13,6 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
 // NewConfirmationRequest is the confirmation request a CONFIRM decision creates (SoT 43.2a, REQ-TRU-009). The first eight values are the binding (ConfirmationBindingEvidenceHash is the
@@ -141,12 +142,22 @@ func (w *Writer) insertRequest(ctx context.Context, tx pgx.Tx, r Request, reques
 	case !errors.Is(err, pgx.ErrNoRows):
 		return time.Time{}, fmt.Errorf("%sread the head of the request chain: %w", errPrefix, err)
 	}
+	// A2276: the row is immutable and its expiry is the database's clock plus the TTL, so the expiry is read first, from the same expression (now() is the transaction's one instant), the body is
+	// signed with it, and the INSERT writes that expiry with the signature: the signature and the row cannot disagree. Trust's signer is required; one that fails writes no request (fail closed).
 	var expires time.Time
+	if err := tx.QueryRow(ctx, `SELECT now() + ($1::bigint * interval '1 second')`, ttl).Scan(&expires); err != nil {
+		return time.Time{}, fmt.Errorf("%sread the request's expiry: %w", errPrefix, err)
+	}
+	sig, err := grants.SignConfirmationRequestBody(w.Signer, grants.ConfirmationRequestBody{TenantID: r.TenantID, ConfirmationRequestID: requestID, BindingHash: binding, ApprovalPacketHash: packetHash,
+		CapabilityID: c.CapabilityID, ApproverRequirement: c.Requirement, ExpiresAt: grants.RequestExpiry(expires)})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%ssign the confirmation request: %w", errPrefix, err)
+	}
 	if err := tx.QueryRow(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
-			target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, binding_hash, requirement, requester_id, expires_at, supersedes_request_id, approval_packet_hash)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now() + ($17::bigint * interval '1 second'), $18, $19) RETURNING expires_at`,
+			target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, binding_hash, requirement, requester_id, expires_at, supersedes_request_id, approval_packet_hash, signature, sig_key_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING expires_at`,
 		r.TenantID, requestID, r.CorrelationID, r.IntentID, intentVersion, c.PrincipalID, c.IntentHash, c.CapabilityID, c.TargetRef, c.ParamsHash, c.ConfirmationBindingEvidenceHash, c.PlanHash,
-		c.PolicyVersion, binding, c.Requirement, c.RequesterID, ttl, supersedes, nullIfEmpty(packetHash)).Scan(&expires); err != nil {
+		c.PolicyVersion, binding, c.Requirement, c.RequesterID, expires, supersedes, nullIfEmpty(packetHash), sig.Value, sig.KeyId).Scan(&expires); err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && (pg.Code == pgUniqueViolation || pg.Code == pgIntegrityViolation) {
 			return time.Time{}, ErrConfirmationRequestOpen
