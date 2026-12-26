@@ -138,7 +138,7 @@ func TestTheAnalyticsDefaultsToSevenDaysAndEchoesTheFiltersItApplied(t *testing.
 	if f.Volume.Requests.Current.Value == nil || *f.Volume.Requests.Current.Value != 1 { // w2 has no mode: a mode filter leaves it out
 		t.Errorf("requests under the filters: %+v", f.Volume.Requests)
 	}
-	if f.Value.Status != contracts.ConsoleAnalyticsV1ValueStatusVALUE || len(f.Value.Rows) != 1 || f.Value.Rows[0].Currency != "USD" {
+	if f.Value.Status != contracts.ConsoleMeasureV1StatusVALUE || len(f.Value.Rows) != 1 || f.Value.Rows[0].Currency != "USD" {
 		t.Errorf("value %+v", f.Value)
 	}
 }

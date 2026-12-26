@@ -1,7 +1,7 @@
 // Package web is the console's HTTP side: sign-in, the session cookie, the shell's one read and the bundle (UI-08 slice 1; REQ-UI-003, REQ-SEC-001, REQ-SEC-004; INV-12, INV-16, AGENT-13;
 // A1905, A2022; design note 5 and 7).
 //
-// The routes are exactly: GET /healthz; GET /console/v1/login and /login/callback; GET /console/v1/session; POST /console/v1/session/end; and the bundle (the page, its script, its style). Anything
+// The routes are exactly (the dashboard's four are CONSOLE-5's, with the analytics source): GET /healthz; GET /console/v1/login and /login/callback; GET /console/v1/session; POST /console/v1/session/end; and the bundle (the page, its script, its style). Anything
 // else, and any method a route does not list, is ONE 404 (design note 7.3), so a wrong tenant, a wrong role and a missing item cannot be told apart. A missing, expired or forged session is one 401.
 // A refused sign-in, for any cause, is one redirect to /refused and no cookie. The page never receives a token: the session cookie is __Host-, Secure, HttpOnly and SameSite=Strict, the CSRF value
 // travels only in a response header, and no log line holds a cookie, a code, a state, a nonce, a token or the person's identifier.
@@ -35,6 +35,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/console/access"
 	"github.com/Noemai-org/noema/services/core/console/actions"
+	"github.com/Noemai-org/noema/services/core/console/definitions"
 	"github.com/Noemai-org/noema/services/core/console/oidc"
 	"github.com/Noemai-org/noema/services/core/console/read"
 	"github.com/Noemai-org/noema/services/core/console/session"
@@ -87,6 +88,11 @@ type Config struct {
 	Ops                  actions.Ops
 	Settings             read.SettingsSource
 	HistoryPerCapability int // the versions of one capability the screen reads: the enterprise's page size maximum
+
+	// The dashboard and the analytics (UI-08 CONSOLE-5): the facts they count come through the console's read-only login, and the one definitions file explains every figure. Both are given or neither: a figure
+	// with no definition to link to is never shown. Without them the four routes are the one 404.
+	Analytics   read.FactsSource
+	Definitions *definitions.Set
 }
 
 const (
@@ -130,6 +136,9 @@ func New(c Config) (http.Handler, error) {
 	}
 	if wired := []bool{c.Actions != nil, c.Ops != nil, c.Settings != nil, c.HistoryPerCapability > 0}; slices.Contains(wired, true) && slices.Contains(wired, false) {
 		return nil, errors.New("web: the actions, the ops client, the settings source and the history bound are all given or none")
+	}
+	if (c.Analytics == nil) != (c.Definitions == nil) {
+		return nil, errors.New("web: the analytics source and the definitions are both given or none")
 	}
 	u, err := url.Parse(c.Origin)
 	if err != nil || u.Scheme != "https" || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
@@ -181,6 +190,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.end(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/console/v1/handoffs":
 		h.handoffs(w, r)
+	case r.Method == http.MethodGet && h.analyticsSide() && r.URL.Path == "/console/v1/dashboard":
+		h.dashboard(w, r)
+	case r.Method == http.MethodGet && h.analyticsSide() && r.URL.Path == "/console/v1/analytics":
+		h.analytics(w, r)
+	case r.Method == http.MethodGet && h.analyticsSide() && r.URL.Path == "/console/v1/analytics/export.csv":
+		h.export(w, r)
+	case r.Method == http.MethodGet && h.analyticsSide() && r.URL.Path == "/console/v1/definitions":
+		h.definitions(w, r)
 	case r.Method == http.MethodGet && h.writeSide() && r.URL.Path == "/console/v1/capabilities":
 		h.capabilities(w, r)
 	case r.Method == http.MethodGet && h.writeSide() && previewPath.MatchString(r.URL.Path):

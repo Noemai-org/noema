@@ -640,3 +640,26 @@ func control() metrics.Control {
 		{ID: "tst.cap.three", Label: "Capability Three", Effective: "OFF", SettingVersion: 0, ConnectorKnown: true},
 	}}
 }
+
+func TestAPacksLongSentenceIsCutToTheLengthOfALabelAtAWord(t *testing.T) { // the contract's Label is 80 characters
+	f := facts()
+	f.Decisions = append(f.Decisions, read.DecisionFact{ID: "dec_long", Correlation: "corr_long", CreatedAt: tm(26, 4, 0), Outcome: "REJECT", Reasons: []string{"tst.reason.long"}})
+	n := longNames{}
+	bd, _ := metrics.BoundsOf(metrics.Last7, asOf)
+	a := metrics.Analytics(metrics.AnalyticsIn{Facts: f, Bounds: bd, Period: metrics.Last7, Names: n, Kill: kill, AsOf: asOf})
+	mustFit(t, a, &contracts.ConsoleAnalyticsV1{})
+	for _, r := range at_(a, "why_stopped", "refusal", "rows").([]map[string]any) {
+		if l := r["label"].(string); strings.Contains(l, "…") && len([]rune(l)) > 80 {
+			t.Errorf("label %q", l)
+		}
+	}
+}
+
+type longNames struct{ names }
+
+func (longNames) Reason(code string) (string, bool) {
+	if code == "tst.reason.long" {
+		return strings.Repeat("The payment cannot be reversed by Noema because ", 3), true
+	}
+	return names{}.Reason(code)
+}

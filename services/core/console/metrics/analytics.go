@@ -52,9 +52,25 @@ func reasonWords(n Names, code string) string {
 		return "No reason recorded"
 	}
 	if w, ok := n.Reason(code); ok {
-		return w
+		return short(w, 80)
 	}
 	return "Reason not available"
+}
+
+// short cuts words to the length of a label at the last space, with an ellipsis, so a long sentence of the pack still fits a row.
+func short(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	cut := r[:max-1]
+	for i := len(cut) - 1; i > max/2; i-- {
+		if cut[i] == ' ' {
+			cut = cut[:i]
+			break
+		}
+	}
+	return string(cut) + "…"
 }
 
 // Analytics counts the analytics (console-analytics.v1) of one period, with one filter, against the previous equal period.

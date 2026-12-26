@@ -146,7 +146,15 @@ func breakdown(id, name, unit string, rows []row, open any) obj {
 	for _, r := range out {
 		rs = append(rs, obj{"label": r.label, "count": r.count, "share": fmt.Sprintf("%d%%", pct(r.count, total))})
 	}
-	return obj{"metric_id": id, "name": name, "status": stValue, "unit": unit, "total": total, "rows": rs, "text": grouped(total) + " " + unit, "why": nil}
+	return obj{"metric_id": id, "name": name, "status": stValue, "unit": unit, "total": total, "rows": rs, "text": grouped(total) + " " + singular(total, unit), "why": nil}
+}
+
+// singular drops the plural of a unit when there is exactly one (`1 case`, `3 cases`).
+func singular(n int64, unit string) string {
+	if n == 1 && strings.HasSuffix(unit, "s") && !strings.HasSuffix(unit, "ss") {
+		return unit[:len(unit)-1]
+	}
+	return unit
 }
 
 func breakdownNoSource(id, name, unit, why string) obj {
