@@ -59,10 +59,10 @@ var envelopeChanges = map[string]func(*contracts.DecisionEnvelopeV1){
 	"the pack version":          func(e *contracts.DecisionEnvelopeV1) { e.PackVersion = "9.9.9" },
 	"the configuration version": func(e *contracts.DecisionEnvelopeV1) { e.ConfigurationVersion++ },
 	"the switch versions": func(e *contracts.DecisionEnvelopeV1) {
-		e.Switches = append(e.Switches, contracts.DecisionEnvelopeV1Versioned{Ref: "sw.synthetic", Version: 2})
+		e.Switches = append(e.Switches, contracts.DecisionEnvelopeV1Versioned{Ref: "swt_SYNTHETIC09", Version: 2})
 	},
 	"the limits read": func(e *contracts.DecisionEnvelopeV1) {
-		e.LimitsRead = append(e.LimitsRead, contracts.DecisionEnvelopeV1Versioned{Ref: "lim.synthetic", Version: 2})
+		e.LimitsRead = append(e.LimitsRead, contracts.DecisionEnvelopeV1Versioned{Ref: "lim_SYNTHETIC09", Version: 2})
 	},
 	"the connector qualification": func(e *contracts.DecisionEnvelopeV1) { e.ConnectorQualificationRef += "9" },
 	"the evaluation time":         func(e *contracts.DecisionEnvelopeV1) { e.EvaluatedAt = "2026-12-25T09:59:59Z" },
@@ -123,6 +123,7 @@ func TestAnEnvelopeMissingAnElementIsRefusedNeverHashed(t *testing.T) {
 // The decision input hash carries the envelope: two decisions over the same intent and evidence but different envelopes are not the same input.
 func TestTheDecisionInputHashCarriesTheEnvelope(t *testing.T) {
 	in := baseInput()
+	in.EvaluatedAt = 1_798_189_200 // the envelope's own evaluation time, 2026-12-25T09:00:00Z
 	e := envelope(t)
 	in.Envelope = &e
 	with, err := decide.InputHash(in)
