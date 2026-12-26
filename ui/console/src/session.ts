@@ -6,7 +6,7 @@
 
 import { hasDigitRun } from "./digitrun.js";
 
-export const SCREEN_ORDER = ["dashboard", "analytics", "capabilities", "approvals", "handoffs", "cases", "health"] as const;
+export const SCREEN_ORDER = ["dashboard", "analytics", "capabilities", "approvals", "handoffs", "actions", "health"] as const;
 export type Screen = (typeof SCREEN_ORDER)[number];
 const ROLES = ["ops", "approver", "audit"] as const;
 export type Role = (typeof ROLES)[number];
@@ -90,7 +90,7 @@ export function parseSession(v: unknown): Session | undefined {
 }
 
 const SCREEN_LABELS: Record<Screen, string> = {
-  dashboard: "Dashboard", analytics: "Analytics", capabilities: "Capabilities", approvals: "Approvals", handoffs: "Handoffs", cases: "Cases", health: "Health",
+  dashboard: "Dashboard", analytics: "Analytics", capabilities: "Capabilities", approvals: "Approvals", handoffs: "Handoffs", actions: "Actions", health: "Health",
 };
 const ROLE_LABELS: Record<Role, string> = { ops: "Operations", approver: "Approver", audit: "Audit" };
 
@@ -107,7 +107,7 @@ const WILL_SHOW: Record<Screen, string> = {
   capabilities: "each capability's mode, what limits it, and the history of changes",
   approvals: "the actions waiting for an answer, with what is known and what is not",
   handoffs: "the matters Noema handed to a person, and whether they were opened",
-  cases: "each case from the request to the proof",
+  actions: "each action from the request to the proof",
   health: "connectors, providers, delivery channels, Record verification and keys",
 };
 

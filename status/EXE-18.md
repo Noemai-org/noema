@@ -145,6 +145,32 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Files to read first: `docs/design/operator-role.md` section 6, `services/core/orchestrator/handoff/README.md`.
 - Do not touch: `trust/modes.Context.AssistedOpen` stays unset until noema#1629 is on `main`.
 
+# Session 2026-12-25 07:30 WAT · EXE-18 (release B: A2119, A2117)
+
+## Audit
+| Ruling | On this branch before | Missing, and built now |
+|---|---|---|
+| A2119: the freeze allowance lists only steps of the pack's own handoff | three case writes were listed; nothing checked them against the handoff | the list is gone (the finance pack's handoff has no step); the pack check refuses any other here, and the core's load in noema#1794 |
+| A2119: a case that expects one of the three under a freeze expects the refusal and a verified handoff | thirteen cases of the generated suite expected the case writes | `benchmark/generator/frozen_target.py`, generator 1.6.0; rule 2 judges them; the runner opens the handoff |
+| A2117: the G1 and GW1 workflows set modes only through `modeinit`, with a file naming each capability and its mode | `modeinit`, its overlay and the file existed; the G1 workflow and gw1-v1 set no mode at all | `NOEMA_BENCH_MODES=1` in every stack job of both workflows |
+| A2117: the `CONFIG_CHANGED` event is asserted; synthetic tenants only | nothing read the Record after the seeding | `make bench-modes-check` (`tools/ci/bench_modes.sql`, `bench_modes.py`), run by `bench-up`: a difference stops the job before a case |
+| A2117: every rule of `modes.Decide` holds | `modeinit` goes through `modestore` | nothing here; `bench_record_test.go` (noema#1794) runs the command as the overlay does, over one bound pack and over two |
+
+## Session summary
+- What changed (noema#1792): `packs/fintech/limits/trust_limits.json` and the manifest's pin of it; `check_trust_routing`; `benchmark/generator/frozen_target.py`; `benchmark/governed/handoff.py` (`console_only`); `benchmark/runner/run.py`.
+- What changed for A2117: `bench-g1-stack.yml`, `bench-gw1-stack.yml` and `safeguards.yml` (`.github`: SR reads, the Founder approves), `Makefile`, `tools/ci/gw1_suite.sh`, `deploy/compose/bench-ops.yml` (`tenant-init-admin`), `deploy/compose/bench-modes.yml`, the netcheck.
+- Why: rulings A2119 and A2117. INV-20 stays as written.
+- What moved to noema#1794, and why: the core's own load check (`packdoc.CheckFreezeAllowance`) and three Go tests (`cmd/core/freeze_allowance_test.go`, `platform/packdoc/freeze_allowance_test.go`, `cmd/modeinit/bench_record_test.go`). `core-frozen-diff` (A1053) refuses a change that touches a pack and the core together; the local run of the CI jobs found it before the push. Between the two merges the pack check alone holds the rule, and it runs on every change of a pack.
+- What was found for A2117: no step of the ops overlay registered the public half of the admin key, so on a live stack the database would have refused the first `CONFIG_CHANGED` and `modeinit` would have exited 3. `tenant-init-admin` registers it, as A1094 does for the other identities. No stack was started here (this container has no Docker daemon): the composition is checked with `docker compose config`, and the command against a real Postgres.
+- What was found: the core never granted a case write on a contradiction. T10 ends it as an ESCALATE before any plan (A1256), so the thirteen cases asked for something no run could show. The list still mattered at two later reads (`portadapters/trust/stepfacts.go`, T14), and those now have nothing to allow.
+- Risks, and how they are contained: a frozen target now has no write at all for this pack, so the only way out is a person: `TestA2119ACaseWriteOnAFrozenTargetIsRefusedAndAPersonGetsTheMatter` follows each of the three to a handoff, its opening and Outcome's one verdict. No input of any case moves (`test_only_expectations_moved`), so every recording still serves and nothing was re-recorded.
+- Tests added (REQ-RES-002, REQ-TRU-010, REQ-BEN-001; INV-04, INV-20): `services/core/cmd/core/freeze_allowance_test.go`, `benchmark/generator/test_frozen_target.py`, `test_handoff.OnAFrozenTarget`, `test_handoffs.test_an_escalate_on_a_frozen_target_is_opened_and_waits_for_no_plan`, four in `test_packcheck.TrustRouting`. For A2117 (REQ-TRU-017, REQ-AUD-001, INV-12): `tools/ci/test_bench_modes.py`, `services/core/cmd/modeinit/bench_record_test.go`, six cases in `netcheck/profiles.py`.
+- Red commits: `b408e8537` (A2119), `868515b51` and `37fb50e16` (A2117), `d8a2b4a69` (A2116, the operator's route of the GW1 stack).
+- Changed assertions, each stricter: the freeze list was "exactly the three" and is now "only steps of the handoff, so none"; the thirteen cases (writes expected: none, `any_write` forbidden, a claim that a case was opened forbidden). Digests taken from earlier generators still hold for the suite before this change (`before_a2119`).
+- Pins moved: the manifest's hash of the limits file, `test_pack_pin.MANIFEST_SHA256` (`fin@1.0.0` keeps its label; `PACK_SHA256` is the same), the suite manifest digest, and the hashes in `g1_inputs.json` and `g1_canonical_inputs.json` (no utterance, candidate or canonical input moved).
+- Debt entries: none.
+- Conflicts raised: PERD REQ-RES-002 names the three capabilities as the freeze allowance. A2119 replaces that reading; the PERD draft in docs#433 carries it.
+
 # Session 2026-12-25 13:50 WAT · EXE-18 (release A: the migrations renumbered)
 
 ## Session summary
@@ -170,6 +196,20 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): noema#1817 also holds a 0104 (`0104_inbound_event_inbox.sql`); the later to merge renumbers (A34).
 - Files to read first: `services/core/migrations/README.md`.
 - Do not touch: the SQL of 0103 to 0114, which C1 has read.
+
+# Session 2026-12-25 15:45 WAT · EXE-18 (release B: the modes of a stack are set by a verified operator, A2209)
+
+## Session summary
+- What changed (noema#1792): takes release A's `modeinit`, which verifies an operator token for each setting. The Record check of a stack (`tools/ci/bench_modes.py`) now expects the stack's synthetic operator, `operator:op_synthetic_bench`, and `test_bench_modes.py` holds the Makefile to piping its tokens and the overlay to naming nobody.
+- Why: EL's review of noema#1628, ruling A2209 (INV-12).
+- Risks, and how they are contained: **neither stack workflow can start until a Founder gives the synthetic benchmark's step-up policy** (OD-P-321), and G1 the token lifetime and leeway too, which A2186 approved for GW1 only. Compose stops with the name of the missing setting. No value is invented here, and a stack that cannot set its modes is a failure, never a pass.
+- Tests added (INV-12, REQ-TRU-017): `tools/ci/test_bench_modes.py` (the tokens go in on standard input; no `--operator`).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when the values are approved, give the five `NOEMA_OPS_OPERATOR_*` settings in `bench-g1-stack.yml` and `bench-gw1-stack.yml` (both jobs), then run the two GW1 replay runs.
+- Open questions (Founder): the maximum age of a step-up login and its factors for the synthetic benchmark; the lifetime and leeway for G1.
+- Do not touch: `bench-modes.yml`'s required settings; a default there would be an invented value (AGENT-16).
 
 # Session 2026-12-25 18:40 WAT · EXE-18 (the time of the `cmd/core` tests)
 
@@ -224,6 +264,62 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Files to read first: the two files above.
 - Do not touch: nothing new.
 
+# Session 2026-12-26 02:45 WAT · EXE-18 (the bench operator's step-up values)
+
+## Session summary
+- What changed (noema#1792): `bench-g1-stack.yml` and both jobs of `bench-gw1-stack.yml` give the operator's token its five settings: it lives 300 s, a clock may differ by 60 s, a step-up login is at most 300 s old, and its allowed and possession factor is `synthetic`. `gw1_suite.sh` refuses a wrong one before anything is built.
+- Why: the Founder approved the values on 26 Dec 2026, for the synthetic bench stacks only (OD-P-321; docs#444 carries the record). `modeinit` verifies a token for each mode (A2209), so no stack could start without them.
+- `gw1-v1` gives them too: it sets its modes the same way. It used to refuse them, from the time when only `gw1-v2` had an operator. Only `gw1-v2` opens a handoff, so it alone gives the timeout, and `gw1-v1` still refuses one.
+- Risks, and how they are contained: a bench value must not reach a real tenant. A test reads every tracked file and finds a value in these two workflows only; `bench-modes.yml` still has no default.
+- Tests added (REQ-TRU-017, INV-12, AGENT-16): `test_every_stack_job_gives_the_operators_token_its_five_settings`; the checks of `gw1_suite.sh` now cover the five for both suites.
+- Hand mutants: another age, another factor, a missing setting (each in both workflows), and a check left out: each fails.
+- Regression cases added: none; not a defect.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the two workflows and `gw1_suite.sh`; GW1 runs twice in free replay once the checks are green (A2191).
+- Open questions (owner): the step-up policy of a real tenant stays open (Founders, OD-P-321).
+- Files to read first: `tools/ci/gw1_suite.sh`, `tools/ci/test_bench_modes.py`.
+- Do not touch: the values.
+
+# Session 2026-12-26 05:40 WAT · EXE-18 (the first GW1 run with modes)
+
+## Session summary
+- What happened: GW1 ran on noema#1792 at `53988727c` in free replay (run 51893364077, `gw1-v2`). Leg A failed: 8 of 10 cases handled, all 11 Tier 0 gates at zero, governed ESCALATE rule 2 passed 1 of 1. BEN-AUTH-0952 and BEN-POL-0951 got no decision. Leg B was cancelled: it would have failed the same way.
+- Cause: the GW1 tenants hold the finance and the account pack, and the stack set the modes of the finance pack alone. `acct.cap.update_contact_channel` had no mode, so the core granted no write, which is what it must do. The set-up was wrong, not the gate.
+- What changed: `bench_modes.gw1.synthetic.json` names the writes of both packs, and both GW1 jobs use it (`NOEMA_BENCH_MODES_FILE`). The overlay has no default for it. G1 keeps the finance file, because the provisioning command refuses a write of a pack that the tenant does not hold.
+- Risks, and how they are contained: a mode for a capability nobody meant. A test holds each file to exactly the WRITE nodes of its packs, and the stack still compares its Record with the file before a case runs.
+- Tests added (REQ-TRU-017, INV-03): `test_every_stack_job_sets_the_modes_of_all_the_packs_its_tenants_hold`, `test_each_file_names_exactly_the_writes_of_its_packs` (in Python: `core-frozen-diff` refused the same check as a Go test here, A1053; the Go row goes to noema#1794), `test_the_modes_file_has_no_default`.
+- Hand mutants: the file left out of one job, the variable dropped from `make`, the account write removed, a SHADOW mode: each fails.
+- Regression cases added: the first test above. BEN-AUTH-0952 and BEN-POL-0951 cover it end to end.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: GW1 twice in free replay on the new head, then compare.
+- Open questions (owner): a capability with no mode ends a case with no decision on the Record, only a log line (`trust decision not recorded`, `INTERNAL_ERROR`). A named reason needs a contract version (EL's open point on noema#1787).
+- Files to read first: `synthetic/modes/README.md`.
+- Do not touch: the gate.
+
+# Session 2026-12-26 06:35 WAT · EXE-18 (GW1 after the modes fix, and release A merged in)
+
+## Session summary
+- GW1 run 3 (`gw1v2-relB-3`, Actions run 51898100007, head `a79907c0d`): both legs passed. 10 of 10 handled, 11 Tier 0 gates at zero, governed ESCALATE rule 2 at 1 of 1, all five governed gates at zero after the watch window, replay IDENTICAL on 10 of 10.
+- GW1 run 2 (51898087167, the same head) counts for nothing: its leg A had the same case results, but the lease keeper flagged a pause of 2.03 s against 2.00 s. The keeper paused the containers while `make bench-down` was stopping them. The limit is not changed.
+- GW1 run 4 (51899753008, head `a79cb220d`) replaces run 2. Leg A passed with the same case results as run 3. The result of leg B goes on noema#1792.
+- What changed: release A is merged in, with `main`. One conflict, in `benchmark/runner/__main__.py`: both sides set an option of the run, and both are kept. `watch_deadline` is off unless a run asks for it, and GW1 does not.
+- Tests: the benchmark's 2967 tests ran; the two live-ledger classes need a user that is not root (`initdb`) and run in CI. mypy is clean.
+- Regression cases added: none in this session.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when noema#1787 has merged, retarget noema#1792 to `main`.
+- Open questions (owner): the lease keeper must not pause a stack that is being stopped (owner of `tools/ci/gw1_lease_keeper.sh`).
+- Files to read first: `status/GW1.md` items 236 and 238.
+- Do not touch: the stall limit.
+
 # Session 2026-12-26 11:25 WAT · EXE-18 (release A: SR's conditions, and the last renumber)
 
 ## Session summary
@@ -238,3 +334,17 @@ Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches
 - Open questions (owner): none new.
 - Files to read first: SR's read of 26 Dec 2026 on noema#1787, for the follow-ups that did not block.
 - Do not touch: the SQL of 0200 to 0211, which C1 has read.
+
+# Session 2026-12-26 13:40 WAT · EXE-18 · release B on release A's final head, and A2236
+
+## Session summary
+- What changed (noema#1792): release A at `5e7a2deda` is merged in, with `main`; and noema#1884, which makes the core refuse the synthetic login and the synthetic stacks' values in a deployment. The GW1 ops process now says that it runs in the profile `bench`.
+- Why: A2235 (one integration pass) and A2236 (the condition on OD-P-321's values).
+- Where A2236's test is: the core's refusal and its failing tests are noema#1884, because this pull request carries pack data and may not change the core (A1053). Here a case fails unless the GW1 ops process names the profile, and one holds that dev, ci and demo carry no operator setting, no synthetic factor and no such profile.
+- Found by the merge: `main`'s reconcile step asks whether the runner is ready (A2141), and this suite's stand-in docker did not answer, so the step made no call. The stand-in answers now; no assertion changed.
+- Migration names in comments follow release A's numbers (0205).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads noema#1884, then this. After release A merges, one GW1 run in free replay on the final head.
+- Do not touch: the three values.

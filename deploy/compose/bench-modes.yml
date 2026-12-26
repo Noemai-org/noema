@@ -31,6 +31,8 @@ services:
         condition: service_completed_successfully
       ops-keys-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
     command:
       - --tenant
       - "${NOEMA_BENCH_MODE_TENANT:-}"
@@ -71,7 +73,7 @@ services:
       - --evidence-dir
       - /run/mode-evidence
       - --modes-file
-      - /run/modes/bench_modes.synthetic.json
+      - "/run/modes/${NOEMA_BENCH_MODES_FILE:?the file of the modes to set has no default here: make bench-modes-seed gives it}"
     volumes:
       - ops_admin_emitter_dsns:/run/ops-dsn:ro
       - ops_admin_keys:/run/ops-keys:ro

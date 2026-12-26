@@ -152,7 +152,7 @@ func New(c Config) (http.Handler, error) {
 		}
 		h.assets[name] = asset{body: b, typ: typ}
 	}
-	for _, p := range []string{"/", "/index.html", "/refused", "/dashboard", "/analytics", "/capabilities", "/approvals", "/handoffs", "/cases", "/health"} {
+	for _, p := range []string{"/", "/index.html", "/refused", "/dashboard", "/analytics", "/capabilities", "/approvals", "/handoffs", "/actions", "/health"} {
 		h.pages[p] = true
 	}
 	h.cookie = cookieAttrs{sessionMaxAge: int(c.SessionAbsolute / time.Second), loginMaxAge: int(c.PendingLogin / time.Second)}

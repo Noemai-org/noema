@@ -14,6 +14,7 @@ from typing import Any
 from benchmark.contracts import Contracts
 from benchmark.generator.__main__ import main
 from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, GOVERNED_VERSION, ROOT, generate, generate_governed
+from benchmark.generator.test_frozen_target import before_a2119
 from benchmark.governed.trips import GATES
 from benchmark.matrix.matrix import load, uncovered
 from benchmark.runner.drivers import driven
@@ -55,8 +56,8 @@ class Generator150(unittest.TestCase):
         self.assertEqual({c["generator"]["version"] for c in self.suite.cases.values()}, {"1.5.0"})
 
     def test_the_generated_suite_is_unchanged(self) -> None:
-        old = generate(DEFAULT_SEED)
-        self.assertEqual((GENERATOR_VERSION, len(old.cases)), ("1.4.1", 327))  # 1.4.1 adds only failure_class (A1056)
+        old = before_a2119(DEFAULT_SEED)  # 1.6.0 changes what thirteen cases expect and nothing else: test_frozen_target.py
+        self.assertEqual((GENERATOR_VERSION, len(old.cases)), ("1.6.0", 327))  # 1.4.1 adds only failure_class (A1056)
         self.assertEqual([i for i, c in old.cases.items() if c["pack_version"].startswith("gwsyn@")], [])
         out = []
         for i in sorted(old.cases):
