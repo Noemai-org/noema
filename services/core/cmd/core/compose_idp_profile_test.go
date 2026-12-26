@@ -32,7 +32,7 @@ func TestTheSyntheticIdentityProviderStandsOnlyInTheTestAndBenchProfiles(t *test
 		}
 	}
 	// every other profile, an unset one, an empty one and near misses (case, padding, a prefix, a list): the core does not start, and the error names the variable, never a value
-	for _, profile := range []string{"-", "", "dev", "ci", "demo", "production", "prod", "Bench", "BENCH", "Test", " bench", "bench ", "bench,test", "benchmark", "tests"} {
+	for _, profile := range []string{"-", "", "dev", "ci", "demo", "production", "prod", "Bench", "BENCH", "Test", " bench", "bench ", "bench,test", "bench1", "tests"} {
 		e := idpProfiled(t, profile)
 		a, err := buildIDP(osEnv(e), clock.NewManual(epochIDP))
 		if a != nil || err == nil {
@@ -95,6 +95,15 @@ func TestARealIdentityProviderIsNotRefusedForItsProfile(t *testing.T) {
 				t.Errorf("profile %q, issuer %q: %v %v", profile, issuer, a, err)
 			}
 		}
+	}
+}
+
+// Only plain http on a loopback address is a mark: an https directory on one (a real provider behind a local proxy) is not.
+func TestAnHttpsDirectoryOnALoopbackAddressIsNotAMark(t *testing.T) {
+	e := idpProfiled(t, "production")
+	e[EnvIdpIssuer], e[EnvIdpDirectoryURL] = "https://login.example.org/realm", "https://127.0.0.1:8445/directory"
+	if a, err := buildIDP(osEnv(e), clock.NewManual(epochIDP)); a == nil || err != nil {
+		t.Errorf("%v %v", a, err)
 	}
 }
 

@@ -32,6 +32,15 @@ Stands in for the enterprise identity provider in the POC, and there is never a 
 - **Console sign-in** (`-listen`; plain only on loopback, otherwise `-tls-cert-file` and `-tls-key-file`): `GET /authorize` (authorisation code flow with PKCE S256 only; `response_type=code`, `scope=openid`, `state`, `nonce`; the redirect address must equal a `-redirect` address byte for byte, and a request that fails any check is answered with an error and never redirected), a picker page of the active SYNTHETIC people, `GET /authorize/pick` (spends the ticket), and `POST /token` (the client proves itself with Basic authentication first, so a refused caller spends nothing; the code is spent by its first use, right or wrong; the redirect address must be the one the code was given for; the verifier must hash to the challenge; the person must still be active). The ID token is ES256 with one key: `iss`, `sub`, `aud` (the client), `iat`, `exp`, `auth_time` (the moment of the pick), `nonce`, `tenant_id`, the groups claim and `amr`. A nonce is not accepted twice while a token it could bear is alive; what is pending is bounded and nothing is evicted to make room. Times are the injected clock's (INV-21).
 - Every answer is `Cache-Control: no-store`.
 
+## Where its values and identity stand (A2239, A2242)
+
+The login service's SYNTHETIC values (the 2 s answer timeout, the 5 s reuse bound, the 300 s ID-token life, the 60 s sign-in code and ticket life, 64 pending sign-ins, the port and the four default people) hold only in the test and bench profiles. Two things keep it so:
+
+- `deploy/compose/netcheck/profiles.py` keeps the service out of every deployable profile (A2222).
+- The core refuses its identity outside those profiles (`services/core/cmd/core/compose_idp_profile.go`, tests in `compose_idp_profile_test.go`). When `NOEMA_PROFILE` is not exactly `test` or `bench` (unset, empty, `dev`, `ci`, `demo`, `production`, `Bench`, a list: all refuse), the core does not start if `NOEMA_IDP_ISSUER` has a host that is `invalid` or under `.invalid` (the reserved name that cannot resolve; the service's issuer is `https://idp.synthetic.invalid/...`) or `NOEMA_IDP_DIRECTORY_URL` is plain `http` on a loopback address (how `serve` offers its directory). Either mark refuses alone; the error names the variable and never its value. A real provider (a resolvable `https` issuer, an `https` directory) is never refused for its profile.
+- The check judges the identity, not a number: no threshold, TTL or bound is compared (AGENT-16). The numbers are Compose and setup-file values of the bench; the core has no default for any of them and, beside a synthetic identity, they stand only where the identity does.
+- The bench stack's `core` service must set `NOEMA_PROFILE: bench` (see `status/A2222.md`, 26 Dec section); without it the bench core refuses to start.
+
 ## Tasks and requirements
 
 - A2222 (Architect, 25 Dec 2026, interim until committed): one login service, extended for the console (A2029). REQ-SEC-001, REQ-API-004, REQ-TRU-017 (b) and (d). SoT: INV-12, INV-16, INV-17, AGENT-16, AGENT-25.
