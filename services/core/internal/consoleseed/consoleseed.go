@@ -150,7 +150,7 @@ func Seed(t *testing.T, admin *pgxpool.Pool, dsn string) {
 		{n: 10, tenant: TenantB, state: "COMPLETED", requested: At(26, 8, 0), updated: At(26, 8, 30), channel: "text", pack: "9.9.9", outcome: "ALLOW", reasons: `[]`, issued: At(26, 8, 5), capability: "tst.item.one", mode: "GOVERNED",
 			receipt: "rcp_9", verdict: "ACHIEVED", verdictAt: At(26, 8, 20), exposureUnit: "USD", exposure: 9999},
 	}
-	// the Record's events, appended with a real signature in time order (the seeding clock only moves forward): the INPUT_RECEIVED of each action, which is the time the case was requested, and the
+	// the Record's events, appended with a real signature in time order (the seeding clock only moves forward): the INPUT_RECEIVED of each action, which is the time the action was requested, and the
 	// ESCALATE decisions of three handoffs (one live and waiting, one SHADOW that only would have been made, one opened the day before)
 	type ev struct {
 		tenant, corr, typ, ref, by string

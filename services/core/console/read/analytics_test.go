@@ -196,7 +196,7 @@ func TestEveryAnalyticsNumberEqualsAnIndependentQueryAndTheTwoCurrenciesStayApar
 	if got, want := val(t, a, "volume", "requests", "current"), s.one(t, `SELECT count(*) FROM investigation i JOIN record_event e ON e.event_id = i.input_received_ref WHERE i.tenant_id = $1 AND e.at >= $2 AND e.at < $3`, A, week, day27); got != want || want != 9 {
 		t.Errorf("requests: the page %d, the query %d", got, want)
 	}
-	// how the nine ended, by one CASE over the stored states and verdicts
+	// how the nine ended, by one SQL CASE expression over the stored states and verdicts
 	rows, err := s.admin.Query(ctx(t), `SELECT CASE
 		WHEN i.state = 'COMPLETED' AND EXISTS (SELECT 1 FROM outcome_verdict v WHERE v.correlation_id = i.correlation_id) AND NOT EXISTS (SELECT 1 FROM outcome_verdict v WHERE v.correlation_id = i.correlation_id AND v.verdict <> 'ACHIEVED' AND v.verified_at = (SELECT max(x.verified_at) FROM outcome_verdict x WHERE x.receipt_id = v.receipt_id)) THEN 'Verified resolution'
 		WHEN i.state = 'COMPLETED' THEN 'Answered without an action'
