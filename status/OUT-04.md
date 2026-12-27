@@ -225,3 +225,20 @@ Decision required from: the Architect
 - Open questions (owner): the conflict and the decisions to confirm (Architect).
 - Files to read first: `cmd/core/wait_failed.go`, `cmd/core/wait_repeats.go`, `trust/intake/evaluation_failed.go`.
 - Do not touch: `disposedUnderA1256` without that ruling.
+
+# Session 2026-12-27 15:00 WAT · OUT-04
+
+## Session summary
+- What changed (PR links): noema#1940. T10 passes a step of the pack's escalation plan whose recorded disposition has the reason EVALUATION_FAILED, whatever escalating reason the fresh read finds (A2315 over A1256, ruled by the Architect on 27 Dec 2026; the decision record is a docs pull request, linked in the PR body). `trust/intake/steps_t10_t12.go`, one clause and one constant. Every other A1256 guard is unchanged: the step's capability in the plan, the disposition on the Record for the same tenant, intent and correlation and an ESCALATE, a frozen target and a contradiction.
+- Why: the first write of the handoff of a failed evaluation was refused at T10, so the action stayed in ESCALATING with no person asked. The conflict block of 26 Dec is closed by the ruling.
+- Risks, and how they are contained: the pass widens T10 for one reason code only; it needs a verified ESCALATE on the Record, and T11 and everything after still apply to the step. EXE-05 is unchanged: a person decides, no automatic retry.
+- Tests added (REQ, INV, US or EC IDs): `trust/intake/a2315_t10_test.go` (REQ-TRU-010, REQ-RES-001; INV-03, INV-16): three passes, eight refusals. The row of A1256's refusal test for this reason is removed, because A2315 replaces it.
+- Regression cases added: the same file. Red `83f6412eb` seen failing locally (the red is its own commit); a hand mutant (any reason passes) is killed by two tests.
+- Debt entries: none.
+- Conflicts raised: none open; the one of 26 Dec is answered by A2315.
+
+## Pre-work for the next agent
+- Exact next step: after #1846 merges, retarget #1940 to main and merge the base in; deploy order: readers of decisions first, then Trust.
+- Open questions (owner): none.
+- Files to read first: `trust/intake/a2315_t10_test.go`, `trust/intake/steps_t10_t12.go`.
+- Do not touch: the other A1256 guards.

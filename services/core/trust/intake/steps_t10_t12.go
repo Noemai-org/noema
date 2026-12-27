@@ -133,6 +133,9 @@ func (e *evaluation) inHandoffPlan(capabilityID string) bool {
 	return plan != nil && plan.Contains(capabilityID)
 }
 
+// evaluationFailedReason is the core reason code of the decision about a failed evaluation (A2315; decide.EvaluateFailed).
+const evaluationFailedReason = "EVALUATION_FAILED"
+
 // disposedUnderA1256 reports that a continuation passes T10's escalate branch (A1256, interim): the step is in the pack's escalation plan (A562); the target is not frozen, or the
 // pack lists the step's capability for a frozen target (A1965: never after a confirmed compensation, for which WriteFreeze leaves no list), and a contradiction is always frozen; and the disposition the step names is, in the Record and as the session's tenant, an ESCALATE decision of this very
 // intent and correlation whose reason codes hold the reason T10 finds now. The snapshot is not compared: the route step re-reads after the create. Anything else escalates as before; a Record
@@ -146,7 +149,8 @@ func (e *evaluation) disposedUnderA1256(ctx context.Context, rec Reconciliation)
 	if err != nil || d == nil {
 		return false, err
 	}
-	return slices.Contains(d.ReasonCodes, rec.EscalateReason), nil
+	// A2315 (OD-P-326, over A1256): a decision about a failed evaluation read nothing, so no reason of a fresh read is compared with it; the handoff follows it. Every guard above still applies.
+	return slices.Contains(d.ReasonCodes, rec.EscalateReason) || slices.Contains(d.ReasonCodes, evaluationFailedReason), nil
 }
 
 // goesOnUnmapped reports whether a classification the pack maps to nothing lets the evaluation go on. Only the classifications that name a settled, understood state do;
