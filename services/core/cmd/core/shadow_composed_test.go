@@ -14,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -42,7 +41,7 @@ func (w *swtWorld) withMode(t *testing.T, g swtGate) *trustport.RecorderAdapter 
 	gen := ids.New(w.trust.clk, nil)
 	a, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: w.trust.keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
-		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second, Modes: g})
+		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(tstCreate), TxTimeout: 10 * time.Second, Modes: g})
 	if err != nil {
 		t.Fatal(err)
 	}
