@@ -1,6 +1,7 @@
 """G3 Record proof (REC-07, REC-08; REQ-AUD-006, REQ-AUD-007): a run of the named tests becomes one record; a skipped, failed or absent test is never proof.
 Usage: python3 -I tools/ci/test_record_proof.py. Synthetic go test lines only (AGENT-25)."""
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -127,6 +128,7 @@ class TheRecordSaysWhatIsStillOpen(unittest.TestCase):  # SR2 finding 4: heads a
 class PlantedFaults(unittest.TestCase):  # A2323: each check proves it can fail, against the real Record path
     def test_every_fault_targets_text_that_is_in_the_tree_exactly_once(self) -> None:
         self.assertGreaterEqual(len(rpf.FAULTS), 9)
+        self.assertEqual(len(rpf.FAULTS), 9, "ten faults were planted; one is recorded as NOT PROVED, so nine are")
         for name, f in rpf.FAULTS.items():
             text = (ROOT / "services/core" / f.path).read_text(encoding="utf-8")
             self.assertEqual(text.count(f.old), 1, name)
@@ -135,10 +137,20 @@ class PlantedFaults(unittest.TestCase):  # A2323: each check proves it can fail,
             for t in f.expect:
                 self.assertIn(t, rp.REQUIRED, name)
 
-    def test_the_faults_cover_forgery_wrong_writer_tail_drop_chain_break_truncation_anchor_and_publisher(self) -> None:
+    def test_the_faults_cover_forgery_tail_drop_chain_break_truncation_anchor_and_publisher(self) -> None:
         names = " ".join(rpf.FAULTS)
-        for word in ("forged", "writer", "tail", "chain_break", "truncat", "anchor_comparison", "publisher"):
+        for word in ("forged", "tail", "chain_break", "truncat", "anchor_comparison", "publisher"):
             self.assertIn(word, names)
+
+    def test_the_workflow_matrix_is_exactly_the_proved_faults_and_an_unproved_fault_is_named_as_open(self) -> None:
+        text = (ROOT / ".github/workflows/g3-record-proof.yml").read_text(encoding="utf-8")
+        legs = re.findall(r"^          - (\w+)$", text, re.M)
+        self.assertEqual(sorted(legs), sorted(["none", *rpf.FAULTS]))
+        for name, f in rpf.UNPROVED.items():
+            self.assertNotIn(name, rpf.FAULTS)
+            self.assertNotIn(name, legs, "a fault that is not caught must not sit in the matrix as a leg that is red")
+            self.assertEqual((ROOT / "services/core" / f.path).read_text(encoding="utf-8").count(f.old), 1, name)
+            self.assertTrue(any(name in item and "NOT PROVED" in item for item in rp.OPEN_ITEMS), name)
 
     def test_apply_changes_only_the_named_file_in_a_copy_and_a_rotted_fault_is_refused(self) -> None:
         t = tempfile.TemporaryDirectory()

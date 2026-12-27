@@ -35,8 +35,6 @@ FAULTS: dict[str, Fault] = {
     "forged_go_signature_check_off": Fault(
         "record/verify/signatures.go", "case len(pub) != ed25519.PublicKeySize || !signing.Verify(ed25519.PublicKey(pub), signing.RecordEventTagFor(version), signed, sigHex):",
         "case len(pub) != ed25519.PublicKeySize || (!signing.Verify(ed25519.PublicKey(pub), signing.RecordEventTagFor(version), signed, sigHex) && false):", ("TestEverySignatureFaultIsABreakAtTheEvent",)),
-    "wrong_writer_identity_accepted": Fault(
-        "record/verify/signatures.go", "case *identity != writtenBy:", "case false:", ("TestEverySignatureFaultIsABreakAtTheEvent",)),
     "tail_drop_head_unchecked": Fault(
         "record/verify/verify.go", "f, err = checkHead(ctx, tx, tenantID, checked)", "f, err = nil, nil",
         ("TestEveryTamperingIsDetectedAlertedAndStopsThatTenantOnly", "TestAMissingOrStaleHeadStaysABreakWheneverTheTenantHasOrHadEvents")),
@@ -53,6 +51,13 @@ FAULTS: dict[str, Fault] = {
     "publisher_anchors_nothing": Fault(
         "record/anchor/publisher.go", 'got, err := p.Publish(ctx, id, KindScheduled, "")', "_ = id; got, err := Published{}, ErrNoHead",
         ("TestTickAnchorsEveryTenantAndAMissedOneDoesNotStopTheOthers",)),
+}
+# A fault the first CI run showed NO required test catches (run 52027241269 on cb1e52487: the verifier tests stayed green with the fault in). It is NOT a proved check and is not in FAULTS or the workflow matrix.
+# The reason: `tamper "another identity's key named"` swaps in a key whose signature cannot verify, so the next case (the signature check) breaks the event anyway and the identity case is never the one that decides.
+# Catching it needs a test in record/verify (core Record test code, C2's) that signs an event with a different emitter's real private key, so only the identity check can refuse it.
+UNPROVED: dict[str, Fault] = {
+    "wrong_writer_identity_accepted": Fault(
+        "record/verify/signatures.go", "case *identity != writtenBy:", "case false:", ("TestEverySignatureFaultIsABreakAtTheEvent",)),
 }
 _NOT_BUILT = re.compile(r"\[(?:build|setup) failed\]|^# ", re.M)
 
