@@ -30,6 +30,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
@@ -318,7 +319,7 @@ func newR4World(t *testing.T, readsCompensation bool) *r4World {
 	}
 	w.rcvRig = newRCVRig(t, rcvOverWire, func(r *rcvRig) {
 		r.wrapReval = func(b rcvBuilt, next controller.Revalidator) controller.Revalidator {
-			evidence := r4Evidence(t, r4EvidenceIn{src: w.src, built: b, trust: r.pools["trust_rw"], evidence: testpg.TenantLogin(t, r.admin, b.dsn, "evidence_rw", rcvTenant), pack: v.Pack, versions: portread.ScopedVersions{Connector: r.conn}},
+			evidence := r4Evidence(t, r4EvidenceIn{src: w.src, clk: b.clk, gen: b.gen, signers: b.signers, trust: r.pools["trust_rw"], evidence: testpg.TenantLogin(t, r.admin, b.dsn, "evidence_rw", rcvTenant), pack: v.Pack, versions: portread.ScopedVersions{Connector: r.conn}},
 				func() (*reconcile.RuleSet, *mapping.Mapping) { return tiParts(t, v) })
 			// The port is given as the composition gives it, behind the gate (UND-07): the check must find its readers there (SR2 on noema#1830).
 			reval, err := writePathRevalidatorOf(next, evidenceGate{base: evidence}, []*trustpack.Pack{w.pack})
@@ -336,7 +337,9 @@ func newR4World(t *testing.T, readsCompensation bool) *r4World {
 
 type r4EvidenceIn struct {
 	src             *r4Source
-	built           rcvBuilt
+	clk             clock.Clock
+	gen             *ids.Generator
+	signers         map[string]chain.Signer
 	trust, evidence *pgxpool.Pool
 	pack            []byte
 	versions        sourceread.Versions // the ledger target's own version tokens
@@ -349,12 +352,12 @@ func r4Evidence(t *testing.T, in r4EvidenceIn, parts func() (*reconcile.RuleSet,
 	if err != nil {
 		t.Fatal(err)
 	}
-	classifier, err := evidencereconciler.New(evidencereconciler.Config{RuleSet: rs, Mapping: m, Payloads: payloads, Clock: in.built.clk})
+	classifier, err := evidencereconciler.New(evidencereconciler.Config{RuleSet: rs, Mapping: m, Payloads: payloads, Clock: in.clk})
 	if err != nil {
 		t.Fatal(err)
 	}
 	set := map[string]string{standinsource.EnvURL: in.src.URL, standinsource.EnvTenantID: rcvTenant, standinsource.EnvRuntimeTokenFile: in.src.TokenFile, standinsource.EnvPrincipalKeyFile: in.src.KeyFile}
-	src, gaps, err := standinsource.Build(func(n string) string { return set[n] }, in.built.clk.Now)
+	src, gaps, err := standinsource.Build(func(n string) string { return set[n] }, in.clk.Now)
 	if err != nil || src == nil || len(gaps) > 0 {
 		t.Fatalf("source %v, gaps %v, err %v", src, gaps, err)
 	}
@@ -362,9 +365,9 @@ func r4Evidence(t *testing.T, in r4EvidenceIn, parts func() (*reconcile.RuleSet,
 	router, gaps := buildEvidenceAdapters(evidenceAdapterIn{
 		Settings: &evidenceAdapterSettings{TransactionSlot: "subject_resource", ResourceKind: packResourceKind, PrimarySource: firstPackID(words.Primary), SwitchSource: firstPackID("src.switch"), DestinationSource: firstPackID("src.destination"),
 			FinalitySource: firstPackID(words.Finality)},
-		Source: src, Versions: in.versions, Pack: in.pack, Clock: in.built.clk, IDs: in.built.gen, Trust: map[string]*pgxpool.Pool{rcvTenant: in.trust},
-		Evidence: tenantInjectionRecorder{rcvTenant: &injection.RecordRecorder{Pool: in.evidence, Appender: &chain.Appender{Clock: in.built.clk, IDs: in.built.gen, Signers: in.built.signers}, Timeout: 5 * time.Second}},
-		Signer:   in.built.signers[trustRecordIdentity], Classifier: classifier, Circuits: capLimits(t),
+		Source: src, Versions: in.versions, Pack: in.pack, Clock: in.clk, IDs: in.gen, Trust: map[string]*pgxpool.Pool{rcvTenant: in.trust},
+		Evidence: tenantInjectionRecorder{rcvTenant: &injection.RecordRecorder{Pool: in.evidence, Appender: &chain.Appender{Clock: in.clk, IDs: in.gen, Signers: in.signers}, Timeout: 5 * time.Second}},
+		Signer:   in.signers[trustRecordIdentity], Classifier: classifier, Circuits: capLimits(t),
 		DBTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, SealTimeout: 5 * time.Second, RecordTimeout: 5 * time.Second})
 	if len(gaps) > 0 || router == nil {
 		t.Fatalf("evidence adapters: gaps %v", gaps)
