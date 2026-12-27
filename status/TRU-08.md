@@ -239,7 +239,7 @@ Overlap: `compose_trust_wiring.go` and `compose_trustinputs.go` are also touched
 - Why: A2303. Dropping a bound inside a minor breaks a reader that relies on it (AGENT-15).
 - Risks, and how they are contained: a decision still has one event for each version, in the same place, in the same transaction; a failed append fails the decision (EC-E16).
 - Tests added (REQ-TRU-005, REQ-AUD-001, REQ-AUD-003, INV-09, EC-E16): `TestAPolicyThatWasEvaluatedAndMatchedNoRuleIsRecordedAsNoRuleMatched`, `TestAFailedNoRuleMatchedAppendFailsTheWriteAndLeavesNothing`, `TestAnEvaluationNoRuleMatchedShowsTheVersionAndNoRuleList`; the disclosure and export tests gain the event.
-- Red: `5986a4bf6`. `0 POLICY_EVALUATED events [], want 2` (the shared helper's text: no `POLICY_NO_RULE_MATCHED` was written), `schema_version "4.14" in the column ... want 4.10`, `an empty list: rule_ids [] was served`.
+- Red: `4e32a97bd`. `0 POLICY_EVALUATED events [], want 2` (the shared helper's text: no `POLICY_NO_RULE_MATCHED` was written), `schema_version "4.14" in the column ... want 4.10`, `an empty list: rule_ids [] was served`.
 - Regression cases added: none. Debt entries: none. Conflicts raised: none.
 
 ## Pre-work for the next agent
