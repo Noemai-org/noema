@@ -149,7 +149,7 @@ func (e escalationStart) Start(ctx context.Context, s orchestrator.Session, r or
 	grant := r.CreateGrantID // A2315: Trust was asked before a process stopped, and its answer stands; one that expired meanwhile is voided and decided again by the workflow (redecide.go)
 	if grant == "" {
 		var err error
-		if grant, err = e.firstGrant(ctx, s.TenantID, corr, r.DispositionDecisionID); err != nil {
+		if grant, err = firstGrant(ctx, e.trust, e.create, s.TenantID, corr, r.DispositionDecisionID); err != nil {
 			return err
 		}
 	}
@@ -162,8 +162,8 @@ func (e escalationStart) Start(ctx context.Context, s orchestrator.Session, r or
 }
 
 // firstGrant asks Trust for the action decision on the first write of the handoff and gives its grant.
-func (e escalationStart) firstGrant(ctx context.Context, tenantID, corr, dispositionID string) (string, error) {
-	res, err := e.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: tenantID, CorrelationID: corr, CapabilityID: e.create}, DispositionDecisionID: dispositionID})
+func firstGrant(ctx context.Context, trust stepDecider, create, tenantID, corr, dispositionID string) (string, error) {
+	res, err := trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: tenantID, CorrelationID: corr, CapabilityID: create}, DispositionDecisionID: dispositionID})
 	if err != nil {
 		return "", fmt.Errorf("cmd/core: Trust's decision on the create: %w", err)
 	}

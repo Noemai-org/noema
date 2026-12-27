@@ -74,8 +74,8 @@ func (s *Store) WaitingForATime(ctx context.Context, tenantID string) ([]About, 
 	return s.listAbout(ctx, tenantID, `i.state = $2`, stateWaiting)
 }
 
-// Escalating lists the investigations that are ESCALATING: a person is asked to take each, and none has it for certain (A2315: one of them may still owe the start of its handoff).
-func (s *Store) Escalating(ctx context.Context, tenantID string) ([]About, error) {
+// HandingOff lists the investigations that are ESCALATING: a person is asked to take each, and none has it for certain (A2315: one of them may still owe the start of its handoff).
+func (s *Store) HandingOff(ctx context.Context, tenantID string) ([]About, error) {
 	return s.listAbout(ctx, tenantID, `i.state = $2`, "ESCALATING")
 }
 

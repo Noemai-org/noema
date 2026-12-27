@@ -22,7 +22,7 @@ func (a Admission) EvaluationFailed() (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
-	return build(Escalate, version, Authority{Technical: NotEvaluated, Policy: NotEvaluated, Business: NotEvaluated}, []ReasonCode{reason})
+	return handoff(version, Authority{Technical: NotEvaluated, Policy: NotEvaluated, Business: NotEvaluated}, []ReasonCode{reason})
 }
 
 // EvaluateFailed runs T1 and T2 of steps, the admitted intent and the session, and then gives the decision of admission's EvaluationFailed. No later step runs, so none is in the trace and what each step of PERD 23.3 may

@@ -165,7 +165,7 @@ Safer reading applied meanwhile: what A2160 orders and no more. No decision is m
 
 # Session 2026-12-27 · OUT-04 · a builder for G2 (a failed evaluation is decided and handed off: A2315, OD-P-326)
 
-All data is SYNTHETIC. Base: `release/G2-answers` at `9570c0f25` (noema#1846). A2315 and OD-P-326 are relayed: they are not in the `docs` checkout this session could read.
+All data is SYNTHETIC. Base: `release/G2-answers` at `ac201126e` (noema#1846), merged in. A2315 and OD-P-326 are relayed: they are not in the `docs` checkout this session could read.
 
 ## Audit
 
@@ -180,7 +180,7 @@ All data is SYNTHETIC. Base: `release/G2-answers` at `9570c0f25` (noema#1846). A
 Overlap: this branch stands on noema#1846. No other branch was compared.
 
 ## Session summary
-- What changed (not pushed, no pull request yet; red `a244c0c3d`, green `065eadd54`, one more case `4cd458bd9`; second red `73285bd70`, green `45e1e2aac`, two more tests after it): the table above.
+- What changed (not pushed, no pull request yet; red `a244c0c3d`, green `065eadd54`, one more case `4cd458bd9`; second red `73285bd70`, green `45e1e2aac`, two more tests after it, then renames that keep the neutrality guard at its baseline): the table above.
 - What the decision says: ESCALATE, EVALUATION_FAILED, no evidence, policy or freshness, every layer of the authority NOT_EVALUATED, no target confirmed. T1 and T2 run (the intent is the session's own and the latest); nothing else does. It carries no grant, and an answer that does is refused. A grant for the handoff's own first write is asked of Trust as for every handoff.
 - Why: REQ-TRU-010, REQ-STM-001, REQ-RCV-001, REQ-RES-005; INV-01, INV-03, INV-07, INV-12, INV-16, INV-25, INV-30; PERD 28.2.
 - Two defects found by an adversarial read and fixed, failing test first:
@@ -210,7 +210,7 @@ Decision required from: the Architect
 ## QA (the author's evidence, not acceptance)
 - Hand mutants: 16, each killed by a named test. They cover the recorded decision (not used, not ending the repeats, taken from before the last repeat), the owed starts (one shared time, a spent grant ignored, one that may be running made again, a refusal asked again, the issued grant forgotten, the Record not read again), the key of the failure, the handoff left out, a grant or another version taken for an answer, T1 and T2 skipped, the reconstruction's list, and T10 made wider.
 - Faults tried: a stop after the decision, after the move and after the first grant; another pack and another number loaded in between; Trust's Record away for three rounds; the orchestrator's Record away; two workers at once; a start that hangs; another tenant, another person, a replaced intent, a request with no key; an evaluation that recorded a decision and then failed.
-- `go test`, local: `cmd/core` with `-run 'A2315|OUT04|A2160|Wait'` and the packages `trust/decide`, `trust/intake`, `trust/recorder`, `orchestrator`, `orchestrator/investigations`, `portadapters/trust`, `portadapters/trustpg`, `internal/contracts`, `record/reconstruct`: all pass. Contracts 1046, codegen 53, packcheck 527, packs 198: all pass.
+- `go test`, local: `cmd/core` with `-run 'A2315|OUT04|A2160|Wait|Escalation'` (88 top-level tests), all of `trust/`, `orchestrator`, `orchestrator/investigations`, `portadapters/trust`, `portadapters/trustpg`, `internal/contracts`, `record/reconstruct`: all pass. Contracts 1046, codegen 53, packcheck 527, packs 198: all pass.
 - Not tried: the whole suite of `cmd/core`, the race detector, the model service's tests and CI. The reds of this branch were seen failing locally, not in CI: nothing is pushed.
 
 ## Limits

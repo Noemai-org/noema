@@ -9,9 +9,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
-// failedEvaluator is the intake's answer to an evaluation that kept failing (trust/intake.Service.EscalateFailed).
+// failedEvaluator is the intake's answer to an evaluation that kept failing (trust/intake.Service.HandOffFailed).
 type failedEvaluator interface {
-	EscalateFailed(ctx context.Context, r intake.Request) (intake.Result, error)
+	HandOffFailed(ctx context.Context, r intake.Request) (intake.Result, error)
 }
 
 var _ orchestrator.FailureDecider = Port{}
@@ -37,7 +37,7 @@ func (p Port) DecideFailed(ctx context.Context, s orchestrator.Session, intentRe
 	if err != nil {
 		return orchestrator.Decision{}, fmt.Errorf("trustport: read the intent: %w", err)
 	}
-	res, err := ev.EscalateFailed(ctx, intake.Request{Session: intake.Session{TenantID: s.TenantID, PrincipalID: s.PrincipalID, Role: s.Role}, CorrelationID: stored.CorrelationID, IntentRef: intentRef,
+	res, err := ev.HandOffFailed(ctx, intake.Request{Session: intake.Session{TenantID: s.TenantID, PrincipalID: s.PrincipalID, Role: s.Role}, CorrelationID: stored.CorrelationID, IntentRef: intentRef,
 		TurnID: orchestrator.TurnIDFrom(ctx)})
 	if err != nil {
 		return orchestrator.Decision{}, fmt.Errorf("trustport: decide the failed evaluation: %w", err)

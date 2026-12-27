@@ -64,7 +64,7 @@ func (c *waitContinuation) claim(ctx context.Context, tenantID string, a investi
 		c.log.Warn("waits: the last repeat of an evaluation failed and a person is needed", "investigation_id", a.Investigation.ID, "since", a.Triggered.Format(time.RFC3339), "repeats", step.GaveUp)
 	}
 	if step.GaveUp > 0 {
-		if err := c.handoffs.StartHandoff(telemetry.WithCorrelation(ctx, a.CorrelationID), who, escalatingNow(a.Investigation), decided, ""); err != nil {
+		if err := c.handoffs.StartHandoff(telemetry.WithCorrelation(ctx, a.CorrelationID), who, handingOff(a.Investigation), decided, ""); err != nil {
 			c.failed(a.Investigation.ID, err) // the action is ESCALATING and its decision is on the Record: a later round starts the handoff (startOwed)
 		}
 	}

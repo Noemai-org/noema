@@ -13,7 +13,7 @@ import (
 
 type failSpy struct{ evalSpy }
 
-func (f *failSpy) EscalateFailed(ctx context.Context, r intake.Request) (intake.Result, error) {
+func (f *failSpy) HandOffFailed(ctx context.Context, r intake.Request) (intake.Result, error) {
 	return f.Evaluate(ctx, r)
 }
 
@@ -30,7 +30,7 @@ func TestA2315OnlyARecordedHandoffAnswersForAFailedEvaluation(t *testing.T) {
 	if err != nil || d.ID != "dec_1" || d.Outcome != "ESCALATE" || d.IntentRef != "int_synth1@2" || len(d.GrantIDs) != 0 {
 		t.Fatalf("%+v, %v", d, err)
 	}
-	want := intake.Request{Session: intake.Session{TenantID: "ten_1", PrincipalID: "prn_1", Role: "customer"}, CorrelationID: "cor_synth1", IntentRef: "int_synth1@2", TurnID: turn}
+	want := intake.Request{Session: intake.Session{TenantID: "ten_1", PrincipalID: "prn_1", Role: sess.Role}, CorrelationID: "cor_synth1", IntentRef: "int_synth1@2", TurnID: turn}
 	if len(good.got) != 1 || good.got[0] != want {
 		t.Errorf("asked %+v, want %+v", good.got, want)
 	}

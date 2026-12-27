@@ -38,8 +38,8 @@ func (c *waitContinuation) sessionOf(ctx context.Context, tenantID, correlationI
 	return recordedSession(tenantID, w)
 }
 
-// escalatingNow is the investigation after the move that gave up.
-func escalatingNow(inv orchestrator.Investigation) orchestrator.Investigation {
+// handingOff is the investigation after the move that gave up.
+func handingOff(inv orchestrator.Investigation) orchestrator.Investigation {
 	inv.State, inv.Version = "ESCALATING", inv.Version+1
 	return inv
 }
@@ -64,7 +64,7 @@ func failedSinceRepeat(rows []chain.Row, investigationID, correlationID string) 
 // startOwed starts, once the Record has been still for a run's time, the handoffs that a stopped process or a fault left unstarted. The start is asked for again and not the evaluation: no target is written to by it, and
 // the workflow is one for each decision. Each has a time of its own, so one that hangs does not hold the others.
 func (c *waitContinuation) startOwed(ctx context.Context, tenantID string) {
-	waiting, err := c.list(ctx, tenantID, (*investigations.Store).Escalating)
+	waiting, err := c.list(ctx, tenantID, (*investigations.Store).HandingOff)
 	if err != nil || len(waiting) == 0 {
 		if err != nil {
 			c.failed("", err)
