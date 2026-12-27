@@ -1,0 +1,7 @@
+{
+  "policy_id": "syn.policy",
+  "policy_version": "syn.policy@1.0.0",
+  "reason_codes": [
+    "NOT_AUTHORIZED"
+  ]
+}

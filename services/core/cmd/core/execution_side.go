@@ -95,9 +95,10 @@ type executionSide struct {
 	Gaps      []string
 }
 
-// slotReader is the read-only slot view the Execution side's binder gives (A1437). It writes nothing.
+// slotReader is the read-only slot view the Execution side's binder gives (A1437, EXE-05). It writes nothing.
 type slotReader interface {
 	SlotUnresolved(ctx context.Context, tenantID, slotKey string) (bool, error)
+	SlotHeld(ctx context.Context, tenantID, slotKey string) (bool, error)
 }
 
 // millis reads a required setting of whole milliseconds. Absent is (0, false, nil). Present and not a positive whole number that fits a duration is an error that names the setting

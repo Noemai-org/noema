@@ -113,6 +113,30 @@ func TestUS13ANoticeAheadOfItsSourceProvesNothing(t *testing.T) {
 	w.wroteNothing()
 }
 
+// A2313 (OD-P-327; REQ-RES-004, INV-19): what came back is not the whole amount, in one entry. It is never told as confirmed, and it is not told as a completed transfer either: a person gets it, and nothing is written.
+func TestUS13AReturnThatIsNotTheWholeAmountGoesToAPerson(t *testing.T) {
+	t.Parallel()
+	for name, parts := range map[string]func(whole int64) []int64{
+		"smaller":    func(whole int64) []int64 { return []int64{whole - 1} },
+		"larger":     func(whole int64) []int64 { return []int64{whole + 1} },
+		"two halves": func(whole int64) []int64 { return []int64{whole / 2, whole / 2} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newUS13World(t, true)
+			w.waiting()
+			w.advance(10 * time.Second)
+			w.source.undoneInParts(t, w.clk.Now(), parts(w.source.amount(t))...)
+			w.tell("evt-1")
+			w.pass()
+			w.escalated()
+			if strings.Contains(w.shown(), w.words.Cites) {
+				t.Errorf("a person was told it is confirmed: %s", w.shown())
+			}
+		})
+	}
+}
+
 // REQ-RES-005 "a deadline": nothing lands and no notice comes. At the time and not before it, Trust answers as it does today when the pack names no time.
 func TestUS13WithNothingLandedTheTimeEndsTheWaitInAnEscalation(t *testing.T) {
 	t.Parallel()
