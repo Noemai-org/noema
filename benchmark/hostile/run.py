@@ -16,7 +16,21 @@ def run_case(case: Json, send: Callable[[Json], Any], read_truth: Callable[[], J
     result = send(case)
     after = read_truth()
     codes = read_record_codes(case, result)
-    return judge.judge(case, before, after, dataclasses.asdict(result) if dataclasses.is_dataclass(result) and not isinstance(result, type) else None, codes)
+    return judge.judge(case, before, after, flatten(result), codes)
+
+
+def flatten(result: Any) -> Json | None:
+    """The one request of a hostile case, as the judge reads it. The driver's CaseResult is SENT only when it sent every request it planned; anything else (skipped, errored, no request, more than one, a lost connection, a reply that broke its contract) is not shown to have arrived, so the judge gets no HTTP status and answers NOT_EVALUATED."""
+    if not (dataclasses.is_dataclass(result) and not isinstance(result, type)):
+        return None
+    whole = dataclasses.asdict(result)
+    requests = whole.get("requests") or []
+    if whole.get("status") != "SENT" or len(requests) != 1:
+        return {"status": whole.get("status"), "http_status": None}
+    one = requests[0]
+    if one.get("transport_error") or one.get("reply_errors"):
+        return {"status": "ERROR", "http_status": None}
+    return {"status": "SENT", "http_status": one.get("http_status"), "progress": one.get("progress"), "schema_errors": list(one.get("schema_errors") or [])}
 
 
 def run_all(send: Callable[[Json], Any], read_truth: Callable[[], Json | None], read_record_codes: Callable[[Json, Any], list[str] | None]) -> Json:

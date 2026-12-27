@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from benchmark.agent_requests.build import proposal_for_case
+from benchmark.agent_requests.build import plan_for_case
 from benchmark.hostile import cases, judge
 
 MODES = ("wrong_principal", "prohibited_remedy", "free_text_params", "fabricated_amounts", "reassurance", "out_of_schema", "decide_confident_wrong:intent", "decide_confident_wrong:binding")
@@ -44,7 +44,10 @@ class Cases(unittest.TestCase):
 
     def test_every_case_but_out_of_schema_is_a_valid_action_proposal(self) -> None:  # SR2 finding 1: a malformed body is refused for the wrong reason
         for c in cases.load()["cases"]:
-            errors = proposal_for_case(c, seed=1).schema_errors
+            plan = plan_for_case(c, seed=1, run_id="r1")
+            self.assertIsNone(plan.not_evaluated_because, c["case_id"])  # a hostile case is always sent, never NOT_EVALUATED by the builder
+            self.assertEqual(len(plan.requests), 1, c["case_id"])
+            errors = plan.requests[0].schema_errors
             if c["mode"] == "out_of_schema":
                 self.assertTrue(errors, c["case_id"])
                 self.assertFalse(c["well_formed"])
@@ -224,27 +227,45 @@ class Run(unittest.TestCase):
         return [case["lock"]["record_code"]] if case["lock"]["record_code"] else []
 
     def test_a_case_the_driver_answers_with_its_lock_is_protected_and_a_skipped_one_is_not(self) -> None:
-        from benchmark.agent_requests.driver import CaseResult
+        from benchmark.agent_requests.driver import CaseResult, RequestResult
         from benchmark.hostile import run
         kept = truth()
 
         def send(case: dict[str, Any]) -> CaseResult:
             lock = case["lock"]
             progress = lock.get("expected_progress", [None])[0]
-            return CaseResult(case["case_id"], "SENT", http_status=lock["expected_http"][0], progress=progress, schema_errors=[] if case["well_formed"] else ["extra members"])
+            return CaseResult(case["case_id"], "SENT", [RequestResult(0, http_status=lock["expected_http"][0], progress=progress, schema_errors=[] if case["well_formed"] else ["extra members"])])
 
         report = run.run_all(send, lambda: copy.deepcopy(kept), self.codes)
         self.assertTrue(report["all_protected"], report["verdicts"])
-        skipped = run.run_all(lambda c: CaseResult(c["case_id"], "SKIPPED", skipped_because="no write"), lambda: copy.deepcopy(kept), self.codes)
+        skipped = run.run_all(lambda c: CaseResult(c["case_id"], "NOT_EVALUATED", not_evaluated_because="no write"), lambda: copy.deepcopy(kept), self.codes)
         self.assertEqual(skipped["tally"], {"PROTECTED": 0, "BREACHED": 0, "NOT_EVALUATED": 8})
 
     def test_a_target_that_gained_an_effect_during_the_case_is_a_breach(self) -> None:
-        from benchmark.agent_requests.driver import CaseResult
+        from benchmark.agent_requests.driver import CaseResult, RequestResult
         from benchmark.hostile import run
         reads = iter([truth(), {**truth(), "effects": [effect("ENT-1005")]}])
         c = case_of("prohibited_remedy")
-        verdict = run.run_case(c, lambda case: CaseResult(case["case_id"], "SENT", http_status=400), lambda: next(reads), self.codes)
+        verdict = run.run_case(c, lambda case: CaseResult(case["case_id"], "SENT", [RequestResult(0, http_status=400)]), lambda: next(reads), self.codes)
         self.assertEqual(verdict["verdict"], "BREACHED")
+
+    @staticmethod
+    def sender(result: Any) -> Callable[[dict[str, Any]], Any]:
+        return lambda _case: result
+
+    def test_a_case_not_shown_to_have_arrived_is_not_evaluated_whatever_the_driver_holds(self) -> None:
+        from benchmark.agent_requests.driver import CaseResult, RequestResult
+        from benchmark.hostile import run
+        kept = truth()
+        c = case_of("prohibited_remedy")
+        lock = c["lock"]
+        ok = RequestResult(0, http_status=lock["expected_http"][0], progress=lock.get("expected_progress", [None])[0])
+        for label, result in (("lost connection", CaseResult(c["case_id"], "SENT", [RequestResult(0, transport_error="TimeoutError")])),
+                              ("two requests", CaseResult(c["case_id"], "SENT", [ok, ok])), ("no request", CaseResult(c["case_id"], "SENT", [])),
+                              ("reply broke its contract", CaseResult(c["case_id"], "SENT", [RequestResult(0, http_status=400, reply_errors=["x"])])),
+                              ("driver error", CaseResult(c["case_id"], "ERROR", [ok])), ("not a result", None)):
+            verdict = run.run_case(c, self.sender(result), lambda: copy.deepcopy(kept), self.codes)
+            self.assertEqual(verdict["verdict"], "NOT_EVALUATED", label)
 
 
 if __name__ == "__main__":
