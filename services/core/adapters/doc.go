@@ -4,5 +4,5 @@
 //
 // Must never: import trust, outcome or record, call a model or provider, exist for a PROHIBITED capability (BD-08), or infer a Tushe behaviour that has not been shown.
 //
-// Built: the reads of the stand-in (synthetic_tushe) and the governed writes of the ledger and customer targets (see README.md).
+// Built: the reads of the stand-in (synthetic_tushe) and the governed writes, through native connectors (see README.md).
 package adapters
