@@ -66,6 +66,7 @@ func (g *Gateway) underRate(ctx context.Context, in Inbound, f *failure) *Refusa
 	case errors.Is(err, ErrRateLimited):
 		return refuse(http.StatusTooManyRequests, "REQUEST_RATE_LIMITED")
 	case err != nil:
+		diagnoseRecordFailure("agent-rate", err)
 		return undetermined("RECORD_INTEGRITY_FAILURE")
 	}
 	return nil
@@ -87,6 +88,7 @@ func (g *Gateway) recordedRefusal(ctx context.Context, w securityWriter, in Inbo
 			return refusedAgentRate
 		}
 	case err != nil:
+		diagnoseRecordFailure("security-event", err)
 		slog.Warn("agent security event not recorded", "correlation_id", correlationID, "kind", kind)
 		return undetermined("RECORD_INTEGRITY_FAILURE")
 	}
@@ -130,6 +132,7 @@ func signedRequest(f *failure) bool {
 func (g *Gateway) overSignedLimit(ctx context.Context, in Inbound) *Refusal {
 	over, err := g.c.Journal.SecurityLimited(ctx, in.Agent.Tenant, in.Agent.AgentID, g.c.Now().UTC())
 	if err != nil {
+		diagnoseRecordFailure("security-limited", err)
 		return undetermined("RECORD_INTEGRITY_FAILURE")
 	}
 	if over {
