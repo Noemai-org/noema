@@ -81,7 +81,7 @@ func (w *endWorld) escalatedAbout(t *testing.T, capability string, u *unopenable
 		t.Fatal(err)
 	}
 	w.turns++
-	res, err := rec.Record(endCtx(t), intake.RecordRequest{TenantID: endTenant, CorrelationID: endCorrelation, PrincipalID: "usr_01", HandoffCapabilityID: capability, IntentID: "int_ESC0001", IntentHash: g2pHash(1), IntentVersion: 1, Decision: d,
+	res, err := rec.Record(endCtx(t), intake.RecordRequest{TenantID: endTenant, CorrelationID: endCorrelation, PrincipalID: "usr_01", HandoffCapabilityID: capability, IntentID: "int_ESC0001", IntentHash: rcvHash(1), IntentVersion: 1, Decision: d,
 		Evaluated: basis, BasisDigest: digest, TurnID: fmt.Sprintf("0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b%02d", w.turns)})
 	if err != nil {
 		t.Fatalf("record: %v", err)
@@ -104,7 +104,7 @@ func TestA1891AMatterAboutNoCapabilityFollowsTheTenantsMode(t *testing.T) {
 		t.Run(write, func(t *testing.T) {
 			w := newEndWorld(t)
 			setHandoff(t, w.adm, w.rec, endTenant, endCorrelation, 0, toConsole)
-			if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, $2, NULL, NULL, 'operator:op_synthetic_1', now())`, tstCreate, write); err != nil {
+			if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, $2, NULL, NULL, 'operator:op_synthetic_1', now())`, r4Governed(t), write); err != nil {
 				t.Fatal(err)
 			}
 			w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")

@@ -376,7 +376,6 @@ func TestTheTrustLoginsAreOpenedOnceWhicheverPathBuildsTrust(t *testing.T) {
 func TestWithNoPackTheWiringNamesIntentsAndStillStarts(t *testing.T) {
 	t.Parallel()
 	e := mcEnv(t)
-	e[EnvTrustEscalationGraph] = syntheticEscalationGraph
 	var calls twCalls
 	c, _, closer, err := twBuild(t, e, twDeps(&loaded{}), &calls)
 	if err != nil {

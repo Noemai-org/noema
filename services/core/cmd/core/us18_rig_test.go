@@ -102,8 +102,35 @@ var us18Pack = func() (s struct {
 	if err := json.Unmarshal(raw, &s); err != nil || len(s.Before.Items) == 0 || len(s.After.Items) == 0 {
 		panic("testdata/us18_scenario.json does not hold the scenario")
 	}
+	// The shipped pack has no case system (A2309): the story's write is the remedy of a failed entry, and no source answers for cases.
+	s.Capability = firstPackID("cap.reverse_failed_debit")
+	served := shippedSources()
+	for _, at := range []*us18State{&s.Before, &s.After} {
+		at.Items = slices.DeleteFunc(at.Items, func(i us18Item) bool { return !served[i.Source] })
+	}
 	return s
 }()
+
+// shippedSources is the evidence sources of the shipped pack.
+func shippedSources() map[string]bool {
+	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	if err != nil {
+		panic(err)
+	}
+	var doc struct {
+		Sources []struct {
+			ID string `json:"source_id"`
+		} `json:"evidence_sources"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Sources) == 0 {
+		panic("the pack file declares no evidence source")
+	}
+	out := map[string]bool{}
+	for _, s := range doc.Sources {
+		out[s.ID] = true
+	}
+	return out
+}
 
 var (
 	us18Session = orchestrator.Session{TenantID: confTenant, PrincipalID: us18User, Role: string(session.RoleEndUser), AuthnRef: "ses_" + strings.Repeat("a", 32), PrincipalType: "end_user", AssertedBy: "verifier"}
@@ -486,7 +513,7 @@ func (w *us18World) explainer() orchestrator.Explainer {
 	return explainerport.Port{Explainer: ex}
 }
 
-// seal stores one snapshot of the four sources the pack's trust profile requires, as the tenant's own logins, and makes it the one the next evidence read answers with.
+// seal stores one snapshot of the sources the pack's trust profile requires, as the tenant's own logins, and makes it the one the next evidence read answers with.
 func (w *us18World) seal(id string, state us18State) {
 	t := w.t
 	t.Helper()

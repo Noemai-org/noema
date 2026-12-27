@@ -1,31 +1,30 @@
 package main
 
 // STM-01 decisions lane: what the Recorder is configured with (A475, A503; REQ-TRU-008, REQ-TRU-010; INV-03, INV-29). These tests were written after the hand mutation check of the
-// green commit, for the mutants that built a Recorder without its escalation set, with other lifetimes or with a seam dropped. Every value is SYNTHETIC.
+// green commit, for the mutants that built a Recorder with other lifetimes or with a seam dropped. Every value is SYNTHETIC.
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
-	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
-	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 )
 
-func TestTheRecordersConfigurationIsTheSettingsTheKeysTheSeamsAndThePacksEscalationSet(t *testing.T) {
+func TestTheRecordersConfigurationIsTheSettingsTheKeysAndTheSeamsAndAHandoffAuthorisesNoStep(t *testing.T) {
 	in := decInputs(t, nil)
 	cfg, missing, err := decisionRecorderConfig(in)
 	if err != nil || len(missing) > 0 {
 		t.Fatalf("config: %v, %v", err, missing)
 	}
-	want, err := trustpack.EscalationSetFromPack(in.Pack, syntheticEscalationGraph)
-	if err != nil {
-		t.Fatal(err)
+	declared, err := declaredIDsOf(in.Pack.PackBytes())
+	if err != nil || len(declared) == 0 {
+		t.Fatalf("the pack's capabilities: %v, %v", declared, err)
 	}
-	if !reflect.DeepEqual(cfg.Escalation, want) || reflect.DeepEqual(cfg.Escalation, trustport.RecorderConfig{}.Escalation) {
-		t.Errorf("escalation %+v; want the pack's escalation graph %+v", cfg.Escalation, want)
+	for _, id := range declared { // A2309: a handoff authorises no write, so no capability of the pack is a step of one
+		if cfg.Escalation.Contains(id) {
+			t.Errorf("%s is a step an ESCALATE would authorise; want none", id)
+		}
 	}
 	if cfg.GrantLifetime != 7*time.Second || cfg.RecordLifetime != 8*time.Second || cfg.TxTimeout != 900*time.Millisecond {
 		t.Errorf("lifetimes %v %v %v; want the settings' own (7000, 8000, 900 ms)", cfg.GrantLifetime, cfg.RecordLifetime, cfg.TxTimeout)

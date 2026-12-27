@@ -60,7 +60,7 @@ func TestTrustIsNotBuiltWithoutTheRateLimits(t *testing.T) {
 }
 
 func TestTheSinglePackSourceGivesTheRateOfItsOnePack(t *testing.T) {
-	a, _ := adaptersAt(t, fixturePack, envMap{EnvTrustEscalationGraph: syntheticEscalationGraph})
+	a, _ := adaptersAt(t, fixturePack, envMap{})
 	if a.RateLimits == nil {
 		t.Fatal("the pack source gave no rate limits")
 	}

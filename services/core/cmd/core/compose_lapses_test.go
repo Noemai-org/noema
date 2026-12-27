@@ -4,6 +4,7 @@ package main
 // investigation when the process starts, and never the reason a run fails. All data is SYNTHETIC.
 
 import (
+	"context"
 	"errors"
 	"io"
 	"reflect"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/lapse"
@@ -24,7 +26,7 @@ import (
 
 func (w *resWorld) start(c workflowClient) {
 	w.t.Helper()
-	w.lapses.Start(clzCtx(w.t), c, escStartCfg(), time.Second)
+	w.lapses.Start(clzCtx(w.t), c, timerStartCfg(), time.Second)
 	w.lapses.mu.Lock()
 	done := w.lapses.done
 	w.lapses.mu.Unlock()
@@ -35,7 +37,7 @@ func (w *resWorld) start(c workflowClient) {
 func TestAMB05TheTimerStartsWhenAnInvestigationBeginsToWait(t *testing.T) {
 	t.Parallel()
 	w := newResWorld(t)
-	c := &escStartRecorder{}
+	c := &timerStartRecorder{}
 	w.start(c)
 	w.ask()
 	if len(c.calls) != 1 {
@@ -64,7 +66,7 @@ func TestAMB05ARestartStartsTheTimerOfEveryWaitingInvestigation(t *testing.T) {
 	if !strings.Contains(w.warned.String(), "part=no_worker") {
 		t.Errorf("the lost start was not logged: %s", w.warned.String())
 	}
-	c := &escStartRecorder{}
+	c := &timerStartRecorder{}
 	w.start(c)
 	if len(c.calls) != 1 || c.calls[0].opts.ID != "lapse_"+clzTenant+"_"+resInv+"_3" {
 		t.Fatalf("starts %+v; want the one waiting investigation", c.calls)
@@ -82,7 +84,7 @@ func TestAMB05ARestartStartsTheTimerOfEveryWaitingInvestigation(t *testing.T) {
 func TestAMB05AFailedStartNeverFailsTheMove(t *testing.T) {
 	t.Parallel()
 	w := newResWorld(t)
-	w.start(&escStartRecorder{err: errors.New("synthetic-secret-address refused")})
+	w.start(&timerStartRecorder{err: errors.New("synthetic-secret-address refused")})
 	w.ask()
 	if w.state() != "AWAITING_CLARIFICATION" || !strings.Contains(w.warned.String(), "part=not_started") || strings.Contains(w.warned.String(), "synthetic-secret-address") {
 		t.Errorf("state %s, log %s", w.state(), w.warned.String())
@@ -185,18 +187,18 @@ func (r *lapseRegistry) RegisterWorkflowWithOptions(_ any, o workflow.RegisterOp
 }
 func (r *lapseRegistry) RegisterActivity(a any) { r.acts = append(r.acts, a) }
 
-// REQ-EXE-006: the timer runs on the one worker of the core, beside the escalation and over the composed ports.
+// REQ-EXE-006: the timer runs on the one worker of the core, over the composed ports, and is all that the composition registers there (A2309: a handoff starts no workflow).
 func TestAMB05TheTimerIsRegisteredOnTheCoresWorker(t *testing.T) {
 	t.Parallel()
 	w := newResWorld(t)
 	l, more := lapsesOf(w.c)
 	r := &lapseRegistry{}
-	registerWorker(r, &workflows.EscalateActivities{}, more...)
-	if !reflect.DeepEqual(r.names, []string{workflows.EscalateWorkflowName, workflows.LapseWorkflowName}) || len(r.acts) != 2 {
+	registerWorker(r, more...)
+	if !reflect.DeepEqual(r.names, []string{workflows.LapseWorkflowName}) || len(r.acts) != 1 {
 		t.Fatalf("registered %v and %d activities", r.names, len(r.acts))
 	}
-	if a, ok := r.acts[1].(*workflows.LapseActivities); !ok || a.Reader != workflows.LapseReader(l) || a.Applier != workflows.LapseApplier(l) {
-		t.Errorf("activities %+v", r.acts[1])
+	if a, ok := r.acts[0].(*workflows.LapseActivities); !ok || a.Reader != workflows.LapseReader(l) || a.Applier != workflows.LapseApplier(l) {
+		t.Errorf("activities %+v", r.acts[0])
 	}
 	if l, more := lapsesOf(Components{}); l != nil || len(more) != 0 {
 		t.Errorf("no route: %v, %d", l, len(more))
@@ -233,4 +235,36 @@ func TestAMB05TheWholeCoreContinuesAnAnswerAndRunsTheTimer(t *testing.T) {
 	if !strings.Contains(strings.Join(log, ","), "workflow:"+workflows.LapseWorkflowName) {
 		t.Errorf("the worker registered %v", log)
 	}
+}
+
+// timerStartRecorder is a Temporal client that records the starts and answers with err. It fails nothing by itself and decides nothing.
+type timerStartRecorder struct {
+	calls []timerStartCall
+	err   error
+}
+
+type timerStartCall struct {
+	opts client.StartWorkflowOptions
+	name any
+	args []any
+}
+
+type timerStartedRun struct {
+	client.WorkflowRun
+	id, run string
+}
+
+func (r timerStartedRun) GetID() string    { return r.id }
+func (r timerStartedRun) GetRunID() string { return r.run }
+
+func (s *timerStartRecorder) ExecuteWorkflow(_ context.Context, o client.StartWorkflowOptions, wf interface{}, args ...interface{}) (client.WorkflowRun, error) {
+	s.calls = append(s.calls, timerStartCall{opts: o, name: wf, args: args})
+	if s.err != nil {
+		return nil, s.err
+	}
+	return timerStartedRun{id: o.ID, run: "run_1"}, nil
+}
+
+func timerStartCfg() *WorkerConfig {
+	return &WorkerConfig{Address: "temporal:7233", Namespace: "noema", TaskQueue: "noema-core", ActivityTimeout: 30 * time.Second}
 }

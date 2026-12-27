@@ -91,9 +91,9 @@ func TestWithEverySeamGivenTheWritePortsAreCompleteAndTheControllersCarryThePack
 		t.Fatalf("controllers %d; want one for each tenant", len(w.side.Controllers))
 	}
 	for tenant, ctl := range w.side.Controllers {
-		got, err := ctl.StepParams.Bound("fin.cap.route_to_internal_owner")
-		if err != nil || len(got) != 2 || got["case_id"] != controller.HandlingVerbatim || got["owner_queue"] != controller.HandlingVerbatim {
-			t.Errorf("%s: step params %v, %v; want the pack's two bound params, verbatim (A1316)", tenant, got, err)
+		got, err := ctl.StepParams.Bound(r4Governed(t))
+		if err != nil || len(got) != 3 || got["original_ref"] != controller.HandlingVerbatim || got["amount_minor"] != controller.HandlingVerbatim || got["reason_code"] != controller.HandlingVerbatim {
+			t.Errorf("%s: step params %v, %v; want the pack's three bound params, verbatim (A1316)", tenant, got, err)
 		}
 	}
 }
