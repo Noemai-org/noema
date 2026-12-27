@@ -19,7 +19,7 @@ PLANTS = {
                          "            raise custodian.SuiteError('refused: link')\n"
                          "custodian._only_plain_files = _links_only", ["test_a_pipe_in_place_of_a_scenario_file_is_refused_without_blocking"]),
 }
-HOOK = "from benchmark.runner import custodian\n"
+HOOK = "from benchmark.runner import custodian\n{plant}\n"
 
 
 def run_paths(plant: str | None) -> subprocess.CompletedProcess[str]:
