@@ -1,8 +1,8 @@
 package main
 
 // RCV-02, ruling A1549 D-2 (PERD 30.2, 29.1; REQ-VER-001, REQ-VER-003, REQ-RCV-001, REQ-RCV-002; EC-E04; INV-04, INV-15, AGENT-08, AGENT-21), on the real stack of rcv06_rig_test.go: the target
-// answers the write with an acknowledgement and writes nothing (its own `lying_ack` fault, AGENT-12). The real controller, the real verifier and the real Record take part; Trust is the rig's
-// stand-in, which asks the real count. This is a governed write. All data is SYNTHETIC.
+// answers the write with an acknowledgement and writes nothing (its own `lying_ack` fault, AGENT-12). The real controller, the real verifier, the real Record and Trust's real steps T1 to T15 take part
+// (rcv06_trust_test.go says which reads are doubles). This is a governed write. All data is SYNTHETIC.
 
 import (
 	"fmt"
@@ -39,10 +39,17 @@ func TestRCV02A1549AnAcknowledgedWriteThatWroteNothingIsNeverAchievedNorDispatch
 	if n := r.tg.effects(t); n != before || len(r.grants) != 1 || r.has("DISPATCH_ATTEMPTED", "") != 1 {
 		t.Errorf("effects %d (before %d), grants %v, Record %v; want no effect, one grant, one dispatch", n, before, r.grants, r.events())
 	}
-	// T12's own input after the verdict: the real reader of the Record tells Trust that this key's write was acknowledged with no effect, with room left in the budget.
-	last := r.counts[len(r.counts)-1]
-	if len(r.counts) != 2 || r.counts[0].PostconditionUnverified || last.Used != 1 || last.Limit != orchestrator.PERDMaxDispatchesPerKey || !last.PostconditionUnverified {
-		t.Fatalf("the T12 answers %+v; want nothing before the write, then 1 of %d used and the postcondition unverified", r.counts, orchestrator.PERDMaxDispatchesPerKey)
+	// T12's own input: nothing before the write. After the verdict T11 already hands the matter over for the slot the write still holds, so the test asks T12's question itself: the real reader of the Record
+	// says that this key's write was acknowledged with no effect, with room left in the budget.
+	if len(r.counts) != 1 || r.counts[0].Used != 0 || r.counts[0].PostconditionUnverified {
+		t.Fatalf("the T12 answers %+v; want one, with nothing sent yet", r.counts)
+	}
+	last, err := rcvTrust{r}.Count(rcvCtx(t), r.countKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last.Used != 1 || last.Limit != orchestrator.PERDMaxDispatchesPerKey || !last.PostconditionUnverified {
+		t.Fatalf("the T12 answers %+v; want 1 of %d used and the postcondition unverified", r.counts, orchestrator.PERDMaxDispatchesPerKey)
 	}
 }
 

@@ -55,7 +55,7 @@ func svfMapping(t *testing.T) *mapping.Mapping {
 		t.Fatal(err)
 	}
 	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
-	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), packpin.Mapping("fintech"),
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), packpin.Mapping("fixtures/workitems/fintech"),
 		mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(scope))
 	if err != nil {
 		t.Fatal(err)

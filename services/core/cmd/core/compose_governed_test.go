@@ -324,6 +324,10 @@ type rsView struct {
 	asked []string
 }
 
+func (v *rsView) SlotHeld(ctx context.Context, tenantID, key string) (bool, error) {
+	return v.SlotUnresolved(ctx, tenantID, key)
+}
+
 func (v *rsView) SlotUnresolved(_ context.Context, tenantID, _ string) (bool, error) {
 	v.asked = append(v.asked, tenantID)
 	return v.held, nil
