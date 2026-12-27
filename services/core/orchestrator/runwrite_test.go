@@ -82,7 +82,7 @@ func (w *wfakes) Execute(_ context.Context, s orchestrator.Session, grantID stri
 	if r.GrantID == "" {
 		r.GrantID = grantID // a receipt names the grant that was executed; a test that wants another says so
 	}
-	if r.Class != orchestrator.ReceiptVoided && r.Class != orchestrator.ReceiptBudgetSpent {
+	if r.Class != orchestrator.ReceiptVoided && r.Class != orchestrator.ReceiptBudgetSpent && r.Class != orchestrator.ReceiptSlotHeld {
 		w.spent = append(w.spent, grantID)
 	}
 	w.nExec++

@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
 func rcvStatesWant(t *testing.T, r *rcvRig, want ...orchestrator.State) {
@@ -37,12 +38,12 @@ func (r *rcvRig) wantGovernedHandoff(t *testing.T, res orchestrator.Result, err 
 	// The Architect's verdict on the stop in EVALUATING (defence only): the normal governed flow never reaches that guard. Every decision after the first write is the gate's
 	// governed ESCALATE, which the runner takes after UNKNOWN; none is one the guard would stop.
 	for i, d := range r.decisions[1:] {
-		if d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || !r.byGate[d.ID] || len(d.GrantIDs) != 0 {
+		if d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || len(d.GrantIDs) != 0 {
 			t.Errorf("decision %d after the write %+v; the guard would stop it, so the governed flow reached the guard", i+1, d)
 		}
 	}
 	last := r.decisions[len(r.decisions)-1]
-	if last.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || !r.byGate[last.ID] || len(last.GrantIDs) != 0 {
+	if last.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || len(last.GrantIDs) != 0 {
 		t.Errorf("the last decision %+v; want a governed ESCALATE with no grant", last)
 	}
 	if n := r.grantsIssued(); n != grantsBefore {
@@ -113,8 +114,10 @@ func TestRCV06A1436TheRealDispatchCountAndAnEscalateIssuesNoGrantAndMakesNoWrite
 	if err != nil || res.Investigation.State != "ESCALATING" {
 		t.Fatalf("final %+v, %v", res.Investigation, err)
 	}
-	if len(r.counts) != 2 || r.counts[0].Used != 0 || r.counts[1].Used != 1 || r.counts[1].Limit != orchestrator.PERDMaxDispatchesPerKey {
-		t.Fatalf("the T12 counts %+v; want 0 then 1 of %d", r.counts, orchestrator.PERDMaxDispatchesPerKey)
+	// The gate of T11 ends the second evaluation before T12 asks, so the count after the write is read here, from the same port and key.
+	after, err := r.dispatches.Count(rcvCtx(t), intake.DispatchKey{TenantID: rcvTenant, CorrelationID: rcvCorr, CapabilityID: r.cap, TargetRef: r.subject})
+	if err != nil || len(r.counts) != 1 || r.counts[0].Used != 0 || after.Used != 1 || after.Limit != orchestrator.PERDMaxDispatchesPerKey {
+		t.Fatalf("the T12 counts %+v, then %+v, %v; want 0 then 1 of %d", r.counts, after, err, orchestrator.PERDMaxDispatchesPerKey)
 	}
 	nothingMore := func(what string) {
 		t.Helper()

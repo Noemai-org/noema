@@ -193,6 +193,14 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Tests added (REQ-TRU-010, REQ-EXE-003, REQ-CAP-002, REQ-ENV-008; INV-03, INV-04, INV-07, INV-17, INV-20): see the commits titled RED. Regression cases added: the same.
 - Debt entries: none new. Conflicts raised: none.
 
+## Merge with release G2 (A2237, 27 Dec)
+- G2 merges first, so this branch changed. Conflicts and how each was settled: record-event schemas, versions table and drift: G2's text wins, and only this branch's minor 4.15 (TRU-21, TRUST_REFUSED reason list, enums v5) is added after it; this branch's "POLICY_EVALUATED admits an empty rule_ids" is dropped for G2's POLICY_NO_RULE_MATCHED (A2303). Evidence mapping 8 and rule set 5 (A2313) are G2's; the manifest pins were re-run with `pin.py`.
+- `cmd/core` rig: G2's `rcvWrite` rig is kept; the fault proxy (`rcvOverWire`), the circuit gate, `rcvWriting`, `another`, `grantAs` and `wrapReval` of this branch's tests are options on it. A2313's partial-compensation test is ported to the ledger world. `Decision.Governed`, the escalation start counter and `byGate` are gone with the escalation workflow.
+- Tests that read the frozen work-item pack take their pin from it (`packpin.Mapping("fixtures/workitems/fintech")`), not from the shipped pack's.
+- Golden regenerated: `record/reconstruct/testdata/governed_body.v4.json` (the TRUST_REFUSED schema_version 4.11 to 4.15 and the hash chain after it; nothing else).
+- `TestRunWriteNeverSendsAgainAfterAWriteThatNeverCommitted` now expects what EXE-05 did to the run (a grant the held slot refused goes back to Trust; the stand-in allows again, so the run stops on the recovery budget): the property is unchanged, nothing is sent again.
+- Follow-up closed by G2: `executor/port.go` has a case for `SlotHeld`.
+
 ## Adversarial QA (evidence in the PR)
 - Hand mutants: two on the stage-two removal, survivors 0 each; more on the explainer words change in the words PR.
 - Boundary and fault cases: the ledger faults of mock-ledger (apply_partial, crash_midway, commit_then_drop, lying_ack, rate_limited, unavailable, key_collision, outside_writer, verification_flaps) run through the moved tests.

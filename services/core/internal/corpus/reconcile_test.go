@@ -23,7 +23,7 @@ func loadRuleSet(t *testing.T) *reconcile.RuleSet {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rs, err := reconcile.ParseRuleSet(raw)
+	rs, err := reconcile.ParseRuleSet(withUnconfirmedRule(t, raw))
 	if err != nil {
 		t.Fatalf("rule set does not load: %v", err)
 	}
@@ -280,6 +280,8 @@ func (c combo) expected() (labels []string, class reconcile.Classification) {
 		class = reconcile.ContradictoryState
 	case d == "POSTED" && (sw == "TIMED_OUT" || sw == "EXECUTION_OUTCOME_UNKNOWN") && !creditResolved:
 		class = reconcile.ExecutionOutcomeUnknown
+	case revPosted: // A2313: posted, and not matched to its original: never a success, never pending, a person decides
+		class = reconcile.InsufficientEvidence
 	case sw == "SUCCESSFUL" && st == "PENDING_IN":
 		class = reconcile.FinalityPending
 	case d == "POSTED" && cr == "CREDITED" && st != "PENDING_IN" && st != "PENDING_OUT" && rv != "PENDING":
