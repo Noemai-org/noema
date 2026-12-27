@@ -261,3 +261,17 @@ Overlap: this branch is cut from release C (noema#1794), which owns `cmd/core`.
 - Open questions (owner): how an epoch advances and a clock anchor source (Founder, [OPEN] entries in the docs PR); the dispositions listed above (Founder); `tmo_200_no_case` scoring (BEN-42 owner).
 - Files to read first: `services/core/trust/intake/steps_governed.go`, `services/core/cmd/core/compose_steps.go`.
 - Do not touch: `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`, any recording.
+
+# Session 2026-12-27 · EXE-16 (P2, the general write-connector check, #1905)
+
+## Session summary
+- What changed: #1905 is reworked (A2312): the tier gate no longer belongs to the case system. Every write goes through it at bind (E5), at E7 and inside the spend (`TierCheck.Judge`, `ledger.Quals`, `tierIn`). A step with no connector, command or named minimum is refused, never defaulted (AGENT-16). The case-system tier (part 2) is dropped. No contract changes.
+- Why: A2312 keeps the safety check only as a general qualification of any write connector before it can write.
+- Risks, and how they are contained: it asks for a qualification read in the spend's transaction, so a lost or lapsed qualification between E7 and the spend voids the grant (tested). The tripwire world's tests failed first (BINDING_MISMATCH); they now give their step a SYNTHETIC connector and a tier A qualification.
+- Tests added: tier gate for every step; spend refuses without a reader; unknown minimum is a work order (INV-03, INV-34, REQ-EXE-010).
+- Hand mutants: spend refusal removed, missing-reader refusal removed, tier comparison inverted, unbound check removed, controller refusal branch removed: all caught. One survived (unknown minimum in `Judge`); a test now kills it, and it had no red (the behaviour already held).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge #1942 into this branch when it moves; the Founder merges #1942 first.
+- Do not touch: the minimum tier of any capability (AGENT-16); no pack names one yet.
