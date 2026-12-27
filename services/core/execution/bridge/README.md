@@ -37,7 +37,7 @@ The controller talks to the outside world only through ports. This package imple
 
 ## What it needs
 
-- A connector of the target system (`adapters/native`, `adapters/fineract`).
+- A connector of the target system (under `adapters/`).
 - Pack capability descriptors.
 
 ## Works with
