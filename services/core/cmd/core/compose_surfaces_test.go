@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
@@ -205,7 +206,7 @@ func TestTheProcessFatalChannelsAreTheWorkersAndRecoverys(t *testing.T) {
 		if e == nil {
 			t.Fatal("nil error")
 		}
-	default:
+	case <-time.After(2 * time.Second): // the worker's handle passes the connection's one fatal error on (A2194), so it arrives a moment after it was sent
 		t.Fatal("the worker's fatal error did not come through the process")
 	}
 }

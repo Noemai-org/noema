@@ -146,7 +146,7 @@ func hasGapOf(gaps []string, part string) bool {
 
 // processCloser is the Close of the Process: it stops the worker, then recovery (cancelled and joined before any pool closes, A658), then closes the surfaces and the components (their
 // pools). It runs once however often it is called, and it is safe with no worker and no recovery.
-func processCloser(rw *RunningWorker, rec *recoverySurface, closeSurfaces, closeComponents func()) func() {
+func processCloser(rw *workerHandle, rec *recoverySurface, closeSurfaces, closeComponents func()) func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {

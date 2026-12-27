@@ -77,7 +77,7 @@ var recordEventVersions = map[string][]string{
 	"SLA_EVALUATED":                {"4.12"},
 	"STATE_RECONCILED":             {"3.0"},
 	"TRIPWIRE_FIRED":               {"4.9"},
-	"TRUST_REFUSED":                {"4.11"},
+	"TRUST_REFUSED":                {"4.14"},
 	"VERDICT":                      {"3.0"},
 	"VERIFICATION_READ":            {"4.5", "3.0"},
 	"WATCH_CHECKED":                {"3.0"},

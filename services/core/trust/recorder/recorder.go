@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
@@ -22,10 +23,11 @@ import (
 )
 
 const (
-	errPrefix  = "recorder: "
-	schemaV    = "2.0"
-	emitter    = "core-trust"
-	timeLayout = "2006-01-02T15:04:05.000Z"
+	errPrefix    = "recorder: "
+	schemaV      = "2.0"
+	schemaVModes = "2.1" // decision-record.v2 minor 2.1 (A2285): the reason CAPABILITY_MODE_NOT_SET
+	emitter      = "core-trust"
+	timeLayout   = "2006-01-02T15:04:05.000Z"
 
 	pgUniqueViolation     = "23505"
 	pgForeignKeyViolation = "23503"
@@ -171,6 +173,9 @@ type Request struct {
 	// approver saw were changed after approval). Only a REJECT names one, and never together with DeclinedRequestID. The writer rests the REJECT on that request, as a decline does, and appends
 	// SECURITY_EVENT CONFIRMATION_REFUSED in the same transaction, right after DECISION_MADE.
 	RefusedRequestID string
+	// RefusalReason is the refusal_reason of that SECURITY_EVENT (TRU-23): empty is CONFIRMATION_BINDING_MISMATCH (A897), the only value before TRU-23; otherwise confirm.RefusalReasonKnown. It is
+	// ErrRequest to name one without a RefusedRequestID.
+	RefusalReason string
 	// ConfirmationBindingEvidenceHash is the evidence component of the binding of the confirmation an ALLOW follows (A435): the content digest of the evidence the decision used, which the
 	// writer needs to recompute that binding (the contract's field is still named evidence_set_hash). It is NOT the grant's evidence_set_hash: a step's EvidenceSetHash stays the snapshot's
 	// set hash, and neither the grant nor the Decision Record carries this value. Required, in the Hash form, for an ALLOW that follows a confirmation; named with no confirmation it is ErrRequest.
@@ -387,7 +392,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		basisSnapshot, basisPolicy, basisFreshness = nil, nil, nil // the three required keys hold null: an outcome reached before the evaluation claims none (A574, A577)
 	}
 	rec := contracts.DecisionRecordV2{
-		SchemaVersion: schemaV, TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
+		SchemaVersion: recordVersion(d), TenantId: contracts.CommonV1TenantId(r.TenantID), CorrelationId: contracts.CommonV1CorrelationId(r.CorrelationID),
 		DecisionId: contracts.CommonV1DecisionId(decisionID), IntentId: contracts.CommonV1IntentId(r.IntentID), IntentHash: r.IntentHash,
 		Outcome: contracts.EnumsV1DecisionOutcome(d.Outcome()), ReasonCodes: reasonCodes(d),
 		Authority: contracts.DecisionRecordV2Authority{Technical: contracts.EnumsV1AuthorityResult(d.Authority().Technical), Policy: contracts.EnumsV1AuthorityResult(d.Authority().Policy),
@@ -452,7 +457,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	}
 	if r.RefusedRequestID != "" {
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "SECURITY_EVENT", Kind: "CONFIRMATION_REFUSED",
-			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": "CONFIRMATION_BINDING_MISMATCH"}}); err != nil {
+			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": refusalReason(r.RefusalReason)}}); err != nil {
 			return Result{}, fmt.Errorf("%sappend SECURITY_EVENT: %w", errPrefix, err)
 		}
 	}
@@ -644,7 +649,8 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 		r.Evaluated == nil, r.DispositionDecisionID != "" && !decisionRe.MatchString(r.DispositionDecisionID),
 		r.ConfirmationEventID != "" && !confirmRe.MatchString(r.ConfirmationEventID),
 		r.DeclinedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.DeclinedRequestID)),
-		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""):
+		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""),
+		r.RefusalReason != "" && (r.RefusedRequestID == "" || !confirm.RefusalReasonKnown(r.RefusalReason)): // TRU-23: a reason belongs to a refusal and is one of the two Trust knows
 		return decide.Basis{}, "", false, ErrRequest
 	}
 	d := r.Decision
@@ -786,6 +792,16 @@ func reasonStrings(d decide.Decision) []string {
 	return out
 }
 
+// recordVersion is the contract version of the record: 2.1 only for one that states the reason that minor added, so every other record is what it was (AGENT-15).
+func recordVersion(d decide.Decision) string {
+	for _, c := range d.Reasons() {
+		if c.String() == decide.ReasonModeNotSet {
+			return schemaVModes
+		}
+	}
+	return schemaV
+}
+
 func reasonCodes(d decide.Decision) []contracts.DecisionRecordV2ReasonCodesItem {
 	out := []contracts.DecisionRecordV2ReasonCodesItem{}
 	for _, c := range d.Reasons() {
@@ -848,4 +864,12 @@ func declinedByApprover(d decide.Decision) bool {
 		}
 	}
 	return false
+}
+
+// refusalReason is the refusal_reason of CONFIRMATION_REFUSED: empty is the binding mismatch, the only reason before TRU-23 (A897).
+func refusalReason(named string) string {
+	if named == "" {
+		return confirm.RefusalBindingMismatch
+	}
+	return named
 }

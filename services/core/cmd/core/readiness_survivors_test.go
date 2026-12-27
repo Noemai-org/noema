@@ -166,7 +166,7 @@ func TestTheWorkflowEngineProbeFailsForAnUnhealthyRealConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	rw := &RunningWorker{c: sdkConnection{c: c, f: newFatalState()}}
+	rw := &workerHandle{rw: &RunningWorker{c: sdkConnection{c: c, f: newFatalState()}}}
 	d := probeOf(t, dependenciesOf(Components{}, rw), "workflow engine")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

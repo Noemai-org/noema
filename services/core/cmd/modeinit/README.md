@@ -35,6 +35,7 @@ The operator whose token the command verified (INV-12; A2209). Standard input ho
 
 - All the tokens are verified before anything is opened. One that is missing, refused or left over stops the run (exit 1 or 2) and nothing is changed.
 - The step-up policy (`--operator-stepup-*`) is given whole or not at all. It is a Founder's value and has no default (OD-P-321): with none, every raise is refused with `STEP_UP_REQUIRED`.
+- `--profile NAME`: the run profile. Without it, and in every profile but `bench` and `test`, the benchmark's synthetic login and its values are refused and nothing is changed (A2236).
 - An empty file sets nothing, and as nobody signed it, it does not record where the handoffs stay either.
 - A run again needs new tokens, because they expire. It finds the settings there and changes nothing.
 

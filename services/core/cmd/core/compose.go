@@ -415,7 +415,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeLogins)
 			c.TrustLogins = logins // the one shared set, kept for recovery's reader (A696)
-			if err := buildConfirmationRoute(env, clk, ids, logins, logger, &c); err != nil {
+			if err := buildConfirmationRoute(ctx, env, clk, ids, logins, logger, d.StandingStart, &c); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
@@ -497,11 +497,23 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
 			c.TrustLogins = parts.Logins
 			if len(parts.Logins) > 0 {
-				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
+				if cerr := buildConfirmationRoute(ctx, env, clk, ids, parts.Logins, logger, d.StandingStart, &c); cerr != nil {
 					closeAll()
 					return Components{}, TrustParts{}, closeAll, cerr
 				}
 			}
+		}
+	}
+	if c.Confirmations != nil && d.Verified != nil {
+		// TRU-15, A1810: the approval-evidence gate is composed over the tenants' pack sets, or over the one verified pack when there are none. No gate (the settings unset) leaves the route refusing every approver approval.
+		verified, verr := d.Verified(env)
+		if verr != nil && !errors.Is(verr, errPackNotConfigured) {
+			closeAll()
+			return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", verr)
+		}
+		if c.Confirmations.Evidence, err = buildApprovalEvidence(env, clk, verified, c.PackSets); err != nil {
+			closeAll()
+			return Components{}, TrustParts{}, closeAll, err
 		}
 	}
 	if err := composeEvidenceAdapters(env, clk, ids, evRec, ev, &c); err != nil {
@@ -523,6 +535,9 @@ func trustRequested(env Env) bool {
 
 // composeDeps are the seams of the process composition (STM-01 main): what the production build gets from adapter packages and the real loaders, and what a test replaces.
 type composeDeps struct {
+	// StandingStart is the start-up check of A1787 (a real tenant in ASSISTED or GOVERNED and no real standing source stops the core). nil is the real check, checkStandingAtStart; only a test whose pools
+	// cannot answer replaces it.
+	StandingStart standingStartCheck
 	// LoadKeys opens Trust's signing keys (trust/custody); LoadVerifier loads what Execution holds of them, the public key directory (SEC-20). Neither is given the other's directory.
 	LoadKeys     KeyLoader
 	LoadVerifier VerifierLoader
@@ -544,7 +559,7 @@ type composeDeps struct {
 	// Explainer is what the template explainer needs that no merged code supplies yet (compose_explainer.go); the zero value names each as a gap.
 	Explainer explainerSeams
 	// Dependencies lists what the process stands on, for /readyz (readiness_dependencies.go, OBS-05). Nil means none: the composition tests dial nothing. liveDeps sets it for main.
-	Dependencies func(Components, *RunningWorker) []dependency
+	Dependencies func(Components, *workerHandle) []dependency
 }
 
 // productionDeps is the real build: Trust's signing keys through custody.Open and Execution's verifier through keydir.Load (INV-29, SEC-20) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
@@ -575,7 +590,7 @@ const EnvInvestigationStartTimeout = "NOEMA_INVESTIGATION_START_TIMEOUT_MS"
 const EnvInvestigationRunTimeout = "NOEMA_INVESTIGATION_RUN_TIMEOUT_MS"
 
 // workerSettings are every setting that asks for a worker. Any one of them present means a worker is wanted; the settings that are then absent are a gap (A486).
-var workerSettings = []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCert, EnvTemporalTLSKey, EnvTemporalTLSCA, EnvInvestigationStartTimeout}
+var workerSettings = []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCert, EnvTemporalTLSKey, EnvTemporalTLSCA, EnvInvestigationStartTimeout, envWorkerShutdownDrain}
 
 // workerMissing names the worker settings that are missing, in a fixed order, and nothing else (A486, interim, relayed, recorded in docs#216; it replaces the earlier reading that a
 // configured worker with a missing setting is fatal). It is empty when no worker setting is present (the plain "worker" gap) and when the set is complete. A client certificate needs its
@@ -591,7 +606,7 @@ func workerMissing(env Env) []string {
 		return nil
 	}
 	var m []string
-	for _, n := range []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCA, EnvInvestigationStartTimeout} {
+	for _, n := range []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCA, EnvInvestigationStartTimeout, envWorkerShutdownDrain} {
 		if env.Getenv(n) == "" {
 			m = append(m, n)
 		}
@@ -646,6 +661,11 @@ func checkWorkerSettings(env Env) error {
 			return err
 		}
 	}
+	if env.Getenv(envWorkerShutdownDrain) != "" {
+		if _, err := readMillis(env, envWorkerShutdownDrain); err != nil {
+			return err
+		}
+	}
 	if env.Getenv(EnvInvestigationRunTimeout) == "" {
 		return nil
 	}
@@ -666,15 +686,15 @@ func checkWorkerSettings(env Env) error {
 	return nil
 }
 
-// buildComposedWorker starts the Temporal worker through startWorker. A worker setting that is missing (A486) or whose activities are not built (noema#812) is a gap, not an error: there is no
+// buildWorker starts the Temporal worker through startWorker. A worker setting that is missing (A486) or whose activities are not built (noema#812) is a gap, not an error: there is no
 // worker, /readyz names it, and the process starts. A present value that is invalid, or an activity timeout not above the run timeout, is an error that names the settings and never a
 // value (A469, A477); one that was asked to start and cannot is an error and the process does not run without it (A442).
-func buildComposedWorker(ctx context.Context, env Env, d composeDeps) (*RunningWorker, error) {
+func buildComposedWorker(ctx context.Context, env Env, d composeDeps) (*workerHandle, error) {
 	return buildComposedWorkerWith(ctx, env, d, nil)
 }
 
 // buildComposedWorkerWith is buildComposedWorker with the activities the composition built itself (A1047), used when no seam of d gives any.
-func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built *workflows.EscalateActivities) (*RunningWorker, error) {
+func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built *workflows.EscalateActivities) (*workerHandle, error) {
 	if err := checkWorkerSettings(env); err != nil {
 		return nil, err
 	}
@@ -699,9 +719,13 @@ func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built 
 	if acts == nil {
 		return nil, nil
 	}
+	drain, err := readMillis(env, envWorkerShutdownDrain)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return startWorker(ctx, cfg, d.WorkerDial, acts)
+	return startHandled(ctx, cfg, d.WorkerDial, acts, drain) // the one start: the object whose Stop drains and whose readiness the tests read (A2194)
 }
 
 // Process is the composed core: the redacting logger every component received, the trace attribute filter (the core has no tracer yet; the filter is the one a tracer must use), what
@@ -713,7 +737,7 @@ type Process struct {
 	Trust       TrustParts
 	API         http.Handler
 	Handler     http.Handler
-	Worker      *RunningWorker
+	Worker      *workerHandle
 	Surfaces    *Surfaces
 	// ExecutionRecovery is the loop that calls the Execution sweeper (A2030); nil until the Execution side is built and both its settings are given.
 	ExecutionRecovery *executionRecovery
@@ -728,13 +752,13 @@ func newProcessLogger(w io.Writer) (*slog.Logger, *redaction.Redactor) {
 }
 
 // processReadiness is the /readyz check of the process: the composition's, plus a "worker" line while no worker runs. Liveness of a running worker is the next commit (noema#794).
-func processReadiness(c Components, api http.Handler, rw *RunningWorker) readiness {
+func processReadiness(c Components, api http.Handler, rw *workerHandle) readiness {
 	return processReadinessGap(c, api, rw, nil)
 }
 
 // processReadinessGap is processReadiness with the worker settings that are missing (A486): each is named as "worker: NAME missing", fixed text, never a value. With none, the gap is the
 // plain "worker" (nothing configured, or the activities not built).
-func processReadinessGap(c Components, api http.Handler, rw *RunningWorker, missingSettings []string) readiness {
+func processReadinessGap(c Components, api http.Handler, rw *workerHandle, missingSettings []string) readiness {
 	base := composeReadiness(c, api)
 	gaps := []string{"worker"}
 	if len(missingSettings) > 0 {
@@ -747,7 +771,10 @@ func processReadinessGap(c Components, api http.Handler, rw *RunningWorker, miss
 		ok, reason := base()
 		switch {
 		case rw != nil:
-			return ok, reason
+			if !ok {
+				return ok, reason
+			}
+			return rw.Check() // a worker that has stopped or died is not ready (the handle's own answer, A2194)
 		case ok:
 			return false, notConfigured(gaps)
 		}
@@ -775,7 +802,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	orch, _ := c.Ports.Recorder.(*orchestratorRecorder)
-	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, orch, logger) // A1191, A1323: the Outcome watch from its seven settings
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, orch, deliverersOfServed(env, d.Pack, c.PackSets), logger) // A1191, A1323: the Outcome watch from its seven settings
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -786,7 +813,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents = closeBoth(closeComponents, closeWatch)
 		p.Close = closeComponents
 	}
-	seams, caseGaps, err := completeCaseSeamsFor(env, d.Pack, c.PackSets, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037), with the served packs' finished statuses (EXE-18, A2036)
+	seams, caseGaps, err := completeCaseSeams(env, d.Pack, c.PackSets, clk, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037), over the served packs' own bindings and finished statuses (A1893, A2036)
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -882,7 +909,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	if wc := rw.workflowClient(); wc != nil && steps != nil {
+	if wc := rw.workflowClient(); wc != nil && steps.trust != nil {
 		w, werr := LoadWorkerConfig(env)
 		plugEscalationStarter(lateEsc, steps, wc, w, werr, logger)
 	}

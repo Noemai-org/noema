@@ -6,16 +6,24 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
-// wire_worker_ports.go: the route issuer of the escalation workflow (STM-04; REQ-EXE-006, REQ-SEC-005; INV-03, INV-30). The issuer asks Trust and returns the grant Trust recorded.
-// Nothing here mints a grant: the route step is its own action decision (PERD 23.1, A335), made by Trust (INV-03). The worker's activities are built once, by the composition
-// (compose_workeracts.go, buildComposedWorker); there is no second worker (A2194).
+// wire_worker_ports.go: the real activity ports of the escalation workflow (STM-04; REQ-EXE-006, REQ-EXE-005, REQ-SEC-005; INV-03, INV-30, AGENT-16). The issuer asks Trust and
+// returns the grant Trust recorded; compose_steps.go joins it with the other activities. Nothing here mints a grant: the route step is its own action decision (PERD 23.1, A335), made by Trust (INV-03).
+
+// The settings. None has a default (AGENT-16, A330).
+const (
+	// envWorkerShutdownDrain is how long Stop waits for in-flight activities before it stops the worker anyway, in milliseconds.
+	envWorkerShutdownDrain = "NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS"
+)
 
 var (
+	// ErrWorkerDrainTimeout is returned by Stop when in-flight activities did not finish within the drain bound.
+	ErrWorkerDrainTimeout = errors.New("worker: in-flight activities did not finish within the drain bound")
+	// ErrWorkerStopping is what an activity gets when it starts after Stop began: nothing is written once the worker is going down.
+	ErrWorkerStopping = errors.New("worker: the worker is stopping")
 	// ErrRouteGrantRefused is what the route issuer returns when Trust did not allow the route, or answered outside its contract.
 	ErrRouteGrantRefused = errors.New("worker: Trust did not issue the route grant")
 )
@@ -42,26 +50,29 @@ type RouteDecider interface {
 	DecideRoute(ctx context.Context, d RouteDecision) (RouteDecisionResult, error)
 }
 
-type routeGrantIssuer struct{ trust RouteDecider }
+type routeGrantIssuer struct {
+	trust      RouteDecider
+	capability string
+}
 
-// newRouteGrantIssuer returns the workflow's RouteGrantIssuer over Trust. It refuses to be built without Trust.
-func newRouteGrantIssuer(d RouteDecider) (workflows.RouteGrantIssuer, error) {
+// newRouteGrantIssuer returns the workflow's RouteGrantIssuer over Trust, for the capability the pack binds to the step. It refuses to be built without Trust; with no capability it issues nothing.
+func newRouteGrantIssuer(d RouteDecider, capability string) (workflows.RouteGrantIssuer, error) {
 	if d == nil {
 		return nil, errors.New("cmd/core: the route grant issuer needs Trust (a RouteDecider)")
 	}
-	return routeGrantIssuer{trust: d}, nil
+	return routeGrantIssuer{trust: d, capability: capability}, nil
 }
 
 // IssueRouteGrant asks Trust to decide the route capability for the case and returns the one grant that decision carries. Anything but an ALLOW with a decision and exactly one grant is
 // no grant (INV-01: the answer is Trust's, never guessed). A request that does not name what the grant binds is refused before Trust is asked.
 func (i routeGrantIssuer) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
-	for name, v := range map[string]string{"tenant": req.TenantID, "correlation": req.CorrelationID, "case": req.CaseID, "version token": req.VersionToken, "owner queue": req.PlannedQueue} {
+	for name, v := range map[string]string{"tenant": req.TenantID, "correlation": req.CorrelationID, "case": req.CaseID, "version token": req.VersionToken, "owner queue": req.PlannedQueue, "capability": i.capability} {
 		if v == "" {
 			return "", fmt.Errorf("%w: the request does not name its %s", ErrRouteGrantRefused, name)
 		}
 	}
 	res, err := i.trust.DecideRoute(ctx, RouteDecision{TenantID: req.TenantID, CorrelationID: req.CorrelationID, CaseID: req.CaseID,
-		OwnerQueue: req.PlannedQueue, CapabilityID: bridge.CapRouteToInternalOwner, DispositionDecisionID: req.DispositionDecisionID})
+		OwnerQueue: req.PlannedQueue, CapabilityID: i.capability, DispositionDecisionID: req.DispositionDecisionID})
 	if err != nil {
 		return "", fmt.Errorf("worker: Trust route decision: %w", err)
 	}
@@ -75,3 +86,6 @@ func (i routeGrantIssuer) IssueRouteGrant(ctx context.Context, req workflows.Rou
 	}
 	return res.GrantIDs[0], nil
 }
+
+// fatalReporter is optionally implemented by a Connection: Fatal delivers the error of a worker that died on its own (the SDK's OnFatalError). The handle then turns not ready.
+type fatalReporter interface{ Fatal() <-chan error }

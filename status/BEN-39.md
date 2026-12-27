@@ -421,6 +421,20 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The A1518 measurement of the replay lookup against PERD §47 is P6.
   - "The first build task measures real entry size and reports" (A1518, `max_keys` and `max_delegations`): measured with compact JSON and ids of the longest contract length (30 characters): one P-256 key entry is 300 bytes, and one delegation with one capability of 24 characters is 217 bytes. Each further capability adds its length plus 3. Only the Founders change the bounds.
 
+# Session 2026-12-23 · BEN-39 · IL (A1743, Mode 2 mTLS issuance)
+
+## Session summary
+- What changed: `deploy/compose/mode2_tls_local.sh` and `test_mode2_tls_local.sh` (new), one CI step in `compose-scripts.yml`, the compose README line. One bench-only CA per run signs the facade's server certificate (`NOEMA_MCP_LISTEN_TLS_CERT_FILE` and `_KEY_FILE`) and the agent's client certificate; `facade-ca.crt` is the facade's client CA and the agent's CA. No new top-level path (`deploy/compose/` exists), so no change request.
+- Why: A1743: the facade listener is mutual TLS (noema#1595) and nothing issued its certificates.
+- Audit (AGENTS 3a/3b): `main` has `tls_local.sh` (service and operator CAs); neither issues a facade or agent certificate. No open PR touches `deploy/compose/*tls*`.
+- Risks: keys are SYNTHETIC, 24 hours, mode 600, git-ignored (`secrets/`), CA key deleted before the script ends; a refused or failed run leaves none of an earlier set. Production certificates are the customer's, not ours.
+- Tests added: `test_mode2_tls_local.sh`. Seven hand mutants (key mode, CA key kept, lifetime, agent also a server, facade name, old files kept, long CA), all killed; the old-files mutant needed one more test case.
+- Red `49ff98f06` (the script does not exist). Red not observed in CI: queue.
+
+## Pre-work for the next agent
+- Exact next step: the Mode 2 compose overlay (BO2) mounts `facade.crt`/`facade.key`/`facade-ca.crt` into the facade and `agent-client.crt`/`.key`/`facade-ca.crt` into the agent, one file per container.
+- Do not touch: `tls_local.sh` and its test.
+
 ## P4: the synchronous key-list reload, its transition event and the check before the E8 commit (Tier 1; stacked on P2; branch `claude/ben-39-p4-reload`)
 
 - **Built.**
@@ -459,33 +473,24 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The runbook in `docs/runbooks/` (the `docs` repository) is not written; the operator procedure is in `services/core/edge/agentkeys/README.md`.
   - The residual window of D13 stands as designed: a key removed between the E8 read and the commit is not seen by that one spend (`execution/controller/ports.go`, the `AgentKeys` comment).
 
-# Session 2026-12-26 16:10 WAT · BEN-39 · the A2194 refactor: no second worker
+# Session 2026-12-27 · BEN-39 · A2194, option (a): production uses the tested worker object (Founder ruling 4 of 27 Dec)
 
 ## Session summary
-- What changed (PR links): `refactor/BEN-39-a2194-no-second-worker`, cut from `main` after release 1 (#1750) merged.
-  - Deleted `cmd/core/wire_worker.go` and its test. Nothing in production called `buildWorker`.
-  - Deleted from `wire_worker_ports.go`: `buildEscalatePorts`, `escalateDeps`, `loadWorkerGrantVerifier`, the drain setting and errors, and `fatalReporter`.
-  - Kept the route issuer (`newRouteGrantIssuer`, `RouteDecider`, `ErrRouteGrantRefused`), which `compose_workeracts.go` uses.
-- Why: A2194: "buildEscalatePorts: do not wire it. A second worker would be wrong. BO2 deletes it in its own small refactor PR after release 1 merges, with no behaviour change and tests proving it."
-- Risks, and how they are contained:
-  - No production path changes. The one worker is `buildComposedWorker` over `compose_workeracts.go`, as before.
-  - `go test ./cmd/core ./workflows/...` passes with Postgres, before and after.
-- Tests added: `TestTheCoreStartsItsWorkerFromOnePlaceOnly` (A2194; STM-04, REQ-EXE-006, INV-30).
-  - Red on `main`: startWorker is called from `buildComposedWorkerWith` and `buildWorker`.
-  - Green after the deletion.
-- Tests removed, with the code they tested:
-  - the tests of `buildWorker`, `buildEscalatePorts` and `loadWorkerGrantVerifier`;
-  - one map entry in `TestTheExecutionWiringHoldsNoHandleToTrustsPrivateKey` and one in the retired-setting test of `wire_trust_test.go`. These named the deleted types and loader. The checks of the code that remains are unchanged.
-- Regression cases added: the guard above.
-- Debt entries: none.
-- Conflicts raised: none.
-- Found, not changed:
-  - `NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS` was read only by the deleted `buildWorker`, so the running worker does not drain in-flight activities on stop.
-  - `deploy/compose/bench-stack.yml` and `deploy/compose/netcheck/profiles.py` still set the variable.
-  - Raised in the PR for the Architect to decide.
+- What changed: one start path. `startHandled` (`cmd/core/wire_worker.go`) is the only caller of `startWorker`. The tests reach it through `buildWorker`; production reaches it through `buildComposedWorkerWith` (`compose.go`). `Process.Worker` is now the `*workerHandle`, not the bare `*RunningWorker`.
+- Why: main's drain tests exercised `buildWorker` and `workerHandle`, which nothing in production called. Production started `RunningWorker` through `buildComposedWorker`, whose Stop did not drain in-flight activities. The first version of this PR deleted the unused builder; the Founder ruled option (a) instead, so that the behaviour the tests prove is the behaviour that runs.
+- What production gains, and what it costs:
+  - Stop now makes readiness false, waits for in-flight activities for at most `NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS`, then stops the worker and closes the connection once; no new activity starts after Stop begins (ErrWorkerStopping, no write, INV-07, AGENT-08). Each write, read and issue port call has the activity timeout as its deadline.
+  - `/readyz` now reads the handle: a stopped or dead worker is not ready.
+  - The drain bound is now a required worker setting with no default (AGENT-16). A core with some worker settings and no drain bound names `NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS` as the gap and starts no worker. `deploy/compose/bench-stack.yml` already sets it (200 in tests, 30000 in the stack); no other deployment sets worker settings. No value was invented or changed.
+- A finding that changed the design: the connection's fatal channel delivers once and is never closed. The handle's `watch` consumes it to set "died"; if production had used the handle as it was, main would never have seen the fatal error and would not have exited non-zero (A442). The handle now passes the one error on (`workerHandle.Fatal`), and `Process.fatalChans` reads that. `TestTheProcessFatalChannelsAreTheWorkersAndRecoverys` previously read the channel at once after sending; it now waits up to 2 s for the hop. The assertion (the error reaches the process) is unchanged.
+- Tests added (STM-04; REQ-EXE-006, REQ-OPS-003; INV-07, AGENT-08, AGENT-16): `production_worker_handle_test.go`: `TestProductionStopDrainsInFlightActivitiesBeforeStoppingTheWorker`, `TestProductionStopGivesUpAfterTheDrainBoundAndRefusesNewActivities`, `TestTheProcessIsNotReadyOnceItsWorkerHasStopped`, `TestAProductionWorkerThatDiesIsNotReadyAndItsErrorReachesTheProcess`, `TestProductionRefusesAWorkerWithoutADrainBound`. Guards in `one_worker_test.go`: `TestTheCoreStartsItsWorkerFromOnePlaceOnly` (startWorker only from startHandled) and `TestProductionStartsItsWorkerThroughTheTestedHandle` (startHandled only from buildWorker and buildComposedWorkerWith).
+- Hand mutants, each caught: the executor port not bounded (the two drain tests fail); the fatal error not passed on (the death test fails); a second `startWorker` call in the production start (the one-place guard fails).
+- Tests edited, no assertion weakened: constructions of `&RunningWorker{...}` became `&workerHandle{rw: &RunningWorker{...}}` in three test files; `mcWorkerEnv` gained the drain bound; the fatal test's immediate read became a bounded wait (above).
+- Not run locally, said plainly: the database-backed tests of `cmd/core` need `pgsodium`, which this container's database lacks. Compared with a clean worktree of main, the same set fails here (68 before, none new after). CI is the evidence for those.
+- Debt entries: none. Conflicts raised: none. The CONFLICT block of 27 Dec (comment 8123066579) is resolved by the Founder's ruling.
 
 ## Pre-work for the next agent
-- Exact next step: SR reads this PR. Then release 2 (A2250's order).
-- Open questions (owner): the drain on stop (the Architect).
-- Files to read first: `cmd/core/compose.go` (buildComposedWorkerWith), `cmd/core/compose_workeracts.go`, `cmd/core/worker_run.go`.
+- Exact next step: SR reads this PR (`cmd/core` is Tier 2 here, but the stop and readiness behaviour is Trust-adjacent). Then release 2.
+- Open questions (owner): none.
+- Files to read first: `cmd/core/wire_worker.go` (startHandled), `cmd/core/compose.go` (buildComposedWorkerWith), `cmd/core/one_worker_test.go`.
 - Do not touch: the route issuer, which the composition uses.

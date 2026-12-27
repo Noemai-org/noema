@@ -36,6 +36,7 @@ var reviewedGrants = map[string]map[string]string{
 	"capability_mode_config":     {"trust_rw": "S", "execution_rw": "S", "record_append": "SI"},
 	"confirmation_answer":        {"trust_rw": "SI"},
 	"confirmation_expiry":        {"trust_rw": "SI"},
+	"confirmation_refusal_noted": {"trust_rw": "SI"},
 	"confirmation_request":       {"trust_rw": "SI"},
 	"confirmation_resolution":    {"trust_rw": "SI"},
 	"confirmation_spend":         {"trust_rw": "SI"},
@@ -70,6 +71,7 @@ var reviewedGrants = map[string]map[string]string{
 	"outcome_verdict":            {"trust_rw": "S", "outcome_rw": "S"},
 	"outcome_watch":              {"trust_rw": "S", "outcome_rw": "S"},
 	"policy_publication":         {"trust_rw": "SI", "execution_rw": "S"},
+	"principal_suspension":       {"record_append": "SI"},
 	"post_remedy_watch":          {},
 	"record_chain_head":          {"record_verify": "S", "record_append": "SIU", "noema_migrator": "SIUDTRG"},
 	"record_event":               {"record_verify": "S", "record_append": "SI", "noema_migrator": "SIUDTRG"},
@@ -91,8 +93,8 @@ var reviewedTenantArgDefiners = map[string]tenantArgDefiner{
 	"provision_emitter_login":     {executors: "noema_migrator,record_append", guard: "provisioning; executable by the migrating role only (migration 0011, 0046, 0056)"},
 	"provision_exposure_envelope": {executors: "", guard: "provisioning; no runtime role can execute it (migration 0052)"},
 	"provision_tenant_login":      {executors: "record_append", guard: "provisioning; executable by the migrating role only (migration 0006, 0016)"},
+	"tenant_class_set":            {executors: "", guard: "provisioning; executable by the migrating login only (GRANT EXECUTE TO CURRENT_USER, migration 0203): no runtime role can execute it, the class is never an operator's to set, and tenant_class_test.go proves a second set fails"},
 	"receipt_insert":              {executors: "execution_rw,noema_migrator", guard: "the receipt's tenant must be the login's tenant: the FORCE policy of execution_receipt refuses another, and the signature binds the receipt (migration 0013, 0018)", test: "platform/db/rls_tables_test.go: TestATenantAExecutionLoginCannotStoreAGenuineReceiptOfTenantB"},
-	"tenant_class_set":            {executors: "", guard: "provisioning data written by the migration login; no runtime role can execute it (migration 0203)"},
 }
 
 // reviewedRegistryTouches: every function whose body names tenant_login, exposure_envelope, tenant_pack_set or tenant_class.
@@ -124,6 +126,7 @@ var reviewedRegistryTouches = map[string]registryTouch{
 	"provision_tenant_login":           {how: "provisioning", executors: "record_append"},
 	"record_insert_t":                  {how: "session_user", executors: "evidence_rw,execution_rw,orchestrator_rw,outcome_rw,record_append,record_emitter,trust_rw"},
 	"record_login_tenant":              {how: "session_user", executors: "noema_migrator,record_append"},
+	"tenant_class_of_login":            {how: "login_tenant", executors: "record_append,trust_rw"},
 	"tenant_class_set":                 {how: "provisioning"},
 	"tenant_pack_set_of_login":         {how: "login_tenant", executors: "trust_rw"},
 }

@@ -298,7 +298,7 @@ func (h *healthConn) CheckHealth(context.Context) error {
 // INV-30, REQ-VER-004: the workflow engine is a required dependency of a core that runs workflows; its health is asked of the connection the worker already holds.
 func TestTheWorkflowEngineProbeAsksTheWorkersConnection(t *testing.T) {
 	conn := &healthConn{}
-	d := probeOf(t, dependenciesOf(Components{}, &RunningWorker{c: conn}), "workflow engine")
+	d := probeOf(t, dependenciesOf(Components{}, &workerHandle{rw: &RunningWorker{c: conn}}), "workflow engine")
 	if err := d.Check(t.Context()); err != nil || conn.asked.Load() != 1 {
 		t.Fatalf("a healthy engine: %v, asked %d times", err, conn.asked.Load())
 	}
@@ -307,7 +307,7 @@ func TestTheWorkflowEngineProbeAsksTheWorkersConnection(t *testing.T) {
 		t.Fatal("an engine that is down answered")
 	}
 	// a connection that cannot say is not assumed healthy
-	d = probeOf(t, dependenciesOf(Components{}, &RunningWorker{c: &mcConn{}}), "workflow engine")
+	d = probeOf(t, dependenciesOf(Components{}, &workerHandle{rw: &RunningWorker{c: &mcConn{}}}), "workflow engine")
 	if err := d.Check(t.Context()); err == nil {
 		t.Fatal("a connection with no health call was assumed healthy")
 	}
@@ -330,7 +330,8 @@ func TestTheProductionProcessCarriesTheDependencyProbes(t *testing.T) {
 func TestTheWholeCoreFollowsItsDependenciesThroughReadyz(t *testing.T) {
 	var down atomic.Bool
 	p := composeWholeCore(t, func(d *composeDeps) {
-		d.Dependencies = func(Components, *RunningWorker) []dependency {
+		d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer the start-up class read (TRU-22); this test is about readiness, and the real check runs against a real database in compose_standing_test.go (as compose_full_test.go)
+		d.Dependencies = func(Components, *workerHandle) []dependency {
 			return []dependency{dep("record database", func(context.Context) error {
 				if down.Load() {
 					return errors.New("synthetic")

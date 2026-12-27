@@ -167,7 +167,7 @@ func (f *flights) round() []string {
 }
 
 // dependenciesOf is the production list of probes for a composed process. A part that is not built has no probe: the composition's own readiness names it.
-func dependenciesOf(c Components, rw *RunningWorker) []dependency {
+func dependenciesOf(c Components, rw *workerHandle) []dependency {
 	var deps []dependency
 	if c.Records != nil {
 		deps = append(deps, dependency{Name: "record database", Check: recordDatabaseProbe(c)})
@@ -227,9 +227,9 @@ func trustDatabaseProbe(logins map[string]*pgxpool.Pool) func(context.Context) e
 }
 
 // workflowEngineProbe asks the worker's own connection whether the Temporal server is serving. A connection that cannot say is not assumed healthy.
-func workflowEngineProbe(rw *RunningWorker) func(context.Context) error {
+func workflowEngineProbe(rw *workerHandle) func(context.Context) error {
 	return func(ctx context.Context) error {
-		hc, ok := rw.c.(healthChecker)
+		hc, ok := rw.connection().(healthChecker)
 		if !ok {
 			return errors.New("cmd/core: the workflow connection cannot report its health")
 		}
@@ -245,7 +245,7 @@ func liveDeps() composeDeps {
 }
 
 // withLiveDependencies adds the dependency probes of d to a readiness check; with none it is the check unchanged.
-func withLiveDependencies(inner readiness, d composeDeps, c Components, rw *RunningWorker) readiness {
+func withLiveDependencies(inner readiness, d composeDeps, c Components, rw *workerHandle) readiness {
 	if d.Dependencies == nil {
 		return inner
 	}
