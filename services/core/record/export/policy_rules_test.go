@@ -10,13 +10,19 @@ import (
 func TestTheExportCarriesNothingOfAPolicyEvaluatedPayload(t *testing.T) {
 	w := newWorld(t)
 	w.append(t, tenant, "corr_policy", ev{writtenBy: "core-trust", eventType: "POLICY_EVALUATED", objectRef: "dec_synth0008", payload: map[string]any{"policy_id": "test.pol", "policy_version": "test.pol@3.1",
-		"rule_ids": []any{"test.pol.default.permit_case_writes"}, "reason_codes": []any{"test.reason.permitted"}, "control_refs": []any{"CTRL-7"}}})
+		"rule_ids": []any{"test.pol.default.permit_case_writes"}, "reason_codes": []any{"test.reason.permitted"}, "control_refs": []any{"CTRL-7"}}},
+		ev{writtenBy: "core-trust", eventType: "POLICY_NO_RULE_MATCHED", objectRef: "dec_synth0008", payload: map[string]any{"policy_id": "test.pol", "policy_version": "test.pol@3.2"}})
 	got, err := export1(t, w, tenant, "corr_policy")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Entries) != 1 || got.Entries[0].Step != "DECIDE" || got.Entries[0].Decision != nil || got.Entries[0].Outcome != nil {
-		t.Fatalf("entries %+v, want one DECIDE step with no label", got.Entries)
+	if len(got.Entries) != 2 {
+		t.Fatalf("entries %+v, want two", got.Entries)
+	}
+	for _, e := range got.Entries {
+		if e.Step != "DECIDE" || e.Decision != nil || e.Outcome != nil {
+			t.Fatalf("entry %+v, want a DECIDE step with no label", e)
+		}
 	}
 	raw, err := got.JSON()
 	if err != nil {

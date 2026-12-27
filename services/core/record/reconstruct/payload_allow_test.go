@@ -145,7 +145,7 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 		out.items = &sh
 	}
 	out.unique, _ = node["uniqueItems"].(bool)
-	if v, ok := node["minItems"].(json.Number); ok { // reason_codes (minor 4.10, A1593)
+	if v, ok := node["minItems"].(json.Number); ok { // rule_ids and reason_codes (minor 4.10, A1593)
 		n, _ := v.Int64()
 		out.minItems = int(n)
 	}
@@ -337,8 +337,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 31 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 31", n)
+	if n := len(payloadAllow); n != 32 { // 22 to 24: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548), TRIPWIRE_FIRED at 4.9 (A1768); 24 to 25: POLICY_EVALUATED at 4.10 (A1593); 25 to 26: TRUST_REFUSED at 4.11 (A205); 26 to 27: SLA_EVALUATED at 4.12 (A1862); 27 to 28: HANDOFF_OPENED at 4.13 (A1891); 28 to 31: PLAN_CREATED, CONFIRMATION_RECEIVED and EXPLANATION_RENDERED at 4.14; 31 to 32: POLICY_NO_RULE_MATCHED at 4.14 (A2303)
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 32", n)
 	}
 }
 
@@ -406,12 +406,13 @@ func validPayloads() map[string]map[string]any {
 		"TRIPWIRE_FIRED": {"rule_id": "synth.stale_burst", "signal": "STALE_VERSION_REJECTIONS", "scope_kind": "CAPABILITY", "scope_ref": capA, "rules_hash": digestA},
 		"POLICY_EVALUATED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1", "rule_ids": []any{"synth.pol.default.permit_reads", "synth.pol.tenant.hold"},
 			"reason_codes": []any{"NOT_AUTHORIZED", "synth.reason.hold"}},
-		"SLA_EVALUATED":         {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
-		"HANDOFF_OPENED":        {"handoff_ref": "hof_synth0001"},
-		"PLAN_CREATED":          planPayload(),
-		"CONFIRMATION_RECEIVED": confirmationPayload(),
-		"EXPLANATION_RENDERED":  explanationPayload(),
-		"TRUST_REFUSED":         {"decision_id": "dec_synth0001", "reason_codes": []any{"NOT_AUTHORIZED"}},
+		"SLA_EVALUATED":          {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
+		"HANDOFF_OPENED":         {"handoff_ref": "hof_synth0001"},
+		"POLICY_NO_RULE_MATCHED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1"},
+		"PLAN_CREATED":           planPayload(),
+		"CONFIRMATION_RECEIVED":  confirmationPayload(),
+		"EXPLANATION_RENDERED":   explanationPayload(),
+		"TRUST_REFUSED":          {"decision_id": "dec_synth0001", "reason_codes": []any{"NOT_AUTHORIZED"}},
 		"WORK_ORDER_ISSUED": {"grant_id": "grt_synth0002", "capability_id": capA, "connector_id": "synth-core", "tier": "C", "slot_key": slotKeyA,
 			"slot_epoch": jn("1")},
 		"EXPOSURE_RESERVED": meter,

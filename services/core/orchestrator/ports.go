@@ -135,6 +135,8 @@ const (
 	ReceiptUnknown ReceiptClass = "UNKNOWN"
 	// ReceiptBudgetSpent: the database refused the dispatch because the key's budget is used up (A153). Nothing was spent, written or dispatched (A216, A217).
 	ReceiptBudgetSpent ReceiptClass = "BUDGET_SPENT"
+	// ReceiptSlotHeld: the spend refused the grant because an earlier write holds its effect slot (A888, A986, INV-37). Nothing was spent, written or dispatched, and the grant is never spent.
+	ReceiptSlotHeld ReceiptClass = "SLOT_HELD"
 )
 
 // Receipt is the Controller's answer for one grant.

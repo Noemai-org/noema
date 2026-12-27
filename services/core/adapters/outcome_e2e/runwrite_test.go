@@ -274,19 +274,20 @@ func TestRunWriteNeverSendsAgainAfterAWriteThatNeverCommitted(t *testing.T) {
 	r := newRWRig(t)
 	r.s.tg.fault(t, onNextWrite(wire.TimeoutBeforeCommit))
 	res, err := r.run.RunWrite(bg(t), rwSession, rwTurn)
-	if !errors.Is(err, executorport.ErrNotDispatched) || res.Investigation.State == "COMPLETED" || res.Answer != "" {
-		t.Fatalf("%+v, %v (states %v); want the second grant not dispatched and nothing told as done", res, err, r.d.states())
+	// EXE-05 (INV-37): a grant the held slot refused sends the run back to Trust. This stand-in Trust allows the write again each time, so the run stops on the recovery budget, never as done.
+	if !errors.Is(err, orchestrator.ErrRecoveryBudgetSpent) || res.Investigation.State == "COMPLETED" || res.Answer != "" {
+		t.Fatalf("%+v, %v (states %v); want the later grants not dispatched and nothing told as done", res, err, r.d.states())
 	}
-	if len(r.d.grants) != 2 || !containsState(r.d.states(), "RECOVERING") {
-		t.Fatalf("grants %v, states %v; want a second grant after a RECOVERING move", r.d.grants, r.d.states())
+	if len(r.d.grants) < 2 || !containsState(r.d.states(), "RECOVERING") {
+		t.Fatalf("grants %v, states %v; want a later grant after a RECOVERING move", r.d.grants, r.d.states())
 	}
 	if received, committed := r.s.tg.writes(t); received != 1 || committed != 0 {
 		t.Fatalf("the target received %d writes and committed %d; want 1 and 0", received, committed)
 	}
 	for i, g := range r.d.grants {
 		p, err := r.journal.Progress(bg(t), rwSession, rwTurn.InvestigationID, g)
-		if err != nil || p.GrantSpent != (i == 0) || p.KeyDispatches != 1-i {
-			t.Errorf("Journal for %s: %+v, %v; want the first grant spent on one dispatch and the second on none", g, p, err)
+		if err != nil || p.GrantSpent != (i == 0) || p.KeyDispatches != 1-min(i, 1) {
+			t.Errorf("Journal for %s: %+v, %v; want the first grant spent on one dispatch and every later one on none", g, p, err)
 		}
 	}
 }
