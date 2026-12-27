@@ -2,6 +2,7 @@
 the subset and records the run (REQ-BEN-004, REQ-TST-005). Written before the code and seen failing. SYNTHETIC. Generated layer only (INV-22)."""
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -141,7 +142,6 @@ class RunCommand(unittest.TestCase):
 
     def test_the_suite_run_hands_the_scorer_the_arguments_its_runner_had(self) -> None:
         from types import SimpleNamespace
-        from unittest import mock
 
         from benchmark.suites import __main__ as entry
         ran: list[list[str]] = []
@@ -149,8 +149,10 @@ class RunCommand(unittest.TestCase):
         def fake(cmd: list[str], check: bool) -> SimpleNamespace:
             ran.append(cmd)
             return SimpleNamespace(returncode=0)
-        with mock.patch("subprocess.run", fake), mock.patch.object(entry, "subset_suite"):
-            invoke("run", "us", "--suite", str(suite_dir()), "--out", str(self.root / "gov"), "--run-id", "gov-test", "--", "--governed-writes")
+        for module, name, value in ((subprocess, "run", fake), (entry, "subset_suite", lambda *_: None)):
+            self.addCleanup(setattr, module, name, getattr(module, name))
+            setattr(module, name, value)
+        invoke("run", "us", "--suite", str(suite_dir()), "--out", str(self.root / "gov"), "--run-id", "gov-test", "--", "--governed-writes")
         self.assertIn("--governed-writes", ran[0])
         self.assertEqual(["--governed-writes", "--exposure", str(self.root / "gov" / "run" / "exposure.json")], ran[1][-3:])
 
