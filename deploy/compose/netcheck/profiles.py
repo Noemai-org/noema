@@ -1162,7 +1162,7 @@ def check(cfg, profile, mode2=False):
             source = str((v.get("source") if isinstance(v, dict) else str(v).split(":", 1)[0]) or "").replace("\\", "/").rstrip("/")
             if MODE2_TLS_DIR in source + "/" and (source + "/").endswith(MODE2_TLS_DIR):
                 bad.append(f"{profile}: {name} mounts the whole Mode 2 TLS folder; each file goes into its one container (A2056, A2114)")
-            elif MODE2_TLS_DIR in source + "/" and source.rsplit("/", 1)[-1] not in allowed:
+            elif (MODE2_TLS_DIR in source + "/" or source.rsplit("/", 1)[-1] in MODE2_TLS_FILES) and source.rsplit("/", 1)[-1] not in allowed:
                 bad.append(f"{profile}: {name} mounts the Mode 2 TLS file {source.rsplit('/', 1)[-1]}; " + (f"it may mount only {sorted(allowed)} (A2114)" if mode2 else "only the Mode 2 bench overlay may (A2056)"))
         env = svc.get("environment") if isinstance(svc.get("environment"), dict) else {}
         for setting in sorted(set(env) & (MODE2_TLS_SETTINGS | MODE2_HOP_FACADE_SETTINGS)):
