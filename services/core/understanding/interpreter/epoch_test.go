@@ -48,13 +48,13 @@ func TestAResolvedSubjectAsksTheEpochPortAndTheSaveCarriesTheAnswer(t *testing.T
 	if _, err := w.in.Interpret(context.Background(), input()); err != nil {
 		t.Fatal(err)
 	}
-	if len(sp.asked) != 1 || sp.asked[0] != [3]string{session.TenantID, session.PrincipalID, "fin.transaction:TX88213"} {
+	if len(sp.asked) != 1 || sp.asked[0] != [3]string{session.TenantID, session.PrincipalID, resolvedSubject} {
 		t.Fatalf("the epoch port was asked %v, want once for the session's tenant and principal and the subject", sp.asked)
 	}
 	if got := strings.Join(w.calls.order, ","); got != "compile,epoch,save" {
 		t.Errorf("order %s, want compile,epoch,save", got)
 	}
-	if len(w.save.saved) != 1 || w.save.saved[0].LogicalResolutionEpoch != 3 || w.save.saved[0].SubjectRef != "fin.transaction:TX88213" {
+	if len(w.save.saved) != 1 || w.save.saved[0].LogicalResolutionEpoch != 3 || w.save.saved[0].SubjectRef != resolvedSubject {
 		t.Errorf("saved %+v, want epoch 3 and the subject", w.save.saved)
 	}
 }
@@ -139,7 +139,7 @@ func TestASubjectReaderAloneSavesTheSubjectWithTheFirstEpoch(t *testing.T) {
 	if _, err := in.Interpret(context.Background(), input()); err != nil {
 		t.Fatal(err)
 	}
-	if len(w.save.saved) != 1 || w.save.saved[0].LogicalResolutionEpoch != 1 || w.save.saved[0].SubjectRef != "fin.transaction:TX88213" {
+	if len(w.save.saved) != 1 || w.save.saved[0].LogicalResolutionEpoch != 1 || w.save.saved[0].SubjectRef != resolvedSubject {
 		t.Errorf("saved %+v, want epoch 1 and the subject", w.save.saved)
 	}
 }
@@ -152,6 +152,8 @@ func TestNewRefusesAnEpochPortWithoutASubjectReader(t *testing.T) {
 		t.Error("accepted")
 	}
 }
+
+const resolvedSubject = "fin.transaction:TX88213" // the subject the canned proposal names
 
 func packSubject(t *testing.T) func(understanding.AdmittedIntent) (string, bool) {
 	t.Helper()

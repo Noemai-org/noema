@@ -3,7 +3,9 @@ package predicate_test
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
+	"slices"
 	"testing"
 
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -124,41 +126,44 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireEveryOutcomeEvaluates(t, workItems, tables)
-	for _, id := range []string{"case_opened", "case_routed", "evidence_recorded", "complaint_logged"} {
-		delete(tables, "fin.outcome.exception."+id)
-	}
+	maps.DeleteFunc(tables, func(id string, _ []evalCase) bool { _, ok := shipped.Definitions[id]; return !ok })
 	requireEveryOutcomeEvaluates(t, shipped, tables)
 }
 
-// REQ-VER-002: the order of the rows never changes the result, for a predicate that counts and filters over several rows (reversed_once), in both orders
-// and with the deciding row first and last. (An unbound variable is UNKNOWN in the verifier, which checks the binding before it evaluates; equality
-// with a null in the language itself is false, so that rule is not asserted here.)
+// REQ-VER-002: the order of the rows never changes the result, for every outcome that counts and filters over several rows, in both orders and with the deciding row first and last.
+// (An unbound variable is UNKNOWN in the verifier, which checks the binding before it evaluates; equality with a null in the language itself is false, so that rule is not asserted here.)
 func TestRowOrderDoesNotChangeAnOutcomesResult(t *testing.T) {
 	pack, err := op.LoadPack(fintech(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	prog, err := op.Compile(pack.Definitions["fin.outcome.debit.reversed_once"].SuccessPredicate, pack.Scope)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := func(corrects, kind string) ip.Row {
-		return row("corrects", ip.Ref(corrects), "kind", ip.Enum(kind))
-	}
-	vars := map[string]ip.Value{"subject_resource": ip.Ref("tx_1")}
-	for name, c := range map[string]struct {
-		rows []ip.Row
-		want bool
-	}{
-		"mine and one of another payment": {[]ip.Row{r("tx_1", "REVERSAL"), r("tx_2", "REVERSAL")}, true},
-		"mine and one of another kind":    {[]ip.Row{r("tx_1", "REVERSAL"), r("tx_1", "REFUND")}, true},
-		"two of mine":                     {[]ip.Row{r("tx_1", "REVERSAL"), r("tx_1", "REVERSAL")}, false},
-	} {
-		fwd, errF := prog.EvalBool(ip.Env{Entities: map[string][]ip.Row{"correction": c.rows}, Variables: vars})
-		rev, errR := prog.EvalBool(ip.Env{Entities: map[string][]ip.Row{"correction": {c.rows[1], c.rows[0]}}, Variables: vars})
-		if errF != nil || errR != nil || fwd != rev || fwd != c.want {
-			t.Errorf("%s: row order changed the result: %v %v, want %v (%v, %v)", name, fwd, rev, c.want, errF, errR)
+	wanted := map[bool]int{}
+	for id, cases := range fileCases(t, "testdata/governed_outcomes.json") {
+		prog, err := op.Compile(pack.Definitions[id].SuccessPredicate, pack.Scope)
+		if err != nil {
+			t.Fatal(err)
 		}
+		for _, c := range cases {
+			reversed := map[string][]ip.Row{}
+			several := false
+			for entity, rows := range c.env.Entities {
+				reversed[entity] = slices.Clone(rows)
+				slices.Reverse(reversed[entity])
+				several = several || len(rows) > 1
+			}
+			if !several {
+				continue
+			}
+			wanted[c.want]++
+			fwd, errF := prog.EvalBool(c.env)
+			rev, errR := prog.EvalBool(ip.Env{Entities: reversed, Variables: c.env.Variables})
+			if errF != nil || errR != nil || fwd != c.want || rev != c.want {
+				t.Errorf("%s / %s: %v, and %v with the rows reversed, want %v (%v, %v)", id, c.name, fwd, rev, c.want, errF, errR)
+			}
+		}
+	}
+	if wanted[true] == 0 || wanted[false] == 0 {
+		t.Errorf("%v cases of several rows: both results are needed", wanted)
 	}
 }
 

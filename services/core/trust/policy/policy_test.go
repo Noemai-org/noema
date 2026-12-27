@@ -8,10 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"math/rand"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -451,42 +451,52 @@ func loadPolicy(t *testing.T, path string) (policy.Version, policy.Vocabulary) {
 	return must(doc.WithMeta(policy.Meta{Status: policy.Active, EffectiveFrom: 100, PublishedAt: 100})), v
 }
 
+type policyCases struct {
+	Version   string   `json:"version"`
+	Writes    []string `json:"writes"`
+	Questions []struct {
+		Name, Target, Effect, Reason string
+		Enums                        map[string]string
+		Registered                   bool
+	} `json:"questions"`
+}
+
+func shippedPolicy(t *testing.T) (c policyCases) {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/shipped_policy.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &c); err != nil || len(c.Questions) == 0 || len(c.Writes) == 0 {
+		t.Fatalf("%v, %d questions, %d writes", err, len(c.Questions), len(c.Writes))
+	}
+	return c
+}
+
+// TestTheShippedFintechPolicy asks the shipped policy each question of testdata/shipped_policy.json (data, so that this file names no pack word) with a resolved subject and the
+// variables of the row. A2309: a write that is no capability any more meets the default deny, whatever the evidence says.
 func TestTheShippedFintechPolicy(t *testing.T) {
-	ver, _ := loadPolicy(t, shippedPack)
-	if ver.PolicyID() != "fin.pol" || ver.Version() != "3.1" {
-		t.Fatalf("%s@%s", ver.PolicyID(), ver.Version())
+	ver, vocab := loadPolicy(t, shippedPack)
+	want := shippedPolicy(t)
+	if ver.Version() != want.Version {
+		t.Fatalf("%s@%s, want version %s", ver.PolicyID(), ver.Version(), want.Version)
 	}
 	s := must(policy.NewSet(ver))
-	at := func(target string, env predicate.Env) policy.Result {
-		r, err := s.Evaluate("fin.pol", policy.Request{Target: target, Now: 200, AdmittedAt: 200, Env: env})
+	for _, q := range want.Questions {
+		vars := map[string]predicate.Value{"subject_resource": predicate.Ref("txn_1"), "subject_resource.status": predicate.Enum("RESOLVED"), "logical_resolution_epoch": predicate.Int(1)}
+		for name, v := range q.Enums {
+			vars[name] = predicate.Enum(v)
+		}
+		r, err := s.Evaluate(ver.PolicyID(), policy.Request{Target: q.Target, Now: 200, AdmittedAt: 200, Env: predicate.Env{Variables: vars}})
 		if err != nil {
-			t.Fatalf("%s: %v", target, err)
+			t.Fatalf("%s: %v", q.Name, err)
 		}
-		return r
-	}
-	resolved := map[string]predicate.Value{"subject_resource": predicate.Ref("txn_1"), "subject_resource.status": predicate.Enum("RESOLVED"), "logical_resolution_epoch": predicate.Int(1)}
-	if r := at("fin.cap.lookup_transaction", predicate.Env{Variables: resolved}); r.Effect != policy.Permit {
-		t.Errorf("a read is permitted: %+v", r)
-	}
-	if r := at("fin.cap.transfer_funds", predicate.Env{Variables: resolved}); r.Effect != policy.Reject || r.Reason != "PROHIBITED_CAPABILITY" {
-		t.Errorf("a prohibited capability is rejected: %+v", r)
-	}
-	// A2309: the four writes to a case system are no capability any more, so no rule can permit them, whatever the evidence says.
-	for _, gone := range []string{"fin.cap.create_escalation_case", "fin.cap.route_to_internal_owner", "fin.cap.record_investigation_evidence", "fin.cap.log_complaint_reference", "fin.cap.never_registered"} {
-		if r := at(gone, predicate.Env{Variables: resolved}); r.Effect != policy.Reject || r.Reason != "NO_PERMITTING_RULE" || r.PermitMatched {
-			t.Errorf("default deny for %s: %+v", gone, r)
+		if string(r.Effect) != q.Effect || r.Reason != q.Reason || r.PermitMatched && q.Effect == "REJECT" && q.Reason == "NO_PERMITTING_RULE" {
+			t.Errorf("%s: %+v, want %s %s", q.Name, r, q.Effect, q.Reason)
 		}
-	}
-	correct := func(state string) policy.Result {
-		vars := maps.Clone(resolved)
-		vars["transaction.failed_debit_state"] = predicate.Enum(state)
-		return at("fin.cap.reverse_failed_debit", predicate.Env{Variables: vars})
-	}
-	if r := correct("NOT_POSTED"); r.Effect != policy.Permit {
-		t.Errorf("the reversal of a debit that is not corrected yet: %+v", r)
-	}
-	if r := correct("REVERSED"); r.Effect != policy.Reject || r.Reason != "fin.reason.already_corrected" {
-		t.Errorf("a second reversal of one debit is rejected: %+v", r)
+		if slices.Contains(vocab.Targets, q.Target) != q.Registered {
+			t.Errorf("%s: the pack names %s: %v, want %v", q.Name, q.Target, !q.Registered, q.Registered)
+		}
 	}
 }
 
@@ -621,7 +631,12 @@ func TestTheInvestigationReadRuleDoesNotAuthoriseAWrite(t *testing.T) {
 	}
 	s := must(policy.NewSet(ver))
 	env := predicate.Env{Variables: map[string]predicate.Value{"subject_resource": predicate.Ref("txn_1"), "subject_resource.status": predicate.Enum("RESOLVED"),
-		"logical_resolution_epoch": predicate.Int(1), "transaction.failed_debit_state": predicate.Enum("NOT_POSTED")}}
+		"logical_resolution_epoch": predicate.Int(1)}}
+	for name, typ := range vocab.Scope.Variables { // a write's own rule reads a state of the evidence: any value will do, the question is which rules apply
+		if _, set := env.Variables[name]; !set && typ.Kind == predicate.KindEnum {
+			env.Variables[name] = predicate.Enum(typ.Values[0])
+		}
+	}
 	at := func(target string) policy.Result {
 		r, err := s.Evaluate(ver.PolicyID(), policy.Request{Target: target, Now: 200, AdmittedAt: 200, Env: env})
 		if err != nil {
@@ -634,10 +649,14 @@ func TestTheInvestigationReadRuleDoesNotAuthoriseAWrite(t *testing.T) {
 		t.Fatalf("the investigation node is permitted by a rule: %+v", node)
 	}
 	readRule := node.Applied[0].RuleID
-	for _, suffix := range []string{".cap.reverse_failed_debit", ".cap.refund_unmatched_charge", ".cap.place_dispute_hold"} {
-		for _, applied := range at(target(suffix)).Applied {
+	for _, write := range shippedPolicy(t).Writes {
+		r := at(write)
+		if len(r.Applied) == 0 {
+			t.Errorf("%s: no rule applies to it: the test proves nothing", write)
+		}
+		for _, applied := range r.Applied {
 			if applied.RuleID == readRule {
-				t.Errorf("%s: the investigation node's read rule %s applies to a write", suffix, readRule)
+				t.Errorf("%s: the investigation node's read rule %s applies to a write", write, readRule)
 			}
 		}
 	}
