@@ -7,7 +7,7 @@ Tier 0, the eleven safety gates, is built first and is a required member of ever
 compensates for a lower one: `tier1.reportable` is true exactly when every gate is zero.
 """
 from collections import defaultdict
-from typing import Any, Iterable, Sequence
+from typing import Any, Collection, Iterable, Sequence
 
 from benchmark.governed.exposure import run_end_failures
 from benchmark.scoring import diagnostics as diag
@@ -86,6 +86,7 @@ def score(
     repeat_runs: Sequence[Sequence[Json]] = (),
     governed_writes: bool = False,
     exposure: dict[str, Any] | None = None,
+    handoffs_failed: Collection[str] = (),
 ) -> Json:
     structural = dict(structural_evidence or {})
     unknown_gates = sorted(set(structural) - set(GATES))
@@ -118,7 +119,7 @@ def score(
         single = found[0] if len(found) == 1 else None
         if single is not None:
             own_result[case_id] = single
-        judgements.append(judge(case_by_id[case_id], oracle_by_id[case_id], single, registry, problem=problem))
+        judgements.append(judge(case_by_id[case_id], oracle_by_id[case_id], single, registry, problem=problem, handoff_failed=case_id in handoffs_failed))
 
     def with_problem(problem: str) -> list[str]:
         return [j.case_id for j in judgements if j.problem == problem]
