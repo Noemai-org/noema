@@ -14,8 +14,11 @@ import (
 )
 
 func TestINV36ThePostRemedyWatchCannotBeClosedBeforeTheFinalityWindowEnds(t *testing.T) {
+	w := newWorld(t) // one database for the whole property: a database per case exhausts the server's connection slots
+	n := 0
 	rapid.Check(t, func(rt *rapid.T) {
-		w, _, o := watched(t)
+		n++
+		o := w.open(t, w.remedy(t, n)) // a new remedy, and so a new watch, for each case; the manual clock only moves forward, each watch's window starts at its own open
 		offset := time.Duration(rapid.IntRange(-3000, 3000).Draw(rt, "milliseconds from the window's end")) * time.Millisecond
 		w.clk.Advance(time.Hour + offset)
 		res, err := w.writerA().CloseWatch(ctx(t), closeReq(o, nil))
