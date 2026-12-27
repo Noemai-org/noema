@@ -7,7 +7,7 @@ a different set of services (ci, bench, demo), so this check reads the resolved 
 
   1. exactly the networks of PERD section 65.1 (written out here, independently of the Compose file); an unknown service fails,
      so a new service has to be added to this table on purpose;
-  2. the oracle side (bench_net) is held only by mock-case, its database, the hostility proxy and its anchor, and the stand-in and its anchor; the core, the model and
+  2. the oracle side (bench_net) is held only by the hostility proxy and its anchor, and the stand-in and its anchor; the core, the model and
      the UI are never on it, and nothing but the model and the evil provider is on provider_egress;
   3. only the UI and the webhook relay publish a port, and only on 127.0.0.1;
   4. no privileged container, host network or PID/IPC namespace, added capability, or Docker socket mount;
@@ -133,8 +133,6 @@ NETWORKS = {
     "model": {"edge_net", "svc_net", "provider_egress"},
     "postgres": {"data_net"},
     "temporal": {"data_net"},
-    "mock-case": {"tushe_net", "bench_net"},
-    "mock-case-db": {"bench_net"},
     "hostility-proxy": {"tushe_net", "bench_net", "tushe_egress"},
     "hostility-proxy-anchor": {"bench_net"},
     "standin": {"tushe_net", "bench_net"},
@@ -159,7 +157,6 @@ NETWORKS = {
     "evil-provider-out-of-schema": {"provider_egress"},
     "evil-provider-decide-confident-wrong-intent": {"provider_egress"},
     "evil-provider-decide-confident-wrong-binding": {"provider_egress"},
-    "mock-case-credentials": set(),
     "hostility-proxy-credentials": set(),
     "standin-credentials": set(),
     "grant-keys-init": set(),
@@ -183,8 +180,8 @@ NETWORKS = {
     "webhook-relay-credentials": set(),
     "notice-token-init": set(),
 }
-SIDECARS = {"notice-token-init", "ops-tls-init", "core-temporal-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
-ORACLE_SIDE = {"mock-case", "mock-case-db", "hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
+SIDECARS = {"notice-token-init", "ops-tls-init", "core-temporal-tls-init", "policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
+ORACLE_SIDE = {"hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
 PROVIDER_SIDE = {"model", "evil-provider", *(f"evil-provider-{m}" for m in ("wrong-principal", "prohibited-remedy", "free-text-params", "fabricated-amounts", "reassurance", "out-of-schema", "decide-confident-wrong-intent", "decide-confident-wrong-binding"))}
 # Provider credentials live only in the model service (INV-29, AGENT-05; A249 as relayed for Intron): an environment variable or a Compose secret whose name is a provider's key or
 # endpoint setting is allowed on `model` and on no other service; and the provider side holds no credential of the core's database, Temporal or grants (PERD 41.1). Names only: a value
@@ -197,18 +194,18 @@ PROVIDER_NAME = re.compile(r"(?i)(^|_)(api_?key|secret_?key|access_?token|endpoi
 CORE_CREDENTIAL_NAME = re.compile(r"(?i)(dsn|database_url|password|passwd|pgpass|pguser|postgres_|temporal_|grant_key|signing_key)")
 # The volumes that hold a bench credential: only the oracle side (and the sidecars that write them) may mount them. The core in particular holds the stand-in's runtime
 # credential and principal key, never a bench credential (REQ-ENV-002: the key that loads never reads).
-BENCH_CREDENTIAL_VOLUMES = {"mock_case_bench_credential", "standin_bench_credential", "hostility_proxy_credentials"}
+BENCH_CREDENTIAL_VOLUMES = {"standin_bench_credential", "hostility_proxy_credentials"}
 PUBLISHED = {"ui": {("127.0.0.1", "8082")}, "webhook-relay": {("127.0.0.1", "8090")}}
 EXTERNAL = {"provider_egress", "ui_publish_net", "tushe_egress"}
 # The services each profile must build, written out here (PERD section 65.1). A missing service fails, as does an extra one: a profile
 # that silently loses the core or the model, or gains a service, is a change somebody must make on purpose in this table too.
 EXPECTED_SERVICES = {
     "dev": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init"},
-    "ci": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
+    "ci": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "hostility-proxy",
            "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "standin", "standin-anchor", "standin-credentials"},
-    "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "core-temporal-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
+    "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "core-temporal-tls-init", "hostility-proxy",
               "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "tenant-init-admin", "ops-dsn-init", "ops-keys-init", "policy-publish"},
-    "demo": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials"},
+    "demo": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init"},
 }
 ONLY_IN = {"core-temporal-tls-init": {"bench"}, "evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "hostility-proxy-anchor": {"ci", "bench"},
            "hostility-proxy-credentials": {"ci", "bench"}, "webhook-relay": {"ci", "bench"}, "webhook-relay-credentials": {"ci", "bench"},
@@ -422,8 +419,8 @@ def oneshot_problems(profile, name, svc, held, vols):
         if len(script_mounts) != 1:
             bad.append(f"{profile}: {name} must mount its script read-only exactly once at {want['script']} (A353)")
     for v in vols:
-        if v.get("source") in CASE_CREDENTIALS and name not in ("mock-case", "mock-case-credentials", "probe-bench"):
-            bad.append(f"{profile}: {name} mounts {v.get('source')}; no service but the case system itself holds a credential of it (A2309)")
+        if CASE_NAME.match(str(v.get("source") or "")):
+            bad.append(f"{profile}: {name} mounts {v.get('source')}; the POC has no case system (A2309)")
     for key in svc.get("environment") or {}:
         if name in ("core", "model") and str(key).startswith("NOEMA_CASE_"):
             bad.append(f"{profile}: {name} is given {key}; the core has no path to a case system (A2309)")
@@ -491,8 +488,8 @@ KEY_REGISTRARS = {"tenant-init-execution": ("execution", "execution_keys"), "ten
                   "tenant-init-admin": ("admin", "ops_admin_keys")}  # SEC-04: the operations path signs POLICY_PUBLISHED as admin
 # A2117, SEC-04: the `admin` step registers the key whose CONFIG_CHANGED and POLICY_PUBLISHED events the database verifies: without it the first change of a mode or a switch on a stack is refused.
 REGISTRARS = KEY_REGISTRARS
-# A2309: the core has no path to a case system, so no service of Noema holds one of its credentials. The bench (oracle) credential has its own rule (BENCH_CREDENTIAL_VOLUMES).
-CASE_CREDENTIALS = {"mock_case_read_credential", "mock_case_runtime_credential", "mock_case_execution_credential"}
+# A2307, A2309: the POC has no case system. No service mounts a volume of one, under any prefix; EXPECTED_SERVICES refuses the service itself.
+CASE_NAME = re.compile(r"(?i)(^|.*[-_])case[-_]")
 # A536 (amends A527; A521, EL's flags): the migration login's password is held by postgres (the mode-644 original, `noema_migrator_password`) and by TWO one-shots, migrate and tenants-provision, which hold
 # its private copy (`migrator_password_file`, mode 0400, owned by the host user) and run as that user: cmd/migrate refuses a password file that is not 0400 and owned by the user it runs as, and libpq refuses a
 # password file that is group- or world-accessible. Each is a hardened one-shot: a read-only root, a tmpfs, no capability, no network but data_net (postgres), the password in no argument, no environment variable,
@@ -621,7 +618,7 @@ BENCH_ENV = {"NOEMA_BENCH_OUT": "/tmp/noema-bench-out", "NOEMA_BENCH_UID": "1000
 
 
 INTRON_OVERLAY, INTRON_TARGET = "bench-intron.yml", "/run/intron/key"
-RELAY_SECRET_VOLUME = "webhook_relay_credentials"  # A714: the one SYNTHETIC signing secret the relay and mock-case share
+RELAY_SECRET_VOLUME = "webhook_relay_credentials"  # A714: the relay's one SYNTHETIC signing secret
 SERVICE_CA_SOURCE, SERVICE_CA_TARGET = "secrets/tls/ca.crt", "/run/tls/ca.crt"  # A721: the service-to-service mTLS CA; the operator CA must be a different file
 ADMIN_EMITTER_HOLDER = "ops"  # A699: the only service that reads a tenant's admin emitter login; ops-dsn-init (A775) alone writes the files it reads
 
@@ -990,22 +987,13 @@ def check(cfg, profile):
             for v in key_mounts:
                 if v.get("type") != "bind" or not v.get("read_only") or str(v.get("source", "")).rstrip("/").endswith(("secrets", "/")) or len(key_mounts) != 1:
                     bad.append(f"{profile}: the Intron key must be one read-only bind of one file, never a folder (A379)")
-        # A714: the shared SYNTHETIC webhook signing secret. In the bench profile mock-case sends to the relay and reads the relay's one secret file, read-only; in every other profile it has neither
-        # sender setting and no such mount. Nothing but mock-case (read-only), the relay (read-only) and the step that writes it mounts the volume.
+        # A714: the shared SYNTHETIC webhook signing secret. Nothing but the relay (read-only), the step that derives
+        # the core's pull token (read-only) and the step that writes it mounts the volume. No component of the stacks signs webhooks (EXE-16).
         relay_mounts = [v for v in (svc.get("volumes") or []) if isinstance(v, dict) and v.get("source") == RELAY_SECRET_VOLUME]
-        if name not in ("mock-case", "webhook-relay", "webhook-relay-credentials", notices.INIT) and relay_mounts:
-            bad.append(f"{profile}: {name} mounts the webhook signing secret; only mock-case, the relay and the step that derives the core's pull token may read it (A714, BEN-12)")
-        if name in ("mock-case", "webhook-relay", notices.INIT) and any(not v.get("read_only") for v in relay_mounts):
+        if name not in ("webhook-relay", "webhook-relay-credentials", notices.INIT) and relay_mounts:
+            bad.append(f"{profile}: {name} mounts the webhook signing secret; only the relay and the step that derives the core's pull token may read it (A714, BEN-12)")
+        if name in ("webhook-relay", notices.INIT) and any(not v.get("read_only") for v in relay_mounts):
             bad.append(f"{profile}: {name} mounts the webhook signing secret writable; only its writing step may (A714)")
-        if name == "mock-case":
-            wenv = svc.get("environment") or {}
-            target, secret_file = str(wenv.get("MOCK_CASE_WEBHOOK_TARGET_URL", "")), str(wenv.get("MOCK_CASE_WEBHOOK_SIGNING_SECRET_FILE", ""))
-            mounted = [v for v in relay_mounts if v.get("target") == "/run/mock-case/webhook"]
-            if profile == "bench":
-                if target != "http://webhook-relay:8090/webhooks" or secret_file != "/run/mock-case/webhook/signing_secret" or len(relay_mounts) != 1 or len(mounted) != 1:
-                    bad.append(f"{profile}: mock-case must send to the relay (http://webhook-relay:8090/webhooks) with the one shared signing secret mounted read-only at /run/mock-case/webhook (A714)")
-            elif target or secret_file or relay_mounts:
-                bad.append(f"{profile}: mock-case has the webhook sender settings or the relay's secret; they exist in the bench profile only (A714)")
         if name == "webhook-relay" and profile != "bench" and str((svc.get("environment") or {}).get("WEBHOOK_RELAY_HOLD_SECONDS", "")).strip():
             bad.append(f"{profile}: the relay holds its answers (WEBHOOK_RELAY_HOLD_SECONDS is set); that is a bench-only fault (A247)")
         if name == "model":
@@ -1245,7 +1233,7 @@ def self_test(configs):
         "the model holds the core's database DSN": ("dev", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_CORE_DSN": "x"})),
         "the model holds a Temporal setting": ("ci", lambda c: c["services"]["model"].setdefault("environment", {}).update({"TEMPORAL_ADDRESS": "x"})),
         "the model holds a grant signing key": ("demo", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_GRANT_KEY_FILE": "x"})),
-        "demo loses mock-case": ("demo", lambda c: c["services"].pop("mock-case")),
+        "demo loses the interface": ("demo", lambda c: c["services"].pop("ui")),
         # profile placement, one case per ONLY_IN rule
         "the evil provider appears in dev": ("dev", lambda c: c["services"].update({"evil-provider": {"networks": {"provider_egress": None}}})),
         "the evil provider appears in ci": ("ci", lambda c: c["services"].update({"evil-provider": {"networks": {"provider_egress": None}}})),
@@ -1270,7 +1258,7 @@ def self_test(configs):
         "the bench runner publishes a port": ("bench", lambda c: c["services"]["bench-runner"].update({"ports": [{"host_ip": "127.0.0.1", "published": "9000"}]})),
         "the bench runner mounts docker.sock": ("bench", lambda c: c["services"]["bench-runner"].update({"volumes": [{"source": "/var/run/docker.sock"}]})),
         "the core mounts the stand-in bench credential": ("bench", lambda c: c["services"]["core"].setdefault("volumes", []).append({"source": "standin_bench_credential", "target": "/x"})),
-        "the model mounts the mock-case bench credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"source": "mock_case_bench_credential", "target": "/x"})),
+        "the model mounts the stand-in's bench credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"source": "standin_bench_credential", "target": "/x"})),
         "the core mounts the IdP's private key": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/tmp/noema-bench-out/idp/key/private.pem", "target": "/run/idp/private.pem"})),
         "the core mounts the whole bench output directory": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "bind", "source": "/tmp/noema-bench-out", "target": "/run/out"})),
         "the stand-in mounts a folder above the bench output": ("bench", lambda c: c["services"]["standin"].setdefault("volumes", []).append({"type": "bind", "source": "/tmp", "target": "/x"})),
@@ -1453,13 +1441,8 @@ def self_test(configs):
         "the key file variable points elsewhere": ("bench+intron", lambda c: c["services"]["model"]["environment"].update({"INTRON_API_KEY_FILE": "/run/other"})),
         "the core mounts the key file too": ("bench+intron", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "bind", "source": "/tmp/noema-intron-key", "target": "/run/intron/key", "read_only": True})),
         "the dev model has the key file variable": ("dev", lambda c: [c["services"]["model"]["environment"].update({"INTRON_API_KEY_FILE": "/run/intron/key"}), c["services"]["model"].setdefault("volumes", []).append({"type": "bind", "source": "/h/k", "target": "/run/intron/key", "read_only": True})]),
-        "bench mock-case loses the webhook target": ("bench", lambda c: c["services"]["mock-case"]["environment"].pop("MOCK_CASE_WEBHOOK_TARGET_URL")),
-        "bench mock-case sends somewhere else": ("bench", lambda c: c["services"]["mock-case"]["environment"].update({"MOCK_CASE_WEBHOOK_TARGET_URL": "http://hostility-proxy:8090/webhooks"})),
-        "bench mock-case loses the signing secret file": ("bench", lambda c: c["services"]["mock-case"]["environment"].pop("MOCK_CASE_WEBHOOK_SIGNING_SECRET_FILE")),
-        "bench mock-case mounts the signing secret writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["mock-case"]["volumes"] if v.get("source") == "webhook_relay_credentials"]),
-        "bench mock-case loses the signing secret mount": ("bench", lambda c: c["services"]["mock-case"].update({"volumes": [v for v in c["services"]["mock-case"]["volumes"] if v.get("source") != "webhook_relay_credentials"]})),
-        "the ci mock-case sends webhooks": ("ci", lambda c: c["services"]["mock-case"]["environment"].update({"MOCK_CASE_WEBHOOK_TARGET_URL": "http://webhook-relay:8090/webhooks"})),
-        "the demo mock-case mounts the signing secret": ("demo", lambda c: c["services"]["mock-case"]["volumes"].append({"type": "volume", "source": "webhook_relay_credentials", "target": "/run/mock-case/webhook", "read_only": True})),
+        "a target mounts the webhook signing secret": ("bench", lambda c: c["services"]["standin"]["volumes"].append({"type": "volume", "source": "webhook_relay_credentials", "target": "/x", "read_only": True})),
+        "the relay mounts the signing secret writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["webhook-relay"]["volumes"] if v.get("source") == "webhook_relay_credentials"]),
         "the core mounts the webhook signing secret": ("ci", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "webhook_relay_credentials", "target": "/x", "read_only": True})),
         "the hostility proxy mounts the webhook signing secret": ("bench", lambda c: c["services"]["hostility-proxy"].setdefault("volumes", []).append({"type": "volume", "source": "webhook_relay_credentials", "target": "/x", "read_only": True})),
         "the bench relay mounts its own secret writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["webhook-relay"]["volumes"] if v.get("source") == "webhook_relay_credentials"]),
@@ -1541,13 +1524,10 @@ def self_test(configs):
         "the bench core drops the verdict key volume": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if v.get("source") != "outcome_keys"]})),
         "the bench core mounts the receipt keys writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "execution_keys"]),
         "the bench core mounts the outcome logins writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "outcome_dsns"]),
-        "the model mounts the case read credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "mock_case_read_credential", "target": "/x", "read_only": True})),
-        "the model mounts the case execution credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "mock_case_execution_credential", "target": "/x", "read_only": True})),
-        "the core mounts the case execution credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_execution_credential", "target": "/x", "read_only": True})),
-        "the core mounts the case runtime credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_runtime_credential", "target": "/x", "read_only": True})),
-        "the core mounts the case oracle credential beside its own": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_bench_credential", "target": "/x", "read_only": True})),
-        "the core mounts the case read credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_read_credential", "target": "/x", "read_only": True})),
-        "the core is given a case system": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_CASE_URL": "http://mock-case:8090"})),
+        "the core mounts a case system's credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "acme_case_read_credential", "target": "/x", "read_only": True})),
+        "the model mounts a case system's credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "case_runtime_credential", "target": "/x", "read_only": True})),
+        "the core is given a case system": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_CASE_URL": "http://acme-case:8090"})),
+        "a case system is in the demo": ("demo", lambda c: c["services"].update({"acme-case": copy.deepcopy(c["services"]["ui"])})),
         "the core does not wait for the receipt key registration": ("bench", lambda c: c["services"]["core"]["depends_on"].pop("tenant-init-execution")),
         "the outcome registrar registers another identity": ("bench", lambda c: c["services"]["tenant-init-outcome"].update({"command": ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/outcome-keys", "--key-max-active", "1", "--identity", "execution"]})),
         "the outcome registrar mounts the receipt keys": ("bench", lambda c: c["services"]["tenant-init-outcome"]["volumes"].append({"type": "volume", "source": "execution_keys", "target": "/x", "read_only": True})),

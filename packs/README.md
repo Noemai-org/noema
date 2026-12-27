@@ -23,7 +23,7 @@ A pack is the data that tells the core what a particular kind of business needs:
 - `fintech_v1.json`, the three packs in `conformance/`, and eight crafted bad packs in `fixtures/bad_packs/` exist.
 - `tools/packcheck` validates a pack (`validate`) and the manifest (`manifest`); `make contracts-validate` runs both on the fintech pack.
 - The manifest `fintech/manifest.v3.json` pins the files the core loads (version 5 is the shipped version); the sections below describe what it lists and why.
-- The shape tests in `packs/tests/` cover pack shapes, the role-to-capability map, input schemas, templates, the taxonomy coverage and the mock-case shape.
+- The shape tests in `packs/tests/` cover pack shapes, the role-to-capability map, input schemas, templates and the taxonomy coverage.
 
 ## What is not done
 

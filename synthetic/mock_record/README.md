@@ -1,6 +1,6 @@
 # synthetic/mock_record
 
-**Implements:** REQ-ENV-013 (task ENV-25, rulings A861 and A862; [REC] in the PERD), REQ-CAP-007 (speaks `contracts/schemas/action-connector.v1.json` natively), INV-14, INV-22, INV-33, INV-37; the pattern of `synthetic/mock_case` (REQ-ENV-008).
+**Implements:** REQ-ENV-013 (task ENV-25, rulings A861 and A862; [REC] in the PERD), REQ-CAP-007 (speaks `contracts/schemas/action-connector.v1.json` natively), INV-14, INV-22, INV-33, INV-37; REQ-ENV-008.
 **Built by:** the Benchmark Owner.
 **Status:** first slice, 5 Dec 2026. SYNTHETIC: every response carries `X-Mock-Record-Synthetic: true`, the clock is a SYNTHETIC clock kept in the database, and every record is invented. Results from it are "deterministic synthetic verification". It has not been run by the qualification kit.
 

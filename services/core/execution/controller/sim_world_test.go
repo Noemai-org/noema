@@ -1,6 +1,6 @@
 // The deterministic simulation for the spend-and-dispatch protocol (D7, PERD section 27.3). It is test support:
 // World implements the controller's ports in memory, with the guarantees the real ledger gets from a SERIALIZABLE
-// Postgres transaction. It is NOT a substitute for the real Postgres and mock-case runs. Everything is SYNTHETIC.
+// Postgres transaction. It is NOT a substitute for the real Postgres and target runs. Everything is SYNTHETIC.
 package controller_test
 
 import (
