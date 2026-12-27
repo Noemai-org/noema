@@ -144,6 +144,20 @@ class G3HiddenWorkflow(unittest.TestCase):
         self.assertIn("exit 1", last["run"])
         self.assertEqual(last["env"]["CODE"], "${{ steps.verdict.outputs.code }}")
 
+    def test_only_a_run_from_the_default_branch_may_start_and_a_planted_other_ref_is_caught(self) -> None:  # A2329, A2323
+        # A dispatch can name any branch, and the job runs that branch's code with the seed in its environment: the job itself must refuse every ref but main, before the environment's approval is even asked.
+        def problems(doc: dict) -> list[str]:
+            gate = str(doc["jobs"]["hidden"].get("if", "")).replace(" ", "")
+            return [] if gate in ("github.ref=='refs/heads/main'", "${{github.ref=='refs/heads/main'}}") else ["the job does not refuse a ref other than main"]
+
+        self.assertEqual(problems(DOC), [])
+        for planted in (None, "github.ref != 'refs/heads/main'", "github.ref == 'refs/heads/feature'", "always()", "github.ref_name == 'main' || true"):
+            doc = copy.deepcopy(DOC)
+            doc["jobs"]["hidden"].pop("if", None)
+            if planted:
+                doc["jobs"]["hidden"]["if"] = planted
+            self.assertNotEqual(problems(doc), [])
+
     def test_actions_are_pinned_and_checkout_keeps_no_credentials(self) -> None:
         for s in steps(DOC):
             if "uses" in s:
