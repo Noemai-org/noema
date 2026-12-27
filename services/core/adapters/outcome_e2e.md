@@ -20,7 +20,7 @@ Until 26 December 2026 these tests ran on `mock-case`. Rulings A2309 and A2310 t
 | File | What it proves |
 |---|---|
 | `governed_write_test.go` | One grant writes once and every step is on the Record. A spent grant, a second grant, a race, a reused key, another record, the kill switch, eight concurrent grants, another tenant and a lost reply never make a second effect |
-| `us06_test.go`, `us16_test.go`, `ec_e02_test.go` | The reply is lost after a commit; the write never commits; the target answers success and did nothing |
+| `us06_test.go`, `us16_test.go`, `ec_e02_test.go`, `answer_faults_test.go` | A failure answer is never read as the outcome. The reply is lost after a commit; the write never commits; the target answers success and did nothing |
 | `crash_test.go` | The core is killed at named boundaries (table below; Linux only) |
 | `receipt_contract_test.go`, `receipt_refused_test.go`, `signature_test.go` | Every receipt follows its contract; a receipt signed by a key that is not Execution's is not stored |
 | `policy_*_test.go` | A policy that changes voids the grant, and Trust decides again |
