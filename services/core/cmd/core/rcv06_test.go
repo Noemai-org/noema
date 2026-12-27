@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
 func rcvStatesWant(t *testing.T, r *rcvRig, want ...orchestrator.State) {
@@ -114,8 +115,10 @@ func TestRCV06A1436TheRealDispatchCountAndAGovernedEscalateStartNoWorkflow(t *te
 	if err != nil || res.Investigation.State != "ESCALATING" {
 		t.Fatalf("final %+v, %v", res.Investigation, err)
 	}
-	if len(r.counts) != 2 || r.counts[0].Used != 0 || r.counts[1].Used != 1 || r.counts[1].Limit != orchestrator.PERDMaxDispatchesPerKey {
-		t.Fatalf("the T12 counts %+v; want 0 then 1 of %d", r.counts, orchestrator.PERDMaxDispatchesPerKey)
+	// The gate of T11 ends the second evaluation before T12 asks, so the count after the write is read here, from the same port and key.
+	after, err := r.dispatches.Count(rcvCtx(t), intake.DispatchKey{TenantID: rcvTenant, CorrelationID: rcvCorr, CapabilityID: r.cap, TargetRef: r.subject})
+	if err != nil || len(r.counts) != 1 || r.counts[0].Used != 0 || after.Used != 1 || after.Limit != orchestrator.PERDMaxDispatchesPerKey {
+		t.Fatalf("the T12 counts %+v, then %+v, %v; want 0 then 1 of %d", r.counts, after, err, orchestrator.PERDMaxDispatchesPerKey)
 	}
 	if r.escStarts != 0 {
 		t.Fatalf("a governed ESCALATE started %d escalation workflows", r.escStarts)
