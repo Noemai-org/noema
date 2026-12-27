@@ -44,7 +44,9 @@ type endWorld struct {
 	rec                *chain.Appender
 	orch, adm, tr, out *pgxpool.Pool
 	arrivals           handoffArrivals
-	version            int64 // of the tenant's default handoff setting
+	version            int64         // of the tenant's default handoff setting
+	trust              *pgxpool.Pool // Trust's own login, made by the first escalatedAbout
+	turns              int           // each escalatedAbout is a turn of its own
 }
 
 func newEndWorld(t *testing.T) *endWorld { return newEndWorldWith(t, nil) }
