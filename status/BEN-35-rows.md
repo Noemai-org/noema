@@ -45,3 +45,13 @@ Overlap: no open PR touches `lib_rows.py`, `generate.py`'s new function or the m
 - A real-stack run of a do-nothing executor is not possible for 37 of 42 cases: the driver does not drive their `governed_*`/`fault.*` events (needs #1920/#1588), so they are ERROR (NOT_EVALUATED), never a pass. The inert proof is by the real judge over the real generated cases. The five that can run need the GW1 stack.
 - The expected Record events are the events the PERD §32.2 names for each handling; none has been observed from a running target.
 - Unobserved red (A770): `0c963688d` has no CI run.
+
+# Session 2026-12-27 · BEN-35 · BO1 fork: coverage totals from executed result IDs (Codex on #1923, A2323)
+| Codex ask | Fix | Evidence |
+|---|---|---|
+| coverage derived from executed result IDs | `benchmark/matrix/executed.py` (`read_results`, `coverage`, CLI exit 0/1/2/3) | `test_executed_coverage.py` Derivation and Guard classes |
+| unexecutable rows stay NOT RUN/ERROR | ERROR result is not executed; a named case with no result makes the row NOT_RUN; no result at all exits 3 | same |
+| guard fails on open row or skipped test | `skipped_tests` finds decorators and calls in the syntax tree over `guarded_test_files` | `SkippedTests` |
+| must prove it can fail (A2323) | six plants in `plants.py`, each run in a child process and each must turn the suite red | `EachPlantTurnsTheSuiteRed`; red commit `eeb6048a2`; CI plant marker `.plant/claimed-covered` run linked in the PR comment |
+| Makefile/workflow overlap with #1912 and #1918 | merged both branches (Makefile `.PHONY` kept `bench-rows` and `bench-replay-twice`); no rebase | merge `64cb64502` |
+Not done: no real-stack run (37 rows-v1 cases need the #1588 driver); `executed` is not yet wired into a workflow (the dispatch has no results of a rows run to read until a driver exists). `test_all_suites.py` holds one `skipUnless(make)` and is outside the guarded list, said in `executed.guarded_test_files`.
