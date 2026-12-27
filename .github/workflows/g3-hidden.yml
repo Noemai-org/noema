@@ -54,7 +54,7 @@ jobs:
           set -eu
           echo "::add-mask::$NOEMA_HIDDEN_SEED"
           python -m benchmark.hidden generate --out "$SUITE_DIR"
-      - name: Canary (a build with its protections off, bench profile only)
+      - name: Canary (a build with its protections off, test profile only)
         id: canary
         run: |
           set +e
