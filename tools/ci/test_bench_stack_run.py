@@ -4,7 +4,9 @@ Usage: python3 -I tools/ci/test_bench_stack_run.py"""
 import json
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -67,6 +69,56 @@ class Plan(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertRegex(text, r"--provider-mode")
         self.assertIsNone(re.search(r"(?i)heldout|held-out|oracle", text))
+
+
+FAKE_MAKE = """#!/usr/bin/env bash
+echo "$1" >> "$FAKE_LOG"
+if [ "$1" = reset ]; then exit "${FAKE_RESET_EXIT:-0}"; fi
+exit 1
+"""
+
+
+class ResetBeforeEverySuite(unittest.TestCase):
+    """The real script in a sandbox repository with a recording `make` that fails at `bench-up`: it shows what ran before the stack, and in what order. What a real `make reset` empties needs the stack."""
+
+    def sandbox(self, root: Path, plant_no_reset: bool = False) -> Path:
+        (root / "tools/ci").mkdir(parents=True)
+        (root / "benchmark/suites").mkdir(parents=True)
+        (root / "bin").mkdir()
+        text = SCRIPT.read_text(encoding="utf-8")
+        if plant_no_reset:
+            text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("make reset")) + "\n"
+        (root / "tools/ci/bench_stack_run.sh").write_text(text, encoding="utf-8")
+        shutil.copy(ROOT / "benchmark/suites/suites.json", root / "benchmark/suites/suites.json")
+        fake = root / "bin/make"
+        fake.write_text(FAKE_MAKE, encoding="utf-8")
+        fake.chmod(0o755)
+        return root
+
+    def run_suite(self, suite: str = "us", reset: str | None = None, reset_exit: str = "0", plant_no_reset: bool = False) -> tuple[int, list[str]]:
+        with tempfile.TemporaryDirectory() as d:
+            root = self.sandbox(Path(d), plant_no_reset)
+            log = root / "make.log"
+            env = {k: v for k, v in os.environ.items() if k not in ("BENCH_RESET", "BENCH_MAX_BODY_BYTES")}
+            env.update(PATH=f"{root / 'bin'}:{env['PATH']}", FAKE_LOG=str(log), FAKE_RESET_EXIT=reset_exit, BENCH_MAX_BODY_BYTES="1048576")
+            if reset is not None:
+                env["BENCH_RESET"] = reset
+            got = subprocess.run(["bash", str(root / "tools/ci/bench_stack_run.sh"), suite, "r1"], capture_output=True, text=True, env=env, check=False)
+            return got.returncode, log.read_text(encoding="utf-8").split() if log.exists() else []
+
+    def test_every_suite_resets_before_the_stack_starts(self) -> None:
+        for suite in ("us", "chaos", "evil-reassurance", "evil-decide_confident_wrong:intent"):
+            self.assertEqual(self.run_suite(suite), (2, ["reset", "bench-up"]), suite)
+
+    def test_a_failed_reset_stops_the_suite_before_the_stack_starts_and_is_exit_2(self) -> None:
+        self.assertEqual(self.run_suite(reset_exit="1"), (2, ["reset"]))
+
+    def test_the_documented_skip_is_the_only_way_to_run_without_a_reset(self) -> None:
+        self.assertEqual(self.run_suite(reset="0"), (2, ["bench-up"]))
+        self.assertEqual(self.run_suite(reset="1"), (2, ["reset", "bench-up"]))
+
+    def test_a_script_with_the_reset_removed_runs_no_reset_so_the_checks_above_would_go_red(self) -> None:  # the planted fault
+        self.assertEqual(self.run_suite(plant_no_reset=True), (2, ["bench-up"]))
 
 
 if __name__ == "__main__":

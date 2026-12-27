@@ -72,6 +72,22 @@ def outcome(out: Path, suite: str, run_id: str, exit_code: int) -> dict[str, Any
     return {**base, "status": "FAILED", "reason": f"the record's status is {status!r}"}
 
 
+def reset_ok(record: dict[str, Any]) -> bool:
+    return True
+
+
+def aggregate(rows: list[dict[str, Any]]) -> int:
+    statuses = {r["status"] for r in rows}
+    for status, worst in (("NOT_RUN", 3), ("BAD_INPUT", 2), ("FAILED", 1)):
+        if status in statuses:
+            return worst
+    return 0
+
+
+def run_one(runner: Callable[[list[str]], int], cmd: list[str]) -> tuple[int, str | None]:
+    return runner(cmd), None
+
+
 def _write(out: Path, run_id: str, rows: list[dict[str, Any]]) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "all-run.json").write_text(json.dumps({"run_id": run_id, "suites": rows, "excluded": EXCLUDED}, indent=1) + "\n", encoding="utf-8")
