@@ -68,6 +68,14 @@ class Shards(unittest.TestCase):
         self.assertTrue(self.is_balanced(shards, weights), self.loads(shards, weights))
         self.assertEqual(len([i for i, sh in enumerate(shards) if PREFIX + "platform/db" in sh]), 1)
 
+    def test_the_weights_hold_a_figure_for_every_package_that_has_tests(self) -> None:  # CI capacity: a package with no figure counts DEFAULT seconds and the split drifts from the real load
+        weights, _ = self.real()
+        root = HERE.parent.parent / "services" / "core"
+        with_tests = sorted({str(p.parent.relative_to(root)) for p in root.rglob("*_test.go")})
+        self.assertGreater(len(with_tests), 150, "the check found too few test packages to mean anything")
+        missing = [d for d in with_tests if d not in weights]
+        self.assertEqual([], missing[:10], f"{len(missing)} of {len(with_tests)} test packages have no measured seconds in go_shard_weights.json")
+
     def test_a_bad_split_is_detected(self) -> None:
         weights, pkgs = self.real()
         everything_on_one = [pkgs, [], []]
