@@ -139,8 +139,8 @@ func TestAClarifyNeedsItsFactsAndOnlyAClarifyMayCarryThem(t *testing.T) {
 			t.Errorf("%s: error %v; want ErrRequest", name, err)
 		}
 	}
-	if n := w.count(t, `SELECT count(*) FROM decision_record`); n != 2 { // the two seeded dispositions only
-		t.Errorf("%d decision rows after the refusals; want only the seeded ones", n)
+	if n := w.count(t, `SELECT count(*) FROM decision_record`); n != 0 {
+		t.Errorf("%d decision rows after the refusals, want none", n)
 	}
 }
 

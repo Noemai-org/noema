@@ -4,14 +4,14 @@ Date: 2026-12-06 · Status: built: writes the Decision Record, grants, clarifica
 
 ## What this is for
 
-Record-first: before any grant exists, the decision that justifies it must be in the Record. This package writes the signed Decision Record and, for an ALLOW, each grant with its event, all in one transaction the caller supplies. If any append fails, nothing is written and nothing can be dispatched. It also writes clarification questions and confirmation requests, spends a confirmation once, links an action decision to its escalation disposition, and refuses writes while the tenant's kill switch is on.
+Record-first: before any grant exists, the decision that justifies it must be in the Record. This package writes the signed Decision Record and, for an ALLOW, each grant with its event, all in one transaction the caller supplies. If any append fails, nothing is written and nothing can be dispatched. It also writes clarification questions and confirmation requests, spends a confirmation once, and refuses writes while the tenant's kill switch is on.
 
 ## Tasks and requirements
 
 - TRU-05 – Decision Records written durably before grants – tasks.csv says Done
 - TRU-07 – Confirmation contract: binding_hash over the exact action, target and evidence – tasks.csv says In progress (blocked: true)
 - TRU-08 – Policy versions: the Record shows each version with its rules (A297, A1546) – tasks.csv says In progress (blocked: true)
-- TRU-10 – Disposition and action decision linkage: every action decision carries disposition_decision_id – tasks.csv says In progress
+- TRU-10 – Disposition and action decision linkage: every action decision carried disposition_decision_id while a handoff had write steps; none has now (A2309)
 - TRU-13 – Basis binding: the Decision's basis (policy rule versions, evidence snapshot, freshness) is built by ... – tasks.csv says Done
 - TRU-06 – Clocks and SLA evaluation: transaction time, complaint time, configured SLA (SYNTHETIC), elapsed ... – tasks.csv says In progress (blocked: true)
 - TRU-14 – The TRUST_REFUSED Record event: a Trust refusal is a Record event of its own kind (A205, Q4) – tasks.csv says Backlog (blocked: true)
@@ -23,18 +23,17 @@ Record-first: before any grant exists, the decision that justifies it must be in
 
 - `recorder.go` (`Write`), `clarification.go`, `confirmrequest.go`, `confirmation.go`, `inputkey.go` (one decision per input and confirmation state), `sla_event.go`.
 - `policy_evaluated.go` (TRU-08): `POLICY_EVALUATED`, in the decision's transaction, before `DECISION_MADE`. One event for each policy version that was evaluated, with an empty `rule_ids` when no rule of it matched (record-event minor 4.14), with `policy_id`, `policy_version` (`<policy_id>@<version>`), the sorted `rule_ids` and the `reason_codes` those rules state (left out when they state none; never the decision's own reasons). A decision made before the policy was evaluated writes none, a replay writes no second one, and a rule ID or reason the Record may not hold fails the whole write. The payload is `PolicyEvaluatedPayload` of `record-event.v4`, defined at minor 4.10 and allowing an empty `rule_ids` from 4.14, and the event carries 4.14.
-- Disposition linkage: an ALLOW with steps must name an ESCALATE decision, and its steps must be in the pack's escalation set injected as `Writer.Escalation`.
+- No decision rests on a handoff (REQ-TRU-010, INV-25; A2309): an ESCALATE carries no step and no grant, and `disposition_decision_id` is written by nothing. A stored record that names one is never returned as the answer to a new request.
 - Kill switch read inside the write: a request with steps is refused while the switch is on.
 - The reservation (A1130): `Request.StepReservations` (index-aligned with `Steps`, nil entries reserve nothing) and `Writer.Reserver` (`*exposure.Meter`). The room is taken in the decision's own READ COMMITTED transaction, once per decision, at the first step that carries a reservation and right before that step's grant, so the Record reads DECISION_MADE, the earlier grants, EXPOSURE_RESERVED, the later grants. A meter that refuses (over the envelope, no envelope, not READ COMMITTED) fails the whole decision closed: `ErrReservation`, wrapping the meter's own typed error. A reservation with no meter wired is `ErrReservationNotWired`. A second reservation in one request, a list that does not line up with the steps and a malformed unit or magnitude are `ErrRequest`. A stored decision (a replay) reserves nothing again. The recorder holds no unit and no number; the caller builds the reservation from the finality table's `Reserve` and the pack's unit (`reservation_test.go`). No caller passes one yet.
 - The freeze row (RES-02, REQ-RES-002, A794): `freeze.go`. `Request.Freeze` must be of the decision's tenant and correlation and follow from its reconciliation; `Writer.Freezes` says whether a row is already open. The event is appended after `STATE_RECONCILED` and before `DECISION_MADE`; with no `Freezes` the decision is refused (`ErrFreezeNotWired`).
-- 21 test files cover these paths, for example `kill_switch_test.go`, `confirmation_spend_test.go`, `escalation_link_test.go`.
+- The test files cover these paths, for example `kill_switch_test.go`, `confirmation_spend_test.go`, `handoff_authority_test.go`.
 
 ## What is not done
 
 - TRU-23: `Request.RefusalReason` (empty is CONFIRMATION_BINDING_MISMATCH, as before; or APPROVER_NOT_ELIGIBLE) is the `refusal_reason` of SECURITY_EVENT CONFIRMATION_REFUSED; any other value, or one with no `RefusedRequestID`, is `ErrRequest` (`refusal_reason_test.go`).
 - `doc.go`: a refusal before any evidence is read cannot be written (decision-record.v2 needs a snapshot); the display and signature of confirmation-request.v1, expiry and the answer events are not built here.
 - `doc.go`: no KILL_SWITCH_* event is emitted here; the control plane is `execution/controlplane` (EXE-06).
-- Building the escalation set from the pack's escalation plan is the production adapter's job (`orchestrator/portadapters`).
 
 ## Blockers and constraints
 
@@ -47,7 +46,7 @@ Record-first: before any grant exists, the decision that justifies it must be in
 
 ## What it needs
 
-- Pack escalation plan and confirmation TTL ceiling as data; the Record writer (`record/chain`).
+- Confirmation TTL ceiling as data; the Record writer (`record/chain`).
 
 ## Works with
 

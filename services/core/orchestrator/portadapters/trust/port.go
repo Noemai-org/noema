@@ -138,7 +138,7 @@ func (p Port) Decide(ctx context.Context, s orchestrator.Session, intentRef stri
 		if res.DecisionID == "" && p.Stopped != nil {
 			p.Stopped(string(outcome), stoppedAt(res), reasonCodes(res.Decision), res.FailedError)
 		}
-		d := orchestrator.Decision{ID: res.DecisionID, Outcome: outcome, Governed: res.Governed, ReasonCodes: reasonCodes(res.Decision)}
+		d := orchestrator.Decision{ID: res.DecisionID, Outcome: outcome, ReasonCodes: reasonCodes(res.Decision)}
 		if outcome == contracts.EnumsV1DecisionOutcomeWAIT {
 			d.WaitUntil = time.Unix(res.Decision.ReevaluateAt(), 0).UTC() // decide builds no WAIT without one
 		}

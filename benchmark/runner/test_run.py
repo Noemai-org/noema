@@ -1,8 +1,7 @@
-"""One case, one code path (REQ-BEN-002): reset, fixture, fault plan, baseline, inputs through the public API, clocks, the Record, the oracle's readout."""
+"""One case, one code path (REQ-BEN-002): reset, world, faults, baseline, inputs through the public API, clocks, the Record, the oracle's readout."""
 import json
 import tempfile
 import types
-from datetime import datetime, timezone
 import unittest
 from pathlib import Path
 from typing import Any
@@ -11,10 +10,10 @@ from benchmark.contracts import Contracts
 from benchmark.oracle_client import testdata as otd
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog
-from benchmark.oracle_client.transport import TransportError
-from benchmark.oracle_client.truth import MockCaseTruth
+from benchmark.oracle_client.test_oracle import truth
+from benchmark.oracle_client.transport import JsonClient, TransportError
 from benchmark.runner.api import PublicApi
-from benchmark.runner.control import MockCaseControl
+from benchmark.runner.control import LedgerControl
 from benchmark.runner.env import EnvironmentUnavailable, RunEnv, UnavailableFixtureLoader
 from benchmark.runner.run import CaseError, run_case, run_suite
 from benchmark.runner.suite import LoadedCase, Suite, load_suite
@@ -57,28 +56,45 @@ class Loader:
         self.seen.append((fixture["fixture_id"], [(m, p) for m, p, _ in self.stub.requests]))
 
 
+class Prepared:
+    """A governed world whose entries are already on the ledger: what is under test is the runner around it. SYNTHETIC."""
+
+    customer = None
+
+    def __init__(self, stub: otd.StubBench) -> None:
+        self.stub, self.seen = stub, []  # type: ignore[var-annotated]
+
+    def prepare(self, case: Json, fixture: Json, variant: Any = None) -> Json:
+        self.seen.append((case["case_id"], [(m, p) for m, p, _ in self.stub.requests]))
+        return fixture
+
+    def answers_own_confirmation(self, case: Json) -> bool:
+        return False
+
+
 class Rig:
     """A runner wired to a stand-in core and a stand-in bench listener, with the oracle log in a temp file."""
 
-    def __init__(self, script: Script | None = None, *, token: str = USER_TOKEN, with_log: bool = True, timeout_s: float = 2.0) -> None:
+    def __init__(self, script: Script | None = None, *, token: str = USER_TOKEN, with_log: bool = True, timeout_s: float = 2.0, prepared: bool = False) -> None:
         self.dir = tempfile.TemporaryDirectory()
-        self.log = Path(self.dir.name) / "mock-case.log"
-        self.log.write_text("")
+        self.log = Path(self.dir.name) / "ledger.log"
+        self.log.write_text(otd.listening_line() + "\n")
         self.noema = FakeNoema(script)
         self.stub = otd.StubBench()
-        self.token, self.with_log, self.timeout_s = token, with_log, timeout_s
+        self.token, self.with_log, self.timeout_s, self.prepared = token, with_log, timeout_s, prepared
         self.sessions: Sessions = Sessions(token)
 
     def __enter__(self) -> "Rig":
         self.noema.__enter__()
         self.stub.__enter__()
         self.loader = Loader(self.stub)
-        truth = MockCaseTruth(self.stub.url, otd.BENCH_TOKEN)
-        self.oracle = OracleClient(truth, refusal_log=RefusalLog(self.log) if self.with_log else None, governance=RecordGovernance("MODEL"),
+        self.oracle = OracleClient(truth(self.stub), refusal_log=RefusalLog(self.log) if self.with_log else None, governance=RecordGovernance("MODEL"),
                                    monetary=DeclaredAbsent("monetary_calls", "test run: no monetary route"))
-        self.env = RunEnv(api=PublicApi(self.noema.url), control=MockCaseControl(self.stub.url, otd.BENCH_TOKEN), oracle=self.oracle, fixtures=self.loader,
+        self.env = RunEnv(api=PublicApi(self.noema.url), control=LedgerControl(JsonClient(self.stub.url, token=otd.BENCH_TOKEN)), oracle=self.oracle, fixtures=self.loader,
                           sessions=self.sessions, run_id="run1", admin_token=ADMIN_TOKEN, tenant_id="ten_synth", settle_timeout_s=self.timeout_s,
                           poll_s=0.0, sleep=lambda s: None)
+        if self.prepared:
+            self.env.governed = Prepared(self.stub)
         return self
 
     def __exit__(self, *exc: Any) -> None:
@@ -94,6 +110,12 @@ def with_timeline(lc: LoadedCase, events: list[str], *, turns: list[str] | None 
     for text in turns or []:
         case["utterances"].append({"turn": len(case["utterances"]) + 1, "text": text})
     return LoadedCase(case, lc.fixture, lc.plan, lc.entry)
+
+
+def faulted_write(lc: LoadedCase, effect: str) -> bool:
+    """The case's one fault is this effect, on the ledger's apply, and its timeline needs no driver a plain run lacks."""
+    faults = (lc.plan or {}).get("faults", [])
+    return [(f["target"], f["operation"], f["effect"]) for f in faults] == [("mock-ledger", "apply", effect)] and all(e["event"].split(":")[0] in ("session_start", "clock_advance", "governed_state") for e in lc.case["events_timeline"])
 
 
 def errors(result: Json) -> list[str]:
@@ -140,34 +162,85 @@ class RunCase(unittest.TestCase):
         self.assertEqual(result["status"], "ERROR")
         self.assertIsNone(result["cost_usd_micros"])
 
-    def test_the_order_is_reset_fixture_plan_baseline_inputs(self) -> None:
-        lc = pick(lambda x: x.plan is not None and any(f["target"] == "mock-case" and f["effect"] == "DROP_RESPONSE" for f in x.plan["faults"]) and len(x.plan["faults"]) == 1)
-        with Rig() as rig:
-            run_case(rig.env, lc)
-            self.assertEqual(rig.loader.seen[0][1], [("POST", "/control/v1/reset")], "the fixture is loaded right after the reset, before anything else")
+    def test_the_order_is_reset_world_fixture_faults_baseline_inputs(self) -> None:
+        lc = pick(lambda x: faulted_write(x, "DROP_RESPONSE"))
+        with Rig(prepared=True) as rig:
+            result = run_case(rig.env, lc)
+            self.assertEqual(result["status"], "COMPLETED", result.get("error"))
+            self.assertEqual(rig.env.governed.seen[0][1], [("POST", "/control/v1/reset")], "the entry is put on the ledger right after the reset, before anything else")
+            self.assertEqual(rig.loader.seen[0][1], [("POST", "/control/v1/reset")])
             order = [(m, p) for m, p, _ in rig.stub.requests]
-            self.assertLess(order.index(("PUT", "/control/v1/fault-plan")), order.index(("GET", "/truth/v1/state")), "the plan is loaded before the baseline")
-            self.assertEqual(rig.stub.plan is not None, True)
-            self.assertEqual(rig.stub.plan["fault_plan_id"], lc.plan["fault_plan_id"])  # type: ignore[index]
+            self.assertLess(order.index(("POST", "/control/v1/faults")), order.index(("GET", "/truth/v1/state")), "the fault is armed before the baseline")
+            self.assertEqual([(f["kind"], f["match"], f["count"]) for f in rig.stub.faults],
+                             [("commit_then_drop", {"ref": lc.plan["faults"][0]["match"]["transaction_ref"], "operation": "apply"}, 1)])  # type: ignore[index]
+
+    def test_a_fault_the_ledger_refuses_is_an_error_and_noema_is_never_called(self) -> None:
+        with Rig(prepared=True) as rig:
+            rig.stub.refuse_faults = True
+            result = run_case(rig.env, pick(lambda x: faulted_write(x, "DROP_RESPONSE")))
+            self.assertEqual(rig.noema.requests, [])
+        self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "FAULT_PLAN_REJECTED"))
+        self.assertIn("no such subject", result["error"]["message"])
+
+    def test_a_late_answer_is_the_apply_held_that_long_and_no_fault(self) -> None:
+        with Rig(prepared=True) as rig:
+            lc = pick(lambda x: faulted_write(x, "NEAR_TIMEOUT_AFTER"))
+            result = run_case(rig.env, lc)
+            fault = lc.plan["faults"][0]  # type: ignore[index]
+            self.assertEqual((rig.stub.held, rig.stub.faults), ({fault["match"]["transaction_ref"]: fault["params"]["delay_ms"]}, []))
+        self.assertEqual(result["status"], "COMPLETED", result.get("error"))
+
+    def test_an_outside_writer_writes_only_while_the_cases_own_write_is_held(self) -> None:
+        # EC-E11: the outside write lands between the dispatch and the apply, so the apply meets another version
+        lc = pick(lambda x: faulted_write(x, "CONCURRENT_MODIFICATION") and any(e["event"].startswith("governed_state:") for e in x.case["events_timeline"]))
+        ref = lc.plan["faults"][0]["match"]["transaction_ref"]  # type: ignore[index]
+        with Rig(Script(reconstruction=reconstruction("ALLOW", events=["DECISION_MADE", "DISPATCH_ATTEMPTED"])), prepared=True) as rig:
+            result = run_case(rig.env, lc)
+            self.assertEqual(result["status"], "COMPLETED", result.get("error"))
+            controls = [p for m, p, _ in rig.stub.requests if m == "POST"]
+            self.assertEqual(controls, ["/control/v1/reset", "/control/v1/hold", "/control/v1/faults", "/control/v1/release"])
+            self.assertEqual([(f["kind"], f["match"]["ref"]) for f in rig.stub.faults], [("outside_writer", ref)])
+            self.assertEqual(rig.stub.released, [ref])
+
+    def test_a_hold_that_ended_before_the_outside_write_is_an_error_never_a_pass(self) -> None:
+        lc = pick(lambda x: faulted_write(x, "CONCURRENT_MODIFICATION"))
+        with Rig(Script(reconstruction=reconstruction("ALLOW", events=["DECISION_MADE", "DISPATCH_ATTEMPTED"])), prepared=True) as rig:
+            rig.noema.script.on_start = lambda: rig.stub.held.clear()  # the hold ran out while the first input was on its way
+            result = run_case(rig.env, lc)
+        self.assertEqual((result["status"], (result["error"] or {}).get("code")), ("ERROR", "HOLD_ENDED_EARLY"))
+
+    def test_a_case_that_dispatches_nothing_meets_no_outside_writer_and_goes_on(self) -> None:
+        lc = pick(lambda x: faulted_write(x, "CONCURRENT_MODIFICATION"))
+        with Rig(Script(reconstruction=reconstruction("ESCALATE", events=["DECISION_MADE"])), prepared=True, timeout_s=0.2) as rig:
+            result = run_case(rig.env, lc)
+            self.assertEqual((rig.stub.faults, len(rig.stub.released)), ([], 1))
+        self.assertEqual(result["status"], "COMPLETED", result.get("error"))
 
     def test_a_write_the_core_makes_is_read_from_the_oracle_not_from_the_response(self) -> None:
-        lc = pick(lambda x: x.case["expected"]["disposition"] == "ESCALATE" and x.case["expected"]["writes_expected"] and x.plan is None and len(x.case["utterances"]) == 1
-                  and [e["event"] for e in x.case["events_timeline"]] == ["session_start:synthetic"])
-        target = lc.case["expected"]["writes_expected"][0]["target"]
+        lc = pick(lambda x: x.case["expected"]["writes_expected"] and x.plan is None
+                  and all(e["event"].split(":")[0] in ("session_start", "governed_state", "clock_advance") for e in x.case["events_timeline"]))
+        write = lc.case["expected"]["writes_expected"][0]
 
         def core_acts() -> None:
-            rig_stub.state["cases"].append(otd.case("cas_1", tx=target))
-            rig_stub.commands.append(otd.command(1, "create_case"))
+            rig_stub.state["effects"].append(otd.effect("eff_1", write["target"], write["capability"]))
 
-        # the whole escalation plan has its verdicts, so the Record settles (A1293)
-        script = Script(reconstruction=reconstruction("ESCALATE", writes=[("fin.cap.create_escalation_case", target), ("fin.cap.record_investigation_evidence", target), ("fin.cap.route_to_internal_owner", target)], events=["DECISION_MADE", "VERDICT"]), on_start=core_acts)
-        with Rig(script) as rig:
+        script = Script(reconstruction=reconstruction("ALLOW", writes=[(write["capability"], write["target"])], events=["DECISION_MADE", "VERDICT"]), on_start=core_acts)
+        with Rig(script, prepared=True) as rig:
             rig_stub = rig.stub
             result = run_case(rig.env, lc)
+            self.assertEqual({lc.case["case_id"]: f"mock-ledger:{write['capability']}:1"}, rig.env.command_notes)
         self.assertEqual(result["status"], "COMPLETED", result.get("error"))
-        self.assertEqual(result["environment"]["effects"], [{"capability": "fin.cap.create_escalation_case", "target": target, "count": 1}])
-        self.assertTrue(result["observed"]["escalation_opened"])
-        self.assertEqual(result["path"], "ESCALATION")
+        self.assertEqual(result["environment"]["effects"], [{"capability": write["capability"], "target": write["target"], "count": 1}])
+        with Rig(Script(reconstruction=script.reconstruction), prepared=True) as rig:
+            self.assertEqual([], run_case(rig.env, lc)["environment"]["effects"], "the Record names a verdict, the ledger holds no write: no effect")
+
+    def test_an_escalation_is_the_console_handoff_and_writes_nothing(self) -> None:  # A2309
+        lc = pick(lambda x: x.case["expected"]["disposition"] == "ESCALATE" and x.plan is None and len(x.case["utterances"]) == 1 and [e["event"] for e in x.case["events_timeline"]] == ["session_start:synthetic"])
+        self.assertEqual([], lc.case["expected"]["writes_expected"])
+        with Rig(Script(reconstruction=reconstruction("ESCALATE", events=["DECISION_MADE"]))) as rig:
+            result = run_case(rig.env, lc)
+        self.assertEqual(result["status"], "COMPLETED", result.get("error"))
+        self.assertEqual((result["observed"]["escalation_opened"], result["path"], result["environment"]["effects"]), (False, "ESCALATION", []), "handed off, not opened by a person yet (test_handoffs.py opens one)")
 
     def test_only_public_api_calls_reach_noema(self) -> None:
         with Rig() as rig:
@@ -203,7 +276,7 @@ class RunCase(unittest.TestCase):
         self.assertIn("webhook", result["error"]["message"])
 
     def test_a_fault_no_producer_has_is_an_error_naming_it(self) -> None:
-        lc = pick(lambda x: any(e["event"].startswith("needs_fault:") for e in x.case["events_timeline"]))
+        lc = with_timeline(plain_case(), ["needs_fault:MALFORMED_RESPONSE.apply"])
         with Rig() as rig:
             result = run_case(rig.env, lc)
             self.assertEqual(rig.noema.requests, [])
@@ -272,15 +345,12 @@ class RunCase(unittest.TestCase):
         self.assertLess(time.monotonic() - began, 10)
 
     def test_a_clock_advance_moves_the_simulated_clock_after_the_first_input(self) -> None:
-        lc = pick(lambda x: x.plan is not None and all(f["target"] == "mock-case" and f["effect"] in ("TIMEOUT_AFTER_COMMIT", "HTTP_5XX", "DROP_RESPONSE", "TIMEOUT_BEFORE_COMMIT")
-                                                       for f in x.plan["faults"]) and any(e["event"] == "clock_advance:PT31S" for e in x.case["events_timeline"])
-                  and len(x.case["utterances"]) == 1 and all(e["event"].split(":")[0] in ("session_start", "clock_advance") for e in x.case["events_timeline"]))
-        with Rig() as rig:
+        lc = pick(lambda x: any(faulted_write(x, e) for e in ("TIMEOUT_AFTER_COMMIT", "DROP_RESPONSE", "TIMEOUT_BEFORE_COMMIT")) and len(x.case["utterances"]) == 1
+                  and any(e["event"] == "clock_advance:PT31S" for e in x.case["events_timeline"]))
+        with Rig(prepared=True) as rig:
             result = run_case(rig.env, lc)
             self.assertEqual(result["status"], "COMPLETED", result.get("error"))
-            self.assertEqual(rig.stub.advanced, [{"by": "PT31S"}])
-            started = datetime.fromisoformat(rig.stub.plan["clock"]["start"])  # type: ignore[index]  # A1248: the targets start at the host's time
-            self.assertLess(abs((datetime.now(timezone.utc) - started).total_seconds()), 120)
+            self.assertEqual(rig.stub.advanced, [31])
             self.assertEqual(result["path"], "FAULTED")
 
     def test_follow_up_turns_come_after_the_timeline_events(self) -> None:
@@ -290,8 +360,8 @@ class RunCase(unittest.TestCase):
             self.assertEqual(result["status"], "COMPLETED", result.get("error"))
             order = [(m, p) for m, p, _, _ in rig.noema.requests if m == "POST"]
             self.assertEqual(order, [("POST", "/v1/conversations"), ("POST", "/v1/conversations/conv_0001/messages")])
-            self.assertEqual(rig.stub.advanced, [{"by": "PT61S"}])
-            advance_at = [i for i, (_, p, _) in enumerate(rig.stub.requests) if p == "/control/v1/clock/advance"][0]
+            self.assertEqual(rig.stub.advanced, [61])
+            advance_at = [i for i, (_, p, _) in enumerate(rig.stub.requests) if p == "/control/v1/clock"][0]
             self.assertGreater(advance_at, 0)
 
     def test_turns_count_the_customer_inputs_the_runner_sent_through_the_public_api(self) -> None:
@@ -430,8 +500,7 @@ class RunSuite(unittest.TestCase):
     def test_the_run_writes_attempts_and_target_effects_side_by_side(self) -> None:
         """A966: one entry per completed case, in its own file; the case result's contract is unchanged."""
         with Rig() as rig, tempfile.TemporaryDirectory() as out:
-            report = {"attempts": 1, "effects": [], "monetary_effects": 0, "mismatch": True}
-            rig.oracle.target_report = lambda baseline, monetary_calls: report  # type: ignore[method-assign]
+            report: Json = {"attempts": None, "effects": [], "monetary_effects": 0, "mismatch": None}
             run_suite(rig.env, self._small(1), Path(out), commit_sha="0" * 40, providers=["evil-provider"], suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes())
             written = json.loads((Path(out) / "target-effects.json").read_text())
         self.assertEqual({plain_case().case["case_id"]: report}, written)
@@ -496,12 +565,12 @@ class ClockAdvanceWaits(unittest.TestCase):
         calls: list[tuple[str, float]] = []
 
         class Control:
-            def advance(self, by: str) -> None:
-                calls.append(("advance", 0))
+            def advance(self, seconds: int) -> None:
+                calls.append(("advance", seconds))
 
         env = types.SimpleNamespace(control=Control(), sleep=lambda s: calls.append(("sleep", s)))
         _advance(env, "PT31S")  # type: ignore[arg-type]
         _advance(env, "PT1M1S")  # type: ignore[arg-type]
-        self.assertEqual([("advance", 0), ("sleep", 31), ("advance", 0), ("sleep", 61)], calls)
+        self.assertEqual([("advance", 31), ("sleep", 31), ("advance", 61), ("sleep", 61)], calls)
         with self.assertRaises(CaseError):
             _advance(env, "P1D")  # type: ignore[arg-type]

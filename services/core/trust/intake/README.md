@@ -12,7 +12,7 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 - TRU-04 – Three-layer authority – tasks.csv says In progress (blocked: true)
 - TRU-06 – Clocks and SLA evaluation: transaction time, complaint time, configured SLA (SYNTHETIC), elapsed ... – tasks.csv says In progress (blocked: true)
 - TRU-07 – Confirmation contract: binding_hash over the exact action, target and evidence – tasks.csv says In progress (blocked: true)
-- TRU-10 – Disposition and action decision linkage: every action decision carries disposition_decision_id – tasks.csv says In progress
+- TRU-10 – Disposition and action decision linkage: every action decision carried disposition_decision_id while a handoff had write steps; none has now (A2309)
 - TRU-12 – Mode 2-compatible Trust interface kept clean: Trust takes a typed request, not a conversation – tasks.csv says In progress
 - TRU-14 – The TRUST_REFUSED Record event (A205, Q4): a Trust refusal is a Record event of its own kind, defined ... – tasks.csv says Backlog (blocked: true)
 - RES-02 – Rules R3 to R7 from pack data – tasks.csv says Backlog

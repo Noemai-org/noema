@@ -147,7 +147,7 @@ type noTx struct{ pgx.Tx }
 func TestAPlanThatIsNotThePlanOfTheStepsIsRefusedBeforeAnythingIsWritten(t *testing.T) {
 	w := newWorld(t)
 	for name, change := range map[string]func(r *recorder.Request){
-		"no step":                               func(r *recorder.Request) { r.Steps, r.DispositionDecisionID = nil, "" },
+		"no step":                               func(r *recorder.Request) { r.Steps = nil },
 		"a node too few":                        func(r *recorder.Request) { r.PlanCreated.Nodes = []string{"open"} },
 		"steps out of order":                    func(r *recorder.Request) { r.Steps[0].PlanStep, r.Steps[1].PlanStep = 1, 0 },
 		"steps of two plans":                    func(r *recorder.Request) { r.Steps[1].PlanHash = h(11) },

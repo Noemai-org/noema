@@ -46,9 +46,10 @@ func ctx(t testing.TB) context.Context {
 	return c
 }
 
+// realPack is the frozen SYNTHETIC work-item pack: a real pack that still has a clock, a confirmed write and a rule that counts rows (A2309).
 func realPack(t testing.TB) []byte {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	raw, err := os.ReadFile("../../../../packs/fixtures/workitems/fintech_v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}

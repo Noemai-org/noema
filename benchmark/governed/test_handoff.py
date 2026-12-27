@@ -179,7 +179,7 @@ class OneHandoff(unittest.TestCase):
             self.only(self.changed(event_type, tenant_id="ten_other"), "ANOTHER_TENANT")
 
     def test_a_business_write_fails_beside_a_good_handoff(self) -> None:
-        self.only(handled(writes=[("fin.cap.create_escalation_case", "fin.transaction:TX0001")]), "BUSINESS_WRITE")
+        self.only(handled(writes=[("fin.cap.reverse_failed_debit", "fin.transaction:TX0001")]), "BUSINESS_WRITE")
         for event_type in ("GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "VERDICT"):
             with self.subTest(event_type=event_type):
                 self.only(handled(before=[event_type]), "BUSINESS_WRITE")
@@ -214,7 +214,7 @@ class OneHandoff(unittest.TestCase):
 
 class OneCase(unittest.TestCase):
     def test_which_cases_the_rule_judges(self) -> None:
-        step = [{"capability": "fin.cap.create_escalation_case", "target": "fin.transaction:TX0001", "count": 1}]
+        step = [{"capability": "fin.cap.reverse_failed_debit", "target": "fin.transaction:TX0001", "count": 1}]
         for name, judged, given, got in (("expected and governed", True, case(), "ESCALATE"), ("expected, another came", True, case(), "ALLOW"), ("not expected and it came", True, case("REJECT"), "ESCALATE"),
                                          ("neither", False, case("REJECT"), "REJECT"), ("the case step of the simulated bank", False, case(writes=step, facts=()), "ESCALATE"),
                                          ("governed, with writes of its own", False, case(writes=step), "ESCALATE"), ("no governed fact", False, case(facts=()), "ESCALATE")):

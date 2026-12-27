@@ -28,7 +28,8 @@ const (
 	destination = "fin.src.destination"
 )
 
-var pack = filepath.Join("..", "..", "..", "..", "..", "packs", "fintech")
+// The frozen SYNTHETIC work-item pack: its mapping has list entities and a row with a Boolean form, which the contract still allows (A2309). The shipped mapping is loaded in scope_test.go.
+var pack = filepath.Join("..", "..", "..", "..", "..", "packs", "fixtures", "workitems", "fintech")
 
 // expected is the identity and version the caller (the composition, from the pack manifest) expects of the mapping file: Parse refuses any other (the Security Reviewer's blocking finding on noema#589).
 var expected = packpin.Mapping("fintech")

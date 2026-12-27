@@ -163,7 +163,7 @@ func TestAReservationExactlyAtTheLimitIsAdmittedAndTheNextIsRefused(t *testing.T
 	}
 	b2 := evaluated(t)
 	second := request(t, decision(t, decide.Allow, b2), b2, step(t))
-	second.IntentHash, second.DispositionDecisionID = contracts.CommonV1Hash(letters(0)), seededDispositionL // another input tuple, with its own disposition (A542)
+	second.IntentHash = contracts.CommonV1Hash(letters(0))
 	second.StepReservations = []*recorder.Reservation{reserving(1)}
 	if _, err := w.write(t, second, false); !errors.Is(err, exposure.ErrEnvelopeExceeded) {
 		t.Fatalf("one over the limit: got %v, want ErrEnvelopeExceeded", err)
