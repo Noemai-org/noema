@@ -191,6 +191,7 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 		return contracts.ProposalReplyV1{}, g.inFlight(ctx, g.c.Journal, in, correlationID)
 	}
 	if err != nil {
+		diagnoseRecordFailure("hold", err)
 		return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE")
 	}
 	defer held.Release()
@@ -211,6 +212,7 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	case errors.Is(err, ErrThrottled): // case 32: the class of T11's RATE_LIMITED, so the throttle names no control of its own
 		return contracts.ProposalReplyV1{}, refuse(http.StatusForbidden, "RATE_LIMITED")
 	case err != nil:
+		diagnoseRecordFailure("receive", err)
 		return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE") // the Record could not take it: nothing proceeds (EC-E16)
 	}
 	if got.Deduplicated && got.DelegationRef != v.Session.DelegationRef {
