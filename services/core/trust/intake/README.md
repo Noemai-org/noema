@@ -21,6 +21,7 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 ## What is done
 
 - Steps T1 to T6 (intent, session, kill switch, capability, scope, role), T7 to T9 (target resolution, ownership, evidence), T10 (reconciliation and freeze), T11 (policy, once per capability of the authorized set, `policy_combine.go`), T12 (clocks and dispatch budget), T13 to T15 (confirmation, plan, record and grants through the `Recorder` port). `doc.go` states every step is built.
+- The end of T11 for a write that would go on: `steps_governed.go` (the finality gate), then `steps_modes.go` (A2285, REQ-TRU-017): a capability of the plan with no mode setting ends in REJECT with `CAPABILITY_MODE_NOT_SET`, on the Record.
 - Clarification and continuation evaluation (`clarify_record.go`, `ports_clarify.go`, `ports_continuation.go`).
 - An agent's intent (BEN-39 P5b): `AdmittedIntent.Agent` is the delegation the adapter read from the stored, hashed document; the ALLOW with steps hands it to the Recorder (`RecordRequest.Agent`), so every grant is issued as the agent's (`agent_actor_test.go`).
 - Several rounds of rulings are recorded in the source comments and in `status/TRU-02*.md`, `status/TRU-07*.md`, `status/TRU-14*.md`; many are marked interim and relayed.
