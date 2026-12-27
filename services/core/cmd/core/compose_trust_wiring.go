@@ -170,7 +170,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	}
 	ti := trustInputsIn{
 		Pack: in.Pack, Tenants: in.Tenants, Pools: in.Pools, Timeout: timeout, Clock: in.Clock, RuleSet: in.Understanding.RuleSet, Mapping: in.Understanding.Mapping,
-		Screen: in.Screen, ListEntities: lists, OwnershipReader: in.OwnershipReader, ReconcileTimeout: reconcileTimeout,
+		Screen: in.Screen, ListEntities: lists, NoLists: in.ListEntities == nil && lists != nil && len(lists) == 0, OwnershipReader: in.OwnershipReader, ReconcileTimeout: reconcileTimeout,
 	}
 	switch {
 	case len(in.Verified.Pack) > 0:

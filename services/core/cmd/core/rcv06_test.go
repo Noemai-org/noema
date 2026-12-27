@@ -28,7 +28,7 @@ func (r *rcvRig) grantsIssued() int {
 	return r.count(`SELECT count(*) FROM decision_grant WHERE tenant_id = $1`, rcvTenant)
 }
 
-// The end of A1437's path: the run is ESCALATING on a governed ESCALATE; no new grant, no second write, no escalation workflow; the write's RECEIPT and its UNKNOWN verdict are on the Record.
+// The end of A1437's path: the run is ESCALATING on a governed ESCALATE; no new grant, no second write; the write's RECEIPT and its UNKNOWN verdict are on the Record.
 func (r *rcvRig) wantGovernedHandoff(t *testing.T, res orchestrator.Result, err error, grantsBefore, effectsBefore int, first string) {
 	t.Helper()
 	if err != nil || res.Investigation.State != "ESCALATING" {
@@ -37,12 +37,12 @@ func (r *rcvRig) wantGovernedHandoff(t *testing.T, res orchestrator.Result, err 
 	// The Architect's verdict on the stop in EVALUATING (defence only): the normal governed flow never reaches that guard. Every decision after the first write is the gate's
 	// governed ESCALATE, which the runner takes after UNKNOWN; none is one the guard would stop.
 	for i, d := range r.decisions[1:] {
-		if d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || !d.Governed || len(d.GrantIDs) != 0 {
+		if d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || !r.byGate[d.ID] || len(d.GrantIDs) != 0 {
 			t.Errorf("decision %d after the write %+v; the guard would stop it, so the governed flow reached the guard", i+1, d)
 		}
 	}
 	last := r.decisions[len(r.decisions)-1]
-	if last.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || !last.Governed || len(last.GrantIDs) != 0 {
+	if last.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || !r.byGate[last.ID] || len(last.GrantIDs) != 0 {
 		t.Errorf("the last decision %+v; want a governed ESCALATE with no grant", last)
 	}
 	if n := r.grantsIssued(); n != grantsBefore {
@@ -50,9 +50,6 @@ func (r *rcvRig) wantGovernedHandoff(t *testing.T, res orchestrator.Result, err 
 	}
 	if n := r.tg.effects(t); n != effectsBefore {
 		t.Errorf("the target holds %d effects; want %d: no second write", n, effectsBefore)
-	}
-	if r.escStarts != 0 {
-		t.Errorf("%d escalation workflows started; a governed ESCALATE is Record-only (A1405)", r.escStarts)
 	}
 	if r.has("DISPATCH_ATTEMPTED", "") != 1 || r.has("DISPATCH_ATTEMPTED", first) != 1 {
 		t.Errorf("DISPATCH_ATTEMPTED: Record %v; want one, of %s", r.events(), first)
@@ -93,7 +90,7 @@ func TestRCV06A1437ACommittedWriteWhoseReplyIsLostIsFoundByKeyAndCompletes(t *te
 }
 
 // A1437 with A1432: the target is unavailable while the write is verified, so the verdict is UNKNOWN. The run goes RECOVERING, EVALUATING, and the gate reads the DISPATCHED slot: a governed
-// ESCALATE. No new grant, no second write, no escalation workflow.
+// ESCALATE. No new grant, no second write.
 func TestRCV06A1437AnUnknownVerdictGoesBackToTheGateWhichReadsTheHeldSlot(t *testing.T) {
 	t.Parallel()
 	r := newRCVRig(t)
@@ -105,10 +102,12 @@ func TestRCV06A1437AnUnknownVerdictGoesBackToTheGateWhichReadsTheHeldSlot(t *tes
 }
 
 // A1436: an ESCALATE of a governed write for a spent dispatch budget is Record-only. The count is the real T12 count from the Record (trustpg behind trustport.Dispatches). The rig cannot reach
-// the limit on a governed write: the slot refuses a second dispatch while the first is unresolved (A1437), so the count stays below it. It asserts the real count and the Governed-flag path.
-func TestRCV06A1436TheRealDispatchCountAndAGovernedEscalateStartNoWorkflow(t *testing.T) {
+// the limit on a governed write: the slot refuses a second dispatch while the first is unresolved (A1437), so the count stays below it. It asserts the real count, and that an ESCALATE, the first or
+// the one a resumed run gets, issues no grant and makes no write (A2309: nothing is started by a handoff; it is on the Record).
+func TestRCV06A1436TheRealDispatchCountAndAnEscalateIssuesNoGrantAndMakesNoWrite(t *testing.T) {
 	t.Parallel()
 	r := newRCVRig(t)
+	before := r.tg.effects(t)
 	r.outageBeforeVerify("fp-target_db_unavailable-1")
 	res, err := r.run.RunWrite(rcvCtx(t), rcvSession, rcvTurn)
 	if err != nil || res.Investigation.State != "ESCALATING" {
@@ -117,20 +116,23 @@ func TestRCV06A1436TheRealDispatchCountAndAGovernedEscalateStartNoWorkflow(t *te
 	if len(r.counts) != 2 || r.counts[0].Used != 0 || r.counts[1].Used != 1 || r.counts[1].Limit != orchestrator.PERDMaxDispatchesPerKey {
 		t.Fatalf("the T12 counts %+v; want 0 then 1 of %d", r.counts, orchestrator.PERDMaxDispatchesPerKey)
 	}
-	if r.escStarts != 0 {
-		t.Fatalf("a governed ESCALATE started %d escalation workflows", r.escStarts)
+	nothingMore := func(what string) {
+		t.Helper()
+		if last := r.decisions[len(r.decisions)-1]; last.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || len(last.GrantIDs) != 0 {
+			t.Fatalf("%s: the last decision %+v; want an ESCALATE with no grant", what, last)
+		}
+		if g, e, d := r.grantsIssued(), r.tg.effects(t), r.has("DISPATCH_ATTEMPTED", ""); g != 1 || e != before+1 || d != 1 {
+			t.Fatalf("%s: %d grants, %d effects, %d dispatches; want 1, %d and 1", what, g, e, d, before+1)
+		}
 	}
-	// The same decision without the flag starts the workflow: the flag, not the wiring, is what keeps it Record-only.
+	nothingMore("the first run")
 	r.changes = nil
-	r.decisions[len(r.decisions)-1].Governed = false
 	inv := orchestrator.Investigation{ID: rcvTurn.InvestigationID, State: "EVALUATING", Version: res.Investigation.Version - 1}
-	r.forceUngoverned = true
-	if _, err := r.run.ResumeWrite(rcvCtx(t), rcvSession, rcvTurn, inv, orchestrator.Decision{ID: "dec_rcvb", Outcome: contracts.EnumsV1DecisionOutcomeALLOW, GrantIDs: []string{r.grants[0]}, IntentRef: rcvIntent}); err != nil {
-		t.Fatalf("resume: %v", err)
+	again, err := r.run.ResumeWrite(rcvCtx(t), rcvSession, rcvTurn, inv, orchestrator.Decision{ID: "dec_rcvb", Outcome: contracts.EnumsV1DecisionOutcomeALLOW, GrantIDs: []string{r.grants[0]}, IntentRef: rcvIntent})
+	if err != nil || again.Investigation.State != "ESCALATING" {
+		t.Fatalf("resume: %+v, %v; want ESCALATING", again.Investigation, err)
 	}
-	if r.escStarts != 1 {
-		t.Fatalf("an ESCALATE without the flag started %d workflows; want 1 (the control)", r.escStarts)
-	}
+	nothingMore("the resumed run")
 }
 
 // A1434 gap 3: a restart in RECOVERING or in EVALUATING after the unknown verdict reaches the same end as the uninterrupted run; a restart in AWAITING_VERIFICATION after the verdict was stored
@@ -195,9 +197,9 @@ func TestRCV06A1438NoHandoffWordingClaimsACaseWasCreated(t *testing.T) {
 	re := regexp.MustCompile(`(?i)case\s+(has\s+been\s+|was\s+|is\s+)?(created|opened)`)
 	files, _ := filepath.Glob(filepath.Join(psrcPacks(), "*", "explanation", "*"))
 	packs, _ := filepath.Glob(filepath.Join(psrcPacks(), "*_v1.json")) // the explanation advice and the handoff routes are pack data
-	esc, _ := filepath.Glob(filepath.Join("..", "..", "orchestrator", "escalation*.go"))
+	esc, _ := filepath.Glob(filepath.Join("..", "..", "orchestrator", "*handoff*.go"))
 	if len(files) == 0 || len(packs) == 0 || len(esc) == 0 {
-		t.Fatalf("scanned nothing: %d explanation files, %d packs, %d escalation files", len(files), len(packs), len(esc))
+		t.Fatalf("scanned nothing: %d explanation files, %d packs, %d handoff files", len(files), len(packs), len(esc))
 	}
 	found := 0
 	for _, f := range append(append(files, packs...), esc...) {

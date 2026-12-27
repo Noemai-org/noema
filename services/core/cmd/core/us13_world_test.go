@@ -21,7 +21,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/notices"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
@@ -236,8 +235,6 @@ func (w *us13World) evidenceAdapter(in trustInputsIn, signers map[string]chain.S
 			set[k] = v
 		}
 	}
-	cases := g2pStartTarget(t)
-	set[caseread.EnvURL], set[caseread.EnvReadTokenFile] = cases.URL, cases.TokenFile
 	for k, v := range w.source.settings {
 		set[k] = v
 	}
@@ -295,16 +292,12 @@ func (w *us13World) service(in trustInputsIn, app *chain.Appender, gen *ids.Gene
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := trustpack.EscalationSetFromPack(in.Pack, benchCoreSettings(t)[EnvTrustEscalationGraph])
-	if err != nil {
-		t.Fatal(err)
-	}
 	gate, err := modeGateOf(decPack(t), w.clk)
 	if err != nil {
 		t.Fatal(err)
 	}
 	freezes := trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: trustBegin(in.Pools), Reads: recordReadsOf(w.c.Records), Appender: app})
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Freezes: freezes, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Begin: trustBegin(in.Pools), Facts: facts, Signer: twKeys(t), Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)), Escalation: plan,
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Freezes: freezes, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Begin: trustBegin(in.Pools), Facts: facts, Signer: twKeys(t), Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
 		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second})
 	if err != nil {
 		t.Fatal(err)
