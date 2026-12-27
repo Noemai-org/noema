@@ -212,3 +212,23 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Open questions (owner): how an epoch advances and a clock anchor source (Founder, [OPEN] entries in the docs PR); the dispositions listed above (Founder); `tmo_200_no_case` scoring (BEN-42 owner).
 - Files to read first: `services/core/trust/intake/steps_governed.go`, `services/core/cmd/core/compose_steps.go`.
 - Do not touch: `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`, any recording.
+
+# Session 2026-12-27 15:30 WAT · EXE-16, every bench stack writes to the ledger (HO and a builder, A2309)
+
+## Audit (AGENTS 3a, 3b)
+| order item | What `main` and #1942 satisfy | What this PR does |
+|---|---|---|
+| The G1, stack-suite, evil-modes and GW1 stacks write to the ledger target, not mock-case (A2309) | #1942 moves the scenarios and the core's tests; the stacks still start mock-case | `deploy/compose/bench-ledger.yml` (one tenant), `tools/ci/ledger_stack.sh`, `gw1/targets-one-tenant.json`; the four workflows and `safeguards.yml` call them; suite scoring takes the governed flags |
+| Overlap (3b) | #1942, open GW1/G1 workflow PRs | stacked on #1942; the workflow edits are in their own commit `521f59f9a` for the Founder |
+
+## Session summary
+- Commits: red `27ddc6523` (29 failing tests), green `9fb145406`, workflows `521f59f9a` (CI, for the Founder), follow-ups `03122915d` and `c0a660cc0`.
+- Hand mutants: 18; three survived at first, tests were added, none survive.
+- Not run: any real stack (no container daemon in the build environment), `qualify_gw1` (the database refuses to start as root here). The workflows and the overlay are proven by tests and `docker compose config` only. CI is the first real run.
+- For the Founder: approve the workflow commit; bench-stack-suite and bench-evil-modes now use the SYNTHETIC operator values approved for G1 and GW1 (A2149, A2186), and no value was invented.
+- Open points: two live netcheck checks cover no write target until a CI job starts the ledger; the 20 webhook scenarios stay a named ERROR (no component signs webhooks); scenarios with a three-tenant variant stay ERROR in one-tenant stacks; the `g1-compile` recording predates the pack and is not re-recorded (a new recorded run is the Founder's).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read the first CI run of the four stacks; retire mock-case (the next PR).
+- Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
