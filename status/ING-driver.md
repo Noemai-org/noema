@@ -24,3 +24,27 @@
 - Open questions (Founder): the Mode 2 settings values (A1518 to A1521); whether the key list is seeded from a bench-only file.
 - Files to read first: `benchmark/agent_requests/README.md`, `services/core/proposalgateway/verify.go`.
 - Do not touch: held-out and oracle material; #1588's branch (A771).
+
+# Session 2026-12-26 23:50 WAT · ING-driver · BO1 fork (A2323; SR2 on noema#1920)
+
+## Audit of SR2's findings
+| # | SR2 finding | Fixed in | Evidence |
+|---|---|---|---|
+| 1 | sent 100 of 327; skipped every case in words | `build.plan_for_case`, `driver.run_case`, `run_suite` | `test_all_cases.NothingIsSilentlySkipped`; every case is SENT, NOT_EVALUATED (UTTERANCE_ONLY or NO_TARGET) or ERROR, and `run_suite` raises when the counts differ from the suite |
+| 2 | only the first expected write was sent | `plan_for_case` | `EveryExpectedWriteIsAsked`; one request per entry and `count` |
+| 3 | one agent for all 141 principals | `StructuredRequestDriver(sessions=map)` | `OnePrincipalOneSession`; a principal with no session is NOT_EVALUATED `NO_SESSION_FOR_PRINCIPAL` |
+| 4 | a refused run looked normal | `run_ok`, `refusals`, exit 3 of `run.py` | `ARefusedRunIsLoud`, `TestARunRefusedForItsCredentialsIsLoudAgainstTheRealRoute` |
+| 5 | report lacked correlation, record ref, deduplicated; a re-run returned the old proposal | `RequestResult`, `request_id(seed, run_id, case_id, index)` | `TheReportJoinsToTheRecord`, `test_another_run_id_is_another_request_id` |
+| 6 | errors.v5 never checked; docstring false | `_error_class`, build docstring | `test_an_error_body_that_breaks_the_agent_envelope_is_recorded_not_trusted` |
+| 7 | one lost connection lost the report; redirect kept Authorization | per-request `OSError` catch; `_NoRedirect` | `ALostConnectionLosesOneCaseNotTheReport`, `test_a_redirect_is_refused...` |
+
+## Session summary
+- Proof it can fail: red `d3d605e1` (planted mutant "a request refused as malformed" via `benchmark/agent_requests/.plant`, applied to a copy inside the test; production unchanged), green `a24ba372` (plant removed). Seven mutants are also run in one test (`TestTheDriverCheckCatchesEveryPlantedFault`): all caught.
+- Real route only: `services/core/proposalgateway/bench_driver_test.go` serves the real Routes, verifier and signature check, and the Python driver runs against it. The fake journal is the package's.
+- New workflow `.github/workflows/agent-driver.yml` (Tier 1 path: needs SR).
+- For the soak (A2324): `StructuredRequestDriver.propose(session, capability_id, target_ref, params, request_id=...)`.
+- Not done: the full 327-case run against a composed core (needs #1589 and the Mode 2 settings; on #1588 alone `reverse_failed_debit`, `refund_unmatched_charge`, `place_dispute_hold` are refused NO_CAPABILITY_SLOT). Local 40 Python tests, `mypy --strict` clean, Go tests 3 of 3.
+
+## Pre-work for the next agent
+- Exact next step: soak rework on `propose()`; the 327-case run with sessions per principal once a core with Mode 2 is composed.
+- Do not touch: held-out and oracle material.

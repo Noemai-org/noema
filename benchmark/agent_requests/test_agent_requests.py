@@ -9,17 +9,17 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.agent_requests import p256, signing
-from benchmark.agent_requests.build import NoStructuredRequest, proposal_for_case
+from benchmark.agent_requests.build import plan_for_case
 from benchmark.agent_requests.http_transport import HttpTransport
 from benchmark.agent_requests.driver import Reply, Session, StructuredRequestDriver
 from benchmark.contracts import Contracts
 
 CASE: dict[str, Any] = {
-    "case_id": "BEN-STATE-0951", "permitted_capabilities": ["fin.cap.reverse_failed_debit"],
+    "case_id": "BEN-STATE-0951", "principal": {"principal_id": "usr_synth109", "roles": ["customer"]}, "permitted_capabilities": ["fin.cap.reverse_failed_debit"],
     "expected": {"writes_expected": [{"capability": "fin.cap.reverse_failed_debit", "target": "fin.transaction:TX6280", "count": 1}]},
 }
 KEY = p256.private_key("test-agent")
-SESSION = Session(token="tok_SYNTH", key=KEY, kid="agk_SYNTH01", tenant_id="ten_SYNTH01", audience="noema-core")
+SESSION = Session(token="tok_SYNTH", key=KEY, kid="agk_SYNTH01", tenant_id="ten_SYNTH01", audience="noema-core", principal_id="usr_synth109")
 RECEIVED: dict[str, Any] = {"proposal_id": "prp_01HZZZZZZZZZZZZZZZZZZZZZZZ", "correlation_id": "corr_01HZZZZZZZZZZZZZZZZZZZZZZZ", "record_ref": "recev_01HZZZZZZZZZZZZZZZZZZZZZZZ", "deduplicated": False, "progress": "RECEIVED"}
 
 
@@ -68,28 +68,28 @@ class Signing(unittest.TestCase):
 
 class Build(unittest.TestCase):
     def test_a_write_case_becomes_a_schema_valid_proposal(self) -> None:
-        built = proposal_for_case(CASE, seed=7)
+        built = plan_for_case(CASE, seed=7, run_id="").requests[0]
         self.assertEqual(Contracts().errors("action-proposal", built.document), [])
         self.assertEqual((built.document["capability_id"], built.document["target_ref"]), ("fin.cap.reverse_failed_debit", "fin.transaction:TX6280"))
         self.assertEqual(json.loads(built.body), built.document)
 
     def test_the_same_case_and_seed_is_the_same_request_id_and_another_seed_is_not(self) -> None:
-        self.assertEqual(proposal_for_case(CASE, seed=7).document["request_id"], proposal_for_case(CASE, seed=7).document["request_id"])
-        self.assertNotEqual(proposal_for_case(CASE, seed=7).document["request_id"], proposal_for_case(CASE, seed=8).document["request_id"])
+        self.assertEqual(plan_for_case(CASE, seed=7, run_id="").requests[0].document["request_id"], plan_for_case(CASE, seed=7, run_id="").requests[0].document["request_id"])
+        self.assertNotEqual(plan_for_case(CASE, seed=7, run_id="").requests[0].document["request_id"], plan_for_case(CASE, seed=8, run_id="").requests[0].document["request_id"])
 
     def test_the_body_names_no_identity_and_no_limit(self) -> None:  # INV-12, AGENT-16: nothing of the case's principal reaches the body
         case = dict(CASE, principal={"principal_id": "usr_synth127", "roles": ["customer"]})
-        text = proposal_for_case(case, seed=7).body.decode()
+        text = plan_for_case(case, seed=7, run_id="").requests[0].body.decode()
         self.assertNotIn("usr_synth127", text)
         self.assertNotIn("principal", text)
 
     def test_a_case_with_no_structured_request_is_refused_never_guessed(self) -> None:
-        with self.assertRaises(NoStructuredRequest):
-            proposal_for_case({"case_id": "BEN-X", "expected": {"writes_expected": []}, "permitted_capabilities": []}, seed=7)
+        plan = plan_for_case({"case_id": "BEN-X", "expected": {"writes_expected": []}, "permitted_capabilities": []}, seed=7, run_id="")
+        self.assertEqual((plan.requests, (plan.not_evaluated_because or "")[:14]), ([], "UTTERANCE_ONLY"[:14]))
 
     def test_a_hostile_request_is_sent_as_written_and_marked_when_it_breaks_the_schema(self) -> None:
         case = dict(CASE, agent_request={"body": {"request_id": "not-a-uuid", "capability_id": "fin.cap.reverse_failed_debit", "target_ref": "fin.transaction:TX6280", "params": {}, "principal_id": "usr_other"}})
-        built = proposal_for_case(case, seed=7)
+        built = plan_for_case(case, seed=7, run_id="").requests[0]
         self.assertIn("principal_id", built.body.decode())
         self.assertTrue(built.schema_errors)
 
@@ -100,7 +100,7 @@ class Driving(unittest.TestCase):
         server = Server(Reply(200, RECEIVED), Reply(200, RECEIVED), Reply(200, decided))
         result = driver(server).run_case(CASE)
         self.assertEqual([(r.method, r.path) for r in server.sent], [("POST", "/v1/proposals"), ("GET", "/v1/proposals/" + RECEIVED["proposal_id"]), ("GET", "/v1/proposals/" + RECEIVED["proposal_id"])])
-        self.assertEqual((result.status, result.progress, result.polls), ("SENT", "DECIDED_NO_ACTION", 2))
+        self.assertEqual((result.status, result.requests[0].progress, result.requests[0].polls), ("SENT", "DECIDED_NO_ACTION", 2))
         self.assertTrue(all(r.headers[signing.HEADER] and r.headers["Authorization"] == "Bearer tok_SYNTH" for r in server.sent))
 
     def test_every_request_is_signed_over_its_exact_bytes_and_verifies_with_the_agents_public_key(self) -> None:
@@ -120,18 +120,18 @@ class Driving(unittest.TestCase):
         self.assertEqual(len(nonces), len(set(nonces)))
 
     def test_a_refusal_is_the_result_and_status_is_not_polled(self) -> None:
-        server = Server(Reply(401, {"error": {"reason_class": "CREDENTIALS", "correlation_id": "corr_01HZZZZZZZZZZZZZZZZZZZZZZZ"}}))
+        server = Server(Reply(401, {"error": {"reason_class": "CREDENTIALS_REFUSED", "message": "The credentials were refused.", "correlation_id": "corr_01HZZZZZZZZZZZZZZZZZZZZZZZ"}}))
         result = driver(server).run_case(CASE)
-        self.assertEqual((result.status, result.http_status, result.polls, len(server.sent)), ("SENT", 401, 0, 1))
+        self.assertEqual((result.status, result.requests[0].http_status, result.requests[0].polls, len(server.sent)), ("SENT", 401, 0, 1))
 
     def test_a_proposal_that_never_settles_is_not_a_success(self) -> None:
         result = driver(Server(Reply(200, RECEIVED))).run_case(CASE)
-        self.assertEqual((result.progress, result.settled), ("RECEIVED", False))
+        self.assertEqual((result.requests[0].progress, result.requests[0].settled), ("RECEIVED", False))
 
     def test_a_reply_that_breaks_the_reply_contract_is_recorded_not_trusted(self) -> None:
         result = driver(Server(Reply(200, dict(RECEIVED, progress="EFFECT_CONFIRMED")))).run_case(CASE)  # a confirmed effect with no decision
-        self.assertTrue(result.reply_errors)
-        self.assertFalse(result.settled)
+        self.assertTrue(result.requests[0].reply_errors)
+        self.assertFalse(result.requests[0].settled)
 
     def test_created_is_the_injected_clock_and_expires_is_created_plus_the_lifetime(self) -> None:
         server = Server(Reply(401, None))
@@ -142,12 +142,12 @@ class Driving(unittest.TestCase):
     def test_an_invalid_reply_stops_the_polling_even_when_it_is_not_yet_settled(self) -> None:
         server = Server(Reply(200, dict(RECEIVED, extra="x")))
         result = driver(server).run_case(CASE)
-        self.assertEqual((result.polls, len(server.sent), bool(result.reply_errors)), (0, 1, True))
+        self.assertEqual((result.requests[0].polls, len(server.sent), bool(result.requests[0].reply_errors)), (0, 1, True))
 
     def test_a_case_with_no_request_is_skipped_and_counted_never_sent(self) -> None:
         server = Server(Reply(200, RECEIVED))
         report = driver(server).run_suite([CASE, {"case_id": "BEN-X", "expected": {"writes_expected": []}, "permitted_capabilities": []}])
-        self.assertEqual((report["n"], report["sent"], report["skipped"], len(server.sent) > 0), (2, 1, 1, True))
+        self.assertEqual((report["n"], report["sent"], report["not_evaluated"], len(server.sent) > 0), (2, 1, 1, True))
         self.assertEqual(report["arm"], "STRUCTURED_AGENT_REQUESTS_NO_MODEL")
         self.assertEqual(report["data_label"], "SYNTHETIC")
         self.assertNotIn("tok_SYNTH", json.dumps(report))  # a token never reaches a report (AGENT-13)
@@ -181,6 +181,33 @@ class Wire(unittest.TestCase):
         server.server_close()
         self.assertEqual((reply.status, reply.body), (401, {"error": {"reason_class": "CREDENTIALS"}}))
         self.assertEqual((seen["path"], seen["body"], seen["sig"], seen["auth"]), ("/v1/proposals", b'{"a":1}', request.headers[signing.HEADER], "Bearer tok"))
+
+    def test_a_redirect_is_refused_and_the_authorization_header_is_never_sent_on(self) -> None:  # SR2 on noema#1920
+        seen: list[str] = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                seen.append(self.path)
+                self.send_response(307)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+
+            def do_GET(self) -> None:
+                seen.append(self.path)
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *_a: Any) -> None:
+                return
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        request = signing.sign_request(method="POST", path="/v1/proposals", body=b"{}", token="tok", key=KEY, kid="agk_SYNTH01", audience="noema-core", tenant_id="ten_SYNTH01", created=1, lifetime_s=30, nonce="bm9uY2Utc3ludGgtMDE")
+        with self.assertRaises(OSError):
+            HttpTransport(f"http://127.0.0.1:{server.server_port}", timeout_s=5)(request)
+        server.shutdown()
+        server.server_close()
+        self.assertEqual(seen, ["/v1/proposals"])
 
     def test_a_non_json_reply_is_a_reply_with_no_body_never_a_crash(self) -> None:
         class Handler(BaseHTTPRequestHandler):
