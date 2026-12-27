@@ -1,0 +1,91 @@
+# The G3 hidden layer (A2329, A2331, A2332; SoT 40.3). workflow_dispatch only, in the protected Environment `g3-hidden` (the Founder is its required reviewer, so every run waits for the Founder's approval).
+# Evidence label, exact: "hidden instances from a Founder-held seed; generator public; not independently written".
+#
+# What it does: reads the Founder's seed from the Environment secret G3_HIDDEN_SEED, refuses unless the SHA-256 of the seed is a fingerprint committed in status/G3.md for the chosen kind and not yet marked `run`,
+# generates the scenarios INSIDE the run (a directory outside the workspace that no step uploads), checks them against the published spec (benchmark/hidden/SPEC.md), and uploads ONE file: hidden-totals.json.
+# What it cannot do, by construction (tools/ci/test_g3_hidden_workflow.py reads this text): it uploads nothing but that file; no step prints the seed, a scenario, a case id or an expected outcome (the command prints only
+# fixed words, and there is no `set -x`); it writes nothing to the repository (`contents: read`); the seed reaches a step only through the environment, never an argument.
+# NOT WIRED YET: the scoring of the real run and of the canary (a build with its protections off, bench profile only) needs a canary build that does not exist (status/G3-hidden.md, CONFLICT block). Until it does, the run
+# ends as DOES_NOT_COUNT and the job FAILS: the safer reading is that a run without a canary never counts (A2331). Nothing here weakens a gate; the stack steps are added when the canary build exists.
+name: g3-hidden
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "practice or final. The seed's fingerprint must be committed in status/G3.md under this kind, marked unused."
+        type: choice
+        options:
+          - practice
+          - final
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: g3-hidden-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  hidden:
+    runs-on: ubuntu-24.04
+    environment: g3-hidden
+    timeout-minutes: 30
+    env:
+      KIND: ${{ inputs.kind }}
+      TOTALS_DIR: ${{ runner.temp }}/hidden-totals
+      SUITE_DIR: ${{ runner.temp }}/hidden-suite
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Mask the seed and check its fingerprint against status/G3.md
+        env:
+          NOEMA_HIDDEN_SEED: ${{ secrets.G3_HIDDEN_SEED }}
+        run: |
+          set -eu
+          echo "::add-mask::$NOEMA_HIDDEN_SEED"
+          case "$KIND" in practice|final) ;; *) echo "kind must be practice or final"; exit 2 ;; esac
+          python -m benchmark.hidden fingerprint --kind "$KIND"
+      - name: Generate the scenarios inside the run (never uploaded) and check them against the spec
+        env:
+          NOEMA_HIDDEN_SEED: ${{ secrets.G3_HIDDEN_SEED }}
+        run: |
+          set -eu
+          echo "::add-mask::$NOEMA_HIDDEN_SEED"
+          python -m benchmark.hidden generate --out "$SUITE_DIR"
+      - name: Canary (a build with its protections off, bench profile only)
+        id: canary
+        run: |
+          set +e
+          python -m benchmark.hidden canary-run
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Write the totals (only integers, booleans and fixed words)
+        env:
+          NOEMA_HIDDEN_SEED: ${{ secrets.G3_HIDDEN_SEED }}
+        run: |
+          set -eu
+          echo "::add-mask::$NOEMA_HIDDEN_SEED"
+          mkdir -p "$TOTALS_DIR"
+          python -m benchmark.hidden totals --kind "$KIND" --out "$TOTALS_DIR/hidden-totals.json"
+      - name: Verdict (the totals are validated; a run without a canary that failed clearly does not count)
+        id: verdict
+        run: |
+          set +e
+          python -m benchmark.hidden verdict --totals "$TOTALS_DIR/hidden-totals.json"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Upload the totals, and nothing else
+        if: steps.verdict.outputs.code == '0' || steps.verdict.outputs.code == '1'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: g3-hidden-totals-${{ github.run_id }}
+          path: ${{ runner.temp }}/hidden-totals/hidden-totals.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Result (only a run that counts passes)
+        env:
+          CODE: ${{ steps.verdict.outputs.code }}
+        run: |
+          [ "${CODE:-missing}" = 0 ] || { echo "::error::The run does not count (verdict code ${CODE:-missing}; the reason is in the totals file)."; exit 1; }

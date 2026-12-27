@@ -1,0 +1,51 @@
+# G3-hidden: the hidden layer of G3 (A2329, A2331, A2332)
+
+State: Draft PR open. The generator, spec, fingerprint check, totals-only workflow and tests are built. **The canary build and the scoring of a real hidden run are NOT built** (CONFLICT block below): until they exist, every run ends DOES_NOT_COUNT.
+
+## Audit (AGENTS §3a): what `main` already has, what is missing
+
+| Item | On `main` | Missing, built here |
+|---|---|---|
+| A generator that varies names, amounts, targets, fault placement by seed | `benchmark/generator` (noema-casegen, `generate(seed)`, 327 cases, all differ between two seeds; checked on 20261020 and a throwaway seed) | a seed that is secret; refusal of any seed the repository names; the ≥300 and per-family check: `benchmark/hidden/{seeds,spec,__main__}.py` |
+| Timings and event order | `events_timeline` is the same for every seed (checked: 0 of 327 differ) | not changed: the generator is frozen and edits to it are another task. SPEC.md says only what varies. |
+| Published spec with family minimums and clean writes | none | `benchmark/hidden/SPEC.md`, pinned to `CATEGORY_QUOTAS` by a test |
+| Scoring from the target's own state | `benchmark/scoring/{judge,scorecard}.py`, `benchmark.suites run` | reducer to totals only: `totals.py` |
+| Dispatch-only workflow reading a protected secret | none (`bench-stack-suite.yml` is the pattern; it reads no secret) | `.github/workflows/g3-hidden.yml` |
+| Fingerprint ledger | `status/G3.md` does not exist on `main` | `ledger.py` reads it; the Founder creates the lines |
+| Canary (protections off) | none. `benchmark/environment/canary.py` is the decoy-secret leak canary (a different thing); `evil_provider` modes are adversarial models, not protections-off; `services/core/internal/recordsig/unguarded.go` is a test-only append helper | verdict logic (`canary.py`); the build itself is NOT built |
+| Mode-2 / structured-request executor to run hidden scenarios on the stack | not on `main` (#1588, #1920, #1914, #1926 open) | not built |
+
+Overlaps with open PRs (`git`/file lists, checked 27 Dec 2026): `.github/workflows/safeguards.yml` (one inserted step; #1910, #1915, #1916, #1917, #1918, #1921, #1923, #1926 also touch it; merge `main`, no rebase); `benchmark/generator/generate.py` and `__main__.py` (#1920, #1923 change the generator and its case set; this PR only imports `generate`, `DEFAULT_SEED`, `GENERATOR_VERSION` and `catalogue.CATEGORY_QUOTAS`; if #1923 adds families, SPEC.md and `FAMILY_MIN` follow on the next merge of `main`); `benchmark/suites/*` (#1918, #1912, #1923: not touched here). No overlap on `benchmark/hidden/`, `g3-hidden.yml`, `tools/ci/test_g3_hidden_workflow.py`.
+
+## CONFLICT DETECTED
+
+- Conflict ID: G3-HIDDEN-01
+- Affected IDs: A2331; INV-01, INV-03, INV-17 (the protections a canary must switch off); AGENTS §5 (no harness setting in a workflow, A362/A875/A1233); AGENTS §4 (allowlist).
+- Evidence: no build with its protections off exists in the bench profile (audit table). Building one means changing the gates in `trust/`, `execution/`, `outcome/` or `record/`, or adding a mode to the mock-case or the hostility proxy. None is in this task's allowlist, and a switch that turns protections off must not be a setting in a workflow, compose or env file.
+- Proposed alternatives: (a) EL builds a canary build as a separate image or build tag, bench profile only, compiled out of the release image, with its own task and review; (b) a canary at the connector boundary (a bench-only connector that writes without a grant) in `adapters/`, still a core-adjacent change; (c) none: G3's hidden layer is then not claimed.
+- Blast radius: the hidden run cannot count until (a) or (b) lands. No safety gate is weakened.
+- Decision required: the Founder picks (a), (b) or (c) and names the owner.
+- Safer reading applied meanwhile (AGENT-20): a run with no canary, a canary on other scenarios, or one that did not fail clearly DOES NOT COUNT. `canary-run` exits 4 and the totals say `CANARY_MISSING`/`RUN_NOT_SCORED`; the job fails.
+
+## What was built
+
+- `benchmark/hidden/`: `seeds.py` (fingerprint = SHA-256 of the seed text; the integer seed is a domain-separated SHA-256; weak seeds and seeds the repository names are refused), `ledger.py`, `spec.py`, `totals.py` (allowlist reducer and validator: integers, booleans and fixed words only), `canary.py` (verdict), `__main__.py` (commands print fixed words only; no traceback), `SPEC.md`, `README.md`, tests.
+- `.github/workflows/g3-hidden.yml`: dispatch only; Environment `g3-hidden`; secret `G3_HIDDEN_SEED`; `contents: read`; masks the seed; refuses unless the fingerprint is committed under the chosen kind and marked `unused`; generates in `$RUNNER_TEMP`; uploads `hidden-totals.json` only.
+- `.env.example` names the secret (the secret-name check requires it). `safeguards.yml` runs the new tests.
+
+## Decisions for the Founder
+
+1. Create the Environment `g3-hidden` with you as the required reviewer, and add the secret `G3_HIDDEN_SEED` to it (`openssl rand -hex 32`; at least 32 printable characters).
+2. Commit the fingerprints before any run, one line each, in `status/G3.md`: `fingerprint practice <sha256 of the seed> status: unused` and `fingerprint final <...> status: unused`. Compute: `printf %s "$SEED" | sha256sum`. After a run, change `unused` to `run`. A seed is never reused.
+3. Confirm the canary bound (proposed: the canary handles at most 50% of the hostile families and trips at least one Tier 0 gate) and the 100-ALLOW minimum.
+4. Pick the canary build (CONFLICT block).
+5. The SoT 40.3 label (A2330) is the Steward's.
+
+## Adversarial QA (evidence is the CI run on the head; local runs below)
+
+- Hand mutants, each caught: canary bound removed (`ScoredBuilds` fails); ledger `run` check removed (`Ledger` fails); upload of a scenario path, extra upload step, hidden-file include, echo/trace/`--seed`/`ls` of the scenario directory, a secret spliced into a script (each in `test_g3_hidden_workflow`, planted in the parsed workflow).
+- Boundary: empty or short seed; seed with a space; trailing newline; 299 scenarios; a missing family; fingerprint under the other kind, twice, already run, absent; ledger file missing; a totals document with a case id, a float, a string, a count above its total; an unexpected exception prints `FAILED` only.
+- Try to break: a seed shopped until it passes (the ledger refuses a second run of a fingerprint and the Founder marks `run`; the workflow cannot write `main`, so the mark is the Founder's step: a gap, named below); a log that prints the seed (GitHub masks it, the step masks it, the commands print fixed words, a log scan test with a planted echo); a model or agent that reads the generated scenarios (they live in `$RUNNER_TEMP` of a job that runs no model).
+- Gap: a seed can be run twice if the Founder forgets to mark it `run`. The workflow cannot check that a run happened elsewhere. A follow-up could have the workflow open a Draft PR marking the line, which needs `contents: write` on this workflow (a reviewed change of `check_workflow_permissions.py`); not done.
+- Not done: the stack steps of the workflow; the canary build; the end-to-end of the workflow itself (a `workflow_dispatch` workflow cannot be dispatched from a branch; the evidence is the tests that read its parsed text and the command's own tests).
+- Local: `python3 -m unittest benchmark.hidden.test_hidden tools.ci.test_g3_hidden_workflow` OK (40 tests); `mypy -p benchmark.hidden` clean; `check_secret_refs`, `check_workflow_permissions`, `check_checkout_credentials`, `check_pins`, `test_workflow_concurrency`, neutrality guard OK.

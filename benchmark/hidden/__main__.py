@@ -1,0 +1,112 @@
+"""python -m benchmark.hidden fingerprint|generate|totals|verdict|canary-run (A2329, A2331, A2332). The seed comes only from the environment variable NOEMA_HIDDEN_SEED, never from an argument or a file.
+
+Nothing here prints a seed, a scenario, a case id, an expected outcome or a traceback: every line is a fixed word (`FINGERPRINT_OK`, `REFUSED <CODE>`, `GENERATED`, `TOTALS_WRITTEN`, `FAILED`), because the output of a hidden run is
+a log. Exit codes: 0 done (`verdict`: the run counts), 1 (`verdict`: it does not count), 2 refused or bad input, 4 the canary is not built (the run does not count)."""
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, generate
+from benchmark.hidden import canary, ledger, seeds, spec, totals
+
+ENV = "NOEMA_HIDDEN_SEED"
+ROOT = Path(__file__).resolve().parents[2]
+SEED_FLAG = re.compile(r"(?:--seed[ =]|BENCH_SEED \?= |DEFAULT_SEED = )(\d{4,})")
+
+
+def public_seeds(root: Path = ROOT) -> frozenset[int]:
+    """Every seed the repository itself names (the default, the Makefile, the workflows, the tests): a hidden seed must not be one of them."""
+    found = {DEFAULT_SEED}
+    for sub in ("Makefile", ".github", "deploy", "tools", "benchmark"):
+        base = root / sub
+        files = [base] if base.is_file() else [p for p in base.rglob("*") if p.is_file() and p.suffix in {".py", ".yml", ".yaml", ".sh", ".md", ".json"}] if base.is_dir() else []
+        for path in files:
+            if path.parts[-3:-1] == ("hidden",) or path.name.startswith("test_hidden") or "hidden" in path.parts:
+                continue
+            found.update(int(m) for m in SEED_FLAG.findall(path.read_text(encoding="utf-8", errors="ignore")))
+    return frozenset(found)
+
+
+def _secret() -> str:
+    value = os.environ.get(ENV)
+    if not value:
+        raise seeds.Refused("SEED_MISSING")
+    return value
+
+
+def _fingerprint(args: argparse.Namespace) -> None:
+    ledger.check_file(Path(args.ledger), args.kind, seeds.fingerprint(_secret()))
+    print("FINGERPRINT_OK")
+
+
+def _generate(args: argparse.Namespace) -> None:
+    seed = seeds.refuse_public(seeds.derive(_secret()), public_seeds())
+    suite = generate(seed)
+    spec.check_cases(suite.cases)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, data in suite.files.items():
+        target = out / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    print("GENERATED")
+
+
+def _totals(args: argparse.Namespace) -> None:
+    fp = seeds.fingerprint(_secret())
+    real = totals.reduce_run(json.loads(Path(args.scorecard).read_text())) if args.scorecard and Path(args.scorecard).is_file() else None
+    side = totals.reduce_run(json.loads(Path(args.canary_scorecard).read_text())) if args.canary_scorecard and Path(args.canary_scorecard).is_file() else None
+    doc = canary.verdict(args.kind, fp, GENERATOR_VERSION, real, side)
+    Path(args.out).write_text(json.dumps(doc, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    print("TOTALS_WRITTEN")
+    if doc["verdict"] != "COUNTS":
+        print("DOES_NOT_COUNT " + doc["reason"])
+
+
+def _verdict(args: argparse.Namespace) -> None:
+    doc = totals.validate(json.loads(Path(args.totals).read_text(encoding="utf-8")))
+    print("COUNTS" if doc["verdict"] == "COUNTS" else "DOES_NOT_COUNT " + doc["reason"])
+    raise SystemExit(0 if doc["verdict"] == "COUNTS" else 1)
+
+
+def _canary_run(_: argparse.Namespace) -> None:
+    raise SystemExit(print("CANARY_NOT_BUILT") or 4)  # no build with its protections off exists in the bench profile (status/G3-hidden.md, CONFLICT block)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="benchmark.hidden")
+    sub = parser.add_subparsers(dest="command", required=True)
+    f = sub.add_parser("fingerprint")
+    f.add_argument("--kind", choices=seeds.KINDS, required=True)
+    f.add_argument("--ledger", default=str(ROOT / "status" / "G3.md"))
+    g = sub.add_parser("generate")
+    g.add_argument("--out", required=True)
+    t = sub.add_parser("totals")
+    t.add_argument("--kind", choices=seeds.KINDS, required=True)
+    t.add_argument("--scorecard")
+    t.add_argument("--canary-scorecard")
+    t.add_argument("--out", required=True)
+    v = sub.add_parser("verdict")
+    v.add_argument("--totals", required=True)
+    sub.add_parser("canary-run")
+    handlers: dict[str, Any] = {"fingerprint": _fingerprint, "generate": _generate, "totals": _totals, "verdict": _verdict, "canary-run": _canary_run}
+    try:
+        args = parser.parse_args(argv)
+        handlers[args.command](args)
+    except seeds.Refused as refusal:
+        print("REFUSED " + refusal.code)
+        return 2
+    except SystemExit as stop:
+        return int(stop.code or 0)
+    except Exception:  # a traceback could carry an instance: say only that it failed
+        print("FAILED")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
