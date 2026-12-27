@@ -38,6 +38,9 @@ const (
 	EnvAgentIngressSettings = "NOEMA_AGENT_INGRESS_SETTINGS_FILE"
 	// EnvAgentKeyListDir is the directory of the tenants' agent key lists, one <tenant>.json each (agent-key-list.v1).
 	EnvAgentKeyListDir = "NOEMA_AGENT_KEY_LIST_DIR"
+	// EnvAgentEdgeLimits is the file of the agent-edge limits (proposalgateway.LoadLimits): the per-agent rate, the per-target denial throttle and the security-event rate,
+	// each with its window. Required when Mode 2 is on; no value has a default (A2101, AGENT-16).
+	EnvAgentEdgeLimits = "NOEMA_AGENT_EDGE_LIMITS_FILE"
 )
 
 // proposalRoutes is the two agent routes: c.Proposals when Mode 2 is composed, otherwise a handler that refuses every request (A1679).
