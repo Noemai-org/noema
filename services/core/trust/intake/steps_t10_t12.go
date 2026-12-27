@@ -295,6 +295,20 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		} else if stop {
 			return decide.Stop(gd)
 		}
+		// A2320: a clock or the dispatch budget that hands the matter to a person ends the evaluation at T12 with no step, so a capability with no mode setting is not asked about first: a
+		// REJECT here would raise nothing (A225, A2121). T12 only reads (clocks, routing, the dispatch count), so it is asked here as it is at step 12; a T12 that fails closed is not a hand-over.
+		handsOver := false
+		if e.svc.Modes != nil && e.late.needsWrite && e.intent != nil {
+			t12 := e.t12(ctx)
+			handsOver = !t12.GoesOn() && t12.Err() == nil
+		}
+		if !handsOver {
+			if md, stop, err := e.modeGate(ctx, r); err != nil {
+				return decide.FailStep(err)
+			} else if stop {
+				return decide.Stop(md)
+			}
+		}
 		if over && !e.endsAtT12(ctx) {
 			return e.rateLimited(r)
 		}
