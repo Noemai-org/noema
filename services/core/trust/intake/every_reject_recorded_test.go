@@ -33,10 +33,14 @@ type rejPorts struct {
 	pol      intake.PolicyEvaluation
 	conf     intake.Confirmation
 	over     bool
+	noMode   bool // the capability has no mode setting (A2285)
 	governed intake.GovernedAnswer
 	recorded []intake.RecordRequest
 	recErr   error
 }
+
+// HasMode answers the mode setting of every capability, except when a case says it has none (A2285, REQ-TRU-017).
+func (p *rejPorts) HasMode(context.Context, string, string) (bool, error) { return !p.noMode, nil }
 
 func (p *rejPorts) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
 	return p.pol, nil
@@ -111,6 +115,7 @@ func rejectCases() []rejCase {
 		{"the intent node is out of scope", "OUT_OF_SCOPE", decide.T5Scope, func(s *spy, _ *rejPorts, _ *intake.Request) { s.inScope = false }, false},
 		{"the role is not allowed", "NOT_AUTHORIZED", decide.T6TechnicalAuthority, func(s *spy, _ *rejPorts, _ *intake.Request) { s.roleAllowed = false }, false},
 		{"the target is another person's", "NOT_FOUND_OR_NOT_AUTHORIZED", decide.T8BusinessOwnership, func(s *spy, _ *rejPorts, _ *intake.Request) { s.owned = false }, false},
+		{"the capability has no mode setting", "CAPABILITY_MODE_NOT_SET", decide.T11Policy, func(_ *spy, p *rejPorts, _ *intake.Request) { p.noMode = true }, false},
 		{"the principal is over the rate", "RATE_LIMITED", decide.T11Policy, func(_ *spy, p *rejPorts, _ *intake.Request) { p.over = true }, false},
 		{"no rule permits", "NO_PERMITTING_RULE", decide.T11Policy, func(_ *spy, p *rejPorts, _ *intake.Request) { p.pol = intake.PolicyEvaluation{Effect: policy.Permit} }, false},
 		{"a policy rule refuses", rejPack, decide.T11Policy, refusedBy(rejPack), false},
@@ -152,7 +157,7 @@ func evalReject(t *testing.T, set func(*spy, *rejPorts, *intake.Request), noTurn
 	}
 	svc := s.service()
 	svc.Ports.Policies, svc.Ports.Confirmations, svc.Ports.Recorder, svc.Ports.Planner, svc.Ports.Capabilities = p, p, p, rejPlanner{}, rejCaps{s}
-	svc.Rates, svc.Governed = p, rejGoverned{p}
+	svc.Rates, svc.Governed, svc.Modes = p, rejGoverned{p}, p
 	if step {
 		res, err := svc.EvaluateStep(ctx(t), stepOf(r))
 		if err != nil {
@@ -318,7 +323,7 @@ func TestEveryPlaceThatBuildsARejectHasACase(t *testing.T) {
 			})
 		}
 	}
-	if want := map[string]int{"t8": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "t13Declined": 1, "t13Refused": 1}; !reflect.DeepEqual(places, want) {
+	if want := map[string]int{"t8": 1, "modeGate": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "t13Declined": 1, "t13Refused": 1}; !reflect.DeepEqual(places, want) {
 		t.Errorf("a REJECT is built in %v, want %v: give the new place its own case", places, want)
 	}
 }
