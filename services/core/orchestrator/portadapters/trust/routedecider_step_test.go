@@ -7,11 +7,13 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 )
 
-const createCap = bridge.CapCreateEscalationCase
+const (
+	createCap   = "syn.cap.create_item"
+	evidenceCap = "syn.cap.add_evidence"
+)
 
 func TestDecideStepAsksForTheCreateWithNoCaseFactAndTheDisposition(t *testing.T) {
 	s := &stepSpy{res: withAllow(t, allowed("grt_1"))}
@@ -29,7 +31,7 @@ func TestDecideStepCarriesTheSnapshotHashAsTheEvidencePacketOnlyWhenAsked(t *tes
 	s := &stepSpy{res: withAllow(t, allowed("grt_1"))}
 	sc := routeScope()
 	sc.s.EvidenceSetHash = "hash_snapshot"
-	r := trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: "ten_1", CorrelationID: "corr_1", CaseID: "cas_1", CapabilityID: bridge.CapRecordInvestigationEvidence}, WithEvidencePacket: true}
+	r := trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: "ten_1", CorrelationID: "corr_1", CaseID: "cas_1", CapabilityID: evidenceCap}, WithEvidencePacket: true}
 	if _, err := decider(s, sc).DecideStep(ctx(t), r); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +49,7 @@ func TestDecideStepCarriesTheSnapshotHashAsTheEvidencePacketOnlyWhenAsked(t *tes
 
 func TestDecideStepRefusesAPacketWhenTheSnapshotHasNoHash(t *testing.T) {
 	s := &stepSpy{res: withAllow(t, allowed("grt_1"))}
-	r := trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: "ten_1", CorrelationID: "corr_1", CaseID: "cas_1", CapabilityID: bridge.CapRecordInvestigationEvidence}, WithEvidencePacket: true}
+	r := trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: "ten_1", CorrelationID: "corr_1", CaseID: "cas_1", CapabilityID: evidenceCap}, WithEvidencePacket: true}
 	_, err := decider(s, routeScope()).DecideStep(ctx(t), r)
 	if !errors.Is(err, trustport.ErrNoRouteScope) || len(s.got) != 0 {
 		t.Fatalf("err %v, Trust asked %d times; want ErrNoRouteScope and Trust not asked", err, len(s.got))
