@@ -72,7 +72,7 @@ A case can count for more than one story, and 3 cases belong to none; those 3 en
 | CAP-01 | **#1568**, #1548, #1772 | An open circuit gives UNAVAILABLE evidence and stops a write | the operator's runbook, after the code merges |
 | REC-12 | **#1540** | A bundle checked offline from public keys; a tampered one fails; the anchor check | IO publishes the anchors (A2164) |
 | REC-15 | **#1551** | A redacted export of a Record range with its failed controls | IO calls it from the console (A2164) |
-| EXE-05 | **#1764**, #1765, and the A2310 test (not pushed yet) | The four wedge writes on their targets, clean and failing (A2310). #1764 and #1765 prove the case writes, which A2309 takes out of the wedge | After a hold or a contact change is NOT_ACHIEVED, the run stops with an error and no handoff; nothing is written twice (`status/EXE-05.md`; needs a ruling) |
+| EXE-05 | **#1764**, #1765, and the A2310 test (not pushed yet) | The four wedge writes on their targets, clean and failing (A2310). #1764 and #1765 prove the case writes, which A2309 takes out of the wedge | A hold or a contact change that is NOT_ACHIEVED now goes to a person, with one grant and nothing written twice. The PERD's automatic retry after a verified absence cannot run: two rulings on the effect slot conflict with it (CONFLICT block in `status/EXE-05.md`; the founders decide) |
 | PLN-03 | #1745, #1767 | The property test; the Record names the edges that admitted each step | - |
 | RES-02 | #1657 | A freeze row in the decision's own transaction; any other write refused; US-14 in the rehearsal | - |
 | RES-04 | #1665 | The target is read again before a write; a reversal stops it; US-13 in the rehearsal | - |
