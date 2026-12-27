@@ -1,4 +1,4 @@
-"""UI-08 (REQ-UI-003, REQ-SEC-001; A2141): the console's Playwright suite runs in CI, in ui.yml, against the real console and the real migrated database.
+"""UI-08 (REQ-UI-003, REQ-SEC-001; A2141): the console's Playwright suite runs in CI, in ui-console.yml, against the real console and the real migrated database.
 
 `npm run test:console` (ui/playwright.console.config.mjs) starts the Go harness services/core/console/app/browserstack_test.go, which needs the CI database of core.yml (PostgreSQL with pgsodium,
 built from the pinned Dockerfile; the migrations need the extension). The job reads no secret, uses no Environment, adds no dependency and makes no network call but the pinned installs.
@@ -8,17 +8,18 @@ import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-WORKFLOW = (ROOT / ".github" / "workflows" / "ui.yml").read_text(encoding="utf-8")
+WORKFLOW = (ROOT / ".github" / "workflows" / "ui-console.yml").read_text(encoding="utf-8")
+UI_WORKFLOW = (ROOT / ".github" / "workflows" / "ui.yml").read_text(encoding="utf-8")
 
 
-def job(name: str) -> str:
-    m = re.search(r"(?ms)^  %s:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\Z)" % re.escape(name), WORKFLOW)
+def job(name: str, text: str = WORKFLOW) -> str:
+    m = re.search(r"(?ms)^  %s:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\Z)" % re.escape(name), text)
     return m.group(1) if m else ""
 
 
 class UiConsoleWorkflow(unittest.TestCase):
-    def test_the_console_suite_is_a_job_of_the_ui_workflow(self):
-        self.assertTrue(job("ui-console"), "no ui-console job in ui.yml")
+    def test_the_console_suite_is_a_job_of_its_own_workflow(self):
+        self.assertTrue(job("ui-console"), "no ui-console job in ui-console.yml")
 
     def test_it_runs_the_console_suite_on_a_migrated_pgsodium_database(self):
         j = job("ui-console")
@@ -47,7 +48,7 @@ class UiConsoleWorkflow(unittest.TestCase):
                 self.assertRegex(m.group(1), r"@[0-9a-f]{40}$", line)
 
     def test_the_existing_ui_job_is_unchanged_in_what_it_runs(self):
-        j = job("ui")
+        j = job("ui", UI_WORKFLOW)
         self.assertIn("npm test", j)
         self.assertIn("docker build -t noema-ui:ci ui", j)
 
