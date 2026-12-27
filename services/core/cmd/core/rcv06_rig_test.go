@@ -331,6 +331,11 @@ func newRCVRigFor(t *testing.T, w rcvWrite) *rcvRig {
 	r.gate.slots = nil
 	r.trust = r.intake()
 	plugGovernedSlots(r.trust, side.Slots)
+	held, err := newHeldSlots(rcvTrustPack(t, w.packFile), nil, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugHeldSlots(r.trust, held, side.Slots)
 	if r.gate.slots == nil {
 		t.Fatal("plugGovernedSlots plugged no slot view")
 	}

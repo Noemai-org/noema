@@ -117,7 +117,7 @@ func TestASpentDispatchBudgetIsItsOwnReceiptClass(t *testing.T) {
 func TestAGrantTheHeldSlotRefusedIsAReceiptClassAndNotAnError(t *testing.T) {
 	for _, answer := range []string{"VERIFY_BY_KEY", "ALREADY_CORRECTED", "REMEDY_SLOT_TAKEN", "SLOT_EPOCH_STALE"} {
 		got, err := port(&ctl{out: controller.Outcome{SlotHeld: answer}}).Execute(context.Background(), sess, "grt_AA11")
-		if err != nil || got.Class != "SLOT_HELD" || got.GrantID != "grt_AA11" {
+		if err != nil || got.Class != orchestrator.ReceiptSlotHeld || got.GrantID != "grt_AA11" {
 			t.Errorf("%s: got %+v, %v; want the class SLOT_HELD of the grant", answer, got, err)
 		}
 	}
