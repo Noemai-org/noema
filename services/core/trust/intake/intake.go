@@ -42,6 +42,9 @@ type Service struct {
 	// Governed is optional (GW1, A1320): the finality and exposure gate of a governed write, asked once at the end of T11 for the plan's one write step. Nil means no capability is governed. The
 	// composition builds it whenever the pack declares a governed capability, and /readyz names the gap when it is missing, so a governed write never goes ungated.
 	Governed Governed
+	// Slots is optional (EXE-05): whether the effect slot of a plan step is already held, asked at the end of T12. Nil asks nothing, and Execution's own refusal of the grant stays; the composition sets
+	// it wherever it can send a governed write.
+	Slots EffectSlots
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).

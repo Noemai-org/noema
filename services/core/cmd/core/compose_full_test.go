@@ -207,6 +207,9 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	if targets, known := freshTargetsOf(p.Components.Ports.Evidence); !known || len(targets[fullTenant]) == 0 { // RES-04, INV-20: /readyz cannot see it either; without a reader the check before each write knows no compensation and no freeze
 		t.Fatalf("the check before a write has no reader of the tenant's targets (%T)", p.Components.Ports.Evidence)
 	}
+	if h := p.Components.heldSlots; h == nil || h.views[fullTenant] == nil || len(h.families) == 0 { // EXE-05, INV-37: /readyz cannot see it either; without the view Trust allows a write whose slot is held
+		t.Fatalf("the composed Trust has no view of the tenant's effect slots (%+v)", h)
+	}
 	if p.Components.OutcomeWatch.Arrivals.Verifiers[fullTenant] == nil { // /readyz cannot see it: without the orchestrator's recorder the round verifies nothing and every handoff stays ESCALATING (A1869)
 		t.Fatal("the composed watch does not verify the tenant's handoffs")
 	}
