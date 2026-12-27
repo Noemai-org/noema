@@ -522,8 +522,13 @@ func policyBound(v string) bool { return policyShape.MatchString(v) }
 
 // send is E9's one call to the target, bounded by the commitment's deadline (A2080; design v4.3 §11.2; INV-03, AGENT-08). The deadline a commitment carries is the grant's
 // own expires_at, read at E2: no other send-by value exists in the product (A2101). The time left is measured on the clock interface, the same clock as E2 and the spend,
-// so a process that froze after the commitment and wakes past the deadline sends nothing, however long it slept; and the call's own time limit is the shorter of the step's
+// so a process that froze after the commitment and wakes past the deadline before this check sends nothing; and the call's own time limit is the shorter of the step's
 // timeout and the time left, so a request still in flight at the deadline is abandoned by its context.
+//
+// What this does not close (Codex on #1857): a process that freezes inside Dispatch, after its last look at the context and before the request's bytes leave, can still
+// send them after the deadline. No check made in Noema's process can stop that. Only the target can, by refusing an expired or superseded request atomically with the effect,
+// or by honouring the effect's idempotency key so that a late first send and a later attempt make one effect. Which of these the guarantee rests on is the Architect's decision
+// (status/ING-17-commit-check.md).
 //
 // A send that is not made is recorded as the transport's timeout, which classifies as OUTCOME_UNKNOWN (Classify): the attempt is spent, the receipt says nothing is known,
 // and Outcome settles it by the idempotency key, as it does after a crash between the spend and the send. Nothing is retried here (no retry without a new grant).

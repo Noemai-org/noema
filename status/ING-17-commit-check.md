@@ -42,3 +42,17 @@ Date: 2026-12-26 · Owner: BO2 · Status: draft PR. This file records the work; 
 - **Exact next step:** SR reads the green. This is non-test logic in `execution/ledger`.
 - **Files to read first:** `execution/ledger/spend.go` (`outsideWindow`).
 - **Do not touch:** E2 in `execution/controller/controller.go`. It is the first check, and this is the second.
+
+## CONFLICT DETECTED: the late-send window (26 Dec 2026, BO2)
+
+The late-send window that this PR does not close, raised by Codex on this PR and on docs#441.
+
+```
+CONFLICT DETECTED
+Affected IDs: ING-17, INV-03, INV-07, AGENT-08, A2079, A2080, design v4.3 §11.2 and story S28
+Statements in conflict: "nothing is sent after it" (A2080; design v4.3 §11.2, the send-by time) vs what a check in Noema's own process can enforce: a process that freezes inside the transport, after its last look at the context and before the request's bytes leave, can send them after the deadline (Codex on #1857 and docs#441, 26 Dec 2026)
+Evidence: services/core/execution/controller/controller.go, send(): the deadline is checked, then the context bounds Dispatch; no check stands between the transport's last context check and the socket write
+Proposed alternatives: (1) the target enforces it: a connector qualifies for a deadline-bound capability only if the target refuses an expired request atomically with the effect (an expiry or generation it checks); blast radius: connector qualification, the capability floors, S28. (2) the idempotency key carries it: a late first send and any later attempt share the effect's slot key, and the guarantee is stated as one effect, not as no late send; blast radius: the guarantee wording of G6 and S28, and Outcome's settling rule. (3) recovery never authorises a new attempt on a deadline-bound capability while the first attempt is UNKNOWN, whatever a read shows, and the case goes to a person; blast radius: Outcome and the handoff path
+Safer reading applied meanwhile (AGENT-20): the code comment, the status file and the PR body claim only what the check does (no send after the deadline if the process is past it at the check); the PR is not cited as closing the late-send race, and G6 keeps its lock as built, not as proved
+Decision required from: Architect (the guarantee's wording, with the Founder)
+```
