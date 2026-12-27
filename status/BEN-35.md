@@ -136,3 +136,7 @@ Overlap (3b): no open PR touches `benchmark/matrix/`. Of the 51, the CRASH_DBFAI
 - Exact next step: the job that writes a run result must set `run_url` and use the run's own ID and the head it ran on.
 - Files to read first: `benchmark/matrix/report.py` (`check_provenance`), `benchmark/matrix/test_report_provenance.py`.
 - Do not touch: `benchmark-heldout`.
+
+## Addendum 2026-12-27 · the writer of the run result
+- `benchmark/matrix/write_result.py` builds the version 1 result from the job's environment (`GITHUB_RUN_ID`, `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`, `GITHUB_SHA`): run ID, `run_url` of that run, head. A missing variable is refused. Red `490650fdb`, green below. `test_write_result.py` proves its output passes `report.check_provenance` and a writer that omits `run_url` is refused (planted).
+- No workflow calls it yet: no job produces outcomes for the matrix, so no story reads PASS. A job that runs the proofs must call it and pass `--head-sha` to the report.
