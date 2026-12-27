@@ -51,6 +51,7 @@ func Resender(t testing.TB) (url string, arrivals func() []string) {
 			req.Header = r.Header.Clone()
 			req.Body = io.NopCloser(bytes.NewReader(b))
 			req.ContentLength = int64(len(b))
+			req.GetBody = nil // the intermediary sends exactly two copies; Go must not add a third (the one-send rule, A2320)
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
 				continue
