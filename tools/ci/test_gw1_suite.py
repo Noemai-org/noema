@@ -126,7 +126,7 @@ class Gw1Suite(unittest.TestCase):
                 self.assertEqual(want, {name: got[name] for name in APPROVED}, job)
         lines = WORKFLOW.read_text().splitlines()
         first = [i for i, line in enumerate(lines) if any(line.strip().startswith(f"{name}:") for name in APPROVED)][::len(APPROVED)]
-        self.assertEqual([True, True], [all(word in lines[i - 1] for word in ("SYNTHETIC", "A2186", "OD-P-321")) for i in first], "each job says that they are SYNTHETIC and who approved them")
+        self.assertEqual([True, True, True], [all(word in lines[i - 1] for word in ("SYNTHETIC", "A2186", "OD-P-321")) for i in first], "each job says that they are SYNTHETIC and who approved them")
 
     def test_no_other_file_gives_an_operator_a_value(self) -> None:
         """A2186: a real tenant has no default and does not start without them (loadModeSettings, services/core/cmd/ops), so the values stand in the two bench workflows and nowhere else."""
