@@ -140,6 +140,7 @@ func (t ReconstructionV5PayloadEntry) MarshalJSON() ([]byte, error) {
 type ReconstructionV5PayloadEntryEventType string
 
 const (
+	ReconstructionV5PayloadEntryEventTypeCIRCUITSTATECHANGED   ReconstructionV5PayloadEntryEventType = "CIRCUIT_STATE_CHANGED"
 	ReconstructionV5PayloadEntryEventTypeCONNECTORQUALIFIED    ReconstructionV5PayloadEntryEventType = "CONNECTOR_QUALIFIED"
 	ReconstructionV5PayloadEntryEventTypeDISPATCHATTEMPTED     ReconstructionV5PayloadEntryEventType = "DISPATCH_ATTEMPTED"
 	ReconstructionV5PayloadEntryEventTypeEFFECTSLOTAPPLIED     ReconstructionV5PayloadEntryEventType = "EFFECT_SLOT_APPLIED"
@@ -152,7 +153,9 @@ const (
 	ReconstructionV5PayloadEntryEventTypeEXPOSURERESERVED      ReconstructionV5PayloadEntryEventType = "EXPOSURE_RESERVED"
 	ReconstructionV5PayloadEntryEventTypeGRANTSPENT            ReconstructionV5PayloadEntryEventType = "GRANT_SPENT"
 	ReconstructionV5PayloadEntryEventTypeGRANTVOIDED           ReconstructionV5PayloadEntryEventType = "GRANT_VOIDED"
+	ReconstructionV5PayloadEntryEventTypeHANDOFFOPENED         ReconstructionV5PayloadEntryEventType = "HANDOFF_OPENED"
 	ReconstructionV5PayloadEntryEventTypeINCIDENTOPENED        ReconstructionV5PayloadEntryEventType = "INCIDENT_OPENED"
+	ReconstructionV5PayloadEntryEventTypePOLICYEVALUATED       ReconstructionV5PayloadEntryEventType = "POLICY_EVALUATED"
 	ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHCLOSED ReconstructionV5PayloadEntryEventType = "POST_REMEDY_WATCH_CLOSED"
 	ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHOPENED ReconstructionV5PayloadEntryEventType = "POST_REMEDY_WATCH_OPENED"
 	ReconstructionV5PayloadEntryEventTypeRECEIPT               ReconstructionV5PayloadEntryEventType = "RECEIPT"
@@ -162,6 +165,9 @@ const (
 	ReconstructionV5PayloadEntryEventTypeVERIFICATIONREAD      ReconstructionV5PayloadEntryEventType = "VERIFICATION_READ"
 	ReconstructionV5PayloadEntryEventTypeWATCHCREATED          ReconstructionV5PayloadEntryEventType = "WATCH_CREATED"
 	ReconstructionV5PayloadEntryEventTypeWORKORDERISSUED       ReconstructionV5PayloadEntryEventType = "WORK_ORDER_ISSUED"
+	ReconstructionV5PayloadEntryEventTypeTRIPWIREFIRED         ReconstructionV5PayloadEntryEventType = "TRIPWIRE_FIRED"
+	ReconstructionV5PayloadEntryEventTypeTRUSTREFUSED          ReconstructionV5PayloadEntryEventType = "TRUST_REFUSED"
+	ReconstructionV5PayloadEntryEventTypeSLAEVALUATED          ReconstructionV5PayloadEntryEventType = "SLA_EVALUATED"
 )
 
 func (e *ReconstructionV5PayloadEntryEventType) UnmarshalJSON(b []byte) error {
@@ -170,7 +176,7 @@ func (e *ReconstructionV5PayloadEntryEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: ReconstructionV5PayloadEntryEventType: %w", err)
 	}
 	switch v := ReconstructionV5PayloadEntryEventType(s); v {
-	case ReconstructionV5PayloadEntryEventTypeCONNECTORQUALIFIED, ReconstructionV5PayloadEntryEventTypeDISPATCHATTEMPTED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTAPPLIED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTDISPATCHED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRELEASED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRESERVED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTUNKNOWN, ReconstructionV5PayloadEntryEventTypeEXPOSURERECORDED, ReconstructionV5PayloadEntryEventTypeEXPOSURERELEASED, ReconstructionV5PayloadEntryEventTypeEXPOSURERESERVED, ReconstructionV5PayloadEntryEventTypeGRANTSPENT, ReconstructionV5PayloadEntryEventTypeGRANTVOIDED, ReconstructionV5PayloadEntryEventTypeINCIDENTOPENED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHCLOSED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHOPENED, ReconstructionV5PayloadEntryEventTypeRECEIPT, ReconstructionV5PayloadEntryEventTypeRECOVERYREQUESTED, ReconstructionV5PayloadEntryEventTypeREVALIDATIONFAILED, ReconstructionV5PayloadEntryEventTypeVERDICT, ReconstructionV5PayloadEntryEventTypeVERIFICATIONREAD, ReconstructionV5PayloadEntryEventTypeWATCHCREATED, ReconstructionV5PayloadEntryEventTypeWORKORDERISSUED:
+	case ReconstructionV5PayloadEntryEventTypeCIRCUITSTATECHANGED, ReconstructionV5PayloadEntryEventTypeCONNECTORQUALIFIED, ReconstructionV5PayloadEntryEventTypeDISPATCHATTEMPTED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTAPPLIED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTDISPATCHED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRELEASED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTRESERVED, ReconstructionV5PayloadEntryEventTypeEFFECTSLOTUNKNOWN, ReconstructionV5PayloadEntryEventTypeEXPOSURERECORDED, ReconstructionV5PayloadEntryEventTypeEXPOSURERELEASED, ReconstructionV5PayloadEntryEventTypeEXPOSURERESERVED, ReconstructionV5PayloadEntryEventTypeGRANTSPENT, ReconstructionV5PayloadEntryEventTypeGRANTVOIDED, ReconstructionV5PayloadEntryEventTypeHANDOFFOPENED, ReconstructionV5PayloadEntryEventTypeINCIDENTOPENED, ReconstructionV5PayloadEntryEventTypePOLICYEVALUATED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHCLOSED, ReconstructionV5PayloadEntryEventTypePOSTREMEDYWATCHOPENED, ReconstructionV5PayloadEntryEventTypeRECEIPT, ReconstructionV5PayloadEntryEventTypeRECOVERYREQUESTED, ReconstructionV5PayloadEntryEventTypeREVALIDATIONFAILED, ReconstructionV5PayloadEntryEventTypeVERDICT, ReconstructionV5PayloadEntryEventTypeVERIFICATIONREAD, ReconstructionV5PayloadEntryEventTypeWATCHCREATED, ReconstructionV5PayloadEntryEventTypeWORKORDERISSUED, ReconstructionV5PayloadEntryEventTypeTRIPWIREFIRED, ReconstructionV5PayloadEntryEventTypeTRUSTREFUSED, ReconstructionV5PayloadEntryEventTypeSLAEVALUATED:
 		*e = v
 		return nil
 	}
