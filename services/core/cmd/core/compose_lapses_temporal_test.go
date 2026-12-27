@@ -51,7 +51,8 @@ func TestAMB05TheTimerRunsOnARealTemporalServerAndSurvivesAWorkerThatDies(t *tes
 	q := w.ask()
 	until := func(what string, ok func() bool) {
 		t.Helper()
-		for range 200 {
+		// 40 s, not 10: a workflow task that the dead worker had started is handed to the next worker only after the server's workflow task timeout (10 s by default), and the timer after it is 1 s (STM-04, A2164; CI run 52109064851).
+		for range 800 {
 			if ok() {
 				return
 			}
