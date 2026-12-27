@@ -258,6 +258,33 @@ func TestA2315AStartThatHangsDoesNotHoldTheOthers(t *testing.T) {
 	}
 }
 
+// INV-03, INV-07: a handoff that another process started while this one looked is not started again.
+func TestA2315AHandoffThatStartedMeanwhileIsNotStartedAgain(t *testing.T) {
+	w, r := handsOff(t)
+	r.then = func(orchestrator.EscalationRequest) error { return errors.New(rpFault) }
+	w.round()
+	w.cont.rows = &rfSpentLater{ChainRows: w.cont.rows}
+	w.clk.Advance(w.cont.run + time.Second)
+	w.cont.startOwed(clzCtx(t), clzTenant)
+	if len(r.got) != 1 {
+		t.Errorf("started %d times", len(r.got))
+	}
+}
+
+// rfSpentLater is a Record in which the first write's grant is spent after it was read once.
+type rfSpentLater struct {
+	slotanswer.ChainRows
+	reads int
+}
+
+func (c *rfSpentLater) Chain(ctx context.Context, tenantID string) ([]chain.Row, error) {
+	rows, err := c.ChainRows.Chain(ctx, tenantID)
+	if c.reads++; c.reads > 1 {
+		rows = append(rows, chain.Row{CorrelationID: ansCorr, EventType: "GRANT_SPENT"})
+	}
+	return rows, err
+}
+
 // rfCopied gives the Record of the first conversation as a second one's too.
 type rfCopied struct {
 	slotanswer.ChainRows
@@ -397,6 +424,16 @@ func TestA2315TheRecordSaysWhatIsOwed(t *testing.T) {
 		d, g, owed, err := unstartedHandoff(c.rows, "cor_a")
 		if err != nil || owed != c.owed || d != c.decision || g != c.grant {
 			t.Errorf("%s: %q %q %t %v", name, d, g, owed, err)
+		}
+	}
+	repeat := chain.Row{CorrelationID: "cor_a", EventType: "INVESTIGATION_RESUMED", ObjectRef: "inv_a"}
+	other := chain.Row{CorrelationID: "cor_b", EventType: "INVESTIGATION_RESUMED", ObjectRef: "inv_b"}
+	for name, c := range map[string]struct {
+		rows []chain.Row
+		want string
+	}{"of this evaluation": {[]chain.Row{repeat, at("DECISION_MADE", failed), other}, "dec_f"}, "before its last repeat": {[]chain.Row{repeat, at("DECISION_MADE", failed), repeat}, ""}} {
+		if got, err := failedSinceRepeat(c.rows, "inv_a", "cor_a"); got != c.want || err != nil {
+			t.Errorf("%s: %q, %v", name, got, err)
 		}
 	}
 	for name, r := range map[string]chain.Row{"unreadable": at("DECISION_MADE", "{"), "shredded": {CorrelationID: "cor_a", EventType: "GRANT_ISSUED"}} {
