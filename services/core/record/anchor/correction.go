@@ -112,7 +112,7 @@ func (c Correction) Validate() error {
 		return err
 	}
 	if !sigRe.MatchString(c.Sig) {
-		return errors.New(errPrefix + "the correction's signature is not 128 lower-case hex characters")
+		return errors.New(errPrefix + "the correction's signature is not 128 hex characters in lower letters")
 	}
 	return nil
 }

@@ -11,7 +11,7 @@ import (
 
 const wrongVersion = "3sL4kTh-Abcd.EfGh"
 
-// sigHex is 128 lower-case hex characters, the shape of a signature (not a real one).
+// sigHex is 128 hex characters in lower letters, the shape of a signature (not a real one).
 var sigHex = strings.Repeat("ab12cd34", 16)
 
 func wrongAnchorKey() string { return goodDoc().Key() }
