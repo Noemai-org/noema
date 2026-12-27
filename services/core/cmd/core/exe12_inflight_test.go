@@ -145,7 +145,7 @@ func TestAWriteQueuedWhenItsScopeIsEngagedIsCancelledAndStaysCancelledAfterTheCl
 	t.Parallel()
 	r := newRCVRig(t)
 	sw, sc, before := r.brakes(t), ifScopes(r)["principal"], r.tg.effects(t)
-	d, err := r.Decide(rcvCtx(t), rcvSession, rcvIntent, orchestrator.EvidenceRef{})
+	d, err := r.Decide(rcvCtx(t), rcvSession, rcvIntent, orchestrator.EvidenceRef{SnapshotID: "evs_rcvsix"})
 	if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeALLOW {
 		t.Fatalf("decide %+v, %v", d, err)
 	}
