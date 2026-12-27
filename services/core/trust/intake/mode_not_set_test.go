@@ -162,3 +162,32 @@ func TestA2285TheRefusalIsRecordedBeforeItIsReturned(t *testing.T) {
 		t.Errorf("the Record failed and the answer is %s with ID %q, want UNKNOWN with none", res.Decision.Outcome(), res.DecisionID)
 	}
 }
+
+// SR2 on noema#1895, A2320, A225, A2121 (REQ-TRU-017, REQ-TRU-006; INV-03; SYNTHETIC): a matter whose clock has run out is handed to a person even when the capability has no mode setting. The refusal for a missing
+// setting comes only where T12 would have let the evaluation go on; an ESCALATE has no steps, so the Recorder's mode gate never refused it, and a REJECT here would raise nothing and leave nobody told.
+func TestA2320ABreachedClockIsHandedOverEvenWhenTheCapabilityHasNoModeSetting(t *testing.T) {
+	m := &modesFake{}
+	ev, f := governedEv(t, &governedFake{ans: GovernedAnswer{Governed: true, Disposition: finality.Eligible}})
+	ev.svc.Modes = m
+	f.set = ClockSet{AtRisk: quarterOf, Clocks: []ClockInstance{clockAt("x.clock.breached", 0)}}
+	_, trace := run(t, ev, decide.T11Policy)
+	wentOn(t, "a breached clock and no setting", trace, decide.T11Policy)
+	if len(m.asked) != 0 {
+		t.Errorf("the setting was asked about %v although T12 ends the evaluation", m.asked)
+	}
+	d, trace := run(t, ev, decide.T12Clocks)
+	stopped(t, "a breached clock and no setting", d, trace, decide.T12Clocks, decide.Escalate, []string{"CLOCK_BREACHED_UNROUTED"}, escalateAtT12)
+}
+
+// The same holds for a spent dispatch budget (A224, A2320): the ESCALATE at T12 is not pre-empted by the missing setting.
+func TestA2320ASpentDispatchBudgetIsHandedOverEvenWhenTheCapabilityHasNoModeSetting(t *testing.T) {
+	m := &modesFake{}
+	ev, f := governedEv(t, &governedFake{ans: GovernedAnswer{Governed: true, Disposition: finality.Eligible}})
+	ev.svc.Modes = m
+	f.dispatch = DispatchCount{Used: 1, Limit: 1}
+	ev.intent.CorrelationID = "corr_synth0001"
+	_, trace := run(t, ev, decide.T11Policy)
+	wentOn(t, "a spent budget and no setting", trace, decide.T11Policy)
+	d, trace := run(t, ev, decide.T12Clocks)
+	stopped(t, "a spent budget and no setting", d, trace, decide.T12Clocks, decide.Escalate, []string{"DISPATCH_BUDGET_EXHAUSTED"}, escalateAtT12)
+}

@@ -233,3 +233,13 @@ The core, the contracts and the model service held 1643 findings at the base and
 ## Pre-work for the next agent
 - Exact next step: when #1942 merges, retarget this PR to `main`.
 - Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
+
+# Session 2026-12-27 17:00 WAT · TRU-21 on EXE-16, SR2's defect on #1895 (HO, A2320)
+
+## Session summary
+- Defect: a missing mode setting pre-empted T12's hand-over. With a breached clock (or a spent dispatch budget) and no setting, the answer was REJECT CAPABILITY_MODE_NOT_SET at T11, where ESCALATE at T12 was the answer; a REJECT raises nothing, so nobody was told (A225, A2121).
+- Red `275e37a20`: breached clock, no setting, must go on to T12 and escalate; it failed (T11 terminal, the setting asked about).
+- Fix: `trust/intake/steps_t10_t12.go` asks the setting only when T12 would not hand the matter over. A T12 that fails closed does not count as a hand-over (the refusal at T11 stays), so the existing refusals are unchanged. T12 is run early only when the limit or the setting needs its answer.
+- Also tested: a spent dispatch budget with no setting (no red of its own; it covers the same fix).
+- Hand mutants: dropping the hand-over test, dropping the fail-closed check and dropping the over-rate branch were all caught.
+- Conflicts raised: none; PERD 23.3 lets T12 hand over, so no conflict between A2285 and A225/A2121 remains.
