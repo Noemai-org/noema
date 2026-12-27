@@ -895,7 +895,7 @@ Four new schemas; no existing file is edited.
 
 - **What changed.** `CoreReasonCode` gains one code at its end, `CAPABILITY_MODE_NOT_SET`: a write refused because the enterprise never set a mode for its capability, so the capability is inactive (REQ-TRU-017). Every other list, value, order and description is v4's.
 - **It is not `MODE_NOT_ENABLED`.** That code is a Mode 2 proposal refused because the deployment does not enable the mode (REQ-TRU-011). This one is about the mode of one capability of one tenant.
-- **Who reads it.** `decision-record.v2` at minor 2.1 and `decision-record.v3` at minor 3.1 (`reason_codes`), and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6` at minor 4.15. `PolicyEvaluatedPayload` keeps the list of `enums.v3`: a policy never states this reason.
+- **Who reads it.** `decision-record.v2` at minor 2.1 and `decision-record.v3` at minor 3.1 (`reason_codes`), and `TrustRefusedPayload` of `record-event.v4`, `v5` and `v6` at minor 4.14. `PolicyEvaluatedPayload` keeps the list of `enums.v3`: a policy never states this reason.
 - **Compatibility.**
 
   | Writer or stored document | Reader | Result |
