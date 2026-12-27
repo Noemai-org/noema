@@ -120,3 +120,19 @@ Overlap (3b): no open PR touches `benchmark/matrix/`. Of the 51, the CRASH_DBFAI
 ## Pre-work for the next agent
 - Exact next step: a dispatch job that runs the drivable cases and the named Go tests and writes `run-results` v1 (run_id, head_sha), so `report.py` can say PASS.
 - Do not touch: held-out and oracle material.
+
+# Session 2026-12-27 · BEN-35 · BO1: the report refuses a stale or unlinked run result (wave step 1, Codex review 6520773358)
+
+## Session summary
+- What changed (PR https://github.com/Noemai-org/noema/pull/1909): `benchmark/matrix/report.py` now refuses a run result unless its `head_sha` is the head the report is for (`--head-sha`, required with `--results`), its `run_id` is a platform run ID (digits only) and its `run_url` is the run page of that same run. A refused result gives nothing: no PASS, no run ID in the report. The report names the run it used in `runs`.
+- Why: Codex asked that a stale or unlinked run ID be rejected. `check_results` only refused an empty `run_id` or `head_sha` before.
+- Red first, pushed alone: `967ce8739` (tests `benchmark/matrix/test_report_provenance.py` plus a signature-only stub). First failing assertion: `AssertionError: ResultsError not raised` in `RefusedResults.test_a_result_for_an_older_head_is_refused_and_counts_for_nothing`. 8 tests red.
+- Plant-fault proof (A2323): `PlantedFault.test_a_provenance_check_that_accepts_anything_turns_the_refusals_red` swaps `check_provenance` for one that accepts anything and shows every refusal test red; with the real check they are green.
+- Tests added: `test_report_provenance.py` (REQ-TST-012). Existing `test_report.py` fixtures now carry a numeric run ID and a run URL.
+- Debt entries: none. Conflicts raised: none.
+- Not done: no job produces a run result yet, so no story reads PASS; the map is still an audit, not a gate.
+
+## Pre-work for the next agent
+- Exact next step: the job that writes a run result must set `run_url` and use the run's own ID and the head it ran on.
+- Files to read first: `benchmark/matrix/report.py` (`check_provenance`), `benchmark/matrix/test_report_provenance.py`.
+- Do not touch: `benchmark-heldout`.

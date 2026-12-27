@@ -1,7 +1,8 @@
-"""BEN-35 (REQ-TST-012, A2323): one report of the two coverage maps (matrix rows and S1 to S44 stories). A name is not a pass. PASS needs a run result that carries a run ID and a head SHA, a state of `covered`,
+"""BEN-35 (REQ-TST-012, A2323): one report of the two coverage maps (matrix rows and S1 to S44 stories). A name is not a pass. PASS needs a run result for the head being reported on (a stale one is refused), linked to a real run (a platform run ID and the run URL of that run), carrying a run ID and a head SHA, a state of `covered`,
 and every named proof drivable by the runner and passing in that result. Without a result nothing is PASS: a covered item is NOT_RUN, a partial one PARTIAL, one the runner refuses CANNOT_RUN, one with no proof NONE.
 A README, a file that exists or an ID that resolves is never a result. SYNTHETIC."""
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -14,8 +15,23 @@ class ResultsError(ValueError):
     pass
 
 
+RUN_ID = re.compile(r"[0-9]+")
+RUN_URL = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/actions/runs/([0-9]+)(?:/[^\s]*)?")
+
+
 def check_provenance(results: dict[str, Any], head_sha: str | None) -> None:
-    return None
+    """A result counts only for the head the report is for, and only when it is linked to a real run: a platform run ID and a run URL that names that same run. Anything else is refused, never counted."""
+    if not isinstance(head_sha, str) or not head_sha.strip():
+        raise ResultsError("a report from a run result names the head it is for")
+    if results["head_sha"] != head_sha:
+        raise ResultsError(f"stale: the result is for head {results['head_sha']!r}, the report is for {head_sha!r}")
+    run_id = results["run_id"]
+    if not RUN_ID.fullmatch(run_id):
+        raise ResultsError("the run ID is a platform run ID (digits only)")
+    url = results.get("run_url")
+    linked = RUN_URL.fullmatch(url) if isinstance(url, str) else None
+    if linked is None or linked.group(1) != run_id:
+        raise ResultsError("the result is not linked to its run: run_url must be the run page of this run_id")
 
 
 def check_results(results: dict[str, Any], head_sha: str | None = None) -> dict[str, Any]:
@@ -72,7 +88,7 @@ def build(rows_doc: dict[str, Any], stories_doc: dict[str, Any], *, results: dic
         "rows": {"total": len(rows_doc["rows"]), "named": len(rows_doc["rows"]) - len(row_gap), "uncovered": row_gap, "status": row_status},
         "stories": {"total": len(stories_doc["rows"]), "named": len(stories_doc["rows"]) - len(story_gap), "uncovered": story_gap, "by_state": by_state, "status": story_status},
         "run_ids": [results["run_id"]] if results else [],
-        "runs": [],
+        "runs": [{"run_id": results["run_id"], "run_url": results["run_url"], "head_sha": results["head_sha"]}] if results else [],
     }
 
 
@@ -80,10 +96,13 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="Coverage of the matrix rows and the S1 to S44 stories; PASS only from a run result.")
-    parser.add_argument("--results", help="a run-results v1 file with run_id, head_sha, cases and tests")
+    parser.add_argument("--results", help="a run-results v1 file with run_id, run_url, head_sha, cases and tests")
+    parser.add_argument("--head-sha", help="the head the report is for; required with --results, a result for any other head is refused")
     args = parser.parse_args()
+    if args.results and not args.head_sha:
+        parser.error("--results needs --head-sha")
     results = json.loads(open(args.results, encoding="utf-8").read()) if args.results else None
-    print(json.dumps(build(matrix.load(), stories.load(), results=results), indent=1))
+    print(json.dumps(build(matrix.load(), stories.load(), results=results, head_sha=args.head_sha), indent=1))
 
 
 if __name__ == "__main__":

@@ -101,12 +101,13 @@ class AcceptedResults(unittest.TestCase):
 
 class PlantedFault(unittest.TestCase):
     def test_a_provenance_check_that_accepts_anything_turns_the_refusals_red(self) -> None:
-        suite = unittest.defaultTestLoader.loadTestsFromTestCase(RefusedResults)
-        refusals = suite.countTestCases()
-        clean = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
-        self.assertTrue(clean.wasSuccessful(), "the refusals pass with the real check")
+        def run_refusals() -> unittest.TestResult:
+            return unittest.TextTestRunner(stream=io.StringIO()).run(unittest.defaultTestLoader.loadTestsFromTestCase(RefusedResults))
+
+        refusals = unittest.defaultTestLoader.loadTestsFromTestCase(RefusedResults).countTestCases()
+        self.assertTrue(run_refusals().wasSuccessful(), "the refusals pass with the real check")
         with swapped("check_provenance", lambda results, head_sha: None):
-            planted = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+            planted = run_refusals()
         self.assertFalse(planted.wasSuccessful())
         self.assertEqual(len(planted.failures) + len(planted.errors), refusals, "every refusal turns red when the check accepts anything")
 
