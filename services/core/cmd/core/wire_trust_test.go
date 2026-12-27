@@ -389,8 +389,7 @@ func TestTheRetiredHMACGrantKeySettingIsRefusedOnEveryPath(t *testing.T) {
 	env := Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	_, _, e1 := trustSettings(env, emptyRecord{}, (&loaded{}).load)
 	_, e2 := writePathKeys(writePathIn{Env: env, Verifier: loadGrantVerifier})
-	_, e3 := loadWorkerGrantVerifier(env)
-	for name, err := range map[string]error{"Trust": e1, "the write path": e2, "the worker": e3} {
+	for name, err := range map[string]error{"Trust": e1, "the write path, which the worker's Controllers come from": e2} {
 		if err == nil || !strings.Contains(err.Error(), EnvRetiredGrantKeyDir) || strings.Contains(err.Error(), "SYNTHETIC-DO-NOT-LEAK") {
 			t.Errorf("%s: %v", name, err)
 		}
