@@ -322,3 +322,22 @@ Overlap: noema#1832 and noema#1852 change `benchmark/runner/run.py` and `reconst
 - Open question (contracts): `reconstruction.v3` and `v4` type `resolved_target` and `disclosed_refs` as ResourceRef, which does not admit the `*` of a masked reference. The core has served such a value since A2159. The runner reads it; another reader that checks the contract refuses it. Admitting the mask changes a pattern, which is a new major.
 - Files to read first: `benchmark/runner/masked_refs.py`, `services/core/trust/recorder/clarification.go`.
 - Do not touch: the shape and limits of A2159.
+
+# Session 2026-12-27 22:30 WAT · EXP-01
+
+## Session summary
+- What changed (PR links): noema#1929, C1's condition and SR2's finding 5 on the digit guard. Red `02ba7f16c`, green in the commit after it.
+- Why (verified): the exemption of `disclosed_refs` in `record/payloadguard` accepted any string of the shape of `targetReference` (A193's, which admits a bare number), but the only writer of the member, the explanation recorder, requires the typed form `<vertical>.<kind>:<id>` (`resourceref.Parse`) before it appends. So the guard admitted a bare 16-digit number from any other writer of `EXPLANATION_RENDERED`, and the digit-run rule (the Record's backstop against a card-like number) did not see it. The old test pinned that (`"a bare number, as in A193"`).
+- Change: the exemption admits a string only when it has the typed form and the limits of `targetReference`. A bare number, a bare token with a digit run and a form with no kind are refused with `ErrDigitRun`, and the refusal never quotes the value. The accepted list of the test now holds a typed reference of 64 characters in place of the bare 64-character token; nothing else in it changed. No other path's exemption (A193's `external_ack` and `target_ref`, A2159's resolution members) is touched.
+- Why `disclosed_refs` is stored whole (C1's note): the scorer compares the resource an explanation disclosed with the one the person's own request names; a mask of the last four digits cannot do that reliably. The Record holds the reference whole, and the reader (`record/reconstruct`) masks it when it serves it. `offered_refs` of a question is masked at write because nothing compares it. This is a difference by design, not by accident.
+- Risks, and how they are contained: a legitimate typed reference longer than 64 characters in all is refused by the guard, as it was (the limits of `targetReference` are unchanged); the recorder's own reference tests and `explanation/...` pass.
+- Tests added (REQ, INV, US or EC IDs): three refused cases in `TestAnExplanationIsHeldToTheDigitRuleEverywhereElse` (REQ-AUD-003, INV-25, AGENT-13).
+- Regression cases added: the same three.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR2's other findings on this pull request (the contract of a masked reference in `reconstruction.v4`, a real-stack run with a planted fault, A2318's commit) are not part of this change.
+- Open questions (owner): see SR2's comment on noema#1929.
+- Files to read first: `services/core/record/payloadguard/guard.go`, `services/core/record/payloadguard/disclosed_refs_test.go`.
+- Do not touch: the other reference paths of the guard.
