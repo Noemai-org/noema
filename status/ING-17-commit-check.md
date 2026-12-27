@@ -69,3 +69,9 @@ Decision required from: Architect (the guarantee's wording, with the Founder)
 ## Pre-work for the next agent
 - Exact next step: SR reads the late-send test repair and the PR text; the PR that builds an automatic retry adds the fence gate, red first.
 - Do not touch: the send-by deadline path in `execution/controller`.
+
+# Session 2026-12-27 · ING-17 · the fence-gate test (Founder wave, BO2 item 4; design v4.3 §11.2)
+- What changed: `TestAnUnknownOutcomeIsNeverFollowedByAnAutomaticSecondWriteWithoutAFence` (`services/core/execution/ledger/ledger_test.go`). The target answers 503 (OUTCOME_UNKNOWN); the connector declares no fence. The clock then runs on (a minute, an hour, two hours), the sweeper runs and the same grant is executed again each time; the target must have received exactly one write and the ledger exactly one receipt. The count is the target's own (A2282, INV-07).
+- Why it is not red at the head: no code retries automatically, so the test passes on today's code. That is the honest state: a red test for a rule that today's code cannot break would need an invented fence declaration (a contract change, AGENT-15, its own PR). What this test does is fail the day anyone adds an automatic second attempt without a fence, which is what the rule forbids.
+- Not shown here, said plainly: the ledger tests need the `pgsodium` schema for the Record append, which this container's database does not have, so I could not run this test or a hand mutant locally. CI runs it. The hand mutant to run (and to read in CI's log if I push it as its own red commit) is a second `Out.Dispatch` call after a 5xx in `execution/controller/controller.go:548`; the target count must then read 2.
+- Next: the fence declaration (a contract change) and the person-decides screen text, each its own PR.

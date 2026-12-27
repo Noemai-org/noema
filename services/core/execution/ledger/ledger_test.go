@@ -731,6 +731,39 @@ func TestACommitmentThatWakesAfterItsDeadlineSendsNothing(t *testing.T) {
 	}
 }
 
+// ING-17, A2080, design v4.3 §11.2, §22.5, INV-07, AGENT-08: no automatic second attempt without a fence. The target answers 503, which is OUTCOME_UNKNOWN; the connector here
+// declares no fence (a version check, a repeat key per effect, or expiry at the target), so nothing may send the write again by itself: not the Controller, not the sweeper, not
+// a second Execute of the same grant, however long the clock runs on. The count is the target's own. A person decides, under a new grant (the keep-the-key test above).
+func TestAnUnknownOutcomeIsNeverFollowedByAnAutomaticSecondWriteWithoutAFence(t *testing.T) {
+	w := newWorld(t)
+	srv, writes := caseTarget(t)
+	w.ctl.Out = wireDispatcher{url: srv.URL}
+	g := w.issue(t, 1)
+	out, err := w.ctl.Execute(ctx(t), tenant, g.GrantID)
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if n := writes.Load(); n != 1 {
+		t.Fatalf("the first attempt reached the target %d times, want 1 (outcome %+v)", n, out)
+	}
+	for _, step := range []time.Duration{time.Minute, time.Hour, pastExpiry} {
+		w.clk.advance(step)
+		if _, err := w.ctl.Recover(ctx(t), tenant); err != nil {
+			t.Fatalf("recover: %v", err)
+		}
+		if again := mustExecute(t, w, g.GrantID); !again.Replayed {
+			t.Fatalf("a spent grant executed again: %+v", again)
+		}
+	}
+	if n := writes.Load(); n != 1 {
+		t.Fatalf("after the clock ran on and the sweeper and a second Execute ran, the target received %d writes, want 1: an unknown outcome was sent again with no fence", n)
+	}
+	if got := w.count(t, `SELECT count(*) FROM execution_receipt`); got != 1 {
+		t.Fatalf("receipts = %d, want 1 (one attempt, one receipt)", got)
+	}
+	verifyChain(t, w)
+}
+
 // set puts the synthetic clock at t, so that its next read returns t plus one tick. SYNTHETIC (AGENT-25).
 func (c *tickClock) set(t time.Time) {
 	c.mu.Lock()
