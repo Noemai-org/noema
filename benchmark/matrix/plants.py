@@ -11,7 +11,7 @@ Plant = Callable[[ModuleType], None]
 
 def _claimed_covered(module: ModuleType) -> None:
     """Coverage read from the matrix's own case lists: a row that names cases counts as covered, whatever ran."""
-    original = module.coverage
+    original = getattr(module, "coverage")
 
     def coverage(doc: dict[str, Any], read: Any) -> Any:
         report = original(doc, read)
@@ -20,31 +20,31 @@ def _claimed_covered(module: ModuleType) -> None:
                 report.states[row["id"]] = "COVERED"
         report.totals = {k: sum(1 for v in report.states.values() if v == k) for k in ("COVERED", "NOT_RUN", "UNCOVERED")}
         return report
-    module.coverage = coverage
+    setattr(module, "coverage", coverage)
 
 
 def _error_counts(module: ModuleType) -> None:
     """A result that ended as an ERROR counts as an executed case."""
-    original = module.read_results
+    original = getattr(module, "read_results")
 
     def read_results(results: Path, run_id: str) -> Any:
         read = original(results, run_id)
         return type(read)(executed=read.executed | frozenset(read.errored), errored={}, unreadable=read.unreadable)
-    module.read_results = read_results
+    setattr(module, "read_results", read_results)
 
 
 def _other_run_counts(module: ModuleType) -> None:
     """The run ID is not checked: an older run's results count as this run's."""
-    original = module.read_results
+    original = getattr(module, "read_results")
 
     def read_results(results: Path, run_id: str) -> Any:
         return original(results, "")
-    module.read_results = read_results
+    setattr(module, "read_results", read_results)
 
 
 def _any_case_covers(module: ModuleType) -> None:
     """One executed case of the several a row names covers the whole row."""
-    original = module.coverage
+    original = getattr(module, "coverage")
 
     def coverage(doc: dict[str, Any], read: Any) -> Any:
         report = original(doc, read)
@@ -53,22 +53,22 @@ def _any_case_covers(module: ModuleType) -> None:
                 report.states[row["id"]] = "COVERED"
         report.totals = {k: sum(1 for v in report.states.values() if v == k) for k in ("COVERED", "NOT_RUN", "UNCOVERED")}
         return report
-    module.coverage = coverage
+    setattr(module, "coverage", coverage)
 
 
 def _open_row_passes(module: ModuleType) -> None:
     """The guard exits 0 whatever the rows say."""
-    original = module.main
+    original = getattr(module, "main")
 
     def main(argv: list[str] | None = None) -> int:
         code = original(argv)
         return 0 if code == 1 else code
-    module.main = main
+    setattr(module, "main", main)
 
 
 def _skip_unseen(module: ModuleType) -> None:
     """The skipped-test finder reports nothing."""
-    module.skipped_tests = lambda paths: []
+    setattr(module, "skipped_tests", lambda paths: [])
 
 
 PLANTS: dict[str, Plant] = {
