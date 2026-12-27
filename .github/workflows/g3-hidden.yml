@@ -7,6 +7,7 @@
 # fixed words, and there is no `set -x`); it writes nothing to the repository (`contents: read`); the seed reaches a step only through the environment, never an argument.
 # NOT WIRED YET: the scoring of the real run and of the canary (a build with its protections off, bench profile only) needs a canary build that does not exist (status/G3-hidden.md, CONFLICT block). Until it does, the run
 # ends as DOES_NOT_COUNT and the job FAILS: the safer reading is that a run without a canary never counts (A2331). Nothing here weakens a gate; the stack steps are added when the canary build exists.
+# Only the default branch may run it: a dispatch can name any branch, and that branch's own code would run with the seed in its environment. The job's `if` refuses every other ref before the Environment's approval is asked.
 name: g3-hidden
 on:
   workflow_dispatch:
@@ -25,6 +26,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   hidden:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: g3-hidden
     timeout-minutes: 30
