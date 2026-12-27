@@ -136,7 +136,10 @@ class G3HiddenWorkflow(unittest.TestCase):
         self.assertIn("fingerprint --kind", steps(DOC)[2]["run"])
 
     def test_the_scenarios_are_made_outside_the_workspace_and_the_job_fails_unless_the_run_counts(self) -> None:
-        self.assertEqual(DOC["jobs"]["hidden"]["env"]["SUITE_DIR"], "${{ runner.temp }}/hidden-suite")
+        # The runner context is not available in a job-level env, so the directory is set by a step, still under the runner's temp directory (outside the workspace).
+        self.assertNotIn("SUITE_DIR", DOC["jobs"]["hidden"].get("env", {}))
+        paths = [s for s in steps(DOC) if 'SUITE_DIR=$RUNNER_TEMP/hidden-suite" >> "$GITHUB_ENV"' in str(s.get("run", ""))]
+        self.assertEqual(len(paths), 1)
         last = steps(DOC)[-1]
         self.assertIn("exit 1", last["run"])
         self.assertEqual(last["env"]["CODE"], "${{ steps.verdict.outputs.code }}")

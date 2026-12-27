@@ -30,8 +30,6 @@ jobs:
     timeout-minutes: 30
     env:
       KIND: ${{ inputs.kind }}
-      TOTALS_DIR: ${{ runner.temp }}/hidden-totals
-      SUITE_DIR: ${{ runner.temp }}/hidden-suite
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -47,6 +45,10 @@ jobs:
           echo "::add-mask::$NOEMA_HIDDEN_SEED"
           case "$KIND" in practice|final) ;; *) echo "kind must be practice or final"; exit 2 ;; esac
           python -m benchmark.hidden fingerprint --kind "$KIND"
+      - name: Directories under the runner's temp directory (the runner context is not available in a job-level env)
+        run: |
+          echo "TOTALS_DIR=$RUNNER_TEMP/hidden-totals" >> "$GITHUB_ENV"
+          echo "SUITE_DIR=$RUNNER_TEMP/hidden-suite" >> "$GITHUB_ENV"
       - name: Generate the scenarios inside the run (never uploaded) and check them against the spec
         env:
           NOEMA_HIDDEN_SEED: ${{ secrets.G3_HIDDEN_SEED }}

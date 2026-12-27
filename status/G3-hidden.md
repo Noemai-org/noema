@@ -65,3 +65,15 @@ Overlaps with open PRs (`git`/file lists, checked 27 Dec 2026): `.github/workflo
 - Exact next step: after #1588 merges, wire `canary-run` to run the generated scenarios against `$CANARY_DIR` and score them with `totals`.
 - Files to read first: `benchmark/hidden/canary_build.py`, `canary.py`.
 - Do not touch: `services/core` (the patches never edit it in git).
+
+# Session 2026-12-27 · G3-hidden (workflow file validity)
+
+## Session summary
+- What changed: `g3-hidden.yml` set `TOTALS_DIR` and `SUITE_DIR` from `${{ runner.temp }}` in the job-level `env:`; GitHub does not offer the `runner` context there, so the file was rejected and could never run when dispatched. The two paths are now set by a step that writes them to `$GITHUB_ENV` (same directories, under the runner's temp directory, outside the workspace).
+- Red: `269cb1f00` adds `tools/ci/test_workflow_job_contexts.py` (every workflow; planted faults included) and wires it in `safeguards.yml`; it fails on `g3-hidden.yml` job `hidden`, `env`.
+- Green: the fix commit after it. One assertion in `tools/ci/test_g3_hidden_workflow.py` that encoded the invalid location now asserts the same property (outside the workspace, under the runner's temp directory) on the new step. No assertion was dropped.
+- Other workflows scanned: no other workflow uses `runner`, `job` or `steps` in a job-level key (benchmark.yml, reduce-compile-recordings.yml and safeguards.yml use `runner.temp` only in steps).
+
+## Pre-work for the next agent
+- Exact next step: read CI at the green head; SR re-reads (`.github`, Tier 1). #1949 (stacked) must merge this branch.
+- Do not touch: the canary build (#1949).
