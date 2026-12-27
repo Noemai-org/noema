@@ -244,3 +244,21 @@ The second kind named here before, a later step refused before the policy, is re
 - Open questions (owner): OD-P-338 (the Architect).
 - Files to read first: `trust/intake/policy_runnable.go`, `firstCapabilities` in `trust/intake/gates_t13_t15.go`.
 - Do not touch: the order of T11 and T14; both read one set.
+
+# Session 2026-12-27 22:00 WAT · TRU-14
+
+## Session summary
+- What changed (PR links): noema#1846, the finding of C1 and SR that migration 0226 reads the database's clock. Red `5767b376b`, green in the commit after it.
+- Why (verified): `refusal_count_t`, `refusal_window_close_t` and `refusal_limit_set_t` called `clock_timestamp()`, and the Go side passed no time. A period's start and end then came from the database's own clock, so a replay or a test with the process's clock (`clock.Manual`) could not end a period; the tests ended one by rewriting `window_start` and `set_at` in the table (with the immutability trigger disabled), which is not what a run does (INV-21).
+- Change: each of the three functions takes the caller's time as its last argument (`p_now`; NULL is refused) and reads no database clock. The tenant and the login are still the database's (INV-12). `trust/recorder/refusal.go` passes `Appender.Clock.Now()`. `0226` is not merged and its independent read (A685) has not happened, so the change is within the one read. The header of the file says why the time is now an argument.
+- Risks, and how they are contained: a caller that passes a time far in the past keeps a period open, so more refusals are counted into a summary instead of written; one that passes a time in the future closes periods early, so more refusals are written. Neither loses a refusal: each has an event of its own or a place in one summary (the tests of that rule pass). The caller is Trust's own process. A setting is dated `greatest(p_now, last + 1 microsecond)`, so a clock that goes back cannot put a setting before an open period.
+- Tests added (REQ, INV, US or EC IDs): `TestA2156APeriodEndsByTheTimeTheCallerGivesAndNotByTheDatabasesClock` (REQ-TRU-001; INV-21, INV-12). The helpers of `refusal_limit_test.go` pass a SYNTHETIC world clock and `age` moves it on; no test rewrites a row to end a period in that file now. `refusals_db_test.go` passes its manual clock's epoch to the setting call.
+- Regression cases added: the same test. Mutant: reading `clock_timestamp()` again in `refusal_count_t` fails it.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the independent read of 0226 and 0227 (A685, SR2's condition on #1846).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0226_refusal_limit.sql`, `services/core/trust/recorder/refusal.go`.
+- Do not touch: the signatures of the three functions without a new read.
