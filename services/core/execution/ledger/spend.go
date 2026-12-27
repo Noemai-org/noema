@@ -130,6 +130,17 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if superseded {
 		return controller.SpendResult{PolicySuperseded: true}, nil
 	}
+	// The mode, as the policy version above: E6b read it before the target was read, and an operator may have turned the capability off since (REQ-TRU-017; INV-17). A change that commits after this
+	// transaction took its snapshot is ordered after the spend, as a change of the kill switch or of the policy is.
+	if l.Modes != nil {
+		answer, err := l.Modes.CheckIn(ctx, tx, g)
+		if err != nil {
+			return controller.SpendResult{}, fixed("the capability's mode could not be read", err)
+		}
+		if reason := controller.ModeVoidOf(answer); reason != "" {
+			return controller.SpendResult{ModeVoid: reason}, nil
+		}
+	}
 	now := l.Clock.Now()
 	var attempt int64
 	err = tx.QueryRow(ctx, `INSERT INTO idempotency_record AS ir (tenant_id, idempotency_key, logical_action, params_hash, attempt, status, last_grant_id, created_at, updated_at)

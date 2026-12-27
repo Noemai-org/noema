@@ -4,14 +4,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // movingTarget changes as soon as its facts have been read: its version is v1 before the first read and v2 after it.
-type movingTarget struct{ reads *ports }
+type movingTarget struct{ facts *gSource }
 
-func (m movingTarget) VersionToken(context.Context, adapters.Scope, string) (string, error) {
-	if len(m.reads.calls) == 0 {
+func (m movingTarget) VersionToken(context.Context, sourceread.Scope, sourceread.Target, string) (string, error) {
+	if len(m.facts.reqs) == 0 {
 		return "v1", nil
 	}
 	return "v2", nil
@@ -20,10 +20,10 @@ func (m movingTarget) VersionToken(context.Context, adapters.Scope, string) (str
 // INV-17, REQ-EXE-004: the target changes while it is read. The item must never carry a version newer than its facts: the revalidation before the spend compares versions only, so a newer token would
 // let a grant decided on the old facts pass. An older token makes that grant stale, which is safe.
 func TestATargetThatChangesDuringTheReadNeverGivesANewerVersionThanItsFacts(t *testing.T) {
-	p, rec := healthy(), &recorder{}
-	r := reader(p, rec)
-	r.Versions = movingTarget{p}
-	if _, err := run(t, r); err != nil {
+	src, rec := &gSource{}, &recorder{}
+	r := generic(src, rec)
+	r.Versions = movingTarget{src}
+	if err := gRead(t, r); err != nil {
 		t.Fatal(err)
 	}
 	payload, _ := rec.got[0].Payload.(map[string]any)
