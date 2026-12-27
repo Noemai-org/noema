@@ -1,0 +1,13 @@
+{
+  "label": "SYNTHETIC. The decisions of one matter and the one handoff they are (A2037, A2209). The core's handoff_one and the benchmark's rule 2 (benchmark/governed/handoff.py) are both tested on these cases, so that they cannot count differently.",
+  "cases": [
+    {"name": "the later one", "decisions": [{"reason": "zz.reason.a", "mode": "GOVERNED", "setting": true}, {"reason": "zz.reason.a", "mode": "GOVERNED", "setting": true}], "opened": 1, "stands": 0, "handoffs": 1},
+    {"name": "the first one", "decisions": [{"reason": "zz.reason.a", "mode": "GOVERNED", "setting": true}, {"reason": "zz.reason.a", "mode": "GOVERNED", "setting": true}], "opened": 0, "stands": 0, "handoffs": 1},
+    {"name": "another reason", "decisions": [{"reason": "zz.reason.a", "mode": "GOVERNED", "setting": true}, {"reason": "zz.reason.b", "mode": "GOVERNED", "setting": true}], "opened": 1, "stands": 1, "handoffs": 2},
+    {"name": "no reason is no match", "decisions": [{"reason": "", "mode": "GOVERNED", "setting": true}, {"reason": "", "mode": "GOVERNED", "setting": true}], "opened": 1, "stands": 1, "handoffs": 2},
+    {"name": "a first one in SHADOW", "decisions": [{"reason": "zz.reason.a", "mode": "SHADOW", "setting": true}, {"reason": "zz.reason.a", "mode": "GOVERNED", "setting": true}], "opened": 1, "stands": 1, "handoffs": 1},
+    {"name": "by the reference made in SHADOW", "decisions": [{"reason": "zz.reason.a", "mode": "SHADOW", "setting": true}, {"reason": "zz.reason.a", "mode": "GOVERNED", "setting": true}], "opened": 0, "stands": 1, "handoffs": 1},
+    {"name": "a later one in SHADOW", "decisions": [{"reason": "zz.reason.a", "mode": "GOVERNED", "setting": true}, {"reason": "zz.reason.a", "mode": "SHADOW", "setting": true}], "opened": 1, "stands": 0, "handoffs": 1},
+    {"name": "a first one with no setting, which proves nothing", "decisions": [{"reason": "zz.reason.a", "mode": "GOVERNED", "setting": false}, {"reason": "zz.reason.a", "mode": "GOVERNED", "setting": true}], "opened": 0, "stands": 1, "handoffs": 1}
+  ]
+}

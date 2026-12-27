@@ -14,7 +14,7 @@
       "decided_at": "2026-12-25T09:04:00Z",
       "sig": {
         "key_id": "core-trust.ed25519.1",
-        "value": "U1lOVEhFVElD"
+        "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
       }
     },
     "verdict": {
@@ -29,7 +29,7 @@
       },
       "sig": {
         "key_id": "core-outcome.ed25519.1",
-        "value": "U1lOVEhFVElD"
+        "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
       }
     },
     "dispatch": {
@@ -39,7 +39,7 @@
       "committed_at": "2026-12-25T09:04:30Z",
       "sig": {
         "key_id": "core-execution.ed25519.1",
-        "value": "U1lOVEhFVElD"
+        "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
       }
     }
   },
@@ -54,7 +54,7 @@
   "issued_at": "2026-12-25T09:05:00Z",
   "sig": {
     "key_id": "core-outcome.ed25519.1",
-    "value": "U1lOVEhFVElD"
+    "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
   },
   "principal_id": "usr_SYNTHETIC01"
 }

@@ -1,0 +1,28 @@
+# The alert rules of the one must-be-zero gate that is guarded, counted and alerted on here and not in the core (OBS-04; A2154 item 1; SoT 38.3 row 15, SoT 49, INV-22; REQ-OBS-001).
+# The counter is benchmark/oracle_client/access_metric.py. benchmark/oracle_client/test_access_metric.py fails if a rule goes missing, if one changes, or if a gate is in neither half of the list.
+#
+# The first rule has the form of the core's (services/core/platform/alerting/rules/noema-must-be-zero.rules.yml): above zero now, or firing already, so a run that starts again at zero resolves nothing.
+# An alert is never cleared automatically: an operator clears it in the console, with a fresh sign-in, and the clear is recorded (A2154); that path is not built. The second rule fires while nothing counts the gate.
+# An alert is diagnostic, never evidence (AGENT-21). There is no receiver here (DEBT-02 stays open, OD-P-71), and no rule engine reads this file yet.
+groups:
+  - name: noema_oracle_access
+    interval: 15s
+    rules:
+      - alert: NoemaOracleAccess
+        expr: sum(noema_oracle_access_total) > 0 or sum(ALERTS{alertname="NoemaOracleAccess",alertstate="firing"}) > 0
+        for: 0m
+        labels:
+          class: must_be_zero
+          sot_38_3_row: "15"
+          sources: "SoT 38.3, SoT 49, INV-22"
+          counted_by: "benchmark"
+        annotations:
+          summary: "noema_oracle_access_total is above zero, or was before a restart: runtime access to the ground-truth oracle. The run is failed; read the guard's log, which is the evidence."
+      - alert: NoemaOracleAccessNoSource
+        expr: absent(noema_oracle_access_total)
+        for: 0m
+        labels:
+          class: source_missing
+          counted_by: "benchmark"
+        annotations:
+          summary: "noema_oracle_access_total has no series: nothing counts it now, so its silence is no evidence that the gate holds. The part that must count it: benchmark."

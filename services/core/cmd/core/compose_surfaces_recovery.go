@@ -242,7 +242,7 @@ func (r *recoverySurface) Ready() (bool, string) {
 func (r *recoverySurface) Fatal() <-chan error { return r.fatal }
 
 // recoveryStates are the investigation states a recovery pass takes up: the in-flight ones, whose last move can be resumed from the Record (the reader's own tests use the same set). RCV-06
-// (A1434, gap 3) adds RECOVERING and EVALUATING: a run stopped between a verdict and Trust's next decision is taken up again, and ResumeWrite takes only a handoff or a hold there.
+// (A1434, gap 3) adds RECOVERING and EVALUATING: a run stopped between a verdict and Trust's next decision is taken up again, and RecoverWrite takes only a handoff or a hold there, as from every other state (A1953).
 var recoveryStates = []orchestrator.State{"PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "RECOVERING", "EVALUATING"}
 
 // recoveryReader builds the reader of the idle investigations over the orchestrator's per-tenant logins and Trust's own logins (the ALLOW decision is Trust's to read). A part that is

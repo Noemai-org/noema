@@ -26,9 +26,9 @@ def schema(name: str) -> dict:
     return SCHEMAS[f"{name}.v1.json"]
 
 
-SIG_TRUST = {"key_id": "core-trust.ed25519.1", "value": "U1lOVEhFVElD"}
-SIG_EXECUTION = {"key_id": "core-execution.ed25519.1", "value": "U1lOVEhFVElD"}
-SIG_OUTCOME = {"key_id": "core-outcome.ed25519.1", "value": "U1lOVEhFVElD"}
+SIG_TRUST = {"key_id": "core-trust.ed25519.1", "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"}
+SIG_EXECUTION = {"key_id": "core-execution.ed25519.1", "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"}
+SIG_OUTCOME = {"key_id": "core-outcome.ed25519.1", "value": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"}
 
 
 class PassHeader(unittest.TestCase):

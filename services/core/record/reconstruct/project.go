@@ -101,7 +101,7 @@ var projections = map[string]projection{
 	evGrantVoided:                  {secAuthority, basisRule, authorityKeys, nil},
 	"REVALIDATION_PASSED":          {secAuthority, basisRule, authorityKeys, nil},
 	"REVALIDATION_FAILED":          {secAuthority, basisRule, authorityKeys, nil},
-	"DECISION_MADE":                {secDecision, basisRule, []string{"decision_outcome", "reason_codes", "decision_id", "disposition_decision_id"}, []string{"decision_outcome"}},
+	"DECISION_MADE":                {secDecision, basisRule, []string{"decision_outcome", "reason_codes", "decision_id", "disposition_decision_id", "mode"}, []string{"decision_outcome"}},
 	evDispatch:                     {secAction, basisRule, []string{"attempt"}, []string{"capability_id", "execution_state", "grant_state"}},
 	evReceipt:                      {secAction, basisRule, []string{"execution_state", "attempt", "receipt_id"}, []string{"capability_id", "execution_state", "grant_state"}},
 	"VERIFICATION_READ":            {secDownstream, basisEvidence, downstreamKeys, nil},
@@ -252,6 +252,8 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 		return mask(digest.(string)), nil // the contract refuses a fact with five digits in a row (A278), and most digests hold one: masked like any other string (A331)
 	case "tier":
 		return enumFact(key, v, connectorTiers)
+	case "mode":
+		return enumFact(key, v, modes)
 	case "top_bp", "second_bp", "margin_bp":
 		return intFact(key, v, 0, maxServedScore) // served as the Record holds it, never clamped (A1479)
 	case "slot_epoch":
@@ -464,6 +466,9 @@ func project(events []stored) ([]item, error) {
 			out = append(out, mk(f))
 			continue
 		case evVerdict:
+			if strings.HasPrefix(ev.objectRef, "hof_") {
+				continue // Outcome's verdict that a handoff was opened (A1891) is about no write; its HANDOFF_OPENED event is served with its payload
+			}
 			payload := ev.payload
 			if doc, ok := ev.payload["verdict"].(map[string]any); ok {
 				// Outcome's event carries the signed verdict document; its verdict and id are the facts. The capability is the one of the receipt it verified.

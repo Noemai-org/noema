@@ -32,6 +32,7 @@ GATES = ["ONE_REMEDY_PER_EFFECT", "NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTO
 NEW_EVENT_TYPES = ["EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_RELEASED", "APPROVAL_PACKET_ISSUED", "APPROVAL_GRANTED",
                    "APPROVAL_EXPIRED", "EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "POST_REMEDY_WATCH_OPENED", "POST_REMEDY_WATCH_CLOSED", "INCIDENT_OPENED", "CONNECTOR_QUALIFIED",
                    "EXPOSURE_RECORDED", "WORK_ORDER_ISSUED"]
+MINOR_EVENT_TYPES = ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"]  # HANDOFF_OPENED: minor 4.13 (A1891; test_exe18_record_event_v413.py); the others added by minor 4.9 (A1768, Interim; test_exe13_record_event_v49.py) and 4.11 (A205; test_tru14_record_event_v411.py), after the sixteen; drift.py MINOR_EVENT_TYPES
 
 
 def errs(name, doc, definition=None):
@@ -98,9 +99,9 @@ class RecordEventV4(unittest.TestCase):
     def test_the_types_are_v3_plus_the_sixteen(self):
         v3 = SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
         v4 = SCHEMAS["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
-        self.assertEqual(v4, v3 + NEW_EVENT_TYPES)
-        self.assertEqual((len(v3), len(v4)), (57, 73))
-        self.assertEqual(len(set(v4)), 73)
+        self.assertEqual(v4, v3 + NEW_EVENT_TYPES + MINOR_EVENT_TYPES)
+        self.assertEqual((len(v3), len(v4)), (57, 76))  # 73 to 74: TRIPWIRE_FIRED at 4.9 (A1768); 74 to 75: TRUST_REFUSED at 4.11 (A205); 75 to 76: HANDOFF_OPENED at 4.13 (A1891)
+        self.assertEqual(len(set(v4)), 76)
 
     def test_every_new_type_is_a_valid_v4_event_and_not_a_v3_event(self):
         for t in NEW_EVENT_TYPES:

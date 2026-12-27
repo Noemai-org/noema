@@ -507,7 +507,7 @@ func (e *AgentAccessCommonV1TargetFence) UnmarshalJSON(b []byte) error {
 type AgentAccessCommonV1TargetRef string
 
 // AgentAccessCommonV1Text is generated from agent-access-common.v1.json#$defs/Text.
-// Text in any script (design §8.1, A2063), as sent. Control characters and the direction-embedding, override and isolate characters are refused here; the standard form, the separate comparison form and any further hidde...
+// Text in any script (design §8.1, A2063), as sent. Control characters, the line and paragraph separators (U+2028, U+2029) and the direction-embedding, override and isolate characters are refused here. The zero-width sp...
 type AgentAccessCommonV1Text string
 
 // AgentAccessCommonV1TextClass is generated from agent-access-common.v1.json#$defs/TextClass.

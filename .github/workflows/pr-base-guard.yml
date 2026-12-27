@@ -11,6 +11,9 @@ on:
   pull_request:
     # edited: retargeting a PR fires "edited" with a fresh payload; a plain re-run would replay the old base.
     types: [opened, synchronize, reopened, edited]
+  # A2231: a merge queue has no pull request. The check still reports (a job that is skipped or absent would leave the queue waiting), with a step of its own below.
+  merge_group:
+    types: [checks_requested]
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -25,6 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: The base branch must be the default branch
+        if: github.event_name == 'pull_request'
         env:
           # A818: the base is read from the live API at run time, never from the event payload: a re-run replays the payload of the run it repeats, so a PR retargeted after that run would still read its old base.
           GH_TOKEN: ${{ github.token }}
@@ -41,3 +45,13 @@ jobs:
             exit 1
           fi
           echo "base is $DEFAULT: ok"
+      # A2231: a queued merge is for the default branch by construction of the queue; it names that branch in the event, and this step passes only if it does (no API call, no pull request).
+      - name: A merge group is for the default branch
+        if: github.event_name == 'merge_group'
+        env:
+          BASE_REF: ${{ github.event.merge_group.base_ref }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ -z "$BASE_REF" ] || [ -z "$DEFAULT" ]; then echo "::error::The merge group names no base branch; the guard fails closed."; exit 1; fi
+          if [ "$BASE_REF" != "refs/heads/$DEFAULT" ]; then echo "::error::A merge group must be for \`$DEFAULT\`, not \`$BASE_REF\`."; exit 1; fi
+          echo "merge group base is $DEFAULT: ok (the pull request's own base was guarded when it was a pull request)"

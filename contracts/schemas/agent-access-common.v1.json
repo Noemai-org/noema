@@ -374,10 +374,10 @@
       ]
     },
     "Text": {
-      "description": "Text in any script (design §8.1, A2063), as sent. Control characters and the direction-embedding, override and isolate characters are refused here; the standard form, the separate comparison form and any further hidden character the field's contract forbids are the compiler's checks. Length bounds are the operation contract's, never this contract's.",
+      "description": "Text in any script (design §8.1, A2063), as sent. Control characters, the line and paragraph separators (U+2028, U+2029) and the direction-embedding, override and isolate characters are refused here. The zero-width space (U+200B) and the direction marks (U+200E, U+200F, U+061C) are not refused here, because text in some scripts uses them; whether a field allows them is that field's contract, and the compiler checks it; the standard form, the separate comparison form and any further hidden character the field's contract forbids are the compiler's checks. Length bounds are the operation contract's, never this contract's.",
       "type": "string",
       "minLength": 1,
-      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+$"
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$"
     },
     "TimeZone": {
       "description": "A time-zone name from the time-zone database, for example Etc/UTC.",
