@@ -463,11 +463,41 @@ func TestTheLimitsAreTheCallersAndNotAFixedNumber(t *testing.T) {
 	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: len(real) - 1, MaxDepth: 32}, mapping.WithScope(packScope(t))); err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Errorf("a file one byte over MaxBytes: err = %v", err)
 	}
-	// The real file nests six levels deep (the document, rows, a row, its fields, a field, its map): six is accepted and five is refused, so the bound is exact.
-	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 5}, mapping.WithScope(packScope(t))); err == nil || !strings.Contains(err.Error(), "too deep") {
-		t.Errorf("the real file under MaxDepth 5: err = %v, want 'too deep'", err)
+	// The bound is exact, whatever the shipped file's nesting is: its own depth is accepted and one less is refused. It is at least six (the document, rows, a row, its fields, a field, its map), and one more
+	// where a field compares two elements (A2313).
+	deep := depthOf(t, real)
+	if deep < 6 {
+		t.Fatalf("the real file nests %d levels", deep)
 	}
-	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 6}, mapping.WithScope(packScope(t))); err != nil {
-		t.Errorf("the real file under MaxDepth 6: %v", err)
+	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: deep - 1}, mapping.WithScope(packScope(t))); err == nil || !strings.Contains(err.Error(), "too deep") {
+		t.Errorf("the real file under one level less than it has: err = %v, want 'too deep'", err)
 	}
+	if _, err := mapping.Parse(real, rs, src, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: deep}, mapping.WithScope(packScope(t))); err != nil {
+		t.Errorf("the real file under its own %d levels: %v", deep, err)
+	}
+}
+
+// depthOf counts the levels of a document as the loader does: a value in the document is one level below it.
+func depthOf(t *testing.T, raw []byte) int {
+	t.Helper()
+	var doc any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var walk func(v any) int
+	walk = func(v any) int {
+		most := -1
+		switch x := v.(type) {
+		case map[string]any:
+			for _, e := range x {
+				most = max(most, walk(e))
+			}
+		case []any:
+			for _, e := range x {
+				most = max(most, walk(e))
+			}
+		}
+		return most + 1
+	}
+	return walk(doc)
 }

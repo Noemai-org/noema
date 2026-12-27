@@ -92,6 +92,7 @@ var projections = map[string]projection{
 	"SLA_EVALUATED":                {secObserved, basisEvidence, observedKeys, nil},
 	"INBOUND_EVENT_RECEIVED":       {secObserved, basisEvidence, observedKeys, nil},
 	"POLICY_EVALUATED":             {secPolicy, basisRule, []string{"policy_id", "policy_version", "rule_ids", "reason_codes"}, nil},
+	"POLICY_NO_RULE_MATCHED":       {secPolicy, basisRule, []string{"policy_id", "policy_version"}, nil}, // A2303: the version was evaluated and no rule of it matched
 	"CONFIRMATION_REQUESTED":       {secAuthority, basisRule, authorityKeys, nil},
 	"CONFIRMATION_RECEIVED":        {secAuthority, basisPrincipal, []string{"confirmation_id", "accepted"}, nil},
 	"CONFIRMATION_EXPIRED":         {secAuthority, basisRule, authorityKeys, nil},

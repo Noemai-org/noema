@@ -5,7 +5,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -94,6 +96,33 @@ func (s *us13Source) undone(t *testing.T, at time.Time) {
 	next["entry_id"], next["entry_type"], next["posting_status"], next["posted_at"], next["version"] = "le_us13_2", s.words.UndoType, s.words.UndoStatus, at.Format(time.RFC3339), 2
 	l["entries"] = []any{first, next}
 	s.says(t, s.words.StatusAfter, at)
+}
+
+// undoneInParts is the source after a change that did not undo the whole: the original stands, one undoing entry per amount follows it, and the status is the final one..
+func (s *us13Source) undoneInParts(t *testing.T, at time.Time, amounts ...int64) {
+	t.Helper()
+	l := s.doc[s.words.Entries].(map[string]any)[s.words.Transaction].(map[string]any)
+	first := l["entries"].([]any)[0].(map[string]any)
+	entries := []any{first}
+	for i, amount := range amounts {
+		next := maps.Clone(first)
+		next["entry_id"], next["entry_type"], next["posting_status"], next["posted_at"], next["version"] = fmt.Sprintf("le_us13_%d", i+2), s.words.UndoType, s.words.UndoStatus, at.Format(time.RFC3339), i+2
+		next[s.words.AmountField] = amount
+		entries = append(entries, next)
+	}
+	l["entries"] = entries
+	s.says(t, s.words.StatusAfter, at)
+}
+
+// amount is the original's amount, as the source gives it.
+func (s *us13Source) amount(t *testing.T) int64 {
+	t.Helper()
+	l := s.doc[s.words.Entries].(map[string]any)[s.words.Transaction].(map[string]any)
+	v, ok := l["entries"].([]any)[0].(map[string]any)[s.words.AmountField].(float64)
+	if !ok || v < 2 || int64(v)%2 != 0 {
+		t.Fatalf("the original's amount is %v; the test needs one with two halves", v)
+	}
+	return int64(v)
 }
 
 func (s *us13Source) load(t *testing.T) {

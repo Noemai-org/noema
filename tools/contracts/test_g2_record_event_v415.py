@@ -60,7 +60,7 @@ class TheMinor(Minor415):
                 self.assertIn(needle, text, version)
 
     def test_it_adds_no_event_type(self):
-        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"])
+        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED", "POLICY_NO_RULE_MATCHED"])
 
     def test_the_table_keeps_what_the_writers_write_and_lists_the_new_minor(self):  # A1136: no writer changes with this minor
         self.assertEqual(TABLE["TRUST_REFUSED"], {"schema_version": "4.11", "payload": "TrustRefusedPayload", "also_written_as": ["4.15"]})

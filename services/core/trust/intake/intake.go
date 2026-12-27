@@ -46,6 +46,9 @@ type Service struct {
 	Refusals Refusals
 	// MatterReasons is optional (A2158): the reason of the case a step logs a reference on, from the sealed evidence. Nil means none is read, and Execution refuses such a write for want of a key.
 	MatterReasons MatterReasons
+	// Slots is optional (EXE-05): whether the effect slot of a plan step is already held, asked at the end of T12. Nil asks nothing, and Execution's own refusal of the grant stays; the composition sets
+	// it wherever it can send a governed write.
+	Slots EffectSlots
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).
