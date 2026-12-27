@@ -172,3 +172,17 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Open questions (owner): none new.
 - Files to read first: `services/core/cmd/core/compose_steps.go`.
 - Do not touch: the allowed list in `execution/connector/qualsig/boundary_test.go`.
+
+# Session 2026-12-27 15:00 WAT · EXE-16, core-frozen-diff exemptions (HO)
+
+## Session summary
+- What changed: `tools/ci/core_frozen_exemptions.json` gains entries for #1942, #1943 and #1945 (the Founder approved them on 27 Dec 2026; A2309, with A2307 and A2308 for #1943); `tools/ci/test_core_frozen_diff.py` pins the committed list, so its expected set gains the same three.
+- Why: the checker reads exemptions from the base branch only (A1169), never from a pull request's own head. These three fail `core-frozen-diff` because they touch the core together with a pack or a connector (A1053). The core binary is not claimed byte-identical here; the scope rule is what fails.
+- Checked against each PR's file list (`gh api .../pulls/<n>/files`): #1942 removes the case connector (`adapters/caseconnector`) with the pack capabilities and the core composition and tests that load them; #1943 renames and adds vocabulary v2 across the core, the pack and `contracts/LEGACY.md` and `legacy-versions.json`; #1945 edits test files and test data under the core (`adapters`, `cmd/core`, `execution`, `orchestrator`, `outcome`, `platform`, `trust`).
+- Left out, on purpose: #1944 touches no `services/` or `contracts/` file and #1905's `core-frozen-diff` is green on its present base, so neither needs an entry. Each can be added in a later one-file pull request if it fails after it retargets to `main`.
+- Tests: `python3 -m unittest tools.ci.test_core_frozen_diff` (43 pass); the JSON loads.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after this merges, each of the three pull requests re-runs `core-frozen-diff` against its base; one that still fails after retargeting to `main` is read again, not exempted by guess.
+- Do not touch: entries of other pull requests.
