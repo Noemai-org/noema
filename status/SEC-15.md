@@ -48,3 +48,9 @@ Overlap (3b): no open PR touches `deploy/compose/postgres/init.sh`, `secrets_loc
 | 6 docs and claims | README line 162 and "not the each login's own secret" corrected; the "Green: this head" claim withdrawn; the red `e1a0703ec` had no CI run and its PR comment is posted | n/a | this commit |
 
 Not done, and why: SR2's non-blocking note 5 (passwords in `psql -v pw=` and `grep` argv) is a follow-up on the older pattern. The database cases (`test_init.sh`) need PostgreSQL 17.11 with pgsodium, so their first run is CI. The INV-29 rule "a database password mounted into the model service fails" is the netcheck self-test: planted as `the model holds the migration login's password as a Compose secret` and the others in the 5-plus-7 mutant list, each shown caught.
+
+## Session 2026-12-27 · SEC-15 · BO1: rotation for an existing volume (BULK WAVE, Codex on noema#1922)
+- Merged `origin/main` (82bfc3337) into the branch (`2e960efc5`, a push that only merges main).
+- Red `eae02a906`: `test_rotate_logins.sh` (tests only; fails `rotate_logins.sh is not there`), wired into `compose-scripts.yml`. Green: `rotate_logins.sh` (`check` refuses mixed credentials, exit 3; `apply` is one transaction), README.
+- Local run against a real PostgreSQL 16 cluster as the `postgres` user: suite ok; `--mutants` 7 of 7 caught (no transaction, one group skipped, check not refusing, no validation, a secret printed, pending counted as clean, no-retired-file passing). CI runs both on PostgreSQL 17.11.
+- DEBT-13 stays OPEN: the rotation is proved on a throwaway old-layout cluster, not on the real Compose stack. EL closes it only on a run that brings the stack up on a fresh volume (or rotates an old one) and shows `check` exit 0.

@@ -29,11 +29,11 @@ if [ "$mode" = "--mutants" ]; then
     if ROTATE_SCRIPT="$mut/$1.sh" sh "$here/test_rotate_logins.sh" suite >"$work/m.out" 2>&1; then echo "SURVIVED $1"; tail -3 "$work/m.out"; exit 1; fi
     caught=$((caught + 1)); echo "caught $1: $(tail -1 "$work/m.out")"
   }
-  run_mutant autocommit-not-all-or-nothing 's/^BEGIN;$//; s/^COMMIT;$//'
-  run_mutant skips-one-group "s/ record_read;/;/; s/ record_read / /"
-  run_mutant check-ignores-the-retired-password 's/retired_ok=1/retired_ok=0/'
+  run_mutant autocommit-not-all-or-nothing 's/echo "BEGIN;"/:/'
+  run_mutant skips-one-group 's/ record_read"/"/'
+  run_mutant check-does-not-refuse-a-shared-login 's/shared=1/shared=0/'
   run_mutant apply-does-not-validate-the-pattern 's/exit 2/true/'
-  run_mutant prints-the-secret 's/^pw="\$(cat "\$f")"$/pw="$(cat "$f")"; echo "pw=$pw"/'
+  run_mutant prints-the-secret 's/^        pw="\$(cat "\$f")"$/        pw="$(cat "$f")"; echo "pw=$pw" >\&2/'
   run_mutant check-passes-when-a-login-is-pending 's/pending=1/pending=0/'
   run_mutant no-retired-file-passes 's/exit 4/exit 0/'
   echo "rotate_logins mutants: $caught of $total caught"
@@ -51,7 +51,7 @@ for t in ten_aa ten_bb; do for g in $groups; do echo "synthetic-power-login-secr
 printf 'local all postgres trust\nlocal all all scram-sha-256\n' > "$work/data/pg_hba.conf"
 port=54331
 "$pg_bin/pg_ctl" -D "$work/data" -o "-p $port -k $work -c listen_addresses=''" -l "$work/log" -w start >/dev/null
-export PGHOST="$work" PGPORT="$port" POSTGRES_USER=postgres NOEMA_SECRETS_DIR="$work/secrets" NOEMA_TENANTS="ten_aa ten_bb"
+export NOEMA_PROBE_DB=postgres PGHOST="$work" PGPORT="$port" POSTGRES_USER=postgres NOEMA_SECRETS_DIR="$work/secrets" NOEMA_TENANTS="ten_aa ten_bb"
 sql() { psql -X -q -tA -U postgres -d postgres -c "$1"; }
 
 # The OLD volume, as init.sh made it before SEC-15: the group roles, the migrator, and one login per group and tenant, every one with the SAME password.
