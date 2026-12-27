@@ -1,7 +1,7 @@
 package outcomee2e_test
 
 // PLT-12 slice 1 (REQ-OPS-002, REQ-TST-007, REQ-AUD-001, REQ-AUD-006, REQ-DATA-001; INV-10, INV-11, INV-13): a backup of the real migrated database, restored into a
-// new database, gives the Record back whole. The source is not hand-built: the real Execution controller dispatches a create to the real mock-case under a committed
+// new database, gives the Record back whole. The source is not hand-built: the real Execution controller dispatches a create to the real synthetic ledger under a committed
 // FaultPlan (the target commits and the reply is lost), Outcome verifies it, and a second tenant writes its own chain. The backup is pg_dump, the restore is pg_restore,
 // into a database bootstrapped the way init.sh bootstraps one. The restore is judged by what an operator and an auditor would rely on:
 //   - the Record chain of every tenant verifies (record/verify: hashes, signatures against the restored signing_key, head row) and holds as many events as before;
@@ -29,6 +29,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
@@ -74,15 +75,9 @@ type restoreWorld struct {
 
 func newRestoreWorld(t *testing.T) *restoreWorld {
 	t.Helper()
-	mc := startMockCase(t)
-	s := newStack(t, mc)
-	plan, err := os.ReadFile(faultFixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.bench.loadPlan(t, plan)
+	s := newStack(t)
+	s.tg.fault(t, onNextWrite(wire.TimeoutAfterCommit))
 	rc := s.dispatch(t) // the real write: the target commits and the reply is lost (US-06)
-	s.bench.advance(t, "after_receipt")
 	if _, err := s.verify(t, rc.ReceiptID); err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +91,7 @@ func newRestoreWorld(t *testing.T) *restoreWorld {
 		bbExec: testpg.TenantLogin(t, s.admin, s.dsn, "execution_rw", secondTenant)}
 	w.appendBB(t, w.bbExec, 1, 5)
 	w.srcRead = testpg.TenantLogin(t, s.admin, s.dsn, "record_read", tenant)
+	var err error
 	if w.srcRecon, err = reconstruct.Build(bg(t), w.srcRead, tenant, correlation); err != nil {
 		t.Fatal(err)
 	}

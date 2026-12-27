@@ -1,6 +1,6 @@
 package outcomee2e_test
 
-// STM-03, A204, A210: the real-stack RunWrite tests. US-01 (write): an allowed write is executed through the real Execution Controller against the real mock-case,
+// STM-03, A204, A210: the real-stack RunWrite tests. US-01 (write): an allowed write is executed through the real Execution Controller against the real synthetic ledger,
 // verified by Outcome against the target, and only then explained. US-06 (REQ-VER-003, INV-07, AGENT-07): the target commits the create and the reply is lost (a
 // FaultPlan: TIMEOUT_AFTER_COMMIT); the receipt says OUTCOME_UNKNOWN; the run verifies by key; the target received exactly one create. A resume after a crash between
 // the spend and the move to EXECUTING reads the Record and never dispatches again (A204). No failure mode is mocked (AGENT-12): the fault is the target's own, loaded
@@ -27,13 +27,14 @@ import (
 	journalport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/journal"
 	verifierport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/verifier"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 )
 
 const rwDecisionID = "dec_us06" // the decision the trust stand-in records for the grants it issues
 
 var (
 	rwSession = orchestrator.Session{TenantID: tenant, PrincipalID: principal}
-	rwTurn    = orchestrator.Turn{InvestigationID: "inv_rw0001", CorrelationID: correlation, Text: "Open a dispute case for my transfer", InputReceivedRef: "recev_RW0001",
+	rwTurn    = orchestrator.Turn{InvestigationID: "inv_rw0001", CorrelationID: correlation, Text: "Reverse my failed debit", InputReceivedRef: "recev_RW0001",
 		RequestID: "3f2b8c1e-5d4a-4b7e-9a10-2c6d8e0f1a23"}
 )
 
@@ -57,7 +58,7 @@ func (d *rwDoubles) Read(context.Context, orchestrator.Session, string) (orchest
 
 // Decide plays Trust: it issues one real, signed, recorded grant and allows the write that grant is for.
 func (d *rwDoubles) Decide(ctx context.Context, _ orchestrator.Session, intent string, _ orchestrator.EvidenceRef) (orchestrator.Decision, error) {
-	g, err := d.s.trust.issueCreate(ctx)
+	g, err := d.s.trust.issueWrite(ctx)
 	if err != nil {
 		return orchestrator.Decision{}, err
 	}
@@ -67,7 +68,7 @@ func (d *rwDoubles) Decide(ctx context.Context, _ orchestrator.Session, intent s
 	return orchestrator.Decision{ID: rwDecisionID, Outcome: contracts.EnumsV1DecisionOutcomeALLOW, GrantIDs: []string{g}, IntentRef: intent}, nil
 }
 func (d *rwDoubles) Explain(context.Context, orchestrator.Session, string) (orchestrator.Explanation, error) {
-	return orchestrator.Explanation{Text: "Your dispute case has been opened."}, nil
+	return orchestrator.Explanation{Text: "The failed debit has been reversed."}, nil
 }
 func (d *rwDoubles) AppendChange(_ context.Context, _ orchestrator.Session, c orchestrator.Change) error {
 	d.mu.Lock()
@@ -118,7 +119,7 @@ type rwRig struct {
 
 func newRWRig(t *testing.T) *rwRig {
 	t.Helper()
-	s := newStack(t, startMockCase(t))
+	s := newStack(t)
 	d := &rwDoubles{s: s}
 	tab, err := orchestrator.LoadTable()
 	if err != nil {
@@ -155,8 +156,8 @@ func TestRunWriteExecutesVerifiesAndExplainsAgainstTheRealStack(t *testing.T) {
 	if !reflect.DeepEqual(r.d.states(), want) || res.Investigation.State != "COMPLETED" || res.Answer == "" {
 		t.Fatalf("states %v, final %+v, answer %q; want %v and COMPLETED with an answer", r.d.states(), res.Investigation, res.Answer, want)
 	}
-	if received, committed := creates(r.s.bench.commands(t), theKey()); received != 1 || committed != 1 {
-		t.Fatalf("the target received %d creates and committed %d; want 1 and 1", received, committed)
+	if received, committed := r.s.tg.writes(t); received != 1 || committed != 1 {
+		t.Fatalf("the target received %d writes and committed %d; want 1 and 1", received, committed)
 	}
 	g := r.d.grants[0]
 	// A216: the dispatch count of the logical key is derived from the Record: one dispatch so far.
@@ -172,7 +173,7 @@ func TestRunWriteExecutesVerifiesAndExplainsAgainstTheRealStack(t *testing.T) {
 // receipt is OUTCOME_UNKNOWN, the run verifies by key and finds the case: ACHIEVED. The target received exactly one create: nothing was dispatched twice.
 func TestRunWriteAfterALostReplyVerifiesByKeyAndNeverDispatchesTwice(t *testing.T) {
 	r := newRWRig(t)
-	r.s.bench.loadPlan(t, planWith(t, "fp_runwrite_commit_then_drop_v1", fault("create_case", "TIMEOUT_AFTER_COMMIT", map[string]any{"delay_ms": 3500})))
+	r.s.tg.fault(t, onNextWrite(wire.TimeoutAfterCommit))
 	res, err := r.run.RunWrite(bg(t), rwSession, rwTurn)
 	if err != nil {
 		t.Fatal(err)
@@ -184,16 +185,12 @@ func TestRunWriteAfterALostReplyVerifiesByKeyAndNeverDispatchesTwice(t *testing.
 	if err := r.s.admin.QueryRow(bg(t), `SELECT execution_state FROM execution_receipt WHERE tenant_id = $1 AND grant_id = $2`, tenant, r.d.grants[0]).Scan(&state); err != nil || state != string(controller.StateOutcomeUnknown) {
 		t.Fatalf("receipt state %q, %v; want OUTCOME_UNKNOWN (the reply was really lost)", state, err)
 	}
-	cmds := r.s.bench.commands(t)
-	if received, committed := creates(cmds, theKey()); received != 1 || committed != 1 {
-		t.Fatalf("the target received %d creates and committed %d; want 1 and 1", received, committed)
+	r.s.tg.wire.Wait()
+	if received, committed := r.s.tg.writes(t); received != 1 || committed != 1 {
+		t.Fatalf("the target received %d writes and committed %d; want 1 and 1", received, committed)
 	}
-	lost := false
-	for _, c := range cmds {
-		lost = lost || (c.FaultEffect != nil && *c.FaultEffect == "TIMEOUT_AFTER_COMMIT")
-	}
-	if !lost {
-		t.Fatal("the fault trace shows no TIMEOUT_AFTER_COMMIT: the reply was not really lost")
+	if r.s.tg.lostReplies() != 1 {
+		t.Fatal("the wire shows no lost answer: the reply was not really lost")
 	}
 	if len(r.d.grants) != 1 {
 		t.Errorf("Trust issued %d grants; a lost reply needs no new grant", len(r.d.grants))
@@ -204,7 +201,7 @@ func TestRunWriteAfterALostReplyVerifiesByKeyAndNeverDispatchesTwice(t *testing.
 // PLANNED. The resume asks the Journal, finds the grant spent, never executes again and verifies by key.
 func TestResumeWriteAfterACrashBetweenTheSpendAndExecutingNeverDispatchesAgain(t *testing.T) {
 	r := newRWRig(t)
-	g, err := r.s.trust.issueCreate(bg(t))
+	g, err := r.s.trust.issueWrite(bg(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,8 +216,8 @@ func TestResumeWriteAfterACrashBetweenTheSpendAndExecutingNeverDispatchesAgain(t
 	if res.Investigation.State != "COMPLETED" || res.Investigation.Version <= 3 {
 		t.Fatalf("final %+v; want COMPLETED, continuing from version 3", res.Investigation)
 	}
-	if received, committed := creates(r.s.bench.commands(t), theKey()); received != 1 || committed != 1 {
-		t.Fatalf("the target received %d creates and committed %d; want 1 and 1", received, committed)
+	if received, committed := r.s.tg.writes(t); received != 1 || committed != 1 {
+		t.Fatalf("the target received %d writes and committed %d; want 1 and 1", received, committed)
 	}
 	if got := r.recordCount(t, "DISPATCH_ATTEMPTED", g); got != 1 {
 		t.Errorf("the Record holds %d DISPATCH_ATTEMPTED for %s; want 1", got, g)
@@ -232,7 +229,7 @@ func TestResumeWriteAfterACrashBetweenTheSpendAndExecutingNeverDispatchesAgain(t
 // Record holds one GRANT_SPENT, and at most one resume completes; the other stops with an error and writes nothing.
 func TestTwoResumesAtOnceDispatchTheGrantOnce(t *testing.T) {
 	r := newRWRig(t)
-	g, err := r.s.trust.issueCreate(bg(t))
+	g, err := r.s.trust.issueWrite(bg(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,40 +258,35 @@ func TestTwoResumesAtOnceDispatchTheGrantOnce(t *testing.T) {
 	if completed < 1 {
 		t.Fatalf("no resume completed: %v, %v", errs[0], errs[1])
 	}
-	if received, committed := creates(r.s.bench.commands(t), theKey()); received != 1 || committed != 1 {
-		t.Fatalf("the target received %d creates and committed %d; want 1 and 1", received, committed)
+	if received, committed := r.s.tg.writes(t); received != 1 || committed != 1 {
+		t.Fatalf("the target received %d writes and committed %d; want 1 and 1", received, committed)
 	}
 	if spent := r.recordCount(t, "GRANT_SPENT", g); spent != 1 {
 		t.Errorf("the Record holds %d GRANT_SPENT for %s; want 1", spent, g)
 	}
 }
 
-// Security Reviewer, note 1 on noema#576 and A216: the dispatch count is derived from the Record by the idempotency key, so a recovery grant for the same write must carry
-// the same key as the first (PERD §27.2: the key is a function of tenant, principal, transaction, action, reason, policy scope and epoch; the epoch changes only when the
-// prior case is verified closed, never on a recovery). The target drops the first create before it commits; the receipt is OUTCOME_UNKNOWN; Outcome verifies by key that
-// the case is absent (NOT_ACHIEVED, not UNKNOWN: the check could read); the run recovers under a second grant, which commits. Two grants, one key, two dispatches counted
-// from the Record under either grant, and the target holds one case.
-func TestRunWriteRecoversAfterAWriteThatNeverCommittedUnderTheSameKey(t *testing.T) {
+// Security Reviewer, note 1 on noema#576, A216, INV-31, INV-37: the wire loses the first write before the target sees it; the receipt is OUTCOME_UNKNOWN; Outcome verifies by key that the effect is
+// absent (NOT_ACHIEVED, not UNKNOWN: the check could read); the run asks Trust again and gets a second grant for the same write, which carries the same key (PERD 27.2). The first attempt still holds the
+// effect slot, so the second grant is not spent and nothing is sent again: the target received one write and holds none, the Record holds one dispatch, under the first grant, and the run stops
+// with an error, never as done.
+func TestRunWriteNeverSendsAgainAfterAWriteThatNeverCommitted(t *testing.T) {
 	r := newRWRig(t)
-	r.s.bench.loadPlan(t, planWith(t, "fp_runwrite_timeout_before_commit_v1", fault("create_case", "TIMEOUT_BEFORE_COMMIT", map[string]any{"delay_ms": 3500})))
+	r.s.tg.fault(t, onNextWrite(wire.TimeoutBeforeCommit))
 	res, err := r.run.RunWrite(bg(t), rwSession, rwTurn)
-	if err != nil {
-		t.Fatalf("%v (states %v)", err, r.d.states())
+	if !errors.Is(err, executorport.ErrNotDispatched) || res.Investigation.State == "COMPLETED" || res.Answer != "" {
+		t.Fatalf("%+v, %v (states %v); want the second grant not dispatched and nothing told as done", res, err, r.d.states())
 	}
-	if res.Investigation.State != "COMPLETED" || len(r.d.grants) != 2 {
-		t.Fatalf("final %s, grants %v (states %v); want COMPLETED under two grants", res.Investigation.State, r.d.grants, r.d.states())
+	if len(r.d.grants) != 2 || !containsState(r.d.states(), "RECOVERING") {
+		t.Fatalf("grants %v, states %v; want a second grant after a RECOVERING move", r.d.grants, r.d.states())
 	}
-	if !containsState(r.d.states(), "RECOVERING") {
-		t.Errorf("states %v: want a RECOVERING move between the two dispatches", r.d.states())
+	if received, committed := r.s.tg.writes(t); received != 1 || committed != 0 {
+		t.Fatalf("the target received %d writes and committed %d; want 1 and 0", received, committed)
 	}
-	received, committed := creates(r.s.bench.commands(t), theKey())
-	if received != 2 || committed != 1 {
-		t.Fatalf("the target received %d creates under the key and committed %d; want 2 and 1 (the first never committed)", received, committed)
-	}
-	for _, g := range r.d.grants {
+	for i, g := range r.d.grants {
 		p, err := r.journal.Progress(bg(t), rwSession, rwTurn.InvestigationID, g)
-		if err != nil || !p.GrantSpent || p.KeyDispatches != 2 {
-			t.Errorf("Journal for %s: %+v, %v; want spent and 2 dispatches of the key (both grants share it)", g, p, err)
+		if err != nil || p.GrantSpent != (i == 0) || p.KeyDispatches != 1-i {
+			t.Errorf("Journal for %s: %+v, %v; want the first grant spent on one dispatch and the second on none", g, p, err)
 		}
 	}
 }
@@ -330,7 +322,7 @@ func (b rwBindings) Bound(ctx context.Context, s orchestrator.Session, bind orch
 // before the Executor or the Journal is reached, and the write is never dispatched.
 func TestResumeWriteRefusesAGrantOfAnotherDecisionOnTheRealStack(t *testing.T) {
 	r := newRWRig(t)
-	g, err := r.d.s.trust.issueCreate(bg(t))
+	g, err := r.d.s.trust.issueWrite(bg(t))
 	if err != nil {
 		t.Fatal(err)
 	}
