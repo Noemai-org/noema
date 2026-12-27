@@ -136,19 +136,19 @@ type rcvRig struct {
 	packVersion           string
 	intentNode            string
 
-	mu              sync.Mutex
-	plans           map[string]controller.PlanStep
-	grants          []string
-	changes         []orchestrator.Change
-	decisions       []orchestrator.Decision
-	counts          []intake.DispatchCount
-	forceUngoverned bool                    // the same ESCALATE without the governed flag: it may start nothing either
-	forceAllow      bool                    // test 5: the stand-in issues an ALLOW whatever the gate says (a defect of Trust the runner must refuse)
-	adm             *pgxpool.Pool           // the tenant's control plane
-	grantAs         func(*controller.Grant) // changes the next grants before they are signed: what a defect of Trust would issue
-	beforeOnce      func()                  // armed once, called before the next verification (the fault's timing)
-	lastTok         string                  // the version token the stand-in last read
-	n               int
+	mu         sync.Mutex
+	plans      map[string]controller.PlanStep
+	grants     []string
+	changes    []orchestrator.Change
+	decisions  []orchestrator.Decision
+	counts     []intake.DispatchCount
+	byGate     map[string]bool         // the ESCALATE decisions that the governed gate answered, by ID: the others are T12's
+	forceAllow bool                    // test 5: the stand-in issues an ALLOW whatever the gate says (a defect of Trust the runner must refuse)
+	adm        *pgxpool.Pool           // the tenant's control plane
+	grantAs    func(*controller.Grant) // changes the next grants before they are signed: what a defect of Trust would issue
+	beforeOnce func()                  // armed once, called before the next verification (the fault's timing)
+	lastTok    string                  // the version token the stand-in last read
+	n          int
 }
 
 // rcvBuilt is what the rig has built when it composes the Execution side.
@@ -230,7 +230,7 @@ func newRCVRig(t *testing.T, opts ...func(*rcvRig)) *rcvRig {
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant RCV')`, rcvTenant); err != nil {
 		t.Fatal(err)
 	}
-	r := &rcvRig{t: t, recordID: rcvRecordID, amount: rcvAmount, policyVersion: "1.0", admin: admin, pools: map[string]*pgxpool.Pool{}, clk: &rcvClock{off: -45 * time.Second}, plans: map[string]controller.PlanStep{}}
+	r := &rcvRig{t: t, recordID: rcvRecordID, amount: rcvAmount, policyVersion: "1.0", admin: admin, pools: map[string]*pgxpool.Pool{}, clk: &rcvClock{off: -45 * time.Second}, plans: map[string]controller.PlanStep{}, byGate: map[string]bool{}}
 	for _, o := range opts {
 		o(r)
 	}
@@ -641,7 +641,7 @@ func (r *rcvRig) Decide(ctx context.Context, _ orchestrator.Session, intent stri
 	force := r.forceAllow
 	n := len(r.counts)
 	r.mu.Unlock()
-	esc := orchestrator.Decision{ID: fmt.Sprintf("dec_rcvesc%c", rune('a'+n)), Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: intent, Governed: !r.forceUngoverned}
+	esc := orchestrator.Decision{ID: fmt.Sprintf("dec_rcvesc%c", rune('a'+n)), Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: intent}
 	if c.Used >= c.Limit { // A1436: T12's ESCALATE of a governed write is Record-only too
 		return r.decided(esc), nil
 	}
@@ -655,6 +655,9 @@ func (r *rcvRig) Decide(ctx context.Context, _ orchestrator.Session, intent stri
 		}
 		if !a.Governed || a.Disposition != finality.Eligible {
 			if a.Disposition == finality.Escalate {
+				r.mu.Lock()
+				r.byGate[esc.ID] = a.Governed
+				r.mu.Unlock()
 				return r.decided(esc), nil
 			}
 			return orchestrator.Decision{}, fmt.Errorf("the gate answered %+v", a)

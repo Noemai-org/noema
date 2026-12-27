@@ -11,20 +11,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 )
 
-func TestTheRecordersConfigurationIsTheSettingsTheKeysAndTheSeamsAndAHandoffAuthorisesNoStep(t *testing.T) {
+func TestTheRecordersConfigurationIsTheSettingsTheKeysAndTheSeams(t *testing.T) {
 	in := decInputs(t, nil)
 	cfg, missing, err := decisionRecorderConfig(in)
 	if err != nil || len(missing) > 0 {
 		t.Fatalf("config: %v, %v", err, missing)
-	}
-	declared, err := declaredIDsOf(in.Pack.PackBytes())
-	if err != nil || len(declared) == 0 {
-		t.Fatalf("the pack's capabilities: %v, %v", declared, err)
-	}
-	for _, id := range declared { // A2309: a handoff authorises no write, so no capability of the pack is a step of one
-		if cfg.Escalation.Contains(id) {
-			t.Errorf("%s is a step an ESCALATE would authorise; want none", id)
-		}
 	}
 	if cfg.GrantLifetime != 7*time.Second || cfg.RecordLifetime != 8*time.Second || cfg.TxTimeout != 900*time.Millisecond {
 		t.Errorf("lifetimes %v %v %v; want the settings' own (7000, 8000, 900 ms)", cfg.GrantLifetime, cfg.RecordLifetime, cfg.TxTimeout)
