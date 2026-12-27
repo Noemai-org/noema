@@ -238,3 +238,19 @@ Free text only, no behaviour change: refusal messages, comments, README, migrati
 - Open questions (owner): the agent class of the code (the Founder); whether the other mode refusals get reasons of their own (the Founder).
 - Files to read first: `trust/intake/steps_modes.go`, `contracts/README.md` (enums.v5).
 - Do not touch: `trust/recorder/mode_gate.go`; it stays the gate that authorises.
+
+# Session 2026-12-27 14:00 WAT · TRU-21, SR2's finding on 963cf2cf2 (HO, at the Steward's request)
+
+## Session summary
+- What changed (PR links): https://github.com/Noemai-org/noema/pull/1895 retargeted to `main` (release C, noema#1794, has merged) and `main` merged in (no conflicts, no rebase). T11 no longer asks for a capability's mode setting before T12's hand-over: for a write whose capability the mode ledger covers, T12 is asked first (it only reads), and when it hands the matter to a person (a breached clock, a spent dispatch budget) the setting is not asked about; a T12 that fails closed is not a hand-over, so the refusal stands. `decide.StepResult.GoesOn()` is added (the same two lines as in noema#1942, so the two merge without a conflict).
+- Why: SR2 on `963cf2cf2` (NOT READY): with a breached clock and no mode set the outcome was REJECT, which raises no handoff (A225, A2121). A2285 keeps the refusal narrow: an absent mode only; OFF, READ, SHADOW and a missing approver are not recorded by this reason.
+- Risks, and how they are contained: T12 now runs a second time for such a write (once in T11, once at step 12). T12 only reads (clocks, routing, the handoff-routed check, the dispatch count) and sets `slaPhase` to the same value, so the second run answers the same.
+- Tests added: `TestA2320ABreachedClockIsHandedOverEvenWhenTheCapabilityHasNoModeSetting` (red first: T11 terminal, setting asked, seen failing before the fix) and `TestA2320ASpentDispatchBudgetIsHandedOverEvenWhenTheCapabilityHasNoModeSetting`; REQ-TRU-012, REQ-TRU-014, A2285, A2320.
+- Mutants, all caught by the intake tests: hand-over never recognised; a failing T12 counted as a hand-over; always a hand-over; T12 asked with no mode reader.
+- Regression cases added: the two tests above.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the new head; the Founder approves; when this merges, noema#1942 (which carries the same fix) takes this version of `steps_t10_t12.go` on its next merge of `main`.
+- Do not touch: `trust/recorder/mode_gate.go`.

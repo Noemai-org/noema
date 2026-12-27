@@ -178,3 +178,16 @@ func TestA2320ABreachedClockIsHandedOverEvenWhenTheCapabilityHasNoModeSetting(t 
 	d, trace := run(t, ev, decide.T12Clocks)
 	stopped(t, "a breached clock and no setting", d, trace, decide.T12Clocks, decide.Escalate, []string{"CLOCK_BREACHED_UNROUTED"}, escalateAtT12)
 }
+
+// The same holds for a spent dispatch budget (A224, A2320): the ESCALATE at T12 is not pre-empted by the missing setting.
+func TestA2320ASpentDispatchBudgetIsHandedOverEvenWhenTheCapabilityHasNoModeSetting(t *testing.T) {
+	m := &modesFake{}
+	ev, f := governedEv(t, &governedFake{ans: GovernedAnswer{Governed: true, Disposition: finality.Eligible}})
+	ev.svc.Modes = m
+	f.dispatch = DispatchCount{Used: 1, Limit: 1}
+	ev.intent.CorrelationID = "corr_synth0001"
+	_, trace := run(t, ev, decide.T11Policy)
+	wentOn(t, "a spent budget and no setting", trace, decide.T11Policy)
+	d, trace := run(t, ev, decide.T12Clocks)
+	stopped(t, "a spent budget and no setting", d, trace, decide.T12Clocks, decide.Escalate, []string{"DISPATCH_BUDGET_EXHAUSTED"}, escalateAtT12)
+}
