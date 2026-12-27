@@ -134,8 +134,8 @@ const (
 // StatusOf is the status of an action. Order matters: a verdict first, then an unknown, then the state the workflow is in.
 func StatusOf(f ActionFacts) ActionStatus {
 	switch {
-	case f.Verdict == "ACHIEVED":
-		return StatusVerifiedResolved
+	case f.Verdict == "ACHIEVED" && !handedOff(f):
+		return StatusVerifiedResolved // a handed-off action is with a person: an earlier verified write never says it is resolved (SR2 on #1904; A2320; AGENT-21)
 	case f.Verdict == "UNKNOWN" || (f.Verdict != "" && !knownVerdicts[f.Verdict]) || f.SlotUnknownAt != nil || f.State == "BLOCKED_UNKNOWN":
 		return StatusOutcomeUnknown
 	case notAchieved(f.Verdict):
@@ -158,6 +158,11 @@ func StatusOf(f ActionFacts) ActionStatus {
 		return StatusAnsweredNoAction
 	}
 	return StatusInProgress
+}
+
+// handedOff is whether the action is with a person: the workflow is escalating or escalated, or its decision was ESCALATE.
+func handedOff(f ActionFacts) bool {
+	return f.State == "ESCALATING" || f.State == "ESCALATED" || f.DecisionOutcome == "ESCALATE"
 }
 
 // StatusWords is what a person reads for a status.
