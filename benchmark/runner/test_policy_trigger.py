@@ -1,5 +1,5 @@
 """BEN-03, A796: the policy trigger. For a case whose timeline says `policy_publish_after_grant:<document id>` the runner (1) adds a mock-case FaultPlan `LATENCY` to the revalidation reads (`find_cases` and `get_case`:
-the Execution Controller's revalidation of a grant, `execution/bridge/revalidate.go`, reads the case adapter, not the hostility proxy), (2) sends the first input, (3) polls the case's reconstruction until the Record shows
+the Execution Controller's revalidation of a grant, `execution/bridge/connector_revalidate.go`, reads the case adapter, not the hostility proxy), (2) sends the first input, (3) polls the case's reconstruction until the Record shows
 GRANT_ISSUED, and (4) asks the helper to publish the document: so the publication lands inside the delay of the revalidation read, between the grant and the spend. The runner holds no credential (the port, A791). If the
 grant never appears, or the helper does not publish, the case is an ERROR, never a pass. SYNTHETIC. Seen failing first: no trigger."""
 import unittest

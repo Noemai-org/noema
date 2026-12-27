@@ -3,7 +3,7 @@
 ## Session summary
 - What changed (PR link: the pull request that carries this file; stacked on noema#1690): Trust signs a confirmation request's body when it makes the request; the signature is kept in the row; the answer and the grant path refuse a request whose signature does not verify, and the refusal is recorded.
   - `trust/grants/confirmation_request_body.go` (new): `ConfirmationRequestBody` (tenant, request id, binding hash, approval packet hash, capability, approver requirement, expiry), `SignConfirmationRequestBody`, `Verifier.VerifyConfirmationRequestBody`, `RequestExpiry` (UTC, six fractional digits). Same Signer, same Verifier and same domain label as noema#1690's primitive; the body carries a `kind` member no other signed document has.
-  - `migrations/0218_confirmation_request_signature.sql` (new): `signature`, `sig_key_id` on `confirmation_request`, nullable, both set or both null, form checked. The row is immutable (0032), so the pair is written by the one INSERT.
+  - `migrations/0220_confirmation_request_signature.sql` (new): `signature`, `sig_key_id` on `confirmation_request`, nullable, both set or both null, form checked. The row is immutable (0032), so the pair is written by the one INSERT.
   - `trust/recorder/confirmrequest.go`: the Writer reads the expiry from the same expression the INSERT used (`now()` is the transaction's one instant), signs, and INSERTs the row with that expiry and the signature. A failing signer writes no request.
   - `orchestrator/portadapters/trustpg2/requests.go`: `Requests.Verifier` (nil refuses: fail closed), `ErrRequestSignature`. `Answer` rebuilds the body from the row it read, verifies, and on failure rolls its transaction back, records `CONFIRMATION_REFUSED` (reason `CONFIRMATION_BINDING_MISMATCH`) in its own transaction through `NoteRefusal` (once for each principal and request), and returns `ErrRequestSignature`. `Latest` returns `Signed`.
   - `orchestrator/portadapters/trust/confirmations.go`: `StoredRequest.Signed`; an ACCEPT of a request that is not `Signed` is `ConfirmationRefused` with no reason (the A897 binding mismatch), so the Recorder closes the decision as a REJECT and appends `CONFIRMATION_REFUSED`. That is the grant path.
@@ -23,7 +23,7 @@
 ## Audit (AGENTS §3a) and overlap (§3b)
 | Item of A2276 | Before | Now |
 |---|---|---|
-| Two columns, written by Trust at creation | none | migration 0218; Writer INSERT |
+| Two columns, written by Trust at creation | none | migration 0220 (renumbered from 0218 at merge, A2304); Writer INSERT |
 | Sign tenant, request id, packet hash, capability, requirement, expiry | primitive over the contract object (noema#1690), used by nothing | `ConfirmationRequestBody`, used by the Writer |
 | Verify at the answer; missing or invalid refused and recorded | no check | `Requests.Answer`; recorded through `NoteRefusal` |
 | Verify on the grant path | no check | `ConfirmationPath.Status` via `StoredRequest.Signed` |
@@ -55,7 +55,7 @@ Overlap with open pull requests: `cmd/core/compose_confirmations.go` (noema#1839
 - Real-provider checks: none apply. The `platform/db`, `record/chain`, `record/keyannounce`, `trust/policystore` and `cmd/policypublish` tests that need the real pgsodium were run with the local shim and fail only in the known signature tests; CI is the evidence for them.
 
 ## Pre-work for the next agent
-- Exact next step: C1 reads migration 0218; SR reads the verification wiring (`requests.go` Answer, `confirmations.go` Status, the composition). After the merge, renumber 0218 above `main`'s highest if noema#1881 merged first.
+- Exact next step: C1 reads migration 0220 (renumbered from 0218 at merge, A2304); SR reads the verification wiring (`requests.go` Answer, `confirmations.go` Status, the composition). After the merge, renumber 0218 above `main`'s highest if noema#1881 merged first.
 - Do not touch: the signed body's members and `kind` (they are what verifies).
 
 # Session 2026-12-26 · SEC-21-1b · SR's conditions on noema#1896 (head `acb5838f5`)
@@ -89,7 +89,7 @@ At the head `VerifyConfirmationRequestBody` already returns `grants.ErrSignature
 |---|---|---|
 | `0b067c093` | `TestAConfirmationRequestBodyIsSignedByTrustAndVerifies` and the 3 others of `trust/grants/confirmation_request_body_test.go` | build failed: `confirmation_request_body_test.go:18:27: undefined: grants.ConfirmationRequestBody` (also `grants.RequestExpiry`, `grants.SignConfirmationRequestBody`) |
 | `d5b9b1021` | `TestAConfirmationRequestIsStoredWithTrustsSignatureOverItsBody` (and `...RefusesAChangedBodyAndAWrongKey`, `...MadeWithNoPacketIsStillSigned`) in `trust/recorder` | `confirmrequest_signature_test.go:58: ERROR: column "signature" does not exist (SQLSTATE 42703)` |
-| `65ce0b96b` | `TestAnAnswerToASignedRequestIsStored`, `TestAnAnswerToARequestWithNoValidSignatureIsRefusedRecordedAndStoresNothing`, `TestARefusalThatTheRecordCannotTakeStillRefusesTheAnswer`, `TestLatestSaysWhetherTheRequestSignatureVerified` in `trustpg2` | build failed: `requests_signature_test.go:30:6: w.a.Verifier undefined (type trustpg2.Requests has no field or method Verifier)`. This commit also holds migration 0218 and the Writer's signing, so its two `platform/db` tests (`TestAConfirmationRequestHoldsItsSignatureInTwoColumnsThatAreBothSetOrBothNull`, `TestAStoredConfirmationRequestSignatureCannotBeAddedChangedOrRemoved`) pass there: the commit is a red only for `trustpg2`, not a pure red commit |
+| `65ce0b96b` | `TestAnAnswerToASignedRequestIsStored`, `TestAnAnswerToARequestWithNoValidSignatureIsRefusedRecordedAndStoresNothing`, `TestARefusalThatTheRecordCannotTakeStillRefusesTheAnswer`, `TestLatestSaysWhetherTheRequestSignatureVerified` in `trustpg2` | build failed: `requests_signature_test.go:30:6: w.a.Verifier undefined (type trustpg2.Requests has no field or method Verifier)`. This commit also holds migration 0220 (renumbered from 0218 at merge, A2304) and the Writer's signing, so its two `platform/db` tests (`TestAConfirmationRequestHoldsItsSignatureInTwoColumnsThatAreBothSetOrBothNull`, `TestAStoredConfirmationRequestSignatureCannotBeAddedChangedOrRemoved`) pass there: the commit is a red only for `trustpg2`, not a pure red commit |
 | `00bf9521c` | `TestTheRequestVerifierReadsTrustsPublicKeyDirectoryAndVerifiesWhatTrustSigned` (and 2 others) in `cmd/core`; `TestAnAcceptOfARequestWhoseSignatureDidNotVerifyIsRefusedNeverGiven` in `orchestrator/portadapters/trust` | build failed: `compose_requestverifier_test.go:41:12: undefined: newRequestVerifier`; `confirmations_signature_test.go:19:7: req.Signed undefined (type trustport.StoredRequest has no field or method Signed)` |
 | `c0b5274a6` (mine) | the forged-body, rebuild and seed tests of `trust/grants`, `trust/recorder`, `trustpg2`, `cmd/core` | build failed: `unknown field PrincipalID in struct literal of type grants.ConfirmationRequestBody` (`confirmation_request_body_test.go:24:21`; `export_test.go:68:64`; `compose_requestverifier_test.go:39:60`); `confirmrequest_signature_test.go:33:34: s.body.PrincipalID undefined` |
 | `f6366c741` (mine) | `TestReadyzNamesTheKeySettingsTheConfirmationRouteIsMissing` | build failed: `compose_confirmations_test.go:114:21: c.ConfirmationsUnbuilt undefined (type Components has no field or method ConfirmationsUnbuilt)` |
@@ -125,6 +125,6 @@ Each red failed on a build or a missing column, never on an assertion: the first
 Unchanged from the first section, plus: `docs/architecture.md`, `cmd/core`: `Components.ConfirmationsUnbuilt` (readiness text of the confirmation route).
 
 ## Pre-work for the next agent
-- Exact next step: IO pushes `io/sec1b`; SR re-reads (a non-test push on a key and identity path: `confirmation_request_body.go`, `confirmrequest.go`, `requests.go`, `compose.go`, `compose_confirmations.go`); C1 reads migration 0218 (unchanged).
+- Exact next step: IO pushes `io/sec1b`; SR re-reads (a non-test push on a key and identity path: `confirmation_request_body.go`, `confirmrequest.go`, `requests.go`, `compose.go`, `compose_confirmations.go`); C1 reads migration 0220 (renumbered from 0218 at merge, A2304) (unchanged).
 - Open questions: the Architect's answer on "on the grant path" (above).
 - Do not touch: the signed body's members and `kind`.

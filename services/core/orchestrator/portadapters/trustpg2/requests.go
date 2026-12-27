@@ -373,7 +373,7 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return "", fmt.Errorf("trustpg2: read the request: %w", err)
 	}
 	// A2276: the answer is taken only for a request Trust signed. The signature is checked against the body rebuilt from this very row, in the answer's own transaction. A request with none (also one made
-	// before migration 0218), another body's, a key Trust does not hold, or a store with no verifier is refused: the answer's transaction is dropped, and the refusal is recorded in its own (once for each
+	// before migration 0220), another body's, a key Trust does not hold, or a store with no verifier is refused: the answer's transaction is dropped, and the refusal is recorded in its own (once for each
 	// principal and request) as CONFIRMATION_REFUSED of reason CONFIRMATION_BINDING_MISMATCH.
 	if !r.signatureOK(grants.ConfirmationRequestBody{TenantID: a.TenantID, PrincipalID: principal, RequesterID: requester, IntentID: intent, ConfirmationRequestID: a.RequestID, BindingHash: binding,
 		ApprovalPacketHash: packet, CapabilityID: capability, ApproverRequirement: requirement, ExpiresAt: grants.RequestExpiry(expires)}, sig, kid) {

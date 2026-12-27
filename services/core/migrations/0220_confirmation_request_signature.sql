@@ -1,4 +1,4 @@
--- 0218 (SEC-21-1b; the number is a claim, 0217 is claimed by noema#1881, and the later pull request to merge renumbers, A2237): the signature Trust puts on a confirmation request (A2276; SoT §47.4, F-5;
+-- 0220 (SEC-21-1b; renumbered at merge from 0218 (A2304): main holds 0217 and 0218 and noema#1881 holds 0219; the later pull request to merge renumbers, A2237): the signature Trust puts on a confirmation request (A2276; SoT §47.4, F-5;
 -- REQ-SEC-005, REQ-TRU-008, REQ-TRU-009; INV-03, INV-12; Tier 1: migration). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
 -- confirmation_request gains two columns: signature (Ed25519, 128 lower-case hex characters) and sig_key_id (the key that made it). Trust writes them with the row, in the one INSERT of the CONFIRM

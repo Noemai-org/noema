@@ -62,7 +62,7 @@ await_ready || exit 2
 bounded 660 $COMPOSE exec -T bench-runner python -m benchmark.scoring \
   --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results "/bench-out/$run/results" \
   --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out "/bench-out/$score/reconciled" \
-  --story-table --governed-writes --exposure "/bench-out/$run/exposure-reconciled.json" >> "$log" 2>&1
+  --story-table --governed-writes --exposure "/bench-out/$run/exposure-reconciled.json" $(bash tools/ci/gw1_suite.sh scorer "$run") >> "$log" 2>&1
 scored=$?
 [ "$scored" -le 1 ] || exit 2
 [ "$exposure" -eq 0 ] && [ "$scored" -eq 0 ] && exit 0
