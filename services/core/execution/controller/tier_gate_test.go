@@ -470,3 +470,15 @@ func TestTheChangedFactNamedIsTheFirstInThePacksDeclaredOrder(t *testing.T) {
 		}
 	}
 }
+
+// A minimum the contract does not name is never a default (AGENT-16, INV-03): a check that holds one answers a work order, whatever the qualification it is given.
+func TestACheckWithNoNamedMinimumTierIsAWorkOrderWhateverTheQualification(t *testing.T) { // REQ-EXE-010
+	now := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
+	q := &connector.Qualification{Tier: connector.TierA, ExpiresAt: now.Add(time.Hour)}
+	for _, min := range []connector.Tier{"", "D", "a"} {
+		v, _ := controller.TierCheck{ConnectorRef: "syn-connector", Command: "apply", Min: min, Need: connector.NeedAutonomous}.Judge(q, now)
+		if v.Action != connector.ActionWorkOrder || v.Reason != connector.ReasonUnknownTier {
+			t.Errorf("minimum %q: %+v; want a work order for an unknown tier", min, v)
+		}
+	}
+}
