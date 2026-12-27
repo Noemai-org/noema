@@ -1,5 +1,5 @@
 {
- "comment": "Seconds one package's tests took in the CI run 52106462506 of main at 82bfc3337 (27 Dec 2026): go test -race inside a three-way shard, the 'ok' line of each package, rounded to whole seconds and never below 1. Used only to balance the core test shards (tools/ci/go_shards.py): a package that is missing here counts go_shards.DEFAULT seconds, and the weights never decide what runs. These figures are seconds measured while other packages ran beside them, so they overstate a package that ran alone; they replace the 22 figures of 12 Nov 2026 (noema#482). Refresh them from the newest green main run when a shard's test step drifts from the others by more than a third.",
+ "comment": "Seconds one package's tests took in the CI run 52106462506 of main at 82bfc3337 (27 Dec 2026): go test -race inside a three-way shard, the 'ok' line of each package, rounded to whole seconds and never below 1. Used only to balance the core test shards (tools/ci/go_shards.py): a package that is missing here counts go_shards.DEFAULT seconds, and the weights never decide what runs. These figures are seconds measured while other packages ran beside them, so they overstate a package that ran alone; they replace the 22 figures of 12 Nov 2026 (noema#482). Refresh them from the newest green main run when a shard's test step drifts from the others by more than a third. One package is left out on purpose: the A964 guard in packs/tests forbids any file under tools/ to name the bench pack's connector package, so that package counts the fallback although its tests took about 60 seconds.",
  "seconds": {
   "adapters": 1,
   "adapters/acctprofile": 1,
@@ -8,7 +8,6 @@
   "adapters/exposure_e2e": 12,
   "adapters/fineract": 3,
   "adapters/fineract/read": 1,
-  "adapters/gwsyn": 60,
   "adapters/native": 1,
   "adapters/obs04_e2e": 39,
   "adapters/outcome_e2e": 186,
