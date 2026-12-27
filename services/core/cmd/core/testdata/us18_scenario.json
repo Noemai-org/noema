@@ -17,7 +17,7 @@
     {"source": "fin.src.case_system", "payload": {"items": [], "complete": true}}
   ]},
   "after": {"classification": "REVERSED_CONFIRMED", "items": [
-    {"source": "fin.src.core_ledger", "payload": {"entries": [{"entry_type": "DEBIT", "posting_status": "REVERSED"}, {"entry_type": "REVERSAL", "posting_status": "POSTED"}], "complete": true}},
+    {"source": "fin.src.core_ledger", "payload": {"entries": [{"entry_type": "DEBIT", "posting_status": "REVERSED", "amount_minor": 250000, "currency": "NGN"}, {"entry_type": "REVERSAL", "posting_status": "POSTED", "amount_minor": 250000, "currency": "NGN"}], "complete": true}},
     {"source": "fin.src.switch", "payload": {"semantic_status": "SUCCESS"}},
     {"source": "fin.src.settlement", "payload": {"settlement_state": "PENDING"}},
     {"source": "fin.src.case_system", "payload": {"items": [], "complete": true}}
