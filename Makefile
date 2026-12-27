@@ -57,6 +57,10 @@ contracts-validate:
 	.venv-contracts/bin/python -m unittest discover -s packs/tests -p 'test_*.py'
 	.venv-contracts/bin/python -m unittest discover -s tools/packcheck -p 'test_*.py'
 	.venv-contracts/bin/python tools/packcheck validate packs/fintech_v1.json
+	# EXE-18, A2036: each pack against its version on main where this branch started; a finished status may not be dropped.
+	base=$$(git merge-base origin/main HEAD) || exit 1; for p in packs/fintech_v1.json packs/acct_v1.json; do \
+	  git show $$base:$$p > .venv-contracts/previous.json || exit 1; \
+	  .venv-contracts/bin/python tools/packcheck validate --previous .venv-contracts/previous.json $$p || exit 1; done
 	.venv-contracts/bin/python tools/packcheck manifest packs/fintech/manifest.v3.json
 	.venv-contracts/bin/python tools/packcheck manifest packs/acct/manifest.v3.json
 	for p in packs/conformance/*.json; do .venv-contracts/bin/python tools/packcheck validate --conformance $$p || exit 1; done
@@ -266,6 +270,10 @@ BENCH_INTRON = $(if $(NOEMA_BENCH_INTRON_KEY_FILE),-f deploy/compose/bench-intro
 # The optional ops listener overlay (A775, A721): only when NOEMA_BENCH_OPS is set, and only once the core image holds /usr/local/bin/ops (EL's cmd/ops main). It also gives NOEMA_EMITTERS the
 # emitter `admin`, so the database makes record_emitter__<tenant>__admin and secrets_local.sh makes its own secret; without the overlay the emitters are the default (core-edge).
 BENCH_OPS = $(if $(NOEMA_BENCH_OPS),-f deploy/compose/bench-ops.yml)
+# TRU-22: the optional one-shot that gives each bench tenant its initial capability modes (deploy/compose/bench-modes.yml, synthetic/modes/). A capability is inactive until a mode is set, and the core dispatches
+# no write for an inactive one, so a bench that needs writes sets NOEMA_BENCH_MODES with NOEMA_BENCH_OPS (the tenants' `admin` logins and the admin signing keys are the ops overlay's). The one-shot is in its own
+# profile (modes-seed): `up` never starts it; `bench-up` and `bench-modes-seed` run it.
+BENCH_MODES = $(if $(NOEMA_BENCH_MODES),-f deploy/compose/bench-modes.yml)
 BENCH_EMITTERS = $(if $(NOEMA_BENCH_OPS),core-edge core-explainer admin,core-edge core-explainer)
 # The optional bench policy publisher overlay (A796, A799): only when NOEMA_BENCH_POLICY_PUBLISHER is set (the 3.2 document, `benchmark/policies/fintech_v1_policy_3_2.json` of noema#1109, and its hash are pinned in the overlay, A805). It also makes the publisher's own login per tenant, which postgres makes only on a fresh data volume (`make reset` first).
 BENCH_PUBLISHER = $(if $(NOEMA_BENCH_POLICY_PUBLISHER),-f deploy/compose/bench-policy-publisher.yml)
@@ -275,7 +283,7 @@ BENCH_BRAKE = $(if $(NOEMA_BENCH_BRAKE_PRINCIPAL),-f deploy/compose/bench-brake-
 BENCH_OVERLAY ?=
 # BENCH_PROFILES: more Compose profiles for one run, given by the caller (the GW1 workflow adds `--profile vellum`, A1340); empty by default.
 BENCH_PROFILES ?=
-BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_PUBLISHER) $(BENCH_BRAKE) $(BENCH_OVERLAY) $(BENCH_MODE_COMPOSE) --profile bench $(BENCH_PROFILES) $(BENCH_MODE_PROFILE)
+BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_MODES) $(BENCH_PUBLISHER) $(BENCH_BRAKE) $(BENCH_OVERLAY) $(BENCH_MODE_COMPOSE) --profile bench $(BENCH_PROFILES) $(BENCH_MODE_PROFILE)
 # BENCH_MAX_BODY_BYTES has no default: the body limit is not an approved number, so a person gives it. bench-up refuses without it and makes the synthetic IdP first (bench-tokens), because
 # the core mounts its public key. Compose interpolates the variable for every command, so bench-down gets a placeholder when none is given (it uses no value).
 BENCH_TENANT ?= ten_alpha
@@ -283,12 +291,16 @@ BENCH_TENANT ?= ten_alpha
 BENCH_TENANTS = $(shell sh deploy/compose/bench_tenants.sh "$(BENCH_TENANT)")
 # A1195: a locale for each bench tenant, set explicitly (SYNTHETIC; en-NG is declared by the fin and acct packs). provision-tenants.sh binds it with the tenant's packs; a tenant is never given a default in the core.
 BENCH_TENANT_LOCALES ?= $(foreach t,$(BENCH_TENANTS),$(t)=en-NG)
+# TRU-22: every bench tenant is SYNTHETIC. The class is provisioning data (migration 0203, written only by provision-tenants.sh as the migrating role): it is what lets a bench tenant take GOVERNED with no evidence record, as SoT §39 allows for a synthetic tenant only. A tenant not named here is real.
+BENCH_TENANT_CLASSES ?= $(foreach t,$(BENCH_TENANTS),$(t)=SYNTHETIC)
 # A1174, A1180, A1187 (SYNTHETIC bench values, set explicitly; the core has no default): every bench tenant is bound to the fin pack set. The mounts are in bench-stack.yml; the manifest path only locates the manifest, and provision-tenants.sh pins its hash.
 BENCH_TENANT_PACKS ?= $(foreach t,$(BENCH_TENANTS),$(t)=fin@1)
 BENCH_PACK_SET_ROOT ?= /run/pack-set
 BENCH_PACK_SET_MANIFESTS ?= fin@1=fintech/manifest.v3.json
-BENCH_ENV = BENCH_MODE_FILE=$(BENCH_MODE_FILE) NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_BENCH_BRAKE_PRINCIPAL="$(NOEMA_BENCH_BRAKE_PRINCIPAL)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
-.PHONY: bench-up bench-down bench-images
+# TRU-22: the modes of the pack set above. A stack whose tenants hold other packs names its own file with NOEMA_BENCH_MODES_FILE, as GW1 does: a write of a pack that the file leaves out has no mode, so the core grants it none.
+BENCH_MODES_FILE = $(or $(NOEMA_BENCH_MODES_FILE),bench_modes.synthetic.json)
+BENCH_ENV = BENCH_MODE_FILE=$(BENCH_MODE_FILE) NOEMA_BENCH_MODES_FILE="$(BENCH_MODES_FILE)" NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_BENCH_BRAKE_PRINCIPAL="$(NOEMA_BENCH_BRAKE_PRINCIPAL)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_CLASSES="$(BENCH_TENANT_CLASSES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
+.PHONY: bench-up bench-down bench-images bench-modes-seed bench-modes-check
 # bench-images (A1248): everything bench-up needs from the network, done first: the secrets and the IdP key (so Compose can read its own configuration), then pull and build. The workflow then
 # sets the host clock to the synthetic start, removes the TLS material and runs bench-up, which makes the certificates again at that time (a certificate made later than the synthetic date is not yet valid).
 bench-images:
@@ -310,6 +322,19 @@ bench-up:
 	mkdir -p $(BENCH_OUT)/cost
 	BENCH_TENANT="$(BENCH_TENANT)" BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" $(MAKE) bench-tokens
 	$(BENCH_ENV) $(BENCH_COMPOSE) up -d --build --wait
+	$(if $(NOEMA_BENCH_MODES),$(MAKE) bench-modes-seed && $(MAKE) bench-modes-check)
+
+# TRU-22: give each bench tenant its initial capability modes with the provisioning command (modeinit), once for each tenant, as the stack's synthetic operator: one token for each setting on its standard input (A2209); with none, it refuses. It needs the stack up and the ops overlay; it refuses without them.
+bench-modes-seed:
+	@test -n "$(NOEMA_BENCH_MODES)" || { echo "bench-modes-seed: set NOEMA_BENCH_MODES so the overlay is part of the composition" >&2; exit 2; }
+	@test -n "$(NOEMA_BENCH_OPS)" || { echo "bench-modes-seed: the modes are set through the tenants' admin logins, which the ops overlay holds: set NOEMA_BENCH_OPS" >&2; exit 2; }
+	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-seed: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
+	for tenant in $(BENCH_TENANTS); do $(abspath $(BENCH_OUT))/idp/operator-token -action=mode.change -tenant=$$tenant -modes-file=synthetic/modes/$(BENCH_MODES_FILE) | $(BENCH_ENV) NOEMA_BENCH_MODE_TENANT=$$tenant $(BENCH_COMPOSE) --profile modes-seed run --rm -T mode-init || exit 1; done
+
+# A2117: reads the modes back from the Record, right after they were set and before a case runs, and fails unless they are exactly those of the file, on SYNTHETIC tenants. It reads and changes nothing. An answer that is cut short fails the check too.
+bench-modes-check:
+	@test -n "$(BENCH_TENANTS)" || { echo "bench-modes-check: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
+	$(BENCH_ENV) $(BENCH_COMPOSE) exec -T postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres -d noema < tools/ci/bench_modes.sql | python3 -I tools/ci/bench_modes.py --seeds synthetic/modes/$(BENCH_MODES_FILE) --tenants "$(BENCH_TENANTS)"
 
 bench-down:
 	$(BENCH_ENV) $(BENCH_COMPOSE) down

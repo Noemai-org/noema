@@ -61,7 +61,7 @@ func factsOf(rows []chain.Row, correlationID string) (facts, error) {
 	}
 	var raw []rawVerdict
 	for _, r := range rows {
-		if r.CorrelationID != correlationID {
+		if r.CorrelationID != correlationID || r.AboutHandoff() { // a verdict about a handoff is about no receipt (A1891)
 			continue
 		}
 		switch {

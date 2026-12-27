@@ -15,3 +15,12 @@ const (
 	RolePartyOrdinal    SourceRole = "PARTY_ORDINAL"    // tells apart records of one party
 	RoleContainerSuffix SourceRole = "CONTAINER_SUFFIX" // the last four characters of the reference of what the record belongs to
 )
+
+// Known says whether r is one of the closed list.
+func (r SourceRole) Known() bool {
+	switch r {
+	case RoleQuantityMinor, RoleUnit, RoleOccurredAt, RoleDirection, RolePartyName, RolePartyKnown, RolePartyOrdinal, RoleContainerSuffix:
+		return true
+	}
+	return false
+}

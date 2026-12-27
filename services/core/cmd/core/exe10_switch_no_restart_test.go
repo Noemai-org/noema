@@ -19,11 +19,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -99,10 +97,10 @@ func newSwtWorld(t *testing.T) *swtWorld {
 	keys := w.trust.keys // Trust's Ed25519 stand-in, the key newG2PWorld's Execution side authorises (SEC-20)
 	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
-		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second}); err != nil {
+		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(tstCreate), TxTimeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)
 	}
-	w.sw = &controlplane.Switch{Logins: swtLogins{testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), g2pTenant, "admin")},
+	w.sw = &controlplane.Switch{Logins: swtLogins{w.control},
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Timeout: 10 * time.Second}
 
 	reason, err := decide.Core("NOT_AUTHORIZED")
@@ -177,8 +175,8 @@ func (w *swtWorld) newWrite(t *testing.T) swtWrite {
 	}
 	req := w.request(t, fmt.Sprintf("evs_swt%d", w.n), allow)
 	req.PlanHash, req.DispositionDecisionID = g2pHash(3), w.disposition
-	req.Steps = []intake.RecordStep{{PlanStep: 0, CapabilityID: bridge.CapCreateEscalationCase, TargetRef: target, ParamsHash: ph}}
-	return swtWrite{req: req, plan: controller.PlanStep{PlanHash: g2pHash(3), Step: 0, CapabilityID: bridge.CapCreateEscalationCase, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS,
+	req.Steps = []intake.RecordStep{{PlanStep: 0, CapabilityID: tstCreate, TargetRef: target, ParamsHash: ph}}
+	return swtWrite{req: req, plan: controller.PlanStep{PlanHash: g2pHash(3), Step: 0, CapabilityID: tstCreate, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS,
 		KeyFields: controller.KeyFields{SubjectRef: subject, LogicalAction: "ESCALATE_CASE", ReasonCode: packReasons[0], PolicyScope: g2pPolicy, LogicalResolutionEpoch: "1"}}}
 }
 
@@ -188,6 +186,9 @@ func (w *swtWorld) granted(t *testing.T, wr swtWrite) string {
 	res, err := w.record.Record(g2pCtx(t), wr.req)
 	if err != nil || len(res.GrantIDs) != 1 {
 		t.Fatalf("Trust's record: %+v, %v; want one grant", res, err)
+	}
+	if err := bindGrantToMode(g2pCtx(t), w.trust.pool, g2pTenant, res.GrantIDs[0], wr.plan.CapabilityID); err != nil { // TRU-21: this recorder is composed with no mode gate, and an unbound grant dispatches nothing
+		t.Fatal(err)
 	}
 	w.trust.mu.Lock()
 	defer w.trust.mu.Unlock()

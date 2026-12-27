@@ -613,6 +613,37 @@ def check_approver_roles(pack: dict) -> list[Problem]:
     return out
 
 
+# BEN-39 P8 (A1557; OD-P-232 open): a CONFIRM rule may require STEP_UP assurance for one actor kind (contracts/schemas/assurance-requirement.v1.json). ACTOR_KINDS is enums.v4's
+# ActorKind; test_required_assurance.py compares both with the contracts.
+ACTOR_KINDS = frozenset({"HUMAN", "SERVICE", "AGENT"})
+STEP_UP = "STEP_UP"
+
+
+def check_required_assurance(pack: dict) -> list[Problem]:
+    """A1557: a rule whose params carry required_assurance has the effect CONFIRM, names STEP_UP and names one contract actor_kind; actor_kind is never set without it.
+    No default is checked for here: whether a pack sets one is OD-P-232."""
+    out: list[Problem] = []
+    for r in pack["policy"]["rules"]:
+        params = r.get("params") or {}
+        has_req, has_kind = "required_assurance" in params, "actor_kind" in params
+        if not has_req and not has_kind:
+            continue
+        rid = r["rule_id"]
+        if not has_req:
+            out.append(("assurance", f"{rid}: actor_kind without required_assurance"))
+        elif r["effect"] != "CONFIRM":
+            out.append(("assurance", f"{rid}: required_assurance on a {r['effect']} rule; only a CONFIRM rule may require it"))
+        elif params["required_assurance"] != STEP_UP:
+            out.append(("assurance", f"{rid}: required_assurance {params['required_assurance']!r} is not {STEP_UP!r}"))
+        elif not has_kind:
+            out.append(("assurance", f"{rid}: required_assurance names no actor_kind"))
+        elif not isinstance(params["actor_kind"], str):  # SR condition 1 on #1583: a list or an object is a check failure, never a crash
+            out.append(("assurance", f"{rid}: actor_kind is not a string"))
+        elif params["actor_kind"] not in ACTOR_KINDS:
+            out.append(("assurance", f"{rid}: actor_kind {params['actor_kind']!r} is not one of {sorted(ACTOR_KINDS)}"))
+    return out
+
+
 def check_routing(pack: dict) -> list[Problem]:
     """REQ-AG-002: routing targets come only from the pack's allowlist; free-form destinations are not representable."""
     out: list[Problem] = []
@@ -811,6 +842,43 @@ def check_archetype_bindings(pack: dict) -> list[Problem]:
         elif cap["prohibited"] or RANK.get(cap["risk_class"], 0) < 1:
             out.append(("archetype_bindings", f"{where}: only a declared, non-prohibited write capability has an archetype"))
     return out
+
+
+HANDOFF_ARCHETYPES = ("DELIVER_HANDOFF", "APPEND_EVIDENCE", "LOG_REFERENCE")
+
+
+def _handoff_capability_problems(cap_id: str, kind: str, cap: dict | None) -> list[str]:
+    """A1884, A1890: a handoff capability is not prohibited, is no governed write and has no financial or access consequence; the delivery itself creates a record. A member left out is a problem."""
+    if cap is None:
+        return [f"{cap_id} is not declared"]
+    out = [f"{cap_id} is prohibited"] if cap["prohibited"] else []
+    if "governed_write" in cap:
+        out.append(f"{cap_id} is a governed write")
+    out += [f"{cap_id} has a {k} consequence other than NONE" for k in ("financial", "access") if cap.get("consequence_profile", {}).get(k) != "NONE"]
+    if kind == "DELIVER_HANDOFF" and cap.get("side_effect_class") != "CREATES_RECORD":
+        out.append(f"{cap_id} delivers and its side_effect_class is not CREATES_RECORD")
+    return out
+
+
+def check_handoff(pack: dict) -> list[Problem]:
+    """EXE-18 (A1857, A1868, A1884, A1890): a DELIVER_HANDOFF capability and every step of the pack's `handoff` are what a handoff is, so a pack cannot label a refund, a hold or any other write
+    one. The core refuses the same packs at load (platform/packdoc, handoff.go). The tier exemption is never read from here: Execution reads it from the signed qualification record."""
+    caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    kinds = {b["capability_id"]: b["archetype"] for b in pack.get("archetype_bindings", [])}
+    steps = [s["capability_id"] for s in pack.get("handoff", {}).get("steps", [])]
+    out: list[str] = []
+    for cap_id in sorted({c for c, k in kinds.items() if k == "DELIVER_HANDOFF"} | set(steps)):
+        if cap_id in caps and kinds.get(cap_id) not in HANDOFF_ARCHETYPES:
+            out.append(f"the step {cap_id} is not bound to DELIVER_HANDOFF, APPEND_EVIDENCE or LOG_REFERENCE")
+        out += _handoff_capability_problems(cap_id, kinds.get(cap_id, ""), caps.get(cap_id))
+    if "handoff" in pack:
+        deliveries = sum(kinds.get(c) == "DELIVER_HANDOFF" for c in steps)
+        if "CONNECTOR" in pack["handoff"]["destinations"]:
+            if deliveries != 1:
+                out.append("a CONNECTOR destination needs exactly one DELIVER_HANDOFF step")
+        elif deliveries:
+            out.append("a DELIVER_HANDOFF step sends and CONNECTOR is not a destination")
+    return [("handoff", m) for m in out]
 
 
 def check_units(pack: dict) -> list[Problem]:
@@ -1506,6 +1574,22 @@ def check_governed_write_limits(limits: dict) -> list[Problem]:
     return [("governed_write_limits", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
 
 
+APPROVAL_EVIDENCE_SCHEMA = ROOT / "packs/schemas/approval_evidence.v1.json"
+
+
+def check_approval_evidence(doc: dict, want_pack_id: str = "fin") -> list[Problem]:
+    """TRU-15 (AGENT-16; A1774): the pack's approval-evidence policy is valid against its schema (a positive whole age, non-empty lists of distinct factors, nothing unknown) and every possession
+    factor is also an allowed factor, and the document is this pack's own (the schema keeps the pack id a plain name; the check compares it). The message names the member, never a value."""
+    errs = sorted(validate.StrictValidator(validate.load_strict(APPROVAL_EVIDENCE_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+    out: list[Problem] = [("approval_evidence", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    if isinstance(doc, dict) and doc.get("pack_id") != want_pack_id:
+        out.append(("approval_evidence", "pack_id: not this pack's"))
+    if isinstance(doc, dict) and isinstance(doc.get("allowed_amr"), list) and isinstance(doc.get("possession_amr"), list):
+        if not set(map(str, doc["possession_amr"])) <= set(map(str, doc["allowed_amr"])):
+            out.append(("approval_evidence", "possession_amr: a possession factor is not an allowed factor"))
+    return out
+
+
 LATTICE_STATES = ("EFFECT_CONFIRMED", "EFFECT_ABSENT_CONFIRMED", "EFFECT_PENDING", "EFFECT_UNKNOWN", "CORRECTION_CONFIRMED", "CORRECTION_PENDING", "CONTRADICTORY", "ORDER_UNCERTAIN", "INSUFFICIENT_EVIDENCE")
 
 
@@ -1774,8 +1858,8 @@ def check_clarification_times(limits: dict) -> list[Problem]:
 
 def check_trust_routing(pack: dict, limits: dict) -> list[Problem]:
     """A544 (interim; PERD v1.23 23.1, 23.3, 23.5, REQ-RES-002): the routing members of the pack's trust-limits document name only what the pack declares. An escalation reason of a classification
-    is a catalogue code the pack produces from a state mapping, a clock phase's is one it produces from a clock mapping, a capability allowed under a freeze is a declared capability that is not
-    prohibited, and an anchor event is one a pack clock names, read from an entity the pack's evidence descriptors declare, at a field that descriptor declares as a Timestamp (A575). A classification, a phase or an event is routed at most once.
+    is a catalogue code the pack produces from a state mapping, a clock phase's is one it produces from a clock mapping, a capability allowed under a freeze is a step of the pack's own handoff
+    (A2119), and an anchor event is one a pack clock names, read from an entity the pack's evidence descriptors declare, at a field that descriptor declares as a Timestamp (A575). A classification, a phase or an event is routed at most once.
     No value is checked for being right: a value the documents do not state is not in the file (AGENT-16), and is an open decision, not a check."""
     out: list[Problem] = []
 
@@ -1803,11 +1887,14 @@ def check_trust_routing(pack: dict, limits: dict) -> list[Problem]:
     for e in entries:
         reason(e["reason_code"], "STATE_MAPPING", f"escalation_reasons[{e['classification']}]")
     caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    steps = {s["capability_id"] for s in pack.get("handoff", {}).get("steps", [])}  # each is bound to DELIVER_HANDOFF, APPEND_EVIDENCE or LOG_REFERENCE (check_handoff)
     for cid in limits.get("allowed_under_freeze", []):
         if cid not in caps:
             bad(f"allowed_under_freeze: capability {cid!r} is not declared by the pack")
         elif caps[cid]["prohibited"]:
             bad(f"allowed_under_freeze: capability {cid!r} is prohibited")
+        elif cid not in steps:
+            bad(f"allowed_under_freeze: capability {cid!r} is not a step of the pack's handoff (INV-20, A2119)")
     phases = limits.get("phase_routes", [])
     once([e["phase"] for e in phases], "phase")
     for e in phases:
@@ -1852,8 +1939,8 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
     if problems:  # the other checks assume a well-formed pack
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
-    problems += check_archetype_bindings(pack) + check_read_capabilities(pack) + check_units(pack) + check_candidate_fields(pack)
-    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
+    problems += check_archetype_bindings(pack) + check_handoff(pack) + check_read_capabilities(pack) + check_units(pack) + check_candidate_fields(pack)
+    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_required_assurance(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)
     # A544: the pack's trust-limits document sits in the pack's own folder (`fintech_v1.json` is of `fintech/`); a pack with none (a conformance pack) has no routing to check.
@@ -1887,6 +1974,15 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems += check_revocable_window(validate.load_strict(lattice_path), validate.load_strict(governed_file))
         except (ValueError, OSError):
             pass  # the two files' own checks report a file that does not load
+    # TRU-15 (A1774): the pack's approval-evidence policy is Founder data and optional until the Founders supply it (with none, the core refuses every approval); a file that is present must be exactly the schema.
+    approval_path = limits_path.parent / "approval_evidence.json"
+    if approval_path.is_file():
+        try:
+            approval = validate.load_strict(approval_path)
+        except ValueError as exc:
+            problems.append(("approval_evidence", str(exc)))
+        else:
+            problems += check_approval_evidence(approval)
     # PCK-08 (A873): the Founder's governed-write values sit beside it. A pack with a limits folder must carry the file (a missing one is a problem, not a skipped check), and a malformed one fails here, whatever the manifest pin says.
     governed_path = limits_path.parent / "governed_write_limits.json"
     if governed_path.is_file():
