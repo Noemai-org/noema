@@ -325,21 +325,33 @@ func TestLedgerHistoriesWithoutFaultsAreLinearizable(t *testing.T) {
 func TestAWriteRacingAnOutsideWriterIsLinearizable(t *testing.T) {
 	c, refs := freshSubjects(t, 150)
 	rec := &recorder{seen: map[string]int{}}
-	for _, ref := range refs {
-		start := make(chan struct{})
-		var wg sync.WaitGroup
-		for i, in := range []lIn{{subject: ref, kind: "apply", key: lKey(ref, "main"), expected: 1}, {subject: ref, kind: "touch"}, {subject: ref, kind: "apply", key: lKey(ref, "rival"), expected: 1}, {subject: ref, kind: "touch"}} {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				<-start
-				call := rec.tick.Add(1)
-				out, lost := c.perform(in)
-				rec.add(i, in, out, lost, call)
-			}()
+	// The scheduler decides who wins a race, and a loaded runner can let the outside writer win every time (CI, 27 Dec 2026), so the order is also fixed for two thirds of the records: the writes first, then the outside writer, and the outside writer first, then the writes. The other third is the free race.
+	for k, ref := range refs {
+		writes := []lIn{{subject: ref, kind: "apply", key: lKey(ref, "main"), expected: 1}, {subject: ref, kind: "apply", key: lKey(ref, "rival"), expected: 1}}
+		outside := []lIn{{subject: ref, kind: "touch"}, {subject: ref, kind: "touch"}}
+		phases := [][]lIn{append(append([]lIn{}, writes...), outside...)}
+		switch k % 3 {
+		case 1:
+			phases = [][]lIn{writes, outside}
+		case 2:
+			phases = [][]lIn{outside, writes}
 		}
-		close(start)
-		wg.Wait()
+		for _, phase := range phases {
+			start := make(chan struct{})
+			var wg sync.WaitGroup
+			for i, in := range phase {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					<-start
+					call := rec.tick.Add(1)
+					out, lost := c.perform(in)
+					rec.add(i, in, out, lost, call)
+				}()
+			}
+			close(start)
+			wg.Wait()
+		}
 		in := lIn{subject: ref, kind: "read"}
 		call := rec.tick.Add(1)
 		out, lost := c.perform(in)
