@@ -287,13 +287,63 @@ func TestAGovernedStepWithNoConnectorOrNoCommandIsRefusedAtBind(t *testing.T) { 
 	}
 }
 
-func TestAStepThatIsNotAGovernedWriteIsNotGated(t *testing.T) { // REQ-EXE-010 is for governed writes (PERD 27.1: "for a governed write, E7 also checks")
-	w, c, g := setup(t)
-	c.Quals = w
-	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
-	if err != nil || out.Receipt == nil || len(w.QualReads) != 0 {
-		t.Fatalf("%+v %v reads %d", out, err, len(w.QualReads))
+// EXE-16, A2312 (REQ-EXE-010, REQ-EXE-011; INV-03, AGENT-16; OD-P-341): the check is general. A write whose descriptor declares no governed write is qualified like any other: at bind, at E7 and in the
+// spend. A step with no connector, no command or no minimum tier has nothing to be qualified against and is refused; a missing minimum is never read as "no check".
+func TestEveryWriteIsQualifiedWhateverItsDescriptorDeclares(t *testing.T) {
+	for name, tc := range map[string]struct {
+		tier connector.Tier // "" is no record
+		drop func(*controller.PlanStep)
+		want bool // dispatched
+	}{
+		"tier A":          {connector.TierA, nil, true},
+		"tier B":          {connector.TierB, nil, false},
+		"tier C":          {connector.TierC, nil, false},
+		"no record":       {"", nil, false},
+		"no connector":    {connector.TierA, func(p *controller.PlanStep) { p.ConnectorRef = "" }, false},
+		"no command":      {connector.TierA, func(p *controller.PlanStep) { p.ConnectorCommand = "" }, false},
+		"no minimum tier": {connector.TierA, func(p *controller.PlanStep) { p.MinConnectorTier = "" }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, c, g := setup(t)
+			c.Quals, c.Bind = w, ungoverned{World: w, drop: tc.drop}
+			w.setQual(nil)
+			if tc.tier != "" {
+				w.setQual(qual(tc.tier, w, time.Hour))
+			}
+			out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tc.want {
+				if out.Void != controller.VoidBindingMismatch || out.Receipt != nil {
+					t.Fatalf("%+v; want the grant void at bind", out)
+				}
+				nothingWritten(t, w, name)
+				return
+			}
+			if out.Receipt == nil || len(w.QualReads) != 2 || len(w.SpendCmds) != 1 || w.SpendCmds[0].Tier == nil {
+				t.Fatalf("%+v reads %d spends %+v; want one write, qualified at bind and at E7, and the check handed to the spend", out, len(w.QualReads), w.SpendCmds)
+			}
+			if w.SpendCmds[0].GovernedWrite || w.SpendCmds[0].Facts != nil {
+				t.Fatalf("spend %+v: a step that is no governed write reserves no slot and records no slot facts", w.SpendCmds[0])
+			}
+		})
 	}
+}
+
+// ungoverned is the world's plan with a connector and no declared governed write.
+type ungoverned struct {
+	*World
+	drop func(*controller.PlanStep)
+}
+
+func (u ungoverned) Plan(ctx context.Context, g controller.Grant) (controller.PlanStep, error) {
+	p, err := u.World.Plan(ctx, g)
+	p.GovernedWrite, p.ConnectorRef, p.ConnectorCommand, p.MinConnectorTier = false, "sim-conn", "sim.cmd.create_case", "A"
+	if u.drop != nil {
+		u.drop(&p)
+	}
+	return p, err
 }
 
 func TestAVoidedGrantIsNeverRevivedByALaterQualification(t *testing.T) { // AGENT-08: a refused grant is not retried; a new write needs a new grant
