@@ -14,7 +14,7 @@ import (
 )
 
 // governedWrites are the three writes of the shipped pack.
-var governedWrites = []string{firstPackID("cap.reverse_failed_debit"), firstPackID("cap.refund_unmatched_charge"), firstPackID("cap.place_dispute_hold")}
+var governedWrites = []string{firstPackID("id_cap_a"), firstPackID("id_cap_b"), firstPackID("id_cap_c")}
 
 func allowedOf(t *testing.T, v packload.Pack) []string {
 	t.Helper()

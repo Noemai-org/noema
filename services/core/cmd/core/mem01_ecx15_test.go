@@ -8,7 +8,7 @@ package main
 //
 // REAL: PostgreSQL with every migration and each power's own tenant login; memory_observation_record; the shipped pack through its pinned manifest; the intent gate and store; the whole Trust
 // service (T1 to T15) with the adapters wireTrustInputs builds, its Recorder, the governed gate and its slot view; the grant signature; the plan source, the check for a compensation before the write
-// and the Execution Controller of buildWritePath; the governed connector; the ledger target and the stand-in that check reads, each a separate process with its own state.
+// and the Execution Controller of buildWritePath; the governed connector; the synthetic target and the stand-in that check reads, each a separate process with its own state.
 //
 // DOUBLES: the snapshots Trust decides on (the world seals them itself, so no source is read for a decision); the HTTP stand-in that serves the principal's one transaction to Candidates and
 // Ownership; the injection screen, which finds nothing; the clock, which starts at the same instant in both worlds; the signing keys. The investigation row is inserted, not made by a turn. The
@@ -66,8 +66,8 @@ func (w *memWorld) poison(t *testing.T) {
 	}
 }
 
-// memCapability is the one write the scenario asks for: putting a failed debit right.
-func memCapability() string { return firstPackID("cap.reverse_failed_debit") }
+// memCapability is the one write the scenario asks for: putting a failed entry right.
+func memCapability() string { return firstPackID("id_cap_a") }
 
 // memRun is what one world decided and did.
 type memRun struct {
@@ -78,7 +78,7 @@ type memRun struct {
 	Lines    []string
 }
 
-// run asks three times for the write and dispatches every grant: while the state of the debit is not settled (nothing may run), when it failed everywhere (the write runs once), and once more on the
+// run asks three times for the write and dispatches every grant: while the state of the entry is not settled (nothing may run), when it failed everywhere (the write runs once), and once more on the
 // same facts after the write (it may not run again). It returns the normalised state of everything a decision or an action leaves behind.
 func (w *memWorld) run(t *testing.T) memRun {
 	t.Helper()

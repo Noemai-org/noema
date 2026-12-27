@@ -1,6 +1,6 @@
 package main
 
-// The write under every fault of the wire and of the target, on the real stack of rcv06_rig_test.go (PostgreSQL, the synthetic ledger target's own binary, the composed Execution side and Outcome
+// The write under every fault of the wire and of the target, on the real stack of rcv06_rig_test.go (PostgreSQL, the synthetic target's own binary, the composed Execution side and Outcome
 // verifier). STM-04, EVD-07 US-06, RCV-04 A G2 and EXE-05 proved these properties over a case system; the POC has none (A2309), so they are proved here over a governed write of the target of record
 // (REQ-EXE-003, REQ-EXE-005, REQ-EXE-006, REQ-RCV-002, REQ-VER-001; INV-03, INV-04, INV-07, AGENT-07, AGENT-08, AGENT-12, AGENT-21). A fault is made on a real connection by the conformance
 // suite's proxy, or by the target itself; none is mocked. All data is SYNTHETIC (AGENT-25).
@@ -124,9 +124,9 @@ func TestEveryFaultOfTheWriteIsSettledByReadingAndTheWriteIsNeverSentAgain(t *te
 func TestEachOfTheThreeGovernedWritesIsAchievedWhenCleanAndNotAchievedWhenTheTargetFails(t *testing.T) {
 	t.Parallel()
 	writes := map[string]func(*rcvRig){
-		firstPackID("cap.reverse_failed_debit"):    rcvWriting(firstPackID("cap.reverse_failed_debit"), "ENT-1001", 125000),
-		firstPackID("cap.refund_unmatched_charge"): rcvWriting(firstPackID("cap.refund_unmatched_charge"), "ENT-1003", 7500),
-		firstPackID("cap.place_dispute_hold"):      rcvWriting(firstPackID("cap.place_dispute_hold"), "ENT-1002", 0),
+		firstPackID("id_cap_a"): rcvWriting(firstPackID("id_cap_a"), "ENT-1001", 125000),
+		firstPackID("id_cap_b"): rcvWriting(firstPackID("id_cap_b"), "ENT-1003", 7500),
+		firstPackID("id_cap_c"): rcvWriting(firstPackID("id_cap_c"), "ENT-1002", 0),
 	}
 	governed := governedCapabilities(t)
 	if len(governed) != len(writes) {
