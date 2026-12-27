@@ -72,3 +72,14 @@
 - Open questions (Architect): the points above, plus how a governed ESCALATE's "one verified handoff" is read when A1405 says nothing is written.
 - Files to read first: `benchmark/generator/invoke_check.py`, `docs/design/handoff-view.md` (noema#1685).
 - Do not touch: held-out cases, gw1-run-101, `any_write`.
+
+# Session 2026-12-27 · BEN-35 (matrix gate, Codex review 6520775893 on #1933)
+
+## Session summary
+- What changed: `benchmark/matrix/matrix.py` gains `open_rows` (a family with an open row fails), `unproven` (a named Go test counts only when the `go test -json` events show it passed; skip, fail and never-reported are named) and a `--family [--go-json FILE]` command (exit 0 clean, 1 open or unproven, 2 refused). Tests: `benchmark/matrix/test_matrix_gate.py`, red first at `39bc39b53`.
+- Why: the matrix only mapped names (`test_crash_rows.py`: "a coverage map: it says a test is named, never that it passed"); nothing failed while P8 was open or a named test was skipped.
+- Hand mutants, each caught: `open_rows` returns nothing (2 tests red); `unproven` ignores skips (3 tests red).
+- Not done: the gate is not wired into CI, because `CRASH_DBFAIL-P8` (kill the Temporal worker mid-watch) is open and the command would exit 1 on every PR; wiring it waits on P8's test. P8 needs the test-only Temporal container (AGENT-14, Founder).
+
+## Pre-work for the next agent
+- Exact next step: when P8 has a named test, run `go test -json` for the family and pass the file with `--go-json`, then wire the command into the benchmark check.

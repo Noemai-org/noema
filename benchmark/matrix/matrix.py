@@ -1,6 +1,8 @@
 """BEN-35: load the governed-writes adversarial matrix and say which rows have no case yet. Pure: reads one committed file. SYNTHETIC."""
+import argparse
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -52,3 +54,60 @@ def missing_tests(doc: dict[str, Any], root: Path = ROOT) -> list[tuple[str, str
             if not text or not re.search(rf"^func {re.escape(func)}\(", text, re.M) or (sub and f'"{sub}"' not in text):
                 out.append((row["id"], name))
     return out
+
+
+def open_rows(doc: dict[str, Any], family: str) -> list[str]:
+    """The ids of the rows of one family that name no case and no test. A family with no rows is refused, never read as covered."""
+    rows = [row for row in _rows(doc) if row["family"] == family]
+    if not rows:
+        raise MatrixError(f"no row belongs to the family {family!r}")
+    return [row["id"] for row in rows if not row["cases"] and not row.get("tests")]
+
+
+def unproven(doc: dict[str, Any], go_json_lines: list[str]) -> list[tuple[str, str, str]]:
+    """(row id, name, reason) for each named test the `go test -json` events do not show as passed. reason is fail, skip or not_run (never reported).
+    A skip or a fail anywhere in the run wins over a pass; lines that are not events are ignored."""
+    seen: dict[str, set[str]] = {}
+    for line in go_json_lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and isinstance(event.get("Test"), str) and event.get("Action") in {"pass", "fail", "skip"}:
+            seen.setdefault(event["Test"], set()).add(event["Action"])
+    out: list[tuple[str, str, str]] = []
+    for row in _rows(doc):
+        for name in row.get("tests", []):
+            actions = seen.get(name.partition("::")[2], set())
+            reason = "fail" if "fail" in actions else "skip" if "skip" in actions else "" if "pass" in actions else "not_run"
+            if reason:
+                out.append((row["id"], name, reason))
+    return out
+
+
+def main(argv: list[str]) -> int:
+    """Exit 0 when the family has no open row (and, with --go-json, every named test passed), 1 when it has, 2 when the matrix or the family is refused."""
+    parser = argparse.ArgumentParser(prog="benchmark.matrix.matrix")
+    parser.add_argument("--family", required=True)
+    parser.add_argument("--go-json", help="a `go test -json` output file; each named test of the family must show as passed")
+    args = parser.parse_args(argv)
+    try:
+        doc = load()
+        found = open_rows(doc, args.family)
+        bad: list[tuple[str, str, str]] = []
+        if args.go_json:
+            lines = Path(args.go_json).read_text(encoding="utf-8").splitlines()
+            family_ids = {row["id"] for row in _rows(doc) if row["family"] == args.family}
+            bad = [item for item in unproven(doc, lines) if item[0] in family_ids]
+    except (MatrixError, OSError) as err:
+        print(f"matrix gate refused: {err}")
+        return 2
+    for row_id in found:
+        print(f"OPEN {row_id}")
+    for row_id, name, reason in bad:
+        print(f"UNPROVEN {row_id} {reason} {name}")
+    return 1 if found or bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
