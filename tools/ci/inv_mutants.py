@@ -19,8 +19,11 @@ import check_inv_map as cim  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def go_test(pkg: str, name: str, checks: int) -> tuple[int, str]:
-    cmd = ["go", "test", "-count=1", "-timeout", "20m", f"./{Path(pkg).relative_to('services/core')}", "-run", f"^{name}$", "-v", f"-rapid.checks={checks}", "-rapid.nofailfile"]
+DB_CHECKS = 500  # a test that opens a database for each case runs at most this many cases (the deep default of 10000 would run for hours); set by --db-checks
+
+
+def go_test(pkg: str, name: str, checks: int, db: bool = False) -> tuple[int, str]:
+    cmd = ["go", "test", "-count=1", "-timeout", "20m", f"./{Path(pkg).relative_to('services/core')}", "-run", f"^{name}$", "-v", f"-rapid.checks={min(checks, DB_CHECKS) if db else checks}", "-rapid.nofailfile"]
     p = subprocess.run(cmd, cwd=ROOT / "services/core", capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
 
@@ -49,7 +52,7 @@ def run_mutant(m: dict[str, Any], checks: int, skip_db: bool) -> tuple[str, str]
         return "BAD-MUTANT", "the text to replace does not occur exactly once"
     try:
         path.write_text(original.replace(m["find"], m["replace"], 1), encoding="utf-8")
-        rc, out = go_test(pkg, name, checks)
+        rc, out = go_test(pkg, name, checks, cim.cost_of(ROOT / m["test"].split("::")[0]) == "db")
     finally:
         path.write_text(original, encoding="utf-8")
     if rc == 0:
@@ -80,7 +83,7 @@ def cmd_unmutated(args: argparse.Namespace) -> int:
         if args.skip_db and cost == "db":
             print(f"SKIPPED-LOCALLY  {d} {name}")
             continue
-        rc, out = go_test(d, name, args.checks)
+        rc, out = go_test(d, name, args.checks, cost == "db")
         ok = rc == 0 and f"--- PASS: {name}" in out
         print(f"{'GREEN' if ok else 'NOT-GREEN':16} {d} {name}", flush=True)
         if not ok:
@@ -97,9 +100,12 @@ def main() -> int:
         p = sub.add_parser(name)
         p.add_argument("--checks", type=int, default=100)
         p.add_argument("--skip-db", action="store_true")
+        p.add_argument("--db-checks", type=int, default=500)
         if name == "run":
             p.add_argument("--only")
     args = ap.parse_args()
+    global DB_CHECKS
+    DB_CHECKS = args.db_checks
     if args.checks < 100:
         ap.error("--checks below 100 proves nothing: a run of fewer cases would let a fault survive")
     return cmd_run(args) if args.cmd == "run" else cmd_unmutated(args)

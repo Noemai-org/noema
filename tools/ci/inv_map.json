@@ -104,10 +104,14 @@
   },
   "11": {
    "statement": "The Record is append-only and hash-chained;",
-   "status": "GAP",
-   "reason": "record/chain property is database-backed and carried a 10-minute context (SR2 finding 1); its mutant needs the database job; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV11 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/record/chain/property_test.go::TestINV11AnySingleTamperingIsDetectedAtTheEventItTouches"
+   ],
+   "mutants": [
+    "m11-hash"
+   ],
+   "note": "runs against the database (the property-deep job builds it); the deep default is capped by --db-checks"
   },
   "12": {
    "statement": "Identity is never derived from model output or user text.",
@@ -293,10 +297,14 @@
   },
   "31": {
    "statement": "One remedy per effect.",
-   "status": "GAP",
-   "reason": "tests exist in Python and Go for governed cases but no rapid TestINV31; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV31 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/platform/slotkey/inv31_property_test.go::TestINV31TheSlotKeyIsAFunctionOfTheFamilyAndTheSubjectAndNoTwoDifferentPairsShareIt"
+   ],
+   "mutants": [
+    "m31-sep"
+   ],
+   "note": "the slot-key half only: the UNIQUE (tenant_id, slot_key, slot_epoch) constraint in the spend transaction and the cap on verified corrections are not proved by this test"
   },
   "32": {
    "statement": "No correction without finality.",
@@ -330,10 +338,8 @@
   },
   "35": {
    "statement": "Notification isolation.",
-   "status": "GAP",
-   "reason": "no test names notification isolation",
-   "owner": "BO1",
-   "closes_with": "a TestINV35 property over the notification path with a planted mutant"
+   "status": "NOT_APPLICABLE",
+   "reason": "The POC builds no notification component: receipts to principals leave through the enterprise's own notification service (plan ING-09), so no Noema code path sends a notification and none can re-enter Execution. It becomes applicable, with its own test, the day Noema builds a notifier. Awaiting the Founder's confirmation of this reading (AGENT-20)."
   },
   "36": {
    "statement": "Post-remedy watch.",
@@ -595,6 +601,22 @@
    "find": "\tcase ok1 && len(byKey) == 1:\n\t\treturn decision{verdict: Achieved",
    "replace": "\tcase (ok1 || r.rc.State == receiptAcked) && len(byKey) == 1:\n\t\treturn decision{verdict: Achieved",
    "test": "services/core/outcome/verifier/inv38_property_test.go::TestINV38TheWriteResponseIsNeverEvidenceOfTheOutcome"
+  },
+  {
+   "id": "m31-sep",
+   "inv": "31",
+   "file": "services/core/platform/slotkey/slotkey.go",
+   "find": "const separator = \":\"",
+   "replace": "const separator = \"\"",
+   "test": "services/core/platform/slotkey/inv31_property_test.go::TestINV31TheSlotKeyIsAFunctionOfTheFamilyAndTheSubjectAndNoTwoDifferentPairsShareIt"
+  },
+  {
+   "id": "m11-hash",
+   "inv": "11",
+   "file": "services/core/record/chain/verify.go",
+   "find": "if got != r.Hash {",
+   "replace": "if got != r.Hash && false {",
+   "test": "services/core/record/chain/property_test.go::TestINV11AnySingleTamperingIsDetectedAtTheEventItTouches"
   }
  ]
 }

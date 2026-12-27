@@ -237,7 +237,7 @@ var tampers = []tamper{
 }
 
 // Whatever the chain holds, any one of these tamperings at any event is found, and Verify names the first event it breaks.
-func TestAnySingleTamperingIsDetectedAtTheEventItTouches(t *testing.T) {
+func TestINV11AnySingleTamperingIsDetectedAtTheEventItTouches(t *testing.T) {
 	p := newPropDB(t)
 	rapid.Check(t, func(t *rapid.T) {
 		defer p.release()
