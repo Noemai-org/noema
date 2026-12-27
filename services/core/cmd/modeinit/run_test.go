@@ -135,7 +135,7 @@ func TestARunAgainChangesNothingAndNeverOverridesAnOperator(t *testing.T) { // R
 		t.Fatalf("%d %q", code, e)
 	}
 	// an operator lowers the capability to OFF afterwards
-	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: "ten_aa", Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceSession}
+	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: "ten_aa", Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceSession, TokenID: "jti_lower_1"}
 	if _, err := w.store.Set(context.Background(), "corr_modeinit01", op, modes.Request{CapabilityID: "tst.cap.example_write", ExpectedVersion: 1, WriteMode: modes.WriteOff}); err != nil {
 		t.Fatal(err)
 	}
@@ -190,6 +190,21 @@ func TestARunThatCannotSetTheConsoleSetsNoMode(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM capability_mode_config`); n != 0 {
 		t.Errorf("%d modes", n)
+	}
+}
+
+type brokenLogins struct{}
+
+func (brokenLogins) For(string) (modestore.Beginner, error) { return nil, errors.New("SECRET-VALUE") }
+
+func TestASetUpThatFailsNamesNothingOfTheCause(t *testing.T) { // fail closed, AGENT-13; kept from noema#1728 (A2185)
+	w := newWorld(t, true)
+	broken := *w.store
+	broken.Logins = brokenLogins{}
+	open := func(context.Context, settings) (*modestore.Store, func(), error) { return &broken, func() {}, nil }
+	code, out, errOut := w.runWith(`[`+seedA+`]`, goodArgs(), open)
+	if code != exitFailure || out != "" || !strings.Contains(errOut, "no mode was set") || strings.Contains(errOut, "SECRET-VALUE") {
+		t.Errorf("exit %d out %q err %q", code, out, errOut)
 	}
 }
 

@@ -14,6 +14,7 @@ from typing import Any
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, pretty_bytes
 from benchmark.replay.compare import ReplayInputError, compare
 from benchmark.replay.report import render_markdown
+from benchmark.runner.frozen import problem as frozen_problem
 
 Json = dict[str, Any]
 FORBIDDEN = "benchmark-heldout"
@@ -91,6 +92,9 @@ def main(argv: list[str] | None = None) -> int:
     contracts = Contracts()
     try:
         suite = _load(Path(args.suite) / "manifest.json", "benchmark-suite-manifest", contracts)
+        frozen = frozen_problem(Path(args.suite), suite["suite_id"], for_replay=True)
+        if frozen:
+            raise ReplayInputError(frozen)
         first_manifest, first_results = _load_run(Path(args.first), contracts)
         second_manifest, second_results = _load_run(Path(args.second), contracts)
         not_run = [m for m in (first_manifest, second_manifest) if m["status"] == "NOT_RUN"]
