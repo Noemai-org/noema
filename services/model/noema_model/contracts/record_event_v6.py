@@ -290,6 +290,14 @@ class RecordEventV6PlanCreatedPayloadStepsItem(ContractModel):
 RecordEventV6PolicyEvaluatedPayloadReasonCodesItem: TypeAlias = str
 
 
+class RecordEventV6PolicyNoRuleMatchedPayload(ContractModel):
+    """The payload of a POLICY_NO_RULE_MATCHED event: one policy version was evaluated for a decision and no rule of it matched (TRU-08; REQ-TRU-005, REQ-AUD-001; INV-09; A2303, Interim). Minor 4.14 of record-event.v4 (AGENT... Source: record-event.v6.json#$defs/PolicyNoRuleMatchedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    policy_id: CommonV3PackId
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
+
+
 class RecordEventV6PostRemedyWatchClosedPayloadResult(StrEnum):
     """How the watch ended. Source: record-event.v6.json#$defs/PostRemedyWatchClosedPayload/properties/result"""
 
@@ -443,6 +451,7 @@ class RecordEventV6RecordEventType(StrEnum):
     TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
     TRUST_REFUSED = 'TRUST_REFUSED'
     HANDOFF_OPENED = 'HANDOFF_OPENED'
+    POLICY_NO_RULE_MATCHED = 'POLICY_NO_RULE_MATCHED'
     PROPOSAL_RECEIVED = 'PROPOSAL_RECEIVED'
     PROPOSAL_DEDUPLICATED = 'PROPOSAL_DEDUPLICATED'
     AGENT_KEY_LIST_STATE_CHANGED = 'AGENT_KEY_LIST_STATE_CHANGED'
@@ -769,7 +778,7 @@ class RecordEventV6PolicyEvaluatedPayload(ContractModel):
     model_config = ConfigDict(extra="forbid")
     policy_id: CommonV3PackId
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
-    rule_ids: list[CommonV3PackId]
+    rule_ids: Annotated[list[CommonV3PackId], Field(min_length=1)]
     reason_codes: Annotated[list[RecordEventV6PolicyEvaluatedPayloadReasonCodesItem], Field(min_length=1)] | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['reason_codes'])
 
@@ -974,6 +983,7 @@ RecordEventV6PlanCreatedPayload.model_rebuild()
 RecordEventV6PlanCreatedPayloadAdmittingEdgesItem.model_rebuild()
 RecordEventV6PlanCreatedPayloadStepsItem.model_rebuild()
 RecordEventV6PolicyEvaluatedPayload.model_rebuild()
+RecordEventV6PolicyNoRuleMatchedPayload.model_rebuild()
 RecordEventV6PostRemedyWatchClosedPayload.model_rebuild()
 RecordEventV6PostRemedyWatchOpenedPayload.model_rebuild()
 RecordEventV6ProposalDeduplicatedPayload.model_rebuild()
