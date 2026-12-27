@@ -148,6 +148,10 @@ func buildAgentIngress(ctx context.Context, env Env, clk clock.Clock, ids chain.
 	if err != nil {
 		return nil, nil, err
 	}
+	edgeLimits, err := agentEdgeLimitsOf(env)
+	if err != nil {
+		return nil, nil, err
+	}
 	verifier, tenants, err := agentVerifierOf(env, clk, settings)
 	if err != nil {
 		return nil, nil, err
@@ -166,7 +170,7 @@ func buildAgentIngress(ctx context.Context, env Env, clk clock.Clock, ids chain.
 		return nil, nil, err
 	}
 	return &agentIngress{Keys: keys, Verifier: verifier, Checker: checker, Audience: env.Getenv(edge.EnvAudience), MaxBody: maxBody, Timeout: timeout,
-		Journal: &proposalgateway.RecordJournal{Append: pools, Read: readers, Appender: appender, Timeout: timeout}}, closer, nil
+		Journal: &proposalgateway.RecordJournal{Append: pools, Read: readers, Appender: appender, Timeout: timeout, Limits: edgeLimits}}, closer, nil
 }
 
 // agentVerifierOf is the agent token verifier over the session settings' IdP key, kid, audience, tenants and skew (A1518: the agent token's skew is the session
@@ -195,6 +199,24 @@ func agentVerifierOf(env Env, clk clock.Clock, s agentkeys.Settings) (*session.A
 		return nil, nil, fmt.Errorf("cmd/core: the agent verifier: %w", err)
 	}
 	return v, tenants, nil
+}
+
+// agentEdgeLimitsOf reads the agent-edge limits file Mode 2 requires. An unset name, an unreadable file or a document that is not complete is an error naming the setting,
+// and the core does not start: there is no default (A2101, AGENT-16).
+func agentEdgeLimitsOf(env Env) (proposalgateway.Limits, error) {
+	path := env.Getenv(EnvAgentEdgeLimits)
+	if path == "" {
+		return proposalgateway.Limits{}, fmt.Errorf("cmd/core: Mode 2 needs %s: the agent-edge limits have no default", EnvAgentEdgeLimits)
+	}
+	raw, err := env.ReadFile(path)
+	if err != nil {
+		return proposalgateway.Limits{}, fmt.Errorf("cmd/core: %s: cannot read the file", EnvAgentEdgeLimits)
+	}
+	l, err := proposalgateway.LoadLimits(strings.NewReader(string(raw)))
+	if err != nil {
+		return proposalgateway.Limits{}, fmt.Errorf("cmd/core: %s: %w", EnvAgentEdgeLimits, err)
+	}
+	return l, nil
 }
 
 // edgeAppender is the core-edge Record writer of every tenant: the edge's ring and its per-tenant logins, as the Input Gateway's.

@@ -861,3 +861,11 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-27 · BEN-39 · the agent-edge limits loader (Founder wave, BO2 part 0 item 7; A2101, AGENT-16)
+- What changed: `proposalgateway.LoadLimits` reads the six agent-edge limits from a document and refuses a missing, null, non-whole, zero, negative, unknown or repeated setting, a window too long to count, and anything after the object (it returns the zero `Limits` and an error wrapping `ErrLimitsNotSet`). The Mode 2 mount reads the file named by `NOEMA_AGENT_EDGE_LIMITS_FILE` (required when Mode 2 is on) into `RecordJournal.Limits`; with no file, an unreadable one or an incomplete one the core does not start.
+- No number is chosen: the values in the tests are SYNTHETIC inputs, and no deployment file, compose value or default is added. The Founders supply the six values; until they do, the bench overlay cannot name a file, and the gateway refuses every receipt (fail closed), which is what case 35 hit.
+- Reds: `limits_load` red (the stub refuses a complete document: `TestTheLoaderReadsEverySettingItIsGiven`), and the mount red (`TestModeTwoTakesItsAgentEdgeLimitsOrTheCoreDoesNotStart`: the build failed on the Record key setting, not on the limits). A770: red not observed in CI; run locally.
+- Hand mutants: a loader that accepts an unknown setting, a repeated setting, trailing text, or skips the final `Valid` check each fail the loader tests. Equivalent: relaxing `n <= 0` or the missing-setting check alone is still refused by `Valid`, which the last mutant shows is the backstop.
+- Not done: the compose overlay and its netcheck rule for the file; the `RecordJournal.Limits` assignment is not asserted (the journal needs the Record logins to build; the CI database tests cover the journal once the settings exist).
+- Next: when the Founders commit the six values, write them to the file the bench mounts (a secret-style file mount, not the repository).

@@ -31,6 +31,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/proposalgateway"
 )
 
 const mountTenant = "ten_SYNTH01"
@@ -346,5 +347,18 @@ func TestModeTwoTakesItsAgentEdgeLimitsOrTheCoreDoesNotStart(t *testing.T) {
 	}
 	if err := build(complete); strings.Contains(err.Error(), EnvAgentEdgeLimits) {
 		t.Errorf("a complete limits file was refused at the limits step: %v", err)
+	}
+}
+
+// A2101: what the mount reads is what the file says, setting by setting (SYNTHETIC test inputs, AGENT-25).
+func TestTheMountReadsTheAgentEdgeLimitsFileAsGiven(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "limits.json")
+	if err := os.WriteFile(p, []byte(`{"agent_requests":7,"agent_window_s":11,"target_denials":5,"denial_window_s":13,"security_events":3,"security_window_s":17}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := agentEdgeLimitsOf(Env{Getenv: envMap{EnvAgentEdgeLimits: p}.get, ReadFile: os.ReadFile})
+	want := proposalgateway.Limits{AgentRequests: 7, AgentWindow: 11 * time.Second, TargetDenials: 5, DenialWindow: 13 * time.Second, SecurityEvents: 3, SecurityWindow: 17 * time.Second}
+	if err != nil || l != want {
+		t.Fatalf("read %+v, %v; want %+v", l, err, want)
 	}
 }
