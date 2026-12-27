@@ -58,3 +58,17 @@ Date: 2026-12-26 · Owner: BO2 · Status: draft PR. This file records the work; 
 - **Open questions:** none.
 - **Files to read first:** `adapters/native/native.go` (`call`, `noReuse`), `adapters/fineract/http.go`, `adapters/synthetic_tushe/case_client.go` (`send`).
 - **Do not touch:** the `GetBody = nil` lines.
+
+# Session 2026-12-27 · ING-17 · one send over HTTP/2 (A2320, SR2 on #1855)
+
+## Session summary
+- What changed: the writes' transports of the Fineract, native and Tushe case connectors speak HTTP/1.1 only (`onlyHTTP1`: `ForceAttemptHTTP2` off, an empty non-nil `TLSNextProto`, `h2` removed from a cloned `TLSClientConfig.NextProtos`), as well as keeping no connection. A shared test target `adapters/internal/wiretest` (tests only) answers every HTTP/2 stream RST_STREAM REFUSED_STREAM and hangs up on HTTP/1.1, and counts at its own end.
+- Why: Go's HTTP/2 transport resends a request with no body on REFUSED_STREAM whatever `DisableKeepAlives` says; SR2 saw the HEADERS frame three times. `noReuse` alone did not close A2282 over TLS.
+- Red: `ebc42d9e1`. `TestA2320AWriteIsOneRequestOverHTTP2TooWhateverItsBody/an_empty_body` fails in all three connector packages (`one write reached the target N times (N over HTTP/2)`; a thousand or more in five seconds, where SR2's scratch run saw three). The write with a body is the control and was one request already. Red not observed in CI: queue (A770); run locally.
+- Tests added: the same test in `fineract`, `native` and `synthetic_tushe` (INV-07, AGENT-08, A2081, A2282).
+- Hand mutants, each caught: `onlyHTTP1` not applied in the Fineract connector, in the native connector, in the Tushe case client.
+- Not done, said so: a connector given a caller's RoundTripper that is not an `*http.Transport` is the caller's (native refuses an empty-body write there; the others use it as it is). Redirects and an intermediary that resends are not tested. The DB-backed packages (`outcome_e2e`, `execution/ledger`) were not run here: the local database was down; CI runs them.
+
+## Pre-work for the next agent
+- Exact next step: SR re-reads the connector code under `adapters/` at the green head.
+- Do not touch: `GetBody = nil` lines; #1828 edits `fineract/http.go` and `native.go` and must keep them and `onlyHTTP1`.

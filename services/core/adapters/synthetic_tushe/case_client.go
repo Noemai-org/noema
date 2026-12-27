@@ -20,7 +20,9 @@ import (
 	"syscall"
 	"time"
 
+	"crypto/tls"
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"slices"
 )
 
 // CaseClient is the core's client of mock-case, the synthetic case system (PERD 34.4; REQ-ENV-001,
@@ -91,15 +93,29 @@ func noReuse(hc *http.Client) (*http.Client, bool) {
 	case nil:
 		base := http.DefaultTransport.(*http.Transport).Clone()
 		base.DisableKeepAlives = true
+		onlyHTTP1(base)
 		w.Transport = base
 	case *http.Transport:
 		c := t.Clone()
 		c.DisableKeepAlives = true
+		onlyHTTP1(c)
 		w.Transport = c
 	default:
 		return &w, false
 	}
 	return &w, true
+}
+
+// onlyHTTP1 makes the write transport speak HTTP/1.1 and nothing else. Go's HTTP/2 transport sends a request with no body again, on its own, when the target answers
+// RST_STREAM REFUSED_STREAM, whatever DisableKeepAlives says (A2320, SR2 on noema#1855), so over HTTP/2 "one send is one request" cannot be held below the adapter.
+func onlyHTTP1(t *http.Transport) {
+	t.ForceAttemptHTTP2 = false
+	t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{} // a non-nil empty map turns the transport's HTTP/2 off
+	if t.TLSClientConfig != nil {
+		cfg := t.TLSClientConfig.Clone()
+		cfg.NextProtos = slices.DeleteFunc(slices.Clone(cfg.NextProtos), func(p string) bool { return p == "h2" })
+		t.TLSClientConfig = cfg
+	}
 }
 
 // wire shapes (synthetic/mock_case/internal/api/openapi.json). Unknown fields are refused: schema drift
