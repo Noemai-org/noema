@@ -14,10 +14,13 @@
   },
   "02": {
    "statement": "No free-form model output reaches an execution path;",
-   "status": "GAP",
-   "reason": "no property test: the schema gate's refusal of free-form output is covered by examples only (SR2 finding 2); not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV02 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/understanding/inv02_property_test.go::TestINV02OnlyASchemaValidObjectCrossesTheGateAndAnythingElseIsRefused"
+   ],
+   "mutants": [
+    "m02-shape"
+   ]
   },
   "03": {
    "statement": "Execution acts only with a valid, unexpired, unused, correctly signed Decision Grant whose target and parameter hash match the call.",
@@ -529,6 +532,14 @@
    "find": "return Turn{Identity: id, CorrelationID: corr,",
    "replace": "return Turn{Identity: Identity{TenantID: id.TenantID, PrincipalID: in.requestID, PrincipalKind: id.PrincipalKind, SessionID: id.SessionID, AssertedBy: id.AssertedBy}, CorrelationID: corr,",
    "test": "services/core/inputgateway/inv12_property_test.go::TestINV12TheIdentityOfATurnIsTheSessionsWhateverTheInputSays"
+  },
+  {
+   "id": "m02-shape",
+   "inv": "02",
+   "file": "services/core/understanding/gate.go",
+   "find": "\tif err := json.Unmarshal(raw, &o); err != nil {\n\t\treturn Admission{}, &Rejection{Reasons: []Reason{ReasonShape}} // an unknown, repeated, missing or null member, or a wrong type\n\t}\n\tg.check(&o, correlationID, &reasons)\n",
+   "replace": "\t_ = json.Unmarshal(raw, &o)\n",
+   "test": "services/core/understanding/inv02_property_test.go::TestINV02OnlyASchemaValidObjectCrossesTheGateAndAnythingElseIsRefused"
   }
  ]
 }
