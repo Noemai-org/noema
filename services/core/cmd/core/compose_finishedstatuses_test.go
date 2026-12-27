@@ -6,13 +6,16 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
@@ -32,7 +35,7 @@ func packCaseSource(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for _, c := range d.Capabilities {
-		if c.ID == bridge.CapCreateEscalationCase {
+		if c.ID == tstCreate {
 			return c.Verification.Source
 		}
 	}
@@ -88,6 +91,23 @@ func TestTheOpenWordsLeaveOutWhatAFinishedWordIsMappedTo(t *testing.T) {
 	}
 }
 
+// statusTarget is a SYNTHETIC case system that holds one case of the subject, in the given status, and counts what it is asked to write.
+func statusTarget(t *testing.T, status string) (url string, writes *atomic.Int32) {
+	t.Helper()
+	writes = &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writes.Add(1)
+		}
+		row := map[string]any{"case_id": "case_1", "tenant_id": "ten_aa", "principal_id": "usr_1", "transaction_ref": "syn.transaction:TX1", "reason_code": "R", "status": status, "epoch": 1,
+			"idempotency_key": "idk_v1_a", "created_by_intent": "int_1@1", "created_at": "2026-12-24T09:00:00Z", "version_token": "v1", "owner_queue": "q", "priority": "normal", "reference": "CMP-1"}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{row}, "complete": true})
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, writes
+}
+
 func TestTheRevalidatorTakesTheWordsOfTheServedPackThatDeclaresTheCapability(t *testing.T) { // what E7 does with them: execution/bridge, status_words_test.go
 	raw := tiVerified(t).Pack
 	for name, tc := range map[string]struct {
@@ -99,19 +119,31 @@ func TestTheRevalidatorTakesTheWordsOfTheServedPackThatDeclaresTheCapability(t *
 		"undeclared, a new word":   {raw, "Done", false},
 		"declared, the word":       {declaring(t, raw, "Done"), "Done", true},
 		"declared, not CLOSED now": {declaring(t, raw, "Done"), "CLOSED", false},
+		"undeclared, on the wire":  {raw, "ROUTED", false},
+		"declared, on the wire":    {declaring(t, raw, "ROUTED"), "ROUTED", true},
+		"another word, the same":   {declaring(t, raw, "ROUTED"), "OPEN", false},
 	} {
 		words, err := finishedByCapability([][]byte{tc.pack}, packCaseSource(t))
 		if err != nil {
 			t.Fatal(err)
 		}
-		r, ok := withFinishedWords(bridge.CaseRevalidator{}, words).(bridge.CaseRevalidator)
-		if !ok || r.Finished == nil || r.Finished(bridge.CapCreateEscalationCase).Has(tc.status) != tc.finished {
+		if words(tstCreate).Has(tc.status) != tc.finished {
 			t.Errorf("%s: want finished %v", name, tc.finished)
 		}
-	}
-	st := sideStub{}
-	if withFinishedWords(st, nil) != controller.Revalidator(st) {
-		t.Error("a revalidator that is not the case one was changed")
+		if tc.status != "OPEN" && tc.status != "ROUTED" { // the case client of this base refuses any other status as malformed: such a read is an error at E7, which passes nothing
+			continue
+		}
+		url, writes := statusTarget(t, tc.status)
+		e := caseEnv(t, map[string]string{casesource.EnvURL: url, casesource.EnvExecutionTokenFile: caseToken(t), EnvEvidenceSourceCase: packCaseSource(t)})
+		s, _, err := completeCaseSeams(e, packOf(t, tc.pack), nil, clock.System{}, writePathSeams{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Revalidator.Revalidate(endCtx(t), controller.Grant{TenantID: "ten_aa", PrincipalID: "usr_1", TargetRef: "syn.transaction:TX1"},
+			controller.PlanStep{CapabilityID: tstCreate, Params: map[string]any{"transaction_ref": "syn.transaction:TX1", "epoch": int64(1)}})
+		if err != nil || got.Passed != tc.finished || writes.Load() != 0 {
+			t.Errorf("%s: %+v, %v, %d writes; want passed %v and none", name, got, err, writes.Load(), tc.finished)
+		}
 	}
 }
 
@@ -156,15 +188,18 @@ func TestTheInputsOfAPackOfASetCarryTheCaseSource(t *testing.T) {
 	}
 }
 
-// The case seam as the process builds it, over the pack a tenant's set serves.
+// The case seam as the process builds it, over the packs a tenant's set serves: a case that is open stops a new one.
 func TestTheCaseSeamOfTheProcessCarriesTheWords(t *testing.T) {
-	e := caseEnv(t, map[string]string{casesource.EnvURL: "http://case.invalid:8080", casesource.EnvExecutionTokenFile: caseToken(t), EnvEvidenceSourceCase: packCaseSource(t)})
-	s, gaps, err := completeCaseSeamsFor(e, nil, map[string]packset.Set{"ten_aa": realSet(t)}, writePathSeams{})
+	url, writes := statusTarget(t, "ROUTED")
+	e := caseEnv(t, map[string]string{casesource.EnvURL: url, casesource.EnvExecutionTokenFile: caseToken(t), EnvEvidenceSourceCase: packCaseSource(t)})
+	s, gaps, err := completeCaseSeams(e, nil, map[string]packset.Set{"ten_aa": realSet(t)}, clock.System{}, writePathSeams{})
 	if err != nil || len(gaps) != 0 {
 		t.Fatalf("gaps %v, err %v", gaps, err)
 	}
-	if c, ok := s.Revalidator.(bridge.CaseRevalidator); !ok || c.Finished == nil || !c.Finished(bridge.CapCreateEscalationCase).Has("CLOSED") {
-		t.Fatalf("%T %+v", s.Revalidator, s.Revalidator)
+	got, err := s.Revalidator.Revalidate(endCtx(t), controller.Grant{TenantID: "ten_aa", PrincipalID: "usr_1", TargetRef: "syn.transaction:TX1"},
+		controller.PlanStep{CapabilityID: tstCreate, Params: map[string]any{"transaction_ref": "syn.transaction:TX1", "epoch": int64(1)}})
+	if err != nil || got.Passed || len(got.ChangedFacts) == 0 || writes.Load() != 0 {
+		t.Fatalf("%+v, %v; want a fact that changed and nothing written", got, err)
 	}
 	var d struct {
 		Handoff struct {

@@ -262,8 +262,11 @@ class ThisRepository(unittest.TestCase):
         self.assertGreaterEqual(len(list(self.workflows.glob("*.yml"))), 20)
         self.assertEqual(check.violations(self.workflows), [])
 
-    def test_the_reviewed_writes_are_exactly_the_three_issue_filers_and_the_fixture_branch_push(self) -> None:  # A784, A2001
-        self.assertEqual(sorted(check.ALLOW_WRITE), [("bench-nightly.yml", "issues"), ("main-merge-audit.yml", "issues"), ("reduce-compile-recordings.yml", "contents"), ("stacked-merge-audit.yml", "issues")])
+    def test_the_reviewed_writes_are_exactly_the_three_issue_filers_the_run_canceller_and_the_fixture_branch_push(self) -> None:  # A784, A2001, A2208
+        self.assertEqual(
+            sorted(check.ALLOW_WRITE),
+            [("bench-nightly.yml", "issues"), ("cancel-superseded.yml", "actions"), ("main-merge-audit.yml", "issues"), ("reduce-compile-recordings.yml", "contents"), ("stacked-merge-audit.yml", "issues")],
+        )
 
 
 if __name__ == "__main__":
