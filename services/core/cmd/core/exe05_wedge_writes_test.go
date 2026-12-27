@@ -5,7 +5,7 @@ package main
 // says what is real and what a stand-in plays): the real Execution side, governed route and connector, Outcome verifier, Record and slots, over the target's own binary and database.
 //
 // Each write runs three times. Clean: the target holds one effect and the verdict is ACHIEVED. "The target acknowledges and writes nothing" (lying_ack) and "the target fails half-way"
-// (crash_midway): the target holds none, the verdict comes from reading the target and is NOT_ACHIEVED, and the run never completes. The faults are the target's own (AGENT-12). SYNTHETIC.
+// (crash_midway): the target holds none, the verdict comes from reading the target and is NOT_ACHIEVED, and Trust, asked again, hands the matter to a person. The faults are the target's own (AGENT-12). SYNTHETIC.
 
 import (
 	"crypto/sha256"
@@ -108,11 +108,10 @@ func TestEXE05A2310EachWedgeWriteIsVerifiedOnItsTarget(t *testing.T) {
 					r.tg.arm(t, "fp-"+fault+"-1", fault, r.subject, nil)
 				}
 				res, err := r.run.RunWrite(rcvCtx(t), rcvSession, rcvTurn)
-				// Known defect, repaired next: after a crash on a hold or a contact change Trust signs a second grant that the held slot refuses, and the run stops in PLANNED.
-				if stopped := fault == "crash_midway" && !r.remedy; err != nil != stopped || (stopped && (!strings.Contains(err.Error(), "did not dispatch the grant") || len(r.grants) != 2)) {
+				if err != nil {
 					t.Fatalf("run: %v, grants %v (states %v, Record %v)", err, r.grants, r.states(), r.events())
 				}
-				if fault == "lying_ack" {
+				if fault != "" {
 					r.wantHandedOver(t, res, fault)
 				}
 				if fault == "" {
