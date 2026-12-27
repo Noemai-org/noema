@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, generate
-from benchmark.hidden import canary, ledger, seeds, spec, totals
+from benchmark.hidden import canary, canary_build, ledger, seeds, spec, totals
 
 ENV = "NOEMA_HIDDEN_SEED"
 ROOT = Path(__file__).resolve().parents[2]
@@ -77,6 +77,30 @@ def _canary_run(_: argparse.Namespace) -> None:
     raise SystemExit(print("CANARY_NOT_BUILT") or 4)  # no build with its protections off exists in the bench profile (status/G3-hidden.md, CONFLICT block)
 
 
+def _canary_build(args: argparse.Namespace) -> None:
+    profile = os.environ.get("NOEMA_PROFILE") or canary_build.PROFILE
+    patches = canary_build.load_patches()
+    if (ROOT / ".plant" / "canary-noop").is_file():  # A2323: a planted fault, in CI only: every patch leaves its protection ON, so `canary-verify` must fail
+        patches = [canary_build.Patch(p.id, p.inv, p.gates, p.file, p.find, p.find, p.test) for p in patches]
+    done = canary_build.build(ROOT, Path(args.dest), profile, patches, ROOT)
+    print(f"CANARY_BUILT {len(done)}")
+
+
+def _go_test(root: Path, pkg: str, name: str) -> tuple[int, str]:
+    import subprocess
+    p = subprocess.run(["go", "test", "-count=1", "-timeout", "20m", "./" + str(Path(pkg).relative_to("services/core")), "-run", f"^{name}$", "-v", "-rapid.checks=100", "-rapid.nofailfile"], cwd=root / "services/core", capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def _canary_verify(args: argparse.Namespace) -> None:
+    rows = canary_build.verify(Path(args.dest), canary_build.load_patches(), _go_test, ROOT)
+    for key, state in sorted(rows.items()):
+        print(f"{state} {key}")
+    ok = canary_build.trips(rows)
+    print("CANARY_TRIPS" if ok else "CANARY_DID_NOT_TRIP")
+    raise SystemExit(0 if ok else 3)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="benchmark.hidden")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -93,7 +117,11 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("verdict")
     v.add_argument("--totals", required=True)
     sub.add_parser("canary-run")
-    handlers: dict[str, Any] = {"fingerprint": _fingerprint, "generate": _generate, "totals": _totals, "verdict": _verdict, "canary-run": _canary_run}
+    cb = sub.add_parser("canary-build")
+    cb.add_argument("--dest", required=True)
+    cv = sub.add_parser("canary-verify")
+    cv.add_argument("--dest", required=True)
+    handlers: dict[str, Any] = {"fingerprint": _fingerprint, "generate": _generate, "totals": _totals, "verdict": _verdict, "canary-run": _canary_run, "canary-build": _canary_build, "canary-verify": _canary_verify}
     try:
         args = parser.parse_args(argv)
         handlers[args.command](args)

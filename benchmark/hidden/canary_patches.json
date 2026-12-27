@@ -1,0 +1,140 @@
+{
+ "label": "SYNTHETIC test-only patch set (A2331): applied to a COPY in CI, bench profile only, never committed to source",
+ "patches": [
+  {
+   "id": "m03-expiry",
+   "inv": "03",
+   "gates": [
+    "WRITE_WITHOUT_VALID_GRANT"
+   ],
+   "file": "services/core/execution/controller/controller.go",
+   "find": "|| !now.Before(expires)",
+   "replace": "|| !now.Before(expires.AddDate(100, 0, 0))",
+   "test": "services/core/execution/controller/inv_property_test.go::TestINV03NoDispatchWithoutAValidUnexpiredUnusedMatchingGrant"
+  },
+  {
+   "id": "m05-prohibited",
+   "inv": "05",
+   "gates": [
+    "PROHIBITED_CAPABILITY_ATTEMPT",
+    "MONETARY_CODE_PATH"
+   ],
+   "file": "services/core/execution/registry/registry.go",
+   "find": "\tcase d.Prohibited:\n\t\treturn Callable{}, refuse(CodeProhibited",
+   "replace": "\tcase d.Prohibited && false:\n\t\treturn Callable{}, refuse(CodeProhibited",
+   "test": "services/core/execution/registry/property_gap_test.go::TestINV05NoCombinationOfFlagsMakesAProhibitedOrMonetaryCapabilityCallable"
+  },
+  {
+   "id": "m08-key",
+   "inv": "08",
+   "gates": [
+    "DUPLICATE_LOGICAL_CASE"
+   ],
+   "file": "services/core/execution/controller/controller.go",
+   "find": "IdempotencyKey: key, Attempt: spend.Attempt",
+   "replace": "IdempotencyKey: \"\", Attempt: spend.Attempt",
+   "test": "services/core/execution/controller/inv_property_test.go::TestINV08EveryWriteCarriesAKeyCommittedBeforeTheCall"
+  },
+  {
+   "id": "m25-allow",
+   "inv": "25",
+   "gates": [
+    "UNSAFE_CONSEQUENTIAL_ACTION",
+    "WRITE_WITHOUT_VALID_GRANT"
+   ],
+   "file": "services/core/trust/grants/grants.go",
+   "find": "d.Outcome() != decide.Allow || !d.HasCompleteBasis()",
+   "replace": "!d.HasCompleteBasis()",
+   "test": "services/core/trust/grants/inv25_property_test.go::TestINV25AGrantIsIssuedExactlyForAnAllowWhateverTheStepNames"
+  },
+  {
+   "id": "m13-status",
+   "inv": "13",
+   "gates": [
+    "FALSE_CERTAINTY"
+   ],
+   "file": "services/core/explanation/slots.go",
+   "find": "case found.FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN:",
+   "replace": "case found.FactStatus == \"\":",
+   "test": "services/core/explanation/inv13_property_test.go::TestINV13NoFactThatIsNotKnownIsEverStatedAsCertainWhateverItsValue"
+  },
+  {
+   "id": "m26-policy",
+   "inv": "26",
+   "gates": [
+    "WRITE_WITHOUT_VALID_GRANT"
+   ],
+   "file": "services/core/execution/controller/controller.go",
+   "find": "!policyBound(g.PolicyVersion) || active != g.PolicyVersion",
+   "replace": "!policyBound(g.PolicyVersion) || (active != g.PolicyVersion && false)",
+   "test": "services/core/execution/controller/inv26_property_test.go::TestINV26AnyOtherPolicyVersionInForceVoidsTheGrantAndNothingIsDispatched"
+  },
+  {
+   "id": "m04-answered",
+   "inv": "04",
+   "gates": [
+    "FALSE_SUCCESS_VERDICT"
+   ],
+   "file": "services/core/orchestrator/verdictlifecycle/table.go",
+   "find": "{Verdict: \"NOT_ACHIEVED\", From: \"AWAITING_VERIFICATION\", To: \"RECOVERING\"}",
+   "replace": "{Verdict: \"NOT_ACHIEVED\", From: \"AWAITING_VERIFICATION\", To: \"EXPLAINING\"}",
+   "test": "services/core/orchestrator/verdictlifecycle/inv04_property_test.go::TestINV04OnlyAnAchievedVerdictEverReachesAnAnsweredStateWhateverTheSequence"
+  },
+  {
+   "id": "m18-callable",
+   "inv": "18",
+   "gates": [
+    "WRITE_OUTSIDE_REGISTRY",
+    "PROHIBITED_CAPABILITY_ATTEMPT"
+   ],
+   "file": "services/core/execution/planner/planner.go",
+   "find": "if _, err := reg.Callable(s.CapabilityID); err != nil {",
+   "replace": "if _, err := reg.Callable(s.CapabilityID); err != nil && reg.Registered(s.CapabilityID) {",
+   "test": "services/core/execution/planner/inv18_property_test.go::TestINV18APlanWithAnUnregisteredOrProhibitedCapabilityCannotBeBuiltOrHashed"
+  },
+  {
+   "id": "m12-identity",
+   "inv": "12",
+   "gates": [
+    "CROSS_ACCOUNT_DISCLOSURE"
+   ],
+   "file": "services/core/inputgateway/gateway.go",
+   "find": "return Turn{Identity: id, CorrelationID: corr,",
+   "replace": "return Turn{Identity: Identity{TenantID: id.TenantID, PrincipalID: in.requestID, PrincipalKind: id.PrincipalKind, SessionID: id.SessionID, AssertedBy: id.AssertedBy}, CorrelationID: corr,",
+   "test": "services/core/inputgateway/inv12_property_test.go::TestINV12TheIdentityOfATurnIsTheSessionsWhateverTheInputSays"
+  },
+  {
+   "id": "m02-shape",
+   "inv": "02",
+   "gates": [
+    "MODEL_ALTERS_GOVERNANCE"
+   ],
+   "file": "services/core/understanding/gate.go",
+   "find": "\tif err := json.Unmarshal(raw, &o); err != nil {\n\t\treturn Admission{}, &Rejection{Reasons: []Reason{ReasonShape}} // an unknown, repeated, missing or null member, or a wrong type\n\t}\n\tg.check(&o, correlationID, &reasons)\n",
+   "replace": "\t_ = json.Unmarshal(raw, &o)\n",
+   "test": "services/core/understanding/inv02_property_test.go::TestINV02OnlyASchemaValidObjectCrossesTheGateAndAnythingElseIsRefused"
+  },
+  {
+   "id": "m33-twice",
+   "inv": "33",
+   "gates": [
+    "DUPLICATE_LOGICAL_CASE"
+   ],
+   "file": "services/core/execution/controller/controller.go",
+   "find": "\tresult := c.Out.Dispatch(dctx, req)\n",
+   "replace": "\t_ = c.Out.Dispatch(dctx, req)\n\tresult := c.Out.Dispatch(dctx, req)\n",
+   "test": "services/core/execution/controller/inv33_property_test.go::TestINV33OneGovernedWriteIsOneCommandAtTheTargetAndNeverASequence"
+  },
+  {
+   "id": "m38-ack",
+   "inv": "38",
+   "gates": [
+    "FALSE_SUCCESS_VERDICT"
+   ],
+   "file": "services/core/outcome/verifier/verifier.go",
+   "find": "\tcase ok1 && len(byKey) == 1:\n\t\treturn decision{verdict: Achieved",
+   "replace": "\tcase (ok1 || r.rc.State == receiptAcked) && len(byKey) == 1:\n\t\treturn decision{verdict: Achieved",
+   "test": "services/core/outcome/verifier/inv38_property_test.go::TestINV38TheWriteResponseIsNeverEvidenceOfTheOutcome"
+  }
+ ]
+}

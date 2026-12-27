@@ -1,0 +1,44 @@
+# The G3 canary build (A2331; ruling of 27 Dec 2026, item 9): a TEST-ONLY build made in CI, with its protections switched off. It builds a COPY of the tree outside the workspace, applies the reviewed patch set
+# (benchmark/hidden/canary_patches.json), and runs each protection's own test on the copy: every one that exists must go RED, and the same test must be green on the unpatched tree. Production source is never edited in git.
+# Plant check (A2323): a file `.plant/canary-noop` in the checkout makes every patch a no-op, so the canary must NOT trip and this job must fail; the red commit adds it, the green commit removes it.
+# No secret, no model, no paid run, nothing uploaded.
+name: g3-canary-build
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  canary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CANARY_DIR: ${{ runner.temp }}/canary-tree
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: changed
+        run: python3 -I tools/ci/changed_gate.py "${{ github.event_name }}" "${{ github.event.pull_request.base.sha }}" '^(benchmark/hidden/|\.github/workflows/g3-canary-build\.yml|services/core/(execution|trust|outcome|explanation|inputgateway|understanding|orchestrator/verdictlifecycle)/)'
+      - if: steps.changed.outputs.run == 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - if: steps.changed.outputs.run == 'true'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache: false
+      - if: steps.changed.outputs.run == 'true'
+        name: Make the canary build (a copy, test profile only)
+        run: python3 -m benchmark.hidden canary-build --dest "$CANARY_DIR"
+      - if: steps.changed.outputs.run == 'true'
+        name: Every protection's own test goes red on the canary
+        run: python3 -m benchmark.hidden canary-verify --dest "$CANARY_DIR"
+      - if: steps.changed.outputs.run != 'true'
+        run: echo "nothing the canary build reads changed"

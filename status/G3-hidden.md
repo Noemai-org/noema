@@ -49,3 +49,19 @@ Overlaps with open PRs (`git`/file lists, checked 27 Dec 2026): `.github/workflo
 - Gap: a seed can be run twice if the Founder forgets to mark it `run`. The workflow cannot check that a run happened elsewhere. A follow-up could have the workflow open a Draft PR marking the line, which needs `contents: write` on this workflow (a reviewed change of `check_workflow_permissions.py`); not done.
 - Not done: the stack steps of the workflow; the canary build; the end-to-end of the workflow itself (a `workflow_dispatch` workflow cannot be dispatched from a branch; the evidence is the tests that read its parsed text and the command's own tests).
 - Local: `python3 -m unittest benchmark.hidden.test_hidden tools.ci.test_g3_hidden_workflow` OK (40 tests); `mypy -p benchmark.hidden` clean; `check_secret_refs`, `check_workflow_permissions`, `check_checkout_credentials`, `check_pins`, `test_workflow_concurrency`, neutrality guard OK.
+
+# Session 2026-12-27 · G3-hidden (canary build)
+
+## Session summary
+- What changed: `benchmark/hidden/canary_build.py`, `canary_patches.json` (12 reviewed patches, each switching one protection off for the Tier 0 gates except ORACLE_ACCESS, which has no build switch by construction), `canary-build` and `canary-verify` commands, `.github/workflows/g3-canary-build.yml`, `test_canary_build.py` (24 tests). Stacked on #1941.
+- Why: ruling 9 of 27 Dec 2026 (approved): a test-only build made in CI, no production source edit. The build is a COPY outside the repository; the patches are data; the commands refuse any profile but the test one; no production surface names the patch set (a test scans Makefile, deploy, services, workflows, packs).
+- Evidence: `canary-verify` runs each protection's own test on the unpatched tree (must be green) and on the copy (must be RED). Tests absent from this tree report NOT_EVALUATED and never count as a pass; today only INV-03, INV-05 and INV-08 tests are on `main` (3 RED locally); the other 9 evaluate once #1917 and #1915's maps merge.
+- Plant check (A2323): `.plant/canary-noop` makes every patch a no-op; the job must go red, then green with the marker removed (run links in the PR).
+- Not done: scoring the same hidden scenarios against the canary stack (needs #1588 and the executor, `canary-run` still exits 4, so no hidden run counts); DB-backed protection tests are not run by this workflow.
+- Risks: a patch drifts from the source: `test_each_patch_applies_to_the_real_source_exactly_once` turns red. No threshold changed; the 50% and 100-ALLOW numbers of #1941 are reused.
+- Conflicts: G3-HIDDEN-01 alternative (a) is now answered by ruling 9 for the build; the scoring half remains open.
+
+## Pre-work for the next agent
+- Exact next step: after #1588 merges, wire `canary-run` to run the generated scenarios against `$CANARY_DIR` and score them with `totals`.
+- Files to read first: `benchmark/hidden/canary_build.py`, `canary.py`.
+- Do not touch: `services/core` (the patches never edit it in git).

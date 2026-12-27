@@ -238,6 +238,22 @@ class Clearly(unittest.TestCase):  # A2331: if the canary does not fail clearly 
             totals.validate({"label": "x", "canary": side})
 
 
+class Plant(unittest.TestCase):  # A2323: the check proves it can fail
+    def test_the_planted_noop_marker_leaves_every_protection_on_and_the_canary_does_not_trip(self) -> None:
+        marker = ROOT / ".plant" / "canary-noop"
+        dest = Path(tempfile.mkdtemp(prefix="canary-dest-"))
+        marker.parent.mkdir(exist_ok=True)
+        marker.write_text("x")
+        try:
+            with env({"NOEMA_PROFILE": ""}), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.main(["canary-build", "--dest", str(dest)]), 0)
+            for p in cb.load_patches():
+                self.assertEqual((dest / p.file).read_text(), (ROOT / p.file).read_text(), p.id)
+        finally:
+            marker.unlink()
+            marker.parent.rmdir()
+
+
 class Output(unittest.TestCase):  # AGENT-13: a run's output is a log
     def test_the_commands_print_only_fixed_words_and_never_the_seed_or_a_path(self) -> None:
         dest = Path(tempfile.mkdtemp(prefix="canary-dest-"))
