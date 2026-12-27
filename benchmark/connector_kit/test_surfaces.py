@@ -6,7 +6,6 @@ import ast
 import unittest
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 from benchmark.connector_kit import live
 
@@ -16,11 +15,15 @@ HERE = Path(__file__).resolve().parent
 RECORD = {"amount_minor": 100, "version_token": "v1", "corrections": []}
 
 
-def _target() -> tuple[live.LiveTarget, list[tuple[str, str, str, str]]]:
-    seen: list[tuple[str, str, str, str]] = []
+class _Recording(live.LiveTarget):
+    """The real target with its transport replaced by a recorder: every call is noted and answered with a fixed body, nothing is sent."""
 
-    def call(self: live.LiveTarget, base: str, method: str, path: str, token: str, body: Json | None = None) -> Json:
-        seen.append((base, method, path.split("?", 1)[0], token))
+    def __init__(self, *args: str) -> None:
+        self.seen: list[tuple[str, str, str, str]] = []
+        super().__init__(*args)
+
+    def _call(self, base: str, method: str, path: str, token: str, body: Json | None = None) -> Json:
+        self.seen.append((base, method, path.split("?", 1)[0], token))
         if path.startswith("/truth/v1/state"):
             return {"records": {"r1": dict(RECORD)}, "effects": []}
         if path.startswith("/control/v1/subjects"):
@@ -31,18 +34,19 @@ def _target() -> tuple[live.LiveTarget, list[tuple[str, str, str, str]]]:
             return {"other_writers": []}
         return {"result": "APPLIED"}
 
-    with mock.patch.object(live.LiveTarget, "_call", call):
-        target = live.LiveTarget(RUNTIME, BENCH_URL, "crash_midway", "run1")
-        target.new_subject()
-        seen.clear()
-        target.describe()
-        target.read_state("ten:r1")
-        target.apply("ten:r1", live.COMMAND, "k1", "v1", "o1")
-        target.find_effect("k1")
-        connector = list(seen)
-        seen.clear()
-        target.true_effects("ten:r1")
-        harness = list(seen)
+
+def _target() -> tuple[live.LiveTarget, list[tuple[str, str, str, str]]]:
+    target = _Recording(RUNTIME, BENCH_URL, "crash_midway", "run1")
+    target.new_subject()
+    target.seen.clear()
+    target.describe()
+    target.read_state("ten:r1")
+    target.apply("ten:r1", live.COMMAND, "k1", "v1", "o1")
+    target.find_effect("k1")
+    connector = list(target.seen)
+    target.seen.clear()
+    target.true_effects("ten:r1")
+    harness = list(target.seen)
     return target, connector + [("--", "--", "--", "--")] + harness
 
 
