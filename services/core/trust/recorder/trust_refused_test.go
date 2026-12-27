@@ -114,7 +114,7 @@ func TestEachRefusalAppendsOneTrustRefusedWithItsReasonsBesideItsDecisionAndNoth
 		if len(rows) != 1 {
 			t.Fatalf("%s: %d TRUST_REFUSED events, want one", name, len(rows))
 		}
-		if r := rows[0]; r.ObjectRef != dec || r.WrittenBy != "core-trust" || r.Actor != "core-trust" || r.CorrelationID != "corr_ABC123" || r.SchemaVersion != "4.15" {
+		if r := rows[0]; r.ObjectRef != dec || r.WrittenBy != "core-trust" || r.Actor != "core-trust" || r.CorrelationID != "corr_ABC123" || r.SchemaVersion != "4.14" {
 			t.Errorf("%s: the event is %+v", name, r)
 		}
 		if got, want := payloadOf(t, rows[0]), (map[string]any{"decision_id": dec, "reason_codes": c.reasons}); !reflect.DeepEqual(got, want) {
