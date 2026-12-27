@@ -72,3 +72,9 @@ Date: 2026-12-26 · Owner: BO2 · Status: draft PR. This file records the work; 
 ## Pre-work for the next agent
 - Exact next step: SR re-reads the connector code under `adapters/` at the green head.
 - Do not touch: `GetBody = nil` lines; #1828 edits `fineract/http.go` and `native.go` and must keep them and `onlyHTTP1`.
+
+# Session 2026-12-27 · ING-17 · wire tests for a redirect and a resending intermediary (Founder wave, BO2 part 0 item 6)
+- What changed: two targets for the one-send tests in `adapters/internal/wiretest` (`Redirecting`: a 307 to a second target; `Resender`: an intermediary that sends each request to the target twice, unchanged) and, in the Fineract, native and Tushe case connectors, `TestA2320AWriteIsNeverFollowedThroughARedirect` and `TestA2320AnIntermediarysSecondCopyOfAWriteIsTheSameWrite`.
+- Redirect: an empty-body write answered 307 reaches the first target once and the redirect's target never (Go follows a redirect of a body-less request on its own, so the empty body is the case that matters). Hand mutant, caught in all three connectors: `CheckRedirect` returning nil (the second target then sees the write).
+- Intermediary: Noema cannot stop an intermediary resending. What it controls is that both copies are the same write: the test shows the target receives two arrivals with the same Idempotency-Key and body, so a target with the repeat-key fence (design v4.3 §11.2) does it once. A connector with no such fence is a person's decision (§11.2 item 3), not an automatic retry.
+- No defect was found, so there is no red: these pin a guarantee that held. Not done: a resender in front of a TLS or HTTP/2 target.
