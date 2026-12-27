@@ -97,8 +97,7 @@ class TheMapMustNotTrustItself(unittest.TestCase):
         self.assertTrue(self.check(blank))
 
         def gap(d: dict[str, Any]) -> None:
-            row = next(r for r in d["invariants"].values() if r["status"] == "GAP")
-            row["owner"] = ""
+            d["invariants"]["24"].update({"status": "GAP", "reason": "x", "owner": "", "closes_with": "y"})
         self.assertTrue(self.check(gap))
 
     def test_a_tested_row_needs_a_mutant_that_names_its_test(self) -> None:

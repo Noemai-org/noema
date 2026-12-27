@@ -343,10 +343,14 @@
   },
   "36": {
    "statement": "Post-remedy watch.",
-   "status": "GAP",
-   "reason": "no test names the post-remedy watch as an invariant (INV-28's pending watch is a different rule)",
-   "owner": "BO1",
-   "closes_with": "a TestINV36 property over the remedy watch with a planted mutant"
+   "status": "TESTED",
+   "deep": [
+    "services/core/outcome/postremedy/inv36_property_test.go::TestINV36ThePostRemedyWatchCannotBeClosedBeforeTheFinalityWindowEnds"
+   ],
+   "mutants": [
+    "m36-window"
+   ],
+   "note": "the watch-window half only: that a late success opens the incident and a freeze, and that Noema never reverses its own remedy, are covered by example tests, not by this property. Runs against the database; its first run is in CI"
   },
   "37": {
    "statement": "Authoritative absence.",
@@ -617,6 +621,14 @@
    "find": "if got != r.Hash {",
    "replace": "if got != r.Hash && false {",
    "test": "services/core/record/chain/property_test.go::TestINV11AnySingleTamperingIsDetectedAtTheEventItTouches"
+  },
+  {
+   "id": "m36-window",
+   "inv": "36",
+   "file": "services/core/outcome/postremedy/close.go",
+   "find": "\t\tif now.Before(row.ClosesAt) {\n\t\t\treturn CloseResult{}, fmt.Errorf(\"%w: it closes at",
+   "replace": "\t\tif now.Before(row.ClosesAt.Add(-time.Minute)) {\n\t\t\treturn CloseResult{}, fmt.Errorf(\"%w: it closes at",
+   "test": "services/core/outcome/postremedy/inv36_property_test.go::TestINV36ThePostRemedyWatchCannotBeClosedBeforeTheFinalityWindowEnds"
   }
  ]
 }
