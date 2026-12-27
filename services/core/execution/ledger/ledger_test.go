@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -16,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -684,7 +680,7 @@ func TestAGrantThatExpiresBetweenE2AndTheCommitmentIsNeverSpentOrSent(t *testing
 	}
 }
 
-// caseTarget is a SYNTHETIC mock-case: it counts every write request that reaches it on the wire (its own log, never the connector's report) and answers 503, so the attempt is
+// caseTarget is a SYNTHETIC target: it counts every write request that reaches it on the wire (its own log, never the connector's report) and answers 503, so the attempt is
 // OUTCOME_UNKNOWN and nothing else is assumed.
 func caseTarget(t *testing.T) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
@@ -703,21 +699,12 @@ func caseTarget(t *testing.T) (*httptest.Server, *atomic.Int64) {
 
 // ING-17 (a), A2080, design v4.3 §11.2, §22.5 item 1, INV-03, AGENT-08: the late send. The commitment is made while the grant is valid; the process then freezes past the
 // grant's expiry (the only deadline a commitment carries today) before E9 sends. A commitment's send-by time must be the network call's own deadline, so a process that
-// wakes late fails before it sends: the target receives no request. The connector is the real one (bridge.CaseDispatcher over the synthetic mock-case client), so the
+// wakes late fails before it sends: the target receives no request. The dispatcher is a plain one that POSTs to the target on the call's own context (wireDispatcher), so the
 // test reads what reaches the wire, not what the Controller decided to call.
 func TestACommitmentThatWakesAfterItsDeadlineSendsNothing(t *testing.T) {
 	w := newWorld(t)
 	srv, writes := caseTarget(t)
-	tokenFile := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(tokenFile, []byte("SYNTHETIC-test-credential\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cc, err := synthetic_tushe.NewCaseClient(srv.URL, tokenFile, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.ctl.Out = bridge.CaseDispatcher{Case: cc}
-	w.bind.params["created_by_intent"] = "int_SYNTHETIC_1" // mock-case's create needs it; the grant's params hash is taken over this map at issue
+	w.ctl.Out = wireDispatcher{url: srv.URL}
 	g := w.issue(t, 1)
 	exp, err := time.Parse(time.RFC3339, g.ExpiresAt)
 	if err != nil {
@@ -826,4 +813,21 @@ func TestTheCommitmentRefusesAGrantThatIsNotValidYet(t *testing.T) {
 		t.Fatalf("the commitment of a grant not valid until %s, at %v: %+v, %v; want refused as outside its window and nothing spent", g.NotBefore, w.clk.Now(), res, err)
 	}
 	spentNothing(t, w, g, "idem-expired-3")
+}
+
+// wireDispatcher sends one POST to a target on the call's own context and reports what the transport saw. It adds nothing: the count of writes is the target's own (A2282, INV-07). SYNTHETIC.
+type wireDispatcher struct{ url string }
+
+func (d wireDispatcher) Dispatch(ctx context.Context, req controller.DispatchRequest) controller.TransportResult {
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, d.url, nil)
+	if err != nil {
+		return controller.TransportResult{Class: controller.TransportDefect, RawCode: "REQUEST_NOT_BUILT"}
+	}
+	r.Header.Set("Idempotency-Key", req.IdempotencyKey)
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		return controller.TransportResult{Class: controller.TransportTimeout, RawCode: "NO_RESPONSE"}
+	}
+	_ = resp.Body.Close()
+	return controller.TransportResult{Class: controller.TransportServer5xx, RawCode: "SYNTHETIC_UNAVAILABLE"}
 }

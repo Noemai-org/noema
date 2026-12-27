@@ -56,3 +56,16 @@ Proposed alternatives: (1) the target enforces it: a connector qualifies for a d
 Safer reading applied meanwhile (AGENT-20): the code comment, the status file and the PR body claim only what the check does (no send after the deadline if the process is past it at the check); the PR is not cited as closing the late-send race, and G6 keeps its lock as built, not as proved
 Decision required from: Architect (the guarantee's wording, with the Founder)
 ```
+
+# Session 2026-12-27 · ING-17 · the late-send window under v4.3 §11.2 (Founder ruling 6, 27 Dec; docs#441 merged)
+
+## Session summary
+- Ruling applied: v4.3 §11.2. Noema narrows the window (the commitment's send-by deadline is the network call's own deadline; a process that wakes late fails before it sends). An automatic second attempt is allowed only where the target has a fence: a version check, a repeat key per effect, or expiry at the target. Without a fence a person decides.
+- Audit of `main` (82bfc3337): no code path makes an automatic second attempt. A retry needs a new proposal, a new grant and a new spend (Q7, AGENT-08, `execution/controller/types.go:187`), and the key is kept: `TestRetryUnderANewGrantKeepsTheKeyAndIncrementsTheAttempt` (`execution/ledger/ledger_test.go:284`) pins the repeat key per effect. So the rule holds today by there being no automatic retry, and this PR adds none (AGENT-03). A future automatic retry must read a declared fence from the connector's description and must refuse without one; that gate belongs to the PR that adds the retry.
+- What this push changes: main removed the case system (`bridge.CaseDispatcher`), so the late-send test (`TestACommitmentThatWakesAfterItsDeadlineSendsNothing`) no longer compiled. It now sends through a plain `wireDispatcher` over HTTP to a SYNTHETIC target that counts writes on its own side. The assertion is unchanged: the target receives no request after the commitment's deadline.
+- Not run here: the DB-backed ledger tests (no database in this container); CI runs them. A770: red not observed in CI for this repair; it is a compile repair, and the red state was main's own build break.
+- Not done, said so: the fence declaration on the connector description (a contract change, its own PR under AGENT-15) and the person-decides screen text.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the late-send test repair and the PR text; the PR that builds an automatic retry adds the fence gate, red first.
+- Do not touch: the send-by deadline path in `execution/controller`.
