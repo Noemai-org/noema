@@ -137,7 +137,7 @@ func (d rcvTrust) Count(ctx context.Context, k intake.DispatchKey) (intake.Dispa
 	c, err := d.r.dispatches.Count(ctx, k)
 	if err == nil {
 		d.r.mu.Lock()
-		d.r.counts = append(d.r.counts, c)
+		d.r.counts, d.r.countKey = append(d.r.counts, c), k
 		d.r.mu.Unlock()
 	}
 	return c, err
