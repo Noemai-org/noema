@@ -1,6 +1,6 @@
 # TST-05 (REQ-TST-008, A2323): proof that the crash-point checks can fail. With a marker file `.plant/<name>` present, this job applies tools/ci/plants/<name>.patch to the
 # core INSIDE THE JOB (production source is never edited in git). The crash tests that are green without a plant (TestCrashMatrix, all points; TestCrashAfterVerdictStored) must be RED with it. The job
-# are green without the plant (TestCrashMatrix, all points; TestCrashAfterVerdictStored) must then be RED. The job reports the tests' own result: red with the marker, green without it.
+# The job reports the tests' own result: red with the marker, green without it.
 # A red run of this job with the marker is the evidence, not a defect. Remove the marker and it is green. The patch is checked to apply to the current tree by tools/ci/test_crash_plant.py,
 # so the plant cannot rot. Real SIGKILL, real PostgreSQL 17.11 with pgsodium, real mock-case; no secret, no provider. SYNTHETIC (AGENT-25).
 name: crash-plant
