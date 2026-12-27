@@ -11,7 +11,10 @@ has none, so the member is gone. Only that file's hash moved in the manifest; th
 
 Both pins move in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and again in the one of the DRAFT wording, each only if a Founder merges it: three evidence sources gain
 `read_capability` (A1949), and two slots gain the key of the question that asks for them. No model request carries a source or a question key, and the tests of the recorded G1 and GW1 requests find every
-request served as before."""
+request served as before.
+
+The manifest's pin moves again by ruling A2313 (Interim, relayed, not yet committed): a reversal is confirmed only when its amount and currency are the debit's, so the evidence mapping (version 8) and the
+rule set (version 5, R9) change. The pack's own pin does not move, and no model request carries either file."""
 import hashlib
 import json
 import unittest
@@ -19,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "35b6709b7ddc720656088e022a916db4a532f6dc83efc010a9a8c4baf6d32c6e"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+MANIFEST_SHA256 = "878de23ed7880f75fb154fa0196027a14dc3f32cdbbe52cbf7a0fd00c1cb4cb4"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
 PACK_SHA256 = "eacaf8f4164b1aaffd263c917e39a44bd8f869fefa9568175a53659cdd6fbd0f"  # packs/fintech_v1.json: the pack the compile request carries
 
 
