@@ -720,7 +720,7 @@ Date: 2026-12-24. Status: ruled by A1862 (the queue and the priority leave the p
 
 ## record-event.v4, minor 4.14: three payloads, one event type, one security kind and one void reason (CON-10; A1956, A1957, A1960, A2303, A1062, A1828, Interim; TRU-15; CAP-01; AGENT-15)
 
-Date: 2026-12-24. Status: the rulings are **Interim**; one Founder approves this pull request (A111). One minor carries six additions, because six producers wait on the contract and each would otherwise take a minor of its own.
+Date: 2026-12-24. Status: the rulings are **Interim**; one Founder approves this pull request (A111). One minor carries six additions, because six producers wait on the contract and each would otherwise take a minor of its own. Minor 4.14 also holds a second, independent additive change: main's TRU-21 (A2285) writes TRUST_REFUSED at 4.14 with its reason list in `enums.v5`. Both changes are additive, and `contracts/v1-public-surface.json` records each (SR2 on noema#1830).
 
 - **What changed.** A minor change in place (the file keeps its name) in `record-event.v4.json`, `record-event.v5.json` (byte for byte, A1062) and `record-event.v6.json` (references read from `common.v3`, A1828). One event type is added, `POLICY_NO_RULE_MATCHED`, last in the list (77 types).
 
