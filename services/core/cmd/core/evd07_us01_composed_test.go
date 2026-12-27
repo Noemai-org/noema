@@ -2,7 +2,7 @@ package main
 
 // EVD-07: US-01's evidence through the Evidence adapter as the composition builds it (REQ-CTX-001, REQ-CTX-004, REQ-RES-001; INV-12, INV-19, AGENT-12): composeEvidenceAdapters from the bench Compose
 // file's own settings, the real pack, its rule set and mapping, a migrated PostgreSQL, the synthetic stand-in's own binary with its own fixture, and the synthetic case target's own binary.
-// It asserts what a caller sees and not which reader answers, so it holds before, during and after the switch to the generic reader.
+// It asserts what a caller sees, and that the generic reader is the one that answers.
 // The interpretation before the read and Trust's decision after it are not run here: the bench stack runs the whole turn. All data and the clock are SYNTHETIC (AGENT-25).
 
 import (
@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/evidence/caseread"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
@@ -228,6 +229,9 @@ func us01Sealed(t *testing.T, w *us01World, snapshotID string) [5]string {
 // US-01: the user's one transaction is read, every item is KNOWN, and the snapshot is sealed over all of them.
 func TestEVD07US01TheComposedEvidenceIsKnownAndSealed(t *testing.T) {
 	w := newUS01World(t)
+	if router, ok := w.port.(tenantEvidence); !ok || !isGenericRead(router[fullTenant].(*readseal.Adapter).Transactions) {
+		t.Fatalf("the composed read of %T is not the generic one", w.port)
+	}
 	got, err := w.read(t, us01User, w.admit(t, "int_evd07us01", "TX1"))
 	if err != nil || got.SnapshotID == "" || got.Unavailable {
 		t.Fatalf("read %+v, %v; want a sealed snapshot", got, err)
