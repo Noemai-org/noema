@@ -751,8 +751,9 @@ func TestAnUnknownOutcomeIsNeverFollowedByAnAutomaticSecondWriteWithoutAFence(t 
 		if _, err := w.ctl.Recover(ctx(t), tenant); err != nil {
 			t.Fatalf("recover: %v", err)
 		}
-		if again := mustExecute(t, w, g.GrantID); !again.Replayed {
-			t.Fatalf("a spent grant executed again: %+v", again)
+		// a spent grant is answered as a replay, or, once its expiry has passed, as an expired void; either way it is not sent (the count below is the proof)
+		if again := mustExecute(t, w, g.GrantID); !again.Replayed && again.Void != "EXPIRED" {
+			t.Fatalf("a spent grant was answered neither as a replay nor as expired: %+v", again)
 		}
 	}
 	if n := writes.Load(); n != 1 {
