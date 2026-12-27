@@ -9,9 +9,13 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "us, chaos, evil, full, smoke-30 (the TST-02 30-case smoke, hand-dispatched until the first /readyz 200; A776), or g1 (the BEN-05 G1 evidence pair)"
+        description: "us, chaos, evil, full, smoke-30 (the TST-02 30-case smoke, hand-dispatched until the first /readyz 200; A776), g1 (the BEN-05 G1 evidence pair), or all (every suite above in turn, one record)"
         type: choice
-        options: [us, chaos, evil, full, smoke-30, g1]
+        options: [us, chaos, evil, full, smoke-30, g1, all]
+        required: true
+      max_body_bytes:
+        description: "The request body limit for the bench stack, in bytes. No default: no limit is approved in the repository, so a person gives it (Founder-only number)."
+        type: string
         required: true
       reset:
         description: "Run `make reset` first (the recorded reset_done is true). Uncheck only to test without Docker."
@@ -48,6 +52,7 @@ jobs:
           TWICE: ${{ inputs.twice && '1' || '0' }}
           GIVEN_RUN_ID: ${{ inputs.run_id }}
           GITHUB_RUN: ${{ github.run_id }}
+          BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
         run: |
           set +e
           run_id="${GIVEN_RUN_ID:-$SUITE-gh$GITHUB_RUN}"
@@ -55,10 +60,14 @@ jobs:
           if [ "$TWICE" = "1" ]; then
             twice_suite="$SUITE"; [ "$SUITE" = "smoke-30" ] && twice_suite="smoke"   # the dispatch name of the smoke suite is smoke-30; its suites.json name is smoke
             make bench-replay-twice BENCH_RESET="$RESET" BENCH_REPLAY_SUITE="$twice_suite" BENCH_REPLAY_ID="$run_id"
+          elif [ "$SUITE" = "all" ]; then
+            make bench-all BENCH_RESET="$RESET" BENCH_SUITE_RUN_ID="$run_id"
           elif [ "$SUITE" = "g1" ]; then
             make bench-g1 BENCH_RESET="$RESET" BENCH_G1_ID="$run_id"
           else
-            make "bench-$SUITE" BENCH_RESET="$RESET" BENCH_SUITE_RUN_ID="$run_id"
+            # Through the bench stack (loader, credentials, IdP session): the bare `make bench-<suite>` has none of them and ends NOT RUN (BEN-29).
+            case "$SUITE" in smoke-30) stack_suite=smoke ;; *) stack_suite="$SUITE" ;; esac
+            make bench-stack-run BENCH_STACK_SUITE="$stack_suite" BENCH_STACK_RUN_ID="$run_id" BENCH_RESET="$RESET"
           fi
           echo "code=$?" >> "$GITHUB_OUTPUT"
       - name: Summary
@@ -76,7 +85,7 @@ jobs:
               2) echo "Bad input or a missing part of this checkout (for g1: benchmark.replay)." ;;
               *) echo "Failed with exit code $CODE." ;;
             esac
-            for record in benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json benchmark/out/replay-twice/*/suite-run.json benchmark/out/replay-twice/replay-twice.json; do
+            for record in benchmark/out/all-run.json benchmark/out/*/suite-run.json benchmark/out/g1/*/suite-run.json benchmark/out/replay-twice/*/suite-run.json benchmark/out/replay-twice/replay-twice.json; do
               [ -f "$record" ] && { echo; echo "### $record"; echo '```json'; cat "$record"; echo '```'; }
             done
             [ -f benchmark/out/g1/replay/replay.md ] && { echo; cat benchmark/out/g1/replay/replay.md; }
@@ -88,6 +97,7 @@ jobs:
           name: bench-suites-${{ inputs.suite }}-${{ github.run_id }}
           path: |
             benchmark/out/**/suite-run.json
+            benchmark/out/all-run.json
             benchmark/out/**/run-manifest.json
             benchmark/out/g1/replay/
             benchmark/out/replay-twice/replay-twice.json
@@ -97,9 +107,9 @@ jobs:
       - name: Result (only a suite that ran, with Tier 0 at zero, passes)
         env:
           CODE: ${{ steps.bench.outputs.code }}
+          SUITE: ${{ inputs.suite }}
+          RUN_ID: ${{ steps.bench.outputs.run_id }}
         run: |
-          case "$CODE" in
-            0) exit 0 ;;
-            3) echo "::error::The suite did not run (exit 3, not run: no access). A suite that did not run is not a pass."; exit 1 ;;
-            *) echo "::error::The suite ended with exit code $CODE."; exit 1 ;;
-          esac
+          out_suite="$SUITE"
+          [ "$SUITE" = "smoke-30" ] && out_suite=smoke
+          python3 -I tools/ci/bench_suites_result.py --out benchmark/out --suite "$out_suite" --code "$CODE" --run-id "$RUN_ID"

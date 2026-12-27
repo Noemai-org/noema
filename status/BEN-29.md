@@ -87,3 +87,43 @@ Not done: a run against the real stack (it needs the bench stack and the dispatc
 
 ## Pre-work for the next agent
 - #1912 (feat/BEN-29-dispatch) moved to a red commit `fea34984a` while this was written; merge it into this branch when its green lands and resolve `bench-suites.yml` and `Makefile` additively. The fixture-loader and session settings the legs need are that PR's.
+
+# Session 2026-12-26 · BEN-29 · BO1: `make bench-all` and the `all` dispatch option (A2295)
+
+## Audit (AGENTS 3a), at `origin/main` of 26 Dec
+| done_when ("one command runs each suite from `make reset`; run IDs recorded") | What `main` has | Missing |
+|---|---|---|
+| One command per suite from `make reset` | `Makefile`: `bench-us`, `bench-chaos`, `bench-evil`, `bench-full`, `bench-smoke-30`, `bench-g1`, `bench-evil-mode` (reset, stack, generate, run, score, record) | one command for all of them |
+| Run IDs recorded | each suite writes `suite-run.json` with its run ID | one record naming every suite's ID |
+| Dispatch workflow | `.github/workflows/bench-suites.yml` (dispatch only; us, chaos, evil, full, smoke-30, g1); `bench-evil-modes.yml`, `bench-g1-stack.yml`, `bench-gw1-stack.yml`, `bench-nightly.yml`, `bench-live.yml` (approval) | an `all` option |
+| Run results | `bench-suites` runs on `main` 7 Nov and 18 Dec: failure; 24 Dec: cancelled | no run is on record as passing |
+
+Overlap (3b): no open PR in the file list of `Makefile` or `bench-suites.yml` was checked beyond the branch diff; this PR adds a target and one option only. `.github/` is Tier 1 (SR).
+
+## Session summary
+- What changed: `benchmark/suites/all_suites.py` (+ `test_all_suites.py`, 5 tests), `make bench-all`, the `all` option of `bench-suites.yml`.
+- Why: A2295 / G3 item BEN-29; one command, one record (`all-run.json`), a suite that did not run fails the whole (never a pass).
+- Risks: still dispatch-only: no push, pull_request or schedule trigger is added (a test holds it). No model call, no paid run, no secret.
+- Tests: REQ-BEN-004, REQ-TST-005, INV-22. Red `a0` commit was pushed alone (module absent, error). Hand mutants: worst-exit priority reversed (caught after a test was added for mixed codes), status hard-coded PASSED (caught). `mypy --strict` clean.
+- Held-out: no command is committed in the repo and I did not write one. The Founder's held-out command must come from its custodian; this PR names nothing of that layer.
+
+## Pre-work for the next agent
+- Exact next step: dispatch `bench-suites` with suite `all` once the stack answers (`/readyz` 200) and record the run link here. Earlier dispatches failed or were cancelled.
+- Do not touch: held-out and oracle material.
+
+# Session 2026-12-26 · BEN-29 · BO1: the dispatch can run a scenario (A2323, SR2 on noema#1912)
+
+## SR2 findings and what fixed each
+| SR2 finding | Fix | Evidence |
+|---|---|---|
+| 1 make exits 2 for every failure; NOT_RUN and BAD_INPUT were one | `all_suites.outcome` reads each suite's own `suite-run.json` (this run's ID, status COMPLETE, selected > 0); a missing or other-run record is NOT_RUN | `test_all_suites.py` (19 tests, including a real `make` with a recipe exiting 3) |
+| 2 the eight `evil-<mode>` suites missing | all eight are in `ORDER`; `bench_stack_run.sh` starts the mode's evil-provider and passes `--provider-mode` | `test_all_suites.Order`, `test_bench_stack_run.Plan` |
+| 3 record only at the end | `all-run.json` removed first, rewritten after each suite, unrun suites NOT_RUN from the start | `test_the_record_is_written_after_every_suite…` |
+| 4 suite list not pinned; `main`, signal exit | `ORDER` is a literal checked against `suites.json` (`check_order`); `g1` is in `EXCLUDED` with a reason; -9 never passes | `Order`, `Outcome` tests |
+| 5 overclaim: no target passes the runner its settings | `make bench-stack-run` / `tools/ci/bench_stack_run.sh` passes the stand-in loader, credentials, mock-case log and the IdP flags; `bench-suites.yml` and `bench-all` use it; the Result step is `tools/ci/bench_suites_result.py` (record, not exit code); `bench-nightly.yml` now fails on exit 3 | `test_bench_stack_run.py`, `test_bench_suites_result.py`, `test_bench_dispatch_workflows.py` |
+| Merge order (#1918, #1923) | edits are additive; `rows` (#1923) must be added to `ORDER` when it merges: `check_order` fails until it is | `test_a_suite_in_suites_json…` |
+
+## Not claimed
+- No dispatch has run yet: workflow_dispatch cannot start a new workflow from a branch, and the stack run needs a person to give `max_body_bytes` (Founder-only; no default). A dispatch with `max_body_bytes` unset is refused (exit 2).
+- `g1` is not run by `all` (bench-g1-stack.yml runs it); the host `bench-g1` path still ends NOT RUN honestly.
+- Proof it can fail: see the PR body.

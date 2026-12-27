@@ -13,7 +13,6 @@ from argparse import Namespace
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 from benchmark.contracts import pretty_bytes
 from benchmark.replay.__main__ import main as replay_main
@@ -69,6 +68,17 @@ class Harness:
         return subprocess.CompletedProcess(cmd, 0)
 
 
+@contextlib.contextmanager
+def swapped(owner: Any, name: str, value: Any) -> Iterator[None]:
+    """Put `value` in place of owner.name for the length of the block and restore the original after, even when the block raises. A plain swap, not a mock library."""
+    original = getattr(owner, name)
+    setattr(owner, name, value)
+    try:
+        yield
+    finally:
+        setattr(owner, name, original)
+
+
 def args(root: Path, *, name: str = "us", reset: bool = True) -> Namespace:
     return Namespace(name=name, suite=str(root / "suite"), out=str(root / "out"), run_id="rt-1", commit_sha=None, reset=reset)
 
@@ -76,7 +86,7 @@ def args(root: Path, *, name: str = "us", reset: bool = True) -> Namespace:
 @contextlib.contextmanager
 def planted(h: Harness, a: Namespace, passthrough: list[str] | None = None) -> Iterator[list[int]]:
     code: list[int] = []
-    with mock.patch("subprocess.run", side_effect=h.run):
+    with swapped(subprocess, "run", h.run):
         code.append(replay_twice.execute(a, ["--mock-case-log", str(h.root / "mock.log")] if passthrough is None else passthrough, h.main))
         yield code
 
@@ -167,7 +177,7 @@ class PlantedFaults(Fixture):
         (stale / "replay.json").write_text(json.dumps({"verdict": "IDENTICAL", "full_coverage": True, "case_coverage": {"covered": 2, "of": 2}, "first": {"run_id": "old-a"},
                                                       "second": {"run_id": "old-b"}, "commit_sha": "x", "seed": 1, "open_exclusions": []}), encoding="utf-8")
         h = Harness(self.root, leg_codes=(3, 0))
-        with mock.patch.object(replay_twice, "archive_previous", return_value=None), planted(h, args(self.root)):
+        with swapped(replay_twice, "archive_previous", lambda *_a, **_k: None), planted(h, args(self.root)):
             pass
         r = self.record()
         self.assertFalse(r["is_evidence"])
@@ -219,7 +229,7 @@ class MockCaseLog(Fixture):
         def capture(path: Path) -> Iterator[Path]:
             yield log
 
-        with mock.patch.object(replay_twice, "mock_case_log", capture), planted(h, args(self.root), passthrough=["--cost-dir", "c"]):
+        with swapped(replay_twice, "mock_case_log", capture), planted(h, args(self.root), passthrough=["--cost-dir", "c"]):
             pass
         for argv in h.leg_argvs:
             self.assertEqual(argv[argv.index("--mock-case-log") + 1], str(log))
@@ -232,7 +242,7 @@ class MockCaseLog(Fixture):
             raise CaptureFailed("the stack is down")
             yield path  # pragma: no cover
 
-        with mock.patch.object(replay_twice, "mock_case_log", broken), planted(h, args(self.root), passthrough=["--cost-dir", "c"]) as code:
+        with swapped(replay_twice, "mock_case_log", broken), planted(h, args(self.root), passthrough=["--cost-dir", "c"]) as code:
             pass
         self.assertEqual(code, [3])
         self.assertFalse(self.record()["is_evidence"])
