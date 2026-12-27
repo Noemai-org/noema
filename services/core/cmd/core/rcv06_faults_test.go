@@ -6,7 +6,13 @@ package main
 // suite's proxy, or by the target itself; none is mocked. All data is SYNTHETIC (AGENT-25).
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -260,5 +266,95 @@ func TestAGrantWhosePolicyWasSupersededIsNeverSpentAndTheNextIsMadeUnderTheNewPo
 	superseded(late)
 	if sent, _ := r.px.Writes(); sent != 1 || r.tg.effects(t) != before+1 {
 		t.Errorf("%d writes, %d new effects; want one of each", sent, r.tg.effects(t)-before)
+	}
+}
+
+// otherClient makes the correction of the rig's subject as another client of the target would: with its own idempotency key, on the version it reads. It gives the target's result, or its status when it refuses.
+func (r *rcvRig) otherClient(t *testing.T) string {
+	t.Helper()
+	version, err := r.conn.VersionToken(rcvCtx(t), rcvTenant, r.subject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential, err := os.ReadFile(r.tg.WriteFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(map[string]any{"schema_version": "1.0", "operation": "apply", "kind": "request", "tenant_id": rcvTenant, "subject_ref": r.subject, "command": r.cap,
+		"params": map[string]any{"subject": r.recordID, "amount_minor": r.amount}, "idempotency_key": "idk_v1_" + strings.Repeat("0f", 32), "expected_version": version,
+		"slot_key": r.family + ":" + r.subject})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(rcvCtx(t), http.MethodPost, r.tg.URL+"/v1/apply", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(credential)))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Result string `json:"result"`
+	}
+	if resp.StatusCode != http.StatusOK || json.Unmarshal(raw, &out) != nil {
+		return resp.Status
+	}
+	return out.Result
+}
+
+// INV-04, INV-19, AGENT-21, REQ-VER-001: the verdict is about this write alone and is never guessed. Another client's correction of the same subject is not taken for ours when ours never landed, and the target
+// refuses it when ours did. When the target contradicts itself about our key (its own verification_flaps fault), the verdict is UNKNOWN: never ACHIEVED on an effect that does not exist, and never
+// "absent" for one that does. (On the case system these were a reference of another client or epoch and a list that was split.)
+func TestAnotherClientsCorrectionIsNeverTakenForOursAndAContradictingTargetIsUnknown(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		lost    bool   // ours never reached the target
+		other   string // the target's answer to another client's correction; empty: the target contradicts itself instead
+		effects int
+		end     rcvEnd
+	}{
+		"ours landed, another client's is refused":            {false, "REFUSED", 1, rcvEnd{"ACKNOWLEDGED", "ACK_2XX", "ACHIEVED", "PREDICATE_TRUE"}},
+		"ours never landed, another client's is applied":      {true, "APPLIED", 1, rcvEnd{"OUTCOME_UNKNOWN", "SERVER_5XX", "NOT_ACHIEVED", "VERIFIED_ABSENT"}},
+		"ours landed, the target contradicts itself":          {false, "", 1, rcvEnd{"ACKNOWLEDGED", "ACK_2XX", "UNKNOWN", "INCONSISTENT_EVIDENCE"}},
+		"ours never landed, the target names an effect of it": {true, "", 0, rcvEnd{"OUTCOME_UNKNOWN", "SERVER_5XX", "UNKNOWN", "MALFORMED_READ"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRCVRig(t, rcvOverWire)
+			if c.lost {
+				r.armWire(t, wire.Rule{Effect: wire.ServiceUnavailable, Method: "WRITE", Count: 1})
+			}
+			grant, _, err := r.rcvIssue(rcvCtx(t), time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out, err := r.ctl.Execute(rcvCtx(t), rcvTenant, grant); err != nil || out.Void != "" || out.Receipt == nil {
+				t.Fatalf("%+v, %v; want a receipt (Record %v)", out, err, r.events())
+			}
+			if c.other == "" {
+				r.tg.arm(t, "fp-verification_flaps-1", "verification_flaps", r.subject, map[string]int64{"count": 2})
+			} else if got := r.otherClient(t); got != c.other {
+				t.Fatalf("the target answered another client %q; want %q", got, c.other)
+			}
+			if v := r.verdictOf(t, grant); v != c.end.verdict {
+				t.Errorf("verdict %s; want %s", v, c.end.verdict)
+			}
+			if got := r.endOf(t, grant); got != c.end {
+				t.Errorf("receipt and verdict %+v; want %+v", got, c.end)
+			}
+			if n := r.tg.effects(t); n != c.effects {
+				t.Errorf("the target holds %d effects; want %d", n, c.effects)
+			}
+			if sent, _ := r.px.Writes(); sent != 1 {
+				t.Errorf("%d writes were sent; want 1", sent)
+			}
+		})
 	}
 }

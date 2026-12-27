@@ -101,6 +101,9 @@ func spProcess(t *testing.T, ctx context.Context, p *ptProbe, clk spClock, dial 
 		t.Fatalf("the process does not compose: %v", err)
 	}
 	t.Cleanup(proc.Close)
+	if proc.Surfaces.Recovery == nil {
+		t.Fatalf("the core has no recovery runner; its gaps: %v", proc.Surfaces.Gaps)
+	}
 	<-proc.Surfaces.Recovery.Done()
 	return proc, conn, sink, log
 }

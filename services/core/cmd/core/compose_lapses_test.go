@@ -228,6 +228,9 @@ func TestAMB05TheWholeCoreContinuesAnAnswerAndRunsTheTimer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if p.Components.Messages == nil {
+		t.Fatalf("the core has no messages route; its gaps: %v", p.Surfaces.Gaps)
+	}
 	a, ok := p.Components.Messages.Options.(*answerContinuation)
 	if !ok || a.lapses.tenants[fullTenant].writer.Store == nil {
 		t.Errorf("the route's options are %T", p.Components.Messages.Options)
