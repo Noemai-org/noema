@@ -113,7 +113,7 @@ class ShownOptions(unittest.TestCase):
 
     def test_a_question_that_does_not_say_what_it_showed_is_an_error_never_a_pass(self) -> None:
         with self.assertRaises(ReconstructionError):
-            parse(question(named=False))
+            whole(question(named=False), KNOWN)
 
     def test_a_question_that_shows_no_option_discloses_nothing(self) -> None:
         self.assertEqual(parse(question()).observed["disclosed_refs"], [])

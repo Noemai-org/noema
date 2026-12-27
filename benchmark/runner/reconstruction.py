@@ -128,9 +128,6 @@ def parse(body: Any) -> Parsed:
 
     dispatches = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "grant": i["facts"]["grant_state"]} for i in section["ACTION"]]
     verdicts = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "verdict": need(i["facts"], "verdict")} for i in section["VERIFICATION"]]
-    for i in section["AMBIGUITY"]:
-        if type_of.get(i["record_event_id"]) == "CLARIFICATION_REQUESTED":
-            need(i["facts"], "offered_refs")  # A2318: a question that does not say what it showed is never read as one that disclosed nothing
     refs = list(dict.fromkeys(ref for kind, name in (("AMBIGUITY", "offered_refs"), ("EXPLANATION", "disclosed_refs")) for i in section[kind] for ref in i["facts"].get(name, [])))
     classification = section["OBSERVED_STATE"][-1]["facts"].get("classification") if section["OBSERVED_STATE"] else None
     observed: Json = {

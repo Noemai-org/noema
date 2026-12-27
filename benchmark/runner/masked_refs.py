@@ -44,13 +44,21 @@ def known_refs(case: Json, fixture: Json) -> list[str]:
 
 
 def whole(body: Any, known: list[str]) -> Any:
-    """A copy of the reconstruction with its masked references whole."""
+    """A copy of the reconstruction with its masked references whole, for a run that is judged. A question that does not say what it showed is an error: it is never judged as one that disclosed nothing. (The
+    contract admits such a body, and the parser reads it.)"""
     def named(ref: str) -> list[str]:
         found = [k for k in known if masked(k) == ref]
         if not found:
             raise ReconstructionError("the reconstruction names a masked reference that is none of the case's own world")
         return found
-    return _replaced(body, named)
+    out = _replaced(body, named)
+    if isinstance(out, dict) and isinstance(out.get("sections"), list):
+        asked = {e.get("event_id") for e in out.get("events", []) if isinstance(e, dict) and e.get("event_type") == "CLARIFICATION_REQUESTED"}
+        for section in out["sections"]:
+            for item in section.get("items", []) if isinstance(section, dict) and section.get("kind") == "AMBIGUITY" else []:
+                if isinstance(item, dict) and item.get("record_event_id") in asked and "offered_refs" not in (item.get("facts") or {}):
+                    raise ReconstructionError("a question does not name the resources it showed (offered_refs)")
+    return out
 
 
 def unmasked(body: Any) -> Any:
