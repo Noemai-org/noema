@@ -59,7 +59,7 @@ type Ops interface {
 // Core is the core's confirmation route (*coreclient.Client): where an approver's answer goes, with the approval token the identity provider signed for the packet (A2305; UI-08 slice 4). Optional: with
 // none the answer is refused before any sign-in.
 type Core interface {
-	Answer(ctx context.Context, approvalToken, requestID, response string) (coreclient.Answer, error)
+	Answer(ctx context.Context, sessionToken, approvalToken, requestID, response string) (coreclient.Answer, error)
 }
 
 // Errors. Their text names no token, one-time ID or person.
@@ -136,6 +136,7 @@ type pending struct {
 	created                 time.Time
 	token                   string // set by the callback; held for one confirmation
 	approval                string // an approver's answer: the approver token the provider signed, held for one confirmation (the ID token above is never sent to the core)
+	session                 string // an approver's answer: the session token the provider signed for the core's edge, held for one confirmation and never logged
 }
 
 // Manager holds the pending actions in memory, bounded. A restart ends them all, as it ends every session.
@@ -349,11 +350,11 @@ func (m *Manager) Callback(ctx context.Context, cookieValue, state, code string)
 			return "", ErrNotFresh
 		}
 	}
-	if p.kind == operatoraction.ApprovalAnswer && done.Approval == "" {
-		m.dropLocked(p) // the step-up gave no approver token: nothing could be sent
+	if p.kind == operatoraction.ApprovalAnswer && (done.Approval == "" || done.Session == "") {
+		m.dropLocked(p) // the step-up gave no approver token or no session token: nothing could be sent
 		return "", ErrSignIn
 	}
-	p.token, p.approval = done.Token, done.Approval
+	p.token, p.approval, p.session = done.Token, done.Approval, done.Session
 	return p.kind, nil
 }
 
@@ -387,8 +388,8 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 	}
 	m.dropLocked(p) // before the call: whatever the call does, this sign-in is never sent again
 	m.mu.Unlock()
-	token, approval := p.token, p.approval
-	p.token, p.approval = "", ""
+	token, approval, session := p.token, p.approval, p.session
+	p.token, p.approval, p.session = "", "", ""
 	switch p.kind {
 	case operatoraction.ModeChange:
 		a, err := m.cfg.Ops.ModeChange(ctx, token, p.action.OneTimeID, *p.mode)
@@ -403,7 +404,7 @@ func (m *Manager) Confirm(ctx context.Context, sessionToken string) (Outcome, er
 		}
 		return Outcome{Kind: p.kind, Handoff: &a}, nil
 	case operatoraction.ApprovalAnswer:
-		a, err := m.cfg.Core.Answer(ctx, approval, p.requestID, p.response)
+		a, err := m.cfg.Core.Answer(ctx, session, approval, p.requestID, p.response)
 		if err != nil {
 			return Outcome{Kind: p.kind}, ErrNotConfirmed
 		}

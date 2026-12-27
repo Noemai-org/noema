@@ -3,8 +3,8 @@ package actions_test
 // UI-08 approvals (REQ-TRU-009, REQ-SEC-001, INV-12, INV-25, INV-21; A2305, A2021, AGENT-07): the approval token comes from the enterprise's identity provider after a fresh step-up sign-in, bound to the
 // packet the approver saw, and Trust only verifies it. This is the composed proof, with nothing of the check faked: the console's real sign-in client and action manager, the real SYNTHETIC provider
 // (console/oidc/idptest), the console's real core client, and, at the far end of a real TLS connection, the REAL verifier of trust/approval with the provider's public key and the REAL evidence check
-// of trust/confirm, in the order the core's confirmation route runs them. What the stand-in route does not do is the route's own session check (see status/UI-08-console-4.md, "The session gap"): the
-// approver it expects is the test's own, because the console presents no identity (A2305). The once-only id of the token is kept in a set here, standing for the unique column the store keeps (A832).
+// of trust/confirm, in the order the core's confirmation route runs them. What the stand-in route does not do is the route's own session check: the approver it expects is the test's own. The real route behind the real edge, with the session token
+// the provider signs at the same step-up, is proved in cmd/core (console_session_token_e2e_test.go). The once-only id of the token is kept in a set here, standing for the unique column the store keeps (A832).
 // Every key, token, person and hash is SYNTHETIC.
 
 import (
@@ -190,15 +190,15 @@ func (w *stepWorld) answer(t *testing.T, subject, response string) (actions.Outc
 	return w.m.Confirm(t.Context(), "sess-"+subject)
 }
 
-func TestAnApproversStepUpTokenForTheirPacketIsAcceptedByTheRealVerifierAndNoIdentityIsSent(t *testing.T) { // A2305
+func TestAnApproversStepUpTokenForTheirPacketIsAcceptedByTheRealVerifierAndOnlyTheSessionTokenIsSentAsAnIdentity(t *testing.T) { // A2305
 	for _, resp := range []string{"ACCEPT", "DECLINE"} {
 		w := newStepWorld(t)
 		out, err := w.answer(t, approverOne, resp)
 		if err != nil || out.Approval == nil || !out.Approval.Recorded || w.rt.ok != 1 || w.rt.calls != 1 {
 			t.Fatalf("%s: %+v %v (route: %d calls, %d accepted)", resp, out, err, w.rt.calls, w.rt.ok)
 		}
-		if w.rt.auth[0] != "" || w.rt.ck[0] != "" {
-			t.Errorf("%s: the console sent an identity: Authorization %q Cookie %q", resp, w.rt.auth[0], w.rt.ck[0])
+		if !strings.HasPrefix(w.rt.auth[0], "Bearer ") || strings.Count(w.rt.auth[0], ".") != 2 || w.rt.ck[0] != "" { // the session token the provider signed at the step-up, and no cookie
+			t.Errorf("%s: the console sent Authorization %q Cookie %q", resp, w.rt.auth[0], w.rt.ck[0])
 		}
 	}
 }
@@ -246,11 +246,11 @@ func TestTheConsolesOwnIDTokenIsNotAnApprovalTokenAndIsRefusedByTheRealVerifier(
 	if err != nil || done.Token == "" || done.Approval == "" || done.Token == done.Approval {
 		t.Fatalf("%+v %v", done, err)
 	}
-	a, err := w.cc.Answer(t.Context(), done.Token, requestID, "ACCEPT")
+	a, err := w.cc.Answer(t.Context(), done.Session, done.Token, requestID, "ACCEPT")
 	if err != nil || a.Recorded || a.Code != "NOT_ELIGIBLE" || w.rt.ok != 0 {
 		t.Fatalf("the ID token was taken for an approval: %+v %v", a, err)
 	}
-	if a, err := w.cc.Answer(t.Context(), done.Approval, requestID, "ACCEPT"); err != nil || !a.Recorded {
+	if a, err := w.cc.Answer(t.Context(), done.Session, done.Approval, requestID, "ACCEPT"); err != nil || !a.Recorded {
 		t.Fatalf("the approval token of the same sign-in: %+v %v", a, err)
 	}
 }

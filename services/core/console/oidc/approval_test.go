@@ -99,6 +99,49 @@ func TestACompletedApprovalSignInGivesTheProvidersApproverTokenBoundToThePacketA
 	}
 }
 
+// A2305, INV-12 (the bench's identity provider is SYNTHETIC; production trust stays separate): at the same step-up the provider signs the session token the core's edge takes the approver from. It has the
+// edge's one issuer, the core's audience, the one role approver, the person and their tenant, a lifetime inside the edge's ceiling, and it is never the ID token or the approver token.
+func TestACompletedApprovalSignInGivesTheSessionTokenForTheCoresEdgeAndNeverTheOtherTwoAsIt(t *testing.T) {
+	r := newRig(t, "ES256", nil)
+	r.p.AddPerson("alice", alice)
+	id, u := r.beginApproval(t, actionNonce, bound)
+	code, state := r.browse(t, u.String(), "alice")
+	got, err := r.cl.CompleteAction(context.Background(), id, state, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Session == "" || got.Session == got.Token || got.Session == got.Approval {
+		t.Fatalf("the session token: %+v", got)
+	}
+	c := claimsOf(t, got.Session)
+	roles, _ := c["roles"].([]any)
+	iat, _ := c["iat"].(float64)
+	exp, _ := c["exp"].(float64)
+	if c["iss"] != "noema-poc-idp" || c["aud"] != r.p.CoreAudience() || c["sub"] != "usr_alice1" || c["tenant_id"] != tenant || len(roles) != 1 || roles[0] != "approver" || exp <= iat || exp-iat > 15*60 {
+		t.Fatalf("the session token's claims: %v", c)
+	}
+	if _, has := c["packet_hash"]; has || c["jti"] != nil {
+		t.Fatalf("the session token carries approval evidence: %v", c)
+	}
+	hdr := strings.Split(got.Session, ".")[0]
+	raw, _ := base64.RawURLEncoding.DecodeString(hdr)
+	var h map[string]any
+	if json.Unmarshal(raw, &h) != nil || len(h) != 3 || h["alg"] != "ES256" || h["kid"] != r.p.SessionKid || h["typ"] != "JWT" {
+		t.Fatalf("the session token's header: %s", raw)
+	}
+}
+
+func TestAnApprovalSignInThatGivesNoSessionTokenIsRefused(t *testing.T) { // A2305: without it the core's edge would refuse the answer; nothing is sent on
+	r := newRig(t, "ES256", nil)
+	r.p.AddPerson("alice", alice)
+	r.p.WithholdSessionToken(true)
+	id, u := r.beginApproval(t, actionNonce, bound)
+	code, state := r.browse(t, u.String(), "alice")
+	if got, err := r.cl.CompleteAction(context.Background(), id, state, code); err == nil || got.Session != "" || got.Approval != "" {
+		t.Fatalf("an approval sign-in with no session token completed: %+v %v", got, err)
+	}
+}
+
 func TestAnApprovalSignInThatGivesNoApproverTokenIsRefusedAndAnOrdinaryActionKeepsNone(t *testing.T) { // A2305
 	r := newRig(t, "ES256", nil)
 	r.p.AddPerson("alice", alice)
@@ -114,7 +157,7 @@ func TestAnApprovalSignInThatGivesNoApproverTokenIsRefusedAndAnOrdinaryActionKee
 	id, u = r.beginAction(t, actionNonce, true)
 	code, state = r.browse(t, u.String(), "alice")
 	got, err := r.cl.CompleteAction(context.Background(), id, state, code)
-	if err != nil || got.Approval != "" {
+	if err != nil || got.Approval != "" || got.Session != "" {
 		t.Fatalf("%+v %v", got, err)
 	}
 }

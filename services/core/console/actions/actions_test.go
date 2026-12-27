@@ -146,7 +146,7 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	clk := clock.NewManual(t0)
 	w := &world{clk: clk, si: &fakeSignIn{}, ops: &fakeOps{}}
-	w.si.done = oidc.Completed{Token: "aaa.bbb.ccc", Approval: "app.rov.al", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second), AMR: []string{"pwd", "hwk"}}}
+	w.si.done = oidc.Completed{Token: "aaa.bbb.ccc", Approval: "app.rov.al", Session: "ses.sio.nok", Identity: oidc.Identity{Subject: "usr_opsone", AuthTime: t0.Add(-10 * time.Second), AMR: []string{"pwd", "hwk"}}}
 	w.ops.preview = opsview.ModePreview{Seen: 3, Before: "SHADOW", BeforeEffective: "SHADOW", Change: "RAISE", After: "ASSISTED", AfterEffective: "ASSISTED", CappedBy: []string{}, FreshLoginRequired: true}
 	w.ops.mode = opsclient.ModeAnswer{Applied: true, Version: 4, Change: "RAISE", EffectiveMode: "ASSISTED", CappedBy: []string{}}
 	w.ops.brake = opsclient.BrakeAnswer{Applied: true}
@@ -562,12 +562,12 @@ type fakeCore struct {
 	err   error
 }
 
-type coreCall struct{ token, request, response string }
+type coreCall struct{ session, token, request, response string }
 
-func (f *fakeCore) Answer(_ context.Context, tok, req, resp string) (coreclient.Answer, error) {
+func (f *fakeCore) Answer(_ context.Context, sess, tok, req, resp string) (coreclient.Answer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, coreCall{tok, req, resp})
+	f.calls = append(f.calls, coreCall{sess, tok, req, resp})
 	return f.ans, f.err
 }
 
@@ -604,7 +604,7 @@ func TestAnAnswerIsBoundToItsHashAndAsksForAFreshLoginAndGoesToTheCoreOnce(t *te
 	if err != nil || out.Kind != operatoraction.ApprovalAnswer || out.Approval == nil || !out.Approval.Recorded || out.Mode != nil || out.Handoff != nil || out.Brake != nil {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if len(core.calls) != 1 || core.calls[0] != (coreCall{"app.rov.al", "cfr_01A", "ACCEPT"}) || len(w.ops.openCall)+len(w.ops.modeCall) != 0 {
+	if len(core.calls) != 1 || core.calls[0] != (coreCall{"ses.sio.nok", "app.rov.al", "cfr_01A", "ACCEPT"}) || len(w.ops.openCall)+len(w.ops.modeCall) != 0 {
 		t.Fatalf("sent %+v (ops: %d)", core.calls, len(w.ops.openCall)+len(w.ops.modeCall))
 	}
 	// the nonce the provider was given is the hash of exactly this answer: another answer, request or packet is another hash
@@ -674,6 +674,21 @@ func TestAnAnswerTheCoreDidNotClearlyAcceptIsNeverSentAgain(t *testing.T) {
 func TestAnAnswerWhoseSignInGaveNoApproverTokenEndsAndSendsNothing(t *testing.T) {
 	w := newWorld(t)
 	w.si.done.Approval = ""
+	core := &fakeCore{ans: coreclient.Answer{Recorded: true}}
+	m := withCore(t, w, core)
+	s, _ := m.Start(t.Context(), "usr_opsone", "sess1", answerIt("ACCEPT"))
+	if _, err := m.Callback(t.Context(), s.CookieValue, "state", "code"); !errors.Is(err, actions.ErrSignIn) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := m.Confirm(t.Context(), "sess1"); !errors.Is(err, actions.ErrNoAction) || len(core.calls) != 0 {
+		t.Errorf("%v, %d calls", err, len(core.calls))
+	}
+}
+
+// A2305, INV-12: the same for the session token: with none, the core's edge would refuse the answer as unauthenticated, so the manager ends the action and sends nothing (never the ID token in its place).
+func TestAnAnswerWhoseSignInGaveNoSessionTokenEndsAndSendsNothing(t *testing.T) {
+	w := newWorld(t)
+	w.si.done.Session = ""
 	core := &fakeCore{ans: coreclient.Answer{Recorded: true}}
 	m := withCore(t, w, core)
 	s, _ := m.Start(t.Context(), "usr_opsone", "sess1", answerIt("ACCEPT"))

@@ -21,15 +21,15 @@ import (
 
 type recordingCore struct {
 	mu    sync.Mutex
-	calls []struct{ token, request, response string }
+	calls []struct{ session, token, request, response string }
 	ans   coreclient.Answer
 	err   error
 }
 
-func (c *recordingCore) Answer(_ context.Context, tok, req, resp string) (coreclient.Answer, error) {
+func (c *recordingCore) Answer(_ context.Context, sess, tok, req, resp string) (coreclient.Answer, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.calls = append(c.calls, struct{ token, request, response string }{tok, req, resp})
+	c.calls = append(c.calls, struct{ session, token, request, response string }{sess, tok, req, resp})
 	return c.ans, c.err
 }
 

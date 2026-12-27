@@ -231,7 +231,7 @@ func (c *Client) beginWith(fixedNonce string, action, fresh bool, bound *Approva
 
 // Complete finishes a sign-in: the login reference from the cookie, and the state and the code from the provider's redirect. The pending sign-in is spent first, whatever follows.
 func (c *Client) Complete(ctx context.Context, loginID, state, code string) (Identity, error) {
-	_, _, id, err := c.complete(ctx, loginID, state, code, false)
+	_, _, _, id, err := c.complete(ctx, loginID, state, code, false)
 	return id, err
 }
 
@@ -242,54 +242,57 @@ type Completed struct {
 	// Approval is the approver token the provider signed for an approver's answer (BeginApproval): an opaque string the console never reads or checks, and sends to the core in its own header. It is empty for
 	// every other action. The ID token above is never an approver token and never an identity for the core.
 	Approval string
+	// Session is the token the provider signed at the same step-up for the core's edge (the SYNTHETIC bench's identity provider, A2305): the approver's session, which the core's route takes the approver from
+	// (INV-12). An opaque string the console never reads or checks, sent to the core once with the approval token and never kept. It is empty for every other action. The ID token above is never a session.
+	Session string
 }
 
 // CompleteAction finishes the sign-in begun by BeginAction. Like Complete it spends the pending sign-in first, whatever follows; a sign-in begun for a login is never an action's and the other
 // way round. The token is verified against the action's hash as its nonce.
 func (c *Client) CompleteAction(ctx context.Context, actionID, state, code string) (Completed, error) {
-	tok, approval, id, err := c.complete(ctx, actionID, state, code, true)
+	tok, approval, session, id, err := c.complete(ctx, actionID, state, code, true)
 	if err != nil {
 		return Completed{}, err
 	}
-	return Completed{Token: tok, Identity: id, Approval: approval}, nil
+	return Completed{Token: tok, Identity: id, Approval: approval, Session: session}, nil
 }
 
-func (c *Client) complete(ctx context.Context, loginID, state, code string, action bool) (string, string, Identity, error) {
+func (c *Client) complete(ctx context.Context, loginID, state, code string, action bool) (string, string, string, Identity, error) {
 	if loginID == "" || len(loginID) > maxLoginID || len(state) > maxState || len(code) > maxCode {
-		return "", "", Identity{}, refuse(ReasonInput)
+		return "", "", "", Identity{}, refuse(ReasonInput)
 	}
 	c.mu.Lock()
 	p, ok := c.p[loginID]
 	delete(c.p, loginID)
 	c.mu.Unlock()
 	if !ok || p.action != action {
-		return "", "", Identity{}, refuse(ReasonLogin)
+		return "", "", "", Identity{}, refuse(ReasonLogin)
 	}
 	now := c.cfg.Clock.Now()
 	if now.Before(p.created) || now.Sub(p.created) > c.cfg.PendingTTL {
-		return "", "", Identity{}, refuse(ReasonExpired)
+		return "", "", "", Identity{}, refuse(ReasonExpired)
 	}
 	if state == "" || code == "" || !constEq(state, p.state) {
-		return "", "", Identity{}, refuse(ReasonState)
+		return "", "", "", Identity{}, refuse(ReasonState)
 	}
 	if ctx == nil || ctx.Err() != nil {
-		return "", "", Identity{}, refuse(ReasonExchange)
+		return "", "", "", Identity{}, refuse(ReasonExchange)
 	}
-	token, approval, err := c.exchange(ctx, code, p.verifier, p.redirect)
+	token, approval, sess, err := c.exchange(ctx, code, p.verifier, p.redirect)
 	if err != nil {
-		return "", "", Identity{}, err
+		return "", "", "", Identity{}, err
 	}
 	id, err := c.VerifyIDToken(token, p.nonce)
 	if err != nil {
-		return "", "", Identity{}, err
+		return "", "", "", Identity{}, err
 	}
-	if p.approval && approval == "" { // the step-up was asked for and the provider did not give the approver token: nothing is sent on
-		return "", "", Identity{}, refuse(ReasonExchange)
+	if p.approval && (approval == "" || sess == "") { // the step-up was asked for and the provider did not give the approver token and the session token: nothing is sent on
+		return "", "", "", Identity{}, refuse(ReasonExchange)
 	}
 	if !p.approval {
-		approval = "" // only an approver's answer carries one
+		approval, sess = "", "" // only an approver's answer carries them
 	}
-	return token, approval, id, nil
+	return token, approval, sess, id, nil
 }
 
 func constEq(a, b string) bool {
@@ -304,35 +307,36 @@ func constEq(a, b string) bool {
 }
 
 // exchange trades the code for the ID token on the back channel. The access token in the answer is not read into any field, and the body is bounded.
-func (c *Client) exchange(ctx context.Context, code, verifier, redirectURI string) (idToken, approvalToken string, err error) {
+func (c *Client) exchange(ctx context.Context, code, verifier, redirectURI string) (idToken, approvalToken, sessionToken string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", "", refuse(ReasonExchange)
+		return "", "", "", refuse(ReasonExchange)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	req.SetBasicAuth(url.QueryEscape(c.cfg.ClientID), url.QueryEscape(c.cfg.ClientSecret))
 	res, err := c.hc.Do(req)
 	if err != nil {
-		return "", "", refuse(ReasonExchange)
+		return "", "", "", refuse(ReasonExchange)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return "", "", refuse(ReasonExchange)
+		return "", "", "", refuse(ReasonExchange)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxTokenResponse+1))
 	if err != nil || len(body) > maxTokenResponse {
-		return "", "", refuse(ReasonExchange)
+		return "", "", "", refuse(ReasonExchange)
 	}
 	var out struct {
 		IDToken       string `json:"id_token"`
 		ApprovalToken string `json:"approval_token"`
+		SessionToken  string `json:"session_token"`
 	}
-	if json.Unmarshal(body, &out) != nil || out.IDToken == "" || len(out.ApprovalToken) > maxToken {
-		return "", "", refuse(ReasonExchange)
+	if json.Unmarshal(body, &out) != nil || out.IDToken == "" || len(out.ApprovalToken) > maxToken || len(out.SessionToken) > maxToken {
+		return "", "", "", refuse(ReasonExchange)
 	}
-	return out.IDToken, out.ApprovalToken, nil
+	return out.IDToken, out.ApprovalToken, out.SessionToken, nil
 }

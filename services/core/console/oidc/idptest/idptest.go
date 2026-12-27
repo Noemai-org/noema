@@ -50,6 +50,8 @@ type Options struct {
 	Tenant      string
 	Lifetime    time.Duration
 	Now         func() time.Time
+	// CoreAudience is the audience of the session token the provider signs for the core's edge at an approver's step-up; "noema-core-synthetic" when empty.
+	CoreAudience string
 }
 
 // Provider is a running SYNTHETIC provider.
@@ -61,11 +63,14 @@ type Provider struct {
 	Kid          string
 	// ApproverKid is the key id of the key that signs the approver tokens (a key of its own, ES256, whatever the ID tokens use); ApproverPublic is its public half.
 	ApproverKid string
+	// SessionKid is the key id of the key that signs the session tokens for the core's edge (a key of its own, ES256).
+	SessionKid string
 
 	opts     Options
 	ec       *ecdsa.PrivateKey
 	rsaKey   *rsa.PrivateKey
 	approver *ecdsa.PrivateKey
+	sessKey  *ecdsa.PrivateKey
 
 	mu       sync.Mutex
 	people   map[string]Person
@@ -74,6 +79,8 @@ type Provider struct {
 	tokens   int
 	mutate   func(claims map[string]any)
 	mutateAp func(claims map[string]any)
+	mutateSs func(claims map[string]any)
+	noSess   bool
 	withhold bool
 	always   bool
 	failNext int
@@ -106,10 +113,13 @@ func New(o Options) *Provider {
 	if o.Lifetime == 0 {
 		o.Lifetime = 5 * time.Minute
 	}
+	if o.CoreAudience == "" {
+		o.CoreAudience = "noema-core-synthetic"
+	}
 	if o.Now == nil {
 		o.Now = clock.System{}.Now
 	}
-	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", ApproverKid: "synthetic-approver-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
+	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", ApproverKid: "synthetic-approver-1", SessionKid: "synthetic-session-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
 	var err error
 	switch o.Alg {
 	case "ES256":
@@ -123,6 +133,9 @@ func New(o Options) *Provider {
 		panic(err)
 	}
 	if p.approver, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+		panic(err)
+	}
+	if p.sessKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
 		panic(err)
 	}
 	mux := http.NewServeMux()
@@ -174,6 +187,33 @@ const ApprovalAudience = "approver"
 
 // ApproverPublic is the public key of the approver tokens: what the core's verifier is given (a deployment mounts the provider's published key).
 func (p *Provider) ApproverPublic() *ecdsa.PublicKey { return &p.approver.PublicKey }
+
+// SessionIssuer is the issuer of the session token: the one issuer the core's edge accepts (edge/session.Issuer). It is written here, not imported, because the console never links the edge.
+const SessionIssuer = "noema-poc-idp"
+
+// SessionRole is the one role of the session token: the approver's.
+const SessionRole = "approver"
+
+// CoreAudience is the audience the core's edge requires of the session token.
+func (p *Provider) CoreAudience() string { return p.opts.CoreAudience }
+
+// SessionPublic is the public key of the session tokens: what the core's edge is given as its identity key, in the SYNTHETIC bench only. Production trust stays separate: this provider, its keys and
+// its tokens are the bench's, and the core is unchanged.
+func (p *Provider) SessionPublic() *ecdsa.PublicKey { return &p.sessKey.PublicKey }
+
+// MutateSession sets a function that edits the claims of each session token before it is signed (nil clears it): how a test makes a wrong audience, role, tenant, issuer or time.
+func (p *Provider) MutateSession(f func(claims map[string]any)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.mutateSs = f
+}
+
+// WithholdSessionToken makes the token endpoint leave the session token out of its answer: a provider that does not sign one.
+func (p *Provider) WithholdSessionToken(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.noSess = on
+}
 
 // MutateApproval sets a function that edits the claims of each approver token before it is signed (nil clears it): how a test makes a token for another packet, tenant, person, audience or time.
 func (p *Provider) MutateApproval(f func(claims map[string]any)) {
@@ -439,9 +479,12 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 		p.mutate(claims)
 	}
 	huge := p.huge
-	var approvalToken string
+	var approvalToken, sessionToken string
 	if (req.packet != "" || p.always) && !p.withhold {
 		approvalToken = p.approverToken(person, req)
+		if !p.noSess {
+			sessionToken = p.sessionToken(person)
+		}
 	}
 	p.tokens++
 	p.mu.Unlock()
@@ -453,6 +496,9 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	body := map[string]any{"access_token": "synthetic-access-token", "token_type": "Bearer", "expires_in": 600, "id_token": p.Sign(claims)}
 	if approvalToken != "" {
 		body["approval_token"] = approvalToken
+	}
+	if sessionToken != "" {
+		body["session_token"] = sessionToken
 	}
 	out, _ := json.Marshal(body)
 	_, _ = w.Write(out)
@@ -471,15 +517,34 @@ func (p *Provider) approverToken(person Person, req authRequest) string {
 	if p.mutateAp != nil {
 		p.mutateAp(c)
 	}
-	hb, _ := json.Marshal(map[string]any{"alg": "ES256", "kid": p.ApproverKid, "typ": "JWT"})
+	return signES256(p.approver, p.ApproverKid, c)
+}
+
+// sessionToken signs the token the core's edge takes as the approver's session: ES256 with a header of alg, kid and typ only, the one issuer of the edge, the core's audience, the person and their tenant, the
+// one role approver and a lifetime inside the edge's ceiling. It is signed with a key the ID tokens and the approver tokens do not use. The caller holds the lock.
+func (p *Provider) sessionToken(person Person) string {
+	now := p.opts.Now()
+	c := map[string]any{
+		"iss": SessionIssuer, "aud": p.opts.CoreAudience, "sub": person.Subject, "tenant_id": person.Tenant, "roles": []string{SessionRole},
+		"iat": now.Unix(), "exp": now.Add(p.opts.Lifetime).Unix(),
+	}
+	if p.mutateSs != nil {
+		p.mutateSs(c)
+	}
+	return signES256(p.sessKey, p.SessionKid, c)
+}
+
+// signES256 signs the claims as a compact JWT with the low-S spelling: one token has one spelling.
+func signES256(key *ecdsa.PrivateKey, kid string, c map[string]any) string {
+	hb, _ := json.Marshal(map[string]any{"alg": "ES256", "kid": kid, "typ": "JWT"})
 	cb, _ := json.Marshal(c)
 	signing := b64(hb) + "." + b64(cb)
 	sum := sha256.Sum256([]byte(signing))
-	r, s, err := ecdsa.Sign(rand.Reader, p.approver, sum[:])
+	r, s, err := ecdsa.Sign(rand.Reader, key, sum[:])
 	if err != nil {
 		panic(err)
 	}
-	if n := p.approver.Curve.Params().N; s.Cmp(new(big.Int).Rsh(n, 1)) > 0 {
+	if n := key.Curve.Params().N; s.Cmp(new(big.Int).Rsh(n, 1)) > 0 {
 		s = new(big.Int).Sub(n, s) // the low-S spelling: one token has one spelling
 	}
 	sig := append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
