@@ -8,7 +8,7 @@
   STATIC          `check` (a lint, a CI workflow or a script) and `proof`, a Python test that plants a violation and sees the check refuse it.
   NOT_APPLICABLE  `reason`: why the invariant cannot apply to the POC.
   GAP             `reason`, `owner`, `closes_with`: not covered yet. `gaps` exits 1 while one exists; a gap is never a pass.
-`supporting` names other tests (not counted). Usage: check_inv_map.py check | report | deep | gaps   (`deep` prints `dir cost TestA|TestB` lines for `go test -run`, `cost` pure or db). Synthetic; reads no oracle or held-out material."""
+`cost: db` marks a test whose world needs the database although its file does not say so (the checker also reads the file for testpg). `supporting` names other tests (not counted). Usage: check_inv_map.py check | report | deep | gaps   (`deep` prints `dir cost TestA|TestB` lines for `go test -run`, `cost` pure or db). Synthetic; reads no oracle or held-out material."""
 import json
 import re
 import sys
@@ -192,7 +192,7 @@ def deep_tests(doc: dict[str, Any], root: Path) -> list[tuple[str, str, str]]:
             continue
         for ref in row["deep"]:
             path, name = _split(ref)
-            item = (str(Path(path).parent), name, cost_of(root / path))
+            item = (str(Path(path).parent), name, "db" if row.get("cost") == "db" else cost_of(root / path))
             if item not in found:
                 found.append(item)
     return found

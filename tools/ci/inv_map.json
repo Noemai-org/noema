@@ -111,7 +111,8 @@
    "mutants": [
     "m11-hash"
    ],
-   "note": "runs against the database (the property-deep job builds it); the deep default is capped by --db-checks"
+   "note": "runs against the database (the property-deep job builds it); the deep default is capped by --db-checks",
+   "cost": "db"
   },
   "12": {
    "statement": "Identity is never derived from model output or user text.",
@@ -350,7 +351,8 @@
    "mutants": [
     "m36-window"
    ],
-   "note": "the watch-window half only: that a late success opens the incident and a freeze, and that Noema never reverses its own remedy, are covered by example tests, not by this property. Runs against the database; its first run is in CI"
+   "note": "the watch-window half only: that a late success opens the incident and a freeze, and that Noema never reverses its own remedy, are covered by example tests, not by this property. Runs against the database; its first run is in CI",
+   "cost": "db"
   },
   "37": {
    "statement": "Authoritative absence.",

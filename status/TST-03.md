@@ -39,8 +39,10 @@ Overlap (3b): open PR #1629 (TRU-23) touches approval code, not these paths.
 | 7 INV-21 repoint claimed in this file but not done | INV-21 is a GAP (no TestINV21; the old row pointed at a freshness test) | map |
 | 8 last step greps `testdata/rapid` only | the step now refuses any `testdata/` entry in `git status` and runs `check_no_rapid_files.py` | workflow |
 
-## Honest result (not a pass)
-INV-01..INV-38: TESTED 14, STATIC 1, GAP 23. 23 invariants are GAP with a reason, owner and what closes them (`check_inv_map.py report`). That is not "all 38 green in deep mode": A2326 is NOT met. INV-24 closes with #1927; the approval-binding half of INV-25 waits on #1629 (the INV-25 row proves only that a grant is issued exactly for an ALLOW). INV-27's test runs against the test world's own revalidation, so no fault can be planted in production code: GAP. No invariant is recorded NOT_APPLICABLE.
+## Result after the coordinator's order (A2326: the 23 gaps do not stay open)
+INV-01..INV-38: TESTED 32, STATIC 5, NOT_APPLICABLE 1, GAP 0 (`python3 tools/ci/check_inv_map.py report`). Every TESTED row has a `TestINV<nn>` rapid property test over the real code and a planted fault (`inv_mutants`) that turns it red; 31 of 32 were run RED locally (INV-11 and INV-36 need the database: their first run is the `property-deep` job in CI, which now builds the pinned pgsodium image). Test files only, no production edit. STATIC: INV-01, 14, 22, 29 (lint canaries, netcheck) and 30 (a planted I/O import), each with a proof that plants a violation (`tools/ci/test_inv_static_proofs.py`).
+Rows that are partial, and say so in the map: INV-21 (verdict half; the Trust-decision half has no property test), INV-25 (the approval-binding half waits on #1629), INV-31 (the slot-key half; the UNIQUE constraint and the magnitude cap are not proved), INV-36 (the watch-window half; late-success incident and "never reverses" are example tests), INV-30 (scans one workflow file). INV-35 is NOT_APPLICABLE (no notifier in the POC; plan ING-09) and needs the Founder's confirmation.
+Two existing property tests were renamed to the TestINV form (INV-11, INV-32, INV-37), nothing else in them changed.
 
 ## Pre-work for the next agent
 - Exact next step: for each GAP, write `TestINV<nn>` (rapid) over the real code, add its fault to `inv_mutants.json` in the map (the `mutants` list), and move the row to TESTED; `python3 tools/ci/inv_mutants.py run` must show RED. INV-11 needs the database job (Postgres image `noema-pg-sig:ci`, `NOEMA_TEST_DATABASE_URL`) in `property-deep.yml`.

@@ -19,6 +19,7 @@ import check_inv_map as cim  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 
 
+DB_TESTS: set[str] = set()  # tests the map marks cost: db
 DB_CHECKS = 500  # a test that opens a database for each case runs at most this many cases (the deep default of 10000 would run for hours); set by --db-checks
 
 
@@ -43,7 +44,7 @@ def dirty(path: Path) -> bool:
 def run_mutant(m: dict[str, Any], checks: int, skip_db: bool) -> tuple[str, str]:
     path = ROOT / m["file"]
     pkg, name = str(Path(m["test"].split("::")[0]).parent), m["test"].split("::")[1]
-    if skip_db and cim.cost_of(ROOT / m["test"].split("::")[0]) == "db":
+    if skip_db and (cim.cost_of(ROOT / m["test"].split("::")[0]) == "db" or m["test"] in DB_TESTS):
         return "SKIPPED-LOCALLY", "needs the database"
     if dirty(path):
         return "REFUSED", f"{m['file']} already has a change"
@@ -52,7 +53,7 @@ def run_mutant(m: dict[str, Any], checks: int, skip_db: bool) -> tuple[str, str]
         return "BAD-MUTANT", "the text to replace does not occur exactly once"
     try:
         path.write_text(original.replace(m["find"], m["replace"], 1), encoding="utf-8")
-        rc, out = go_test(pkg, name, checks, cim.cost_of(ROOT / m["test"].split("::")[0]) == "db")
+        rc, out = go_test(pkg, name, checks, cim.cost_of(ROOT / m["test"].split("::")[0]) == "db" or m["test"] in DB_TESTS)
     finally:
         path.write_text(original, encoding="utf-8")
     if rc == 0:
@@ -62,8 +63,15 @@ def run_mutant(m: dict[str, Any], checks: int, skip_db: bool) -> tuple[str, str]
     return "RED", first_failure(out)
 
 
+def mark_db(doc: dict[str, Any]) -> None:
+    for row in doc["invariants"].values():
+        if row.get("cost") == "db":
+            DB_TESTS.update(row.get("deep", []))
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     doc = cim.load(ROOT / "tools/ci/inv_map.json")
+    mark_db(doc)
     bad = 0
     for m in doc["mutants"]:
         if args.only and m["id"] != args.only:
