@@ -60,7 +60,11 @@ def disposition_of(decisions: list[Json]) -> str:
 def parse(body: Any) -> Parsed:
     if not isinstance(body, dict):
         raise ReconstructionError("the reconstruction is not an object")
-    problems = _contracts.errors("reconstruction.v4" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v4 (payloads beside the events) to the audit principal
+    # A1681: the core serves reconstruction.v5 for either mode, and says so in its schema_version (major 5). A body that does not announce it keeps A1260's rule: v4 when the payloads are
+    # beside the events (the audit principal's), v3 otherwise.
+    announced = body.get("schema_version")
+    version = "reconstruction.v5" if isinstance(announced, str) and announced.startswith("5.") else ("reconstruction.v4" if "payloads" in body else "reconstruction.v3")
+    problems = _contracts.errors(version, body)
     if problems:
         raise ReconstructionError(f"the reconstruction breaks its contract: {problems[0]}")
     if not body["chain"]["verified"]:

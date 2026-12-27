@@ -863,3 +863,21 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Safer reading applied: the UI root and the UI's v5 types are taken out of this PR (`ui/` and `tools/codegen/ts.json` as on the base). The core view, the schema and the golden tests stay. The evidence panel stays on v4 until the contract keeps reason codes out of what the UI reaches.
 - Alternatives: (a) a UI-facing reconstruction.v5 view that omits payload kinds holding core reason codes; (b) the generator emits only the event types the UI root names; (c) accept the names in the bundle (needs a Founder ruling; weakens the test).
 - Blast radius: the evidence panel's Mode 2 display. Decision required: Architect, which of (a) or (b).
+
+# Session 2026-12-27 · BEN-39 · P11, the Founder's correction on #1594 (SR's two blockers; option (b) in part)
+
+## Session summary
+- Done, with evidence:
+  - `benchmark/runner/reconstruction.py` read only v4 and v3, so the runner refused the v5 body the core now serves. It reads `reconstruction.v5` for a body whose `schema_version` is major 5 and keeps A1260's rule for any other (`VersionFive` in `benchmark/runner/test_reconstruction.py`: red on `events/0/actor ... is not valid under any of the given schemas`, green after; a hand mutant that validates v5 against v3 is caught).
+  - `governed_body.v4.json` conflicted with main. Cause: this PR serves `schema_version` 5.0 (A1681), main's golden says 1.0. Resolved by taking main's file and regenerating it with the golden test's own `-update`; the only difference from main's file is `/schema_version: 1.0 -> 5.0` (checked member by member).
+  - Merged `main` (591cd4875) for the conflict.
+- NOT done, and why (AGENT-20, stop condition "unsure"): "v5 carries the five events with no core reason code, and the view refuses `POLICY_EVALUATED` in a v5 body". Two things in it I cannot read without guessing:
+  1. which five event types. `record-event.v6` adds three Mode 2 types (`PROPOSAL_RECEIVED`, `PROPOSAL_DEDUPLICATED`, `AGENT_KEY_LIST_STATE_CHANGED`); I cannot find a set of five in the contracts or the status files.
+  2. whether the refusal applies to a Mode 1 body too. This PR serves v5 for both modes (A1681), and Mode 1 reconstructions that hold a `POLICY_EVALUATED` event exist today (`payload_policy_test.go`). Refusing it in every v5 body would make those correlations unreadable, a regression, not a fail-closed.
+  The UI root stays out (the CONFLICT block of 27 Dec stands). Nothing was built for this part.
+- Not run locally: the database-backed reconstruct tests need `pgsodium` (36 fail on main here, 37 before the golden fix, 36 after: no new failure). CI is the evidence for those.
+- Debt entries: none.
+
+## Pre-work for the next agent
+- Exact next step: the Architect or Founder names the five event types and says whether the `POLICY_EVALUATED` refusal is for Mode 2 bodies only; then a red test in `record/reconstruct` first. The UI-facing view (alternative (a)) is its own PR afterwards.
+- Files to read first: `contracts/schemas/reconstruction.v5.json`, `services/core/record/reconstruct/project.go`, `payload_allow.go`.

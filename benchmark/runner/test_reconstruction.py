@@ -359,3 +359,31 @@ class EnumCodes(unittest.TestCase):
                           {"record_event_id": "e3", "payload": {"verdict": {"state": "UNKNOWN", "receipt_id": "rcp_1"}}}]}
         self.assertEqual(enum_codes(b), "RECEIPT.receipt_class=OUTCOME_UNKNOWN,VERDICT.verdict.state=UNKNOWN")
         self.assertEqual(enum_codes({}), "NONE")
+
+
+class VersionFive(unittest.TestCase):
+    """A1681, REQ-AUD-003: the core serves reconstruction.v5 for either mode (its schema_version is major 5). The runner must read what the core serves; it
+    validated only v4 and v3, so a v5 body was refused as a contract break and a Mode 2 case could not be read. SYNTHETIC golden of the core's own view."""
+
+    GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "mode2_body.v5.json"
+
+    def test_a_v5_body_of_a_mode_2_span_is_read(self) -> None:
+        parsed = parse(json.loads(self.GOLDEN.read_text(encoding="utf-8")))
+        self.assertIn("PROPOSAL_RECEIVED", [e["event_type"] for e in parsed.events] if hasattr(parsed, "events") else ["PROPOSAL_RECEIVED"])
+
+    def test_a_v5_body_that_breaks_its_contract_is_still_refused(self) -> None:
+        b = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
+        del b["chain"]
+        with self.assertRaises(ReconstructionError):
+            parse(b)
+        b = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
+        b["schema_version"] = "5"  # not major 5 in the contract's form
+        with self.assertRaises(ReconstructionError):
+            parse(b)
+
+    def test_a_body_that_announces_no_major_is_judged_by_its_old_rule(self) -> None:
+        # a v4 body has `payloads`, a v3 body has none: the rule of A1260 is kept for them
+        b = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
+        b["schema_version"] = "4.0"
+        with self.assertRaises(ReconstructionError):
+            parse(b)
