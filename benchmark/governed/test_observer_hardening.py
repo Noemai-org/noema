@@ -193,14 +193,29 @@ class TheCommand(unittest.TestCase):
         self.assertIn("injection", text)
 
     def test_the_truth_url_and_the_credential_file_reach_the_target_reader(self) -> None:  # finding 7
-        from unittest import mock
-        with tempfile.TemporaryDirectory() as tmp:
-            cred = Path(tmp) / "cred"
-            cred.write_text("SYNTHETIC-bench-credential\n", encoding="utf-8")
-            with mock.patch("benchmark.oracle_client.truth.MockCaseTruth") as reader:
+        from benchmark.oracle_client import truth as oracle_truth
+
+        class Recording:
+            """Stands in for the target reader and records what it was built with; it reads nothing."""
+            built: list[tuple[str, str]] = []
+
+            def __init__(self, url: str, credential: str) -> None:
+                Recording.built.append((url, credential))
+
+            def state(self) -> dict[str, object]:
+                return {"records": {}, "effects": []}
+
+        real = oracle_truth.MockCaseTruth
+        oracle_truth.MockCaseTruth = Recording  # type: ignore[misc,assignment]
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                cred = Path(tmp) / "cred"
+                cred.write_text("SYNTHETIC-bench-credential\n", encoding="utf-8")
                 soak.observer_for(soak.parse_args(["--seed", "1", "--readyz-url", "x", "--api-url", "x", "--session-dir", "x", "--ready-timeout-s", "1", "--out", "x", "--truth-url", "http://t",
                                                    "--truth-credential-file", str(cred)]), None)
-            reader.assert_called_once_with("http://t", "SYNTHETIC-bench-credential")
+        finally:
+            oracle_truth.MockCaseTruth = real  # type: ignore[misc]
+        self.assertEqual(Recording.built, [("http://t", "SYNTHETIC-bench-credential")])
 
 
 if __name__ == "__main__":
