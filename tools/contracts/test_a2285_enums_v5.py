@@ -2,7 +2,7 @@
 
 What is proved here, against the schemas and never against code:
 - enums.v5 is enums.v4 with one word added at the end of CoreReasonCode and nothing else; enums.v1 to v4 are not edited;
-- a Decision Record (minor 2.1 and 3.1) and a TRUST_REFUSED payload (minor 4.15, in v4, v5 and v6) may carry the word, and only as a word of the closed list;
+- a Decision Record (minor 2.1 and 3.1) and a TRUST_REFUSED payload (minor 4.14, in v4, v5 and v6) may carry the word, and only as a word of the closed list;
 - everything that was valid stays valid, at the version it was written with;
 - an agent is shown the one generic class for it (A1717) until its class is decided, never the word;
 - INVENTORY.md has the migration note.
@@ -102,15 +102,15 @@ class TheDecisionRecord(unittest.TestCase):
 class TheRefusalEvent(unittest.TestCase):
     VERSIONS = ("v4", "v5", "v6")
 
-    def test_the_payload_may_state_it_at_minor_4_15(self):
+    def test_the_payload_may_state_it_at_minor_4_14(self):
         doc = {"decision_id": "dec_01SYNTH0001", "reason_codes": [CODE]}
         for v in self.VERSIONS:
             with self.subTest(v):
                 self.assertEqual(errs(f"record-event.{v}", doc, "TrustRefusedPayload"), [])
-                self.assertIn("Minor 4.15", SCHEMAS[f"record-event.{v}.json"]["description"])
+                self.assertIn("Minor 4.14", SCHEMAS[f"record-event.{v}.json"]["description"])
         table = json.loads((CONTRACTS / "record-event-versions.json").read_text(encoding="utf-8"))["versions"]
-        self.assertEqual(table["TRUST_REFUSED"], {"schema_version": "4.15", "payload": "TrustRefusedPayload"})
-        self.assertEqual(drift.PAYLOAD_MINOR["TrustRefusedPayload"], "4.15")
+        self.assertEqual(table["TRUST_REFUSED"], {"schema_version": "4.14", "payload": "TrustRefusedPayload"})
+        self.assertEqual(drift.PAYLOAD_MINOR["TrustRefusedPayload"], "4.14")
 
 
 class AnAgent(unittest.TestCase):
