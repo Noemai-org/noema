@@ -25,6 +25,11 @@ var debt01Mutants = []debt01Mutant{
 	{"a function builds the insert as dynamic SQL", `
 		CREATE FUNCTION public.second_writer_dynamic(p_id text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN EXECUTE format('INSERT INTO public.%I (receipt_id) VALUES (%L)', 'execution_receipt', p_id); END $$;
 		GRANT EXECUTE ON FUNCTION public.second_writer_dynamic(text) TO execution_rw`},
+	{"a dynamic insert sits behind a comment line and a string holding two dashes", `
+		CREATE FUNCTION public.second_writer_commented(p_id text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+		-- this comment is not code
+		EXECUTE 'x--' || format('INSERT INTO public.%I (receipt_id) VALUES (%L)', 'execution_receipt', p_id); END $$;
+		GRANT EXECUTE ON FUNCTION public.second_writer_commented(text) TO execution_rw`},
 	{"an updatable view over the table takes INSERT for execution_rw", `
 		CREATE VIEW public.receipt_door AS SELECT * FROM public.execution_receipt;
 		GRANT INSERT ON public.receipt_door TO execution_rw`},

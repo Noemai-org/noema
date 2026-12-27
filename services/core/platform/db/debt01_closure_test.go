@@ -47,9 +47,11 @@ func debt01Violations(t *testing.T, pool *pgxpool.Pool) []string {
 		WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_toast' AND p.prokind IN ('f', 'p')
 		  AND `+def+` ~* '(insert\s+into|merge\s+into|copy|update|delete\s+from|truncate(\s+table)?)\s+(only\s+)?("?[a-z_0-9]+"?\.)?"?execution_receipt"?'
 		ORDER BY 1`)
+	// A whole-line SQL comment is not a statement: outcome_record_verdict's own comment says EXECUTE (about a privilege) and it reads the table. Only a line that is code counts, so
+	// a trailing comment, or '--' inside a string, never hides an EXECUTE.
 	dynamic := strs("dynamic writers", `SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 		WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_toast' AND p.prokind IN ('f', 'p')
-		  AND p.prosrc ~* '\mexecute\M' AND p.prosrc ~* 'execution_receipt'
+		  AND regexp_replace(p.prosrc, '(^|\n)[ \t]*--[^\n]*', '', 'g') ~* '\mexecute\M' AND p.prosrc ~* 'execution_receipt'
 		ORDER BY 1`)
 	if strings.Join(writers, ",") != "public.receipt_insert" {
 		out = append(out, fmt.Sprintf("functions that write execution_receipt = %v, want exactly [public.receipt_insert]", writers))
