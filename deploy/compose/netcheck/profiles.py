@@ -122,7 +122,7 @@ PROFILES = ("dev", "ci", "bench", "demo")
 MODE2_TLS_DIR = "secrets/mode2-tls/"
 # The six files mode2_tls_local.sh writes (its `files` list). The script takes any output folder, so a mount of one of them is refused by its name too,
 # wherever it was written (EL's finding 1 on noema#1634).
-MODE2_TLS_FILES = frozenset({"facade-ca.crt", "agent-ca.crt", "facade.crt", "facade.key", "agent-client.crt", "agent-client.key"})
+MODE2_TLS_FILES = frozenset({"facade-ca.crt", "agent-ca.crt", "facade.crt", "facade.key", "agent-client.crt", "agent-client.key", "facade-hop.crt", "facade-hop.key", "core-hop-ca.crt"})  # every file mode2_tls_local.sh writes (A2114)
 MODE2_TLS_SETTINGS = {"NOEMA_MCP_LISTEN_TLS_CERT_FILE", "NOEMA_MCP_LISTEN_TLS_KEY_FILE", "NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE"}
 # The facade's side of its hop to the core (cmd/mcpfacade/hop.go) and the core's side (cmd/core/facade_hop_listener.go): given by the Mode 2 bench overlay only (A1743, A2114).
 MODE2_HOP_FACADE_SETTINGS = {"NOEMA_MCP_TLS_CERT_FILE", "NOEMA_MCP_TLS_KEY_FILE", "NOEMA_MCP_TLS_CA_FILE"}
