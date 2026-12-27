@@ -4,8 +4,8 @@ package main
 // Real: a migrated PostgreSQL; the synthetic target's own binary over its own database; the Execution side as the composition builds it (buildExecutionSide: the Controller, the store, the
 // binder over the tenant's own execution login, the qualification reader); the governed route and connector (effectsource over the pack's binding file); the Outcome verifier and its request
 // source as buildVerifier assembles them; the governed Outcome wrapper with its finding store, slot settler and qualification horizons; the governed gate with the slot view plugged by
-// plugGovernedSlots and the exposure reader over the Trust login; the Record's dispatch count (trustpg) behind trustport.Dispatches. A stand-in plays Trust's intake (T1 to T10, T11's policy, T13 to
-// T15 and the signing): it asks the real gate with the real slot key and the real dispatch count, and issues a real signed decision-grant v2 as trust_rw would. The Interpreter, Evidence, Explainer
+// plugGovernedSlots and the exposure reader over the Trust login; the Record's dispatch count (trustpg) behind trustport.Dispatches; Trust's intake, T1 to T15, over doubles of the reads this rig
+// does not exercise (rcv06_trust_test.go), whose Recorder issues a real signed decision-grant v2 as trust_rw would. The Interpreter, Evidence, Explainer
 // and Admissions ports are doubles. All data is SYNTHETIC (AGENT-25); the faults are the target's own (AGENT-12).
 
 import (
@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
 	"github.com/Noemai-org/noema/services/core/execution/binding"
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
@@ -53,7 +54,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/slotkey"
 	"github.com/Noemai-org/noema/services/core/record/chain"
-	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -61,7 +61,7 @@ const (
 	rcvTenant   = "ten_rcvsix"
 	rcvUser     = "usr_rcvsix"
 	rcvCorr     = "corr_rcvsix"
-	rcvIntent   = "int_rcvsix"
+	rcvIntent   = "int_synth01@1"
 	rcvPolicy   = "pol_rcvsix"
 	rcvGrantKey = "trust.ed25519.1" // Trust's key ID: the rig signs grants the way Trust does (SEC-20)
 	rcvRecordID = "ENT-1001"        // a seeded subject of the synthetic target whose original write failed
@@ -73,7 +73,7 @@ var (
 )
 
 var (
-	rcvSession = orchestrator.Session{TenantID: rcvTenant, PrincipalID: rcvUser}
+	rcvSession = orchestrator.Session{TenantID: rcvTenant, PrincipalID: rcvUser, Role: string(session.RoleEndUser)}
 	rcvTurn    = orchestrator.Turn{InvestigationID: "inv_rcvsix", CorrelationID: rcvCorr, Text: "Put right the entry that failed", InputReceivedRef: "recev_rcvsix", RequestID: "7d1e0c2a-6b3f-4e8a-9c5d-0a1b2c3d4e5f"}
 )
 
@@ -141,6 +141,7 @@ type rcvRig struct {
 	ctl                   *controller.Controller
 	keys                  *sigtest.Ring
 	gate                  *governedGate
+	trust                 *intake.Service // Trust's real intake (rcv06_trust_test.go)
 	dispatches            trustport.Dispatches
 	run                   *orchestrator.WriteRunner
 	journal               journalport.Port
@@ -328,7 +329,8 @@ func newRCVRigFor(t *testing.T, w rcvWrite) *rcvRig {
 	// The governed gate over the pack, the exposure reader over the Trust login, and the slot view the composition plugs (A1437).
 	r.gate = govGateDeclaring(t, poolExposureReader{Pools: map[string]*pgxpool.Pool{rcvTenant: r.pools["trust_rw"]}, Timeout: 5 * time.Second})
 	r.gate.slots = nil
-	plugGovernedSlots(&intake.Service{Governed: r.gate}, side.Slots)
+	r.trust = r.intake()
+	plugGovernedSlots(r.trust, side.Slots)
 	if r.gate.slots == nil {
 		t.Fatal("plugGovernedSlots plugged no slot view")
 	}
@@ -593,58 +595,6 @@ func (r *rcvRig) Plan(_ context.Context, g controller.Grant) (controller.PlanSte
 		return controller.PlanStep{}, fmt.Errorf("no plan for %s", g.GrantID)
 	}
 	return p, nil
-}
-
-// Decide plays Trust: the real dispatch count (T12), then the real governed gate with the real slot key (T11), then a real grant for an eligible write.
-func (r *rcvRig) Decide(ctx context.Context, _ orchestrator.Session, intent string, _ orchestrator.EvidenceRef) (orchestrator.Decision, error) {
-	c, err := r.dispatches.Count(ctx, intake.DispatchKey{TenantID: rcvTenant, CorrelationID: rcvCorr, CapabilityID: r.cap, TargetRef: r.subject})
-	if err != nil {
-		return orchestrator.Decision{}, err
-	}
-	r.mu.Lock()
-	r.counts = append(r.counts, c)
-	force := r.forceAllow
-	n := len(r.counts)
-	r.mu.Unlock()
-	esc := orchestrator.Decision{ID: fmt.Sprintf("dec_rcvesc%c", rune('a'+n)), Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: intent, Governed: !r.forceUngoverned}
-	if c.Used >= c.Limit { // A1436: T12's ESCALATE of a governed write is Record-only too
-		return r.decided(esc), nil
-	}
-	if !force {
-		unit := r.gate.limits.Limits.Unit
-		a, err := r.gate.Evaluate(ctx, intake.GovernedQuery{TenantID: rcvTenant, PrincipalID: rcvUser, IntentID: rcvIntent, CapabilityID: r.cap, Classification: "REJECTED_CONFIRMED",
-			Step:     intake.PlanStep{CapabilityID: r.cap, TargetRef: r.subject, Magnitude: &intake.PlanMagnitude{Value: r.write.amount, Unit: unit}},
-			Original: &intake.PlanMagnitude{Value: r.write.amount, Unit: unit, Ref: &intake.OriginalRef{Key: "idem_rcvorig", CorrelationID: "corr_rcvorig", Capability: r.cap, TargetRef: r.subject, Finality: "IRREVOCABLE"}}})
-		if err != nil {
-			return orchestrator.Decision{}, err
-		}
-		// Only a compensating write is finality-gated; for the others the gate answers "not governed" and the rest of Trust decides.
-		if a.Governed != r.remedy {
-			return orchestrator.Decision{}, fmt.Errorf("the gate answered %+v for a write with remedy=%v", a, r.remedy)
-		}
-		if r.remedy && a.Disposition != finality.Eligible {
-			if a.Disposition == finality.Escalate {
-				return r.decided(esc), nil
-			}
-			return orchestrator.Decision{}, fmt.Errorf("the gate answered %+v", a)
-		}
-	}
-	ttl := time.Hour
-	if force {
-		ttl = 3 * time.Second // the stand-in's grant TTL for test 5's late grant, short so the test can wait it out in real time
-	}
-	g, dec, err := r.rcvIssue(ctx, ttl)
-	if err != nil {
-		return orchestrator.Decision{}, err
-	}
-	return r.decided(orchestrator.Decision{ID: dec, Outcome: contracts.EnumsV1DecisionOutcomeALLOW, GrantIDs: []string{g}, IntentRef: intent}), nil
-}
-
-func (r *rcvRig) decided(d orchestrator.Decision) orchestrator.Decision {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.decisions = append(r.decisions, d)
-	return d
 }
 
 func (r *rcvRig) Lookup(context.Context, orchestrator.Session, string) (orchestrator.Admission, error) {

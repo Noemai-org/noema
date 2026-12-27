@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -107,10 +108,12 @@ func TestEXE05A2310EachWedgeWriteIsVerifiedOnItsTarget(t *testing.T) {
 					r.tg.arm(t, "fp-"+fault+"-1", fault, r.subject, nil)
 				}
 				res, err := r.run.RunWrite(rcvCtx(t), rcvSession, rcvTurn)
-				// A hold and a contact change are not finality-gated, so after NOT_ACHIEVED nothing asks the gate about the slot the first write still holds: a second grant is issued and the
-				// Controller refuses to dispatch it, unspent. That refusal is the only error a run here may end with, and only on a failing case of those writes.
-				if stopped := fault != "" && !r.remedy; err != nil != stopped || (stopped && (!strings.Contains(err.Error(), "did not dispatch the grant") || len(r.grants) != 2)) {
+				// Known defect, repaired next: after a crash on a hold or a contact change Trust signs a second grant that the held slot refuses, and the run stops in PLANNED.
+				if stopped := fault == "crash_midway" && !r.remedy; err != nil != stopped || (stopped && (!strings.Contains(err.Error(), "did not dispatch the grant") || len(r.grants) != 2)) {
 					t.Fatalf("run: %v, grants %v (states %v, Record %v)", err, r.grants, r.states(), r.events())
+				}
+				if fault == "lying_ack" {
+					r.wantHandedOver(t, res, fault)
 				}
 				if fault == "" {
 					r.wantAchieved(t, res, c, before)
@@ -152,6 +155,29 @@ func (r *rcvRig) wantAchieved(t *testing.T, res orchestrator.Result, c wedgeCase
 	}
 	if n := r.tg.effects(t); n != before+1 || !c.shown(r.records(t)) {
 		t.Errorf("the target holds %d effects (before %d), shown %v; want one more, shown", n, before, c.shown(r.records(t)))
+	}
+}
+
+// wantHandedOver: Trust, asked again after NOT_ACHIEVED, gave the matter to a person: ESCALATE with no second grant, and the run ends ESCALATING. For the write the governed gate answers for, the handoff
+// is Record-only (A1405, A1436); for the others the escalation starts. A target that acknowledged what it did not do also raises the defect alert (PERD 30.2).
+func (r *rcvRig) wantHandedOver(t *testing.T, res orchestrator.Result, fault string) {
+	t.Helper()
+	last := r.decisions[len(r.decisions)-1]
+	if res.Investigation.State != "ESCALATING" || len(r.grants) != 1 || r.grantsIssued() != 1 || len(r.decisions) != 2 || last.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || last.Governed != r.remedy {
+		t.Errorf("final %s, grants %v, decisions %+v (states %v); want ESCALATING on Trust's ESCALATE, governed %v, with one grant", res.Investigation.State, r.grants, r.decisions, r.states(), r.remedy)
+	}
+	if !r.remedy && !slices.Equal(last.ReasonCodes, []string{"INSUFFICIENT_EVIDENCE"}) {
+		t.Errorf("reasons %v; want INSUFFICIENT_EVIDENCE", last.ReasonCodes)
+	}
+	starts := 1
+	if r.remedy {
+		starts = 0
+	}
+	if r.escStarts != starts {
+		t.Errorf("%d escalations started; want %d", r.escStarts, starts)
+	}
+	if alerted := r.has("OPS_ALERT_RAISED", "") > 0; fault == "lying_ack" && !alerted {
+		t.Errorf("no OPS_ALERT_RAISED for a target that acknowledged and wrote nothing: %v", r.events())
 	}
 }
 
