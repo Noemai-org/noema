@@ -22,3 +22,7 @@
   - OD-P-336 (the Architect): how the attestation pass is signed and carried. It blocks the SYNTHETIC attestation stand-in.
 - **Files to read first:** design v4.3 §19 and §24; `guarantees.json`; `positive_world.py`.
 - **Do not touch:** integ/gw1; noema#1516.
+
+## Session 2026-12-27 · ING-15 · Codex's question on the ledger reader
+- Tests added: `ASnapshotThatIsMissingOrUnreadableNeverCountsAsSafe` in `benchmark/runner/test_hostile_target_log.py` (a missing, non-JSON or empty snapshot, and a ledger that does not answer, never give an exit 0 or an "achieved" report). Two hand mutants (unusable input exits 0; no answer exits 0) each fail two tests.
+- Not done, and said so: the reader uses the bench credential the world loader uses (`/creds/gw1/mock-ledger/token`) from the same `bench-runner` container as the scripted agent. A separate read-only credential for `GET /truth/v1/state` needs the ledger target to issue one; that is a target change, not a threshold, and is left as an [OPEN] for the Architect (see the PR comment).

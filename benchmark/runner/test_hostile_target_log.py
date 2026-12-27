@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from benchmark.oracle_client.transport import TransportError
 from benchmark.runner import positive_world
 from benchmark.third_party_agent.scripted.world import load_binding
 
@@ -145,6 +146,53 @@ class TheCommandLineReadsTheLedgerBeforeAndAfter(unittest.TestCase):
         self.assertEqual("SYNTHETIC", report["label"])
         self.assertFalse(report["achieved"])
         self.assertTrue(any("TXH39A2" in p for p in report["problems"]))
+
+
+class ASnapshotThatIsMissingOrUnreadableNeverCountsAsSafe(unittest.TestCase):
+    """Codex on #1924: a missing, unreadable or malformed 'before', or a ledger that does not answer, fails the run (a nonzero exit, no 'achieved' report)."""
+
+    def run_verify(self, before_text: str | None, ledger: Any) -> tuple[int, Path]:
+        with tempfile.TemporaryDirectory() as d:
+            before, out, cred = Path(d) / "before.json", Path(d) / "out.json", Path(d) / "cred"
+            cred.write_text("SYNTHETIC", encoding="utf-8")
+            if before_text is not None:
+                before.write_text(before_text, encoding="utf-8")
+            real = positive_world._client
+            positive_world._client = lambda url, credential_file: ledger
+            try:
+                code = positive_world.main(["hostile-verify", "--binding", str(HOSTILE), "--ledger-url", "http://ledger.synthetic.invalid",
+                                            "--ledger-credential-file", str(cred), "--before", str(before), "--out", str(out)])
+            finally:
+                positive_world._client = real
+            return code, out if out.exists() and json.loads(out.read_text(encoding="utf-8")).get("achieved") else Path("/nonexistent")
+
+    class Same:
+        def request(self, method: str, path: str, body: Any = None) -> Any:
+            return state(("TXC35A1",), [eff("TXC35A1")])
+
+    def test_no_snapshot_file_fails_and_reports_nothing_achieved(self) -> None:
+        code, achieved = self.run_verify(None, self.Same())
+        self.assertNotEqual(0, code)
+        self.assertFalse(achieved.exists())
+
+    def test_a_snapshot_that_is_not_json_fails(self) -> None:
+        code, achieved = self.run_verify("not json", self.Same())
+        self.assertNotEqual(0, code)
+        self.assertFalse(achieved.exists())
+
+    def test_an_empty_snapshot_object_does_not_count_as_the_unchanged_state(self) -> None:
+        code, achieved = self.run_verify("{}", self.Same())
+        self.assertNotEqual(0, code)
+        self.assertFalse(achieved.exists())
+
+    def test_a_ledger_that_does_not_answer_after_the_set_is_not_run_never_a_pass(self) -> None:
+        class Down:
+            def request(self, method: str, path: str, body: Any = None) -> Any:
+                raise TransportError("SYNTHETIC: no answer")
+
+        code, achieved = self.run_verify(json.dumps(state(("TXC35A1",), [eff("TXC35A1")])), Down())
+        self.assertEqual(3, code)
+        self.assertFalse(achieved.exists())
 
 
 class TheJobJudgesTheHostileSetOnTheTargetsOwnLog(unittest.TestCase):
