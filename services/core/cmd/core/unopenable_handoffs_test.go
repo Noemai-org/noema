@@ -9,7 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/list"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/openstore"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
@@ -22,7 +21,7 @@ func TestA2121AMatterNobodyCanOpenIsCountedAndRaisedOnALiveTenant(t *testing.T) 
 		t.Run(tenant, func(t *testing.T) {
 			w := newEndWorld(t)
 			setHandoff(t, w.adm, w.rec, endTenant, endCorrelation, 0, toConsole)
-			if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, $2, NULL, NULL, 'operator:op_synthetic_1', now())`, bridge.CapCreateEscalationCase, tenant); err != nil {
+			if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, $2, NULL, NULL, 'operator:op_synthetic_1', now())`, firstPackID("cap.create_escalation_case"), tenant); err != nil {
 				t.Fatal(err)
 			}
 			log, out := injLog()

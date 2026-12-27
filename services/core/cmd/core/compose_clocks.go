@@ -8,6 +8,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/trustlimits"
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
@@ -49,6 +50,15 @@ func trustLimitsOf(v packload.Pack) (trustlimits.Limits, contracts.TrustLimitsV3
 	var doc contracts.TrustLimitsV3
 	if err := doc.UnmarshalJSON(v.Limits[foundPath]); err != nil {
 		return trustlimits.Limits{}, contracts.TrustLimitsV3{}, inputsFail("the pack's trust limits cannot be read", err)
+	}
+	if doc.AllowedUnderFreeze != nil {
+		handoff, err := packdoc.HandoffOf(v.Pack)
+		if err == nil {
+			err = packdoc.CheckFreezeAllowance(handoff, *doc.AllowedUnderFreeze)
+		}
+		if err != nil {
+			return trustlimits.Limits{}, contracts.TrustLimitsV3{}, inputsFail("the pack's trust limits allow on a frozen target what is not a step of its handoff (freeze)", err)
+		}
 	}
 	return found, doc, nil
 }
