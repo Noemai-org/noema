@@ -20,7 +20,11 @@
 -- A tenant that is stopped when this file runs takes the clock now, so the grants open at that stop stay dead after its clear.
 
 ALTER TABLE public.tenant ADD COLUMN kill_switch_engaged_at timestamptz NOT NULL DEFAULT 'epoch';
+-- The tenant table forces row security (0030), and the migration login is neither a superuser nor BYPASSRLS, so a plain UPDATE by it matches no row and says nothing. The owner may lift the force for
+-- this one statement and put it back; both run in this file's transaction, so no other session sees the table without it.
+ALTER TABLE public.tenant NO FORCE ROW LEVEL SECURITY;
 UPDATE public.tenant SET kill_switch_engaged_at = clock_timestamp() WHERE kill_switch;
+ALTER TABLE public.tenant FORCE ROW LEVEL SECURITY;
 
 CREATE FUNCTION public.tenant_kill_switch_epoch() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
