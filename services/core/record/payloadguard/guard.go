@@ -391,6 +391,10 @@ func CommaJoinedRun(s string) int { return longestRun(strings.ReplaceAll(s, ",",
 // audit and ops surfaces only, never on the customer overlay or in an arm.
 var targetReference = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\z`)
 
+// typedReference is the form `<vertical>.<kind>:<id>` that the explanation's recorder requires of a disclosed reference before it appends (explanation/recorder, resourceref.Parse). The exemption of
+// disclosed_refs admits only that form, so a bare number from another writer of the event is still refused (C1 and SR2 on noema#1929).
+var typedReference = regexp.MustCompile(`\A[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}\z`)
+
 // candidatesResolved is the one event type whose payload names the reference at places of its own (A2159): the ranker's result, platform/candidaterank AuditPayload.
 const candidatesResolved = "CANDIDATES_RESOLVED"
 
@@ -419,7 +423,7 @@ func dropResolvedReferences(payload any) {
 const explanationRendered = "EXPLANATION_RENDERED"
 
 // dropDisclosedReferences empties, in the decoded copy of an EXPLANATION_RENDERED payload, the strings of the `disclosed_refs` list of each item of the top-level `claims` list (A2318), each only when it has
-// the shape of targetReference: the same shape and limits as A2159, by the structure and not by a path. Every other string stays for the walk. The reader masks what it serves of them (record/reconstruct).
+// the typed form and the shape of targetReference: the limits of A2159, by the structure and not by a path. Every other string stays for the walk. The reader masks what it serves of them (record/reconstruct).
 func dropDisclosedReferences(payload any) {
 	m, _ := payload.(map[string]any)
 	claims, _ := m["claims"].([]any)
@@ -427,7 +431,7 @@ func dropDisclosedReferences(payload any) {
 		claim, _ := c.(map[string]any)
 		refs, _ := claim["disclosed_refs"].([]any)
 		for i, r := range refs {
-			if s, ok := r.(string); ok && targetReference.MatchString(s) {
+			if s, ok := r.(string); ok && typedReference.MatchString(s) && targetReference.MatchString(s) {
 				refs[i] = ""
 			}
 		}
