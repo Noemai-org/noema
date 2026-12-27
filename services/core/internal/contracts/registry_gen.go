@@ -519,6 +519,7 @@ var Types = map[string]func() any{
 	"mode-config.v1#OperatorPrincipal":                                                  func() any { return new(ModeConfigV1OperatorPrincipal) },
 	"mode-config.v1#Segment":                                                            func() any { return new(ModeConfigV1Segment) },
 	"mode-config.v1#WriteMode":                                                          func() any { return new(ModeConfigV1WriteMode) },
+	"mode-held-payload.v1":                                                              func() any { return new(ModeHeldPayloadV1) },
 	"money.v1":                                                                          func() any { return new(MoneyV1) },
 	"money.v1#CurrencyCode":                                                             func() any { return new(MoneyV1CurrencyCode) },
 	"money.v1#MinorAmount":                                                              func() any { return new(MoneyV1MinorAmount) },
