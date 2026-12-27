@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, pretty_bytes
+from benchmark.runner.frozen import FROZEN
 
 Json = dict[str, Any]
 LAYERS = ("GENERATED", "HELD_OUT", "PARTNER")
@@ -19,6 +20,8 @@ def _pidgin_or_code_switched(case: Json) -> bool:
 
 def subset_suite(src: Path, case_ids: Sequence[str], dst: Path, suite_name: str) -> None:
     manifest = json.loads((src / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["suite_id"] in FROZEN:
+        raise ValueError(f"{manifest['suite_id']} is frozen and is not scored again (A1986)")
     by_id = {e["case_id"]: e for e in manifest["cases"]}
     missing = sorted(set(case_ids) - set(by_id))
     if missing:
