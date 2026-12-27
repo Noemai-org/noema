@@ -74,6 +74,7 @@ type Components struct {
 	// packRoutes and packFacts are the router of the tenants' pack sets and the policy fact source of each pack (by pack_ref), for the worker's runnable question of a node of a pack other
 	// than the single one (GW1, A1359). Nil without a pack set.
 	packRoutes *packRouter
+	heldSlots  *heldSlots // Trust's view of the effect slots, plugged when the Execution side exists (EXE-05)
 	packFacts  map[string]intakeadapters.FactSource
 	// PolicyDocuments are the policy versions of the loaded packs, for the control references the reconstruction shows beside an applied rule (PCK-06, A1958). Not a component; nil without a pack.
 	PolicyDocuments []reconstruct.PolicyDocument
@@ -509,6 +510,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			parts.Service.MatterReasons = wired.MatterReasons // A2158
+			if c.heldSlots, err = newHeldSlots(pack, c.packRoutes, timeout); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			clar = clarificationsIn{Records: records, Verified: verified, Router: wired.packRoutes(), IDs: ids, Logger: logger, Questions: packQuestions(wordsOfTenants(wired.PackSets, d.Explainer.TemplatesOfSets, nil))}
 			if err := composeClarifications(clar, parts.Service); err != nil { // AMB-02
 				closeAll()
@@ -920,7 +925,8 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	if wpath != nil && wpath.side != nil {
-		plugGovernedSlots(parts.Service, wpath.side.Slots) // A1437: the governed gate reads the action's effect slot over the tenant's own execution login
+		plugGovernedSlots(parts.Service, wpath.side.Slots)          // A1437: the governed gate reads the action's effect slot over the tenant's own execution login
+		plugHeldSlots(parts.Service, c.heldSlots, wpath.side.Slots) // EXE-05: T12 allows no write whose slot an earlier one holds
 		// EXE-13: each tenant's tripwire stops before its login closes.
 		closeExec = closeBoth(wpath.side.startTripwires(ctx), closeExec)
 	}

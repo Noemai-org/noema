@@ -154,9 +154,9 @@ func (e *recordedExecutor) Execute(ctx context.Context, s orchestrator.Session, 
 	case orchestrator.ReceiptVoided:
 		e.w.calls = append(e.w.calls, "replay:"+grantID)
 		return orchestrator.Receipt{}, errReplay
-	case orchestrator.ReceiptBudgetSpent:
+	case orchestrator.ReceiptBudgetSpent, orchestrator.ReceiptSlotHeld:
 		e.w.calls = append(e.w.calls, "refused:"+grantID)
-		return orchestrator.Receipt{GrantID: grantID, Class: orchestrator.ReceiptBudgetSpent}, nil
+		return orchestrator.Receipt{GrantID: grantID, Class: e.first[grantID]}, nil
 	}
 	r, err := e.w.Execute(ctx, s, grantID)
 	if _, seen := e.first[grantID]; !seen {

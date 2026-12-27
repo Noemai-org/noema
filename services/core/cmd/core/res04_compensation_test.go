@@ -216,6 +216,31 @@ func TestACompensationStillPendingVoidsTheWrite(t *testing.T) {
 	w.mustBeVoid(t, grant, w.execute(t, grant), controller.VoidRevalidationFailed, "")
 }
 
+// A2313 (OD-P-327, REQ-RES-004): a compensation that is not the whole amount in one entry is not observed as one, and the write is stopped all the same: the grant is void and nothing is sent.
+func TestACompensationThatIsNotTheWholeAmountIsNotConfirmedAndStillStopsTheWrite(t *testing.T) {
+	t.Parallel()
+	for name, parts := range map[string]func(whole int64) []int64{
+		"smaller":    func(whole int64) []int64 { return []int64{whole - 1} },
+		"larger":     func(whole int64) []int64 { return []int64{whole + 1} },
+		"two halves": func(whole int64) []int64 { return []int64{whole / 2, whole / 2} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newR4World(t, true)
+			w.openTarget(t)
+			grant := w.reference(t)
+			w.src.compensateInParts(t, parts)
+			out := w.execute(t, grant)
+			if out.Void == "" || out.Receipt != nil || w.commands(t, "create_complaint") != 0 {
+				t.Fatalf("outcome %+v; want a void grant and no command", out)
+			}
+			if n := w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'REVALIDATION_FAILED' AND payload->>'changed_fact' = $2`, g2pTenant, controller.FactCompensation); n != 0 {
+				t.Errorf("the Record says the compensation was observed (%d)", n)
+			}
+		})
+	}
+}
+
 // A1965: after a confirmed compensation no further write is made, a write the pack lists for a frozen target included.
 func TestAListedWriteIsStoppedByTheCompensationToo(t *testing.T) {
 	t.Parallel()
