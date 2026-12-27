@@ -101,6 +101,7 @@ func memEnv(t *testing.T, trustKeys string, tg g2pTarget) Env {
 		"NOEMA_TRUST_GRANT_LIFETIME_MS": "600000", "NOEMA_TRUST_RECORD_LIFETIME_MS": "600000", "NOEMA_TRUST_TX_TIMEOUT_MS": "10000", EnvTrustKeyDir: trustKeys, EnvTrustKeyMaxActive: "1",
 		EnvGrantSigningKeyDir: "/synthetic/grant-signing-keys", EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "1",
 		casesource.EnvURL: tg.URL, casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
+		EnvEvidenceSourceCase:       packCaseSource(t), // a case binding and a status word belong to a named system (A707, A1037)
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
 	}
 	return Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
@@ -127,10 +128,16 @@ func newMemWorld(t *testing.T) *memWorld {
 	signingtest.Register(t, admin, execRing)
 	signers := recordsig.All(t, admin, "mem01", map[string]chain.Signer{executionWriter: execRing, trustRecordIdentity: trustRing})
 	in := twIn(t)
+	in.Unopenable = &unopenableHandoffs{log: redactedLog(nil)}                              // EXE-18, A2121: the Recorder refuses to wire without the counter of handoffs nobody can open
 	packs := packFromVerified(func(Env) (packload.Pack, error) { return in.Verified, nil }) // the production pack source over the one verified load, with its limits files
 	in.Pack, err = packs(Env{})
 	memNoErr(t, "pack", err)
 	w.seed(t, in.Pack.PackBytes(), signers, clk)
+	// TRU-21 (A2285): a capability with no mode setting is inactive, and Trust grants no step of it (NO_CONFIG). The tenant's own setting makes the write the scenario asks for a governed one.
+	tenantAdmin := testpg.EmitterLogin(t, admin, dsn, memTenant, "admin")
+	setHandoff(t, tenantAdmin, &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: signers}, memTenant, memCorr, 0, toConsole) // GOVERNED needs the tenant's own setting of where its handoffs go (A2043)
+	_, err = tenantAdmin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_mem01', now())`, memCapability())
+	memNoErr(t, "the capability's mode setting", err)
 
 	env := memEnv(t, trustKeys, w.target)
 	records := memRecordReads{w.pools["record_read"]}
@@ -161,7 +168,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	comps.Ports.Recorder, comps.Ports.Evidence, comps.Ports.Trust = rec, memSealedEvidence{}, w.trust.Trust
 	memNoErr(t, "escalation plan", plugEscalationPlan(deps, env, comps, w.trust))
 
-	seams, gaps, err := completeCaseSeams(env, writePathSeams{})
+	seams, gaps, err := completeCaseSeams(env, packs, nil, clk, writePathSeams{})
 	if err != nil || len(gaps) > 0 {
 		t.Fatalf("case seams: %v %v", gaps, err)
 	}
@@ -173,7 +180,9 @@ func newMemWorld(t *testing.T) *memWorld {
 	if wp.side == nil || len(wp.side.Controllers) != 1 {
 		t.Fatalf("the Execution side is not complete: %v", wp.gaps)
 	}
-	w.acts, w.steps, err = composeWorkerActivities(env, deps, comps, w.trust, wp.side)
+	var planned plannedSteps
+	w.acts, planned, err = composeWorkerActivities(env, deps, comps, w.trust, wp.side)
+	w.steps = planned.trust
 	if err != nil || w.acts == nil || w.steps == nil {
 		t.Fatalf("worker activities %v, steps %v: %v", w.acts, w.steps, err)
 	}
