@@ -154,7 +154,11 @@ func TestATokenSignedByAnotherProviderOrTamperedIsRefused(t *testing.T) {
 		forged["sub"] = "usr_mallory"
 		id, err = r.cl.VerifyIDToken(parts[0]+"."+b64(forged)+"."+parts[2], "n-1")
 		mustRefuse(t, alg+": claims replaced, signature kept", id, err)
-		id, err = r.cl.VerifyIDToken(good[:len(good)-2]+"AA", "n-1")
+		flip := byte('A') // the first character of the signature, made a different one: a replaced tail could equal the original (one signature in 256 ends in a zero byte) and the token would then be unchanged
+		if parts[2][0] == 'A' {
+			flip = 'B'
+		}
+		id, err = r.cl.VerifyIDToken(parts[0]+"."+parts[1]+"."+string(flip)+parts[2][1:], "n-1")
 		mustRefuse(t, alg+": signature changed", id, err)
 		id, err = r.cl.VerifyIDToken(parts[0]+"."+parts[1], "n-1")
 		mustRefuse(t, alg+": two parts", id, err)
