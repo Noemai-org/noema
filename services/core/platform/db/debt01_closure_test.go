@@ -16,7 +16,7 @@ import (
 // debt01Violations reads the catalog of one migrated database and returns every way a receipt could reach execution_receipt other than receipt_insert and
 // its verifying trigger, or a runtime login could reach a signing key. Empty means the control holds. It is shared by the clean-database test and by the planted-fault tests
 // (debt01_mutants_test.go), which show that each kind of second path makes it non-empty.
-func debt01Violations(t *testing.T, pool *pgxpool.Pool) []string {
+func debt01Violations(t *testing.T, pool *pgxpool.Pool, extraRuntimeRoles ...string) []string {
 	t.Helper()
 	var out []string
 	// strs runs a query whose one column is text and returns what it found, one line per row.
@@ -91,7 +91,7 @@ func debt01Violations(t *testing.T, pool *pgxpool.Pool) []string {
 	// 4. No runtime power can become the owner of the receipt table and the verifier, whatever the INHERIT and SET options of its membership.
 	if v := strs("membership", `SELECT r.rolname || ' (member=' || pg_has_role(r.rolname, 'noema_migrator', 'MEMBER')::text || ', set=' || pg_has_role(r.rolname, 'noema_migrator', 'SET')::text || ')'
 		FROM pg_roles r WHERE r.rolname = ANY($1::text[]) AND (pg_has_role(r.rolname, 'noema_migrator', 'MEMBER') OR pg_has_role(r.rolname, 'noema_migrator', 'SET'))
-		ORDER BY 1`, []string{"execution_rw", "trust_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_read", "record_append"}); len(v) != 0 {
+		ORDER BY 1`, append([]string{"execution_rw", "trust_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_read", "record_append"}, extraRuntimeRoles...)); len(v) != 0 {
 		out = append(out, fmt.Sprintf("runtime powers that can become noema_migrator = %v", v))
 	}
 
