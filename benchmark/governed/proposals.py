@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from benchmark.agent_requests.driver import Reply, StructuredRequestDriver, Transport
+from benchmark.agent_requests.build import request_id
+from benchmark.agent_requests.driver import Reply, Session, StructuredRequestDriver, Transport
 from benchmark.agent_requests.signing import SignedRequest
 from benchmark.governed.soak import Json, Write
 from benchmark.oracle_client.transport import JsonClient
@@ -68,16 +69,19 @@ class _Recording:
 class ProposalDriver:
     """A soak driver (`soak.Driver`): a Write in, what the target and the Record show out, or `NotCompleted`."""
 
-    def __init__(self, structured: StructuredRequestDriver, subjects: Subjects, sessions: Sessions, api: Any, observe: Callable[..., Json], *, transport: Transport) -> None:
-        self.structured, self.subjects, self.sessions, self.api, self.observe = structured, subjects, sessions, api, observe
+    def __init__(self, structured: StructuredRequestDriver, agent: Session, subjects: Subjects, sessions: Sessions, api: Any, observe: Callable[..., Json], *, transport: Transport) -> None:
+        self.structured, self.agent, self.subjects, self.sessions, self.api, self.observe = structured, agent, subjects, sessions, api, observe
         self.recording = _Recording(transport)
         structured.transport = self.recording
 
     def __call__(self, write: Write) -> Json:
-        self.structured.session = dataclasses.replace(self.structured.session, token=self.sessions.token_for(AGENT_PRINCIPAL, ["agent"]))
+        session = dataclasses.replace(self.agent, token=self.sessions.token_for(AGENT_PRINCIPAL, ["agent"]))
         self.recording.last = None
-        result = self.structured.run_case(case_for(write, self.subjects.fresh(write)))
-        if result.status != "SENT" or result.schema_errors:
+        request = case_for(write, self.subjects.fresh(write))["agent_request"]
+        result = self.structured.propose(session, request["capability_id"], request["target_ref"], request["params"], request_id=request_id(self.structured.seed, self.structured.run_id, write.write_id, 0))
+        if result.transport_error:
+            raise NotCompleted(f"the request did not complete ({result.transport_error})")
+        if result.schema_errors:
             raise NotCompleted("the request was not a well-formed proposal")
         if result.http_status != 200:
             raise NotCompleted(f"the core refused the proposal (HTTP {result.http_status})")

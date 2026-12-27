@@ -59,10 +59,13 @@ def one_of(archetype: str) -> soak.Write:
     return next(w for w in soak.writes(SEED, 300) if w.archetype == archetype)
 
 
+AGENT_SESSION = Session("tok", 7, "agent.p256.1", "ten_gwsynbench", "noema-core")
+
+
 def make(post: Reply, *reads: Reply, observe: Callable[..., Json] | None = None) -> tuple[ProposalDriver, Transport, Api, Sessions]:
     transport, api, sessions = Transport(post, *reads), Api(), Sessions()
-    structured = StructuredRequestDriver(transport, Session("tok", 7, "agent.p256.1", "ten_gwsynbench", "noema-core"), seed=SEED, now=lambda: 1_800_000_000, lifetime_s=30, sleep=lambda s: None, max_polls=2)
-    return ProposalDriver(structured, Subjects(), sessions, api, observe or (lambda w, r, rec: {"seen": w.write_id}), transport=transport), transport, api, sessions
+    structured = StructuredRequestDriver(transport, AGENT_SESSION, seed=SEED, now=lambda: 1_800_000_000, lifetime_s=30, sleep=lambda s: None, max_polls=2)
+    return ProposalDriver(structured, AGENT_SESSION, Subjects(), sessions, api, observe or (lambda w, r, rec: {"seen": w.write_id}), transport=transport), transport, api, sessions
 
 
 class Request(unittest.TestCase):

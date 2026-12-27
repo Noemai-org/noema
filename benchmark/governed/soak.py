@@ -188,8 +188,8 @@ def main(argv: list[str], *, status: Callable[[], int | None] | None = None, obs
     from benchmark.agent_requests.driver import StructuredRequestDriver
     from benchmark.agent_requests.http_transport import HttpTransport
     transport = transport or HttpTransport(args.api_url, timeout_s=args.settle_timeout_s)
-    structured = StructuredRequestDriver(transport, agent, seed=args.seed, now=lambda: int(time.time()), lifetime_s=30, sleep=time.sleep, max_polls=max(1, int(args.settle_timeout_s)), poll_s=1)
-    drive = ProposalDriver(structured, subjects, sessions or DirSessionProvider(args.session_dir), api or PublicApi(args.api_url), observer, transport=transport)
+    structured = StructuredRequestDriver(transport, {}, seed=args.seed, now=lambda: int(time.time()), lifetime_s=30, sleep=time.sleep, max_polls=max(1, int(args.settle_timeout_s)), poll_s=1)
+    drive = ProposalDriver(structured, agent, subjects, sessions or DirSessionProvider(args.session_dir), api or PublicApi(args.api_url), observer, transport=transport)
     try:
         if hasattr(observer, "start") and not wait_then_start(observer, status or (lambda: _status(args.readyz_url)), args):
             return 1
