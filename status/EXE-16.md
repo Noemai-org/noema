@@ -232,3 +232,21 @@ The core, the contracts and the model service held 1643 findings at the base and
 ## Pre-work for the next agent
 - Exact next step: read the first CI run of the four stacks; retire mock-case (the next PR).
 - Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
+
+# Session 2026-12-27 16:00 WAT · EXE-16, mock-case is retired (HO and a builder, A2309)
+
+## Audit (AGENTS 3a, 3b)
+| order item | Satisfied before this PR | What this PR does |
+|---|---|---|
+| Move every scenario and test that used mock-case to the ledger target, then retire mock-case in its own PR | scenarios and core tests moved in #1942; stacks in the bench-stacks PR | the safety tests of mock-case move into `synthetic/mock_ledger` first (`e4e8673b1`), then the synthetic case system, its workflow and its recordings go |
+| No safety test is deleted, only moved | n/a | the table in the PR body maps each retired test to the test that proves the property now |
+
+## Session summary
+- Commits: moved tests `e4e8673b1` (no red: the properties already held; nine hand mutants of the ledger were run against the moved files alone, none survived), red `d17822593` (nothing that runs may name the case system), retirement `acf73c691`, workflows `246e97f2f` (`mock-case.yml` deleted, `mock-race.yml` extended; CI, for the Founder), a wording fix `cfb9fdeec`.
+- `mock-race.yml` now also prints and checks TEN-03 and TEN-04 and runs on `main` when a mock changes; TEN-04's line says `seed=none` (it used to carry a number).
+- Not run: any real stack; see the bench-stacks PR.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after this merges, a hostile read from `main`.
+- Do not touch: recordings, `packs/fintech_g1_compile.json`, `benchmark/compile_acceptance`.
