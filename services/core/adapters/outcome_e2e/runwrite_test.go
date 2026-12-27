@@ -7,7 +7,7 @@ package outcomee2e_test
 // through the test-only bench client. The ports of the services that are not built (Interpreter, Evidence, Trust, Explainer, Admissions) are test doubles; Trust's
 // double issues a real signed grant for a recorded decision. All data is SYNTHETIC.
 //
-// These tests live here and not in execution/e2e (A210) because the architecture lint refuses a package under execution/ that reaches outcome/, test files included
+// These tests live here and not under execution/ (A210) because the architecture lint refuses a package under execution/ that reaches outcome/, test files included
 // (rule import-boundary), and A210 says no lint rule changes: this package already holds Execution, Outcome and the bench client, under adapters/. Raised on noema#576.
 
 import (

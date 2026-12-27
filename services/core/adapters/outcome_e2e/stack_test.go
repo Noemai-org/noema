@@ -88,6 +88,12 @@ func (c *tickClock) jump(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
+func (c *tickClock) set(at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = at
+}
+
 // waiter is the simulated-time wait between read retries: it moves the clock and costs no real time.
 type waiter struct{ clk *tickClock }
 

@@ -7,7 +7,7 @@ package orchestrator_test
 //
 // These are the eight tests of the G1 card, written before RunWrite exists, so the package does not compile. The ports here are plain doubles of services built
 // elsewhere (Trust, the Execution Controller, the Outcome verifier, the Record journal); the real-stack run against mock-case is the separate end-to-end task
-// (execution/e2e). The doubles are scripted by the answer each port gives; none of them fakes a target fault.
+// (adapters/outcome_e2e). The doubles are scripted by the answer each port gives; none of them fakes a target fault.
 
 import (
 	"context"

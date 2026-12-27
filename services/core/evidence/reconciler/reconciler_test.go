@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 
 	"github.com/Noemai-org/noema/services/core/evidence/injection"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
@@ -33,11 +34,11 @@ import (
 )
 
 const (
-	tenant  = "ten_demo"
-	ledger  = "fin.src.core_ledger"
-	sw      = "fin.src.switch"
-	dest    = "fin.src.destination"
-	caseSys = "fin.src.case_system"
+	tenant    = "ten_demo"
+	ledger    = "fin.src.core_ledger"
+	sw        = "fin.src.switch"
+	dest      = "fin.src.destination"
+	workItems = "fin.src.case_system"
 )
 
 // expected is the identity the pack's manifest expects of its mapping.
@@ -70,8 +71,13 @@ func ruleSet(t *testing.T) *reconcile.RuleSet {
 
 func theMapping(t *testing.T, rs *reconcile.RuleSet) *mapping.Mapping {
 	t.Helper()
-	mraw := mustRead(t, packDir, "evidence_mapping", "mapping.v1.json")
-	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{ledger, sw, dest, caseSys}), expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
+	return mappingOf(t, rs, packDir, expected)
+}
+
+func mappingOf(t *testing.T, rs *reconcile.RuleSet, dir, id string) *mapping.Mapping {
+	t.Helper()
+	mraw := mustRead(t, dir, "evidence_mapping", "mapping.v1.json")
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{ledger, sw, dest, workItems}), id, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(dir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,8 +135,24 @@ func build(t *testing.T, specs ...spec) *world {
 	return buildWith(t, ruleSet(t), specs...)
 }
 
+// buildWorkItems is build over the frozen SYNTHETIC pack of an enterprise that keeps work items: the shipped pack names no list-only source, and the contract still allows one.
+func buildWorkItems(t *testing.T, specs ...spec) *world {
+	t.Helper()
+	dir := filepath.Join(packDir, "..", "fixtures", "workitems", "fintech")
+	rs, err := reconcile.ParseRuleSet(mustRead(t, dir, "recon_rules", "rules.v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buildOver(t, rs, mappingOf(t, rs, dir, packpin.Mapping(filepath.Join("fixtures", "workitems", "fintech"))), specs...)
+}
+
 // buildWith is build over a given rule set.
 func buildWith(t *testing.T, rs *reconcile.RuleSet, specs ...spec) *world {
+	t.Helper()
+	return buildOver(t, rs, theMapping(t, rs), specs...)
+}
+
+func buildOver(t *testing.T, rs *reconcile.RuleSet, m *mapping.Mapping, specs ...spec) *world {
 	t.Helper()
 	w := &world{st: &store{payloads: map[string][]byte{}}}
 	for i, s := range specs {
@@ -149,7 +171,7 @@ func buildWith(t *testing.T, rs *reconcile.RuleSet, specs ...spec) *world {
 	}
 	var err error
 	w.clk = clock.NewManual(now)
-	w.rec, err = reconciler.New(reconciler.Config{RuleSet: rs, Mapping: theMapping(t, rs), Payloads: payloadread.Reader{Screen: cleanScreen{}, Correlation: corrOf, Alert: noAlert{}, Payloads: w.st}, Clock: w.clk})
+	w.rec, err = reconciler.New(reconciler.Config{RuleSet: rs, Mapping: m, Payloads: payloadread.Reader{Screen: cleanScreen{}, Correlation: corrOf, Alert: noAlert{}, Payloads: w.st}, Clock: w.clk})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +379,7 @@ func TestTheReconciliationIDFollowsTheStatusOfAnItemAndTheMapping(t *testing.T) 
 	base := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	rs := ruleSet(t)
 	raw := strings.Replace(string(mustRead(t, packDir, "evidence_mapping", "mapping.v1.json")), `"mapping_id": "fin.map.v1"`, `"mapping_id": "fin.map.v2"`, 1)
-	m2, err := mapping.Parse([]byte(raw), rs, withMappedSources([]byte(raw), []string{ledger, sw, dest, caseSys}), "fin.map.v2@2", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
+	m2, err := mapping.Parse([]byte(raw), rs, withMappedSources([]byte(raw), []string{ledger, sw, dest, workItems}), "fin.map.v2@2", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Skipf("the mapping cannot be re-identified in this fixture: %v", err)
 	}
@@ -532,7 +554,7 @@ func withMappedSources(raw []byte, base []string) []string {
 	return out
 }
 
-func caseList(complete bool, ids ...string) map[string]any {
+func workItemList(complete bool, ids ...string) map[string]any {
 	items := []any{}
 	for _, id := range ids {
 		items = append(items, map[string]any{"case_id": id, "transaction_ref": "tx_a", "status": "OPEN", "created_by_intent": "x", "owner_queue": "q", "epoch": "1"})
@@ -540,10 +562,10 @@ func caseList(complete bool, ids ...string) map[string]any {
 	return map[string]any{"items": items, "complete": complete}
 }
 
-// A1254 A1, REQ-RES-001, INV-19: a case list is a list entity; the Reconciler skips it in Classify (it feeds the rule set nothing) and gives Facts for it, so readseal, T9 and T10 read it alike.
+// A1254 A1, REQ-RES-001, INV-19: a list of work items is a list entity; the Reconciler skips it in Classify (it feeds the rule set nothing) and gives Facts for it, so readseal, T9 and T10 read it alike.
 func TestAListOnlySourceIsSkippedByClassifyAndHasFacts(t *testing.T) {
 	agreeing := []spec{sourcePosted(), switchIs("SUCCESS")}
-	w := build(t, append(agreeing, spec{source: caseSys, payload: caseList(true, "cas_a")})...)
+	w := buildWorkItems(t, append(agreeing, spec{source: workItems, payload: workItemList(true, "cas_a")})...)
 	if got := classify(t, w); got.Classification == "" {
 		t.Fatalf("got %+v", got)
 	}
@@ -552,12 +574,12 @@ func TestAListOnlySourceIsSkippedByClassifyAndHasFacts(t *testing.T) {
 	if err != nil || len(one) == 0 {
 		t.Fatalf("facts %v err %v", one, err)
 	}
-	w2 := build(t, append(agreeing, spec{source: caseSys, payload: caseList(true, "cas_a", "cas_b")})...)
+	w2 := buildWorkItems(t, append(agreeing, spec{source: workItems, payload: workItemList(true, "cas_a", "cas_b")})...)
 	two, err := w2.rec.Facts(ctx(t), tenant, w2.items[len(w2.items)-1])
 	if err != nil || reflect.DeepEqual(one, two) {
 		t.Fatalf("the facts do not follow the list: %v %v", one, two)
 	}
-	w3 := build(t, append(agreeing, spec{source: caseSys, payload: caseList(false, "cas_a")})...)
+	w3 := buildWorkItems(t, append(agreeing, spec{source: workItems, payload: workItemList(false, "cas_a")})...)
 	if f, err := w3.rec.Facts(ctx(t), tenant, w3.items[len(w3.items)-1]); err != nil || len(f) == 0 {
 		t.Fatalf("an incomplete list: %v %v", f, err)
 	}
