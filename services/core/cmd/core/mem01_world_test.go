@@ -140,6 +140,11 @@ func newMemWorld(t *testing.T) *memWorld {
 	in.Pack, err = packs(Env{})
 	memNoErr(t, "pack", err)
 	w.seed(t, in.Pack.PackBytes(), signers, clk)
+	// TRU-21 (A2285): a capability with no mode setting is inactive, and Trust grants no step of it (NO_CONFIG). The tenant's own setting makes the write the scenario asks for a governed one.
+	tenantAdmin := testpg.EmitterLogin(t, admin, dsn, memTenant, "admin")
+	setHandoff(t, tenantAdmin, &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: signers}, memTenant, memCorr, 0, toConsole) // GOVERNED needs the tenant's own setting of where its handoffs go (A2043)
+	_, err = tenantAdmin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_mem01', now())`, memCapability())
+	memNoErr(t, "the capability's mode setting", err)
 
 	env := memEnv(t, trustKeys, w.target)
 	records := memRecordReads{w.pools["record_read"]}
