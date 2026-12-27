@@ -67,6 +67,7 @@ record/anchorstatus/pg.go|record_verification_result|0|verify
 record/bundle/export.go|record_chain_head,record_event|0|verify
 record/chain/verify.go|record_event|0|login
 record/verify/anchors.go|record_verification_result|0|result-writer
+record/verify/correction_evidence.go|record_event|0|verify
 record/verify/signatures.go|record_event|0|verify
 record/verify/verify.go|record_chain_head,record_event,tenant|0|verify
 trust/exposure/expiry.go|decision_grant,exposure_entry,exposure_release,grant_spend|0|login
