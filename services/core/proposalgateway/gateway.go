@@ -230,6 +230,7 @@ func (g *Gateway) advance(ctx context.Context, v Verified, p contracts.ActionPro
 	if got.Deduplicated {
 		var err error
 		if prog, err = g.c.Journal.Progress(ctx, v.Session.TenantID, got.CorrelationID); err != nil {
+			diagnoseRecordFailure("progress", err)
 			return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE")
 		}
 		if len(prog.Rejected) > 0 {

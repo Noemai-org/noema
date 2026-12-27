@@ -119,6 +119,7 @@ func (m Admission) Admit(ctx context.Context, p contracts.ActionProposalV1, s un
 // refusedAfter records the rejection, then refuses with code. A Record that cannot take it makes the answer UNDETERMINED (EC-E16).
 func refusedAfter(ctx context.Context, r Rejections, s interpreter.Subject, reasons []understanding.Reason, refusal *Refusal) error {
 	if err := r.Rejected(ctx, s, reasons); err != nil {
+		diagnoseRecordFailure("rejected", err)
 		return undetermined("RECORD_INTEGRITY_FAILURE")
 	}
 	return refusal

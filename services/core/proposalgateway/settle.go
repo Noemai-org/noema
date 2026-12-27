@@ -25,6 +25,7 @@ func (g *Gateway) settle(ctx context.Context, in Inbound, v Verified, f *failure
 	if v.SignatureSHA256 != "" {
 		code, found, err := g.c.Journal.RefusedSignature(ctx, in.Agent.Tenant, v.SignatureSHA256)
 		if err != nil {
+			diagnoseRecordFailure("refused-signature", err)
 			return undetermined("RECORD_INTEGRITY_FAILURE")
 		}
 		if found {
@@ -41,6 +42,7 @@ func (g *Gateway) settle(ctx context.Context, in Inbound, v Verified, f *failure
 		return nil
 	case f.shape:
 		if err := g.c.Admit.Reject(ctx, v.Session, correlationID, []understanding.Reason{understanding.ReasonShape}); err != nil {
+			diagnoseRecordFailure("reject-shape", err)
 			return undetermined("RECORD_INTEGRITY_FAILURE")
 		}
 	}
