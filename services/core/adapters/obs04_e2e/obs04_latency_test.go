@@ -22,7 +22,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
@@ -216,7 +215,7 @@ func (w *benchWorld) issueFor(ctx context.Context, n int) (grantID, idemKey stri
 	}
 	now := w.clk.Now()
 	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_ob%06d", n), DecisionID: fmt.Sprintf("dec_ob%06d", n), PrincipalID: principal, IntentHash: hash(1),
-		CapabilityID: bridge.CapCreateEscalationCase, TargetRef: target, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
+		CapabilityID: capCreate, TargetRef: target, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
 		PolicyVersion: policyScope + "@1.0", PackVersion: "fintech@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
 		Nonce: "n_ob" + letters(n), SingleUse: true, TenantID: tenant, CorrelationID: corr}
 	canon, err := crypto.CanonicalJSON(g)
