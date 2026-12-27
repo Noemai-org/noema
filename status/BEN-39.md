@@ -856,3 +856,10 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Pre-work for the next agent
 - Exact next step: #1594 merges this branch, takes the goldens test file from its own branch, and regenerates the UI types.
 - Do not touch: `contracts/schemas/reconstruction.v4.json` (pinned).
+
+## CONFLICT DETECTED, 2026-12-27 · UI root for reconstruction.v5 (REQ-UI-001, INV-02, AGENT-27)
+- Affected: the UI reading `reconstruction.v5`; `tools/codegen/test_codegen.py::test_the_front_end_bundle_holds_only_what_a_root_reaches`.
+- Evidence: main's `record-event.v6` now references the core reason codes (`CoreReasonCode`). With `reconstruction.v5` as a UI root, `ui/src/contract_types/record_event_v6.ts` and `enums_v3.ts` carry `CoreReasonCode` into the client bundle, and the test above fails (the internal reason-code names must not ship, SoT INV-02, REQ-UI-001).
+- Safer reading applied: the UI root and the UI's v5 types are taken out of this PR (`ui/` and `tools/codegen/ts.json` as on the base). The core view, the schema and the golden tests stay. The evidence panel stays on v4 until the contract keeps reason codes out of what the UI reaches.
+- Alternatives: (a) a UI-facing reconstruction.v5 view that omits payload kinds holding core reason codes; (b) the generator emits only the event types the UI root names; (c) accept the names in the bundle (needs a Founder ruling; weakens the test).
+- Blast radius: the evidence panel's Mode 2 display. Decision required: Architect, which of (a) or (b).
