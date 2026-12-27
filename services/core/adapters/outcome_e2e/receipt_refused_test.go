@@ -1,9 +1,9 @@
-package e2e_test
+package outcomee2e_test
 
 // EXE-04 / DEBT-01 (REQ-EXE-004, REQ-SEC-005, INV-03, INV-04, EC-X09; DEC-2026-11-01 D12, D13), noema#90 carried onto the Ed25519 world: the controller does
 // not verify a receipt itself any more, the database does (migration 0013). A receipt the database refuses (NS001) is never written, the attempt stays
 // DISPATCHING for the sweeper, and the one thing written is a SECURITY_EVENT SIGNATURE_INVALID in a transaction of its own. The fault is real: the
-// signer holds another key than the one registered for the identity, against the real database and the real mock-case. SYNTHETIC.
+// signer holds another key than the one registered for the identity, against the real database and the real ledger. SYNTHETIC.
 
 import (
 	"errors"
@@ -11,26 +11,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 )
 
 func TestAReceiptTheDatabaseRefusesIsNeverWrittenAndTheSweeperTakesTheAttemptOver(t *testing.T) {
-	st := newStack(t, startMockCase(t))
-	grant, err := st.trust.IssueCreate(bg(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := newStack(t)
+	grant := st.issued(t, write{})
 	genuine := st.ctl.Receipts
 	forger, err := signingtest.RingAt(t.TempDir(), "forger", 1) // same identity and key ID, another private key: not the registered one
 	if err != nil {
 		t.Fatal(err)
 	}
 	st.ctl.Receipts = forger
-	_, err = (bridge.GrantExecutor{Controller: st.ctl}).ExecuteGrant(bg(t), tenant, grant)
+	_, err = st.ctl.Execute(bg(t), tenant, grant)
 	if !errors.Is(err, controller.ErrReceiptSignature) {
-		t.Fatalf("ExecuteGrant = %v, want an error wrapping ErrReceiptSignature", err)
+		t.Fatalf("Execute = %v, want an error wrapping ErrReceiptSignature", err)
 	}
 	if n := st.count(t, `SELECT count(*) FROM execution_receipt WHERE grant_id = $1`, grant); n != 0 {
 		t.Fatalf("%d receipt(s) stored for a receipt the database refused", n)

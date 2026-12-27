@@ -1,12 +1,14 @@
 // Package effectsource builds the connector of a governed capability from its binding data and hands it to the core as the plain ports the core defines (GW1, A1330; A949, A1225; REQ-EXE-010,
-// REQ-VER-001; INV-14). It is the one place of the evidence layer that imports the reference adapters; cmd/core calls Build and imports no adapter. May import: adapters/native, evidence/effectread, evidence/entityread, internal/contracts, outcome/effectfinding, outcome/effectverify.
+// REQ-VER-001; INV-14). It is the one place of the evidence layer that imports the reference adapters; cmd/core calls Build and imports no adapter. May import: adapters/native, evidence/effectread, evidence/entityread, internal/contracts, outcome/effectfinding, outcome/effectverify, platform/sourceread.
 package effectsource
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/outcome/effectfinding"
 	"github.com/Noemai-org/noema/services/core/outcome/effectverify"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // Target is one system of the binding: its address, the files of its two credentials and the client to reach it with. The write credential is optional and is never the read credential.
@@ -139,11 +142,52 @@ func (c *Connector) VersionToken(ctx context.Context, tenant, subjectRef string)
 	return s.VersionToken, nil
 }
 
+// failedRead is a refused read as the evidence port names it, so the evidence layer records what happened and whether bytes arrived (INV-19), with the connector's own error still in its chain.
+type failedRead struct {
+	*sourceread.ReadError
+	cause error
+}
+
+func (e failedRead) Unwrap() error { return e.cause }
+
+// readFailure says which failure of the port an error of a read is. An error that is no answer to a read, such as an entity the binding does not name, is left as it is.
+func readFailure(err error) error {
+	out := &sourceread.ReadError{Failure: sourceread.FailureMalformed}
+	var status native.ReadStatusError
+	var unreadable native.UnreadableError
+	var timeout net.Error
+	switch {
+	case errors.As(err, &status):
+		out.RawCode, out.RetryAfter, out.RawHash = strconv.Itoa(status.Status), status.RetryAfter, status.RawHash
+		switch {
+		case status.Status == http.StatusNotFound:
+			out.Failure = sourceread.FailureNotFound
+		case status.Status == http.StatusUnauthorized, status.Status == http.StatusForbidden:
+			out.Failure = sourceread.FailureUnauthorized
+		case status.Status == http.StatusTooManyRequests, status.RetryAfter > 0:
+			out.Failure = sourceread.FailureRateLimited
+		case status.Status >= http.StatusInternalServerError:
+			out.Failure = sourceread.FailureUnavailable
+		}
+	case errors.As(err, &unreadable):
+		out.RawCode, out.RawHash = "BODY", unreadable.RawHash
+	case errors.Is(err, native.ErrSubjectNotHeld):
+		out.Failure, out.RawCode = sourceread.FailureUnauthorized, "SUBJECT_NOT_HELD"
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
+		out.Failure, out.RawCode = sourceread.FailureTimeout, "TIMEOUT"
+	case errors.Is(err, native.ErrNoAnswer):
+		out.Failure, out.RawCode = sourceread.FailureUnavailable, "NO_ANSWER"
+	default:
+		return err
+	}
+	return failedRead{ReadError: out, cause: err}
+}
+
 // ReadEntity is entityread.Connector: the rows of one evidence entity about one subject, with the read credential, as the tenant asked for (a tenant this connector does not serve is refused).
 func (c *Connector) ReadEntity(ctx context.Context, tenant contracts.CommonV1TenantId, entity, subjectRef string) (entityread.Reading, error) {
 	r, err := c.of(tenant).Read(ctx, tenant, entity, subjectRef)
 	if err != nil {
-		return entityread.Reading{}, err
+		return entityread.Reading{}, readFailure(err)
 	}
 	return entityread.Reading{Rows: r.Rows, AsOf: r.AsOf, RawHash: r.RawHash, Synthetic: r.Synthetic}, nil
 }

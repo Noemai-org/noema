@@ -1,4 +1,4 @@
-package e2e_test
+package outcomee2e_test
 
 // Ruling of 8 Nov 2026 on noema#330: the execution-receipt.v1 schema text decides what a receipt's logical_action holds (a PackId). This test reads the
 // RECEIPT events the real controller wrote through the real stack, decodes each payload with the generated contract type (required members, no unknown
@@ -38,15 +38,11 @@ func packIDPattern(t *testing.T) *regexp.Regexp {
 
 func TestEveryReceiptTheRealControllerWritesIsAValidExecutionReceipt(t *testing.T) {
 	packID := packIDPattern(t)
-	if packID.MatchString("ESCALATE_CASE") {
+	if packID.MatchString(logicalWrite) {
 		t.Fatal("the PackId pattern accepts an action label; the check below would prove nothing")
 	}
-	st := newStack(t, startMockCase(t))
-	first, err := st.trust.IssueCreate(bg(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	runEscalate(t, st, first)
+	st := newStack(t)
+	execute(t, st.ctl, st.issued(t, write{}))
 	rows, err := st.admin.Query(bg(t), `SELECT payload FROM record_event WHERE event_type = 'RECEIPT' ORDER BY seq`)
 	if err != nil {
 		t.Fatal(err)

@@ -1,73 +1,40 @@
-package e2e_test
+package outcomee2e_test
 
 // The stored Record must carry what the audit and provenance checks need, including after a restart (S9) and a policy change during execution
 // (S11). REQ-AUD-001, REQ-AUD-002, REQ-AUD-003, REQ-EXE-006, INV-10, INV-11, INV-21; EC-E09, EC-E10. Each test runs the real stack against the real
-// mock-case, appends through the real appender, and reads back through the audit path (record_read_chain_t and reconstruct.Build) with no other
+// ledger, appends through the real appender, and reads back through the audit path (record_read_chain_t and reconstruct.Build) with no other
 // source. These were written failing-first against the Record as built on 6 Nov 2026. All data is SYNTHETIC.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
-	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 )
-
-type reconItem struct {
-	Facts map[string]any `json:"facts"`
-}
-type reconSection struct {
-	Kind  string      `json:"kind"`
-	Items []reconItem `json:"items"`
-}
-
-func reconstructSections(t *testing.T, st *stack) map[string][]reconItem {
-	t.Helper()
-	body, err := reconstruct.Build(bg(t), st.reader(t), tenant, correlation)
-	if err != nil {
-		t.Fatalf("the audit path cannot reconstruct a correlation the real Execution wrote: %v", err)
-	}
-	var r struct {
-		Sections []reconSection `json:"sections"`
-	}
-	if err := json.Unmarshal(body, &r); err != nil {
-		t.Fatal(err)
-	}
-	out := map[string][]reconItem{}
-	for _, s := range r.Sections {
-		out[s.Kind] = s.Items
-	}
-	return out
-}
 
 // G1 (ACTION, every case): a receipt written by the real controller must be reconstructable, and its ACTION must name the capability that was
 // executed (a pack capability ID, execution-receipt.v1 logical_action: PackId). The controller wrote the idempotency key's logical action
-// ("ESCALATE_CASE") there, which breaks the contract, so the audit path refused every real receipt.
+// (a label of the plan) there, which breaks the contract, so the audit path refused every real receipt.
 func TestTheRecordOfARealWriteReconstructsAndNamesTheCapability(t *testing.T) {
-	st := newStack(t, startMockCase(t))
-	first, err := st.trust.IssueCreate(bg(t))
+	st := newStack(t)
+	execute(t, st.ctl, st.issued(t, write{}))
+	r, err := st.reconstruct(t)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("the audit path cannot reconstruct a correlation the real Execution wrote: %v", err)
 	}
-	runEscalate(t, st, first)
-	action := reconstructSections(t, st)["ACTION"]
+	action := r.items("ACTION")
 	if len(action) == 0 {
 		t.Fatal("the ACTION section is empty after a real write")
 	}
-	want := map[string]bool{capCreate: false, capRoute: false}
 	for _, it := range action {
-		if c, ok := it.Facts["capability_id"].(string); ok {
-			want[c] = true
+		if it["capability_id"] == capReverse {
+			return
 		}
 	}
-	for c, seen := range want {
-		if !seen {
-			t.Errorf("no ACTION item names capability %s", c)
-		}
-	}
+	t.Errorf("no ACTION item names the capability %s: %v", capReverse, action)
 }
 
 var errCrash = errors.New("injected crash (S9)")
@@ -75,18 +42,15 @@ var errCrash = errors.New("injected crash (S9)")
 // G2 (S9, times): the process dies after the spend and the dispatch. The sweeper writes the receipt OUTCOME_UNKNOWN. That receipt must say when the
 // attempt was made (the committed spend, grant_spend.spent_at), not when the sweeper ran; the time it was written is the RECEIPT event's own `at`.
 func TestARestartedAttemptsReceiptKeepsTheTimeOfTheAttempt(t *testing.T) {
-	st := newStack(t, startMockCase(t))
-	grant, err := st.trust.IssueCreate(bg(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := newStack(t)
+	grant := st.issued(t, write{})
 	st.ctl.Boundary = func(p controller.Point) error {
 		if p == controller.PointAfterDispatch {
 			return errCrash
 		}
 		return nil
 	}
-	if _, err := (bridge.GrantExecutor{Controller: st.ctl}).ExecuteGrant(bg(t), tenant, grant); err == nil {
+	if _, err := st.ctl.Execute(bg(t), tenant, grant); err == nil {
 		t.Fatal("the injected crash did not stop the run")
 	}
 	st.ctl.Boundary = nil // the restarted process
@@ -95,7 +59,7 @@ func TestARestartedAttemptsReceiptKeepsTheTimeOfTheAttempt(t *testing.T) {
 	if n, err := st.ctl.Recover(bg(t), tenant); err != nil || n != 1 {
 		t.Fatalf("Recover = %d, %v; want 1 receipt", n, err)
 	}
-	var attempted, dispatchedAt time.Time
+	var attempted time.Time
 	if err := st.admin.QueryRow(bg(t), `SELECT spent_at FROM grant_spend WHERE grant_id = $1`, grant).Scan(&attempted); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +67,8 @@ func TestARestartedAttemptsReceiptKeepsTheTimeOfTheAttempt(t *testing.T) {
 	if err := st.admin.QueryRow(bg(t), `SELECT json->>'dispatched_at' FROM execution_receipt WHERE grant_id = $1`, grant).Scan(&s); err != nil {
 		t.Fatal(err)
 	}
-	if dispatchedAt, err = time.Parse(time.RFC3339Nano, s); err != nil {
+	dispatchedAt, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if !dispatchedAt.Truncate(time.Millisecond).Equal(attempted.Truncate(time.Millisecond)) {
@@ -111,16 +76,20 @@ func TestARestartedAttemptsReceiptKeepsTheTimeOfTheAttempt(t *testing.T) {
 	}
 }
 
+// policyMoved is Trust after a newer version of the grant's policy took effect.
+type policyMoved struct{ controller.Binder }
+
+func (policyMoved) ActivePolicyVersion(context.Context, controller.Grant) (string, error) {
+	return policyScope + "@9.9", nil
+}
+
 // G3 (S11, policy version): a policy change after issue voids the grant at E4. The Record must say which policy version the grant was issued under,
 // on the void and on the revalidation it failed, and the audit path must serve it.
 func TestAPolicyChangeDuringExecutionLeavesThePolicyVersionInTheRecord(t *testing.T) {
-	st := newStack(t, startMockCase(t))
-	grant, err := st.trust.IssueCreate(bg(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.trust.policyChanged.Store(true)
-	run, err := (bridge.GrantExecutor{Controller: st.ctl}).ExecuteGrant(bg(t), tenant, grant)
+	st := newStack(t)
+	grant := st.issued(t, write{})
+	st.ctl.Bind = policyMoved{st.trust}
+	run, err := st.ctl.Execute(bg(t), tenant, grant)
 	if err != nil || run.Void != "POLICY_SUPERSEDED" {
 		t.Fatalf("run = %+v, %v; want a void grant (POLICY_SUPERSEDED)", run, err)
 	}
@@ -137,8 +106,12 @@ func TestAPolicyChangeDuringExecutionLeavesThePolicyVersionInTheRecord(t *testin
 		t.Errorf("GRANT_VOIDED payload %v: policy_version = %v, want %q", p, p["policy_version"], want)
 	}
 	served := false
-	for _, it := range reconstructSections(t, st)["AUTHORITY"] {
-		if it.Facts["reason"] == "POLICY_SUPERSEDED" && it.Facts["policy_version"] == want {
+	r, err := st.reconstruct(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range r.items("AUTHORITY") {
+		if it["reason"] == "POLICY_SUPERSEDED" && it["policy_version"] == want {
 			served = true
 		}
 	}
@@ -150,12 +123,9 @@ func TestAPolicyChangeDuringExecutionLeavesThePolicyVersionInTheRecord(t *testin
 // S11 and the receipt contract (execution-receipt.v1: logical_action is a pack ID, not a label of the plan; definition of done 3c, A131: both changes were unguarded):
 // in a real write, REVALIDATION_PASSED carries the policy version the grant was issued under, and the RECEIPT event's logical_action is the capability ID of the grant.
 func TestARealWriteRecordsThePolicyVersionOnRevalidationAndTheCapabilityAsTheReceiptsLogicalAction(t *testing.T) {
-	st := newStack(t, startMockCase(t))
-	grant, err := st.trust.IssueCreate(bg(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	runEscalate(t, st, grant)
+	st := newStack(t)
+	grant := st.issued(t, write{})
+	execute(t, st.ctl, grant)
 	payloadOf := func(eventType string) map[string]any {
 		var raw []byte
 		if err := st.admin.QueryRow(bg(t), `SELECT payload FROM record_event WHERE event_type = $1 AND object_ref = $2 ORDER BY seq LIMIT 1`, eventType, grant).Scan(&raw); err != nil {
@@ -170,7 +140,7 @@ func TestARealWriteRecordsThePolicyVersionOnRevalidationAndTheCapabilityAsTheRec
 	if p := payloadOf("REVALIDATION_PASSED"); p["policy_version"] != policyScope+"@1.0" {
 		t.Errorf("REVALIDATION_PASSED payload %v: policy_version = %v, want %q", p, p["policy_version"], policyScope+"@1.0")
 	}
-	if p := payloadOf("RECEIPT"); p["logical_action"] != capCreate {
-		t.Errorf("RECEIPT payload: logical_action = %v, want the capability %q (a pack ID, not a label)", p["logical_action"], capCreate)
+	if p := payloadOf("RECEIPT"); p["logical_action"] != capReverse {
+		t.Errorf("RECEIPT payload: logical_action = %v, want the capability %q (a pack ID, not a label)", p["logical_action"], capReverse)
 	}
 }
