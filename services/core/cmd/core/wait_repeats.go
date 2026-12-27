@@ -37,12 +37,16 @@ func (c *waitContinuation) claim(ctx context.Context, tenantID string, a investi
 	who, unknown := c.sessionOf(ctx, tenantID, a.CorrelationID) // read before the row is locked, so that one claim never waits for a second place in the same pool
 	var decided orchestrator.Decision
 	step, err := store.Repeat(ctx, tenantID, c.machine, a.Investigation, func(ctx context.Context, correlationID string) (investigations.RepeatStep, error) {
-		next, err := c.nextStep(ctx, tenantID, correlationID, a, kind)
+		next, held, err := c.nextStep(ctx, tenantID, correlationID, a, kind)
 		if err != nil || next.GaveUp == 0 {
 			return next, err
 		}
 		if unknown != nil {
 			return investigations.RepeatStep{}, unknown
+		}
+		if held != "" {
+			decided = failedDecision(held, a.IntentRef)
+			return next, nil
 		}
 		decided, err = c.decideFailed(ctx, who, a)
 		return next, err
@@ -68,40 +72,45 @@ func (c *waitContinuation) claim(ctx context.Context, tenantID string, a investi
 }
 
 // nextStep judges from the Record, while the row is locked, what follows. A conversation that spent a grant is recovery's or a person's (INV-07). The last repeat is only called failed by the process that ran
-// it, or once nobody can be running it any more.
-func (c *waitContinuation) nextStep(ctx context.Context, tenantID, correlationID string, a investigations.About, kind claimKind) (investigations.RepeatStep, error) {
+// it, or once nobody can be running it any more. held is Trust's decision when the Record has it already, from a process that stopped before the move: it stands, whatever pack or number is loaded now (INV-21).
+func (c *waitContinuation) nextStep(ctx context.Context, tenantID, correlationID string, a investigations.About, kind claimKind) (step investigations.RepeatStep, held string, err error) {
 	none := investigations.RepeatStep{}
 	rows, err := c.rows.Chain(ctx, tenantID)
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
 	made, err := investigations.RepeatsOf(rows, a.Investigation)
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
 	stated := 0
 	if c.repeats != nil {
 		stated = c.repeats(tenantID, a.IntentNode)
 	}
-	last := made > 0 && made >= stated
+	if made > 0 {
+		if held, err = failedSinceRepeat(rows, a.Investigation.ID, correlationID); err != nil {
+			return none, "", err
+		}
+	}
+	last := made > 0 && (made >= stated || held != "")
 	err = stoppedIn(rows, c.clock.Now(), c.run, correlationID)
 	switch {
 	case errors.Is(err, slotanswer.ErrSuperseded):
-		return none, nil
+		return none, "", nil
 	case errors.Is(err, errAnswerInFlight):
 		if kind == claimStill || (kind == claimOwed && last) {
-			return none, nil
+			return none, "", nil
 		}
 	case err != nil:
-		return none, err
+		return none, "", err
 	}
 	if last {
-		return investigations.RepeatStep{GaveUp: made}, nil
+		return investigations.RepeatStep{GaveUp: made}, held, nil
 	}
 	if kind == claimEnded {
-		return none, nil
+		return none, "", nil
 	}
-	return investigations.RepeatStep{Repeat: made + 1}, nil
+	return investigations.RepeatStep{Repeat: made + 1}, "", nil
 }
 
 // giveUpAfterLast escalates at once when the evaluation that failed here was the last repeat. A process that is stopping leaves it to the next one's rounds, so its stop is not held longer by it.

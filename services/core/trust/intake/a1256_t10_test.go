@@ -71,6 +71,7 @@ func TestA1256EachOtherCaseStillEscalatesAtT10(t *testing.T) {
 		cap  string
 	}{
 		"a different reason":                    {Reconciliation{Classification: reconcile.ExecutionOutcomeUnknown, EscalateReason: tPackCode + "_other"}, goodDisposition(), tCreateCap},
+		"the reason of a failed evaluation":     {unknownOutcome, other(func(d *dispFake) { d.d.ReasonCodes = []string{"EVALUATION_FAILED"} }), tCreateCap}, // A2315 gives it no wider pass (status/OUT-04.md)
 		"a disposition not on the Record":       {unknownOutcome, &dispFake{}, tCreateCap},
 		"a disposition for another intent":      {unknownOutcome, other(func(d *dispFake) { d.d.IntentID = "int_synth0002" }), tCreateCap},
 		"a disposition for another correlation": {unknownOutcome, other(func(d *dispFake) { d.d.CorrelationID = "corr_synth02" }), tCreateCap},

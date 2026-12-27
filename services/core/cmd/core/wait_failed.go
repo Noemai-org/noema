@@ -44,8 +44,25 @@ func escalatingNow(inv orchestrator.Investigation) orchestrator.Investigation {
 	return inv
 }
 
+// failedDecision is the recorded decision of a failed evaluation, by its id.
+func failedDecision(id, intentRef string) orchestrator.Decision {
+	return orchestrator.Decision{ID: id, Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: intentRef}
+}
+
+// failedSinceRepeat is the decision of a failed evaluation that the Record holds after the last repeat of the investigation, or none.
+func failedSinceRepeat(rows []chain.Row, investigationID, correlationID string) (string, error) {
+	from := 0
+	for i, r := range rows {
+		if r.EventType == "INVESTIGATION_RESUMED" && r.ObjectRef == investigationID {
+			from = i + 1
+		}
+	}
+	id, _, _, err := unstartedHandoff(rows[from:], correlationID)
+	return id, err
+}
+
 // startOwed starts, once the Record has been still for a run's time, the handoffs that a stopped process or a fault left unstarted. The start is asked for again and not the evaluation: no target is written to by it, and
-// the workflow is one for each decision.
+// the workflow is one for each decision. Each has a time of its own, so one that hangs does not hold the others.
 func (c *waitContinuation) startOwed(ctx context.Context, tenantID string) {
 	waiting, err := c.list(ctx, tenantID, (*investigations.Store).Escalating)
 	if err != nil || len(waiting) == 0 {
@@ -54,17 +71,15 @@ func (c *waitContinuation) startOwed(ctx context.Context, tenantID string) {
 		}
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.run)
-	defer cancel()
-	rows, err := c.rows.Chain(ctx, tenantID)
+	rows, err := c.chainOf(ctx, tenantID)
 	if err != nil {
 		c.failed("", err)
 		return
 	}
 	for _, a := range waiting {
-		decisionID, grantID, owed, err := unstartedHandoff(rows, a.CorrelationID)
+		_, _, owed, err := unstartedHandoff(rows, a.CorrelationID)
 		if err == nil && owed {
-			err = c.startAgain(ctx, tenantID, a, rows, decisionID, grantID)
+			err = c.startAgain(ctx, tenantID, a)
 		}
 		if err != nil {
 			c.failed(a.Investigation.ID, err)
@@ -72,7 +87,24 @@ func (c *waitContinuation) startOwed(ctx context.Context, tenantID string) {
 	}
 }
 
-func (c *waitContinuation) startAgain(ctx context.Context, tenantID string, a investigations.About, rows []chain.Row, decisionID, grantID string) error {
+func (c *waitContinuation) chainOf(ctx context.Context, tenantID string) ([]chain.Row, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.run)
+	defer cancel()
+	return c.rows.Chain(ctx, tenantID)
+}
+
+// startAgain reads the Record once more, because the starts before this one took time.
+func (c *waitContinuation) startAgain(ctx context.Context, tenantID string, a investigations.About) error {
+	ctx, cancel := context.WithTimeout(ctx, c.run)
+	defer cancel()
+	rows, err := c.rows.Chain(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	decisionID, grantID, owed, err := unstartedHandoff(rows, a.CorrelationID)
+	if err != nil || !owed {
+		return err
+	}
 	switch err := stoppedIn(rows, c.clock.Now(), c.run, a.CorrelationID); {
 	case errors.Is(err, errAnswerInFlight), errors.Is(err, slotanswer.ErrSuperseded): // it may be starting now, or it started: its first write spent a grant
 		return nil
@@ -83,8 +115,7 @@ func (c *waitContinuation) startAgain(ctx context.Context, tenantID string, a in
 	if err != nil {
 		return err
 	}
-	d := orchestrator.Decision{ID: decisionID, Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: a.IntentRef}
-	return c.handoffs.StartHandoff(telemetry.WithCorrelation(ctx, a.CorrelationID), s, a.Investigation, d, grantID)
+	return c.handoffs.StartHandoff(telemetry.WithCorrelation(ctx, a.CorrelationID), s, a.Investigation, failedDecision(decisionID, a.IntentRef), grantID)
 }
 
 // unstartedHandoff reads from the Record the decision of a failed evaluation whose handoff may not have started. It is owed while Trust has not answered for its first write, and when Trust allowed it: then the grant that
