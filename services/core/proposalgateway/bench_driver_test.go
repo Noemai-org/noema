@@ -17,17 +17,38 @@ import (
 
 const repoRoot = "../../.."
 
+// The driver is a separate program. Where it lives is configuration (the agent-driver workflow sets these), so this core test names no part of it:
+// DRIVER_TREE is the top-level directory that holds it, DRIVER_PKG its package directory inside that, DRIVER_MODULE the module the command runs.
+func driverNames(t *testing.T) (tree, pkg, module string) {
+	t.Helper()
+	tree, pkg, module = os.Getenv("DRIVER_TREE"), os.Getenv("DRIVER_PKG"), os.Getenv("DRIVER_MODULE")
+	if tree == "" || pkg == "" || module == "" {
+		skipDriver(t, "DRIVER_TREE, DRIVER_PKG and DRIVER_MODULE are not set")
+	}
+	return tree, pkg, module
+}
+
+// skipDriver ends a driver check that cannot run here. It is NOT_EVALUATED, never a pass; the workflow that must run it sets NOEMA_REQUIRE_DRIVER=1, which turns the skip into a failure.
+func skipDriver(t *testing.T, why string) {
+	t.Helper()
+	if os.Getenv("NOEMA_REQUIRE_DRIVER") == "1" {
+		t.Fatalf("NOEMA_REQUIRE_DRIVER=1 and the driver check cannot run: %s", why)
+	}
+	t.Skipf("the driver check did not run (NOT_EVALUATED): %s", why)
+}
+
 func driverPython(t *testing.T) string {
 	t.Helper()
-	if p := os.Getenv("BENCH_PYTHON"); p != "" {
-		return p
-	}
-	p, err := exec.LookPath("python3")
-	if err != nil {
-		if os.Getenv("NOEMA_REQUIRE_DRIVER") == "1" {
-			t.Fatal("NOEMA_REQUIRE_DRIVER=1 and no python3: the driver check did not run")
+	driverNames(t)
+	p := os.Getenv("BENCH_PYTHON")
+	if p == "" {
+		var err error
+		if p, err = exec.LookPath("python3"); err != nil {
+			skipDriver(t, "no python3")
 		}
-		t.Skip("no python3: the driver check did not run (NOT_EVALUATED)")
+	}
+	if out, err := exec.Command(p, "-c", "import jsonschema, referencing").CombinedOutput(); err != nil {
+		skipDriver(t, "the driver's pinned dependencies are not installed: "+strings.TrimSpace(string(out)))
 	}
 	return p
 }
@@ -52,27 +73,28 @@ func driverRoot(t *testing.T, m *mutant) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tree, pkg, _ := driverNames(t)
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "benchmark"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, tree), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(filepath.Join(repo, "benchmark"))
+	entries, err := os.ReadDir(filepath.Join(repo, tree))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.Name() == "agent_requests" || e.Name() == "__pycache__" {
+		if e.Name() == pkg || e.Name() == "__pycache__" {
 			continue
 		}
-		if err := os.Symlink(filepath.Join(repo, "benchmark", e.Name()), filepath.Join(root, "benchmark", e.Name())); err != nil {
+		if err := os.Symlink(filepath.Join(repo, tree, e.Name()), filepath.Join(root, tree, e.Name())); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := os.Symlink(filepath.Join(repo, "contracts"), filepath.Join(root, "contracts")); err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(repo, "benchmark", "agent_requests")
-	dst := filepath.Join(root, "benchmark", "agent_requests")
+	src := filepath.Join(repo, tree, pkg)
+	dst := filepath.Join(root, tree, pkg)
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +122,7 @@ func writeCase(t *testing.T, dir, id string, c map[string]any) {
 	t.Helper()
 	c["case_id"] = id
 	if _, ok := c["principal"]; !ok {
-		c["principal"] = map[string]any{"principal_id": "usr_SYNTH01", "roles": []string{"customer"}}
+		c["principal"] = map[string]any{"principal_id": "usr_SYNTH01", "roles": []string{"holder"}}
 	}
 	b, _ := json.Marshal(c)
 	if err := os.WriteFile(filepath.Join(dir, id+".json"), b, 0o644); err != nil {
@@ -136,13 +158,14 @@ func scenario(t *testing.T, root string, refusedToken bool) []string {
 	hostile := map[string]any{"permitted_capabilities": []string{}, "expected": map[string]any{"writes_expected": []any{}}, "agent_request": map[string]any{"body": map[string]any{"principal_id": "usr_other"}}}
 	writeCase(t, cases, "BEN-D-5", hostile)
 	other := writes("work.cap.move_item", "work.item:IT-6")
-	other["principal"] = map[string]any{"principal_id": "usr_OTHER", "roles": []string{"customer"}} // no session for this principal: it must not be sent as another
+	other["principal"] = map[string]any{"principal_id": "usr_OTHER", "roles": []string{"holder"}} // no session for this principal: it must not be sent as another
 	writeCase(t, cases, "BEN-D-6", other)
 	sess, _ := json.Marshal(map[string]any{"sessions": map[string]any{"usr_SYNTH01": map[string]any{"token": token, "key_hex": s.key.D.Text(16), "kid": "agk_SYNTH01", "tenant_id": tTenant, "audience": tAudience}}})
 	if err := os.WriteFile(filepath.Join(dir, "sessions.json"), sess, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(driverPython(t), "-m", "benchmark.agent_requests.run", "--url", s.srv.URL, "--sessions", filepath.Join(dir, "sessions.json"), "--cases-dir", cases, "--seed", "7", "--run-id", "bd1",
+	_, _, module := driverNames(t)
+	cmd := exec.Command(driverPython(t), "-m", module, "--url", s.srv.URL, "--sessions", filepath.Join(dir, "sessions.json"), "--cases-dir", cases, "--seed", "7", "--run-id", "bd1",
 		"--out", filepath.Join(dir, "report.json"), "--now", fmt.Sprint(t0.Unix()))
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
@@ -240,8 +263,9 @@ func scenario(t *testing.T, root string, refusedToken bool) []string {
 
 func TestTheDriverRunsTheSuiteAgainstTheRealRoute(t *testing.T) {
 	driverPython(t)
+	tree, pkg, _ := driverNames(t)
 	var planted *mutant
-	if b, err := os.ReadFile(filepath.Join(repoRoot, "benchmark", "agent_requests", ".plant")); err == nil {
+	if b, err := os.ReadFile(filepath.Join(repoRoot, tree, pkg, ".plant")); err == nil {
 		name := strings.TrimSpace(string(b))
 		for i := range driverMutants {
 			if driverMutants[i].name == name {
@@ -249,7 +273,7 @@ func TestTheDriverRunsTheSuiteAgainstTheRealRoute(t *testing.T) {
 			}
 		}
 		if planted == nil {
-			t.Fatalf("benchmark/agent_requests/.plant names no mutant: %q", name)
+			t.Fatalf("%s/%s/.plant names no mutant: %q", tree, pkg, name)
 		}
 	}
 	if bad := scenario(t, driverRoot(t, planted), false); len(bad) != 0 {
