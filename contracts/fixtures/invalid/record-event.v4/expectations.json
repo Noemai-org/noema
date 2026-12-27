@@ -246,5 +246,11 @@
   "ExplanationNoClaimPayload__a_claim.json": "maxItems",
   "ExplanationNoClaimPayload__no_decision.json": "required",
   "ExplanationNoClaimPayload__no_template.json": "required",
-  "ExplanationNoClaimPayload__free_text.json": "additionalProperties"
+  "ExplanationNoClaimPayload__free_text.json": "additionalProperties",
+  "PolicyEvaluatedPayload__empty_rule_ids.json": "minItems",
+  "PolicyNoRuleMatchedPayload__no_policy_version.json": "required",
+  "PolicyNoRuleMatchedPayload__a_version_without_its_policy.json": "pattern",
+  "PolicyNoRuleMatchedPayload__carries_an_empty_rule_list.json": "additionalProperties",
+  "PolicyNoRuleMatchedPayload__carries_a_reason.json": "additionalProperties",
+  "PolicyNoRuleMatchedPayload__carries_the_outcome.json": "additionalProperties"
 }

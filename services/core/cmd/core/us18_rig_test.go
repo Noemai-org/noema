@@ -7,6 +7,7 @@ package main
 // fixed step); the facts of a write step; the confirmation terms (us18Terms, unless a test names the pack's); the Executor and Verifier, which count their calls. All data is SYNTHETIC (AGENT-25).
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -99,7 +100,9 @@ var us18Pack = func() (s struct {
 	if err != nil {
 		panic(err)
 	}
-	if err := json.Unmarshal(raw, &s); err != nil || len(s.Before.Items) == 0 || len(s.After.Items) == 0 {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber() // as the payload reader decodes: an amount is a whole number, never a float
+	if err := dec.Decode(&s); err != nil || len(s.Before.Items) == 0 || len(s.After.Items) == 0 {
 		panic("testdata/us18_scenario.json does not hold the scenario")
 	}
 	return s

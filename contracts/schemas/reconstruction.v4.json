@@ -750,6 +750,7 @@
             "HANDOFF_OPENED",
             "INCIDENT_OPENED",
             "POLICY_EVALUATED",
+            "POLICY_NO_RULE_MATCHED",
             "POST_REMEDY_WATCH_CLOSED",
             "POST_REMEDY_WATCH_OPENED",
             "RECEIPT",
@@ -1362,6 +1363,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedServedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "POLICY_NO_RULE_MATCHED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PolicyNoRuleMatchedPayload"
               }
             }
           }

@@ -48,7 +48,12 @@ func (r *restRevalidator) Revalidate(context.Context, controller.Grant, controll
 
 func packDescriptors(t *testing.T) []contracts.CapabilityDescriptorV3 {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	return packDescriptorsOf(t, "fintech_v1.json")
+}
+
+func packDescriptorsOf(t *testing.T, packFile string) []contracts.CapabilityDescriptorV3 {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(psrcPacks(), packFile))
 	if err != nil {
 		t.Fatal(err)
 	}

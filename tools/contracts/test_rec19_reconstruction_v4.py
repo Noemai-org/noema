@@ -35,6 +35,7 @@ BOUND = {
     "CIRCUIT_STATE_CHANGED": "CircuitStateChangedPayload",  # minor 4.8 (A1548)
     "TRIPWIRE_FIRED": "TripwireFiredPayload",  # minor 4.9 (A1768)
     "POLICY_EVALUATED": "PolicyEvaluatedPayload",  # minor 4.10 (A1593)
+    "POLICY_NO_RULE_MATCHED": "PolicyNoRuleMatchedPayload",  # minor 4.14 (A2303)
     "HANDOFF_OPENED": "HandoffOpenedPayload",  # minor 4.13 (A1891)
     "TRUST_REFUSED": "TrustRefusedServedPayload",  # minor 4.11 (A205); the union of its three forms at 4.15 (A2156)
     "SLA_EVALUATED": "SlaEvaluatedPayload",  # minor 4.12 (A1862, A1887)
