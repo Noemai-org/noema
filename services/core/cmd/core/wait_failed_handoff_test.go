@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/slotanswer"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -151,6 +152,22 @@ func TestA2315ACrashAtAnyStepLeavesOneDecisionAndOneHandoff(t *testing.T) {
 		w.round()
 		w.one("the next process", r, 1)
 	})
+	t.Run("after the decision, and another pack is loaded", func(t *testing.T) { // INV-21: Trust's answer under another pack is not the recorded one, which stands; nor is the evaluation run again under a larger number
+		w, r := handsOff(t)
+		mend := func() {}
+		w.runner.then = func(wtCall) error { mend = w.breaks(clzTenant, noRecord); return errors.New(rpFault) }
+		w.round()
+		mend()
+		w.svc.PackVersion = "synthetic.pack@1.0.1"
+		w.cont = w.process()
+		w.states(w.cont, 5)
+		made := len(w.runner.made())
+		w.round()
+		w.one("the next process, with another pack", r, 1)
+		if len(w.runner.made()) != made {
+			t.Error("an evaluation that Trust decided was run again")
+		}
+	})
 	t.Run("after the move, before the start", func(t *testing.T) {
 		w, r := handsOff(t)
 		r.then = func(orchestrator.EscalationRequest) error { return errors.New(rpFault) }
@@ -194,6 +211,66 @@ func TestA2315ACrashAtAnyStepLeavesOneDecisionAndOneHandoff(t *testing.T) {
 			t.Errorf("started %d times", len(r.got))
 		}
 	})
+}
+
+// rfHangs is a start that never answers for one investigation.
+type rfHangs struct {
+	first string
+	mu    sync.Mutex
+	got   []string
+}
+
+func (h *rfHangs) StartHandoff(ctx context.Context, _ orchestrator.Session, inv orchestrator.Investigation, _ orchestrator.Decision, _ string) error {
+	h.mu.Lock()
+	h.got = append(h.got, inv.ID)
+	h.mu.Unlock()
+	if inv.ID == h.first {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return ctx.Err()
+}
+
+// REQ-RCV-001: a handoff that cannot start does not keep the ones after it from starting.
+func TestA2315AStartThatHangsDoesNotHoldTheOthers(t *testing.T) {
+	w, r := handsOff(t)
+	r.then = func(orchestrator.EscalationRequest) error { return errors.New(rpFault) }
+	w.round()
+	w.one("neither started", r, 1)
+	const second, corr = resInv + "z", ansCorr + "z" // listed after the first
+	for _, q := range []string{
+		`ALTER TABLE investigation DISABLE TRIGGER USER`,
+		`INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref, asserted_by)
+			SELECT tenant_id, '` + second + `', input_received_ref || 'z', '` + corr + `', state, state_version, principal_ref, principal_role, authn_ref, asserted_by FROM investigation`,
+		`ALTER TABLE investigation ENABLE TRIGGER USER`,
+	} {
+		if _, err := w.admin.Exec(clzCtx(t), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := &rfHangs{first: resInv}
+	w.cont.handoffs, w.cont.rows = h, rfCopied{w.cont.rows, corr}
+	w.clk.Advance(w.cont.run + time.Second)
+	w.cont.run = 2 * time.Second
+	w.cont.startOwed(clzCtx(t), clzTenant)
+	if strings.Join(h.got, " ") != resInv+" "+second || strings.Contains(w.failed.all(), second) {
+		t.Errorf("started %v, failures %s", h.got, w.failed.all())
+	}
+}
+
+// rfCopied gives the Record of the first conversation as a second one's too.
+type rfCopied struct {
+	slotanswer.ChainRows
+	corr string
+}
+
+func (c rfCopied) Chain(ctx context.Context, tenantID string) ([]chain.Row, error) {
+	rows, err := c.ChainRows.Chain(ctx, tenantID)
+	for _, r := range rows {
+		r.CorrelationID = c.corr
+		rows = append(rows, r)
+	}
+	return rows, err
 }
 
 func TestA2315TwoWorkersMakeOneDecisionAndOneHandoff(t *testing.T) {
