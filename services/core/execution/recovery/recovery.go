@@ -119,8 +119,8 @@ type Handler struct {
 // later answer has superseded it. It also needs the declared retry_safety of the write's capability to allow a retry explicitly (INV-24, A2297;
 // the retry still needs a new grant, AGENT-08). An ALLOW without that is ESCALATE with an ops alert. A Trust error, panic, UNKNOWN, an
 // outcome that is not one of the seven, or an ALLOW with no decision is UNKNOWN: ESCALATE with an ops alert (REQ-RCV-001, PERD 30.2).
-// Any other Trust outcome escalates without an alert, because Trust recorded why. If the alert cannot be delivered the result is still
-// ESCALATE and the delivery error is returned. ctx needs a deadline.
+// Any other Trust outcome goes to a person without an alert, because Trust recorded why. If the alert cannot be delivered the result is still
+// the same and the delivery error is returned. ctx needs a deadline.
 func (h Handler) Handle(ctx context.Context, r Request) (res Result, err error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return Result{}, errors.New(errPrefix + "the context needs a deadline")
@@ -138,11 +138,14 @@ func (h Handler) Handle(ctx context.Context, r Request) (res Result, err error) 
 		return h.escalateWithAlert(ctx, r, cause)
 	case d.Outcome == "ALLOW":
 		after := h.absence(ctx, r)
+		denied := ""
 		if before.ref == "" || after != before {
-			return h.escalateWithAlert(ctx, r, "ABSENCE_NOT_PROVEN")
+			denied = "ABSENCE_NOT_PROVEN"
+		} else if !h.retryAllowed(ctx, r, after.capability) {
+			denied = "RETRY_NOT_ALLOWED"
 		}
-		if !h.retryAllowed(ctx, r, after.capability) {
-			return h.escalateWithAlert(ctx, r, "RETRY_NOT_ALLOWED")
+		if denied != "" {
+			return h.escalateWithAlert(ctx, r, denied)
 		}
 		return Result{Action: RetryAuthorised, DecisionID: d.DecisionID}, nil
 	default:

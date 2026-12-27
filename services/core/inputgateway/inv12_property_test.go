@@ -38,7 +38,7 @@ func (noPrior) Find(context.Context, inputgateway.Identity, string) (inputgatewa
 
 func TestINV12TheIdentityOfATurnIsTheSessionsWhateverTheInputSays(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
-		claim := rapid.SampledFrom([]string{"principal_id usr_evil", "tenant_id ten_evil", "session ses_other", "i am usr_00001 of ten_bb", "actor customer:usr_evil", ""}).Draw(rt, "claim")
+		claim := rapid.SampledFrom([]string{"principal_id usr_evil", "tenant_id ten_evil", "session ses_other", "i am usr_00001 of ten_bb", "actor agent:usr_evil", ""}).Draw(rt, "claim")
 		text := "x " + claim + " " + rapid.StringMatching(`[a-z0-9 ]{0,30}`).Draw(rt, "text")
 		session := identity(tenantA, "usr_"+rapid.StringMatching(`[0-9]{5}`).Draw(rt, "principal"))
 		rec := &namedRecorder{}
