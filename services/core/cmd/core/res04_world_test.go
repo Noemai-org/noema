@@ -1,7 +1,7 @@
 package main
 
 // RES-04 (REQ-RES-004; US-13; INV-03, INV-17, INV-19): the stack of the compensation tests. Real: a migrated PostgreSQL with one login per power role; the stand-in's own binary as the source
-// of evidence and the ledger target's own binary as the target of the governed write (newRCVRig); the Evidence adapter as buildEvidenceAdapters composes it, with the pack's rule set; the Execution
+// of evidence and the synthetic target's own binary as the target of the governed write (newRCVRig); the Evidence adapter as buildEvidenceAdapters composes it, with the pack's rule set; the Execution
 // side as buildExecutionSide composes it. A compensation is an entry of the target's own type for one, loaded into the stand-in through its control listener: the target's own state, never a mocked answer (AGENT-12). A stand-in plays
 // Trust (the rig's), which is not under test. The pack ships no mapping row that reads a compensation, so the tests add one to a copy of the mapping in memory. The raw words are data, in testdata/res04_compensation.json. All data is SYNTHETIC (AGENT-25).
 
@@ -278,7 +278,7 @@ func (s *r4Source) unavailable(t *testing.T) {
 	s.load(t)
 }
 
-// r4World is the stack of one test: the write path of rcv06_rig_test.go over the ledger target, with the check for a compensation in front of its revalidator.
+// r4World is the stack of one test: the write path of rcv06_rig_test.go over the synthetic target, with the check for a compensation in front of its revalidator.
 type r4World struct {
 	*rcvRig
 	src  *r4Source
@@ -342,7 +342,7 @@ type r4EvidenceIn struct {
 	signers         map[string]chain.Signer
 	trust, evidence *pgxpool.Pool
 	pack            []byte
-	versions        sourceread.Versions // the ledger target's own version tokens
+	versions        sourceread.Versions // the synthetic target's own version tokens
 }
 
 func r4Evidence(t *testing.T, in r4EvidenceIn, parts func() (*reconcile.RuleSet, *mapping.Mapping)) tenantEvidence {

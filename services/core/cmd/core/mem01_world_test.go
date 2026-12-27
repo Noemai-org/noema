@@ -7,11 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -44,7 +45,7 @@ import (
 )
 
 const (
-	memTenant    = rcvTenant // the ledger target and the stand-in serve this tenant and principal
+	memTenant    = rcvTenant // the synthetic target and the stand-in serve this tenant and principal
 	memPrincipal = rcvUser
 	memIntent    = "int_mem01x15"
 	memCorr      = "corr_mem01x15"
@@ -59,7 +60,7 @@ var memStart = clock.System{}.Now().UTC().Truncate(time.Second).Add(time.Hour)
 
 func memTime(d time.Duration) string { return memStart.Add(d).Format(time.RFC3339) }
 
-// memWorld is one migrated database, the Trust and Execution sides composed over it as the process composes them, and one running ledger target.
+// memWorld is one migrated database, the Trust and Execution sides composed over it as the process composes them, and one running synthetic target.
 type memWorld struct {
 	admin   *pgxpool.Pool
 	pools   map[string]*pgxpool.Pool // by role, each the tenant's own login
@@ -106,7 +107,7 @@ func memNoErr(t *testing.T, what string, err error) {
 	}
 }
 
-// memEnv is the settings of the one process, with the three of the governed connector over the running ledger target.
+// memEnv is the settings of the one process, with the three of the governed connector over the running synthetic target.
 func memEnv(t *testing.T, trustKeys string, tg *rcvTarget) Env {
 	t.Helper()
 	e := envMap{
@@ -278,15 +279,15 @@ func (w *memWorld) seed(t *testing.T, pack []byte, signers map[string]chain.Sign
 	memNoErr(t, "gate", err)
 	raw := `{"schema_version":"3.0","intent_id":"` + memIntent + `","version":1,"supersedes":null,"tenant_id":"` + memTenant + `","correlation_id":"` + memCorr + `","created_at":"` + memTime(-time.Minute) + `",
 		"principal":{"principal_id":"` + memPrincipal + `","principal_type":"unset","authn_ref":"` + memSession + `","asserted_by":"unset"},
-		"source":{"mode":"MODE_1","channel":"text","locale_detected":["en-NG"],"asr_confidence":null,"raw_ref":"raw_01J9X3"},"pack":{"pack_id":"fin","pack_version":"1.0.0"},"intent_node":"` + firstPackID("payments.failed_debit.reverse") + `",
+		"source":{"mode":"MODE_1","channel":"text","locale_detected":["en-NG"],"asr_confidence":null,"raw_ref":"raw_01J9X3"},"pack":{"pack_id":"fin","pack_version":"1.0.0"},"intent_node":"` + firstPackID("id_node_a") + `",
 		"slots":{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"` + packResourceKind + ":" + memSubject + `"},
 			"when":{"type":"TimeRef","surface_form":"yesterday morning","window":["` + memTime(-26*time.Hour) + `","` + memTime(-22*time.Hour) + `"]},"amount":{"type":"Quantity","value":2000000,"unit":"` + packUnit + `","surface_form":"20k"},
 			"counterparty":{"type":"Party","surface_form":"Synthetic Person"}},
-		"ambiguity_flags":[],"desired_outcome_refs":["` + firstPackID("outcome.debit.reversed_once") + `"],"status":"VALIDATED","sig":{"key_id":"unsigned","value":"unsigned"}}`
+		"ambiguity_flags":[],"desired_outcome_refs":["` + firstPackID("id_outcome_a") + `"],"status":"VALIDATED","sig":{"key_id":"unsigned","value":"unsigned"}}`
 	adm, err := gate.Admit([]byte(raw), understanding.Session{PrincipalID: memPrincipal, TenantID: memTenant, AuthnRef: memSession, PrincipalType: "end_user", AssertedBy: "enterprise_idp"}, memCorr)
 	memNoErr(t, "the gate", err)
 	st := &intentstore.Store{Pool: w.pools["orchestrator_rw"], Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: signers}, Timeout: 10 * time.Second}
-	_, err = st.Save(ctx, chain.StoredKind(chain.KindEndUser)+":"+memPrincipal, intentstore.Admitted{TenantID: memTenant, IntentID: memIntent, Version: 1, IntentNode: firstPackID("payments.failed_debit.reverse"), IntentHash: adm.Intent.Hash(), CorrelationID: memCorr, JSON: adm.Intent.JSON(), SubjectRef: packResourceKind + ":" + memSubject})
+	_, err = st.Save(ctx, chain.StoredKind(chain.KindEndUser)+":"+memPrincipal, intentstore.Admitted{TenantID: memTenant, IntentID: memIntent, Version: 1, IntentNode: firstPackID("id_node_a"), IntentHash: adm.Intent.Hash(), CorrelationID: memCorr, JSON: adm.Intent.JSON(), SubjectRef: packResourceKind + ":" + memSubject})
 	memNoErr(t, "save the intent", err)
 	_, err = w.admin.Exec(ctx, `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref)
 		VALUES ($1, 'inv_mem01x15', 'recev_MEM0001', $2, 'RECEIVED', 0, $3, $4, $5)`, memTenant, memCorr, memPrincipal, w.session.Role, memSession)
@@ -301,34 +302,60 @@ type memSource struct {
 	Payload map[string]any `json:"payload"`
 }
 
-// memUnsettled is the answers of testdata/mem01_evidence.json (a posted debit, a timed-out switch, an unknown settlement), without the two of the case system, which the shipped pack no longer reads (A2309).
-func memUnsettled(t *testing.T) []memSource {
+// memAnswers reads one named list of the SYNTHETIC answers of testdata/mem01_evidence.json, with the placeholders of the list filled.
+func memAnswers(t *testing.T, name string, fill *strings.Replacer) []memSource {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", "mem01_evidence.json"))
 	memNoErr(t, "the evidence fixture", err)
-	var doc struct {
-		Items []memSource `json:"items"`
-	}
+	var doc map[string]json.RawMessage
 	memNoErr(t, "the evidence fixture", json.Unmarshal(raw, &doc))
-	out := slices.DeleteFunc(doc.Items, func(m memSource) bool { return m.Source == "case_system" })
-	if len(out) != 3 {
-		t.Fatalf("the evidence fixture holds %d answers the pack reads, want 3", len(out))
+	list := string(doc[name])
+	if fill != nil {
+		list = fill.Replace(list)
+	}
+	var out []memSource
+	dec := json.NewDecoder(strings.NewReader(list))
+	dec.UseNumber() // a canonical document has whole numbers only
+	memNoErr(t, "the evidence fixture", dec.Decode(&out))
+	for i := range out {
+		out[i].Payload = memWhole(out[i].Payload).(map[string]any)
+	}
+	if len(out) == 0 {
+		t.Fatalf("the evidence fixture has no list %q", name)
 	}
 	return out
 }
 
-// failed is the answers for a debit that failed everywhere and that nobody put right: the state the remedy is for. It names the original write, as the pack's lattice declares it.
+// memWhole turns every json.Number of a decoded document into an int64, which the canonical form takes.
+func memWhole(v any) any {
+	switch x := v.(type) {
+	case json.Number:
+		n, err := x.Int64()
+		if err != nil {
+			panic(err)
+		}
+		return n
+	case map[string]any:
+		for k, e := range x {
+			x[k] = memWhole(e)
+		}
+	case []any:
+		for i, e := range x {
+			x[i] = memWhole(e)
+		}
+	}
+	return v
+}
+
+// memUnsettled is the answers of the world in which nothing is settled (A2309: the shipped pack reads no case system).
+func memUnsettled(t *testing.T) []memSource { return memAnswers(t, "unsettled", nil) }
+
+// failed is the answers for an entry that failed everywhere and that nobody put right: the state the remedy is for. It names the original write, as the pack's lattice declares it.
 func (w *memWorld) failed(t *testing.T) []memSource {
 	t.Helper()
 	version, err := w.conn.VersionToken(rcvCtx(t), memTenant, packResourceKind+":"+memSubject) // the target's own token, as a read of it seals
 	memNoErr(t, "the target's version", err)
-	return []memSource{
-		{"core_ledger", map[string]any{"entries": []any{map[string]any{"entry_type": "DEBIT", "posting_status": "NOT_POSTED", "amount_minor": rcvAmount, "currency": packUnit, "finality": "IRREVOCABLE",
-			"original_key": "idem_mem01x15", "original_correlation": "corr_mem01orig", "original_capability": memCapability(), "original_target": packResourceKind + ":" + memSubject}}, "version_token": version, "complete": true}},
-		{"switch", map[string]any{"semantic_status": "REJECTED"}},
-		{"destination", map[string]any{"credit_state": "NOT_CREDITED"}},
-		{"settlement", map[string]any{"settlement_state": "FAILED"}},
-	}
+	return memAnswers(t, "failed", strings.NewReplacer(`"{{amount}}"`, strconv.FormatInt(rcvAmount, 10), "{{unit}}", packUnit, "{{capability}}", memCapability(), "{{target}}", packResourceKind+":"+memSubject, "{{version}}", fmt.Sprint(version)))
 }
 
 // seal stores the sources' SYNTHETIC answers and the snapshot over them with its classification, each by the login that owns it.

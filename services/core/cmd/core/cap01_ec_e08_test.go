@@ -1,6 +1,6 @@
 package main
 
-// CAP-01, EC-E08 (REQ-CAP-003; TM-18; INV-16, AGENT-07, AGENT-12): the target system is down. The write path of rcv06_rig_test.go, with the circuits of the shipped pack at E6, over the ledger target's
+// CAP-01, EC-E08 (REQ-CAP-003; TM-18; INV-16, AGENT-07, AGENT-12): the target system is down. The write path of rcv06_rig_test.go, with the circuits of the shipped pack at E6, over the synthetic target's
 // own binary; every write is answered 503 before the target commits, by the conformance suite's proxy on the real connection. All data is SYNTHETIC (AGENT-25).
 
 import (

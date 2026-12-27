@@ -59,8 +59,8 @@ func TestAnEscalationRequestEndsAtAPersonWithNoGrantAndNoDispatch(t *testing.T) 
 
 	// The pack routes the reason to one queue, and the bank gave its console desk that queue's name.
 	all, err := pack.HandoffRoutes()
-	if err != nil || len(all) != 1 || all[0].ReasonCode != "NO_RUNNABLE_CAPABILITY" || all[0].OwnerQueue != "PAYMENTS_OPERATIONS" {
-		t.Fatalf("the pack's routes: %+v, %v; want the one of NO_RUNNABLE_CAPABILITY to PAYMENTS_OPERATIONS", all, err)
+	if err != nil || len(all) != 1 || all[0].ReasonCode != "NO_RUNNABLE_CAPABILITY" || all[0].OwnerQueue != packIDs()["queue_a"] {
+		t.Fatalf("the pack's routes: %+v, %v; want the one of NO_RUNNABLE_CAPABILITY to the pack's queue", all, err)
 	}
 	desk, err := settings.Parse([]byte(fmt.Sprintf(`{"schema_version":"1.0","capability_id":"","expected_version":1,"label":%q,%s}`, all[0].OwnerQueue, toConsole)))
 	if err != nil {
@@ -87,8 +87,8 @@ func TestAnEscalationRequestEndsAtAPersonWithNoGrantAndNoDispatch(t *testing.T) 
 	}
 	nothing("decided")
 	rows := handoffs(t, w, adm)
-	if len(rows) != 1 || !rows[0].Waiting || rows[0].Reason != "NO_RUNNABLE_CAPABILITY" || rows[0].Destination != "CONSOLE_ONLY" || rows[0].Label != "PAYMENTS_OPERATIONS" {
-		t.Fatalf("the console: %+v; want one matter waiting for PAYMENTS_OPERATIONS", rows)
+	if len(rows) != 1 || !rows[0].Waiting || rows[0].Reason != "NO_RUNNABLE_CAPABILITY" || rows[0].Destination != "CONSOLE_ONLY" || rows[0].Label != packIDs()["queue_a"] {
+		t.Fatalf("the console: %+v; want one matter waiting for the pack's queue", rows)
 	}
 
 	if _, first := w.openRef(adm, rows[0].Ref); !first {
