@@ -28,7 +28,7 @@ const (
 	node     = "node_synthetic"
 )
 
-func packsDir() string { return filepath.Join("..", "..", "..", "..", "..", "packs") }
+func packsDir() string { return filepath.Join("..", "..", "..", "..", "..", "packs", "fixtures", "workitems") } // the graph of three write nodes in a chain is the frozen SYNTHETIC work-item pack's
 
 func tctx(t testing.TB) context.Context {
 	t.Helper()
