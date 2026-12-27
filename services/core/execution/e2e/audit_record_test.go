@@ -57,7 +57,7 @@ func TestTheRecordOfARealWriteReconstructsAndNamesTheCapability(t *testing.T) {
 	if len(action) == 0 {
 		t.Fatal("the ACTION section is empty after a real write")
 	}
-	want := map[string]bool{bridge.CapCreateEscalationCase: false, bridge.CapRouteToInternalOwner: false}
+	want := map[string]bool{capCreate: false, capRoute: false}
 	for _, it := range action {
 		if c, ok := it.Facts["capability_id"].(string); ok {
 			want[c] = true
@@ -170,7 +170,7 @@ func TestARealWriteRecordsThePolicyVersionOnRevalidationAndTheCapabilityAsTheRec
 	if p := payloadOf("REVALIDATION_PASSED"); p["policy_version"] != policyScope+"@1.0" {
 		t.Errorf("REVALIDATION_PASSED payload %v: policy_version = %v, want %q", p, p["policy_version"], policyScope+"@1.0")
 	}
-	if p := payloadOf("RECEIPT"); p["logical_action"] != bridge.CapCreateEscalationCase {
-		t.Errorf("RECEIPT payload: logical_action = %v, want the capability %q (a pack ID, not a label)", p["logical_action"], bridge.CapCreateEscalationCase)
+	if p := payloadOf("RECEIPT"); p["logical_action"] != capCreate {
+		t.Errorf("RECEIPT payload: logical_action = %v, want the capability %q (a pack ID, not a label)", p["logical_action"], capCreate)
 	}
 }

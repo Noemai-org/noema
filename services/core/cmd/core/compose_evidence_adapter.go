@@ -9,12 +9,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/injection"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
-	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -48,7 +48,7 @@ type evidenceAdapterIn struct {
 	// The four bounds come from settings that have no default (AGENT-16): the Trust login read, the stand-in read, the seal and the evidence record.
 	DBTimeout, ReadTimeout, SealTimeout, RecordTimeout time.Duration
 	// Versions is the target's own version token of a governed write's subject (A1425); nil when no governed settings are given.
-	Versions portread.Versions
+	Versions sourceread.Versions
 }
 
 // buildEvidenceAdapters returns the router of the tenant the stand-in serves, or the names of the settings whose parts are absent. With no adapter settings it returns neither: that gap is

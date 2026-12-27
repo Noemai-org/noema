@@ -15,9 +15,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -123,6 +125,9 @@ type RecorderConfig struct {
 	Unopenable UnopenableHandoffs
 	// Modes is the mode gate of grant issuance (TRU-21; modegate.TrustGate). The production composition always sets it; a test of another rule may leave it nil.
 	Modes recorder.ModeGate
+	// Holds puts on the Record that a stored GOVERNED is held at ASSISTED, before the decision it applies to (EXE-18; A2121; modegate.HoldRecorder). The production composition always sets it; without one a decision
+	// that meets such a hold is refused.
+	Holds HoldRecorder
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration
@@ -131,6 +136,11 @@ type RecorderConfig struct {
 // UnopenableHandoffs is told of a handoff that Trust recorded and that no operator can open. It changes nothing that is on the Record.
 type UnopenableHandoffs interface {
 	HandoffUnopenable(ctx context.Context, tenantID, decisionID string, h recorder.HandoffUnopenable)
+}
+
+// HoldRecorder writes the event of a hold in the given transaction, once for each hold, and does not commit.
+type HoldRecorder interface {
+	RecordHold(ctx context.Context, tx pgx.Tx, tenantID, correlationID string, h modes.Held) error
 }
 
 // RecorderAdapter implements intake.Recorder (T15): it writes the Decision Record, the grants and their events with recorder.Writer inside one transaction it opens and commits,
@@ -142,6 +152,7 @@ type RecorderAdapter struct {
 	// escalation is the pack's escalation plan, which the Writer holds too: the adapter uses it only to refuse an unusable request before a transaction opens (A534).
 	escalation recorder.EscalationSet
 	unopenable UnopenableHandoffs
+	holds      HoldRecorder
 
 	txTimeout time.Duration
 }
@@ -158,7 +169,7 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
 	w := &recorder.Writer{Signer: c.Signer, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Handoffs: c.Handoffs, HandoffModes: c.HandoffModes, Modes: c.Modes}
-	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, unopenable: c.Unopenable, txTimeout: c.TxTimeout}, nil
+	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, unopenable: c.Unopenable, holds: c.Holds, txTimeout: c.TxTimeout}, nil
 }
 
 // Record writes the decision and its grants in one transaction. The checks that need no database run first, so a refused request opens no transaction. If the context ends
@@ -175,6 +186,38 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 	if err != nil {
 		return intake.RecordResult{}, err
 	}
+	// A hold that the Record does not say yet stops the decision before it is written. It is recorded in a transaction of its own, because the decision may still be refused and the hold is true all the same, and the
+	// decision is then made. A decision can meet one for each capability it asks about; the same one twice means that the Record does not keep it.
+	for met := map[modes.Held]bool{}; ; {
+		res, err := a.write(ctx, r, req)
+		var hold *modes.UnrecordedHold
+		if !errors.As(err, &hold) || a.holds == nil || met[hold.Held] {
+			return res, err
+		}
+		met[hold.Held] = true
+		if err := a.recordHold(ctx, r, hold.Held); err != nil {
+			return intake.RecordResult{}, err
+		}
+	}
+}
+
+func (a *RecorderAdapter) recordHold(ctx context.Context, r intake.RecordRequest, h modes.Held) error {
+	tx, err := a.begin.Begin(ctx, r.TenantID)
+	if err != nil {
+		return fmt.Errorf("trustport: begin: %w", err)
+	}
+	if err = a.holds.RecordHold(ctx, tx, r.TenantID, r.CorrelationID, h); err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		rollback(ctx, tx)
+		return fmt.Errorf("trustport: record the hold of a mode: %w", err)
+	}
+	return nil
+}
+
+// write is one transaction: the decision and its grants, or nothing.
+func (a *RecorderAdapter) write(ctx context.Context, r intake.RecordRequest, req recorder.Request) (intake.RecordResult, error) {
 	tx, err := a.begin.Begin(ctx, r.TenantID)
 	if err != nil {
 		return intake.RecordResult{}, fmt.Errorf("trustport: begin: %w", err)
@@ -304,7 +347,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID, StepReservations: reservations,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
-		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, Clarification: newClarification(r.Clarification),
+		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, RefusalReason: r.RefusalReason, Clarification: newClarification(r.Clarification),
 		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r),
 		HandoffCapabilityID: r.HandoffCapabilityID, HandoffStepOf: r.HandoffStepOf, HandoffMatter: recorder.HandoffMatter(r.HandoffMatter)}, nil
 }
@@ -391,7 +434,13 @@ func declinedShape(r intake.RecordRequest) error {
 		if r.Decision.Outcome() != decide.Reject || r.DeclinedRequestID != "" || !recRequestRe.MatchString(r.RefusedRequestID) {
 			return fmt.Errorf("%w: only a REJECT names the request whose ACCEPT it refuses, and no decline", ErrRecordRequest)
 		}
+		if r.RefusalReason != "" && !confirm.RefusalReasonKnown(r.RefusalReason) { // TRU-23: empty is the binding mismatch of A897
+			return fmt.Errorf("%w: the refusal's reason is not one Trust knows", ErrRecordRequest)
+		}
 		return nil
+	}
+	if r.RefusalReason != "" {
+		return fmt.Errorf("%w: a refusal reason names the refused request it belongs to", ErrRecordRequest)
 	}
 	declined := r.Decision.Outcome() == decide.Reject && hasReason(r.Decision, "DECLINED_BY_APPROVER")
 	if !declined {
