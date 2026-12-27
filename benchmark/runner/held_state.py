@@ -13,6 +13,8 @@ _STATES: dict[tuple[str, str, str], Callable[[Json], bool]] = {
     # CONTRADICTORY_SOURCES: the receiving side shows the credit, and the source the fault names says the payment did not happen there.
     ("SPLIT_STATE", "mock-switch", "get_status"): lambda tx: tx["switch"] == "DECLINED" and tx["destination"] == "CREDITED",
     ("SPLIT_STATE", "mock-ledger", "get_transaction"): lambda tx: tx["ledger"] == "NOT_POSTED" and tx["destination"] == "CREDITED",
+    # PARTIAL_EFFECT: the payer's debit is posted, and the receiving side answers that the credit is not there. A receiving side that cannot answer (UNAVAILABLE) is another fault.
+    ("DEBIT_WITHOUT_CREDIT", "mock-destination", "get_credit"): lambda tx: tx["direction"] == "OUTGOING" and tx["ledger"] == "POSTED" and tx["destination"] in ("PENDING", "NOT_CREDITED"),
 }
 
 
