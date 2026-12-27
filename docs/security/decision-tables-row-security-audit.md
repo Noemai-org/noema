@@ -1,5 +1,7 @@
 # Decision tables: the paths checked for a row-security bypass
 
+> **Historical evidence, superseded on 27 Dec 2026 by [`schema-security-audit-0218.md`](schema-security-audit-0218.md)** (migration-pinned at 0218). Kept unchanged below as the record of what was true at its date. Do not rely on it for the current schema.
+
 **6 Nov 2026 (Engineering Lead), for the Security Reviewer.** As-built, not authority: rulings A6 and A13 of 6 Nov 2026 (Proposed until their record is committed), `services/core/migrations/0012_decision_record.sql`, and the tests named below decide. SYNTHETIC data only. This is the list of what I looked at, so that SR can test what is **not** on it. The first three sections are enforced by tests that read the catalog; the rest is by reading.
 
 ## What the migration does (0012)
