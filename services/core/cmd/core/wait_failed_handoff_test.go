@@ -350,6 +350,13 @@ func TestA2315TheTimedTrustStillDecidesAndNoneIsAGap(t *testing.T) {
 	if failureDeciderOf(o.trust(w.c.Ports.Trust)) == nil || failureDeciderOf(w.c.Ports.Trust) == nil {
 		t.Error("the face for a failed evaluation is lost")
 	}
+	unbound := struct {
+		orchestrator.Trust
+		orchestrator.FailureDecider
+	}{obsTrust{}, failureDeciderOf(w.c.Ports.Trust)}
+	if failureDeciderOf(o.trust(unbound)) == nil {
+		t.Error("the face of a Trust with no bindings is lost")
+	}
 	c := w.c
 	c.Ports.Trust = obsTrust{}
 	got, gaps, err := buildWaitContinuation(context.Background(), w.in.env, w.clk, c, w.in.rec, w.resWorld.runner, w.failed.add)
