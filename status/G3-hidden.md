@@ -77,3 +77,17 @@ Overlaps with open PRs (`git`/file lists, checked 27 Dec 2026): `.github/workflo
 ## Pre-work for the next agent
 - Exact next step: read CI at the green head; SR re-reads (`.github`, Tier 1). #1949 (stacked) must merge this branch.
 - Do not touch: the canary build (#1949).
+
+# Session 2026-12-27 17:00 WAT · G3-hidden (canary build, #1949; co-authored with the previous owner fork, A771)
+
+## Session summary
+- What changed: `g3-canary-build.yml` installs the benchmark's hash-locked requirements (`benchmark/requirements.lock`, the same install as `regression-link.yml`) before it runs a benchmark module; `tools/ci/test_g3_canary_workflow.py` (wired in `safeguards.yml`) fails when any step runs a benchmark module before that install. `canary-verify` now prints one of `CANARY_TRIPS` (exit 0), `CANARY_DID_NOT_TRIP` (exit 3, the plant's own red) or `CANARY_NOT_EVALUATED` (exit 5: nothing evaluated, a build error, a test red without the fault, or an unexpected error; stderr carries the exception class only). A setup failure is never the plant's red (A2323).
+- Why: run 52131068369 of the canary job was red for the wrong reason (`ModuleNotFoundError: jsonschema`), and the plant marker had already been deleted from the tree by `7238d240d`, so that red proved nothing.
+- Also: `test_canary_build.py` imported `Refused` through `canary_build`, which mypy --strict refuses; it now imports it from `benchmark.hidden.seeds`.
+- Tests added (REQ-TST-013, A2323, A2331): `tools/ci/test_g3_canary_workflow` (5, three planted faults), `benchmark.hidden.test_canary_build.Verdict` (6).
+- Red/green: red `867313fa6` (pushed alone); green is the next commit.
+- Not done: no hidden run counts (`canary-run` exits 4 until #1588 and the executor); the plant red and green CI runs are linked in the PR once they exist; SR must read (Tier 1, `.github`).
+
+## Pre-work for the next agent
+- Exact next step: read the plant run's log: the canary job must be red with `CANARY_DID_NOT_TRIP` (not a traceback), then the green run.
+- Do not touch: the production tree; the patch set is data, `benchmark/hidden/canary_patches.json`.

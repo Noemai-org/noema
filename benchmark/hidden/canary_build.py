@@ -98,3 +98,11 @@ def trips(rows: dict[str, str]) -> bool:
     """The canary build is switched off for real only if every evaluated patch went RED and at least one was evaluated."""
     states = [v for v in rows.values() if v != "NOT_EVALUATED"]
     return bool(states) and all(v == "RED" for v in states)
+
+
+def verdict(rows: dict[str, str]) -> str:
+    """TRIPS, DID_NOT_TRIP or NOT_EVALUATED. DID_NOT_TRIP is the plant's own red: protections were meant to be off and a test stayed green. A row that never ran, a build error or a test that is red without the fault
+    means the check could not tell, and that is NOT_EVALUATED, never DID_NOT_TRIP (A2323: a setup failure is not the plant's red)."""
+    if evaluated(rows) == 0 or any(v in ("NO_RED", "UNMUTATED_NOT_GREEN") for v in rows.values()):
+        return "NOT_EVALUATED"
+    return "TRIPS" if trips(rows) else "DID_NOT_TRIP"

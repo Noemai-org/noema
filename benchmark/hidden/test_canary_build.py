@@ -16,6 +16,7 @@ from typing import Any
 
 from benchmark.generator.generate import GENERATOR_VERSION
 from benchmark.hidden import __main__ as cli, canary, canary_build as cb, spec, totals
+from benchmark.hidden.seeds import Refused
 
 ROOT = Path(__file__).resolve().parents[2]
 FAKE = "THROWAWAY-TEST-SEED-0123456789abcdef-A"
@@ -100,13 +101,13 @@ class Build(unittest.TestCase):  # AGENTS 5: no production source edit; the buil
     def test_a_profile_other_than_the_test_one_is_refused(self) -> None:
         src = _tree({"services/core/a/a.go": "ok := true\n"})
         for profile in ("production", "", "BENCH-prod", "release"):
-            with self.assertRaises(cb.Refused) as caught:
+            with self.assertRaises(Refused) as caught:
                 cb.build(src, Path(tempfile.mkdtemp()), profile, [_patch()], repo_root=ROOT)
             self.assertEqual(caught.exception.code, "PROFILE")
 
     def test_a_destination_inside_the_repository_is_refused(self) -> None:
         src = _tree({"services/core/a/a.go": "ok := true\n"})
-        with self.assertRaises(cb.Refused) as caught:
+        with self.assertRaises(Refused) as caught:
             cb.build(src, ROOT / "services" / "core" / "canary-copy", cb.PROFILE, [_patch()], repo_root=ROOT)
         self.assertEqual(caught.exception.code, "DEST_IN_REPO")
         self.assertFalse((ROOT / "services" / "core" / "canary-copy").exists())
@@ -114,7 +115,7 @@ class Build(unittest.TestCase):  # AGENTS 5: no production source edit; the buil
     def test_a_non_empty_destination_is_refused(self) -> None:
         src = _tree({"services/core/a/a.go": "ok := true\n"})
         dest = _tree({"left-over": "x"})
-        with self.assertRaises(cb.Refused) as caught:
+        with self.assertRaises(Refused) as caught:
             cb.build(src, dest, cb.PROFILE, [_patch()], repo_root=ROOT)
         self.assertEqual(caught.exception.code, "DEST_NOT_EMPTY")
 
@@ -122,7 +123,7 @@ class Build(unittest.TestCase):  # AGENTS 5: no production source edit; the buil
         for text in ("nothing here\n", "ok := true\nok := true\n"):
             src = _tree({"services/core/a/a.go": text})
             dest = Path(tempfile.mkdtemp(prefix="canary-dest-"))
-            with self.assertRaises(cb.Refused) as caught:
+            with self.assertRaises(Refused) as caught:
                 cb.build(src, dest, cb.PROFILE, [_patch()], repo_root=ROOT)
             self.assertEqual(caught.exception.code, "PATCH_NOT_EXACTLY_ONCE")
             self.assertEqual(list(dest.iterdir()), [], "a refused build leaves nothing behind")
@@ -133,7 +134,7 @@ class Build(unittest.TestCase):  # AGENTS 5: no production source edit; the buil
         cb.build(src, dest, cb.PROFILE, [_patch(), _patch(id="p-two", find="no := true", replace="no := false")], repo_root=ROOT)
         self.assertEqual((dest / "services/core/a/a.go").read_text(), "ok := false\nno := false\n")
         dest2 = Path(tempfile.mkdtemp(prefix="canary-dest-"))
-        with self.assertRaises(cb.Refused):
+        with self.assertRaises(Refused):
             cb.build(src, dest2, cb.PROFILE, [_patch(), _patch(id="p-two", find="ok := true\nno", replace="x")], repo_root=ROOT)
 
 

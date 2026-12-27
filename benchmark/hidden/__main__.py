@@ -1,7 +1,7 @@
 """python -m benchmark.hidden fingerprint|generate|totals|verdict|canary-run (A2329, A2331, A2332). The seed comes only from the environment variable NOEMA_HIDDEN_SEED, never from an argument or a file.
 
 Nothing here prints a seed, a scenario, a case id, an expected outcome or a traceback: every line is a fixed word (`FINGERPRINT_OK`, `REFUSED <CODE>`, `GENERATED`, `TOTALS_WRITTEN`, `FAILED`), because the output of a hidden run is
-a log. Exit codes: 0 done (`verdict`: the run counts), 1 (`verdict`: it does not count), 2 refused or bad input, 4 the canary is not built (the run does not count)."""
+a log. Exit codes: 0 done (`verdict`: the run counts), 1 (`verdict`: it does not count), 2 refused or bad input, 4 the canary is not built (the run does not count); `canary-verify`: 3 the canary did not trip, 5 not evaluated."""
 import argparse
 import json
 import os
@@ -96,9 +96,9 @@ def _canary_verify(args: argparse.Namespace) -> None:
     rows = canary_build.verify(Path(args.dest), canary_build.load_patches(), _go_test, ROOT)
     for key, state in sorted(rows.items()):
         print(f"{state} {key}")
-    ok = canary_build.trips(rows)
-    print("CANARY_TRIPS" if ok else "CANARY_DID_NOT_TRIP")
-    raise SystemExit(0 if ok else 3)
+    verdict = canary_build.verdict(rows)
+    print("CANARY_" + verdict)
+    raise SystemExit({"TRIPS": 0, "DID_NOT_TRIP": 3}.get(verdict, 5))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -122,15 +122,21 @@ def main(argv: list[str] | None = None) -> int:
     cv = sub.add_parser("canary-verify")
     cv.add_argument("--dest", required=True)
     handlers: dict[str, Any] = {"fingerprint": _fingerprint, "generate": _generate, "totals": _totals, "verdict": _verdict, "canary-run": _canary_run, "canary-build": _canary_build, "canary-verify": _canary_verify}
+    command = ""
     try:
         args = parser.parse_args(argv)
+        command = args.command
         handlers[args.command](args)
     except seeds.Refused as refusal:
         print("REFUSED " + refusal.code)
         return 2
     except SystemExit as stop:
         return int(stop.code or 0)
-    except Exception:  # a traceback could carry an instance: say only that it failed
+    except Exception as error:  # a traceback could carry an instance: say only that it failed
+        if command in ("canary-build", "canary-verify"):  # a setup failure is not the plant's red (A2323): its own word, the exception's class only
+            print("CANARY_NOT_EVALUATED")
+            print("CAUSE " + type(error).__name__, file=sys.stderr)
+            return 5
         print("FAILED")
         return 2
     return 0

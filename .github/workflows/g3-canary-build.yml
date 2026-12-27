@@ -32,6 +32,10 @@ jobs:
         with:
           go-version-file: services/core/go.mod
           cache: false
+      # The benchmark package imports jsonschema. Same hash-locked install as the other jobs that run a benchmark module (regression-link.yml); without it the step dies with ImportError, which is a setup failure and never the plant's red (A2323).
+      - if: steps.changed.outputs.run == 'true'
+        name: Install the pinned requirements of the benchmark package
+        run: python3 -m pip install --require-hashes -r benchmark/requirements.lock
       - if: steps.changed.outputs.run == 'true'
         name: Make the canary build (a copy, test profile only)
         run: python3 -m benchmark.hidden canary-build --dest "$RUNNER_TEMP/canary-tree"
