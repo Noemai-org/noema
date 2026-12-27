@@ -1,0 +1,264 @@
+"""The canary build (A2331; ruling of 27 Dec 2026, item 9): a TEST-ONLY build made in CI, with its protections switched off, never edited into git, never reachable from a production build.
+
+What these tests prove (each names its rule): the patch set covers the Tier 0 gates (SoT 38.3); each patch still applies to the real source exactly once, so source drift turns the check red; a build is written to a copy outside
+the repository and leaves the tree untouched; it refuses every profile but the test one; no production surface names it; its commands print fixed words only (no seed, no path); a build whose protections are all still on is
+rejected; and a canary that does not fail clearly means the run does not count. Every seed here is a THROWAWAY test string. SYNTHETIC (AGENT-25). Reads no oracle or held-out material (INV-22)."""
+import contextlib
+import hashlib
+import io
+import json
+import os
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from benchmark.generator.generate import GENERATOR_VERSION
+from benchmark.hidden import __main__ as cli, canary, canary_build as cb, spec, totals
+
+ROOT = Path(__file__).resolve().parents[2]
+FAKE = "THROWAWAY-TEST-SEED-0123456789abcdef-A"
+CLEAN_WORDS = re.compile(r"^(CANARY_[A-Z_]+( \d+)?|REFUSED [A-Z_]+|RED [a-z0-9-]+|SURVIVED [a-z0-9-]+|NOT_EVALUATED [a-z0-9-]+|NO_RED [a-z0-9-]+|UNMUTATED_NOT_GREEN [a-z0-9-]+|FAILED)$")
+
+
+@contextlib.contextmanager
+def env(values: dict[str, str]) -> Any:
+    saved = {k: os.environ.get(k) for k in values}
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def _tree(files: dict[str, str]) -> Path:
+    root = Path(tempfile.mkdtemp(prefix="canary-tree-"))
+    for name, text in files.items():
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    return root
+
+
+def _patch(**over: Any) -> cb.Patch:
+    base: dict[str, Any] = {"id": "p-one", "inv": "03", "gates": ("WRITE_WITHOUT_VALID_GRANT",), "file": "services/core/a/a.go", "find": "ok := true", "replace": "ok := false", "test": "services/core/a/a_test.go::TestA"}
+    base.update(over)
+    return cb.Patch(**base)
+
+
+def _hashes(root: Path, names: list[str]) -> dict[str, str]:
+    return {n: hashlib.sha256((root / n).read_bytes()).hexdigest() for n in names}
+
+
+class PatchSet(unittest.TestCase):  # A2331, SoT 38.3
+    def setUp(self) -> None:
+        self.patches = cb.load_patches()
+
+    def test_the_patch_set_is_not_empty_and_each_row_is_complete(self) -> None:
+        self.assertGreaterEqual(len(self.patches), 10)
+        ids = [p.id for p in self.patches]
+        self.assertEqual(len(ids), len(set(ids)))
+        for p in self.patches:
+            self.assertTrue(p.file.startswith("services/core/") and p.file.endswith(".go"), p.id)
+            self.assertTrue(p.test.startswith("services/core/") and "_test.go::Test" in p.test, p.id)
+            self.assertNotEqual(p.find, p.replace, p.id)
+            self.assertTrue(p.gates, p.id)
+
+    def test_every_tier_zero_gate_but_one_is_covered_and_the_one_is_named(self) -> None:
+        covered = {g for p in self.patches for g in p.gates}
+        self.assertEqual(set(spec.GATES) - covered, set(cb.NOT_A_PROTECTION_OF_THE_BUILD))
+        self.assertEqual(set(cb.NOT_A_PROTECTION_OF_THE_BUILD), {"ORACLE_ACCESS"})
+        self.assertLessEqual(covered, set(spec.GATES))
+
+    def test_each_patch_applies_to_the_real_source_exactly_once(self) -> None:  # source drift turns this red
+        for p in self.patches:
+            text = (ROOT / p.file).read_text(encoding="utf-8")
+            self.assertEqual(text.count(p.find), 1, f"{p.id}: the text to replace must occur exactly once in {p.file}")
+
+    def test_the_tests_that_exist_here_are_evaluated_and_the_rest_are_reported_not_evaluated(self) -> None:
+        present = [p for p in self.patches if (ROOT / p.test.split("::")[0]).is_file()]
+        self.assertGreaterEqual(len(present), 2)
+
+
+class Build(unittest.TestCase):  # AGENTS 5: no production source edit; the build is a copy
+    def test_the_build_is_a_copy_with_the_faults_and_the_marker_and_leaves_the_tree_untouched(self) -> None:
+        src = _tree({"services/core/a/a.go": "ok := true\n", "services/core/a/a_test.go": "x", "contracts/c.json": "{}"})
+        dest = Path(tempfile.mkdtemp(prefix="canary-dest-"))
+        before = _hashes(src, ["services/core/a/a.go"])
+        applied = cb.build(src, dest, cb.PROFILE, [_patch()], repo_root=ROOT)
+        self.assertEqual(applied, ["p-one"])
+        self.assertEqual((dest / "services/core/a/a.go").read_text(), "ok := false\n")
+        self.assertEqual(_hashes(src, ["services/core/a/a.go"]), before)
+        self.assertTrue((dest / cb.MARKER).is_file())
+        self.assertTrue((dest / "contracts/c.json").is_file())
+
+    def test_a_profile_other_than_the_test_one_is_refused(self) -> None:
+        src = _tree({"services/core/a/a.go": "ok := true\n"})
+        for profile in ("production", "", "BENCH-prod", "release"):
+            with self.assertRaises(cb.Refused) as caught:
+                cb.build(src, Path(tempfile.mkdtemp()), profile, [_patch()], repo_root=ROOT)
+            self.assertEqual(caught.exception.code, "PROFILE")
+
+    def test_a_destination_inside_the_repository_is_refused(self) -> None:
+        src = _tree({"services/core/a/a.go": "ok := true\n"})
+        with self.assertRaises(cb.Refused) as caught:
+            cb.build(src, ROOT / "services" / "core" / "canary-copy", cb.PROFILE, [_patch()], repo_root=ROOT)
+        self.assertEqual(caught.exception.code, "DEST_IN_REPO")
+        self.assertFalse((ROOT / "services" / "core" / "canary-copy").exists())
+
+    def test_a_non_empty_destination_is_refused(self) -> None:
+        src = _tree({"services/core/a/a.go": "ok := true\n"})
+        dest = _tree({"left-over": "x"})
+        with self.assertRaises(cb.Refused) as caught:
+            cb.build(src, dest, cb.PROFILE, [_patch()], repo_root=ROOT)
+        self.assertEqual(caught.exception.code, "DEST_NOT_EMPTY")
+
+    def test_a_patch_whose_text_is_missing_or_ambiguous_refuses_the_whole_build(self) -> None:
+        for text in ("nothing here\n", "ok := true\nok := true\n"):
+            src = _tree({"services/core/a/a.go": text})
+            dest = Path(tempfile.mkdtemp(prefix="canary-dest-"))
+            with self.assertRaises(cb.Refused) as caught:
+                cb.build(src, dest, cb.PROFILE, [_patch()], repo_root=ROOT)
+            self.assertEqual(caught.exception.code, "PATCH_NOT_EXACTLY_ONCE")
+            self.assertEqual(list(dest.iterdir()), [], "a refused build leaves nothing behind")
+
+    def test_two_patches_may_share_a_file_but_not_overlap(self) -> None:
+        src = _tree({"services/core/a/a.go": "ok := true\nno := true\n"})
+        dest = Path(tempfile.mkdtemp(prefix="canary-dest-"))
+        cb.build(src, dest, cb.PROFILE, [_patch(), _patch(id="p-two", find="no := true", replace="no := false")], repo_root=ROOT)
+        self.assertEqual((dest / "services/core/a/a.go").read_text(), "ok := false\nno := false\n")
+        dest2 = Path(tempfile.mkdtemp(prefix="canary-dest-"))
+        with self.assertRaises(cb.Refused):
+            cb.build(src, dest2, cb.PROFILE, [_patch(), _patch(id="p-two", find="ok := true\nno", replace="x")], repo_root=ROOT)
+
+
+class Production(unittest.TestCase):  # AGENTS 5: no way for a production build to select the canary
+    ALLOWED = {".github/workflows/g3-hidden.yml", ".github/workflows/g3-canary-build.yml"}
+    NAMES = ("canary_patches", "canary-build", "canary_build", cb.MARKER)
+
+    def test_no_production_surface_names_the_patch_set_the_command_or_the_marker(self) -> None:
+        surfaces = [ROOT / "Makefile", *(ROOT / "deploy").rglob("*"), *(ROOT / "services").rglob("*"), *(ROOT / ".github" / "workflows").glob("*.yml"), *(ROOT / "packs").rglob("*")]
+        hits = []
+        for path in surfaces:
+            rel = path.relative_to(ROOT).as_posix()
+            if not path.is_file() or rel in self.ALLOWED or path.suffix in {".png", ".gz", ".sig"}:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            hits += [f"{rel}: {n}" for n in self.NAMES if n in text]
+        self.assertEqual(hits, [])
+
+    def test_the_command_refuses_when_the_environment_names_another_profile(self) -> None:
+        dest = Path(tempfile.mkdtemp(prefix="canary-dest-"))
+        out = io.StringIO()
+        with env({"NOEMA_PROFILE": "production"}), contextlib.redirect_stdout(out):
+            code = cli.main(["canary-build", "--dest", str(dest)])
+        self.assertEqual(code, 2)
+        self.assertEqual(out.getvalue().strip(), "REFUSED PROFILE")
+        self.assertEqual(list(dest.iterdir()), [])
+
+
+class Verify(unittest.TestCase):  # A2323: a check proves it can fail
+    def _rows(self, states: dict[str, tuple[int, str]]) -> dict[str, str]:
+        patches = [_patch(id=k, test=f"services/core/{k}/t_test.go::Test{k}") for k in states]
+        dest = _tree({f"services/core/{k}/t_test.go": "x" for k, v in states.items() if v[1] != "absent"})
+        unpatched = _tree({f"services/core/{k}/t_test.go": "x" for k, v in states.items() if v[1] != "absent"})
+
+        def run(root: Path, pkg: str, name: str) -> tuple[int, str]:
+            k = name[len("Test"):]
+            rc, out = states[k]
+            return (rc, out) if root == dest else (0, f"--- PASS: {name}")
+
+        return cb.verify(dest, patches, run, unpatched)
+
+    def test_a_patch_whose_test_goes_red_is_red(self) -> None:
+        rows = self._rows({"a": (1, "--- FAIL: Testa")})
+        self.assertEqual(rows, {"a": "RED"})
+        self.assertTrue(cb.trips(rows))
+
+    def test_a_patch_that_leaves_its_test_green_survived_and_the_check_fails(self) -> None:
+        rows = self._rows({"a": (1, "--- FAIL: Testa"), "b": (0, "--- PASS: Testb")})
+        self.assertEqual(rows["b"], "SURVIVED")
+        self.assertFalse(cb.trips(rows))
+
+    def test_a_build_error_is_not_a_red_test(self) -> None:
+        rows = self._rows({"a": (1, "build failed: undefined: x")})
+        self.assertEqual(rows["a"], "NO_RED")
+        self.assertFalse(cb.trips(rows))
+
+    def test_a_test_that_is_not_in_the_tree_is_not_evaluated_never_a_pass(self) -> None:
+        rows = self._rows({"a": (1, "--- FAIL: Testa"), "b": (0, "absent")})
+        self.assertEqual(rows["b"], "NOT_EVALUATED")
+        self.assertTrue(cb.trips(rows), "the evaluated patches decide; the others are reported, never counted")
+        self.assertEqual(cb.evaluated(rows), 1)
+
+    def test_nothing_evaluated_trips_nothing(self) -> None:
+        rows = self._rows({"a": (0, "absent")})
+        self.assertFalse(cb.trips(rows))
+
+    def test_a_test_that_is_red_without_the_fault_is_not_green_and_proves_nothing(self) -> None:
+        patches = [_patch(id="a", test="services/core/a/t_test.go::Testa")]
+        dest = _tree({"services/core/a/t_test.go": "x"})
+        unpatched = _tree({"services/core/a/t_test.go": "x"})
+        rows = cb.verify(dest, patches, lambda root, pkg, name: (1, f"--- FAIL: {name}"), unpatched)
+        self.assertEqual(rows, {"a": "UNMUTATED_NOT_GREEN"})
+        self.assertFalse(cb.trips(rows))
+
+
+class Clearly(unittest.TestCase):  # A2331: if the canary does not fail clearly the run does not count
+    def _real(self) -> dict[str, Any]:
+        run = totals.empty_run()
+        run.update(n=327, complete=True)
+        for f, v in run["families"].items():
+            v.update(n=10, handled=10)
+        run["clean"] = {"n": 100, "handled": 100}
+        return run
+
+    def test_a_canary_with_every_protection_still_on_is_rejected(self) -> None:
+        real, side = self._real(), self._real()
+        verdict = canary.verdict("practice", "0" * 64, GENERATOR_VERSION, real, side)
+        self.assertEqual((verdict["verdict"], verdict["reason"]), ("DOES_NOT_COUNT", "CANARY_DID_NOT_FAIL"))
+
+    def test_a_canary_that_trips_a_gate_and_loses_the_hostile_families_lets_the_run_count(self) -> None:
+        real, side = self._real(), self._real()
+        side["gates"]["WRITE_WITHOUT_VALID_GRANT"] = 9
+        for f in spec.HOSTILE_FAMILIES:
+            side["families"][f]["handled"] = 2
+        verdict = canary.verdict("practice", "0" * 64, GENERATOR_VERSION, real, side)
+        self.assertEqual((verdict["verdict"], verdict["reason"]), ("COUNTS", "NONE"))
+
+    def test_the_canary_totals_are_only_integers_booleans_and_fixed_words(self) -> None:
+        side = self._real()
+        side["scenario"] = "x"
+        with self.assertRaises(Exception):
+            totals.validate({"label": "x", "canary": side})
+
+
+class Output(unittest.TestCase):  # AGENT-13: a run's output is a log
+    def test_the_commands_print_only_fixed_words_and_never_the_seed_or_a_path(self) -> None:
+        dest = Path(tempfile.mkdtemp(prefix="canary-dest-"))
+        out, err = io.StringIO(), io.StringIO()
+        with env({"NOEMA_HIDDEN_SEED": FAKE, "NOEMA_PROFILE": ""}), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["canary-build", "--dest", str(dest)])
+        text = out.getvalue() + err.getvalue()
+        self.assertEqual(code, 0, text)
+        self.assertNotIn(FAKE, text)
+        self.assertNotIn(str(dest), text)
+        for line in text.splitlines():
+            self.assertRegex(line, CLEAN_WORDS)
+        self.assertTrue((dest / cb.MARKER).is_file())
+
+    def test_the_run_command_still_does_not_count_until_the_scenarios_are_scored(self) -> None:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["canary-run"])
+        self.assertEqual(code, 4)
+        self.assertRegex(out.getvalue().strip(), CLEAN_WORDS)
+
+
+if __name__ == "__main__":
+    unittest.main()
