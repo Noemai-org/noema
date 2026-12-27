@@ -246,7 +246,7 @@ func TestAnUnknownStateEscalatesAndReservesNothing(t *testing.T) {
 // a read dated after the declared window closed) or ground (b) (a declared envelope with room); where an envelope is declared every eligible remedy fits and reserves its amount, whatever its
 // finality; where none is declared only ground (a) allows and nothing is reserved; a remedy that does not fit a declared envelope is never eligible; the table reads no clock, so no later
 // time can change an answer; and Decide is deterministic.
-func TestNoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope(t *testing.T) {
+func TestINV32NoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope(t *testing.T) {
 	states := lattice.States()
 	kinds := []lattice.FinalityKind{lattice.Irrevocable, lattice.RevocableWithin, lattice.Undeclared}
 	rapid.Check(t, func(rt *rapid.T) {

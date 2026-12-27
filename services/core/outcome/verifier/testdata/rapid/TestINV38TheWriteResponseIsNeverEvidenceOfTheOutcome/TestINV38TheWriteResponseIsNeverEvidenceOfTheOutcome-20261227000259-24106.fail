@@ -1,0 +1,10 @@
+# 2026/12/27 00:02:59.429315 [TestINV38TheWriteResponseIsNeverEvidenceOfTheOutcome] [rapid] draw what the target shows: 0
+# 2026/12/27 00:02:59.429318 [TestINV38TheWriteResponseIsNeverEvidenceOfTheOutcome] [rapid] draw receipt state: "ACKNOWLEDGED"
+# 2026/12/27 00:02:59.430610 [TestINV38TheWriteResponseIsNeverEvidenceOfTheOutcome] receipt ACKNOWLEDGED, target shows the effect=true: verdict NOT_ACHIEVED
+# 
+v0.4.8#9488930762374434998
+0x0
+0x0
+0x0
+0x0
+0x0

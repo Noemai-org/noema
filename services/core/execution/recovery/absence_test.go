@@ -174,7 +174,7 @@ func TestAFindingThatChangesWhileTrustDecidesIsRefused(t *testing.T) {
 
 // INV-37, AGENT-08 property: over every pair of reads and every Trust answer, RETRY_AUTHORISED holds exactly when Trust said ALLOW with
 // a decision and both reads are the same usable ABSENT_AUTHORITATIVE finding.
-func TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
+func TestINV37ARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
 	genRead := rapid.Custom(func(t *rapid.T) read {
 		r := read{f: recovery.Finding{
 			Ref:        rapid.SampledFrom([]string{"ref_a", "ref_a", "ref_b", ""}).Draw(t, "ref"),

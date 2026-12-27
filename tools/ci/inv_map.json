@@ -300,10 +300,13 @@
   },
   "32": {
    "statement": "No correction without finality.",
-   "status": "GAP",
-   "reason": "adapters/exposure_e2e tests are examples; no TestINV32; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV32 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/trust/finality/finality_test.go::TestINV32NoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope"
+   ],
+   "mutants": [
+    "m32-elapsed"
+   ]
   },
   "33": {
    "statement": "Atomic target command.",
@@ -341,17 +344,23 @@
   },
   "37": {
    "statement": "Authoritative absence.",
-   "status": "GAP",
-   "reason": "caseconnector test is an example; no TestINV37; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV37 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/recovery/absence_test.go::TestINV37ARetryNeedsAnAuthoritativeAbsenceAndAnAllow"
+   ],
+   "mutants": [
+    "m37-absent"
+   ]
   },
   "38": {
    "statement": "Independent verification.",
-   "status": "GAP",
-   "reason": "acctprofile test is an example; no TestINV38; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV38 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/outcome/verifier/inv38_property_test.go::TestINV38TheWriteResponseIsNeverEvidenceOfTheOutcome"
+   ],
+   "mutants": [
+    "m38-ack"
+   ]
   }
  },
  "mutants": [
@@ -562,6 +571,30 @@
    "find": "\tcase TierC:\n\t\treturn Verdict{Action: ActionWorkOrder, Reason: ReasonTierC}",
    "replace": "\tcase TierC:\n\t\treturn Verdict{Action: ActionDispatch}",
    "test": "services/core/execution/connector/inv34_property_test.go::TestINV34ACommandRunsAutonomouslyOnlyThroughACurrentTierAQualification"
+  },
+  {
+   "id": "m37-absent",
+   "inv": "37",
+   "file": "services/core/execution/recovery/recovery.go",
+   "find": "|| f.LastDispatchAt.IsZero() || !pastHorizon(f)",
+   "replace": "|| f.LastDispatchAt.IsZero()",
+   "test": "services/core/execution/recovery/absence_test.go::TestINV37ARetryNeedsAnAuthoritativeAbsenceAndAnAllow"
+  },
+  {
+   "id": "m32-elapsed",
+   "inv": "32",
+   "file": "services/core/trust/finality/finality.go",
+   "find": "final = !in.EffectAt.IsZero() && !in.ReadAt.IsZero() && in.ReadAt.After(in.EffectAt.Add(time.Duration(w)*time.Second))",
+   "replace": "final = true",
+   "test": "services/core/trust/finality/finality_test.go::TestINV32NoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope"
+  },
+  {
+   "id": "m38-ack",
+   "inv": "38",
+   "file": "services/core/outcome/verifier/verifier.go",
+   "find": "\tcase ok1 && len(byKey) == 1:\n\t\treturn decision{verdict: Achieved",
+   "replace": "\tcase (ok1 || r.rc.State == receiptAcked) && len(byKey) == 1:\n\t\treturn decision{verdict: Achieved",
+   "test": "services/core/outcome/verifier/inv38_property_test.go::TestINV38TheWriteResponseIsNeverEvidenceOfTheOutcome"
   }
  ]
 }

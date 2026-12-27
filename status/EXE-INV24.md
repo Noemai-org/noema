@@ -5,7 +5,7 @@
 ## Audit (AGENTS 3a) at `6e441e82a` (the head of #1917)
 | Item | What `main`/#1917 satisfies | Missing |
 |---|---|---|
-| Recovery authorises a retry only after Trust's ALLOW and an authoritative absence | `services/core/execution/recovery/recovery.go` `Handle`; `TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow` (`absence_test.go`) | nothing reads `retry_safety` |
+| Recovery authorises a retry only after Trust's ALLOW and an authoritative absence | `services/core/execution/recovery/recovery.go` `Handle`; `TestINV37ARetryNeedsAnAuthoritativeAbsenceAndAnAllow` (`absence_test.go`) | nothing reads `retry_safety` |
 | `retry_safety` is declared and required | `execution/registry/registry.go` `missingField`; `NATIVE_IDEMPOTENT`, `QUERYABLE_BY_KEY`, `NONE` (`enums`) | no accessor; no gate |
 | Retry needs a new grant (AGENT-08) | `recovery.go`: `RetryAuthorised` is only an authorisation; `execution/controller` has no retry loop | unchanged |
 | INV-24 in `tools/ci/inv_map.json` | a stated gap (#1917) | a property test |
