@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"math"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -81,6 +82,7 @@ func (l *linter) astRules() {
 		l.moneyRules(f)
 		l.termRules(f)
 		l.crossServiceRule(f)
+		l.memoryTableRule(f)
 		l.buildTagRule(f)
 		if !f.test {
 			l.crashHookRule(f)
@@ -228,6 +230,18 @@ func (l *linter) crossServiceRule(f *srcFile) {
 	eachText(f, func(pos token.Pos, text string) {
 		if strings.Contains(text, "services/model") || strings.Contains(text, "noema_model") {
 			l.add("cross-service", f, pos, "core references the model service: %q", text)
+		}
+	})
+}
+
+// memoryTableRule: only record/memory names the operational memory table or its functions; a query anywhere else would read or write it past the import rule (REQ-MEM-001).
+func (l *linter) memoryTableRule(f *srcFile) {
+	if f.test || inMemory(path.Dir(f.rel)) {
+		return
+	}
+	eachText(f, func(pos token.Pos, text string) {
+		if strings.Contains(strings.ToLower(text), "memory_observation") && text != "MEMORY_OBSERVATION_RECORDED" {
+			l.add("memory-authority", f, pos, "%q names the operational memory table outside %s", text, memoryDir)
 		}
 	})
 }

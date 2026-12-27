@@ -111,6 +111,11 @@ func (r *TransactionReader) read(ctx context.Context, scope sourceread.Scope, re
 	for _, s := range fills {
 		req.Fills = append(req.Fills, s.ID)
 	}
+	versioned = versioned && r.Versions != nil
+	token := ""
+	if versioned {
+		token = r.version(cctx, scope, ref) // before the facts (INV-17): a change in between leaves the older token, which makes a grant stale, never the newer one, which would hide the change
+	}
 	ans, err := r.Source.Read(cctx, scope, req)
 	if err != nil {
 		hash, noBytes := layer.BodyOf(err)
@@ -140,8 +145,8 @@ func (r *TransactionReader) read(ctx context.Context, scope sourceread.Scope, re
 		}
 		payloads[i] = p
 	}
-	if versioned && r.Versions != nil {
-		r.version(cctx, scope, ref, got[fills[0].ID].Complete, payloads[0])
+	if versioned {
+		withVersion(payloads[0], token, got[fills[0].ID].Complete)
 	}
 	now := r.Clock.Now()
 	for i, s := range fills {
@@ -186,18 +191,26 @@ func payloadOf(o sourceread.Observation) (map[string]any, bool) {
 	return m, true
 }
 
-// version puts the target's own token in the primary payload (A1425), asked under the deadline of the read it belongs to. A list that was cut, a failure, an empty token and one with a control
-// character leave no token and a payload that is not complete, so no grant can be issued from it (INV-19). The core assumes nothing else about the token.
-func (r *TransactionReader) version(ctx context.Context, scope sourceread.Scope, ref string, whole bool, payload map[string]any) {
+// version is the target's own token for the subject the revalidation will read (A1425), asked under the deadline of the read it belongs to. A failure, an empty token and one with a control character are no
+// token. The core assumes nothing else about it.
+func (r *TransactionReader) version(ctx context.Context, scope sourceread.Scope, ref string) string {
 	kind := r.SubjectKind
 	if kind == "" {
 		kind = r.Sources.Primary.ResourceKind
 	}
 	tok, err := r.Versions.VersionToken(ctx, scope, sourceread.Target{Source: r.Sources.Primary.ID, ResourceKind: kind}, kind+":"+ref)
-	if err != nil || !whole || tok == "" || strings.ContainsFunc(tok, unicode.IsControl) {
+	if err != nil || strings.ContainsFunc(tok, unicode.IsControl) {
+		return ""
+	}
+	return tok
+}
+
+// withVersion puts the target's token in the primary payload. With no token, and for a list that was cut, the payload holds none and is not complete, so no grant can be issued from it (INV-19).
+func withVersion(payload map[string]any, token string, whole bool) {
+	if token == "" || !whole {
 		payload[memberComplete] = false
 		delete(payload, memberVersion)
 		return
 	}
-	payload[memberVersion] = tok
+	payload[memberVersion] = token
 }

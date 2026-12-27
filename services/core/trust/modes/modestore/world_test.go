@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -118,7 +120,7 @@ func newWorld(t *testing.T) *world {
 	clk := clock.NewManual(time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC))
 	gen := ids.New(clk, nil)
 	w := &world{t: t, admin: admin, clk: clk, fail: &failingIDs{inner: gen}, admins: logins{}, trust: map[string]*pgxpool.Pool{}, exec: map[string]*pgxpool.Pool{}}
-	w.src = &sources{caps: modes.Caps{Pack: modes.Governed, Tier: modes.Governed, Policy: modes.Governed}, basis: modes.GovernedBasis{Declaring: 1}, synthetic: map[string]bool{tenantA: true, tenantB: true}}
+	w.src = &sources{caps: modes.Caps{Pack: modes.Governed, Tier: modes.Governed, Policy: modes.Governed}, basis: modes.GovernedBasis{Declaring: 1, HandoffDeclared: true, HandoffDestination: true}, synthetic: map[string]bool{tenantA: true, tenantB: true}}
 	sign := recordsig.All(t, admin, "modestore", nil)
 	for _, id := range []string{tenantA, tenantB} {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
@@ -133,8 +135,13 @@ func newWorld(t *testing.T) *world {
 }
 
 func op(tenant string, a modes.Assurance, perms ...string) modes.Operator {
-	return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: perms, Assurance: a}
+	return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: perms, Assurance: a, TokenID: nextToken()}
 }
+
+var tokens atomic.Int64
+
+// nextToken is a verified token's once-only id: a new one for each operator action, as a person's sign-in gives.
+func nextToken() string { return fmt.Sprintf("jti_op_%d", tokens.Add(1)) }
 
 func strong(tenant string) modes.Operator {
 	return op(tenant, modes.AssuranceStepUp, modes.PermissionModeChange)
