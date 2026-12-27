@@ -32,7 +32,7 @@ const psrcManifest = "fintech/manifest.v3.json"
 func psrcPacks() string { return filepath.Join("..", "..", "..", "..", "packs") }
 
 func psrcEnv(dir string) envMap {
-	return envMap{EnvPackDir: dir, EnvPackManifest: psrcManifest, EnvPackMaxBytes: "1048576", EnvTrustEscalationGraph: syntheticEscalationGraph}
+	return envMap{EnvPackDir: dir, EnvPackManifest: psrcManifest, EnvPackMaxBytes: "1048576"}
 }
 
 // psrcProduction runs the production adapter source (the seam compose.go plugs) over an environment.
@@ -159,7 +159,7 @@ func TestProductionBuildsThePackAdaptersAndPackVersionFromTheVerifiedPack(t *tes
 
 // With none of the three pack settings the pack is a named gap, not a stop (A469, A486): the list starts with "Pack", names every adapter, and carries no value.
 func TestWithNoPackSettingThePackIsANamedGap(t *testing.T) {
-	a, err := psrcProduction(t, envMap{EnvTrustEscalationGraph: syntheticEscalationGraph})
+	a, err := psrcProduction(t, envMap{})
 	names := unbuilt(t, err)
 	if len(names) == 0 || names[0] != "Pack" {
 		t.Errorf("names %v; want Pack first", names)
@@ -177,7 +177,7 @@ func TestWithNoPackSettingThePackIsANamedGap(t *testing.T) {
 func TestAPartlyGivenPackSettingGroupIsANamedGapNamingEachMissingSetting(t *testing.T) {
 	all := []string{EnvPackDir, EnvPackManifest, EnvPackMaxBytes}
 	for mask := 1; mask < 7; mask++ { // every non-empty proper subset of the three settings is given
-		e := envMap{EnvTrustEscalationGraph: syntheticEscalationGraph}
+		e := envMap{}
 		var missing []string
 		for i, n := range all {
 			if mask&(1<<i) != 0 {
@@ -221,7 +221,7 @@ func TestAPartlyGivenPackSettingGroupIsANamedGapNamingEachMissingSetting(t *test
 
 // With nothing given the gap is plain: "Pack" and no "Pack: NAME missing" line (there is nothing to name).
 func TestWithNoPackSettingNoSettingIsNamedMissing(t *testing.T) {
-	_, err := psrcProduction(t, envMap{EnvTrustEscalationGraph: syntheticEscalationGraph})
+	_, err := psrcProduction(t, envMap{})
 	for _, n := range unbuilt(t, err) {
 		if strings.HasPrefix(n, "Pack: ") {
 			t.Errorf("name %q: nothing is given, so nothing is named missing", n)
@@ -255,7 +255,7 @@ func TestNoPackSourceErrorTextCarriesAValue(t *testing.T) {
 	delete(beside, EnvPackManifest)
 	beside[EnvPackMaxBytes] = "lots"
 	cases["invalid beside missing"] = beside
-	gap := envMap{EnvPackDir: "/nonexistent-synthetic-dir", EnvTrustEscalationGraph: syntheticEscalationGraph}
+	gap := envMap{EnvPackDir: "/nonexistent-synthetic-dir"}
 	cases["partial gap"] = gap
 	for name, e := range cases {
 		_, err := psrcProduction(t, e)

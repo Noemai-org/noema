@@ -106,7 +106,7 @@ func und07Refuse(t *testing.T, s declineStory) (*us18World, *countedReads, orche
 	if err != nil {
 		t.Fatal(err)
 	}
-	caps, err := trustpack.NewCapabilities(pack, syntheticEscalationGraph)
+	caps, err := trustpack.NewCapabilities(pack)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestUND07TheEvidenceGateReadsNothingOnlyForWhatTrustRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	caps, err := trustpack.NewCapabilities(pack, syntheticEscalationGraph)
+	caps, err := trustpack.NewCapabilities(pack)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestUND07TheCompositionPutsTheGateInFrontOfItsReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	caps, err := trustpack.NewCapabilities(pack, syntheticEscalationGraph)
+	caps, err := trustpack.NewCapabilities(pack)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +295,7 @@ func TestUND07AGateWithAPortMissingOrNoSessionReadsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	caps, err := trustpack.NewCapabilities(pack, syntheticEscalationGraph)
+	caps, err := trustpack.NewCapabilities(pack)
 	if err != nil {
 		t.Fatal(err)
 	}
