@@ -108,6 +108,9 @@ func TestAnEscalateAfterARecoveryStartsOneEscalationAndDispatchesNothingMore(t *
 		"a spent dispatch budget": func(w *wfakes) {
 			w.receipts = []orchestrator.Receipt{{GrantID: "grt_AA11", Class: orchestrator.ReceiptBudgetSpent}}
 		},
+		"an effect slot that an earlier write holds": func(w *wfakes) { // EXE-05, INV-37: the spend refused the grant, so nothing was dispatched
+			w.receipts = []orchestrator.Receipt{{GrantID: "grt_AA11", Class: "SLOT_HELD"}}
+		},
 		"a verdict that was not achieved": func(w *wfakes) {
 			w.verdicts = []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictNOTACHIEVED}
 		},
