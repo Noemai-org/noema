@@ -283,7 +283,7 @@ func TestG2ARouteWhoseCaseIsNotOfTheGrantsTransactionIsVoidedAtRevalidation(t *t
 	st := newStack(t, mc)
 	createGrant, _ := st.trust.IssueCreate(bg(t))
 	res := runEscalate(t, st, createGrant)
-	other, err := st.trust.issue(bg(t), bridge.CapRouteToInternalOwner, "OTHER_TX", map[string]any{"owner_queue": "FRAUD_REVIEW", "case_id": res.ReadBack.CaseID},
+	other, err := st.trust.issue(bg(t), capRoute, "OTHER_TX", map[string]any{"owner_queue": "FRAUD_REVIEW", "case_id": res.ReadBack.CaseID},
 		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ROUTE_CASE_OTHER", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, true)
 	if err != nil {
 		t.Fatal(err)
