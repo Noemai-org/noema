@@ -372,3 +372,22 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): none.
 - Files to read first: `services/core/cmd/ops/SCOPED_BRAKE.md`, `services/core/execution/controlplane/person.go`.
 - Do not touch: the certificate's right to stop.
+
+# Session 2026-12-27 21:00 WAT · EXE-12
+
+## Session summary
+- What changed (PR links): noema#1830, one push round for the findings of SR, SR2 and C1 on `5a1c2ef0c`. Red `d0be22be9`, green `e0dba5742`.
+- Why: migration 0221's `UPDATE public.tenant ... WHERE kill_switch` is a silent no-op for the migration login. The tenant table forces row security (0030), the migration login is not a superuser and has no BYPASSRLS, and no policy names it, so the UPDATE matches no row and says nothing. A tenant that is stopped when the file runs then keeps the epoch (1970), and the grants open at that stop come back at its clear (INV-03). The old test (`TestASwitchThatIsOnWhenTheMigrationRunsTakesAnEpochThen`) runs as a superuser, which bypasses row security, and could not see it. Verified by the new test failing at `d0be22be9`: the engaged tenant has 1970-01-01 after the upgrade.
+- Fix: the migration's owner lifts `FORCE ROW LEVEL SECURITY` for that one statement and puts it back, in the file's own transaction (`ALTER TABLE` takes the table's strongest lock, so no other session reads the table without the force). The file was never merged, so it is not an edit of a merged file; it needs one more independent read (A685).
+- Also in this push: `testdata/merged_migrations.sha256` lists 0217 and 0218 (their bytes are `origin/main`'s, checked with `git show origin/main:`); the migrations README says how 0224 aborts on a database that already holds two questions of one round and the query that finds them (the SQL is not edited); `contracts/README.md` says minor 4.14 holds two additive changes.
+- Risks, and how they are contained: if the migration login does not own the table the `ALTER` fails and the migration stops with an error (not silent). A mutant that drops the closing `FORCE` fails four tests (`TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant`, `TestEveryTenantTableRefusesCrossTenantAccessForEveryRoleThatReachesIt`, `TestTenantForcesRowSecurityWithOnePolicyPerRoleGroup`, `TestForcedRowSecurityOnTenantDoesNotBreakForeignKeyChecksOfANonSuperuserOwner`). A mutant that drops the opening `NO FORCE` fails the new test.
+- Tests added (REQ, INV, US or EC IDs): `TestASwitchThatIsOnWhenTheNonSuperuserMigrationLoginRunsTakesAnEpochThen` (REQ-EXE-008; INV-03, INV-17). `nonSuperLogin` was split out of `nonSuperMigrated` (a test helper, no behaviour change).
+- Regression cases added: the same test.
+- Debt entries: none.
+- Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: SR and one independent reader read the changed 0221 (A685).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0221_tenant_kill_switch_epoch.sql`, `services/core/platform/db/kill_switch_tenant_epoch_nonsuper_test.go`.
+- Do not touch: `0224_one_question_per_round.sql` (its SQL is not edited, A685).
