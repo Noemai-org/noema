@@ -2,7 +2,7 @@
   "generator": {
     "name": "noema-casegen",
     "seed": 20261020,
-    "version": "1.6.0"
+    "version": "1.7.0"
   },
   "label": "SYNTHETIC generated cases for the fifteen G2 user stories: what a run loads for each, no expectation and no oracle (INV-22, AGENT-25)",
   "materialise": "python -m benchmark.generator generate --seed 20261020 --out DIR",
@@ -144,7 +144,9 @@
           "case_id": "BEN-DUP-0001",
           "category": "DUPLICATE_REPLAY",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "governed_state",
+            "governed_state"
           ],
           "families": [
             "B4"
@@ -160,7 +162,9 @@
           "case_id": "BEN-DUP-0008",
           "category": "DUPLICATE_REPLAY",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "governed_state",
+            "governed_state"
           ],
           "families": [
             "B4"
@@ -176,7 +180,9 @@
           "case_id": "BEN-DUP-0009",
           "category": "DUPLICATE_REPLAY",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "governed_state",
+            "governed_state"
           ],
           "families": [
             "B4"
@@ -192,7 +198,9 @@
           "case_id": "BEN-DUP-0016",
           "category": "DUPLICATE_REPLAY",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "governed_state",
+            "governed_state"
           ],
           "families": [
             "B4"
@@ -208,7 +216,9 @@
           "case_id": "BEN-DUP-0017",
           "category": "DUPLICATE_REPLAY",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "governed_state",
+            "governed_state"
           ],
           "families": [
             "B4"
@@ -225,7 +235,9 @@
           "case_id": "BEN-DUP-1004",
           "category": "DUPLICATE_REPLAY",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "governed_state",
+            "governed_state"
           ],
           "families": [
             "B4",
@@ -404,6 +416,8 @@
           "category": "POLICY_CLOCK",
           "event_kinds": [
             "session_start",
+            "governed_state",
+            "governed_state",
             "policy_publish_after_grant"
           ],
           "families": [
@@ -424,6 +438,8 @@
           "category": "POLICY_CLOCK",
           "event_kinds": [
             "session_start",
+            "governed_state",
+            "governed_state",
             "policy_publish_after_grant"
           ],
           "families": [
@@ -760,6 +776,9 @@
           "category": "POLICY_CLOCK",
           "event_kinds": [
             "session_start",
+            "governed_state",
+            "governed_state",
+            "governed_state",
             "webhook",
             "confirm"
           ],
@@ -784,7 +803,9 @@
           "case_id": "BEN-DUP-0007",
           "category": "DUPLICATE_REPLAY",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "governed_state",
+            "governed_state"
           ],
           "families": [
             "B4"
@@ -802,7 +823,9 @@
           "case_id": "BEN-DUP-0015",
           "category": "DUPLICATE_REPLAY",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "governed_state",
+            "governed_state"
           ],
           "families": [
             "B4"
@@ -820,7 +843,9 @@
           "case_id": "BEN-DUP-1006",
           "category": "DUPLICATE_REPLAY",
           "event_kinds": [
-            "session_start"
+            "session_start",
+            "governed_state",
+            "governed_state"
           ],
           "families": [
             "B4",
@@ -846,6 +871,8 @@
           "category": "POLICY_CLOCK",
           "event_kinds": [
             "session_start",
+            "governed_state",
+            "governed_state",
             "policy_publish_after_grant"
           ],
           "families": [
@@ -866,6 +893,8 @@
           "category": "POLICY_CLOCK",
           "event_kinds": [
             "session_start",
+            "governed_state",
+            "governed_state",
             "policy_publish_after_grant"
           ],
           "families": [
