@@ -61,9 +61,9 @@ class TrustRefused(unittest.TestCase):
 
 
 class TheMinor(TrustRefused):
-    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts on it the minor that last changed its payload, 4.15 since A2285 (one core code more)
-        self.assertEqual(TABLE[TYPE], {"schema_version": "4.15", "payload": PAYLOAD})
-        self.assertEqual(drift.PAYLOAD_MINOR[PAYLOAD], "4.15")
+    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts on it the minor that last changed its payload, 4.14 since A2285 (one core code more)
+        self.assertEqual(TABLE[TYPE], {"schema_version": "4.14", "payload": PAYLOAD})
+        self.assertEqual(drift.PAYLOAD_MINOR[PAYLOAD], "4.14")
 
     def test_it_is_a_new_type_and_the_last_of_v4(self):  # AGENT-15: additive; a v3 event of the type never existed
         self.assertNotIn(TYPE, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
@@ -95,8 +95,8 @@ class TheDefinition(TrustRefused):
         props = defs("v4")[PAYLOAD]["properties"]
         self.assertEqual(props["decision_id"]["$ref"], "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId")
         policy = defs("v4")["PolicyEvaluatedPayload"]["properties"]["reason_codes"]
-        at_4_15 = json.loads(json.dumps(policy).replace("/enums.v3.json#", "/enums.v5.json#"))  # A2285: the same shape over the list with one code more, which a policy never states
-        self.assertEqual({k: v for k, v in props["reason_codes"].items() if k != "description"}, {k: v for k, v in at_4_15.items() if k != "description"})
+        at_4_14 = json.loads(json.dumps(policy).replace("/enums.v3.json#", "/enums.v5.json#"))  # A2285: the same shape over the list with one code more, which a policy never states
+        self.assertEqual({k: v for k, v in props["reason_codes"].items() if k != "description"}, {k: v for k, v in at_4_14.items() if k != "description"})
 
 
 class ThePayload(TrustRefused):
