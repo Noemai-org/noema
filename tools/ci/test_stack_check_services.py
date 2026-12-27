@@ -19,6 +19,10 @@ import unittest
 
 import yaml
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from test_bench_modes import OnlyThroughModeinit, TheRecordOfTheModes  # noqa: E402,F401  (EXE-18, A2117: the same, for the modes of the G1 and GW1 stacks)
+from test_gw1_suite import Gw1HandoffsOverlay, Gw1Suite  # noqa: E402,F401  (BEN-42: CI names this module, so it loads the suite input's tests)
+
 COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
