@@ -1,10 +1,10 @@
 # services/core/execution/bridge
 
-Date: 2026-12-06 · Status: built: joins the controller to the case adapter
+Date: 2026-12-24 · Status: built: joins the controller to a connector
 
 ## What this is for
 
-The controller talks to the outside world only through ports. This package implements two of them for the mock case system: the Dispatcher (the one conditional write) and the Revalidator (the fresh read before the write). It carries the adapter's write result across with the raw status code beside the class, and decides nothing.
+The controller talks to the outside world only through ports. This package implements two of them over any connector of `action-connector.v1`: the Dispatcher (the one write) and the Revalidator (the fresh read before the write). The served pack's descriptor names the command, the parameters and the reads; this package names no capability. It carries the connector's answer across with the raw status code beside the class, and decides nothing.
 
 ## Tasks and requirements
 
@@ -17,17 +17,17 @@ The controller talks to the outside world only through ports. This package imple
 
 ## What is done
 
-- `CaseDispatcher` and `CaseRevalidator` (`dispatch.go`, `revalidate.go`); `CaseSite{Case, Records}` and the `Site` port (`site.go`, A707 interim) hand both ports out over one client.
-- Mapped capabilities: create case, route case, and with `Records` set the append-only evidence capability (and the complaint reference one); a capability with no mapping, or an unknown parameter, makes no call.
-- A route is a conditional write: no expected version, no call. Revalidation reads the case fresh; an incomplete page is an error, never a pass.
-- Tests use a recording stand-in for the adapter; the adapter's behaviour under faults is in its own contract tests and `execution/e2e`.
-
-- `ConnectorDispatcher` and `ConnectorRevalidator` also carry writes that are not governed, when they have a `Scope` (`scoped_connector.go`, EXE-16, 24 Dec 2026): the binding table and the declared reads come from the pack and the target's words from its connector. The parity with the two types above is proved in `adapters/caseconnector`. Nothing composes this yet.
+- `ConnectorDispatcher` and `ConnectorRevalidator` (`connector_dispatch.go`, `connector_revalidate.go`, `scoped_connector.go`; EXE-16). A governed write goes through a connector that takes the reservation; any other write through a `Scope`, which makes the connector of one planned write.
+- A capability the pack does not bind, or a parameter its `param_map` does not know, makes no call and is a defect (REQ-CAP-002). The revalidation of such a capability is an error, so E7 voids its grant.
+- A declared read is judged from the connector's answer; a read that nobody makes is listed by the connector (`Unread`), never passed in silence. Two versions of one target are refused, because which of them the write is conditional on would be a guess.
+- `Site` (`site.go`, A707 interim) hands both ports out over one client; `execution/casesource` builds the production one.
+- The per-capability case switch (`dispatch.go`, `revalidate.go`) is retired (24 Dec 2026). A frozen copy is the reference of the parity proof in `adapters/caseconnector`. `neutrality_ratchet_test.go` asserts that no capability id is left in execution code.
+- Tests run the case path as `execution/casesource` builds it, over a recording stand-in for the client; the client's behaviour under faults is in its own contract tests and `execution/e2e`.
 
 ## What is not done
 
 - The earlier README says the revalidation is the first line only and the target's conditional create is the guard.
-- tasks.csv: EXE-05 and EXE-09 are In progress (blocked true); the complaint mapping restore is EXE-09.
+- The complaint capability has no `adapter_binding` in the pack and gets none (HO's ruling, 24 Dec 2026), so it is refused; the connector's command for it is reached by tests only.
 
 ## Blockers and constraints
 
@@ -39,7 +39,7 @@ The controller talks to the outside world only through ports. This package imple
 
 ## What it needs
 
-- The adapter client for the case system (`adapters`).
+- A connector of the target system (`adapters/caseconnector` for the case system).
 - Pack capability descriptors.
 
 ## Works with
@@ -47,7 +47,8 @@ The controller talks to the outside world only through ports. This package imple
 | Folder or component | Relationship | Link |
 |---|---|---|
 | execution/controller | owns the ports | [services/core/execution/controller/README.md](../controller/README.md) |
-| adapters | the case adapter | [services/core/adapters](../../adapters) |
+| adapters/caseconnector | the case system's connector | [services/core/adapters/caseconnector](../../adapters/caseconnector/README.md) |
+| execution/casesource | builds the case site | [services/core/execution/casesource/README.md](../casesource/README.md) |
 | execution/e2e | exercises it end to end | [services/core/execution/e2e/README.md](../e2e/README.md) |
 | execution/registry | capability descriptors | [services/core/execution/registry/README.md](../registry/README.md) |
 | cmd/core | builds the site | [services/core/cmd/core](../../cmd/core) |
