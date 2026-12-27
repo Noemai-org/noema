@@ -59,10 +59,10 @@ func TestASlotThatCannotBeReadFailsClosed(t *testing.T) {
 	failedClosed(t, "an unreadable slot", d, trace, decide.T12Clocks)
 }
 
-// noPlan is a planner that cannot answer.
-type noPlan struct{}
+// noPlanHeld is a planner that cannot answer.
+type noPlanHeld struct{}
 
-func (noPlan) Plan(context.Context, PlanRequest) (Plan, error) {
+func (noPlanHeld) Plan(context.Context, PlanRequest) (Plan, error) {
 	return Plan{}, errors.New("synthetic")
 }
 
@@ -70,7 +70,7 @@ func TestAReadAsksNoSlot(t *testing.T) {
 	s := &slotsFake{held: true}
 	ev := slotEv(t, s)
 	ev.late.needsWrite = false
-	ev.svc.Ports.Planner = noPlan{} // a read has no plan to ask for here
+	ev.svc.Ports.Planner = noPlanHeld{} // a read has no plan to ask for here
 	_, trace := run(t, ev, decide.T12Clocks)
 	wentOn(t, "a read", trace, decide.T12Clocks)
 	if len(s.asked) != 0 {
