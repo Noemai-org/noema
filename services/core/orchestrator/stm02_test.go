@@ -28,7 +28,7 @@ var allVerdicts = []contracts.EnumsV1Verdict{
 	contracts.EnumsV1VerdictPENDINGEXTERNAL, contracts.EnumsV1VerdictUNKNOWN, contracts.EnumsV1VerdictCOMPENSATED,
 }
 
-var allReceipts = []orchestrator.ReceiptClass{orchestrator.ReceiptApplied, orchestrator.ReceiptUnknown, orchestrator.ReceiptVoided, orchestrator.ReceiptBudgetSpent}
+var allReceipts = []orchestrator.ReceiptClass{orchestrator.ReceiptApplied, orchestrator.ReceiptUnknown, orchestrator.ReceiptVoided, orchestrator.ReceiptBudgetSpent, orchestrator.ReceiptSlotHeld}
 
 var nonAllowOutcomes = []contracts.EnumsV1DecisionOutcome{
 	contracts.EnumsV1DecisionOutcomeCLARIFY, contracts.EnumsV1DecisionOutcomeCONFIRM, contracts.EnumsV1DecisionOutcomeWAIT,
@@ -210,7 +210,7 @@ func containsState(trail []orchestrator.State, s orchestrator.State) bool {
 func countVoided(w *wfakes) int {
 	n := 0
 	for i := 0; i < w.nExec; i++ {
-		if c := pick(w.receipts, i).Class; c == orchestrator.ReceiptVoided || c == orchestrator.ReceiptBudgetSpent {
+		if c := pick(w.receipts, i).Class; c == orchestrator.ReceiptVoided || c == orchestrator.ReceiptBudgetSpent || c == orchestrator.ReceiptSlotHeld {
 			n++
 		}
 	}

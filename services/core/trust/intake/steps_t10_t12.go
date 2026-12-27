@@ -436,13 +436,16 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 	return escalate(r, routing.ReasonCode, decide.Authority{Technical: decide.Pass, Policy: decide.Pass, Business: decide.Pass})
 }
 
-// afterClocks is what T12 asks once the clocks are done, in this order: is anything runnable (A531), then the dispatch budget (A224). Both may end the evaluation in ESCALATE, which T14
+// afterClocks is what T12 asks once the clocks are done, in this order: is anything runnable (A531), then the dispatch budget (A224), then the effect slot (EXE-05). Each may end the evaluation in ESCALATE, which T14
 // may not (PERD 23.3).
 func (e *evaluation) afterClocks(ctx context.Context, r decide.ResolvedIntent) decide.StepResult {
 	if res, stop := e.noRunnable(ctx, r); stop {
 		return res
 	}
-	return e.dispatchBudget(ctx, r)
+	if res := e.dispatchBudget(ctx, r); !res.GoesOn() {
+		return res
+	}
+	return e.heldSlot(ctx, r)
 }
 
 // noRunnable is the end of a first evaluation of a write when no authorized capability is runnable now (A531, interim, relayed, not yet committed): neither PLAN_INVALID nor a WAIT but
@@ -499,14 +502,19 @@ func (e *evaluation) dispatchBudget(ctx context.Context, r decide.ResolvedIntent
 			reason = "DISPATCH_BUDGET_EXHAUSTED"
 		}
 		if reason != "" {
-			res := escalateCore(r, reason, passed())
-			// A1436: the A1405 rule covers every ESCALATE of a governed write, whatever its cause. The governed gate of T11 has said the write is governed, so this ESCALATE is a Record-only
-			// handoff as well, and no escalation workflow follows it. The flag is read only for a result that is an ESCALATE (intake.go), so a step that failed is not marked.
-			e.late.governedEscalate = e.late.governedWrite
-			return res
+			return e.handOver(r, reason)
 		}
 	}
 	return decide.Continue()
+}
+
+// handOver ends T12 with ESCALATE for a write that may not be sent again (dispatchBudget, heldSlot).
+func (e *evaluation) handOver(r decide.ResolvedIntent, reason string) decide.StepResult {
+	res := escalateCore(r, reason, passed())
+	// A1436: the A1405 rule covers every ESCALATE of a governed write, whatever its cause. The governed gate of T11 has said the write is governed, so this ESCALATE is a Record-only
+	// handoff as well, and no escalation workflow follows it. The flag is read only for a result that is an ESCALATE (intake.go), so a step that failed is not marked.
+	e.late.governedEscalate = e.late.governedWrite
+	return res
 }
 
 // authorizedCapabilities reads the authorized set once per evaluation, whichever step asks first (T11, T12 or T14): the port's answer and the intent's own capability, without
