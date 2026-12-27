@@ -36,9 +36,9 @@ jobs:
           if [ "$EVENT" != "pull_request" ]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
           # An unresolvable base is an error, never a green skip: the diff below must be able to run.
           git cat-file -e "$BASE^{commit}" || { echo "::error::the base commit is not in the checkout, so the change detection cannot decide"; exit 1; }
-          files="$(git diff --no-renames --name-only "$BASE" HEAD)"
+          # The one gate every component workflow asks (A2207, A2208): a pull request that changes only documentation, or nothing in scope, gets run=false; every other event and an unreadable change list run.
           scope='^(services/core/(trust|execution|outcome|evidence|adapters|record|migrations|workflows|platform|internal)/|services/core/go\.(mod|sum)$|packs/|contracts/|deploy/spike/pgsodium/|benchmark/hostility_proxy/|\.plant/|\.github/workflows/chaos\.yml$)'
-          if printf '%s\n' "$files" | grep -qE "$scope"; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          python3 -I tools/ci/changed_gate.py "$EVENT" "$BASE" "$scope"
 
   subset:
     needs: changed
@@ -114,6 +114,22 @@ jobs:
           cat "$RUNNER_TEMP/ten06.txt"
           grep -Eq 'TEN_RESULT id=TEN-06 seed=[0-9]+ families=5 pass=true$' "$RUNNER_TEMP/ten06.txt"
 
+      # A2323 and Codex on noema#1913: when the marker .plant/chaos-notrun is in the tree, this step deletes one crash point's results from the log of this job (the run itself is untouched), so that family
+      # did not run for the ledger below, which must then be red. Production source is never changed in git; test_chaos_families refuses a merge with the marker present.
+      - name: Plant a family that did not run when its marker is present
+        if: always()
+        run: |
+          set -eu
+          if [ ! -f .plant/chaos-notrun ]; then exit 0; fi
+          log="$RUNNER_TEMP/crash.txt"
+          test -f "$log" || { echo "::warning::no crash log to plant in"; exit 0; }
+          sed -i '/TestCrashMatrix\/before_the_spend_commits/d' "$log"
+          echo "::warning title=family removed::the results of one crash point are removed from the log (.plant/chaos-notrun); this run must be red"
+      # Every declared family has its own row; one that did not run (skipped step, missing log, no result line) is NOT_RUN and fails the job. Runs after a failed step too.
+      - name: Family ledger (every chaos family has a result; NOT_RUN is never a pass)
+        if: always()
+        run: python3 -I tools/ci/chaos_families.py subset --log crash="$RUNNER_TEMP/crash.txt" --log trust="$RUNNER_TEMP/trust.txt" --log ten06="$RUNNER_TEMP/ten06.txt"
+
   nightly:
     needs: changed
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -168,6 +184,9 @@ jobs:
           out="$RUNNER_TEMP/chaos-nightly-$CHAOS_RUN_ID.txt"
           go test -race -count=1 -v ./... >> "$out"
           grep -Eq 'TEN_RESULT id=TEN-06 seed=[0-9]+ families=5 pass=true$' "$out"
+      - name: Family ledger (every chaos family has a result; NOT_RUN is never a pass)
+        if: always()
+        run: python3 -I tools/ci/chaos_families.py nightly --log nightly="$RUNNER_TEMP/chaos-nightly-$CHAOS_RUN_ID.txt"
       # REQ-TST-009: a nightly failure yields a regression case to commit before the fix merges (REQ-MEM-002): the failing test, its seed, the commit and the command that reproduces it. Filing an issue would need
       # `issues: write`, which this workflow does not take; the file is in the artifact and the job summary.
       - name: Write the regression case of a failure

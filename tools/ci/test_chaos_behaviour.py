@@ -74,6 +74,9 @@ def changed_outcome(st: dict, event: str, files: tuple[str, ...], bad_base: bool
         repo = pathlib.Path(d)
         git(repo, "init", "-q")
         (repo / "seed.txt").write_text("seed")
+        (repo / "tools/ci").mkdir(parents=True)
+        for gate in ("changed_gate.py", "docs_only.py"):  # the one gate the workflow asks (A2207), as in the real checkout
+            (repo / "tools/ci" / gate).write_text((ROOT / "tools/ci" / gate).read_text())
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "base")
         base = git(repo, "rev-parse", "HEAD")
@@ -234,10 +237,12 @@ class HandMutantsAreCaught(unittest.TestCase):
     def test_the_trust_step_dropping_its_pass_check(self) -> None:
         self.assertTrue(self.mutate('            grep -Fq -- "--- PASS: $t " "$RUNNER_TEMP/trust.txt" || { echo "$t did not pass"; exit 1; }', "            true"))
 
-    def test_a_failing_diff_that_becomes_a_green_skip(self) -> None:
-        old = '          git cat-file -e "$BASE^{commit}" || { echo "::error::the base commit is not in the checkout, so the change detection cannot decide"; exit 1; }\n          files="$(git diff --no-renames --name-only "$BASE" HEAD)"'
-        self.assertTrue(self.mutate(old, '          files="$(git diff --no-renames --name-only "$BASE" HEAD || true)"'))
+    def test_a_missing_base_guard_that_lets_an_unreadable_diff_run_quietly(self) -> None:
+        old = '          git cat-file -e "$BASE^{commit}" || { echo "::error::the base commit is not in the checkout, so the change detection cannot decide"; exit 1; }\n'
+        self.assertTrue(self.mutate(old, ""))
 
+    def test_the_gate_replaced_by_a_constant_false(self) -> None:
+        self.assertTrue(self.mutate('python3 -I tools/ci/changed_gate.py "$EVENT" "$BASE" "$scope"', 'echo run=false >> "$GITHUB_OUTPUT"'))
 
 if __name__ == "__main__":
     unittest.main()

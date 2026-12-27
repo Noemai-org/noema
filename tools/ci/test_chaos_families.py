@@ -24,7 +24,7 @@ import yaml
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-import chaos_families  # noqa: E402  (the module under test; absent on the red commit)
+import chaos_families
 
 PATH = ROOT / ".github" / "workflows" / "chaos.yml"
 TEN06_GO = ROOT / "benchmark" / "hostility_proxy" / "internal" / "proxy" / "ten06_test.go"
@@ -74,7 +74,7 @@ def run_nightly(text: str | None) -> tuple[int, str]:
 
 
 def run(args: list[str]) -> tuple[int, str]:
-    res = subprocess.run([sys.executable, "-I", str(HERE / "chaos_families.py"), *args], capture_output=True, text=True, timeout=60)
+    res = subprocess.run([sys.executable, "-I", str(HERE / "chaos_families.py"), *args], capture_output=True, text=True, timeout=60, check=False)
     return res.returncode, res.stdout + res.stderr
 
 
@@ -219,9 +219,9 @@ class RealWorkflow(unittest.TestCase):
     def test_hand_mutants_of_the_workflow_each_have_a_problem(self) -> None:
         real = PATH.read_text(encoding="utf-8")
         mutants = {
-            "ledger only on success": re.sub(r"(- name: Family ledger[^\n]*\n\s+)if: always\(\)\n", r"\1", real),
-            "ledger swallowed": real.replace("chaos_families.py subset", "chaos_families.py subset || true; : #", 1),
-            "no plant step": re.sub(r"      - name: Plant a family that did not run.*?(?=      - name: Family ledger)", "", real, count=1, flags=re.S),
+            "ledger only on success": re.sub(r"(- name: Family ledger[^\n]*\n)\s+if: always\(\)\n", r"\1", real),
+            "ledger swallowed": real.replace("chaos_families.py subset", "chaos_families.py subset || true", 1),
+            "no plant step": re.sub(r"      - name: Plant a family that did not run.*?(?=      - name: Family ledger)", "", real, count=1, flags=re.DOTALL),
         }
         for name, text in mutants.items():
             self.assertNotEqual(text, real, f"the mutant '{name}' did not change the workflow")
@@ -245,9 +245,9 @@ class RealWorkflow(unittest.TestCase):
                     (work / ".plant").mkdir()
                     (work / ".plant/chaos-notrun").write_text("")
                 env = {"PATH": os.environ["PATH"], "HOME": str(tmp), "RUNNER_TEMP": str(tmp / "run")}
-                planted = subprocess.run(["bash", "-e", "-c", plant], cwd=work, env=env, capture_output=True, text=True, timeout=60)
+                planted = subprocess.run(["bash", "-e", "-c", plant], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=False)
                 self.assertEqual(planted.returncode, 0, planted.stderr)
-                res = subprocess.run(["bash", "-e", "-c", ledger], cwd=work, env=env, capture_output=True, text=True, timeout=60)
+                res = subprocess.run(["bash", "-e", "-c", ledger], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=False)
                 self.assertEqual(res.returncode, want, f"marker={marker}: {res.stdout}{res.stderr}")
                 if marker:
                     self.assertIn("NOT_RUN", res.stdout)

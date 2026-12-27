@@ -43,3 +43,15 @@ Not in this PR: the crash point after the verdict and seeded repeats (TST-05, an
 - TEN-06 still runs against the proxy's stand-in. Running the five proxy faults through the real decide/execute/verify path needs the bench stack (compose, minutes); that G3 line stays OPEN. The step is renamed "against the proxy's stand-in" so it is not read as more.
 - `chaos` required: branch protection (Founder/IL).
 - The planted-fault proof needs CI runs; links are in the PR body.
+
+# Session 2026-12-27 · TST-06 · BO1 fork: wave order, Codex on noema#1913 (A2323)
+
+## Summary
+- What changed: `origin/main` (82bfc3337) merged into the branch (no rebase). New `tools/ci/chaos_families.py` (the ledger) and `tools/ci/test_chaos_families.py` (14 tests); `chaos.yml`: the change detection now asks `tools/ci/changed_gate.py` (the one gate; the base-commit guard stays, so an unreadable base is an error), a ledger step in the subset and in the nightly (`if: always()`), and a plant step for the marker `.plant/chaos-notrun`; `test_chaos_behaviour.py` runs the real gate in its throwaway repo and has two new mutants; `safeguards.yml` runs the new test.
+- Codex asks: (a) path filter across events: `changed_gate.py` returns run=true for push, schedule, dispatch and an unreadable list, and `test_chaos_behaviour` runs the real step for each in-scope and out-of-scope path and for `push`; (b) every family has a row, and PASS / FAIL / SKIPPED / ERROR / NOT_RUN are each their own state (`test_chaos_families`); (c) seeded post-verdict repeats stay with #1919, not rebuilt here.
+- Tests added (REQ-TST-009, REQ-TST-008): red `fa70e76a2` (ModuleNotFoundError), green after it. Hand mutants caught: ledger without `if: always()`, ledger swallowed by `|| true`, no plant step, no base guard, gate replaced by `run=false`.
+- Not done: the CI red and green runs of the planted marker (`.plant/chaos-notrun`) on the real stack are run links in the PR; a real dispatch of the nightly can only happen after merge; `chaos` required is branch protection (Founder/IL).
+
+## Pre-work for the next agent
+- Exact next step: read the first `chaos` run on the new head; add the marker commit alone (red) and remove it (green) for A2323; never merge with `.plant/` present.
+- Do not touch: the bound of 15, the crash-point assertions.
