@@ -1,0 +1,52 @@
+# agent-driver CI (ING-driver; A2294, A2323). Runs the benchmark's structured-request driver (benchmark/agent_requests) against the REAL proposal route
+# (services/core/proposalgateway: real Routes, real verifier, real signature check; the journal behind it is the package's fake) and runs every planted fault of the
+# driver through the same scenario. No secret, no model, no paid run. The workflow always triggers so its check always reports; the path filter runs inside the job.
+name: agent-driver
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  agent-driver:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: changed
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            if git diff --name-only "$base" HEAD | grep -qE '^(benchmark/agent_requests/|benchmark/contracts\.py|services/core/proposalgateway/|contracts/schemas/(action-proposal|proposal-reply|errors\.v5)|\.github/workflows/agent-driver\.yml)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          else
+            echo run=true >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changed.outputs.run == 'true'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - if: steps.changed.outputs.run == 'true'
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install --require-hashes -r benchmark/requirements.lock
+      - if: steps.changed.outputs.run == 'true'
+        run: /tmp/venv/bin/python -m unittest benchmark.agent_requests.test_agent_requests benchmark.agent_requests.test_all_cases benchmark.agent_requests.test_run_cli
+      - if: steps.changed.outputs.run == 'true'
+        working-directory: services/core
+        env:
+          BENCH_PYTHON: /tmp/venv/bin/python
+          NOEMA_REQUIRE_DRIVER: "1"
+        run: |
+          go test -count=1 -v -run 'TestTheDriver|TestARunRefused' ./proposalgateway | tee /tmp/driver.log
+          # A skipped or empty run is not a pass (A957): the three checks must have run and passed.
+          for t in TestTheDriverRunsTheSuiteAgainstTheRealRoute TestARunRefusedForItsCredentialsIsLoudAgainstTheRealRoute TestTheDriverCheckCatchesEveryPlantedFault; do
+            grep -q -- "--- PASS: $t " /tmp/driver.log || { echo "$t did not pass"; exit 1; }
+          done
+          test "$(grep -c -- '    --- PASS: TestTheDriverCheckCatchesEveryPlantedFault/' /tmp/driver.log)" -ge 7 || { echo "fewer than 7 planted faults were caught"; exit 1; }

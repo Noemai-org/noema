@@ -1,0 +1,57 @@
+"""ING-driver (A2294, A2323): `python -m benchmark.agent_requests.run --url U --sessions FILE --cases-dir DIR --seed N --run-id ID --out FILE [--now UNIX] [--max-polls N]`.
+Runs every case file in DIR as structured agent requests (no model) and writes the report. DIR holds case files only: a path that names the oracle or the held-out set is refused, and only `*.json` directly
+in DIR are read (INV-22). FILE (sessions) is `{"sessions": {"<principal_id>": {"token", "key_hex", "kid", "tenant_id", "audience"}}}`: held by the operator, never written to the report (AGENT-13).
+Exit 0 when the run was not refused for its credentials, 3 when it was, 2 on bad input. SYNTHETIC."""
+import argparse
+import json
+import sys
+import time
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from benchmark.agent_requests.driver import Session, StructuredRequestDriver
+from benchmark.agent_requests.http_transport import HttpTransport
+
+Json = dict[str, Any]
+
+
+def load_sessions(path: Path) -> dict[str, Session]:
+    raw = json.loads(path.read_text(encoding="utf-8"))["sessions"]
+    return {principal: Session(token=s["token"], key=int(s["key_hex"], 16), kid=s["kid"], tenant_id=s["tenant_id"], audience=s["audience"], principal_id=principal) for principal, s in raw.items()}
+
+
+def load_cases(directory: Path) -> list[Json]:
+    lowered = str(directory.resolve()).lower()
+    if "oracle" in lowered or "heldout" in lowered or "held-out" in lowered or "held_out" in lowered:
+        raise ValueError("the cases directory names the oracle or the held-out set; it is never read here")
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(directory.glob("*.json"))]
+
+
+def main(argv: Sequence[str]) -> int:
+    ap = argparse.ArgumentParser(prog="benchmark.agent_requests.run", allow_abbrev=False)
+    ap.add_argument("--url", required=True)
+    ap.add_argument("--sessions", type=Path, required=True)
+    ap.add_argument("--cases-dir", type=Path, required=True)
+    ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--run-id", required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--now", type=int, default=None, help="a fixed clock (unix seconds) for a core whose clock is fixed; default is the wall clock")
+    ap.add_argument("--max-polls", type=int, default=0)
+    ap.add_argument("--lifetime-s", type=int, default=30)
+    args = ap.parse_args(list(argv))
+    try:
+        cases, sessions = load_cases(args.cases_dir), load_sessions(args.sessions)
+    except (ValueError, OSError, KeyError) as bad:
+        print(f"run: refused: {type(bad).__name__}: {bad}", file=sys.stderr)
+        return 2
+    now = (lambda: args.now) if args.now is not None else (lambda: int(time.time()))
+    driver = StructuredRequestDriver(HttpTransport(args.url, timeout_s=10), sessions, seed=args.seed, run_id=args.run_id, now=now, lifetime_s=args.lifetime_s, sleep=time.sleep, max_polls=args.max_polls)
+    report = driver.run_suite(cases)
+    args.out.write_text(json.dumps(report, indent=1, sort_keys=True), encoding="utf-8")
+    print(f"run: {report['n']} cases; sent {report['sent']}, not evaluated {report['not_evaluated']}, errors {report['errors']}; requests {report['requests_sent']}; run_ok {report['run_ok']}")
+    return 0 if report["run_ok"] else 3
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
