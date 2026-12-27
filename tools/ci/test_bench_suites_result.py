@@ -69,6 +69,13 @@ class AllRecord(unittest.TestCase):
                 full_record(Path(d), extra=extra)
                 self.assertEqual(result(Path(d), "all", 0).returncode, 1, extra)
 
+    def test_the_excluded_set_is_the_one_all_suites_pins(self) -> None:
+        from benchmark.suites import all_suites
+        self.assertEqual({"g1"}, set(all_suites.EXCLUDED))
+        sys.path.insert(0, str(ROOT / "tools/ci"))
+        import bench_suites_result
+        self.assertEqual(bench_suites_result.EXCLUDED, set(all_suites.EXCLUDED))
+
     def test_a_suite_hidden_under_excluded_that_is_not_g1_fails(self) -> None:  # excluding a suite is a decision in all_suites.EXCLUDED, never the record's say-so
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)

@@ -26,7 +26,7 @@ PINNED = ("smoke", "us", "chaos", "evil", "full",
 def write_record(out: Path, suite: str, **fields: Any) -> None:
     d = out / suite.replace(":", "_")
     d.mkdir(parents=True, exist_ok=True)
-    (d / "suite-run.json").write_text(json.dumps({"suite": suite, "status": "COMPLETE", "selected": 5, **fields}), encoding="utf-8")
+    (d / "suite-run.json").write_text(json.dumps({"suite": suite, "status": "COMPLETE", "selected": 5, "reset_done": True, **fields}), encoding="utf-8")
 
 
 class Order(unittest.TestCase):
@@ -141,12 +141,13 @@ class Run(unittest.TestCase):
                 write_record(out, suite, run_id=next(a.split("=", 1)[1] for a in cmd if a.startswith("BENCH_STACK_RUN_ID=")))
                 return 0
 
-            with self.assertRaises(KeyboardInterrupt):
-                all_suites.run(out, "t1", crash_on_third)
+            code = all_suites.run(out, "t1", crash_on_third)  # a cancel is recorded against the suite it stopped, no longer left to escape (BEN-29, test_all_suites_isolation)
             rec = json.loads((out / "all-run.json").read_text(encoding="utf-8"))
+        self.assertNotEqual(code, 0)
         self.assertEqual(rec["suites"][0]["status"], "PASSED")
         self.assertEqual(rec["suites"][1]["status"], "PASSED")
-        self.assertEqual({r["status"] for r in rec["suites"][2:]}, {"NOT_RUN"})  # the suites that never started are NOT_RUN in the file already
+        self.assertEqual(rec["suites"][2]["status"], "FAILED")  # the suite that was running when the job was cancelled is named
+        self.assertEqual({r["status"] for r in rec["suites"][3:]}, {"NOT_RUN"})  # the suites that never started are NOT_RUN in the file already
         self.assertEqual(seen[0][0], "NOT_RUN")  # the stale PASSED of the old file was gone before the first suite ran
         self.assertEqual(seen[1][0], "PASSED")  # and the file is rewritten after each suite
 

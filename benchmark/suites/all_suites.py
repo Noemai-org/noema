@@ -8,6 +8,7 @@ or a timeout leaves an honest file. Exit: 3 if any suite is NOT_RUN, else 2 if a
 Never reads the held-out layer (INV-22). Usage: python -m benchmark.suites.all_suites --out benchmark/out --run-id <id> --max-body-bytes comes from the environment (BENCH_MAX_BODY_BYTES, no default)."""
 import argparse
 import json
+import signal
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Sequence
@@ -43,7 +44,7 @@ def slug(suite: str) -> str:
 
 
 def command(suite: str, run_id: str) -> list[str]:
-    return ["make", "bench-stack-run", f"BENCH_STACK_SUITE={suite}", f"BENCH_STACK_RUN_ID={run_id}"]
+    return ["make", "bench-stack-run", f"BENCH_STACK_SUITE={suite}", f"BENCH_STACK_RUN_ID={run_id}", "BENCH_RESET=1"]  # a make variable beats BENCH_RESET=0 in the caller's environment
 
 
 def outcome(out: Path, suite: str, run_id: str, exit_code: int) -> dict[str, Any]:
@@ -68,15 +69,19 @@ def outcome(out: Path, suite: str, run_id: str, exit_code: int) -> dict[str, Any
             return {**base, "status": "NOT_RUN", "reason": "the record selected no case"}
         if exit_code != 0:
             return {**base, "status": "FAILED", "reason": f"the record says COMPLETE but the command exited {exit_code}"}
+        if not reset_ok(record):
+            return {**base, "status": "FAILED", "reason": "the suite ran without `make reset` (reset_done is not true): state of an earlier suite could have carried in"}
         return {**base, "status": "PASSED", "selected": record["selected"]}
     return {**base, "status": "FAILED", "reason": f"the record's status is {status!r}"}
 
 
 def reset_ok(record: dict[str, Any]) -> bool:
-    return True
+    """A suite counts only if the runner recorded that `make reset` ran first (reset_done is exactly true); absent, false or any other value is not."""
+    return record.get("reset_done") is True
 
 
 def aggregate(rows: list[dict[str, Any]]) -> int:
+    """The exit of the whole: the worst status of any suite. One red suite makes it red however many pass; nothing is counted, averaged or voted."""
     statuses = {r["status"] for r in rows}
     for status, worst in (("NOT_RUN", 3), ("BAD_INPUT", 2), ("FAILED", 1)):
         if status in statuses:
@@ -85,7 +90,13 @@ def aggregate(rows: list[dict[str, Any]]) -> int:
 
 
 def run_one(runner: Callable[[list[str]], int], cmd: list[str]) -> tuple[int, str | None]:
-    return runner(cmd), None
+    """(exit code, interruption). A timeout or a cancel (SIGINT, or SIGTERM turned into KeyboardInterrupt by main) never escapes: it comes back as "timed out" or "cancelled" for run() to record against the suite."""
+    try:
+        return runner(cmd), None
+    except subprocess.TimeoutExpired:
+        return 124, "timed out"
+    except KeyboardInterrupt:
+        return 130, "cancelled"
 
 
 def _write(out: Path, run_id: str, rows: list[dict[str, Any]]) -> None:
@@ -101,26 +112,45 @@ def run(out: Path, run_id: str, runner: Callable[[list[str]], int]) -> int:
     rows: list[dict[str, Any]] = [{"suite": s, "run_id": f"{s}-{run_id}", "exit": None, "status": "NOT_RUN", "reason": "not started"} for s in ORDER]
     _write(out, run_id, rows)
     for i, suite in enumerate(ORDER):
-        code = runner(command(suite, rows[i]["run_id"]))
-        rows[i] = outcome(out, suite, rows[i]["run_id"], code)
+        code, interrupted = run_one(runner, command(suite, rows[i]["run_id"]))
+        if interrupted:
+            rows[i] = {"suite": suite, "run_id": rows[i]["run_id"], "exit": code, "status": "FAILED", "reason": f"the suite {interrupted}; whatever record it left is not read"}
+            if interrupted == "cancelled":
+                for j in range(i + 1, len(ORDER)):
+                    rows[j]["reason"] = "not started: the run was cancelled"
+                _write(out, run_id, rows)
+                break
+        else:
+            rows[i] = outcome(out, suite, rows[i]["run_id"], code)
         _write(out, run_id, rows)
-    statuses = {r["status"] for r in rows}
-    for status, worst in (("NOT_RUN", 3), ("BAD_INPUT", 2), ("FAILED", 1)):
-        if status in statuses:
-            return worst
-    return 0
+    return aggregate(rows)
 
 
 def _default_runner(cmd: list[str]) -> int:
     return subprocess.run(cmd, check=False).returncode
 
 
+def _runner_with_timeout(seconds: float) -> Callable[[list[str]], int]:
+    return lambda cmd: subprocess.run(cmd, check=False, timeout=seconds).returncode
+
+
+def _cancel(signum: int, frame: object) -> None:
+    raise KeyboardInterrupt
+
+
 def main(argv: Sequence[str] | None = None, runner: Callable[[list[str]], int] = _default_runner) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, default=Path("benchmark/out"))
     ap.add_argument("--run-id", required=True)
+    ap.add_argument("--suite-timeout-seconds", type=float, default=None, help="kill a suite that runs longer; no default (no limit is approved in the repository), so none applies unless a person gives one")
     args = ap.parse_args(argv)
     check_order(json.loads(SUITES_JSON.read_text(encoding="utf-8"))["suites"])
+    if args.suite_timeout_seconds is not None:
+        if args.suite_timeout_seconds <= 0:
+            ap.error("--suite-timeout-seconds must be positive")
+        if runner is _default_runner:
+            runner = _runner_with_timeout(args.suite_timeout_seconds)
+    signal.signal(signal.SIGTERM, _cancel)  # a cancelled or timed-out job gets SIGTERM; the file must name the suite it stopped
     return run(args.out, args.run_id, runner)
 
 

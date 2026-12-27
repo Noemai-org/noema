@@ -79,3 +79,22 @@ Overlap (3b): no open PR in the file list of `Makefile` or `bench-suites.yml` wa
 - No dispatch has run yet: workflow_dispatch cannot start a new workflow from a branch, and the stack run needs a person to give `max_body_bytes` (Founder-only; no default). A dispatch with `max_body_bytes` unset is refused (exit 2).
 - `g1` is not run by `all` (bench-g1-stack.yml runs it); the host `bench-g1` path still ends NOT RUN honestly.
 - Proof it can fail: see the PR body.
+
+# Session 2026-12-27 · BEN-29 · BO1: what the `all` wrapper must keep true between suites (wave step 1 follow-up, Codex review)
+
+## Session summary
+- What changed (PR https://github.com/Noemai-org/noema/pull/1912): `benchmark/suites/all_suites.py` and `tools/ci/bench_suites_result.py`.
+  - Reset isolation: `command()` passes `BENCH_RESET=1` as a make variable, so `BENCH_RESET=0` in the caller's environment cannot skip `make reset` for a suite of `all`; a suite whose record does not say `reset_done: true` is FAILED, never PASSED.
+  - Run IDs: each suite has its own `<suite>-<run>` ID and its own record directory; a record of an earlier run, or one copied from another suite, is NOT_RUN.
+  - Cancel and timeout: `run_one()` turns a timeout or a cancel (SIGINT, or SIGTERM through a handler in `main`) into FAILED with the suite's name and the reason; the unstarted suites are named NOT_RUN "cancelled"; the file is written; the exit is non-zero. Optional `--suite-timeout-seconds` has no default (no limit is approved).
+  - Aggregate: `aggregate()` is the worst status; the Result step now also refuses an `all-run.json` that leaves a suite out, lists one twice, names an unknown suite, or excludes any suite but g1.
+- Red first, pushed alone: `0bd2236b3` (tests plus name-only stubs). First failing assertions: `test_every_suite_command_forces_the_reset_whatever_the_caller_set` (`BENCH_RESET=1` not in the command), `test_a_suite_that_timed_out_is_recorded_failed_with_its_name...` (the timeout escaped the wrapper), `test_a_record_that_leaves_a_suite_out_fails_and_names_it` (the record passed). 9 + 3 tests red.
+- Plant-fault proof (A2323): `PlantedFaults` in `benchmark/suites/test_all_suites_isolation.py` swaps in a command without the reset, a reset check that accepts anything, repeating run IDs, a wrapper that swallows a timeout as success, and an aggregate that averages: each turns its tests red; the real wrapper is green. `test_bench_stack_run.ResetBeforeEverySuite` runs the real script with a recording `make` and a copy with the `make reset` line removed.
+- Fixtures changed with the rule (stricter, no assertion weakened): `write_record` in `test_all_suites.py` carries `reset_done: true`; the cancel test of the record file now expects the cancelled suite recorded FAILED instead of an exception escaping; the positive `all` result test uses a record of every suite.
+- Only a real dispatch can show: that `make reset` empties the bench stack's state between suites (the script and Makefile are proved to call it first, not what it clears), and that a real cancel or job timeout of bench-suites.yml reaches this process as SIGTERM before the runner kills it. Not run: no paid run, no live provider.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the first real dispatch of bench-suites.yml `all` is the evidence for the two items above.
+- Files to read first: `benchmark/suites/all_suites.py`, `benchmark/suites/test_all_suites_isolation.py`.
+- Do not touch: `benchmark-heldout`.
