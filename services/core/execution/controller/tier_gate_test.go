@@ -321,7 +321,7 @@ func TestEveryWriteIsQualifiedWhateverItsDescriptorDeclares(t *testing.T) {
 				nothingWritten(t, w, name)
 				return
 			}
-			if out.Receipt == nil || len(w.QualReads) != 2 || len(w.SpendCmds) != 1 || w.SpendCmds[0].Tier == nil {
+			if out.Receipt == nil || len(w.QualReads) != 2 || len(w.SpendCmds) != 1 || w.SpendCmds[0].Tier.Min != connector.TierA {
 				t.Fatalf("%+v reads %d spends %+v; want one write, qualified at bind and at E7, and the check handed to the spend", out, len(w.QualReads), w.SpendCmds)
 			}
 			if w.SpendCmds[0].GovernedWrite || w.SpendCmds[0].Facts != nil {

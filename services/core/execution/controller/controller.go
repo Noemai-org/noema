@@ -131,17 +131,15 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if !bound(g, step) {
 		return c.void(ctx, g, VoidBindingMismatch)
 	}
-	// REQ-EXE-010: a governed write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
-	if step.tiered() {
-		v, err := c.tierVerdict(ctx, tenantID, g, step)
-		switch {
-		case errors.Is(err, errTierUnbound):
-			return c.void(ctx, g, VoidBindingMismatch)
-		case err != nil:
-			return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
-		case v.Action != connector.ActionDispatch:
-			return c.voidTier(ctx, g, VoidBindingMismatch, v, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
-		}
+	// REQ-EXE-010, EXE-16 (A2312): every write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
+	v, err := c.tierVerdict(ctx, tenantID, g, step)
+	switch {
+	case errors.Is(err, errTierUnbound):
+		return c.void(ctx, g, VoidBindingMismatch)
+	case err != nil:
+		return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
+	case v.Action != connector.ActionDispatch:
+		return c.voidTier(ctx, g, VoidBindingMismatch, v, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
 	}
 	// A709: the receipt's step_params are settled before the spend, so a policy or a param that cannot be disclosed stops the run with nothing spent or dispatched.
 	stepParams, err := c.stepParams(step)
@@ -187,24 +185,20 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidRevalidationFailed)
 	}
 	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
+	check := tierCheck(g, step) // the spend asks it once more, in its own transaction
+	v, read, err := c.tierGate(ctx, tenantID, g, step)
+	if err != nil {
+		return c.void(ctx, g, VoidRevalidationFailed)
+	}
+	if v.Action != connector.ActionDispatch {
+		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
+			return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
+		}
+		return c.voidTier(ctx, g, VoidStateChanged, v, nil) // the refusal is on the Record once, in REVALIDATION_FAILED above
+	}
 	var facts *DispatchFacts
-	var tier *TierCheck
-	if step.tiered() {
-		check := tierCheck(g, step)
-		tier = &check // the spend asks it once more, in its own transaction
-		v, read, err := c.tierGate(ctx, tenantID, g, step)
-		if err != nil {
-			return c.void(ctx, g, VoidRevalidationFailed)
-		}
-		if step.GovernedWrite {
-			facts = &read // recorded with the effect slot, which only a governed write reserves
-		}
-		if v.Action != connector.ActionDispatch {
-			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
-				return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
-			}
-			return c.voidTier(ctx, g, VoidStateChanged, v, nil) // the refusal is on the Record once, in REVALIDATION_FAILED above
-		}
+	if step.GovernedWrite {
+		facts = &read // recorded with the effect slot, which only a governed write reserves
 	}
 	if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationPassed, GrantID: g.GrantID, PolicyVersion: g.PolicyVersion}); err != nil {
 		return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
@@ -236,7 +230,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err
 	}
-	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts, Tier: tier})
+	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts, Tier: check})
 	if errors.Is(err, ErrKeyCollision) {
 		// The same key with other parameters is never dispatched (EC-E06): the grant is void and the Ledger
 		// has already raised the security event.

@@ -106,8 +106,8 @@ type SpendCommand struct {
 	// governed write; such a spend that still reserves a slot records only the slot, the decision and whether it rests on an absence.
 	Facts *DispatchFacts
 	// Tier is what the tier gate asks of the step's connector (REQ-EXE-010), for the spend to ask again inside its transaction: a qualification that was lowered, withdrawn or replaced, or that
-	// expired, since E7 stops the write. Nil for a step the tier gate does not apply to.
-	Tier *TierCheck
+	// expired, since E7 stops the write. The zero value names no minimum, so it is refused, never read as "no check" (INV-03).
+	Tier TierCheck
 }
 
 // DispatchFacts are the members of EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6, A1662) that only the dispatch path knows: the tier gate's need at E7 (Mode, AUTONOMOUS or APPROVED), the
@@ -139,7 +139,7 @@ type SpendResult struct {
 	// written. Empty when the setting stands.
 	ModeVoid VoidReason
 	// TierRefusal: the connector's qualification, read inside the transaction, no longer allows the write (REQ-EXE-010; INV-34). It is the gate's verdict, which the Controller voids the grant for; nothing
-	// was written. Zero when the gate allows the write or does not apply.
+	// was written. Zero when the gate allows the write.
 	TierRefusal connector.Verdict
 }
 

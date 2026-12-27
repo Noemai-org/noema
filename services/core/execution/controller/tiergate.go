@@ -12,7 +12,7 @@ import (
 // The tier gate of a governed write, and of any other step whose capability declares a minimum tier (EXE-16, A1071) (EXE-15; REQ-EXE-010, REQ-OPS-006; INV-03, INV-33, INV-34; A884, A953, A1024). It is read at bind (E5) and again at E7. The rule is connector.Gate; this file
 // holds only what the Controller adds to it: where the qualification comes from, what the write needs, and the capability's minimum tier.
 
-// errTierUnbound marks a governed step the runtime cannot bind to a connector qualification: no Qualifier, or a connector, command or minimum tier that is empty or not one the contract names. It is
+// errTierUnbound marks a step the runtime cannot bind to a connector qualification: no Qualifier, or a connector, command or minimum tier that is empty or not one the contract names. It is
 // refused at bind before any read.
 var errTierUnbound = errors.New(errPrefix + "the step has no connector qualification to bind to")
 
@@ -35,10 +35,7 @@ func tierRank(t connector.Tier) int {
 	return -1
 }
 
-// tiered says whether the step goes through the tier gate.
-func (s PlanStep) tiered() bool { return s.GovernedWrite }
-
-// tierVerdict is the gate's answer for a governed step. A write that follows a recorded approval (the grant carries the confirmation Trust spent, decision-grant confirmation_event_id) needs tier
+// tierVerdict is the gate's answer for a step. A write that follows a recorded approval (the grant carries the confirmation Trust spent, decision-grant confirmation_event_id) needs tier
 // B or better; any other write needs tier A. A qualification below the capability's minimum tier is refused whatever the approval says, and a CONFIRM that could never be satisfied is not
 // offered: a connector worse than the minimum hands off. The error is errTierUnbound or the Qualifier's own read error.
 func (c *Controller) tierVerdict(ctx context.Context, tenantID string, g Grant, s PlanStep) (connector.Verdict, error) {
@@ -55,7 +52,7 @@ type TierCheck struct {
 	Correction            bool
 }
 
-// tierCheck is the check of a step that goes through the tier gate.
+// tierCheck is the check of a step.
 func tierCheck(g Grant, s PlanStep) TierCheck {
 	need := connector.NeedAutonomous
 	if g.ConfirmationEventID != nil && *g.ConfirmationEventID != "" {

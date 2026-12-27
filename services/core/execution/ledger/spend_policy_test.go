@@ -28,7 +28,7 @@ import (
 )
 
 func spendOf(g controller.Grant) controller.SpendCommand {
-	return controller.SpendCommand{Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: "ESCALATE_CASE_" + g.GrantID}
+	return controller.SpendCommand{Tier: simTier, Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: "ESCALATE_CASE_" + g.GrantID}
 }
 
 func (w *world) countOf(t *testing.T, query string, args ...any) int {
@@ -371,6 +371,17 @@ type qualAnswers struct {
 	isolation string
 }
 
+// qualified answers every read, the Controller's and the spend's, with a current tier A record that outlives the test.
+type qualified struct{ until time.Time }
+
+func (q qualified) Qualification(context.Context, string, string, string) (*connector.Qualification, error) {
+	return &connector.Qualification{Tier: connector.TierA, ExpiresAt: q.until}, nil
+}
+
+func (q qualified) QualificationIn(ctx context.Context, _ pgx.Tx, tenantID, connectorRef, command string) (*connector.Qualification, error) {
+	return q.Qualification(ctx, tenantID, connectorRef, command)
+}
+
 func (a *qualAnswers) QualificationIn(ctx context.Context, tx pgx.Tx, tenantID, connectorRef, command string) (*connector.Qualification, error) {
 	a.asked = append(a.asked, tenantID+" "+connectorRef+" "+command)
 	if err := tx.QueryRow(ctx, `SHOW transaction_isolation`).Scan(&a.isolation); err != nil {
@@ -379,15 +390,18 @@ func (a *qualAnswers) QualificationIn(ctx context.Context, tx pgx.Tx, tenantID, 
 	return a.q, a.err
 }
 
-func tierCheck(need connector.Need, min connector.Tier) *controller.TierCheck {
-	return &controller.TierCheck{ConnectorRef: "sim-conn", Command: "sim.cmd", Min: min, Need: need}
+// simTier is the check of the synthetic connector every spend of these tests goes through.
+var simTier = tierCheck(connector.NeedAutonomous, connector.TierA)
+
+func tierCheck(need connector.Need, min connector.Tier) controller.TierCheck {
+	return controller.TierCheck{ConnectorRef: "sim-conn", Command: "sim.cmd", Min: min, Need: need}
 }
 
 func TestASpendWhoseConnectorNoLongerQualifiesWritesNothing(t *testing.T) {
 	for name, tc := range map[string]struct {
 		tier  connector.Tier
 		valid time.Duration
-		check *controller.TierCheck
+		check controller.TierCheck
 		want  connector.Verdict
 	}{
 		"tier C":                           {connector.TierC, time.Hour, tierCheck(connector.NeedApproved, "B"), connector.Verdict{Action: connector.ActionWorkOrder, Reason: connector.ReasonTierC}},
@@ -426,7 +440,7 @@ func TestASpendThatCannotReadTheQualificationWritesNothing(t *testing.T) {
 		"the read fails": {func(w *world) *qualAnswers {
 			return &qualAnswers{q: &connector.Qualification{Tier: connector.TierA, ExpiresAt: w.clk.Now().Add(time.Hour)}, err: errors.New("synthetic: the read failed")}
 		}},
-		"there is no reader": {func(*world) *qualAnswers { return nil }},
+		"there is no reader": {func(w *world) *qualAnswers { w.led.Quals = nil; return nil }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)

@@ -148,17 +148,15 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	now := l.Clock.Now()
 	// The connector's qualification, as the mode above: E7 read it, and an operator may have lowered or withdrawn it since, or it may have expired (REQ-EXE-010; INV-03, INV-34). What is recorded with the
 	// effect slot is then what this read found.
-	if cmd.Tier != nil {
-		verdict, facts, err := tierIn(ctx, tx, l.Quals, g.TenantID, *cmd.Tier, now)
-		if err != nil {
-			return controller.SpendResult{}, fixed("the connector's qualification could not be read", err)
-		}
-		if verdict.Action != connector.ActionDispatch {
-			return controller.SpendResult{TierRefusal: verdict}, nil
-		}
-		if cmd.Facts != nil {
-			cmd.Facts = &facts
-		}
+	verdict, facts, err := tierIn(ctx, tx, l.Quals, g.TenantID, cmd.Tier, now)
+	if err != nil {
+		return controller.SpendResult{}, fixed("the connector's qualification could not be read", err)
+	}
+	if verdict.Action != connector.ActionDispatch {
+		return controller.SpendResult{TierRefusal: verdict}, nil
+	}
+	if cmd.Facts != nil {
+		cmd.Facts = &facts
 	}
 	var attempt int64
 	err = tx.QueryRow(ctx, `INSERT INTO idempotency_record AS ir (tenant_id, idempotency_key, logical_action, params_hash, attempt, status, last_grant_id, created_at, updated_at)
