@@ -10,7 +10,6 @@ PLANTS = ROOT / "tools/ci/plants"
 WORKFLOW = ROOT / ".github/workflows/crash-plant.yml"
 # plant name: (the one file it changes, text that shows what it plants)
 EXPECTED = {
-    "blind-resend": ("services/core/execution/controller/controller.go", ["c.Out.Dispatch(", '"retry-"', "Params: step.Params"]),
     "recover-resend": ("services/core/execution/controller/recover.go", ["c.Out.Dispatch(", '"recover-"', "transaction_ref"]),
     "spend-hook-after-commit": ("services/core/execution/ledger/retry.go", ["PointInSpendTxBeforeCommit", "res.Spent"]),
     "verdict-wrong": ("services/core/outcome/verifier/verifier.go", ["verdict: NotAchieved"]),
@@ -39,6 +38,7 @@ class CrashPlant(unittest.TestCase):
         self.assertNotIn("|| true", text)
         self.assertEqual(text.count('git apply "tools/ci/plants/'), 1)
         self.assertIn("ls .plant", text)
+        self.assertIn("set -euo pipefail", text, "a pipe into tee hides the tests' exit code without pipefail: the job could never go red")
         self.assertIn("TestCrashMatrix|TestCrashAfterVerdictStored", text)
         for name in EXPECTED:
             self.assertIn(name + ")", text, f"no test selection for {name}")

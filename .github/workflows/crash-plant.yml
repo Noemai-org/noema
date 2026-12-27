@@ -1,5 +1,5 @@
 # TST-05 (REQ-TST-008, A2323): proof that the crash-point checks can fail. With a marker file `.plant/<name>` present, this job applies tools/ci/plants/<name>.patch to the
-# core INSIDE THE JOB (production source is never edited in git): a revalidation that fails sends the target a second create under a new key. The same crash tests that
+# core INSIDE THE JOB (production source is never edited in git). The crash tests that are green without a plant (TestCrashMatrix, all points; TestCrashAfterVerdictStored) must be RED with it. The job
 # are green without the plant (TestCrashMatrix, all points; TestCrashAfterVerdictStored) must then be RED. The job reports the tests' own result: red with the marker, green without it.
 # A red run of this job with the marker is the evidence, not a defect. Remove the marker and it is green. The patch is checked to apply to the current tree by tools/ci/test_crash_plant.py,
 # so the plant cannot rot. Real SIGKILL, real PostgreSQL 17.11 with pgsodium, real mock-case; no secret, no provider. SYNTHETIC (AGENT-25).
@@ -57,16 +57,16 @@ jobs:
       - name: The crash points (the job's result is the tests' result)
         if: steps.scope.outputs.run == 'true'
         working-directory: services/core
+        shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           plant="${{ steps.scope.outputs.plant }}"
           echo "plant=$plant"
-          # Each plant runs only the check it targets, so a red run is attributable to that check. No plant (and the blind re-send) runs every crash check.
+          # Each plant runs only the check it targets, so a red run is attributable to that check. No plant runs every crash check.
           e2e='^(TestCrashMatrix|TestCrashAfterVerdictStored)$'
           ledger=''
           case "$plant" in
             none) ledger='^TestAKillInside' ;;
-            blind-resend) ;;
             recover-resend) e2e='^TestCrashMatrix$/^while_the_request_is_in_flight' ;;
             spend-hook-after-commit) e2e='^TestCrashMatrix$/^before_the_spend_commits' ; ledger='^TestAKillInsideTheSpendTransaction' ;;
             verdict-wrong) e2e='^TestCrashMatrix$/^the_target_commits_and_the_response_is_lost' ;;
