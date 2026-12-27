@@ -307,17 +307,23 @@
   },
   "33": {
    "statement": "Atomic target command.",
-   "status": "GAP",
-   "reason": "tier and signed tests are examples; no TestINV33; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV33 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/controller/inv33_property_test.go::TestINV33OneGovernedWriteIsOneCommandAtTheTargetAndNeverASequence"
+   ],
+   "mutants": [
+    "m33-twice"
+   ]
   },
   "34": {
    "statement": "Earned autonomy.",
-   "status": "GAP",
-   "reason": "connector_kit tests are Python examples; no TestINV34; not counted as covered",
-   "owner": "BO1",
-   "closes_with": "a TestINV34 rapid property test with a planted mutant (G3 follow-up)"
+   "status": "TESTED",
+   "deep": [
+    "services/core/execution/connector/inv34_property_test.go::TestINV34ACommandRunsAutonomouslyOnlyThroughACurrentTierAQualification"
+   ],
+   "mutants": [
+    "m34-tierc"
+   ]
   },
   "35": {
    "statement": "Notification isolation.",
@@ -540,6 +546,22 @@
    "find": "\tif err := json.Unmarshal(raw, &o); err != nil {\n\t\treturn Admission{}, &Rejection{Reasons: []Reason{ReasonShape}} // an unknown, repeated, missing or null member, or a wrong type\n\t}\n\tg.check(&o, correlationID, &reasons)\n",
    "replace": "\t_ = json.Unmarshal(raw, &o)\n",
    "test": "services/core/understanding/inv02_property_test.go::TestINV02OnlyASchemaValidObjectCrossesTheGateAndAnythingElseIsRefused"
+  },
+  {
+   "id": "m33-twice",
+   "inv": "33",
+   "file": "services/core/execution/controller/controller.go",
+   "find": "\tresult := c.Out.Dispatch(dctx, req)\n",
+   "replace": "\t_ = c.Out.Dispatch(dctx, req)\n\tresult := c.Out.Dispatch(dctx, req)\n",
+   "test": "services/core/execution/controller/inv33_property_test.go::TestINV33OneGovernedWriteIsOneCommandAtTheTargetAndNeverASequence"
+  },
+  {
+   "id": "m34-tierc",
+   "inv": "34",
+   "file": "services/core/execution/connector/tier.go",
+   "find": "\tcase TierC:\n\t\treturn Verdict{Action: ActionWorkOrder, Reason: ReasonTierC}",
+   "replace": "\tcase TierC:\n\t\treturn Verdict{Action: ActionDispatch}",
+   "test": "services/core/execution/connector/inv34_property_test.go::TestINV34ACommandRunsAutonomouslyOnlyThroughACurrentTierAQualification"
   }
  ]
 }
