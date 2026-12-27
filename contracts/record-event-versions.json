@@ -277,7 +277,7 @@
       "payload": "TripwireFiredPayload"
     },
     "TRUST_REFUSED": {
-      "schema_version": "4.11",
+      "schema_version": "4.14",
       "payload": "TrustRefusedPayload",
       "also_written_as": [
         "4.15"

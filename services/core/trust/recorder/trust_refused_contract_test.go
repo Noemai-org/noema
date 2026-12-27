@@ -1,6 +1,6 @@
 package recorder_test
 
-// TRU-14 (A205 Q4, A1136; REQ-TRU-001, REQ-AUD-001; AGENT-15): the event Trust writes for a refusal is the one record-event.v4 minor 4.11 defines. The patterns and limits are read from the
+// TRU-14 (A205 Q4, A1136; REQ-TRU-001, REQ-AUD-001; AGENT-15): the event Trust writes for a refusal is the one record-event.v4 minor 4.14 defines (4.11 gave it its form; 4.14 widened its reason list, A2285). The patterns and limits are read from the
 // contract, never repeated here. Real PostgreSQL. All data is SYNTHETIC.
 
 import (
@@ -41,8 +41,8 @@ func refusalFaults(t *testing.T, raw string) []string {
 }
 
 func TestEveryTrustRefusedIsTheEventTheContractDefines(t *testing.T) { // A1136
-	if minor, ok := contracts.EventMinor("TRUST_REFUSED"); !ok || minor != "4.11" {
-		t.Fatalf("the contract table gives %q, %v; want 4.11", minor, ok)
+	if minor, ok := contracts.EventMinor("TRUST_REFUSED"); !ok || minor != "4.14" {
+		t.Fatalf("the contract table gives %q, %v; want 4.14", minor, ok)
 	}
 	for name, r := range map[string]recorder.Request{
 		"an early refusal": gateRequest(t, decide.T4Capability, turnA, principalA),
@@ -61,8 +61,8 @@ func TestEveryTrustRefusedIsTheEventTheContractDefines(t *testing.T) { // A1136
 		var body struct {
 			SchemaVersion string `json:"schema_version"`
 		}
-		if err := json.Unmarshal([]byte(rows[0].Body), &body); err != nil || body.SchemaVersion != "4.11" || rows[0].SchemaVersion != "4.11" {
-			t.Errorf("%s: schema_version %q in the column, %q in the signed body (%v); want 4.11", name, rows[0].SchemaVersion, body.SchemaVersion, err)
+		if err := json.Unmarshal([]byte(rows[0].Body), &body); err != nil || body.SchemaVersion != "4.14" || rows[0].SchemaVersion != "4.14" {
+			t.Errorf("%s: schema_version %q in the column, %q in the signed body (%v); want 4.14", name, rows[0].SchemaVersion, body.SchemaVersion, err)
 		}
 		if faults := refusalFaults(t, *rows[0].Payload); len(faults) != 0 {
 			t.Errorf("%s: payload %s is not of the contract: %v", name, *rows[0].Payload, faults)
