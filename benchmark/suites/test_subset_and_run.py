@@ -139,6 +139,21 @@ class RunCommand(unittest.TestCase):
         self.assertNotIn("--governed-writes", plain)
         self.assertEqual([*plain, "--governed-writes", "--exposure", "OUT/run/exposure.json"], scoring_command(Path("S"), Path("OUT/run/results"), "rid", Path("OUT/score"), ["--api-url", "x", "--governed-writes"]))
 
+    def test_the_suite_run_hands_the_scorer_the_arguments_its_runner_had(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from benchmark.suites import __main__ as entry
+        ran: list[list[str]] = []
+
+        def fake(cmd: list[str], check: bool) -> SimpleNamespace:
+            ran.append(cmd)
+            return SimpleNamespace(returncode=0)
+        with mock.patch("subprocess.run", fake), mock.patch.object(entry, "subset_suite"):
+            invoke("run", "us", "--suite", str(suite_dir()), "--out", str(self.root / "gov"), "--run-id", "gov-test", "--", "--governed-writes")
+        self.assertIn("--governed-writes", ran[0])
+        self.assertEqual(["--governed-writes", "--exposure", str(self.root / "gov" / "run" / "exposure.json")], ran[1][-3:])
+
 
 if __name__ == "__main__":
     unittest.main()

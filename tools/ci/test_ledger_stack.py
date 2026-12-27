@@ -102,6 +102,7 @@ class Resolved(unittest.TestCase):
         self.assertEqual("ten_alpha", cfg["services"]["core"]["environment"]["NOEMA_GOVERNED_TENANT_ID"])
         self.assertEqual("ten_alpha", cfg["services"]["gw1-envelope-seed"]["environment"]["NOEMA_ENVELOPE_TENANTS"])
         self.assertTrue({"gw1-envelope-seed", "mock-ledger", "mock-customer"} <= set(cfg["services"]["core"]["depends_on"]))
+        self.assertEqual("service_completed_successfully", cfg["services"]["core"]["depends_on"]["gw1-envelope-seed"]["condition"], "no core before its exposure envelope")
         self.assertTrue({"ledger-runner-credentials", "mock-ledger", "mock-customer"} <= set(cfg["services"]["bench-runner"]["depends_on"]))
 
     def test_it_composes_with_the_evil_modes(self) -> None:
@@ -126,6 +127,9 @@ class TheScript(unittest.TestCase):
             if not pair.startswith(("--bench-", "--target-log")):  # GW1's own move of these is a workflow edit
                 self.assertIn(pair, call, pair)
         self.assertNotIn("--variant-tenant", words, "one tenant plays no variant of another")
+        for flag in ("--governed-writes", "--governed-limits-file", "--governed-lattice-file", "--governed-customer-url", "--governed-customer-credential-file"):
+            self.assertIn(flag, words, "without it the run is not a governed one, or a write is not checked")
+        self.assertEqual(2, words.count("--target-state"), "the ledger and the customer record")
 
     def test_no_word_or_a_wrong_one_gives_no_arguments(self) -> None:
         for words in ((), ("runner",), ("other", "x"), ("qualify",), ("qualify", "x.log")):
