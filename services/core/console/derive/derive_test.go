@@ -79,6 +79,10 @@ func TestAActionIsResolvedOnlyByAVerifiedAchievedVerdict(t *testing.T) {
 		"handed off":                   {derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED"}, derive.StatusHandedOff},
 		"shadow would have handed off": {derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "SHADOW"}, derive.StatusAnsweredNoAction},
 		"sent, no verdict yet":         {derive.ActionFacts{State: "AWAITING_VERIFICATION", DispatchAt: at(2)}, derive.StatusInProgress},
+		// SR2 on #1904: a handed-off action is with a person; an earlier verified write never makes it "resolved"
+		"handed off after an achieved write":        {derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED", Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusHandedOff},
+		"handed off by state after an achieved one": {derive.ActionFacts{State: "ESCALATING", Verdict: "ACHIEVED", DispatchAt: at(2)}, derive.StatusHandedOff},
+		"handed off with an unknown outcome":        {derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED", Verdict: "UNKNOWN", DispatchAt: at(2)}, derive.StatusOutcomeUnknown},
 	} {
 		if got := derive.StatusOf(c.f); got != c.want {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)
@@ -147,6 +151,22 @@ func TestCheckAgainIsOfferedOnlyForAnUnknownOutcome(t *testing.T) {
 	} {
 		if got := derive.CheckAgainOffered(c.f); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// SR2 on #1904, A2320, AGENT-21: the words of a handed-off action never say "Resolved and verified", whatever verdict an earlier write of it had.
+func TestAHandedOffActionNeverReadsAsResolvedAndVerified(t *testing.T) {
+	f := derive.ActionFacts{State: "ESCALATED", DecisionOutcome: "ESCALATE", DecisionMode: "GOVERNED", Verdict: "ACHIEVED", DispatchAt: at(2)}
+	if got := derive.StatusWords(f); got != "Handed to a person" {
+		t.Errorf("words: %q", got)
+	}
+	if derive.CheckAgainOffered(f) {
+		t.Error("check again is offered for a handed-off action")
+	}
+	for _, st := range derive.StagesOf(f) {
+		if st.Kind == "VERIFIED" && st.State == "DONE" {
+			t.Errorf("the verification stage reads done for a handed-off action: %+v", st)
 		}
 	}
 }
