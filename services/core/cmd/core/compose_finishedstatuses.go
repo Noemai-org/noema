@@ -9,11 +9,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
-	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
-	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 // errFinishedConflict stops the build: two served packs give one capability different finished statuses, and nobody can say which are right (INV-19).
@@ -116,34 +113,4 @@ func sameWords(a, b packdoc.FinishedStatuses) bool {
 	slices.Sort(x)
 	slices.Sort(y)
 	return (x == nil) == (y == nil) && slices.Equal(x, y)
-}
-
-// withFinishedWords gives the case revalidator the words. Any other revalidator reads no case status and is kept as it is.
-func withFinishedWords(r controller.Revalidator, words func(string) packdoc.FinishedStatuses) controller.Revalidator {
-	if c, ok := r.(bridge.CaseRevalidator); ok {
-		return c.WithFinished(words)
-	}
-	return r
-}
-
-// completeCaseSeamsFor is completeCaseSeams with the finished statuses of every served pack (A1397). It runs before the governed route is put in front of the case revalidator.
-func completeCaseSeamsFor(env Env, src PackSource, sets map[string]packset.Set, s writePathSeams) (writePathSeams, []string, error) {
-	s, gaps, err := completeCaseSeams(env, s)
-	if _, ok := s.Revalidator.(bridge.CaseRevalidator); err != nil || !ok {
-		return s, gaps, err
-	}
-	packs, err := servedPacks(env, src, sets)
-	if err != nil {
-		return s, gaps, err
-	}
-	raws := make([][]byte, len(packs))
-	for i, p := range packs {
-		raws[i] = p.PackBytes()
-	}
-	words, err := finishedByCapability(raws, env.Getenv(EnvEvidenceSourceCase))
-	if err != nil {
-		return s, gaps, err
-	}
-	s.Revalidator = withFinishedWords(s.Revalidator, words)
-	return s, gaps, nil
 }

@@ -10,7 +10,7 @@ from pathlib import Path
 from benchmark.contracts import sha256_of
 
 from .coverage import load_pack_capabilities, render, report
-from .generate import DEFAULT_SEED, GENERATOR_NAME, GENERATOR_VERSION, GOVERNED_VERSION, REFUSAL_VERSION, GW1_VERSION, generate, generate_gw1, gw1_covers, generate_refusal, generate_governed, write
+from .generate import DEFAULT_SEED, GENERATOR_NAME, GENERATOR_VERSION, GOVERNED_VERSION, REFUSAL_VERSION, generate, generate_gw1, generate_gw1_v2, gw1_covers, generate_refusal, generate_governed, write
 from .library import BY_CATEGORY
 from .mutations import PROPOSED
 
@@ -27,7 +27,7 @@ def assumptions() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="noema-casegen", description=__doc__)
-    parser.add_argument("command", choices=("generate", "governed", "refusal", "gw1", "coverage", "assumptions", "reproduce"))
+    parser.add_argument("command", choices=("generate", "governed", "refusal", "gw1", "gw1-v1", "coverage", "assumptions", "reproduce"))
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--out", type=Path, default=Path("benchmark/out/generated"), help="suite root for `generate`")
     parser.add_argument("--summary", type=Path, help="for `reproduce`: write the summary here")
@@ -54,10 +54,10 @@ def main(argv: list[str] | None = None) -> int:
         write(refusal, args.out)
         print(f"{GENERATOR_NAME} {REFUSAL_VERSION} seed {args.seed}: {len(refusal.cases)} refuse-a-fully-authorised-action cases written to {args.out} (manifest {sha256_of(refusal.manifest)})")
         return 0
-    if args.command == "gw1":  # GW1 (A1331): its own suite; give --out a folder of its own
-        gw1 = generate_gw1(args.seed)
+    if args.command in ("gw1", "gw1-v1"):  # GW1 (A1331): its own suite; give --out a folder of its own. `gw1` is the version a run uses (gw1-v2); `gw1-v1` writes the frozen record of gw1-run-101 (NEU-12)
+        gw1 = (generate_gw1 if args.command == "gw1-v1" else generate_gw1_v2)(args.seed)
         write(gw1, args.out)
-        print(f"{GENERATOR_NAME} {GW1_VERSION} seed {args.seed}: {len(gw1.cases)} cases written to {args.out} (manifest {sha256_of(gw1.manifest)})")
+        print(f"{GENERATOR_NAME} {gw1.manifest['generator']['version']} seed {args.seed}: {len(gw1.cases)} cases written to {args.out} (manifest {sha256_of(gw1.manifest)})")
         return 0
     suite = generate(args.seed)
     result = report(suite.manifest, load_pack_capabilities(), suite.cases, gw1_covers(args.seed))

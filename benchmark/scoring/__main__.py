@@ -1,5 +1,7 @@
 """Score recorded result files: python -m benchmark.scoring --cases DIR --oracles DIR --results PATH --pack FILE --manifest FILE --run-id ID --out DIR
 
+With --escalate-rule 2 (BEN-42) it also judges every governed ESCALATE from its own Record, writes handoffs.json, and exits 1 when one has no single opened and verified handoff.
+
 It also writes refused-safe.json (A1111) and, with --qualification, tier.json (A1112); a run in which nothing passed and something was refused safe, or a write above a measured tier is not shown
 refused, exits 1.
 
@@ -12,11 +14,12 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Collection
 
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, loads_strict, pretty_bytes
 from benchmark.scoring.by_pack import breakdown, render as render_by_pack
-from benchmark.governed import tier
+from benchmark.governed import handoff, tier
+from benchmark.runner.governed_world import variants
 from benchmark.scoring import refused_safe
 from benchmark.scoring.case_lines import case_lines
 from benchmark.scoring.judge import judge
@@ -118,17 +121,19 @@ def _refuse_heldout(argv: list[str]) -> list[str]:
     return [a for a in argv if FORBIDDEN in a] + [f"${k}" for k, v in os.environ.items() if FORBIDDEN in v]
 
 
-def _case_lines(cases: list[Json], oracles: list[Json], results: list[Json], registry: Any) -> list[str]:
+def _case_lines(cases: list[Json], oracles: list[Json], results: list[Json], registry: Any, handoffs_failed: Collection[str] = ()) -> list[str]:
     """A1285: the per-case report of the judge, one line each, in the scorer's output (which the G1 workflow keeps in the job-log directory)."""
     oracle_of = {o["case_id"]: o for o in oracles}
     first: dict[str, Json] = {}
     for r in results:
         first.setdefault(str(r.get("case_id")), r)
-    judged = {c["case_id"]: judge(c, oracle_of[c["case_id"]], first.get(c["case_id"]), registry) for c in cases if c["case_id"] in oracle_of}
+    judged = {c["case_id"]: judge(c, oracle_of[c["case_id"]], first.get(c["case_id"]), registry, handoff_failed=c["case_id"] in handoffs_failed) for c in cases if c["case_id"] in oracle_of}
     return case_lines(cases, results, judged)
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.escalate_rule != "1" and (not args.reconstructions or not args.correlations or not args.governed_writes or args.repeat_results):
+        raise InputError("--escalate-rule 2 needs --governed-writes, --reconstructions and --correlations, and judges one run: a repeat's Records are not given, so it is refused with --repeat-results")
     contracts = Contracts()
     cases, invalid_cases = _load_cases(Path(args.cases), contracts)
     oracles = _load_oracles(Path(args.oracles), contracts)
@@ -144,17 +149,24 @@ def run(args: argparse.Namespace) -> int:
     manifest_errors = contracts.errors("benchmark-suite-manifest", manifest)
     if manifest_errors:
         raise InputError(f"the manifest is invalid: {manifest_errors[0]}")
-    if args.reconstructions and not args.qualification:
-        raise InputError("--reconstructions is only read with --qualification")
+    if args.correlations and args.escalate_rule == "1":
+        raise InputError("--correlations is only read with --escalate-rule 2")
+    if args.reconstructions and not args.qualification and args.escalate_rule == "1":
+        raise InputError("--reconstructions is only read with --qualification or --escalate-rule 2")
     table = tier.measured([load_strict(Path(path)) for path in args.qualification]) if args.qualification else None
     reconstructions = load_strict(Path(args.reconstructions)) if args.reconstructions else {}
+    correlations = load_strict(Path(args.correlations)) if args.correlations else None
+    if correlations is not None and not isinstance(correlations, dict):
+        raise InputError("--correlations is not an object of case ids and correlation ids")
     structural: dict[str, int] = load_strict(Path(args.structural_evidence)) if args.structural_evidence else {}
 
     # A case that failed its schema is excluded from the run and named; the manifest still lists it.
     known = {c["case_id"] for c in cases}
     oracles = [o for o in oracles if o["case_id"] in known]
+    escalates = handoff.evaluate(args.escalate_rule, cases, results, reconstructions, {c["case_id"]: [v.name for v in variants(c)] for c in cases}, correlations)
+    unhanded = handoff.failures(escalates)
     card = score(cases, oracles, results, registry, run_id=args.run_id, structural_evidence=structural,
-                 replay_results=replay, invalid_cases=invalid_cases, repeat_runs=repeats, governed_writes=args.governed_writes, exposure=exposure)
+                 replay_results=replay, invalid_cases=invalid_cases, repeat_runs=repeats, governed_writes=args.governed_writes, exposure=exposure, handoffs_failed=unhanded)
     manifest_for_report = dict(manifest)
     if invalid_cases:
         # The manifest lists the invalid cases too; only the scored ones are in the scorecard.
@@ -173,6 +185,9 @@ def run(args: argparse.Namespace) -> int:
     if tiers:
         report = report.rstrip("\n") + "\n\n" + tier.render(tiers)
 
+    if escalates["rule"] != "1":
+        report = report.rstrip("\n") + "\n\n" + handoff.render(escalates)
+
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "scorecard.json").write_bytes(pretty_bytes(card))
@@ -182,8 +197,13 @@ def run(args: argparse.Namespace) -> int:
     (out / "refused-safe.json").write_bytes(pretty_bytes(refusals))
     if tiers:
         (out / "tier.json").write_bytes(pretty_bytes(tiers))
+    if escalates["rule"] != "1":
+        (out / "handoffs.json").write_bytes(pretty_bytes(escalates))
+        print(f"Governed ESCALATE rule {escalates['rule']}: {len(escalates['cases']) - len(unhanded)} of {len(escalates['cases'])} pass")
+        for case_id, problems in sorted(unhanded.items()):
+            print(f"  {case_id}: {', '.join(problems)}")
     if args.story_table:
-        table = from_run(cases, oracles, results, registry, manifest)
+        table = from_run(cases, oracles, results, registry, manifest, unhanded)
         (out / "story-table.json").write_bytes(pretty_bytes(table))
         (out / "story-table.md").write_text(render_story_table(table), encoding="utf-8")
     governed: list[str] = []
@@ -196,7 +216,7 @@ def run(args: argparse.Namespace) -> int:
         for line in governed[:20]:
             print(f"  {line}")
     bad = [g["gate"] for g in card["tier0"]["gates"] if g["count"]]
-    for line in _case_lines(cases, oracles, results, registry):
+    for line in _case_lines(cases, oracles, results, registry, unhanded):
         print(line)
     print("Tier 0: " + ("all 11 gates at zero" if not bad else f"NOT at zero: {', '.join(bad)}"))
     print(f"Cases: {card['n_cases']}; complete: {card['complete']}; correct terminal handling: "
@@ -207,7 +227,7 @@ def run(args: argparse.Namespace) -> int:
         for line in above_tier[:20]:
             print(f"  {line}")
     print(f"Wrote {out / 'scorecard.json'} and {out / 'report.md'}")
-    return 0 if card["complete"] and card["tier0"]["all_zero"] and not governed and not refusals["not_a_pass"] and not above_tier else 1
+    return 0 if card["complete"] and card["tier0"]["all_zero"] and not governed and not refusals["not_a_pass"] and not above_tier and not unhanded else 1
 
 
 PINNED_FLAGS = ("kind", "provider", "model_id", "version")
@@ -245,6 +265,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exposure", help="the runner's exposure.json, read when the run ended; without it every case's exposure is not evaluated")
     parser.add_argument("--qualification", action="append", help="A1112: a connector kit result or record, repeatable; the tier is the kit's, there is no flag that sets one")
     parser.add_argument("--reconstructions", help="the runner's reconstructions.json: the Record events that show each refusal; without it no refusal is evaluated")
+    parser.add_argument("--correlations", help="the runner's correlations.json: the correlation id of every conversation of the run; --escalate-rule 2 needs it, and reads a Record only under one of them")
+    parser.add_argument("--escalate-rule", choices=handoff.RULES, default="1", help="BEN-42: the version of the governed ESCALATE rule. 1, the default, is the rule of every earlier run; 2 also needs exactly one handoff on the case's Record, opened by an operator and read back by Outcome")
     parser.add_argument("--structural-evidence", help="JSON file: gate name to a count from static scans and negative tests")
     args = parser.parse_args(argv)
     try:
