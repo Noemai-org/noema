@@ -127,6 +127,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	signingtest.Register(t, admin, execRing)
 	signers := recordsig.All(t, admin, "mem01", map[string]chain.Signer{executionWriter: execRing, trustRecordIdentity: trustRing})
 	in := twIn(t)
+	in.Unopenable = &unopenableHandoffs{log: redactedLog(nil)}                              // EXE-18, A2121: the Recorder refuses to wire without the counter of handoffs nobody can open
 	packs := packFromVerified(func(Env) (packload.Pack, error) { return in.Verified, nil }) // the production pack source over the one verified load, with its limits files
 	in.Pack, err = packs(Env{})
 	memNoErr(t, "pack", err)
@@ -161,7 +162,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	comps.Ports.Recorder, comps.Ports.Evidence, comps.Ports.Trust = rec, memSealedEvidence{}, w.trust.Trust
 	memNoErr(t, "escalation plan", plugEscalationPlan(deps, env, comps, w.trust))
 
-	seams, gaps, err := completeCaseSeams(env, writePathSeams{})
+	seams, gaps, err := completeCaseSeams(env, packs, nil, clk, writePathSeams{})
 	if err != nil || len(gaps) > 0 {
 		t.Fatalf("case seams: %v %v", gaps, err)
 	}
@@ -173,7 +174,9 @@ func newMemWorld(t *testing.T) *memWorld {
 	if wp.side == nil || len(wp.side.Controllers) != 1 {
 		t.Fatalf("the Execution side is not complete: %v", wp.gaps)
 	}
-	w.acts, w.steps, err = composeWorkerActivities(env, deps, comps, w.trust, wp.side)
+	var planned plannedSteps
+	w.acts, planned, err = composeWorkerActivities(env, deps, comps, w.trust, wp.side)
+	w.steps = planned.trust
 	if err != nil || w.acts == nil || w.steps == nil {
 		t.Fatalf("worker activities %v, steps %v: %v", w.acts, w.steps, err)
 	}
