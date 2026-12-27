@@ -48,6 +48,20 @@ class CrashPlant(unittest.TestCase):
             self.assertIn(marker.name, EXPECTED, "a marker names no plant")
             self.assertIn("PLANT-ON", marker.read_text(encoding="utf-8"), "a marker without PLANT-ON in it")
 
+    def test_the_ledger_package_carries_no_spend_hook(self) -> None:
+        """Founder ruling 7 (27 Dec 2026), option B: no production change under execution/ledger for this task. Point 1 is a controller boundary."""
+        for name in ("boundary.go", "retry.go", "boundary_test.go"):
+            text = (ROOT / "services/core/execution/ledger" / name).read_text(encoding="utf-8")
+            self.assertNotIn("PointInSpendTxBeforeCommit", text, name)
+            self.assertNotIn("IN_SPEND_TX_BEFORE_COMMIT", text, name)
+
+    def test_point_one_is_a_row_labelled_controller_boundary_and_never_in_transaction(self) -> None:
+        text = (ROOT / "services/core/adapters/outcome_e2e/crash_test.go").read_text(encoding="utf-8")
+        self.assertIn('name: "controller boundary: before the spend call"', text)
+        self.assertNotIn("inSpendTx", text)
+        self.assertNotIn("PointInSpendTxBeforeCommit", text)
+        self.assertNotIn("before the spend commits", text)
+
 
 if __name__ == "__main__":
     unittest.main()
