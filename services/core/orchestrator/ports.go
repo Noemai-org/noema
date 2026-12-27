@@ -68,8 +68,6 @@ type Decision struct {
 	Read      bool
 	GrantIDs  []string
 	IntentRef string
-	// Governed is set by the Trust port for a decision that came from the governed gate (A1405).
-	Governed bool
 	// ReasonCodes are the machine reasons of a decision that is not an ALLOW, in Trust's order: codes, never a sentence for a person.
 	ReasonCodes []string
 	// WaitUntil is the time a WAIT is to be evaluated again (REQ-RES-005); the zero time for every other outcome.

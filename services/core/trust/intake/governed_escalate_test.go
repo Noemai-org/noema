@@ -1,7 +1,7 @@
 package intake
 
-// A1405 (REQ-TRU-014, INV-07, INV-21; EC-E16; SYNTHETIC): an ESCALATE from the governed gate is a Record-only handoff. The result says so (Governed), and the decision on the Record carries the
-// pack reason code, the evidence reference, the intent reference, the correlation id and the policy version, which is what the handoff is read from. An ESCALATE of any other step is not marked.
+// A1405 (REQ-TRU-014, INV-07, INV-21; EC-E16; SYNTHETIC): an ESCALATE from the governed gate is a Record-only handoff. The decision on the Record carries the
+// pack reason code, the evidence reference, the intent reference, the correlation id and the policy version, which is what the handoff is read from.
 
 import (
 	"context"
@@ -25,16 +25,13 @@ func governedEscalated(t *testing.T, g Governed, f *f13) Result {
 	return ev.run(tctx(t), steps)
 }
 
-func TestAGovernedEscalateIsMarkedGovernedAndItsRecordCarriesTheHandoffFacts(t *testing.T) {
+func TestTheRecordOfAGovernedEscalateCarriesTheHandoffFacts(t *testing.T) {
 	for _, disp := range []finality.Disposition{finality.Escalate, finality.Wait} {
 		f := newFake13()
 		f.rec = RecordResult{DecisionID: "dec_synth0007"}
 		res := governedEscalated(t, &governedFake{ans: GovernedAnswer{Governed: true, Disposition: disp, ReasonCode: gHandoffReason}}, f)
 		if res.Decision.Outcome() != decide.Escalate || res.DecisionID != "dec_synth0007" {
 			t.Fatalf("%s: %s ID %q (%v), want a recorded ESCALATE", disp, res.Decision.Outcome(), res.DecisionID, codes13(res.Decision))
-		}
-		if !res.Governed {
-			t.Errorf("%s: the result does not say the ESCALATE came from the governed gate", disp)
 		}
 		if len(f.recReqs) != 1 {
 			t.Fatalf("%s: Record called %d times, want once", disp, len(f.recReqs))
@@ -53,15 +50,6 @@ func TestAGovernedEscalateIsMarkedGovernedAndItsRecordCarriesTheHandoffFacts(t *
 		if len(r.Steps) != 0 || r.PlanHash != "" {
 			t.Errorf("%s: a handoff carries no step and no plan", disp)
 		}
-	}
-}
-
-func TestAnEscalateThatIsNotTheGovernedGatesIsNotMarkedGoverned(t *testing.T) {
-	f := newFake13()
-	f.rec = RecordResult{DecisionID: "dec_synth0007"}
-	_, res := escalatedAtT12(t, f)
-	if res.Decision.Outcome() != decide.Escalate || res.Governed {
-		t.Fatalf("%s governed %t, want an ESCALATE that is not marked governed", res.Decision.Outcome(), res.Governed)
 	}
 }
 
