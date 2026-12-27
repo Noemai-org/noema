@@ -15,7 +15,6 @@ import (
 
 	"go.temporal.io/api/serviceerror"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -126,6 +125,7 @@ type escalationStarter interface {
 // grant that decision issued. The workflow id derives from the disposition decision id, so a second start finds the first and starts nothing.
 type escalationStart struct {
 	trust   stepDecider
+	create  string // the capability of the first write, by the pack's binding
 	starter escalationStarter
 	timeout time.Duration
 }
@@ -134,7 +134,7 @@ var _ orchestrator.Escalation = escalationStart{}
 
 // Start implements orchestrator.Escalation.
 func (e escalationStart) Start(ctx context.Context, s orchestrator.Session, r orchestrator.EscalationRequest) error {
-	if e.trust == nil || e.starter == nil || e.timeout <= 0 {
+	if e.trust == nil || e.create == "" || e.starter == nil || e.timeout <= 0 {
 		return ErrEscalationNotReady
 	}
 	corr := telemetry.CorrelationFrom(ctx)
@@ -146,7 +146,7 @@ func (e escalationStart) Start(ctx context.Context, s orchestrator.Session, r or
 		ctx, cancel = context.WithTimeout(ctx, e.timeout)
 		defer cancel()
 	}
-	res, err := e.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: s.TenantID, CorrelationID: corr, CapabilityID: bridge.CapCreateEscalationCase}, DispositionDecisionID: r.DispositionDecisionID})
+	res, err := e.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: s.TenantID, CorrelationID: corr, CapabilityID: e.create}, DispositionDecisionID: r.DispositionDecisionID})
 	if err != nil {
 		return fmt.Errorf("cmd/core: Trust's decision on the create: %w", err)
 	}
@@ -165,18 +165,21 @@ func (e escalationStart) Start(ctx context.Context, s orchestrator.Session, r or
 }
 
 // evidenceGrantIssuer asks Trust for the grant of the investigation-evidence write: the case read back and the sealed snapshot's hash as the packet (A1255, item 2d).
-type evidenceGrantIssuer struct{ trust stepDecider }
+type evidenceGrantIssuer struct {
+	trust      stepDecider
+	capability string
+}
 
 var _ workflows.EvidenceGrantIssuer = evidenceGrantIssuer{}
 
 // IssueEvidenceGrant implements workflows.EvidenceGrantIssuer. Anything but an ALLOW with a decision and exactly one grant is no grant (INV-01).
 func (i evidenceGrantIssuer) IssueEvidenceGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
-	for name, v := range map[string]string{"tenant": req.TenantID, "correlation": req.CorrelationID, "case": req.CaseID} {
+	for name, v := range map[string]string{"tenant": req.TenantID, "correlation": req.CorrelationID, "case": req.CaseID, "capability": i.capability} {
 		if v == "" {
 			return "", fmt.Errorf("%w: the request does not name its %s", ErrRouteGrantRefused, name)
 		}
 	}
-	res, err := i.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: req.TenantID, CorrelationID: req.CorrelationID, CaseID: req.CaseID, CapabilityID: bridge.CapRecordInvestigationEvidence},
+	res, err := i.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: req.TenantID, CorrelationID: req.CorrelationID, CaseID: req.CaseID, CapabilityID: i.capability},
 		WithEvidencePacket: true, DispositionDecisionID: req.DispositionDecisionID})
 	if err != nil {
 		return "", fmt.Errorf("worker: Trust evidence decision: %w", err)
@@ -277,7 +280,7 @@ func plugEscalationPlan(d composeDeps, env Env, c Components, parts TrustParts) 
 
 // plugEscalationStarter plugs the escalation starter in once the worker is built. A starter that cannot be built is no start and no write, but it is not silent: one WARN line through the
 // redactor says that the escalation stays unstarted and which part failed, in fixed words (never the error's text, AGENT-13). No worker configuration at all is the not-configured case and says nothing.
-func plugEscalationStarter(late *lateEscalation, steps stepDecider, wc workflowClient, w *WorkerConfig, werr error, logger *slog.Logger) {
+func plugEscalationStarter(late *lateEscalation, steps plannedSteps, wc workflowClient, w *WorkerConfig, werr error, logger *slog.Logger) {
 	if werr != nil {
 		warnEscalationUnstarted(logger, "worker_config_invalid")
 		return
@@ -285,12 +288,16 @@ func plugEscalationStarter(late *lateEscalation, steps stepDecider, wc workflowC
 	if w == nil {
 		return
 	}
+	if steps.create == "" { // nothing is written that the pack's other steps could not follow
+		warnEscalationUnstarted(logger, "steps_not_bound")
+		return
+	}
 	starter, err := NewEscalationStarter(wc, w)
 	if err != nil {
 		warnEscalationUnstarted(logger, "starter_not_built")
 		return
 	}
-	late.set(escalationStart{trust: steps, starter: starter, timeout: w.ActivityTimeout})
+	late.set(escalationStart{trust: steps.trust, create: steps.create, starter: starter, timeout: w.ActivityTimeout})
 }
 
 func warnEscalationUnstarted(logger *slog.Logger, part string) {
