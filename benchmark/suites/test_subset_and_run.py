@@ -132,6 +132,13 @@ class RunCommand(unittest.TestCase):
         self.assertEqual("rid", cmd[cmd.index("--run-id") + 1])
         self.assertEqual(["--provider", "x"], cmd[-2:])
 
+    def test_a_run_with_governed_writes_is_scored_with_the_governed_gates(self) -> None:
+        """EXE-16 (BD-08): the suites write to the ledger target. Its results are the governed kind, which the scorer refuses unless it is told, and the exposure at the end of the run is judged with them."""
+        from benchmark.suites.__main__ import scoring_command
+        plain = scoring_command(Path("S"), Path("OUT/run/results"), "rid", Path("OUT/score"))
+        self.assertNotIn("--governed-writes", plain)
+        self.assertEqual([*plain, "--governed-writes", "--exposure", "OUT/run/exposure.json"], scoring_command(Path("S"), Path("OUT/run/results"), "rid", Path("OUT/score"), ["--api-url", "x", "--governed-writes"]))
+
 
 if __name__ == "__main__":
     unittest.main()
